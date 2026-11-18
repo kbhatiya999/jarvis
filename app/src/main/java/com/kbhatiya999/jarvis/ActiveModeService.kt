@@ -69,8 +69,6 @@ class ActiveModeService : Service() {
                     unlockedAt = now
                     val idle = if (screenOffAt > 0) now - screenOffAt else 0L
                     JarvisLog.i(TAG, "phone unlocked (idle ${idle / 60_000} min)")
-                    // A good moment for an open question about a goal.
-                    if (session == null) jarvis.agent.moment(com.kbhatiya999.jarvis.core.agent.Moment.UNLOCK, idle)
                 }
                 else -> JarvisLog.i(TAG, "screen on, ${if (locked()) "locked" else "unlocked"}")
             }
@@ -364,8 +362,6 @@ class ActiveModeService : Service() {
     private fun appOpened(pkgOrName: String, force: Boolean = false) {
         if (session != null) return
         if (OneJarvis.chat != null) return // the chat screen has Jarvis's attention
-        // An open question about a goal comes first; if one was asked, skip the usual check-in.
-        if (jarvis.agent.moment(com.kbhatiya999.jarvis.core.agent.Moment.APP_OPEN)) return
         if (!force && !allowedNow(pkgOrName)) return
         if (jarvis.apiKey.value == null) return
         val name = appLabel(pkgOrName)
@@ -692,29 +688,6 @@ class ActiveModeService : Service() {
         private var instance: ActiveModeService? = null
 
         val running get() = instance != null
-
-        /**
-         * The agent asks an open question: inside a conversation that's going; else out loud if [spoken] and Jarvis
-         * can speak; else a notification with answer buttons. Main thread.
-         */
-        fun ask(context: Context, q: com.kbhatiya999.jarvis.core.agent.OpenQuestion, prompt: String, spoken: Boolean): com.kbhatiya999.jarvis.core.agent.Delivery {
-            val s = instance?.session ?: OneJarvis.chat
-            if (s != null) {
-                s.sendText("(By the way, before you finish: $prompt)")
-                return com.kbhatiya999.jarvis.core.agent.Delivery.JOINED_CONVERSATION
-            }
-            val svc = instance
-            if (spoken && svc != null) {
-                val why = svc.cantSpeak()
-                if (why == null) {
-                    svc.startSession(prompt, "(Ask the question now.)", countsForCooldown = false, source = "question")
-                    return com.kbhatiya999.jarvis.core.agent.Delivery.SPOKE
-                }
-                JarvisLog.i(TAG, "can't ask out loud: $why; notification instead")
-            }
-            return if (QuestionNotifier.show(context, q)) com.kbhatiya999.jarvis.core.agent.Delivery.NOTIFIED
-            else com.kbhatiya999.jarvis.core.agent.Delivery.NOT_DELIVERED
-        }
 
         /** The chat screen is starting its conversation: end active mode's, so only one Jarvis talks. Main thread. */
         fun endForChat() {

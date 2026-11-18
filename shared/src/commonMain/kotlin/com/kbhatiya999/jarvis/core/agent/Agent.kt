@@ -25,13 +25,6 @@ class Agent internal constructor(private val platform: Platform, internal val sc
     var clock: AgentClock = UtcClock { platform.nowMillis() }
     var output: Output? = null
 
-    /** The model behind decisions (Jarvis: Gemini). Always used through [decide], which guards it. */
-    var decider: Decider? = null
-    private val guard by lazy { GuardedDecider({ decider }, rules, { clock.now() }) { decision(it) } }
-
-    /** Asks the model, within the rules' budget; never throws: failures come back as a silent decision with why. */
-    internal suspend fun decide(job: DecisionJob, context: String): Decision = guard.decide(job, context)
-
     /** Shows a decision to the user (Jarvis: a line in the chat), for transparency. Main thread. */
     var onDecision: ((String) -> Unit)? = null
 
@@ -41,31 +34,13 @@ class Agent internal constructor(private val platform: Platform, internal val sc
         onDecision?.invoke(text)
     }
 
-    /** Active mode's quiet hours; the platform sets it (Jarvis: active mode's setting). */
-    var isQuietHour: (hour: Int) -> Boolean = { false }
-
-    /** What Jarvis may do on its own (budgets, quiet hours, spacing, plan size). */
-    val rules = Rules({ clock }, platform.store("agent_rules")) { isQuietHour(it) }
-
     private val store = platform.store("agent")
     private val features = mutableListOf<Feature>()
 
-    /** First feature: "remind me at 6 to call Mom". */
+    /** Timed reminders ("remind me at 6 to call Mom"): the one surviving feature, the simplest intention. */
     val timedReminders = TimedReminders(this, platform.store("agent_timed_reminders")).also { features += it }
 
-    /** Goals: "make sure I go to the gym at 6". Plans and checkpoints build on these in the next steps. */
-    val goals = Goals(this, platform.store("agent_goals")).also { features += it }
-
-    /** What Jarvis still needs to know, asked at good moments and retried until it no longer helps. */
-    val questions = Questions(this, platform.store("agent_questions")).also { features += it }
-
-    /** What got in the way of goals, and the checks the user agreed to for next time. */
-    val hurdles = Hurdles(this, platform.store("agent_hurdles"))
-
-    /** A good moment to ask an open question (the platform calls it). True if Jarvis asked one. Main thread. */
-    fun moment(kind: Moment, idleMs: Long = 0): Boolean = questions.moment(kind, idleMs)
-
-    /** Short facts about the user shared by all goals (at most [Profile.MAX] lines), visible and editable. */
+    /** The seed of the person model: short, visible facts Jarvis keeps about the user. */
     val profile = Profile(platform.store("agent_profile")) { clock.now() }
 
     internal val now: Long get() = clock.now()
@@ -246,19 +221,9 @@ interface Scheduler {
     fun cancel(id: String)
 }
 
-/** How the agent reaches the user (Android: active mode, the chat, notifications). */
-interface Output {
-    /** Speaks [outcome]. False when it can't right now (active mode off, a call, Do Not Disturb). */
+/** How the agent speaks to the user (Android: active mode). False when it can't right now (off, a call, DND). */
+fun interface Output {
     fun speak(outcome: Outcome.Speak): Boolean
-
-    /**
-     * Asks [question]: joins a conversation that's going; else speaks [prompt] if [spoken] and possible; else a
-     * notification with answer buttons (and a reply box for a REASON). Returns how it got through.
-     */
-    fun ask(question: OpenQuestion, prompt: String, spoken: Boolean): Delivery
-
-    /** The question was answered or closed elsewhere: take down its notification, if any. */
-    fun dismiss(question: OpenQuestion) {}
 }
 
 /** Time in the user's own time zone (Android: java.time). */

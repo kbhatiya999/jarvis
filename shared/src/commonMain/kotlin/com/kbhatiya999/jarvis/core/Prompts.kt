@@ -39,46 +39,6 @@ object Prompts {
             "(a time with no day means the next time it comes round). Use move_timed_reminder, cancel_timed_reminder " +
             "and list_timed_reminders when they ask to change, drop or hear them. Confirm briefly with the day and time."
 
-    /** The user's goals, and when a request is a goal rather than a plain timed reminder. */
-    fun goalsContext(active: String, repeating: String = "none") =
-        "The user's goals (things you help make happen, not just remind about): $active. Repeating goals: $repeating " +
-            "(use repeat_goal when they ask for one to repeat, stop_repeating to stop). When they ask you to " +
-            "make sure something happens, or it's something people often fail to do (exercise, a deadline, a habit, " +
-            "\"make sure I…\"), call make_goal instead of set_timed_reminder, and say you'll help make sure they get " +
-            "there. If they say \"just remind me\", use set_timed_reminder. Ask whether it's important only if they " +
-            "didn't say. When they say they did it, call goal_done; when they won't or didn't, call skip_goal with " +
-            "what got in the way in their words (ask gently, once, if they didn't say). Use move_goal, cancel_goal and " +
-            "list_goals when asked."
-
-    /** A goal's time has come: say it and encourage, briefly. */
-    fun goalDue(what: String, important: Boolean, now: String) =
-        "GOAL TIME. It's $now: the time the user set for their goal \"$what\"" + (if (important) ", which they said is important" else "") +
-            ". Say it at once in one short, warm sentence in character, e.g. \"Sir, it's time: $what.\" Then listen. If " +
-            "they say they're doing it or did it, call goal_done; if they can't or won't, gently ask what got in the way " +
-            "(once) and call skip_goal with their words; if they want more time, call move_goal. If they say nothing, " +
-            "that's fine: end_conversation."
-
-    /** One open question about a goal: ask it, briefly, and record the answer with the right tool. */
-    fun askQuestion(question: String, goal: String, kind: String) =
-        "QUESTION about the user's goal \"$goal\". Ask it now, briefly and warmly, in character: \"$question\" Then " +
-            "listen. " + when (kind) {
-                "CONDITION" -> "If it's done or fine, call answer_condition with ok \"yes\"; if it's a problem, call it with " +
-                    "\"no\" and offer one short idea."
-                "OUTCOME" -> "If they did it, call goal_done. If not, ask once what got in the way, then call skip_goal with " +
-                    "their reason in their words."
-                "SUGGESTION" -> "If they agree, call accept_suggestion; if not, decline_suggestion. No pressure either way."
-                "REPEAT" -> "If they agree, call repeat_goal with the days and time offered (they may change them). No pressure."
-                else -> "Call skip_goal with their reason in their words (\"didn't say\" if they'd rather not)."
-            } + " If they say to stop asking about it, call stop_asking. If they say nothing, that's fine: end_conversation."
-
-    /** A checkpoint before a goal's deadline: say what the decider wrote, then listen for the answer. */
-    fun goalCheck(goal: String, deadline: String, condition: String, text: String, question: String?) =
-        "GOAL CHECK. The user's goal \"$goal\" is due $deadline. You're checking one thing they need first: " +
-            "\"$condition\". Say this now, in character, in your own words if needed: \"$text\"" +
-            (question?.let { " Then ask: \"$it\"" } ?: "") + " Then listen. If they say it's done or fine, call " +
-            "answer_condition with ok \"yes\"; if it's a problem, call it with \"no\" and help briefly (one idea, no " +
-            "lecture). If they say nothing, that's fine: end_conversation."
-
     /** A timed reminder is due: say it, and offer to remind again. */
     fun timedReminder(text: String, now: String) =
         "TIMED REMINDER. The user asked you to remind them, and it is due now ($now): \"$text\". Say it at once, in " +
