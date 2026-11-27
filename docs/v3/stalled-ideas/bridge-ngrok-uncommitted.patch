@@ -1,0 +1,207 @@
+diff --git a/Tiltfile b/Tiltfile
+index 50c59d5..5e2579d 100644
+--- a/Tiltfile
++++ b/Tiltfile
+@@ -73,22 +73,11 @@ local_resource('bridge-dev', serve_cmd=logged('bridge-dev', 'mise run -q bridge:
+ local_resource('gollum', serve_cmd=logged('gollum', 'mise run -q gollum:serve'), labels=['notes'],
+                links=[link('http://localhost:4567', 'Gollum')],
+                trigger_mode=TRIGGER_MODE_MANUAL, auto_init=False)
+-local_resource('otterwiki', serve_cmd=logged('otterwiki', 'mise run -q otterwiki:serve'), labels=['notes'],
+-               links=[link('http://localhost:5050', 'Otter Wiki')],
+-               trigger_mode=TRIGGER_MODE_MANUAL, auto_init=False)
+-local_resource('gitit', serve_cmd=logged('gitit', 'mise run -q gitit:serve'), labels=['notes'],
+-               links=[link('http://localhost:5001', 'Gitit')],
+-               trigger_mode=TRIGGER_MODE_MANUAL, auto_init=False)
+-local_resource('gitea', serve_cmd=logged('gitea', 'mise run -q gitea:serve'), labels=['forge'],
+-               links=[link('http://localhost:3000', 'Gitea')],
+-               trigger_mode=TRIGGER_MODE_MANUAL, auto_init=False)
+-local_resource('forgejo', serve_cmd=logged('forgejo', 'mise run -q forgejo:serve'), labels=['forge'],
+-               links=[link('http://localhost:3001', 'Forgejo')],
+-               trigger_mode=TRIGGER_MODE_MANUAL, auto_init=False)
+-local_resource('leafwiki', serve_cmd=logged('leafwiki', 'mise run -q leafwiki:serve'), labels=['notes'],
+-               links=[link('http://localhost:8080', 'LeafWiki')],
+-               trigger_mode=TRIGGER_MODE_MANUAL, auto_init=False)
+ local_resource('bridge-tunnel', serve_cmd=logged('bridge-tunnel', 'mise run -q bridge:tunnel'), labels=['bridge'],
++               links=[
++                   link('https://dashboard.ngrok.com/get-started/your-authtoken', 'ngrok authtoken -> NGROK_AUTHTOKEN'),
++                   link('https://dashboard.ngrok.com/domains', 'ngrok domain -> NGROK_DOMAIN'),
++               ],
+                trigger_mode=TRIGGER_MODE_MANUAL, auto_init=False)
+ 
+ # ---- pipelines
+diff --git a/fnox.toml b/fnox.toml
+index 248146c..a960b4e 100644
+--- a/fnox.toml
++++ b/fnox.toml
+@@ -18,3 +18,15 @@ CLOUDFLARE_API_TOKEN = { default = "", description = "Cloudflare API token (Edit
+ CLOUDFLARE_ACCOUNT_ID = { default = "", description = "Cloudflare account the bridge deploys to; set by tilt:bridge-setup", if_missing = "ignore" }
+ BRIDGE_URL = { default = "", description = "Bridge address app builds put in Connect Gemini (https://jarvis-bridge.<name>.workers.dev); set by tilt:bridge-deploy", if_missing = "ignore" }
+ BRIDGE_PORT = { default = "8787", description = "Port of the local bridge (tilt:bridge-dev)" }
++
++# ngrok (tilt:bridge-tunnel) — a stable public https address for the local bridge, so the real Gemini app
++# can reach it while you develop. Free account, no card, one permanent dev domain. See docs/cloud-setup.md § ngrok.
++NGROK_AUTHTOKEN = { default = "", description = "ngrok agent authtoken (secret), from dashboard.ngrok.com › Your Authtoken; set in fnox.local.toml", if_missing = "ignore" }
++NGROK_DOMAIN = { default = "", description = "Your free ngrok static domain, e.g. something.ngrok-free.app, from dashboard.ngrok.com › Domains; set in fnox.local.toml", if_missing = "ignore" }
++
++# SurrealDB Cloud (Earth Free) — the person model's graph+vector store (serverless, on the Cloudflare network).
++# Create the instance in Surreal Cloud, then set these in fnox.local.toml. Provisional until a slice wires the client.
++SURREAL_URL = { default = "", description = "Surreal Cloud instance endpoint (wss://… or https://…), from the instance's Connect menu", if_missing = "ignore" }
++SURREAL_NS = { default = "jarvis", description = "SurrealDB namespace" }
++SURREAL_DB = { default = "person", description = "SurrealDB database" }
++SURREAL_TOKEN = { default = "", description = "Surreal Cloud access token / root password (secret); set in fnox.local.toml", if_missing = "ignore" }
+diff --git a/mise.toml b/mise.toml
+index 714332a..640bdf1 100644
+--- a/mise.toml
++++ b/mise.toml
+@@ -13,14 +13,24 @@ jq = "latest"
+ # The Jarvis bridge (bridge/): an MCP server on Cloudflare Workers
+ node = "24"
+ "npm:wrangler" = "4.158.0"
+-cloudflared = "2026.10.7" # tilt:bridge-tunnel: public https address for the local bridge
+ ruby = "3.4"
+ cmake = "latest" # gollum: builds rugged (libgit2)
+ "conda:pkgconf" = "latest" # gollum: rugged needs pkg-config
+-ghcup = "latest" # tilt:gitit: GHC + cabal installed into .tilt-inputs, gitit built on first run
+-uv = "latest" # tilt:otterwiki runs from PyPI via uv
+-"github:go-gitea/gitea" = { version = "latest", asset_pattern = "gitea-*-darwin-arm64", os = ["macos"] } # tilt:gitea (forgejo comes from brew: no macOS binary)
+-"github:perber/leafwiki" = { version = "latest", asset_pattern = "leafwiki-*-darwin-arm64", os = ["macos"] } # tilt:leafwiki: wiki, Markdown on disk
++
++# ngrok agent (tilt:bridge-tunnel): a stable public https address for the local bridge, on your free
++# ngrok static domain. ngrok isn't on GitHub releases, so mise fetches the official binary per platform
++# via the http backend (the local tunnel only runs on a dev's own machine). See docs/cloud-setup.md § ngrok.
++[tools."http:ngrok"]
++version = "3"
++bin_path = "."
++[tools."http:ngrok".platforms.macos-arm64]
++url = "https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-darwin-arm64.zip"
++[tools."http:ngrok".platforms.macos-x64]
++url = "https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-darwin-amd64.zip"
++[tools."http:ngrok".platforms.linux-x64]
++url = "https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-linux-amd64.zip"
++[tools."http:ngrok".platforms.linux-arm64]
++url = "https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-linux-arm64.zip"
+ 
+ # How to use this file
+ #
+@@ -170,28 +180,8 @@ run = "scripts/bridge-serve.sh dev"
+ description = "Run Gollum (wiki over the project root's git repo) as a Tilt service on http://localhost:4567"
+ run = "scripts/tilt-serve.sh gollum \"curl -fsS http://localhost:4567 >/dev/null && echo 'Gollum running: http://localhost:4567'\""
+ 
+-[tasks."tilt:otterwiki"]
+-description = "Run Otter Wiki (wiki over this repo; first account becomes admin) as a Tilt service on http://localhost:5050"
+-run = "scripts/tilt-serve.sh otterwiki \"curl -fsS http://localhost:5050/-/index >/dev/null && echo 'Otter Wiki running: http://localhost:5050'\""
+-
+-[tasks."tilt:gitit"]
+-description = "Run Gitit (wiki over the project root's git repo) as a Tilt service on http://localhost:5001; the first run builds it (slow)"
+-run = "scripts/tilt-serve.sh gitit \"curl -fsS http://localhost:5001/ >/dev/null && echo 'Gitit running: http://localhost:5001'\""
+-
+-[tasks."tilt:gitea"]
+-description = "Run Gitea (git forge; first visit shows its setup page) as a Tilt service on http://localhost:3000"
+-run = "scripts/tilt-serve.sh gitea \"curl -fsS http://localhost:3000/ >/dev/null && echo 'Gitea running: http://localhost:3000'\""
+-
+-[tasks."tilt:forgejo"]
+-description = "Run Forgejo (git forge; first visit shows its setup page) as a Tilt service on http://localhost:3001"
+-run = "scripts/tilt-serve.sh forgejo \"curl -fsS http://localhost:3001/ >/dev/null && echo 'Forgejo running: http://localhost:3001'\""
+-
+-[tasks."tilt:leafwiki"]
+-description = "Run LeafWiki (Markdown wiki in .scratch/leafwiki, local only, no login) as a Tilt service on http://localhost:8080"
+-run = "scripts/tilt-serve.sh leafwiki \"curl -fsS http://localhost:8080 >/dev/null && echo 'LeafWiki running: http://localhost:8080'\""
+-
+ [tasks."tilt:bridge-tunnel"]
+-description = "Public https address for the local bridge (temporary, changes each run), to test with the real Gemini"
++description = "Public https address for the local bridge on your stable ngrok domain, to test with the real Gemini"
+ run = "scripts/bridge-serve.sh tunnel"
+ 
+ [tasks."tilt:bridge-deploy"]
+@@ -234,63 +224,6 @@ printf "Precious::App.set(:wiki_options, { index_page: 'README', h1_title: true
+ exec gollum . --host 127.0.0.1 --port 4567 --ref main --config .tilt-inputs/gollum-config.rb
+ '''
+ 
+-[tasks."otterwiki:serve"]
+-hide = true
+-description = "Otter Wiki on localhost:5050 (from PyPI via uv)"
+-run = '''
+-mkdir -p .tilt-inputs/otterwiki
+-printf "REPOSITORY = '%s'\nSECRET_KEY = 'local-only-not-a-secret'\nHOME_PAGE = 'README'\n" "$PWD" > .tilt-inputs/otterwiki/settings.cfg
+-export OTTERWIKI_SETTINGS="$PWD/.tilt-inputs/otterwiki/settings.cfg"
+-exec uv run --no-project --with otterwiki flask --app otterwiki.server run --host 127.0.0.1 --port 5050
+-'''
+-
+-[tasks."gitit:serve"]
+-hide = true
+-description = "Gitit on localhost:5001 (GHC, cabal and gitit installed into .tilt-inputs on first run)"
+-run = '''
+-export GHCUP_INSTALL_BASE_PREFIX="$PWD/.tilt-inputs/haskell" CABAL_DIR="$PWD/.tilt-inputs/haskell/cabal"
+-export PATH="$GHCUP_INSTALL_BASE_PREFIX/.ghcup/bin:$CABAL_DIR/bin:$PATH"
+-if ! command -v ghc >/dev/null; then
+-  ghcup install ghc recommended --set
+-  ghcup install cabal recommended --set
+-fi
+-if ! command -v gitit >/dev/null; then
+-  cabal update
+-  cabal install gitit --install-method=copy --installdir="$CABAL_DIR/bin" --overwrite-policy=always
+-fi
+-mkdir -p .tilt-inputs/gitit
+-repo="$PWD"
+-cd .tilt-inputs/gitit  # gitit writes static/ and templates/ into its working directory
+-[ -f gitit.conf ] || gitit --print-default-config > gitit.conf
+-perl -pi -e "s/^port:.*/port: 5001/; s/^address:.*/address: 127.0.0.1/; s|^repository-path:.*|repository-path: $repo|; s/^repository-type:.*/repository-type: Git/; s/^default-extension:.*/default-extension: md/; s/^front-page:.*/front-page: README/" gitit.conf
+-exec gitit -f gitit.conf
+-'''
+-
+-[tasks."gitea:serve"]
+-hide = true
+-description = "Gitea on localhost:3000, data in .tilt-inputs/gitea"
+-run = '''
+-export PATH="$PATH"
+-mkdir -p .tilt-inputs/gitea
+-[ -f .tilt-inputs/gitea/app.ini ] || printf '[server]\nHTTP_ADDR = 127.0.0.1\nHTTP_PORT = 3000\nDISABLE_SSH = true\nROOT_URL = http://localhost:3000/\n[database]\nDB_TYPE = sqlite3\n' > .tilt-inputs/gitea/app.ini
+-exec gitea web --work-path "$PWD/.tilt-inputs/gitea" --config "$PWD/.tilt-inputs/gitea/app.ini"
+-'''
+-
+-[tasks."forgejo:serve"]
+-hide = true
+-description = "Forgejo on localhost:3001, data in .tilt-inputs/forgejo"
+-run = '''
+-export PATH="/opt/homebrew/bin:$PATH"
+-mkdir -p .tilt-inputs/forgejo
+-[ -f .tilt-inputs/forgejo/app.ini ] || printf '[server]\nHTTP_ADDR = 127.0.0.1\nHTTP_PORT = 3001\nDISABLE_SSH = true\nROOT_URL = http://localhost:3001/\n[database]\nDB_TYPE = sqlite3\n' > .tilt-inputs/forgejo/app.ini
+-exec forgejo web --work-path "$PWD/.tilt-inputs/forgejo" --config "$PWD/.tilt-inputs/forgejo/app.ini"
+-'''
+-
+-[tasks."leafwiki:serve"]
+-hide = true
+-description = "LeafWiki on localhost:8080"
+-run = 'mkdir -p .scratch/leafwiki && exec leafwiki --host=127.0.0.1 --port=8080 --data-dir=.scratch/leafwiki --disable-auth --allow-insecure=true'
+-
+ [tasks."bridge:dev"]
+ hide = true
+ description = "Bridge on localhost, restarting on change"
+@@ -298,8 +231,8 @@ run = 'cd bridge && PORT="${BRIDGE_PORT:-$(fnox get BRIDGE_PORT 2>/dev/null || e
+ 
+ [tasks."bridge:tunnel"]
+ hide = true
+-description = "cloudflared quick tunnel to the local bridge"
+-run = 'exec cloudflared tunnel --no-autoupdate --url "http://localhost:${BRIDGE_PORT:-$(fnox get BRIDGE_PORT 2>/dev/null || echo 8787)}"'
++description = "ngrok tunnel to the local bridge on your reserved static domain (NGROK_AUTHTOKEN read from env)"
++run = 'exec ngrok http --log stdout --log-format logfmt --url "https://${NGROK_DOMAIN:?set NGROK_DOMAIN in fnox.local.toml — see docs/cloud-setup.md}" "${BRIDGE_PORT:-$(fnox get BRIDGE_PORT 2>/dev/null || echo 8787)}"'
+ 
+ [tasks."bridge:deploy"]
+ hide = true
+diff --git a/scripts/bridge-serve.sh b/scripts/bridge-serve.sh
+index 81a984d..27248db 100755
+--- a/scripts/bridge-serve.sh
++++ b/scripts/bridge-serve.sh
+@@ -6,7 +6,10 @@ cd "$(dirname "$0")/.."
+ p="${BRIDGE_PORT:-$(fnox get BRIDGE_PORT 2>/dev/null || echo 8787)}"
+ scripts/tilt-serve.sh bridge-dev "curl -fsS http://localhost:$p/health >/dev/null && echo 'Bridge running: http://localhost:$p'"
+ if [ "$1" = tunnel ]; then
+-  scripts/tilt-serve.sh bridge-tunnel "grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' .tilt-inputs/logs/bridge-tunnel.log | tail -1 | sed 's/^/Public address: /'"
+-  echo "Put the public address in Jarvis › Connect Gemini › Bridge address, then copy the link from there into Gemini."
++  d="${NGROK_DOMAIN:-$(fnox get NGROK_DOMAIN 2>/dev/null || true)}"
++  [ -n "$d" ] || { echo "Set NGROK_DOMAIN (and NGROK_AUTHTOKEN) in fnox.local.toml — see docs/cloud-setup.md § ngrok." >&2; exit 1; }
++  # The domain is reserved and never changes; wait until the tunnel actually routes to the bridge.
++  scripts/tilt-serve.sh bridge-tunnel "curl -fsS https://$d/health >/dev/null && echo 'Public address: https://$d'"
++  echo "Put https://$d in Jarvis › Connect Gemini › Bridge address, then copy the link from there into Gemini (it stays the same every run)."
+ fi
+ echo "Both keep running in Tilt (http://localhost:10350); stop them there or with: mise run tilt:down"
