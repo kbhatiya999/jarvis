@@ -28,8 +28,6 @@ android {
         versionCode = appVersionCode
         versionName = appVersion
         buildConfigField("String", "LOG_LEVEL", "\"$logLevel\"")
-        // The Jarvis bridge's address for Connect Gemini (scripts/build.sh sets BRIDGE_URL from fnox).
-        buildConfigField("String", "BRIDGE_URL", "\"${System.getenv("BRIDGE_URL")?.trim()?.trimEnd('/') ?: ""}\"")
         // Phones only: the speech engine (Vosk) is ~10 MB per CPU type; x86 and MIPS builds would add ~25 MB.
         // Emulators on Apple Silicon Macs are ARM too.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }

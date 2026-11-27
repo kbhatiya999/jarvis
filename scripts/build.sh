@@ -18,10 +18,6 @@ fi
 case "$LOG_LEVEL" in error|warn|info|debug) ;; *) echo "Bad log level '$LOG_LEVEL' (error, warn, info or debug)" >&2; exit 1 ;; esac
 export LOG_LEVEL
 echo "Log level: $LOG_LEVEL"
-# The Jarvis bridge's address for Connect Gemini (tilt:bridge-deploy saves it); empty = users enter their own.
-BRIDGE_URL="${BRIDGE_URL:-$(fnox get BRIDGE_URL 2>/dev/null || true)}"
-export BRIDGE_URL
-echo "Bridge: ${BRIDGE_URL:-none}"
 echo "Building Jarvis $APP_VERSION"
 scripts/run.sh ./gradlew --no-daemon assembleRelease
 cp app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release/jarvis-$APP_VERSION.apk"

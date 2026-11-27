@@ -87,7 +87,6 @@ class MainActivity : ComponentActivity() {
                         vm.screen == "contacts" -> ContactsScreen(vm)
                         vm.screen == "logs" -> LogsScreen(vm)
                         vm.screen == "check" -> CheckScreen(vm)
-                        vm.screen == "gemini" -> GeminiScreen(vm)
                         vm.screen == "languages" -> LanguagesScreen(vm)
                         else -> ChatScreen(vm)
                     }
@@ -205,7 +204,6 @@ private fun ChatScreen(vm: JarvisViewModel) {
                         onClick = { menu = false; vm.screen = "contacts" },
                     )
                     DropdownMenuItem(text = { Text("Languages") }, onClick = { menu = false; vm.screen = "languages" })
-                    DropdownMenuItem(text = { Text("Connect Gemini") }, onClick = { menu = false; vm.screen = "gemini" })
                     DropdownMenuItem(text = { Text("Self-check") }, onClick = { menu = false; vm.screen = "check" })
                     DropdownMenuItem(text = { Text("Logs") }, onClick = { menu = false; vm.screen = "logs" })
                     DropdownMenuItem(text = { Text("Change API key") }, onClick = { menu = false; vm.editingKey = true })

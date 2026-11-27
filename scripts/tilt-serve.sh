@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts a long-running Tilt service (bridge-dev, bridge-tunnel) and waits until it is ready.
+# Starts a long-running Tilt service (gollum) and waits until it is ready.
 #   scripts/tilt-serve.sh <resource> <ready command>
 # The service keeps running in Tilt (dashboard: http://localhost:10350); stop it there or with tilt:down.
 set -euo pipefail

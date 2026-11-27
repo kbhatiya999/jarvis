@@ -10,10 +10,6 @@ fnox = "latest"
 gh = "latest"
 xcodegen = { version = "latest", os = ["macos"] } # generates ios/Jarvis.xcodeproj
 jq = "latest"
-# The Jarvis bridge (bridge/): an MCP server on Cloudflare Workers
-node = "24"
-"npm:wrangler" = "4.158.0"
-cloudflared = "2026.10.7" # tilt:bridge-tunnel: public https address for the local bridge
 ruby = "3.4"
 cmake = "latest" # gollum: builds rugged (libgit2)
 "conda:pkgconf" = "latest" # gollum: rugged needs pkg-config
@@ -147,25 +143,6 @@ run = "scripts/tilt-run.sh keystore-gen"
 description = "Copy the signing key to GitHub secrets (for the Release/Build workflows)"
 run = "scripts/tilt-run.sh secrets-push"
 
-# ---- the Jarvis bridge (bridge/): lets the Gemini app speak through Jarvis
-
-[tasks."tilt:bridge-setup"]
-description = "Once: Cloudflare token and account for the bridge, into fnox.local.toml (asks in this terminal)"
-usage = 'flag "--reset" help="Replace the saved token"'
-run = 'scripts/bridge-setup.sh ${usage_reset:+--reset}'
-
-[tasks."tilt:bridge-check"]
-description = "Check the bridge's Cloudflare setup (never prints the token)"
-run = "scripts/tilt-run.sh bridge-check"
-
-[tasks."tilt:bridge-test"]
-description = "Bridge tests"
-run = "scripts/tilt-run.sh bridge-test"
-
-[tasks."tilt:bridge-dev"]
-description = "Run the bridge locally (a Tilt service, restarts on change) on http://localhost:8787"
-run = "scripts/bridge-serve.sh dev"
-
 [tasks."tilt:gollum"]
 description = "Run Gollum (wiki over the project root's git repo) as a Tilt service on http://localhost:4567"
 run = "scripts/tilt-serve.sh gollum \"curl -fsS http://localhost:4567 >/dev/null && echo 'Gollum running: http://localhost:4567'\""
@@ -190,38 +167,12 @@ run = "scripts/tilt-serve.sh forgejo \"curl -fsS http://localhost:3001/ >/dev/nu
 description = "Run LeafWiki (Markdown wiki in .scratch/leafwiki, local only, no login) as a Tilt service on http://localhost:8080"
 run = "scripts/tilt-serve.sh leafwiki \"curl -fsS http://localhost:8080 >/dev/null && echo 'LeafWiki running: http://localhost:8080'\""
 
-[tasks."tilt:bridge-tunnel"]
-description = "Public https address for the local bridge (temporary, changes each run), to test with the real Gemini"
-run = "scripts/bridge-serve.sh tunnel"
-
-[tasks."tilt:bridge-deploy"]
-description = "Test and deploy the bridge to Cloudflare Workers; saves its address as BRIDGE_URL for app builds"
-run = "scripts/tilt-run.sh bridge-deploy"
-
-[tasks."tilt:bridge-deploy-ci"]
-description = "Deploy the bridge from GitHub Actions instead of this Mac"
-run = "scripts/tilt-run.sh bridge-deploy-ci"
-
-[tasks."tilt:bridge-logs"]
-description = "Live logs of the deployed bridge (Ctrl-C to stop)"
-run = "scripts/bridge-logs.sh"
-
 # ================================================================ steps (hidden; run by Tilt)
 
 [tasks."phone:logs"]
 hide = true
 description = "Show Jarvis's log from the phone"
 run = 'scripts/phone-logs.sh "$(cat .tilt-inputs/logs-filter 2>/dev/null || true)" "$(cat .tilt-inputs/logs-lines 2>/dev/null || echo 200)"'
-
-[tasks."bridge:check"]
-hide = true
-description = "Check the Cloudflare setup"
-run = "scripts/bridge-check.sh"
-
-[tasks."bridge:test"]
-hide = true
-description = "Bridge unit tests"
-run = "cd bridge && npm test --silent"
 
 [tasks."gollum:serve"]
 hide = true
@@ -290,26 +241,6 @@ exec forgejo web --work-path "$PWD/.tilt-inputs/forgejo" --config "$PWD/.tilt-in
 hide = true
 description = "LeafWiki on localhost:8080"
 run = 'mkdir -p .scratch/leafwiki && exec leafwiki --host=127.0.0.1 --port=8080 --data-dir=.scratch/leafwiki --disable-auth --allow-insecure=true'
-
-[tasks."bridge:dev"]
-hide = true
-description = "Bridge on localhost, restarting on change"
-run = 'cd bridge && PORT="${BRIDGE_PORT:-$(fnox get BRIDGE_PORT 2>/dev/null || echo 8787)}" exec node --watch src/node.js'
-
-[tasks."bridge:tunnel"]
-hide = true
-description = "cloudflared quick tunnel to the local bridge"
-run = 'exec cloudflared tunnel --no-autoupdate --url "http://localhost:${BRIDGE_PORT:-$(fnox get BRIDGE_PORT 2>/dev/null || echo 8787)}"'
-
-[tasks."bridge:deploy"]
-hide = true
-description = "Test and deploy the bridge"
-run = "scripts/bridge-deploy.sh"
-
-[tasks."bridge:deploy-ci"]
-hide = true
-description = "Run the Bridge workflow on GitHub"
-run = "scripts/ci-run.sh bridge-deploy"
 
 [tasks.setup]
 hide = true
