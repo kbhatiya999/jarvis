@@ -13,10 +13,7 @@ jq = "latest"
 ruby = "3.4"
 cmake = "latest" # gollum: builds rugged (libgit2)
 "conda:pkgconf" = "latest" # gollum: rugged needs pkg-config
-ghcup = "latest" # tilt:gitit: GHC + cabal installed into .tilt-inputs, gitit built on first run
-uv = "latest" # tilt:otterwiki runs from PyPI via uv
-"github:go-gitea/gitea" = { version = "latest", asset_pattern = "gitea-*-darwin-arm64", os = ["macos"] } # tilt:gitea (forgejo comes from brew: no macOS binary)
-"github:perber/leafwiki" = { version = "latest", asset_pattern = "leafwiki-*-darwin-arm64", os = ["macos"] } # tilt:leafwiki: wiki, Markdown on disk
+
 
 # How to use this file
 #
@@ -147,26 +144,6 @@ run = "scripts/tilt-run.sh secrets-push"
 description = "Run Gollum (wiki over the project root's git repo) as a Tilt service on http://localhost:4567"
 run = "scripts/tilt-serve.sh gollum \"curl -fsS http://localhost:4567 >/dev/null && echo 'Gollum running: http://localhost:4567'\""
 
-[tasks."tilt:otterwiki"]
-description = "Run Otter Wiki (wiki over this repo; first account becomes admin) as a Tilt service on http://localhost:5050"
-run = "scripts/tilt-serve.sh otterwiki \"curl -fsS http://localhost:5050/-/index >/dev/null && echo 'Otter Wiki running: http://localhost:5050'\""
-
-[tasks."tilt:gitit"]
-description = "Run Gitit (wiki over the project root's git repo) as a Tilt service on http://localhost:5001; the first run builds it (slow)"
-run = "scripts/tilt-serve.sh gitit \"curl -fsS http://localhost:5001/ >/dev/null && echo 'Gitit running: http://localhost:5001'\""
-
-[tasks."tilt:gitea"]
-description = "Run Gitea (git forge; first visit shows its setup page) as a Tilt service on http://localhost:3000"
-run = "scripts/tilt-serve.sh gitea \"curl -fsS http://localhost:3000/ >/dev/null && echo 'Gitea running: http://localhost:3000'\""
-
-[tasks."tilt:forgejo"]
-description = "Run Forgejo (git forge; first visit shows its setup page) as a Tilt service on http://localhost:3001"
-run = "scripts/tilt-serve.sh forgejo \"curl -fsS http://localhost:3001/ >/dev/null && echo 'Forgejo running: http://localhost:3001'\""
-
-[tasks."tilt:leafwiki"]
-description = "Run LeafWiki (Markdown wiki in .scratch/leafwiki, local only, no login) as a Tilt service on http://localhost:8080"
-run = "scripts/tilt-serve.sh leafwiki \"curl -fsS http://localhost:8080 >/dev/null && echo 'LeafWiki running: http://localhost:8080'\""
-
 # ================================================================ steps (hidden; run by Tilt)
 
 [tasks."phone:logs"]
@@ -184,63 +161,6 @@ mkdir -p .tilt-inputs
 printf "Precious::App.set(:wiki_options, { index_page: 'README', h1_title: true })\n" > .tilt-inputs/gollum-config.rb
 exec gollum . --host 127.0.0.1 --port 4567 --ref main --config .tilt-inputs/gollum-config.rb
 '''
-
-[tasks."otterwiki:serve"]
-hide = true
-description = "Otter Wiki on localhost:5050 (from PyPI via uv)"
-run = '''
-mkdir -p .tilt-inputs/otterwiki
-printf "REPOSITORY = '%s'\nSECRET_KEY = 'local-only-not-a-secret'\nHOME_PAGE = 'README'\n" "$PWD" > .tilt-inputs/otterwiki/settings.cfg
-export OTTERWIKI_SETTINGS="$PWD/.tilt-inputs/otterwiki/settings.cfg"
-exec uv run --no-project --with otterwiki flask --app otterwiki.server run --host 127.0.0.1 --port 5050
-'''
-
-[tasks."gitit:serve"]
-hide = true
-description = "Gitit on localhost:5001 (GHC, cabal and gitit installed into .tilt-inputs on first run)"
-run = '''
-export GHCUP_INSTALL_BASE_PREFIX="$PWD/.tilt-inputs/haskell" CABAL_DIR="$PWD/.tilt-inputs/haskell/cabal"
-export PATH="$GHCUP_INSTALL_BASE_PREFIX/.ghcup/bin:$CABAL_DIR/bin:$PATH"
-if ! command -v ghc >/dev/null; then
-  ghcup install ghc recommended --set
-  ghcup install cabal recommended --set
-fi
-if ! command -v gitit >/dev/null; then
-  cabal update
-  cabal install gitit --install-method=copy --installdir="$CABAL_DIR/bin" --overwrite-policy=always
-fi
-mkdir -p .tilt-inputs/gitit
-repo="$PWD"
-cd .tilt-inputs/gitit  # gitit writes static/ and templates/ into its working directory
-[ -f gitit.conf ] || gitit --print-default-config > gitit.conf
-perl -pi -e "s/^port:.*/port: 5001/; s/^address:.*/address: 127.0.0.1/; s|^repository-path:.*|repository-path: $repo|; s/^repository-type:.*/repository-type: Git/; s/^default-extension:.*/default-extension: md/; s/^front-page:.*/front-page: README/" gitit.conf
-exec gitit -f gitit.conf
-'''
-
-[tasks."gitea:serve"]
-hide = true
-description = "Gitea on localhost:3000, data in .tilt-inputs/gitea"
-run = '''
-export PATH="$PATH"
-mkdir -p .tilt-inputs/gitea
-[ -f .tilt-inputs/gitea/app.ini ] || printf '[server]\nHTTP_ADDR = 127.0.0.1\nHTTP_PORT = 3000\nDISABLE_SSH = true\nROOT_URL = http://localhost:3000/\n[database]\nDB_TYPE = sqlite3\n' > .tilt-inputs/gitea/app.ini
-exec gitea web --work-path "$PWD/.tilt-inputs/gitea" --config "$PWD/.tilt-inputs/gitea/app.ini"
-'''
-
-[tasks."forgejo:serve"]
-hide = true
-description = "Forgejo on localhost:3001, data in .tilt-inputs/forgejo"
-run = '''
-export PATH="/opt/homebrew/bin:$PATH"
-mkdir -p .tilt-inputs/forgejo
-[ -f .tilt-inputs/forgejo/app.ini ] || printf '[server]\nHTTP_ADDR = 127.0.0.1\nHTTP_PORT = 3001\nDISABLE_SSH = true\nROOT_URL = http://localhost:3001/\n[database]\nDB_TYPE = sqlite3\n' > .tilt-inputs/forgejo/app.ini
-exec forgejo web --work-path "$PWD/.tilt-inputs/forgejo" --config "$PWD/.tilt-inputs/forgejo/app.ini"
-'''
-
-[tasks."leafwiki:serve"]
-hide = true
-description = "LeafWiki on localhost:8080"
-run = 'mkdir -p .scratch/leafwiki && exec leafwiki --host=127.0.0.1 --port=8080 --data-dir=.scratch/leafwiki --disable-auth --allow-insecure=true'
 
 [tasks.setup]
 hide = true

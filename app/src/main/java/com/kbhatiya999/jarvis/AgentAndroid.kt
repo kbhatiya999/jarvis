@@ -27,11 +27,34 @@ object AgentAndroid {
         val app = context.applicationContext
         agent.clock = PhoneClock
         agent.scheduler = AlarmScheduler(app)
-        agent.output = Output { outcome -> ActiveModeService.speak(outcome) }
+        agent.output = Output { outcome -> ActiveModeService.speak(outcome) || (outcome.proactive && startTalkFromBackground(app, outcome)) }
         if (!armed) {
             armed = true
             agent.rearm()
         }
+    }
+}
+
+/**
+ * Jarvis decided to speak up but active mode's service is not running (stopped by the system). Android lets an app start an activity from the
+ * background only in a few cases; two apply to Jarvis when the person set them up: it is the default assistant, or its accessibility service
+ * (AppWatcher) is on. Then a no-display activity starts the service and the talk. Only with the screen on, never against the lock-screen setting,
+ * and never when active mode was turned off. Otherwise false, and the talk is offered as a notification.
+ */
+private fun startTalkFromBackground(context: Context, o: com.kbhatiya999.jarvis.core.agent.Outcome.Speak): Boolean {
+    if (ActiveModeService.running) return false // it refused for a reason (busy, quiet hours, silent): respect it
+    if (!Settings(context).activeEnabled) return false
+    if (!(AppWatcher.isEnabled(context) || JarvisAssistant.isDefault(context))) return false
+    if (context.getSystemService(android.os.PowerManager::class.java)?.isInteractive != true) return false
+    val locked = context.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
+    if (locked && !Settings(context).speakWhenLocked) return false
+    return try {
+        context.startActivity(Intent(context, TalkActivity::class.java).putExtra(TalkActivity.EXTRA_CONTEXT, o.fallbackText).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        com.kbhatiya999.jarvis.core.JarvisLog.i("Agent", "started the talk from the background (${o.source})")
+        true
+    } catch (e: Exception) {
+        com.kbhatiya999.jarvis.core.JarvisLog.w("Agent", "could not start the talk from the background", e)
+        false
     }
 }
 
@@ -94,6 +117,8 @@ class AlarmScheduler(private val context: Context) : Scheduler {
 class AgentAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.data?.schemeSpecificPart ?: return
+        // A wake-up thinks for many seconds (memory, a model call): it runs as expedited work so the process is kept alive until it is done.
+        if (id.startsWith(com.kbhatiya999.jarvis.core.memory.WakeFeature.PREFIX)) { WakeWorker.enqueue(context, id); return }
         val jarvis = AndroidPlatform.jarvis(context)
         jarvis.agent.onAlarm(id)
     }

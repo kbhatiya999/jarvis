@@ -1,0 +1,130 @@
+package com.kbhatiya999.jarvis.core.memory.local
+
+import com.kbhatiya999.jarvis.core.JarvisLog
+import com.kbhatiya999.jarvis.core.Platform
+import com.kbhatiya999.jarvis.core.Watchable
+import com.kbhatiya999.jarvis.core.memory.GraphException
+import com.kbhatiya999.jarvis.core.memory.GraphStore
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
+
+/**
+ * A write the phone makes itself (raw words it captured, what it saw after speaking, sensed State, a conversation digest), waiting for the graph.
+ * [id] is the id the statement MERGEs on, so sending it twice never makes a second copy.
+ */
+data class QueuedWrite(val id: String, val kind: String, val statement: String, val params: JsonObject, val at: Long, val attempts: Int = 0)
+
+/** What one flush did. */
+data class FlushResult(val sent: Int, val left: Int, val stoppedBecause: String? = null)
+
+/**
+ * The phone's outbox: app-owned writes that could not reach the graph yet, in order, in a file. An item leaves only when the graph returns its id;
+ * an unreachable graph stops the flush (try again later); an item the graph keeps refusing is set aside after [MAX_ATTEMPTS] in a second file, so
+ * it neither blocks the rest nor disappears.
+ */
+class WriteQueue(private val platform: Platform) {
+    private val lock = Mutex()
+
+    /** How many writes are waiting: the screens show it. */
+    val pending = Watchable(load(FILE).size)
+
+    fun items(): List<QueuedWrite> = load(FILE)
+
+    /** Writes the graph refused [MAX_ATTEMPTS] times, kept for a person to look at. */
+    fun setAside(): List<QueuedWrite> = load(FAILED)
+
+    fun add(w: QueuedWrite) {
+        val list = load(FILE).filterNot { it.id == w.id } + w
+        save(FILE, list)
+        pending.value = list.size
+    }
+
+    /** Sends what is waiting, oldest first. Never throws. */
+    suspend fun flush(graph: GraphStore): FlushResult = lock.withLock {
+        var list = load(FILE)
+        var sent = 0
+        var stopped: String? = null
+        val keep = ArrayList<QueuedWrite>()
+        for ((i, w) in list.withIndex()) {
+            if (stopped != null) { keep += w; continue }
+            try {
+                val r = graph.run(w.statement, w.params, write = true)
+                if (r.rows.isNotEmpty()) {
+                    sent++
+                } else {
+                    keep += retry(w, "nothing matched")
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                keep += list.drop(i)
+                save(FILE, keep)
+                pending.value = keep.size
+                throw e
+            } catch (e: GraphException) {
+                if (e.unreachable) {
+                    stopped = "the memory is unreachable"
+                    keep += w
+                } else {
+                    keep += retry(w, e.message ?: "refused")
+                }
+            } catch (e: Exception) {
+                keep += retry(w, e.message ?: e::class.simpleName ?: "error")
+            }
+        }
+        // Items refused too often are set aside, not lost.
+        val (alive, dead) = keep.partition { it.attempts < MAX_ATTEMPTS }
+        if (dead.isNotEmpty()) {
+            save(FAILED, load(FAILED) + dead)
+            JarvisLog.w(TAG, "${dead.size} write(s) set aside after $MAX_ATTEMPTS refusals: ${dead.joinToString { it.kind }}")
+        }
+        list = alive
+        save(FILE, list)
+        pending.value = list.size
+        if (sent > 0) JarvisLog.i(TAG, "sent $sent queued write(s), ${list.size} left")
+        FlushResult(sent, list.size, stopped)
+    }
+
+    private fun retry(w: QueuedWrite, why: String): QueuedWrite {
+        JarvisLog.w(TAG, "queued ${w.kind} not taken (${why.take(120)})")
+        return w.copy(attempts = w.attempts + 1)
+    }
+
+    private fun load(name: String): List<QueuedWrite> = try {
+        (platform.readFile(name)?.let { Json.parseToJsonElement(it) } as? JsonArray)?.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            QueuedWrite(
+                id = (o["id"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null,
+                kind = (o["kind"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                statement = (o["statement"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null,
+                params = o["params"] as? JsonObject ?: JsonObject(emptyMap()),
+                at = (o["at"] as? JsonPrimitive)?.longOrNull ?: 0L,
+                attempts = (o["attempts"] as? JsonPrimitive)?.intOrNull ?: 0,
+            )
+        } ?: emptyList()
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    private fun save(name: String, list: List<QueuedWrite>) {
+        if (list.isEmpty()) { platform.deleteFile(name); return }
+        platform.writeFile(name, JsonArray(list.map { w ->
+            JsonObject(mapOf(
+                "id" to JsonPrimitive(w.id), "kind" to JsonPrimitive(w.kind), "statement" to JsonPrimitive(w.statement),
+                "params" to w.params, "at" to JsonPrimitive(w.at), "attempts" to JsonPrimitive(w.attempts),
+            ))
+        }).toString())
+    }
+
+    companion object {
+        private const val TAG = "Queue"
+        const val FILE = "write_queue.json"
+        const val FAILED = "write_queue_failed.json"
+        const val MAX_ATTEMPTS = 8
+    }
+}

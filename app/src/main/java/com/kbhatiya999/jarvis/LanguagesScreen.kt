@@ -42,7 +42,7 @@ fun LanguagesScreen(vm: JarvisViewModel) {
     }
     var typed by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    BackHandler { vm.screen = null }
+    BackHandler { vm.closeScreen() }
 
     fun add(code: String) {
         error = languages.add(code)
@@ -54,7 +54,7 @@ fun LanguagesScreen(vm: JarvisViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { vm.screen = null }) { Text("Back") }
+            TextButton(onClick = { vm.closeScreen() }) { Text("Back") }
             Text("Languages", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
         Text(

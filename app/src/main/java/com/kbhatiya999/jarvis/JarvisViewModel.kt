@@ -7,17 +7,36 @@ import androidx.compose.runtime.setValue
 import android.os.Handler
 import android.os.Looper
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
 import com.kbhatiya999.jarvis.core.ActiveMode
 import com.kbhatiya999.jarvis.core.LiveSession
+import com.kbhatiya999.jarvis.core.memory.Answer
+import com.kbhatiya999.jarvis.core.memory.HandOff
+import com.kbhatiya999.jarvis.core.memory.Router
+import kotlinx.coroutines.CompletableDeferred
 
 class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     val jarvis = AndroidPlatform.jarvis(app)
     val settings = Settings(app)
 
     var editingKey by mutableStateOf(false)
-    /** Which screen is showing over the chat: null, "active", "reminders", "contacts", "logs" or "check". */
+    /** Which screen is showing over the chat: null, "settings", "memory-login", "models", "gemini-app", "accounts", "memory-export", "memory-convert", "setup", "active", "contacts", "logs", "check", "languages". */
     var screen by mutableStateOf<String?>(null)
-    var status by mutableStateOf("Standing by")
+
+    /** Where Back goes from [screen]: the screen it was opened from (settings), or the chat. */
+    private var returnTo: String? = null
+
+    fun open(next: String, from: String? = null) {
+        returnTo = from
+        screen = next
+    }
+
+    fun closeScreen() {
+        screen = returnTo
+        returnTo = null
+    }
+    var status by mutableStateOf("")
         private set
     var connected by mutableStateOf(false)
         private set
@@ -73,8 +92,37 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     // "That's enough": end the chat once Jarvis's goodbye has played.
     private var endAfterTurn = false
 
+    /** A request is with the router or the skill: shown in the header. */
+    var asking by mutableStateOf(false)
+        private set
+
+    /** A statement that would change or delete a lot of memory, waiting for the user's yes or no. */
+    var pendingConfirm by mutableStateOf<ConfirmRequest?>(null)
+        private set
+
+    class ConfirmRequest(val statement: String, val answer: CompletableDeferred<Boolean>)
+
     init {
         VoiceChatService.onStopRequested = { endSession() }
+        jarvis.memory.confirmer = { statement ->
+            val d = CompletableDeferred<Boolean>()
+            pendingConfirm = ConfirmRequest(statement, d)
+            try { d.await() } finally { pendingConfirm = null }
+        }
+    }
+
+    fun answerConfirm(yes: Boolean) { pendingConfirm?.answer?.complete(yes) }
+
+    /** A hand-off card's "Copy and open Gemini". */
+    fun openGemini(prompt: String): String = jarvis.memory.openGemini(prompt)
+
+    /** A hand-off card's "Run here instead". */
+    fun runHere(prompt: String) {
+        asking = true
+        jarvis.memory.runHereAsync(HandOff.requestOf(prompt)) { answer ->
+            asking = false
+            if (answer is Answer.Failed) jarvis.conversation.addDecision("Memory: ${answer.message} Nothing was saved.")
+        }
     }
 
     /** The mic is on: keep it working when the screen locks (a microphone foreground service). */
@@ -82,8 +130,26 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         if (on) VoiceChatService.start(getApplication()) else VoiceChatService.stop(getApplication())
     }
 
+    /** The Stop button: gives up on the request in progress. A tool call that already wrote stays written, and the chat shows each as saved. */
+    /** A message typed in a friend's chat: sent to their Jarvis directly (no model involved), and shown in that chat. */
+    fun sendToFriend(contactName: String, text: String) {
+        val t = text.trim()
+        if (t.isEmpty()) return
+        val contact = jarvis.contacts.find(contactName).singleOrNull() ?: return
+        viewModelScope.launch {
+            val error = jarvis.relay.send(contact, t)
+            if (error == null) jarvis.conversation.addSent(contact.name, t) else jarvis.conversation.addDecision("Could not send to ${contact.name}'s Jarvis: $error")
+        }
+    }
+
+    fun stopAsking() {
+        jarvis.memory.cancelAsk()
+        asking = false
+    }
+
     fun saveKey(key: String) {
-        jarvis.saveApiKey(key)
+        // The key belongs to the Gemini account in use (it is also the app's key from now on).
+        jarvis.memory.settings.setKey(com.kbhatiya999.jarvis.core.memory.Provider.GEMINI, key.trim())
         editingKey = false
         endSession() // reconnect with the new key next time
     }
@@ -111,11 +177,31 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         val t = text.trim()
         if (t.isEmpty()) return
         writer.addUser(t)
-        ensureSession().sendText(t)
+        val memory = jarvis.memory
+        if (!memory.enabled) {
+            ensureSession().sendText(t)
+            return
+        }
+        // v3: the router decides: run the skill here, copy it to the Gemini app, wait, or just talk.
+        asking = true
+        memory.askAsync(t) { answer ->
+            asking = false
+            when (answer) {
+                is Answer.UseVoice -> {
+                    // Small talk needs no explanation; anything else that skipped memory says why, so it is never silent.
+                    if (answer.reason != Router.NO_MEMORY) jarvis.conversation.addRoute("voice only · ${answer.reason}. Nothing was saved.")
+                    ensureSession().sendText(t)
+                }
+                is Answer.Failed -> jarvis.conversation.addDecision("Memory: ${answer.message} Nothing was saved.")
+                else -> {} // the reply, or why it waits, is already in the chat
+            }
+        }
     }
 
     fun endSession() {
         currentToken = Any()
+        // A voice talk on the chat screen ended: what was said that never reached memory is kept by a digest a minute later.
+        if (session != null) jarvis.memory.conversationEnded()
         session?.close()
         if (OneJarvis.chat === session) OneJarvis.chat = null
         session = null
@@ -159,7 +245,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             writer.closeTurn()
             if (endAfterTurn) {
                 val wait = session?.playbackRemainingMs() ?: 0
-                main.postDelayed({ if (live()) { endSession(); status = "Standing by" } }, wait + 300)
+                main.postDelayed({ if (live()) { endSession(); status = "" } }, wait + 300)
             }
         }
         override fun onEndRequested() { if (live()) endAfterTurn = true }
@@ -172,12 +258,14 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             connected = false
             if (listening) keepAlive(false)
             listening = false
-            status = reason ?: "Standing by"
+            status = reason ?: ""
         }
     }
 
     override fun onCleared() {
         VoiceChatService.onStopRequested = null
+        pendingConfirm?.answer?.complete(false)
+        jarvis.memory.confirmer = null
         endSession()
         jarvis.conversation.save()
     }

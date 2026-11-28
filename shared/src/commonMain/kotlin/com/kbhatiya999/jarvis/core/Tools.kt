@@ -8,16 +8,25 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /** Functions Gemini may call during a conversation. Main thread only. */
 class Tools internal constructor(private val jarvis: Jarvis) {
-    val declarations: JsonArray = JsonArray(listOf(JsonObject(mapOf(
-        "functionDeclarations" to JsonArray(listOf(
+    /** What the voice model may call. Read when a session starts: `ask_jarvis` is offered only once the memory feature is switched on. */
+    val declarations: JsonArray
+        get() = JsonArray(listOf(JsonObject(mapOf("functionDeclarations" to JsonArray(functions() + memoryFunctions())))))
+
+    private fun memoryFunctions(): List<JsonObject> = if (!jarvis.memory.enabled) emptyList() else listOf(
+        fn("ask_jarvis", "Look up or change the user's long-term memory: their plans, routines, goals, deadlines, what is due today, " +
+            "or anything they told you before that memory should hold. Call it whenever they ask about, or tell you, something their " +
+            "memory should keep, or decide something (done, later, a new time, a problem, a plan), passing their request in their words, " +
+            "once per decision rather than for every sentence. Then say the result in your own words. If it says it will come back " +
+            "with a deeper answer, say so and carry on. If it says the request was copied for the Gemini app, tell them to open Gemini, " +
+            "start a Task chat and paste. Never decide, promise or say something was saved unless the result says so.",
+            "request" to "The user's request, in their words."),
+    )
+
+    private fun functions(): List<JsonObject> =
+        listOf(
             fn("send_message", "Send a message to another person's Jarvis, which will pass it on to them.",
                 "contact" to "Name of the contact, as listed in your contacts.",
                 "message" to "The message to deliver, written for the other person."),
-            fn("add_reminder", "Add a standing reminder: something you look after in general, with no set time " +
-                "(e.g. \"drink water\", \"stretching every hour\"). For a specific time, use set_timed_reminder.",
-                "reminder" to "What to remind them about, e.g. \"stretching every hour\"."),
-            fn("remove_reminder", "Stop a standing reminder.",
-                "reminder" to "The reminder to remove, as listed."),
             fn("set_timed_reminder", "Remind the user of something at a set time: Jarvis says it when it's due.",
                 "reminder" to "What to remind them, in their words, e.g. \"call Mom\".",
                 "time" to "When it's due, local time, as YYYY-MM-DDTHH:MM, worked out from the current local time."),
@@ -31,29 +40,19 @@ class Tools internal constructor(private val jarvis: Jarvis) {
                 "(the user talking to someone else, a TV, noise, a half-heard fragment). It makes no sound."),
             fn(END_CONVERSATION, "End this conversation: the user wants you to stop or is done (\"stop\", \"that's " +
                 "enough\", \"never mind\", \"goodbye\", \"power down\"). Say a very short acknowledgement first."),
-        ))
-    ))))
+        )
 
     /** Runs a call and hands the result to [reply], possibly later (sending goes over the network). */
     fun call(name: String, args: JsonObject, reply: (JsonObject) -> Unit) {
-        val reminders = jarvis.reminders
         when (name) {
             "send_message" -> sendMessage(args.str("contact"), args.str("message"), reply)
-            "add_reminder" -> reply(
-                if (reminders.add(args.str("reminder"))) ok("Added. Reminders now: ${reminders.items.value.joinToString("; ")}")
-                else error("Empty or already a reminder.")
-            )
-            "remove_reminder" -> {
-                val removed = reminders.remove(args.str("reminder"))
-                reply(
-                    if (removed.isNotEmpty()) ok("Removed: ${removed.joinToString("; ")}")
-                    else error("No such reminder. Current reminders: ${reminders.items.value.joinToString("; ").ifEmpty { "none" }}")
-                )
-            }
             "set_timed_reminder" -> reply(timed(jarvis.agent.timedReminders.add(args.str("reminder"), args.str("time")), "Set"))
             "move_timed_reminder" -> reply(timed(jarvis.agent.timedReminders.move(args.str("reminder"), args.str("time")), "Moved"))
             "cancel_timed_reminder" -> reply(timed(jarvis.agent.timedReminders.cancel(args.str("reminder")), "Cancelled"))
             "list_timed_reminders" -> reply(ok("Timed reminders still to come: ${jarvis.agent.timedReminders.describePending()}"))
+            "ask_jarvis" ->
+                if (jarvis.memory.enabled) jarvis.memory.askFromVoice(args.str("request"), reply)
+                else reply(error("Memory is not switched on in this app."))
             else -> reply(error("Unknown function $name"))
         }
     }

@@ -58,21 +58,6 @@ step('release-ci', 'release:ci', 'release')  # the release pipeline, on GitHub A
 local_resource('gollum', serve_cmd=logged('gollum', 'mise run -q gollum:serve'), labels=['notes'],
                links=[link('http://localhost:4567', 'Gollum')],
                trigger_mode=TRIGGER_MODE_MANUAL, auto_init=False)
-local_resource('otterwiki', serve_cmd=logged('otterwiki', 'mise run -q otterwiki:serve'), labels=['notes'],
-               links=[link('http://localhost:5050', 'Otter Wiki')],
-               trigger_mode=TRIGGER_MODE_MANUAL, auto_init=False)
-local_resource('gitit', serve_cmd=logged('gitit', 'mise run -q gitit:serve'), labels=['notes'],
-               links=[link('http://localhost:5001', 'Gitit')],
-               trigger_mode=TRIGGER_MODE_MANUAL, auto_init=False)
-local_resource('gitea', serve_cmd=logged('gitea', 'mise run -q gitea:serve'), labels=['forge'],
-               links=[link('http://localhost:3000', 'Gitea')],
-               trigger_mode=TRIGGER_MODE_MANUAL, auto_init=False)
-local_resource('forgejo', serve_cmd=logged('forgejo', 'mise run -q forgejo:serve'), labels=['forge'],
-               links=[link('http://localhost:3001', 'Forgejo')],
-               trigger_mode=TRIGGER_MODE_MANUAL, auto_init=False)
-local_resource('leafwiki', serve_cmd=logged('leafwiki', 'mise run -q leafwiki:serve'), labels=['notes'],
-               links=[link('http://localhost:8080', 'LeafWiki')],
-               trigger_mode=TRIGGER_MODE_MANUAL, auto_init=False)
 
 # ---- pipelines
 # release: everything happens on this Mac; GitHub only stores the release for Obtainium.

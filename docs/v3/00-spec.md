@@ -118,6 +118,12 @@ The bridge and SurrealDB were removed from the Android build and dev tooling; se
 5. **Scheduler reads the graph** (`next_action_at`), so proactive nudges work without Gemini.
 6. Migrate the live graph to the v3 schema (the regression suite is the gate).
 
+**Status 2026-11-28:** steps 2 to 4 are built in the Android app ([03](03-android-thin-client.md) section 14). Step 1 was not done as
+written: the app carries its own new skill text for the PARA-close schema, run on the phone but not yet tried in Gemini. Step 6 became
+a **conversion** (the earlier memory copied whole into the database, drafted by rules, formed by Gemini, and proved lossless by a program; replacing the
+existing database in place only after a verified backup; [03](03-android-thin-client.md) "Converting the earlier memory"); it passed on a real Neo4j with kb's real
+export and has not yet run on the real Aura. Step 5 is not built.
+
 ## 10. Open questions
 
 Each has a recommended default; none blocks step 1.
@@ -139,6 +145,11 @@ Each has a recommended default; none blocks step 1.
 | Q14 | **Collapse Task, Routine and Appointment into one `Task`** with optional recurrence and start time? Fewer labels, one fewer type fork; touches about fifteen reads and changes nothing about filing | No, keep three |
 | Q15 | **Which of D′.1's remaining templates to port** to the PARA-close schema (about half are done: the ones the scenarios use) | Port on demand, from the competency questions |
 | Q12 | **Voice into the skill.** Gemini Live handles basic talk; when a spoken request needs memory, does the voice model call `ask_jarvis` (a function tool) and wait for the local runtime | Yes, as a function tool; hand-off cases answer "copied, open Gemini" |
+
+**Defaults the code took on 2026-11-28** (the recommended ones; kb has not reviewed them): Q2 the skill text is bundled in the app.
+Q4 both ways in, OAuth through Aura's hosted MCP first (kb's choice, 2026-11-28) and the Query API with the database password as the fallback; neither has reached a real Aura yet. Q5 and Q7 as recommended. Q6 rules, then a small Gemini
+call, then heavy. Q10 a hand-edited Kotlin list, with a Test button in the app instead of a build step. Q11 the graph is re-read when
+the app opens. Q12 `ask_jarvis` is a function tool of the voice model. Q8 the shared bridge code is untouched.
 
 ## 11. Document map
 

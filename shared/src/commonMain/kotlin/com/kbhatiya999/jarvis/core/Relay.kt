@@ -182,6 +182,9 @@ class Inbox internal constructor(private val jarvis: Jarvis) {
     }
 
     /** Messages Jarvis hasn't said out loud yet; taking them marks them as said. */
+    /** Whether messages are waiting to be said (does not take them). */
+    fun hasPending(): Boolean = stringList(store.get("pending")).isNotEmpty()
+
     fun takePending(): List<String> {
         val list = stringList(store.get("pending"))
         store.set("pending", null)

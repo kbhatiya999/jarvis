@@ -141,6 +141,16 @@ class LiveSession internal constructor(
     @kotlin.concurrent.Volatile var lastVoiceAt = 0L
         private set
 
+    /** Tool calls the model is waiting on (an `ask_jarvis` may take many seconds): the holder keeps the conversation open meanwhile. */
+    var toolsPending = 0
+        private set
+
+    /** Told whenever [toolsPending] changes. Not part of [Listener], so the iPhone's listeners are unaffected. */
+    var onToolsChanged: ((Int) -> Unit)? = null
+
+    /** A tool's result (its text) that arrived after this session closed (the answer would otherwise be lost): the holder shows it elsewhere. */
+    var onLateToolResult: ((name: String, text: String) -> Unit)? = null
+
     /** Loudness (RMS of 16-bit little-endian PCM) above which a chunk counts as someone talking. */
     private fun isVoice(pcm: ByteArray): Boolean {
         var sum = 0.0
@@ -263,7 +273,18 @@ class LiveSession internal constructor(
                     return@forEach
                 }
                 replied = true // acting on what the user said counts as answering it (for the log)
-                jarvis.tools.call(name, call.obj("args") ?: JsonObject(emptyMap())) { result -> sendToolResponse(id, name, result) }
+                toolsPending++
+                onToolsChanged?.invoke(toolsPending)
+                jarvis.tools.call(name, call.obj("args") ?: JsonObject(emptyMap())) { result ->
+                    toolsPending = (toolsPending - 1).coerceAtLeast(0)
+                    onToolsChanged?.invoke(toolsPending)
+                    if (closed) {
+                        val text = ((result["result"] ?: result["error"]) as? JsonPrimitive)?.content
+                        if (!text.isNullOrBlank()) onLateToolResult?.invoke(name, text)
+                    } else {
+                        sendToolResponse(id, name, result)
+                    }
+                }
             }
             return
         }

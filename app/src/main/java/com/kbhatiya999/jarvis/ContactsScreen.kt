@@ -67,14 +67,14 @@ fun ContactsScreen(vm: JarvisViewModel) {
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
-    BackHandler { vm.screen = null }
+    BackHandler { vm.closeScreen() }
 
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { vm.screen = null }) { Text("Back") }
+            TextButton(onClick = { vm.closeScreen() }) { Text("Back") }
             Text("Contacts", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
         Text(

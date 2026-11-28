@@ -1,8 +1,9 @@
 # Android thin client: architecture
 
-Status: **draft, 2026-11-27.** Design only; no code written for it yet. Parent: [00-spec.md](00-spec.md). The skill it
-runs: [02-jarvis-skill.md](02-jarvis-skill.md). Constraints from `AGENTS.md`: Android only; new logic goes in
-`shared/commonMain` without Android-only APIs so the iOS targets keep compiling; no iOS UI or wiring.
+Status: **designed 2026-11-27; delivery steps 2 to 4 built 2026-11-28** (what exists, what differs from this design and
+what is verified: section 14). Sections 1 to 13 are the design as written; where the code differs, section 14 says so.
+Parent: [00-spec.md](00-spec.md). The skill it runs: [02-jarvis-skill.md](02-jarvis-skill.md). Constraints from `AGENTS.md`:
+Android only; new logic goes in `shared/commonMain` without Android-only APIs so the iOS targets keep compiling; no iOS UI or wiring.
 
 ## 1. What "thin" means
 
@@ -66,70 +67,48 @@ data class ModelOption(
 )
 ```
 
-- One dropdown **per role** (voice, light, heavy), filtered to models whose `roles` include it and whose provider has a
-  key and is allowed by the toggle.
+- **Checkboxes, not dropdowns** (Settings, Models): every model is one row with a **Light** and a **Heavy** checkbox, grouped by provider and listed **newest first** within each. The first ticked model
+  whose provider is usable (a key, and powerful models on for Groq and OpenRouter) answers; if it fails the next ticked one does; **nothing unticked is ever used**, and with nothing ticked the catalogue's
+  first suggestion runs. Until the person ticks or unticks anything, each kind of request has the models *suggested* for it (`ModelOption.roles`), and "Suggested light/heavy" goes back to them. Paid models are
+  never suggested. Under each model the screen shows the result of the last key test for it.
 - **"Add my own model"**: a text field per provider. The name is stored on the phone, appears in that provider's
-  dropdowns, and is passed through unchanged. If the provider rejects it, the app says so and falls back to the last
-  working choice. User-added names carry no role: they are offered in every role dropdown for that provider.
+  group, and is passed through unchanged. If the provider rejects it, the app says so and moves to the next ticked model.
+  User-added names carry no role: they can be ticked for either kind of request.
 - The default list is **edited by hand per release** and a build step warns when an id is unknown to the provider
   (spec Q10). **No model ids are fixed in this doc**: ids change often; the one existing constant is the Live voice model.
 - Selected models and custom names are plain preferences (not secrets). Keys are secrets.
 
-## 4. The router
+## 4. The router: light first, the model escalates (rewritten 2026-11-28)
 
-A pure function `route(request, state) -> Route`, in `commonMain`, with unit tests.
-
-### 4.1 Inputs
+There is **no classifier** any more: no command words, no keyword rules, no small-model guess (kb: "there are no commands";
+understanding is the models' job). `Router.route(RouteInput)` in `commonMain` only decides **where** a run can happen, from facts:
 
 | Input | Values |
 |---|---|
-| `source` | voice, text, alarm, notification |
-| `taskClass` | light or heavy (4.3) |
-| `toggle` | powerful models ON or OFF |
-| `keys` | which provider keys exist |
-| `network` | online or offline |
-| `neo4j` | reachable or not (last health check) |
-| `quota` | Gemini free-tier limit recently hit |
+| `source` | voice, text, wake, notification |
+| `taskClass` | light (the quick side) or heavy (the deep side) |
+| `toggle` | "Run everything on this phone" on or off |
+| `keys`, `chosen` | which provider keys exist; which models are ticked for light and heavy |
+| `neo4jConfigured`, `neo4jReachable` | a login exists; the last call did not fail to connect in the last 2 minutes |
+| `geminiQuotaHit` | Gemini's free limit was hit in the last 30 minutes |
 
-### 4.2 Outputs (a `Route`)
+Outputs: `Local(model)`, `HandOff`, `VoiceOnly` (no memory), `Defer(reason)` (waits, nothing saved). Toggle on never hands off; toggle
+off never calls Groq or OpenRouter.
 
-- `Local(model)`: run `SkillRuntime` with that model.
-- `HandOff(prompt)`: copy and open the Gemini app.
-- `VoiceOnly`: answer from the live voice model; no memory (offline, or the request needs none).
-- `Defer(reason)`: queue it and say why (offline, no key).
+**How a request runs** (`Memory.ask`):
 
-### 4.3 Rules (first match wins)
+1. **Capture.** The user's own words are written as `Event {type:'said', by:'phone'}` before any model runs (secret-shaped text becomes
+   `[secret withheld]`). Offline, the write waits in the outbox (section 15). The Event's id goes to the model as YOUR WORDS.
+2. **Quick side.** A ticked light model runs the skill (`RunKind.QUICK`, 8 graph calls) with what the phone already knows. Its first
+   decision is whether this needs the deep side; if so it calls `escalate(reason)` before reading widely.
+3. **Deep side,** only on escalation (or when the quick run used all its calls without writing): a ticked heavy model on the phone
+   (`RunKind.DEEP`, 12 calls) when the toggle is on, else a hand-off to the Gemini app. Either way it carries "already saved: …" from the
+   quick run so nothing is written twice.
+4. A **spoken** request never waits for the deep side: Jarvis says it will think it through, the deep run (or the hand-off) happens in the
+   background, and the answer comes back as a spoken follow-up or a notification. After a hand-off to Gemini, a follow-up wake 30 minutes
+   later looks for Gemini's writes (`by` starts with `gemini:`) and says what changed.
 
-| # | Condition | Route |
-|---|---|---|
-| 1 | request needs no memory (chit-chat, "what time is it", end conversation) | `VoiceOnly` |
-| 2 | Neo4j unreachable or no credentials | `VoiceOnly`, and say memory is unavailable; never pretend a write happened (H2) |
-| 3 | toggle ON | `Local(best model in the pool for this class)` |
-| 4 | toggle OFF and class is **light** | `Local(Gemini light model)`; if the Gemini quota is hit, `Defer` or `HandOff` |
-| 5 | toggle OFF and class is **heavy**, `source` is voice or text | `HandOff` |
-| 6 | toggle OFF and class is heavy, `source` is alarm | `Local(Gemini model)` with a reduced plan; the user cannot paste at 3 a.m. (spec Q6 to tune) |
-| 7 | no usable provider | `Defer` |
-
-Toggle ON never produces `HandOff`. Toggle OFF never calls Groq or OpenRouter.
-
-Task classes (starting point, tune with real use; spec Q6):
-
-| Class | Examples (commands from the skill) |
-|---|---|
-| **light** | capture ("tell me things"), done/skipped, `today`, `check`, `profile`, `set`, `help`, `status`, `why` |
-| **heavy** | a new deadline intention (backward planning, A1), `brief` over many items, `recall` across history, `beliefs` review, reflection and consolidation, anything that rewrites many nodes, `nuke` and migrations |
-
-Classification: **command word first** (cheap, deterministic); otherwise a small Gemini call that returns `light` or
-`heavy`; if that fails, default to `heavy`'s safe side (no write is made on the guess).
-
-### 4.4 From voice
-
-Gemini Live handles ordinary talk. When a spoken request needs memory, the voice model calls the function
-`ask_jarvis(request)`, which runs the router:
-
-- `Local`: the result is returned to the voice model, which speaks it.
-- `HandOff`: the function returns a short instruction ("I've copied it; open Gemini and paste"), and the app also
-  shows a notification with an "Open Gemini" action.
+The settings screen's "What happens to a request" shows the route for each source from the same function.
 
 ## 5. Running the skill locally
 
@@ -171,17 +150,35 @@ sync point (spec D10, spec Q11).
 
 The toggle ON removes this path entirely.
 
-## 7. Scheduler
+## 7. Self-wake (rewritten 2026-11-28; replaces "Scheduler")
 
-`AgentAndroid` already provides exact alarms, re-arming after reboot, idempotency and a journal. v3 adds a source of
-wake-up times:
+Nothing external triggers Jarvis: it keeps its own state, wakes itself, thinks, acts, and chooses its next wake. The agent framework's
+exact alarms (`AlarmScheduler`, re-armed after reboot, handled once) carry **one** timer, `wake:next`, owned by `WakeFeature`.
 
-- After any write (local or discovered by re-reading), the app asks the graph for `min(next_action_at, next_nudge_at)`
-  of active wants and schedules one alarm (replacing the previous).
-- When the alarm fires: `route(source = alarm)`, run the check (`check` / A1 guard), speak or notify only if the
-  skill decides to speak; "stay silent" is a judged outcome and is logged (P2).
-- Alarms work with the toggle OFF using the Gemini model (rule 6); the full A1 guard runs locally so the Gemini
-  runtime's limit (acts only when messaged) does not apply to the phone.
+**When it wakes** (`WakePlanner.next`, pure and unit-tested):
+- the earliest **planned talk**: a pending `Move.due_at`, or a want's `next_nudge_at`, from the working set (overdue up to 12 h is still raised);
+- a **follow-up** after a hand-off, or one **retry** 15 minutes after a talk that could not be delivered;
+- otherwise a **regular look** every 3 hours; the first one after quiet hours is the **morning** look;
+- with the toggle on, a **night sort** at 2:30 when 15 or more things are unsorted or the oldest is more than 2 days old.
+
+Then moved out of quiet hours (from Active mode), past a "be quiet until" the person asked for, past a used-up free quota, never closer
+than 10 minutes to the last wake, and to tomorrow once today's cap of spoken talks (8) is reached.
+
+**On a wake** (an expedited WorkManager job, because a model call outlasts a broadcast): read the working set again; check it may speak
+(`mustStayQuiet`: off, quiet-until, quiet hours, daily cap, the gap after the last talk, quota); check a planned talk still stands (Gemini may
+have moved or finished it; then no model is even asked); run a **light wake turn** (`RunKind.WAKE`, 6 calls) with the situation in plain
+words. It ends in `speak(text)` or `stay_quiet(reason)`; both are logged. A night sort runs on the deep side and only on the charger and Wi-Fi.
+
+**Delivering a talk** (Android 14 will not start the microphone service from the background):
+1. Active mode is running and it is a good moment (not on a call, not Do Not Disturb, not silent, not locked unless allowed) → a **voice
+   conversation** Jarvis starts. It listens 20 s for an answer; each decision goes to `ask_jarvis` and is written by the skill.
+2. Otherwise, if Jarvis is the default assistant or the AppWatcher accessibility service is on → the talk screen is started from the
+   background (`TalkActivity`), which may start voice (a system exemption; **not verified on the phone**).
+3. Otherwise a **notification** with Talk and an inline **Reply**; the reply runs in the background and its answer comes back as a
+   notification; a reply that needs the deep side gets "Copy for Gemini".
+
+**Engagement** (charter G1): when a talk ends the phone records the outcome on the talk's Move (`ignored` when nobody answered; the skill's
+own outcome when they talked); after two ignored talks in a row the gap after speaking doubles, up to eight times; an answer resets it.
 
 ## 8. Settings (new screens)
 
@@ -196,15 +193,20 @@ wake-up times:
 
 Removed: **Connect Gemini** (the bridge link screen).
 
-## 9. Data on the phone
+## 9. Data on the phone (rewritten 2026-11-28)
 
-| Data | Where | Notes |
-|---|---|---|
-| API keys, Neo4j password | secrets store (Android Keystore-backed) | never logged |
-| toggle, model picks, custom model names | plain preferences | |
-| profile cache, last `min(next_*)`, pending hand-offs | key-value store | rebuildable from the graph |
-| conversation memory and decisions | existing `Conversation` store | |
-| the memory of the person | **not on the phone** | in Neo4j |
+Neo4j stays the **one long-term memory**, shared with Gemini's Jarvis. The phone keeps only small, fast memories it can rebuild, plus
+what only a phone can have.
+
+| Data | File / store | Lifetime | Notes |
+|---|---|---|---|
+| API keys, Neo4j password, OAuth tokens | secrets store (Keystore) | until changed | never logged |
+| settings, ticked models, key health, wake log, sense marks | preferences | local | |
+| **outbox** of the phone's own writes | `write_queue.json`, `write_queue_failed.json` | until the graph returns the id | captured words, outcomes, sensed State, digests; MERGE by id, so sending twice is harmless; set aside after 8 refusals |
+| **working set** | `working_set.json` | read again at app open, on a wake, after writes, every 30 min | one read: profile, planned talks, today and tomorrow, deadlines, hurdles, outcomes and talks of 48 h, words said lately, unsorted count, State, Gemini's skill version; ignored when read from another database |
+| **catalogue** (word search) | `catalogue.json` | read again every 6 h with the working set | every filed item, Area, person and thing by title (no long text, never the vault) |
+| **chats** | `conversation.json` | 30 days, and only once digested | one thread for Jarvis, one per friend; persisted ids |
+| the memory of the person | **not on the phone** | | in Neo4j |
 
 ## 10. Failure and degraded modes
 
@@ -241,3 +243,348 @@ The bridge link screen, its menu item and the `BuildConfig.BRIDGE_URL` field are
   safe path; verify on a device.
 - The British-butler persona in `Prompts.PERSONA` ("Sir"/"Madam") conflicts with the skill's rule to use the profile's
   name and pronouns. Decide whether the persona survives for voice.
+
+## 14. What was built (2026-11-28: delivery steps 2 to 4)
+
+Branch `v3-spec-and-bridge-removal`. Everything below is in `shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/` unless
+a path is given; tests are in `shared/src/androidUnitTest/.../core/memory/`.
+
+| Block (section 2) | File | What it does |
+|---|---|---|
+| `Router` and the classifier | `Router.kt` | the rule table of 4.3 as a pure function; `Classifier` = command word, then phrases, else "heavy, not confident" |
+| `ModelCatalog` | `ModelCatalog.kt` | the dropdown lists per role, plus the user's own model names; **Gemini is free-tier only** (the paid-only 4 Carbon, Neon and Argon are left out; checked against Google's pricing page on 2026-11-28) |
+| `LlmProvider` | `LlmProvider.kt` | one OpenAI-style client with tool calling for Gemini, Groq and OpenRouter; `listModels` for the Test buttons |
+| `Neo4jClient` | `Neo4jClient.kt` | the Query API (`POST /db/{db}/query/v2`, basic auth); accepts `neo4j+s://` addresses. The **password route** |
+| `McpOAuth`, `McpGraph` | `McpOAuth.kt`, `McpGraph.kt`, `app/.../OAuthRedirectActivity.kt` | the **OAuth route** (default, kb 2026-11-28): sign in to Aura's hosted MCP in the browser, then call its `read-cypher` and `write-cypher` tools. Both routes are a `GraphStore`, so nothing above them changed |
+| tool guardrails | `GraphTools.kt` | `get-schema`, `read-cypher`, `write-cypher`; read-only, one statement, size cap, destructive-statement confirmation, third-party rules |
+| `SkillRuntime` | `SkillRuntime.kt` | profile read, system prompt, tool loop with a call budget, one retry on a tool error |
+| the skill text | `SkillText.kt` | the first skill text written for the PARA-close schema, with the queries of [06](06-para-schema.md) |
+| memory setup | `MemorySchema.kt` | creates the constraints, indexes, Archive, seven State slots and profile node; idempotent |
+| orchestration | `Memory.kt` | route, run, hand off, wait, retry, check what Gemini wrote; `ask_jarvis` for the voice model |
+| settings | `MemorySettings.kt` | toggle, picks, custom names, keys (secrets), queues |
+| `HandOff` | `HandOff.kt` and `app/.../GeminiHandOff.kt` | the prompt; the clipboard, the Gemini launch intent, the "Open Gemini" notification |
+| screens | `app/.../ChatScreen.kt`, `SettingsScreen.kt`, `MemoryScreen.kt`, `JarvisViewModel.kt` | the chat-first UX (below); typed text goes through the router; a confirm dialog |
+| the Gemini skill | `GeminiSkill.kt`, [gemini-skill.md](gemini-skill.md) | the same skill text for the Gemini app, generated (a test fails when the file is stale); "Copy the Gemini skill" in the app |
+| export | `MemoryExport.kt`, `app/.../ExportFiles.kt`, `MemoryScreen.kt` | Settings, Export memory: the whole graph, read-only, as one JSON file in Downloads; private items left out unless asked; the skill's own `JarvisConfig` and `Migration` nodes never included |
+| `Tools` | `core/Tools.kt` | `ask_jarvis(request)`, offered only once the feature is on |
+| secrets | `app/.../AndroidPlatform.kt` | Keystore-encrypted `neo4j_password`, `groq_key`, `openrouter_key` |
+
+### Where the code differs from sections 1 to 13
+
+1. **Rule 2 applies to a local run only.** A hand-off is allowed when the phone has no Neo4j login, because the Gemini app reaches the
+   graph through its own connector, and a hand-off never claims a write. With the toggle on, no login means voice only. A setting,
+   "Use the Jarvis skill in the Gemini app", switches the feature on for someone who has no phone login.
+2. **Tool arguments.** `params` is JSON text (an object is accepted too), because Gemini's OpenAI layer rejects an object schema with no
+   properties. `write-cypher` has a required `reason`; the app shows it as the decision line (H1).
+3. **The skill text is bundled** in the app (spec Q2 is still open), and the same text is generated for the Gemini app as
+   [gemini-skill.md](gemini-skill.md). It is new text for the new schema and has **not** been run on any model. `nuke` and migrations are not offered on the phone.
+4. **Privacy toward third parties (Q5) is a best-effort guard**: a Groq or OpenRouter statement must filter on `visibility`; the
+   word `vault` is refused; rows holding a private or vault node are withheld; `private` has a per-provider opt-in. It guards against a
+   careless model, not a hostile one.
+5. **Write confirmation (Q7):** a `DETACH DELETE`, a `DROP`, a delete or set that nothing narrows, or anything naming the vault asks in
+   the app. A spoken or alarm request cannot confirm, so it is refused.
+6. **A refused model id** triggers a fallback: the last model that worked, else the next one in the catalogue.
+7. **Two ways in, OAuth first.** The design chose the Query API (spec Q4); kb chose the OAuth route on 2026-11-28, so signing in to Aura is the
+   default and the password route stays as the fallback.
+8. **"Set up memory"** (not in the design) applies the schema to an empty database. The settings screens differ from section 8: see "The UX as built".
+9. **A hand-off leaves a pending record**; on the next app open the phone reads the graph for Events since then and says what changed,
+   or asks whether the paste happened.
+
+### The UX as built (2026-11-28, redrawn after kb's review)
+
+- **Chat first.** The home screen is the conversation. Under the title, two chips say where memory stands (ready, not tested, not set up,
+  through the Gemini app, off) and where requests run (all here, or Gemini free models only). Until setup is finished, the **current step** is pinned above the conversation ("Setup: 2 of 6 done, Prepare the database" and one Continue button) and can be hidden.
+- **One Setup screen, six steps, in order** (`SetupGuide`, `SetupScreen`): Gemini key; sign in to memory; prepare the database; add the connector in Gemini;
+  create the skill in Gemini; test it in Gemini. Done steps fold up, the current one is open, the rest say "Later"; each step waits for the one before.
+  The database step looks at what the database holds (`MemorySchema.Layout`): **empty** offers "Set up the database"; **old layout** or other data offers
+  no set-up at all, only "Export this memory" and "Use another database" (a new address starts the sign-in again); **already Jarvis** is done. The Gemini
+  steps show each value with its own Copy button (connector name and MCP address; skill name, description, instructions), and open the Gemini **web**
+  pages in the browser rather than the Gemini app: `gemini.google.com/u/N/apps` (Connected apps; Google's help links to `/apps`) and `/u/N/skills`
+  (sidebar, Customize, Skills), with N the Google account number the user picks (`GeminiLinks`; 0 is the first account the browser signed in, 1 the second).
+  Custom connectors are only added in the web app (Google's help and a third-party guide), and the app opens the browser through the browser-selector
+  intent so the Gemini app does not take the link. Checked: the paths exist and a made-up path is a 404. **Not** checked: that a signed-in account lands on
+  the connector and skill screens from these addresses (`/skills` is undocumented), or that a skill uploaded as `skill.md` (Settings, Skills, Upload, per
+  Google's help) works with this text. The last step sends Gemini
+  a message carrying its own word (`setup-NNNN`); when the skill and connector work, Gemini files it in the database, the app finds it (on "Check now"
+  and when the app opens) and marks all three Gemini steps done. "Use only this phone" skips the Gemini steps; "It worked: mark it done" covers a phone
+  that cannot see the database. Verified on the phone against the real database: it recognised the old layout and offered no set-up.
+- **The hand-off is a card in the chat.** A request the router sends to Gemini shows the prompt, why, and two buttons: **Copy and open
+  Gemini** and **Run here instead** (when the phone has a login). Nothing is copied or opened until a button is tapped. A spoken request
+  or an alarm has nobody to tap, so it copies the prompt, offers an "Open Gemini" notification and also leaves the card in the chat.
+- **Every reply carries a caption** (one muted line): `ran here on Gemini gemini-3.8-flash · free · light request · 2 memory calls · saved`.
+  A request that skipped memory says why (`voice only · memory is not set up on this phone; with Run everything on this phone on, nothing
+  goes to the Gemini app. Nothing was saved.`); only small talk stays silent.
+- **Settings is one page** with four groups (Memory, Models, Gemini app, Voice, then App). A row shows its state; one that
+  needs more opens its page (Memory connection, Export memory, Models, Gemini app), and Back returns to Settings. The Gemini app group is one row and one page of three steps (copy the skill, add it in Gemini, say it is there); the one switch on that page also makes hand-off available when the phone is not connected to memory. The old drop-down menu is gone.
+- Captions and cards are conversation messages of their own kind, kept out of what the voice model remembers.
+
+### The two ways to reach the database
+
+| | Sign in with Aura (OAuth, default) | Database password |
+|---|---|---|
+| What the phone keeps | an access token and a refresh token, encrypted; Aura can revoke them | the database user and password, encrypted |
+| Talks to | `https://<id>.mcp-instances.neo4j.io` (MCP, JSON-RPC over Streamable HTTP) | `https://<id>.databases.neo4j.io/db/neo4j/query/v2` |
+| Steps | discovery (RFC 9728, then RFC 8414 or OpenID), dynamic client registration, browser sign-in with PKCE, token refresh | none |
+| Result shape | records only, **no counters**, **datetimes unreadable** | rows, counters, datetimes as text |
+
+What the Aura MCP does, seen by calling the user's own connector with two harmless statements on 2026-11-28: tools `get-schema`,
+`read-cypher(query, params)`, `write-cypher(query, params)`; schema statements go through `write-cypher`; a result is a JSON array of records
+with the keys sorted alphabetically (column order is lost); a write returns the same array, with no counters, so only the rows it returns
+prove it did something; a datetime comes back as `{"Message":"utcDateTimeNamedZone","Err":{}}`, so every query in the skill returns
+`toString(datetime)` and every write template ends with a `RETURN`. The Gemini skill had the same problem and gets the same fix.
+
+### The export file
+
+`jarvis-memory-<date>.json`: `format`, `version`, `exported_at`, an `about` line for a model reading it, `private_items_included`, `left_out`, `counts`,
+then `nodes` grouped by label (`{ref: "Label:N", props}`, one per line) and `relationships` as `[type, from ref, to ref, props?]`. Datetimes are text.
+It works on any layout and through either way in. First real run, 2026-11-28, on kb's live graph (old Sphere/Intention/Fact layout, private items
+left out): 741 nodes, 2,260 relationships, 345 KB, no dangling references; 33 nodes left out (the 22 `Migration` and 4 `JarvisConfig` nodes, and 7 private
+ones). The copy on the Mac is `.scratch/jarvis-memory-export.json` (git-ignored).
+
+### Converting the earlier memory (2026-11-28)
+
+"Import" is the wrong word: nothing is poured in. The earlier memory (Sphere, Intention, Fact, Event, ...) is **converted** into the PARA-close layout by a
+model, with a program proving that not one piece of information is lost. The earlier plan (a script drafts everything, a model reviews 121 marks) kept too much
+in the script and could drop information without saying so; this replaces it.
+
+**The pipeline** (`ConvertPlan.kt`, `MemoryConvert.kt`, `ConversionChecks.kt`, `BackupCheck.kt`, `MemoryErase.kt`; Settings, Convert earlier memory):
+
+1. **Backup** (only for a database that holds the earlier memory): a complete export, with private items and the skill's own `JarvisConfig` and `Migration` nodes,
+   saved to Downloads and **read back from the phone**. `BackupCheck` compares it with the live database node by node: counts per label, how many nodes carry
+   each property key, relationship counts per type and per property, dangling links, any value the exporter could not write as text, and that the converter can read
+   the file. Only a file that passes is recorded, with its counts. An **Aura snapshot** is recommended and optional (the app cannot see one, and a Free instance may not offer it): with one, Restore returns the earlier layout exactly; without one the backup file is the only copy, nothing in it is lost, and it can be converted again, but the earlier layout cannot be restored from it.
+2. **Erase** (`MemoryErase`, the only deletion in the app): refused unless a complete backup passed, the database is the earlier layout and
+   still holds exactly the backup's node and relationship counts (anything written since, say by Gemini, means a new backup), and the person typed the node count.
+   It deletes by Cypher, **not** by deleting the instance, so a snapshot that exists survives; then it drops the earlier layout's constraints
+   and indexes (those on labels the new layout does not use). Then **set up** the new layout (an empty, set-up database is also where a second database starts).
+3. **Stage**: the whole file is copied verbatim as `Legacy` nodes and `LEGACY_LINK` relationships, every property under an `old_` prefix (so nothing collides with
+   the new layout), counted against the file. From here the database holds the old memory in full.
+4. **Draft** (a program, only what needs no judgement): the new-layout nodes, each linked back to its original by `BECAME`, with the old id kept and `converted_from`.
+   Every property the draft does not know is carried as `old_<name>`; both a deadline and an anchor are kept; privacy is kept (`private` becomes `visibility: private`,
+   and a source Event is raised to match, schema check 17). Whatever takes judgement is marked `convert_review` (`secret`, `define`, `type`, `home`, `link`,
+   `lesson`, and `form` for every live draft of an interpreted kind).
+5. **Form** (a model, in the Gemini app, with its full judgement): the `convert` instructions, a whole replacement for the Gemini skill's instructions ([gemini-skill.md](gemini-skill.md): the plain instructions plus a convert section, pasted over **all** of the old text, and the plain ones pasted over them again when done; never an edit at the end) reads the copied
+   original and its links for each marked draft, 15 at a time, and keeps, edits, retypes, rehomes, splits, folds duplicates, builds the Areas, and derives Dynamics,
+   Lessons and Protocols, under rules that keep it whole: the original wording stays in the body, every date, number and link appears on what it writes, nothing
+   is deleted, a folded item is accounted to where it went.
+6. **Check and remove the copy**: `ConversionChecks` (also the skill's `CONVERT CHECK`): every old item accounted for; every free text, name and key found in what it
+   became; every date and number carried; every other property carried as itself; every Topic a tag; every sphere a home or a `spheres` entry; every link between
+   two things a link between what they became. The staged copy is removed only when these and the 25 integrity checks pass; text withheld as a possible secret is
+   advisory (the person is told it then lives only in the backup).
+
+**What the work found, and fixed** (each by running the whole flow on a real Neo4j with kb's real export):
+
+- **The Query API reports a statement that fails while it runs as HTTP 202 with an `errors` array**, and the client treated any 2xx as success: a failed write or a
+  failed `CREATE CONSTRAINT` was accepted silently. `Neo4jClient` now throws. (Affected every write on the password route, setup included.)
+- **The exporter lost every `DATE` value** (`valueType` is `DATE NOT NULL`, never `DATE`; it wrote `{}`): kb's real export has two, on one Event. Fixed, and the backup
+  check now compares property counts, so a type the exporter cannot write is found instead of trusted.
+- **Two of the loss checks could not fire** (three-valued logic: `any(... WHERE null)` is null, so the row was dropped). Fixed with `coalesce`, and a test now breaks each
+  check on purpose and requires it to say so. The first working run then found a real loss: an Intention with both a deadline and a time anchor kept only one.
+- The draft dropped `site` and `do_not_surface` (properties of the earlier layout it had never seen, found by a census of every property type in the live database).
+
+**A run that is cut short** (found on kb's real database, 2026-11-28; I installed a new build while the conversion was running, which killed the app mid-run). The copy (792 items,
+2,314 links) and the draft nodes had been written; the links that account for each copied item and the finish mark had not. The app then refused to go on, because the person had
+written three new notes since (a chat message) and it treated any other node as foreign data, and the screen hid every next step. Now: only nodes of the **earlier layout** stop a
+conversion (notes in the new layout never do); draft nodes are written `ON CREATE` only, so a note, an Area the person made, or something Gemini formed is never overwritten
+(the `old_` properties are still added, which overwrites nothing); the stage is read from the database (`MemoryConvert.status`: not started, cut short, forming, checking, done),
+so it is right after any restart; and the convert screen opens with a checklist of what is done and the one next step, with Settings and Setup showing the same stage. Tested by
+cutting a run off after 14 writes, writing notes, and resuming.
+
+**Verified**: the whole flow on a real Neo4j 5.26 in Docker with kb's real export (741 nodes, 2,260 links) plus a private Event and the skill's own nodes: complete backup
+and read-back; every refusal of the erase (no complete backup, wrong number, stale backup, a write after the backup) leaving the database untouched; the erase;
+set-up; stage 744 of 744 nodes and 2,260 of 2,260 links; 574 drafted, 744 accounted for; no integrity violation and no loss; the Gemini commands (status, batch, keep, edit,
+rehome, retype, project, create, fold, area, check) run on it and walked to the end, 234 marks in 16 batches of 15; each loss check made to fire; the copy removed. All 235
+tests pass. **Not verified**: any of it on the real Aura (the Aura MCP route has run no write of this flow; the Query API route has), the convert screen on the phone (it
+compiles, lints and is installed; nobody has tapped it), the convert instructions in a real Gemini, and whether Gemini accepts a text of this length (the plain skill is 16.9k characters
+and the convert version about 28k; a plain skill with a 10k add-on appended was accepted and answered, so about 27k works).
+
+### One Google account for every Gemini address (2026-11-28)
+
+The number after `/u/` picks which of the browser's signed-in Google accounts Gemini opens as; it is **one global setting** (`MemorySettings.geminiAccount`, shown at the top
+of Setup, Convert and the Gemini app page, and wherever a Gemini link is opened). Every Gemini and AI Studio address is built in `GeminiLinks` (Gemini pages as `/u/N/...`,
+AI Studio as `?authuser=N`, not checked on AI Studio itself), and a test fails if any other file writes a `gemini.google.com` or `aistudio.google.com` address. Found without
+it: the hand-off's fallback when the Gemini app is not installed, the first-run API key screen, and the AI Studio projects link. The Gemini **app** is not a link: it follows
+the account signed in inside it, so a switch on the Gemini app page ("Open Gemini in the browser, not the Gemini app") sends hand-offs to the browser as the chosen account.
+Every button that opens a Gemini or AI Studio page is one `GeminiButton`: its label says which account ("Open a Gemini chat (account 1)"), so a change of the number shows on every button at
+once, and the address is built when the button is pressed. Using or pasting into the skill needs the chat address (`/u/N/app`), not the skills page, so the chat button sits at every
+step that says "send this in a Task chat". The convert text (version 3, a whole replacement, no longer an add-on): it starts at once (no menu of queues), shows 15 proposals with one line saying what to reply, and may use 12
+tool calls a turn.
+
+### Gemini's own memory is not Jarvis's memory (2026-11-28)
+
+Seen on kb's first convert run: Gemini's progress list mixed steps called "Memory" ("I've reviewed 'Jarvis Android App' from memory") with the Jarvis connector's steps ("Reading your
+profile data", "Examining your database schema", "Querying your graph database"). The "Memory" steps are Gemini's own **Personal Intelligence** (past chats, saved info), not the
+graph; the graph reads did go through the connector. The risk is a fact about the user coming from Gemini's memory instead of the graph, and Jarvis content being kept in Gemini's memory.
+Both skill texts now say the memory is the graph and nothing else (never look in, take from or save to Gemini's own), and the convert text says everything written comes from the Legacy
+originals. A skill instruction is a request, not a guarantee, so the Skill and Convert screens also tell the person how to tell the two kinds of step apart and how to switch Gemini's
+memory off (menu, profile picture, Personal Intelligence, called Personal context in older versions; Saved info is a separate switch; names and availability vary by region;
+[Google's help](https://support.google.com/gemini/answer/16598469)). Switching it off is the person's choice and applies to all of Gemini.
+
+### The first loss the check found on the real database, and text you can copy (2026-11-28)
+
+"Check that nothing was lost" on kb's real database reported two lost dates (an Intention's `next_action_at`, a Resolution's `updated_at`). Not a crash: the check working. Cause: the
+skill's edit templates overwrote `updated_at` with the time of the edit, and the retype template removed `due_at` and `next_nudge_at`, so the original dates were no longer on what the
+items became (the copy still had them). Now the templates keep the original as `was_updated_at`, `was_due_at`, `was_next_nudge_at` before they change a node; `CONVERT CHECK` (the model's
+own query) also lists missing dates and numbers; `CONVERT RESTORE` puts one back; and the convert screen has a button that puts every lost date and number back by itself
+(`ConversionChecks.restoreCarried`: adds a `was_` property, changes nothing else). Anything else lost comes with a message to copy for Gemini. Tested on a real Neo4j (retype and edit
+keep the dates; a lost date is found by both checks and restored). All text in the app can now be selected and copied (one `SelectionContainer` around every screen; in the chat each
+message is its own selection, because a selection across a list whose rows scroll away is fragile).
+
+### Google accounts and keys are two separate things (2026-11-28, redone after kb's review: "key management got confusing with key, u1 u2 etc")
+
+The first version gave each Gemini account a `/u/N` number *and* a key, so a key looked like it belonged to a number. Now (Settings, Accounts and keys, `AccountsScreen`; `MemorySettings`):
+
+- **Google accounts** (`webAccounts`, `activeWebAccount`, `geminiAccount`): a name and the number after `/u/`; one is in use; the last cannot be removed. They decide only which email Gemini's web pages open as
+  (connector, skill, chat, hand-off), as before, and a switch changes every such button at once. They carry no key and switching one never changes a key.
+- **Keys** (`keyEntries`, `activeKey`, `addKey`, `useKey`, `setKeySecret`), the same list for Gemini, Groq and OpenRouter: a name chosen by the person, a secret kept apart from the names, one in use per provider.
+  The Gemini key in use is also the app's own Gemini key (voice and the local models), and switching to another lifts the quota pause (free quota is per key). No number shows on a key.
+- **The page that opens** is a small collapsed card on each key (`PageTweakCard`, `PageTweak`): closed it shows the address; open it offers, for every provider, an address to open instead (only `http(s)://`
+  is ever opened; a half-typed one is not saved), and for Gemini the Google account the page opens as (a dropdown: same as the Google account for Gemini links, or u/0 to u/9). Empty is the default, so most keys
+  never need it. The first-run key screen and the add-a-key form have the same card for a key not yet saved.
+- **Migration** (`migrateKeys`, tested with the exact store layout the previous build wrote): each old Gemini account that held a key became a named key (the default name "My Google account" became "Gemini key") that keeps
+  opening AI Studio as the number it was made under; Groq and OpenRouter accounts became keys with the same secrets; the single legacy slots became "Key 1"; the Google accounts list is unchanged. Nothing is lost and
+  reading twice changes nothing.
+- Where a key is made: every place that asks for one has a button to the page of that key (or of the key in use): Google AI Studio, `console.groq.com/keys`, `openrouter.ai/settings/keys`, unless tweaked. The AI Studio
+  projects page (billing tier) opens as the Gemini key's own account, else the Google account chosen for links. A pasted key that does not start as that provider's do (`AIza`, `gsk_`, `sk-or-v1-`) gets a warning and is still saved.
+- **Failing keys are named.** Every key has a status (`KeyHealth`: works, some models fail, failing, or not tested, with when and why), set by real requests (a refused key or a used-up quota is held against the key;
+  a model that is gone or slow is not) and by the test below. It shows on the key's card, in the Settings summary ("Groq key Work ✗"), and as a red chip on the chat screen, and every failure line in the chat
+  carries the key's name (`✗ Groq key "Work" · openai/gpt-oss-120b: the key was rejected (HTTP 401)`). A new secret clears what was known about the old one.
+- **The key test** (`Memory.testKey`, `KeyPing`, a button on each key card and in Providers): for each model Jarvis uses with that provider (the free models in the catalogue, the person's own model names and their picks;
+  paid ones only when picked, so a test never spends money unasked) a tiny real request that makes the model call a function and then sends the result back, the shape of every run of the skill. First the key's list of
+  models is read: a rejected key says so once and no request is spent on the rest. The result per model (works, how long, or why not: key refused, quota, model gone for this key, busy) is kept with the key and shown as lines
+  under it. The test uses the key under test, not the key in use, and does not switch to it.
+- Not automatic on purpose: when every allowed model is out of quota the chat names another saved key and says where to switch; it never switches for the person.
+
+### Removed: standing reminders and the canned spoken lines (2026-11-28, kb: "remove reminder, the hardcoded repetitive annoying messages, very amateurish")
+
+- **Standing reminders** (the list "staying hydrated, avoiding junk food, staying warm, not falling", its Settings screen, its two voice tools `add_reminder` and `remove_reminder`, and its paragraph in every session prompt) are gone from
+  Android. `core/Reminders.kt` stays only because the on-hold iPhone app still reads it (`ios/` must not be touched); it says so and is to be deleted when that app is revisited. Reminders that matter now live in the memory graph.
+- **The canned lines** ("Jarvis online. I'm listening, Sir.", "Systems up, Sir. Go ahead.", "Already awake, Sir.", "Powering down, Sir.", "Standing by.", "As you wish."): the settings that held them, the screen that edited and recorded them in
+  Gemini's voice (and spent Live sessions recording them each time the service started), their player, and the shared code that recorded them are deleted. Waking, being already awake and powering down are the existing word-free chimes
+  (Settings, Active mode, "Wake and sleep sounds"), nothing spoken.
+- **The persona** no longer asks the model to talk like a status panel ("confirming that you are importing preferences, checking the home interface, declaring that systems are fully operational": the source of the model's own "systems up"
+  chatter); it now says never to announce that systems are up, online or ready, never to open with a greeting or status line, and to vary acknowledgements. The chat header no longer shows "Standing by" when idle, and the first-run key
+  screen says "Add your Gemini API key.".
+- **Opening an app** no longer makes Jarvis say a "brief useful remark": it speaks only when messages from other Jarvises are waiting (`Inbox.hasPending`), and the prompt tells the model to call `stay_silent` otherwise (the iPhone check-in
+  uses the same prompt). The ongoing "Jarvis active" notification stays, because Android requires one while the service runs.
+- **Kept on purpose**: timed reminders by voice (`set_timed_reminder`, an exact alarm per reminder, re-armed after a reboot, said by active mode or notified). They are the only working alarm path today, and the scheduler below reuses them.
+
+### The alarm scheduler is not built (state as of 2026-11-28; **superseded the same day by section 7 and section 15**)
+
+What exists and works: exact alarms (`AlarmScheduler`: `setExactAndAllowWhileIdle`, `USE_EXACT_ALARM`, re-armed on boot, a journal) for reminders set **by voice on this phone** (`TimedReminders`), and `Memory.ask(..., Source.ALARM)`, which runs the skill with 4 tool calls,
+stays out of the chat and notifies the result. What the Gemini side does: the skill writes the next step of a want as `next_nudge_at` (rule A1: a want with a deadline gets a first step, usually earlier that day or the evening before).
+
+What is missing, checked in the code: **nothing on the phone reads `next_nudge_at` or `next_action_at`** (only the schema, the skill text and the conversion mention them), and **nothing calls `ask(..., Source.ALARM)`** outside tests. So a reminder or
+a step that Gemini plans in the graph produces **no alarm on the phone**. Section 7's design needs, in order: (1) a read-only query for the earliest `min(next_action_at, next_nudge_at)` of active wants and one exact alarm for it, replacing the last;
+(2) when to run that query, and the part that decides reliability: **Gemini writes from the Gemini app and cannot tell the phone**, so the phone only learns of a new plan when it reads (at app open, after its own writes, and, to be dependable while the
+app is closed, a periodic background read); (3) on the alarm, `ask("check", ALARM)` and a notification only when the skill decides to speak (staying silent is logged); (4) quiet hours and Do Not Disturb; (5) a visible list of what is scheduled, so the
+state of the alarms can be seen. None of the five exists yet.
+
+### The free-tier model lists, newest first (2026-11-28)
+
+`ModelCatalog.defaults` now holds every model that offers a free tier and takes tool calls, newest to oldest within each provider (a test checks the order, that every free model has a release date, and that known-retired
+ids are absent). What was checked and how, as of 2026-11-28:
+
+| Provider | Listed (newest first) | Source | Left out |
+|---|---|---|---|
+| Gemini | 4 Hydrogen, 3.8 Flash, 3.6 Flash, 3.5 Flash-Lite, 3.1 Flash-Lite, 3 Flash (preview), 2.5 Flash-Lite | Google's pricing page (Free Tier "Free of charge") and deprecations page (release and shutdown dates) | 4 Carbon, Neon, Argon and 3.1 Pro (no free tier); 2.5 Pro and 2.5 Flash (deprecated, refused to new keys); 3.7 Flash and 3.5 Flash (forward to a newer model); TTS, image, live, transcribe, embedding, robotics (not chat) |
+| OpenRouter | ERNIE 5.5 Flash Preview, LFM3 1.7B, Particle-1, Flint, Nemotron 3.5 Super VL, Nemotron 3.5 Lightning, Nemotron 3 Ultra, Nemotron 3 Nano Omni, Gemma 4 26B A4B, Gemma 4 31B, the Free Models Router | its public model list, price 0 and `tools` supported, created dates from the list | models that are free but take no tool calls |
+| Groq | Qwen 3.8 27B (preview), GPT-OSS 120B, GPT-OSS 20B | **not from Groq's own pages**: its site refused scripted fetches here. From a November 2026 article quoting Groq's Free Plan Limits table and deprecations page | Llama 3.3 70B and Llama 3.1 8B (shut down for free accounts 2026-08-16), Qwen 3.6 27B, Qwen 3 32B, Llama 4 Scout, Compound (all shut down), safeguard, prompt-guard, speech models |
+
+The Groq row is the weak one: the key test is how to confirm it. The few OpenRouter models that are paid stay at the end of its group, never ticked. Which of these a particular key can use is what the key test
+says (the Gemini 2.5 Pro lesson: a price page is not proof). A key test now covers the ticked models (and "Every free model" on request, since OpenRouter's free models have a daily limit), and a failing model that
+the provider does not list at all says so.
+
+### What the person sees while a request runs (2026-11-28)
+
+Found on kb's phone: "list my dishwashing hurdles" sat on "Working on it…" for two minutes with nothing in the chat and nothing in the log; the log's only line, at the end, was the classifier call to a
+small Gemini model timing out after 120 s. Now: the header names the step and how long it has taken ("Asking Gemini gemini-3.8-flash… · 14 s"); every model failure and every tool call is a line in the chat
+(`Tool read-cypher ✓ 12 rows · 0.8 s — MATCH …`, `✗ Gemini gemini-3.8-flash: …`, grey, amber when it failed), with only sizes, counts and times in the log; the classifier call (one word wanted) waits
+15 s, not 120, and a model call waits 45 s for a light request and 90 s for a heavy one; a model that did not answer (a timeout, or a 5xx such as "high demand") is replaced by the next one with a line saying so; and a Stop button gives up on the request (a tool call that already
+wrote stays written, and shows as saved). On screen the query is shown, since it is the person's own phone; the log never holds it.
+
+**The errors found in the chat on kb's phone afterwards** (a request to `gemini-4-hydrogen`, then `gemini-2.5-pro`, then nothing saved):
+
+1. *"Function call is missing a thought_signature in functionCall parts"* (HTTP 400): Gemini 3 and 4 attach a signature to each tool call (`tool_calls[].extra_content.google.thought_signature` in the OpenAI-compatible reply)
+   and refuse the next request if the call comes back without it. The client dropped it. Now `ToolCall.extra` keeps `extra_content` and `buildBody` sends it back unchanged; a Gemini call that has none (it came from another
+   model after a fallback) gets Gemini's documented stand-in `skip_thought_signature_validator` on its first call. Checked against the shape in Google's developer forum and docs and by unit tests; **not yet against a
+   real Gemini key** (none is available to the agent), so the key test below is how to confirm it on the phone.
+2. That 400 was reported as "model refused" because Google's text contains the words *tools* and *model performance*: the old rule was "400 and the text says *model*". Failures are now classified by one function
+   (`OpenAiCompatClient.failure`): key refused (401, or 400/403 saying the API key is wrong or revoked), quota (429), model gone (404, or any status whose text says *no longer available*, *not found*, *deprecated*…), provider
+   busy (5xx, a timeout), anything else (the provider's own words, shortened, with the HTTP status).
+3. `gemini-2.5-pro` was in the catalogue as free: the pricing page still lists a free tier for it, but it is deprecated and the API says "no longer available to new users" (from 2026-12-01 it is routed to Gemini 3.8
+   Flash and billed). Removed; Gemini 3.6 Flash (free on the pricing page) was added as another fallback. A price page is not proof a key can use a model, which is why there is now a test.
+4. After that refusal the run gave up with one raw error although other models were left. Now any model-side failure (gone, busy, refused this request) moves on to the next model, up to four tries, saying
+   "trying X instead"; a refused key skips every model of that provider; and when nothing answers the chat says which key and model failed and why, and that nothing was saved.
+
+
+### Billing and privacy of the Gemini key
+
+Google bills by the key's project, not by the model: a project with no billing account is on the free tier and a call to a paid-only model
+fails; a project with a billing account is billed for **every** call, including to the models that are free on the free tier. The app
+cannot see which tier a key is on (AI Studio, Projects, Billing Tier shows it). On the free tier Google says it may use what is sent "to
+improve our products". Jarvis sends notes and results to Gemini when it runs a request on the phone, so private notes go through that.
+Treating the Gemini API like a third party (private notes withheld unless allowed) is an open choice.
+
+### What is verified, and what is not
+
+| | |
+|---|---|
+| **Verified** | the OAuth flow (discovery, registration, PKCE, code exchange, refresh, a refused refresh) and the MCP client (handshake, session, JSON and event-stream answers, errors, a lost session, a revoked token) against a **simulated** Aura; on the phone, a fake redirect reaches the app, opens Memory login and is refused by the state check; against the **real** Aura sign-in server, with no login: the probe's 401 and the discovery documents, dynamic registration with the custom-scheme redirect `com.kbhatiya999.jarvis://oauth`, the authorize endpoint accepting `resource` (and refusing `audience`: "Service not found", which was the first real failure, 2026-11-28), and the token endpoint accepting `resource`; the Aura MCP's tool names and output shape (above); the rule table, the classifier, both clients against mock HTTP, the guards, the tool loop and the orchestration (unit tests, run on the JVM); the Neo4j client, the schema setup (twice) and **every query and write template in the skill text** on a real Neo4j 5.26 in Docker (`LiveNeo4jTest`, opt-in, see its header); the shared module compiles for both iOS targets; the app builds, installs on a Pixel 10 Pro Fold and starts without a crash; the sign-in completed on the phone and "Test connection" read the live graph over MCP (774 nodes, read-only); the conversion (above) on a real Neo4j with the invented export and with kb's real one |
+| **Not verified** | a token refresh on a real Aura, DDL ("Set up memory") and the conversion's `UNWIND` writes and the erase **through the Aura MCP's `write-cypher`** (only the Query API route ran them); the convert screen on the phone (it compiles, lints and installs; nobody has tapped it); the convert add-on in a real Gemini, and whether Gemini accepts the longer instructions; the Query API on **Aura Free** (same API, never called); the Accounts and keys screen, the key cards, the page-tweak card and the key test on the phone (they compile, lint and unit-test; nobody has tapped them); the thought-signature fix and the key test against a real Gemini key (unit tests and the documented shape only); the three providers with real keys (the endpoint paths exist; OpenRouter ids were checked against its public list on 2026-11-28, Gemini and Groq ids were not); the skill text with any real model; the Gemini app in Task mode taking the pasted prompt; the "Open Gemini" notification from the background on Android 14; the voice path (`ask_jarvis`) end to end |
+| **Not built** | ~~step 5 (the scheduler reads `next_nudge_at`)~~ built, see section 15; step 6 is replaced by the conversion above, which has not yet run on the real Aura; the router's offline rule never fires (the app does not check connectivity); a request that fails for lack of network ends as "Memory: … Nothing was saved" instead of waiting |
+
+## 15. The proactive coach, as built (2026-11-28)
+
+kb's direction, in short: Jarvis on the phone is a **proactive, conversational coach**, not an alarm and not a command system. It brings
+things up (prepare now, it is time, did it happen, this hurdle blocks a deadline), listens, has the reply understood and decided by a
+model, writes the decision and follows up. Nothing external triggers it. The phone adds what the Gemini app cannot: initiative, a voice,
+senses, immediacy, follow-through, people. Light models do real work from what is already known; heavy models, or the Gemini app when the
+toggle is off, do the wide and deep work. Sections 4, 7 and 9 describe the shape; this section lists what was built and where.
+
+| Piece | Code | What it does |
+|---|---|---|
+| Light first | `Memory.ask`, `SkillRuntime` (`RunKind` QUICK, DEEP, WAKE), `PhoneTools` | no classifier; the quick model escalates itself (section 4) |
+| Phone tools | `PhoneTools.kt` | `escalate(reason)`; `speak(text)` and `stay_quiet(reason)` on a wake; `quiet_until(time, reason)` sets the local quiet at once; `search_here(words)` |
+| Capture | `local/Capture.kt` | the user's words written as a raw Event before any model runs; secrets withheld |
+| Outbox | `local/WriteQueue.kt` | the phone's own writes wait here when the graph cannot be reached; flushed on the next write, at app open, on a wake, when the network comes back (`NetworkCallback`) and by the background job |
+| Working set | `local/WorkingSet.kt` | one read of what Jarvis already knows, kept in a file, given to every run as WHAT YOU ALREADY KNOW and a short version to the voice model; it also supplies the profile, so a run no longer starts by reading it |
+| Self-wake | `Wake.kt` (`WakePlanner`, `WakeFeature`, `WakeSituation`), `AndroidProactive.kt` (`WakeWorker`) | section 7 |
+| Voice talks Jarvis starts | `Prompts.wakeTalk`, `ActiveModeService` | says the thing naturally, talks it through, sends each decision to `ask_jarvis`, never decides or records on its own; 20 s to answer; when it ends: the outcome, a digest, a fresh read, the next wake |
+| Delivery tiers | `AgentAndroid.startTalkFromBackground`, `AndroidProactive` (`offerTalk`, `WakeReplyReceiver`, `ReplyWorker`, `GeminiCopyActivity`) | section 7 |
+| Chats | `Conversation`, `Message` (`uid`, `thread`, `digested`), `ChatScreen` | tabs **Jarvis** and **People** (one chat per friend, sent through the relay); route, tool and decision lines fold under the reply they belong to; old friend lines moved to their thread |
+| Digest | `Memory.conversationEnded`, `digest`, `SkillText.digest` | a minute after a voice conversation, a light run files what was decided and not yet saved; lines that went through a request are already digested; if it cannot run, the lines stay undigested and the next digest takes them; only digested lines are ever trimmed (30 days) |
+| Senses | `local/SenseWriter.kt`, `AndroidProactive.snapshot`, `ActiveModeService` (screen and Do Not Disturb receivers) | coarse State slots: `activity` "on a call", `focus` "do not disturb", `day_mode` "asleep" (screen off 90 min at night), each with an expiry; written only on a real change and at most every 15 min per slot; the old value is kept as an observation Event; raw signals stay on the phone |
+| Night sort | `Memory.nightSortAt`, `WakeReason.NIGHT_SORT` | toggle on only; 2:30 at night, on the charger and Wi-Fi, a heavy run sorts what is unsorted |
+| Word search | `local/WordIndex.kt` (`Words`, `WordIndex`, `LocalSearch`), `local/Catalogue.kt`, `Memory.searchHere`, the chat's **Search** | below |
+| Schema upgrade | `MemorySchema.upgrade` | full-text `event_text` and an index on `Event.sorted_at`, `IF NOT EXISTS`, once per database |
+| Screens | `MindScreen` ("What Jarvis has in mind", from Settings, Active mode and the chat's "What's next"), `ActiveScreen` (Speaking up) | the next wake and why, planned talks, today, hurdles, unsorted with "Hand them to Gemini to sort", the last read, waiting writes, "Look around now", "Speak up again"; speaking up on or off, talks a day, time between talks, regular look interval |
+
+**Word search.** A small inverted index in plain Kotlin, rebuilt only when one of its sources changes, over: the **catalogue** (every filed item,
+Area, person and thing by title, with its kind, home and status; never the vault; read whole every 6 hours, since a personal graph is a few thousand
+items), the **working set**, the **chats**, and raw words still **waiting in the outbox**. Words are compared without case, accents or simple
+endings ("preparing" meets "prepare"); a word matches exactly, by its start (a half-said word), or with a slip (one edit for 4 to 7 letters, two for
+longer, a swap of two letters counts as one). What matches more of the words comes first, then titles over text, then newer. The model calls it as
+`search_here` (free, outside the call budget) to find an id before writing; private items are left out for a third-party provider. The chat's
+Search button opens the same search for the person. The plan said "incremental by `updated_at`"; it reads the whole catalogue instead, which is
+simpler and small enough.
+
+**Tests.** 348 unit tests on the JVM, among them: the routing matrix and escalation (`QuickFirstTest`), capture and the outbox
+(`CaptureQueueTest`), the working set (`WorkingSetTest`), the planner, wake, delivery, back-off, hand-off follow-up and night sort (`WakeTest`), the
+sense mapping (`SenseWriterTest`), threads and the migration (`ConversationThreadsTest`), the word search (`WordSearchTest`), and a guard that every
+screen showing a setting redraws when it changes (`LiveSettingsGuardTest`). The live suite (`LiveNeo4jTest`, a real Neo4j 5.26 in Docker) runs every
+new query and template, the phone's own writes (capture twice, State with its observation), the working set read, the catalogue read (vault left
+out, archived marked), the schema upgrade twice, and the integrity checks after all of it.
+
+**Verified:** the unit tests and the live suite above; the shared module compiles for both iOS targets; lint passes; the APK builds.
+
+**Not verified** (needs the phone, a real model or the real Aura):
+- a wake firing from its alarm on the phone, the voice talk it starts, and the notification with Reply;
+- tier 2 (starting the talk from the background as default assistant or with AppWatcher) on kb's Android version;
+- how a real light model judges "quick or deep" and "speak or stay quiet" with kb's key;
+- the thought-signature fix against a real Gemini key;
+- whether the Aura MCP accepts the schema upgrade's index statements (nothing depends on `event_text` if it does not);
+- the v4 skill text in the real Gemini app (it must be pasted there).
+
+**Not in this build:** motion and place senses (they need new permissions), an on-device model, embedding or vector recall, topic pages per want,
+Hindi or Hinglish spellings in the search, anything on iOS (the shared code keeps compiling; the Swift app is untouched).

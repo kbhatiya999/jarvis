@@ -40,7 +40,7 @@ fun CheckScreen(vm: JarvisViewModel) {
     var refresh by remember { mutableLongStateOf(0L) }
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<String?>(null) }
-    BackHandler { vm.screen = null }
+    BackHandler { vm.closeScreen() }
 
     // Re-check when coming back from a settings page.
     val owner = LocalLifecycleOwner.current
@@ -72,7 +72,7 @@ fun CheckScreen(vm: JarvisViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { vm.screen = null }) { Text("Back") }
+            TextButton(onClick = { vm.closeScreen() }) { Text("Back") }
             Text("Self-check", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
         Text(

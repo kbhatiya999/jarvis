@@ -13,8 +13,14 @@ import android.os.Bundle
 class TalkActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Set when Jarvis wanted to start a talk (its notification's Talk button, or a wake while active mode's service was not running).
+        val about = intent.getStringExtra(EXTRA_CONTEXT)
         if (ActiveModeService.running) {
-            ActiveModeService.talk(this)
+            if (about != null) ActiveModeService.talk(this, about) else ActiveModeService.talk(this)
+        } else if (about != null && Settings(this).activeEnabled) {
+            // Active mode is on but its service was stopped: this visible moment may start it (the mic is allowed now), then the talk.
+            ActiveModeService.start(this)
+            ActiveModeService.talk(this, about)
         } else {
             startActivity(
                 Intent(this, MainActivity::class.java)
@@ -23,5 +29,9 @@ class TalkActivity : Activity() {
             )
         }
         finish()
+    }
+
+    companion object {
+        const val EXTRA_CONTEXT = "context"
     }
 }

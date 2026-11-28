@@ -12,6 +12,7 @@ class Jarvis private constructor(val platform: Platform) {
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     val conversation = Conversation(platform)
+    /** The old standing reminders list: Android no longer shows, says or edits it. It stays only because the on-hold iPhone app still reads it; delete it when that app is revisited. */
     val reminders = Reminders(platform.store("jarvis_reminders"))
     val contacts = Contacts(platform.store("jarvis_contacts"))
     val identity: Identity by lazy { Identity.load(platform) }
@@ -22,13 +23,15 @@ class Jarvis private constructor(val platform: Platform) {
 
     /** The Gemini app talking through Jarvis (bridge/ in this repo). */
     val bridge = GeminiBridge(this)
+
+    /** v3: the memory in Neo4j through the Jarvis skill, run here or handed to the Gemini app (docs/v3). */
+    val memory = com.kbhatiya999.jarvis.core.memory.Memory(this)
     val tools = Tools(this)
     val active = ActiveMode(this)
 
     init {
         agent.onDecision = { conversation.addDecision(it) }
     }
-    val voiceLines = VoiceLines(this)
 
     /** The Gemini API key, kept by the platform as a secret. */
     val apiKey = Watchable(platform.secrets.get("api_key")?.takeIf { it.isNotBlank() })
@@ -48,11 +51,16 @@ class Jarvis private constructor(val platform: Platform) {
         apiKey.value = k.ifBlank { null }
     }
 
-    /** Persona, the user's reminders and contacts, memory, plus optional instructions for this session. */
+    /** Persona, the user's contacts, memory, plus optional instructions for this session. */
     fun systemPrompt(extra: String? = null): String = buildString {
         append(Prompts.PERSONA)
-        append("\n\n").append(Prompts.context(reminders.items.value, contacts.contacts.value, contacts.myName.value, languages.codes.value))
-        append("\n").append(Prompts.timedContext(agent.clock.nowForPrompt(), agent.timedReminders.describePending()))
+        append("\n\n").append(Prompts.context(contacts.contacts.value, contacts.myName.value, languages.codes.value))
+        // With memory on, "remind me at 6" goes to the graph through ask_jarvis, so the phone and Gemini share it; the local list is only the fallback.
+        if (!memory.enabled) append("\n").append(Prompts.timedContext(agent.clock.nowForPrompt(), agent.timedReminders.describePending()))
+        memory.voiceContext()?.let {
+            append("\n\nWHAT YOU KNOW FROM THE USER'S MEMORY ").append(it)
+            append("\nAnswer questions about what is planned, due or recent from this at once. Anything that should change their memory or plans goes through ask_jarvis.")
+        }
         if (extra != null) append("\n\n").append(extra)
         val memory = conversation.memoryText()
         if (memory.isNotEmpty()) append("\n\n").append(Prompts.MEMORY_INTRO).append('\n').append(memory)

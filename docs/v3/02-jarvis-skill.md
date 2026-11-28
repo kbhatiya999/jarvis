@@ -24,6 +24,9 @@ The same skill runs in two places:
 Because the instructions and tool names are the same, a request can move between runtimes with no translation. The
 graph is the only shared state.
 
+> **2026-11-28:** the skill for the PARA-close schema now exists: [gemini-skill.md](gemini-skill.md) (for the Gemini app, with its create-it
+> steps) and `SkillText.kt` (what the phone runs), generated from one source. Appendix A below is the old text, verified on the old schema.
+
 ## 2. Setpoint and Charter (the part that must never be lost)
 
 **Setpoint:** hold a living model of one person and, moment by moment, do the single most valuable thing to help that
@@ -63,7 +66,7 @@ The instruction text is built from five parts. Only two depend on the schema.
 | **HOW TO WORK** | read before answering, write what the user says; one statement per call; a bounded number of calls per turn; believe a write only if it returned rows or counters without error | no | Appendix A, call budget re-tuned per runtime (Gemini: 4 per turn; Android: set by the app) |
 | **GRAPH** | the labels, edges and properties allowed; filing procedure (split, role, area, link, dedupe); privacy rules | **yes** | **generated from the schema doc**, replaces Appendix A's "GRAPH" block |
 | **CHARTER** | section 2 as imperative rules | no | Appendix A, unchanged |
-| **COMMANDS** | `jarvis help / profile / set / status / today / brief / check / recall / beliefs / why / nuke` and plain-words equivalents | **yes** (the queries) | command names unchanged; queries from the schema's templates (section 5) |
+| **COMMANDS** (replaced in v4 by WHAT PEOPLE ASK YOU, section 10) | `jarvis help / profile / set / status / today / brief / check / recall / beliefs / why / nuke` and plain-words equivalents | **yes** (the queries) | command names unchanged; queries from the schema's templates (section 5) |
 
 When the schema changes, regenerate GRAPH and the COMMANDS queries; leave the rest alone.
 
@@ -85,6 +88,9 @@ When the schema changes, regenerate GRAPH and the COMMANDS queries; leave the re
 (or the app injects the profile it already cached, saving a call). Source of the text: spec open question Q2.
 
 ## 5. Commands and the queries they run
+
+> **Superseded by skill text v4 (section 10):** there are no commands any more. The queries below still exist; the skill now says which
+> ones serve what people ask in plain words.
 
 D′.1 keeps queries as stored templates ([../schema/02-queries.md](../schema/02-queries.md), 81 of them); the PARA-close schema's reads that exist and are tested are in `lab/reads.py` (section 12 of [06](06-para-schema.md) maps each to its competency question), and the template ids below are D′.1's, to be ported. Command to
 template (names from that file; the skill stays under a call budget, so the core eight are inlined in the text and the
@@ -161,6 +167,56 @@ Carried from the 2026-11-22 test runs (schema v1, Gemini Task mode). **Re-test e
    Android runtime. The Gemini-only guidance (Task mode, tagging) stays in a separate Gemini wrapper section.
 3. Calendar events for intention steps remain optional and Gemini-only; the Android scheduler covers the phone.
 4. Instruction text is stored once (spec Q2) and read by both runtimes.
+
+## 10. Skill text v4, as built (2026-11-28)
+
+kb's direction: Jarvis is a proactive coach, not a command system. Understanding what someone means is the model's job; if a model is too weak for
+that, the fix is a better model, never keyword rules. `SkillText.kt` is the one source; `docs/v3/gemini-skill.md` is generated from it
+(`SKILL_VERSION = "4"`).
+
+**No commands.** The COMMANDS section is gone. In its place, **WHAT PEOPLE ASK YOU** lists what people usually want in plain words (what is on
+now, how something went, how things stand, a look back or ahead, what you remember, what you believe or to forget something, why you did
+something, who they are, what you can do, how much is stored) and which query serves each. A message may start with
+"jarvis"; that is only a way of speaking. The description Gemini sees has no command words either. One exception stays: `@jarvis convert` for the
+one-off conversion of the earlier memory, because it switches on a separate, long set of instructions.
+
+**Two kinds of work** (the capability contract, the same text in every host):
+
+| | Does |
+|---|---|
+| **Quick side** (a light model on the phone) | answers from what is saved (profile, a want and its steps, today and tomorrow, recent outcomes, a few related notes, RECALL, FRESH); every routine write (record what happened, postpone or re-time a step, file or split, re-plan one want, plan the next talk); coaching; one short question when unsure |
+| **Deep side** (a heavy model on the phone when "Run everything on this phone" is on, else the Gemini app) | the whole graph or history, reviews of weeks or months, research, photos or documents, a new long-term plan, restructuring Areas or Projects, re-prioritising many things, sorting what is unsorted, a long open discussion |
+
+**Hosts.** The same body is wrapped for where it runs:
+- `HOST_PHONE`, the quick side: decide first whether this needs the deep side, and if it does call `escalate` and do nothing else; the user's words
+  are already captured as an Event (YOUR WORDS), so file FROM it instead of capturing again; use WHAT YOU ALREADY KNOW before reading; call
+  `search_here` to find something by a word or a half-remembered name.
+- `HOST_PHONE_DEEP`: take the time it needs; never rewrite what the quick side already saved (ALREADY SAVED); sort when asked.
+- `HOST_GEMINI`: you are the deep side; the phone is the quick side that talks, speaks up at planned times and captures words. Sort up to ten
+  unsorted things in passing whenever used. Plans are shared through the graph: write `next_nudge_at` and Move `due_at`, never schedule in Gemini.
+
+**Wake.** For a wake the phone adds a WAKE block and the situation in plain words (why it woke, what was planned, what it senses, what happened
+lately). The run ends with `speak(text)` or `stay_quiet(reason)`: one thing at a time, at most two sentences, in the user's language, private
+details never aloud on a speaker. Silence is logged as a `hold` Move (P2). It usually plans its next talk with the "plan a step" template. It
+covers preparation before deadlines (A1), do-it-now, a follow-up after something was due, hurdles (an Obstacle that BLOCKS an active want near its
+deadline, with any Protocol that RESOLVES it), the morning plan, and raising a big unsorted pile.
+
+**Provenance.** Every write template carries `by`: `'phone-skill'` when the phone's model wrote it, `'gemini:<version>'` from the Gemini app; the
+app's own writes (captured words, outcomes, sensed State) use `'phone'`. The phone reads the version Gemini last wrote with, and the Gemini page
+says "Gemini's copy is older: paste the new instructions" when it lags.
+
+**New reads and writes**, each tested on a real Neo4j (`LiveNeo4jTest`): FRESH (raw words of the last 72 hours), INBOX (Notes with no home),
+UNSORTED COUNT; plan a step, log a talk, mark sorted, keep raw words private.
+
+**The hand-off prompt** now also says what the phone already saved and which Event holds the words:
+
+```text
+@jarvis <the request>
+(context: now=<local time>, source=<voice|text|wake|notification>, captured=<event id>, why handed off: <the quick model's reason>, already saved on the phone: <ids>)
+```
+
+**Not verified:** how a real light model judges "quick or deep" with kb's key; the v4 text in the real Gemini app (it must be pasted there; the
+Gemini page shows the notice).
 
 ---
 

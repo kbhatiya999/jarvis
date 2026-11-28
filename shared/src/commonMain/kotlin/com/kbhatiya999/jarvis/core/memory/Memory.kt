@@ -1,0 +1,1435 @@
+package com.kbhatiya999.jarvis.core.memory
+
+import com.kbhatiya999.jarvis.core.Jarvis
+import com.kbhatiya999.jarvis.core.JarvisLog
+import com.kbhatiya999.jarvis.core.Message
+import com.kbhatiya999.jarvis.core.agent.UtcClock
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpTimeout
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
+
+/** What happened to one request. */
+sealed interface Answer {
+    /** The skill ran here; [text] is its reply. */
+    data class Replied(val text: String, val wrote: Boolean) : Answer
+
+    /** The prompt is on the clipboard and Gemini was opened (or offered): a spoken request or an alarm, where nobody is looking at the chat. */
+    data class HandedOff(val note: String) : Answer
+
+    /** The chat now shows a card with this prompt and a button that copies it and opens Gemini. Nothing was copied yet. */
+    data class HandOffCard(val prompt: String) : Answer
+
+    /** The request does not use memory (or memory is unavailable): the caller answers it as before, without memory. */
+    data class UseVoice(val reason: String) : Answer
+
+    /** Queued; it will run when the app next opens. */
+    data class Deferred(val reason: String) : Answer
+
+    data class Failed(val message: String) : Answer
+}
+
+/**
+ * The memory feature of v3 (docs/v3/03-android-thin-client.md): routes each request that might need memory (run the Jarvis skill
+ * here on a model, hand it to the Gemini app, answer from voice only, or wait) and runs it. Main thread only, like the rest of
+ * [Jarvis]. Every routing choice is written to the chat as a decision line with its reason (Charter H1).
+ */
+class Memory internal constructor(
+    private val jarvis: Jarvis,
+    graphOverride: GraphStore? = null,
+    private val chatOverride: ChatClient? = null,
+) {
+    val settings = MemorySettings(jarvis.platform, { jarvis.apiKey.value }) { jarvis.saveApiKey(it) }
+
+    /** The phone's own writes that could not reach the graph yet (raw words, outcomes, sensed State, digests). */
+    val queue = com.kbhatiya999.jarvis.core.memory.local.WriteQueue(jarvis.platform)
+
+    private val workingSetStore = com.kbhatiya999.jarvis.core.memory.local.WorkingSetStore(jarvis.platform)
+
+    /** What Jarvis already knows (a copy of the graph's working set, with its read time); null until first read. Screens watch it. */
+    val workingSet = com.kbhatiya999.jarvis.core.Watchable(workingSetStore.load())
+
+    /** Called after the working set was read again (the wake-ups re-plan from it). */
+    var onWorkingSet: ((com.kbhatiya999.jarvis.core.memory.local.WorkingSet) -> Unit)? = null
+
+    init {
+        // Jarvis's own wake-ups are one feature of the agent: an exact alarm, re-armed after a reboot, handled once.
+        jarvis.agent.register(WakeFeature(this))
+        jarvis.agent.onProactiveUndelivered = { undelivered(it) }
+        onWorkingSet = { planNextWake() }
+    }
+
+    /** Every item of memory by title, kept on the phone for the word search (never the vault). Screens watch it. */
+    val catalogue = com.kbhatiya999.jarvis.core.Watchable(com.kbhatiya999.jarvis.core.memory.local.Catalogue.load(jarvis.platform))
+
+    private val http = HttpClient {
+        install(HttpTimeout) {
+            connectTimeoutMillis = 15_000
+            // The socket timeout must be set too: left alone the engine's default (about 10 s) cuts a model's answer off.
+            requestTimeoutMillis = 120_000
+            socketTimeoutMillis = 120_000
+        }
+    }
+    private val openAi = OpenAiCompatClient(http) { settings.key(it) }
+
+    /** Signing in to Aura's MCP server (OAuth). */
+    val oauth = McpOAuth(http, jarvis.platform)
+    private val mcpGraph = McpGraph(http, { settings.mcpUrl }, oauth)
+    private val apiGraph = Neo4jClient(http) { settings.connection() }
+
+    /** Whichever way the user chose to reach the database, read each time so a change of mode applies at once. */
+    private val graph: GraphStore = graphOverride ?: object : GraphStore {
+        override suspend fun run(statement: String, params: JsonObject, write: Boolean) =
+            (if (settings.connectionMode == ConnectionMode.OAUTH) mcpGraph else apiGraph).run(statement, params, write)
+    }
+    private val chat: ChatClient = chatOverride ?: openAi
+    private val runtime = SkillRuntime(chat, graph).also { r -> r.searchHere = { words, privateAllowed -> searchText(words, privateAllowed) } }
+
+    /** Set by the platform: the clipboard and the Gemini app. Null on iOS (on hold). */
+    var handOffHost: HandOffHost? = null
+
+    /** Set by the screen that is showing: asks the user before a destructive statement. Without it such statements are refused. */
+    var confirmer: (suspend (String) -> Boolean)? = null
+
+    /** The feature is on: the phone has a Neo4j login, or hand-off to Gemini is wanted. */
+    val enabled get() = settings.enabled
+
+    private var graphDownAt = 0L
+    private val now get() = jarvis.platform.nowMillis()
+    private fun quotaHit() = now < settings.geminiQuotaUntil
+    private fun markGeminiQuota() { settings.geminiQuotaUntil = now + QUOTA_PAUSE_MS }
+
+    /** The providers a Local run may use now: with the toggle off only Gemini, and not while its free limit is used up. */
+    private fun usableProviders(): Set<Provider> =
+        (if (settings.powerful) settings.keys else settings.keys.intersect(setOf(Provider.GEMINI)))
+            .let { if (quotaHit()) it - Provider.GEMINI else it }.toSet()
+
+    private fun input(source: Source, taskClass: TaskClass) = RouteInput(
+        source = source,
+        needsMemory = true,
+        taskClass = taskClass,
+        toggle = settings.powerful,
+        keys = settings.keys,
+        neo4jConfigured = settings.neo4jConfigured,
+        neo4jReachable = now - graphDownAt > GRAPH_RETRY_MS,
+        geminiQuotaHit = quotaHit(),
+        chosen = TaskClass.entries.associateWith { settings.chosen(it) },
+    )
+
+    /** What the router would do now for a request from [source] (quick side first): for tests and the settings screen's "what would happen". */
+    fun routeFor(source: Source, taskClass: TaskClass = TaskClass.LIGHT): Route = Router.route(input(source, taskClass))
+
+    /**
+     * Typed text from the chat. Runs it and, when memory handled it, returns the answer; for [Answer.UseVoice] the caller sends the text to the
+     * voice session as before. Never throws.
+     */
+    fun askAsync(text: String, done: (Answer) -> Unit) {
+        askJob = jarvis.scope.launch {
+            done(try {
+                ask(text, Source.TEXT)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                JarvisLog.w("Memory", "ask failed", e)
+                Answer.Failed(e.message ?: e::class.simpleName ?: "error")
+            } finally {
+                working.value = null
+            })
+        }
+    }
+
+    /** What the request in progress is doing right now (null when none): the chat header shows it. */
+    val working = com.kbhatiya999.jarvis.core.Watchable<String?>(null)
+    private var askJob: kotlinx.coroutines.Job? = null
+
+    /** Where work that outlives a request runs (a deep answer promised by voice, a wake). Tests replace it with one that runs at once. */
+    internal var scope: kotlinx.coroutines.CoroutineScope = jarvis.scope
+
+    /** One skill run at a time: a wake never runs alongside a typed or spoken request (they would plan over each other). */
+    internal val runLock = Mutex()
+
+    /** Stops the request in progress. Whatever a tool call already wrote stays (the chat shows each one as "saved"). */
+    fun cancelAsk() {
+        askJob?.cancel()
+        askJob = null
+        working.value = null
+        jarvis.conversation.addRoute("stopped by you · anything a tool call above shows as saved stays saved")
+    }
+
+    /** A line in the chat about what is happening (a failure, a tool call), also in the log. */
+    private fun trace(line: String) {
+        JarvisLog.i("Memory", line.take(200))
+        jarvis.conversation.addRoute(line)
+    }
+
+    /**
+     * A request in plain words. No classifier: the quick side (a ticked light model) runs it with the skill's contract and decides itself whether it
+     * needs the deep side. If it does, the deep side runs it: a ticked heavy model on this phone when "Run everything on this phone" is on, else the
+     * Gemini app. A spoken request never waits for the deep side: Jarvis says it will come back, and the answer arrives later.
+     */
+    suspend fun ask(request: String, source: Source): Answer = runLock.withLock { askNow(request, source) }
+
+    private suspend fun askNow(request: String, source: Source): Answer {
+        val text = request.trim()
+        if (text.isEmpty()) return Answer.UseVoice("empty request")
+        working.value = "Reading your request…"
+        val eventId = capture(text, source)
+        return when (val quick = attempt(text, source, TaskClass.LIGHT, RunKind.QUICK, eventId = eventId)) {
+            is Attempt.Done -> quick.answer
+            is Attempt.Escalated -> escalate(text, source, quick.reason, quick.saved, eventId)
+        }
+    }
+
+    /**
+     * Writes the user's own words as a raw Event before any model runs (`by: 'phone'`), so what was said is never lost and the model files FROM
+     * it. Returns its id when it landed now; when the graph cannot be reached the write waits in [queue] and the run gets no id. A spoken request
+     * captures what the person said (the voice transcript), not the voice model's rewording.
+     */
+    private suspend fun capture(text: String, source: Source): String? {
+        if (source == Source.WAKE || !settings.neo4jConfigured || !settings.graphReady) return null
+        val words = if (source == Source.VOICE) recentUserWords() ?: text else text
+        // Memory has had these words now (or will, from the queue): a conversation digest does not need them again.
+        jarvis.conversation.markSaidDigested(words)
+        val w = com.kbhatiya999.jarvis.core.memory.local.Capture.said(
+            com.kbhatiya999.jarvis.core.memory.local.Capture.newId(), words, now, source.name.lowercase(),
+        )
+        return try {
+            if (graph.run(w.statement, w.params, write = true).rows.isNotEmpty()) w.id else { queue.add(w); null }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: GraphException) {
+            if (e.unreachable) graphDownAt = now
+            queue.add(w)
+            null
+        }
+    }
+
+    /** Which database the phone reads now: a working set read from another one is stale. */
+    private fun connectionKey() = if (settings.connectionMode == ConnectionMode.OAUTH) "mcp:" + settings.mcpUrl else "api:" + settings.neo4jUrl + "/" + settings.neo4jDatabase
+
+    /** The working set, if it was read from the database the phone uses now. */
+    fun currentWorkingSet(): com.kbhatiya999.jarvis.core.memory.local.WorkingSet? = workingSet.value?.takeIf { it.connection == connectionKey() }
+
+    /** Reads the working set again (one read). Keeps the last one when the read fails. Returns the new one, or null. */
+    suspend fun refreshWorkingSet(): com.kbhatiya999.jarvis.core.memory.local.WorkingSet? {
+        if (!settings.neo4jConfigured || !settings.graphReady) return null
+        val tz = currentWorkingSet()?.tz ?: "UTC"
+        return try {
+            val row = com.kbhatiya999.jarvis.core.memory.local.WorkingSetReader.readRow(graph, tz) ?: return null
+            val ws = com.kbhatiya999.jarvis.core.memory.local.WorkingSetReader.fromRow(row, now, connectionKey(), tz)
+            workingSetStore.save(row, ws.readAt, ws.connection, ws.tz)
+            workingSet.value = ws
+            onWorkingSet?.invoke(ws)
+            refreshCatalogueIfStale()
+            ws
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is GraphException) { noteGraphError(e); if (e.unreachable) graphDownAt = now }
+            JarvisLog.w("Memory", "working set not read: ${e.message}")
+            null
+        }
+    }
+
+    /** Reads the catalogue again when the copy is older than [Catalogue.MAX_AGE_MS] or from another database. Never throws. */
+    suspend fun refreshCatalogueIfStale(force: Boolean = false) {
+        val c = catalogue.value
+        if (!force && c.connection == connectionKey() && now - c.readAt < com.kbhatiya999.jarvis.core.memory.local.Catalogue.MAX_AGE_MS) return
+        if (!settings.neo4jConfigured || !settings.graphReady) return
+        try {
+            val items = com.kbhatiya999.jarvis.core.memory.local.Catalogue.read(graph)
+            com.kbhatiya999.jarvis.core.memory.local.Catalogue.save(jarvis.platform, items, now, connectionKey())
+            catalogue.value = com.kbhatiya999.jarvis.core.memory.local.Catalogue.Saved(items, now, connectionKey())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            JarvisLog.w("Memory", "catalogue not read: ${e.message}")
+        }
+    }
+
+    private var index: com.kbhatiya999.jarvis.core.memory.local.WordIndex? = null
+    private var indexKey: List<Any?> = emptyList()
+
+    /**
+     * The phone's word search over memory's titles, the working set, the chats and raw words still waiting to be sent. Forgives typos and half
+     * words. Private items are left out unless [privateAllowed]. The index is rebuilt only when one of its sources changed.
+     */
+    fun searchHere(words: String, privateAllowed: Boolean = true, limit: Int = 8): List<com.kbhatiya999.jarvis.core.memory.local.Hit> {
+        val cat = catalogue.value.takeIf { it.connection == connectionKey() }
+        val ws = currentWorkingSet()
+        val msgs = jarvis.conversation.messages.value
+        val key = listOf(cat?.readAt, ws?.readAt, msgs.size, msgs.lastOrNull()?.uid, queue.pending.value)
+        val idx = index?.takeIf { key == indexKey } ?: com.kbhatiya999.jarvis.core.memory.local.WordIndex(
+            com.kbhatiya999.jarvis.core.memory.local.LocalSearch.docs(cat?.items.orEmpty(), ws, msgs, queue.items()),
+        ).also { index = it; indexKey = key }
+        return idx.search(words, limit, now) { privateAllowed || it.visibility == "normal" }
+    }
+
+    /** [searchHere] as plain lines, as the model and the chat's search box read it. */
+    fun searchText(words: String, privateAllowed: Boolean = true): String =
+        com.kbhatiya999.jarvis.core.memory.local.LocalSearch.format(searchHere(words, privateAllowed), jarvis.agent.clock::describe)
+
+    /** Reads the working set when the copy is older than [maxAgeMs] (or missing). */
+    suspend fun refreshIfStale(maxAgeMs: Long = 30 * 60_000L) {
+        val ws = currentWorkingSet()
+        if (ws == null || now - ws.readAt > maxAgeMs) refreshWorkingSet()
+    }
+
+    /** The working set as the model reads it, for a run on [model] (private items withheld from a third party unless allowed). */
+    private fun knownFor(model: ModelRef): String = currentWorkingSet()?.let {
+        com.kbhatiya999.jarvis.core.memory.local.WorkingSetReader.render(it, jarvis.agent.clock::describe, !model.provider.thirdParty || settings.allowPrivate(model.provider))
+    }.orEmpty()
+
+    /**
+     * For the voice model's instructions: what Jarvis already knows, short, so it can answer known things at once (what is next, what is due).
+     * Null when memory is off or nothing has been read yet. Anything that changes memory still goes through ask_jarvis.
+     */
+    fun voiceContext(): String? {
+        if (!enabled) return null
+        val ws = currentWorkingSet() ?: return null
+        return com.kbhatiya999.jarvis.core.memory.local.WorkingSetReader.render(ws, jarvis.agent.clock::describe, privateAllowed = true).take(VOICE_CONTEXT_MAX)
+    }
+
+    /** The profile and the `ready` guard from a recent working set, so a run does not read them again; null makes the run read them. */
+    private fun profileFromWorkingSet(): Map<String, String>? = currentWorkingSet()
+        ?.takeIf { it.profile.isNotEmpty() && now - it.readAt < 6 * 3_600_000L }
+        ?.let { it.profile + ("ready" to if (it.ready) "1" else "0") }
+
+    /** What the person last said in the voice conversation (its transcript in the chat), if it was within the last few minutes. */
+    private fun recentUserWords(): String? = jarvis.conversation.messages.value.lastOrNull { it.role == Message.USER }
+        ?.takeIf { now - it.time < 3 * 60_000L && it.text.isNotBlank() }?.text
+
+    /** Sends the phone's queued writes when the memory is reachable and set up. Never throws. */
+    suspend fun flushQueue() {
+        if (!settings.neo4jConfigured || !settings.graphReady || queue.pending.value == 0) return
+        val r = queue.flush(graph)
+        if (r.stoppedBecause != null) graphDownAt = now
+    }
+
+    /** The network came back: send what waited, then run what was deferred. */
+    fun onNetworkBack() {
+        scope.launch {
+            try {
+                flushQueue()
+                retryDeferred()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                JarvisLog.w("Memory", "after the network came back", e)
+            }
+        }
+    }
+
+    /** What one attempt at a request came to: an answer, or the quick side's hand-over to the deep side. */
+    private sealed interface Attempt {
+        data class Done(val answer: Answer) : Attempt
+        data class Escalated(val reason: String, val saved: List<String>) : Attempt
+    }
+
+    /** Routes and runs [text] at one depth, moving to the next ticked model when one fails (quota, gone, busy, refused), as the router allows. */
+    private suspend fun attempt(text: String, source: Source, taskClass: TaskClass, kind: RunKind, saved: List<String> = emptyList(), why: String? = null, eventId: String? = null): Attempt {
+        var route = Router.route(input(source, taskClass))
+        var tries = 0
+        val rejected = mutableSetOf<ModelRef>()
+        val rejectedProviders = mutableSetOf<Provider>()
+        val failures = mutableListOf<String>()
+        val quiet = source == Source.WAKE
+        while (true) {
+            when (val r = route) {
+                is Route.VoiceOnly -> return Attempt.Done(Answer.UseVoice(r.reason))
+                is Route.Defer -> return Attempt.Done(defer(text, source, r.reason))
+                Route.HandOff -> return Attempt.Done(handOff(text, source, why ?: if (taskClass == TaskClass.LIGHT) "no model is usable on this phone" else "needs the deep side", saved, eventId))
+                is Route.Local -> try {
+                    val result = runLocal(text, source, taskClass, r.model, kind, saved, eventId)
+                    noteKeyWorked(r.model.provider)
+                    // Memory changed: what Jarvis knows (and when it next speaks up) is read again.
+                    if (result.wrote) refreshWorkingSet()
+                    result.quietUntil?.let { setQuietUntil(it) }
+                    // Out of calls without writing anything: the quick side could not finish, so the deep side may. After a write it answers what it has.
+                    if (result.escalation != null) return Attempt.Escalated(result.escalation, result.saved)
+                    if (kind == RunKind.QUICK && result.outOfCalls && !result.wrote) return Attempt.Escalated("the quick side ran out of steps", result.saved)
+                    return Attempt.Done(answered(result, source, taskClass, r.model))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: LlmException) {
+                    val line = "${keyName(r.model.provider)} · ${r.model.id}: ${e.brief}"
+                    JarvisLog.w("Memory", "model failed: ${e.brief}")
+                    failures += line
+                    noteKeyFailed(r.model.provider, e)
+                    if (!quiet) trace("✗ $line")
+                    if (++tries > 4) return Attempt.Done(Answer.Failed(giveUp(failures)))
+                    if (e.quota && r.model.provider == Provider.GEMINI) {
+                        markGeminiQuota()
+                        jarvis.conversation.addDecision("Gemini's free limit is used up for now; choosing another way.")
+                        route = Router.route(input(source, taskClass))
+                        continue
+                    }
+                    // Another model may answer: one that is gone, busy or that refused this request says nothing about the next. A rejected key condemns every model it opens.
+                    rejected += r.model
+                    if (e.keyRejected) rejectedProviders += r.model.provider
+                    val usable = usableProviders()
+                    val next = fallbackOrder(taskClass).firstOrNull { it !in rejected && it.provider in usable && it.provider !in rejectedProviders }
+                    if (next == null) return Attempt.Done(Answer.Failed(giveUp(failures)))
+                    if (!quiet) trace("trying $next instead")
+                    route = Route.Local(next)
+                } catch (e: GraphException) {
+                    noteGraphError(e)
+                    JarvisLog.w("Memory", "graph failed: ${e.message}")
+                    if (!e.unreachable || ++tries > 2) return Attempt.Done(Answer.Failed("Memory: " + (e.message ?: "the graph returned an error.")))
+                    graphDownAt = now
+                    route = Router.route(input(source, taskClass))
+                }
+            }
+        }
+    }
+
+    /**
+     * The quick side said this needs the deep side. Typed: run it deep now (heavy model) or hand it to the Gemini app, carrying what was already
+     * saved. Spoken: never make the voice wait; say it will come back, and deliver the answer later (or hand it to Gemini at once).
+     */
+    private suspend fun escalate(text: String, source: Source, reason: String, saved: List<String>, eventId: String? = null): Answer {
+        if (source != Source.WAKE) trace("needs the deep side: $reason")
+        val route = Router.route(input(source, TaskClass.HEAVY))
+        if (source == Source.VOICE && route is Route.Local) {
+            scope.launch {
+                runLock.withLock {
+                    when (val deep = attempt(text, source, TaskClass.HEAVY, RunKind.DEEP, saved, "deep: $reason", eventId)) {
+                        is Attempt.Done -> (deep.answer as? Answer.Replied)?.let { followUp(it.text) }
+                        is Attempt.Escalated -> {}
+                    }
+                }
+            }
+            return Answer.Replied("That needs proper thought. I'll work through it and come back to you shortly.", saved.isNotEmpty())
+        }
+        return when (val deep = attempt(text, source, TaskClass.HEAVY, RunKind.DEEP, saved, "deep: $reason", eventId)) {
+            is Attempt.Done -> deep.answer
+            is Attempt.Escalated -> Answer.Failed("The deep side could not take it: ${deep.reason}")
+        }
+    }
+
+    /**
+     * An answer that was promised for later (a deep run finished after the voice moved on): into the chat, and said aloud if Jarvis can speak now,
+     * else a notification.
+     */
+    private fun followUp(text: String) {
+        if (text.isBlank()) return
+        jarvis.conversation.addJarvis(text)
+        jarvis.conversation.save()
+        val spoke = jarvis.agent.output?.speak(
+            com.kbhatiya999.jarvis.core.agent.Outcome.Speak(
+                prompt = com.kbhatiya999.jarvis.core.Prompts.followUp(text, jarvis.agent.clock.nowForPrompt()),
+                cue = "(Say it now.)", fallbackTitle = "Jarvis", fallbackText = text, source = "follow-up", why = "the deeper answer is ready",
+            ),
+        ) ?: false
+        if (!spoke) jarvis.platform.notify("Jarvis", text.take(300))
+    }
+
+    /** The person asked for quiet until a local time: no wake speaks before it. */
+    private fun setQuietUntil(localTime: String) {
+        val at = jarvis.agent.clock.parseLocal(localTime) ?: return
+        settings.quietUntil = at
+        JarvisLog.i("Memory", "quiet until ${jarvis.agent.clock.describe(at)}")
+    }
+
+    /**
+     * The models to try for a kind of request, in order: the one that last worked (if it is ticked), then the ticked ones in the lists' order. Only ticked models are ever
+     * used as a fallback, so the person's choice is the limit; with nothing ticked the suggested ones are.
+     */
+    private fun fallbackOrder(taskClass: TaskClass): List<ModelRef> {
+        val ticked = settings.chosen(taskClass).ifEmpty { ModelCatalog.suggested(taskClass) }
+        return (listOfNotNull(settings.lastWorking(taskClass)).filter { it in ticked } + ticked).distinct()
+    }
+
+    /** `Groq key "Work"`: which key a line in the chat is about. */
+    private fun keyName(p: Provider) = settings.activeKey(p)?.let { "${p.label} key \"${it.label}\"" } ?: "${p.label} (no key)"
+
+    private fun noteKeyWorked(p: Provider) {
+        settings.activeKey(p)?.let { settings.noteKeyHealth(p, it.id, true, "answered a request") }
+    }
+
+    /** A refused key or a used-up quota is held against the key; a model that is gone or slow is not (the key test says which models fail). */
+    private fun noteKeyFailed(p: Provider, e: LlmException) {
+        if (e.keyRejected || e.quota) settings.activeKey(p)?.let { settings.noteKeyHealth(p, it.id, false, e.brief) }
+    }
+
+    private fun giveUp(failures: List<String>) =
+        "No model answered, so nothing was saved. ${failures.joinToString("; ")}. Settings, Accounts and keys has a test that says which models each key can use."
+
+    private suspend fun runLocal(text: String, source: Source, taskClass: TaskClass, model: ModelRef, kind: RunKind, saved: List<String>, eventId: String? = null): RunResult {
+        val confirm: suspend (String) -> Boolean = if (source == Source.TEXT) (confirmer ?: { false }) else { _ -> false }
+        val quiet = source == Source.WAKE
+        val result = runtime.run(
+            request = text,
+            model = model,
+            nowLocal = jarvis.agent.clock.nowForPrompt(),
+            history = history(text),
+            maxCalls = when (kind) { RunKind.QUICK -> QUICK_CALLS; RunKind.DEEP -> DEEP_CALLS; RunKind.WAKE -> WAKE_CALLS },
+            allowPrivate = settings.allowPrivate(model.provider),
+            confirm = confirm,
+            onDecision = { jarvis.conversation.addDecision(it) },
+            onStep = { working.value = it },
+            onTrace = { if (!quiet) trace(it) },
+            // A quick request should not wait minutes on a model that is not answering (it is replaced by the next one); a deep one may think longer.
+            modelTimeoutMs = if (taskClass == TaskClass.LIGHT) LIGHT_TIMEOUT_MS else HEAVY_TIMEOUT_MS,
+            kind = kind,
+            alreadySaved = saved,
+            voice = source == Source.VOICE,
+            eventId = eventId,
+            known = knownFor(model),
+            profileOverride = profileFromWorkingSet(),
+        )
+        graphDownAt = 0
+        settings.setLastWorking(taskClass, model)
+        return result
+    }
+
+    /** A finished run becomes the answer: into the chat for typed requests, with its caption (H1). */
+    private fun answered(result: RunResult, source: Source, taskClass: TaskClass, model: ModelRef): Answer {
+        if ((source == Source.TEXT || source == Source.NOTIFICATION) && result.text.isNotBlank()) jarvis.conversation.add(Message.JARVIS, result.text)
+        if (source != Source.WAKE) jarvis.conversation.addRoute(routeCaption(model, taskClass, result))
+        return Answer.Replied(result.text, result.wrote)
+    }
+
+    /** "ran here on Gemini gemini-3.8-flash · free · quick · 2 memory calls · saved": the caption under a reply (H1). */
+    private fun routeCaption(model: ModelRef, taskClass: TaskClass, r: RunResult): String {
+        val price = when (ModelCatalog.defaults.firstOrNull { it.ref == model }?.tier) {
+            Tier.FREE -> "free"
+            Tier.PAID -> "paid"
+            else -> "price not checked"
+        }
+        return buildString {
+            append("ran here on ${model.provider.label} ${model.id} · $price · ${if (taskClass == TaskClass.LIGHT) "quick" else "deep"}")
+            if (settings.powerful) append(" · powerful models on")
+            if (r.toolCalls > 0) append(" · ${r.toolCalls} memory call${if (r.toolCalls == 1) "" else "s"}")
+            if (r.wrote) append(" · saved")
+        }
+    }
+
+    /**
+     * "Run here instead" on a hand-off card: the user chose to run a request on this phone although it would go to the Gemini app. The quick side
+     * runs it; if it needs the deep side, a heavy model on this phone does (the person asked for here, so it is never handed off again).
+     */
+    suspend fun askHere(request: String): Answer = runLock.withLock {
+        val text = request.trim()
+        if (text.isEmpty()) return@withLock Answer.UseVoice("empty request")
+        if (!settings.neo4jConfigured) return@withLock Answer.Failed("Memory is not set up on this phone. Add the Neo4j login in Settings.")
+        val usable = usableProviders()
+        val light = settings.chosen(TaskClass.LIGHT).firstOrNull { it.provider in usable } ?: ModelCatalog.first(Role.LIGHT, usable)?.ref
+            ?: return@withLock Answer.Failed("No model is available on this phone: check the Gemini key and its free limit.")
+        try {
+            val quick = runLocal(text, Source.TEXT, TaskClass.LIGHT, light, RunKind.QUICK, emptyList())
+            if (quick.escalation == null) return@withLock answered(quick, Source.TEXT, TaskClass.LIGHT, light)
+            trace("needs the deep side: ${quick.escalation}")
+            val heavy = settings.chosen(TaskClass.HEAVY).firstOrNull { it.provider in usable } ?: ModelCatalog.first(Role.HEAVY, usable)?.ref ?: light
+            answered(runLocal(text, Source.TEXT, TaskClass.HEAVY, heavy, RunKind.DEEP, quick.saved), Source.TEXT, TaskClass.HEAVY, heavy)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: LlmException) {
+            if (e.quota && light.provider == Provider.GEMINI) markGeminiQuota()
+            Answer.Failed(e.message ?: "The model failed.")
+        } catch (e: GraphException) {
+            noteGraphError(e)
+            if (e.unreachable) graphDownAt = now
+            Answer.Failed("Memory: " + (e.message ?: "the graph returned an error."))
+        }
+    }
+
+    fun runHereAsync(request: String, done: (Answer) -> Unit) {
+        jarvis.scope.launch {
+            done(try {
+                askHere(request)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Answer.Failed(e.message ?: e::class.simpleName ?: "error")
+            })
+        }
+    }
+
+    /** A hand-off card's button: copy its prompt, open the Gemini app, and remember to look at memory when the user is back. */
+    fun openGemini(prompt: String): String {
+        val host = handOffHost ?: return "This device cannot open the Gemini app."
+        val note = host.handOff(prompt, interactive = true)
+        settings.addPendingHandOff(PendingHandOff(HandOff.requestOf(prompt), now))
+        jarvis.conversation.addRoute("copied for Gemini · I will look at memory when you are back")
+        return note
+    }
+
+    private fun handOff(text: String, source: Source, why: String, saved: List<String> = emptyList(), captured: String? = null): Answer {
+        val host = handOffHost ?: return Answer.UseVoice("this device cannot open the Gemini app")
+        val prompt = HandOff.prompt(text, jarvis.agent.clock.nowForPrompt(), source, why, saved, captured)
+        jarvis.conversation.addHandOff(prompt)
+        if (source == Source.TEXT || source == Source.NOTIFICATION) {
+            // Somebody is looking at the chat: the card carries the button. Nothing is copied or opened until they tap it.
+            return Answer.HandOffCard(prompt)
+        }
+        // A spoken request: nobody can tap a card now, so copy it and offer an "Open Gemini" notification.
+        val note = host.handOff(prompt, interactive = false)
+        settings.addPendingHandOff(PendingHandOff(text, now))
+        jarvis.conversation.addRoute("handed to the Gemini app ($why) · $note")
+        scheduleFollowUp()
+        return Answer.HandedOff(note)
+    }
+
+    private fun defer(text: String, source: Source, reason: String): Answer {
+        settings.setDeferred(settings.deferred() + DeferredRequest(text, source, now))
+        // Free quota is per key: if another saved key of a provider is there, say so, so the person can switch (it is never switched for them).
+        val spare = if ("quota" in reason) Provider.entries.flatMap { p ->
+            val inUse = settings.activeKey(p)?.id
+            settings.keyEntries(p).filter { it.id != inUse && it.hasKey }.map { "${p.label} key \"${it.label}\"" }
+        } else emptyList()
+        val hint = if (spare.isEmpty()) "" else " Another key is saved (${spare.joinToString(", ")}): Settings, Accounts and keys."
+        jarvis.conversation.addDecision("Waiting: $reason. I will try again when the app opens; nothing was saved.$hint")
+        return Answer.Deferred(reason)
+    }
+
+    /** The app came to the front: run what was waiting, and see what the Gemini app did since a hand-off. */
+    fun onAppOpened() {
+        if (!enabled) return
+        jarvis.scope.launch {
+            try {
+                flushQueue()
+                refreshIfStale(5 * 60_000L)
+                planNextWake()
+                retryDeferred()
+                checkHandOffs()
+                if (settings.geminiTestToken != null && now - settings.geminiTestAt < TEST_WAIT_MS) checkGeminiTest()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                JarvisLog.w("Memory", "on open failed", e)
+            }
+        }
+    }
+
+    /** Runs what could not run earlier, if it can run here now. Call when the app comes to the front. */
+    suspend fun retryDeferred() {
+        val items = settings.deferred().filter { now - it.at < DEFER_MAX_AGE_MS }
+        if (items.isEmpty()) return
+        settings.setDeferred(emptyList())
+        for (d in items) {
+            val route = Router.route(input(d.source, TaskClass.LIGHT))
+            if (route is Route.Local) ask(d.request, d.source)
+            else settings.setDeferred(settings.deferred() + d)
+        }
+    }
+
+    /**
+     * After a hand-off the phone gets no message back: it reads the graph. If the Gemini app wrote anything since, say so;
+     * if nothing appeared after a while, ask whether the paste happened. Call when the app comes to the front.
+     */
+    suspend fun checkHandOffs() {
+        val pending = settings.pendingHandOffs()
+        if (pending.isEmpty() || !settings.neo4jConfigured) return
+        val since = pending.minOf { it.at }
+        val r = try {
+            graph.run(
+                // Only what Gemini wrote counts: the phone's own captures and outcomes (by 'phone…') are not an answer to the hand-off.
+                "MATCH (e:Event) WHERE e.at >= datetime({epochMillis: \$ms}) AND e.type <> 'observation' AND (e.by IS NULL OR NOT e.by STARTS WITH 'phone') " +
+                    "RETURN e.type AS type, e.title AS title ORDER BY e.at LIMIT 6",
+                buildJsonObject { put("ms", since) },
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return
+        }
+        when {
+            r.rows.isNotEmpty() -> {
+                val titles = r.strings("title").joinToString("; ") { it.take(60) }
+                jarvis.conversation.addDecision("Since the hand-off, memory has ${r.rows.size} new entr${if (r.rows.size == 1) "y" else "ies"}: $titles")
+                settings.clearPendingHandOffs()
+                refreshWorkingSet()
+            }
+            now - since > HANDOFF_WAIT_MS -> {
+                jarvis.conversation.addDecision("Nothing new in memory since the hand-off to Gemini (${jarvis.agent.clock.describe(since)}). Did you paste and send it?")
+                settings.clearPendingHandOffs()
+            }
+        }
+    }
+
+    // ---- speaking up on its own (docs/v3/03-android-thin-client.md, "Jarvis wakes itself")
+
+    /** Set by the platform: what the phone senses, and how a talk reaches the person when it cannot be spoken. Null on iOS (on hold). */
+    var proactiveHost: ProactiveHost? = null
+
+    /** The next look around, as armed now (the screens show it); null when speaking up is off or nothing is armed yet. */
+    val nextWake = com.kbhatiya999.jarvis.core.Watchable<WakePlan?>(null)
+
+    /** The rules for speaking up unasked: the person's settings and active mode's quiet hours. */
+    private fun wakeRules() = WakeRules(
+        enabled = settings.proactive && settings.neo4jConfigured,
+        quietHours = jarvis.active.quietHours,
+        floorMs = settings.floorHours * 3_600_000L,
+        minGapMs = settings.minGapMinutes * 60_000L,
+        dailyCap = settings.dailyCap,
+    )
+
+    /** With powerful models on, a quiet night with a pile to sort: when (2:30 tonight), or null. */
+    private fun nightSortAt(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?): Long? {
+        if (!settings.powerful || ws == null) return null
+        val pile = ws.unsortedRaw + ws.unsortedInbox
+        val old = ws.oldestUnsortedMs?.let { now - it > 2 * 86_400_000L } ?: false
+        if (pile < NIGHT_SORT_PILE && !old) return null
+        val clock = jarvis.agent.clock
+        var t = now + 60_000
+        repeat(2 * 24 * 4) { if (clock.hour(t) == 2) return t + 30 * 60_000L; t += 15 * 60_000L }
+        return null
+    }
+
+    /** Arms the one wake timer for the next look around (or cancels it when speaking up is off). Cheap: no reads. */
+    fun planNextWake() {
+        val ws = currentWorkingSet()
+        var plan = WakePlanner.next(now, ws, wakeRules(), settings.wakeLog(), settings.quietUntil, settings.geminiQuotaUntil, jarvis.agent.clock)
+        nightSortAt(ws)?.let { night -> if (plan != null && night < plan.at) plan = WakePlan(night, WakeReason.NIGHT_SORT) }
+        val existing = jarvis.agent.pending().firstOrNull { it.id == WakeFeature.TIMER }
+        if (plan == null) {
+            if (existing != null) jarvis.agent.cancel(WakeFeature.TIMER)
+        } else if (existing == null || existing.at != plan!!.at || existing.payload != plan!!.payload()) {
+            jarvis.agent.schedule(WakeFeature.TIMER, plan!!.at, plan!!.payload())
+        }
+        nextWake.value = plan
+    }
+
+    /**
+     * Jarvis woke on its own: it reads what it knows again, checks it may speak, makes sure a planned talk still stands (Gemini may have moved it),
+     * and lets the quick side decide what, if anything, is worth raising. Speaking up becomes a voice talk; silence is logged. Always re-arms.
+     */
+    suspend fun wake(plan: WakePlan): com.kbhatiya999.jarvis.core.agent.Outcome = runLock.withLock {
+        val clock = jarvis.agent.clock
+        val day = clock.localDate(now)
+        var log = settings.wakeLog().let { if (it.day != day) it.copy(day = day, spokenToday = 0) else it }
+        log = log.copy(
+            lastWakeAt = now,
+            followUpAt = if (plan.reason == WakeReason.FOLLOW_UP) 0 else log.followUpAt,
+            retryAt = if (plan.reason == WakeReason.RETRY) 0 else log.retryAt,
+        )
+        settings.saveWakeLog(log)
+        JarvisLog.i("Wake", "woke: ${plan.reason.name.lowercase()}" + (plan.aboutId?.let { " about $it" } ?: ""))
+        try {
+            proactiveHost?.snapshot()?.let { senseChanged(it) }
+            flushQueue()
+            val ws = refreshWorkingSet() ?: currentWorkingSet()
+            val senses = proactiveHost?.senses()
+            if (plan.reason == WakeReason.NIGHT_SORT) {
+                if (senses != null && !senses.notes.contains(CHARGING)) return@withLock com.kbhatiya999.jarvis.core.agent.Outcome.Silent("night sorting waits for the charger")
+                if (senses != null && !senses.notes.contains(UNMETERED)) return@withLock com.kbhatiya999.jarvis.core.agent.Outcome.Silent("night sorting waits for Wi-Fi")
+                runWake(WakeSituation.describe(plan, ws, now, clock, senses, settings.pendingHandOffs(), log), deep = true)?.let { if (it.wrote) refreshWorkingSet() }
+                return@withLock com.kbhatiya999.jarvis.core.agent.Outcome.Silent("sorted what was unsorted during the night")
+            }
+            WakePlanner.mustStayQuiet(now, wakeRules(), log, settings.quietUntil, settings.geminiQuotaUntil, clock)?.let {
+                return@withLock com.kbhatiya999.jarvis.core.agent.Outcome.Silent("woke (${plan.reason.name.lowercase()}) but stayed quiet: $it")
+            }
+            if (plan.reason == WakeReason.PLANNED && ws != null && ws.intentions.none { it.aboutId == plan.aboutId && it.dueMs <= now + 10 * 60_000L }) {
+                return@withLock com.kbhatiya999.jarvis.core.agent.Outcome.Silent("the talk planned about ${plan.aboutId} was moved, done or cleared since")
+            }
+            val started = now
+            val result = runWake(WakeSituation.describe(plan, ws, now, clock, senses, settings.pendingHandOffs(), log), deep = false)
+                ?: return@withLock com.kbhatiya999.jarvis.core.agent.Outcome.Silent("no model could think it through now")
+            if (result.wrote) refreshWorkingSet()
+            result.quietUntil?.let { setQuietUntil(it) }
+            val spoken = result.spoken?.trim()?.takeIf { it.isNotEmpty() }
+            if (spoken == null) {
+                JarvisLog.i("Wake", "stayed quiet: ${result.quiet}")
+                return@withLock com.kbhatiya999.jarvis.core.agent.Outcome.Silent(result.quiet ?: "nothing worth raising")
+            }
+            settings.saveWakeLog(settings.wakeLog().copy(day = day, spokenToday = log.spokenToday + 1, lastSpokeAt = now, pendingTalkMove = lastTalkMove(started), pendingTalkAbout = plan.aboutId))
+            JarvisLog.i("Wake", "speaking up (${spoken.length} chars)")
+            com.kbhatiya999.jarvis.core.agent.Outcome.Speak(
+                prompt = com.kbhatiya999.jarvis.core.Prompts.wakeTalk(spoken, clock.nowForPrompt()),
+                cue = "(You are starting this conversation: say it now.)",
+                fallbackTitle = "Jarvis", fallbackText = spoken, source = WAKE_SOURCE,
+                why = "woke: ${plan.reason.name.lowercase()}", proactive = true,
+            )
+        } finally {
+            planNextWake()
+        }
+    }
+
+    /** The wake turn on the quick side (or, for night sorting, the deep side), trying the next ticked model when one fails. Null if none could run. */
+    private suspend fun runWake(situation: String, deep: Boolean): RunResult? {
+        val taskClass = if (deep) TaskClass.HEAVY else TaskClass.LIGHT
+        val usable = usableProviders()
+        val order = fallbackOrder(taskClass).filter { it.provider in usable }
+            .ifEmpty { listOfNotNull(ModelCatalog.first(if (deep) Role.HEAVY else Role.LIGHT, usable)?.ref) }
+        for (model in order.take(3)) {
+            try {
+                val r = runtime.run(
+                    request = if (deep) "(It is night: sort what is unsorted.)" else "(You woke on your own. Look at the situation and decide.)",
+                    model = model,
+                    nowLocal = jarvis.agent.clock.nowForPrompt(),
+                    maxCalls = if (deep) DEEP_CALLS else WAKE_CALLS,
+                    allowPrivate = settings.allowPrivate(model.provider),
+                    onDecision = { jarvis.conversation.addDecision(it) },
+                    modelTimeoutMs = if (deep) HEAVY_TIMEOUT_MS else LIGHT_TIMEOUT_MS,
+                    kind = if (deep) RunKind.DEEP else RunKind.WAKE,
+                    known = knownFor(model),
+                    profileOverride = profileFromWorkingSet(),
+                    wake = situation,
+                )
+                noteKeyWorked(model.provider)
+                settings.setLastWorking(taskClass, model)
+                return r
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: LlmException) {
+                JarvisLog.w("Wake", "model failed: ${e.brief}")
+                noteKeyFailed(model.provider, e)
+                if (e.quota && model.provider == Provider.GEMINI) markGeminiQuota()
+            } catch (e: GraphException) {
+                noteGraphError(e)
+                if (e.unreachable) graphDownAt = now
+                return null
+            }
+        }
+        return null
+    }
+
+    /** The talk the wake turn just logged (the Move it wrote), so what happened after speaking can be recorded on it. */
+    private suspend fun lastTalkMove(since: Long): String? = try {
+        graph.run(
+            "MATCH (m:Move) WHERE m.by = 'phone-skill' AND m.action <> 'hold' AND m.at >= datetime({epochMillis: \$ms}) RETURN m.id AS id ORDER BY m.at DESC LIMIT 1",
+            buildJsonObject { put("ms", since - 5_000) },
+        ).strings("id").firstOrNull()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
+    /** Records, on the talk's Move, what the phone saw after speaking (only while the skill has not recorded an outcome itself). */
+    private fun recordTalkOutcome(move: String, outcome: String) {
+        queue.add(com.kbhatiya999.jarvis.core.memory.local.QueuedWrite(
+            "outcome:$move:$outcome", "outcome",
+            "MATCH (m:Move {id: \$id}) SET m.outcome = CASE WHEN m.outcome = 'pending' THEN \$outcome ELSE m.outcome END, m.seen_by = 'phone' RETURN m.id AS id",
+            buildJsonObject { put("id", move); put("outcome", outcome) }, now,
+        ))
+    }
+
+    /**
+     * A talk Jarvis started has ended. [userSpoke]: the person answered (the talk got somewhere); otherwise it was ignored, and the phone backs off.
+     * The outcome goes on the talk's Move, what Jarvis knows is read again, and the next wake is re-planned from it.
+     */
+    fun talkEnded(userSpoke: Boolean) {
+        val log = settings.wakeLog()
+        settings.saveWakeLog(log.copy(ignoredInARow = if (userSpoke) 0 else log.ignoredInARow + 1, pendingTalkMove = null))
+        log.pendingTalkMove?.let { recordTalkOutcome(it, if (userSpoke) "acted" else "ignored") }
+        JarvisLog.i("Wake", "talk ended: " + if (userSpoke) "answered" else "no answer")
+        scope.launch {
+            try {
+                flushQueue()
+                if (refreshWorkingSet() == null) planNextWake()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                JarvisLog.w("Wake", "after the talk", e)
+            }
+        }
+    }
+
+    /** Jarvis wanted to talk but could not (busy, locked, active mode off): offered as a notification it can be answered from, and tried once more later. */
+    private fun undelivered(o: com.kbhatiya999.jarvis.core.agent.Outcome.Speak) {
+        jarvis.conversation.addJarvis(o.fallbackText)
+        jarvis.conversation.save()
+        proactiveHost?.offerTalk(o.fallbackText) ?: jarvis.platform.notify(o.fallbackTitle, o.fallbackText)
+        val log = settings.wakeLog()
+        log.pendingTalkMove?.let { recordTalkOutcome(it, "unknown") }
+        settings.saveWakeLog(log.copy(
+            spokenToday = (log.spokenToday - 1).coerceAtLeast(0),
+            retryAt = if (log.retryAt == 0L) now + RETRY_MS else 0L,
+            pendingTalkMove = null,
+        ))
+        planNextWake()
+    }
+
+    /** A reply typed into a notification: it runs like any request, and the answer comes back as a notification (or a hand-off to copy for Gemini). */
+    suspend fun replyFromNotification(text: String) {
+        val words = text.trim()
+        if (words.isEmpty()) return
+        jarvis.conversation.createWriter().apply { addUser(words); closeTurn() }
+        val log = settings.wakeLog()
+        if (log.pendingTalkMove != null || log.retryAt > 0) settings.saveWakeLog(log.copy(ignoredInARow = 0, retryAt = 0))
+        when (val a = ask(words, Source.NOTIFICATION)) {
+            is Answer.Replied -> proactiveHost?.answer(a.text)
+            is Answer.HandOffCard -> proactiveHost?.offerHandOff(a.prompt)
+            is Answer.Failed -> proactiveHost?.answer(a.message)
+            is Answer.Deferred -> proactiveHost?.answer("Saved for when I can: ${a.reason}.")
+            else -> {}
+        }
+    }
+
+    private var digestJob: kotlinx.coroutines.Job? = null
+
+    /** A voice conversation ended: a minute later (unless another starts) the quick side keeps what memory should have from it. */
+    fun conversationEnded() {
+        digestJob?.cancel()
+        digestJob = scope.launch {
+            kotlinx.coroutines.delay(DIGEST_DELAY_MS)
+            try {
+                digest()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                JarvisLog.w("Memory", "digest failed", e)
+            }
+        }
+    }
+
+    /**
+     * What was said in Jarvis's chat that memory has not had yet (the voice model answered it alone): the quick side reads the transcript and
+     * keeps what memory should hold. The lines are then marked as had, and old ones trimmed. Returns true when it ran.
+     */
+    suspend fun digest(): Boolean = runLock.withLock {
+        val talk = jarvis.conversation.undigested()
+        if (talk.none { it.fromUser } || !settings.neo4jConfigured || !settings.graphReady) return@withLock false
+        val usable = usableProviders()
+        val model = fallbackOrder(TaskClass.LIGHT).firstOrNull { it.provider in usable } ?: return@withLock false
+        val transcript = talk.joinToString("\n") { (if (it.fromUser) "User: " else "Jarvis: ") + it.text.trim().take(600) }.takeLast(DIGEST_MAX_CHARS)
+        val r = try {
+            runtime.run(
+                request = SkillText.digest(transcript), model = model, nowLocal = jarvis.agent.clock.nowForPrompt(), maxCalls = QUICK_CALLS,
+                allowPrivate = settings.allowPrivate(model.provider), onDecision = { jarvis.conversation.addDecision(it) },
+                modelTimeoutMs = LIGHT_TIMEOUT_MS, kind = RunKind.QUICK, known = knownFor(model), profileOverride = profileFromWorkingSet(),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is LlmException) noteKeyFailed(model.provider, e)
+            JarvisLog.w("Memory", "digest not run: ${(e as? LlmException)?.brief ?: e.message}")
+            return@withLock false
+        }
+        // Done either way (a digest that wanted the deep side leaves the raw words for it): it is never run twice on the same lines.
+        jarvis.conversation.markDigested(talk.map { it.uid }.toSet())
+        jarvis.conversation.trim(now - TRIM_AGE_MS)
+        if (r.wrote) refreshWorkingSet()
+        JarvisLog.i("Memory", "digested ${talk.size} line(s): " + if (r.wrote) "kept something" else "nothing to keep")
+        true
+    }
+
+    /**
+     * The phone noticed something (the screen, a call, Do Not Disturb): the graph's State slots follow, coarse and rate-limited, through the
+     * queue. Both Jarvises read them; the raw signal never leaves the phone.
+     */
+    fun senseChanged(s: com.kbhatiya999.jarvis.core.memory.local.SenseSnapshot) {
+        if (!settings.neo4jConfigured || !settings.graphReady) return
+        val writes = com.kbhatiya999.jarvis.core.memory.local.SenseWriter.plan(s, settings.senseMarks(), now) { com.kbhatiya999.jarvis.core.memory.local.Capture.newId() }
+        if (writes.isEmpty()) return
+        writes.forEach { (slot, w) ->
+            queue.add(w)
+            settings.saveSenseMark(slot, com.kbhatiya999.jarvis.core.memory.local.SenseMark((w.params["value"] as? JsonPrimitive)?.contentOrNull, now))
+        }
+        JarvisLog.i("Memory", "sensed: ${writes.joinToString { it.first }}")
+        scope.launch {
+            try { flushQueue() } catch (e: CancellationException) { throw e } catch (e: Exception) { JarvisLog.w("Memory", "sense not sent", e) }
+        }
+    }
+
+    /** "Look around now" (to try it, or when the person wants Jarvis's take): the wake runs through the real alarm in a few seconds. */
+    fun lookAroundNow() {
+        jarvis.agent.schedule(WakeFeature.TIMER, now + 5_000, WakePlan(now + 5_000, WakeReason.FLOOR).payload())
+        nextWake.value = WakePlan(now + 5_000, WakeReason.FLOOR)
+    }
+
+    /** The person lifted a quiet they asked for. */
+    fun clearQuiet() {
+        settings.quietUntil = 0L
+        planNextWake()
+    }
+
+    /** "Hand the unsorted to Gemini": copies a plain request for the deep side to sort what was captured, and opens Gemini. */
+    fun sortInGemini(): String = openGemini(HandOff.prompt(SORT_REQUEST, jarvis.agent.clock.nowForPrompt(), Source.TEXT, "deep: sorting what was captured"))
+
+    /** After a spoken request went to the Gemini app: look again in a while, and tell the person what changed. */
+    private fun scheduleFollowUp() {
+        settings.saveWakeLog(settings.wakeLog().copy(followUpAt = now + FOLLOW_UP_MS))
+        planNextWake()
+    }
+
+    // ---- the voice model's function
+
+    /** `ask_jarvis` from a Live session: the answer goes back to the voice model, which speaks it. */
+    fun askFromVoice(request: String, reply: (JsonObject) -> Unit) {
+        jarvis.scope.launch {
+            val answer = try {
+                ask(request, Source.VOICE)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Answer.Failed(e.message ?: e::class.simpleName ?: "error")
+            }
+            reply(when (answer) {
+                is Answer.Replied -> result(answer.text + if (answer.wrote) " (Saved to memory.)" else "")
+                is Answer.HandedOff -> result("${answer.note} Tell the user in a few words: it is copied, open the Gemini app, start a Task chat and paste. It is not done until they do.")
+                is Answer.HandOffCard -> result("The request is on the chat screen with a button that copies it for the Gemini app. Tell the user in a few words to tap it. It is not done until they do.")
+                is Answer.UseVoice -> error("Memory is not used for this (${answer.reason}). Answer from what you know, and do not say anything was saved.")
+                is Answer.Deferred -> error("Memory can't be reached now (${answer.reason}); the request is queued. Tell the user it was not saved yet.")
+                is Answer.Failed -> error("Memory failed: ${answer.message}. Tell the user nothing was saved.")
+            })
+        }
+    }
+
+    private fun result(text: String) = JsonObject(mapOf("result" to JsonPrimitive(text)))
+    private fun error(text: String) = JsonObject(mapOf("error" to JsonPrimitive(text)))
+
+    // ---- signing in to Aura (the screen opens the browser; the redirect comes back through finishSignIn)
+
+    /** Finds out how to sign in at the MCP address and returns the page to open in a browser, or an error to show. */
+    fun startSignIn(done: (url: String?, error: String?) -> Unit) {
+        val address = settings.mcpUrl
+        if (address.isBlank()) return done(null, "Enter the MCP address first.")
+        jarvis.scope.launch {
+            try {
+                done(oauth.beginSignIn(address), null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: OAuthException) {
+                done(null, e.message)
+            } catch (e: Exception) {
+                done(null, e.message ?: e::class.simpleName)
+            }
+        }
+    }
+
+    /** The browser came back to the app with [callbackUrl]. [done] gets an error to show, or null when signed in. */
+    fun finishSignIn(callbackUrl: String, done: (String?) -> Unit) {
+        jarvis.scope.launch {
+            try {
+                oauth.completeSignIn(callbackUrl)
+                settings.oauthSignedIn = true
+                done(null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: OAuthException) {
+                done(e.message)
+            } catch (e: Exception) {
+                done(e.message ?: e::class.simpleName)
+            }
+        }
+    }
+
+    fun signOut() {
+        oauth.signOut()
+        settings.oauthSignedIn = false
+    }
+
+    /** A graph error that says the sign-in is gone: remember it, so the screens stop claiming to be connected. */
+    private fun noteGraphError(e: GraphException) {
+        if (e.signedOut) settings.oauthSignedIn = false
+    }
+
+    // ---- the Gemini test of setup
+
+    /**
+     * Sends Gemini a message that carries a word of its own, through the same copy-and-open the hand-off cards use. If the skill and the connector
+     * work, Gemini files the message in this database, and [checkGeminiTest] finds it. Returns false when this device cannot open Gemini.
+     */
+    fun startGeminiTest(): Boolean {
+        val host = handOffHost ?: return false
+        val token = "setup-" + (1000..9999).random()
+        settings.geminiTestToken = token
+        settings.geminiTestAt = now
+        val prompt = HandOff.prompt("This is a Jarvis setup test ($token). Please just record that it arrived.", jarvis.agent.clock.nowForPrompt(), Source.TEXT, "setup test")
+        host.handOff(prompt, interactive = true)
+        return true
+    }
+
+    /** True: Gemini wrote to this database (setup is proven). False: nothing yet. null (with a message): could not look. */
+    suspend fun checkGeminiTest(): Pair<Boolean?, String?> {
+        val token = settings.geminiTestToken ?: return null to "No test is waiting. Start it first."
+        return try {
+            val r = graph.run(
+                "MATCH (e:Event) WHERE e.title CONTAINS \$t OR e.text CONTAINS \$t RETURN count(e) AS c",
+                buildJsonObject { put("t", token) },
+            )
+            if (((r.first("c") as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0) > 0) {
+                settings.geminiTested = true
+                settings.connectorAdded = true
+                settings.skillAdded = true
+                settings.geminiTestToken = null
+                jarvis.conversation.addRoute("Gemini wrote to your memory: the connector and the skill work")
+                true to null
+            } else {
+                false to null
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is GraphException) noteGraphError(e)
+            null to (e.message ?: e::class.simpleName)
+        }
+    }
+
+    fun checkGeminiTestAsync(done: (Boolean?, String?) -> Unit) {
+        jarvis.scope.launch { val (ok, error) = checkGeminiTest(); done(ok, error) }
+    }
+
+    // ---- export
+
+    /** Reads the whole graph into a file's text (read-only). [done] gets the result, or an error to show. */
+    fun exportAsync(includePrivate: Boolean, progress: (String) -> Unit, done: (ExportResult?, String?) -> Unit) {
+        jarvis.scope.launch {
+            try {
+                done(MemoryExport.run(graph, includePrivate, jarvis.agent.clock.nowForPrompt(), progress = progress), null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is GraphException) noteGraphError(e)
+                done(null, e.message ?: e::class.simpleName)
+            }
+        }
+    }
+
+    // ---- backup and erase: replacing a database that holds the earlier memory (docs/v3/03-android-thin-client.md)
+
+    class BackupResult(val export: ExportResult, val outcome: BackupCheck.Outcome) {
+        /** A complete copy of the database that was read back and matched: the only kind the erase accepts. */
+        val trusted get() = outcome.ok && export.complete && export.includesPrivate && export.includesSystem
+    }
+
+    /** Reads the whole database (private items and the skill's own nodes included) into a file's text and checks it against the database. Reads only. */
+    fun backupAsync(progress: (String) -> Unit, done: (BackupResult?, String?) -> Unit) {
+        jarvis.scope.launch {
+            try {
+                val export = MemoryExport.run(graph, includePrivate = true, exportedAt = jarvis.agent.clock.nowForPrompt(), progress = progress, includeSystem = true)
+                progress("Checking the copy against the database")
+                done(BackupResult(export, BackupCheck.verify(graph, export.json)), null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is GraphException) noteGraphError(e)
+                done(null, e.message ?: e::class.simpleName)
+            }
+        }
+    }
+
+    /** The file was saved (and read back from disk): remember what it holds, so the erase can compare. */
+    fun recordBackup(r: BackupResult, fileName: String) {
+        if (r.trusted) settings.recordBackup(r.export.nodes.toLong(), r.export.relationships.toLong(), complete = true, file = fileName)
+    }
+
+    /** Empties this database after every gate of [MemoryErase] holds. The only deletion in the app. */
+    fun eraseAsync(typed: String, progress: (String) -> Unit, done: (MemoryErase.Outcome) -> Unit) {
+        jarvis.scope.launch {
+            done(try {
+                val gates = MemoryErase.Gates(settings.backupNodes, settings.backupRelationships, settings.backupComplete)
+                val outcome = MemoryErase.run(graph, gates, typed, progress)
+                if (outcome.ok) {
+                    settings.graphLayout = MemorySchema.Layout.EMPTY.name
+                    settings.graphReady = false
+                    settings.convertDone = false
+                    jarvis.conversation.addRoute("The database was emptied after a verified backup. Next: set up memory, then convert the backup.")
+                }
+                outcome
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is GraphException) noteGraphError(e)
+                MemoryErase.Outcome(false, e.message ?: e::class.simpleName ?: "error")
+            })
+        }
+    }
+
+    /** The checks that nothing was lost in the conversion (reads only). */
+    fun conversionChecksAsync(done: (List<ConversionChecks.Result>?, String?) -> Unit) {
+        jarvis.scope.launch {
+            try {
+                done(ConversionChecks.run(graph), null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is GraphException) noteGraphError(e)
+                done(null, e.message ?: e::class.simpleName)
+            }
+        }
+    }
+
+    /** Puts back any old date or number that no longer appears on what its item became (mechanical; see [ConversionChecks.restoreCarried]). Returns how many. */
+    fun restoreCarriedAsync(done: (Int?, String?) -> Unit) {
+        jarvis.scope.launch {
+            try {
+                done(ConversionChecks.restoreCarried(graph), null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is GraphException) noteGraphError(e)
+                done(null, e.message ?: e::class.simpleName)
+            }
+        }
+    }
+
+    /** Removes the staged copy of the earlier memory, when [MemoryConvert.retireStaging] finds nothing would be lost. */
+    fun retireStagingAsync(done: (RetireOutcome) -> Unit) {
+        jarvis.scope.launch {
+            done(try {
+                MemoryConvert.retireStaging(graph)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is GraphException) noteGraphError(e)
+                RetireOutcome(false, e.message ?: e::class.simpleName ?: "error")
+            })
+        }
+    }
+
+    // ---- convert: the earlier memory, copied whole and drafted in the new layout (docs/v3/03-android-thin-client.md, "Converting the earlier memory")
+
+    /** "2026-11-29T09:00Z": when the conversion ran, for the datetimes it stamps (the Archive moves, the Areas, the conversion's own Event). */
+    private fun convertStamp(): String {
+        val now = jarvis.agent.clock.now()
+        return UtcClock { now }.describe(now).removeSuffix(" UTC").replace(' ', 'T') + "Z"
+    }
+
+    /** Reads an export file's text and works out what a conversion would do. Nothing is sent to any database. Returns the plan, or why not. */
+    fun planConvert(text: String): Pair<ConvertPlan?, String?> = try {
+        MemoryConvert.plan(text, convertStamp()) to null
+    } catch (e: ConvertException) {
+        null to e.message
+    }
+
+    /** Can the connected database take the conversion now? */
+    fun convertReadinessAsync(done: (ConvertReadiness?, String?) -> Unit) {
+        jarvis.scope.launch {
+            try {
+                done(MemoryConvert.readiness(graph), null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is GraphException) noteGraphError(e)
+                done(null, e.message ?: e::class.simpleName)
+            }
+        }
+    }
+
+    /** Where the conversion stands, from the database (right after a restart, an update or a cut-short run too). Remembered in the settings. */
+    fun convertStatusAsync(done: (ConvertStatus?, String?) -> Unit) {
+        jarvis.scope.launch {
+            try {
+                val status = MemoryConvert.status(graph)
+                settings.convertStage = status.stage.name
+                // "Done" means the whole conversion: copied, formed by Gemini, checked and the copy removed. Not just the app's part.
+                settings.convertDone = status.stage == ConvertStage.DONE
+                done(status, null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is GraphException) noteGraphError(e)
+                done(null, e.message ?: e::class.simpleName)
+            }
+        }
+    }
+
+    /** How many drafted items still carry a question, by what is asked (the `convert_review` code). Reads only. */
+    fun convertMarksAsync(done: (Map<String, Int>?, String?) -> Unit) {
+        jarvis.scope.launch {
+            try {
+                val r = graph.run("MATCH (n) WHERE n.convert_review IS NOT NULL RETURN n.convert_review AS why, count(*) AS c ORDER BY c DESC")
+                val why = r.strings("why"); val counts = r.strings("c")
+                done(why.zip(counts).associate { (w, c) -> w to (c.toIntOrNull() ?: 0) }, null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is GraphException) noteGraphError(e)
+                done(null, e.message ?: e::class.simpleName)
+            }
+        }
+    }
+
+    /** Writes [plan] to the connected database. The setup step is marked done only when every write landed and every integrity check passed. */
+    fun runConvertAsync(plan: ConvertPlan, progress: (String) -> Unit, done: (ConvertReport?, String?) -> Unit) {
+        jarvis.scope.launch {
+            try {
+                val report = MemoryConvert.run(graph, plan, convertStamp(), progress)
+                if (report.ok) {
+                    settings.convertStage = ConvertStage.FORMING.name
+                    jarvis.conversation.addRoute(
+                        "Your earlier memory was copied whole and drafted (${plan.totalNodes} items). ${plan.flagged.values.sum()} drafts are left for Gemini to form: open the convert page for the steps.",
+                    )
+                }
+                done(report, null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is GraphException) noteGraphError(e)
+                done(null, e.message ?: e::class.simpleName)
+            }
+        }
+    }
+
+    // ---- what the settings screen calls (each answers on the main thread)
+
+    fun checkGraph(done: (MemorySchema.State?, String?) -> Unit) {
+        jarvis.scope.launch {
+            try {
+                val state = MemorySchema.state(graph)
+                settings.graphConnected = true
+                settings.graphReady = state.ready
+                settings.graphLayout = state.layout.name
+                if (state.layout == MemorySchema.Layout.JARVIS) upgradeSchema()
+                done(state, null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is GraphException) noteGraphError(e)
+                done(null, e.message ?: e::class.simpleName)
+            }
+        }
+    }
+
+    fun setUpGraph(done: (String) -> Unit) {
+        jarvis.scope.launch { done(setUpGraphNow()) }
+    }
+
+    /** Sets the database up for the new layout, or says why not. Never in a database that already holds something else. */
+    suspend fun setUpGraphNow(): String = try {
+        // That would put the new layout next to the earlier memory.
+        val before = MemorySchema.state(graph)
+        if (before.foreign) {
+            settings.graphLayout = before.layout.name
+            "Setup refused: this database already holds ${before.nodes} nodes in another layout. Nothing was changed."
+        } else {
+            val n = MemorySchema.apply(graph)
+            settings.graphConnected = true
+            settings.graphReady = true
+            settings.graphLayout = MemorySchema.Layout.JARVIS.name
+            settings.schemaVersion = MemorySchema.VERSION
+            "Memory is set up ($n statements ran)."
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        if (e is GraphException) noteGraphError(e)
+        "Setup stopped: ${e.message ?: e::class.simpleName}"
+    }
+
+    // ---- the key test
+
+    /**
+     * The models the key test calls: those ticked for light or heavy requests with this provider and the person's own names (the models in use), or, with [everyFree],
+     * every free model in the lists as well. Paid ones only when ticked, so a test never spends money unasked. With nothing ticked for the provider, its suggested models.
+     */
+    fun modelsToTest(p: Provider, everyFree: Boolean = false): List<String> {
+        val used = settings.inUse(p).ifEmpty { ModelCatalog.defaults.filter { it.provider == p && it.roles.any { r -> r == Role.LIGHT || r == Role.HEAVY } }.map { it.id } }
+        val free = if (everyFree) ModelCatalog.defaults.filter { it.provider == p && it.tier == Tier.FREE }.map { it.id } else emptyList()
+        return (ModelCatalog.listed(settings.customModels).filter { it.provider == p && (it.id in used || it.id in free) }.map { it.id }).distinct()
+    }
+
+    /**
+     * Tests key [keyId] of [p] against every model of [modelsToTest]: a real request with a tool call per model ([KeyPing]). The key's list of models is read first: a rejected
+     * key fails every model the same way, so that is said once and no request is spent. Results are kept (per model) and the key's status is set from them. [progress] says
+     * which model is being asked; [done] runs at the end. The key is the one under test, not the one in use.
+     */
+    fun testKeyAsync(p: Provider, keyId: String, everyFree: Boolean = false, progress: (String) -> Unit = {}, done: () -> Unit = {}) {
+        jarvis.scope.launch {
+            try {
+                testKey(p, keyId, everyFree, progress)
+            } finally {
+                done()
+            }
+        }
+    }
+
+    /** The test itself, for [testKeyAsync] and for tests. Never throws except for cancellation. */
+    suspend fun testKey(p: Provider, keyId: String, everyFree: Boolean = false, progress: (String) -> Unit = {}) {
+        try {
+            val secret = settings.keyValue(p, keyId)
+            if (secret == null) {
+                settings.setPingResults(p, keyId, emptyList()); settings.noteKeyHealth(p, keyId, false, "no key saved")
+                return
+            }
+            val models = modelsToTest(p, everyFree)
+            val client = chatOverride ?: OpenAiCompatClient(http) { if (it == p) secret else null }
+            progress("Reading the models this key can see…")
+            val listing = if (chatOverride == null) (client as OpenAiCompatClient).listModels(p) else null
+            val listed = listing?.exceptionOrNull() as? LlmException
+            val inList = listing?.getOrNull()?.toSet()
+            val results = ArrayList<PingResult>()
+            if (listed?.keyRejected == true) {
+                models.forEach { results += PingResult(it, false, PingKind.KEY, listed.brief, 0, now) }
+            } else {
+                for ((i, m) in models.withIndex()) {
+                    progress("Testing $m (${i + 1} of ${models.size})…")
+                    val pinged = KeyPing.model(client, ModelRef(p, m), { now })
+                    // A model the provider does not list at all is the likeliest reason it fails: say so.
+                    val r = if (!pinged.ok && inList != null && m !in inList) pinged.copy(note = pinged.note + " · not in this provider's model list") else pinged
+                    results += r
+                    settings.setPingResults(p, keyId, results.toList())
+                    if (r.kind == PingKind.KEY) {
+                        // The key is refused: the rest would fail the same way.
+                        models.drop(i + 1).forEach { results += PingResult(it, false, PingKind.KEY, r.note, 0, now) }
+                        break
+                    }
+                }
+            }
+            settings.setPingResults(p, keyId, results)
+            KeyPing.summary(results)?.let { settings.noteKeyHealth(p, keyId, it.ok, it.note, it.partial) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            JarvisLog.w("Memory", "key test failed", e)
+            settings.noteKeyHealth(p, keyId, false, "the test could not run: ${e.message ?: e::class.simpleName}")
+        } finally {
+            progress("")
+        }
+    }
+
+    /**
+     * A database set up by an earlier version gets what later versions add (new indexes only, idempotent). A refusal (some connections may not take
+     * index statements) is logged once and changes nothing else: nothing the skill does depends on the new indexes being there.
+     */
+    private suspend fun upgradeSchema() {
+        if (settings.schemaVersion >= MemorySchema.VERSION) return
+        try {
+            val n = MemorySchema.upgrade(graph, settings.schemaVersion)
+            settings.schemaVersion = MemorySchema.VERSION
+            if (n > 0) JarvisLog.i("Memory", "schema brought to version ${MemorySchema.VERSION} ($n statements)")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            JarvisLog.w("Memory", "schema upgrade refused: ${e.message}")
+        }
+    }
+
+    // ---- helpers
+
+    /** The last few exchanges, so "done" after "check" makes sense. */
+    private fun history(current: String): List<ChatMessage> {
+        val msgs = jarvis.conversation.messages.value.filter { it.role == Message.USER || it.role == Message.JARVIS }
+        val trimmed = if (msgs.lastOrNull()?.let { it.fromUser && it.text == current } == true) msgs.dropLast(1) else msgs
+        return trimmed.takeLast(8).map { if (it.fromUser) ChatMessage.User(it.text) else ChatMessage.Assistant(it.text) }
+    }
+
+    companion object {
+        private const val LIGHT_TIMEOUT_MS = 45_000L
+        /** Graph calls a run may make: the quick side, the deep side, a wake. */
+        const val QUICK_CALLS = 8
+        const val DEEP_CALLS = 12
+        const val WAKE_CALLS = 6
+        private const val HEAVY_TIMEOUT_MS = 90_000L
+        private const val QUOTA_PAUSE_MS = 30 * 60_000L
+        private const val GRAPH_RETRY_MS = 2 * 60_000L
+        private const val DEFER_MAX_AGE_MS = 24 * 3_600_000L
+        private const val HANDOFF_WAIT_MS = 20 * 60_000L
+        private const val TEST_WAIT_MS = 60 * 60_000L
+        private const val RETRY_MS = 15 * 60_000L
+        private const val FOLLOW_UP_MS = 30 * 60_000L
+        private const val NIGHT_SORT_PILE = 15
+        private const val VOICE_CONTEXT_MAX = 2500
+        private const val DIGEST_DELAY_MS = 60_000L
+        const val SORT_REQUEST = "Please sort what I have told you lately: file each thing where it belongs, link it to what it came from, and mark it sorted."
+        private const val DIGEST_MAX_CHARS = 6000
+        private const val TRIM_AGE_MS = 30L * 86_400_000L
+        /** What the phone's senses say when it charges (the night sort waits for it). */
+        const val CHARGING = "charging"
+        /** What they say on an unmetered network (Wi-Fi): the night sort waits for it too. */
+        const val UNMETERED = "on Wi-Fi"
+        /** The source name of a voice talk Jarvis started: the voice holder tells the memory when it ends. */
+        const val WAKE_SOURCE = "wake"
+    }
+}

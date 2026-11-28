@@ -1,0 +1,447 @@
+package com.kbhatiya999.jarvis.core.memory
+
+import com.kbhatiya999.jarvis.core.FakePlatform
+import com.kbhatiya999.jarvis.core.Jarvis
+import com.kbhatiya999.jarvis.core.Message
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** The orchestration: router, runtime, hand-off, queue and the settings that feed them, with a fake graph and a fake model. */
+class MemoryTest {
+    private val jarvis = Jarvis.setUp(FakePlatform())
+
+    private fun memory(
+        chat: FakeChat = FakeChat(),
+        graph: FakeGraph = FakeGraph(),
+        host: HandOffHost? = FakeHost(),
+        configure: MemorySettings.() -> Unit = {},
+    ): Memory {
+        val m = Memory(jarvis, graph, chat)
+        m.handOffHost = host
+        m.settings.apply {
+            // The Jarvis singleton is shared across tests: set every input.
+            connectionMode = ConnectionMode.PASSWORD
+            neo4jUrl = "neo4j+s://test.databases.neo4j.io"; neo4jUser = "neo4j"; neo4jPassword = "pw"
+            powerful = false; skillAdded = false
+            setKey(Provider.GROQ, ""); setKey(Provider.OPENROUTER, "")
+            resetChosen(TaskClass.LIGHT); resetChosen(TaskClass.HEAVY)
+            Provider.entries.forEach { p -> custom(p).forEach { removeCustom(p, it) } } // the Jarvis singleton keeps names other tests added
+            setDeferred(emptyList()); clearPendingHandOffs(); geminiQuotaUntil = 0L
+        }
+        jarvis.saveApiKey("gemini-test-key")
+        m.settings.configure()
+        return m
+    }
+
+    private fun decisions() = jarvis.conversation.messages.value.filter { it.isDecision }.map { it.text }
+    private fun cards() = jarvis.conversation.messages.value.filter { it.isHandOff }.map { it.text }
+    private fun captions() = jarvis.conversation.messages.value.filter { it.isRoute }.map { it.text }
+
+    @Test fun aLightRequestRunsOnGeminiAndTheReplyLandsInTheChat() = runBlocking {
+        val chat = FakeChat(say("Nothing on today, kb."))
+        val m = memory(chat)
+        val a = m.ask("jarvis today", Source.TEXT)
+        assertEquals(Answer.Replied("Nothing on today, kb.", false), a)
+        assertEquals(Provider.GEMINI, chat.models.single().provider)
+        val last2 = jarvis.conversation.messages.value.takeLast(2)
+        assertTrue(last2[0].let { it.role == Message.JARVIS && it.text == "Nothing on today, kb." }, "the reply comes first")
+        assertTrue(last2[1].isRoute && "ran here on Gemini ${ModelCatalog.first(Role.LIGHT, setOf(Provider.GEMINI))!!.id} · free · quick" in last2[1].text, "then its caption: ${last2[1].text}")
+    }
+
+    @Test fun aHeavyTypedRequestBecomesACardAndNothingIsCopiedYet() = runBlocking {
+        val host = FakeHost()
+        val m = memory(FakeChat(call("escalate", "reason" to "a new deadline needs a plan")), host = host)
+        val before = cards().size
+        val a = m.ask("I have to pay rent by Friday", Source.TEXT)
+        assertIs<Answer.HandOffCard>(a)
+        val prompt = a.prompt
+        assertTrue(prompt.startsWith("@jarvis I have to pay rent by Friday\n(context: now="), prompt)
+        assertTrue("source=text" in prompt && "why handed off: deep: a new deadline needs a plan" in prompt, prompt)
+        assertEquals(before + 1, cards().size); assertEquals(prompt, cards().last())
+        assertTrue(host.prompts.isEmpty(), "the chat shows a card; copying and opening Gemini wait for the tap")
+        assertTrue(m.settings.pendingHandOffs().isEmpty())
+        assertFalse("api" in prompt.lowercase() && "key" in prompt.lowercase(), "no secrets in the prompt")
+        // The tap:
+        val note = m.openGemini(prompt)
+        assertEquals(listOf(prompt to true), host.prompts)
+        assertEquals("Copied (fake).", note)
+        assertEquals(listOf("I have to pay rent by Friday"), m.settings.pendingHandOffs().map { it.request })
+        assertTrue(captions().any { "copied for Gemini" in it })
+    }
+
+    @Test fun aCardCanBeReadBack() {
+        val p = HandOff.prompt("pay rent\nby Friday", "Sat 09:40 (Asia/Kolkata)", Source.TEXT, "deep: planning, history or reflection")
+        assertEquals("pay rent\nby Friday", HandOff.requestOf(p))
+        assertEquals("deep: planning, history or reflection", HandOff.whyOf(p))
+        val withSaved = HandOff.prompt("pay rent", "now", Source.TEXT, "deep: a plan", listOf("filed the rent task", "planned a check"))
+        assertEquals("deep: a plan", HandOff.whyOf(withSaved), "what the phone already saved is not part of the reason")
+        assertTrue("already saved on the phone: filed the rent task; planned a check" in withSaved, "but Gemini is told, so it does not write it twice")
+        assertNull(HandOff.whyOf("no context line"))
+        // The tag is added once: "jarvis brief" is "@jarvis brief", not "@jarvis jarvis brief".
+        for (typed in listOf("jarvis brief", "Jarvis brief", "@jarvis brief", "brief")) {
+            assertTrue(HandOff.prompt(typed, "now", Source.TEXT, "x").startsWith("@jarvis brief\n"), typed)
+        }
+        assertEquals("brief", HandOff.requestOf(HandOff.prompt("jarvis brief", "now", Source.TEXT, "x")))
+    }
+
+    @Test fun runHereInsteadRunsOnAFreeGeminiModel() = runBlocking {
+        val chat = FakeChat(say("Planned: check in Thursday."))
+        val m = memory(chat)
+        val a = m.askHere("I have to pay rent by Friday")
+        assertEquals(Answer.Replied("Planned: check in Thursday.", false), a)
+        assertEquals(Provider.GEMINI, chat.models.single().provider)
+        assertTrue(ModelCatalog.defaults.first { it.ref == chat.models.single() }.tier == Tier.FREE)
+    }
+
+    @Test fun runHereNeedsAPhoneLogin() = runBlocking {
+        val a = memory { neo4jUrl = ""; neo4jPassword = "" }.askHere("pay rent by Friday")
+        assertIs<Answer.Failed>(a); assertTrue("Neo4j login" in a.message)
+    }
+
+    @Test fun routeCaptionsAndCardsStayOutOfTheVoiceModelsMemory() {
+        jarvis.conversation.addRoute("ran here on Gemini x")
+        jarvis.conversation.addHandOff("@jarvis secret-card-text\n(context: now=x, source=text, why handed off: heavy)")
+        val memory = jarvis.conversation.memoryText()
+        assertFalse("ran here on Gemini x" in memory); assertFalse("secret-card-text" in memory)
+    }
+
+    @Test fun theMemoryStateFollowsTheChecksAndForgetsThemWhenTheLoginChanges() {
+        val m = memory { neo4jUrl = ""; neo4jPassword = "" }
+        assertEquals(MemoryState.NO_LOGIN, m.settings.memoryState)
+        m.settings.neo4jUrl = "neo4j+s://x.databases.neo4j.io"; m.settings.neo4jPassword = "pw"
+        assertEquals(MemoryState.UNTESTED, m.settings.memoryState)
+        m.settings.graphConnected = true
+        assertEquals(MemoryState.NOT_SET_UP, m.settings.memoryState)
+        m.settings.graphReady = true
+        assertEquals(MemoryState.READY, m.settings.memoryState)
+        m.settings.neo4jPassword = "other"
+        assertEquals(MemoryState.UNTESTED, m.settings.memoryState, "a new login has not been tested")
+        assertFalse(m.settings.graphReady)
+    }
+
+    @Test fun aSpokenHandOffOffersInsteadOfOpening() = runBlocking {
+        val host = FakeHost()
+        val before = cards().size
+        val a = memory(FakeChat(call("escalate", "reason" to "a release plan")), host = host).ask("plan my release", Source.VOICE)
+        assertIs<Answer.HandedOff>(a)
+        assertEquals(false, host.prompts.single().second)
+        assertEquals(before + 1, cards().size, "the chat also gets the card, so it can be tapped later")
+    }
+
+    @Test fun theToggleRunsTheDeepSideHereOnTheChosenModel() = runBlocking {
+        // The quick side decides the job is deep; with powerful models on, the ticked heavy model runs it on this phone.
+        val chat = FakeChat(call("escalate", "reason" to "a review of the whole week"), say("Brief done."))
+        val m = memory(chat) {
+            powerful = true; setKey(Provider.GROQ, "gk")
+            addCustom(Provider.GROQ, "my-own-model"); setChosen(TaskClass.HEAVY, listOf(ModelRef(Provider.GROQ, "my-own-model")))
+        }
+        val host = m.handOffHost as FakeHost
+        assertEquals(Answer.Replied("Brief done.", false), m.ask("how did my week go?", Source.TEXT))
+        assertEquals(2, chat.models.size)
+        assertEquals(Provider.GEMINI, chat.models[0].provider, "the quick side runs first")
+        assertEquals(ModelRef(Provider.GROQ, "my-own-model"), chat.models[1], "then the ticked heavy model")
+        assertTrue(chat.seen[1].first().let { it is ChatMessage.System && "you are the deep side" in it.text }, "and it is told it is the deep side")
+        assertTrue(host.prompts.isEmpty(), "toggle ON never hands off")
+        assertTrue(captions().any { "needs the deep side: a review of the whole week" in it }, captions().toString())
+    }
+
+    @Test fun withTheToggleOffGroqIsNeverCalled() = runBlocking {
+        val chat = FakeChat(say("ok"))
+        val m = memory(chat) { setKey(Provider.GROQ, "gk"); setChosen(TaskClass.LIGHT, listOf(ModelRef(Provider.GROQ, "openai/gpt-oss-120b"))) }
+        m.ask("jarvis today", Source.TEXT)
+        assertEquals(Provider.GEMINI, chat.models.single().provider)
+    }
+
+    @Test fun noPhoneLoginMeansAHandOffNotAPretendWrite() = runBlocking {
+        val host = FakeHost()
+        val a = memory(host = host) { neo4jUrl = ""; neo4jPassword = ""; skillAdded = true }.ask("jarvis today", Source.TEXT)
+        assertIs<Answer.HandOffCard>(a); assertTrue(host.prompts.isEmpty())
+    }
+
+    @Test fun theToggleWithNoLoginExplainsWhyNothingWasHandedOff() = runBlocking {
+        // The case seen on the phone: everything-on-this-phone is on, there is no login, and the user wants the Gemini skill.
+        val a = memory { powerful = true; neo4jUrl = ""; neo4jPassword = ""; skillAdded = true }.ask("I have to pay rent by Friday", Source.TEXT)
+        assertIs<Answer.UseVoice>(a)
+        assertTrue("not set up" in a.reason && "Run everything on this phone" in a.reason && "Gemini app" in a.reason, a.reason)
+    }
+
+    @Test fun smallTalkIsAnsweredByTheQuickSideWithoutTouchingMemory() = runBlocking {
+        // No keyword rule decides that "thanks" needs nothing: the model understands it, answers, and reads nothing.
+        val chat = FakeChat(say("You're welcome."))
+        val graph = FakeGraph()
+        assertEquals(Answer.Replied("You're welcome.", false), memory(chat, graph).ask("thanks", Source.TEXT))
+        assertEquals(1, chat.models.size)
+        assertTrue(graph.calls.none { it.third }, "nothing was written")
+    }
+
+    @Test fun withoutAHostTheAnswerIsVoiceOnly() = runBlocking {
+        val a = memory(FakeChat(call("escalate", "reason" to "a release plan")), host = null).ask("plan my release", Source.TEXT)
+        assertIs<Answer.UseVoice>(a)
+        Unit
+    }
+
+    @Test fun geminiQuotaSwitchesToAHandOffAndRemembersForAWhile() = runBlocking {
+        val chat = FakeChat(LlmException("Rate limit", status = 429, quota = true))
+        val host = FakeHost()
+        val m = memory(chat, host = host)
+        assertIs<Answer.HandOffCard>(m.ask("jarvis today", Source.TEXT))
+        assertTrue(m.settings.geminiQuotaUntil > 0)
+        // The next light request does not even try Gemini.
+        assertIs<Answer.HandOffCard>(m.ask("jarvis status", Source.TEXT))
+        assertEquals(1, chat.models.size)
+        assertTrue(host.prompts.isEmpty())
+    }
+
+    @Test fun aRefusedModelFallsBackToTheNextTickedOneAndPrefersTheOneThatLastWorked() = runBlocking {
+        val gemini = ModelCatalog.defaults.filter { it.provider == Provider.GEMINI }.map { it.ref }
+        val (first, middle, last) = Triple(gemini[0], gemini[2], gemini[1])
+        val chat = FakeChat(LlmException("model not found", status = 404, modelRejected = true), say("second"))
+        val m = memory(chat)
+        m.settings.setChosen(TaskClass.LIGHT, listOf(first, last, middle))   // list order is the order of use: first, last, middle
+        m.settings.setLastWorking(TaskClass.LIGHT, middle)
+        val a = m.ask("jarvis today", Source.TEXT)
+        assertEquals(Answer.Replied("second", false), a)
+        assertEquals(listOf(first, middle), chat.models, "after a refusal the model that worked last time goes first, not just the next in the list")
+        assertTrue(captions().any { it.startsWith("✗") && first.id in it && "not available to this key" in it }, captions().toString())
+        assertTrue(captions().any { it.startsWith("trying ") }, "and the chat says which model it fell back to")
+    }
+
+    @Test fun aRefusedModelNeverFallsBackToOneThatIsNotTicked() = runBlocking {
+        val only = ModelCatalog.first(Role.LIGHT, setOf(Provider.GEMINI))!!.ref
+        val chat = FakeChat(LlmException("model not found", status = 404, modelRejected = true), say("never asked"))
+        val m = memory(chat)
+        m.settings.setChosen(TaskClass.LIGHT, listOf(only))
+        val a = m.ask("jarvis today", Source.TEXT)
+        assertIs<Answer.Failed>(a)
+        assertEquals(listOf(only), chat.models, "the person's ticks are the limit: nothing else is tried behind their back")
+        assertTrue("No model answered" in a.message && only.id in a.message, a.message)
+    }
+
+    @Test fun aRefusedDefaultModelTriesTheNextOneInTheCatalogue() = runBlocking {
+        // First use: nothing has worked yet, and the catalogue's first Gemini id may not exist on the provider.
+        val chat = FakeChat(LlmException("models/gemini-3.8-flash is not found", status = 404, modelRejected = true), say("Hello kb."))
+        val m = memory(chat)
+        val a = m.ask("jarvis today", Source.TEXT)
+        assertEquals(Answer.Replied("Hello kb.", false), a)
+        val tried = chat.models
+        assertEquals(2, tried.size)
+        assertTrue(tried[0] != tried[1] && tried.all { it.provider == Provider.GEMINI })
+        assertEquals(tried[1], m.settings.lastWorking(TaskClass.LIGHT))
+    }
+
+    @Test fun whenEveryModelIsRefusedTheUserIsToldWhy() = runBlocking {
+        val refuse = LlmException("not found", status = 404, modelRejected = true)
+        val a = memory(FakeChat(refuse, refuse, refuse, refuse, refuse)).ask("jarvis today", Source.TEXT)
+        assertIs<Answer.Failed>(a)
+        assertTrue("No model answered" in a.message && "not available to this key" in a.message && "nothing was saved" in a.message, a.message)
+    }
+
+    @Test fun anUnreachableGraphFallsBackToAHandOffAndSaysNothingWasSaved() = runBlocking {
+        val graph = FakeGraph { _, _, _ -> throw GraphException("Can't reach Neo4j", unreachable = true) }
+        val host = FakeHost()
+        val a = memory(FakeChat(say("never")), graph, host).ask("jarvis today", Source.TEXT)
+        assertIs<Answer.HandOffCard>(a)
+        assertTrue(host.prompts.isEmpty())
+    }
+
+    @Test fun aBadLoginIsReportedNotHidden() = runBlocking {
+        val graph = FakeGraph { _, _, _ -> throw GraphException("Neo4j refused the login (wrong user or password).") }
+        val a = memory(FakeChat(), graph).ask("jarvis today", Source.TEXT)
+        assertIs<Answer.Failed>(a); assertTrue("login" in a.message)
+    }
+
+    @Test fun withNothingUsableTheRequestWaitsAndRunsLater() = runBlocking {
+        val chat = FakeChat(say("Done later."))
+        val m = memory(chat) { powerful = true }          // toggle ON and no Groq or OpenRouter key; Gemini is the only key
+        // Take the only key away: nothing is usable.
+        jarvis.saveApiKey("")
+        val a = m.ask("jarvis today", Source.TEXT)
+        assertIs<Answer.Deferred>(a)
+        assertEquals(1, m.settings.deferred().size)
+        assertTrue(decisions().any { "Waiting" in it && "nothing was saved" in it })
+        // A key arrives; the app opens again.
+        jarvis.saveApiKey("gemini-test-key")
+        m.retryDeferred()
+        assertTrue(m.settings.deferred().isEmpty())
+        assertEquals(1, chat.models.size)
+    }
+
+    private val wipe = "MATCH (n:Task) WHERE n.visibility = 'normal' DETACH DELETE n"
+    private fun groqHeavy(chat: FakeChat, graph: FakeGraph) = memory(chat, graph) {
+        powerful = true; setKey(Provider.GROQ, "gk"); addCustom(Provider.GROQ, "x"); setChosen(TaskClass.HEAVY, listOf(ModelRef(Provider.GROQ, "x")))
+    }
+
+    @Test fun aDestructiveStatementFromAVoiceRequestIsNeverRun() = runBlocking {
+        val chat = FakeChat(call("write-cypher", "query" to wipe, "reason" to "wipe"), say("I could not do that."))
+        val graph = FakeGraph()
+        groqHeavy(chat, graph).ask("jarvis nuke", Source.VOICE)
+        assertTrue(graph.calls.none { it.first.contains("DETACH DELETE") }, "voice has no way to confirm: the delete never reaches the graph")
+    }
+
+    @Test fun theUserCanConfirmAWideChangeInTheApp() = runBlocking {
+        val chat = FakeChat(call("write-cypher", "query" to wipe, "reason" to "clear tasks"), say("Cleared."))
+        val graph = FakeGraph { s, _, _ -> if (s.contains("Person {id:'me'}")) profileRow() else qr(emptyList(), counters = updates(0)) }
+        val m = groqHeavy(chat, graph)
+        val asked = mutableListOf<String>()
+        m.confirmer = { asked += it; true }
+        assertEquals(Answer.Replied("Cleared.", true), m.ask("jarvis nuke", Source.TEXT))
+        assertEquals(listOf(wipe), asked)
+    }
+
+    // ---- after a hand-off
+
+    @Test fun anEntryAfterTheHandOffIsReported() = runBlocking {
+        val graph = FakeGraph { s, _, _ -> if (s.contains("epochMillis")) qr(listOf("type", "title"), listOf("said", "pay rent by Friday")) else qr(emptyList()) }
+        val m = memory(graph = graph)
+        m.settings.addPendingHandOff(PendingHandOff("pay rent", jarvis.platform.nowMillis()))
+        m.checkHandOffs()
+        assertTrue(m.settings.pendingHandOffs().isEmpty())
+        assertTrue(decisions().any { "Since the hand-off" in it && "pay rent by Friday" in it })
+    }
+
+    @Test fun nothingAfterAWhileAsksIfYouPasted() = runBlocking {
+        val m = memory(graph = FakeGraph { _, _, _ -> qr(listOf("type", "title")) })
+        m.settings.addPendingHandOff(PendingHandOff("pay rent", jarvis.platform.nowMillis() - 30 * 60_000L))
+        m.checkHandOffs()
+        assertTrue(m.settings.pendingHandOffs().isEmpty())
+        assertTrue(decisions().any { "Did you paste" in it })
+    }
+
+    @Test fun aFreshHandOffWithNothingYetIsLeftAlone() = runBlocking {
+        val m = memory(graph = FakeGraph { _, _, _ -> qr(listOf("type", "title")) })
+        m.settings.addPendingHandOff(PendingHandOff("pay rent", jarvis.platform.nowMillis() - 60_000L))
+        m.checkHandOffs()
+        assertEquals(1, m.settings.pendingHandOffs().size)
+    }
+
+    // ---- settings
+
+    @Test fun theFeatureIsOffUntilThereIsALoginOrHandOffIsWanted() {
+        val m = memory { neo4jUrl = ""; neo4jPassword = ""; skillAdded = false }
+        assertFalse(m.enabled)
+        m.settings.skillAdded = true
+        assertTrue(m.enabled)
+    }
+
+    @Test fun customModelsAreKeptPerProviderAndRemoved() {
+        val m = memory()
+        m.settings.addCustom(Provider.GROQ, " my/model "); m.settings.addCustom(Provider.GROQ, "my/model")
+        assertEquals(listOf("my/model"), m.settings.custom(Provider.GROQ))
+        val opts = ModelCatalog.options(Role.HEAVY, setOf(Provider.GROQ), m.settings.customModels)
+        assertTrue(opts.any { it.id == "my/model" }, "a custom name is offered in every role")
+        m.settings.setChecked(TaskClass.HEAVY, ModelRef(Provider.GROQ, "my/model"), true)
+        assertTrue(ModelRef(Provider.GROQ, "my/model") in m.settings.chosen(TaskClass.HEAVY))
+        m.settings.removeCustom(Provider.GROQ, "my/model")
+        assertTrue(m.settings.chosen(TaskClass.HEAVY).none { it.id == "my/model" }, "a name that was removed is no longer ticked")
+    }
+
+    @Test fun dropdownsOnlyShowAllowedProviders() {
+        val gemini = ModelCatalog.options(Role.LIGHT, setOf(Provider.GEMINI))
+        assertTrue(gemini.isNotEmpty() && gemini.all { it.provider == Provider.GEMINI })
+        assertTrue(ModelCatalog.options(Role.HEAVY, emptySet()).isEmpty())
+    }
+
+    @Test fun routeForIsAPureLookup() {
+        val m = memory()
+        assertIs<Route.Local>(m.routeFor(Source.TEXT), "every request starts on the quick side, here")
+        assertEquals(Route.HandOff, m.routeFor(Source.TEXT, TaskClass.HEAVY), "the deep side, with powerful models off, is the Gemini app")
+    }
+
+    // ---- what the person can see while a request runs
+
+    @Test fun everyToolCallIsALineInTheChatWithItsResult() = runBlocking {
+        val chat = FakeChat(call("read-cypher", "query" to "MATCH (n:Obstacle) RETURN n.title"), say("Two hurdles."))
+        val graph = FakeGraph { s, _, _ -> if (s.contains("Person {id:'me'}")) profileRow() else qr(listOf("n.title"), listOf("a"), listOf("b")) }
+        val m = memory(chat, graph)
+        m.ask("jarvis today", Source.TEXT)
+        val line = captions().lastOrNull { it.startsWith("Tool read-cypher") } // the conversation is shared by the tests: the last line is this one's
+        assertTrue(line != null && "✓ 2 rows" in line && "MATCH (n:Obstacle)" in line, "$line")
+    }
+
+    @Test fun aFailedToolCallShowsWhyInTheChat() = runBlocking {
+        val chat = FakeChat(call("read-cypher", "query" to "CREATE (n:Nope)"), say("I could not do that."))
+        val m = memory(chat)
+        m.ask("jarvis today", Source.TEXT)
+        val line = captions().lastOrNull { it.startsWith("Tool read-cypher") }
+        assertTrue(line != null && "✗" in line && "read-only" in line, "$line")
+    }
+
+    @Test fun aModelThatDoesNotAnswerIsReplacedByTheNextOneAndTheChatSaysSo() = runBlocking {
+        val chat = FakeChat(LlmException("Gemini gemini-3.8-flash: This model is currently experiencing high demand.", status = 503, unavailable = true), say("Nothing today."))
+        val m = memory(chat)
+        val a = m.ask("jarvis today", Source.TEXT)
+        assertEquals(Answer.Replied("Nothing today.", false), a)
+        assertEquals(2, chat.models.size); assertTrue(chat.models[0] != chat.models[1], "a different model was asked: ${chat.models}")
+        assertTrue(captions().any { it.startsWith("✗") && chat.models[0].id in it && "overloaded or down (HTTP 503)" in it } && captions().any { it.startsWith("trying ") }, captions().toString())
+    }
+
+    @Test fun aLightRequestWaitsLessThanAHeavyOneForAModel() = runBlocking {
+        val chat = FakeChat(say("Nothing today."))
+        memory(chat).ask("jarvis today", Source.TEXT)
+        assertEquals(45_000L, chat.timeouts.single(), "a light request: 45 s, then the next model")
+    }
+
+    @Test fun stoppingARequestSaysSoAndClearsTheHeader() = runBlocking {
+        val m = memory()
+        m.working.value = "Asking Gemini gemini-3.8-flash…"
+        m.cancelAsk()
+        assertNull(m.working.value)
+        assertTrue(captions().last().startsWith("stopped by you"))
+    }
+}
+
+class ConnectionModeTest {
+    private val jarvis = Jarvis.setUp(FakePlatform())
+
+    @Test fun oauthIsTheDefaultAndNeedsTheAddressAndASignIn() {
+        val s = Memory(jarvis, FakeGraph(), FakeChat()).settings
+        s.connectionMode = ConnectionMode.OAUTH; s.mcpUrl = ""; s.oauthSignedIn = false
+        assertFalse(s.neo4jConfigured)
+        s.mcpUrl = "https://abc.mcp-instances.neo4j.io"
+        assertFalse(s.neo4jConfigured, "an address without a sign-in is not a connection")
+        s.oauthSignedIn = true
+        assertTrue(s.neo4jConfigured); assertEquals(MemoryState.UNTESTED, s.memoryState)
+        // Switching to the password route uses the password fields, not the sign-in.
+        s.connectionMode = ConnectionMode.PASSWORD; s.neo4jUrl = ""; s.neo4jPassword = ""
+        assertFalse(s.neo4jConfigured)
+        s.neo4jUrl = "neo4j+s://x.databases.neo4j.io"; s.neo4jPassword = "pw"
+        assertTrue(s.neo4jConfigured)
+        s.connectionMode = ConnectionMode.OAUTH
+    }
+
+    @Test fun signingOutOrChangingTheAddressForgetsWhatWasChecked() {
+        val s = Memory(jarvis, FakeGraph(), FakeChat()).settings
+        s.connectionMode = ConnectionMode.OAUTH; s.mcpUrl = "https://abc.mcp-instances.neo4j.io"; s.oauthSignedIn = true
+        s.graphConnected = true; s.graphReady = true
+        s.mcpUrl = "https://other.mcp-instances.neo4j.io"
+        assertFalse(s.graphConnected || s.graphReady)
+        s.graphConnected = true; s.oauthSignedIn = false
+        assertFalse(s.graphConnected)
+    }
+}
+
+class CatalogTest {
+    @Test fun geminiIsFreeTierOnly() {
+        val gemini = ModelCatalog.defaults.filter { it.provider == Provider.GEMINI }
+        assertTrue(gemini.isNotEmpty() && gemini.all { it.tier == Tier.FREE }, "every Gemini model offered must be free of charge")
+        // Google lists these as paid-only (pricing page, 2026-11-28): they must never be offered or tried as a fallback.
+        for (paidOnly in listOf("carbon", "neon", "argon", "3.1-pro")) {
+            assertTrue(gemini.none { paidOnly in it.id }, "$paidOnly is paid-only")
+        }
+        // The automatic choice and the whole fallback chain for every role stay inside the free list.
+        for (role in listOf(Role.LIGHT, Role.HEAVY, Role.ROUTER)) {
+            assertTrue(ModelCatalog.options(role, setOf(Provider.GEMINI)).all { it.tier == Tier.FREE }, "$role")
+            assertEquals(Tier.FREE, ModelCatalog.first(role, setOf(Provider.GEMINI))?.tier)
+        }
+    }
+
+    @Test fun aUserAddedNameIsMarkedUnchecked() {
+        val own = ModelCatalog.options(Role.LIGHT, setOf(Provider.GEMINI), mapOf(Provider.GEMINI to listOf("gemini-x"))).single { it.id == "gemini-x" }
+        assertEquals(Tier.UNKNOWN, own.tier)
+    }
+}

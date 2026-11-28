@@ -1,0 +1,608 @@
+package com.kbhatiya999.jarvis.core.memory
+
+import com.kbhatiya999.jarvis.core.Platform
+import com.kbhatiya999.jarvis.core.Watchable
+import com.kbhatiya999.jarvis.core.long
+import com.kbhatiya999.jarvis.core.parseJson
+import com.kbhatiya999.jarvis.core.str
+import com.kbhatiya999.jarvis.core.stringList
+import com.kbhatiya999.jarvis.core.stringListJson
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
+
+/** How the phone reaches the database: signed in to Aura's MCP server (OAuth), or with the database's own user and password (Query API). */
+enum class ConnectionMode { OAUTH, PASSWORD }
+
+/** Where the phone's own memory connection stands: what the header chip and the setup card show. */
+enum class MemoryState { NO_LOGIN, UNTESTED, NOT_SET_UP, READY }
+
+/** A request handed to the Gemini app, remembered until the graph shows what Gemini did (or it goes stale). */
+data class PendingHandOff(val request: String, val at: Long)
+
+/** A request that could not run now (offline, no key, quota); retried when the app opens. */
+data class DeferredRequest(val request: String, val source: Source, val at: Long)
+
+/**
+ * Settings of the memory feature (03-android-thin-client.md 8 and 9). Choices (toggle, ticked models, custom model names) are plain
+ * preferences; the Neo4j password and the provider keys are secrets. The Gemini key is the app's existing one.
+ */
+class MemorySettings(
+    private val platform: Platform,
+    private val geminiKey: () -> String?,
+    /** Makes a key the app's Gemini key (voice and local models use it); called when a Gemini key is switched to. */
+    private val setGeminiKey: (String) -> Unit = {},
+) {
+    private val store = platform.store("jarvis_memory")
+
+    /** Bumped on every change, so a settings screen can watch one value. */
+    val changes = Watchable(0)
+    private fun bump() { changes.value = changes.value + 1 }
+
+    // ---- memory (Neo4j)
+    var connectionMode: ConnectionMode
+        get() = if (store.get("conn_mode") == "password") ConnectionMode.PASSWORD else ConnectionMode.OAUTH
+        set(v) { store.set("conn_mode", v.name.lowercase()); forgetGraphChecks(); bump() }
+
+    /** The Aura MCP address (`https://<instance id>.mcp-instances.neo4j.io`): the one given to the Gemini app's connector. */
+    var mcpUrl: String
+        get() = store.get("mcp_url").orEmpty()
+        set(v) {
+            val changed = v.trim() != store.get("mcp_url").orEmpty()
+            store.set("mcp_url", v.trim().ifEmpty { null })
+            // A sign-in belongs to one address: a different one starts again.
+            if (changed) store.set("oauth_signed_in", "false")
+            forgetGraphChecks(); bump()
+        }
+
+    /** The user finished signing in to [mcpUrl]; the token itself is a secret kept by [McpOAuth]. */
+    var oauthSignedIn: Boolean
+        get() = store.get("oauth_signed_in") == "true"
+        set(v) { store.set("oauth_signed_in", v.toString()); if (!v) forgetGraphChecks(); bump() }
+
+    var neo4jUrl: String
+        get() = store.get("neo4j_url").orEmpty()
+        set(v) { store.set("neo4j_url", v.trim().ifEmpty { null }); forgetGraphChecks(); bump() }
+    var neo4jUser: String
+        get() = store.get("neo4j_user").orEmpty().ifEmpty { "neo4j" }
+        set(v) { store.set("neo4j_user", v.trim().ifEmpty { null }); forgetGraphChecks(); bump() }
+    var neo4jDatabase: String
+        get() = store.get("neo4j_database").orEmpty().ifEmpty { "neo4j" }
+        set(v) { store.set("neo4j_database", v.trim().ifEmpty { null }); forgetGraphChecks(); bump() }
+    var neo4jPassword: String
+        get() = platform.secrets.get("neo4j_password").orEmpty()
+        set(v) { platform.secrets.set("neo4j_password", v.ifEmpty { null }); forgetGraphChecks(); bump() }
+
+    // What the last check of the database found. A new address or login makes both stale.
+    /** The last "Save and test" reached the database with this login. */
+    var graphConnected: Boolean
+        get() = store.get("graph_connected") == "true"
+        set(v) { store.set("graph_connected", v.toString()); bump() }
+
+    /** The database has the Jarvis schema (the Archive node exists). */
+    var graphReady: Boolean
+        get() = store.get("graph_ready") == "true"
+        set(v) { store.set("graph_ready", v.toString()); bump() }
+
+    /** What the last check found the database to be ([MemorySchema.Layout] name), or null if not checked. */
+    var graphLayout: String?
+        get() = store.get("graph_layout")
+        set(v) { store.set("graph_layout", v); bump() }
+
+    /** The schema version this database was brought to ([MemorySchema.VERSION]); 1 = the first setup. Forgotten with the login, so a new database is checked again. */
+    var schemaVersion: Int
+        get() = store.get("schema_version")?.toIntOrNull() ?: 1
+        set(v) { store.set("schema_version", v.toString()) }
+
+    private fun forgetGraphChecks() { store.set("graph_connected", null); store.set("graph_ready", null); store.set("graph_layout", null); store.set("schema_version", null) }
+
+    // ---- the Gemini steps of setup
+    /**
+     * Which signed-in Google account the browser uses for Gemini: the number after `/u/` (see [GeminiLinks]). It is the **active Google account's** number,
+     * so switching the account changes every Gemini address at once; setting it edits the active account. Keys do not depend on it (a key may carry its own).
+     */
+    var geminiAccount: Int
+        get() = activeWebAccount().number
+        set(v) { setWebAccountNumber(activeWebAccount().id, v) }
+
+    /**
+     * A hand-off opens Gemini in the **browser**, as the chosen account, instead of the Gemini app. The app follows the Google account signed in inside
+     * it, which may not be the one that holds the skill; the browser address carries the account number.
+     */
+    var handOffInBrowser: Boolean
+        get() = store.get("handoff_in_browser") == "true"
+        set(v) { store.set("handoff_in_browser", v.toString()); bump() }
+
+    /** The user says the memory connector is added in the Gemini app (the app cannot see it). */
+    var connectorAdded: Boolean
+        get() = store.get("connector_added") == "true"
+        set(v) { store.set("connector_added", v.toString()); bump() }
+
+    /** The Gemini test ran: Gemini wrote to this database, so the connector and the skill both work. */
+    var geminiTested: Boolean
+        get() = store.get("gemini_tested") == "true"
+        set(v) { store.set("gemini_tested", v.toString()); bump() }
+
+    /** The user chose to use only this phone: the Gemini steps are skipped. */
+    var geminiSkipped: Boolean
+        get() = store.get("gemini_skipped") == "true"
+        set(v) { store.set("gemini_skipped", v.toString()); bump() }
+
+    /** A Gemini test in progress: the word its message carries and when it was sent. */
+    var geminiTestToken: String?
+        get() = store.get("gemini_test_token")
+        set(v) { store.set("gemini_test_token", v); bump() }
+    var geminiTestAt: Long
+        get() = store.get("gemini_test_at")?.toLongOrNull() ?: 0L
+        set(v) { store.set("gemini_test_at", v.toString()) }
+
+    /** The user says the Jarvis skill is in their Gemini app (the app cannot see it). It ends the setup step, and makes hand-off available even when this phone is not connected to memory. */
+    var skillAdded: Boolean
+        get() = store.get("skill_added") == "true"
+        set(v) { store.set("skill_added", v.toString()); bump() }
+
+    /** The person says an Aura snapshot of this database was taken (optional: the app cannot see it, and does not require it). */
+    var snapshotAttested: Boolean
+        get() = store.get("snapshot_attested") == "true"
+        set(v) { store.set("snapshot_attested", v.toString()); bump() }
+
+    /** The last complete backup that passed [BackupCheck]: what the database held then, and the file it went to. The erase compares the database with these. */
+    var backupNodes: Long
+        get() = store.get("backup_nodes")?.toLongOrNull() ?: 0L
+        private set(v) { store.set("backup_nodes", v.toString()) }
+    var backupRelationships: Long
+        get() = store.get("backup_rels")?.toLongOrNull() ?: 0L
+        private set(v) { store.set("backup_rels", v.toString()) }
+    var backupComplete: Boolean
+        get() = store.get("backup_complete") == "true"
+        private set(v) { store.set("backup_complete", v.toString()) }
+    var backupFile: String?
+        get() = store.get("backup_file")
+        private set(v) { store.set("backup_file", v) }
+
+    fun recordBackup(nodes: Long, relationships: Long, complete: Boolean, file: String?) {
+        backupNodes = nodes; backupRelationships = relationships; backupComplete = complete; backupFile = file
+        bump()
+    }
+
+    /** The app's part of the conversion ran to the end in this database and its checks passed. */
+    var convertDone: Boolean
+        get() = store.get("convert_done") == "true"
+        set(v) { store.set("convert_done", v.toString()); bump() }
+
+    /** The last known stage of the conversion ([ConvertStage] name), read from the database by the convert screen, so Settings and Setup can say where it stands. */
+    var convertStage: String?
+        get() = store.get("convert_stage")
+        set(v) { store.set("convert_stage", v); bump() }
+
+    /** The user has no earlier memory to convert (or does not want to): the optional convert step is skipped. */
+    var convertSkipped: Boolean
+        get() = store.get("convert_skipped") == "true"
+        set(v) { store.set("convert_skipped", v.toString()); bump() }
+
+    /** The user hid the setup card. */
+    var setupHidden: Boolean
+        get() = store.get("setup_hidden") == "true"
+        set(v) { store.set("setup_hidden", v.toString()); bump() }
+
+    fun connection() = Neo4jConnection(neo4jUrl, neo4jUser, neo4jPassword, neo4jDatabase)
+    /** The phone can reach the database: signed in to the MCP address, or a password login is filled in. */
+    val neo4jConfigured: Boolean
+        get() = when (connectionMode) {
+            ConnectionMode.OAUTH -> mcpUrl.isNotBlank() && oauthSignedIn
+            ConnectionMode.PASSWORD -> connection().configured
+        }
+
+    val memoryState: MemoryState
+        get() = when {
+            !neo4jConfigured -> MemoryState.NO_LOGIN
+            !graphConnected -> MemoryState.UNTESTED
+            !graphReady -> MemoryState.NOT_SET_UP
+            else -> MemoryState.READY
+        }
+
+    // ---- Google accounts, for Gemini's web pages only
+    /** A Google account Gemini's web pages open as: [number] is the one after `/u/` in the browser. It is not a key and has nothing to do with one. */
+    data class WebAccount(val id: String, val label: String, val number: Int)
+
+    private fun nextId(): String {
+        val n = (store.get("acct_seq")?.toIntOrNull() ?: 0) + 1
+        store.set("acct_seq", n.toString())
+        return "a$n"
+    }
+
+    private fun parseList(text: String?): List<JsonObject> = try {
+        (Json.parseToJsonElement(text ?: return emptyList()) as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    private fun JsonObject.text(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull
+    private fun JsonObject.number(k: String) = (this[k] as? JsonPrimitive)?.intOrNull
+
+    private fun readWeb(): List<WebAccount> {
+        val saved = store.get("accounts_GEMINI")
+        if (saved == null) {
+            // What was there before accounts: one number. It becomes the first account.
+            val first = WebAccount(nextId(), "My Google account", GeminiLinks.clamp(store.get("gemini_account")?.toIntOrNull() ?: 0))
+            writeWeb(listOf(first))
+            store.set("active_GEMINI", first.id)
+            return listOf(first)
+        }
+        return parseList(saved).mapNotNull { o -> o.text("id")?.let { WebAccount(it, o.text("label").orEmpty(), GeminiLinks.clamp(o.number("number") ?: 0)) } }
+            .ifEmpty { listOf(WebAccount(nextId(), "My Google account", 0)).also { writeWeb(it) } }
+    }
+
+    private fun writeWeb(list: List<WebAccount>) {
+        store.set("accounts_GEMINI", JsonArray(list.map { a -> buildJsonObject { put("id", a.id); put("label", a.label); put("number", a.number) } }).toString())
+    }
+
+    fun webAccounts(): List<WebAccount> = readWeb()
+
+    fun activeWebAccount(): WebAccount = readWeb().let { list -> list.firstOrNull { it.id == store.get("active_GEMINI") } ?: list.first() }
+
+    /** Adds a Google account (the next free number unless [number] is given) and makes it the one every Gemini link opens as, unless [activate] is false. */
+    fun addWebAccount(label: String, number: Int? = null, activate: Boolean = true): WebAccount {
+        val list = readWeb().toMutableList()
+        val n = GeminiLinks.clamp(number ?: (0..GeminiLinks.MAX_ACCOUNT).firstOrNull { c -> list.none { it.number == c } } ?: 0)
+        val account = WebAccount(nextId(), label.trim().ifEmpty { "Account u/$n" }, n)
+        list += account
+        writeWeb(list)
+        if (activate) store.set("active_GEMINI", account.id)
+        bump()
+        return account
+    }
+
+    fun switchWebAccount(id: String) {
+        if (readWeb().none { it.id == id }) return
+        store.set("active_GEMINI", id); bump()
+    }
+
+    fun renameWebAccount(id: String, label: String) {
+        writeWeb(readWeb().map { if (it.id == id) it.copy(label = label.trim().ifEmpty { it.label }) else it }); bump()
+    }
+
+    fun setWebAccountNumber(id: String, number: Int) {
+        writeWeb(readWeb().map { if (it.id == id) it.copy(number = GeminiLinks.clamp(number)) else it }); bump()
+    }
+
+    /** The last Google account stays: there is always one number to open Gemini as. If the active one goes, the first left becomes active. */
+    fun removeWebAccount(id: String) {
+        val list = readWeb()
+        if (list.size <= 1) return
+        val wasActive = activeWebAccount().id == id
+        writeWeb(list.filter { it.id != id })
+        if (wasActive) store.set("active_GEMINI", readWeb().first().id)
+        bump()
+    }
+
+    // ---- keys: named, several per provider, one in use
+    /** One saved key. Its secret is never in this object. [page] says which page "make a key" opens for it (see [PageTweak]). */
+    data class KeyEntry(val id: String, val label: String, val hasKey: Boolean, val page: PageTweak)
+
+    private class RawKey(val id: String, val label: String, val page: PageTweak)
+
+    private fun keysStore(p: Provider) = "keys_${p.name}"
+    private fun activeKeyStore(p: Provider) = "activekey_${p.name}"
+    private fun secretKey(p: Provider, id: String) = "acct_key_${p.name}_$id"
+    private fun healthStore(p: Provider, id: String) = "health_${p.name}_$id"
+    private fun pingStore(p: Provider, id: String) = "ping_${p.name}_$id"
+
+    private fun readKeys(p: Provider): List<RawKey> {
+        val saved = store.get(keysStore(p)) ?: return migrateKeys(p)
+        return parseList(saved).mapNotNull { o ->
+            val id = o.text("id") ?: return@mapNotNull null
+            RawKey(id, o.text("label").orEmpty(), PageTweak(o.number("account"), o.text("url")))
+        }
+    }
+
+    private fun writeKeys(p: Provider, list: List<RawKey>) {
+        store.set(keysStore(p), JsonArray(list.map { k ->
+            buildJsonObject { put("id", k.id); put("label", k.label); k.page.account?.let { put("account", it) }; k.page.url?.let { put("url", it) } }
+        }).toString())
+    }
+
+    /**
+     * What was there before keys had names of their own: accounts that carried a key (Gemini's also carried the browser number), and the single slots of
+     * Groq and OpenRouter. Each key keeps its secret (same storage name) and becomes a named key; a Gemini key keeps opening AI Studio as the account it was made under.
+     */
+    private fun migrateKeys(p: Provider): List<RawKey> {
+        val old = parseList(store.get("accounts_${p.name}")).mapNotNull { o -> o.text("id")?.let { Triple(it, o.text("label").orEmpty(), o.number("number")) } }
+        val keys: List<RawKey> = when (p) {
+            Provider.GEMINI -> old.filter { !platform.secrets.get(secretKey(p, it.first)).isNullOrBlank() }
+                .map { (id, label, number) -> RawKey(id, if (label == "My Google account") "Gemini key" else label, PageTweak(account = number)) }
+                .ifEmpty {
+                    geminiKey()?.takeIf { it.isNotBlank() }?.let { k ->
+                        val id = nextId(); platform.secrets.set(secretKey(p, id), k); listOf(RawKey(id, "Gemini key", PageTweak()))
+                    } ?: emptyList()
+                }
+            else -> if (old.isNotEmpty()) old.map { (id, label, _) -> RawKey(id, label, PageTweak()) } else {
+                val legacy = if (p == Provider.GROQ) "groq_key" else "openrouter_key"
+                platform.secrets.get(legacy)?.takeIf { it.isNotBlank() }?.let { k ->
+                    val id = nextId(); platform.secrets.set(secretKey(p, id), k); platform.secrets.set(legacy, null); listOf(RawKey(id, "Key 1", PageTweak()))
+                } ?: emptyList()
+            }
+        }
+        writeKeys(p, keys)
+        val oldActive = store.get("active_${p.name}")
+        val active = keys.firstOrNull { it.id == oldActive } ?: keys.firstOrNull { p == Provider.GEMINI && platform.secrets.get(secretKey(p, it.id)) == geminiKey() } ?: keys.firstOrNull()
+        store.set(activeKeyStore(p), active?.id)
+        if (p != Provider.GEMINI) { store.set("accounts_${p.name}", null); store.set("active_${p.name}", null) }
+        return keys
+    }
+
+    fun keyEntries(p: Provider): List<KeyEntry> = readKeys(p).map { KeyEntry(it.id, it.label, !platform.secrets.get(secretKey(p, it.id)).isNullOrBlank(), it.page) }
+
+    fun activeKey(p: Provider): KeyEntry? {
+        val list = keyEntries(p)
+        return list.firstOrNull { it.id == store.get(activeKeyStore(p)) } ?: list.firstOrNull()
+    }
+
+    fun keyValue(p: Provider, id: String): String? = platform.secrets.get(secretKey(p, id))?.takeIf { it.isNotBlank() }
+
+    /** Adds a key and makes it the one in use unless [activate] is false (the first key is always in use). A blank [label] becomes "Key 2" and so on. */
+    fun addKey(p: Provider, label: String, secret: String?, page: PageTweak = PageTweak(), activate: Boolean = true): KeyEntry {
+        val list = readKeys(p).toMutableList()
+        val id = nextId()
+        list += RawKey(id, label.trim().ifEmpty { "Key ${list.size + 1}" }, page.cleaned())
+        writeKeys(p, list)
+        secret?.trim()?.takeIf { it.isNotEmpty() }?.let { platform.secrets.set(secretKey(p, id), it) }
+        if (activate || list.size == 1) useKey(p, id) else bump()
+        return keyEntries(p).first { it.id == id }
+    }
+
+    /** Makes [id] the key requests use. Gemini's also becomes the app's own key (voice and the local models use it), and the quota pause (it belonged to the old key) is lifted. */
+    fun useKey(p: Provider, id: String) {
+        if (readKeys(p).none { it.id == id }) return
+        store.set(activeKeyStore(p), id)
+        if (p == Provider.GEMINI) keyValue(p, id)?.let { setGeminiKey(it); geminiQuotaUntil = 0 }
+        bump()
+    }
+
+    fun renameKey(p: Provider, id: String, label: String) {
+        writeKeys(p, readKeys(p).map { if (it.id == id) RawKey(it.id, label.trim().ifEmpty { it.label }, it.page) else it }); bump()
+    }
+
+    fun setPageTweak(p: Provider, id: String, page: PageTweak) {
+        writeKeys(p, readKeys(p).map { if (it.id == id) RawKey(it.id, it.label, page.cleaned()) else it }); bump()
+    }
+
+    /** Replaces (or, with an empty value, removes) a key's secret. A new secret starts afresh: what was known about the old one no longer applies. */
+    fun setKeySecret(p: Provider, id: String, secret: String?) {
+        val v = secret?.trim()?.ifEmpty { null }
+        platform.secrets.set(secretKey(p, id), v)
+        store.set(healthStore(p, id), null); store.set(pingStore(p, id), null)
+        if (p == Provider.GEMINI && v != null && activeKey(p)?.id == id) { setGeminiKey(v); geminiQuotaUntil = 0 }
+        bump()
+    }
+
+    /** Removes a key. If the one in use goes, the first left is used. */
+    fun removeKey(p: Provider, id: String) {
+        val wasActive = activeKey(p)?.id == id
+        platform.secrets.set(secretKey(p, id), null)
+        store.set(healthStore(p, id), null); store.set(pingStore(p, id), null)
+        writeKeys(p, readKeys(p).filter { it.id != id })
+        if (wasActive) {
+            val next = readKeys(p).firstOrNull()
+            if (next != null) useKey(p, next.id) else store.set(activeKeyStore(p), null)
+        }
+        bump()
+    }
+
+    /** The page "make a key" opens for key [id] (or for the key in use when null): its own tweak, else the default for the provider. */
+    fun keyPage(p: Provider, id: String? = null): String {
+        val entry = id?.let { i -> keyEntries(p).firstOrNull { it.id == i } } ?: activeKey(p)
+        return ProviderLinks.keysPage(p, entry?.page ?: PageTweak(), geminiAccount)
+    }
+
+    /** The Google account number AI Studio pages open as for the Gemini key in use: its own tweak, else the one chosen for Gemini links. */
+    fun studioAccount(): Int = activeKey(Provider.GEMINI)?.page?.account ?: geminiAccount
+
+    // What the app last learned about each key: from a real request or from the key test. Shown by the key's name wherever the key appears.
+    fun keyHealth(p: Provider, id: String): KeyHealth? = parseList("[" + (store.get(healthStore(p, id)) ?: "") + "]").firstOrNull()?.let { o ->
+        KeyHealth((o["ok"] as? JsonPrimitive)?.contentOrNull == "true", o.text("note").orEmpty(), (o["at"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L, (o["partial"] as? JsonPrimitive)?.contentOrNull == "true")
+    }
+
+    /** Remembers that key [id] worked or failed just now. Writes only when something changed, so a run of good requests does not redraw every screen. */
+    fun noteKeyHealth(p: Provider, id: String, ok: Boolean, note: String, partial: Boolean = false) {
+        val before = keyHealth(p, id)
+        val at = platform.nowMillis()
+        if (before != null && before.ok == ok && before.note == note && before.partial == partial && at - before.at < 60_000) return
+        store.set(healthStore(p, id), buildJsonObject { put("ok", ok); put("note", note.take(300)); put("at", at); put("partial", partial) }.toString())
+        bump()
+    }
+
+    /** The last test of key [id], one result per model. */
+    fun pingResults(p: Provider, id: String): List<PingResult> = parseList(store.get(pingStore(p, id))).mapNotNull { o ->
+        val model = o.text("model") ?: return@mapNotNull null
+        PingResult(
+            model, (o["ok"] as? JsonPrimitive)?.contentOrNull == "true", PingKind.entries.firstOrNull { it.name == o.text("kind") } ?: PingKind.OTHER,
+            o.text("note").orEmpty(), (o["ms"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L, (o["at"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L,
+        )
+    }
+
+    fun setPingResults(p: Provider, id: String, results: List<PingResult>) {
+        store.set(pingStore(p, id), JsonArray(results.map { r ->
+            buildJsonObject { put("model", r.model); put("ok", r.ok); put("kind", r.kind.name); put("note", r.note.take(160)); put("ms", r.ms); put("at", r.at) }
+        }).toString())
+        bump()
+    }
+
+    // ---- providers
+    /** The key in use: Gemini's is the app's key (mirrored from the Gemini key in use); Groq's and OpenRouter's are the key in use. */
+    fun key(p: Provider): String? = when (p) {
+        Provider.GEMINI -> geminiKey()
+        else -> activeKey(p)?.let { keyValue(p, it.id) }
+    }?.takeIf { it.isNotBlank() }
+
+    /** Saves a key on the key in use (adding one if there is none). Gemini's is set on the first screen too; both end up on the same key. */
+    fun setKey(p: Provider, value: String) {
+        val active = activeKey(p) ?: if (value.isBlank()) return else addKey(p, "", value)
+        setKeySecret(p, active.id, value)
+    }
+
+    val keys: Set<Provider> get() = Provider.entries.filter { key(it) != null }.toSet()
+
+    // ---- the toggle and the Gemini hand-off
+    /** "Powerful models": everything runs on this phone, Groq and OpenRouter may be used, nothing is handed to the Gemini app. */
+    var powerful: Boolean
+        get() = store.get("powerful") == "true"
+        set(v) { store.set("powerful", v.toString()); bump() }
+
+    val enabled get() = neo4jConfigured || skillAdded
+
+    // ---- models
+    /**
+     * The models ticked for a kind of request, in the lists' order (newest first within a provider). Until the person ticks or unticks anything these are the suggested
+     * ones ([ModelCatalog.suggested]). The first one whose provider is allowed and has a key runs the request; if it fails the next ticked one does. An old single pick
+     * (the dropdown before ticks) is kept as ticked, with the suggested ones, the first time this is read.
+     */
+    fun chosen(c: TaskClass): List<ModelRef> {
+        val listed = ModelCatalog.listed(customModels).map { it.ref }
+        val stored = store.get("chosen_${c.name}")
+        if (stored == null) {
+            val old = ModelRef.decode(store.get("pick_${c.name}"))
+            if (old == null) return ModelCatalog.suggested(c)
+            val migrated = (listOf(old) + ModelCatalog.suggested(c)).distinct()
+            store.set("chosen_${c.name}", stringListJson(migrated.map { it.encode() })); store.set("pick_${c.name}", null)
+            return listed.filter { it in migrated }
+        }
+        val set = stringList(stored).mapNotNull { ModelRef.decode(it) }.toSet()
+        return listed.filter { it in set }
+    }
+
+    fun isChecked(c: TaskClass, m: ModelRef) = m in chosen(c)
+
+    fun setChecked(c: TaskClass, m: ModelRef, on: Boolean) {
+        val now = chosen(c).toMutableSet()
+        if (on) now += m else now -= m
+        store.set("chosen_${c.name}", stringListJson(now.map { it.encode() })); bump()
+    }
+
+    /** Ticks exactly [models] for [c] (names that are not in the lists are ignored when read back). */
+    fun setChosen(c: TaskClass, models: List<ModelRef>) { store.set("chosen_${c.name}", stringListJson(models.map { it.encode() })); bump() }
+
+    /** Back to the suggested models for [c]. */
+    fun resetChosen(c: TaskClass) { store.set("chosen_${c.name}", null); store.set("pick_${c.name}", null); bump() }
+
+    /** The person has ticked or unticked something for [c] (so the suggestions no longer apply). */
+    fun hasOwnChoice(c: TaskClass) = store.get("chosen_${c.name}") != null
+
+    /** Every model ticked for either kind of request, for a provider: what "the models in use" means. */
+    fun inUse(p: Provider): List<String> = (chosen(TaskClass.LIGHT) + chosen(TaskClass.HEAVY)).filter { it.provider == p }.map { it.id }.distinct()
+
+    fun custom(p: Provider): List<String> = stringList(store.get("custom_${p.name}"))
+    val customModels: Map<Provider, List<String>> get() = Provider.entries.associateWith { custom(it) }.filterValues { it.isNotEmpty() }
+    fun addCustom(p: Provider, id: String) {
+        val v = id.trim()
+        if (v.isEmpty() || v in custom(p)) return
+        store.set("custom_${p.name}", stringListJson(custom(p) + v)); bump()
+    }
+    fun removeCustom(p: Provider, id: String) {
+        // Untick it first, while it is still listed; a ticked name that is gone is simply not read back, but this keeps the stored list tidy.
+        for (c in TaskClass.entries) if (hasOwnChoice(c) && isChecked(c, ModelRef(p, id))) setChecked(c, ModelRef(p, id), false)
+        store.set("custom_${p.name}", stringListJson(custom(p) - id)); bump()
+    }
+
+    /** Whether a third-party provider may see `private` nodes (spec Q5; `vault` never). Off by default. */
+    fun allowPrivate(p: Provider) = store.get("allow_private_${p.name}") == "true"
+    fun setAllowPrivate(p: Provider, v: Boolean) { store.set("allow_private_${p.name}", v.toString()); bump() }
+
+    /** The last model that answered, per class: where to fall back when a custom name is rejected. */
+    fun lastWorking(c: TaskClass): ModelRef? = ModelRef.decode(store.get("last_${c.name}"))
+    fun setLastWorking(c: TaskClass, m: ModelRef) { store.set("last_${c.name}", m.encode()) }
+
+    /** The person asked Jarvis not to speak up on its own until this time (epoch ms); 0 = no such request. Wakes stay silent before it. */
+    var quietUntil: Long
+        get() = store.get("quiet_until")?.toLongOrNull() ?: 0L
+        set(v) { store.set("quiet_until", v.toString()); bump() }
+
+    // ---- speaking up on its own (the wake-ups)
+    /** Jarvis wakes itself, thinks, and speaks up when something is worth raising. On by default: it is what Jarvis is for. */
+    var proactive: Boolean
+        get() = store.get("proactive") != "false"
+        set(v) { store.set("proactive", v.toString()); bump() }
+
+    /** At most this many talks Jarvis starts in a day. */
+    var dailyCap: Int
+        get() = store.get("daily_cap")?.toIntOrNull()?.coerceIn(1, 30) ?: 8
+        set(v) { store.set("daily_cap", v.coerceIn(1, 30).toString()); bump() }
+
+    /** At least this many minutes between two talks Jarvis starts (longer after talks that got no answer). */
+    var minGapMinutes: Int
+        get() = store.get("min_gap")?.toIntOrNull()?.coerceIn(5, 240) ?: 20
+        set(v) { store.set("min_gap", v.coerceIn(5, 240).toString()); bump() }
+
+    /** Jarvis looks around at least every this many hours, even with nothing planned. */
+    var floorHours: Int
+        get() = store.get("floor_hours")?.toIntOrNull()?.coerceIn(1, 12) ?: 3
+        set(v) { store.set("floor_hours", v.coerceIn(1, 12).toString()); bump() }
+
+    /** What the phone remembers about its own talks today (cap, gap, back-off, the talk whose answer it waits for). */
+    fun wakeLog(): WakeLog = try {
+        val o = store.get("wake_log")?.let { Json.parseToJsonElement(it) as? JsonObject } ?: return WakeLog()
+        fun l(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L
+        fun s(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        WakeLog(s("day").orEmpty(), l("spoken").toInt(), l("last_spoke"), l("last_wake"), l("ignored").toInt(), l("follow_up"), l("retry"), s("talk_move"), s("talk_about"))
+    } catch (e: Exception) {
+        WakeLog()
+    }
+
+    fun saveWakeLog(w: WakeLog) {
+        store.set("wake_log", buildJsonObject {
+            put("day", w.day); put("spoken", w.spokenToday); put("last_spoke", w.lastSpokeAt); put("last_wake", w.lastWakeAt); put("ignored", w.ignoredInARow)
+            put("follow_up", w.followUpAt); put("retry", w.retryAt); put("talk_move", w.pendingTalkMove.orEmpty()); put("talk_about", w.pendingTalkAbout.orEmpty())
+        }.toString())
+        bump()
+    }
+
+    /** What the phone last wrote to each State slot, so a sense is written again only on a real change. */
+    fun senseMarks(): Map<String, com.kbhatiya999.jarvis.core.memory.local.SenseMark> = try {
+        val o = store.get("sense_marks")?.let { Json.parseToJsonElement(it) as? JsonObject } ?: return emptyMap()
+        o.mapNotNull { (slot, v) ->
+            val m = v as? JsonObject ?: return@mapNotNull null
+            slot to com.kbhatiya999.jarvis.core.memory.local.SenseMark((m["value"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }, (m["at"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L)
+        }.toMap()
+    } catch (e: Exception) {
+        emptyMap()
+    }
+
+    fun saveSenseMark(slot: String, mark: com.kbhatiya999.jarvis.core.memory.local.SenseMark) {
+        val all = senseMarks() + (slot to mark)
+        store.set("sense_marks", buildJsonObject { all.forEach { (k, m) -> put(k, buildJsonObject { put("value", m.value.orEmpty()); put("at", m.at) }) } }.toString())
+    }
+
+    // ---- state the router reads
+    var geminiQuotaUntil: Long
+        get() = store.get("gemini_quota_until")?.toLongOrNull() ?: 0L
+        set(v) { store.set("gemini_quota_until", v.toString()) }
+
+    // ---- queues
+    fun pendingHandOffs(): List<PendingHandOff> = readObjects("pending") { PendingHandOff(it.str("r"), it.long("t")) }
+    fun addPendingHandOff(h: PendingHandOff) = writeObjects("pending", (pendingHandOffs() + h).takeLast(5)) { obj("r" to it.request, "t" to it.at) }
+    fun clearPendingHandOffs() { store.set("pending", null) }
+
+    fun deferred(): List<DeferredRequest> = readObjects("deferred") {
+        DeferredRequest(it.str("r"), Source.entries.firstOrNull { s -> s.name == it.str("s") } ?: Source.TEXT, it.long("t"))
+    }
+    fun setDeferred(list: List<DeferredRequest>) = writeObjects("deferred", list.takeLast(10)) { obj("r" to it.request, "s" to it.source.name, "t" to it.at) }
+
+    private fun <T> readObjects(key: String, make: (JsonObject) -> T): List<T> = try {
+        (store.get(key)?.let { parseJson(it) } as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(make) } ?: emptyList()
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    private fun <T> writeObjects(key: String, items: List<T>, toJson: (T) -> JsonObject) {
+        store.set(key, if (items.isEmpty()) null else JsonArray(items.map(toJson)).toString())
+    }
+
+    private fun obj(vararg p: Pair<String, Any>) = JsonObject(p.associate { (k, v) ->
+        k to (if (v is Number) JsonPrimitive(v) else JsonPrimitive(v.toString()))
+    })
+}

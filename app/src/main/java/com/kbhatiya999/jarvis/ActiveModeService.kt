@@ -48,6 +48,9 @@ class ActiveModeService : Service() {
     private val endSession = Runnable { end(reason = "reached the 3-minute limit") }
     private val endAfterGoodbye = Runnable { end(reason = "goodbye") }
     private var sessionStartedAt = 0L
+    // A talk Jarvis started on its own ends by telling the memory whether the person answered (it backs off when ignored).
+    private var sessionSource = ""
+    private var userSpokeThisTalk = false
     // Logs Google's audio during a conversation (is Gemini still talking after waking Jarvis?).
     private val otherAudio by lazy { OtherAudioLog(getSystemService(AudioManager::class.java)) }
     // The user spoke this turn / Jarvis answered this turn / the 10 s wait for an answer was already used in this window.
@@ -63,21 +66,23 @@ class ActiveModeService : Service() {
         override fun onReceive(context: Context, intent: Intent) {
             val now = System.currentTimeMillis()
             when (intent.action) {
-                Intent.ACTION_SCREEN_OFF -> { screenOffAt = now; JarvisLog.i(TAG, "screen off") }
+                Intent.ACTION_SCREEN_OFF -> { screenOffAt = now; screenOffSince = now; JarvisLog.i(TAG, "screen off") }
                 Intent.ACTION_USER_PRESENT -> {
                     if (now - unlockedAt < UNLOCK_DEDUPE_MS) return
                     unlockedAt = now
                     val idle = if (screenOffAt > 0) now - screenOffAt else 0L
                     JarvisLog.i(TAG, "phone unlocked (idle ${idle / 60_000} min)")
                 }
-                else -> JarvisLog.i(TAG, "screen on, ${if (locked()) "locked" else "unlocked"}")
+                Intent.ACTION_SCREEN_ON -> { screenOffSince = null; JarvisLog.i(TAG, "screen on, ${if (locked()) "locked" else "unlocked"}") }
+                else -> {}
             }
+            // The memory's State slots follow what the phone notices (coarse, rate-limited; nothing raw leaves the phone).
+            jarvis.memory.proactiveHost?.snapshot()?.let { jarvis.memory.senseChanged(it) }
         }
     }
     private var streaming = false
     private var listenMs = ActiveMode.DEFAULT_LISTEN * 1000L
     private var wake: WakeListener? = null
-    private lateinit var clips: Clips
     // "That's enough": end once Jarvis's goodbye has played instead of listening again.
     private var endAfterTurn = false
     // Why voice commands are resting to save battery (night, low battery, Battery Saver), or null.
@@ -87,7 +92,6 @@ class ActiveModeService : Service() {
     }
     private val recheckWake: Runnable = Runnable { refreshWake() }
     private var destroyed = false
-    private var clipsChecked = false
     private var shownText: String? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -108,7 +112,6 @@ class ActiveModeService : Service() {
             return
         }
         instance = this
-        clips = Clips.get(this)
         jarvis.onMessageArrived = { messageArrived() }
         jarvis.relay.acquireStream()
         streaming = true
@@ -123,6 +126,7 @@ class ActiveModeService : Service() {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_USER_PRESENT)
+            addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
         })
         JarvisLog.i(TAG, "active mode started, ${if (locked()) "locked" else "unlocked"}")
         refreshWake()
@@ -143,11 +147,6 @@ class ActiveModeService : Service() {
         // Listening all the time, or (also while "always" rests to save battery) only during a conversation, so
         // "Jarvis power down" and "Jarvis" to cut it off still work. startSession() and end() look again.
         val want = ready && ((always && wakePaused == null) || session != null)
-        // Jarvis's own voice for the instant replies, recorded once (no-op when they exist).
-        if (ready && !clipsChecked && jarvis.apiKey.value != null) {
-            clipsChecked = true
-            clips.recordMissing()
-        }
         if (want && wake == null) {
             wake = WakeListener(
                 this,
@@ -218,13 +217,11 @@ class ActiveModeService : Service() {
         )
         val t = token
         update("Listening")
-        chime(Chime.Kind.WAKE) {
-            if (t === token) clips.play(Clips.Slot.WAKE) { if (t === token) main.post(startListening) }
-        }
+        chime(Chime.Kind.WAKE) { if (t === token) main.post(startListening) }
     }
 
     /**
-     * "Jarvis wake up" while it's already up: say so (two beeps, "Already awake, Sir"), so you're never left
+     * "Jarvis wake up" while it's already up: say so (two beeps), so you're never left
      * wondering which it was. Stops whatever it was saying and listens afresh.
      */
     private fun alreadyAwake() {
@@ -242,9 +239,7 @@ class ActiveModeService : Service() {
         main.postDelayed(endSession, MAX_SESSION_MS)
         update("Listening")
         val t = token
-        chime(Chime.Kind.ALREADY) {
-            if (t === token) clips.play(Clips.Slot.ALREADY_AWAKE) { if (t === token) main.post(startListening) }
-        }
+        chime(Chime.Kind.ALREADY) { if (t === token) main.post(startListening) }
     }
 
     /** Plays [kind] unless chimes are turned off; [done] runs either way. */
@@ -297,7 +292,7 @@ class ActiveModeService : Service() {
             VoiceChatService.running -> VoiceChatService.onStopRequested?.invoke()
             else -> return // nothing to stop
         }
-        clips.play(Clips.Slot.POWER_DOWN)
+        chime(Chime.Kind.SLEEP)
     }
 
     /** "Jarvis" over Jarvis's voice: with that interrupt setting, cut it off and listen. */
@@ -332,7 +327,7 @@ class ActiveModeService : Service() {
                 stopSelf()
             }
             ACTION_TEST -> appOpened("Jarvis test", force = true)
-            ACTION_TALK -> talk()
+            ACTION_TALK -> talk(intent.getStringExtra(EXTRA_CONTEXT))
             ACTION_REFRESH -> refreshWake()
             ACTION_WAKE -> if (intent.getBooleanExtra(EXTRA_ROUTINE, false)) wakeAfterGoogle() else wakePhrase()
         }
@@ -347,7 +342,6 @@ class ActiveModeService : Service() {
         if (instance === this) try { unregisterReceiver(power); unregisterReceiver(screen) } catch (e: IllegalArgumentException) { }
         wake?.stop()
         wake = null
-        clips.stop()
         Chime.stop()
         end(sound = false, reason = "service stopped")
         if (streaming) jarvis.relay.releaseStream()
@@ -362,6 +356,8 @@ class ActiveModeService : Service() {
     private fun appOpened(pkgOrName: String, force: Boolean = false) {
         if (session != null) return
         if (OneJarvis.chat != null) return // the chat screen has Jarvis's attention
+        // Speak only when there is something to say: opening an app is not a reason for Jarvis to talk.
+        if (!jarvis.inbox.hasPending()) return
         if (!force && !allowedNow(pkgOrName)) return
         if (jarvis.apiKey.value == null) return
         val name = appLabel(pkgOrName)
@@ -395,6 +391,9 @@ class ActiveModeService : Service() {
             JarvisLog.i(TAG, "can't speak for ${o.source}: $it")
             return false
         }
+        // Speaking up unasked follows the same good-moment rules as any unprompted speech (quiet hours, silent mode, the lock screen); the memory's planner
+        // already keeps the gaps, so active mode's own cooldown is not applied twice.
+        if (o.proactive && !allowedNow("", ignoreCooldown = true, allowLocked = jarvis.active.speakWhenLocked)) return false
         val s = session ?: OneJarvis.chat // one Jarvis at a time: join the conversation that's going
         if (s != null) {
             // The same instructions a fresh conversation would get (e.g. ask why if they can't), not just "tell them".
@@ -418,8 +417,13 @@ class ActiveModeService : Service() {
     }
 
     /** Talk from the notification or Quick Settings tile, also on the lock screen: Jarvis answers, then listens. */
-    private fun talk() {
+    private fun talk(about: String? = null) {
         if (session != null || jarvis.apiKey.value == null) return
+        if (about != null) {
+            // "Talk" on a notification Jarvis sent when it could not speak: pick that talk up now.
+            startSession(com.kbhatiya999.jarvis.core.Prompts.wakeTalk(about, now()), "(You are starting this conversation: say it now.)", countsForCooldown = false, source = com.kbhatiya999.jarvis.core.memory.Memory.WAKE_SOURCE)
+            return
+        }
         startSession(
             "The user tapped Talk (the phone may be locked or in another app) because they want to talk to you. " +
                 "Converse naturally and briefly.",
@@ -442,11 +446,14 @@ class ActiveModeService : Service() {
         if (session != null) end(sound = false, reason = "replaced by $source")
         JarvisLog.i(TAG, "session start: $source, ${if (locked()) "locked" else "unlocked"} (holder: active mode)")
         sessionStartedAt = System.currentTimeMillis()
+        sessionSource = source
+        userSpokeThisTalk = false
         userTurnOpen = false
         jarvisSpoke = false
         replyWaitUsed = false
         if (countsForCooldown) jarvis.active.markSpoke()
-        listenMs = jarvis.active.listenSeconds * 1000L
+        // A talk Jarvis started gives the person longer to answer: they were not expecting it.
+        listenMs = if (source == com.kbhatiya999.jarvis.core.memory.Memory.WAKE_SOURCE) WAKE_LISTEN_MS else jarvis.active.listenSeconds * 1000L
         val t = Any().also { token = it }
         writer = jarvis.conversation.createWriter()
         micOn = false
@@ -454,6 +461,9 @@ class ActiveModeService : Service() {
         requestFocus()
         update("Speaking")
         session = jarvis.createSession(jarvis.systemPrompt(prompt), Callbacks(t), interruptible = jarvis.active.interruptible).also {
+            // While a tool call runs (memory can take many seconds) nobody is expected to speak: hold every timer that would end the talk.
+            it.onToolsChanged = { n -> main.post { if (t === token) toolsChanged(n) } }
+            it.onLateToolResult = { name, text -> main.post { lateToolResult(name, text) } }
             it.connect()
             // Cue for Jarvis to start talking. Not stored in memory.
             if (cue != null) it.sendText(cue)
@@ -487,6 +497,7 @@ class ActiveModeService : Service() {
         override fun onUserText(delta: String) {
             if (!live()) return
             writer?.userDelta(delta)
+            userSpokeThisTalk = true
             // They're talking: keep the session, but don't hang forever if Jarvis never answers. This wait is
             // given once per answer window: more speech afterwards (someone else's chat nearby) doesn't keep the
             // session alive, so it still ends when nothing is said to Jarvis.
@@ -586,8 +597,30 @@ class ActiveModeService : Service() {
         main.postDelayed(listenTimeout, listenMs)
     }
 
+    /** A tool call started or finished. While any is pending the answer window and the session cap are held; afterwards the cap restarts. */
+    private fun toolsChanged(pending: Int) {
+        if (pending > 0) {
+            main.removeCallbacks(listenTimeout)
+            main.removeCallbacks(endSession)
+            update("Thinking")
+        } else {
+            main.removeCallbacks(endSession)
+            main.postDelayed(endSession, MAX_SESSION_MS)
+        }
+    }
+
+    /** A tool's answer came after the talk had ended: it goes to the chat and a notification, so it isn't lost. */
+    private fun lateToolResult(name: String, text: String) {
+        JarvisLog.i(TAG, "late result from $name: ${text.length} chars")
+        jarvis.conversation.addJarvis(text)
+        jarvis.conversation.save()
+        jarvis.platform.notify("Jarvis", text.take(300))
+    }
+
     /** Ends the conversation; [sound] plays the falling "stopped listening" tone (not on power down / shutdown). */
     private fun end(sound: Boolean = true, reason: String = "ended") {
+        val endedWakeTalk = session != null && sessionSource == com.kbhatiya999.jarvis.core.memory.Memory.WAKE_SOURCE
+        val answered = userSpokeThisTalk
         if (session != null) JarvisLog.i(TAG, "session end: $reason, after ${(System.currentTimeMillis() - sessionStartedAt) / 1000} s")
         if (sound && session != null && !destroyed) chime(Chime.Kind.SLEEP)
         otherAudio.stop()
@@ -603,6 +636,10 @@ class ActiveModeService : Service() {
         endAfterTurn = false
         abandonFocus()
         if (instance === this) refreshWake()
+        sessionSource = ""
+        if (endedWakeTalk) jarvis.memory.talkEnded(answered)
+        // Whatever was said that never reached memory is kept by a digest a minute later.
+        if (answered) jarvis.memory.conversationEnded()
     }
 
     private fun appLabel(pkg: String): String = try {
@@ -672,6 +709,8 @@ class ActiveModeService : Service() {
         private const val ACTION_REFRESH = "com.kbhatiya999.jarvis.REFRESH_WAKE"
         private const val ACTION_WAKE = "com.kbhatiya999.jarvis.WAKE"
         private const val EXTRA_ROUTINE = "routine"
+        private const val EXTRA_CONTEXT = "context"
+        private const val WAKE_LISTEN_MS = 20_000L
         private const val ROUTINE_POLL_MS = 250L
         private const val ROUTINE_QUIET_MAX_MS = 6_000L
         private const val END_FALLBACK_MS = 8_000L
@@ -686,6 +725,10 @@ class ActiveModeService : Service() {
 
         @Volatile
         private var instance: ActiveModeService? = null
+
+        /** When the screen went off (null while it is on): the senses use it to tell a long night from a short pause. */
+        @Volatile
+        var screenOffSince: Long? = null
 
         val running get() = instance != null
 
@@ -720,6 +763,11 @@ class ActiveModeService : Service() {
         /** Only while the service runs (it holds the mic): Jarvis greets you and listens. */
         fun talk(context: Context) {
             context.startService(Intent(context, ActiveModeService::class.java).setAction(ACTION_TALK))
+        }
+
+        /** Picks up a talk Jarvis wanted to start ([about] is what it wanted to say): only while the service runs. */
+        fun talk(context: Context, about: String?) {
+            context.startService(Intent(context, ActiveModeService::class.java).setAction(ACTION_TALK).apply { if (about != null) putExtra(EXTRA_CONTEXT, about) })
         }
 
         /** Like saying "Jarvis wake up": an instant reply, then it listens (e.g. from a Google Home routine). */

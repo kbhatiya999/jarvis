@@ -54,7 +54,13 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
                     val (iv, ct) = sealed.split(".", limit = 2)
                     Base64.encodeToString(decrypt("jarvis_identity_key", b64(iv, URL), b64(ct, URL)), URL)
                 }
-                else -> null
+                // v3 memory: "neo4j_password", "groq_key", "openrouter_key": one Keystore key each, in their own prefs file.
+                else -> {
+                    val p = context.getSharedPreferences("jarvis_secure_v3", Context.MODE_PRIVATE)
+                    val ct = p.getString("$key.ct", null) ?: return null
+                    val iv = p.getString("$key.iv", null) ?: return null
+                    String(decrypt("jarvis_secret_$key", b64(iv, Base64.NO_WRAP), b64(ct, Base64.NO_WRAP)), Charsets.UTF_8)
+                }
             }
         } catch (e: Exception) {
             null // e.g. restored from a backup on another device
@@ -77,6 +83,15 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
                     else {
                         val (iv, ct) = encrypt("jarvis_identity_key", Base64.decode(value, URL))
                         p.putString("priv", Base64.encodeToString(iv, URL) + "." + Base64.encodeToString(ct, URL)).apply()
+                    }
+                }
+                else -> {
+                    val p = context.getSharedPreferences("jarvis_secure_v3", Context.MODE_PRIVATE).edit()
+                    if (value == null) p.remove("$key.ct").remove("$key.iv").apply()
+                    else {
+                        val (iv, ct) = encrypt("jarvis_secret_$key", value.toByteArray(Charsets.UTF_8))
+                        p.putString("$key.iv", Base64.encodeToString(iv, Base64.NO_WRAP))
+                            .putString("$key.ct", Base64.encodeToString(ct, Base64.NO_WRAP)).apply()
                     }
                 }
             }
@@ -153,6 +168,27 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
             return Jarvis.setUp(AndroidPlatform(context.applicationContext)).also {
                 it.languageCode = AppLog.languageCode()
                 AgentAndroid.attach(context, it.agent)
+                if (it.memory.handOffHost == null) it.memory.handOffHost = GeminiHandOff(context.applicationContext, { it.memory.settings.geminiAccount }, { it.memory.settings.handOffInBrowser })
+                if (it.memory.proactiveHost == null) it.memory.proactiveHost = AndroidProactive(context.applicationContext)
+                watchNetwork(context.applicationContext, it)
+            }
+        }
+
+        @Volatile private var networkWatched = false
+
+        /** When the network comes back, the phone sends what waited (queued writes) and runs what was deferred. Registered once per process. */
+        private fun watchNetwork(context: Context, jarvis: Jarvis) {
+            if (networkWatched) return
+            networkWatched = true
+            val main = android.os.Handler(android.os.Looper.getMainLooper())
+            try {
+                context.getSystemService(android.net.ConnectivityManager::class.java)?.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: android.net.Network) {
+                        main.post { jarvis.memory.onNetworkBack() }
+                    }
+                })
+            } catch (e: Exception) {
+                JarvisLog.w("Platform", "cannot watch the network", e)
             }
         }
     }

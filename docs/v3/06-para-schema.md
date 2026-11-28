@@ -76,7 +76,8 @@ Every Note has `id`, `title`, `body`, `visibility`, `created_at`, `updated_at`. 
 declined, lapsed), `criticality`, `due_at`, `due_kind`, `lead_days`, `next_nudge_at`, `waiting_on`, `wake_at`,
 `probe_every_days`, `last_probed_at`, `declined_reason`, `declined_at`, `done_at`, `progress*`.
 
-**`Event`** (never edited): `said`; `transition` (`value` wake/return_home/..., `when_from` = when it really happened);
+**`Event`** (its content is never edited; two bookkeeping fields may be set later: `sorted_at`, once the deep side has filed what it said or found
+nothing to keep, and a stricter `visibility` when what came from it is more private): `said`; `transition` (`value` wake/return_home/..., `when_from` = when it really happened);
 results `done`/`partial`/`missed`/`skipped`/`unsure` (key `<routine id>|<date>`, only when kb says so); `observation` (a State value
 that ended: `slot`, `value`, `ended_at`); `decline`; `refiled` (`from_id`, `to_id`). `at` is when recorded; anchoring uses
 `coalesce(when_from, at)`.
@@ -87,6 +88,14 @@ that ended: `slot`, `value`, `ended_at`); `decline`; `refiled` (`from_id`, `to_i
 **`Move`**: `action` (remind, coach-toward, check-in, encourage, seek-context, rescue, connect-people, just-talk, hold),
 `origin` (prompted/noticed), `reason`, `outcome` (pending/acted/snoozed/ignored/dismissed/unknown), `at`, `due_at`,
 `snapshot_slots[]`. A hold never starts a cooldown; a planned future step does not count until it comes due.
+
+**Provenance (`by`, added 2026-11-28).** Events and Moves carry who wrote them: `by: 'phone'` for what the Android app writes itself (the raw words it
+captures, the outcome it saw after speaking, sensed State), `by: 'gemini:<skill version>'` for what the Jarvis skill writes inside the Gemini app, and
+`by: 'phone-skill'` for what the skill writes when it runs on the phone. The phone uses it to tell its own writes from Gemini's (a hand-off is answered
+only when Gemini wrote something) and to learn which version of the skill Gemini runs. Older nodes have no `by`.
+
+**Unsorted.** A `said` Event with no Note derived `FROM` it and no `sorted_at`, or a Note with no home (the inbox). The deep side (Gemini, or a heavy model
+on the phone) sorts them: it files each idea, links it `FROM` its Event and sets `sorted_at`; raw words with nothing worth keeping get `sorted_at` alone.
 
 ## 6. The world layer (no home)
 
@@ -151,7 +160,7 @@ to the strictest visibility derived from it; a message mixing tiers is captured 
 
 ## 11. Integrity checks
 
-25 checks in `lab/model.py` (CHECKS), each returns zero rows after every scenario: at most one home; a home is a container;
+25 checks in `lab/model.py` (CHECKS), also in the Android app as `IntegrityChecks.kt` (the import runs them after it writes), each returns zero rows after every scenario: at most one home; a home is a container;
 only Notes and containers have a home; containers live only in the Archive; an archived item records when it was archived; nothing active in an
 archived container; Project has an outcome; Area has slug, charter and standard; Area nesting; Appointment has `starts_at`; a hard deadline has `due_at`;
 declined has `declined_at`; the `Want` label is on every actionable node; no `DEPENDS_ON` cycles; superseded nodes are archived;

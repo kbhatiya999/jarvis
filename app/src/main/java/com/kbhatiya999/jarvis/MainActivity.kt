@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.kbhatiya999.jarvis.core.memory.GeminiLinks
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModelProvider
@@ -63,15 +65,18 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 
 private val Accent = Color(0xFF4FC3F7)
 private val Background = Color(0xFF0B1220)
-private const val AI_STUDIO_KEYS = "https://aistudio.google.com/api-keys"
 
 class MainActivity : ComponentActivity() {
     /** Opened from the Quick Settings tile: start listening once in front. */
     private var talkOnResume = false
 
+    /** A screen to open once in front (the browser sent the user back from Aura's sign-in). */
+    private var openOnResume: String? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         talkOnResume = intent?.getBooleanExtra(EXTRA_TALK, false) == true
+        openOnResume = intent?.getStringExtra(EXTRA_OPEN)
         enableEdgeToEdge()
         AndroidPlatform.jarvis(this)
         RelayPollWorker.schedule(this)
@@ -79,16 +84,29 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = darkColorScheme(primary = Accent, background = Background, surface = Background)) {
                 Surface(Modifier.fillMaxSize(), color = Background) {
                     val vm: JarvisViewModel = viewModel()
+                    // Any text on any screen can be selected and copied (long-press); the chat list scopes it per message (see ChatScreen).
+                    val keyScreen = vm.jarvis.apiKey.observe().isNullOrBlank() || vm.editingKey
+                    androidx.compose.runtime.CompositionLocalProvider(LocalManageAccounts provides (if (keyScreen) null else ({ vm.open("accounts", vm.screen) }))) {
+                    SelectionContainer {
                     when {
                         vm.jarvis.apiKey.observe().isNullOrBlank() || vm.editingKey -> KeyScreen(vm)
                         vm.screen == "active" -> ActiveScreen(vm)
-                        vm.screen == "voice" -> VoiceScreen(vm)
-                        vm.screen == "reminders" -> RemindersScreen(vm)
                         vm.screen == "contacts" -> ContactsScreen(vm)
                         vm.screen == "logs" -> LogsScreen(vm)
                         vm.screen == "check" -> CheckScreen(vm)
                         vm.screen == "languages" -> LanguagesScreen(vm)
+                        vm.screen == "settings" -> SettingsScreen(vm)
+                        vm.screen == "memory-login" -> MemoryLoginScreen(vm)
+                        vm.screen == "setup" -> SetupScreen(vm)
+                        vm.screen == "models" -> ModelsScreen(vm)
+                        vm.screen == "memory-export" -> MemoryExportScreen(vm)
+                        vm.screen == "memory-convert" -> ConvertScreen(vm)
+                        vm.screen == "gemini-app" -> GeminiAppScreen(vm)
+                        vm.screen == "accounts" -> AccountsScreen(vm)
+                        vm.screen == "mind" -> MindScreen(vm)
                         else -> ChatScreen(vm)
+                    }
+                    }
                     }
                 }
             }
@@ -98,6 +116,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_TALK, false)) talkOnResume = true
+        intent.getStringExtra(EXTRA_OPEN)?.let { openOnResume = it }
     }
 
     override fun onStart() {
@@ -114,22 +133,27 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         AndroidPlatform.jarvis(this).relay.pollAsync()
+        // v3: run what was waiting, and see what the Gemini app wrote since a hand-off.
+        AndroidPlatform.jarvis(this).memory.onAppOpened()
         // Active mode can only (re)start while the app is in front, e.g. after a reboot.
         val settings = Settings(this)
         val mic = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (settings.activeEnabled && mic && !ActiveModeService.running) ActiveModeService.start(this)
         if (talkOnResume && mic) ViewModelProvider(this)[JarvisViewModel::class.java].talkNow()
         talkOnResume = false
+        openOnResume?.let { ViewModelProvider(this)[JarvisViewModel::class.java].open(it, "settings") }
+        openOnResume = null
     }
 
     companion object {
         const val EXTRA_TALK = "talk"
+        const val EXTRA_OPEN = "open"
     }
 }
 
 @Composable
 private fun KeyScreen(vm: JarvisViewModel) {
-    val uri = LocalUriHandler.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     var key by remember { mutableStateOf("") }
     var show by remember { mutableStateOf(false) }
     val current = vm.jarvis.apiKey.observe()
@@ -140,13 +164,18 @@ private fun KeyScreen(vm: JarvisViewModel) {
     ) {
         Text("J.A.R.V.I.S.", color = Accent, fontSize = 32.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        Text(if (current == null) "Systems require a Gemini API key, Sir." else "Replace the Gemini API key.")
+        Text(if (current == null) "Add your Gemini API key." else "Replace the Gemini API key.")
         Spacer(Modifier.height(20.dp))
         Text("1. Open Google AI Studio and sign in.")
         Text("2. Tap \"Create API key\" and copy it.")
         Text("3. Paste it below.")
         Spacer(Modifier.height(12.dp))
-        OutlinedButton(onClick = { uri.openUri(AI_STUDIO_KEYS) }) { Text("Open Google AI Studio") }
+        // The key belongs to a Google account (and its billing tier decides whether the free models are billed): the page can be opened as the intended one.
+        val keySettings = vm.jarvis.memory.settings.live()
+        var tweak by remember { mutableStateOf(keySettings.activeKey(com.kbhatiya999.jarvis.core.memory.Provider.GEMINI)?.page ?: com.kbhatiya999.jarvis.core.memory.PageTweak()) }
+        OutlinedButton(onClick = { GeminiHandOff.openInBrowser(context, com.kbhatiya999.jarvis.core.memory.ProviderLinks.keysPage(com.kbhatiya999.jarvis.core.memory.Provider.GEMINI, tweak, keySettings.geminiAccount)) }) { Text("Open Google AI Studio") }
+        Spacer(Modifier.height(8.dp))
+        PageTweakCard(com.kbhatiya999.jarvis.core.memory.Provider.GEMINI, tweak, keySettings.geminiAccount) { tweak = it }
         Spacer(Modifier.height(20.dp))
         OutlinedTextField(
             value = key,
@@ -164,143 +193,12 @@ private fun KeyScreen(vm: JarvisViewModel) {
         Text("Stored only on this device, encrypted.", fontSize = 12.sp, color = Color.Gray)
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = { vm.saveKey(key) }, enabled = key.isNotBlank()) { Text("Save") }
+            Button(onClick = {
+                vm.saveKey(key)
+                // A page the person chose for this key goes with the key.
+                keySettings.activeKey(com.kbhatiya999.jarvis.core.memory.Provider.GEMINI)?.let { keySettings.setPageTweak(com.kbhatiya999.jarvis.core.memory.Provider.GEMINI, it.id, tweak) }
+            }, enabled = key.isNotBlank()) { Text("Save") }
             if (current != null) TextButton(onClick = { vm.editingKey = false }) { Text("Cancel") }
         }
-    }
-}
-
-@Composable
-private fun ChatScreen(vm: JarvisViewModel) {
-    val context = LocalContext.current
-    var input by remember { mutableStateOf("") }
-    var menu by remember { mutableStateOf(false) }
-    var confirmForget by remember { mutableStateOf(false) }
-    val listState = rememberLazyListState()
-    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) vm.toggleVoice()
-    }
-
-    val messages = vm.jarvis.conversation.messages.observe()
-    val requests = vm.jarvis.contacts.requests.observe()
-    LaunchedEffect(messages.size, messages.lastOrNull()?.text?.length) {
-        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
-    }
-
-    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-        // Header
-        Row(Modifier.fillMaxWidth().padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("J.A.R.V.I.S.", color = Accent, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text(vm.status, fontSize = 12.sp, color = if (vm.connected) Accent else Color.Gray)
-            }
-            Box {
-                TextButton(onClick = { menu = true }) { Text(if (requests.isEmpty()) "Settings" else "Settings •") }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("Active mode") }, onClick = { menu = false; vm.screen = "active" })
-                    DropdownMenuItem(text = { Text("Reminders") }, onClick = { menu = false; vm.screen = "reminders" })
-                    DropdownMenuItem(
-                        text = { Text(if (requests.isEmpty()) "Contacts" else "Contacts (${requests.size} new)") },
-                        onClick = { menu = false; vm.screen = "contacts" },
-                    )
-                    DropdownMenuItem(text = { Text("Languages") }, onClick = { menu = false; vm.screen = "languages" })
-                    DropdownMenuItem(text = { Text("Self-check") }, onClick = { menu = false; vm.screen = "check" })
-                    DropdownMenuItem(text = { Text("Logs") }, onClick = { menu = false; vm.screen = "logs" })
-                    DropdownMenuItem(text = { Text("Change API key") }, onClick = { menu = false; vm.editingKey = true })
-                    DropdownMenuItem(text = { Text("Forget conversation") }, onClick = { menu = false; confirmForget = true })
-                }
-            }
-        }
-
-        // Conversation
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (messages.isEmpty()) {
-                item { Text("All systems operational. Tap Talk or type a message.", color = Color.Gray, modifier = Modifier.padding(8.dp)) }
-            }
-            items(messages) { m -> Bubble(m) }
-        }
-
-        // Input
-        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it },
-                placeholder = { Text("Message Jarvis") },
-                modifier = Modifier.weight(1f),
-                maxLines = 4,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { vm.sendText(input); input = "" }),
-            )
-            Spacer(Modifier.padding(4.dp))
-            if (input.isNotBlank()) {
-                Button(onClick = { vm.sendText(input); input = "" }) { Text("Send") }
-            } else {
-                Button(
-                    onClick = {
-                        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-                            PackageManager.PERMISSION_GRANTED
-                        if (granted || vm.listening) vm.toggleVoice() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                    },
-                    colors = if (vm.listening) ButtonDefaults.buttonColors(containerColor = Color(0xFFE57373)) else ButtonDefaults.buttonColors(),
-                ) { Text(if (vm.listening) "Stop" else "Talk") }
-            }
-        }
-    }
-
-    if (confirmForget) {
-        AlertDialog(
-            onDismissRequest = { confirmForget = false },
-            title = { Text("Forget conversation?") },
-            text = { Text("Jarvis will lose its memory of everything said so far. This can't be undone.") },
-            confirmButton = { TextButton(onClick = { confirmForget = false; vm.clearMemory() }) { Text("Forget") } },
-            dismissButton = { TextButton(onClick = { confirmForget = false }) { Text("Cancel") } },
-        )
-    }
-}
-
-@Composable
-private fun Bubble(m: Message) {
-    if (m.isDecision) {
-        // What Jarvis decided on its own, and why: small and grey, so it's there to check, not in the way.
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Text(
-                "Jarvis decided · " + m.text,
-                color = Color(0xFF9AA4B8),
-                fontSize = 12.sp,
-                modifier = Modifier
-                    .widthIn(max = 340.dp)
-                    .background(Color(0xFF161C2A), RoundedCornerShape(8.dp))
-                    .padding(10.dp, 5.dp),
-            )
-        }
-        return
-    }
-    if (m.isRelay) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Text(
-                m.text,
-                color = Color(0xFFFFE082),
-                fontSize = 13.sp,
-                modifier = Modifier
-                    .widthIn(max = 320.dp)
-                    .background(Color(0xFF2A2A1E), RoundedCornerShape(10.dp))
-                    .padding(10.dp, 6.dp),
-            )
-        }
-        return
-    }
-    Box(Modifier.fillMaxWidth(), contentAlignment = if (m.fromUser) Alignment.CenterEnd else Alignment.CenterStart) {
-        Text(
-            m.text,
-            color = if (m.fromUser) Color.Black else Color.White,
-            modifier = Modifier
-                .widthIn(max = 300.dp)
-                .background(if (m.fromUser) Accent else Color(0xFF1E2A44), RoundedCornerShape(14.dp))
-                .padding(12.dp, 8.dp),
-        )
     }
 }

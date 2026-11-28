@@ -1,8 +1,9 @@
 package com.kbhatiya999.jarvis.core
 
 /**
- * What Jarvis looks after in active mode. Each user keeps their own list on their device,
- * edited in the app or by asking Jarvis ("remind me to stretch"). Main thread only.
+ * **No longer used on Android** (removed 2026-11-28: the standing wellbeing list, its screen, its voice tools and its place in the prompt). It stays only because the
+ * on-hold iPhone app (`ios/`, which must not be touched) still reads and edits it. Delete it when that app is revisited. Reminders now come from the memory graph.
+ * Main thread only.
  */
 class Reminders internal constructor(private val store: KeyValueStore) {
     val items = Watchable(store.get(KEY)?.let { stringList(it) } ?: DEFAULTS)

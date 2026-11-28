@@ -30,7 +30,10 @@ kotlin {
             implementation("dev.whyoleg.cryptography:cryptography-provider-jdk:0.6.0")
         }
         val androidUnitTest by getting {
-            dependencies { implementation(kotlin("test-junit")) }
+            dependencies {
+                implementation(kotlin("test-junit"))
+                implementation("io.ktor:ktor-client-mock:3.1.3") // the memory feature's HTTP clients, without a network
+            }
         }
         iosMain.dependencies {
             implementation("io.ktor:ktor-client-darwin:3.1.3")

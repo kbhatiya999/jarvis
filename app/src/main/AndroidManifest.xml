@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Notice when the network comes back, to send memory writes that waited. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Timed reminders fire on time: granted on install to reminder apps (Android 13+); Android 12 uses the other. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
@@ -25,6 +27,8 @@
         android:theme="@android:style/Theme.Material.NoActionBar">
         <!-- The agent (timed reminders): its alarms, and setting them again after a reboot, update or clock change. -->
         <receiver android:name=".AgentAlarmReceiver" android:exported="false" />
+        <!-- A reply typed into a "Jarvis" notification (Jarvis spoke up but could not talk aloud). -->
+        <receiver android:name=".WakeReplyReceiver" android:exported="false" />
         <receiver android:name=".AgentRearmReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -66,6 +70,28 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- "Copy for Gemini" on a notification: copies the hand-off and opens Gemini; shows nothing itself. -->
+        <activity
+            android:name=".GeminiCopyActivity"
+            android:exported="false"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay" />
+        <!-- Aura's sign-in (OAuth) sends the browser back to com.kbhatiya999.jarvis://oauth: this takes the answer and returns to the app. -->
+        <activity
+            android:name=".OAuthRedirectActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:host="oauth" android:scheme="com.kbhatiya999.jarvis" />
             </intent-filter>
         </activity>
         <activity

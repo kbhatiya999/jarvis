@@ -1,0 +1,222 @@
+package com.kbhatiya999.jarvis
+
+import android.app.Activity
+import android.app.KeyguardManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.os.BatteryManager
+import android.os.Build
+import android.os.Bundle
+import android.os.PowerManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.RemoteInput
+import androidx.work.Data
+import androidx.work.ForegroundInfo
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import com.kbhatiya999.jarvis.core.JarvisLog
+import com.kbhatiya999.jarvis.core.memory.Memory
+import com.kbhatiya999.jarvis.core.memory.ProactiveHost
+import com.kbhatiya999.jarvis.core.memory.Senses
+import kotlinx.coroutines.runBlocking
+
+/**
+ * Android's half of Jarvis speaking up on its own: what the phone senses right now (a call, Do Not Disturb, a locked screen, headphones, the
+ * charger), and how a talk reaches the person when it cannot be spoken (a notification with Talk and an inline Reply). Raw signals stay here;
+ * only the plain summary goes to the model.
+ */
+class AndroidProactive(private val context: Context) : ProactiveHost {
+    override fun senses(): Senses {
+        val audio = context.getSystemService(AudioManager::class.java)
+        val nm = context.getSystemService(NotificationManager::class.java)
+        val locked = context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+        val screenOn = context.getSystemService(PowerManager::class.java)?.isInteractive == true
+        val call = audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION || audio.mode == AudioManager.MODE_RINGTONE
+        val dnd = nm.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL
+        val silent = audio.ringerMode == AudioManager.RINGER_MODE_SILENT
+        val headphones = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
+            it.type in setOf(
+                AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+                AudioDeviceInfo.TYPE_USB_HEADSET,
+            ) || (Build.VERSION.SDK_INT >= 31 && it.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
+        }
+        val battery = context.getSystemService(BatteryManager::class.java)
+        val charging = battery?.isCharging == true
+        val unmetered = context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == false
+        val speakWhenLocked = Settings(context).speakWhenLocked
+        val whyNot = when {
+            !ActiveModeService.running -> "active mode is off"
+            call -> "on a call"
+            dnd -> "Do Not Disturb is on"
+            silent -> "the phone is on silent"
+            locked && !speakWhenLocked -> "the phone is locked"
+            else -> null
+        }
+        val notes = buildList {
+            if (call) add("on a call")
+            if (dnd) add("Do Not Disturb")
+            if (!screenOn) add("screen off")
+            if (locked) add("locked")
+            if (headphones) add("headphones on")
+            if (charging) add(Memory.CHARGING)
+            if (unmetered) add(Memory.UNMETERED)
+        }
+        return Senses(canSpeak = whyNot == null, whyNot = whyNot, headphones = headphones, notes = notes)
+    }
+
+    override fun snapshot() = com.kbhatiya999.jarvis.core.memory.local.SenseSnapshot(
+        call = context.getSystemService(AudioManager::class.java).mode.let { it == AudioManager.MODE_IN_CALL || it == AudioManager.MODE_IN_COMMUNICATION },
+        doNotDisturb = context.getSystemService(NotificationManager::class.java).currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL,
+        screenOffSince = if (context.getSystemService(PowerManager::class.java)?.isInteractive == true) null else ActiveModeService.screenOffSince,
+        hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY),
+    )
+
+    override fun offerTalk(text: String) {
+        val talk = PendingIntent.getActivity(
+            context, REQ_TALK,
+            Intent(context, TalkActivity::class.java).putExtra(TalkActivity.EXTRA_CONTEXT, text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        notify(NOTE_TALK, "Jarvis", text, listOf(NotificationCompat.Action.Builder(0, "Talk", talk).build(), replyAction()))
+    }
+
+    override fun offerHandOff(prompt: String) {
+        val copy = PendingIntent.getActivity(
+            context, REQ_COPY,
+            Intent(context, GeminiCopyActivity::class.java).putExtra(GeminiCopyActivity.EXTRA_PROMPT, prompt).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        notify(NOTE_TALK, "Jarvis: this needs the Gemini app", "It needs a deeper look. Tap to copy it, then paste it in a Gemini Task chat.",
+            listOf(NotificationCompat.Action.Builder(0, "Copy for Gemini", copy).build()), copy)
+    }
+
+    override fun answer(text: String) = notify(NOTE_TALK, "Jarvis", text, listOf(replyAction()))
+
+    private fun replyAction(): NotificationCompat.Action {
+        val reply = PendingIntent.getBroadcast(
+            context, REQ_REPLY, Intent(context, WakeReplyReceiver::class.java),
+            PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT, // mutable: the system fills in the typed reply
+        )
+        return NotificationCompat.Action.Builder(0, "Reply", reply)
+            .addRemoteInput(RemoteInput.Builder(KEY_REPLY).setLabel("Your answer").build())
+            .setAllowGeneratedReplies(false)
+            .build()
+    }
+
+    private fun notify(id: Int, title: String, text: String, actions: List<NotificationCompat.Action>, tap: PendingIntent? = null) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Jarvis speaking up", NotificationManager.IMPORTANCE_HIGH))
+        val open = tap ?: PendingIntent.getActivity(context, REQ_OPEN, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val b = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+        actions.forEach { b.addAction(it) }
+        try {
+            nm.notify(id, b.build())
+        } catch (e: SecurityException) {
+            JarvisLog.w("Proactive", "notifications are not allowed", e)
+        }
+    }
+
+    companion object {
+        const val CHANNEL = "speaking_up"
+        const val KEY_REPLY = "reply"
+        const val NOTE_TALK = 4201
+        private const val REQ_TALK = 41; private const val REQ_REPLY = 42; private const val REQ_COPY = 43; private const val REQ_OPEN = 44
+    }
+}
+
+/** A reply typed into a "Jarvis" notification: answered in the background (a model run takes many seconds), the answer comes back as a notification. */
+class WakeReplyReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(AndroidProactive.KEY_REPLY)?.toString()?.trim().orEmpty()
+        if (text.isEmpty()) return
+        // Show at once that it was taken, so the notification's spinner stops.
+        AndroidProactive(context).answer("Working on it…")
+        WorkManager.getInstance(context).enqueue(
+            OneTimeWorkRequestBuilder<ReplyWorker>()
+                .setInputData(Data.Builder().putString(ReplyWorker.KEY_TEXT, text).build())
+                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                .build(),
+        )
+    }
+}
+
+class ReplyWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+    override fun doWork(): Result {
+        val text = inputData.getString(KEY_TEXT) ?: return Result.success()
+        runBlocking(kotlinx.coroutines.Dispatchers.Main) { AndroidPlatform.jarvis(applicationContext).memory.replyFromNotification(text) }
+        return Result.success()
+    }
+
+    override fun getForegroundInfo(): ForegroundInfo = thinking(applicationContext)
+
+    companion object {
+        const val KEY_TEXT = "text"
+    }
+}
+
+/**
+ * The alarm of a wake-up: thinking takes many seconds (reading memory, a model call), longer than a broadcast may run, so it runs as expedited
+ * work and the process stays alive until the wake is done.
+ */
+class WakeWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+    override fun doWork(): Result {
+        val id = inputData.getString(KEY_ID) ?: return Result.success()
+        runBlocking(kotlinx.coroutines.Dispatchers.Main) {
+            val job = AndroidPlatform.jarvis(applicationContext).agent.onAlarm(id)
+            job?.join()
+        }
+        return Result.success()
+    }
+
+    override fun getForegroundInfo(): ForegroundInfo = thinking(applicationContext)
+
+    companion object {
+        const val KEY_ID = "id"
+
+        fun enqueue(context: Context, id: String) {
+            WorkManager.getInstance(context).enqueue(
+                OneTimeWorkRequestBuilder<WakeWorker>()
+                    .setInputData(Data.Builder().putString(KEY_ID, id).build())
+                    .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                    .build(),
+            )
+        }
+    }
+}
+
+/** Only on Android 11 and older, where expedited work runs as a foreground service: a quiet notification while Jarvis thinks. */
+private fun thinking(context: Context): ForegroundInfo {
+    val nm = context.getSystemService(NotificationManager::class.java)
+    nm.createNotificationChannel(NotificationChannel("thinking", "Jarvis thinking", NotificationManager.IMPORTANCE_MIN))
+    val n = NotificationCompat.Builder(context, "thinking").setSmallIcon(R.drawable.ic_notification).setContentTitle("Jarvis is thinking").setOngoing(true).build()
+    return ForegroundInfo(4202, n)
+}
+
+/** "Copy for Gemini" on a notification: copies the hand-off prompt and opens Gemini, the same way the chat's hand-off card does. Shows nothing itself. */
+class GeminiCopyActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        intent.getStringExtra(EXTRA_PROMPT)?.let { AndroidPlatform.jarvis(this).memory.openGemini(it) }
+        finish()
+    }
+
+    companion object {
+        const val EXTRA_PROMPT = "prompt"
+    }
+}

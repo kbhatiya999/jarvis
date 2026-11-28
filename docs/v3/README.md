@@ -1,7 +1,8 @@
 # docs/v3: what each file is, what is temporary, what is still needed
 
-Status: **written 2026-11-27**, the day v3 was drafted. Nothing in v3 is committed to git yet. The change rates below are
-**expectations**, not history: v3 is one day old.
+Status: **written 2026-11-27**, the day v3 was drafted; committed to git the same day (branch `v3-spec-and-bridge-removal`).
+The Android client (delivery steps 2 to 4) was built on 2026-11-28; see [03](03-android-thin-client.md) section 14. The conversion of the earlier memory followed the same day. The change
+rates below are **expectations**, not history: v3 is days old.
 
 ## 1. Read in this order
 
@@ -11,7 +12,8 @@ Status: **written 2026-11-27**, the day v3 was drafted. Nothing in v3 is committ
 | what kb actually does with Jarvis (the user's side) | [01-usecases/](01-usecases/00-index.md) |
 | how the memory is shaped | [06-para-schema.md](06-para-schema.md) |
 | how the skill behaves in Gemini and on the phone | [02-jarvis-skill.md](02-jarvis-skill.md) |
-| how the Android app is built | [03-android-thin-client.md](03-android-thin-client.md) |
+| how the Android app is built | [gemini-skill.md](gemini-skill.md) | the skill to create in the Gemini app: name, description, instructions, connector steps | **Generated** (do not edit; a test fails when it is stale) | regenerated with the code | whenever `SkillText.kt` changes | try it in Gemini Task mode; the text is 16k characters and Gemini's limit is not known |
+| [03-android-thin-client.md](03-android-thin-client.md) |
 | why the schema looks like this, and what it cost to get there | [05-para-schema-iterations.md](05-para-schema-iterations.md) |
 | what was shelved, and how to bring it back | [04-stalled-ideas-details.md](04-stalled-ideas-details.md) |
 | proof that the schema works, and how to re-check it | [lab/](lab/) |
@@ -68,7 +70,7 @@ In the order the spec's delivery plan will want them:
 2. **The skill text on the new schema** (02 section 3: the GRAPH block and the command queries are generated from 06), tested in Gemini against a disposable Aura instance; freeze criteria are in 02 section 8.
 3. **The rest of the query templates** (about half of D′.1's 81 are ported as `lab/reads.py` and the write operations in `lab/model.py`). Suggested new file: `07-templates.md`, or stored `:Query` nodes.
 4. **A standalone `schema.cypher`** extracted from `lab/model.py`, so the skill, the app and Aura can load it without Python.
-5. **A migration plan** from the live graph (the skill doc says v1, the handover says v9; spec Q3) to the new schema. Suggested new file: `08-migration.md`. The old suite is the model for the gate.
+5. ~~A migration plan from the live graph~~ **Done as a conversion** (2026-11-28, [03](03-android-thin-client.md) "Converting the earlier memory"): the app makes a verified complete backup, empties the database only after it, copies the earlier memory in whole, and Gemini forms it, with programmatic proof that nothing is lost. Still to do: run it on the real Aura database.
 6. **The Android code** (03): Neo4j client, skill runtime, router, hand-off, scheduler, model catalogue. Verify the unverified items listed there first.
 7. **More use cases** when real use outgrows the six: add them to `01-usecases/` and to `lab/scenarios.py` together.
 8. **A second reader** for the assertions and the fork counts (the same person wrote both; see 05 section 4).
@@ -116,4 +118,4 @@ depend on it. That is why every schema edit goes through the lab first and is lo
 2. **A new element needs a forcing failure.** Add it only if an assertion fails without it, and put it in 06's departure ledger.
 3. **Do not edit the frozen files** (04, the stalled-ideas folder, 02's Appendix A, the six scenarios) to match a new idea; write a new file or a new row.
 4. **Say what is verified.** Every claim about Gemini, Aura or Android that was not run is marked unverified; keep it that way until it is run.
-5. **Nothing here is committed yet.** Commit is a decision for kb; the untracked state is why the README says "expected" rather than "observed".
+5. **The change rates are expectations.** v3 is days old; once real use has produced history, replace "expected" with "observed".

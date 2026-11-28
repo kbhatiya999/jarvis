@@ -86,9 +86,10 @@ class TimedReminders internal constructor(private val agent: Agent, private val 
         )
     }
 
-    override fun missed(id: String, at: Long) {
+    override fun missed(id: String, at: Long): Boolean {
         val rid = id.removePrefix(PREFIX)
         save(items.value.map { if (it.id == rid && it.status == Status.PENDING) it.copy(status = Status.MISSED) else it })
+        return false // the user set it: they should hear it was missed
     }
 
     // ------------------------------------------------------------------ helpers

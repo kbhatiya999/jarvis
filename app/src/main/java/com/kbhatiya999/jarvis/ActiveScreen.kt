@@ -189,20 +189,20 @@ fun ActiveScreen(vm: JarvisViewModel) {
     val listensForName = vm.wakeMode != ActiveMode.WAKE_OFF
     val modelMissing = listensForName && !vm.wakeModelReady
 
-    BackHandler { vm.screen = null }
+    BackHandler { vm.closeScreen() }
 
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { vm.screen = null }) { Text("Back") }
+            TextButton(onClick = { vm.closeScreen() }) { Text("Back") }
             Text("Active mode", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Switch(checked = enabled, onCheckedChange = { setEnabled(it) })
         }
         Text(
-            "Jarvis speaks up when you open an app (your reminders, messages from other Jarvises), wakes when you " +
-                "ask, and listens for your answer, also on the lock screen.",
+            "Jarvis passes on messages from other Jarvises when you open an app, wakes when you ask, and listens " +
+                "for your answer, also on the lock screen. It says nothing when it has nothing to say.",
             color = Color.LightGray,
         )
 
@@ -312,8 +312,10 @@ fun ActiveScreen(vm: JarvisViewModel) {
                 "A rising chime when Jarvis wakes, two beeps if it was already awake, a soft falling one when it stops listening",
                 chimes,
             ) { chimes = it; active.chimes = it }
-            OutlinedButton(onClick = { vm.screen = "voice" }) { Text("Jarvis's replies…") }
         }
+
+        // --- Jarvis's own plan: it wakes itself and starts a talk when something is worth raising ---
+        ProactiveSection(vm)
 
         // --- Speaking up on its own ---
         Section(
@@ -392,6 +394,37 @@ private fun Check(done: Boolean, title: String, hint: String, fix: @Composable (
             Text(hint, fontSize = 13.sp, color = Hint)
         }
         if (!done) fix()
+    }
+}
+
+/**
+ * Jarvis wakes itself from its own plan (the talks it planned in your memory, a regular look around) and starts a conversation when something is
+ * worth raising: preparing for a deadline, starting it, how it went, a hurdle in the way. These are the phone's limits on that.
+ */
+@Composable
+private fun ProactiveSection(vm: JarvisViewModel) {
+    val memory = vm.jarvis.memory
+    val s = memory.settings.live()
+    Section(
+        "Jarvis starts talks",
+        summary = if (s.proactive) "On · at most ${s.dailyCap} a day, ${s.minGapMinutes} min apart" else "Off",
+        startOpen = true,
+    ) {
+        Setting(
+            "Speak up on its own",
+            "When it is time to prepare, to start, to check how it went, or a hurdle is in the way, Jarvis starts the talk. Quiet hours and Do Not Disturb are kept.",
+            s.proactive,
+        ) { s.proactive = it; memory.planNextWake() }
+        if (s.proactive) {
+            Text("Talks a day, at most", fontWeight = FontWeight.Bold)
+            ChipRow(listOf(4, 6, 8, 12), s.dailyCap, { "$it" }) { s.dailyCap = it; memory.planNextWake() }
+            Text("Time between two talks, at least", fontWeight = FontWeight.Bold)
+            ChipRow(listOf(10, 20, 30, 60), s.minGapMinutes, { "$it min" }) { s.minGapMinutes = it; memory.planNextWake() }
+            Text("Look around even with nothing planned, every", fontWeight = FontWeight.Bold)
+            ChipRow(listOf(2, 3, 4, 6), s.floorHours, { "$it h" }) { s.floorHours = it; memory.planNextWake() }
+            Text("After talks that get no answer it waits longer; when you answer it goes back to normal. Without active mode running it sends a notification you can answer or tap to talk.", color = Color.Gray, fontSize = 12.sp)
+            OutlinedButton(onClick = { vm.open("mind") }) { Text("What Jarvis has in mind") }
+        }
     }
 }
 

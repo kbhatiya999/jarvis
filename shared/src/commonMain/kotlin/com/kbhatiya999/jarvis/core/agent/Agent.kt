@@ -2,6 +2,7 @@ package com.kbhatiya999.jarvis.core.agent
 
 import com.kbhatiya999.jarvis.core.Platform
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import com.kbhatiya999.jarvis.core.JarvisLog
 import kotlinx.serialization.json.Json
@@ -25,6 +26,12 @@ class Agent internal constructor(private val platform: Platform, internal val sc
     var clock: AgentClock = UtcClock { platform.nowMillis() }
     var output: Output? = null
 
+    /**
+     * Called instead of a plain notification when Jarvis chose to speak up on its own ([Outcome.Speak.proactive]) and could not: the memory
+     * offers the talk as a notification the person can answer, and records that it was not delivered.
+     */
+    var onProactiveUndelivered: ((Outcome.Speak) -> Unit)? = null
+
     /** Shows a decision to the user (Jarvis: a line in the chat), for transparency. Main thread. */
     var onDecision: ((String) -> Unit)? = null
 
@@ -39,6 +46,11 @@ class Agent internal constructor(private val platform: Platform, internal val sc
 
     /** Timed reminders ("remind me at 6 to call Mom"): the one surviving feature, the simplest intention. */
     val timedReminders = TimedReminders(this, platform.store("agent_timed_reminders")).also { features += it }
+
+    /** Adds a feature (the memory's own wake-ups register here). Registering the same name twice keeps the first. */
+    fun register(feature: Feature) {
+        if (features.none { it.name == feature.name }) features += feature
+    }
 
     /** The seed of the person model: short, visible facts Jarvis keeps about the user. */
     val profile = Profile(platform.store("agent_profile")) { clock.now() }
@@ -60,11 +72,11 @@ class Agent internal constructor(private val platform: Platform, internal val sc
         journal("cancelled $id")
     }
 
-    /** The platform's alarm for [id] went off. */
-    fun onAlarm(id: String) {
-        val p = pending().firstOrNull { it.id == id } ?: return journal("alarm $id: not pending (cancelled or done)")
+    /** The platform's alarm for [id] went off. Returns the work it started (the platform may wait for it), or null. */
+    fun onAlarm(id: String): Job? {
+        val p = pending().firstOrNull { it.id == id } ?: run { journal("alarm $id: not pending (cancelled or done)"); return null }
         savePending(pending().filterNot { it.id == id })
-        fire(Trigger.Timer(key = "${p.id}@${p.at}", id = p.id, payload = p.payload, scheduledAt = p.at))
+        return fire(Trigger.Timer(key = "${p.id}@${p.at}", id = p.id, payload = p.payload, scheduledAt = p.at))
     }
 
     /**
@@ -80,8 +92,9 @@ class Agent internal constructor(private val platform: Platform, internal val sc
             if (t - p.at <= LATE_GRACE_MS) onAlarm(p.id)
             else {
                 savePending(pending().filterNot { it.id == p.id })
-                features.firstOrNull { it.owns(p.id) }?.missed(p.id, p.at)
-                decision("Missed something due ${clock.describe(p.at)}: the phone was off")
+                // A feature that re-plans by itself (the memory's wake-ups) handles it quietly; anything else is reported.
+                val quiet = features.firstOrNull { it.owns(p.id) }?.missed(p.id, p.at) ?: false
+                if (!quiet) decision("Missed something due ${clock.describe(p.at)}: the phone was off")
             }
         }
         journal("rearmed ${all.size - due.size} timer(s)")
@@ -92,13 +105,13 @@ class Agent internal constructor(private val platform: Platform, internal val sc
 
     // ------------------------------------------------------------------ dispatch
 
-    /** Handles [trigger] once: a repeat of the same key (duplicate alarm, restart mid-way) is ignored. */
-    fun fire(trigger: Trigger) {
-        if (wasHandled(trigger.key)) return journal("${trigger.key}: already handled, ignored")
+    /** Handles [trigger] once: a repeat of the same key (duplicate alarm, restart mid-way) is ignored. Returns the work it started, or null. */
+    fun fire(trigger: Trigger): Job? {
+        if (wasHandled(trigger.key)) { journal("${trigger.key}: already handled, ignored"); return null }
         markHandled(trigger.key)
-        val feature = features.firstOrNull { it.handles(trigger) } ?: return journal("${trigger.key}: no feature handles it")
+        val feature = features.firstOrNull { it.handles(trigger) } ?: run { journal("${trigger.key}: no feature handles it"); return null }
         // Features may ask the model (seconds), so each wake-up runs as its own coroutine on the main thread.
-        scope.launch {
+        return scope.launch {
             val outcome = try {
                 feature.handle(trigger)
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -126,6 +139,9 @@ class Agent internal constructor(private val platform: Platform, internal val sc
                 if (spoke) {
                     journal("${trigger.key}: spoke (${outcome.why})")
                     onDecision?.invoke("Spoke up (${outcome.source}): ${outcome.why}")
+                } else if (outcome.proactive && onProactiveUndelivered != null) {
+                    onProactiveUndelivered?.invoke(outcome)
+                    journal("${trigger.key}: couldn't speak, offered as a notification (${outcome.why})")
                 } else {
                     // Active mode off, a call, Do Not Disturb...: the reminder still reaches the user.
                     platform.notify(outcome.fallbackTitle, outcome.fallbackText)
@@ -195,10 +211,14 @@ sealed interface Outcome {
     data class Silent(override val why: String, val show: Boolean = false) : Outcome
     data class Notify(val title: String, val text: String, override val why: String) : Outcome
 
-    /** Start a voice conversation with [prompt] (Jarvis speaks first, prompted by [cue]); if that's not possible, notify. */
+    /**
+     * Start a voice conversation with [prompt] (Jarvis speaks first, prompted by [cue]); if that's not possible, notify.
+     * [proactive]: Jarvis chose to speak up on its own, so the platform applies its "is this a good moment" rules (quiet hours,
+     * cooldown, a locked phone) as it does for any unprompted speech; a timed reminder the user set is not proactive.
+     */
     data class Speak(
         val prompt: String, val cue: String, val fallbackTitle: String, val fallbackText: String,
-        val source: String, override val why: String,
+        val source: String, override val why: String, val proactive: Boolean = false,
     ) : Outcome
 }
 
@@ -211,8 +231,8 @@ interface Feature {
     /** True if the timer [id] is this feature's. */
     fun owns(id: String): Boolean
 
-    /** The timer [id] came due while the phone was off and is too late to fire. */
-    fun missed(id: String, at: Long) {}
+    /** The timer [id] came due while the phone was off and is too late to fire. True: handled quietly (no "missed" line in the chat). */
+    fun missed(id: String, at: Long): Boolean = false
 }
 
 /** Wake-ups at a time (Android: exact alarms). Must survive Doze; the agent re-arms them after a reboot. */

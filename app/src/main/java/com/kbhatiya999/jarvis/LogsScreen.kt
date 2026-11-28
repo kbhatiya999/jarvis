@@ -42,7 +42,7 @@ fun LogsScreen(vm: JarvisViewModel) {
     var bytes by remember { mutableLongStateOf(0L) }
     var refresh by remember { mutableLongStateOf(0L) }
     var nothingToShare by remember { mutableStateOf(false) }
-    BackHandler { vm.screen = null }
+    BackHandler { vm.closeScreen() }
     LaunchedEffect(refresh) { bytes = withContext(Dispatchers.IO) { AppLog.bytes() } }
 
     Column(
@@ -50,7 +50,7 @@ fun LogsScreen(vm: JarvisViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { vm.screen = null }) { Text("Back") }
+            TextButton(onClick = { vm.closeScreen() }) { Text("Back") }
             Text("Logs", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
         Text(

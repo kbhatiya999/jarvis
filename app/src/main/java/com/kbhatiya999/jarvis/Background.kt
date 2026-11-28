@@ -1,5 +1,7 @@
 package com.kbhatiya999.jarvis
 
+import com.kbhatiya999.jarvis.core.JarvisLog
+
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -21,8 +23,14 @@ import java.util.concurrent.TimeUnit
 /** Checks the relay every 15 minutes, so messages arrive even when Jarvis isn't open. */
 class RelayPollWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
-        val relay = runBlocking(kotlinx.coroutines.Dispatchers.Main) { AndroidPlatform.jarvis(applicationContext).relay }
-        return if (runBlocking { relay.poll() }) Result.success() else Result.retry()
+        val jarvis = runBlocking(kotlinx.coroutines.Dispatchers.Main) { AndroidPlatform.jarvis(applicationContext) }
+        // The same quarter-hour tick sends the phone's queued memory writes (raw words said while offline, outcomes, sensed state).
+        runBlocking(kotlinx.coroutines.Dispatchers.Main) {
+            try { jarvis.memory.flushQueue() } catch (e: Exception) { JarvisLog.w("Background", "queue flush failed", e) }
+            // And keeps what Jarvis knows fresh, so a plan Gemini changed is seen within the half hour.
+            try { jarvis.memory.refreshIfStale() } catch (e: Exception) { JarvisLog.w("Background", "working set refresh failed", e) }
+        }
+        return if (runBlocking { jarvis.relay.poll() }) Result.success() else Result.retry()
     }
 
     companion object {
