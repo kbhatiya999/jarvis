@@ -33,4 +33,38 @@ object GeminiLinks {
 
     /** AI Studio's projects page: the key's billing tier, which says whether the free models are billed. */
     fun studioProjects(account: Int) = "https://aistudio.google.com/projects?authuser=${clamp(account)}"
+
+    // ---- by email: the person says which Google account, in words, instead of a number that depends on the browser's sign-in order
+
+    /**
+     * Which Google account a page opens as: the email the person gave, which is what they know (preferred), or, for a setting made before emails, the number after `/u/`.
+     * The email travels as `authuser`, which Google sites take as an index or an email address. **Not verified for gemini.google.com**: if it ignores it, the page opens as the
+     * browser's own account and the person switches there once.
+     */
+    data class Who(val email: String?, val number: Int)
+
+    fun isEmail(s: String): Boolean {
+        val t = s.trim()
+        val at = t.indexOf('@')
+        return at > 0 && at == t.lastIndexOf('@') && t.indexOf('.', at) > at + 1 && !t.endsWith('.') && t.none { it.isWhitespace() }
+    }
+
+    private fun page(w: Who, path: String) =
+        if (w.email.isNullOrBlank()) base(w.number) + "/" + path else "https://gemini.google.com/$path?authuser=" + encode(w.email.trim())
+
+    fun connectors(w: Who) = page(w, "apps")
+    fun skills(w: Who) = page(w, "skills")
+    fun chat(w: Who) = page(w, "app")
+    fun studioKeys(w: Who) = "https://aistudio.google.com/api-keys?authuser=" + (w.email?.takeIf { it.isNotBlank() }?.let { encode(it.trim()) } ?: clamp(w.number))
+    fun studioProjects(w: Who) = "https://aistudio.google.com/projects?authuser=" + (w.email?.takeIf { it.isNotBlank() }?.let { encode(it.trim()) } ?: clamp(w.number))
+
+    private const val HEX = "0123456789ABCDEF"
+
+    /** Percent-encodes everything but letters, digits and `-._~`, so an `@` or `+` in an email survives in a query. */
+    internal fun encode(s: String): String = buildString {
+        for (c in s) {
+            if (c.isLetterOrDigit() && c.code < 128 || c in "-._~") append(c)
+            else c.toString().encodeToByteArray().forEach { b -> append('%').append(HEX[(b.toInt() shr 4) and 0xF]).append(HEX[b.toInt() and 0xF]) }
+        }
+    }
 }

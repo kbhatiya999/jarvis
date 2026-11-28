@@ -30,6 +30,10 @@ class RelayPollWorker(context: Context, params: WorkerParameters) : Worker(conte
             // And keeps what Jarvis knows fresh, so a plan Gemini changed is seen within the half hour.
             try { jarvis.memory.refreshIfStale() } catch (e: Exception) { JarvisLog.w("Background", "working set refresh failed", e) }
         }
+        // A model that rested after a failure is tested again once its rest is over.
+        runBlocking(kotlinx.coroutines.Dispatchers.Main) {
+            try { jarvis.memory.retestResting() } catch (e: Exception) { JarvisLog.w("Background", "model retest failed", e) }
+        }
         return if (runBlocking { jarvis.relay.poll() }) Result.success() else Result.retry()
     }
 
@@ -39,6 +43,29 @@ class RelayPollWorker(context: Context, params: WorkerParameters) : Worker(conte
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork("relay-poll", ExistingPeriodicWorkPolicy.KEEP, work)
+        }
+    }
+}
+
+/**
+ * The nightly model test: once a day, on Wi-Fi while charging, every key's allowed models are tested (a tool call and its answer each), so the ranking is current
+ * in the morning. About two small calls per model.
+ */
+class ModelTestWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+    override fun doWork(): Result {
+        val jarvis = runBlocking(kotlinx.coroutines.Dispatchers.Main) { AndroidPlatform.jarvis(applicationContext) }
+        runBlocking(kotlinx.coroutines.Dispatchers.Main) {
+            try { jarvis.memory.testAllKeys(background = true) } catch (e: Exception) { JarvisLog.w("Background", "nightly model test failed", e) }
+        }
+        return Result.success()
+    }
+
+    companion object {
+        fun schedule(context: Context) {
+            val work = PeriodicWorkRequestBuilder<ModelTestWorker>(24, TimeUnit.HOURS)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).setRequiresCharging(true).build())
+                .build()
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork("model-test", ExistingPeriodicWorkPolicy.KEEP, work)
         }
     }
 }

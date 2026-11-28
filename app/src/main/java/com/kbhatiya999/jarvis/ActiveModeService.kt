@@ -150,8 +150,6 @@ class ActiveModeService : Service() {
         if (want && wake == null) {
             wake = WakeListener(
                 this,
-                onWake = { main.post { wakePhrase() } },
-                onPowerDown = { main.post { powerDown() } },
                 onName = { main.post { nameSaid() } },
             ).also { it.start() }
         } else if (!want && wake != null) {
@@ -174,7 +172,7 @@ class ActiveModeService : Service() {
     }
 
     private fun idleText() = when {
-        wake != null -> "Say \"Jarvis wake up\""
+        wake != null -> "Say \"Jarvis\""
         wakePaused != null -> "Resting ($wakePaused): say \"Hey Google, open Jarvis Talk\""
         else -> "Say \"Hey Google, open Jarvis Talk\" to talk"
     }
@@ -297,7 +295,12 @@ class ActiveModeService : Service() {
 
     /** "Jarvis" over Jarvis's voice: with that interrupt setting, cut it off and listen. */
     private fun nameSaid() {
-        val s = session ?: return
+        val s = session
+        if (s == null) {
+            // Idle and always listening: the name wakes Jarvis (not twice within ten seconds, so a voice on the TV does not start talk after talk).
+            if (jarvis.active.wakeMode == ActiveMode.WAKE_ALWAYS && System.currentTimeMillis() - lastNameWake > 10_000L) { lastNameWake = System.currentTimeMillis(); wakePhrase() }
+            return
+        }
         if (jarvis.active.interruptMode != ActiveMode.INTERRUPT_NAME) return
         if (s.playbackRemainingMs() <= 0) return // not speaking: the mic already reaches Gemini
         if (s.replyContainsName()) { // Jarvis's own voice saying "Jarvis" (echo), not the user
@@ -308,6 +311,8 @@ class ActiveModeService : Service() {
         main.removeCallbacks(startListening)
         main.post(startListening)
     }
+
+    private var lastNameWake = 0L
 
     /** A phone call ringing or in progress (not just an app holding a voice-chat audio mode). */
     private fun phoneCall(): Boolean {
@@ -393,6 +398,7 @@ class ActiveModeService : Service() {
         }
         // Speaking up unasked follows the same good-moment rules as any unprompted speech (quiet hours, silent mode, the lock screen); the memory's planner
         // already keeps the gaps, so active mode's own cooldown is not applied twice.
+        if (o.proactive && !o.voiceOk) { JarvisLog.i(TAG, "not aloud: private, with the person's rule for private things"); return false }
         if (o.proactive && !allowedNow("", ignoreCooldown = true, allowLocked = jarvis.active.speakWhenLocked)) return false
         val s = session ?: OneJarvis.chat // one Jarvis at a time: join the conversation that's going
         if (s != null) {
@@ -454,7 +460,7 @@ class ActiveModeService : Service() {
         replyWaitUsed = false
         if (countsForCooldown) jarvis.active.markSpoke()
         // A talk Jarvis started gives the person longer to answer: they were not expecting it.
-        listenMs = if (source == com.kbhatiya999.jarvis.core.memory.Memory.WAKE_SOURCE) WAKE_LISTEN_MS else jarvis.active.listenSeconds * 1000L
+        listenMs = jarvis.active.listenSeconds * 1000L // one wait for the answer, in every talk
         val t = Any().also { token = it }
         writer = jarvis.conversation.createWriter()
         micOn = false
@@ -711,7 +717,6 @@ class ActiveModeService : Service() {
         private const val ACTION_WAKE = "com.kbhatiya999.jarvis.WAKE"
         private const val EXTRA_ROUTINE = "routine"
         private const val EXTRA_CONTEXT = "context"
-        private const val WAKE_LISTEN_MS = 20_000L
         private const val ROUTINE_POLL_MS = 250L
         private const val ROUTINE_QUIET_MAX_MS = 6_000L
         private const val END_FALLBACK_MS = 8_000L

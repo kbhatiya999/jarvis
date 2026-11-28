@@ -15,6 +15,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
@@ -217,5 +218,17 @@ class OpenAiCompatClientTest {
         val e = kotlin.test.assertFailsWith<GraphException> { Neo4jClient.parse(202, body) }
         assertTrue("primitive types" in e.message!!, e.message)
         assertEquals(listOf("c"), Neo4jClient.parse(200, """{"data":{"fields":["c"],"values":[[1]]}}""").fields, "an answer without errors still reads")
+    }
+
+    @Test fun aRequestTooLargeForTheModelsLimitIsToldApartAndKeepsTheOrganisationOutOfTheChat() {
+        val e = OpenAiCompatClient.failure(Provider.GROQ, "qwen/qwen3.8-27b", 413,
+            "Request too large for model `qwen/qwen3.8-27b` in organization `org_01m8h89v6per2v8j5gp2gk27fv` service tier `on_demand` on tokens per minute (TPM): Limit 6000, Requested 9184")
+        assertTrue(e.tooLarge); assertFalse(e.quota); assertFalse(e.modelRejected); assertFalse(e.keyRejected)
+        assertEquals("the request is bigger than this model takes on this plan (HTTP 413)", e.brief)
+        assertFalse("org_" in e.brief, "what the chat shows has no organisation id")
+        assertEquals(PingKind.TOO_LARGE, KeyPing.kindOf(e))
+        // A rate limit is not "too large", and Google's wording is.
+        assertFalse(OpenAiCompatClient.failure(Provider.GROQ, "x", 429, "Rate limit reached ... tokens per minute").tooLarge)
+        assertTrue(OpenAiCompatClient.failure(Provider.GEMINI, "x", 400, "The input token count exceeds the maximum number of tokens allowed").tooLarge)
     }
 }

@@ -15,15 +15,13 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 
 /**
- * Hears "Jarvis wake up", "Jarvis power down" and "Jarvis" on the phone itself (Vosk, offline), from the
- * shared mic. Only the phrases are recognised; nothing leaves the phone. To save battery it decodes only
- * while there's sound clearly above the background noise. Callbacks run on its own thread.
+ * Hears the one word "Jarvis" on the phone itself (Vosk, offline), from the shared mic. Nothing leaves the phone. It used to match three fixed phrases ("Jarvis wake up", "Jarvis
+ * power down", "Jarvis"); now it is the name only, and what comes after it is the voice model's to understand ("stop", "that's enough", "go to sleep" all end the talk by
+ * `end_conversation`). To save battery it decodes only while there's sound clearly above the background noise. Callbacks run on its own thread.
  */
 class WakeListener(
     private val context: Context,
-    private val onWake: () -> Unit,
-    private val onPowerDown: () -> Unit,
-    /** "Jarvis" said on its own or before anything else (used to cut Jarvis off). */
+    /** "Jarvis" said on its own or before anything else: wakes Jarvis when it is idle, cuts it off when it is speaking. */
     private val onName: () -> Unit,
 ) {
     private val chunks = LinkedBlockingQueue<ByteArray>(200)
@@ -108,23 +106,9 @@ class WakeListener(
         }
     }
 
-    /**
-     * Commands ("Jarvis wake up", "Jarvis power down") fire on the early guess, as soon as the whole phrase is in it:
-     * three words are hard to hear by mistake. True when one fired.
-     */
-    private fun check(text: String, fired: MutableSet<String>): Boolean {
-        val t = normalize(text)
-        if (" jarvis " !in t) return false
-        val command = when {
-            " jarvis power down " in t -> "power down"
-            " jarvis wake up " in t -> "wake up"
-            else -> return false // the bare name waits for the finished result (checkFinal)
-        }
-        if ("name" !in fired) { fired += "name"; onName() }
-        JarvisLog.i(TAG, "heard: Jarvis $command")
-        if (command == "power down") onPowerDown() else onWake()
-        return true
-    }
+    /** The early guess never fires anything: the bare name waits for the finished result and a high confidence ([checkFinal]). */
+    @Suppress("UNUSED_PARAMETER")
+    private fun check(text: String, fired: MutableSet<String>): Boolean = false
 
     /**
      * A finished result. Commands as in [check]; the bare name only interrupts when the engine is sure of it.
@@ -202,7 +186,7 @@ class WakeListener(
     private companion object {
         const val TAG = "Wake"
         // Only these can be recognised; everything else comes out as [unk].
-        const val GRAMMAR = """["jarvis wake up", "jarvis power down", "jarvis", "[unk]"]"""
+        const val GRAMMAR = """["jarvis", "[unk]"]"""
         /** How sure the engine must be of a bare "Jarvis" before it interrupts (0..1); tune from logged values. */
         const val NAME_MIN_CONF = 0.85
         const val MIN_SOUND_RMS = 150.0 // a quiet room is well below this

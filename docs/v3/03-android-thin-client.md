@@ -603,3 +603,84 @@ out, archived marked), the schema upgrade twice, and the integrity checks after 
 
 **Not in this build:** motion and place senses (they need new permissions), an on-device model, embedding or vector recall, topic pages per want,
 Hindi or Hinglish spellings in the search, anything on iOS (the shared code keeps compiling; the Swift app is untouched).
+
+
+## 16. The UX redesign, as built (2026-11-28)
+
+The design is on a canvas (https://claude.ai/artifact/N8TAegCd5FFKHEuUgkanSS, private). What was built from it:
+
+**Structure.** A bottom bar with Chat, Today and Settings. Settings is six pages, one owner per setting: **Jarvis** (`JarvisScreen`: replaces Active mode; how it reaches you, quiet hours as ranges,
+calls, locked, headphones, private things, if it cannot speak, the talkativeness dial, morning plan and evening look-back, the wait for your answer, cutting off, sounds, the "Jarvis" hot
+word and its battery rule, Google Home routine under Advanced), **Models & keys** (`ModelsScreen`: Models and Keys tabs; Allowed models and the model sheet), **Memory** (`MemoryScreen`),
+**Gemini app** (`GeminiAppScreen`), **People & language** and **Help** (`SettingsScreen.kt`). Today (`TodayScreen`) replaces "What Jarvis has in mind". The Google account is asked as an **email**
+(`GoogleAccountScreen`, `GeminiLinks.Who`): no `u/N` appears anywhere; Gemini and AI Studio links carry `authuser=<email>` (**not verified for gemini.google.com**). Back goes through a stack
+(`JarvisViewModel.open`, `closeScreen`, `go`).
+
+**Kit** (`UiKit.kt`): four button levels (`AppButton`: one primary per screen), `WebButton` (a button that opens a website: tinted fill, accent outline, the site's letter tile, what you do there, "Opens <site> · <host>" and an arrow button; it replaced `LinkRow`, which read as a row of text, not a button; favicons are still to be added to `res/drawable`), `CopyBlock` (numbered, long values show a size, one wide Copy that turns into "Copied ✓ Now paste it"), `PrefRow`, `PrefSwitch`, `PrefChoice`, `Page`, `BottomBar`.
+
+**Setup wizard** (`SetupScreen`): an overview of the setup steps, then one screen per click with the real screenshot (19 images from the jarvis-memory repo in `res/drawable-nodpi`), copy blocks where
+something is pasted, an address detected in the clipboard, progress remembered per part. The order is the README's. Tool authentication is before sign-in (no screenshot of that page exists yet).
+
+**Models rank themselves** (`ModelStats`, `ModelRanker`, `RecordingChat`): every call to a model leaves a record (time, answered or why not); tests add to it. Allowed models are ranked: free first and
+quickest for quick requests, most capable (the catalogue's idea) then fewest failures for deep ones, a pin first, a failure rests the model 5 minutes, 15, an hour, 6 hours, a refused key is the key's
+problem. Tests run when a key is saved, nightly on Wi-Fi while charging (`ModelTestWorker`), when a rest ends (`retestResting`), and on "Test now". Automatic ranking can be turned off (the lists' order).
+
+**Rules in the shared module:** `Talkativeness` (Rarely, Balanced, Often, Custom), `ActiveMode.speakWithoutHeadphones`, `privateAloud`, `ifCannotSpeak`, `morningPlan`, `eveningLookBack` and
+`eveningHour` (`WakeReason.EVENING`, once a day), `Memory.quietFor`. One wait for your answer (default 20 s) replaces two. The hot-word grammar is the one word "Jarvis" (it wakes Jarvis when idle in
+Always mode, and cuts it off while it speaks); "stop" and "that's enough" were already understood by the voice model through `end_conversation`.
+
+**Not verified** (needs the phone): how the new screens look and fit; the bottom bar and its insets; `authuser=<email>` on Gemini's pages; the one-word hot word (false wakes from a voice on a TV: it waits
+10 s between idle wakes); the wizard's clipboard detection; the nightly worker; whether Hydrogen-free ranking picks sensibly with real timings. **Not done:** the sites' favicons (letters stand in), a
+screenshot of Aura's Security page, per-weekday quiet hours.
+
+## 17. Model calls: seeing what filled a prompt (2026-11-28)
+
+Triage of "the chat is too long" found one request that grew past a provider's per-minute limit (Groq answered 413) and no way to see what it was made of. Every call to a model is now kept with its
+whole prompt, so the question "what took so much of the context" has an answer on the phone.
+
+**What is kept** (`CallLog`, `CallRecord`, written by `RecordingChat`, so every call is covered with no extra request): the newest 20 calls (within 1.5 million characters of text, in the private file
+`calls.json`), each with the model, what it was for (quick, deep, look around, digest, test: worked out from the prompt), the round of the run, how long it took, whether it answered or why not, the
+**request body in bytes** (the JSON as sent), every message and tool definition with its **size in characters**, the **tokens the provider counted** (`usage.prompt_tokens` and `completion_tokens` of its
+answer) and, when a provider refuses a request as too large, the limit and size it quoted ("Limit 12000, Requested 18432": `OpenAiCompatClient.tokenLimits`). The answer or the error text is kept too, without the organisation id.
+A text over 80,000 characters is kept clipped, with its true size.
+
+**The system prompt is cut into its sections** (`PromptParts`): who Jarvis is, the graph's rules, filing and write shapes, the charter, what people ask, the quick/deep rules, the queries, the tool and clock
+paragraphs, privacy on a third-party model, the wake rules and situation, the profile, what the app already knows (`WHAT YOU ALREADY KNOW`), and so on. The slices add up to the whole prompt, so nothing is left out of a count.
+
+**The screen** (Settings, Help, Model calls: `CallsScreen`): a list (purpose, model, time, characters and tokens, how it went), and for one call: the numbers, "What took the room" (every part as a bar, biggest
+first, colour by where it comes from: skill, earlier conversation, the request, the model's own calls, tool results, tool definitions), the whole text of each message to read and select, and Copy / Share of
+the whole prompt. Tokens per part are the provider's exact total shared out by size (they add up, each is an estimate); without a count the screen says "about N tokens (characters ÷ 4, an estimate)".
+
+**Privacy:** a prompt holds what the model was given, private memory included. It stays in the app's private storage; only Copy and Share (the person's own taps) take it off. "Clear the list" deletes the file.
+
+**Not verified:** the screen's look on the phone; whether Gemini, Groq and OpenRouter all send `usage` on tool-call rounds (Groq and OpenAI-style answers do; where one does not the screen falls back to the estimate).
+
+## 18. OpenRouter's free allowance, optional OpenRouter, provider tabs (2026-11-28)
+
+**What happened.** OpenRouter answered 429 `free-models-per-day` at 22:07: a free account (no credit) gets **50 free-model requests a day for the whole account** (1000 once it has $10 of
+credit), counted from 00:00 UTC. The phone log showed 45 answered free requests between 20:05 and 21:46. Two things spent them: key tests (2 requests per model, ten free models), and a bug in
+the retry of a talk that could not be spoken: each retry asked the model again, and a retry that could not speak either asked for another (the count of tries was reset on every wake), so it
+repeated every 10 minutes.
+
+**What changed.**
+- **The limit is the account's** (`DailyLimit`, `LlmException.daily`, read from `error.metadata.headers`: reset time and cap). `MemorySettings.noteFreeLimit` holds **every** free OpenRouter
+  model (`ModelCatalog.isFreeLimited`: ids ending `:free` and `openrouter/free`) until the reset (`ModelState.LIMIT`, "Free limit" chip, "back at …"); paid models and the other providers are
+  not touched. A new key forgets the hold (`forgetWhatWasSeen`).
+- **Counted and reserved.** The phone counts its free requests per UTC day (`freeUsed`; a passing test is 2, a refused request 0). **Background work** (look-arounds, digests, retests) stops
+  using free models when half the day's are left (`freeReserve`), so the person's own requests keep them.
+- **Fewer tests.** A test the person asks for checks the first two free models (in ranking order), the others are found out by use; the nightly test and `retestResting` leave free OpenRouter
+  models alone.
+- **A talk that could not be spoken** is stored (`WakeLog.pendingTalk`) and tried again with the same words, within two hours, **without asking a model**; the retry count now persists across
+  a retry (one more try after a notification, up to eight when waiting), and ends when the talk is had (`talkEnded`).
+- **OpenRouter is optional** (`Provider.optional`): first run asks for Gemini and Groq only; `missingKeys()` no longer lists it; the keys chip and summary count it only once it has a key.
+- **Provider tabs** (`ProviderTabs`): Models (All, Gemini, Groq, OpenRouter: All is the real order, a tab filters it), Keys and Allowed models show one provider at a time; OpenRouter's tab has
+  the free-allowance card (used of cap, reset time, credits page).
+
+**Not verified:** the new tabs and card on the phone; whether OpenRouter counts a timed-out request; that "used" matches OpenRouter's own count when another app shares the key.
+
+**Keys screen and website buttons (2026-11-28, later).** The Keys tab is one panel per provider tab (a coloured dot on the tab says how its key is doing): a status card with the single thing to do next
+("Add a key", or "Test key" with Replace, Add another and Remove under "More"), OpenRouter's free-allowance card, the website button (or, while adding, the numbered steps, the button and a
+paste field whose button reads Paste, then Show or Hide), "Models tested" as rows with a Passed or Failed chip, "Keys saved" with which one is in use, and the provider's settings. An optional
+provider's only key can be removed. **Other audio is turned down while Jarvis speaks:** `AndroidAudio` asks for audio focus "may duck" when the first sound is queued and gives it back 0.7 s after
+the last one has been heard; every voice path plays through it (before, only active mode asked for focus, and for the whole session). Not verified on the phone: how the new screen and button look, and
+that the apps you use give way to the focus request.

@@ -41,6 +41,11 @@ data class WorkingSet(
     val geminiSkillVersion: String? get() = geminiBy?.removePrefix("gemini:")?.takeIf { it.isNotBlank() }
 
     fun list(name: String): List<JsonObject> = (sections[name] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
+
+    /** What is in the way of an active want, for a screen to list (the app has no JSON of its own). */
+    data class Hurdle(val title: String, val want: String, val dueMs: Long?)
+
+    val hurdles: List<Hurdle> get() = list("hurdles").mapNotNull { o -> Hurdle(o.str("hurdle") ?: return@mapNotNull null, o.str("want").orEmpty(), o.long("due_ms")) }
 }
 
 /** The one read that builds a [WorkingSet]. Read-only; datetimes come back as epoch milliseconds (the memory cannot return them directly). */

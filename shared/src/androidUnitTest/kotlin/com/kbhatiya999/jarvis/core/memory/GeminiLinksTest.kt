@@ -66,4 +66,31 @@ class GeminiLinksTest {
         assertEquals(emptyList(), offenders, "these build a Gemini or AI Studio address without GeminiLinks (and so without the account number)")
         assertTrue(roots.any { it.exists() }, "the sources were found")
     }
+
+    @Test fun linksOpenAsTheEmailTheGivenInsteadOfANumber() {
+        val w = GeminiLinks.Who("you+jarvis@gmail.com", 3)
+        assertEquals("https://gemini.google.com/skills?authuser=you%2Bjarvis%40gmail.com", GeminiLinks.skills(w))
+        assertEquals("https://gemini.google.com/apps?authuser=you%2Bjarvis%40gmail.com", GeminiLinks.connectors(w))
+        assertEquals("https://gemini.google.com/app?authuser=you%2Bjarvis%40gmail.com", GeminiLinks.chat(w))
+        assertEquals("https://aistudio.google.com/api-keys?authuser=you%2Bjarvis%40gmail.com", GeminiLinks.studioKeys(w))
+        assertEquals("https://aistudio.google.com/projects?authuser=you%2Bjarvis%40gmail.com", GeminiLinks.studioProjects(w))
+    }
+
+    @Test fun withNoEmailTheOldNumberStillWorks() {
+        val w = GeminiLinks.Who(null, 2)
+        assertEquals(GeminiLinks.skills(2), GeminiLinks.skills(w))
+        assertEquals(GeminiLinks.studioKeys(2), GeminiLinks.studioKeys(w))
+        assertEquals(GeminiLinks.chat(0), GeminiLinks.chat(GeminiLinks.Who("  ", 0)), "a blank email is no email")
+    }
+
+    @Test fun anEmailIsCheckedForShapeOnly() {
+        for (ok in listOf("a@b.co", "you@gmail.com", "first.last+tag@work.example.org")) assertTrue(GeminiLinks.isEmail(ok), ok)
+        for (bad in listOf("", "you", "you@", "@gmail.com", "you@gmail", "you@@gmail.com", "you @gmail.com", "you@gmail.")) assertTrue(!GeminiLinks.isEmail(bad), bad)
+    }
+
+    @Test fun theKeyPageOfGeminiOpensAsTheEmailToo() {
+        assertEquals("https://aistudio.google.com/api-keys?authuser=me%40x.io", ProviderLinks.keysPage(Provider.GEMINI, PageTweak(), 1, "me@x.io"))
+        assertEquals("https://aistudio.google.com/api-keys?authuser=4", ProviderLinks.keysPage(Provider.GEMINI, PageTweak(account = 4), 1, "me@x.io"), "a key's own account number still wins")
+        assertEquals("https://console.groq.com/keys", ProviderLinks.keysPage(Provider.GROQ, PageTweak(), 1, "me@x.io"))
+    }
 }

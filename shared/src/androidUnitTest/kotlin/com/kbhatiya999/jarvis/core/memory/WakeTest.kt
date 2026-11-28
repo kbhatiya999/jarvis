@@ -3,6 +3,7 @@ package com.kbhatiya999.jarvis.core.memory
 import com.kbhatiya999.jarvis.core.FakePlatform
 import com.kbhatiya999.jarvis.core.Jarvis
 import com.kbhatiya999.jarvis.core.agent.Outcome
+import com.kbhatiya999.jarvis.core.ActiveMode
 import com.kbhatiya999.jarvis.core.HourRange
 import com.kbhatiya999.jarvis.core.agent.UtcClock
 import com.kbhatiya999.jarvis.core.memory.local.Intention
@@ -15,6 +16,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -113,10 +115,10 @@ class WakeTest {
     private val platform get() = jarvis.platform as FakePlatform
 
     private class Host(val senses: Senses = Senses(canSpeak = true, headphones = true)) : ProactiveHost {
-        val offered = mutableListOf<String>(); val answers = mutableListOf<String>(); val handOffs = mutableListOf<String>()
+        val offered = mutableListOf<String>(); val shownTexts = mutableListOf<String>(); val answers = mutableListOf<String>(); val handOffs = mutableListOf<String>()
         override fun senses() = senses
         override fun snapshot() = com.kbhatiya999.jarvis.core.memory.local.SenseSnapshot()
-        override fun offerTalk(text: String) { offered += text }
+        override fun offerTalk(text: String, shown: String) { offered += text; shownTexts += shown }
         override fun offerHandOff(prompt: String) { handOffs += prompt }
         override fun answer(text: String) { answers += text }
     }
@@ -252,5 +254,145 @@ class WakeTest {
         m.proactiveHost = Host(Senses(canSpeak = false, notes = listOf(Memory.CHARGING)))
         assertEquals(Outcome.Silent("night sorting waits for Wi-Fi"), m.wake(night))
         assertTrue(chat.models.isEmpty(), "no model runs on battery or mobile data")
+    }
+
+    @Test fun quietForPausesSpeakingUpForAnHourTheEveningOrUntilTomorrow() = runBlocking {
+        val m = memory(FakeChat(), wsRow(platform.now + 9_000_000))
+        val now = platform.now
+        assertEquals(now + 3_600_000L, m.quietFor(Memory.QuietFor.HOUR))
+        assertEquals(now + 3_600_000L, m.settings.quietUntil, "the same quiet-until the model sets")
+        val evening = m.quietFor(Memory.QuietFor.EVENING)
+        assertTrue(evening > now && jarvis.agent.clock.hour(evening) == 18, "6 pm today or tomorrow: ${jarvis.agent.clock.describe(evening)}")
+        val tomorrow = m.quietFor(Memory.QuietFor.TOMORROW)
+        assertEquals(7, jarvis.agent.clock.hour(tomorrow)); assertTrue(tomorrow > now)
+        assertNull(m.wake(WakePlan(now + 1000, WakeReason.FLOOR)).let { if (it is Outcome.Silent && "quiet until" in it.why) null else it }, "a wake stays silent while quiet")
+        m.clearQuiet(); assertEquals(0L, m.settings.quietUntil)
+    }
+
+    // ---- the Jarvis page's rules
+
+    private fun privateRow(dueMs: Long) = wsRow(dueMs).let { r ->
+        r + ("moves" to json(listOf(mapOf("move" to "m1", "action" to "check-in", "reason" to "the results", "due_ms" to dueMs, "about_id" to "w-health", "about" to "Doctor's results", "vis" to "private", "by" to "gemini:4"))))
+    }
+
+    @Test fun aPrivateTalkIsKeptOffTheSpeakerWithoutHeadphonesAndTheNotificationDoesNotShowIt() = runBlocking {
+        val now = platform.now
+        val m = memory(FakeChat(call("speak", "text" to "Your results are in. Shall we look?")), privateRow(now), Host(Senses(canSpeak = true, headphones = false)))
+        jarvis.active.privateAloud = ActiveMode.PRIVATE_HEADPHONES
+        val o = m.wake(WakePlan(now, WakeReason.PLANNED, "w-health", "m1"))
+        assertIs<Outcome.Speak>(o)
+        assertFalse(o.voiceOk, "no headphones: not aloud")
+        assertEquals("Something private for you. Tap Talk to hear it.", o.notifyText)
+        assertEquals("Your results are in. Shall we look?", o.fallbackText, "the real words are kept for the Talk button and the chat")
+    }
+
+    @Test fun aPrivateTalkIsAloudWithHeadphonesAndWhenAlwaysAllowedButNeverWhenNever() = runBlocking {
+        val now = platform.now
+        fun speak() = FakeChat(call("speak", "text" to "About your results."))
+        suspend fun voiceOk(mode: String, headphones: Boolean): Boolean {
+            val m = memory(speak(), privateRow(now), Host(Senses(canSpeak = true, headphones = headphones)))
+            jarvis.active.privateAloud = mode
+            return (m.wake(WakePlan(now, WakeReason.PLANNED, "w-health", "m1")) as Outcome.Speak).voiceOk
+        }
+        assertTrue(voiceOk(ActiveMode.PRIVATE_HEADPHONES, true)); assertFalse(voiceOk(ActiveMode.PRIVATE_HEADPHONES, false))
+        assertTrue(voiceOk(ActiveMode.PRIVATE_ALWAYS, false)); assertFalse(voiceOk(ActiveMode.PRIVATE_NEVER, true))
+        jarvis.active.privateAloud = ActiveMode.PRIVATE_HEADPHONES
+    }
+
+    @Test fun anOrdinaryTalkIsNotAffectedByThePrivateRule() = runBlocking {
+        val m = memory(FakeChat(call("speak", "text" to "The form is due at five.")), wsRow(platform.now), Host(Senses(canSpeak = true, headphones = false)))
+        val o = m.wake(WakePlan(platform.now, WakeReason.PLANNED, "w-form", "m1")) as Outcome.Speak
+        assertTrue(o.voiceOk); assertNull(o.notifyText)
+    }
+
+    private fun speakOutcome(text: String) = Outcome.Speak("p", "c", "Jarvis", text, WAKE_SOURCE_TEST, "woke", proactive = true)
+    private val WAKE_SOURCE_TEST = "wake"
+
+    @Test fun whenItCannotSpeakItNotifiesByDefaultWaitsOrDropsAsTheyChose() = runBlocking {
+        suspend fun run(mode: String): Triple<Host, WakeLog, Int> {
+            val host = Host(); val m = memory(FakeChat(), wsRow(platform.now + 9_000_000), host)
+            jarvis.active.ifCannotSpeak = mode
+            m.settings.saveWakeLog(WakeLog(spokenToday = 1))
+            val chatBefore = jarvis.conversation.messages.value.size
+            jarvis.agent.onProactiveUndelivered!!.invoke(speakOutcome("Your form is due at five."))
+            return Triple(host, m.settings.wakeLog(), jarvis.conversation.messages.value.size - chatBefore)
+        }
+        val (h1, l1, c1) = run(ActiveMode.CANNOT_NOTIFY)
+        assertEquals(listOf("Your form is due at five."), h1.offered); assertTrue(l1.retryAt > platform.now); assertEquals(1, c1, "it is in the chat too")
+        val (h2, l2, c2) = run(ActiveMode.CANNOT_WAIT)
+        assertTrue(h2.offered.isEmpty() && c2 == 0, "waiting shows nothing"); assertTrue(l2.retryAt > platform.now, "it tries again at a good moment"); assertEquals(1, l2.waitTries)
+        val (h3, l3, c3) = run(ActiveMode.CANNOT_DROP)
+        assertTrue(h3.offered.isEmpty() && c3 == 0); assertEquals(0, l3.retryAt, "dropped: not tried again")
+        jarvis.active.ifCannotSpeak = ActiveMode.CANNOT_NOTIFY
+    }
+
+    @Test fun aTalkThatCouldNotBeSpokenIsTriedAgainWithItsOwnWordsAndNoModelIsAskedAgain() = runBlocking {
+        val chat = FakeChat(call("speak", "text" to "Your form is due at five."))
+        val host = Host()
+        val m = memory(chat, wsRow(platform.now), host)
+        val first = m.wake(WakePlan(platform.now, WakeReason.PLANNED, "w-form", "m1"))
+        assertIs<Outcome.Speak>(first)
+        jarvis.agent.onProactiveUndelivered!!.invoke(first)
+        val asked = chat.models.size
+        val log = m.settings.wakeLog()
+        assertEquals("Your form is due at five.", log.pendingTalk); assertTrue(log.retryAt > platform.now); assertEquals(1, log.waitTries)
+
+        platform.now = log.retryAt + 30 * 60_000L
+        val second = m.wake(WakePlan(platform.now, WakeReason.RETRY))
+        assertIs<Outcome.Speak>(second)
+        assertEquals("Your form is due at five.", second.fallbackText, "the same words")
+        assertEquals(asked, chat.models.size, "no model was asked again: every ask is a request, and on a free plan a share of the day's few")
+        jarvis.agent.onProactiveUndelivered!!.invoke(second)
+        val again = m.settings.wakeLog()
+        assertEquals(0, again.retryAt, "a retry that cannot speak either does not ask for a third"); assertEquals(2, again.waitTries)
+
+        m.talkEnded(userSpoke = true)
+        val done = m.settings.wakeLog()
+        assertNull(done.pendingTalk); assertEquals(0, done.waitTries); assertEquals(0L, done.pendingTalkAt)
+    }
+
+    @Test fun aRetryWithNoStoredTalkOrAnOldOneAsksTheModelAsBefore() = runBlocking {
+        val chat = FakeChat(call("speak", "text" to "A fresh look."))
+        val m = memory(chat, wsRow(platform.now))
+        m.settings.saveWakeLog(WakeLog(pendingTalk = "stale words", pendingTalkAt = platform.now - 3 * 3_600_000L, waitTries = 1))
+        val o = m.wake(WakePlan(platform.now, WakeReason.RETRY))
+        assertIs<Outcome.Speak>(o)
+        assertEquals("A fresh look.", o.fallbackText, "a talk older than two hours is not said again")
+        assertEquals(1, chat.models.size)
+        assertEquals(1, m.settings.wakeLog().waitTries, "the count of tries goes on across a retry")
+    }
+
+    @Test fun waitingGivesUpAfterEightTries() = runBlocking {
+        val m = memory(FakeChat(), wsRow(platform.now + 9_000_000))
+        jarvis.active.ifCannotSpeak = ActiveMode.CANNOT_WAIT
+        m.settings.saveWakeLog(WakeLog(waitTries = 8, spokenToday = 1))
+        jarvis.agent.onProactiveUndelivered!!.invoke(speakOutcome("x"))
+        assertEquals(0, m.settings.wakeLog().retryAt, "after eight tries it stops")
+        jarvis.active.ifCannotSpeak = ActiveMode.CANNOT_NOTIFY
+    }
+
+    @Test fun theEveningLookBackRunsOnceADayAtItsHourAndTheMorningPlanCanBeOff() {
+        val ev = rules.copy(eveningHour = 20)
+        val plan = WakePlanner.next(at("19:35"), ws(), ev, WakeLog(lastWakeAt = at("19:30")), 0, 0, clock)!!
+        assertEquals(WakeReason.EVENING, plan.reason); assertEquals(at("20:00"), plan.at, "the next regular look is at night, so the evening comes first")
+        val soonerLook = WakePlanner.next(at("15:00"), ws(), ev, WakeLog(lastWakeAt = at("12:30")), 0, 0, clock)!!
+        assertEquals(WakeReason.FLOOR, soonerLook.reason, "a regular look at 15:30 comes before the evening")
+        val done = WakePlanner.next(at("19:35"), ws(), ev, WakeLog(lastWakeAt = at("19:30"), eveningDay = "2027-01-15"), 0, 0, clock)!!
+        assertTrue(done.reason != WakeReason.EVENING, "already looked back today: the next thing is tomorrow morning, not tonight")
+        assertEquals(at("20:00", "2027-01-16"), WakePlanner.nextEvening(at("19:35"), 20, WakeLog(eveningDay = "2027-01-15"), clock), "the evening look comes again tomorrow")
+        val noMorning = rules.copy(morning = false)
+        val night = WakePlanner.next(at("22:30"), ws(), noMorning, WakeLog(lastWakeAt = at("22:00")), 0, 0, clock)!!
+        assertEquals(WakeReason.FLOOR, night.reason, "with the morning plan off the first look after quiet hours is just a look"); assertEquals(at("07:00", "2027-01-16"), night.at)
+    }
+
+    @Test fun theEveningSituationAsksForALookBack() {
+        val text = WakeSituation.describe(WakePlan(at("20:00"), WakeReason.EVENING), ws(), at("20:00"), clock, null, emptyList(), WakeLog())
+        assertTrue("your look back at the day" in text, text)
+    }
+
+    @Test fun aWakeOfTheEveningMarksTheDayDone() = runBlocking {
+        val m = memory(FakeChat(call("stay_quiet", "reason" to "nothing tonight")), wsRow(platform.now + 9_000_000))
+        m.wake(WakePlan(platform.now, WakeReason.EVENING))
+        assertEquals(jarvis.agent.clock.localDate(platform.now), m.settings.wakeLog().eveningDay)
     }
 }

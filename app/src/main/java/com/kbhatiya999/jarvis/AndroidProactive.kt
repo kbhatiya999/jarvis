@@ -56,6 +56,7 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
         val charging = battery?.isCharging == true
         val unmetered = context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == false
         val speakWhenLocked = Settings(context).speakWhenLocked
+        val speakerOk = AndroidPlatform.jarvis(context).active.speakWithoutHeadphones
         val whyNot = when {
             !ActiveModeService.running -> "active mode is off"
             ringing -> "the phone is ringing"
@@ -63,6 +64,7 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
             dnd -> "Do Not Disturb is on"
             silent -> "the phone is on silent"
             locked && !speakWhenLocked -> "the phone is locked"
+            !headphones && !speakerOk -> "no headphones on, and speaking aloud on the speaker is off"
             else -> null
         }
         val notes = buildList {
@@ -85,13 +87,13 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
         hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY),
     )
 
-    override fun offerTalk(text: String) {
+    override fun offerTalk(text: String, shown: String) {
         val talk = PendingIntent.getActivity(
             context, REQ_TALK,
             Intent(context, TalkActivity::class.java).putExtra(TalkActivity.EXTRA_CONTEXT, text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        notify(NOTE_TALK, "Jarvis", text, listOf(NotificationCompat.Action.Builder(0, "Talk", talk).build(), replyAction()))
+        notify(NOTE_TALK, "Jarvis", shown, listOf(NotificationCompat.Action.Builder(0, "Talk", talk).build(), replyAction()))
     }
 
     override fun offerHandOff(prompt: String) {

@@ -1,6 +1,6 @@
 # Active mode: settings redesign (proposal, 2026-11-28)
 
-Status: **a proposal, nothing built.** Written after kb said the Active mode screen "is a mess" and asked what to keep, what to add and what no longer
+Status: **built (2026-11-28), except what is listed under "Not verified" in section 15 of 03-android-thin-client.md.** It started as a proposal, written after kb said the Active mode screen "is a mess" and asked what to keep, what to add and what no longer
 makes sense. Facts below were read from the code on 2026-11-28 (`ActiveScreen.kt`, `ActiveMode.kt`, `MemorySettings.kt`, `ActiveModeService.kt`,
 `WakeListener.kt`, `Wake.kt`).
 

@@ -24,17 +24,23 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     /** Which screen is showing over the chat: null, "settings", "memory-login", "models", "gemini-app", "accounts", "memory-export", "memory-convert", "setup", "active", "contacts", "logs", "check", "languages". */
     var screen by mutableStateOf<String?>(null)
 
-    /** Where Back goes from [screen]: the screen it was opened from (settings), or the chat. */
-    private var returnTo: String? = null
+    /** The screens Back returns through, last first: a page opened from a page opened from Settings goes back page by page. */
+    private val back = ArrayDeque<String?>()
 
+    /** Opens [next] over the screen showing (or over [from], when given); Back returns there. */
     fun open(next: String, from: String? = null) {
-        returnTo = from
+        back.addLast(from ?: screen)
         screen = next
     }
 
     fun closeScreen() {
-        screen = returnTo
-        returnTo = null
+        screen = back.removeLastOrNull()
+    }
+
+    /** Goes to a top-level place from the bottom bar: Chat (null), Today or Settings. Nothing to go back through. */
+    fun go(tab: String?) {
+        back.clear()
+        screen = tab
     }
     var status by mutableStateOf("")
         private set

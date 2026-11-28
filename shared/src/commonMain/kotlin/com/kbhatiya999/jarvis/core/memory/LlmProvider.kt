@@ -23,11 +23,14 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
-/** The three places a text model can come from. All speak the OpenAI-style chat-completions API with tool calling. */
-enum class Provider(val label: String, val baseUrl: String, val thirdParty: Boolean) {
+/**
+ * The three places a text model can come from. All speak the OpenAI-style chat-completions API with tool calling. [optional]: Jarvis works without a key for it and does not ask
+ * for one on first run (OpenRouter's free models are a small daily allowance, so it is a spare, not a need).
+ */
+enum class Provider(val label: String, val baseUrl: String, val thirdParty: Boolean, val optional: Boolean = false) {
     GEMINI("Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", false),
     GROQ("Groq", "https://api.groq.com/openai/v1", true),
-    OPENROUTER("OpenRouter", "https://openrouter.ai/api/v1", true),
+    OPENROUTER("OpenRouter", "https://openrouter.ai/api/v1", true, optional = true),
 }
 
 /** One model on one provider. The id is passed to the provider unchanged. */
@@ -62,7 +65,16 @@ data class ToolCall(val id: String, val name: String, val arguments: JsonObject,
 /** [parameters] null: the function takes no arguments (Gemini's compatibility layer rejects an empty object schema). */
 data class ToolDef(val name: String, val description: String, val parameters: JsonObject? = null)
 
-data class ChatReply(val text: String?, val toolCalls: List<ToolCall>)
+/** What the provider counted for one request, in its own tokens (the `usage` of its answer): the exact size of the prompt and of the reply. */
+data class TokenUse(val prompt: Int, val completion: Int, val total: Int)
+
+data class ChatReply(val text: String?, val toolCalls: List<ToolCall>, val usage: TokenUse? = null)
+
+/**
+ * OpenRouter's refusal when a free account has used its free-model requests for the day ("free-models-per-day"): the limit is for the whole account, not one model. [resetAt] is when it
+ * lifts (epoch milliseconds, 0 when unknown) and [cap] the number of requests a day it allows (50 without credit, 1000 after $10; 0 when unknown).
+ */
+data class DailyLimit(val resetAt: Long, val cap: Int)
 
 /**
  * The provider answered with an error. [quota]: the free tier or rate limit is used up (HTTP 429). [modelRejected]: this model id is unknown, gone, or
@@ -77,9 +89,15 @@ class LlmException(
     /** The model did not answer (a timeout, or a 5xx such as "high demand"): another model may. */
     val unavailable: Boolean = false,
     val keyRejected: Boolean = false,
+    /** The request is bigger than this model takes on this plan (HTTP 413, or a context or per-minute token limit): another model, not a wait, is the answer. */
+    val tooLarge: Boolean = false,
+    /** Set with [quota] when the day's free requests are used up for the whole account: every free model of the provider fails until it lifts. */
+    val daily: DailyLimit? = null,
     brief: String? = null,
 ) : Exception(message) {
     val brief: String = brief ?: when {
+        daily != null -> "the free requests for today are used up (HTTP 429)"
+        tooLarge -> "the request is bigger than this model takes on this plan" + (if (status > 0) " (HTTP $status)" else "")
         keyRejected -> "the key was rejected" + (if (status > 0) " (HTTP $status)" else "")
         quota -> "out of quota or rate-limited (HTTP 429)"
         modelRejected -> "this model is not available to this key" + (if (status > 0) " (HTTP $status)" else "")
@@ -152,21 +170,22 @@ class OpenAiCompatClient(private val http: HttpClient, private val keyFor: (Prov
                 for (m in messages) add(messageJson(model.provider, m))
             }
             if (tools.isNotEmpty()) {
-                putJsonArray("tools") {
-                    for (t in tools) add(buildJsonObject {
-                        put("type", "function")
-                        putJsonObject("function") {
-                            put("name", t.name)
-                            put("description", t.description)
-                            if (t.parameters != null) put("parameters", t.parameters)
-                        }
-                    })
-                }
+                putJsonArray("tools") { for (t in tools) add(toolJson(t)) }
                 put("tool_choice", "auto")
             }
         }
 
-        private fun messageJson(provider: Provider, m: ChatMessage): JsonObject = when (m) {
+        internal fun toolJson(t: ToolDef): JsonObject = buildJsonObject {
+            put("type", "function")
+            putJsonObject("function") {
+                put("name", t.name)
+                put("description", t.description)
+                if (t.parameters != null) put("parameters", t.parameters)
+            }
+        }
+
+        /** One message exactly as it goes over the wire. */
+        internal fun messageJson(provider: Provider, m: ChatMessage): JsonObject = when (m) {
             is ChatMessage.System -> buildJsonObject { put("role", "system"); put("content", m.text) }
             is ChatMessage.User -> buildJsonObject { put("role", "user"); put("content", m.text) }
             is ChatMessage.Assistant -> buildJsonObject {
@@ -200,28 +219,34 @@ class OpenAiCompatClient(private val http: HttpClient, private val keyFor: (Prov
         private val STAND_IN_SIGNATURE = buildJsonObject { putJsonObject("google") { put("thought_signature", "skip_thought_signature_validator") } }
 
         private val KEY_WORDS = Regex("api key|api_key|apikey|invalid.*(token|credential)|unauthori[sz]ed|authentication|expired|permission_denied|permission denied|forbidden|revoked", RegexOption.IGNORE_CASE)
+        /** What providers say when the request is simply too big for the model or the plan (Groq: "Request too large for model … on tokens per minute"). */
+        private val TOO_LARGE = Regex("request too large|too large for model|reduce your message size|maximum context length|input token count|exceeds the maximum number of tokens", RegexOption.IGNORE_CASE)
+        /** What OpenRouter says when a free account has used the day's free-model requests. */
+        private val FREE_DAILY = Regex("free-models-per-day", RegexOption.IGNORE_CASE)
         private val MODEL_GONE = Regex(
             "no longer available|not found|does not exist|doesn't exist|is not supported|not supported for|deprecated|decommission|unknown model|invalid model|model_not_found|unavailable to new",
             RegexOption.IGNORE_CASE,
         )
 
         /** Which kind of failure an HTTP status and the provider's own words add up to. The chat and the key test report it in the same words. [modelId] is null for a call that names no model. */
-        internal fun failure(provider: Provider, modelId: String?, status: Int, msg: String): LlmException {
+        internal fun failure(provider: Provider, modelId: String?, status: Int, msg: String, headers: DailyLimit? = null): LlmException {
             val quota = status == 429
+            val daily = if (quota && FREE_DAILY.containsMatchIn(msg)) headers ?: DailyLimit(0, 0) else null
+            val large = !quota && (status == 413 || TOO_LARGE.containsMatchIn(msg))
             // A model that is gone is told apart first: Google answers "no longer available to new users" with a status that is not always 404.
             val gone = !quota && (status == 404 || MODEL_GONE.containsMatchIn(msg))
             val key = !quota && !gone && (status == 401 || (status == 403 && KEY_WORDS.containsMatchIn(msg)) || (status in 400..403 && Regex("api key not valid|invalid api key|incorrect api key|api_key_invalid", RegexOption.IGNORE_CASE).containsMatchIn(msg)))
-            val plain = quota || gone || key || status in 500..599
+            val plain = quota || gone || key || large || status in 500..599
             return LlmException(
                 "${provider.label}${modelId?.let { " $it" }.orEmpty()}: $msg",
-                status = status, quota = quota, modelRejected = gone, keyRejected = key, unavailable = status in 500..599,
+                status = status, quota = quota, modelRejected = gone && !large, keyRejected = key, unavailable = status in 500..599, tooLarge = large, daily = daily,
                 // The provider's own words when nothing more specific is known, without the name of the provider and model the chat line already carries.
                 brief = if (plain) null else msg.replace(Regex("\\s+"), " ").take(140) + " (HTTP $status)",
             )
         }
 
         internal fun parseReply(model: ModelRef, status: Int, text: String): ChatReply {
-            if (status !in 200..299) throw failure(model.provider, model.id, status, errorText(text, status))
+            if (status !in 200..299) throw failure(model.provider, model.id, status, errorText(text, status), dailyLimitOf(text))
             val root = try { Json.parseToJsonElement(text).jsonObject } catch (e: Exception) { throw LlmException("${model.provider.label} sent an answer the app can't read.") }
             val message = ((root["choices"] as? JsonArray)?.firstOrNull() as? JsonObject)?.get("message") as? JsonObject
                 ?: throw LlmException("${model.provider.label} ${model.id} returned no message: ${errorText(text, status)}")
@@ -235,7 +260,38 @@ class OpenAiCompatClient(private val http: HttpClient, private val keyFor: (Prov
                 val id = (c["id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: "call_$i"
                 ToolCall(id, name, args ?: JsonObject(emptyMap()), c["extra_content"] as? JsonObject)
             } ?: emptyList()
-            return ChatReply(content, calls)
+            return ChatReply(content, calls, usageOf(root))
+        }
+
+        /** The reset time and daily cap OpenRouter puts in a refusal's `error.metadata.headers` (X-RateLimit-Reset in epoch milliseconds, X-RateLimit-Limit); null when it has none. */
+        internal fun dailyLimitOf(text: String): DailyLimit? {
+            val headers = try {
+                ((Json.parseToJsonElement(text) as? JsonObject)?.get("error") as? JsonObject)?.let { (it["metadata"] as? JsonObject)?.get("headers") as? JsonObject }
+            } catch (e: Exception) { null } ?: return null
+            fun n(key: String) = (headers[key] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toLong()
+            val reset = n("X-RateLimit-Reset") ?: 0L
+            val cap = n("X-RateLimit-Limit")?.toInt() ?: 0
+            return if (reset == 0L && cap == 0) null else DailyLimit(reset, cap)
+        }
+
+        /** The token counts every OpenAI-style answer carries (`usage.prompt_tokens`, `completion_tokens`, `total_tokens`); null when it has none. */
+        internal fun usageOf(root: JsonObject): TokenUse? {
+            val u = root["usage"] as? JsonObject ?: return null
+            fun n(key: String) = (u[key] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toInt()
+            val prompt = n("prompt_tokens") ?: return null
+            val completion = n("completion_tokens") ?: 0
+            return TokenUse(prompt, completion, n("total_tokens") ?: (prompt + completion))
+        }
+
+        /**
+         * The limit and the size a provider quotes when it refuses a request as too large, as (limit, requested) in tokens: Groq says "Limit 12000, Requested 18432",
+         * OpenAI-style providers "maximum context length is 8192 tokens. However, you requested 9000 tokens". Null when the message has neither.
+         */
+        internal fun tokenLimits(message: String): Pair<Int, Int>? {
+            Regex("Limit\\s+(\\d+),\\s*Requested\\s+(\\d+)", RegexOption.IGNORE_CASE).find(message)?.let { return it.groupValues[1].toInt() to it.groupValues[2].toInt() }
+            Regex("maximum context length is\\s+(\\d+)\\s+tokens.*?(?:requested|resulted in)\\s+(\\d+)\\s+tokens", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+                .find(message)?.let { return it.groupValues[1].toInt() to it.groupValues[2].toInt() }
+            return null
         }
 
         internal fun errorText(text: String, status: Int): String {

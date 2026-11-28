@@ -18,8 +18,11 @@ data class ModelOption(
     val tier: Tier,
     val released: String? = null,
     val preview: Boolean = false,
+    /** The catalogue's idea of "capable" for deep requests (answer quality is never measured): by default the models suggested for heavy ones. */
+    val capable: Boolean? = null,
 ) {
     val ref get() = ModelRef(provider, id)
+    val isCapable get() = capable ?: (Role.HEAVY in roles)
 }
 
 /**
@@ -43,6 +46,12 @@ data class ModelOption(
  * are never ticked until the person ticks them, so nothing here spends money unasked.
  */
 object ModelCatalog {
+    /**
+     * A model whose requests count against a small daily allowance of the whole account: OpenRouter's free models (ids ending in `:free`, and the free router), 50 a day without
+     * credit and 1000 with $10. Gemini's and Groq's limits are per model or per key and handled by their own quota rules.
+     */
+    fun isFreeLimited(ref: ModelRef) = ref.provider == Provider.OPENROUTER && (ref.id.endsWith(":free") || ref.id == "openrouter/free")
+
     private val light = setOf(Role.LIGHT)
     private val lite = setOf(Role.LIGHT, Role.ROUTER)
     private val both = setOf(Role.LIGHT, Role.HEAVY)
@@ -50,7 +59,7 @@ object ModelCatalog {
 
     val defaults: List<ModelOption> = listOf(
         // Listed, but ticked for nothing until the person ticks it (kb, 2026-11-28: "disable hydrogen by default"). It stays first in the list: the list is newest first.
-        ModelOption(Provider.GEMINI, "gemini-4-hydrogen", "Gemini 4 Hydrogen", none, Tier.FREE, "2026-11-12"),
+        ModelOption(Provider.GEMINI, "gemini-4-hydrogen", "Gemini 4 Hydrogen", none, Tier.FREE, "2026-11-12", capable = true),
         ModelOption(Provider.GEMINI, "gemini-3.8-flash", "Gemini 3.8 Flash", both, Tier.FREE, "2026-09-02"),
         ModelOption(Provider.GEMINI, "gemini-3.6-flash", "Gemini 3.6 Flash", both, Tier.FREE, "2026-07-21"),
         ModelOption(Provider.GEMINI, "gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite", lite, Tier.FREE, "2026-07-21"),

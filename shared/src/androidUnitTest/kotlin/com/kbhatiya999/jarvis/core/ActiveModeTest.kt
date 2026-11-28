@@ -30,7 +30,7 @@ class ActiveModeTest {
         assertEquals(1800, active.cooldownSeconds)
         assertTrue(active.quietHours)
         // What the user picked as defaults: listen 5 s after Jarvis finishes, also on the lock screen, no interrupting.
-        assertEquals(8, active.listenSeconds)
+        assertEquals(20, active.listenSeconds)
         assertTrue(active.speakWhenLocked)
         assertFalse(active.interruptible)
         assertEquals(ActiveMode.INTERRUPT_NAME, active.interruptMode)
@@ -38,6 +38,9 @@ class ActiveModeTest {
         assertTrue(active.wakePauseAtNight)
         assertEquals(20, active.wakeMinBattery)
         assertTrue(active.chimes)
+        // The Jarvis page's rules start the way the design says: speaker fine, private things only with headphones, a notification when it cannot speak, a morning plan, no evening look-back.
+        assertTrue(active.speakWithoutHeadphones); assertEquals(ActiveMode.PRIVATE_HEADPHONES, active.privateAloud); assertEquals(ActiveMode.CANNOT_NOTIFY, active.ifCannotSpeak)
+        assertTrue(active.morningPlan); assertFalse(active.eveningLookBack); assertEquals(20, active.eveningHour)
         store.map.putAll(saved)
     }
 
@@ -137,7 +140,7 @@ class ActiveModeTest {
         active.wakePauseAtNight = true
         active.wakeMinBattery = 20
         assertEquals(null, active.wakePauseReason(hour = 12, batteryPercent = 80, charging = false, batterySaver = false))
-        assertEquals("night (11 pm–7 am)", active.wakePauseReason(23, 80, charging = false, batterySaver = false))
+        assertEquals("quiet hours", active.wakePauseReason(23, 80, charging = false, batterySaver = false))
         assertEquals("battery below 20%", active.wakePauseReason(12, 19, charging = false, batterySaver = false))
         assertEquals("Battery Saver is on", active.wakePauseReason(12, 80, charging = false, batterySaver = true))
         // Charging always listens.

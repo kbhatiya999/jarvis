@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -81,6 +84,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         AndroidPlatform.jarvis(this)
         RelayPollWorker.schedule(this)
+        ModelTestWorker.schedule(this)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Accent, background = Background, surface = Background)) {
                 Surface(Modifier.fillMaxSize(), color = Background) {
@@ -88,25 +92,40 @@ class MainActivity : ComponentActivity() {
                     // Any text on any screen can be selected and copied (long-press); the chat list scopes it per message (see ChatScreen).
                     // Jarvis opens only once it has a key for every provider (Gemini, Groq, OpenRouter): this screen asks for each missing one, with the page that makes it.
                     val keyScreen = vm.jarvis.apiKey.observe().isNullOrBlank() || vm.editingKey || vm.jarvis.memory.settings.live().missingKeys().isNotEmpty()
-                    androidx.compose.runtime.CompositionLocalProvider(LocalManageAccounts provides (if (keyScreen) null else ({ vm.open("accounts", vm.screen) }))) {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalManageAccounts provides (if (keyScreen) null else ({ vm.open("google-account", vm.screen) }))) {
                     SelectionContainer {
+                    val topLevel = !keyScreen && (vm.screen == null || vm.screen == "today" || vm.screen == "mind" || vm.screen == "settings")
+                    val imeUp = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+                    androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+                        androidx.compose.foundation.layout.Box(
+                            Modifier.weight(1f).let { if (topLevel && !imeUp) it.consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.navigationBars) else it },
+                        ) {
                     when {
                         keyScreen -> KeyScreen(vm)
-                        vm.screen == "active" -> ActiveScreen(vm)
-                        vm.screen == "contacts" -> ContactsScreen(vm)
-                        vm.screen == "logs" -> LogsScreen(vm)
-                        vm.screen == "check" -> CheckScreen(vm)
-                        vm.screen == "languages" -> LanguagesScreen(vm)
+                        vm.screen == "today" || vm.screen == "mind" -> TodayScreen(vm)
                         vm.screen == "settings" -> SettingsScreen(vm)
+                        vm.screen == "jarvis" || vm.screen == "active" -> JarvisScreen(vm)
+                        vm.screen == "routine" -> RoutineScreen(vm)
+                        vm.screen == "models" || vm.screen == "accounts" -> ModelsScreen(vm)
+                        vm.screen == "models-allowed" -> AllowedModelsScreen(vm)
+                        vm.screen == "memory" -> MemoryScreen(vm)
                         vm.screen == "memory-login" -> MemoryLoginScreen(vm)
-                        vm.screen == "setup" -> SetupScreen(vm)
-                        vm.screen == "models" -> ModelsScreen(vm)
                         vm.screen == "memory-export" -> MemoryExportScreen(vm)
                         vm.screen == "memory-convert" -> ConvertScreen(vm)
                         vm.screen == "gemini-app" -> GeminiAppScreen(vm)
-                        vm.screen == "accounts" -> AccountsScreen(vm)
-                        vm.screen == "mind" -> MindScreen(vm)
+                        vm.screen == "google-account" -> GoogleAccountScreen(vm)
+                        vm.screen == "people" -> PeopleScreen(vm)
+                        vm.screen == "help" -> HelpScreen(vm)
+                        vm.screen == "contacts" -> ContactsScreen(vm)
+                        vm.screen == "languages" -> LanguagesScreen(vm)
+                        vm.screen == "check" -> CheckScreen(vm)
+                        vm.screen == "logs" -> LogsScreen(vm)
+                        vm.screen == "calls" -> CallsScreen(vm)
+                        vm.screen == "setup" -> SetupScreen(vm)
                         else -> ChatScreen(vm)
+                    }
+                        }
+                        if (topLevel && !imeUp) BottomBar(if (vm.screen == "settings") "settings" else if (vm.screen == null) "chat" else "today") { vm.go(if (it == "chat") null else it) }
                     }
                     }
                     }
@@ -162,7 +181,7 @@ private fun KeyScreen(vm: JarvisViewModel) {
 
     val keySettings = vm.jarvis.memory.settings.live()
     val needGemini = current == null || vm.editingKey
-    val others = listOf(com.kbhatiya999.jarvis.core.memory.Provider.GROQ, com.kbhatiya999.jarvis.core.memory.Provider.OPENROUTER).filter { keySettings.key(it) == null }
+    val others = keySettings.missingKeys().filter { it != com.kbhatiya999.jarvis.core.memory.Provider.GEMINI }
 
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(24.dp),
@@ -171,21 +190,26 @@ private fun KeyScreen(vm: JarvisViewModel) {
         Text("J.A.R.V.I.S.", color = Accent, fontSize = 32.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         if (others.isNotEmpty() && !vm.editingKey) {
-            Text("Jarvis needs an API key from each of Gemini, Groq and OpenRouter. Free ones are enough. Add the missing ones to continue.")
+            Text("Jarvis needs an API key from each of Gemini and Groq. Free ones are enough. Add the missing ones to continue. OpenRouter is optional: it adds a few free models and can be added later under Settings, Models & keys.")
             Spacer(Modifier.height(20.dp))
         }
         if (needGemini) run {
         Text(if (current == null) "Gemini API key" else "Replace the Gemini API key.", fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
-        Text("1. Open Google AI Studio and sign in.")
-        Text("2. Tap \"Create API key\" and copy it.")
-        Text("3. Paste it below.")
+        com.kbhatiya999.jarvis.core.memory.ProviderLinks.keySteps(com.kbhatiya999.jarvis.core.memory.Provider.GEMINI).forEachIndexed { i, step -> Text("${i + 1}. $step") }
         Spacer(Modifier.height(12.dp))
-        // The key belongs to a Google account (and its billing tier decides whether the free models are billed): the page can be opened as the intended one.
-        var tweak by remember { mutableStateOf(keySettings.activeKey(com.kbhatiya999.jarvis.core.memory.Provider.GEMINI)?.page ?: com.kbhatiya999.jarvis.core.memory.PageTweak()) }
-        OutlinedButton(onClick = { GeminiHandOff.openInBrowser(context, com.kbhatiya999.jarvis.core.memory.ProviderLinks.keysPage(com.kbhatiya999.jarvis.core.memory.Provider.GEMINI, tweak, keySettings.geminiAccount)) }) { Text("Open Google AI Studio") }
-        Spacer(Modifier.height(8.dp))
-        PageTweakCard(com.kbhatiya999.jarvis.core.memory.Provider.GEMINI, tweak, keySettings.geminiAccount) { tweak = it }
+        // Which Google account Gemini pages open as: its email, asked here once, because the key belongs to that account.
+        var email by remember { mutableStateOf(keySettings.googleEmail) }
+        OutlinedTextField(
+            value = email, onValueChange = { email = it }, label = { Text("Your Google email") }, placeholder = { Text("you@gmail.com") }, singleLine = true,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email), modifier = Modifier.fillMaxWidth(),
+        )
+        Text("The Google account you use for Gemini. Jarvis opens Gemini and AI Studio pages as it. Stays on this phone.", fontSize = 12.sp, color = Color.Gray)
+        Spacer(Modifier.height(12.dp))
+        com.kbhatiya999.jarvis.core.memory.ProviderLinks.keysPage(
+            com.kbhatiya999.jarvis.core.memory.Provider.GEMINI, com.kbhatiya999.jarvis.core.memory.PageTweak(), keySettings.geminiAccount,
+            email.trim().takeIf { com.kbhatiya999.jarvis.core.memory.GeminiLinks.isEmail(it) },
+        ).let { WebButton(WebSite.AI_STUDIO, "Create an API key", it) }
         Spacer(Modifier.height(20.dp))
         OutlinedTextField(
             value = key,
@@ -203,12 +227,12 @@ private fun KeyScreen(vm: JarvisViewModel) {
         Text("Stored only on this device, encrypted.", fontSize = 12.sp, color = Color.Gray)
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = {
+            AppButton("Save", enabled = key.isNotBlank()) {
+                if (com.kbhatiya999.jarvis.core.memory.GeminiLinks.isEmail(email)) keySettings.googleEmail = email
                 vm.saveKey(key)
-                // A page the person chose for this key goes with the key.
-                keySettings.activeKey(com.kbhatiya999.jarvis.core.memory.Provider.GEMINI)?.let { keySettings.setPageTweak(com.kbhatiya999.jarvis.core.memory.Provider.GEMINI, it.id, tweak) }
-            }, enabled = key.isNotBlank()) { Text("Save") }
-            if (current != null) TextButton(onClick = { vm.editingKey = false }) { Text("Cancel") }
+                vm.jarvis.memory.keySaved(com.kbhatiya999.jarvis.core.memory.Provider.GEMINI)
+            }
+            if (current != null) AppButton("Cancel", ButtonKind.Text) { vm.editingKey = false }
         }
         }
         if (!vm.editingKey) others.forEach { p ->
@@ -226,9 +250,7 @@ private fun OtherKeyBlock(vm: JarvisViewModel, p: com.kbhatiya999.jarvis.core.me
     var show by remember(p) { mutableStateOf(false) }
     Text("${p.label} API key", fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(8.dp))
-    Text("1. Open the ${p.label} keys page and sign in (it is free).")
-    Text("2. Create an API key and copy it.")
-    Text("3. Paste it below.")
+    com.kbhatiya999.jarvis.core.memory.ProviderLinks.keySteps(p).forEachIndexed { i, step -> Text("${i + 1}. $step") }
     Spacer(Modifier.height(8.dp))
     KeyPageButton(p, settings)
     Text(settings.keyPage(p), fontSize = 12.sp, color = Color.Gray)
@@ -248,5 +270,5 @@ private fun OtherKeyBlock(vm: JarvisViewModel, p: com.kbhatiya999.jarvis.core.me
     }
     Text("Stored only on this device, encrypted.", fontSize = 12.sp, color = Color.Gray)
     Spacer(Modifier.height(8.dp))
-    Button(onClick = { settings.addKey(p, "${p.label} key", key.trim()) }, enabled = key.isNotBlank()) { Text("Save ${p.label} key") }
+    AppButton("Save ${p.label} key", enabled = key.isNotBlank()) { settings.addKey(p, "${p.label} key", key.trim()); vm.jarvis.memory.keySaved(p) }
 }

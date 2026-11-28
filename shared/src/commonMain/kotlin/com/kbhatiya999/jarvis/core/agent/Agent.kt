@@ -219,6 +219,10 @@ sealed interface Outcome {
     data class Speak(
         val prompt: String, val cue: String, val fallbackTitle: String, val fallbackText: String,
         val source: String, override val why: String, val proactive: Boolean = false,
+        /** False: this must not be said aloud (a private thing without headphones, or never aloud); it goes to a notification. */
+        val voiceOk: Boolean = true,
+        /** What a notification shows instead of [fallbackText] (null: the same); the Talk button still carries the real text. */
+        val notifyText: String? = null,
     ) : Outcome
 }
 

@@ -89,7 +89,13 @@ class Memory internal constructor(
         override suspend fun run(statement: String, params: JsonObject, write: Boolean) =
             (if (settings.connectionMode == ConnectionMode.OAUTH) mcpGraph else apiGraph).run(statement, params, write)
     }
-    private val chat: ChatClient = chatOverride ?: openAi
+    // Every call to a model leaves a record (time, answered or why not): the ranking follows what was seen.
+    /** The last model calls with their whole prompts and sizes, to read what filled a request (Settings, Help, Model calls). */
+    val callLog = CallLog(jarvis.platform)
+    private val chat: ChatClient = RecordingChat(
+        chatOverride ?: openAi, { jarvis.platform.nowMillis() }, callLog,
+        onLimit = { ref, d -> if (ModelCatalog.isFreeLimited(ref)) settings.noteFreeLimit(jarvis.platform.nowMillis(), d) },
+    ) { ref, o -> settings.noteModelOutcome(ref, o) }
     private val runtime = SkillRuntime(chat, graph).also { r ->
         r.searchHere = { words, privateAllowed -> searchText(words, privateAllowed) }
         r.defaultZone = { jarvis.agent.clock.zoneName() }
@@ -123,7 +129,11 @@ class Memory internal constructor(
         neo4jConfigured = settings.neo4jConfigured,
         neo4jReachable = now - graphDownAt > GRAPH_RETRY_MS,
         geminiQuotaHit = quotaHit(),
-        chosen = TaskClass.entries.associateWith { settings.chosen(it) },
+        // Ticked models in the order to try: ranked (automatic), or the lists' order (by hand, where the one that last worked leads only after a failure).
+        chosen = TaskClass.entries.associateWith { c ->
+            val ticked = settings.chosen(c)
+            if (ticked.isEmpty()) emptyList() else if (settings.autoRanking) settings.ranked(c, now, background = source == Source.WAKE).map { it.ref } else ticked
+        },
     )
 
     /** What the router would do now for a request from [source] (quick side first): for tests and the settings screen's "what would happen". */
@@ -378,11 +388,11 @@ class Memory internal constructor(
                     throw e
                 } catch (e: LlmException) {
                     val line = "${keyName(r.model.provider)} · ${r.model.id}: ${e.brief}"
-                    JarvisLog.w("Memory", "model failed: ${e.brief}")
+                    JarvisLog.w("Memory", "model failed: ${e.brief} | ${e.message.orEmpty().replace(Regex("org_\\w+"), "org_…").take(320)}")
                     failures += line
                     noteKeyFailed(r.model.provider, e)
                     if (!quiet) trace("✗ $line")
-                    if (++tries > 4) return Attempt.Done(Answer.Failed(giveUp(failures)))
+                    if (++tries > MAX_TRIES) return Attempt.Done(Answer.Failed(giveUp(failures)))
                     if (e.quota && r.model.provider == Provider.GEMINI) {
                         markGeminiQuota()
                         jarvis.conversation.addDecision("Gemini's free limit is used up for now; choosing another way.")
@@ -391,9 +401,11 @@ class Memory internal constructor(
                     }
                     // Another model may answer: one that is gone, busy or that refused this request says nothing about the next. A rejected key condemns every model it opens.
                     rejected += r.model
-                    if (e.keyRejected) rejectedProviders += r.model.provider
+                    // A refused key, a request too big for the plan, or a used-up free limit hits every model of that provider the same way: skip the rest of it for this request.
+                    // (A used-up daily allowance is held in the settings by now: it hides the free models only, and the provider's paid ones may still answer.)
+                    if (e.keyRejected || e.tooLarge || (e.quota && e.daily == null && r.model.provider != Provider.GEMINI)) rejectedProviders += r.model.provider
                     val usable = usableProviders()
-                    val next = fallbackOrder(taskClass).firstOrNull { it !in rejected && it.provider in usable && it.provider !in rejectedProviders }
+                    val next = fallbackOrder(taskClass, background = quiet).firstOrNull { it !in rejected && it.provider in usable && it.provider !in rejectedProviders }
                     if (next == null) return Attempt.Done(Answer.Failed(giveUp(failures)))
                     if (!quiet) trace("trying $next instead")
                     route = Route.Local(next)
@@ -457,13 +469,12 @@ class Memory internal constructor(
     }
 
     /**
-     * The models to try for a kind of request, in order: the one that last worked (if it is ticked), then the ticked ones in the lists' order. Only ticked models are ever
-     * used as a fallback, so the person's choice is the limit; with nothing ticked the suggested ones are.
+     * The models to try for a kind of request, in order: ranked from what was seen of each (automatic, the default), or the one that last worked and then the lists' order
+     * (by hand). Only ticked models are ever used as a fallback, so the person's choice is the limit; with nothing ticked the suggested ones are.
      */
-    private fun fallbackOrder(taskClass: TaskClass): List<ModelRef> {
-        val ticked = settings.chosen(taskClass).ifEmpty { ModelCatalog.suggested(taskClass) }
-        return (listOfNotNull(settings.lastWorking(taskClass)).filter { it in ticked } + ticked).distinct()
-    }
+    private fun fallbackOrder(taskClass: TaskClass, background: Boolean = false): List<ModelRef> =
+        // A model held by the free allowance is certain to be refused (or is keeping the person's requests their share): it is not a fallback at all.
+        settings.ranked(taskClass, now, background).filter { it.state != ModelState.LIMIT }.map { it.ref }
 
     /** `Groq key "Work"`: which key a line in the chat is about. */
     private fun keyName(p: Provider) = settings.activeKey(p)?.let { "${p.label} key \"${it.label}\"" } ?: "${p.label} (no key)"
@@ -616,6 +627,7 @@ class Memory internal constructor(
                 flushQueue()
                 refreshIfStale(5 * 60_000L)
                 planNextWake()
+                retestResting()
                 retryDeferred()
                 checkHandOffs()
                 if (settings.geminiTestToken != null && now - settings.geminiTestAt < TEST_WAIT_MS) checkGeminiTest()
@@ -686,6 +698,8 @@ class Memory internal constructor(
         enabled = settings.proactive && settings.neo4jConfigured,
         quietHours = jarvis.active.quietHours,
         quietRanges = jarvis.active.quietRanges,
+        morning = jarvis.active.morningPlan,
+        eveningHour = if (jarvis.active.eveningLookBack) jarvis.active.eveningHour else null,
         floorMs = settings.floorHours * 3_600_000L,
         minGapMs = settings.minGapMinutes * 60_000L,
         dailyCap = settings.dailyCap,
@@ -726,6 +740,7 @@ class Memory internal constructor(
         val day = clock.localDate(now)
         var log = settings.wakeLog().let { if (it.day != day) it.copy(day = day, spokenToday = 0) else it }
         log = log.copy(
+            eveningDay = if (plan.reason == WakeReason.EVENING) day else log.eveningDay,
             lastWakeAt = now,
             followUpAt = if (plan.reason == WakeReason.FOLLOW_UP) 0 else log.followUpAt,
             retryAt = if (plan.reason == WakeReason.RETRY) 0 else log.retryAt,
@@ -750,22 +765,41 @@ class Memory internal constructor(
                 return@withLock com.kbhatiya999.jarvis.core.agent.Outcome.Silent("the talk planned about ${plan.aboutId} was moved, done or cleared since")
             }
             val started = now
-            val result = runWake(WakeSituation.describe(plan, ws, now, clock, senses, settings.pendingHandOffs(), log), deep = false)
+            // A talk that could not be spoken is tried again with the words it already has: asking a model again costs a request every time (on a free plan, a share of the day's few)
+            // and may say something else.
+            val replay = log.pendingTalk?.takeIf { plan.reason == WakeReason.RETRY && now - log.pendingTalkAt < RETRY_TALK_MAX_AGE_MS }
+            val result = if (replay != null) null else runWake(WakeSituation.describe(plan, ws, now, clock, senses, settings.pendingHandOffs(), log), deep = false)
                 ?: return@withLock com.kbhatiya999.jarvis.core.agent.Outcome.Silent("no model could think it through now")
-            if (result.wrote) refreshWorkingSet()
-            result.quietUntil?.let { setQuietUntil(it) }
-            val spoken = result.spoken?.trim()?.takeIf { it.isNotEmpty() }
+            if (result?.wrote == true) refreshWorkingSet()
+            result?.quietUntil?.let { setQuietUntil(it) }
+            val spoken = (replay ?: result?.spoken)?.trim()?.takeIf { it.isNotEmpty() }
             if (spoken == null) {
-                JarvisLog.i("Wake", "stayed quiet: ${result.quiet}")
-                return@withLock com.kbhatiya999.jarvis.core.agent.Outcome.Silent(result.quiet ?: "nothing worth raising")
+                JarvisLog.i("Wake", "stayed quiet: ${result?.quiet}")
+                settings.saveWakeLog(settings.wakeLog().copy(pendingTalk = null, pendingTalkAt = 0, waitTries = 0))
+                return@withLock com.kbhatiya999.jarvis.core.agent.Outcome.Silent(result?.quiet ?: "nothing worth raising")
             }
-            settings.saveWakeLog(settings.wakeLog().copy(day = day, spokenToday = log.spokenToday + 1, lastSpokeAt = now, pendingTalkMove = lastTalkMove(started), pendingTalkAbout = plan.aboutId))
-            JarvisLog.i("Wake", "speaking up (${spoken.length} chars)")
+            val about = if (replay != null) log.pendingTalkAbout else plan.aboutId
+            settings.saveWakeLog(settings.wakeLog().copy(
+                day = day, spokenToday = log.spokenToday + 1, lastSpokeAt = now,
+                pendingTalkMove = if (replay != null) null else lastTalkMove(started), pendingTalkAbout = about,
+                // A retry is the same talk again: the count of tries goes on (and ends); a new talk starts it over.
+                waitTries = if (plan.reason == WakeReason.RETRY) log.waitTries else 0,
+                pendingTalk = spoken, pendingTalkAt = if (replay != null) log.pendingTalkAt else now,
+            ))
+            JarvisLog.i("Wake", "speaking up (${spoken.length} chars)" + if (replay != null) ", the same talk again" else "")
+            // A talk about a private thing may be kept off the speaker, and what a notification shows is then not the thing itself.
+            val isPrivate = ws?.intentions?.firstOrNull { it.aboutId == about }?.let { it.visibility != "normal" } == true
+            val voiceOk = !isPrivate || when (jarvis.active.privateAloud) {
+                com.kbhatiya999.jarvis.core.ActiveMode.PRIVATE_NEVER -> false
+                com.kbhatiya999.jarvis.core.ActiveMode.PRIVATE_HEADPHONES -> senses?.headphones == true
+                else -> true
+            }
             com.kbhatiya999.jarvis.core.agent.Outcome.Speak(
                 prompt = com.kbhatiya999.jarvis.core.Prompts.wakeTalk(spoken, clock.nowForPrompt()),
                 cue = "(You are starting this conversation: say it now.)",
                 fallbackTitle = "Jarvis", fallbackText = spoken, source = WAKE_SOURCE,
                 why = "woke: ${plan.reason.name.lowercase()}", proactive = true,
+                voiceOk = voiceOk, notifyText = if (isPrivate && !voiceOk) "Something private for you. Tap Talk to hear it." else null,
             )
         } finally {
             planNextWake()
@@ -776,8 +810,9 @@ class Memory internal constructor(
     private suspend fun runWake(situation: String, deep: Boolean): RunResult? {
         val taskClass = if (deep) TaskClass.HEAVY else TaskClass.LIGHT
         val usable = usableProviders()
-        val order = fallbackOrder(taskClass).filter { it.provider in usable }
-            .ifEmpty { listOfNotNull(ModelCatalog.first(if (deep) Role.HEAVY else Role.LIGHT, usable)?.ref) }
+        // Looking around is the phone's own idea, not the person's request: it leaves the free allowance's reserve alone.
+        val order = fallbackOrder(taskClass, background = true).filter { it.provider in usable }
+            .ifEmpty { listOfNotNull(ModelCatalog.first(if (deep) Role.HEAVY else Role.LIGHT, usable)?.ref?.takeIf { settings.freeBlockedUntil(it, now, true) == 0L }) }
         for (model in order.take(3)) {
             try {
                 val r = runtime.run(
@@ -838,7 +873,7 @@ class Memory internal constructor(
      */
     fun talkEnded(userSpoke: Boolean) {
         val log = settings.wakeLog()
-        settings.saveWakeLog(log.copy(ignoredInARow = if (userSpoke) 0 else log.ignoredInARow + 1, pendingTalkMove = null))
+        settings.saveWakeLog(log.copy(ignoredInARow = if (userSpoke) 0 else log.ignoredInARow + 1, pendingTalkMove = null, waitTries = 0, pendingTalk = null, pendingTalkAt = 0))
         log.pendingTalkMove?.let { recordTalkOutcome(it, if (userSpoke) "acted" else "ignored") }
         JarvisLog.i("Wake", "talk ended: " + if (userSpoke) "answered" else "no answer")
         scope.launch {
@@ -855,16 +890,29 @@ class Memory internal constructor(
 
     /** Jarvis wanted to talk but could not (busy, locked, active mode off): offered as a notification it can be answered from, and tried once more later. */
     private fun undelivered(o: com.kbhatiya999.jarvis.core.agent.Outcome.Speak) {
-        jarvis.conversation.addJarvis(o.fallbackText)
-        jarvis.conversation.save()
-        proactiveHost?.offerTalk(o.fallbackText) ?: jarvis.platform.notify(o.fallbackTitle, o.fallbackText)
         val log = settings.wakeLog()
         log.pendingTalkMove?.let { recordTalkOutcome(it, "unknown") }
-        settings.saveWakeLog(log.copy(
-            spokenToday = (log.spokenToday - 1).coerceAtLeast(0),
-            retryAt = if (log.retryAt == 0L) now + RETRY_MS else 0L,
-            pendingTalkMove = null,
-        ))
+        when (jarvis.active.ifCannotSpeak) {
+            // Wait for a good moment: nothing is shown, the talk is tried again every quarter hour, up to eight times (with the same words: no model is asked again).
+            com.kbhatiya999.jarvis.core.ActiveMode.CANNOT_WAIT -> settings.saveWakeLog(log.copy(
+                spokenToday = (log.spokenToday - 1).coerceAtLeast(0), pendingTalkMove = null,
+                retryAt = if (log.waitTries < MAX_WAIT_TRIES) now + RETRY_MS else 0L, waitTries = log.waitTries + 1,
+            ))
+            // Drop it: it is not shown and not tried again.
+            com.kbhatiya999.jarvis.core.ActiveMode.CANNOT_DROP -> settings.saveWakeLog(log.copy(spokenToday = (log.spokenToday - 1).coerceAtLeast(0), pendingTalkMove = null, retryAt = 0))
+            // A notification it can be answered from, and one more try later.
+            else -> {
+                jarvis.conversation.addJarvis(o.fallbackText)
+                jarvis.conversation.save()
+                proactiveHost?.offerTalk(o.fallbackText, o.notifyText ?: o.fallbackText) ?: jarvis.platform.notify(o.fallbackTitle, o.notifyText ?: o.fallbackText)
+                // One more try later, with the same words; a retry that cannot speak either does not ask for another (the notification stays).
+                settings.saveWakeLog(log.copy(
+                    spokenToday = (log.spokenToday - 1).coerceAtLeast(0),
+                    retryAt = if (log.waitTries == 0) now + RETRY_MS else 0L, waitTries = log.waitTries + 1,
+                    pendingTalkMove = null,
+                ))
+            }
+        }
         planNextWake()
     }
 
@@ -909,7 +957,7 @@ class Memory internal constructor(
         val talk = jarvis.conversation.undigested()
         if (talk.none { it.fromUser } || !settings.neo4jConfigured || !settings.graphReady) return@withLock false
         val usable = usableProviders()
-        val model = fallbackOrder(TaskClass.LIGHT).firstOrNull { it.provider in usable } ?: return@withLock false
+        val model = fallbackOrder(TaskClass.LIGHT, background = true).firstOrNull { it.provider in usable } ?: return@withLock false
         val transcript = talk.joinToString("\n") { (if (it.fromUser) "User: " else "Jarvis: ") + it.text.trim().take(600) }.takeLast(DIGEST_MAX_CHARS)
         val r = try {
             runtime.run(
@@ -954,6 +1002,27 @@ class Memory internal constructor(
     fun lookAroundNow() {
         jarvis.agent.schedule(WakeFeature.TIMER, now + 5_000, WakePlan(now + 5_000, WakeReason.FLOOR).payload())
         nextWake.value = WakePlan(now + 5_000, WakeReason.FLOOR)
+    }
+
+    /** How long a quick "Quiet for…" lasts. */
+    enum class QuietFor { HOUR, EVENING, TOMORROW }
+
+    /**
+     * Pauses Jarvis's speaking up on its own: for an hour, until 6 pm (tomorrow's if it is past), or until 7 am tomorrow. The same "quiet until" the model can set when
+     * you ask for quiet; "Speak up again" lifts it. Returns when it ends.
+     */
+    fun quietFor(q: QuietFor): Long {
+        val clock = jarvis.agent.clock
+        fun at(hour: Int, dayOffset: Int): Long? =
+            clock.parseLocal("${clock.localDate(now + dayOffset * 86_400_000L)}T${hour.toString().padStart(2, '0')}:00")
+        val until = when (q) {
+            QuietFor.HOUR -> now + 3_600_000L
+            QuietFor.EVENING -> at(18, 0)?.takeIf { it > now + 60_000L } ?: at(18, 1) ?: (now + 3_600_000L)
+            QuietFor.TOMORROW -> at(7, 1) ?: (now + 12 * 3_600_000L)
+        }
+        settings.quietUntil = until
+        planNextWake()
+        return until
     }
 
     /** The person lifted a quiet they asked for. */
@@ -1347,22 +1416,37 @@ class Memory internal constructor(
     fun testKeyAsync(p: Provider, keyId: String, everyFree: Boolean = false, progress: (String) -> Unit = {}, done: () -> Unit = {}) {
         jarvis.scope.launch {
             try {
-                testKey(p, keyId, everyFree, progress)
+                testKey(p, keyId, everyFree, progress = progress)
             } finally {
                 done()
             }
         }
     }
 
-    /** The test itself, for [testKeyAsync] and for tests. Never throws except for cancellation. */
-    suspend fun testKey(p: Provider, keyId: String, everyFree: Boolean = false, progress: (String) -> Unit = {}) {
+    /**
+     * The models of [p] a test may spend requests on. A free OpenRouter model costs two of the account's day (50 without credit): a test the person asked for checks the first
+     * [FREE_TEST_MODELS] of them in the order they would be tried (all of them with [everyFree]), the rest are found out by use; a background test leaves them alone.
+     */
+    private fun testable(p: Provider, models: List<String>, everyFree: Boolean, background: Boolean): List<String> {
+        val (limited, others) = models.partition { ModelCatalog.isFreeLimited(ModelRef(p, it)) }
+        if (limited.isEmpty() || (everyFree && !background)) return if (background) others else models
+        if (background) return others
+        val order = TaskClass.entries.flatMap { settings.ranked(it, now) }.map { it.ref.id }.distinct()
+        val keep = limited.sortedBy { order.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }.take(FREE_TEST_MODELS).toSet()
+        return models.filter { it in others || it in keep }
+    }
+
+    /** The test itself, for [testKeyAsync] and for tests. [background]: not asked for by the person (it spends no free requests). Never throws except for cancellation. */
+    suspend fun testKey(p: Provider, keyId: String, everyFree: Boolean = false, background: Boolean = false, progress: (String) -> Unit = {}) {
         try {
             val secret = settings.keyValue(p, keyId)
             if (secret == null) {
                 settings.setPingResults(p, keyId, emptyList()); settings.noteKeyHealth(p, keyId, false, "no key saved")
                 return
             }
-            val models = modelsToTest(p, everyFree)
+            val models = testable(p, modelsToTest(p, everyFree), everyFree, background)
+            // Nothing a background test may spend requests on: what was learned before stays.
+            if (background && models.isEmpty()) return
             val client = chatOverride ?: OpenAiCompatClient(http) { if (it == p) secret else null }
             progress("Reading the models this key can see…")
             val listing = if (chatOverride == null) (client as OpenAiCompatClient).listModels(p) else null
@@ -1387,6 +1471,10 @@ class Memory internal constructor(
                 }
             }
             settings.setPingResults(p, keyId, results)
+            // The account's free allowance may have been found used up by the test itself.
+            results.firstNotNullOfOrNull { r -> r.daily?.takeIf { ModelCatalog.isFreeLimited(ModelRef(p, r.model)) } }?.let { settings.noteFreeLimit(now, it) }
+            // What each model did in the test joins what was seen of it in real requests.
+            results.forEach { settings.noteModelOutcome(ModelRef(p, it.model), ModelOutcome(it.at, it.ok, it.kind, it.ms, test = true)) }
             KeyPing.summary(results)?.let { settings.noteKeyHealth(p, keyId, it.ok, it.note, it.partial) }
         } catch (e: CancellationException) {
             throw e
@@ -1396,6 +1484,52 @@ class Memory internal constructor(
         } finally {
             progress("")
         }
+    }
+
+    /**
+     * A key was saved or replaced: what was seen of that provider's models under the old one no longer holds, so it is cleared, and the new key is tested at once (the
+     * ranking then has something to go on). Returns at once; the test runs in the background.
+     */
+    fun keySaved(p: Provider) {
+        val id = settings.activeKey(p)?.id ?: return
+        forgetWhatWasSeen(p)
+        testKeyAsync(p, id)
+    }
+
+    /** What was seen of [p]'s models, and (OpenRouter) its free allowance's hold, belonged to the old key: a new key may be another account, or one that has since added credit. */
+    internal fun forgetWhatWasSeen(p: Provider) {
+        ModelCatalog.listed(settings.customModels).filter { it.provider == p }.forEach { settings.clearModelStats(it.ref) }
+        if (p == Provider.OPENROUTER) { settings.clearFreeLimit(); settings.clearFreeUse() }
+    }
+
+    /** Tests the key in use of every provider that has one: the nightly test, and "Test all keys". Never throws except for cancellation. */
+    suspend fun testAllKeys(background: Boolean = false, progress: (String) -> Unit = {}) {
+        for (p in Provider.entries) {
+            val id = settings.activeKey(p)?.id ?: continue
+            if (settings.key(p) == null) continue
+            testKey(p, id, progress = progress, background = background)
+        }
+    }
+
+    /**
+     * Models that rested after a failure and whose rest is over get one test, so a model that recovered returns to the ranking by itself and one that did not rests
+     * longer. Cheap when nothing rests (no call). Run at app open and every quarter hour.
+     */
+    suspend fun retestResting() {
+        val due = TaskClass.entries.flatMap { settings.chosen(it) }.distinct().filter { m ->
+            val st = settings.modelStats(m)
+            // (A free OpenRouter model's rest ends by use: a test would spend two of the day's few requests.)
+            st.restUntil in 1..now && settings.keyUsable(m.provider) && !ModelCatalog.isFreeLimited(m)
+        }
+        for (m in due) testModel(m)
+    }
+
+    /** One test of one model with its provider's key in use: a tool call and its answer. What it did joins the model's record. Never throws except for cancellation. */
+    suspend fun testModel(m: ModelRef) {
+        val secret = settings.key(m.provider) ?: return
+        val client = chatOverride ?: OpenAiCompatClient(http) { if (it == m.provider) secret else null }
+        val r = KeyPing.model(client, m, { now })
+        settings.noteModelOutcome(m, ModelOutcome(r.at, r.ok, r.kind, r.ms, test = true))
     }
 
     /**
@@ -1437,6 +1571,13 @@ class Memory internal constructor(
         private const val HANDOFF_WAIT_MS = 20 * 60_000L
         private const val TEST_WAIT_MS = 60 * 60_000L
         private const val RETRY_MS = 15 * 60_000L
+        /** A talk that could not be spoken is only said again, with its old words, within this long. */
+        private const val RETRY_TALK_MAX_AGE_MS = 2 * 3_600_000L
+        /** How many free OpenRouter models a test the person asked for checks. */
+        private const val FREE_TEST_MODELS = 2
+        /** Models tried for one request before giving up: enough to get past a provider whose free plan cannot take the request to the next. */
+        private const val MAX_TRIES = 8
+        private const val MAX_WAIT_TRIES = 8
         private const val FOLLOW_UP_MS = 30 * 60_000L
         private const val NIGHT_SORT_PILE = 15
         private const val VOICE_CONTEXT_MAX = 2500

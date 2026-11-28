@@ -39,10 +39,39 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
         get() = store.get(SPEAK_ON_CALLS) != "false"
         set(v) = store.set(SPEAK_ON_CALLS, v.toString())
 
-    /** Seconds Jarvis listens for an answer once it has finished speaking (Android). */
+    /** Seconds Jarvis waits for an answer once it has finished speaking, in every talk (Android). */
     var listenSeconds: Int
         get() = store.get(LISTEN)?.toIntOrNull() ?: DEFAULT_LISTEN
         set(v) = store.set(LISTEN, v.coerceIn(1, 60).toString())
+
+    /** Jarvis may speak aloud on the phone's speaker. Off: aloud only with headphones, else a notification. */
+    var speakWithoutHeadphones: Boolean
+        get() = store.get(SPEAKER_OK) != "false"
+        set(v) = store.set(SPEAKER_OK, v.toString())
+
+    /** When a talk is about a private thing: [PRIVATE_HEADPHONES] (aloud only with headphones), [PRIVATE_ALWAYS] or [PRIVATE_NEVER] (a notification that does not show it). */
+    var privateAloud: String
+        get() = store.get(PRIVATE_ALOUD)?.takeIf { it in PRIVATE_MODES } ?: PRIVATE_HEADPHONES
+        set(v) = store.set(PRIVATE_ALOUD, v.takeIf { it in PRIVATE_MODES } ?: PRIVATE_HEADPHONES)
+
+    /** What a talk that cannot be spoken now becomes: [CANNOT_NOTIFY] a notification, [CANNOT_WAIT] tried again for a good moment, [CANNOT_DROP] nothing. */
+    var ifCannotSpeak: String
+        get() = store.get(IF_CANNOT)?.takeIf { it in CANNOT_MODES } ?: CANNOT_NOTIFY
+        set(v) = store.set(IF_CANNOT, v.takeIf { it in CANNOT_MODES } ?: CANNOT_NOTIFY)
+
+    /** The first look after quiet hours is a morning plan. */
+    var morningPlan: Boolean
+        get() = store.get(MORNING) != "false"
+        set(v) = store.set(MORNING, v.toString())
+
+    /** A look back at the day, at [eveningHour]. Off until the person turns it on. */
+    var eveningLookBack: Boolean
+        get() = store.get(EVENING) == "true"
+        set(v) = store.set(EVENING, v.toString())
+
+    var eveningHour: Int
+        get() = store.get(EVENING_HOUR)?.toIntOrNull()?.coerceIn(0, 23) ?: 20
+        set(v) = store.set(EVENING_HOUR, v.coerceIn(0, 23).toString())
 
     /** Messages from other Jarvises are said aloud (and answered) on the lock screen too (Android). */
     var speakWhenLocked: Boolean
@@ -71,7 +100,7 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
             ?: if (store.get(WAKE) == "true") WAKE_ALWAYS else WAKE_CONVERSATION // 0.8.x had an on/off switch
         set(v) = store.set(WAKE_MODE, v.takeIf { it in WAKE_MODES } ?: WAKE_CONVERSATION)
 
-    /** Voice commands rest from 11 pm to 7 am (unless charging), to save battery. */
+    /** The phone stops listening for "Jarvis" in quiet hours (unless charging), to save battery. No longer shown: it follows the quiet hours. */
     var wakePauseAtNight: Boolean
         get() = store.get(WAKE_NIGHT) != "false"
         set(v) = store.set(WAKE_NIGHT, v.toString())
@@ -89,7 +118,7 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
         charging -> null
         batterySaver -> "Battery Saver is on"
         wakeMinBattery > 0 && batteryPercent in 0 until wakeMinBattery -> "battery below $wakeMinBattery%"
-        wakePauseAtNight && (hour >= 23 || hour < 7) -> "night (11 pm–7 am)"
+        wakePauseAtNight && isQuietHour(hour) -> "quiet hours"
         else -> null
     }
 
@@ -130,7 +159,21 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
         fun cue(appName: String) = "(The user has just opened $appName. Speak up now.)"
 
         const val DEFAULT_COOLDOWN = 30 * 60
-        const val DEFAULT_LISTEN = 8
+        const val DEFAULT_LISTEN = 20
+        const val PRIVATE_HEADPHONES = "headphones"
+        const val PRIVATE_ALWAYS = "always"
+        const val PRIVATE_NEVER = "never"
+        private val PRIVATE_MODES = setOf(PRIVATE_HEADPHONES, PRIVATE_ALWAYS, PRIVATE_NEVER)
+        const val CANNOT_NOTIFY = "notify"
+        const val CANNOT_WAIT = "wait"
+        const val CANNOT_DROP = "drop"
+        private val CANNOT_MODES = setOf(CANNOT_NOTIFY, CANNOT_WAIT, CANNOT_DROP)
+        private const val SPEAKER_OK = "speaker_ok"
+        private const val PRIVATE_ALOUD = "private_aloud"
+        private const val IF_CANNOT = "if_cannot"
+        private const val MORNING = "morning_plan"
+        private const val EVENING = "evening_lookback"
+        private const val EVENING_HOUR = "evening_hour"
         const val INTERRUPT_NAME = "name"
         const val INTERRUPT_ANY = "any"
         const val INTERRUPT_NEVER = "never"

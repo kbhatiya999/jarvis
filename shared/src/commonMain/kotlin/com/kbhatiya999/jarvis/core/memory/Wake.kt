@@ -10,7 +10,17 @@ import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
  * Why Jarvis woke: a talk it planned (in the graph, by the phone or by Gemini), its regular look around, the first look of the day, a retry of a
  * talk it could not deliver, a follow-up after handing something to Gemini, or (with powerful models on) a quiet night to sort.
  */
-enum class WakeReason { PLANNED, FLOOR, MORNING, RETRY, FOLLOW_UP, NIGHT_SORT }
+enum class WakeReason { PLANNED, FLOOR, MORNING, RETRY, FOLLOW_UP, NIGHT_SORT, EVENING }
+
+/** How talkative Jarvis is, as one dial instead of three numbers: talks a day at most, minutes between two talks at least, hours between looks around. */
+enum class Talkativeness(val label: String, val dailyCap: Int, val minGapMinutes: Int, val floorHours: Int) {
+    RARELY("Rarely", 4, 60, 6), BALANCED("Balanced", 8, 20, 3), OFTEN("Often", 12, 10, 2);
+
+    companion object {
+        /** The position these three numbers are, or null when they are the person's own (Custom). */
+        fun of(cap: Int, gap: Int, floor: Int) = entries.firstOrNull { it.dailyCap == cap && it.minGapMinutes == gap && it.floorHours == floor }
+    }
+}
 
 /** One planned wake: when, why, and for a planned talk which want (and Move) it is about. Carried in the timer's payload. */
 data class WakePlan(val at: Long, val reason: WakeReason, val aboutId: String? = null, val moveId: String? = null) {
@@ -33,6 +43,10 @@ data class WakeRules(
     val dailyCap: Int = 8,
     /** The stretches of the day it stays silent in (any number), used while [quietHours] is on. */
     val quietRanges: List<com.kbhatiya999.jarvis.core.HourRange> = listOf(com.kbhatiya999.jarvis.core.HourRange.NIGHT),
+    /** The first look after quiet hours is the morning plan. Off: it is just a look. */
+    val morning: Boolean = true,
+    /** The hour (0 to 23) of the evening look-back, or null for none. */
+    val eveningHour: Int? = null,
 ) {
     fun isQuiet(hour: Int) = quietHours && com.kbhatiya999.jarvis.core.HourRange.anyContains(quietRanges, hour)
 }
@@ -48,6 +62,16 @@ data class WakeLog(
     val retryAt: Long = 0,
     val pendingTalkMove: String? = null,
     val pendingTalkAbout: String? = null,
+    /** The day (local date) the evening look-back already ran on, so it runs once a day. */
+    val eveningDay: String = "",
+    /** How many times a talk that could not be spoken has waited for a good moment. */
+    val waitTries: Int = 0,
+    /**
+     * What Jarvis decided to say when it last woke, kept until the talk has been had: a talk that could not be spoken (busy, locked) is tried again with this text, not by asking a
+     * model again. [pendingTalkAt] is when it was decided.
+     */
+    val pendingTalk: String? = null,
+    val pendingTalkAt: Long = 0,
 )
 
 /** When Jarvis next looks around, and whether it may speak now. Pure: everything it needs is passed in. */
@@ -76,6 +100,13 @@ object WakePlanner {
         return firstAwake(t, rules, clock)
     }
 
+    /** The next time the clock reads [hour]:00 that the evening look-back has not already run on (looked for two days ahead), or null. */
+    fun nextEvening(now: Long, hour: Int, log: WakeLog, clock: AgentClock): Long? {
+        var t = ceilStep(now)
+        repeat(2 * 24 * 4) { if (clock.hour(t) == hour && clock.localDate(t) != log.eveningDay) return t; t += STEP_MS }
+        return null
+    }
+
     /** The gap the phone keeps after speaking: longer after each talk that was ignored (two or more in a row), up to eight times. */
     fun gap(rules: WakeRules, log: WakeLog): Long = if (log.ignoredInARow < 2) rules.minGapMs else rules.minGapMs * (1L shl (log.ignoredInARow - 1).coerceAtMost(3))
 
@@ -93,14 +124,16 @@ object WakePlanner {
         if (log.retryAt > 0) c += WakePlan(maxOf(log.retryAt, earliest), WakeReason.RETRY, log.pendingTalkAbout)
         // The regular look comes a floor interval after the last one (or from now, the first time), so it never pushes ahead of a planned talk.
         c += WakePlan(maxOf((if (log.lastWakeAt == 0L) now else log.lastWakeAt) + rules.floorMs, earliest), WakeReason.FLOOR)
+        rules.eveningHour?.let { h -> nextEvening(now, h, log, clock) }?.takeIf { !rules.isQuiet(clock.hour(it)) }?.let { c += WakePlan(maxOf(it, earliest), WakeReason.EVENING) }
         var plan = c.minBy { it.at }
+        val morning = if (rules.morning) WakeReason.MORNING else WakeReason.FLOOR
         if (rules.isQuiet(clock.hour(plan.at))) {
-            val morning = firstAwake(plan.at, rules, clock)
-            plan = plan.copy(at = morning, reason = if (plan.reason == WakeReason.FLOOR) WakeReason.MORNING else plan.reason)
+            val awake = firstAwake(plan.at, rules, clock)
+            plan = plan.copy(at = awake, reason = if (plan.reason == WakeReason.FLOOR) morning else plan.reason)
         }
         val day = clock.localDate(plan.at)
         val spoken = if (log.day == day) log.spokenToday else 0
-        if (spoken >= rules.dailyCap) plan = plan.copy(at = nextDayAwake(plan.at, rules, clock), reason = WakeReason.MORNING, aboutId = null, moveId = null)
+        if (spoken >= rules.dailyCap) plan = plan.copy(at = nextDayAwake(plan.at, rules, clock), reason = morning, aboutId = null, moveId = null)
         return plan
     }
 
@@ -126,8 +159,8 @@ interface ProactiveHost {
     /** The same moment as coarse signals, for the graph's State slots. */
     fun snapshot(): com.kbhatiya999.jarvis.core.memory.local.SenseSnapshot
 
-    /** Jarvis wanted to talk but could not: a notification with [text], a Talk button that starts the talk, and an inline reply. */
-    fun offerTalk(text: String)
+    /** Jarvis wanted to talk but could not: a notification showing [shown], a Talk button that starts the talk with [text], and an inline reply. */
+    fun offerTalk(text: String, shown: String = text)
 
     /** A reply from a notification needs the Gemini app: a notification that copies [prompt] for it. */
     fun offerHandOff(prompt: String)
@@ -153,6 +186,7 @@ object WakeSituation {
             WakeReason.RETRY -> append("A moment ago you wanted to raise something but could not reach them (busy or away); see if it still matters. ")
             WakeReason.FOLLOW_UP -> append("Earlier you handed something to the Gemini app; see whether the plan changed and say so. ")
             WakeReason.NIGHT_SORT -> append("It is night and the phone is charging: sort what is unsorted (you are the deep side for this). ")
+            WakeReason.EVENING -> append("It is evening, your look back at the day: what got done, what slipped, what tomorrow needs. Raise one thing if it matters, otherwise stay quiet. ")
         }
         if (pendingHandOffs.isNotEmpty()) append("Waiting for the Gemini app: ").append(pendingHandOffs.joinToString("; ") { "\"${it.request.take(80)}\"" }).append(". ")
         if (log.ignoredInARow >= 2) append("Your last ${log.ignoredInARow} talks got no answer: raise only what really matters. ")

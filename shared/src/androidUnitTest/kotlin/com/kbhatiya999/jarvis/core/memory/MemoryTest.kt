@@ -32,6 +32,9 @@ class MemoryTest {
             resetChosen(TaskClass.LIGHT); resetChosen(TaskClass.HEAVY)
             Provider.entries.forEach { p -> custom(p).forEach { removeCustom(p, it) } } // the Jarvis singleton keeps names other tests added
             setDeferred(emptyList()); clearPendingHandOffs(); geminiQuotaUntil = 0L
+            // What was seen of each model, and the pins, live in the shared singleton too: start every test from nothing seen, ranked automatically.
+            ModelCatalog.listed().forEach { clearModelStats(it.ref) }
+            TaskClass.entries.forEach { setPinned(it, null) }; autoRanking = true
         }
         jarvis.saveApiKey("gemini-test-key")
         m.settings.configure()
@@ -51,6 +54,18 @@ class MemoryTest {
         val last2 = jarvis.conversation.messages.value.takeLast(2)
         assertTrue(last2[0].let { it.role == Message.JARVIS && it.text == "Nothing on today, kb." }, "the reply comes first")
         assertTrue(last2[1].isRoute && "ran here on Gemini ${ModelCatalog.first(Role.LIGHT, setOf(Provider.GEMINI))!!.id} · free · quick" in last2[1].text, "then its caption: ${last2[1].text}")
+    }
+
+    @Test fun aRealRunLeavesItsCallWithTheSectionsOfItsPromptAndTheirSizes() = runBlocking {
+        val m = memory(FakeChat(say("Nothing on today, kb.")))
+        m.callLog.clear()
+        m.ask("jarvis today", Source.TEXT)
+        val r = m.callLog.calls.value.single()
+        assertEquals(CallPurpose.QUICK, r.purpose); assertTrue(r.ok)
+        assertEquals("jarvis today", r.messages.last { it.role == "user" }.text)
+        assertTrue(r.messages.first().parts.size > 8, "the system prompt is cut into its sections: ${r.messages.first().parts.map { it.label }}")
+        assertTrue(r.tools.any { it.name == "read-cypher" } && r.tools.any { it.name == "escalate" })
+        assertEquals(r.promptChars, r.slices().sumOf { it.chars })
     }
 
     @Test fun aHeavyTypedRequestBecomesACardAndNothingIsCopiedYet() = runBlocking {
@@ -202,6 +217,7 @@ class MemoryTest {
         val (first, middle, last) = Triple(gemini[0], gemini[2], gemini[1])
         val chat = FakeChat(LlmException("model not found", status = 404, modelRejected = true), say("second"))
         val m = memory(chat)
+        m.settings.autoRanking = false                                       // by hand: the order of the lists, and the one that last worked goes first
         m.settings.setChosen(TaskClass.LIGHT, listOf(first, last, middle))   // list order is the order of use: first, last, middle
         m.settings.setLastWorking(TaskClass.LIGHT, middle)
         val a = m.ask("jarvis today", Source.TEXT)
@@ -209,6 +225,41 @@ class MemoryTest {
         assertEquals(listOf(first, middle), chat.models, "after a refusal the model that worked last time goes first, not just the next in the list")
         assertTrue(captions().any { it.startsWith("✗") && first.id in it && "not available to this key" in it }, captions().toString())
         assertTrue(captions().any { it.startsWith("trying ") }, "and the chat says which model it fell back to")
+    }
+
+    @Test fun automaticRankingTriesTheFastestFirstAndAFailureRestsTheModelForTheNextRequest() = runBlocking {
+        val gemini = ModelCatalog.defaults.filter { it.provider == Provider.GEMINI && Role.LIGHT in it.roles }.map { it.ref }
+        val (slow, fast) = gemini[0] to gemini[1]
+        val now = (jarvis.platform as FakePlatform).now
+        val chat = FakeChat(say("one"), LlmException("overloaded", status = 503, unavailable = true), say("two"))
+        val m = memory(chat)
+        m.settings.setChosen(TaskClass.LIGHT, listOf(slow, fast))
+        m.settings.noteModelOutcome(slow, ModelOutcome(now, true, PingKind.OK, 3000))
+        m.settings.noteModelOutcome(fast, ModelOutcome(now, true, PingKind.OK, 600))
+        assertEquals(fast, m.settings.ranked(TaskClass.LIGHT, now).first().ref, "the quicker one leads, though the other is first in the list")
+        m.ask("jarvis today", Source.TEXT)
+        m.ask("jarvis today", Source.TEXT) // the quicker one is overloaded: the slower one answers
+        assertEquals(listOf(fast, fast, slow), chat.models)
+        assertTrue(m.settings.modelStats(fast).resting(now), "it rests after failing")
+        assertEquals(slow, m.settings.ranked(TaskClass.LIGHT, now).first().ref, "so the next request starts with the one that answered")
+    }
+
+    @Test fun aProviderWhosePlanCannotTakeTheRequestIsSkippedAndTheNextProviderAnswers() = runBlocking {
+        val now = (jarvis.platform as FakePlatform).now
+        val groqA = ModelRef(Provider.GROQ, "qwen/qwen3.8-27b"); val groqB = ModelRef(Provider.GROQ, "openai/gpt-oss-120b"); val gemini = ModelRef(Provider.GEMINI, "gemini-3.8-flash")
+        val tooBig = LlmException("Groq: Request too large for model `qwen/qwen3.8-27b` in organization `org_abc` on tokens per minute", status = 413, tooLarge = true)
+        val chat = FakeChat(tooBig, say("Done, kb."))
+        val m = memory(chat) { setKey(Provider.GROQ, "gsk_test"); powerful = true }
+        m.settings.setChosen(TaskClass.LIGHT, listOf(groqA, groqB, gemini))
+        m.settings.noteModelOutcome(groqA, ModelOutcome(now, true, PingKind.OK, 400, test = true)); m.settings.noteModelOutcome(groqB, ModelOutcome(now, true, PingKind.OK, 500, test = true))
+        m.settings.noteModelOutcome(gemini, ModelOutcome(now, true, PingKind.OK, 1900, test = true))
+        val a = m.ask("jarvis today", Source.TEXT)
+        assertEquals(Answer.Replied("Done, kb.", false), a)
+        assertEquals(listOf(groqA, gemini), chat.models, "the second Groq model is not tried: the same plan, the same limit")
+        assertTrue(m.settings.modelStats(groqA).tooLarge(now + 6 * 86_400_000L), "and the first is held back for a week")
+        assertTrue(m.settings.modelStats(groqB).tooLarge(now) && !m.settings.modelStats(groqB).tooLarge(now + 2 * 86_400_000L), "the other Groq model for a day")
+        assertEquals(gemini, m.settings.ranked(TaskClass.LIGHT, now).first().ref, "so the next request goes straight to Gemini")
+        assertTrue(captions().none { "org_" in it }, "no organisation id in the chat: ${captions()}")
     }
 
     @Test fun aRefusedModelNeverFallsBackToOneThatIsNotTicked() = runBlocking {

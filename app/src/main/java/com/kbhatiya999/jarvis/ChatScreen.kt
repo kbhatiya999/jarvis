@@ -89,6 +89,7 @@ fun ChatScreen(vm: JarvisViewModel) {
     val requests = vm.jarvis.contacts.requests.observe()
     val settings = vm.jarvis.memory.settings
     settings.changes.observe() // the chips and the setup card follow the settings
+    val activeSwitch = rememberActiveSwitch(vm)
     val setupSteps = rememberSetupSteps(vm)
     val showSetup = !settings.setupHidden && !SetupGuide.complete(setupSteps)
     LaunchedEffect(entries.size, messages.lastOrNull()?.text?.length) {
@@ -109,8 +110,8 @@ fun ChatScreen(vm: JarvisViewModel) {
                     color = if (vm.connected || vm.asking) Accent else Color.Gray,
                 )
             }
-            if (vm.asking) TextButton(onClick = { vm.stopAsking() }) { Text("Stop", color = Color(0xFFE57373)) }
-            TextButton(onClick = { vm.open("settings") }) { Text(if (requests.isEmpty()) "Settings" else "Settings •") }
+            if (vm.asking) AppButton("Stop", ButtonKind.Danger) { vm.stopAsking() }
+            if (tab == TAB_JARVIS) AppButton(if (searching) "Close search" else "Search", ButtonKind.Text) { searching = !searching; query = "" }
         }
         FlowRow(
             Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -119,17 +120,30 @@ fun ChatScreen(vm: JarvisViewModel) {
         ) {
             MemoryChip(vm, settings)
             KeyChips(settings)
-            if (settings.powerful) Chip("All requests run here", ChipKind.Neutral) else Chip("Gemini: free only", ChipKind.Neutral)
         }
+        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            val next = vm.jarvis.memory.nextWake.observe()
+            if (next != null && settings.proactive) Chip("Next look around ${vm.jarvis.agent.clock.describe(next.at)} ›", ChipKind.Neutral) { vm.go("today") }
+            Spacer(Modifier.weight(1f))
+            QuietMenu(vm.jarvis.memory, vm.jarvis.agent.clock::describe)
+        }
+        // The two switches that change how Jarvis works are on this screen, not buried in Settings.
+        ToggleRow(
+            "Run everything on this phone",
+            if (settings.powerful) "On: every request runs here, with Groq and OpenRouter too" else "Off: light requests run here; heavy ones go to the Gemini app",
+            settings.powerful,
+        ) { settings.powerful = it; vm.jarvis.memory.planNextWake() }
+        ToggleRow(
+            "Active mode",
+            if (activeSwitch.enabled) "On: Jarvis can speak up and listen" else "Off: no voice, only notifications",
+            activeSwitch.enabled,
+        ) { activeSwitch.set(it) }
         if (showSetup) SetupBanner(vm)
 
         // Jarvis's own chat, and one chat per friend (their Jarvis-to-Jarvis messages).
         Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             androidx.compose.material3.FilterChip(selected = tab == TAB_JARVIS, onClick = { tab = TAB_JARVIS }, label = { Text("Jarvis") })
             androidx.compose.material3.FilterChip(selected = tab == TAB_PEOPLE, onClick = { tab = TAB_PEOPLE }, label = { Text(if (friendsNew) "People •" else "People") })
-            Spacer(Modifier.weight(1f))
-            if (tab == TAB_JARVIS) TextButton(onClick = { searching = !searching; query = "" }) { Text(if (searching) "Close search" else "Search") }
-            TextButton(onClick = { vm.open("mind") }) { Text("What's next") }
         }
 
         if (tab == TAB_PEOPLE) {
@@ -209,6 +223,18 @@ internal fun Chip(text: String, kind: ChipKind, onClick: (() -> Unit)? = null) {
         text, color = fg, fontSize = 11.sp,
         modifier = Modifier.background(bg, RoundedCornerShape(50)).let { if (onClick != null) it.clickable(onClick = onClick) else it }.padding(10.dp, 3.dp),
     )
+}
+
+/** One switch with its label and a line saying what the current state means. */
+@Composable
+private fun ToggleRow(title: String, hint: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, fontSize = 14.sp)
+            Text(hint, fontSize = 11.sp, color = Color.Gray)
+        }
+        androidx.compose.material3.Switch(checked = checked, onCheckedChange = onChange)
+    }
 }
 
 /** A key that failed its last request or test is named on the chat screen, so a failure is seen before the next request hits it. */

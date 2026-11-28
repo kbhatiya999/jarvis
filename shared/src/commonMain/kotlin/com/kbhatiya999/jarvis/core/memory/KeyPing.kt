@@ -4,10 +4,10 @@ import kotlinx.coroutines.CancellationException
 import kotlin.time.TimeSource
 
 /** Why a ping failed, in the terms that decide what to do: a key problem hits every model, a model problem hits one. */
-enum class PingKind { OK, KEY, QUOTA, MODEL, BUSY, OTHER }
+enum class PingKind { OK, KEY, QUOTA, MODEL, BUSY, OTHER, TOO_LARGE }
 
 /** One model's answer to the ping: [ok], what [kind] of failure if not, a few plain words, how long it took, and when. */
-data class PingResult(val model: String, val ok: Boolean, val kind: PingKind, val note: String, val ms: Long, val at: Long)
+data class PingResult(val model: String, val ok: Boolean, val kind: PingKind, val note: String, val ms: Long, val at: Long, val daily: DailyLimit? = null)
 
 /** What the app last learned about a key, from a real request or from a test: whether it worked, in a few words, and when. [partial]: it works for some models and not others. */
 data class KeyHealth(val ok: Boolean, val note: String, val at: Long, val partial: Boolean = false)
@@ -24,6 +24,7 @@ object KeyPing {
     const val TIMEOUT_MS = 25_000L
 
     fun kindOf(e: LlmException) = when {
+        e.tooLarge -> PingKind.TOO_LARGE
         e.keyRejected -> PingKind.KEY
         e.quota -> PingKind.QUOTA
         e.modelRejected -> PingKind.MODEL
@@ -34,7 +35,7 @@ object KeyPing {
     /** Pings [ref] through [chat], which must use the key under test. Never throws except for cancellation. */
     suspend fun model(chat: ChatClient, ref: ModelRef, nowMillis: () -> Long, timeoutMs: Long = TIMEOUT_MS): PingResult {
         val started = TimeSource.Monotonic.markNow()
-        fun result(ok: Boolean, kind: PingKind, note: String) = PingResult(ref.id, ok, kind, note, started.elapsedNow().inWholeMilliseconds, nowMillis())
+        fun result(ok: Boolean, kind: PingKind, note: String, daily: DailyLimit? = null) = PingResult(ref.id, ok, kind, note, started.elapsedNow().inWholeMilliseconds, nowMillis(), daily)
         return try {
             val ask = listOf(ChatMessage.System(SYSTEM), ChatMessage.User(ASK))
             val first = chat.chat(ref, ask, listOf(PING), timeoutMs)
@@ -50,7 +51,7 @@ object KeyPing {
         } catch (e: CancellationException) {
             throw e
         } catch (e: LlmException) {
-            result(false, kindOf(e), e.brief)
+            result(false, kindOf(e), e.brief, e.daily)
         } catch (e: Exception) {
             result(false, PingKind.OTHER, (e.message ?: e::class.simpleName ?: "error").take(140))
         }

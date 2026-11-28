@@ -91,18 +91,31 @@ class ModelChoiceTest {
         assertTrue(h.settings().isChecked(TaskClass.HEAVY, hydrogen), "ticked again, it stays ticked after a restart: the switch-off happens once")
     }
 
-    @Test fun jarvisAsksForAKeyFromEveryProvider() {
+    @Test fun jarvisAsksForGeminiAndGroqAndOpenRouterIsOptional() {
         var gemini: String? = null // the app keeps the Gemini key itself; the settings read and write it through these
         val s = MemorySettings(FakePlatform(), { gemini }) { gemini = it }
-        assertEquals(listOf(Provider.GEMINI, Provider.GROQ, Provider.OPENROUTER), s.missingKeys())
+        assertEquals(listOf(Provider.GEMINI, Provider.GROQ), s.missingKeys(), "OpenRouter is never asked for")
+        assertTrue(Provider.OPENROUTER.optional && !Provider.GEMINI.optional && !Provider.GROQ.optional)
         s.addKey(Provider.GROQ, "Groq key", "gsk_test")
-        assertEquals(listOf(Provider.GEMINI, Provider.OPENROUTER), s.missingKeys())
-        s.setKey(Provider.GEMINI, "AIza-test"); s.addKey(Provider.OPENROUTER, "OpenRouter key", "sk-or-v1-test")
+        assertEquals(listOf(Provider.GEMINI), s.missingKeys())
+        s.setKey(Provider.GEMINI, "AIza-test")
+        assertEquals(emptyList(), s.missingKeys(), "Gemini and Groq are enough: Jarvis opens without OpenRouter")
+        s.addKey(Provider.OPENROUTER, "OpenRouter key", "sk-or-v1-test")
         assertEquals(emptyList(), s.missingKeys())
         s.removeKey(Provider.GROQ, s.activeKey(Provider.GROQ)!!.id)
         assertEquals(listOf(Provider.GROQ), s.missingKeys(), "remove one and it is asked for again")
         assertEquals("https://console.groq.com/keys", s.keyPage(Provider.GROQ))
         assertEquals("https://openrouter.ai/settings/keys", s.keyPage(Provider.OPENROUTER))
+    }
+
+    @Test fun groqsKeyStepsSayToPickNoExpiration() {
+        val steps = ProviderLinks.keySteps(Provider.GROQ)
+        assertTrue(steps.any { "Create API Key" in it }, "$steps")
+        assertTrue(steps.any { "any name" in it && "No expiration" in it }, "name anything and no expiration: $steps")
+        assertTrue(steps.last().startsWith("Paste"))
+        val router = ProviderLinks.keySteps(Provider.OPENROUTER)
+        assertTrue(router.any { "Individual" in it && "Next" in it } && router.any { "Your API key" in it }, "individual, next, then the key under Your API key: $router")
+        for (p in Provider.entries) assertTrue(ProviderLinks.keySteps(p).size >= 3 && ProviderLinks.keySteps(p).none { it.isBlank() }, "$p has steps")
     }
 
     @Test fun everythingCanBeUntickedAndReset() {
@@ -149,5 +162,16 @@ class ModelChoiceTest {
         assertEquals(Route.Local(g), route(true, setOf(Provider.GEMINI), q, g), "a ticked model whose provider has no key is skipped")
         val none = route(true, all)
         assertEquals(ModelCatalog.first(Role.HEAVY, all)!!.ref, (none as Route.Local).model, "nothing ticked: the catalogue's first suggestion")
+    }
+
+    @Test fun theTalkativenessDialIsTheThreeNumbersAndCustomWhenTheyAreNot() {
+        val s = Harness().settings()
+        s.talkativeness = Talkativeness.RARELY
+        assertEquals(Triple(4, 60, 6), Triple(s.dailyCap, s.minGapMinutes, s.floorHours))
+        s.talkativeness = Talkativeness.OFTEN; assertEquals(Talkativeness.OFTEN, s.talkativeness)
+        s.talkativeness = Talkativeness.BALANCED; assertEquals(Triple(8, 20, 3), Triple(s.dailyCap, s.minGapMinutes, s.floorHours))
+        s.dailyCap = 5
+        assertNull(s.talkativeness, "own numbers are Custom")
+        s.talkativeness = null; assertEquals(5, s.dailyCap, "choosing Custom changes nothing")
     }
 }

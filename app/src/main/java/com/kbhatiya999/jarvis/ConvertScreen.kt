@@ -381,13 +381,13 @@ private fun FormAndCheck(vm: JarvisViewModel, memory: Memory, status: ConvertSta
     Note("What you will see: Gemini first says in one line what is left, then shows 15 proposals at a time (what each item is and what it will write) and ends with one line saying what to reply. Reply ok to apply them, or name the numbers to change; say ok for all the rest and it keeps going on its own, checking after every batch. You paste nothing more after the add-on below. This needs the skill and the connector working.")
     GeminiOwnMemoryNote()
     Note("a. Copy the convert instructions: the whole skill, with the convert command in it.")
-    CopyField("Convert instructions (the whole skill)", "${convertAll.length} characters: " + convertAll.take(110).replace('\n', ' ') + "…", copied == "a") { copyText(context, convertAll); copied = "a" }
+    CopyBlock("Convert instructions (the whole skill)", convertAll, long = true)
     Note("b. Open your jarvis skill in Gemini, edit it, select ALL of the instructions and delete them, paste this in their place, and save. Replace the whole text, do not add to it: anything that was there before goes with it.")
     AccountPicker(settings)
-    GeminiButton("Open the skills page", settings, GeminiLinks::skills)
+    GeminiLink(GeminiPage.SKILLS, settings)
     Note("c. Open a Gemini chat in a Task, send this, and keep replying to what it shows until it says nothing is left:")
-    GeminiButton("Open a Gemini chat", settings, GeminiLinks::chat)
-    CopyField("Message", "@jarvis convert", copied == "m") { copyText(context, "@jarvis convert"); copied = "m" }
+    GeminiLink(GeminiPage.CHAT, settings)
+    CopyBlock("Message", "@jarvis convert")
     Note("Already started? Just reply in the same chat, for example: ok, start with the 7 Areas and go in your recommended order.")
     TextButton(onClick = { refresh() }) { Text("Count what is left") }
 
@@ -429,8 +429,8 @@ private fun FormAndCheck(vm: JarvisViewModel, memory: Memory, status: ConvertSta
         if (losses.isEmpty()) {
             OutlinedButton(onClick = { confirmRetire = true }) { Text("Remove the copy of the earlier memory") }
             Note("Your backup file keeps all of it. Then replace the whole instructions again with the plain skill instructions below (select all, delete, paste), so the convert command goes.")
-            GeminiButton("Open the skills page", settings, GeminiLinks::skills)
-            CopyField("Plain skill instructions (replace everything)", "${plain.length} characters: " + plain.take(110).replace('\n', ' ') + "…", copied == "p") { copyText(context, plain); copied = "p" }
+            GeminiLink(GeminiPage.SKILLS, settings)
+            CopyBlock("Plain skill instructions (replace everything)", plain, long = true)
         }
     }
     retired?.let { Text(it, fontSize = 13.sp, color = if (it.startsWith("Not")) Bad else Good) }

@@ -32,6 +32,9 @@ data class DeferredRequest(val request: String, val source: Source, val at: Long
  * Settings of the memory feature (03-android-thin-client.md 8 and 9). Choices (toggle, ticked models, custom model names) are plain
  * preferences; the Neo4j password and the provider keys are secrets. The Gemini key is the app's existing one.
  */
+/** Free-model requests a day OpenRouter allows an account with no credit. */
+const val FREE_DAILY_REQUESTS = 50
+
 class MemorySettings(
     private val platform: Platform,
     private val geminiKey: () -> String?,
@@ -109,6 +112,17 @@ class MemorySettings(
     var geminiAccount: Int
         get() = activeWebAccount().number
         set(v) { setWebAccountNumber(activeWebAccount().id, v) }
+
+    /**
+     * The Google email the person gave for Gemini and AI Studio pages. Empty until they do (then the older number is used). It is what every link asks for, so nobody has to know
+     * what number their account has in a browser. See [GeminiLinks.Who].
+     */
+    var googleEmail: String
+        get() = store.get("google_email").orEmpty()
+        set(v) { store.set("google_email", v.trim().lowercase().ifEmpty { null }); bump() }
+
+    /** Who Gemini and AI Studio links open as. */
+    fun who() = GeminiLinks.Who(googleEmail.ifBlank { null }, geminiAccount)
 
     /**
      * A hand-off opens Gemini in the **browser**, as the chosen account, instead of the Gemini app. The app follows the Google account signed in inside
@@ -397,7 +411,7 @@ class MemorySettings(
     /** The page "make a key" opens for key [id] (or for the key in use when null): its own tweak, else the default for the provider. */
     fun keyPage(p: Provider, id: String? = null): String {
         val entry = id?.let { i -> keyEntries(p).firstOrNull { it.id == i } } ?: activeKey(p)
-        return ProviderLinks.keysPage(p, entry?.page ?: PageTweak(), geminiAccount)
+        return ProviderLinks.keysPage(p, entry?.page ?: PageTweak(), geminiAccount, googleEmail.ifBlank { null })
     }
 
     /** The Google account number AI Studio pages open as for the Gemini key in use: its own tweak, else the one chosen for Gemini links. */
@@ -448,8 +462,13 @@ class MemorySettings(
 
     val keys: Set<Provider> get() = Provider.entries.filter { key(it) != null }.toSet()
 
-    /** The providers that still have no key. Jarvis asks for all of them (Gemini, Groq and OpenRouter) before it opens. */
-    fun missingKeys(): List<Provider> = Provider.entries.filter { key(it) == null }
+    /** Where the person got to inside one part of the setup wizard (0 is its first step), so leaving and coming back resumes there. */
+    fun wizardStep(part: String): Int = store.get("wizard_$part")?.toIntOrNull() ?: 0
+
+    fun setWizardStep(part: String, step: Int) { store.set("wizard_$part", step.toString()) }
+
+    /** The providers that still have no key and need one: Jarvis asks for these (Gemini and Groq) before it opens. An optional provider (OpenRouter) is never asked for. */
+    fun missingKeys(): List<Provider> = Provider.entries.filter { !it.optional && key(it) == null }
 
     // ---- the toggle and the Gemini hand-off
     /** "Powerful models": everything runs on this phone, Groq and OpenRouter may be used, nothing is handed to the Gemini app. */
@@ -493,6 +512,106 @@ class MemorySettings(
             val refs = stringList(stored).mapNotNull { ModelRef.decode(it) }
             if (hydrogen in refs) store.set("chosen_${c.name}", stringListJson((refs - hydrogen).map { it.encode() }))
         }
+    }
+
+    // ---- ranking: what the phone has seen of each model, and the person's say (pin, automatic or by hand)
+
+    /** The order is automatic (tests and real requests decide it). Off: the lists' own order, as before. */
+    var autoRanking: Boolean
+        get() = store.get("auto_ranking") != "false"
+        set(v) { store.set("auto_ranking", v.toString()); bump() }
+
+    /** The model put on top of the list for [c], if the person chose one. */
+    fun pinned(c: TaskClass): ModelRef? = ModelRef.decode(store.get("pin_${c.name}"))
+
+    fun setPinned(c: TaskClass, m: ModelRef?) { store.set("pin_${c.name}", m?.encode()); bump() }
+
+    fun modelStats(m: ModelRef): ModelStats = ModelStats.decode(store.get("mstat_" + m.encode()))
+
+    /** Adds what just happened with [m] to its record (and sets or clears its rest). Screens redraw. */
+    fun noteModelOutcome(m: ModelRef, o: ModelOutcome) {
+        store.set("mstat_" + m.encode(), modelStats(m).with(o).encode())
+        // A request on a free model counts against the account's daily allowance (a refused one does not). A test is two requests when it passes: the call and its answer to the tool result.
+        if (ModelCatalog.isFreeLimited(m) && o.kind != PingKind.QUOTA && o.kind != PingKind.KEY && o.kind != PingKind.MODEL) noteFreeUse(o.at, if (o.test && o.ok) 2 else 1)
+        // A request too big for one model of a provider's plan is very likely too big for its other models (the same plan, similar limits): they are held back for a day,
+        // so the next request does not spend a call on each. The model that said so is held for a week; the others are tried again tomorrow.
+        if (!o.ok && o.kind == PingKind.TOO_LARGE) {
+            val until = o.at + 86_400_000L
+            ModelCatalog.listed(customModels).filter { it.provider == m.provider && it.ref != m }.forEach { other ->
+                val st = modelStats(other.ref)
+                if (st.tooLargeUntil < until) store.set("mstat_" + other.ref.encode(), st.copy(tooLargeUntil = until).encode())
+            }
+        }
+        bump()
+    }
+
+    // ---- the free requests of OpenRouter: one small allowance a day for the whole account
+
+    /** Requests a day OpenRouter allows on its free models: 50 without credit, 1000 once $10 of credit was added (learned from its refusal, 50 until then). */
+    val freeCap: Int get() = store.get("free_cap")?.toIntOrNull()?.takeIf { it > 0 } ?: FREE_DAILY_REQUESTS
+
+    /** The allowance is counted per UTC day. */
+    private fun utcDay(now: Long) = now.floorDiv(86_400_000L)
+
+    /** Free requests this phone has spent today (UTC): what it made itself, which may be less than the account's total when another app uses the same key. */
+    fun freeUsed(now: Long): Int {
+        val v = store.get("free_used")?.split(':') ?: return 0
+        return if (v.getOrNull(0)?.toLongOrNull() == utcDay(now)) v.getOrNull(1)?.toIntOrNull() ?: 0 else 0
+    }
+
+    fun noteFreeUse(now: Long, n: Int = 1) { store.set("free_used", "${utcDay(now)}:${freeUsed(now) + n}"); bump() }
+
+    /** When the allowance is back, while OpenRouter has refused a request for it; 0 when it has not (or it is back). */
+    fun freeHeldUntil(now: Long): Long = (store.get("free_until")?.toLongOrNull() ?: 0L).takeIf { it > now } ?: 0L
+
+    /** OpenRouter said the day's free requests are used up: every free model of it is held until [d] says it lifts (else the next UTC midnight). */
+    fun noteFreeLimit(now: Long, d: DailyLimit) {
+        store.set("free_until", (if (d.resetAt > now) d.resetAt else (utcDay(now) + 1) * 86_400_000L).toString())
+        if (d.cap > 0) store.set("free_cap", d.cap.toString())
+        bump()
+    }
+
+    /** Forgets today's count (the key is another account's). */
+    fun clearFreeUse() { store.set("free_used", null); bump() }
+
+    /** Forgets the hold (a new key, or the person added credit): the next request finds out. */
+    fun clearFreeLimit() { store.set("free_until", null); bump() }
+
+    fun freeRemaining(now: Long): Int = if (freeHeldUntil(now) > 0) 0 else (freeCap - freeUsed(now)).coerceAtLeast(0)
+
+    /** The free requests kept for what the person asks: background work (looking around, digests, tests) stops when only this many are left. */
+    val freeReserve: Int get() = freeCap / 2
+
+    /**
+     * When [ref] may be asked again if the free allowance holds it now, else 0. A free OpenRouter model: all day once OpenRouter has refused for the limit; for background work
+     * (looking around on its own, digests, retests) already when half the day's requests are gone, so the person's own requests have the rest.
+     */
+    fun freeBlockedUntil(ref: ModelRef, now: Long, background: Boolean): Long {
+        if (!ModelCatalog.isFreeLimited(ref)) return 0L
+        freeHeldUntil(now).let { if (it > 0) return it }
+        return if (background && freeRemaining(now) < freeReserve) (utcDay(now) + 1) * 86_400_000L else 0L
+    }
+
+    /** Forgets what was seen of [m] (a new key, or "test again from scratch"). */
+    fun clearModelStats(m: ModelRef) { store.set("mstat_" + m.encode(), null); bump() }
+
+    /** The key for [p] works as far as is known: there is one and its last request or test did not say it is refused. */
+    fun keyUsable(p: Provider): Boolean {
+        if (key(p) == null) return false
+        val active = activeKey(p) ?: return false
+        return keyHealth(p, active.id)?.ok != false
+    }
+
+    /**
+     * The allowed models for [c] in the order they are tried now: ranked when the order is automatic, else the lists' order with the one that last worked first. [background]: work the
+     * person did not ask for, which leaves the free allowance's reserve alone ([freeBlockedUntil]).
+     */
+    fun ranked(c: TaskClass, now: Long, background: Boolean = false): List<Ranked> {
+        val allowed = chosen(c).ifEmpty { ModelCatalog.suggested(c) }
+        val limit = { ref: ModelRef -> freeBlockedUntil(ref, now, background) }
+        if (autoRanking) return ModelRanker.order(c, allowed, ::modelStats, ::keyUsable, pinned(c), now, customModels, limit)
+        val order = (listOfNotNull(lastWorking(c)).filter { it in allowed } + allowed).distinct()
+        return ModelRanker.manual(order, ::modelStats, ::keyUsable, now, customModels, limit)
     }
 
     fun isChecked(c: TaskClass, m: ModelRef) = m in chosen(c)
@@ -557,6 +676,11 @@ class MemorySettings(
         get() = store.get("min_gap")?.toIntOrNull()?.coerceIn(5, 240) ?: 20
         set(v) { store.set("min_gap", v.coerceIn(5, 240).toString()); bump() }
 
+    /** The dial: Rarely, Balanced or Often, when the three numbers are one of its positions; null when they are the person's own (Custom). Setting it sets the three numbers. */
+    var talkativeness: Talkativeness?
+        get() = Talkativeness.of(dailyCap, minGapMinutes, floorHours)
+        set(v) { if (v != null) { dailyCap = v.dailyCap; minGapMinutes = v.minGapMinutes; floorHours = v.floorHours } }
+
     /** Jarvis looks around at least every this many hours, even with nothing planned. */
     var floorHours: Int
         get() = store.get("floor_hours")?.toIntOrNull()?.coerceIn(1, 12) ?: 3
@@ -567,7 +691,7 @@ class MemorySettings(
         val o = store.get("wake_log")?.let { Json.parseToJsonElement(it) as? JsonObject } ?: return WakeLog()
         fun l(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L
         fun s(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-        WakeLog(s("day").orEmpty(), l("spoken").toInt(), l("last_spoke"), l("last_wake"), l("ignored").toInt(), l("follow_up"), l("retry"), s("talk_move"), s("talk_about"))
+        WakeLog(s("day").orEmpty(), l("spoken").toInt(), l("last_spoke"), l("last_wake"), l("ignored").toInt(), l("follow_up"), l("retry"), s("talk_move"), s("talk_about"), s("evening_day").orEmpty(), l("wait_tries").toInt(), s("pending_talk"), l("pending_talk_at"))
     } catch (e: Exception) {
         WakeLog()
     }
@@ -575,7 +699,7 @@ class MemorySettings(
     fun saveWakeLog(w: WakeLog) {
         store.set("wake_log", buildJsonObject {
             put("day", w.day); put("spoken", w.spokenToday); put("last_spoke", w.lastSpokeAt); put("last_wake", w.lastWakeAt); put("ignored", w.ignoredInARow)
-            put("follow_up", w.followUpAt); put("retry", w.retryAt); put("talk_move", w.pendingTalkMove.orEmpty()); put("talk_about", w.pendingTalkAbout.orEmpty())
+            put("follow_up", w.followUpAt); put("retry", w.retryAt); put("talk_move", w.pendingTalkMove.orEmpty()); put("talk_about", w.pendingTalkAbout.orEmpty()); put("evening_day", w.eveningDay); put("wait_tries", w.waitTries); put("pending_talk", w.pendingTalk.orEmpty()); put("pending_talk_at", w.pendingTalkAt)
         }.toString())
         bump()
     }

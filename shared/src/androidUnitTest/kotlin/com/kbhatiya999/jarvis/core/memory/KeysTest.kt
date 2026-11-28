@@ -76,6 +76,66 @@ class KeysTest {
         assertEquals(sig, sentBack.extra, "what the model attached is what it gets back")
     }
 
+    // ---- free requests are few: a test spends them carefully
+
+    private val freeRefs get() = ModelCatalog.defaults.filter { ModelCatalog.isFreeLimited(it.ref) && it.ref.id.endsWith(":free") }.map { it.ref }
+
+    @Test fun aKeyTestChecksTwoFreeOpenRouterModelsAndABackgroundTestNone() = runBlocking {
+        val chat = FakeChat(say("OK"), say("OK"), say("OK"), say("OK"), say("OK"))
+        val m = memory(chat)
+        val key = m.settings.addKey(Provider.OPENROUTER, "Spare", "sk-or-v1-test")
+        try {
+            m.settings.clearFreeLimit(); m.settings.clearFreeUse()
+            assertTrue(freeRefs.size > 3)
+            m.settings.setChosen(TaskClass.LIGHT, freeRefs)
+            assertEquals(freeRefs.size, m.modelsToTest(Provider.OPENROUTER).size, "all of them are ticked")
+            m.testKey(Provider.OPENROUTER, key.id)
+            assertEquals(2, chat.models.size, "a test the person asked for checks the first two free models: each costs two of the day's 50")
+            m.testKey(Provider.OPENROUTER, key.id, background = true)
+            assertEquals(2, chat.models.size, "a background test spends none")
+            assertEquals(2, m.settings.pingResults(Provider.OPENROUTER, key.id).size, "what the last real test learned stays")
+            val before = chat.models.size
+            m.testAllKeys(background = true)
+            assertTrue(chat.models.drop(before).none { it.provider == Provider.OPENROUTER }, "the nightly test leaves free OpenRouter models alone: ${chat.models.drop(before)}")
+        } finally {
+            m.settings.removeKey(Provider.OPENROUTER, key.id); m.settings.clearFreeUse(); m.settings.resetChosen(TaskClass.LIGHT)
+        }
+    }
+
+    @Test fun aFreeModelWhoseRestIsOverIsNotRetestedInTheBackgroundButAPaidOneIs() = runBlocking {
+        val chat = FakeChat(say("OK"), say("OK"))
+        val m = memory(chat)
+        val key = m.settings.addKey(Provider.OPENROUTER, "Spare", "sk-or-v1-test")
+        val free = freeRefs.first(); val paid = ModelRef(Provider.OPENROUTER, "anthropic/claude-haiku-5.5")
+        try {
+            m.settings.clearFreeLimit(); m.settings.clearFreeUse()
+            m.settings.setChosen(TaskClass.LIGHT, listOf(free, paid))
+            val failedAt = (jarvis.platform as FakePlatform).now - 3_600_000L // its 5-minute rest ended long ago
+            listOf(free, paid).forEach { m.settings.clearModelStats(it); m.settings.noteModelOutcome(it, ModelOutcome(failedAt, false, PingKind.OTHER, 100)) }
+            m.retestResting()
+            assertEquals(listOf(paid), chat.models, "only the paid model was tested")
+        } finally {
+            m.settings.removeKey(Provider.OPENROUTER, key.id); m.settings.clearFreeUse(); m.settings.resetChosen(TaskClass.LIGHT)
+            listOf(free, paid).forEach { m.settings.clearModelStats(it) }
+        }
+    }
+
+    @Test fun aNewOpenRouterKeyForgetsTheHoldAndTodaysCount() = runBlocking {
+        val m = memory(FakeChat())
+        val key = m.settings.addKey(Provider.OPENROUTER, "Spare", "sk-or-v1-test")
+        try {
+            val now = (jarvis.platform as FakePlatform).now
+            m.settings.noteFreeLimit(now, DailyLimit(now + 3_600_000L, 50))
+            assertTrue(m.settings.freeHeldUntil(now) > 0)
+            m.settings.noteFreeUse(now, 12)
+            m.forgetWhatWasSeen(Provider.OPENROUTER)
+            assertEquals(0L, m.settings.freeHeldUntil(now), "a new key may be another account, or one that added credit")
+            assertEquals(0, m.settings.freeUsed(now))
+        } finally {
+            m.settings.removeKey(Provider.OPENROUTER, key.id); m.settings.clearFreeLimit(); m.settings.clearFreeUse(); m.settings.resetChosen(TaskClass.LIGHT)
+        }
+    }
+
     // ---- the per-model test
 
     private fun groqMemory(chat: ChatClient): Pair<Memory, MemorySettings.KeyEntry> {
