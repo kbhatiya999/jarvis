@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
@@ -212,10 +213,46 @@ private fun WhatHappens(vm: JarvisViewModel) {
     if (!memory.enabled) Note("Memory is off until you add a Neo4j login below, or turn on the Gemini hand-off.", Amber)
 }
 
+/** Neo4j's own pages, opened only when a button is tapped. */
+internal const val AURA_CONSOLE_URL = "https://console.neo4j.io"
+internal const val AURA_MCP_GUIDE_URL = "https://neo4j.com/docs/mcp/current/mcp-for-aura/"
+
+internal fun openPage(context: android.content.Context, url: String) =
+    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+
+/**
+ * From nothing to a signed-in memory: where the Neo4j database lives (Neo4j Aura), what to switch on there, which address to copy, and a button that
+ * opens Aura's page. [oauth] is the sign-in-with-Aura way (the MCP address); otherwise the database's own address and password.
+ */
+@Composable
+internal fun AuraGuide(oauth: Boolean = true) {
+    val context = LocalContext.current
+    Column(
+        Modifier.fillMaxWidth().background(Color(0xFF1E2A44), RoundedCornerShape(10.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("Your memory lives in a Neo4j Aura database", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Text("1. Open Neo4j Aura and sign in. With no instance yet, create one (a free one is enough). Jarvis checks what it holds in the next step, and changes nothing before you say so.", fontSize = 13.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { openPage(context, AURA_CONSOLE_URL) }) { Text("Open Neo4j Aura") }
+            OutlinedButton(onClick = { openPage(context, AURA_MCP_GUIDE_URL) }) { Text("Neo4j's guide") }
+        }
+        if (oauth) {
+            Text("2. In Aura, pick your organization in the top bar, open Security in the left menu, and turn on \"Tool authentication with Aura user\".", fontSize = 13.sp)
+            Text("3. Copy the instance's MCP address: it is in the instance's details, or build it as https://<instance id>.mcp-instances.neo4j.io with the id from the Instances list. It is not the connection address and not the query API address.", fontSize = 13.sp)
+            Text("4. Paste it below and sign in. Your browser opens Aura's sign-in and brings you back here. No database password is kept on this phone.", fontSize = 13.sp)
+        } else {
+            Text("2. Keep the password Aura showed when it created the instance (it is shown once, in a file you can download).", fontSize = 13.sp)
+            Text("3. Copy the connection address (neo4j+s://…databases.neo4j.io) from the instance's page, paste it below with the user and password, then test the connection.", fontSize = 13.sp)
+        }
+    }
+}
+
 @Composable
 private fun NeoSection(vm: JarvisViewModel) {
     val settings = vm.jarvis.memory.settings.live()
     val oauth = settings.connectionMode == ConnectionMode.OAUTH
+    AuraGuide(oauth)
     Title("How Jarvis reaches your memory")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (oauth) Button(onClick = {}) { Text("Sign in with Aura") } else OutlinedButton(onClick = { settings.connectionMode = ConnectionMode.OAUTH }) { Text("Sign in with Aura") }
@@ -234,10 +271,7 @@ private fun OAuthBlock(vm: JarvisViewModel) {
     var result by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val signedIn = settings.oauthSignedIn
-    Note(
-        "Paste the address you gave the Gemini app's Jarvis Memory connector: https://…mcp-instances.neo4j.io, from your instance on the Aura page. " +
-            "Jarvis signs in to Aura in your browser. No database password is kept on this phone, only a sign-in token that Aura can revoke.",
-    )
+    Note("Only a sign-in token that Aura can revoke is kept on this phone. It is the same address you give the Gemini app's Jarvis Memory connector.")
     OutlinedTextField(
         url, { url = it }, label = { Text("MCP address") }, placeholder = { Text("https://xxxx.mcp-instances.neo4j.io") },
         singleLine = true, modifier = Modifier.fillMaxWidth(),
@@ -250,7 +284,7 @@ private fun OAuthBlock(vm: JarvisViewModel) {
                 busy = false
                 if (page != null) {
                     result = "Finish signing in in the browser. It brings you back here."
-                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(page)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    openPage(context, page)
                 } else {
                     result = "Failed: $error"
                 }

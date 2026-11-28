@@ -124,8 +124,8 @@ private fun StepCard(vm: JarvisViewModel, step: SetupStep, number: Int) {
 private fun SignInStep(vm: JarvisViewModel) {
     val settings = vm.jarvis.memory.settings.live()
     if (settings.memoryState == MemoryState.NO_LOGIN) {
-        Note("Sign in to the Neo4j database that holds your memory. Jarvis opens Aura's sign-in in your browser.")
-        Button(onClick = { vm.open("memory-login", "setup") }) { Text("Sign in") }
+        AuraGuide(oauth = true)
+        Button(onClick = { vm.open("memory-login", "setup") }) { Text("Paste the address and sign in") }
     } else {
         Note("Signed in. Check that the database answers.")
         CheckButton(vm, "Check the connection")

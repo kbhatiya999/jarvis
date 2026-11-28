@@ -117,7 +117,7 @@ fun ChatScreen(vm: JarvisViewModel) {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            MemoryChip(settings)
+            MemoryChip(vm, settings)
             KeyChips(settings)
             if (settings.powerful) Chip("All requests run here", ChipKind.Neutral) else Chip("Gemini: free only", ChipKind.Neutral)
         }
@@ -198,14 +198,17 @@ fun ChatScreen(vm: JarvisViewModel) {
 internal enum class ChipKind { Neutral, Ok, Warn, Bad }
 
 @Composable
-internal fun Chip(text: String, kind: ChipKind) {
+internal fun Chip(text: String, kind: ChipKind, onClick: (() -> Unit)? = null) {
     val (bg, fg) = when (kind) {
         ChipKind.Ok -> Color(0xFF123A2A) to Color(0xFF7FE0A8)
         ChipKind.Warn -> Color(0xFF3A2F12) to Amber
         ChipKind.Bad -> Color(0xFF3A1A1A) to Color(0xFFE57373)
         ChipKind.Neutral -> Color(0xFF1E2A44) to Muted
     }
-    Text(text, color = fg, fontSize = 11.sp, modifier = Modifier.background(bg, RoundedCornerShape(50)).padding(10.dp, 3.dp))
+    Text(
+        text, color = fg, fontSize = 11.sp,
+        modifier = Modifier.background(bg, RoundedCornerShape(50)).let { if (onClick != null) it.clickable(onClick = onClick) else it }.padding(10.dp, 3.dp),
+    )
 }
 
 /** A key that failed its last request or test is named on the chat screen, so a failure is seen before the next request hits it. */
@@ -222,14 +225,16 @@ private fun KeyChips(settings: MemorySettings) {
 }
 
 @Composable
-private fun MemoryChip(settings: MemorySettings) {
+private fun MemoryChip(vm: JarvisViewModel, settings: MemorySettings) {
     settings.live()
+    // Every state opens something: the setup steps while memory is not ready, the memory login once it is.
+    val setup = { vm.open("setup") }
     when (settings.memoryState) {
-        MemoryState.READY -> Chip("Memory ready", ChipKind.Ok)
-        MemoryState.NOT_SET_UP -> Chip("Memory: not set up", ChipKind.Warn)
-        MemoryState.UNTESTED -> Chip("Memory: not tested", ChipKind.Warn)
+        MemoryState.READY -> Chip("Memory ready", ChipKind.Ok) { vm.open("memory-login") }
+        MemoryState.NOT_SET_UP -> Chip("Memory: not set up ›", ChipKind.Warn, setup)
+        MemoryState.UNTESTED -> Chip("Memory: not tested ›", ChipKind.Warn, setup)
         MemoryState.NO_LOGIN ->
-            if (settings.skillAdded) Chip("Memory: via Gemini app", ChipKind.Neutral) else Chip("Memory: off", ChipKind.Warn)
+            if (settings.skillAdded) Chip("Memory: via Gemini app ›", ChipKind.Neutral, setup) else Chip("Memory: off, set up ›", ChipKind.Warn, setup)
     }
 }
 
