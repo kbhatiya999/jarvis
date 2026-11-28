@@ -18,10 +18,26 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
         get() = store.get(COOLDOWN)?.toIntOrNull() ?: DEFAULT_COOLDOWN
         set(v) = store.set(COOLDOWN, maxOf(0, v).toString())
 
-    /** Silent from 23:00 to 07:00. */
+    /** Jarvis stays silent in [quietRanges] (on by default). Off means it may speak at any hour. */
     var quietHours: Boolean
         get() = store.get(QUIET) != "false"
         set(v) = store.set(QUIET, v.toString())
+
+    /**
+     * The stretches of the day Jarvis stays silent in while [quietHours] is on: any number of them (a night, a nap, a working block). Until
+     * the person chooses, one range, 11 pm to 7 am, which is what quiet hours were before they could be changed. An empty list means nothing is quiet.
+     */
+    var quietRanges: List<HourRange>
+        get() = HourRange.parse(store.get(QUIET_RANGES)) ?: listOf(HourRange.NIGHT)
+        set(v) = store.set(QUIET_RANGES, HourRange.format(v.filterNot { it.isEmpty }.distinct()))
+
+    /**
+     * Jarvis may speak up while a call is on (a phone call or a voice chat holding the audio). On by default: a call is not a reason to stay
+     * silent unless the person says so. Ringing and Do Not Disturb are separate and still hold it back.
+     */
+    var speakOnCalls: Boolean
+        get() = store.get(SPEAK_ON_CALLS) != "false"
+        set(v) = store.set(SPEAK_ON_CALLS, v.toString())
 
     /** Seconds Jarvis listens for an answer once it has finished speaking (Android). */
     var listenSeconds: Int
@@ -89,7 +105,7 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
     /** True once settings exist here (Android uses this to copy its older settings over once). */
     val hasSettings: Boolean get() = store.get(COOLDOWN) != null
 
-    fun isQuietHour(hour: Int) = quietHours && (hour >= 23 || hour < 7)
+    fun isQuietHour(hour: Int) = quietHours && HourRange.anyContains(quietRanges, hour)
 
     /** The shared rules, given the local hour (0-23). */
     fun allowed(hour: Int, ignoreCooldown: Boolean = false): Boolean {
@@ -136,6 +152,8 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
         private const val ENABLED = "enabled"
         private const val COOLDOWN = "cooldown_seconds"
         private const val QUIET = "quiet_hours"
+        private const val QUIET_RANGES = "quiet_ranges"
+        private const val SPEAK_ON_CALLS = "speak_on_calls"
         private const val LAST = "last_prompt_at"
     }
 }

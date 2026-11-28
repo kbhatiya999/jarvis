@@ -21,6 +21,8 @@ class Settings(context: Context) {
     var activeEnabled by active::enabled
     var cooldownSeconds by active::cooldownSeconds
     var quietHours by active::quietHours
+    var quietRanges by active::quietRanges
+    var speakOnCalls by active::speakOnCalls
     var listenSeconds by active::listenSeconds
     var speakWhenLocked by active::speakWhenLocked
     var interruptMode by active::interruptMode

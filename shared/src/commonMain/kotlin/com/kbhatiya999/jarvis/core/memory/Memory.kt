@@ -90,7 +90,10 @@ class Memory internal constructor(
             (if (settings.connectionMode == ConnectionMode.OAUTH) mcpGraph else apiGraph).run(statement, params, write)
     }
     private val chat: ChatClient = chatOverride ?: openAi
-    private val runtime = SkillRuntime(chat, graph).also { r -> r.searchHere = { words, privateAllowed -> searchText(words, privateAllowed) } }
+    private val runtime = SkillRuntime(chat, graph).also { r ->
+        r.searchHere = { words, privateAllowed -> searchText(words, privateAllowed) }
+        r.defaultZone = { jarvis.agent.clock.zoneName() }
+    }
 
     /** Set by the platform: the clipboard and the Gemini app. Null on iOS (on hold). */
     var handOffHost: HandOffHost? = null
@@ -220,12 +223,13 @@ class Memory internal constructor(
     /** Reads the working set again (one read). Keeps the last one when the read fails. Returns the new one, or null. */
     suspend fun refreshWorkingSet(): com.kbhatiya999.jarvis.core.memory.local.WorkingSet? {
         if (!settings.neo4jConfigured || !settings.graphReady) return null
-        val tz = currentWorkingSet()?.tz ?: "UTC"
+        val tz = currentWorkingSet()?.tz ?: jarvis.agent.clock.zoneName()
         return try {
             val row = com.kbhatiya999.jarvis.core.memory.local.WorkingSetReader.readRow(graph, tz) ?: return null
             val ws = com.kbhatiya999.jarvis.core.memory.local.WorkingSetReader.fromRow(row, now, connectionKey(), tz)
             workingSetStore.save(row, ws.readAt, ws.connection, ws.tz)
             workingSet.value = ws
+            fillTimezone(ws)
             onWorkingSet?.invoke(ws)
             refreshCatalogueIfStale()
             ws
@@ -236,6 +240,20 @@ class Memory internal constructor(
             JarvisLog.w("Memory", "working set not read: ${e.message}")
             null
         }
+    }
+
+    /**
+     * A profile with a name but no timezone gets the phone's: every date Jarvis writes (and the Gemini app's, which reads the profile) depends on it.
+     * Written once through the outbox, only into the gap (never over a value that is there), and said in the chat. Without this runs would use the
+     * phone's zone anyway (see [SkillRuntime.defaultZone]), but Gemini would not.
+     */
+    private suspend fun fillTimezone(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet) {
+        if (!ws.ready || ws.profile.isEmpty() || ws.profile["timezone"] != null) return
+        val zone = jarvis.agent.clock.zoneName()
+        if (zone == "UTC" || queue.items().any { it.id == "profile:timezone" }) return // no real zone known, or already on its way
+        queue.add(com.kbhatiya999.jarvis.core.memory.local.ProfileWrites.timezone(zone, now))
+        jarvis.conversation.addDecision("Your profile had no timezone, so I set it to this phone's: $zone. Tell me if it is wrong.")
+        try { flushQueue() } catch (e: CancellationException) { throw e } catch (e: Exception) { JarvisLog.w("Memory", "timezone not sent", e) }
     }
 
     /** Reads the catalogue again when the copy is older than [Catalogue.MAX_AGE_MS] or from another database. Never throws. */
@@ -667,6 +685,7 @@ class Memory internal constructor(
     private fun wakeRules() = WakeRules(
         enabled = settings.proactive && settings.neo4jConfigured,
         quietHours = jarvis.active.quietHours,
+        quietRanges = jarvis.active.quietRanges,
         floorMs = settings.floorHours * 3_600_000L,
         minGapMs = settings.minGapMinutes * 60_000L,
         dailyCap = settings.dailyCap,

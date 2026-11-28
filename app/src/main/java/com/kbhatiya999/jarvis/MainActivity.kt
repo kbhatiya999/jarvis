@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -85,11 +86,12 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize(), color = Background) {
                     val vm: JarvisViewModel = viewModel()
                     // Any text on any screen can be selected and copied (long-press); the chat list scopes it per message (see ChatScreen).
-                    val keyScreen = vm.jarvis.apiKey.observe().isNullOrBlank() || vm.editingKey
+                    // Jarvis opens only once it has a key for every provider (Gemini, Groq, OpenRouter): this screen asks for each missing one, with the page that makes it.
+                    val keyScreen = vm.jarvis.apiKey.observe().isNullOrBlank() || vm.editingKey || vm.jarvis.memory.settings.live().missingKeys().isNotEmpty()
                     androidx.compose.runtime.CompositionLocalProvider(LocalManageAccounts provides (if (keyScreen) null else ({ vm.open("accounts", vm.screen) }))) {
                     SelectionContainer {
                     when {
-                        vm.jarvis.apiKey.observe().isNullOrBlank() || vm.editingKey -> KeyScreen(vm)
+                        keyScreen -> KeyScreen(vm)
                         vm.screen == "active" -> ActiveScreen(vm)
                         vm.screen == "contacts" -> ContactsScreen(vm)
                         vm.screen == "logs" -> LogsScreen(vm)
@@ -158,20 +160,28 @@ private fun KeyScreen(vm: JarvisViewModel) {
     var show by remember { mutableStateOf(false) }
     val current = vm.jarvis.apiKey.observe()
 
+    val keySettings = vm.jarvis.memory.settings.live()
+    val needGemini = current == null || vm.editingKey
+    val others = listOf(com.kbhatiya999.jarvis.core.memory.Provider.GROQ, com.kbhatiya999.jarvis.core.memory.Provider.OPENROUTER).filter { keySettings.key(it) == null }
+
     Column(
-        Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(24.dp),
+        Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.Center,
     ) {
         Text("J.A.R.V.I.S.", color = Accent, fontSize = 32.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        Text(if (current == null) "Add your Gemini API key." else "Replace the Gemini API key.")
-        Spacer(Modifier.height(20.dp))
+        if (others.isNotEmpty() && !vm.editingKey) {
+            Text("Jarvis needs an API key from each of Gemini, Groq and OpenRouter. Free ones are enough. Add the missing ones to continue.")
+            Spacer(Modifier.height(20.dp))
+        }
+        if (needGemini) run {
+        Text(if (current == null) "Gemini API key" else "Replace the Gemini API key.", fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(12.dp))
         Text("1. Open Google AI Studio and sign in.")
         Text("2. Tap \"Create API key\" and copy it.")
         Text("3. Paste it below.")
         Spacer(Modifier.height(12.dp))
         // The key belongs to a Google account (and its billing tier decides whether the free models are billed): the page can be opened as the intended one.
-        val keySettings = vm.jarvis.memory.settings.live()
         var tweak by remember { mutableStateOf(keySettings.activeKey(com.kbhatiya999.jarvis.core.memory.Provider.GEMINI)?.page ?: com.kbhatiya999.jarvis.core.memory.PageTweak()) }
         OutlinedButton(onClick = { GeminiHandOff.openInBrowser(context, com.kbhatiya999.jarvis.core.memory.ProviderLinks.keysPage(com.kbhatiya999.jarvis.core.memory.Provider.GEMINI, tweak, keySettings.geminiAccount)) }) { Text("Open Google AI Studio") }
         Spacer(Modifier.height(8.dp))
@@ -200,5 +210,43 @@ private fun KeyScreen(vm: JarvisViewModel) {
             }, enabled = key.isNotBlank()) { Text("Save") }
             if (current != null) TextButton(onClick = { vm.editingKey = false }) { Text("Cancel") }
         }
+        }
+        if (!vm.editingKey) others.forEach { p ->
+            Spacer(Modifier.height(28.dp))
+            OtherKeyBlock(vm, p)
+        }
     }
+}
+
+/** One required key that is still missing: the page that makes it (a button, and the address in words), a paste field, and Save. Saved, the block goes away. */
+@Composable
+private fun OtherKeyBlock(vm: JarvisViewModel, p: com.kbhatiya999.jarvis.core.memory.Provider) {
+    val settings = vm.jarvis.memory.settings.live()
+    var key by remember(p) { mutableStateOf("") }
+    var show by remember(p) { mutableStateOf(false) }
+    Text("${p.label} API key", fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(8.dp))
+    Text("1. Open the ${p.label} keys page and sign in (it is free).")
+    Text("2. Create an API key and copy it.")
+    Text("3. Paste it below.")
+    Spacer(Modifier.height(8.dp))
+    KeyPageButton(p, settings)
+    Text(settings.keyPage(p), fontSize = 12.sp, color = Color.Gray)
+    Spacer(Modifier.height(8.dp))
+    OutlinedTextField(
+        value = key,
+        onValueChange = { key = it },
+        label = { Text("${p.label} API key") },
+        placeholder = { Text(com.kbhatiya999.jarvis.core.memory.ProviderLinks.keyStart(p) + "...") },
+        singleLine = true,
+        visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
+        trailingIcon = { TextButton(onClick = { show = !show }) { Text(if (show) "Hide" else "Show") } },
+        modifier = Modifier.fillMaxWidth(),
+    )
+    if (key.isNotBlank() && !com.kbhatiya999.jarvis.core.memory.ProviderLinks.looksRight(p, key)) {
+        Text("A ${p.label} key starts with ${com.kbhatiya999.jarvis.core.memory.ProviderLinks.keyStart(p)}. Check that you copied the right one.", fontSize = 12.sp, color = Color(0xFFFFB74D))
+    }
+    Text("Stored only on this device, encrypted.", fontSize = 12.sp, color = Color.Gray)
+    Spacer(Modifier.height(8.dp))
+    Button(onClick = { settings.addKey(p, "${p.label} key", key.trim()) }, enabled = key.isNotBlank()) { Text("Save ${p.label} key") }
 }

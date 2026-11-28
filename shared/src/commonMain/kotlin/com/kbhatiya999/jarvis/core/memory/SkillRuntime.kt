@@ -41,6 +41,9 @@ class SkillRuntime(private val chat: ChatClient, private val graph: GraphStore) 
         const val NOT_SET_UP = "not set up"
     }
 
+    /** The time zone to use while the profile has none: the phone's own (set by the app), so "6 pm" and "today" mean where the person is. */
+    var defaultZone: () -> String = { "UTC" }
+
     /** The phone's word search, when the app has built one: words in (and whether private items may be shown), a few lines of matches out. */
     var searchHere: ((words: String, privateAllowed: Boolean) -> String)? = null
 
@@ -83,7 +86,7 @@ class SkillRuntime(private val chat: ChatClient, private val graph: GraphStore) 
                 0, false, NOT_SET_UP,
             )
         }
-        val tz = profile["timezone"]?.takeIf { it.isNotBlank() } ?: "UTC"
+        val tz = profile["timezone"]?.takeIf { it.isNotBlank() } ?: defaultZone()
         val tools = GraphTools(graph, GraphPolicy(thirdParty = model.provider.thirdParty, allowPrivate = allowPrivate), confirm)
         val phoneTools = buildList {
             if (kind == RunKind.QUICK) add(PhoneTools.escalate)

@@ -3,6 +3,7 @@ package com.kbhatiya999.jarvis.core.memory
 import com.kbhatiya999.jarvis.core.FakePlatform
 import com.kbhatiya999.jarvis.core.Jarvis
 import com.kbhatiya999.jarvis.core.agent.Outcome
+import com.kbhatiya999.jarvis.core.HourRange
 import com.kbhatiya999.jarvis.core.agent.UtcClock
 import com.kbhatiya999.jarvis.core.memory.local.Intention
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSetReader
@@ -54,6 +55,23 @@ class WakeTest {
         assertEquals(WakeReason.PLANNED, plan.reason, "and stays the planned talk")
         val floor = WakePlanner.next(at("22:30"), ws(), rules, WakeLog(lastWakeAt = at("22:00")), 0, 0, clock)!!
         assertEquals(WakeReason.MORNING, floor.reason); assertEquals(at("07:00", "2027-01-16"), floor.at)
+    }
+
+    @Test fun severalQuietRangesAreAllKept() {
+        val two = rules.copy(quietRanges = listOf(HourRange(23, 7), HourRange(13, 15)))
+        // 12:30 is open, 13:30 is in the second range: a talk planned then moves to 15:00, not to the morning.
+        val plan = WakePlanner.next(at("12:30"), ws(Intention("w", "Call", at("13:30"))), two, WakeLog(lastWakeAt = at("12:00")), 0, 0, clock)!!
+        assertEquals(at("15:00"), plan.at); assertEquals(WakeReason.PLANNED, plan.reason)
+        assertEquals("quiet hours", WakePlanner.mustStayQuiet(at("13:45"), two, WakeLog(), 0, 0, clock))
+        assertNull(WakePlanner.mustStayQuiet(at("15:00"), two, WakeLog(), 0, 0, clock))
+        assertNull(WakePlanner.mustStayQuiet(at("13:45"), rules, WakeLog(), 0, 0, clock), "with only the night, the afternoon is open")
+        // Back to back ranges are crossed in one go.
+        val back = rules.copy(quietRanges = listOf(HourRange(8, 10), HourRange(10, 12)))
+        assertEquals(at("12:00"), WakePlanner.firstAwake(at("08:10"), back, clock))
+        // Ranges that cover the whole day cannot hang the planner.
+        val all = rules.copy(quietRanges = listOf(HourRange(0, 12), HourRange(12, 0)))
+        assertEquals(at("08:00"), WakePlanner.firstAwake(at("08:00"), all, clock), "with no open hour it gives up and answers with the time it was given")
+        assertTrue(WakePlanner.next(at("09:00"), ws(), all, WakeLog(), 0, 0, clock) != null)
     }
 
     @Test fun twoWakesAreNeverTooCloseAndAskedForQuietIsKept() {

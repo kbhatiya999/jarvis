@@ -31,10 +31,10 @@ data class WakeRules(
     val floorMs: Long = 3 * 3_600_000L,
     val minGapMs: Long = 20 * 60_000L,
     val dailyCap: Int = 8,
-    val quietStartHour: Int = 23,
-    val quietEndHour: Int = 7,
+    /** The stretches of the day it stays silent in (any number), used while [quietHours] is on. */
+    val quietRanges: List<com.kbhatiya999.jarvis.core.HourRange> = listOf(com.kbhatiya999.jarvis.core.HourRange.NIGHT),
 ) {
-    fun isQuiet(hour: Int) = quietHours && (if (quietStartHour > quietEndHour) hour >= quietStartHour || hour < quietEndHour else hour in quietStartHour until quietEndHour)
+    fun isQuiet(hour: Int) = quietHours && com.kbhatiya999.jarvis.core.HourRange.anyContains(quietRanges, hour)
 }
 
 /** What the phone remembers about its own speaking up today: for the daily cap, the gap, and backing off when it is ignored (charter G1). */

@@ -14,6 +14,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -32,6 +33,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
@@ -56,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.kbhatiya999.jarvis.core.ActiveMode
+import com.kbhatiya999.jarvis.core.HourRange
 
 private val Ok = Color(0xFF81C784)
 private val Missing = Color(0xFFE57373)
@@ -145,6 +149,9 @@ fun ActiveScreen(vm: JarvisViewModel) {
     var custom by remember { mutableStateOf(cooldown !in COOLDOWN_PRESETS.map { it.first }) }
     var customText by remember { mutableStateOf(if (custom) cooldown.toString() else "") }
     var quiet by remember { mutableStateOf(settings.quietHours) }
+    // Shown as edited (a half-made range may be empty for a moment); only the non-empty ones are kept.
+    var quietRanges by remember { mutableStateOf(settings.quietRanges) }
+    var speakOnCalls by remember { mutableStateOf(settings.speakOnCalls) }
     var listen by remember { mutableStateOf(settings.listenSeconds) }
     var locked by remember { mutableStateOf(settings.speakWhenLocked) }
     var interruptMode by remember { mutableStateOf(settings.interruptMode) }
@@ -321,7 +328,7 @@ fun ActiveScreen(vm: JarvisViewModel) {
         Section(
             "Speaking up",
             summary = "At most ${if (cooldown == 0) "on every app open" else "once every ${formatSeconds(cooldown)}"}" +
-                if (quiet) ", quiet at night" else "",
+                if (quiet) ", quiet: " + HourRange.describe(quietRanges) else "",
         ) {
             Text("How often, when you open an app", fontWeight = FontWeight.Bold)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -348,8 +355,26 @@ fun ActiveScreen(vm: JarvisViewModel) {
                     modifier = Modifier.width(160.dp),
                 )
             }
-            Setting("Quiet hours", "Silent from 11 pm to 7 am", quiet) { quiet = it; settings.quietHours = it }
-            Text("Always silent during calls, in Do Not Disturb and in silent mode.", fontSize = 13.sp, color = Hint)
+            Setting("Quiet hours", "Jarvis stays silent in the hours below. Add as many stretches as you need.", quiet) { quiet = it; settings.quietHours = it }
+            if (quiet) {
+                quietRanges.forEachIndexed { i, r ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        HourPicker(r.from) { h -> quietRanges = quietRanges.toMutableList().also { it[i] = r.copy(from = h) }; settings.quietRanges = quietRanges }
+                        Text("to")
+                        HourPicker(r.to) { h -> quietRanges = quietRanges.toMutableList().also { it[i] = r.copy(to = h) }; settings.quietRanges = quietRanges }
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = { quietRanges = quietRanges.filterIndexed { j, _ -> j != i }; settings.quietRanges = quietRanges }) { Text("Remove") }
+                    }
+                    if (r.isEmpty) Text("From and to are the same hour, so this covers nothing.", fontSize = 13.sp, color = Warn)
+                }
+                if (quietRanges.none { !it.isEmpty }) Text("No quiet hours are set: Jarvis may speak at any hour.", fontSize = 13.sp, color = Hint)
+                OutlinedButton(onClick = { quietRanges = quietRanges + HourRange(13, 14); settings.quietRanges = quietRanges }) { Text("Add a range") }
+                Text("An end earlier than the start runs through midnight: 11 pm to 7 am is the night.", fontSize = 13.sp, color = Hint)
+            }
+            Setting("Speak up during calls", "Jarvis may speak while a call or voice chat is on. Off: it waits until the call ends.", speakOnCalls) {
+                speakOnCalls = it; settings.speakOnCalls = it
+            }
+            Text("Do Not Disturb, silent mode and a ringing phone always hold it back.", fontSize = 13.sp, color = Hint)
         }
 
         // --- Answering ---
@@ -445,6 +470,18 @@ private fun Section(title: String, summary: String, startOpen: Boolean = false, 
         }
         AnimatedVisibility(open) {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+        }
+    }
+}
+
+/** An hour of the day, chosen from a menu ("11 pm", "midnight"). */
+@Composable
+private fun HourPicker(hour: Int, onPick: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { open = true }) { Text(HourRange.hourLabel(hour)) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            (0..23).forEach { h -> DropdownMenuItem(text = { Text(HourRange.hourLabel(h)) }, onClick = { onPick(h); open = false }) }
         }
     }
 }

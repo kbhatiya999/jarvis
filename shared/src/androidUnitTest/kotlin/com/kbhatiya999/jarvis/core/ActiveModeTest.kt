@@ -65,6 +65,60 @@ class ActiveModeTest {
     }
 
     @Test
+    fun quietHoursAreAListOfRangesStartingWithTheOldNight() {
+        reset()
+        val store = platform.store("jarvis_active") as MemStore
+        store.map.remove("quiet_ranges")
+        assertEquals(listOf(HourRange(23, 7)), active.quietRanges, "until chosen, quiet hours are what they always were")
+
+        active.quietRanges = listOf(HourRange(23, 7), HourRange(13, 15), HourRange(18, 0))
+        assertEquals(listOf(HourRange(23, 7), HourRange(13, 15), HourRange(18, 0)), active.quietRanges, "kept, in order")
+        for (quiet in listOf(23, 0, 6, 13, 14, 18, 21)) assertFalse(active.allowed(hour = quiet), "$quiet is inside a range")
+        for (open in listOf(7, 12, 15, 17)) assertTrue(active.allowed(hour = open), "$open is outside every range")
+
+        active.quietHours = false
+        assertTrue(active.allowed(hour = 13), "the switch turns every range off at once")
+        active.quietHours = true
+
+        active.quietRanges = emptyList()
+        assertEquals(emptyList(), active.quietRanges, "an empty list is a choice: nothing is quiet")
+        assertTrue(active.allowed(hour = 2))
+        store.map.remove("quiet_ranges")
+    }
+
+    @Test
+    fun aRangeWithTheSameStartAndEndCoversNothing() {
+        reset()
+        active.quietRanges = listOf(HourRange(9, 9), HourRange(12, 13))
+        assertEquals(listOf(HourRange(12, 13)), active.quietRanges, "an empty range is not kept, so half an edit never silences the day")
+        assertTrue(active.allowed(hour = 9))
+        (platform.store("jarvis_active") as MemStore).map.remove("quiet_ranges")
+    }
+
+    @Test
+    fun rangesAreStoredAndReadBackAndDamageIsIgnored() {
+        assertEquals("23-7;13-15", HourRange.format(listOf(HourRange(23, 7), HourRange(13, 15))))
+        assertEquals(listOf(HourRange(23, 7), HourRange(13, 15)), HourRange.parse("23-7;13-15"))
+        assertEquals(emptyList(), HourRange.parse("-"))
+        assertEquals(null, HourRange.parse(null)); assertEquals(null, HourRange.parse("late"))
+        assertEquals(HourRange(1, 0), HourRange.parse("25-24")!!.single(), "hours wrap into the day")
+        assertEquals("11 pm to 7 am, noon to 1 pm", HourRange.describe(listOf(HourRange(23, 7), HourRange(12, 13), HourRange(5, 5))))
+        assertEquals("no quiet hours", HourRange.describe(emptyList()))
+        assertEquals("6 pm to midnight", HourRange(18, 0).label())
+    }
+
+    @Test
+    fun jarvisSpeaksDuringCallsUnlessToldNotTo() {
+        val store = platform.store("jarvis_active") as MemStore
+        store.map.remove("speak_on_calls")
+        assertTrue(active.speakOnCalls, "a call is not a reason to stay silent by default")
+        active.speakOnCalls = false
+        assertFalse(active.speakOnCalls)
+        active.speakOnCalls = true
+        store.map.remove("speak_on_calls")
+    }
+
+    @Test
     fun needsApiKey() {
         reset()
         jarvis.saveApiKey("")

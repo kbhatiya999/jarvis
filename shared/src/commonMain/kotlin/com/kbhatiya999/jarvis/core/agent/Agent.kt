@@ -267,6 +267,9 @@ interface AgentClock {
 
     /** ISO day of the week in the user's time zone: 1 = Monday … 7 = Sunday. */
     fun dayOfWeek(millis: Long): Int
+
+    /** The IANA name of the time zone this clock tells time in ("Asia/Kolkata"): the phone's own, used until a profile names one. */
+    fun zoneName(): String = "UTC"
 }
 
 /** A clock in UTC: tests and platforms that don't provide their own. */

@@ -448,6 +448,9 @@ class MemorySettings(
 
     val keys: Set<Provider> get() = Provider.entries.filter { key(it) != null }.toSet()
 
+    /** The providers that still have no key. Jarvis asks for all of them (Gemini, Groq and OpenRouter) before it opens. */
+    fun missingKeys(): List<Provider> = Provider.entries.filter { key(it) == null }
+
     // ---- the toggle and the Gemini hand-off
     /** "Powerful models": everything runs on this phone, Groq and OpenRouter may be used, nothing is handed to the Gemini app. */
     var powerful: Boolean
@@ -463,6 +466,7 @@ class MemorySettings(
      * (the dropdown before ticks) is kept as ticked, with the suggested ones, the first time this is read.
      */
     fun chosen(c: TaskClass): List<ModelRef> {
+        switchOffHydrogenOnce()
         val listed = ModelCatalog.listed(customModels).map { it.ref }
         val stored = store.get("chosen_${c.name}")
         if (stored == null) {
@@ -474,6 +478,21 @@ class MemorySettings(
         }
         val set = stringList(stored).mapNotNull { ModelRef.decode(it) }.toSet()
         return listed.filter { it in set }
+    }
+
+    /**
+     * Gemini 4 Hydrogen is no longer ticked by default. A phone that already holds its own ticks may have it ticked from the days it was the default, so it is
+     * unticked there once; ticking it again afterwards sticks.
+     */
+    private fun switchOffHydrogenOnce() {
+        if (store.get(HYDROGEN_OFF) != null) return
+        store.set(HYDROGEN_OFF, "done")
+        val hydrogen = ModelRef(Provider.GEMINI, "gemini-4-hydrogen")
+        for (c in TaskClass.entries) {
+            val stored = store.get("chosen_${c.name}") ?: continue
+            val refs = stringList(stored).mapNotNull { ModelRef.decode(it) }
+            if (hydrogen in refs) store.set("chosen_${c.name}", stringListJson((refs - hydrogen).map { it.encode() }))
+        }
     }
 
     fun isChecked(c: TaskClass, m: ModelRef) = m in chosen(c)
@@ -606,3 +625,6 @@ class MemorySettings(
         k to (if (v is Number) JsonPrimitive(v) else JsonPrimitive(v.toString()))
     })
 }
+
+/** Set once Gemini 4 Hydrogen was unticked on a phone that already held its own ticks. */
+private const val HYDROGEN_OFF = "migrated_hydrogen_off"

@@ -161,7 +161,7 @@ exact alarms (`AlarmScheduler`, re-armed after reboot, handled once) carry **one
 - otherwise a **regular look** every 3 hours; the first one after quiet hours is the **morning** look;
 - with the toggle on, a **night sort** at 2:30 when 15 or more things are unsorted or the oldest is more than 2 days old.
 
-Then moved out of quiet hours (from Active mode), past a "be quiet until" the person asked for, past a used-up free quota, never closer
+Then moved out of **quiet hours** (Active mode, Speaking up: a list of any number of hour ranges, from an hour to an hour, one running through midnight if it ends earlier than it starts; the default is the one range 11 pm to 7 am, the switch turns them all off, and a range whose start equals its end covers nothing), past a "be quiet until" the person asked for, past a used-up free quota, never closer
 than 10 minutes to the last wake, and to tomorrow once today's cap of spoken talks (8) is reached.
 
 **On a wake** (an expedited WorkManager job, because a model call outlasts a broadcast): read the working set again; check it may speak
@@ -170,7 +170,7 @@ have moved or finished it; then no model is even asked); run a **light wake turn
 words. It ends in `speak(text)` or `stay_quiet(reason)`; both are logged. A night sort runs on the deep side and only on the charger and Wi-Fi.
 
 **Delivering a talk** (Android 14 will not start the microphone service from the background):
-1. Active mode is running and it is a good moment (not on a call, not Do Not Disturb, not silent, not locked unless allowed) → a **voice
+1. Active mode is running and it is a good moment (not Do Not Disturb, not silent, not ringing, not locked unless allowed; a **call** holds it back only if the person turns off "Speak up during calls", which is **on by default**) → a **voice
    conversation** Jarvis starts. It listens 20 s for an answer; each decision goes to `ask_jarvis` and is written by the skill.
 2. Otherwise, if Jarvis is the default assistant or the AppWatcher accessibility service is on → the talk screen is started from the
    background (`TalkActivity`), which may start voice (a system exemption; **not verified on the phone**).
@@ -560,6 +560,20 @@ toggle is off, do the wide and deep work. Sections 4, 7 and 9 describe the shape
 | Schema upgrade | `MemorySchema.upgrade` | full-text `event_text` and an index on `Event.sorted_at`, `IF NOT EXISTS`, once per database |
 | Screens | `MindScreen` ("What Jarvis has in mind", from Settings, Active mode and the chat's "What's next"), `ActiveScreen` (Speaking up) | the next wake and why, planned talks, today, hurdles, unsorted with "Hand them to Gemini to sort", the last read, waiting writes, "Look around now", "Speak up again"; speaking up on or off, talks a day, time between talks, regular look interval |
 
+**Keys and Hydrogen (2026-11-28).** Jarvis asks for a key from **every** provider before it opens: Gemini, Groq and OpenRouter (`MemorySettings.missingKeys`).
+The first screen shows one block for each missing key, with a button that opens the provider's key page and the address in words (Groq
+`https://console.groq.com/keys`, OpenRouter `https://openrouter.ai/settings/keys`, Gemini Google AI Studio), a paste field and a hint when the key does not
+start as that provider's keys do. There is no way past it until all three are saved; removing one later asks again. Groq and OpenRouter models still run only
+while "Run everything on this phone" is on: having the keys does not turn it on. **Gemini 4 Hydrogen** is still listed (newest first) but ticked for nothing
+by default; a phone that already held its own ticks has it unticked once, and ticking it again sticks.
+
+**Date, time and timezone.** The app's own clock (wakes, quiet hours, "6 pm") is the phone's, which is Asia/Kolkata with automatic time and zone on
+(checked 2026-11-28). The memory runs use the **profile's** timezone (`Person {id:'me'}.timezone`), and used to fall back to UTC when the profile had
+none, while the prompt showed the phone's local time: a mismatch that would write dates hours off. Now the fallback is the phone's zone
+(`AgentClock.zoneName`, `SkillRuntime.defaultZone`), and when a profile has a name but no timezone the app writes the phone's once, through the outbox,
+only into the gap (`ProfileWrites`), and says so in the chat. It never overwrites a value that is there (live-tested). A phone whose zone is plain UTC
+writes nothing.
+
 **Word search.** A small inverted index in plain Kotlin, rebuilt only when one of its sources changes, over: the **catalogue** (every filed item,
 Area, person and thing by title, with its kind, home and status; never the vault; read whole every 6 hours, since a personal graph is a few thousand
 items), the **working set**, the **chats**, and raw words still **waiting in the outbox**. Words are compared without case, accents or simple
@@ -581,6 +595,7 @@ out, archived marked), the schema upgrade twice, and the integrity checks after 
 **Not verified** (needs the phone, a real model or the real Aura):
 - a wake firing from its alarm on the phone, the voice talk it starts, and the notification with Reply;
 - tier 2 (starting the talk from the background as default assistant or with AppWatcher) on kb's Android version;
+- speaking while a call holds the audio (the default now): whether the voice session starts and can be heard over a VoIP call;
 - how a real light model judges "quick or deep" and "speak or stay quiet" with kb's key;
 - the thought-signature fix against a real Gemini key;
 - whether the Aura MCP accepts the schema upgrade's index statements (nothing depends on `event_text` if it does not);

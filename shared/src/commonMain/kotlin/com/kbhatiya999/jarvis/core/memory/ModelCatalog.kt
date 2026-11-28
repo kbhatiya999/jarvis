@@ -49,7 +49,8 @@ object ModelCatalog {
     private val none = emptySet<Role>()
 
     val defaults: List<ModelOption> = listOf(
-        ModelOption(Provider.GEMINI, "gemini-4-hydrogen", "Gemini 4 Hydrogen", both, Tier.FREE, "2026-11-12"),
+        // Listed, but ticked for nothing until the person ticks it (kb, 2026-11-28: "disable hydrogen by default"). It stays first in the list: the list is newest first.
+        ModelOption(Provider.GEMINI, "gemini-4-hydrogen", "Gemini 4 Hydrogen", none, Tier.FREE, "2026-11-12"),
         ModelOption(Provider.GEMINI, "gemini-3.8-flash", "Gemini 3.8 Flash", both, Tier.FREE, "2026-09-02"),
         ModelOption(Provider.GEMINI, "gemini-3.6-flash", "Gemini 3.6 Flash", both, Tier.FREE, "2026-07-21"),
         ModelOption(Provider.GEMINI, "gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite", lite, Tier.FREE, "2026-07-21"),

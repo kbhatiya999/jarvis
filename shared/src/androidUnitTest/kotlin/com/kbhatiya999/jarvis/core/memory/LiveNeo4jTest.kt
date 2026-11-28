@@ -148,6 +148,14 @@ class LiveNeo4jTest {
         assertTrue(ws.ready && ws.profile["name"] == "kb", "$ws")
         assertTrue(ws.list("fresh").isNotEmpty(), "what was said lately: ${ws.sections}")
         if (!gemini) assertEquals(0, graph.run("MATCH (n) WHERE n.by STARTS WITH 'gemini' RETURN n").rows.size)
+        // The app fills a missing profile timezone and never overwrites one: the same statement twice, with another zone the second time.
+        graph.run("MATCH (p:Person {id: 'me'}) REMOVE p.timezone", write = true)
+        val tzWrite = com.kbhatiya999.jarvis.core.memory.local.ProfileWrites.timezone("Asia/Kolkata", 1_800_000_000_000)
+        assertEquals(listOf("me"), graph.run(tzWrite.statement, tzWrite.params, write = true).strings("id"), "the profile exists, so the outbox counts it as sent")
+        assertEquals("Asia/Kolkata", graph.run("MATCH (p:Person {id: 'me'}) RETURN p.timezone AS tz").strings("tz").single())
+        val other = com.kbhatiya999.jarvis.core.memory.local.ProfileWrites.timezone("Europe/Berlin", 1_800_000_100_000)
+        assertEquals(listOf("me"), graph.run(other.statement, other.params, write = true).strings("id"))
+        assertEquals("Asia/Kolkata", graph.run("MATCH (p:Person {id: 'me'}) RETURN p.timezone AS tz").strings("tz").single(), "a value that is there is left alone")
         // The catalogue the phone searches by words: every filed item and Area by title, an archived item marked so, and never the vault.
         graph.run("CREATE (n:Note {id: 'vault-1', title: 'Bank PIN hint', visibility: 'vault'})", write = true)
         val catalogue = com.kbhatiya999.jarvis.core.memory.local.Catalogue.read(graph)

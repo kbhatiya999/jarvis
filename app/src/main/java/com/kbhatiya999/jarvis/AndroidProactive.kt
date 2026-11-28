@@ -41,7 +41,9 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
         val nm = context.getSystemService(NotificationManager::class.java)
         val locked = context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
         val screenOn = context.getSystemService(PowerManager::class.java)?.isInteractive == true
-        val call = audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION || audio.mode == AudioManager.MODE_RINGTONE
+        val ringing = audio.mode == AudioManager.MODE_RINGTONE
+        // A call only holds Jarvis back when the person chose that (Active mode, "Speak up during calls"; on by default).
+        val call = (audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION) && !Settings(context).speakOnCalls
         val dnd = nm.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL
         val silent = audio.ringerMode == AudioManager.RINGER_MODE_SILENT
         val headphones = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
@@ -56,6 +58,7 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
         val speakWhenLocked = Settings(context).speakWhenLocked
         val whyNot = when {
             !ActiveModeService.running -> "active mode is off"
+            ringing -> "the phone is ringing"
             call -> "on a call"
             dnd -> "Do Not Disturb is on"
             silent -> "the phone is on silent"
@@ -63,6 +66,7 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
             else -> null
         }
         val notes = buildList {
+            if (ringing) add("the phone is ringing")
             if (call) add("on a call")
             if (dnd) add("Do Not Disturb")
             if (!screenOn) add("screen off")

@@ -83,6 +83,8 @@ object PhoneClock : AgentClock {
 
     override fun dayOfWeek(millis: Long) = Instant.ofEpochMilli(millis).atZone(zone).dayOfWeek.value
 
+    override fun zoneName(): String = zone.id
+
     private fun String.lowercaseAmPm() = replace("AM", "am").replace("PM", "pm")
 }
 

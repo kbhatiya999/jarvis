@@ -1,6 +1,7 @@
 package com.kbhatiya999.jarvis.core.memory
 
 import com.kbhatiya999.jarvis.core.FakePlatform
+import com.kbhatiya999.jarvis.core.stringListJson
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -53,7 +54,7 @@ class ModelChoiceTest {
 
     @Test fun lightAndHeavyAreTickedSeparatelyAndKeepTheListsOrder() {
         val h = Harness(); val s = h.settings()
-        val lite = ModelRef(Provider.GEMINI, "gemini-3.5-flash-lite"); val big = ModelRef(Provider.GEMINI, "gemini-4-hydrogen")
+        val lite = ModelRef(Provider.GEMINI, "gemini-3.5-flash-lite"); val big = ModelRef(Provider.GEMINI, "gemini-3.8-flash")
         s.setChecked(TaskClass.HEAVY, lite, true)
         assertTrue(s.isChecked(TaskClass.HEAVY, lite) && s.isChecked(TaskClass.HEAVY, big), "ticking one does not untick the others")
         assertTrue(s.chosen(TaskClass.HEAVY).indexOf(big) < s.chosen(TaskClass.HEAVY).indexOf(lite), "the newest listed first, whatever the order of ticking")
@@ -63,6 +64,45 @@ class ModelChoiceTest {
         val again = h.settings()
         assertEquals(s.chosen(TaskClass.LIGHT), again.chosen(TaskClass.LIGHT), "kept across a restart")
         assertEquals(s.chosen(TaskClass.HEAVY), again.chosen(TaskClass.HEAVY))
+    }
+
+    @Test fun geminiHydrogenIsListedButOffByDefault() {
+        val hydrogen = ModelRef(Provider.GEMINI, "gemini-4-hydrogen")
+        assertTrue(ModelCatalog.listed().any { it.ref == hydrogen }, "it is still in the list, to tick")
+        for (c in TaskClass.entries) assertFalse(hydrogen in ModelCatalog.suggested(c), "not suggested for $c")
+        val s = Harness().settings()
+        for (c in TaskClass.entries) assertFalse(s.isChecked(c, hydrogen), "not ticked for $c on a fresh phone")
+        assertTrue(ModelCatalog.first(Role.HEAVY, setOf(Provider.GEMINI))?.id != "gemini-4-hydrogen")
+        s.setChecked(TaskClass.HEAVY, hydrogen, true)
+        assertTrue(s.isChecked(TaskClass.HEAVY, hydrogen), "the person can still tick it")
+    }
+
+    @Test fun aPhoneThatHadHydrogenTickedLosesItOnceAndKeepsItIfTickedAgain() {
+        val h = Harness()
+        val hydrogen = ModelRef(Provider.GEMINI, "gemini-4-hydrogen"); val flash = ModelRef(Provider.GEMINI, "gemini-3.8-flash")
+        // Own choices made before: Hydrogen and a Flash model ticked for heavy, only Hydrogen for light.
+        h.platform.store("jarvis_memory").set("chosen_HEAVY", stringListJson(listOf(hydrogen.encode(), flash.encode())))
+        h.platform.store("jarvis_memory").set("chosen_LIGHT", stringListJson(listOf(hydrogen.encode())))
+        val s = h.settings()
+        assertEquals(listOf(flash), s.chosen(TaskClass.HEAVY), "unticked, the rest is left alone")
+        assertEquals(emptyList(), s.chosen(TaskClass.LIGHT), "an own choice that held only Hydrogen is now empty, as the screen shows")
+        s.setChecked(TaskClass.HEAVY, hydrogen, true)
+        assertTrue(s.isChecked(TaskClass.HEAVY, hydrogen))
+        assertTrue(h.settings().isChecked(TaskClass.HEAVY, hydrogen), "ticked again, it stays ticked after a restart: the switch-off happens once")
+    }
+
+    @Test fun jarvisAsksForAKeyFromEveryProvider() {
+        var gemini: String? = null // the app keeps the Gemini key itself; the settings read and write it through these
+        val s = MemorySettings(FakePlatform(), { gemini }) { gemini = it }
+        assertEquals(listOf(Provider.GEMINI, Provider.GROQ, Provider.OPENROUTER), s.missingKeys())
+        s.addKey(Provider.GROQ, "Groq key", "gsk_test")
+        assertEquals(listOf(Provider.GEMINI, Provider.OPENROUTER), s.missingKeys())
+        s.setKey(Provider.GEMINI, "AIza-test"); s.addKey(Provider.OPENROUTER, "OpenRouter key", "sk-or-v1-test")
+        assertEquals(emptyList(), s.missingKeys())
+        s.removeKey(Provider.GROQ, s.activeKey(Provider.GROQ)!!.id)
+        assertEquals(listOf(Provider.GROQ), s.missingKeys(), "remove one and it is asked for again")
+        assertEquals("https://console.groq.com/keys", s.keyPage(Provider.GROQ))
+        assertEquals("https://openrouter.ai/settings/keys", s.keyPage(Provider.OPENROUTER))
     }
 
     @Test fun everythingCanBeUntickedAndReset() {
