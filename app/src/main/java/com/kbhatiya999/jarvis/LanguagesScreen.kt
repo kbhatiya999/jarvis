@@ -11,11 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -54,23 +51,23 @@ fun LanguagesScreen(vm: JarvisViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { vm.closeScreen() }) { Text("Back") }
+            AppButton("Back", ButtonKind.Text) { vm.closeScreen() }
             Text("Languages", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
         Text(
             "Jarvis listens for all of these, so you can mix them (Hinglish works). It speaks the first one and " +
                 "answers in whichever of them you just spoke. Notes and messages stay in the language you used.",
-            color = Color.LightGray,
+            color = Ui.Muted,
         )
 
         codes.forEachIndexed { i, code ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(Languages.label(code))
-                    if (i == 0) Text("Jarvis speaks this by default", color = Color.Gray, fontSize = 12.sp)
+                    if (i == 0) Text("Jarvis speaks this by default", color = Ui.Muted, fontSize = 12.sp)
                 }
-                if (i > 0) TextButton(onClick = { languages.moveUp(code) }) { Text("Move up") }
-                if (codes.size > 1) TextButton(onClick = { languages.remove(code) }) { Text("Remove") }
+                if (i > 0) AppButton("Move up", ButtonKind.Text) { languages.moveUp(code) }
+                if (codes.size > 1) AppButton("Remove", ButtonKind.Text) { languages.remove(code) }
             }
         }
 
@@ -79,24 +76,24 @@ fun LanguagesScreen(vm: JarvisViewModel) {
             val phone = Languages.normalize(vm.jarvis.languageCode)
             val offer = (listOfNotNull(phone) + Languages.SUGGESTED).distinct().filter { it !in codes }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                offer.forEach { code -> AssistChip(onClick = { add(code) }, label = { Text(Languages.label(code)) }) }
+                offer.forEach { code -> ChoiceChip(Languages.label(code)) { add(code) } }
             }
-            Text("Not listed? Type its code, like or-IN or pa-IN:", color = Color.Gray, fontSize = 12.sp)
+            Text("Not listed? Type its code, like or-IN or pa-IN:", color = Ui.Muted, fontSize = 12.sp)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = typed, onValueChange = { typed = it; error = null }, singleLine = true,
                     placeholder = { Text("xx-XX") }, modifier = Modifier.weight(1f),
                 )
-                Button(enabled = typed.isNotBlank(), onClick = { add(typed) }) { Text("Add") }
+                AppButton("Add", ButtonKind.Primary, enabled = typed.isNotBlank()) { add(typed) }
             }
         } else {
-            Text("At most ${Languages.MAX} languages: Gemini hears better with fewer. Remove one to add another.", color = Color.Gray)
+            Text("At most ${Languages.MAX} languages: Gemini hears better with fewer. Remove one to add another.", color = Ui.Muted)
         }
-        error?.let { Text(it, color = Color(0xFFFFB74D)) }
+        error?.let { Text(it, color = Ui.Warn) }
 
         if (codes != Languages.DEFAULT) {
-            TextButton(onClick = { languages.resetToDefaults() }) { Text("Back to English (India) and Hindi") }
+            AppButton("Back to English (India) and Hindi", ButtonKind.Text) { languages.resetToDefaults() }
         }
-        Text("Changes apply from the next conversation.", color = Color.Gray, fontSize = 12.sp)
+        Text("Changes apply from the next conversation.", color = Ui.Muted, fontSize = 12.sp)
     }
 }

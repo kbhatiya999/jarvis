@@ -11,11 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,43 +46,35 @@ fun LogsScreen(vm: JarvisViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { vm.closeScreen() }) { Text("Back") }
+            AppButton("Back", ButtonKind.Text) { vm.closeScreen() }
             Text("Logs", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
         Text(
             "Jarvis keeps a short log on this phone (about 1 MB, oldest lines dropped) so a problem can be traced. " +
                 "It never holds your API key or your contacts. At Debug it also holds the first few words of what you " +
                 "and Jarvis said. Nothing leaves the phone unless you tap Share.",
-            color = Color.LightGray,
+            color = Ui.Muted,
         )
 
         Text("Detail", fontWeight = FontWeight.Bold)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = setting == AppLog.DEFAULT,
-                onClick = { setting = AppLog.DEFAULT; AppLog.setSetting(AppLog.DEFAULT) },
-                label = { Text("Default (${AppLog.releaseLevel().label()})") },
-            )
+            ChoiceChip("Default (${AppLog.releaseLevel().label()})", setting == AppLog.DEFAULT) { setting = AppLog.DEFAULT; AppLog.setSetting(AppLog.DEFAULT) }
             LogLevel.values().forEach { level ->
-                FilterChip(
-                    selected = setting == level.name.lowercase(),
-                    onClick = { setting = level.name.lowercase(); AppLog.setSetting(setting) },
-                    label = { Text(level.label()) },
-                )
+                ChoiceChip(level.label(), setting == level.name.lowercase()) { setting = level.name.lowercase(); AppLog.setSetting(setting) }
             }
         }
-        Text("Default follows what this version of Jarvis was built to log.", color = Color.Gray, fontSize = 12.sp)
+        Text("Default follows what this version of Jarvis was built to log.", color = Ui.Muted, fontSize = 12.sp)
 
-        Text("Log file: ${if (bytes < 1024) "$bytes bytes" else "${bytes / 1024} KB"}", color = Color.LightGray)
+        Text("Log file: ${if (bytes < 1024) "$bytes bytes" else "${bytes / 1024} KB"}", color = Ui.Muted)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = {
+            AppButton("Share logs", ButtonKind.Primary) {
                 val intent = AppLog.shareIntent(context)
                 if (intent == null) nothingToShare = true else { nothingToShare = false; context.startActivity(intent) }
-            }) { Text("Share logs") }
-            OutlinedButton(onClick = { AppLog.clear(); refresh++ }) { Text("Clear") }
-            TextButton(onClick = { refresh++ }) { Text("Refresh") }
+            }
+            AppButton("Clear", ButtonKind.Secondary) { AppLog.clear(); refresh++ }
+            AppButton("Refresh", ButtonKind.Text) { refresh++ }
         }
-        if (nothingToShare) Text("Nothing logged yet.", color = Color.Gray)
+        if (nothingToShare) Text("Nothing logged yet.", color = Ui.Muted)
     }
 }
 

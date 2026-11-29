@@ -17,6 +17,7 @@ class KeysTest {
 
     private fun memory(chat: ChatClient, graph: FakeGraph = FakeGraph()): Memory {
         val m = Memory(jarvis, graph, chat)
+        m.settings.offloadFirst = false; m.settings.clearWaiting() // these tests are about the phone running requests itself; offload first has its own tests
         m.handOffHost = FakeHost()
         m.settings.apply {
             connectionMode = ConnectionMode.PASSWORD
@@ -140,6 +141,10 @@ class KeysTest {
 
     private fun groqMemory(chat: ChatClient): Pair<Memory, MemorySettings.KeyEntry> {
         val m = memory(chat)
+        // The settings are shared between the tests and a provider keeps at most MAX_KEYS keys: start with none of Groq's.
+        m.settings.keyEntries(Provider.GROQ).forEach { m.settings.removeKey(Provider.GROQ, it.id) }
+        // All three of Groq's free models, as in the lists (only the two stable ones are ticked by default).
+        m.settings.setChosen(TaskClass.LIGHT, ModelCatalog.defaults.filter { it.provider == Provider.GROQ }.map { it.ref })
         return m to m.settings.addKey(Provider.GROQ, "Work", "gsk-work")
     }
 

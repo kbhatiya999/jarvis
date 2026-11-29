@@ -18,6 +18,7 @@ class QuickFirstTest {
 
     private fun memory(chat: ChatClient, graph: FakeGraph = FakeGraph(), configure: MemorySettings.() -> Unit = {}): Memory {
         val m = Memory(jarvis, graph, chat)
+        m.settings.offloadFirst = false; m.settings.clearWaiting() // these tests are about the phone running requests itself; offload first has its own tests
         m.handOffHost = FakeHost()
         m.scope = CoroutineScope(Dispatchers.Unconfined)
         m.settings.apply {

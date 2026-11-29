@@ -121,7 +121,7 @@ private fun CallDetail(c: CallRecord) {
 
     if (!c.ok && c.error != null) {
         SectionLabel("What the provider said")
-        Text(c.error!!, fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = Ui.Bad, modifier = Modifier.fillMaxWidth().background(Ui.Surface, RoundedCornerShape(12.dp)).padding(12.dp))
+        AppCard { Text(c.error!!, fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = Ui.Bad) }
     }
 
     SectionLabel("What took the room")
@@ -136,7 +136,7 @@ private fun CallDetail(c: CallRecord) {
                     Text(s.label, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                     Text("${num(s.chars)} · ${(s.chars * 100L / total)}%", fontSize = 13.sp, color = Ui.Muted)
                 }
-                Box(Modifier.fillMaxWidth().height(6.dp).background(Ui.Surface2, RoundedCornerShape(3.dp))) {
+                Box(Modifier.fillMaxWidth().height(6.dp).background(Ui.Line, RoundedCornerShape(3.dp))) {
                     Box(Modifier.fillMaxWidth((s.chars.toFloat() / total).coerceIn(0.01f, 1f)).fillMaxHeight().background(groupColor(s.group), RoundedCornerShape(3.dp)))
                 }
                 Text(s.group.label + (c.tokensFor(s.chars)?.let { " · about ${num(it)} tokens" } ?: ""), fontSize = 12.sp, color = Ui.Muted)
@@ -176,8 +176,8 @@ private fun TextRow(title: String, sub: String, text: String, last: Boolean) {
         if (open) {
             SelectionContainer {
                 Text(
-                    text, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = Color(0xFFCFE3F5), lineHeight = 15.sp,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).background(Color(0xFF0B0F19), RoundedCornerShape(8.dp)).padding(10.dp),
+                    text, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = Ui.Text, lineHeight = 15.sp,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).well(8.dp).padding(10.dp),
                 )
             }
             if (!last) HorizontalDivider(color = Ui.Line)
@@ -186,12 +186,12 @@ private fun TextRow(title: String, sub: String, text: String, last: Boolean) {
 }
 
 private fun groupColor(g: SliceGroup): Color = when (g) {
-    SliceGroup.SYSTEM -> Ui.Accent
-    SliceGroup.HISTORY -> Ui.Warn
-    SliceGroup.REQUEST -> Color(0xFFB39DDB)
-    SliceGroup.MODEL_CALL -> Color(0xFFF48FB1)
-    SliceGroup.TOOL_RESULT -> Ui.Ok
-    SliceGroup.TOOLS -> Ui.Muted
+    SliceGroup.SYSTEM -> Ui.Chart(0)
+    SliceGroup.HISTORY -> Ui.Chart(1)
+    SliceGroup.REQUEST -> Ui.Chart(2)
+    SliceGroup.MODEL_CALL -> Ui.Chart(3)
+    SliceGroup.TOOL_RESULT -> Ui.Chart(4)
+    SliceGroup.TOOLS -> Ui.Chart(5)
 }
 
 private fun sizeLine(c: CallRecord): String {

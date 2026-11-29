@@ -24,13 +24,16 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 /**
- * The three places a text model can come from. All speak the OpenAI-style chat-completions API with tool calling. [optional]: Jarvis works without a key for it and does not ask
- * for one on first run (OpenRouter's free models are a small daily allowance, so it is a spare, not a need).
+ * The four places a text model can come from. All speak the OpenAI-style chat-completions API with tool calling. [optional]: Jarvis works without a key for it and does not ask
+ * for one on first run (OpenRouter's free models are a small daily allowance and NVIDIA's free API is for testing, so they are spares, not needs). [perModelLimit]: each model has
+ * its own free allowance (Gemini, Groq); false when one allowance is shared by every model (OpenRouter's free models, NVIDIA's free API).
  */
-enum class Provider(val label: String, val baseUrl: String, val thirdParty: Boolean, val optional: Boolean = false) {
+enum class Provider(val label: String, val baseUrl: String, val thirdParty: Boolean, val optional: Boolean = false, val perModelLimit: Boolean = true) {
     GEMINI("Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", false),
     GROQ("Groq", "https://api.groq.com/openai/v1", true),
-    OPENROUTER("OpenRouter", "https://openrouter.ai/api/v1", true, optional = true),
+    OPENROUTER("OpenRouter", "https://openrouter.ai/api/v1", true, optional = true, perModelLimit = false),
+    /** NVIDIA's hosted NIM catalogue (build.nvidia.com): free for development, about 40 requests a minute and no published daily cap. */
+    NVIDIA("NVIDIA", "https://integrate.api.nvidia.com/v1", true, optional = true, perModelLimit = false),
 }
 
 /** One model on one provider. The id is passed to the provider unchanged. */
@@ -114,7 +117,7 @@ interface ChatClient {
 }
 
 /**
- * One client for Gemini's OpenAI-compatible endpoint, Groq and OpenRouter: they differ only in base URL, key and model id.
+ * One client for Gemini's OpenAI-compatible endpoint, Groq, OpenRouter and NVIDIA: they differ only in base URL, key and model id.
  * Endpoint paths were checked to exist on 2026-11-28 (they answer 400/401/403, not 404, without a key); a real key is what
  * the app's "Test" buttons check.
  */

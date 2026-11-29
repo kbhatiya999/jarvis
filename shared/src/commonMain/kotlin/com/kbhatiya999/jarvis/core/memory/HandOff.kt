@@ -7,6 +7,9 @@ interface HandOffHost {
      * not in front, so it offers an "Open Gemini" notification instead. Returns one line to tell the user.
      */
     fun handOff(prompt: String, interactive: Boolean): String
+
+    /** Opens Gemini with nothing copied (the "Ask Gemini" button): a new chat, as the chosen Google user. Returns one line to tell the user. */
+    fun openGemini(interactive: Boolean): String = "This device cannot open Gemini."
 }
 
 /**
@@ -19,6 +22,37 @@ object HandOff {
         "@jarvis ${withoutName(request)}\n(context: now=$nowLocal, source=${source.name.lowercase()}" +
             (if (captured == null) "" else ", captured=$captured") + ", why handed off: $why" +
             (if (saved.isEmpty()) "" else ", already saved on the phone: ${saved.joinToString("; ")}") + ")"
+
+    /**
+     * Everything waiting for Gemini as one prompt. One item is exactly [prompt] (so a single hand-off is unchanged). Several are a numbered list in the order they were said, each
+     * with its own context (what the phone captured and saved), under one `@jarvis` tag, and a context line for the whole. At most [Offload.BUNDLE_MAX_ITEMS] items and
+     * [Offload.BUNDLE_MAX_CHARS] characters: [bundledCount] says how many made it, the rest wait for the next copy.
+     */
+    fun bundle(items: List<TrayItem>, nowLocal: String): String {
+        if (items.isEmpty()) return ""
+        if (items.size == 1) items.single().let { return prompt(it.text, nowLocal, it.source, it.why, it.saved, it.captured) }
+        val taken = bundled(items, nowLocal)
+        return buildString {
+            append("@jarvis several things from my phone, in the order I said them. Do each one in turn, and say what you did for each.\n")
+            taken.forEachIndexed { i, it ->
+                append("\n${i + 1}. ${withoutName(it.text)}\n   (captured=${it.captured ?: "none"}, source=${it.source.name.lowercase()}, why handed off: ${it.why}" +
+                    (if (it.saved.isEmpty()) "" else ", already saved on the phone: ${it.saved.joinToString("; ")}") + ")")
+            }
+            append("\n(context: now=$nowLocal, source=bundle, items=${taken.size})")
+        }
+    }
+
+    /** The items [bundle] carries: as many from the front as fit. */
+    fun bundled(items: List<TrayItem>, nowLocal: String): List<TrayItem> {
+        var size = 200
+        val out = ArrayList<TrayItem>()
+        for (it in items) {
+            val cost = it.text.length + it.why.length + it.saved.sumOf { s -> s.length + 2 } + 140
+            if (out.size >= Offload.BUNDLE_MAX_ITEMS || (out.isNotEmpty() && size + cost > Offload.BUNDLE_MAX_CHARS)) break
+            out += it; size += cost
+        }
+        return out
+    }
 
     /** The request without a leading "@jarvis" or "jarvis": the prompt adds the tag itself ("jarvis brief" gives "@jarvis brief"). */
     private fun withoutName(request: String): String {
@@ -33,5 +67,5 @@ object HandOff {
     fun whyOf(prompt: String): String? = Regex("why handed off: (.*?)(, already saved on the phone: .*)?\\)\\s*$", RegexOption.DOT_MATCHES_ALL).find(prompt)?.groupValues?.get(1)?.trim()
 
     /** What to tell the user after the prompt is copied. */
-    const val INSTRUCTION = "Copied. In the Gemini app, start a Task chat (not Chat), paste, and send."
+    const val INSTRUCTION = "Copied. In Gemini, start a Task chat (not Chat), paste and send, then carry on the conversation there. I will keep track of it here and tell you what changed."
 }

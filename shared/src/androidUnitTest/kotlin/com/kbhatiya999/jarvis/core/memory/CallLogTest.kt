@@ -27,7 +27,7 @@ class CallLogTest {
 
     @Test fun theSectionsOfTheSystemPromptAddUpToThePromptAndAreNamed() {
         val known = "(read 10:00) today: gym"
-        val text = system(wake = "a step is due", known = known, eventId = "e1", third = true, voice = true)
+        val text = system(known = known, eventId = "e1", third = true, voice = true)
         val parts = PromptParts.sections(text)
         assertEquals(text.length, parts.sumOf { it.chars }, "nothing is left out of the count")
         assertTrue(parts.none { it.chars <= 0 }, parts.toString())
@@ -35,7 +35,7 @@ class CallLogTest {
         assertEquals(PromptParts.OPENING, labels.first())
         for (want in listOf(
             "The graph: labels, edges, fields", "Filing and write shapes", "The charter", "What people ask you", "Quick and deep side rules", "The queries (Cypher)",
-            "Privacy on a third-party model", "Wake rules", "The situation of this wake", "Spoken answer rule", "The user: profile and time", "What the app already knows", "Id of the saved words",
+            "Privacy on a third-party model", "Spoken answer rule", "The user: profile and time", "What the app already knows", "Id of the saved words",
         )) assertTrue(want in labels, "$want is a section: $labels")
         assertEquals(labels.distinct(), labels, "each section once")
         // The queries and the graph rules are the bulk of the skill; the profile is a line.
@@ -43,6 +43,16 @@ class CallLogTest {
         assertTrue(size.getValue("The queries (Cypher)") > 4000, "$size")
         assertTrue(size.getValue("The user: profile and time") < 300, "$size")
         assertEquals("WHAT YOU ALREADY KNOW ".length + known.length + 2, size.getValue("What the app already knows"), "the app's own knowledge is counted as written (its heading, the text, the blank line)")
+    }
+
+    @Test fun aWakeHasItsOwnSectionsAndReadsNoFilingOrPlaybook() {
+        val text = system(wake = "a step is due", known = "(read 10:00) today: gym", eventId = null, third = true)
+        val labels = PromptParts.sections(text).map { it.label }
+        assertEquals(text.length, PromptParts.sections(text).sumOf { it.chars }, "nothing is left out of the count")
+        for (want in listOf("The graph: labels, edges, fields", "The charter", "Quick and deep side rules", "The queries (Cypher)", "Privacy on a third-party model", "Wake rules", "The situation of this wake", "What the app already knows"))
+            assertTrue(want in labels, "$want is a section of a wake: $labels")
+        for (gone in listOf("Filing and write shapes", "What people ask you")) assertTrue(gone !in labels, "a wake no longer reads: $gone")
+        assertEquals(labels.distinct(), labels, "each section once")
     }
 
     @Test fun theDeepAndTheGeminiRulesAreOneSectionToo() {

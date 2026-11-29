@@ -8,7 +8,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Google accounts (the number after /u/, for Gemini's web pages) and keys (named, with a page that opens) are two separate things. */
+/** Keys (named, up to five per provider, with a page that opens as a Google user) and the Google users (emails, used only to open Google's websites) are two separate things. */
 class AccountsTest {
     /** The app's own Gemini key, as `Jarvis.apiKey` holds it: [settings] reads it and writes it when a Gemini key is switched to. */
     private class Harness(val platform: FakePlatform = FakePlatform(), var appKey: String? = null) {
@@ -29,12 +29,9 @@ class AccountsTest {
         h.store.set("acct_seq", "5")
         val s = h.settings()
 
-        // the Google accounts are exactly what they were, and the one in use is the same
-        assertEquals(listOf("My Google account" to 2, "Work" to 1, "No key" to 3), s.webAccounts().map { it.label to it.number })
-        assertEquals(1, s.geminiAccount)
-        // the keys are the accounts that held one, by name, still opening AI Studio as the account they were made under
+        // the keys are the accounts that held one, by name; the browser numbers they carried are dropped (a Google user is an email now)
         assertEquals(listOf("Gemini key", "Work"), s.keyEntries(Provider.GEMINI).map { it.label })
-        assertEquals(listOf(2, 1), s.keyEntries(Provider.GEMINI).map { it.page.account })
+        assertTrue(s.keyEntries(Provider.GEMINI).all { it.page.isDefault }, "no number is kept on a key")
         assertEquals("AIza-work", s.key(Provider.GEMINI)); assertEquals("Work", s.activeKey(Provider.GEMINI)!!.label)
         assertEquals("AIza-old", s.keyValue(Provider.GEMINI, "a1"))
         assertEquals(listOf("Personal", "Work"), s.keyEntries(Provider.GROQ).map { it.label }); assertEquals("gsk-work", s.key(Provider.GROQ))
@@ -47,13 +44,15 @@ class AccountsTest {
         assertEquals(s.keyEntries(Provider.GROQ), again.keyEntries(Provider.GROQ)); assertEquals("gsk-work", again.key(Provider.GROQ))
     }
 
-    @Test fun theGeminiKeyAndNumberFromTheFirstVersionsSurvive() {
+    @Test fun theGeminiKeyFromTheFirstVersionsSurvivesAndTheOldNumberIsIgnored() {
         val h = Harness(appKey = "AIza-old")
         h.store.set("gemini_account", "2")
+        h.store.set("google_email", "me@x.io")
         val s = h.settings()
-        assertEquals(2, s.geminiAccount, "the number kept before is the first Google account's")
         assertEquals("AIza-old", s.key(Provider.GEMINI)); assertEquals(listOf("Gemini key"), s.keyEntries(Provider.GEMINI).map { it.label })
-        assertTrue(s.activeKey(Provider.GEMINI)!!.page.isDefault, "a key from before accounts had no account of its own, so it follows the one chosen for Gemini links")
+        assertTrue(s.activeKey(Provider.GEMINI)!!.page.isDefault, "a key from before has no Google user of its own, so it follows the default")
+        assertEquals("https://aistudio.google.com/api-keys?authuser=me%40x.io", s.keyPage(Provider.GEMINI), "the email that was given still opens the page; the number never does")
+        assertEquals(listOf("me@x.io"), s.googleEmails())
     }
 
     @Test fun twoKeysForAProviderAreKeptApartAndSwitched() {
@@ -84,40 +83,102 @@ class AccountsTest {
         assertNull(s.activeKey(Provider.OPENROUTER)); assertNull(s.key(Provider.OPENROUTER)); assertFalse(Provider.OPENROUTER in s.keys)
     }
 
-    @Test fun aGoogleAccountIsOnlyABrowserNumberAndNeverTouchesAKey() {
+    @Test fun googleUsersAreEmailsAndNeverTouchAKey() {
         val h = Harness(appKey = "AIza-first")
         val s = h.settings()
-        assertEquals(0, s.geminiAccount)
-        val second = s.addWebAccount("Work", number = 1)
-        assertEquals(1, s.geminiAccount, "every Gemini address now opens as account 1")
-        assertEquals("AIza-first", h.appKey, "and the key in use did not change: accounts are not keys")
-        assertEquals("AIza-first", s.key(Provider.GEMINI))
-        assertEquals(GeminiLinks.chat(1), GeminiLinks.chat(s.geminiAccount))
-
-        s.switchWebAccount(s.webAccounts().first().id)
-        assertEquals(0, s.geminiAccount)
-
-        s.geminiAccount = 4
-        assertEquals(4, s.activeWebAccount().number, "setting the number edits the account in use")
-        assertEquals(1, s.webAccounts().first { it.id == second.id }.number, "and only that one")
-        s.geminiAccount = 99; assertEquals(GeminiLinks.MAX_ACCOUNT, s.geminiAccount)
+        assertEquals(emptyList(), s.googleEmails()); assertNull(s.webEmail())
+        assertFalse(s.addGoogleEmail("not an email")); assertEquals(emptyList(), s.googleEmails())
+        assertTrue(s.addGoogleEmail("Me@X.io")); assertEquals("me@x.io", s.webEmail(), "the first one is the default, lower-cased")
+        assertTrue(s.addGoogleEmail("work@x.io")); assertEquals("me@x.io", s.webEmail(), "a second does not take the default")
+        assertEquals(listOf("me@x.io", "work@x.io"), s.googleEmails())
+        s.googleEmail = "work@x.io"; assertEquals(listOf("work@x.io", "me@x.io"), s.googleEmails(), "the default is first")
+        assertEquals("AIza-first", h.appKey, "and the key in use did not change: a Google user is not a key")
+        assertEquals(GeminiLinks.chat("work@x.io"), GeminiLinks.chat(s.webEmail()))
+        s.googleEmail = "typed@x.io"; assertTrue("typed@x.io" in s.googleEmails(), "an email typed anywhere joins the list")
     }
 
-    @Test fun anAddedGoogleAccountTakesTheNextFreeNumber() {
+    @Test fun aKeyPicksItsGoogleUserAndTheWebsiteOpensAsThem() {
         val s = Harness().settings()
-        assertEquals(1, s.addWebAccount("Two").number)
-        assertEquals(2, s.addWebAccount("Three").number)
-        assertEquals("Account u/3", s.addWebAccount("").label, "a blank name is made from the number")
+        s.addGoogleEmail("me@x.io"); s.addGoogleEmail("work@x.io")
+        val plain = s.addKey(Provider.GEMINI, "Plain", "AIza-1")
+        assertEquals(GeminiLinks.studioKeys("me@x.io"), s.keyPage(Provider.GEMINI, plain.id), "no choice: the default user")
+        val own = s.addKey(Provider.GEMINI, "Own", "AIza-2", PageTweak(email = "work@x.io"))
+        assertEquals(GeminiLinks.studioKeys("work@x.io"), s.keyPage(Provider.GEMINI, own.id), "its own user wins")
+        assertEquals("work@x.io", s.studioEmail(), "and the key in use decides who AI Studio's other pages open as")
+        assertEquals("work@x.io", s.keyEmail(Provider.GEMINI, own.id)); assertEquals("me@x.io", s.keyEmail(Provider.GEMINI, plain.id))
+        s.setPageTweak(Provider.GEMINI, plain.id, PageTweak(email = "work@x.io")); assertEquals("work@x.io", s.keyEmail(Provider.GEMINI, plain.id), "chosen from the dropdown")
+        s.setPageTweak(Provider.GEMINI, plain.id, PageTweak(email = "not-an-email")); assertEquals("me@x.io", s.keyEmail(Provider.GEMINI, plain.id), "a bad one is dropped")
+
+        s.setPageTweak(Provider.GEMINI, own.id, PageTweak(url = "https://example.com/my-keys"))
+        assertEquals("https://example.com/my-keys", s.keyPage(Provider.GEMINI, own.id), "an address replaces the page for any provider")
+        s.setPageTweak(Provider.GEMINI, own.id, PageTweak(email = "work@x.io", url = "javascript:alert(1)"))
+        assertEquals(GeminiLinks.studioKeys("work@x.io"), s.keyPage(Provider.GEMINI, own.id), "only an http(s) address is ever opened; anything else is dropped")
     }
 
-    @Test fun theLastGoogleAccountCannotBeRemoved() {
+    @Test fun removingAGoogleUserReturnsItsKeysToTheDefault() {
         val s = Harness().settings()
-        val only = s.activeWebAccount()
-        s.removeWebAccount(only.id)
-        assertEquals(1, s.webAccounts().size, "there is always one number to open Gemini as")
-        val two = s.addWebAccount("Two")
-        s.removeWebAccount(two.id)
-        assertEquals(only.id, s.activeWebAccount().id)
+        s.addGoogleEmail("me@x.io"); s.addGoogleEmail("work@x.io")
+        val k = s.addKey(Provider.GEMINI, "Work", "AIza-1", PageTweak(email = "work@x.io", url = "https://example.com/k"))
+        s.removeGoogleEmail("work@x.io")
+        assertEquals(listOf("me@x.io"), s.googleEmails())
+        assertNull(s.keyEntries(Provider.GEMINI).single { it.id == k.id }.page.email, "the key follows the default again")
+        assertEquals("https://example.com/k", s.keyEntries(Provider.GEMINI).single().page.url, "its address is kept")
+        s.removeGoogleEmail("me@x.io")
+        assertEquals(emptyList(), s.googleEmails()); assertNull(s.webEmail())
+    }
+
+    @Test fun onlyGeminisPageTakesAGoogleUser() {
+        val s = Harness().settings()
+        s.addGoogleEmail("me@x.io")
+        val g = s.addKey(Provider.GROQ, "Work", "gsk-1", PageTweak(email = "work@x.io", url = "https://console.groq.com/keys?org=acme"))
+        assertEquals("https://console.groq.com/keys?org=acme", s.keyPage(Provider.GROQ, g.id))
+        s.setPageTweak(Provider.GROQ, g.id, PageTweak(email = "work@x.io"))
+        assertEquals(ProviderLinks.keysPage(Provider.GROQ), s.keyPage(Provider.GROQ, g.id), "a Google user means nothing to Groq")
+        val o = s.addKey(Provider.OPENROUTER, "Mine", "sk-or-v1-1", PageTweak(url = "https://openrouter.ai/settings/keys?team=1"))
+        assertEquals("https://openrouter.ai/settings/keys?team=1", s.keyPage(Provider.OPENROUTER, o.id))
+        s.setPageTweak(Provider.OPENROUTER, o.id, PageTweak())
+        assertEquals(ProviderLinks.keysPage(Provider.OPENROUTER), s.keyPage(Provider.OPENROUTER, o.id), "back to the default")
+    }
+
+    @Test fun atMostFiveKeysPerProvider() {
+        val s = Harness().settings()
+        repeat(MAX_KEYS) { assertTrue(s.canAddKey(Provider.GROQ), "key ${it + 1}"); s.addKey(Provider.GROQ, "Account ${it + 1}", "gsk-$it", activate = false) }
+        assertFalse(s.canAddKey(Provider.GROQ)); assertEquals(5, s.keyEntries(Provider.GROQ).size)
+        assertTrue(runCatching { s.addKey(Provider.GROQ, "Sixth", "gsk-6") }.isFailure, "a sixth is refused")
+        assertTrue(s.canAddKey(Provider.GEMINI), "the cap is per provider")
+        s.removeKey(Provider.GROQ, s.keyEntries(Provider.GROQ).last().id); assertTrue(s.canAddKey(Provider.GROQ))
+    }
+
+    @Test fun whenAKeyIsOutOfLimitTheNextAccountIsUsedAndTheFirstComesBackWhenItsTimeIsUp() {
+        val h = Harness()
+        val s = h.settings()
+        val a = s.addKey(Provider.GROQ, "A", "gsk-a"); val b = s.addKey(Provider.GROQ, "B", "gsk-b", activate = false); val c = s.addKey(Provider.GROQ, "C", "gsk-c", activate = false)
+        s.useKey(Provider.GROQ, a.id)
+        val now = 1_000_000L
+        s.restKey(Provider.GROQ, a.id, now + 60_000)
+        assertEquals(b.id, s.rotateKey(Provider.GROQ, now)!!.id); assertEquals("gsk-b", s.key(Provider.GROQ))
+        s.restKey(Provider.GROQ, b.id, now + 120_000)
+        assertEquals(c.id, s.rotateKey(Provider.GROQ, now)!!.id, "skips the key that is resting")
+        s.restKey(Provider.GROQ, c.id, now + 180_000)
+        assertNull(s.rotateKey(Provider.GROQ, now), "every key is resting: nothing to switch to")
+        assertEquals("gsk-c", s.key(Provider.GROQ), "and the one in use is left alone")
+        assertEquals(a.id, s.rotateKey(Provider.GROQ, now + 61_000)!!.id, "the first is back once its time is up")
+        s.wakeKey(Provider.GROQ, b.id); assertEquals(0L, s.keyRestUntil(Provider.GROQ, b.id, now))
+        val only = Harness().settings(); only.addKey(Provider.GEMINI, "Only", "AIza-1")
+        assertNull(only.rotateKey(Provider.GEMINI, now), "one key: nothing to rotate to")
+    }
+
+    @Test fun aNewKeyStartsFreshAndSwitchingLiftsWhatTheOldOneHeld() {
+        val s = Harness().settings()
+        val a = s.addKey(Provider.OPENROUTER, "A", "sk-or-v1-a"); s.addKey(Provider.OPENROUTER, "B", "sk-or-v1-b", activate = false)
+        val m = ModelRef(Provider.OPENROUTER, "nvidia/nemotron-3-ultra-550b-a55b:free")
+        s.noteModelOutcome(m, ModelOutcome(1_000L, false, PingKind.QUOTA, 100))
+        s.noteFreeLimit(1_000L, DailyLimit(86_400_000L, 50))
+        assertTrue(s.modelStats(m).restUntil != 0L && s.freeHeldUntil(2_000L) > 0)
+        s.useKey(Provider.OPENROUTER, a.id)
+        assertEquals("sk-or-v1-b", s.rotateKey(Provider.OPENROUTER, 2_000L)?.let { s.key(Provider.OPENROUTER) })
+        assertEquals(0L, s.modelStats(m).restUntil, "the model that rested on the old account's limit is tried again at once")
+        assertEquals(0L, s.freeHeldUntil(2_000L), "and the old account's daily hold is lifted")
     }
 
     @Test fun switchingTheGeminiKeyBringsItsSecretToTheAppAndLiftsTheQuotaPause() {
@@ -143,36 +204,6 @@ class AccountsTest {
         assertEquals(1, s.keyEntries(Provider.GEMINI).size, "a second save replaces the key in use, it does not add one")
     }
 
-    @Test fun theKeyPageFollowsTheGoogleAccountUnlessTheKeyHasItsOwnTweak() {
-        val s = Harness().settings()
-        s.geminiAccount = 3
-        val plain = s.addKey(Provider.GEMINI, "Plain", "AIza-1")
-        assertEquals(GeminiLinks.studioKeys(3), s.keyPage(Provider.GEMINI, plain.id), "no tweak: opens as the account chosen for Gemini links")
-        val own = s.addKey(Provider.GEMINI, "Own", "AIza-2", PageTweak(account = 1))
-        assertEquals(GeminiLinks.studioKeys(1), s.keyPage(Provider.GEMINI, own.id), "its own account number wins")
-        assertEquals(1, s.studioAccount(), "and the key in use decides the account of AI Studio's other pages")
-        s.geminiAccount = 5
-        assertEquals(GeminiLinks.studioKeys(1), s.keyPage(Provider.GEMINI, own.id), "changing the Google account for links does not move a key that has its own")
-        assertEquals(GeminiLinks.studioKeys(5), s.keyPage(Provider.GEMINI, plain.id))
-
-        s.setPageTweak(Provider.GEMINI, own.id, PageTweak(url = "https://example.com/my-keys"))
-        assertEquals("https://example.com/my-keys", s.keyPage(Provider.GEMINI, own.id), "an address replaces the page for any provider")
-        s.setPageTweak(Provider.GEMINI, own.id, PageTweak(url = "javascript:alert(1)"))
-        assertEquals(GeminiLinks.studioKeys(5), s.keyPage(Provider.GEMINI, own.id), "only an http(s) address is ever opened; anything else is dropped")
-    }
-
-    @Test fun everyProviderTakesAnAddressTweakAndTheOthersIgnoreAnAccountNumber() {
-        val s = Harness().settings()
-        val g = s.addKey(Provider.GROQ, "Work", "gsk-1", PageTweak(account = 7, url = "https://console.groq.com/keys?org=acme"))
-        assertEquals("https://console.groq.com/keys?org=acme", s.keyPage(Provider.GROQ, g.id))
-        s.setPageTweak(Provider.GROQ, g.id, PageTweak(account = 7))
-        assertEquals(ProviderLinks.keysPage(Provider.GROQ), s.keyPage(Provider.GROQ, g.id), "a Google account number means nothing to Groq")
-        val o = s.addKey(Provider.OPENROUTER, "Mine", "sk-or-v1-1", PageTweak(url = "https://openrouter.ai/settings/keys?team=1"))
-        assertEquals("https://openrouter.ai/settings/keys?team=1", s.keyPage(Provider.OPENROUTER, o.id))
-        s.setPageTweak(Provider.OPENROUTER, o.id, PageTweak())
-        assertEquals(ProviderLinks.keysPage(Provider.OPENROUTER), s.keyPage(Provider.OPENROUTER, o.id), "back to the default")
-    }
-
     @Test fun whatHappenedToAKeyIsKeptByItsNameAndForgottenWithItsSecret() {
         val h = Harness()
         val s = h.settings()
@@ -192,12 +223,12 @@ class AccountsTest {
         val h = Harness()
         val s = h.settings()
         s.addKey(Provider.GROQ, "Personal", "gsk-1"); val w = s.addKey(Provider.GROQ, "Work", "gsk-2", PageTweak(url = "https://console.groq.com/keys?x=1"))
-        s.addWebAccount("Work", number = 1)
+        s.addGoogleEmail("work@x.io"); s.addKey(Provider.GEMINI, "Mine", "AIza-1", PageTweak(email = "work@x.io"))
         val again = h.settings()
         assertEquals(listOf("Personal", "Work"), again.keyEntries(Provider.GROQ).map { it.label })
         assertEquals(w.id, again.activeKey(Provider.GROQ)!!.id); assertEquals("gsk-2", again.key(Provider.GROQ))
         assertEquals("https://console.groq.com/keys?x=1", again.keyPage(Provider.GROQ, w.id))
-        assertEquals(1, again.geminiAccount)
+        assertEquals(listOf("work@x.io"), again.googleEmails()); assertEquals("work@x.io", again.keyEntries(Provider.GEMINI).single().page.email)
         assertNotEquals(again.keyEntries(Provider.GROQ)[0].id, again.keyEntries(Provider.GROQ)[1].id)
     }
 
@@ -210,18 +241,24 @@ class AccountsTest {
         assertFalse("gsk-secret-123" in plain, "the key is a secret, kept apart from the list of names")
     }
 
-    @Test fun aQuotaWaitNamesAnotherKeyThatIsSaved() = kotlinx.coroutines.runBlocking {
+
+    /** The whole way through: a request hits a key's limit, the other account's key takes over, and the same model answers at once. */
+    @Test fun aRequestThatHitsALimitIsAnsweredByTheNextAccountsKey() = kotlinx.coroutines.runBlocking {
         val jarvis = com.kbhatiya999.jarvis.core.Jarvis.setUp(FakePlatform())
-        val memory = Memory(jarvis, FakeGraph(), FakeChat())
+        val chat = FakeChat(LlmException("Gemini: quota", status = 429, quota = true), say("Nothing today."))
+        val memory = Memory(jarvis, FakeGraph(), chat)
+        memory.settings.offloadFirst = false; memory.settings.clearWaiting() // these tests are about the phone running requests itself; offload first has its own tests
         val s = memory.settings
         s.connectionMode = ConnectionMode.PASSWORD; s.neo4jUrl = "neo4j+s://x.databases.neo4j.io"; s.neo4jPassword = "pw"
         s.setKey(Provider.GEMINI, "AIza-1")
         s.addKey(Provider.GEMINI, "Other", "AIza-2", activate = false)
-        s.geminiQuotaUntil = Long.MAX_VALUE
-        s.powerful = true // with the toggle off a request out of quota is handed to the Gemini app instead of waiting
+        val first = s.activeKey(Provider.GEMINI)!!
         val answer = memory.ask("jarvis today", Source.TEXT)
-        val waiting = jarvis.conversation.messages.value.map { it.text }.lastOrNull { it.startsWith("Waiting") } // the conversation is shared by the tests
-        assertTrue(waiting != null && "Gemini key \"Other\"" in waiting && "Accounts and keys" in waiting, "answer=$answer texts=${jarvis.conversation.messages.value.map { it.text }}")
-        assertEquals("AIza-1", s.key(Provider.GEMINI), "it named the other key but did not switch to it")
+        assertTrue(answer is Answer.Replied, "answer=$answer models=${chat.models}")
+        assertEquals("Other", s.activeKey(Provider.GEMINI)!!.label, "the second account's key is in use now")
+        assertEquals("AIza-2", s.key(Provider.GEMINI))
+        assertTrue(s.keyRestUntil(Provider.GEMINI, first.id) > 0, "the first is put aside until its limit lifts")
+        assertEquals(2, chat.models.size); assertEquals(chat.models[0], chat.models[1], "the same model was asked again, not a worse one")
+        assertTrue(jarvis.conversation.messages.value.any { "out of limit for now; using \"Other\"" in it.text })
     }
 }

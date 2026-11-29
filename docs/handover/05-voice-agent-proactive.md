@@ -1,0 +1,35 @@
+# 5. Voice, the agent framework and speaking up
+
+## 1. Voice (`core/LiveSession.kt`, `core/Tools.kt`, `core/Prompts.kt`)
+
+- `LiveSession`: one Gemini Live WebSocket session (`MODEL = "models/gemini-3.8-live"`, `VOICE = "Charon"`), mic audio 16 kHz PCM up, voice 24 kHz PCM down, transcripts of both sides, tool calls. Created by `Jarvis.createSession(systemPrompt, listener, speakOnly, interruptible)`; callbacks on the main thread. It uses the Gemini key in `Jarvis.apiKey` (also settable as the Gemini key in memory settings).
+- `Jarvis.systemPrompt(extra)` = `Prompts.PERSONA` + `Prompts.context` (contacts, language rules, `addressedRules`: only answer speech meant for Jarvis, else `stay_silent`) + (memory off: `timedContext` with the pending timed reminders; **memory on: just "The current local time is ..."**) + `voiceContext()` (the working-set summary: "WHAT YOU KNOW FROM THE USER'S MEMORY") + `extra` (one of `Prompts.proactive|wakeTalk|followUp|relay`) + the conversation memory.
+- **Voice tools** (`Tools.declarations`): `send_message`, `set_timed_reminder`, `move_timed_reminder`, `cancel_timed_reminder`, `list_timed_reminders`, `stay_silent` and `end_conversation` (handled by the session), and, **only when memory is on**, `ask_jarvis` (-> `Memory.askFromVoice` -> `Memory.ask(..., Source.VOICE)`, the same front door as typing, so an edit is one cheap request; the result text is said by the voice model) and `go_quiet(until, reason)` (free, `Memory.quietUntilLocal`).
+- With memory on the voice prompt tells the model to send reminders and changes to `ask_jarvis`; the phone-local timed-reminder tools remain as the fallback and for memory-off use.
+- A voice turn does not wait for a deep run: `escalate` for a voice request runs the deep side in the background and says it will come back (`Memory.followUp` speaks the answer later).
+- After a conversation ends, `Memory.conversationEnded` schedules `digest()` (keeps what memory should hold from what the voice model answered alone).
+
+## 2. Active mode (`core/ActiveMode.kt`, `app/ActiveModeService.kt`)
+
+Shared rules (on/off, cooldown, quiet-hour ranges `HourRange`, when it last spoke, the wake phrase mode `WAKE_CONVERSATION|ALWAYS|OFF`, `interruptible`, `privateAloud`) in prefs `jarvis_active`. Android adds the bad-moment checks (a call, Do Not Disturb, silent mode, locked screen, headphones: `AndroidProactive.senses()`). `ActiveModeService.speak(outcome)` is how a wake's talk is spoken; if it cannot, a notification with Talk and an inline Reply is posted (`WakeReplyReceiver` -> `Memory.replyFromNotification`).
+
+## 3. The agent framework (`core/agent/Agent.kt`)
+
+Flow per alarm: `Trigger` -> already handled? (`wasHandled(key)`) -> the `Feature` that `handles` it -> `Outcome` (`Speak`, `Notify`, `Silent`) -> `Output` -> journal line (`onDecision` shows decisions in the chat). `agent.schedule(id, atMillis, payload)`, `cancel`, `onAlarm`, `rearm` (after reboot), `pending()`; persisted in prefs `agent`. Android plugs in `AlarmScheduler` (exact alarms), the `Output`, and the phone's zone clock (`AgentClock.parseLocal("YYYY-MM-DDTHH:MM")`, `describe`, `nowForPrompt`, `hour`, `localDate`).
+
+Registered features: `TimedReminders` (the phone-local list, prefs `agent_timed_reminders`, max pending enforced, says the reminder at its time) and `WakeFeature` (`wake:` timers; `missed` re-plans). Android's `AgentAlarmReceiver` sends a `wake:` alarm to `WakeWorker` instead of firing in the receiver.
+
+## 4. Quiet
+
+"Quiet" = a time before which Jarvis does not speak up on its own (`settings.quietUntil`, in `WakePlanner` and `mustStayQuiet`). Ways to set it: the zzz icon (`Memory.quietFor(HOUR|EVENING|TOMORROW)`, `clearQuiet`), by voice (`go_quiet`), by typing/saying it to the edit lane (`quiet_until` tool), or a model run on the phone (`PhoneTools.quietUntil`). All end in `Memory.quietUntilLocal` or `quietFor`; both re-plan the next wake. It does not stop the person talking to Jarvis.
+
+## 5. Reminders: the two paths
+
+1. **In memory** (the intended one): a planned step on a want (a `Move` with `due_at` and `Want.next_nudge_at`), written by the edit lane (`remind`), by a phone run, or by Gemini. It is spoken at a wake and is subject to the daily cap, quiet hours and spacing, so "at 6" is **not guaranteed**.
+2. **Phone-local timed reminders** (`TimedReminders`): exact alarm, spoken or notified at the time, not visible to Gemini or Today.
+
+Making a reminder the person asked for exempt from the cap (so "at 6" is exact) needs a way to tell it from a step Jarvis chose; every plan step has `origin: 'prompted'`, so it cannot today. See [08](08-decisions-gaps-gotchas.md).
+
+## 6. Jarvis to Jarvis (older, still live)
+
+`Contacts`, `Identity` (an EC P-256 key pair; the address `jarvis:<inbox topic>.<public key>`; AES-256-GCM with HKDF over ECDH: changing the format breaks messaging between versions), `Relay` (ntfy.sh topics, ciphertext only, ~12 h retention, live stream while an app holds one, poll on open and every 15 min), `Inbox`. `send_message` is the voice tool.

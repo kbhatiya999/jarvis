@@ -11,8 +11,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
 import com.kbhatiya999.jarvis.core.memory.GeminiSkill
 
-private val Amber = Color(0xFFFFC107)
-private val Good = Color(0xFF7FE0A8)
 
 /** The connector part of the Gemini steps, as the conversion flow shows it (the wizard has its own, one screen per click). */
 @Composable
@@ -50,7 +48,7 @@ internal fun SkillStep(vm: JarvisViewModel, showSkip: Boolean = true) {
  */
 @Composable
 internal fun GeminiOwnMemoryNote() {
-    Note("Gemini has a memory of its own (past chats, saved info), separate from Jarvis's. In Gemini's progress list, steps called \"Memory\" are Gemini's own; the ones called Reading your profile, Examining your database schema and Querying your graph database are Jarvis's. The skill tells Gemini to use the graph only. To keep them fully apart, switch Gemini's off while you use Jarvis: its menu, your profile picture, Personal Intelligence (called Personal context in older versions): turn off Past chats or Memory, and check Saved info too. The names vary by version and region. This is your choice and it applies to all of Gemini.", Amber)
+    Note("Gemini has a memory of its own (past chats, saved info), separate from Jarvis's. In Gemini's progress list, steps called \"Memory\" are Gemini's own; the ones called Reading your profile, Examining your database schema and Querying your graph database are Jarvis's. The skill tells Gemini to use the graph only. To keep them fully apart, switch Gemini's off while you use Jarvis: its menu, your profile picture, Personal Intelligence (called Personal context in older versions): turn off Past chats or Memory, and check Saved info too. The names vary by version and region. This is your choice and it applies to all of Gemini.", Ui.Warn)
 }
 
 /** A "done" button that shows it was pressed: the app cannot see Gemini, so it says what it was told, and the person can take it back. */
@@ -58,7 +56,7 @@ internal fun GeminiOwnMemoryNote() {
 internal fun Marked(done: Boolean, label: String, doneText: String, set: (Boolean) -> Unit) {
     if (done) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("✓ $doneText", color = Good, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Text("✓ $doneText", color = Ui.Ok, fontSize = 13.sp, modifier = Modifier.weight(1f))
             AppButton("Undo", ButtonKind.Text) { set(false) }
         }
     } else {
@@ -81,7 +79,7 @@ internal fun AccountPicker(settings: com.kbhatiya999.jarvis.core.memory.MemorySe
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Google account")
-            Text(if (email.isBlank()) "Not set. Tell Jarvis the email Gemini is signed in with" else email, fontSize = 13.sp, color = if (email.isBlank()) Amber else Color.Gray)
+            Text(if (email.isBlank()) "Not set. Tell Jarvis the email Gemini is signed in with" else email, fontSize = 13.sp, color = if (email.isBlank()) Ui.Warn else Ui.Muted)
         }
         manage?.let { AppButton(if (email.isBlank()) "Set" else "Change", ButtonKind.Text, onClick = it) }
     }

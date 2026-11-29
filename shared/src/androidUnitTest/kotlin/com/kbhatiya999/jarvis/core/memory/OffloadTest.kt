@@ -1,0 +1,190 @@
+package com.kbhatiya999.jarvis.core.memory
+
+import com.kbhatiya999.jarvis.core.FakePlatform
+import com.kbhatiya999.jarvis.core.Jarvis
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * Offload first: requests go to Gemini by default, wait together in one tray and leave as one bundle; small talk stays on the phone; "you handle it yourself" runs the request
+ * here for a while; Jarvis stays on top of what it handed over.
+ */
+class OffloadTest {
+    private val jarvis = Jarvis.setUp(FakePlatform())
+    private val now = "Sat 09:40 (Asia/Kolkata)"
+
+    private fun memory(chat: FakeChat, host: FakeHost? = FakeHost()): Pair<Memory, FakeHost?> {
+        val m = Memory(jarvis, FakeGraph(), chat)
+        m.handOffHost = host
+        m.settings.apply {
+            connectionMode = ConnectionMode.PASSWORD
+            neo4jUrl = "neo4j+s://test.databases.neo4j.io"; neo4jUser = "neo4j"; neo4jPassword = "pw"
+            powerful = false; skillAdded = false; offloadFirst = true
+            resetChosen(TaskClass.LIGHT); resetChosen(TaskClass.HEAVY)
+            clearWaiting(); clearPendingHandOffs(); setDeferred(emptyList()); geminiQuotaUntil = 0L
+            ModelCatalog.listed().forEach { clearModelStats(it.ref) }
+        }
+        jarvis.saveApiKey("gemini-test-key")
+        return m to host
+    }
+
+    /** The edit lane's one request ends in "this needs the deep side": the request goes to the Gemini tray. */
+    private fun deep() = call("offload", "reason" to "needs the deep side")
+
+    private fun cards() = jarvis.conversation.messages.value.filter { it.isHandOff }.map { it.text }
+    private fun captions() = jarvis.conversation.messages.value.filter { it.isRoute }.map { it.text }
+
+    // ---- the pure parts
+
+    @Test fun onlyAWakeOrASwitchedOffOrAHostlessPhoneKeepsARequestOutOfTheEditLane() {
+        for (s in listOf(Source.TEXT, Source.VOICE, Source.NOTIFICATION)) assertTrue(Offload.applies(true, s, true), "$s")
+        assertFalse(Offload.applies(true, Source.WAKE, true), "a wake: nobody is there to paste, and looking around is the phone's job")
+        assertFalse(Offload.applies(false, Source.TEXT, true), "the switch is off")
+        assertFalse(Offload.applies(true, Source.TEXT, false), "nothing can open Gemini here")
+    }
+
+    private fun item(n: Int, text: String = "request $n", saved: List<String> = emptyList()) = TrayItem("t$n", text, n.toLong(), Source.TEXT, "why $n", saved, "ev$n")
+
+    @Test fun oneItemIsExactlyTheOldPromptAndSeveralAreANumberedList() {
+        val one = item(1, "pay rent by Friday")
+        assertEquals(HandOff.prompt("pay rent by Friday", now, Source.TEXT, "why 1", emptyList(), "ev1"), HandOff.bundle(listOf(one), now))
+        assertEquals("", HandOff.bundle(emptyList(), now))
+        val b = HandOff.bundle(listOf(item(1), item(2, saved = listOf("a task"))), now)
+        assertTrue(b.startsWith("@jarvis several things from my phone"), b)
+        assertTrue("\n1. request 1\n" in b && "\n2. request 2\n" in b && "captured=ev2" in b && "already saved on the phone: a task" in b, b)
+        assertTrue(b.trimEnd().endsWith("(context: now=$now, source=bundle, items=2)"), b)
+        assertEquals(1, b.split("@jarvis").size - 1, "one tag for all of them")
+    }
+
+    @Test fun aBundleIsCappedAndTheRestWaitForTheNextCopy() {
+        val many = (1..20).map { item(it) }
+        assertEquals(Offload.BUNDLE_MAX_ITEMS, HandOff.bundled(many, now).size)
+        assertEquals((1..Offload.BUNDLE_MAX_ITEMS).map { "t$it" }, HandOff.bundled(many, now).map { it.id }, "the oldest first")
+        val long = (1..5).map { item(it, "x".repeat(4000)) }
+        val taken = HandOff.bundled(long, now)
+        assertTrue(taken.size in 1..3 && HandOff.bundle(taken, now).length <= Offload.BUNDLE_MAX_CHARS + 600, "${taken.size} ${HandOff.bundle(taken, now).length}")
+        assertEquals(1, HandOff.bundled(listOf(item(1, "y".repeat(20_000))), now).size, "one huge request still goes, alone")
+    }
+
+    // ---- the whole way through
+
+    @Test fun aRequestWaitsInTheTrayAndTheChatGetsACardWithNothingCopiedYet() = runBlocking<Unit> {
+        val (m, host) = memory(FakeChat(deep(), deep()))
+        val a = m.ask("what is on today", Source.TEXT)
+        assertIs<Answer.HandOffCard>(a)
+        assertTrue(a.prompt.startsWith("@jarvis what is on today\n(context: now="), a.prompt)
+        assertEquals(listOf("what is on today"), m.settings.waiting().map { it.text })
+        assertEquals(a.prompt, cards().last()); assertTrue(host!!.prompts.isEmpty(), "nothing is copied until the tap")
+        // keep trying to offload: the next request is on the same card, and one tap sends both
+        val b = m.ask("and plan my week", Source.TEXT)
+        assertIs<Answer.HandOffCard>(b)
+        assertEquals(2, m.settings.waiting().size)
+        assertTrue("\n1. what is on today\n" in b.prompt && "\n2. and plan my week\n" in b.prompt, b.prompt)
+        assertEquals(b.prompt, cards().last())
+    }
+
+    @Test fun theTapSendsEverythingAsOneBundleAndThePhoneRemembersToLookAfterwards() = runBlocking<Unit> {
+        val (m, host) = memory(FakeChat(deep(), deep()))
+        m.ask("one", Source.TEXT); val last = m.ask("two", Source.TEXT) as Answer.HandOffCard
+        val note = m.openGemini(last.prompt)
+        assertEquals("Copied (fake).", note)
+        assertEquals(1, host!!.prompts.size); assertEquals(last.prompt to true, host.prompts.single())
+        assertTrue(m.settings.waiting().isEmpty(), "what was copied no longer waits")
+        assertEquals(listOf("one", "two"), m.settings.pendingHandOffs().map { it.request }, "it is sent, and Jarvis looks at memory when the person is back")
+        assertTrue(captions().any { it.startsWith("copied for Gemini · 2 requests · carry on there") }, captions().toString())
+        // a card whose request already left copies its own prompt again
+        m.openGemini(last.prompt)
+        assertEquals(2, host.prompts.size)
+    }
+
+    @Test fun smallTalkIsAnsweredOnThePhoneInOneRequestAndNeverOffloaded() = runBlocking<Unit> {
+        val chat = FakeChat(say("You are welcome."))
+        val (m, host) = memory(chat)
+        val a = m.ask("thanks, that was great", Source.TEXT)
+        assertEquals(Answer.Replied("You are welcome.", false), a)
+        assertEquals(1, chat.models.size, "one request, no separate classifier")
+        assertTrue(m.settings.waiting().isEmpty() && host!!.prompts.isEmpty())
+    }
+
+    @Test fun aRequestForQuietIsNeverOffloadedAndTheModelSetsIt() = runBlocking<Unit> {
+        val chat = FakeChat(call("quiet_until", "until" to "2099-01-01T10:00", "reason" to "leave me alone till ten"))
+        val (m, host) = memory(chat)
+        m.settings.quietUntil = 0L
+        val a = m.ask("leave me alone till ten", Source.TEXT)
+        assertIs<Answer.Replied>(a); assertTrue(a.text.startsWith("Quiet until "), a.text)
+        assertEquals(1, chat.models.size, "one request")
+        assertEquals(jarvis.agent.clock.parseLocal("2099-01-01T10:00"), m.settings.quietUntil)
+        assertTrue(m.settings.waiting().isEmpty() && host!!.prompts.isEmpty(), "nothing goes to the Gemini tray")
+        m.clearQuiet()
+    }
+
+
+
+    @Test fun whenNoModelCanReadTheMessageItIsOffloaded() = runBlocking<Unit> {
+        val (m, _) = memory(FakeChat(LlmException("down", status = 503, unavailable = true)))
+        assertIs<Answer.HandOffCard>(m.ask("what is on today", Source.TEXT))
+        val (m2, _) = memory(FakeChat(), host = FakeHost()) // an empty script: the classifier call fails
+        assertIs<Answer.HandOffCard>(m2.ask("plan my week", Source.TEXT))
+    }
+
+    @Test fun aSpokenRequestIsCopiedAtOnceWithANotificationAndTheRawWordsWereCaptured() = runBlocking<Unit> {
+        val (m, host) = memory(FakeChat(deep()))
+        val a = m.ask("remind me to call the plumber", Source.VOICE)
+        assertIs<Answer.HandedOff>(a)
+        assertEquals(1, host!!.prompts.size); assertFalse(host.prompts.single().second, "not interactive: a notification carries the tap")
+        assertTrue(host.prompts.single().first.startsWith("@jarvis remind me to call the plumber"))
+        assertTrue(m.settings.waiting().isEmpty()); assertEquals(1, m.settings.pendingHandOffs().size)
+    }
+
+    @Test fun withTheSwitchOffTheOldRoutingIsBack() = runBlocking<Unit> {
+        val chat = FakeChat(say("Nothing today."))
+        val (m, host) = memory(chat)
+        m.settings.offloadFirst = false
+        assertIs<Answer.Replied>(m.ask("jarvis today", Source.TEXT))
+        assertEquals(1, chat.models.size); assertTrue(host!!.prompts.isEmpty() && m.settings.waiting().isEmpty())
+    }
+
+    @Test fun aRequestCanBeDroppedAndTheOrganiseRequestJoinsTheTray() = runBlocking<Unit> {
+        val (m, host) = memory(FakeChat(deep()))
+        m.ask("pay rent", Source.TEXT)
+        val id = m.settings.waiting().single().id
+        m.dropWaiting(id); assertTrue(m.settings.waiting().isEmpty())
+        assertTrue(captions().any { it.startsWith("dropped from the Gemini tray") })
+        m.ask("plan the week", Source.TEXT) // waits
+        val note = m.sortInGemini()
+        assertEquals("Copied (fake).", note)
+        val sent = host!!.prompts.last().first
+        assertTrue("plan the week" in sent && Memory.SORT_REQUEST in sent, "the sort request goes with what waited: $sent")
+        assertTrue(m.settings.waiting().isEmpty())
+    }
+
+    @Test fun withNothingWaitingTheBarJustOpensGemini() = runBlocking<Unit> {
+        val host = object : HandOffHost {
+            var opened = 0
+            override fun handOff(prompt: String, interactive: Boolean) = "copied"
+            override fun openGemini(interactive: Boolean): String { opened++; return "opened" }
+        }
+        val m = Memory(jarvis, FakeGraph(), FakeChat()); m.handOffHost = host; m.settings.clearWaiting()
+        assertEquals("opened", m.openGeminiEmpty()); assertEquals(1, host.opened)
+        assertEquals("This device cannot open Gemini.", object : HandOffHost { override fun handOff(prompt: String, interactive: Boolean) = "" }.openGemini(true))
+        assertNull(Memory(jarvis, FakeGraph(), FakeChat()).also { it.handOffHost = null }.handOffHost)
+    }
+
+    @Test fun whatStillWaitsIsPutInFrontOfThePersonAgainWhenTheAppOpensButNotTwice() = runBlocking<Unit> {
+        val (m, _) = memory(FakeChat(deep()))
+        m.ask("pay rent", Source.TEXT)
+        val cardsBefore = cards().size
+        m.remindTray()
+        assertEquals(cardsBefore, cards().size, "the same card is already the latest: no second one")
+        jarvis.conversation.addHandOff("@jarvis something older\n(context: now=x)") // another card came after
+        m.remindTray()
+        assertEquals(cardsBefore + 2, cards().size, "the older card is the latest now, so the bundle is shown again")
+        assertTrue(captions().any { it == "1 still waiting for Gemini" })
+        m.settings.clearWaiting(); val n = cards().size; m.remindTray(); assertEquals(n, cards().size, "nothing waits: nothing to say")
+    }
+}

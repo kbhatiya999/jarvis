@@ -14,12 +14,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -40,6 +38,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kbhatiya999.jarvis.core.memory.FREE_DAILY_REQUESTS
+import com.kbhatiya999.jarvis.core.memory.MAX_KEYS
 import com.kbhatiya999.jarvis.core.memory.Memory
 import com.kbhatiya999.jarvis.core.memory.ModelCatalog
 import com.kbhatiya999.jarvis.core.memory.ModelRef
@@ -82,13 +81,14 @@ private fun ModelsTab(vm: JarvisViewModel, onOpen: (ModelRef) -> Unit) {
     var progress by remember { mutableStateOf<String?>(null) }
     val now = System.currentTimeMillis()
     Group {
-        PrefSwitch("Automatic ranking", if (settings.autoRanking) "Jarvis tests the models and puts the best first" else "Off: the order of the lists, as you ticked them", settings.autoRanking) { settings.autoRanking = it }
-        PrefSwitch("Run everything on this phone", if (settings.powerful) "On: Groq and OpenRouter may answer too" else "Off: only Gemini; heavy requests go to the Gemini app", settings.powerful, last = true) { settings.powerful = it; memory.planNextWake() }
+        SettingRow("auto-ranking", vm)
+        SettingRow("run-on-phone", vm, last = true)
     }
     // One tab per provider: "All" is the real order Jarvis tries them in, a provider's tab is just its models (the numbers stay the place in the whole order).
     var pick by rememberSaveable { mutableStateOf("all") }
     val sel = Provider.entries.firstOrNull { it.name == pick }
-    ProviderTabs(sel, all = true, hasKey = { settings.key(it) != null }) { pick = it?.name ?: "all" }
+    ProviderTabs(sel, all = true, hasKey = { settings.key(it) != null }, greyedOut = { settings.providerGreyedOut(it) }) { pick = it?.name ?: "all" }
+    if (sel != null && settings.providerGreyedOut(sel)) Hint(greyedWhy(settings), Ui.Warn)
     if (sel == Provider.OPENROUTER || (sel == null && settings.freeHeldUntil(now) > 0)) FreeAllowanceCard(settings, clock::describe, now)
     if (sel != null && settings.key(sel) == null) Hint(if (sel.optional) "No ${sel.label} key. It is optional: add one under Keys to use its models." else "No ${sel.label} key. Add one under Keys.", Ui.Warn)
     listOf(TaskClass.LIGHT to "Quick requests", TaskClass.HEAVY to "Deep requests").forEach { (c, title) ->
@@ -148,7 +148,15 @@ private fun modelChip(r: Ranked, c: TaskClass, auto: Boolean) {
         r.state == ModelState.NO_KEY -> Chip("No key", ChipKind.Warn)
         auto && r.position == 1 && r.state == ModelState.OK -> Chip(if (c == TaskClass.LIGHT) "Fastest" else "First", ChipKind.Ok)
     }
+    // A model in the curated list says so, unless the row has a problem to say: that matters more.
+    val problem = r.state == ModelState.RESTING || r.state == ModelState.LIMIT || r.state == ModelState.FAILED || r.state == ModelState.TOO_SMALL || r.state == ModelState.NO_KEY
+    if (r.option?.curated == true && !problem) Chip("Recommended", ChipKind.Ok)
 }
+
+/** Why a provider is greyed out: its free limit is small and shared by all its models, so ticking several only spreads the requests over models that stop together. */
+private fun greyedWhy(settings: MemorySettings) =
+    "Its free models share one small allowance of ${settings.freeCap} requests a day, so ticking several only spreads requests over models that all stop together; Jarvis leaves it unticked."
+
 
 /** What a model has done, why it stands where it does, and what you can do about it: pin it, exclude it, test it now. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -167,6 +175,7 @@ private fun ModelSheet(vm: JarvisViewModel, ref: ModelRef, onClose: () -> Unit) 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Chip("${ref.provider.label} key", ChipKind.Neutral)
                 ModelCatalog.listed(settings.customModels).firstOrNull { it.ref == ref }?.let { Chip(if (it.tier == Tier.FREE) "Free" else if (it.tier == Tier.PAID) "Paid" else "Price not checked", if (it.tier == Tier.FREE) ChipKind.Ok else ChipKind.Warn) }
+                if (ModelCatalog.defaults.firstOrNull { it.ref == ref }?.curated == true) Chip("Recommended", ChipKind.Ok)
             }
             TaskClass.entries.forEach { c ->
                 val r = settings.ranked(c, System.currentTimeMillis()).firstOrNull { it.ref == ref } ?: return@forEach
@@ -224,7 +233,7 @@ private fun KeysTab(vm: JarvisViewModel) {
     var progress by remember { mutableStateOf<String?>(null) }
     var pick by rememberSaveable { mutableStateOf(Provider.GEMINI.name) }
     val sel = Provider.entries.firstOrNull { it.name == pick } ?: Provider.GEMINI
-    ProviderTabs(sel, all = false, hasKey = { settings.key(it) != null }, dot = { keyDot(settings, it) }) { pick = (it ?: Provider.GEMINI).name }
+    ProviderTabs(sel, all = false, hasKey = { settings.key(it) != null }, dot = { keyDot(settings, it) }, greyedOut = { settings.providerGreyedOut(it) }) { pick = (it ?: Provider.GEMINI).name }
     KeyPanel(vm, sel)
     SectionLabel("All keys")
     AppButton(if (progress == null) "Test all keys" else "Testing…", ButtonKind.Secondary, enabled = progress == null, modifier = Modifier.fillMaxWidth()) {
@@ -256,10 +265,11 @@ private fun KeyPanel(vm: JarvisViewModel, p: Provider) {
     var confirmRemove by remember(p) { mutableStateOf(false) }
 
     // 1. Where this key stands, and the one thing to do next.
-    Column(Modifier.fillMaxWidth().background(Ui.Surface, RoundedCornerShape(16.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    AppCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(p.label, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             if (p.optional) Chip("Optional", ChipKind.Neutral)
+            if (settings.providerGreyedOut(p)) Chip("Small shared limit", ChipKind.Warn)
             Spacer(Modifier.weight(1f))
             if (hasKey) KeyStatusChip(health) else Chip("No key", ChipKind.Warn)
         }
@@ -267,6 +277,8 @@ private fun KeyPanel(vm: JarvisViewModel, p: Provider) {
             Text("“${active.label}” · …${settings.key(p)!!.takeLast(4)}", color = Ui.Muted, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
             Text(healthLine(health), color = if (health == null) Ui.Muted else if (health.ok) Ui.Ok else Ui.Bad, fontSize = 14.sp)
             testing?.let { Text(it, color = Ui.Muted, fontSize = 13.sp) }
+            // Gemini keys belong to a Google account: its user, from the emails given, is who the website button below opens as.
+            if (p == Provider.GEMINI) GoogleUserPicker(vm, settings, active.id)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppButton(if (testing == null) "Test key" else "Testing…", ButtonKind.Primary, enabled = testing == null, modifier = Modifier.weight(1f)) {
                     testing = "Starting…"; memory.testKeyAsync(p, active.id, false, { if (it.isNotEmpty()) testing = it }) { testing = null }
@@ -275,7 +287,7 @@ private fun KeyPanel(vm: JarvisViewModel, p: Provider) {
                     AppButton("More ▾", ButtonKind.Secondary) { menu = true }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(text = { Text("Replace this key") }, onClick = { menu = false; editing = "replace" })
-                        DropdownMenuItem(text = { Text("Add another key") }, onClick = { menu = false; editing = "add" })
+                        DropdownMenuItem(text = { Text(if (settings.canAddKey(p)) "Add a key from another account" else "Add another key (all $MAX_KEYS are used)") }, enabled = settings.canAddKey(p), onClick = { menu = false; editing = "add" })
                         if (entries.size > 1 || p.optional) DropdownMenuItem(text = { Text("Remove this key", color = Ui.Bad) }, onClick = { menu = false; confirmRemove = true })
                     }
                 }
@@ -286,7 +298,10 @@ private fun KeyPanel(vm: JarvisViewModel, p: Provider) {
         }
     }
 
+    if (hasKey && entries.size < MAX_KEYS && !settings.providerGreyedOut(p)) Hint("Up to $MAX_KEYS keys, one per account: when one is out of limit, Jarvis uses the next.")
+    if (settings.providerGreyedOut(p)) Hint(greyedWhy(settings), Ui.Warn)
     if (p == Provider.OPENROUTER) FreeAllowanceCard(settings, vm.jarvis.agent.clock::describe, System.currentTimeMillis())
+    if (p == Provider.NVIDIA) NvidiaNoteCard()
 
     // 2. Adding or replacing, where the tap happened; else the website that makes keys.
     if (editing != null) KeyForm(vm, p, adding = editing == "add", hasKey = hasKey, count = entries.size) { editing = null }
@@ -305,12 +320,17 @@ private fun KeyPanel(vm: JarvisViewModel, p: Provider) {
 
     // 4. Other keys of this provider: which one is in use.
     if (entries.size > 1) {
-        SectionLabel("Keys saved")
+        SectionLabel("Keys saved (${entries.size} of $MAX_KEYS)")
         Group {
             entries.forEachIndexed { i, k ->
                 val inUse = k.id == active?.id
-                PrefRow(k.label, settings.keyValue(p, k.id)?.let { "…${it.takeLast(4)}" } ?: "No key", onClick = if (inUse) null else ({ settings.useKey(p, k.id) }), last = i == entries.lastIndex) {
-                    if (inUse) Chip("In use", ChipKind.Ok) else Text("Use", color = Ui.Accent, fontWeight = FontWeight.SemiBold)
+                val rest = settings.keyRestUntil(p, k.id)
+                val last4 = settings.keyValue(p, k.id)?.let { "…${it.takeLast(4)}" } ?: "No key"
+                PrefRow(
+                    k.label, if (rest > 0) "$last4 · out of limit until ${vm.jarvis.agent.clock.describe(rest)}" else last4,
+                    onClick = if (inUse) null else ({ settings.wakeKey(p, k.id); settings.useKey(p, k.id) }), last = i == entries.lastIndex,
+                ) {
+                    if (inUse) Chip("In use", ChipKind.Ok) else if (rest > 0) Chip("Resting", ChipKind.Warn) else Text("Use", color = Ui.Accent, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -318,8 +338,8 @@ private fun KeyPanel(vm: JarvisViewModel, p: Provider) {
 
     // 5. This provider's settings.
     if (p == Provider.GEMINI) {
-        SectionLabel("Google account")
-        Group { PrefRow("Google account", settings.googleEmail.ifBlank { "Not set: tell Jarvis the email Gemini is signed in with" }, onClick = { vm.open("google-account", "models") }, last = true) }
+        SectionLabel("Google users")
+        Group { PrefRow("Google users", settings.googleEmails().let { if (it.isEmpty()) "None yet: add the email Gemini is signed in with" else "${it.size} saved · default ${settings.webEmail() ?: it.first()}" }, onClick = { vm.open("google-account", "models") }, last = true) }
         StudioProjectsButton(settings)
     } else if (hasKey) {
         SectionLabel("Privacy")
@@ -330,8 +350,8 @@ private fun KeyPanel(vm: JarvisViewModel, p: Provider) {
         onDismissRequest = { confirmRemove = false },
         title = { Text("Remove ${active.label}?") },
         text = { Text("The key is deleted from this phone. The provider keeps it until you delete it there.") },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { settings.removeKey(p, active.id); confirmRemove = false }) { Text("Remove", color = Ui.Bad) } },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmRemove = false }) { Text("Cancel") } },
+        confirmButton = { AppButton("Remove", ButtonKind.Danger) { settings.removeKey(p, active.id); confirmRemove = false } },
+        dismissButton = { AppButton("Cancel", ButtonKind.Text) { confirmRemove = false } },
     )
 }
 
@@ -344,11 +364,11 @@ private fun KeyForm(vm: JarvisViewModel, p: Provider, adding: Boolean, hasKey: B
     var typed by remember(p) { mutableStateOf("") }
     var name by remember(p) { mutableStateOf("") }
     var show by remember(p) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().background(Ui.Surface, RoundedCornerShape(16.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    AppCard {
         Text(if (adding) "Add another ${p.label} key" else if (hasKey) "Replace the ${p.label} key" else "Add a ${p.label} key", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         ProviderLinks.keySteps(p).forEachIndexed { i, step ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.size(22.dp).background(Ui.Accent, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) { Text("${i + 1}", color = Ui.Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                Box(Modifier.size(22.dp).background(Ui.Accent, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) { Text("${i + 1}", color = Ui.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                 Text(step, fontSize = 14.sp, modifier = Modifier.weight(1f))
             }
         }
@@ -359,7 +379,7 @@ private fun KeyForm(vm: JarvisViewModel, p: Provider, adding: Boolean, hasKey: B
             visualTransformation = if (show) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth(),
             // One button that changes with the field: Paste while it is empty, then Show or Hide.
-            trailingIcon = { androidx.compose.material3.TextButton(onClick = { if (typed.isEmpty()) clipboardText(context)?.let { typed = it } else show = !show }) { Text(if (typed.isEmpty()) "Paste" else if (show) "Hide" else "Show") } },
+            trailingIcon = { AppButton(if (typed.isEmpty()) "Paste" else if (show) "Hide" else "Show", ButtonKind.Text) { if (typed.isEmpty()) clipboardText(context)?.let { typed = it } else show = !show } },
         )
         if (typed.isNotBlank() && !ProviderLinks.looksRight(p, typed)) Hint("A ${p.label} key starts with ${ProviderLinks.keyStart(p)}. Check that you copied the right one.", Ui.Warn)
         Hint("Stored only on this phone, encrypted.")
@@ -391,6 +411,22 @@ private fun PingChip(r: PingResult) {
     }
 }
 
+/** What NVIDIA's free API is: a per-minute limit and no daily cap, for testing and evaluation (from reports of NVIDIA's limits, not read from NVIDIA's own pages). */
+@Composable
+private fun NvidiaNoteCard() {
+    AppCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("NVIDIA free API", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Chip("About 40 a minute", ChipKind.Neutral)
+        }
+        Text(
+            "The limit is per minute for the whole account, with no published daily cap, so it suits Jarvis better than a daily allowance. NVIDIA's terms call the free API testing and evaluation. " +
+                "Jarvis asks several times for each question, so a burst can be refused for a moment: it moves on to the next model.",
+            color = Ui.Muted, fontSize = 13.sp,
+        )
+    }
+}
+
 /**
  * OpenRouter's free models are one small allowance a day for the whole account (50 without credit, 1000 with $10 of credit), counted from midnight UTC. This says how much of it this
  * phone has spent, that looking around on its own and tests stop at half so the person's own requests keep the rest, and, once OpenRouter has refused, when it is back.
@@ -403,7 +439,7 @@ private fun FreeAllowanceCard(settings: MemorySettings, describe: (Long) -> Stri
     val cap = settings.freeCap
     val used = settings.freeUsed(now)
     val left = settings.freeRemaining(now)
-    Column(Modifier.fillMaxWidth().background(Ui.Surface, RoundedCornerShape(16.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    AppCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("OpenRouter free requests today", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             if (held > 0) Chip("Used up", ChipKind.Bad) else Chip("$left of $cap left", if (left < settings.freeReserve) ChipKind.Warn else ChipKind.Ok)
@@ -431,9 +467,10 @@ fun AllowedModelsScreen(vm: JarvisViewModel) {
     val p = Provider.entries.firstOrNull { it.name == pick } ?: Provider.GEMINI
     Page("Allowed models", onBack = { vm.closeScreen() }) {
         Text("Tick the models that may answer quick requests and deep ones. With automatic ranking Jarvis picks the best of the ticked ones; nothing unticked is ever used.", color = Ui.Muted)
-        ProviderTabs(p, all = false, hasKey = { settings.key(it) != null }) { pick = (it ?: Provider.GEMINI).name }
+        ProviderTabs(p, all = false, hasKey = { settings.key(it) != null }, greyedOut = { settings.providerGreyedOut(it) }) { pick = (it ?: Provider.GEMINI).name }
         val options = listed.filter { it.provider == p }
         val usable = p in usableProviders
+        if (settings.providerGreyedOut(p)) Hint(greyedWhy(settings), Ui.Warn)
         Hint(
             when {
                 settings.key(p) == null -> "No ${p.label} key${if (p.optional) " (optional)" else ""}: what is ticked here is not used until there is one."
@@ -447,12 +484,13 @@ fun AllowedModelsScreen(vm: JarvisViewModel) {
                 Text("Quick", fontSize = 12.sp, color = Ui.Muted, modifier = Modifier.width(56.dp))
                 Text("Deep", fontSize = 12.sp, color = Ui.Muted, modifier = Modifier.width(56.dp))
             }
+            if (p == Provider.NVIDIA) Hint("NVIDIA's list is its public model list. Whether each model calls tools on NVIDIA's endpoint is not checked here: the key test says which of these work.", Ui.Warn)
             if (p == Provider.GROQ) Hint("Groq's own pages could not be read when this list was made: it is from reports of its free plan. The key test says which of these your key can really use.", Ui.Warn)
             Group {
                 options.forEachIndexed { i, o ->
                     val test = settings.activeKey(o.provider)?.let { k -> settings.pingResults(o.provider, k.id).firstOrNull { it.model == o.id } }
                     PrefRow(
-                        o.label, listOfNotNull(if (o.preview) "preview" else null, when (o.tier) { Tier.FREE -> "free"; Tier.PAID -> "paid, never ticked unless you tick it"; Tier.UNKNOWN -> "price not checked" }, test?.let { if (it.ok) "✓ tested" else "✗ ${it.note}" }).joinToString(" · "),
+                        o.label, listOfNotNull(if (o.curated) "recommended" else null, if (o.preview) "preview" else null, when (o.tier) { Tier.FREE -> "free"; Tier.PAID -> "paid, never ticked unless you tick it"; Tier.UNKNOWN -> "price not checked" }, test?.let { if (it.ok) "✓ tested" else "✗ ${it.note}" }).joinToString(" · "),
                         last = i == options.lastIndex,
                     ) {
                         Checkbox(settings.isChecked(TaskClass.LIGHT, o.ref), { settings.setChecked(TaskClass.LIGHT, o.ref, it) }, Modifier.width(56.dp))
@@ -474,7 +512,7 @@ fun AllowedModelsScreen(vm: JarvisViewModel) {
             AppButton("Add", ButtonKind.Secondary, enabled = typed.isNotBlank()) { settings.addCustom(p, typed); typed = "" }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            settings.custom(p).forEach { id -> AssistChip(onClick = { settings.removeCustom(p, id) }, label = { Text("$id  ✕") }) }
+            settings.custom(p).forEach { id -> ChoiceChip("$id  ✕") { settings.removeCustom(p, id) } }
         }
     }
 }

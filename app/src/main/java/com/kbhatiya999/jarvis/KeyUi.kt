@@ -11,10 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,10 +35,6 @@ import com.kbhatiya999.jarvis.core.memory.PingResult
 import com.kbhatiya999.jarvis.core.memory.Provider
 import com.kbhatiya999.jarvis.core.memory.ProviderLinks
 
-private val Good = Color(0xFF7FE0A8)
-private val Bad = Color(0xFFE57373)
-private val Warn = Color(0xFFFFC107)
-private val Inset = Color(0xFF0F1626)
 
 /** "3 min ago": how long since a key last worked or failed. */
 internal fun ago(at: Long, now: Long = System.currentTimeMillis()): String {
@@ -80,6 +74,34 @@ internal fun KeyPageButton(p: Provider, settings: MemorySettings, keyId: String?
 @Composable
 internal fun StudioProjectsButton(settings: MemorySettings) {
     settings.live()
-    WebButton(WebSite.AI_STUDIO, "Billing tier of your project", com.kbhatiya999.jarvis.core.memory.GeminiLinks.studioProjects(settings.who()))
+    WebButton(WebSite.AI_STUDIO, "Billing tier of your project", com.kbhatiya999.jarvis.core.memory.GeminiLinks.studioProjects(settings.studioEmail()))
 }
 
+
+/**
+ * The Google user a Gemini key opens Google's website as, chosen on the key's own card from a dropdown of the emails given (see Google users). It is used for one thing: the website
+ * button on the card (AI Studio) opens as that user by default, so nobody switches accounts on the page. It is not part of the key, and nothing but the address of that page uses it.
+ */
+@Composable
+internal fun GoogleUserPicker(vm: JarvisViewModel, settings: MemorySettings, keyId: String) {
+    settings.live()
+    var open by remember { mutableStateOf(false) }
+    val emails = settings.googleEmails()
+    val page = settings.keyEntries(Provider.GEMINI).firstOrNull { it.id == keyId }?.page ?: PageTweak()
+    val shown = page.email ?: settings.webEmail()
+    fun choose(email: String?) { settings.setPageTweak(Provider.GEMINI, keyId, PageTweak(email, page.url)); open = false }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text("Opens Google as", color = Ui.Muted, fontSize = 13.sp)
+            Text(shown ?: "the browser's own account", fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Box {
+            AppButton("Change ▾", ButtonKind.Secondary) { open = true }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                emails.forEach { e -> DropdownMenuItem(text = { Text(e + if (e == page.email) "  ✓" else "") }, onClick = { choose(e) }) }
+                if (page.email != null) DropdownMenuItem(text = { Text("Use the default" + (settings.webEmail()?.let { " ($it)" } ?: "")) }, onClick = { choose(null) })
+                DropdownMenuItem(text = { Text("Add an email…", color = Ui.Accent) }, onClick = { open = false; vm.open("google-account") })
+            }
+        }
+    }
+}

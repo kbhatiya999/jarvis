@@ -3,6 +3,7 @@
 Status: **written 2026-11-27**, the day v3 was drafted; committed to git the same day (branch `v3-spec-and-bridge-removal`).
 The Android client (delivery steps 2 to 4) was built on 2026-11-28; see [03](03-android-thin-client.md) section 14. The conversion of the earlier memory followed the same day. The change
 rates below are **expectations**, not history: v3 is days old.
+**How the code is put together (a map, so nobody reads it all again): [../handover/README.md](../handover/README.md).**
 
 ## 1. Read in this order
 
@@ -11,6 +12,7 @@ rates below are **expectations**, not history: v3 is days old.
 | what v3 is and what is decided | [00-spec.md](00-spec.md) |
 | what kb actually does with Jarvis (the user's side) | [01-usecases/](01-usecases/00-index.md) |
 | how the memory is shaped | [06-para-schema.md](06-para-schema.md) |
+| [08-gemini-first-and-takeover-plan.md](08-gemini-first-and-takeover-plan.md) | the restructuring: Gemini first with a pinned tray, no default limits and leashes, mood and a journal, taking over the phone | **Draft** (nothing built) | yes | every milestone | the plan for the next work |
 | how the skill behaves in Gemini and on the phone | [02-jarvis-skill.md](02-jarvis-skill.md) |
 | how the Android app is built | [gemini-skill.md](gemini-skill.md) | the skill to create in the Gemini app: name, description, instructions, connector steps | **Generated** (do not edit; a test fails when it is stale) | regenerated with the code | whenever `SkillText.kt` changes | try it in Gemini Task mode; the text is 16k characters and Gemini's limit is not known |
 | [03-android-thin-client.md](03-android-thin-client.md) |
@@ -37,6 +39,7 @@ rates below are **expectations**, not history: v3 is days old.
 | [01-usecases/](01-usecases/00-index.md) (8 files) | the six scenarios kb's messages came from, each dry-run step by step, plus the list of gaps they found | **Snapshot** of `docs/usecases/` (copied 2026-11-27; links repaired) | the six scenarios: no. New scenarios: yes | existing six: almost never. New ones: when real use shows a shape they do not cover | a rule on **which copy is canonical**; the original is still what the old D′.1 test suite on branch `claude/awesome-lamport-499cc6` reads. Add scenario 07+ (see section 5) |
 | [02-jarvis-skill.md](02-jarvis-skill.md) | what "the skill" is, the Charter, commands, hand-off prompt, tool contract, verified status | **Draft**, with a frozen appendix | sections 1 to 9 yes; Appendix A (the verified Gemini skill v5) no | during skill testing, every test cycle (daily); after the v1.0 freeze, only when the schema or the Charter changes | the skill text **rewritten for the PARA-close schema** and re-tested in Gemini Task mode; the command-to-query table filled with ported queries; a decision on where the text lives (spec Q2) |
 | [03-android-thin-client.md](03-android-thin-client.md) | the Android app's router, providers, model dropdowns, local skill runtime, hand-off, scheduler, settings | **Draft** | yes | once per delivery step (spec section 9): weekly while building, then when a platform or provider changes | the code (none exists); verification of the Aura Query API from Android, the OpenAI-compatible endpoints, the Gemini app's package id; the model catalogue ids |
+| [09-skill-parts-and-lanes.md](09-skill-parts-and-lanes.md) | the skill cut into named parts, the lanes that read only what they need, the edit lane (one cheap request, typed tools, code writes), templates shared by code and text, the locked "Everything on this phone" | **Living** (built 2026-11-29; not yet tried on the phone) | yes | with every lane or part | yes |
 | [04-stalled-ideas-details.md](04-stalled-ideas-details.md) | the MCP bridge and SurrealDB: what they were, how they worked, how to restore | **Frozen** | only to add a new "revisit trigger" | almost never | nothing, unless an idea is reopened |
 | [05-para-schema-iterations.md](05-para-schema-iterations.md) | the log of the schema loop: yardstick, every run, what it found, decisions, limits | **History** (finished) | append only | only if the schema is re-opened: then one new row per run | nothing |
 | [06-para-schema.md](06-para-schema.md) | **the memory schema**: labels, edges, home rule, lifecycle, privacy, checks, the competency-question map, the departure ledger, evidence | **Living** | **yes, and the most consequential file** | rarely and deliberately: a handful of edits in the first month, then only when a use case fails or kb changes the rules. Every edit **must pass `lab/` first** | the parts of D′.1's templates not yet ported (about half remain); a standalone DDL file; a migration plan from the live graph |

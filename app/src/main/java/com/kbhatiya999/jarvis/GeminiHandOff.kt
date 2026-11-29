@@ -20,10 +20,10 @@ import com.kbhatiya999.jarvis.core.memory.HandOffHost
  */
 class GeminiHandOff(
     private val context: Context,
-    /** The Google account number to open in the browser (a global setting). */
-    private val account: () -> Int = { 0 },
-    /** Open Gemini in the browser, as that account, even when the Gemini app is installed. */
-    private val inBrowser: () -> Boolean = { false },
+    /** The Google email to open Gemini as in the browser (the default Google user; null: the browser's own account). */
+    private val email: () -> String? = { null },
+    /** Open Gemini in the browser, as that account, even when the Gemini app is installed. On unless the person turned it off (see MemorySettings.handOffInBrowser). */
+    private val inBrowser: () -> Boolean = { true },
 ) : HandOffHost {
     override fun handOff(prompt: String, interactive: Boolean): String {
         copyText(context, prompt)
@@ -35,16 +35,28 @@ class GeminiHandOff(
                 context.startActivity(open)
                 HandOff.INSTRUCTION
             } catch (e: Exception) {
-                JarvisLog.w("HandOff", "could not open the Gemini app", e)
+                JarvisLog.w("HandOff", "could not open Gemini", e)
                 "Copied, but Gemini would not open (${e.message}). Open it yourself, start a Task chat and paste."
             }
         }
-        return if (offer(open)) "Copied. A notification will open Gemini." else "Copied. Notifications are off, so open the Gemini app yourself, start a Task chat and paste."
+        return if (offer(open)) "Copied. A notification will open Gemini." else "Copied. Notifications are off, so open Gemini yourself, start a Task chat and paste."
     }
 
-    /** The Gemini app, or the browser at the chosen account's chat: when asked for, or when the app is not installed. Never an address without the account number. */
+    /** "Ask Gemini" with nothing to copy: a new Gemini chat (the browser as the default Google user, or the app), or a notification that opens it when the app is not in front. */
+    override fun openGemini(interactive: Boolean): String {
+        val open = target().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (interactive) {
+            return try { context.startActivity(open); "Gemini is open." } catch (e: Exception) {
+                JarvisLog.w("HandOff", "could not open Gemini", e)
+                "Gemini would not open (${e.message}). Open it yourself."
+            }
+        }
+        return if (offer(open)) "A notification will open Gemini." else "Notifications are off, so open Gemini yourself."
+    }
+
+    /** The browser at the chosen account's chat (the default), or the Gemini app when the person chose it and it is installed. Never an address written by hand: it comes from [GeminiLinks], with the Google user's email. */
     private fun target(): Intent =
-        if (inBrowser() || !installed(context)) browserIntent(GeminiLinks.chat(account()))
+        if (inBrowser() || !installed(context)) browserIntent(GeminiLinks.chat(email()))
         else context.packageManager.getLaunchIntentForPackage(GEMINI_PACKAGE)!!
 
     private fun offer(open: Intent): Boolean {
@@ -79,7 +91,7 @@ class GeminiHandOff(
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
 
-        /** Opens [url] in the default browser. Every Gemini or AI Studio address must come from [GeminiLinks], so it carries the chosen account number. */
+        /** Opens [url] in the default browser. Every Gemini or AI Studio address must come from [GeminiLinks], so it carries the Google user's email. */
         fun openInBrowser(context: Context, url: String) {
             try {
                 context.startActivity(browserIntent(url))

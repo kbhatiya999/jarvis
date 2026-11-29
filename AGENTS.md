@@ -11,3 +11,10 @@
   The exception is a change to `shared/` that could break the iOS targets: then make sure they still compile.
 - **Lifting the hold** is the user's decision, once the Android app is successful. Until then, ask before doing
   any iOS work.
+
+## Where the code is explained
+
+- **Start at [docs/handover/README.md](docs/handover/README.md)**: the architecture, the request flows, the skill and prompt
+  lanes, the Android app, storage, build and test, and the traps. Read it before opening the code; where it and the
+  code disagree, the code wins (fix the doc).
+- The product decisions and designs are in [docs/v3](docs/v3/README.md).

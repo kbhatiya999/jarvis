@@ -1,33 +1,34 @@
 package com.kbhatiya999.jarvis.core.memory
 
 /**
- * Where a key's "make a key" page opens, when the person changes it. [account] is a Google account number: only Gemini's page (Google AI Studio) takes one,
- * and it opens as that account instead of the one chosen for Gemini links. [url] replaces the whole address, for any provider. Both empty: the default page.
+ * Where a key's "make a key" page opens, when the person changes it. [email] is the Google user the key belongs to: only Gemini's page (Google AI Studio) takes one, and it opens as
+ * that user instead of the default one (see [GeminiLinks]; never a number). [url] replaces the whole address, for any provider. Both empty: the default page.
  */
-data class PageTweak(val account: Int? = null, val url: String? = null) {
-    val isDefault get() = account == null && url.isNullOrBlank()
+data class PageTweak(val email: String? = null, val url: String? = null) {
+    val isDefault get() = email == null && url.isNullOrBlank()
 
-    /** Keeps only what can be used: an address must start with http:// or https://, and a number must be one Google accepts. */
-    fun cleaned() = PageTweak(account?.let(GeminiLinks::clamp), url?.trim()?.takeIf { ProviderLinks.isAddress(it) })
+    /** Keeps only what can be used: an address must start with http:// or https://, and an email must look like one. */
+    fun cleaned() = PageTweak(email?.trim()?.lowercase()?.takeIf { GeminiLinks.isEmail(it) }, url?.trim()?.takeIf { ProviderLinks.isAddress(it) })
 }
 
 /**
- * Where each provider's API key is made, and what a key looks like. Gemini's page is Google AI Studio, opened as the chosen Google account
- * ([GeminiLinks]); Groq and OpenRouter are their own consoles. A test fails if any other file writes one of these addresses by hand.
+ * Where each provider's API key is made, and what a key looks like. Gemini's page is Google AI Studio, opened as the Google user chosen for the key
+ * ([GeminiLinks]); Groq, OpenRouter and NVIDIA are their own consoles. A test fails if any other file writes one of these addresses by hand.
  */
 object ProviderLinks {
     fun isAddress(s: String) = s.startsWith("https://") || s.startsWith("http://")
 
     /**
-     * The page where a key for [p] is created: [tweak]'s address if it has one, else for Gemini AI Studio as [tweak]'s account or, failing that, [webAccount]
-     * (the number after `/u/` chosen for Gemini links); Groq and OpenRouter have one page each.
+     * The page where a key for [p] is created: [tweak]'s address if it has one, else for Gemini AI Studio as the key's own Google user ([tweak]'s email) or, failing that, [email]
+     * (the default Google user); Groq, OpenRouter and NVIDIA have one page each.
      */
-    fun keysPage(p: Provider, tweak: PageTweak = PageTweak(), webAccount: Int = 0, email: String? = null): String {
+    fun keysPage(p: Provider, tweak: PageTweak = PageTweak(), email: String? = null): String {
         tweak.url?.trim()?.takeIf { isAddress(it) }?.let { return it }
         return when (p) {
-            Provider.GEMINI -> if (tweak.account == null && !email.isNullOrBlank()) GeminiLinks.studioKeys(GeminiLinks.Who(email, webAccount)) else GeminiLinks.studioKeys(tweak.account ?: webAccount)
+            Provider.GEMINI -> GeminiLinks.studioKeys(tweak.email ?: email)
             Provider.GROQ -> "https://console.groq.com/keys"
             Provider.OPENROUTER -> "https://openrouter.ai/settings/keys"
+            Provider.NVIDIA -> "https://build.nvidia.com/settings/api-keys"
         }
     }
 
@@ -39,6 +40,7 @@ object ProviderLinks {
         Provider.GEMINI -> "AIza"
         Provider.GROQ -> "gsk_"
         Provider.OPENROUTER -> "sk-or-v1-"
+        Provider.NVIDIA -> "nvapi-"
     }
 
     fun looksRight(p: Provider, key: String) = key.trim().startsWith(keyStart(p))
@@ -61,6 +63,14 @@ object ProviderLinks {
             "Open the OpenRouter keys page and sign in.",
             "Choose \"Individual\", then tap \"Next\".",
             "Copy the key shown below \"Your API key\".",
+            "Paste it below.",
+        )
+        // NVIDIA's own quickstart: sign in with an email (an NVIDIA account is made if there is none; it joins the Developer Program), then generate a key and copy it. The sign-in page was
+        // read; the keys page behind it was not.
+        Provider.NVIDIA -> listOf(
+            "Open NVIDIA Build and sign in with your email. A free NVIDIA account is made if you have none.",
+            "Tap \"Generate API Key\". Name it anything, and if it asks how long it lasts, pick the longest.",
+            "Copy the key (it starts with nvapi-). NVIDIA shows it once.",
             "Paste it below.",
         )
     }

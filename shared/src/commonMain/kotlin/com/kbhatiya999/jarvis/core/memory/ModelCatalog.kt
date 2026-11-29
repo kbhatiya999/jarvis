@@ -20,6 +20,11 @@ data class ModelOption(
     val preview: Boolean = false,
     /** The catalogue's idea of "capable" for deep requests (answer quality is never measured): by default the models suggested for heavy ones. */
     val capable: Boolean? = null,
+    /**
+     * In the curated list: ticked by default, because it is a stable (not preview) model of a provider that gives each model its own free limit, so it keeps answering. A model that is
+     * only listed is there to be ticked by the person. A free limit is small, so the default list is short on purpose.
+     */
+    val curated: Boolean = false,
 ) {
     val ref get() = ModelRef(provider, id)
     val isCapable get() = capable ?: (Role.HEAVY in roles)
@@ -42,6 +47,10 @@ data class ModelOption(
  *   table and deprecations page: three chat models are on the free plan (Qwen 3.8 27B, GPT-OSS 120B, GPT-OSS 20B); Llama 3.3 70B, Llama 3.1 8B, Qwen 3.6 27B, Qwen 3 32B and Llama 4
  *   Scout are shut down for free accounts. Treat it as unchecked: the key test is the proof, and says which of these a key can really call.
  *
+ * - **NVIDIA**: its public model list (`https://integrate.api.nvidia.com/v1/models`, no key needed, 30 entries on 2026-11-28; the embedding, safety, vision-only and speech ones left out). Release dates are
+ *   OpenRouter's for the same model (the NIM list has none); Mistral Large 4's is the month only. Free means NVIDIA's free development API (about 40 requests a minute; its terms say testing and
+ *   evaluation). Tool calling is **not checked on NVIDIA's endpoint** (no key was available): OpenRouter lists the same models with tools, and the key test is the proof.
+ *
  * A price page is not proof a key can use a model (Gemini 2.5 Pro was listed as free and refused). The paid OpenRouter models at the end are kept for the person who wants them: they
  * are never ticked until the person ticks them, so nothing here spends money unasked.
  */
@@ -54,22 +63,23 @@ object ModelCatalog {
 
     private val light = setOf(Role.LIGHT)
     private val lite = setOf(Role.LIGHT, Role.ROUTER)
+    private val heavy = setOf(Role.HEAVY)
     private val both = setOf(Role.LIGHT, Role.HEAVY)
     private val none = emptySet<Role>()
 
     val defaults: List<ModelOption> = listOf(
         // Listed, but ticked for nothing until the person ticks it (kb, 2026-11-28: "disable hydrogen by default"). It stays first in the list: the list is newest first.
         ModelOption(Provider.GEMINI, "gemini-4-hydrogen", "Gemini 4 Hydrogen", none, Tier.FREE, "2026-11-12", capable = true),
-        ModelOption(Provider.GEMINI, "gemini-3.8-flash", "Gemini 3.8 Flash", both, Tier.FREE, "2026-09-02"),
-        ModelOption(Provider.GEMINI, "gemini-3.6-flash", "Gemini 3.6 Flash", both, Tier.FREE, "2026-07-21"),
-        ModelOption(Provider.GEMINI, "gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite", lite, Tier.FREE, "2026-07-21"),
-        ModelOption(Provider.GEMINI, "gemini-3.1-flash-lite", "Gemini 3.1 Flash-Lite", light, Tier.FREE, "2026-05-07"), // Google: shutdown no earlier than 2027-05-07
+        ModelOption(Provider.GEMINI, "gemini-3.8-flash", "Gemini 3.8 Flash", both, Tier.FREE, "2026-09-02", curated = true),
+        ModelOption(Provider.GEMINI, "gemini-3.6-flash", "Gemini 3.6 Flash", both, Tier.FREE, "2026-07-21", curated = true),
+        ModelOption(Provider.GEMINI, "gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite", lite, Tier.FREE, "2026-07-21", curated = true),
+        ModelOption(Provider.GEMINI, "gemini-3.1-flash-lite", "Gemini 3.1 Flash-Lite", light, Tier.FREE, "2026-05-07", curated = true), // Google: shutdown no earlier than 2027-05-07
         ModelOption(Provider.GEMINI, "gemini-3-flash-preview", "Gemini 3 Flash (preview)", both, Tier.FREE, "2025-12-17", preview = true),
-        ModelOption(Provider.GEMINI, "gemini-2.5-flash-lite", "Gemini 2.5 Flash-Lite", light, Tier.FREE, "2025-07-22"),
+        ModelOption(Provider.GEMINI, "gemini-2.5-flash-lite", "Gemini 2.5 Flash-Lite", light, Tier.FREE, "2025-07-22", curated = true),
 
         ModelOption(Provider.GROQ, "qwen/qwen3.8-27b", "Qwen 3.8 27B (Groq)", both, Tier.FREE, "2026-09", preview = true), // month only: it replaced Qwen 3.6 on 2026-09-14
-        ModelOption(Provider.GROQ, "openai/gpt-oss-120b", "GPT-OSS 120B (Groq)", both, Tier.FREE, "2025-08-05"),
-        ModelOption(Provider.GROQ, "openai/gpt-oss-20b", "GPT-OSS 20B (Groq)", light, Tier.FREE, "2025-08-05"),
+        ModelOption(Provider.GROQ, "openai/gpt-oss-120b", "GPT-OSS 120B (Groq)", both, Tier.FREE, "2025-08-05", curated = true),
+        ModelOption(Provider.GROQ, "openai/gpt-oss-20b", "GPT-OSS 20B (Groq)", light, Tier.FREE, "2025-08-05", curated = true),
 
         ModelOption(Provider.OPENROUTER, "baidu/ernie-5.5-flash-preview:free", "ERNIE 5.5 Flash Preview (free)", none, Tier.FREE, "2026-11-10", preview = true),
         ModelOption(Provider.OPENROUTER, "liquid/lfm-3-1.7b:free", "LFM3 1.7B (free, tiny)", none, Tier.FREE, "2026-11-07"),
@@ -83,6 +93,18 @@ object ModelCatalog {
         ModelOption(Provider.OPENROUTER, "google/gemma-4-31b-it:free", "Gemma 4 31B (free)", light, Tier.FREE, "2026-04-02"),
         ModelOption(Provider.OPENROUTER, "openrouter/free", "Free Models Router (any free model)", none, Tier.FREE, "2026-02-01"),
 
+        // NVIDIA NIM (build.nvidia.com): free for development. Newest first.
+        ModelOption(Provider.NVIDIA, "moonshotai/kimi-k3.1-pro", "Kimi K3.1 Pro (NVIDIA)", heavy, Tier.FREE, "2026-10-23"),
+        ModelOption(Provider.NVIDIA, "minimaxai/minimax-m3.1-flash", "MiniMax M3.1 Flash (NVIDIA)", light, Tier.FREE, "2026-10-19"),
+        ModelOption(Provider.NVIDIA, "nvidia/nemotron-3.5-super-vl-120b-a12b", "Nemotron 3.5 Super VL (NVIDIA)", none, Tier.FREE, "2026-10-15"),
+        ModelOption(Provider.NVIDIA, "stepfun-ai/step-5-preview", "Step 5 Preview (NVIDIA)", none, Tier.FREE, "2026-10-08", preview = true),
+        ModelOption(Provider.NVIDIA, "mistralai/mistral-large-4-1t-a52b", "Mistral Large 4 (NVIDIA)", heavy, Tier.FREE, "2026-10"),
+        ModelOption(Provider.NVIDIA, "z-ai/glm-5.3-flash", "GLM 5.3 Flash (NVIDIA)", light, Tier.FREE, "2026-08-26"),
+        ModelOption(Provider.NVIDIA, "nvidia/nemotron-3.5-lightning-30b-a3b", "Nemotron 3.5 Lightning (NVIDIA)", light, Tier.FREE, "2026-08-11"),
+        ModelOption(Provider.NVIDIA, "nvidia/nemotron-3-ultra-550b-a55b", "Nemotron 3 Ultra (NVIDIA)", both, Tier.FREE, "2026-06-04"),
+        ModelOption(Provider.NVIDIA, "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", "Nemotron 3 Nano Omni (NVIDIA)", none, Tier.FREE, "2026-04-28"),
+        ModelOption(Provider.NVIDIA, "google/gemma-3-12b-it", "Gemma 3 12B (NVIDIA)", none, Tier.FREE, "2025-03-13"),
+
         ModelOption(Provider.OPENROUTER, "deepseek/deepseek-v4.1-flash", "DeepSeek V4.1 Flash", none, Tier.PAID),
         ModelOption(Provider.OPENROUTER, "google/gemini-3.8-flash", "Gemini 3.8 Flash (OpenRouter)", none, Tier.PAID),
         ModelOption(Provider.OPENROUTER, "anthropic/claude-haiku-5.5", "Claude Haiku 5.5", none, Tier.PAID),
@@ -94,10 +116,14 @@ object ModelCatalog {
     fun listed(custom: Map<Provider, List<String>> = emptyMap()): List<ModelOption> =
         (defaults + custom.flatMap { (p, ids) -> ids.map { ModelOption(p, it, "$it (mine)", Role.entries.toSet(), Tier.UNKNOWN) } }).distinctBy { it.ref }
 
-    /** The models ticked until the person ticks or unticks anything: those suggested for [c], in list order. */
+    /**
+     * The models ticked until the person ticks or unticks anything: the **curated** ones suggested for [c], in list order. The curated list is short on purpose (free limits are small, so
+     * ticking everything only spreads requests over models that fail): stable models of the providers whose limit is per model, Gemini's Flash and Flash-Lite and Groq's two GPT-OSS. The
+     * rest are listed to be ticked. This is a judgement from how each provider's free plan works, not a measurement: the key test and the ranking tell what answers on a given key.
+     */
     fun suggested(c: TaskClass): List<ModelRef> {
         val role = if (c == TaskClass.LIGHT) Role.LIGHT else Role.HEAVY
-        return defaults.filter { role in it.roles }.map { it.ref }
+        return defaults.filter { it.curated && role in it.roles }.map { it.ref }
     }
 
     /** The models suggested for [role] among the [allowed] providers, then the user's own names for those providers (they fit every role). */
@@ -112,5 +138,6 @@ object ModelCatalog {
     fun isKnown(ref: ModelRef) = defaults.any { it.ref == ref }
 
     /** The catalogue's first suggestion for [role] among [allowed] providers, or null. */
-    fun first(role: Role, allowed: Set<Provider>): ModelOption? = defaults.firstOrNull { it.provider in allowed && role in it.roles }
+    fun first(role: Role, allowed: Set<Provider>): ModelOption? =
+        defaults.firstOrNull { it.curated && it.provider in allowed && role in it.roles } ?: defaults.firstOrNull { it.provider in allowed && role in it.roles }
 }

@@ -24,7 +24,7 @@
         android:allowBackup="true"
         android:icon="@drawable/ic_launcher"
         android:label="@string/app_name"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/Theme.Jarvis">
         <!-- The agent (timed reminders): its alarms, and setting them again after a reboot, update or clock change. -->
         <receiver android:name=".AgentAlarmReceiver" android:exported="false" />
         <!-- A reply typed into a "Jarvis" notification (Jarvis spoke up but could not talk aloud). -->
@@ -47,7 +47,7 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/log_paths" />
         </provider>
-        <!-- "Hey Google, Jarvis wake up" on the lock screen: a Google Home routine posts a notification. -->
+        <!-- "Hey Google, hey Jarvis" on the lock screen: a Google Home routine posts a notification. -->
         <service
             android:name=".RoutineListener"
             android:exported="true"

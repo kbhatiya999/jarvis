@@ -22,6 +22,7 @@ class MemoryTest {
         configure: MemorySettings.() -> Unit = {},
     ): Memory {
         val m = Memory(jarvis, graph, chat)
+        m.settings.offloadFirst = false; m.settings.clearWaiting() // these tests are about the phone running requests itself; offload first has its own tests
         m.handOffHost = host
         m.settings.apply {
             // The Jarvis singleton is shared across tests: set every input.
@@ -102,20 +103,6 @@ class MemoryTest {
             assertTrue(HandOff.prompt(typed, "now", Source.TEXT, "x").startsWith("@jarvis brief\n"), typed)
         }
         assertEquals("brief", HandOff.requestOf(HandOff.prompt("jarvis brief", "now", Source.TEXT, "x")))
-    }
-
-    @Test fun runHereInsteadRunsOnAFreeGeminiModel() = runBlocking {
-        val chat = FakeChat(say("Planned: check in Thursday."))
-        val m = memory(chat)
-        val a = m.askHere("I have to pay rent by Friday")
-        assertEquals(Answer.Replied("Planned: check in Thursday.", false), a)
-        assertEquals(Provider.GEMINI, chat.models.single().provider)
-        assertTrue(ModelCatalog.defaults.first { it.ref == chat.models.single() }.tier == Tier.FREE)
-    }
-
-    @Test fun runHereNeedsAPhoneLogin() = runBlocking {
-        val a = memory { neo4jUrl = ""; neo4jPassword = "" }.askHere("pay rent by Friday")
-        assertIs<Answer.Failed>(a); assertTrue("Neo4j login" in a.message)
     }
 
     @Test fun routeCaptionsAndCardsStayOutOfTheVoiceModelsMemory() {

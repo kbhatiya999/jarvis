@@ -20,6 +20,10 @@ class Tools internal constructor(private val jarvis: Jarvis) {
             "with a deeper answer, say so and carry on. If it says the request was copied for the Gemini app, tell them to open Gemini, " +
             "start a Task chat and paste. Never decide, promise or say something was saved unless the result says so.",
             "request" to "The user's request, in their words."),
+        fn(GO_QUIET, "The user asks you not to speak up on your own for a while (\"be quiet for an hour\", \"not today\", \"leave me alone till 5\"). " +
+            "Jarvis then stays quiet until then; they can still talk to you. Say a very short acknowledgement with the time. No need for ask_jarvis.",
+            "until" to "When the quiet ends, local time, as YYYY-MM-DDTHH:MM, worked out from the current local time.",
+            "reason" to "Their words, in short."),
     )
 
     private fun functions(): List<JsonObject> =
@@ -53,6 +57,13 @@ class Tools internal constructor(private val jarvis: Jarvis) {
             "ask_jarvis" ->
                 if (jarvis.memory.enabled) jarvis.memory.askFromVoice(args.str("request"), reply)
                 else reply(error("Memory is not switched on in this app."))
+            GO_QUIET -> {
+                val until = if (jarvis.memory.enabled) jarvis.memory.quietUntilLocal(args.str("until")) else null
+                reply(
+                    if (until != null) ok("Quiet until ${jarvis.agent.clock.describe(until)}: Jarvis will not speak up on its own before then.")
+                    else error("I couldn't read that time (or it has passed). Use YYYY-MM-DDTHH:MM, a time in the future."),
+                )
+            }
             else -> reply(error("Unknown function $name"))
         }
     }
@@ -87,6 +98,9 @@ class Tools internal constructor(private val jarvis: Jarvis) {
 
         /** Handled by the session itself (it mutes Jarvis until the user speaks again), not by [call]. */
         const val STAY_SILENT = "stay_silent"
+
+        /** Quiet until a time, asked for by voice: a free call, no model behind it. */
+        const val GO_QUIET = "go_quiet"
     }
 
     private fun timed(r: TimedReminders.Result, verb: String) = when (r) {

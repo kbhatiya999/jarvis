@@ -25,12 +25,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,13 +71,13 @@ fun ContactsScreen(vm: JarvisViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { vm.closeScreen() }) { Text("Back") }
+            AppButton("Back", ButtonKind.Text) { vm.closeScreen() }
             Text("Contacts", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
         Text(
             "Add a friend's Jarvis, then ask yours: \"tell Priya's Jarvis I'll be late\". Their Jarvis passes it on. " +
                 "Messages are end-to-end encrypted and carried by the free ntfy.sh relay, which keeps them up to 12 hours.",
-            color = Color.LightGray,
+            color = Ui.Muted,
         )
 
         HorizontalDivider()
@@ -97,38 +94,38 @@ fun ContactsScreen(vm: JarvisViewModel) {
                 me.address,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 11.sp,
-                color = Color.Gray,
-                modifier = Modifier.fillMaxWidth().background(Color(0xFF141C2E), RoundedCornerShape(8.dp)).padding(10.dp),
+                color = Ui.Muted,
+                modifier = Modifier.fillMaxWidth().well(8.dp).padding(10.dp),
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = {
+            AppButton("Share", ButtonKind.Primary) {
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, book.shareText(me.address))
                 context.startActivity(Intent.createChooser(send, "Share your Jarvis address"))
-            }) { Text("Share") }
-            OutlinedButton(onClick = {
+            }
+            AppButton("Copy", ButtonKind.Secondary) {
                 context.getSystemService(ClipboardManager::class.java)
                     .setPrimaryClip(ClipData.newPlainText("Jarvis address", book.shareText(me.address)))
-            }) { Text("Copy") }
+            }
         }
-        Text("Send this to a friend who uses Jarvis; they add it under Contacts. Add theirs here too.", fontSize = 13.sp, color = Color.Gray)
+        Text("Send this to a friend who uses Jarvis; they add it under Contacts. Add theirs here too.", fontSize = 13.sp, color = Ui.Muted)
 
         if (requests.isNotEmpty()) {
             HorizontalDivider()
             Text("Requests", fontWeight = FontWeight.Bold)
             requests.forEach { r ->
-                Column(Modifier.fillMaxWidth().background(Color(0xFF2A2A1E), RoundedCornerShape(10.dp)).padding(12.dp)) {
-                    Text("${r.name}'s Jarvis (not in your contacts) says:", fontSize = 13.sp, color = Color(0xFFFFE082))
+                AppCard {
+                    Text("${r.name}'s Jarvis (not in your contacts) says:", fontSize = 13.sp, color = Ui.Warn)
                     Text(r.text)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = {
+                        AppButton("Accept", ButtonKind.Text) {
                             vm.jarvis.acceptRequest(r)
-                        }) { Text("Accept") }
-                        TextButton(onClick = { book.dismissRequest(r) }) { Text("Ignore") }
+                        }
+                        AppButton("Ignore", ButtonKind.Text) { book.dismissRequest(r) }
                     }
                 }
             }
-            Text("The name is what they chose; rename them after accepting if needed.", fontSize = 13.sp, color = Color.Gray)
+            Text("The name is what they chose; rename them after accepting if needed.", fontSize = 13.sp, color = Ui.Muted)
         }
 
         HorizontalDivider()
@@ -152,29 +149,26 @@ fun ContactsScreen(vm: JarvisViewModel) {
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        error?.let { Text(it, color = Color(0xFFE57373), fontSize = 13.sp) }
-        Button(
-            onClick = {
+        error?.let { Text(it, color = Ui.Bad, fontSize = 13.sp) }
+        AppButton("Add", ButtonKind.Primary, enabled = newAddress.isNotBlank()) {
                 error = if (book.extractAddress(newAddress) == me.address) "That's your own address." else book.add(newName, newAddress)
                 if (error == null) { newName = ""; newAddress = "" }
-            },
-            enabled = newAddress.isNotBlank(),
-        ) { Text("Add") }
+            }
 
         HorizontalDivider()
         Text("Contacts", fontWeight = FontWeight.Bold)
-        if (contacts.isEmpty()) Text("None yet.", color = Color.Gray)
+        if (contacts.isEmpty()) Text("None yet.", color = Ui.Muted)
         contacts.forEach { c ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(c.name, Modifier.weight(1f))
-                TextButton(onClick = { confirmRemove = c }) { Text("Remove", color = Color(0xFFE57373)) }
+                AppButton("Remove", ButtonKind.Danger) { confirmRemove = c }
             }
         }
         confirmRemove?.let { c ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Remove ${c.name}?", Modifier.weight(1f))
-                TextButton(onClick = { book.remove(c); confirmRemove = null }) { Text("Remove") }
-                TextButton(onClick = { confirmRemove = null }) { Text("Cancel") }
+                AppButton("Remove", ButtonKind.Text) { book.remove(c); confirmRemove = null }
+                AppButton("Cancel", ButtonKind.Text) { confirmRemove = null }
             }
         }
         Spacer(Modifier.height(24.dp))

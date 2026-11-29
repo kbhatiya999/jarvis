@@ -1,0 +1,13 @@
+{
+  "name": "Forest",
+  "base": "light",
+  "colors": {
+    "accent": "#2E7D32",
+    "secondary": "#1F3A2B",
+    "highlight": "#E1F2E3",
+    "background": "#FBFDFA",
+    "surface": "#EEF4EC",
+    "surface2": "#DFE9DC",
+    "quiet": "#DCE7D9"
+  }
+}

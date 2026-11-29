@@ -29,12 +29,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,10 +56,6 @@ import com.kbhatiya999.jarvis.core.memory.MemorySettings
 import com.kbhatiya999.jarvis.core.memory.MemoryState
 import com.kbhatiya999.jarvis.core.memory.SetupGuide
 
-private val Accent = Color(0xFF4FC3F7)
-private val Muted = Color(0xFF9AA4B8)
-private val Amber = Color(0xFFFFC107)
-private val CardBg = Color(0xFF161C2A)
 
 /**
  * The home screen: the conversation, what state memory is in (two chips), a setup card until Jarvis is ready, and, when a request
@@ -96,64 +88,64 @@ fun ChatScreen(vm: JarvisViewModel) {
         if (entries.isNotEmpty()) listState.animateScrollToItem(entries.lastIndex)
     }
 
-    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-        Row(Modifier.fillMaxWidth().padding(16.dp, 8.dp, 8.dp, 0.dp), verticalAlignment = Alignment.CenterVertically) {
+    val memory = vm.jarvis.memory
+    val clock = vm.jarvis.agent.clock
+    val nextWake = memory.nextWake.observe()
+    val keyProblems = keyProblems(settings)
+    val needsAttention = settings.memoryState != MemoryState.READY || keyProblems.isNotEmpty()
+    // The top is a band of its own surface: the title and what is happening, the three dots for what is not needed all the time, the two chats, and a row of chips only when something needs attention.
+    TopBarFrame(bar = {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Column(Modifier.weight(1f)) {
-                Text("Jarvis", color = Accent, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("Jarvis", color = Ui.Accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 // What is happening right now, and for how long: a request that waits on a model is never a silent "Working on it".
-                val step = vm.jarvis.memory.working.observe()
+                val step = memory.working.observe()
                 var waited by remember { mutableIntStateOf(0) }
                 LaunchedEffect(vm.asking) { waited = 0; while (vm.asking) { delay(1000); waited += 1 } }
                 Text(
                     if (vm.asking) (step ?: "Working on it…") + (if (waited >= 3) " · $waited s" else "") else vm.status,
                     fontSize = 12.sp,
-                    color = if (vm.connected || vm.asking) Accent else Color.Gray,
+                    color = if (vm.connected || vm.asking) Ui.Accent else Ui.Muted,
                 )
             }
             if (vm.asking) AppButton("Stop", ButtonKind.Danger) { vm.stopAsking() }
-            if (tab == TAB_JARVIS) AppButton(if (searching) "Close search" else "Search", ButtonKind.Text) { searching = !searching; query = "" }
+            // What is used often is an icon of its own next to the three dots: search, active mode (blue when on) and quiet (amber while Jarvis holds back).
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (tab == TAB_JARVIS) SearchIconButton(searching) { searching = !searching; query = "" }
+                ActiveIconButton(activeSwitch.enabled) { activeSwitch.set(!activeSwitch.enabled) }
+                QuietIconButton(memory, clock::describe)
+            }
+            OverflowMenu { close ->
+                MenuItem("Essential settings") { close(); vm.open("essentials") }
+                if (nextWake != null && settings.proactive) MenuItem("Next look around ${clock.describe(nextWake.at)}") { close(); vm.go("today") }
+                if (showSetup) MenuItem("Hide setup reminder") { close(); settings.setupHidden = true }
+            }
         }
-        FlowRow(
-            Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            MemoryChip(vm, settings)
-            KeyChips(settings)
-        }
-        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            val next = vm.jarvis.memory.nextWake.observe()
-            if (next != null && settings.proactive) Chip("Next look around ${vm.jarvis.agent.clock.describe(next.at)} ›", ChipKind.Neutral) { vm.go("today") }
-            Spacer(Modifier.weight(1f))
-            QuietMenu(vm.jarvis.memory, vm.jarvis.agent.clock::describe)
-        }
-        // The two switches that change how Jarvis works are on this screen, not buried in Settings.
-        ToggleRow(
-            "Run everything on this phone",
-            if (settings.powerful) "On: every request runs here, with Groq and OpenRouter too" else "Off: light requests run here; heavy ones go to the Gemini app",
-            settings.powerful,
-        ) { settings.powerful = it; vm.jarvis.memory.planNextWake() }
-        ToggleRow(
-            "Active mode",
-            if (activeSwitch.enabled) "On: Jarvis can speak up and listen" else "Off: no voice, only notifications",
-            activeSwitch.enabled,
-        ) { activeSwitch.set(it) }
-        if (showSetup) SetupBanner(vm)
-
         // Jarvis's own chat, and one chat per friend (their Jarvis-to-Jarvis messages).
-        Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            androidx.compose.material3.FilterChip(selected = tab == TAB_JARVIS, onClick = { tab = TAB_JARVIS }, label = { Text("Jarvis") })
-            androidx.compose.material3.FilterChip(selected = tab == TAB_PEOPLE, onClick = { tab = TAB_PEOPLE }, label = { Text(if (friendsNew) "People •" else "People") })
+        PrefChoice(listOf(TAB_JARVIS to "Jarvis", TAB_PEOPLE to if (friendsNew) "People •" else "People"), tab, Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { tab = it }
+        if (needsAttention) {
+            FlowRow(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                MemoryChip(vm, settings)
+                keyProblems.forEach { (text, kind) -> Chip(text, kind) }
+            }
         }
+        // Always there: what waits for Gemini, one tap to send it all, or just to open Gemini.
+        GeminiBar(vm)
+        if (showSetup) SetupStrip(vm)
+        Spacer(Modifier.padding(bottom = 6.dp))
+    }) {
 
         if (tab == TAB_PEOPLE) {
             Box(Modifier.weight(1f)) { PeoplePane(vm) }
-            return@Column
+            return@TopBarFrame
         }
 
         if (searching) {
             Box(Modifier.weight(1f)) { SearchPane(vm, query) { query = it } }
-            return@Column
+            return@TopBarFrame
         }
 
         // A selection that spans a list whose rows scroll away is fragile, so the list is not one selection and each message is its own: long-press a message to copy from it.
@@ -164,7 +156,7 @@ fun ChatScreen(vm: JarvisViewModel) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (entries.isEmpty()) {
-                    item { Text("Tell me what is on your mind, or ask what is on today.", color = Color.Gray, modifier = Modifier.padding(8.dp)) }
+                    item { Text("Tell me what is on your mind, or ask what is on today.", color = Ui.Muted, modifier = Modifier.padding(8.dp)) }
                 }
                 items(entries, key = { it.key }) { e -> ChatEntryView(vm, e) }
             }
@@ -182,16 +174,15 @@ fun ChatScreen(vm: JarvisViewModel) {
             )
             Spacer(Modifier.padding(4.dp))
             if (input.isNotBlank()) {
-                Button(onClick = { vm.sendText(input); input = "" }) { Text("Send") }
+                // Gemini first: the one that asks Gemini now sits beside Send, so offloading is always one tap away.
+                AppButton("Gemini", if (settings.offloadFirst) ButtonKind.Primary else ButtonKind.Secondary) { vm.askGeminiNow(input); input = "" }
+                Spacer(Modifier.padding(2.dp))
+                AppButton("Send", if (settings.offloadFirst) ButtonKind.Secondary else ButtonKind.Primary) { vm.sendText(input); input = "" }
             } else {
-                Button(
-                    onClick = {
-                        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-                            PackageManager.PERMISSION_GRANTED
-                        if (granted || vm.listening) vm.toggleVoice() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                    },
-                    colors = if (vm.listening) ButtonDefaults.buttonColors(containerColor = Color(0xFFE57373)) else ButtonDefaults.buttonColors(),
-                ) { Text(if (vm.listening) "Stop" else "Talk") }
+                AppButton(if (vm.listening) "Stop" else "Talk", if (vm.listening) ButtonKind.Danger else ButtonKind.Primary) {
+                    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                    if (granted || vm.listening) vm.toggleVoice() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                }
             }
         }
     }
@@ -201,8 +192,8 @@ fun ChatScreen(vm: JarvisViewModel) {
             onDismissRequest = { vm.answerConfirm(false) },
             title = { Text("Change a lot of memory?") },
             text = { SelectionContainer { Text("Jarvis wants to run this on your memory. It deletes or changes many things at once.\n\n" + ask.statement.take(500)) } },
-            confirmButton = { TextButton(onClick = { vm.answerConfirm(true) }) { Text("Allow") } },
-            dismissButton = { TextButton(onClick = { vm.answerConfirm(false) }) { Text("Don't") } },
+            confirmButton = { AppButton("Allow", ButtonKind.Text) { vm.answerConfirm(true) } },
+            dismissButton = { AppButton("Don't", ButtonKind.Text) { vm.answerConfirm(false) } },
         )
     }
 }
@@ -214,10 +205,10 @@ internal enum class ChipKind { Neutral, Ok, Warn, Bad }
 @Composable
 internal fun Chip(text: String, kind: ChipKind, onClick: (() -> Unit)? = null) {
     val (bg, fg) = when (kind) {
-        ChipKind.Ok -> Color(0xFF123A2A) to Color(0xFF7FE0A8)
-        ChipKind.Warn -> Color(0xFF3A2F12) to Amber
-        ChipKind.Bad -> Color(0xFF3A1A1A) to Color(0xFFE57373)
-        ChipKind.Neutral -> Color(0xFF1E2A44) to Muted
+        ChipKind.Ok -> Ui.OkBg to Ui.Ok
+        ChipKind.Warn -> Ui.WarnBg to Ui.Warn
+        ChipKind.Bad -> Ui.BadBg to Ui.Bad
+        ChipKind.Neutral -> Ui.Surface2 to Ui.Muted
     }
     Text(
         text, color = fg, fontSize = 11.sp,
@@ -225,28 +216,15 @@ internal fun Chip(text: String, kind: ChipKind, onClick: (() -> Unit)? = null) {
     )
 }
 
-/** One switch with its label and a line saying what the current state means. */
-@Composable
-private fun ToggleRow(title: String, hint: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, fontSize = 14.sp)
-            Text(hint, fontSize = 11.sp, color = Color.Gray)
-        }
-        androidx.compose.material3.Switch(checked = checked, onCheckedChange = onChange)
-    }
-}
-
-/** A key that failed its last request or test is named on the chat screen, so a failure is seen before the next request hits it. */
-@Composable
-private fun KeyChips(settings: MemorySettings) {
-    settings.live()
+/** A key that failed its last request or test is named at the top of the chat, so a failure is seen before the next request hits it. Empty when every key is fine. */
+private fun keyProblems(settings: MemorySettings): List<Pair<String, ChipKind>> {
     val providers = if (settings.powerful) com.kbhatiya999.jarvis.core.memory.Provider.entries else listOf(com.kbhatiya999.jarvis.core.memory.Provider.GEMINI)
-    providers.forEach { p ->
-        val k = settings.activeKey(p) ?: return@forEach
-        val h = settings.keyHealth(p, k.id) ?: return@forEach
-        if (!h.ok) Chip("${p.label} key \u201C${k.label}\u201D failing", ChipKind.Bad)
-        else if (h.partial) Chip("${p.label} key \u201C${k.label}\u201D: some models fail", ChipKind.Warn)
+    return providers.mapNotNull { p ->
+        val k = settings.activeKey(p) ?: return@mapNotNull null
+        val h = settings.keyHealth(p, k.id) ?: return@mapNotNull null
+        if (!h.ok) "${p.label} key \u201C${k.label}\u201D failing" to ChipKind.Bad
+        else if (h.partial) "${p.label} key \u201C${k.label}\u201D: some models fail" to ChipKind.Warn
+        else null
     }
 }
 
@@ -256,7 +234,7 @@ private fun MemoryChip(vm: JarvisViewModel, settings: MemorySettings) {
     // Every state opens something: the setup steps while memory is not ready, the memory login once it is.
     val setup = { vm.open("setup") }
     when (settings.memoryState) {
-        MemoryState.READY -> Chip("Memory ready", ChipKind.Ok) { vm.open("memory-login") }
+        MemoryState.READY -> Unit // fine: nothing to say
         MemoryState.NOT_SET_UP -> Chip("Memory: not set up ›", ChipKind.Warn, setup)
         MemoryState.UNTESTED -> Chip("Memory: not tested ›", ChipKind.Warn, setup)
         MemoryState.NO_LOGIN ->
@@ -264,26 +242,64 @@ private fun MemoryChip(vm: JarvisViewModel, settings: MemorySettings) {
     }
 }
 
-// ---- the setup banner
+// ---- the setup strip
 
-/** The step to do now, pinned above the conversation so it cannot scroll away; one button opens the Setup screen. Gone when setup is done, or hidden by the user. */
+/**
+ * Offload first, always in view: what waits for Gemini and one button that sends all of it as one bundle (copies it and opens Gemini); with nothing waiting the same button just opens Gemini.
+ * Tapping the words opens the list, where a request can be dropped.
+ */
 @Composable
-private fun SetupBanner(vm: JarvisViewModel) {
+private fun GeminiBar(vm: JarvisViewModel) {
+    val memory = vm.jarvis.memory
+    val settings = memory.settings.live()
+    val clock = vm.jarvis.agent.clock
+    val waiting = settings.waiting()
+    val sent = settings.pendingHandOffs().size
+    var open by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f).clickable(enabled = waiting.isNotEmpty()) { open = !open }) {
+                Text(
+                    when {
+                        waiting.isNotEmpty() -> "Gemini · ${waiting.size} waiting" + if (open) " ▴" else " ▾"
+                        sent > 0 -> "Sent to Gemini · I will tell you what changed"
+                        else -> "Gemini first"
+                    },
+                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    if (waiting.isNotEmpty()) waiting.first().text.take(60) else "Ask Gemini, or send what is pending",
+                    fontSize = 12.sp, color = Ui.Muted, maxLines = 1,
+                )
+            }
+            AppButton(if (waiting.isNotEmpty()) "Copy and open Gemini" else "Open Gemini", if (waiting.isNotEmpty()) ButtonKind.Primary else ButtonKind.Secondary) { vm.openGeminiNow() }
+        }
+        if (open && waiting.isNotEmpty()) {
+            waiting.forEach { item ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(item.text.take(90), fontSize = 13.sp, maxLines = 2, modifier = Modifier.weight(1f))
+                    AppButton("Drop", ButtonKind.Text) { memory.dropWaiting(item.id) }
+                }
+            }
+        }
+    }
+}
+
+/** The step to do now, in the top band so it cannot scroll away: how far along, its title, and one button to the Setup screen. Gone when setup is done, or hidden from the three dots. */
+@Composable
+private fun SetupStrip(vm: JarvisViewModel) {
     val steps = rememberSetupSteps(vm)
     val current = SetupGuide.current(steps) ?: return
     val (done, total) = SetupGuide.progress(steps)
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).background(CardBg, RoundedCornerShape(12.dp)).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 2.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Setup: $done of $total done", color = Muted, fontSize = 11.sp)
-                Text(current.title, fontWeight = FontWeight.Bold)
-            }
-            TextButton(onClick = { vm.jarvis.memory.settings.setupHidden = true }) { Text("Hide") }
+        Column(Modifier.weight(1f)) {
+            Text("Setup $done of $total", color = Ui.Muted, fontSize = 11.sp)
+            Text(current.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
-        Button(onClick = { vm.open("setup") }) { Text("Continue") }
+        AppButton("Continue", ButtonKind.Secondary) { vm.open("setup") }
     }
 }
 
@@ -352,9 +368,9 @@ private fun Steps(lines: List<Message>, start: Int, openAtFirst: Boolean = false
         if (failed) append(" · something failed")
     }
     Column(Modifier.padding(start = start.dp)) {
-        Text(summary, color = if (failed) Amber else Color(0xFF7F8AA0), fontSize = 11.sp, modifier = Modifier.clickable { open = !open }.padding(vertical = 2.dp))
+        Text(summary, color = if (failed) Ui.Warn else Ui.Muted, fontSize = 11.sp, modifier = Modifier.clickable { open = !open }.padding(vertical = 2.dp))
         if (open) SelectionContainer {
-            Column { lines.forEach { m -> Text((if (m.isDecision) "· " else "") + m.text, color = if ("✗" in m.text) Amber else Color(0xFF7F8AA0), fontSize = 11.sp) } }
+            Column { lines.forEach { m -> Text((if (m.isDecision) "· " else "") + m.text, color = if ("✗" in m.text) Ui.Warn else Ui.Muted, fontSize = 11.sp) } }
         }
     }
 }
@@ -368,12 +384,12 @@ private fun PeoplePane(vm: JarvisViewModel) {
     val name = open
     if (name == null) {
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (contacts.isEmpty()) item { Text("No friends yet. Add their Jarvis under Settings, Contacts.", color = Color.Gray, modifier = Modifier.padding(8.dp)) }
+            if (contacts.isEmpty()) item { Text("No friends yet. Add their Jarvis under Settings, Contacts.", color = Ui.Muted, modifier = Modifier.padding(8.dp)) }
             items(contacts, key = { it.address }) { c ->
                 val last = all.lastOrNull { it.thread == Message.contactThread(c.name) }
-                Column(Modifier.fillMaxWidth().background(CardBg, RoundedCornerShape(12.dp)).clickable { open = c.name }.padding(12.dp)) {
+                AppCard(onClick = { open = c.name }) {
                     Text(c.name, fontWeight = FontWeight.Bold)
-                    Text(last?.text ?: "No messages yet.", color = Color.Gray, fontSize = 12.sp, maxLines = 2)
+                    Text(last?.text ?: "No messages yet.", color = Ui.Muted, fontSize = 12.sp, maxLines = 2)
                 }
             }
         }
@@ -383,7 +399,7 @@ private fun PeoplePane(vm: JarvisViewModel) {
     val lines = all.filter { it.thread == Message.contactThread(name) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { open = null }) { Text("‹ People") }
+            AppButton("‹ People", ButtonKind.Text) { open = null }
             Text(name, fontWeight = FontWeight.Bold)
         }
         DisableSelection {
@@ -393,8 +409,8 @@ private fun PeoplePane(vm: JarvisViewModel) {
                         Box(Modifier.fillMaxWidth(), contentAlignment = if (m.role == Message.SENT) Alignment.CenterEnd else Alignment.CenterStart) {
                             Text(
                                 m.text.substringAfter(": "),
-                                color = if (m.role == Message.SENT) Color.Black else Color.White,
-                                modifier = Modifier.widthIn(max = 300.dp).background(if (m.role == Message.SENT) Accent else Color(0xFF2A2A1E), RoundedCornerShape(14.dp)).padding(12.dp, 8.dp),
+                                color = if (m.role == Message.SENT) Ui.OnAccent else Ui.Text,
+                                modifier = Modifier.widthIn(max = 300.dp).background(if (m.role == Message.SENT) Ui.Accent else Ui.Surface2, RoundedCornerShape(14.dp)).padding(12.dp, 8.dp),
                             )
                         }
                     }
@@ -404,7 +420,7 @@ private fun PeoplePane(vm: JarvisViewModel) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(input, { input = it }, placeholder = { Text("Message $name's Jarvis") }, modifier = Modifier.weight(1f), maxLines = 4)
             Spacer(Modifier.padding(4.dp))
-            Button(enabled = input.isNotBlank(), onClick = { vm.sendToFriend(name, input); input = "" }) { Text("Send") }
+            AppButton("Send", ButtonKind.Primary, enabled = input.isNotBlank()) { vm.sendToFriend(name, input); input = "" }
         }
     }
 }
@@ -414,31 +430,31 @@ private fun ChatItem(vm: JarvisViewModel, m: Message) {
     when {
         m.isHandOff -> HandOffCard(vm, m)
         // A caption under a reply, or a step of the request (a tool call, a failure): grey, and amber when it failed.
-        m.isRoute -> Text(m.text, color = if ("✗" in m.text) Color(0xFFFFC107) else Color(0xFF7F8AA0), fontSize = 11.sp, modifier = Modifier.padding(start = 6.dp, top = 0.dp))
+        m.isRoute -> Text(m.text, color = if ("✗" in m.text) Ui.Warn else Ui.Muted, fontSize = 11.sp, modifier = Modifier.padding(start = 6.dp, top = 0.dp))
         m.isDecision -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             // What Jarvis decided on its own, and why: small and grey, so it's there to check, not in the way.
             Text(
                 "Jarvis decided · " + m.text,
-                color = Muted,
+                color = Ui.Muted,
                 fontSize = 12.sp,
-                modifier = Modifier.widthIn(max = 340.dp).background(Color(0xFF161C2A), RoundedCornerShape(8.dp)).padding(10.dp, 5.dp),
+                modifier = Modifier.widthIn(max = 340.dp).well(8.dp, strong = false).padding(10.dp, 5.dp),
             )
         }
         m.isRelay -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Text(
                 m.text,
-                color = Color(0xFFFFE082),
+                color = Ui.Warn,
                 fontSize = 13.sp,
-                modifier = Modifier.widthIn(max = 320.dp).background(Color(0xFF2A2A1E), RoundedCornerShape(10.dp)).padding(10.dp, 6.dp),
+                modifier = Modifier.widthIn(max = 320.dp).well(10.dp).padding(10.dp, 6.dp),
             )
         }
         else -> Box(Modifier.fillMaxWidth(), contentAlignment = if (m.fromUser) Alignment.CenterEnd else Alignment.CenterStart) {
             Text(
                 m.text,
-                color = if (m.fromUser) Color.Black else Color.White,
+                color = if (m.fromUser) Ui.OnAccent else Ui.Text,
                 modifier = Modifier
                     .widthIn(max = 300.dp)
-                    .background(if (m.fromUser) Accent else Color(0xFF1E2A44), RoundedCornerShape(14.dp))
+                    .background(if (m.fromUser) Ui.Accent else Ui.Surface2, RoundedCornerShape(14.dp))
                     .padding(12.dp, 8.dp),
             )
         }
@@ -455,32 +471,31 @@ private fun HandOffCard(vm: JarvisViewModel, m: Message) {
     vm.jarvis.memory.settings.live()
     var opened by remember(m.id) { mutableStateOf(false) }
     val why = HandOff.whyOf(m.text)
-    val canRunHere = vm.jarvis.memory.settings.neo4jConfigured
-    Column(Modifier.fillMaxWidth().background(CardBg, RoundedCornerShape(12.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("This one is better in Gemini", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-        if (why != null) Text("Why: $why", fontSize = 11.sp, color = Muted)
+    AppCard {
+        Text("Offload this to Gemini", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Text("Gemini keeps the whole memory in view and its work costs this phone nothing. Carry on the conversation there; I stay on top of it here and tell you what changed.", fontSize = 12.sp, color = Ui.Muted)
+        if (why != null) Text("Why: $why", fontSize = 11.sp, color = Ui.Muted)
         Text(
             m.text,
             fontFamily = FontFamily.Monospace,
             fontSize = 11.sp,
-            color = Color.LightGray,
-            modifier = Modifier.fillMaxWidth().background(Color(0xFF0F1626), RoundedCornerShape(8.dp)).padding(8.dp),
+            color = Ui.Muted,
+            modifier = Modifier.fillMaxWidth().well(8.dp).padding(8.dp),
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { vm.openGemini(m.text); opened = true }) { Text(if (opened) "Copy again and open Gemini" else "Copy and open Gemini") }
-            if (canRunHere) OutlinedButton(onClick = { vm.runHere(m.text) }, enabled = !vm.asking) { Text("Run here instead") }
+            AppButton(if (opened) "Copy again and open Gemini" else "Copy and open Gemini", ButtonKind.Primary) { vm.openGemini(m.text); opened = true }
         }
         if (!vm.jarvis.memory.settings.skillAdded) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("The Jarvis skill is not in Gemini yet.", fontSize = 11.sp, color = Amber, modifier = Modifier.weight(1f))
-                TextButton(onClick = { vm.open("setup") }) { Text("Set it up") }
+                Text("The Jarvis skill is not in Gemini yet.", fontSize = 11.sp, color = Ui.Warn, modifier = Modifier.weight(1f))
+                AppButton("Set it up", ButtonKind.Text) { vm.open("setup") }
             }
         }
         if (opened) {
             Text(
                 "In Gemini, start a Task chat (not Chat), paste, and send. Come back here and Jarvis will check what changed.",
                 fontSize = 11.sp,
-                color = Muted,
+                color = Ui.Muted,
             )
         }
     }
@@ -506,10 +521,10 @@ private fun SearchPane(vm: JarvisViewModel, query: String, onQuery: (String) -> 
         Text(
             if (catalogue.items.isEmpty()) "Memory's titles are not on this phone yet: they are read with what Jarvis knows (needs the memory connection)."
             else "${catalogue.items.size} items of memory, read ${vm.jarvis.agent.clock.describe(catalogue.readAt)}, plus your chats.",
-            fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(vertical = 6.dp),
+            fontSize = 12.sp, color = Ui.Muted, modifier = Modifier.padding(vertical = 6.dp),
         )
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (query.isNotBlank() && hits.isEmpty()) item { Text("Nothing here matches. Ask Jarvis: it can search the whole memory.", color = Color.Gray) }
+            if (query.isNotBlank() && hits.isEmpty()) item { Text("Nothing here matches. Ask Jarvis: it can search the whole memory.", color = Ui.Muted) }
             items(hits) { h ->
                 Text(
                     com.kbhatiya999.jarvis.core.memory.local.LocalSearch.line(h.doc, vm.jarvis.agent.clock::describe),

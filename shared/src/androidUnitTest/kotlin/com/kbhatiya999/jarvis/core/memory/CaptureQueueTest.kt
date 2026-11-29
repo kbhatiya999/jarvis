@@ -21,6 +21,7 @@ class CaptureQueueTest {
     private fun memory(chat: ChatClient, graph: GraphStore, configure: MemorySettings.() -> Unit = {}): Memory {
         platform.files.remove(WriteQueue.FILE); platform.files.remove(WriteQueue.FAILED)
         val m = Memory(jarvis, graph, chat)
+        m.settings.offloadFirst = false; m.settings.clearWaiting() // these tests are about the phone running requests itself; offload first has its own tests
         m.handOffHost = FakeHost()
         m.scope = CoroutineScope(Dispatchers.Unconfined)
         m.settings.apply {

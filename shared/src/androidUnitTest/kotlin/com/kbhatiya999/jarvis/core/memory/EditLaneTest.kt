@@ -1,0 +1,236 @@
+package com.kbhatiya999.jarvis.core.memory
+
+import com.kbhatiya999.jarvis.core.FakePlatform
+import com.kbhatiya999.jarvis.core.Jarvis
+import com.kbhatiya999.jarvis.core.memory.local.Intention
+import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonPrimitive
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * The edit lane: "move the device purchase to later" is ONE cheap request in which a model reads the words into a tool call, and the phone writes the change itself with the skill's own
+ * write shapes. No Cypher from the model, no second request, no offload card; the cache shows it at once; an unreachable memory keeps the write in the queue.
+ */
+class EditLaneTest {
+    private val jarvis = Jarvis.setUp(FakePlatform())
+    private val clock get() = jarvis.agent.clock
+
+    private fun anyWrite(s: String, p: JsonObject, w: Boolean) = if (w) qr(listOf("id"), listOf("row-1")) else qr(emptyList())
+
+    private fun memory(chat: FakeChat, graph: FakeGraph = FakeGraph(::anyWrite), host: FakeHost = FakeHost()): Triple<Memory, FakeGraph, FakeHost> {
+        val m = Memory(jarvis, graph, chat)
+        m.handOffHost = host
+        m.settings.apply {
+            connectionMode = ConnectionMode.PASSWORD
+            neo4jUrl = "neo4j+s://test.databases.neo4j.io"; neo4jUser = "neo4j"; neo4jPassword = "pw"
+            powerful = false; skillAdded = false; offloadFirst = true; quietUntil = 0L
+            resetChosen(TaskClass.LIGHT); resetChosen(TaskClass.HEAVY)
+            clearWaiting(); clearPendingHandOffs(); setDeferred(emptyList()); geminiQuotaUntil = 0L
+            ModelCatalog.listed().forEach { clearModelStats(it.ref) }
+        }
+        jarvis.saveApiKey("gemini-test-key")
+        return Triple(m, graph, host)
+    }
+
+    private fun fresh(id: String, words: String) = JsonObject(mapOf("id" to JsonPrimitive(id), "words" to JsonPrimitive(words), "at_ms" to JsonPrimitive(1_000L), "sorted" to JsonPrimitive(false), "vis" to JsonPrimitive("normal")))
+
+    private fun workingSet(m: Memory, intentions: List<Intention> = emptyList(), fresh: List<JsonObject> = emptyList()): WorkingSet {
+        val ws = WorkingSet(
+            readAt = 1L, connection = "api:${m.settings.neo4jUrl}/${m.settings.neo4jDatabase}", tz = "Asia/Kolkata", ready = true,
+            profile = mapOf("name" to "kb", "timezone" to "Asia/Kolkata"), intentions = intentions,
+            sections = JsonObject(mapOf("fresh" to JsonArray(fresh))), unsortedRaw = 0, unsortedInbox = 0, oldestUnsortedMs = null, geminiBy = null,
+        )
+        m.workingSet.value = ws
+        return ws
+    }
+
+    private val in3h get() = clock.describe(System.currentTimeMillis() + 3 * 3_600_000L)
+    private fun local(hoursAhead: Int): String {
+        val ms = System.currentTimeMillis() + hoursAhead * 3_600_000L
+        return "${clock.localDate(ms)}T" + "%02d:%02d".format((ms / 3_600_000L + 5) % 24, 30)
+    }
+
+    // ---- the typical request
+
+    @Test fun movingAPlannedThingToLaterIsOneRequestAndNoCard() = runBlocking<Unit> {
+        val at = "2099-01-01T18:00"
+        val chat = FakeChat(call("postpone", "id" to "w1", "until" to at, "reason" to "later"))
+        val (m, graph, host) = memory(chat)
+        workingSet(m, listOf(Intention("w1", "Device purchase", System.currentTimeMillis() + 600_000L, "remind", "buy it", "m1")))
+        val a = m.ask("move the device purchase to later", Source.TEXT)
+        assertIs<Answer.Replied>(a)
+        assertTrue(a.text.startsWith("Moved “Device purchase” to "), a.text)
+        assertTrue(a.wrote)
+        assertEquals(1, chat.models.size, "one request, nothing in front of it and nothing after")
+        assertTrue(m.settings.waiting().isEmpty() && host.prompts.isEmpty(), "no Gemini card, nothing copied")
+        val write = graph.calls.single { it.third && "'snoozed'" in it.first }
+        assertEquals("w1", write.second["want"]!!.jsonPrimitive.content)
+        assertEquals(clock.parseLocal(at).toString(), write.second["atMs"]!!.jsonPrimitive.content)
+        assertEquals("remind", write.second["action"]!!.jsonPrimitive.content, "the old step's action is kept")
+        assertFalse("randomUUID" in write.first || "<the time>" in write.first || "{{" in write.first, write.first)
+        // Today shows it at once
+        assertEquals(clock.parseLocal(at), m.workingSet.value!!.intentions.single().dueMs)
+        assertTrue(chat.seen.single().first().let { it is ChatMessage.System && "ON THE PHONE (you read one request" in it.text && "device purchase" in it.text.lowercase() })
+    }
+
+    @Test fun theLanesPromptIsSmallAndHoldsNoQueriesOrShapes() = runBlocking<Unit> {
+        val chat = FakeChat(call("postpone", "id" to "w1", "until" to "2099-01-01T18:00", "reason" to "later"))
+        val (m, _, _) = memory(chat)
+        workingSet(m, listOf(Intention("w1", "Device purchase", System.currentTimeMillis() + 600_000L, "remind", "", "m1")))
+        m.ask("move the device purchase to later", Source.TEXT)
+        val system = (chat.seen.single().first() as ChatMessage.System).text
+        assertTrue(system.length < 6_500, "${system.length} chars")
+        assertFalse("THE QUERIES" in system || "Write shapes:" in system || "write-cypher" in system)
+        assertEquals(listOf("postpone", "mark", "remind", "cancel_talk", "quiet_until", "offload"), EditTools.all.map { it.name })
+    }
+
+    @Test fun twoItemsThatFitMakeItAskOneShortQuestionAndWriteNothing() = runBlocking<Unit> {
+        val chat = FakeChat(say("Which one: the device purchase or the phone plan?"))
+        val (m, graph, _) = memory(chat)
+        workingSet(m, listOf(Intention("w1", "Device purchase", 5_000L), Intention("w2", "Phone plan", 6_000L)))
+        val a = m.ask("push that to later", Source.TEXT)
+        assertEquals(Answer.Replied("Which one: the device purchase or the phone plan?", false), a)
+        assertTrue(graph.calls.none { it.third }, "nothing was written")
+    }
+
+    @Test fun anIdTheModelMadeUpIsNotWrittenToAndTheUserIsAsked() = runBlocking<Unit> {
+        val (m, graph, _) = memory(FakeChat(call("postpone", "id" to "made-up", "until" to "2099-01-01T18:00", "reason" to "later")))
+        workingSet(m, listOf(Intention("w1", "Device purchase", 5_000L)))
+        val a = m.ask("move it to later", Source.TEXT) as Answer.Replied
+        assertTrue("could not tell which item" in a.text && !a.wrote, a.text)
+        assertTrue(graph.calls.none { it.third })
+    }
+
+    @Test fun aTimeThatHasPassedOrCannotBeReadIsRefusedAndNothingIsWritten() = runBlocking<Unit> {
+        for (bad in listOf("1990-01-01T10:00", "tomorrow")) {
+            val (m, graph, _) = memory(FakeChat(call("postpone", "id" to "w1", "until" to bad, "reason" to "later")))
+            workingSet(m, listOf(Intention("w1", "Device purchase", 5_000L)))
+            val a = m.ask("move it", Source.TEXT) as Answer.Replied
+            assertFalse(a.wrote, bad); assertTrue(graph.calls.none { it.third }, bad)
+        }
+    }
+
+    // ---- a thing that was only said
+
+    @Test fun somethingOnlySaidIsFiledAsATaskAndPlannedInTheSameRequest() = runBlocking<Unit> {
+        val chat = FakeChat(call("remind", "text" to "call about the device purchase", "at" to "2099-01-01T18:00", "about" to "e-said-1"))
+        val (m, graph, _) = memory(chat)
+        workingSet(m, fresh = listOf(fresh("e-said-1", "I got a call about the device purchase")))
+        val a = m.ask("move the device purchase to later", Source.TEXT) as Answer.Replied
+        assertTrue(a.text.startsWith("I will remind you at "), a.text)
+        assertEquals(1, chat.models.size)
+        val writes = graph.calls.filter { it.third }.map { it.first to it.second }
+        val file = writes.first { "(n:Task:Want:Note" in it.first }
+        assertEquals("e-said-1", file.second["event"]!!.jsonPrimitive.content, "filed FROM the words that were said")
+        assertTrue("-[:FROM]->(e)" in file.first && "-[:IN]->" !in file.first, "in the inbox")
+        val plan = writes.first { "next_nudge_at" in it.first && "'snoozed'" !in it.first }
+        assertEquals(file.second["id0"]!!.jsonPrimitive.content, plan.second["want"]!!.jsonPrimitive.content, "the step is on the task just filed")
+        assertEquals("remind", plan.second["action"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun aNewReminderWithNothingPlannedCapturesTheWordsFirst() = runBlocking<Unit> {
+        val (m, graph, _) = memory(FakeChat(call("remind", "text" to "call Mom", "at" to "2099-01-01T18:00")))
+        workingSet(m)
+        m.settings.graphReady = true
+        val a = m.ask("remind me to call Mom at six", Source.TEXT) as Answer.Replied
+        assertTrue(a.wrote && a.text.startsWith("I will remind you at "), a.text)
+        val order = graph.calls.filter { it.third }.map { c -> when { "type = 'said'" in c.first -> "capture"; "(n:Task:Want:Note" in c.first -> "file"; "next_nudge_at" in c.first -> "plan"; else -> "other" } }
+        assertEquals(listOf("capture", "file", "plan"), order)
+    }
+
+    // ---- cancel, mark, quiet, deep
+
+    @Test fun cancellingAStepAndMarkingAResultUseTheSkillsOwnShapes() = runBlocking<Unit> {
+        val (m, graph, _) = memory(FakeChat(ChatReply(null, listOf(
+            ToolCall("c1", "cancel_talk", JsonObject(mapOf("id" to JsonPrimitive("w1")))),
+            ToolCall("c2", "mark", JsonObject(mapOf("id" to JsonPrimitive("w2"), "outcome" to JsonPrimitive("done"), "note" to JsonPrimitive("kb said"))))))))
+        workingSet(m, listOf(Intention("w1", "Device purchase", System.currentTimeMillis() + 60_000L), Intention("w2", "Gym", System.currentTimeMillis() + 90_000L)))
+        val a = m.ask("forget the reminder for the device and the gym is done", Source.TEXT) as Answer.Replied
+        assertTrue("Cancelled the planned step for “Device purchase”." in a.text && "Marked “Gym” as done." in a.text, a.text)
+        assertTrue(graph.calls.any { it.third && "'dismissed'" in it.first } && graph.calls.any { it.third && "e.type = \$outcome" in it.first })
+        assertTrue(m.workingSet.value!!.intentions.none { it.aboutId == "w1" }, "the cancelled step left the cache")
+    }
+
+    @Test fun aWriteTheMemoryRefusesOrDoesNotMatchIsNeverReportedAsDone() = runBlocking<Unit> {
+        val none = FakeGraph { _, _, _ -> qr(emptyList()) }
+        val (m, _, _) = memory(FakeChat(call("postpone", "id" to "w1", "until" to "2099-01-01T18:00", "reason" to "later")), none)
+        workingSet(m, listOf(Intention("w1", "Device purchase", 5_000L)))
+        val a = m.ask("later", Source.TEXT) as Answer.Replied
+        assertFalse(a.wrote); assertTrue("could not find" in a.text && "nothing was changed" in a.text, a.text)
+        val refused = FakeGraph { _, _, _ -> throw GraphException("Neo.ClientError.Statement.SyntaxError", unreachable = false) }
+        val (m2, _, _) = memory(FakeChat(call("postpone", "id" to "w1", "until" to "2099-01-01T18:00", "reason" to "later")), refused)
+        workingSet(m2, listOf(Intention("w1", "Device purchase", 5_000L)))
+        val b = m2.ask("later", Source.TEXT) as Answer.Replied
+        assertFalse(b.wrote); assertTrue("refused that change" in b.text, b.text)
+    }
+
+    @Test fun anUnreachableMemoryKeepsTheWriteInTheQueueAndSaysSo() = runBlocking<Unit> {
+        val down = FakeGraph { _, _, _ -> throw GraphException("no route", unreachable = true) }
+        val (m, _, _) = memory(FakeChat(call("postpone", "id" to "w-offline", "until" to "2099-01-01T18:00", "reason" to "later")), down)
+        workingSet(m, listOf(Intention("w-offline", "Device purchase", 5_000L)))
+        val before = m.queue.items().size
+        val a = m.ask("later", Source.TEXT) as Answer.Replied
+        assertTrue(a.wrote && "saved on the phone" in a.text, a.text)
+        assertEquals(before + 1, m.queue.items().size)
+        assertEquals(clock.parseLocal("2099-01-01T18:00"), m.workingSet.value!!.intentions.single().dueMs, "the cache already shows it")
+        // the copy that already landed is refused by its unique id and counts as sent
+        val landed = FakeGraph { _, _, _ -> throw GraphException("Node(7) already exists with label `Move` and property `id` = 'x'") }
+        val r = m.queue.flush(landed)
+        assertEquals(before + 1, r.sent, "a copy that already landed is sent, not retried: $r")
+        assertEquals(0, m.queue.items().size)
+    }
+
+    @Test fun quietIsSetByTheLaneWithoutTheGraph() = runBlocking<Unit> {
+        val (m, graph, _) = memory(FakeChat(call("quiet_until", "until" to "2099-01-01T10:00", "reason" to "not today")))
+        val a = m.ask("leave me alone today", Source.TEXT) as Answer.Replied
+        assertTrue(a.text.startsWith("Quiet until "), a.text)
+        assertEquals(clock.parseLocal("2099-01-01T10:00"), m.settings.quietUntil)
+        assertTrue(graph.calls.none { it.third })
+        m.clearQuiet()
+    }
+
+    @Test fun aDeepRequestGoesToTheGeminiTrayAsBefore() = runBlocking<Unit> {
+        val (m, _, host) = memory(FakeChat(call("offload", "reason" to "a review of the whole month")))
+        val a = m.ask("review my whole month and restructure my goals", Source.TEXT)
+        assertIs<Answer.HandOffCard>(a)
+        assertEquals(1, m.settings.waiting().size); assertTrue(host.prompts.isEmpty())
+        assertTrue("deep: a review of the whole month" in HandOff.whyOf(a.prompt).orEmpty(), a.prompt)
+    }
+
+    @Test fun everyModelFailingOffloadsInsteadOfLosingTheRequest() = runBlocking<Unit> {
+        val (m, _, _) = memory(FakeChat(LlmException("down", status = 503, unavailable = true), LlmException("down", status = 503, unavailable = true), LlmException("down", status = 503, unavailable = true)))
+        assertIs<Answer.HandOffCard>(m.ask("move it to later", Source.TEXT))
+    }
+
+    // ---- the candidates
+
+    @Test fun candidatesAreFoundOnThePhoneDedupedCappedAndPrivateOnesWithheldFromThirdParties() {
+        val ws = WorkingSet(
+            readAt = 1L, connection = "c", tz = "UTC", ready = true, profile = emptyMap(),
+            intentions = listOf(Intention("w1", "Device purchase", 5_000L), Intention("w2", "Private thing", 6_000L, visibility = "private")),
+            sections = JsonObject(mapOf(
+                "deadlines" to JsonArray(listOf(JsonObject(mapOf("id" to JsonPrimitive("w1"), "title" to JsonPrimitive("Device purchase"), "due_ms" to JsonPrimitive(9_000L))), JsonObject(mapOf("id" to JsonPrimitive("d2"), "title" to JsonPrimitive("Tax"), "due_ms" to JsonPrimitive(9_500L))))),
+                "routines" to JsonArray(listOf(JsonObject(mapOf("id" to JsonPrimitive("r1"), "title" to JsonPrimitive("Gym"))))),
+            )),
+            unsortedRaw = 0, unsortedInbox = 0, oldestUnsortedMs = null, geminiBy = null,
+        )
+        val all = EditCandidates.build(ws, emptyList(), privateAllowed = true)
+        assertEquals(listOf("w1", "w2", "d2", "r1"), all.map { it.id }, "one line per id, the planned kind first")
+        assertEquals("planned", all.first().kind)
+        assertEquals(listOf("w1", "d2", "r1"), EditCandidates.build(ws, emptyList(), privateAllowed = false).map { it.id }, "a third party never sees private items")
+        val line = EditCandidates.render(all.take(1)) { "Sat 6 pm" }
+        assertEquals("w1 | planned | Device purchase | Sat 6 pm", line)
+        assertNull(EditCandidates.build(null, emptyList(), true).firstOrNull())
+        assertNotNull(EditLane.profileText(mapOf("name" to "kb", "timezone" to "UTC")).takeIf { "name kb" in it && "timezone UTC" in it })
+    }
+}

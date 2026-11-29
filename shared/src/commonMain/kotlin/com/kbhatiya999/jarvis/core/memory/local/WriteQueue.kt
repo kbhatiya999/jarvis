@@ -70,6 +70,9 @@ class WriteQueue(private val platform: Platform) {
                 if (e.unreachable) {
                     stopped = "the memory is unreachable"
                     keep += w
+                } else if (e.message?.contains("already exists with label") == true) {
+                    // The same write, with the same ids, had already landed (the answer was lost): the unique id refused the copy, so it is done.
+                    sent++
                 } else {
                     keep += retry(w, e.message ?: "refused")
                 }

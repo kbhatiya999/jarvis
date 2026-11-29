@@ -9,8 +9,8 @@ import com.kbhatiya999.jarvis.core.JarvisLog
 import androidx.core.app.NotificationManagerCompat
 
 /**
- * Wakes Jarvis from a Google Home routine, so "Hey Google, Jarvis wake up" works on the lock screen (Gemini won't
- * open apps while locked, but it runs routines). The routine's action sends a notification "Jarvis wake up" to the
+ * Wakes Jarvis from a Google Home routine, so "Hey Google, hey Jarvis" works on the lock screen (Gemini won't
+ * open apps while locked, but it runs routines). The routine's action sends a notification "Hey Jarvis" to the
  * phone; this sees it, removes it and wakes Jarvis like the spoken phrase. It only looks at notifications from
  * Google apps, and only acts on that one; nothing is stored or sent anywhere.
  */
@@ -92,11 +92,8 @@ class RoutineListener : NotificationListenerService() {
             return parts.filterNotNull().joinToString(" ").lowercase()
         }
 
-        /** "Jarvis wake up", "Wake up, Jarvis", "jarvis: wake up"... */
-        fun isTrigger(text: String): Boolean {
-            val t = text.lowercase()
-            return "jarvis" in t && Regex("\\bwake\\s*up\\b").containsMatchIn(t)
-        }
+        /** "Hey Jarvis" (what the routine says after "Hey Google"), and the earlier "Jarvis wake up". */
+        fun isTrigger(text: String): Boolean = com.kbhatiya999.jarvis.core.RoutineTrigger.matches(text)
 
         fun hasAccess(context: Context) =
             context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context)

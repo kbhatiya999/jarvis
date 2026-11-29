@@ -2,7 +2,6 @@ package com.kbhatiya999.jarvis
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -132,7 +130,7 @@ private fun PartScreen(vm: JarvisViewModel, id: SetupStepId, back: () -> Unit) {
         step.image?.let { img ->
             Image(
                 painterResource(img), contentDescription = step.title, contentScale = ContentScale.FillWidth,
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, Ui.Line, RoundedCornerShape(12.dp)).clickable { enlarge = true },
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { enlarge = true },
             )
             Hint("Tap the picture to enlarge it.")
         }
@@ -143,7 +141,7 @@ private fun PartScreen(vm: JarvisViewModel, id: SetupStepId, back: () -> Unit) {
     }
     if (enlarge && step.image != null) AlertDialog(
         onDismissRequest = { enlarge = false },
-        confirmButton = { TextButton(onClick = { enlarge = false }) { Text("Close") } },
+        confirmButton = { AppButton("Close", ButtonKind.Text) { enlarge = false } },
         text = { Image(painterResource(step.image), contentDescription = step.title, contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth()) },
     )
 }
@@ -188,7 +186,7 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
                 var typed by remember { mutableStateOf(settings.mcpUrl) }
                 fun use(v: String) { typed = v; settings.mcpUrl = v.trim(); if (v.isNotBlank()) settings.connectionMode = ConnectionMode.OAUTH }
                 val clip = remember { clipboardAddress(context) }
-                if (clip != null && typed != clip) Column(Modifier.fillMaxWidth().background(Ui.Surface, RoundedCornerShape(14.dp)).border(1.dp, Ui.Accent, RoundedCornerShape(14.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (clip != null && typed != clip) AppCard {
                     Text("Found in your clipboard", fontWeight = FontWeight.SemiBold); Text(clip, fontSize = 12.sp, color = Ui.Muted)
                     AppButton("Use this address", modifier = Modifier.fillMaxWidth()) { use(clip) }
                 }

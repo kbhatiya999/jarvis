@@ -9,13 +9,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -27,8 +27,9 @@ import com.kbhatiya999.jarvis.core.memory.Provider
 import com.kbhatiya999.jarvis.core.memory.SetupGuide
 
 /**
- * Settings: six pages, each with its state in one line, in the order people ask the questions: Jarvis (when and how it talks), Models & keys, Memory, Gemini app, People &
- * language, Help. A setting lives on exactly one of them; anywhere else it only shows its state and leads here. Setup shows as a card until it is finished.
+ * Settings: Essentials on top (the few settings the person chose as the ones that matter most), then six pages, each with its state in one line, in the order people ask the
+ * questions: Jarvis (when and how it talks), Models & keys, Memory, Gemini app, People & language, Help. A setting lives on one of them; the ones on Essentials are also drawn there,
+ * by the same control, so the two are one setting. Anywhere else a setting only shows its state and leads here. Setup shows as a card until it is finished.
  */
 @Composable
 fun SettingsScreen(vm: JarvisViewModel) {
@@ -38,13 +39,15 @@ fun SettingsScreen(vm: JarvisViewModel) {
     val (done, total) = SetupGuide.progress(steps)
     Page("Settings", null) {
         if (!SetupGuide.complete(steps)) {
-            Column(Modifier.fillMaxWidth().background(Color(0xFF10304A), RoundedCornerShape(16.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            AppCard(tone = CardTone.Highlight) {
                 Text("Finish setting up", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                 LinearProgressIndicator(progress = { done.toFloat() / total }, modifier = Modifier.fillMaxWidth())
-                Text("$done of $total done. Next: ${SetupGuide.current(steps)?.title ?: "the last step"}.", color = Color(0xFFBFD9EC), fontSize = 14.sp)
+                Text("$done of $total done. Next: ${SetupGuide.current(steps)?.title ?: "the last step"}.", color = Ui.Text, fontSize = 14.sp)
                 AppButton("Continue setup") { vm.open("setup", "settings") }
             }
         }
+
+        Group { PrefRow("Essentials", "${EssentialsStore.ids(LocalContext.current).size} settings that matter most, in one place", onClick = { vm.open("essentials", "settings") }, last = true) }
 
         SectionLabel("Jarvis")
         Group { PrefRow("Jarvis", jarvisSummary(vm), onClick = { vm.open("jarvis", "settings") }, last = true) }
@@ -62,6 +65,9 @@ fun SettingsScreen(vm: JarvisViewModel) {
                 if (requests.isNotEmpty()) Chip("${requests.size} new", ChipKind.Warn)
             }
         }
+
+        SectionLabel("Look")
+        Group { PrefRow("Appearance", themeSummary(), onClick = { vm.open("appearance", "settings") }, last = true) }
 
         SectionLabel("Help")
         Group { PrefRow("Help", "Self-check, logs, run setup again", onClick = { vm.open("help", "settings") }, last = true) }
@@ -162,8 +168,8 @@ fun HelpScreen(vm: JarvisViewModel) {
             onDismissRequest = { confirmForget = false },
             title = { Text("Forget the conversation?") },
             text = { Text("Jarvis will lose its memory of everything said so far in this chat. Your Neo4j memory is not touched. This can't be undone.") },
-            confirmButton = { TextButton(onClick = { confirmForget = false; vm.clearMemory(); vm.closeScreen() }) { Text("Forget", color = Ui.Bad) } },
-            dismissButton = { TextButton(onClick = { confirmForget = false }) { Text("Cancel") } },
+            confirmButton = { AppButton("Forget", ButtonKind.Danger) { confirmForget = false; vm.clearMemory(); vm.closeScreen() } },
+            dismissButton = { AppButton("Cancel", ButtonKind.Text) { confirmForget = false } },
         )
     }
 }

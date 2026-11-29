@@ -32,6 +32,12 @@ data class DeferredRequest(val request: String, val source: Source, val at: Long
  * Settings of the memory feature (03-android-thin-client.md 8 and 9). Choices (toggle, ticked models, custom model names) are plain
  * preferences; the Neo4j password and the provider keys are secrets. The Gemini key is the app's existing one.
  */
+/** Keys of one provider the app keeps: one per account worth keeping (each has its own free limits). */
+const val MAX_KEYS = 5
+
+/** The code that unlocks "Everything on this phone" (a speed bump, not security: see [MemorySettings.powerUnlocked]). */
+const val POWER_CODE = "1234"
+
 /** Free-model requests a day OpenRouter allows an account with no credit. */
 const val FREE_DAILY_REQUESTS = 50
 
@@ -106,30 +112,27 @@ class MemorySettings(
 
     // ---- the Gemini steps of setup
     /**
-     * Which signed-in Google account the browser uses for Gemini: the number after `/u/` (see [GeminiLinks]). It is the **active Google account's** number,
-     * so switching the account changes every Gemini address at once; setting it edits the active account. Keys do not depend on it (a key may carry its own).
-     */
-    var geminiAccount: Int
-        get() = activeWebAccount().number
-        set(v) { setWebAccountNumber(activeWebAccount().id, v) }
-
-    /**
-     * The Google email the person gave for Gemini and AI Studio pages. Empty until they do (then the older number is used). It is what every link asks for, so nobody has to know
-     * what number their account has in a browser. See [GeminiLinks.Who].
+     * The Google email Gemini and AI Studio pages open as by default (see [GeminiLinks]): what the person knows, never an account number. Empty until they give one, and then pages open as
+     * the browser's own account. A key may have its own ([PageTweak.email]). Setting it also adds it to [googleEmails].
      */
     var googleEmail: String
         get() = store.get("google_email").orEmpty()
-        set(v) { store.set("google_email", v.trim().lowercase().ifEmpty { null }); bump() }
+        set(v) {
+            val email = v.trim().lowercase()
+            store.set("google_email", email.ifEmpty { null })
+            if (GeminiLinks.isEmail(email)) rememberGoogleEmail(email)
+            bump()
+        }
 
-    /** Who Gemini and AI Studio links open as. */
-    fun who() = GeminiLinks.Who(googleEmail.ifBlank { null }, geminiAccount)
+    /** The email Gemini pages open as, or null for the browser's own account. */
+    fun webEmail(): String? = googleEmail.takeIf { GeminiLinks.isEmail(it) }
 
     /**
-     * A hand-off opens Gemini in the **browser**, as the chosen account, instead of the Gemini app. The app follows the Google account signed in inside
-     * it, which may not be the one that holds the skill; the browser address carries the account number.
+     * A hand-off opens Gemini in the **browser**, as the default Google user ([webEmail]), instead of the Gemini app: on unless the person turned it off. The app follows the Google
+     * account signed in inside it, which may not be the one that holds the skill; the browser address carries the email.
      */
     var handOffInBrowser: Boolean
-        get() = store.get("handoff_in_browser") == "true"
+        get() = store.get("handoff_in_browser") != "false"
         set(v) { store.set("handoff_in_browser", v.toString()); bump() }
 
     /** The user says the memory connector is added in the Gemini app (the app cannot see it). */
@@ -220,10 +223,7 @@ class MemorySettings(
             else -> MemoryState.READY
         }
 
-    // ---- Google accounts, for Gemini's web pages only
-    /** A Google account Gemini's web pages open as: [number] is the one after `/u/` in the browser. It is not a key and has nothing to do with one. */
-    data class WebAccount(val id: String, val label: String, val number: Int)
-
+    // ---- Google users, to open Google's websites as the right one
     private fun nextId(): String {
         val n = (store.get("acct_seq")?.toIntOrNull() ?: 0) + 1
         store.set("acct_seq", n.toString())
@@ -239,59 +239,36 @@ class MemorySettings(
     private fun JsonObject.text(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull
     private fun JsonObject.number(k: String) = (this[k] as? JsonPrimitive)?.intOrNull
 
-    private fun readWeb(): List<WebAccount> {
-        val saved = store.get("accounts_GEMINI")
-        if (saved == null) {
-            // What was there before accounts: one number. It becomes the first account.
-            val first = WebAccount(nextId(), "My Google account", GeminiLinks.clamp(store.get("gemini_account")?.toIntOrNull() ?: 0))
-            writeWeb(listOf(first))
-            store.set("active_GEMINI", first.id)
-            return listOf(first)
-        }
-        return parseList(saved).mapNotNull { o -> o.text("id")?.let { WebAccount(it, o.text("label").orEmpty(), GeminiLinks.clamp(o.number("number") ?: 0)) } }
-            .ifEmpty { listOf(WebAccount(nextId(), "My Google account", 0)).also { writeWeb(it) } }
+    private fun rememberGoogleEmail(email: String) {
+        val saved = stringList(store.get("google_emails"))
+        if (email !in saved) store.set("google_emails", stringListJson(saved + email))
     }
 
-    private fun writeWeb(list: List<WebAccount>) {
-        store.set("accounts_GEMINI", JsonArray(list.map { a -> buildJsonObject { put("id", a.id); put("label", a.label); put("number", a.number) } }).toString())
+    /**
+     * The Google users the person has given, the default first. An email is used to open a Google website as that user ([GeminiLinks]) and for nothing else: it is not a key and is never
+     * sent to a model. A key picks one of them on its own card.
+     */
+    fun googleEmails(): List<String> {
+        val saved = stringList(store.get("google_emails")).filter { GeminiLinks.isEmail(it) }
+        val default = webEmail()
+        return ((listOfNotNull(default) + saved)).distinct()
     }
 
-    fun webAccounts(): List<WebAccount> = readWeb()
-
-    fun activeWebAccount(): WebAccount = readWeb().let { list -> list.firstOrNull { it.id == store.get("active_GEMINI") } ?: list.first() }
-
-    /** Adds a Google account (the next free number unless [number] is given) and makes it the one every Gemini link opens as, unless [activate] is false. */
-    fun addWebAccount(label: String, number: Int? = null, activate: Boolean = true): WebAccount {
-        val list = readWeb().toMutableList()
-        val n = GeminiLinks.clamp(number ?: (0..GeminiLinks.MAX_ACCOUNT).firstOrNull { c -> list.none { it.number == c } } ?: 0)
-        val account = WebAccount(nextId(), label.trim().ifEmpty { "Account u/$n" }, n)
-        list += account
-        writeWeb(list)
-        if (activate) store.set("active_GEMINI", account.id)
-        bump()
-        return account
+    /** Adds [email] to the list (it becomes the default when there is none yet, or when [makeDefault]). False when it is not an email. */
+    fun addGoogleEmail(email: String, makeDefault: Boolean = false): Boolean {
+        val e = email.trim().lowercase()
+        if (!GeminiLinks.isEmail(e)) return false
+        rememberGoogleEmail(e)
+        if (makeDefault || webEmail() == null) googleEmail = e else bump()
+        return true
     }
 
-    fun switchWebAccount(id: String) {
-        if (readWeb().none { it.id == id }) return
-        store.set("active_GEMINI", id); bump()
-    }
-
-    fun renameWebAccount(id: String, label: String) {
-        writeWeb(readWeb().map { if (it.id == id) it.copy(label = label.trim().ifEmpty { it.label }) else it }); bump()
-    }
-
-    fun setWebAccountNumber(id: String, number: Int) {
-        writeWeb(readWeb().map { if (it.id == id) it.copy(number = GeminiLinks.clamp(number)) else it }); bump()
-    }
-
-    /** The last Google account stays: there is always one number to open Gemini as. If the active one goes, the first left becomes active. */
-    fun removeWebAccount(id: String) {
-        val list = readWeb()
-        if (list.size <= 1) return
-        val wasActive = activeWebAccount().id == id
-        writeWeb(list.filter { it.id != id })
-        if (wasActive) store.set("active_GEMINI", readWeb().first().id)
+    /** Removes [email]. A key that used it opens pages as the default again; if it was the default, the next one in the list is. */
+    fun removeGoogleEmail(email: String) {
+        val e = email.trim().lowercase()
+        store.set("google_emails", stringListJson(stringList(store.get("google_emails")).filter { it != e }))
+        if (webEmail() == e) store.set("google_email", stringList(store.get("google_emails")).firstOrNull())
+        for (p in Provider.entries) for (k in readKeys(p)) if (k.page.email == e) setPageTweak(p, k.id, PageTweak(null, k.page.url))
         bump()
     }
 
@@ -311,13 +288,13 @@ class MemorySettings(
         val saved = store.get(keysStore(p)) ?: return migrateKeys(p)
         return parseList(saved).mapNotNull { o ->
             val id = o.text("id") ?: return@mapNotNull null
-            RawKey(id, o.text("label").orEmpty(), PageTweak(o.number("account"), o.text("url")))
+            RawKey(id, o.text("label").orEmpty(), PageTweak(o.text("email"), o.text("url")))
         }
     }
 
     private fun writeKeys(p: Provider, list: List<RawKey>) {
         store.set(keysStore(p), JsonArray(list.map { k ->
-            buildJsonObject { put("id", k.id); put("label", k.label); k.page.account?.let { put("account", it) }; k.page.url?.let { put("url", it) } }
+            buildJsonObject { put("id", k.id); put("label", k.label); k.page.email?.let { put("email", it) }; k.page.url?.let { put("url", it) } }
         }).toString())
     }
 
@@ -329,7 +306,7 @@ class MemorySettings(
         val old = parseList(store.get("accounts_${p.name}")).mapNotNull { o -> o.text("id")?.let { Triple(it, o.text("label").orEmpty(), o.number("number")) } }
         val keys: List<RawKey> = when (p) {
             Provider.GEMINI -> old.filter { !platform.secrets.get(secretKey(p, it.first)).isNullOrBlank() }
-                .map { (id, label, number) -> RawKey(id, if (label == "My Google account") "Gemini key" else label, PageTweak(account = number)) }
+                .map { (id, label, _) -> RawKey(id, if (label == "My Google account") "Gemini key" else label, PageTweak()) }
                 .ifEmpty {
                     geminiKey()?.takeIf { it.isNotBlank() }?.let { k ->
                         val id = nextId(); platform.secrets.set(secretKey(p, id), k); listOf(RawKey(id, "Gemini key", PageTweak()))
@@ -359,9 +336,16 @@ class MemorySettings(
 
     fun keyValue(p: Provider, id: String): String? = platform.secrets.get(secretKey(p, id))?.takeIf { it.isNotBlank() }
 
-    /** Adds a key and makes it the one in use unless [activate] is false (the first key is always in use). A blank [label] becomes "Key 2" and so on. */
+    /** Whether another key of [p] can be saved: at most [MAX_KEYS], one per account worth keeping. */
+    fun canAddKey(p: Provider) = readKeys(p).size < MAX_KEYS
+
+    /**
+     * Adds a key and makes it the one in use unless [activate] is false (the first key is always in use). A blank [label] becomes "Key 2" and so on. Up to [MAX_KEYS] keys per provider (check
+     * [canAddKey] first): keys from several accounts of a provider are used in turn, see [rotateKey].
+     */
     fun addKey(p: Provider, label: String, secret: String?, page: PageTweak = PageTweak(), activate: Boolean = true): KeyEntry {
         val list = readKeys(p).toMutableList()
+        check(list.size < MAX_KEYS) { "At most $MAX_KEYS keys for ${p.label}" }
         val id = nextId()
         list += RawKey(id, label.trim().ifEmpty { "Key ${list.size + 1}" }, page.cleaned())
         writeKeys(p, list)
@@ -390,8 +374,46 @@ class MemorySettings(
     fun setKeySecret(p: Provider, id: String, secret: String?) {
         val v = secret?.trim()?.ifEmpty { null }
         platform.secrets.set(secretKey(p, id), v)
-        store.set(healthStore(p, id), null); store.set(pingStore(p, id), null)
+        store.set(healthStore(p, id), null); store.set(pingStore(p, id), null); store.set(keyRestStore(p, id), null)
         if (p == Provider.GEMINI && v != null && activeKey(p)?.id == id) { setGeminiKey(v); geminiQuotaUntil = 0 }
+        bump()
+    }
+
+    // ---- several accounts of one provider: when a key is out of limit, the next one is used
+
+    private fun keyRestStore(p: Provider, id: String) = "keyrest_${p.name}_$id"
+
+    /** When key [id] may be tried again after it hit its limit (or was refused); 0 when it is not resting. */
+    fun keyRestUntil(p: Provider, id: String, now: Long = platform.nowMillis()): Long = (store.get(keyRestStore(p, id))?.toLongOrNull() ?: 0L).takeIf { it > now } ?: 0L
+
+    /** Puts key [id] aside until [until]: [rotateKey] skips it. */
+    fun restKey(p: Provider, id: String, until: Long) { store.set(keyRestStore(p, id), until.toString()); bump() }
+
+    /** Brings key [id] back at once (the person asked to use it, or replaced its secret). */
+    fun wakeKey(p: Provider, id: String) { store.set(keyRestStore(p, id), null); bump() }
+
+    /**
+     * Switches [p] to its next key that is not resting (and has a secret), in the order they were added, and says which. Null when there is none: every other key is resting too, or there is
+     * only one. What was held against the old key (a model resting after its limit, the account's daily allowance, Gemini's quota pause) belonged to that account, so it is lifted: the same
+     * model is tried at once on the new key. The key put aside comes back by itself when its time is up.
+     */
+    fun rotateKey(p: Provider, now: Long = platform.nowMillis()): KeyEntry? {
+        val list = keyEntries(p)
+        val active = activeKey(p) ?: return null
+        val at = list.indexOfFirst { it.id == active.id }
+        val next = (list.drop(at + 1) + list.take(at)).firstOrNull { it.hasKey && keyRestUntil(p, it.id, now) == 0L } ?: return null
+        useKey(p, next.id)
+        clearProviderRests(p)
+        return next
+    }
+
+    /** Forgets that models of [p] were resting or held, because the key they failed on is not the one in use any more. */
+    private fun clearProviderRests(p: Provider) {
+        for (o in ModelCatalog.listed(customModels).filter { it.provider == p }) {
+            val st = modelStats(o.ref)
+            if (st.restUntil != 0L || st.restStep != 0) store.set("mstat_" + o.ref.encode(), st.copy(restUntil = 0, restStep = 0).encode())
+        }
+        if (p == Provider.OPENROUTER) { store.set("free_until", null); store.set("free_used", null) }
         bump()
     }
 
@@ -399,7 +421,7 @@ class MemorySettings(
     fun removeKey(p: Provider, id: String) {
         val wasActive = activeKey(p)?.id == id
         platform.secrets.set(secretKey(p, id), null)
-        store.set(healthStore(p, id), null); store.set(pingStore(p, id), null)
+        store.set(healthStore(p, id), null); store.set(pingStore(p, id), null); store.set(keyRestStore(p, id), null)
         writeKeys(p, readKeys(p).filter { it.id != id })
         if (wasActive) {
             val next = readKeys(p).firstOrNull()
@@ -411,11 +433,14 @@ class MemorySettings(
     /** The page "make a key" opens for key [id] (or for the key in use when null): its own tweak, else the default for the provider. */
     fun keyPage(p: Provider, id: String? = null): String {
         val entry = id?.let { i -> keyEntries(p).firstOrNull { it.id == i } } ?: activeKey(p)
-        return ProviderLinks.keysPage(p, entry?.page ?: PageTweak(), geminiAccount, googleEmail.ifBlank { null })
+        return ProviderLinks.keysPage(p, entry?.page ?: PageTweak(), webEmail())
     }
 
-    /** The Google account number AI Studio pages open as for the Gemini key in use: its own tweak, else the one chosen for Gemini links. */
-    fun studioAccount(): Int = activeKey(Provider.GEMINI)?.page?.account ?: geminiAccount
+    /** The Google email AI Studio's other pages open as for the Gemini key in use: its own, else the default. */
+    fun studioEmail(): String? = activeKey(Provider.GEMINI)?.page?.email ?: webEmail()
+
+    /** The Google user key [id] opens pages as: its own choice, else the default (null: the browser's own account). */
+    fun keyEmail(p: Provider, id: String): String? = keyEntries(p).firstOrNull { it.id == id }?.page?.email ?: webEmail()
 
     // What the app last learned about each key: from a real request or from the key test. Shown by the key's name wherever the key appears.
     fun keyHealth(p: Provider, id: String): KeyHealth? = parseList("[" + (store.get(healthStore(p, id)) ?: "") + "]").firstOrNull()?.let { o ->
@@ -474,7 +499,30 @@ class MemorySettings(
     /** "Powerful models": everything runs on this phone, Groq and OpenRouter may be used, nothing is handed to the Gemini app. */
     var powerful: Boolean
         get() = store.get("powerful") == "true"
-        set(v) { store.set("powerful", v.toString()); bump() }
+        set(v) { store.set("powerful", v.toString()); if (!v) store.set("power_unlocked", "false"); bump() }
+
+    /**
+     * "Everything on this phone" is locked: greyed out and off until the person types [POWER_CODE]. It spends the free allowances of every provider, so it takes a deliberate step. This is a speed bump
+     * against doing it by accident, not security: the code is in the app. Turning the switch off locks it again.
+     */
+    var powerUnlocked: Boolean
+        get() = store.get("power_unlocked") == "true"
+        set(v) { store.set("power_unlocked", v.toString()); bump() }
+
+    /** Unlocks the switch when [code] is right. */
+    fun unlockPower(code: String): Boolean {
+        if (code.trim() != POWER_CODE) return false
+        powerUnlocked = true
+        return true
+    }
+
+    /** Once, on the first run of a version with the lock: a switch that was left on goes off, and then needs the code like everyone's. */
+    fun lockPowerOnce() {
+        if (store.get("power_gate") != null) return
+        store.set("power_gate", "1")
+        if (store.get("powerful") == "true") store.set("powerful", "false")
+        bump()
+    }
 
     val enabled get() = neo4jConfigured || skillAdded
 
@@ -594,6 +642,13 @@ class MemorySettings(
 
     /** Forgets what was seen of [m] (a new key, or "test again from scratch"). */
     fun clearModelStats(m: ModelRef) { store.set("mstat_" + m.encode(), null); bump() }
+
+    /**
+     * A provider whose free limit is not per model and is small: one allowance is shared by every one of its models and it is used up quickly (OpenRouter's free models: 50 requests a
+     * day for the whole account, 1000 once $10 of credit was added). It is shown greyed out and none of its models is ticked unless the person ticks it: a limit that small is spent in a
+     * few requests whatever the model. Gemini's and Groq's limits are per model, so one model used up leaves the others; NVIDIA's is shared but about 40 requests a minute.
+     */
+    fun providerGreyedOut(p: Provider): Boolean = !p.perModelLimit && p == Provider.OPENROUTER && freeCap <= FREE_DAILY_REQUESTS
 
     /** The key for [p] works as far as is known: there is one and its last request or test did not say it is refused. */
     fun keyUsable(p: Provider): Boolean {
@@ -724,6 +779,32 @@ class MemorySettings(
     var geminiQuotaUntil: Long
         get() = store.get("gemini_quota_until")?.toLongOrNull() ?: 0L
         set(v) { store.set("gemini_quota_until", v.toString()) }
+
+    // ---- offload first: Gemini is where the work goes unless the person says otherwise
+    /** Requests go to Gemini first (the default). Off: the phone's own models answer, and Gemini is offered for the deep ones. */
+    var offloadFirst: Boolean
+        get() = store.get("offload_first") != "false"
+        set(v) { store.set("offload_first", v.toString()); bump() }
+
+
+    // What waits for Gemini: one tray, copied as one bundle.
+    fun waiting(): List<TrayItem> = readObjects("tray") {
+        TrayItem(
+            it.str("i"), it.str("r"), it.long("t"), Source.entries.firstOrNull { s -> s.name == it.str("s") } ?: Source.TEXT, it.str("w"),
+            stringList(it.str("v").ifEmpty { null }), it.str("c").ifEmpty { null },
+        )
+    }
+
+    private fun writeWaiting(items: List<TrayItem>) {
+        writeObjects("tray", items.takeLast(40)) { obj("i" to it.id, "r" to it.text, "t" to it.at, "s" to it.source.name, "w" to it.why, "v" to stringListJson(it.saved), "c" to (it.captured ?: "")) }
+        bump()
+    }
+
+    fun addWaiting(item: TrayItem) = writeWaiting(waiting() + item)
+    fun dropWaiting(id: String) = writeWaiting(waiting().filter { it.id != id })
+    fun dropWaitingByText(text: String) = writeWaiting(waiting().filter { it.text != text })
+    fun removeWaiting(items: Collection<TrayItem>) { val ids = items.map { it.id }.toSet(); writeWaiting(waiting().filter { it.id !in ids }) }
+    fun clearWaiting() = writeWaiting(emptyList())
 
     // ---- queues
     fun pendingHandOffs(): List<PendingHandOff> = readObjects("pending") { PendingHandOff(it.str("r"), it.long("t")) }

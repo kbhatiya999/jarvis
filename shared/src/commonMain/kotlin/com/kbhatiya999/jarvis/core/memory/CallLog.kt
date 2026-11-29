@@ -14,7 +14,7 @@ import kotlinx.serialization.json.contentOrNull
 
 /** What a call to a model was for. Worked out from the prompt itself, so every call is labelled without the callers saying anything. */
 enum class CallPurpose(val label: String) {
-    QUICK("Quick answer"), DEEP("Deep answer"), WAKE("Look around"), DIGEST("Conversation digest"), TEST("Test"), OTHER("Other");
+    EDIT("Quick edit"), QUICK("Quick answer"), DEEP("Deep answer"), WAKE("Look around"), DIGEST("Conversation digest"), TEST("Test"), OTHER("Other");
 
     companion object {
         fun of(messages: List<ChatMessage>, tools: List<ToolDef>): CallPurpose {
@@ -25,6 +25,7 @@ enum class CallPurpose(val label: String) {
                 request.startsWith("A conversation you just had with the user by voice follows") -> DIGEST
                 !system.startsWith("You are the user's Jarvis") -> OTHER
                 "\nYOU WOKE ON YOUR OWN" in system -> WAKE
+                "ON THE PHONE (you read one request and act on it)" in system -> EDIT
                 "ON THE PHONE (you are the deep side" in system -> DEEP
                 else -> QUICK
             }

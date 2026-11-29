@@ -37,7 +37,7 @@ schema (Sphere, Intention, Fact) and will write that layout if the graph is the 
 
 ## Create it in Gemini
 
-1. Open Gemini **on the web** (gemini.google.com in a browser, signed in to the right Google account; `gemini.google.com/u/1/...` is the second account).
+1. Open Gemini **on the web** (gemini.google.com in a browser, signed in to the right Google account; the Jarvis app opens its pages as the email you gave it, so you do not have to switch accounts).
    Connectors and skills are made there: sidebar, Customize, then Skills, then Create, Create manually. Set the **name**, **description** and **instructions** below.
    The Jarvis app opens these pages for you (Setup), with an account number you choose.
 2. Before the skill is used, add the connector (sidebar, Customize, Connectors, add a custom app). It is named **$CONNECTOR_NAME**: the Neo4j Aura MCP server of the instance that holds the new layout. Connector URL

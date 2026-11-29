@@ -43,7 +43,7 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
         val screenOn = context.getSystemService(PowerManager::class.java)?.isInteractive == true
         val ringing = audio.mode == AudioManager.MODE_RINGTONE
         // A call only holds Jarvis back when the person chose that (Active mode, "Speak up during calls"; on by default).
-        val call = (audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION) && !Settings(context).speakOnCalls
+        val call = CallPath.otherCall(audio) && !Settings(context).speakOnCalls
         val dnd = nm.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL
         val silent = audio.ringerMode == AudioManager.RINGER_MODE_SILENT
         val headphones = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
@@ -81,7 +81,7 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
     }
 
     override fun snapshot() = com.kbhatiya999.jarvis.core.memory.local.SenseSnapshot(
-        call = context.getSystemService(AudioManager::class.java).mode.let { it == AudioManager.MODE_IN_CALL || it == AudioManager.MODE_IN_COMMUNICATION },
+        call = CallPath.otherCall(context.getSystemService(AudioManager::class.java)),
         doNotDisturb = context.getSystemService(NotificationManager::class.java).currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL,
         screenOffSince = if (context.getSystemService(PowerManager::class.java)?.isInteractive == true) null else ActiveModeService.screenOffSince,
         hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY),

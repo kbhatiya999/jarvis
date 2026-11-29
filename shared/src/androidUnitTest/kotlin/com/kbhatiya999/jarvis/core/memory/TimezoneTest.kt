@@ -40,6 +40,7 @@ class TimezoneTest {
             }
         }
         val m = Memory(jarvis, graph, chat)
+        m.settings.offloadFirst = false; m.settings.clearWaiting() // these tests are about the phone running requests itself; offload first has its own tests
         m.scope = CoroutineScope(Dispatchers.Unconfined)
         m.settings.apply {
             connectionMode = ConnectionMode.PASSWORD; neo4jUrl = "neo4j+s://one.databases.neo4j.io"; neo4jPassword = "pw"; graphReady = true

@@ -9,10 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -72,28 +69,28 @@ fun CheckScreen(vm: JarvisViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { vm.closeScreen() }) { Text("Back") }
+            AppButton("Back", ButtonKind.Text) { vm.closeScreen() }
             Text("Self-check", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
         Text(
             "\"Hey Google\" can only wake Jarvis if every step below works. Fix any cross, then come back: the list updates by itself.",
-            color = Color.LightGray,
+            color = Ui.Muted,
         )
         checks.forEach { c ->
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     "${when (c.ok) { true -> "✓"; false -> "✗"; null -> "•" }}  ${c.title}",
                     fontWeight = FontWeight.Bold,
-                    color = when (c.ok) { true -> Color(0xFF81C784); false -> Color(0xFFE57373); null -> Color.LightGray },
+                    color = when (c.ok) { true -> Ui.Ok; false -> Ui.Bad; null -> Ui.Muted },
                 )
-                Text(c.detail, color = Color.LightGray, fontSize = 14.sp)
-                if (c.fix != null && c.fixLabel != null) OutlinedButton(onClick = c.fix) { Text(c.fixLabel) }
+                Text(c.detail, color = Ui.Muted, fontSize = 14.sp)
+                if (c.fix != null && c.fixLabel != null) AppButton(c.fixLabel, ButtonKind.Secondary, onClick = c.fix)
             }
         }
         Text("Test notification", fontWeight = FontWeight.Bold)
-        Text("Sends a \"Jarvis wake up\" notification from Jarvis itself and checks that Jarvis sees it. Nothing wakes.", color = Color.LightGray, fontSize = 14.sp)
-        Button(onClick = { testResult = null; testing = true }, enabled = !testing) { Text(if (testing) "Testing…" else "Run test") }
-        testResult?.let { Text(it, color = Color.LightGray) }
-        Text("The results are also written to the log (Settings › Logs), so Share logs includes them.", color = Color.Gray, fontSize = 12.sp)
+        Text("Sends a \"Jarvis wake up\" notification from Jarvis itself and checks that Jarvis sees it. Nothing wakes.", color = Ui.Muted, fontSize = 14.sp)
+        AppButton(if (testing) "Testing…" else "Run test", ButtonKind.Primary, enabled = !testing) { testResult = null; testing = true }
+        testResult?.let { Text(it, color = Ui.Muted) }
+        Text("The results are also written to the log (Settings › Logs), so Share logs includes them.", color = Ui.Muted, fontSize = 12.sp)
     }
 }

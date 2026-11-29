@@ -41,7 +41,7 @@ fun TodayScreen(vm: JarvisViewModel) {
     Page("Today", null, action = {
         AppButton("Read again", ButtonKind.Text) { note = "Reading…"; scope.launch { note = if (memory.refreshWorkingSet() != null) "Read just now." else "Could not read your memory now." } }
     }) {
-        Column(Modifier.fillMaxWidth().background(Ui.Surface, RoundedCornerShape(16.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        AppCard {
             Text("Next look around", color = Ui.Muted, fontSize = 13.sp)
             when {
                 !settings.proactive -> Text("Jarvis waits until you ask", fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -96,7 +96,7 @@ fun TodayScreen(vm: JarvisViewModel) {
         )
         if (ws != null) {
             AppButton(if (details) "Hide what it knows" else "Everything it knows", ButtonKind.Text) { details = !details }
-            if (details) Text(WorkingSetReader.render(ws, clock::describe, privateAllowed = true), fontSize = 13.sp, modifier = Modifier.fillMaxWidth().background(Ui.Surface, RoundedCornerShape(10.dp)).padding(10.dp))
+            if (details) AppCard { Text(WorkingSetReader.render(ws, clock::describe, privateAllowed = true), fontSize = 13.sp) }
         }
     }
 }

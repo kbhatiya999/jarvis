@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,17 +44,11 @@ fun JarvisScreen(vm: JarvisViewModel) {
     val clock = vm.jarvis.agent.clock
     var quietOn by remember { mutableStateOf(active.quietHours) }
     var quietRanges by remember { mutableStateOf(active.quietRanges) }
-    var calls by remember { mutableStateOf(active.speakOnCalls) }
-    var locked by remember { mutableStateOf(active.speakWhenLocked) }
-    var speaker by remember { mutableStateOf(active.speakWithoutHeadphones) }
     var privateAloud by remember { mutableStateOf(active.privateAloud) }
     var ifCannot by remember { mutableStateOf(active.ifCannotSpeak) }
     var morning by remember { mutableStateOf(active.morningPlan) }
     var evening by remember { mutableStateOf(active.eveningLookBack) }
     var eveningHour by remember { mutableStateOf(active.eveningHour) }
-    var listen by remember { mutableStateOf(active.listenSeconds) }
-    var interrupt by remember { mutableStateOf(active.interruptMode) }
-    var chimes by remember { mutableStateOf(active.chimes) }
     var minBattery by remember { mutableStateOf(active.wakeMinBattery) }
     var custom by remember { mutableStateOf(settings.talkativeness == null) }
     var watcherOn by remember { mutableStateOf(AppWatcher.isEnabled(context)) }
@@ -65,14 +58,7 @@ fun JarvisScreen(vm: JarvisViewModel) {
     Page("Jarvis", onBack = { vm.closeScreen() }) {
         // ---- how it reaches you
         SectionLabel("When Jarvis has something to say")
-        val how = when { !settings.proactive -> "wait"; activeSwitch.enabled -> "loud"; else -> "notify" }
-        PrefChoice(listOf("loud" to "Out loud", "notify" to "Notification", "wait" to "Wait for me"), how) { choice ->
-            when (choice) {
-                "loud" -> { settings.proactive = true; memory.planNextWake(); activeSwitch.set(true) }
-                "notify" -> { settings.proactive = true; activeSwitch.set(false); memory.planNextWake() }
-                else -> { settings.proactive = false; memory.planNextWake() }
-            }
-        }
+        Group { SettingRow("reach-me", vm, last = true) }
         Hint("Out loud needs Active mode, the switch on Chat. With it off this reads Notification: Jarvis still looks around and plans, and a notification lets you answer.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { QuietMenu(memory, clock::describe) }
         Group {
@@ -105,9 +91,9 @@ fun JarvisScreen(vm: JarvisViewModel) {
             }
         }
         Group {
-            PrefSwitch("Speak during calls", if (calls) "On: it may speak up on a call" else "Off: it waits until the call ends", calls) { calls = it; active.speakOnCalls = it }
-            PrefSwitch("Speak while the phone is locked", if (locked) "On" else "Off: a notification instead", locked) { locked = it; active.speakWhenLocked = it }
-            PrefSwitch("Out loud without headphones", if (speaker) "On: the speaker is fine" else "Off: a notification unless headphones are on", speaker, last = true) { speaker = it; active.speakWithoutHeadphones = it }
+            SettingRow("speak-calls", vm)
+            SettingRow("speak-locked", vm)
+            SettingRow("speak-no-headphones", vm, last = true)
         }
         Text("Private things out loud", modifier = Modifier.padding(start = 4.dp))
         PrefChoice(listOf(ActiveMode.PRIVATE_HEADPHONES to "Headphones only", ActiveMode.PRIVATE_ALWAYS to "Always", ActiveMode.PRIVATE_NEVER to "Never"), privateAloud) { privateAloud = it; active.privateAloud = it }
@@ -138,16 +124,15 @@ fun JarvisScreen(vm: JarvisViewModel) {
 
         // ---- how a talk goes
         SectionLabel("Talking with Jarvis")
-        Text("How long it waits for your answer", modifier = Modifier.padding(start = 4.dp))
-        PrefChoice(listOf(8, 12, 20, 30).map { it to "$it s" }, listOf(8, 12, 20, 30).minBy { kotlin.math.abs(it - listen) }) { listen = it; active.listenSeconds = it }
-        Text("Cutting it off", modifier = Modifier.padding(start = 4.dp))
-        PrefChoice(listOf(ActiveMode.INTERRUPT_NAME to "Say “Jarvis”", ActiveMode.INTERRUPT_ANY to "Any talking", ActiveMode.INTERRUPT_NEVER to "Never"), interrupt) { interrupt = it; active.interruptMode = it }
-        Group { PrefSwitch("Wake and sleep sounds", if (chimes) "A chime when it starts and when it stops listening" else "Off", chimes, last = true) { chimes = it; active.chimes = it } }
+        Group {
+            SettingRow("listen-seconds", vm)
+            SettingRow("interrupt", vm)
+            SettingRow("chimes", vm, last = true)
+        }
 
         // ---- reaching it
         SectionLabel("Reaching Jarvis")
-        Text("The phone listens for “Jarvis”", modifier = Modifier.padding(start = 4.dp))
-        PrefChoice(listOf(ActiveMode.WAKE_CONVERSATION to "Only while talking", ActiveMode.WAKE_ALWAYS to "Always", ActiveMode.WAKE_OFF to "Never"), vm.wakeMode, ) { vm.chooseWakeMode(it) }
+        Group { SettingRow("wake-mode", vm, last = true) }
         Hint("Offline, on the phone; nothing leaves it. It rests in quiet hours, and on a low battery unless charging. Only the word “Jarvis” wakes it; after it, say anything.")
         if (vm.wakeMode == ActiveMode.WAKE_ALWAYS) {
             Text("Rest below this battery", modifier = Modifier.padding(start = 4.dp))
@@ -172,7 +157,7 @@ fun JarvisScreen(vm: JarvisViewModel) {
 internal fun HourPicker(hour: Int, onPick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(onClick = { open = true }) { Text(HourRange.hourLabel(hour)) }
+        AppButton(HourRange.hourLabel(hour), ButtonKind.Secondary) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             (0..23).forEach { h -> DropdownMenuItem(text = { Text(HourRange.hourLabel(h)) }, onClick = { onPick(h); open = false }) }
         }

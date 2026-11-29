@@ -122,15 +122,6 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     /** A hand-off card's "Copy and open Gemini". */
     fun openGemini(prompt: String): String = jarvis.memory.openGemini(prompt)
 
-    /** A hand-off card's "Run here instead". */
-    fun runHere(prompt: String) {
-        asking = true
-        jarvis.memory.runHereAsync(HandOff.requestOf(prompt)) { answer ->
-            asking = false
-            if (answer is Answer.Failed) jarvis.conversation.addDecision("Memory: ${answer.message} Nothing was saved.")
-        }
-    }
-
     /** The mic is on: keep it working when the screen locks (a microphone foreground service). */
     private fun keepAlive(on: Boolean) {
         if (on) VoiceChatService.start(getApplication()) else VoiceChatService.stop(getApplication())
@@ -178,6 +169,17 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             status = if (connected) "Listening" else "Connecting"
         }
     }
+
+    /** The "Gemini" button next to Send: the words go to Gemini at once, with everything else that waits (one copied bundle). */
+    fun askGeminiNow(text: String) {
+        val t = text.trim()
+        if (t.isEmpty()) return
+        writer.addUser(t)
+        jarvis.memory.askGeminiNowAsync(t) { note -> if (note.startsWith("Could not")) jarvis.conversation.addDecision(note) }
+    }
+
+    /** The pinned bar: send everything that waits for Gemini, or just open Gemini when nothing does. */
+    fun openGeminiNow(): String = jarvis.memory.copyWaiting(interactive = true)
 
     fun sendText(text: String) {
         val t = text.trim()

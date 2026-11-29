@@ -57,6 +57,8 @@ class Jarvis private constructor(val platform: Platform) {
         append("\n\n").append(Prompts.context(contacts.contacts.value, contacts.myName.value, languages.codes.value))
         // With memory on, "remind me at 6" goes to the graph through ask_jarvis, so the phone and Gemini share it; the local list is only the fallback.
         if (!memory.enabled) append("\n").append(Prompts.timedContext(agent.clock.nowForPrompt(), agent.timedReminders.describePending()))
+        // With memory on the clock is still needed, to turn "for an hour" or "till 5" into the time go_quiet takes.
+        else append("\nThe current local time is ").append(agent.clock.nowForPrompt()).append('.')
         memory.voiceContext()?.let {
             append("\n\nWHAT YOU KNOW FROM THE USER'S MEMORY ").append(it)
             append("\nAnswer questions about what is planned, due or recent from this at once. Anything that should change their memory or plans goes through ask_jarvis.")

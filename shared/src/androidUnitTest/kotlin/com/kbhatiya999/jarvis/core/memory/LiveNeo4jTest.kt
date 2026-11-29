@@ -101,6 +101,39 @@ class LiveNeo4jTest {
         val by = graph.run("MATCH (m:Move) RETURN collect(DISTINCT m.by) AS by").first("by").toString()
         assertTrue((if (gemini) "gemini:${SkillText.SKILL_VERSION}" else "phone-skill") in by, "every Move says who wrote it: $by")
 
+        // 4b. Re-timing, a reminder with no home, and cancelling a step: once from the skill's own line (what Gemini does), once through Templates (what the phone's edit lane runs).
+        suspend fun moves(want: String) = graph.run("MATCH (m:Move)-[:ABOUT]->(:Want {id: \$w}) RETURN m.outcome AS outcome, m.id AS id ORDER BY m.at", obj("w" to want))
+        assertEquals(2, moves(taskId).strings("outcome").count { it == "pending" }, "the planned step and the logged talk are pending")
+        val textual = graph.run(statement("- postpone a planned step").replace("<the time>", "datetime({timezone: " + (if (gemini) "\$tz" else "'Asia/Kolkata'") + "}) + duration('PT9H')"),
+            obj("want" to taskId, "action" to "check-in", "what" to "moved to tonight"), write = true)
+        assertEquals("2", textual.strings("snoozed").single(), "both pending steps of the want were snoozed: ${textual.rows}")
+        assertEquals(2, moves(taskId).strings("outcome").count { it == "snoozed" })
+        val at = System.currentTimeMillis() + 12 * 3_600_000L
+        val bound = Templates.bind(SkillParts.SHAPE_POSTPONE, tz, "phone-skill", mapOf("want" to taskId, "action" to "check-in", "what" to "moved to tomorrow"), atMs = at)
+        assertEquals("1", graph.run(bound.statement, bound.params, write = true).strings("snoozed").single(), "the textual step was the one pending step left")
+        assertEquals(at.toString(), graph.run("MATCH (w:Want {id: \$w}) RETURN w.next_nudge_at.epochMillis AS ms", obj("w" to taskId)).strings("ms").single(), "the want's next nudge is the new time")
+        val newMove = bound.ids.single()
+        assertEquals("pending", graph.run("MATCH (m:Move {id: \$id}) RETURN m.outcome AS o", obj("id" to newMove)).strings("o").single())
+        // Sent again (a retry after a lost answer): the ids are the same, so the second copy is refused and nothing doubles.
+        assertTrue(runCatching { graph.run(bound.statement, bound.params, write = true) }.isFailure, "a second send of the same write is refused by the unique id")
+        assertEquals(1, graph.run("MATCH (m:Move {id: \$id}) RETURN m", obj("id" to newMove)).rows.size)
+        // A reminder with nothing planned: the words are captured, a Task goes in the inbox from them, and a step is planned.
+        val said = graph.run(statement("- capture:"), obj("text" to "remind me to call about the device purchase"), write = true).strings("e.id").single()
+        val inbox = Templates.bind(SkillParts.SHAPE_FILE_INBOX, tz, "phone-skill", mapOf("event" to said, "title" to "Call about the device purchase"))
+        val reminderId = graph.run(inbox.statement, inbox.params, write = true).strings("id").single()
+        assertEquals(inbox.ids.single(), reminderId)
+        assertEquals(0, graph.run("MATCH (n:Task {id: \$id})-[:IN]->() RETURN n", obj("id" to reminderId)).rows.size, "no home: it is in the inbox")
+        assertTrue(graph.run("MATCH (n:Task {id: \$id})-[:FROM]->(e:Event {id: \$e}) RETURN n", obj("id" to reminderId, "e" to said)).rows.isNotEmpty())
+        assertTrue("Call about the device purchase" in graph.run(statement("INBOX"), obj()).strings("title"), "the inbox query lists it")
+        val remindAt = System.currentTimeMillis() + 3_600_000L
+        val plan = Templates.bind(SkillParts.SHAPE_PLAN_STEP, tz, "phone-skill", mapOf("want" to reminderId, "action" to "remind", "what" to "call about the device purchase"), atMs = remindAt)
+        graph.run(plan.statement, plan.params, write = true)
+        assertEquals(remindAt.toString(), graph.run("MATCH (w:Want {id: \$w}) RETURN w.next_nudge_at.epochMillis AS ms", obj("w" to reminderId)).strings("ms").single())
+        val cancel = Templates.bind(SkillParts.SHAPE_CANCEL_TALK, tz, "phone-skill", mapOf("want" to reminderId))
+        assertEquals("1", graph.run(cancel.statement, cancel.params, write = true).strings("dismissed").single())
+        assertEquals(1, graph.run("MATCH (w:Want {id: \$w}) WHERE w.next_nudge_at IS NULL RETURN w.id AS id", obj("w" to reminderId)).rows.size, "the want stays, with no step planned")
+        assertEquals("active", graph.run("MATCH (w:Want {id: \$w}) RETURN w.status AS s", obj("w" to reminderId)).strings("s").single())
+
         // 5. Every read, on that graph. They must run, and the ones that should find something do.
         suspend fun read(prefix: String, vararg params: Pair<String, Any>) = graph.run(statement(prefix), obj(*params))
         val today3 = read("TODAY 3")

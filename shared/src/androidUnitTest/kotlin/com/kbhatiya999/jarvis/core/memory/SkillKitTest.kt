@@ -1,0 +1,51 @@
+package com.kbhatiya999.jarvis.core.memory
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** Each lane reads only the parts it needs and stays inside its budget, so a part added for one purpose cannot quietly grow every prompt. */
+class SkillKitTest {
+    private val ids = SkillParts.ALL.map { it.id }.toSet()
+
+    @Test fun everyLaneHasASpecAndNamesOnlyPartsThatExist() {
+        assertEquals(Lane.entries.toSet(), SkillKit.specs.keys)
+        for (spec in SkillKit.specs.values) spec.ids?.let { assertTrue(it.all { id -> id in ids }, "${spec.lane}: unknown parts ${it - ids}") }
+    }
+
+    @Test fun eachLaneStaysInsideItsBudgetAndTheTableIsPrinted() {
+        println("LANE SIZES (static text, chars; tokens ~ chars/4)")
+        for (lane in Lane.entries) {
+            val n = SkillKit.staticChars(lane)
+            println("LANE %-7s %6d chars ~%5d tokens (budget %d)".format(lane.name, n, n / 4, SkillKit.specs.getValue(lane).maxChars))
+            assertTrue(n <= SkillKit.specs.getValue(lane).maxChars, "$lane is $n chars, over its budget ${SkillKit.specs.getValue(lane).maxChars}")
+        }
+    }
+
+    @Test fun theQuickAndDeepSidesStillReadEverythingAndAWakeReadsLessOfIt() {
+        for (lane in listOf(Lane.ANSWER, Lane.DEEP)) assertEquals(null, SkillKit.specs.getValue(lane).ids, "$lane reads every part, as before")
+        assertTrue(SkillKit.staticChars(Lane.WAKE) < SkillKit.staticChars(Lane.ANSWER) * 7 / 10, "a wake no longer carries the whole skill")
+        assertTrue(SkillKit.staticChars(Lane.EDIT) < SkillKit.staticChars(Lane.ANSWER) / 3, "an edit reads a fraction of it")
+    }
+
+    @Test fun aWakeKeepsWhatItDecidesWithAndDropsThePlaybookAndFiling() {
+        val wake = SkillKit.compose(Lane.WAKE, "Asia/Kolkata", "name kb", "now", 6, false, wake = "It is 6 pm.")
+        for (kept in listOf("THE CHARTER", "SLIPPING:", "plan a step", "log a talk", "postpone a planned step", "YOU WOKE ON YOUR OWN", "THE SITUATION: It is 6 pm.", "you woke on your own, as the quick side"))
+            assertTrue(kept in wake, "a wake keeps: $kept")
+        for (dropped in listOf("WHAT PEOPLE ASK YOU", "FILING what the user tells you", "- capture:", "- archive:", "RECALL (params", "UNSORTED COUNT:", "call escalate with one line"))
+            assertFalse(dropped in wake, "a wake drops: $dropped")
+        assertFalse("{{" in wake && "§" in wake, "every marker is filled in")
+    }
+
+    @Test fun anEditReadsTheFieldsAndTheRulesButNoQueriesOrShapes() {
+        val edit = SkillKit.compose(Lane.EDIT, "Asia/Kolkata", "name kb", "now", 8, false)
+        for (kept in listOf(":Want fields:", "Move {id", "H2 Never record or claim done", "A2 If one unknown")) assertTrue(kept in edit, "an edit keeps: $kept")
+        for (dropped in listOf("THE QUERIES", "Write shapes:", "FILING what", "WHAT PEOPLE ASK YOU", "A1 A new want")) assertFalse(dropped in edit, "an edit drops: $dropped")
+    }
+
+    @Test fun theBodyOfAFullLaneIsTheBodyTheGeminiSkillIsMadeFrom() {
+        assertEquals(SkillParts.body(), SkillParts.body { true })
+        assertTrue(SkillParts.body().indexOf("{{HOST}}") > SkillParts.body().indexOf("WHAT PEOPLE ASK YOU"), "the host paragraph hangs on the playbook")
+    }
+}

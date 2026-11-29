@@ -51,7 +51,8 @@ fun GeminiAppScreen(vm: JarvisViewModel) {
         GeminiLink(GeminiPage.CHAT, settings)
         SectionLabel("Hand-offs")
         Group {
-            PrefSwitch("Open Gemini in the browser", if (settings.handOffInBrowser) "On: a hand-off opens gemini.google.com as ${settings.googleEmail.ifBlank { "your browser's account" }}" else "Off: a hand-off opens the Gemini app, which uses the account signed in inside it", settings.handOffInBrowser, last = true) { settings.handOffInBrowser = it }
+            SettingRow("offload-first", vm)
+            SettingRow("gemini-in-browser", vm, last = true)
         }
         SectionLabel("Good to know")
         GeminiOwnMemoryNote()

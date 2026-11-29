@@ -187,7 +187,7 @@ class ActiveModeService : Service() {
         return jarvis.active.wakePauseReason(Calendar.getInstance().get(Calendar.HOUR_OF_DAY), percent, charging, saver)
     }
 
-    /** "Jarvis wake up": Jarvis answers at once (a clip, no network), then listens. Also on the lock screen. */
+    /** "Hey Jarvis" (said to Google's routine, or the name heard offline): Jarvis answers at once (a clip, no network), then listens. Also on the lock screen. */
     private fun wakePhrase() {
         if (session != null) {
             alreadyAwake()
@@ -206,7 +206,7 @@ class ActiveModeService : Service() {
             return
         }
         startSession(
-            "The user said \"Jarvis wake up\" (the phone may be locked or in another app); you have already " +
+            "The user woke you by voice (\"Hey Jarvis\"; the phone may be locked or in another app); you have already " +
                 "answered them. Listen and help, briefly. They may ask you to send a message: send it right away " +
                 "with send_message unless it's unclear.",
             cue = null,
@@ -266,7 +266,7 @@ class ActiveModeService : Service() {
             val talking = audio.activePlaybackConfigurations.any {
                 it.audioAttributes.usage !in setOf(AudioAttributes.USAGE_MEDIA, AudioAttributes.USAGE_GAME)
             }
-            val busy = audio.mode != AudioManager.MODE_NORMAL || talking
+            val busy = CallPath.modeBusy(audio) || talking
             if (busy && waited < ROUTINE_QUIET_MAX_MS) {
                 main.postDelayed(this, ROUTINE_POLL_MS)
                 return
@@ -321,8 +321,8 @@ class ActiveModeService : Service() {
     }
 
     private fun inCall(): Boolean {
-        val mode = getSystemService(AudioManager::class.java).mode
-        return mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION || mode == AudioManager.MODE_RINGTONE
+        val audio = getSystemService(AudioManager::class.java)
+        return CallPath.otherCall(audio) || audio.mode == AudioManager.MODE_RINGTONE
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -415,7 +415,7 @@ class ActiveModeService : Service() {
     private fun cantSpeak(): String? {
         if (jarvis.apiKey.value == null) return "no API key"
         val audio = getSystemService(AudioManager::class.java)
-        val inCall = audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION
+        val inCall = CallPath.otherCall(audio)
         if (audio.mode == AudioManager.MODE_RINGTONE || (inCall && !jarvis.active.speakOnCalls)) {
             return "a call or voice chat is using the audio (mode ${audio.mode})"
         }
@@ -488,7 +488,7 @@ class ActiveModeService : Service() {
         if (!jarvis.active.allowed(Calendar.getInstance().get(Calendar.HOUR_OF_DAY), ignoreCooldown)) return no("cooldown, quiet hours or turned off")
         // Android-only checks: calls, silent mode, Do Not Disturb, lock screen, the phone app itself.
         val audio = getSystemService(AudioManager::class.java)
-        if (!jarvis.active.speakOnCalls && (audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION)) return no("in a call (audio mode ${audio.mode})")
+        if (!jarvis.active.speakOnCalls && CallPath.otherCall(audio)) return no("in a call (audio mode ${audio.mode})")
         if (audio.ringerMode == AudioManager.RINGER_MODE_SILENT) return no("phone is on silent")
         val nm = getSystemService(NotificationManager::class.java)
         if (nm.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL) return no("Do Not Disturb is on") // Do Not Disturb

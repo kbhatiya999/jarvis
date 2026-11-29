@@ -34,17 +34,13 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,8 +63,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 
-private val Accent = Color(0xFF4FC3F7)
-private val Background = Color(0xFF0B1220)
 
 class MainActivity : ComponentActivity() {
     /** Opened from the Quick Settings tile: start listening once in front. */
@@ -82,15 +76,26 @@ class MainActivity : ComponentActivity() {
         talkOnResume = intent?.getBooleanExtra(EXTRA_TALK, false) == true
         openOnResume = intent?.getStringExtra(EXTRA_OPEN)
         enableEdgeToEdge()
+        ThemeStore.init(this) // before the first screen: the colours are chosen before anything is drawn
         AndroidPlatform.jarvis(this)
         RelayPollWorker.schedule(this)
         ModelTestWorker.schedule(this)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Accent, background = Background, surface = Background)) {
-                Surface(Modifier.fillMaxSize(), color = Background) {
+            val palette = Ui.palette
+            val view = androidx.compose.ui.platform.LocalView.current
+            androidx.compose.runtime.SideEffect {
+                // The window behind the app, and the icons in the status and navigation bars, follow the theme, not the phone's own light or dark.
+                window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(palette.background.toArgb()))
+                androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = !palette.dark
+                    isAppearanceLightNavigationBars = !palette.dark
+                }
+            }
+            MaterialTheme(colorScheme = palette.colorScheme()) {
+                Surface(Modifier.fillMaxSize(), color = Ui.Background) {
                     val vm: JarvisViewModel = viewModel()
                     // Any text on any screen can be selected and copied (long-press); the chat list scopes it per message (see ChatScreen).
-                    // Jarvis opens only once it has a key for every provider (Gemini, Groq, OpenRouter): this screen asks for each missing one, with the page that makes it.
+                    // Jarvis opens only once it has a key for every required provider (Gemini and Groq; OpenRouter and NVIDIA are optional): this screen asks for each missing one, with the page that makes it.
                     val keyScreen = vm.jarvis.apiKey.observe().isNullOrBlank() || vm.editingKey || vm.jarvis.memory.settings.live().missingKeys().isNotEmpty()
                     androidx.compose.runtime.CompositionLocalProvider(LocalManageAccounts provides (if (keyScreen) null else ({ vm.open("google-account", vm.screen) }))) {
                     SelectionContainer {
@@ -104,8 +109,11 @@ class MainActivity : ComponentActivity() {
                         keyScreen -> KeyScreen(vm)
                         vm.screen == "today" || vm.screen == "mind" -> TodayScreen(vm)
                         vm.screen == "settings" -> SettingsScreen(vm)
+                        vm.screen == "essentials" -> EssentialsScreen(vm)
+                        vm.screen == "essentials-edit" -> EssentialsEditScreen(vm)
                         vm.screen == "jarvis" || vm.screen == "active" -> JarvisScreen(vm)
                         vm.screen == "routine" -> RoutineScreen(vm)
+                        vm.screen == "appearance" -> AppearanceScreen(vm)
                         vm.screen == "models" || vm.screen == "accounts" -> ModelsScreen(vm)
                         vm.screen == "models-allowed" -> AllowedModelsScreen(vm)
                         vm.screen == "memory" -> MemoryScreen(vm)
@@ -187,7 +195,7 @@ private fun KeyScreen(vm: JarvisViewModel) {
         Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("J.A.R.V.I.S.", color = Accent, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+        Text("J.A.R.V.I.S.", color = Ui.Accent, fontSize = 32.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         if (others.isNotEmpty() && !vm.editingKey) {
             Text("Jarvis needs an API key from each of Gemini and Groq. Free ones are enough. Add the missing ones to continue. OpenRouter is optional: it adds a few free models and can be added later under Settings, Models & keys.")
@@ -198,18 +206,16 @@ private fun KeyScreen(vm: JarvisViewModel) {
         Spacer(Modifier.height(12.dp))
         com.kbhatiya999.jarvis.core.memory.ProviderLinks.keySteps(com.kbhatiya999.jarvis.core.memory.Provider.GEMINI).forEachIndexed { i, step -> Text("${i + 1}. $step") }
         Spacer(Modifier.height(12.dp))
-        // Which Google account Gemini pages open as: its email, asked here once, because the key belongs to that account.
+        // Which Google user Gemini's website opens as: its email, asked here once, because the key belongs to that account. Used only to open the website as that user.
         var email by remember { mutableStateOf(keySettings.googleEmail) }
         OutlinedTextField(
             value = email, onValueChange = { email = it }, label = { Text("Your Google email") }, placeholder = { Text("you@gmail.com") }, singleLine = true,
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email), modifier = Modifier.fillMaxWidth(),
         )
-        Text("The Google account you use for Gemini. Jarvis opens Gemini and AI Studio pages as it. Stays on this phone.", fontSize = 12.sp, color = Color.Gray)
+        Text("The Google account you use for Gemini. Jarvis opens Gemini and AI Studio pages as it. Stays on this phone.", fontSize = 12.sp, color = Ui.Muted)
         Spacer(Modifier.height(12.dp))
-        com.kbhatiya999.jarvis.core.memory.ProviderLinks.keysPage(
-            com.kbhatiya999.jarvis.core.memory.Provider.GEMINI, com.kbhatiya999.jarvis.core.memory.PageTweak(), keySettings.geminiAccount,
-            email.trim().takeIf { com.kbhatiya999.jarvis.core.memory.GeminiLinks.isEmail(it) },
-        ).let { WebButton(WebSite.AI_STUDIO, "Create an API key", it) }
+        com.kbhatiya999.jarvis.core.memory.GeminiLinks.studioKeys(email.trim().takeIf { com.kbhatiya999.jarvis.core.memory.GeminiLinks.isEmail(it) })
+            .let { WebButton(WebSite.AI_STUDIO, "Create an API key", it) }
         Spacer(Modifier.height(20.dp))
         OutlinedTextField(
             value = key,
@@ -218,13 +224,13 @@ private fun KeyScreen(vm: JarvisViewModel) {
             placeholder = { Text("AIza...") },
             singleLine = true,
             visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
-            trailingIcon = { TextButton(onClick = { show = !show }) { Text(if (show) "Hide" else "Show") } },
+            trailingIcon = { AppButton(if (show) "Hide" else "Show", ButtonKind.Text) { show = !show } },
             modifier = Modifier.fillMaxWidth(),
         )
         if (current != null) {
-            Text("Current key ends in ...${current.takeLast(4)}", fontSize = 12.sp, color = Color.Gray)
+            Text("Current key ends in ...${current.takeLast(4)}", fontSize = 12.sp, color = Ui.Muted)
         }
-        Text("Stored only on this device, encrypted.", fontSize = 12.sp, color = Color.Gray)
+        Text("Stored only on this device, encrypted.", fontSize = 12.sp, color = Ui.Muted)
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             AppButton("Save", enabled = key.isNotBlank()) {
@@ -253,7 +259,7 @@ private fun OtherKeyBlock(vm: JarvisViewModel, p: com.kbhatiya999.jarvis.core.me
     com.kbhatiya999.jarvis.core.memory.ProviderLinks.keySteps(p).forEachIndexed { i, step -> Text("${i + 1}. $step") }
     Spacer(Modifier.height(8.dp))
     KeyPageButton(p, settings)
-    Text(settings.keyPage(p), fontSize = 12.sp, color = Color.Gray)
+    Text(settings.keyPage(p), fontSize = 12.sp, color = Ui.Muted)
     Spacer(Modifier.height(8.dp))
     OutlinedTextField(
         value = key,
@@ -262,13 +268,13 @@ private fun OtherKeyBlock(vm: JarvisViewModel, p: com.kbhatiya999.jarvis.core.me
         placeholder = { Text(com.kbhatiya999.jarvis.core.memory.ProviderLinks.keyStart(p) + "...") },
         singleLine = true,
         visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
-        trailingIcon = { TextButton(onClick = { show = !show }) { Text(if (show) "Hide" else "Show") } },
+        trailingIcon = { AppButton(if (show) "Hide" else "Show", ButtonKind.Text) { show = !show } },
         modifier = Modifier.fillMaxWidth(),
     )
     if (key.isNotBlank() && !com.kbhatiya999.jarvis.core.memory.ProviderLinks.looksRight(p, key)) {
-        Text("A ${p.label} key starts with ${com.kbhatiya999.jarvis.core.memory.ProviderLinks.keyStart(p)}. Check that you copied the right one.", fontSize = 12.sp, color = Color(0xFFFFB74D))
+        Text("A ${p.label} key starts with ${com.kbhatiya999.jarvis.core.memory.ProviderLinks.keyStart(p)}. Check that you copied the right one.", fontSize = 12.sp, color = Ui.Warn)
     }
-    Text("Stored only on this device, encrypted.", fontSize = 12.sp, color = Color.Gray)
+    Text("Stored only on this device, encrypted.", fontSize = 12.sp, color = Ui.Muted)
     Spacer(Modifier.height(8.dp))
     AppButton("Save ${p.label} key", enabled = key.isNotBlank()) { settings.addKey(p, "${p.label} key", key.trim()); vm.jarvis.memory.keySaved(p) }
 }
