@@ -18,3 +18,15 @@
   lanes, the Android app, storage, build and test, and the traps. Read it before opening the code; where it and the
   code disagree, the code wins (fix the doc).
 - The product decisions and designs are in [docs/v3](docs/v3/README.md).
+
+## The handover is part of every change (rule from the owner, 2026-11-29)
+
+- **A plan numbers its changes `x.y`** (x the step, y the change within it). The plan's handover page in `docs/handover/` has one
+  heading per number, created as a placeholder marked `> IN PROGRESS` **before any code**, so that other sessions or people can
+  claim their own numbers and create their own placeholders. A change is cited as `<page>/<x.y>` (for example `09/2.3`) in the
+  commit message, in the tests it adds and in the other handover pages it touches.
+- **Every change updates `docs/handover` in the same step and the same commit**: behaviour, a file's job, a prompt or its hash, a
+  setting, a screen, a test, a trap. A plan with no handover item is incomplete.
+- A placeholder is finished only when its text is true and the marker is gone (`grep -rn "^> IN PROGRESS" docs/handover` finds nothing
+  when the work is done). Where the handover and the code disagree the code wins and the doc is fixed.
+- `HandoverGuardTest` fails the build on a link or file path in `docs/handover` that does not resolve.

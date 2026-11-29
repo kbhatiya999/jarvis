@@ -7,6 +7,8 @@ import com.kbhatiya999.jarvis.core.memory.local.QueuedWrite
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
 import com.kbhatiya999.jarvis.core.memory.local.WriteQueue
 import com.kbhatiya999.jarvis.core.memory.local.Capture
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /** The tools of the edit lane: a model reads one request into one of these, and the phone writes. Their names are what the model sees. */
 object EditTools {
@@ -15,6 +17,8 @@ object EditTools {
     const val REMIND = "remind"
     const val CANCEL_TALK = "cancel_talk"
     const val OFFLOAD = "offload"
+    const val JOURNAL = "journal"
+    const val SHOW_SCREEN = "show_screen"
 
     val postpone = ToolDef(
         POSTPONE,
@@ -54,8 +58,22 @@ object EditTools {
         toolSchema(Triple("reason", "One line: why this needs the deep side.", true)),
     )
 
-    /** What the lane offers: the typed edits, the quiet the phone sets itself, and the way out. */
-    val all = listOf(postpone, mark, remind, cancelTalk, PhoneTools.quietUntil, offload)
+    val journal = ToolDef(
+        JOURNAL,
+        "Keep something in their journal: they said journal (\"journal: ...\", \"note in my journal ...\"), or they are telling you how their day went or how they feel and want it written down, not acted on. Pass their own words, without the word journal.",
+        toolSchema(
+            Triple("text", "What to keep, in their own words.", true),
+            Triple("mood", "How they feel in a few words separated by commas, only if they said so.", false),
+        ),
+    )
+    val showScreen = ToolDef(
+        SHOW_SCREEN,
+        "They ask to see a screen of the app (\"open the journal\", \"show today\", \"go to settings\", \"back to the chat\").",
+        toolSchema(Triple("screen", "chat, today, journal or settings.", true)),
+    )
+
+    /** What the lane offers: the typed edits, the quiet the phone sets itself, the journal, a screen to show, and the way out. */
+    val all = listOf(postpone, mark, remind, cancelTalk, PhoneTools.quietUntil, journal, showScreen, offload)
 }
 
 /** What the edit lane's one request decided. */
@@ -134,21 +152,15 @@ class EditWrites(
     private val tz: String,
 ) {
     /** What a call came to: [text] for the person; [planned] is the step now planned (the cache is patched with it); [cancelled] the item whose step ended. */
-    data class Applied(val text: String, val ok: Boolean, val queued: Boolean = false, val planned: Intention? = null, val cancelled: String? = null)
+    data class Applied(
+        val text: String, val ok: Boolean, val queued: Boolean = false, val planned: Intention? = null, val cancelled: String? = null,
+        /** An item and how it went (done, skipped, ...): the cache shows it at once. */
+        val reported: Pair<String, String>? = null,
+    )
 
-    private enum class Sent { OK, QUEUED, NOTHING_MATCHED }
+    private val sender = TemplateSender(graph, queue, now)
 
-    private class Refused(val why: String) : Exception(why)
-
-    private suspend fun send(b: Templates.Bound, kind: String): Sent = try {
-        if (graph.run(b.statement, b.params, write = true).rows.isNotEmpty()) Sent.OK else Sent.NOTHING_MATCHED
-    } catch (e: kotlinx.coroutines.CancellationException) {
-        throw e
-    } catch (e: GraphException) {
-        if (!e.unreachable) throw Refused(e.message ?: "refused")
-        queue.add(QueuedWrite(b.ids.firstOrNull() ?: Capture.newId(), kind, b.statement, b.params, now()))
-        Sent.QUEUED
-    }
+    private suspend fun send(b: Templates.Bound, kind: String) = sender.send(b, kind)
 
     private fun later(text: String, queued: Boolean) = if (queued) "$text It is saved on the phone and reaches your memory when the connection is back." else text
     private fun title(c: Candidate) = "“${c.title}”"
@@ -157,18 +169,23 @@ class EditWrites(
     suspend fun apply(call: ToolCall, byId: Map<String, Candidate>, intentions: List<Intention>, capture: suspend () -> String?): Applied = try {
         when (call.name) {
             EditTools.POSTPONE -> postpone(call, byId, intentions)
-            EditTools.MARK -> mark(call, byId)
+            EditTools.MARK -> mark(call, byId, intentions)
             EditTools.REMIND -> remind(call, byId, capture)
             EditTools.CANCEL_TALK -> cancel(call, byId)
             else -> Applied("I do not know how to ${call.name}.", ok = false)
         }
-    } catch (e: Refused) {
+    } catch (e: TemplateSender.Refused) {
         Applied("Your memory refused that change (${e.why.take(120)}), so nothing was changed.", ok = false)
     } catch (e: IllegalArgumentException) {
         Applied("I could not make that change: ${e.message}.", ok = false)
     }
 
     private fun candidate(call: ToolCall, byId: Map<String, Candidate>, arg: String = "id"): Candidate? = byId[PhoneTools.arg(call, arg)]
+
+    private companion object {
+        /** How an item went when the reminder about it is over. */
+        val ENDS_STEP = setOf("done", "skipped")
+    }
 
     private fun timeOf(local: String): Long {
         val at = clock.parseLocal(local) ?: throw IllegalArgumentException("I could not read the time “$local”")
@@ -178,38 +195,57 @@ class EditWrites(
 
     private suspend fun postpone(call: ToolCall, byId: Map<String, Candidate>, intentions: List<Intention>): Applied {
         val c = candidate(call, byId) ?: return Applied("I could not tell which item you mean. Which one?", ok = false)
-        val at = timeOf(PhoneTools.arg(call, "until"))
+        // A tap on Today gives the time itself (until_ms, never offered to a model); words give a local time to read.
+        val given = (call.arguments["until_ms"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
+        val at = if (given != null) given.also { require(it > now()) { "${clock.describe(it)} has already passed" } } else timeOf(PhoneTools.arg(call, "until"))
         val action = intentions.firstOrNull { it.aboutId == c.id }?.action ?: "check-in"
         val what = PhoneTools.arg(call, "reason").ifEmpty { "moved at your request" }
         val b = Templates.bind(SkillParts.SHAPE_POSTPONE, tz, "phone-skill", mapOf("want" to c.id, "action" to action, "what" to what), atMs = at)
         return when (send(b, "edit")) {
-            Sent.NOTHING_MATCHED -> nothing(c)
-            Sent.OK, Sent.QUEUED -> {
+            TemplateSender.Sent.NOTHING_MATCHED -> nothing(c)
+            TemplateSender.Sent.OK, TemplateSender.Sent.QUEUED -> {
                 val queued = queue.items().any { it.id == b.ids.single() }
                 Applied(later("Moved ${title(c)} to ${clock.describe(at)}.", queued), ok = true, queued = queued, planned = Intention(c.id, c.title, at, action, what, b.ids.single(), c.visibility, "phone-skill"))
             }
         }
     }
 
-    private suspend fun mark(call: ToolCall, byId: Map<String, Candidate>): Applied {
+    /**
+     * Records how an item went. When it is done or skipped and it has a step planned (a reminder, a check-in), that step ends too: a reminder about something already done must not be raised.
+     * If the memory refuses only the second write, the result stands and the step is left (the text does not claim it was cancelled).
+     */
+    private suspend fun mark(call: ToolCall, byId: Map<String, Candidate>, intentions: List<Intention>): Applied {
         val c = candidate(call, byId) ?: return Applied("I could not tell which item you mean. Which one?", ok = false)
         val outcome = PhoneTools.arg(call, "outcome").lowercase()
         require(outcome in setOf("done", "partial", "missed", "skipped")) { "“$outcome” is not done, partial, missed or skipped" }
         val b = Templates.bind(SkillParts.SHAPE_RESULT, tz, "phone-skill", mapOf("want" to c.id, "outcome" to outcome, "note" to PhoneTools.arg(call, "note").ifEmpty { outcome }))
-        return when (send(b, "edit")) {
-            Sent.NOTHING_MATCHED -> nothing(c)
-            Sent.OK -> Applied("Marked ${title(c)} as $outcome.", ok = true)
-            Sent.QUEUED -> Applied(later("Marked ${title(c)} as $outcome.", true), ok = true, queued = true)
+        val first = send(b, "edit")
+        if (first == TemplateSender.Sent.NOTHING_MATCHED) return nothing(c)
+        var queued = first == TemplateSender.Sent.QUEUED
+        var cancelled: String? = null
+        if (outcome in ENDS_STEP && intentions.any { it.aboutId == c.id }) {
+            val end = Templates.bind(SkillParts.SHAPE_CANCEL_TALK, tz, "phone-skill", mapOf("want" to c.id))
+            try {
+                when (send(end, "edit")) {
+                    TemplateSender.Sent.OK -> cancelled = c.id
+                    TemplateSender.Sent.QUEUED -> { queued = true; cancelled = c.id }
+                    TemplateSender.Sent.NOTHING_MATCHED -> {}
+                }
+            } catch (e: TemplateSender.Refused) {
+                // the result is written; the step stays
+            }
         }
+        val said = "Marked ${title(c)} as $outcome" + (if (cancelled != null) " and ended its reminder." else ".")
+        return Applied(later(said, queued), ok = true, queued = queued, cancelled = cancelled, reported = c.id to outcome)
     }
 
     private suspend fun cancel(call: ToolCall, byId: Map<String, Candidate>): Applied {
         val c = candidate(call, byId) ?: return Applied("I could not tell which item you mean. Which one?", ok = false)
         val b = Templates.bind(SkillParts.SHAPE_CANCEL_TALK, tz, "phone-skill", mapOf("want" to c.id))
         return when (send(b, "edit")) {
-            Sent.NOTHING_MATCHED -> nothing(c)
-            Sent.OK -> Applied("Cancelled the planned step for ${title(c)}.", ok = true, cancelled = c.id)
-            Sent.QUEUED -> Applied(later("Cancelled the planned step for ${title(c)}.", true), ok = true, queued = true, cancelled = c.id)
+            TemplateSender.Sent.NOTHING_MATCHED -> nothing(c)
+            TemplateSender.Sent.OK -> Applied("Cancelled the planned step for ${title(c)}.", ok = true, cancelled = c.id)
+            TemplateSender.Sent.QUEUED -> Applied(later("Cancelled the planned step for ${title(c)}.", true), ok = true, queued = true, cancelled = c.id)
         }
     }
 
@@ -229,17 +265,17 @@ class EditWrites(
             val event = about?.id ?: capture() ?: throw IllegalArgumentException("your words could not be saved first")
             val b = Templates.bind(SkillParts.SHAPE_FILE_INBOX, tz, "phone-skill", mapOf("event" to event, "title" to text.take(200)))
             when (send(b, "edit")) {
-                Sent.NOTHING_MATCHED -> return Applied("I could not file that reminder (your words were not found in memory), so nothing was changed.", ok = false)
-                Sent.QUEUED -> queued = true
-                Sent.OK -> {}
+                TemplateSender.Sent.NOTHING_MATCHED -> return Applied("I could not file that reminder (your words were not found in memory), so nothing was changed.", ok = false)
+                TemplateSender.Sent.QUEUED -> queued = true
+                TemplateSender.Sent.OK -> {}
             }
             want = b.ids.single(); shown = text; visibility = about?.visibility ?: "normal"
         }
         val b = Templates.bind(SkillParts.SHAPE_PLAN_STEP, tz, "phone-skill", mapOf("want" to want, "action" to "remind", "what" to text), atMs = at)
         when (send(b, "edit")) {
-            Sent.NOTHING_MATCHED -> return Applied("I could not plan that reminder (the item was not found in memory), so nothing was changed.", ok = false)
-            Sent.QUEUED -> queued = true
-            Sent.OK -> {}
+            TemplateSender.Sent.NOTHING_MATCHED -> return Applied("I could not plan that reminder (the item was not found in memory), so nothing was changed.", ok = false)
+            TemplateSender.Sent.QUEUED -> queued = true
+            TemplateSender.Sent.OK -> {}
         }
         return Applied(later("I will remind you at ${clock.describe(at)}: “${text.take(120)}”.", queued), ok = true, queued = queued, planned = Intention(want, shown, at, "remind", text, b.ids.single(), visibility, "phone-skill"))
     }

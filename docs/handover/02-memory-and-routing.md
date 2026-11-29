@@ -9,7 +9,8 @@
 | fields: `settings`, `queue`, `workingSet`, `catalogue`, `oauth`, `callLog`, `handOffHost`, `proactiveHost`, `confirmer`, `runLock` | construction; `settings.lockPowerOnce()` runs here; `graph` is chosen per call from `settings.connectionMode` (Query API or MCP) |
 | `routeFor`, `input(source, taskClass)`, `usableProviders`, `fallbackOrder` | builds `RouteInput` and the ordered model list |
 | `ask`, `askAsync`, `askNow`, `capture` | the front door (see [01](01-architecture.md) flow); `capture(text, source, idWhenQueued)` writes the user's words as a raw `Event` first |
-| `editFirst`, `act`, `patchPlanned`, `dropPlanned`, `replied` | the **edit lane** driver (see [03](03-skill-and-prompts.md)) |
+| `editFirst`, `act`, `applyCalls`, `editNow`, `tick`, `later`, `cancelReminder`, `patchPlanned`, `dropPlanned`, `patchReported`, `replied` | the **edit lane** driver and the same writes for a tap (see [03](03-skill-and-prompts.md), [09](09-journal-today-screens.md)) |
+| `journal`, `journalBlocker`, `refreshJournal`, `journalOpened`, `deleteJournal`, `sortJournalInGemini`, `journalEntries`; `showScreen`, `screenRequest`, `screenRequestHandled` | the journal and the screen request (no model; see [09](09-journal-today-screens.md)) |
 | `attempt`, `runLocal`, `escalate`, `answered`, `routeCaption` | the classic skill run on the phone: route, run, move to the next model on failure, escalate quick -> deep |
 | `offload`, `handOff`, `defer`, `copyWaiting`, `openGemini`, `askGeminiNowAsync`, `remindTray`, `dropWaiting`, `sortInGemini` | the Gemini tray (section 8) |
 | `refreshWorkingSet`, `refreshIfStale`, `refreshCatalogueIfStale`, `searchHere`, `knownFor`, `voiceContext`, `flushQueue`, `onNetworkBack`, `onAppOpened` | caches (section 6) |
@@ -92,3 +93,10 @@ When a voice conversation ends (`conversationEnded`), a background `digest()` ru
 ## 11. Constants worth knowing
 
 LIGHT 45 s, HEAVY 90 s, edit lane 30 s; `QUICK_CALLS` 8, `DEEP_CALLS` 12, `WAKE_CALLS` 6; `EDIT_HISTORY` 4 chat lines; `GRAPH_RETRY_MS` 2 min; `QUOTA_PAUSE_MS` 30 min; `DEFER_MAX_AGE_MS` 24 h; `HANDOFF_WAIT_MS` 20 min; `KEY_LIMIT_REST_MS` 60 s, `KEY_REFUSED_REST_MS` 24 h; `MAX_KEYS` 5; `FREE_DAILY_REQUESTS` 50; `BUNDLE_MAX_ITEMS` 8, `BUNDLE_MAX_CHARS` 12,000; `Catalogue.MAX_AGE_MS` 6 h.
+
+## Changed by page 09 (journal, Today actions, Wake)
+
+- **09/1.5** done: the working set also carries `unsortedJournal` and `lastJournalMs` (counts only; the phone's night sort ignores them), see [09](09-journal-today-screens.md).
+- **09/2.2** done: `journal`, `journalBlocker`, `refreshJournal`, `journalOpened`, `deleteJournal`, `sortJournalInGemini` and the `journalEntries` watchable; the one sender `TemplateSender`; see [09](09-journal-today-screens.md).
+- **09/2.3** done: `screenRequest`, `showScreen`, `screenRequestHandled`; names in `core/Screens.kt`.
+- **09/2.6** done: `applyCalls` is the one place changes are made; `act` is the model path, `editNow` (with `tick`, `later`, `cancelReminder`) the tap path; `patchReported`; see [09](09-journal-today-screens.md).

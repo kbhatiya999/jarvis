@@ -335,6 +335,7 @@ class ActiveModeService : Service() {
             ACTION_TALK -> talk(intent.getStringExtra(EXTRA_CONTEXT))
             ACTION_REFRESH -> refreshWake()
             ACTION_WAKE -> if (intent.getBooleanExtra(EXTRA_ROUTINE, false)) wakeAfterGoogle() else wakePhrase()
+            ACTION_SLEEP -> powerDown()
         }
         // Not sticky: a restart by the system would come from the background, where the mic is not allowed.
         return START_NOT_STICKY
@@ -715,6 +716,7 @@ class ActiveModeService : Service() {
         private const val ACTION_TALK = "com.kbhatiya999.jarvis.TALK"
         private const val ACTION_REFRESH = "com.kbhatiya999.jarvis.REFRESH_WAKE"
         private const val ACTION_WAKE = "com.kbhatiya999.jarvis.WAKE"
+        private const val ACTION_SLEEP = "com.kbhatiya999.jarvis.SLEEP"
         private const val EXTRA_ROUTINE = "routine"
         private const val EXTRA_CONTEXT = "context"
         private const val ROUTINE_POLL_MS = 250L
@@ -737,6 +739,14 @@ class ActiveModeService : Service() {
         var screenOffSince: Long? = null
 
         val running get() = instance != null
+
+        /** A conversation is going now (Jarvis is awake): the Wake button shows it. Read on the main thread, like the rest of the service's state. */
+        val awake: Boolean get() = instance?.session != null
+
+        /** Like saying "Jarvis power down": stops the conversation at once and goes back to waiting for the phrase (the Wake button's second tap). */
+        fun sleep(context: Context) {
+            context.startService(Intent(context, ActiveModeService::class.java).setAction(ACTION_SLEEP))
+        }
 
         /** The chat screen is starting its conversation: end active mode's, so only one Jarvis talks. Main thread. */
         fun endForChat() {

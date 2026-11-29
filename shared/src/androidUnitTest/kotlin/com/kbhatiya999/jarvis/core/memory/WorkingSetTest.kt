@@ -47,6 +47,39 @@ class WorkingSetTest {
         assertEquals("3", ws.geminiSkillVersion, "Gemini still runs version 3 of the skill")
     }
 
+    /** 09/1.5: only a count and a time come out of the journal; its words are never in the working set, vault entries are not counted, and the model's lines do not mention it. */
+    @Test fun theJournalIsOnlyCountedAndNeverRendered() {
+        val ws = WorkingSetReader.fromRow(row() + mapOf("unsorted_journal" to json(4), "last_journal_ms" to json(t0 - 3_600_000)), t0, "api:x", "UTC")
+        assertEquals(4, ws.unsortedJournal); assertEquals(t0 - 3_600_000, ws.lastJournalMs)
+        assertEquals(0, WorkingSetReader.fromRow(row(), t0, "api:x", "UTC").unsortedJournal, "a row saved before the journal has none")
+        assertNull(WorkingSetReader.fromRow(row(), t0, "api:x", "UTC").lastJournalMs)
+        assertFalse("journal" in WorkingSetReader.render(ws, { "t" }, privateAllowed = true).lowercase())
+        val journalLines = WorkingSetReader.QUERY.lines().filter { "journal" in it }
+        assertTrue(journalLines.isNotEmpty() && journalLines.none { ".title" in it }, "the read never selects an entry's words: $journalLines")
+        assertTrue("<> 'vault'" in WorkingSetReader.QUERY.substringAfter("type: 'journal'").substringBefore("AS unsorted_journal"), "vault entries are not counted")
+    }
+
+    /** 09/3.4: Today lists routines, deadlines and appointments from the cache without a JSON of its own. */
+    @Test fun routinesDeadlinesAndAppointmentsComeOutTyped() {
+        val ws = WorkingSetReader.fromRow(
+            row() + mapOf(
+                "routines" to json(listOf(
+                    mapOf("id" to "r1", "title" to "Gym", "essential" to true, "win_start" to 420, "win_end" to 540, "reported" to null, "vis" to "normal"),
+                    mapOf("id" to "r2", "title" to "Read", "essential" to false, "reported" to "done", "vis" to "private"),
+                    mapOf("title" to "no id is left out"),
+                )),
+                "appointments" to json(listOf(mapOf("title" to "Dentist", "at_ms" to t0 + 3_600_000, "vis" to "normal"))),
+            ),
+            t0, "api:x", "UTC",
+        )
+        assertEquals(listOf("r1", "r2"), ws.routines.map { it.id })
+        assertTrue(ws.routines[0].essential && ws.routines[0].reported == null && ws.routines[0].winStart == 420L)
+        assertEquals("done", ws.routines[1].reported); assertEquals("private", ws.routines[1].visibility)
+        assertEquals(listOf("Submit the form"), ws.deadlines.map { it.title })
+        assertTrue(ws.deadlines.single().hard && ws.deadlines.single().dueMs == t0 + 5 * 3_600_000)
+        assertEquals(listOf("Dentist"), ws.appointments.map { it.title })
+    }
+
     @Test fun theModelReadsItInPlainLinesWithTheTimeItWasRead() {
         val ws = WorkingSetReader.fromRow(row(), t0, "api:x", "UTC")
         val text = WorkingSetReader.render(ws, { "t+${(it - t0) / 60_000}m" }, privateAllowed = true)

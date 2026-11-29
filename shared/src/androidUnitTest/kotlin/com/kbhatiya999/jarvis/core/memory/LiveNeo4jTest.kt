@@ -54,6 +54,47 @@ class LiveNeo4jTest {
 
     @Test fun theGeminiSkillRunsOnARealNeo4j() = runBlocking { gemini = true; runAll() }
 
+    /** The journal, in a method of its own: runAll is near the size a JVM method may have. */
+    private suspend fun journalCases(graph: Neo4jClient) {
+        // 4d. The journal (09/1.3, 09/1.5): written with the phone's clock, only counted by the working set, read and sorted by the Gemini text alone, deleted with its readings.
+        val journalAt = 1_800_000_000_000L
+        val entry = Templates.bind(SkillParts.SHAPE_JOURNAL, tz, "phone", mapOf("text" to "A hard day at work", "mood" to listOf("tired", "calm"), "source" to "app", "visibility" to "private"), atMs = journalAt)
+        assertEquals(listOf(entry.ids.single()), graph.run(entry.statement, entry.params, write = true).strings("id"))
+        val stored = graph.run("MATCH (e:Event {id: \$id}) RETURN e.type AS type, e.title AS title, e.mood AS mood, e.visibility AS vis, e.by AS by, e.at.epochMillis AS ms", obj("id" to entry.ids.single()))
+        assertEquals(listOf("journal"), stored.strings("type")); assertEquals(listOf("private"), stored.strings("vis")); assertEquals(listOf("phone"), stored.strings("by"))
+        assertTrue("tired" in stored.first("mood").toString() && "calm" in stored.first("mood").toString(), "the mood words are kept as a list: ${stored.rows}")
+        assertEquals(journalAt.toString(), stored.strings("ms").single(), "the entry has the time the phone wrote it, not the time it arrived")
+        assertTrue(runCatching { graph.run(entry.statement, entry.params, write = true) }.isFailure, "a second send of the same entry is refused by the unique id")
+        val vault = Templates.bind(SkillParts.SHAPE_JOURNAL, tz, "phone", mapOf("text" to "Only for me", "mood" to emptyList<String>(), "source" to "app", "visibility" to "vault"), atMs = journalAt + 1_000)
+        graph.run(vault.statement, vault.params, write = true)
+        suspend fun journalCounts() = com.kbhatiya999.jarvis.core.memory.local.WorkingSetReader.fromRow(com.kbhatiya999.jarvis.core.memory.local.WorkingSetReader.readRow(graph, tz)!!, 0, "live", tz)
+        journalCounts().let { assertEquals(1, it.unsortedJournal, "the vault entry is not counted"); assertEquals(journalAt + 1_000, it.lastJournalMs, "the last entry's time is known, its words are not") }
+        if (gemini) {
+            assertEquals(listOf("A hard day at work"), graph.run(statement("JOURNAL 1"), obj()).strings("words"), "the sort sees the private entry and never the vault one")
+            val byGemini = graph.run(statement("- journal entry").replace("<the time>", "datetime({timezone: \$tz})"), obj("text" to "Told Gemini about my day", "mood" to emptyList<String>(), "source" to "gemini", "visibility" to "private"), write = true).strings("id").single()
+            assertEquals(listOf("gemini:${SkillText.SKILL_VERSION}"), graph.run("MATCH (e:Event {id: \$id}) RETURN e.by AS by", obj("id" to byGemini)).strings("by"))
+            graph.run("MATCH (e:Event {id: \$id}) DETACH DELETE e", obj("id" to byGemini), write = true)
+        }
+        val reading = Templates.bind(SkillParts.SHAPE_MOOD_READING, tz, "gemini:${SkillText.SKILL_VERSION}", mapOf("entry" to entry.ids.single(), "reading" to "tired but steady", "valence" to -1, "energy" to -1))
+        assertEquals(listOf(reading.ids.single()), graph.run(reading.statement, reading.params, write = true).strings("id"))
+        assertEquals("private", graph.run("MATCH (o:Event {id: \$id}) RETURN o.visibility AS v", obj("id" to reading.ids.single())).strings("v").single(), "a reading is as private as its entry")
+        graph.run("CREATE (n:Lesson:Note {id: 'les-j', title: 'Rest helps', visibility: 'private', created_at: datetime(), updated_at: datetime()})", write = true)
+        graph.run("MATCH (n {id: 'les-j'}), (e:Event {id: \$id}) CREATE (n)-[:FROM]->(e)", obj("id" to entry.ids.single()), write = true)
+        if (gemini) assertTrue("tired but steady" in graph.run(statement("JOURNAL 2"), obj()).rows.toString(), "how they have been shows each entry's reading")
+        val marked = Templates.bind(SkillParts.SHAPE_MARK_JOURNAL_SORTED, tz, "gemini:${SkillText.SKILL_VERSION}", mapOf("ids" to listOf(entry.ids.single())))
+        assertEquals(listOf(entry.ids.single()), graph.run(marked.statement, marked.params, write = true).strings("id"))
+        assertEquals(0, journalCounts().unsortedJournal, "a sorted entry leaves the pile")
+        if (gemini) assertEquals(emptyList(), graph.run(statement("JOURNAL 1"), obj()).strings("words"))
+        val del = Templates.bind(SkillParts.SHAPE_DELETE_JOURNAL, tz, "phone", mapOf("id" to entry.ids.single()))
+        assertEquals(listOf(entry.ids.single()), graph.run(del.statement, del.params, write = true).strings("id"))
+        assertEquals(0, graph.run("MATCH (e:Event) WHERE e.id = \$id OR e.id = \$reading RETURN e", obj("id" to entry.ids.single(), "reading" to reading.ids.single())).rows.size, "the entry and its reading are gone")
+        assertEquals(1, graph.run("MATCH (n:Lesson {id: 'les-j'}) RETURN n").rows.size, "what was derived from it stays")
+        assertEquals(0, graph.run("MATCH (:Lesson {id: 'les-j'})-[r:FROM]->() RETURN r").rows.size, "with the link to the deleted words gone")
+        assertEquals(0, graph.run(del.statement, del.params, write = true).rows.size, "deleting again finds nothing")
+        graph.run("MATCH (e:Event {type: 'journal'}) DETACH DELETE e", write = true)
+        graph.run("MATCH (n:Lesson {id: 'les-j'}) DETACH DELETE n", write = true)
+    }
+
     private suspend fun runAll() {
         if (url.isNullOrBlank()) { println("LiveNeo4jTest skipped: JARVIS_NEO4J_TEST_URL is not set"); return }
         val local = Regex("^https?://(localhost|127\\.0\\.0\\.1|\\[::1])([:/]|$)").containsMatchIn(url)
@@ -133,6 +174,8 @@ class LiveNeo4jTest {
         assertEquals("1", graph.run(cancel.statement, cancel.params, write = true).strings("dismissed").single())
         assertEquals(1, graph.run("MATCH (w:Want {id: \$w}) WHERE w.next_nudge_at IS NULL RETURN w.id AS id", obj("w" to reminderId)).rows.size, "the want stays, with no step planned")
         assertEquals("active", graph.run("MATCH (w:Want {id: \$w}) RETURN w.status AS s", obj("w" to reminderId)).strings("s").single())
+
+        journalCases(graph)
 
         // 5. Every read, on that graph. They must run, and the ones that should find something do.
         suspend fun read(prefix: String, vararg params: Pair<String, Any>) = graph.run(statement(prefix), obj(*params))

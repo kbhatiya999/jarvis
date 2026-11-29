@@ -5,8 +5,8 @@ All files are in `app/src/main/java/com/kbhatiya999/jarvis/` (written `app/` bel
 ## 1. Navigation
 
 - `JarvisViewModel.screen` is a **string** (null = the chat). `go(tab)` jumps to a top-level place (null chat, `"today"`, `"settings"`) and clears the back stack; `open(next, from)` pushes; `closeScreen()` pops. `MainActivity` maps the string to a composable.
-- `BottomBar` (in `UiKit.kt`) has three tabs: Chat, Today, Settings.
-- Screen strings and files: `today`/`mind` -> `TodayScreen`; `settings` -> `SettingsScreen`; `essentials`, `essentials-edit` -> `SettingControls.kt`; `jarvis`/`active` -> `JarvisScreen`; `routine` -> `RoutineScreen`; `appearance` -> `AppearanceScreen`; `models`/`accounts` -> `ModelsScreen`; `models-allowed`; `memory` -> `MemoryPageScreen` (hub) with `memory-login`, `memory-export`, `memory-convert` (`ConvertScreen`) in `MemoryScreen.kt`; `gemini-app` -> `GeminiAppScreen`; `google-account` -> `GoogleAccountScreen` ("Google users"); `people`, `help`, `contacts`, `languages`, `check` (`CheckScreen`/`SelfCheck`), `logs`, `calls` (the Model calls inspector), `setup` (`SetupScreen`, steps from `SetupGuide`).
+- `BottomBar` (in `UiKit.kt`) is one row of five: **Chat, Today, Wake, Journal, Settings**. Wake, the round button in the middle, is not a tab: it wakes Jarvis up from any screen and goes nowhere (`app/WakeButton.kt`). The other four are tabs; `go(tab)` jumps to them. See [09](09-journal-today-screens.md) 3.1 and 3.6.
+- Screen strings and files: `today`/`mind` -> `TodayScreen`; `journal` -> `JournalScreen`; `settings` -> `SettingsScreen`; `essentials`, `essentials-edit` -> `SettingControls.kt`; `jarvis`/`active` -> `JarvisScreen`; `routine` -> `RoutineScreen`; `appearance` -> `AppearanceScreen`; `models`/`accounts` -> `ModelsScreen`; `models-allowed`; `memory` -> `MemoryPageScreen` (hub) with `memory-login`, `memory-export`, `memory-convert` (`ConvertScreen`) in `MemoryScreen.kt`; `gemini-app` -> `GeminiAppScreen`; `google-account` -> `GoogleAccountScreen` ("Google users"); `people`, `help`, `contacts`, `languages`, `check` (`CheckScreen`/`SelfCheck`), `logs`, `calls` (the Model calls inspector), `setup` (`SetupScreen`, steps from `SetupGuide`).
 - Settings = Essentials on top (the few the person chose) then six pages: Jarvis, Models & keys, Memory, Gemini app, People & language, Help.
 
 ## 2. The chat (`ChatScreen.kt`)
@@ -17,7 +17,7 @@ A `TopBarFrame` band: title and live status line ("Working on it... N s", from `
 
 ## 3. The UI kit (`UiKit.kt`) and its rules
 
-One place for every control. Components: `AppButton(text, ButtonKind Primary|Secondary|Text|Danger|Done)`, `ChoiceChip`, `PrefChoice`, `WebButton`, `AppCard`/`InfoCard` (`CardTone.Plain|Highlight`), `CopyBlock`, `Group`, `PrefRow`, `PrefSwitch(..., locked)`, `ProviderTabs`, `Hint`, `SectionLabel`, `TopBarFrame`, `Page`, `OverflowMenu`/`MenuItem`, `IconAction` (+`IconTone`), the three bar icon buttons, `CodeDialog`, `BottomBar`, `GeminiLink`, `QuietMenu`. `Ui` holds the colour **roles** (Background, Surface, Surface2, Line, Text, Muted, Accent, OnAccent, Ok/OkBg, Warn/WarnBg, Bad/BadBg, Highlight, Secondary/OnSecondary, Quiet/OnQuiet, OnOk, OnBad, Chart(i)).
+One place for every control. Components: `AppButton(text, ButtonKind Primary|Secondary|Text|Danger|Done)`, `ChoiceChip`, `PrefChoice`, `WebButton`, `AppCard`/`InfoCard` (`CardTone.Plain|Highlight`), `CopyBlock`, `Group`, `PrefRow`, `PrefSwitch(..., locked)`, `ProviderTabs`, `Hint`, `SectionLabel`, `TopBarFrame`, `Page`, `OverflowMenu`/`MenuItem`, `IconAction` (+`IconTone`), the three bar icon buttons, `CodeDialog`, `BottomBar`, `TickBox`, `MessageBar` (the chat's and Today's bar; defaults are the chat's `sendText` and `askGeminiNow`), `Page(..., bottom)` (a slot under the scrolling content), `GeminiLink`, `QuietMenu`. `Ui` holds the colour **roles** (Background, Surface, Surface2, Line, Text, Muted, Accent, OnAccent, Ok/OkBg, Warn/WarnBg, Bad/BadBg, Highlight, Secondary/OnSecondary, Quiet/OnQuiet, OnOk, OnBad, Chart(i)).
 
 Rules, enforced by tests that read the sources (so a violation fails `mise run test`):
 
@@ -67,3 +67,12 @@ Rules, enforced by tests that read the sources (so a violation fails `mise run t
 ## 8. Other app files
 
 `GeminiHandOff.kt` (clipboard + open Gemini in the browser by default, `Settings > Gemini app`; a notification tap when the background may not open it), `AndroidProactive.kt` (what the phone senses; the talk notification), `KeyUi.kt` (key cards, Google user picker), `GoogleAccountScreen.kt`, `SetupScreen.kt` + `GeminiSteps.kt` (guided setup), `CheckScreen.kt`/`SelfCheck.kt` (a self-check of permissions and listeners), `CallsScreen.kt` (Model calls: prompt, size breakdown, share), `LogsScreen.kt`/`AppLog.kt` (rolling log file ~1 MB, level from Settings > Logs, shareable), `ExportFiles.kt`, `ContactsScreen.kt`, `LanguagesScreen.kt`.
+
+## Changed by page 09 (journal, Today actions, Wake)
+
+- **09/2.3** done: a screen can be asked for by name; the app follows (3.5).
+- **09/3.1** done: the five-slot bar, `TickBox`, `MessageBar` (the "row menu" is the existing `OverflowMenu`); `BottomBarGuardTest`.
+- **09/3.2** done: `JournalScreen.kt`, see [09](09-journal-today-screens.md).
+- **09/3.4** done: `TodayScreen.kt` rewritten with action rows and a message bar; see [09](09-journal-today-screens.md).
+- **09/3.5** done: `JarvisViewModel.screenRequests`, `MainActivity` route.
+- **09/3.6** done: `WakeButton.kt` and `ActiveModeService.awake/sleep`.

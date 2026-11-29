@@ -6,7 +6,7 @@ Design and rationale: [docs/v3/09-skill-parts-and-lanes.md](../v3/09-skill-parts
 
 | File | Holds |
 |---|---|
-| `memory/SkillParts.kt` | every piece of the skill as a named `SkillPart(id, text, tags)`, plus the host/tool/clock paragraphs as strings; `body(include)` assembles the instructions |
+| `memory/SkillParts.kt` | every piece of the skill as a named `SkillPart(id, text, tags, geminiOnly)`, plus the host/tool/clock paragraphs as strings; `body(include)` assembles the instructions |
 | `memory/SkillKit.kt` | `Lane` (`EDIT, ANSWER, WAKE, DEEP`), `Spec` per lane (which part ids, host/tools/clock paragraph, size budget), `compose(lane, ...)` |
 | `memory/SkillText.kt` | the public composers: `build(...)` (phone, lane chosen by flags), `gemini()`, `convertSection()`, `convertInstructions()`, `digest()`, `PROFILE_QUERY`, `SKILL_VERSION` |
 | `memory/Templates.kt` | runs the skill's write shapes as code: `cypher(part)`, `parameters(part)`, `bind(part, tz, by, params, atMs, ids)` |
@@ -18,7 +18,7 @@ Design and rationale: [docs/v3/09-skill-parts-and-lanes.md](../v3/09-skill-parts
 
 ## 2. Parts
 
-- Ids by family: `persona`; `graph.header|para|notes|want|acting|world|edges|active|visibility`; `filing`; `shapes.header`; `shape.capture|fileTask|fileInbox|result|planStep|postpone|cancelTalk|logTalk|markSorted|keepPrivate|archive`; `charter.header|a1|a1Guard|a2a4|p|ugh`; `ask.header|today|result|later|standing|lookback|recall|beliefs|why|profile|can|stored`; `queries.header`; `query.today1|today2|today3|slipping|missed|checkin|recall|beliefs|why|fresh|inbox|unsortedCount`.
+- Ids by family: `persona`; `graph.header|para|notes|want|acting|journal|world|edges|active|visibility`; `filing`; `filing.journal`; `shapes.header`; `shape.capture|fileTask|fileInbox|result|planStep|postpone|cancelTalk|logTalk|markSorted|keepPrivate|archive|journal|moodReading|markJournalSorted|deleteJournal`; `charter.header|a1|a1Guard|a2a4|p|ugh`; `ask.header|today|result|later|journal|standing|lookback|recall|beliefs|why|profile|can|stored`; `queries.header`; `query.today1|today2|today3|slipping|missed|checkin|recall|beliefs|why|fresh|inbox|unsortedCount|journal1|journal2`. **The journal ones (`graph.journal`, `filing.journal`, `shape.journal|moodReading|markJournalSorted|deleteJournal`, `ask.journal`, `query.journal1|2`) are Gemini-only** (`SkillPart.geminiOnly`): `SkillKit` leaves them out of every phone lane, so they exist only in `SkillText.gemini()` and the convert text; the phone runs only `shape.journal` and `shape.deleteJournal`, as code through `Templates`. See [09](09-journal-today-screens.md) 1.1 to 1.3.
 - Not parts (strings in the same object): `TOOLS_PHONE`, `CLOCK_PHONE`, `TOOLS_GEMINI`, `CLOCK_GEMINI`, `TOOLS_EDIT`, `CLOCK_EDIT`, `KINDS_OF_WORK`, `HOST_PHONE`, `HOST_PHONE_DEEP`, `HOST_PHONE_WAKE`, `HOST_EDIT`, `HOST_GEMINI`, `WAKE` (wake rules), `CONVERT_MODE`, `CONVERT_QUERIES`, `THIRD_PARTY`.
 - Kotlin raw strings read `$` as a template, so the text uses `§` for `$` (query parameters); `part()` swaps it. Placeholders filled by the composer: `{{TZ}}` (quoted zone, or `$tz` in the Gemini text), `{{BY}}` (`'phone-skill'`, or `'gemini:<version>'`), `{{CALLS}}`, `{{TOOLS}}`, `{{CLOCK}}`, `{{HOST}}`, `{{PROFILE}}`.
 - `SkillParts.body { include }` builds blocks (persona; tools; clock; graph lines; `filing` + shapes; charter; playbook + the `{{HOST}}` line; queries). A group heading is emitted only when something under it is included.
@@ -28,11 +28,11 @@ Design and rationale: [docs/v3/09-skill-parts-and-lanes.md](../v3/09-skill-parts
 
 | Lane | Used by | Parts | Host / tools / clock | Budget (chars) | Measured |
 |---|---|---|---|---|---|
-| `EDIT` | `Memory.editFirst` | persona, `graph.header|want|acting|active|visibility`, `charter.a2a4|ugh` | `HOST_EDIT`, `TOOLS_EDIT`, `CLOCK_EDIT` | 5,000 | 4,616 |
-| `ANSWER` | classic quick run (`SkillText.build` default) | all | `HOST_PHONE`, `TOOLS_PHONE`, `CLOCK_PHONE` | 23,000 | 22,485 |
+| `EDIT` | `Memory.editFirst` | persona, `graph.header|want|acting|active|visibility`, `charter.a2a4|ugh` | `HOST_EDIT`, `TOOLS_EDIT`, `CLOCK_EDIT` | 5,000 | 4,857 |
+| `ANSWER` | classic quick run (`SkillText.build` default) | all except Gemini-only | `HOST_PHONE`, `TOOLS_PHONE`, `CLOCK_PHONE` | 23,000 | 22,485 |
 | `WAKE` | `runWake` (`build` with `wake != null`) | no playbook, no filing, three shapes (plan step, postpone, log talk), six queries, graph basics, whole charter | `HOST_PHONE_WAKE` | 14,500 | 13,561 |
-| `DEEP` | heavy run on the phone (`build(deep = true)`) | all | `HOST_PHONE_DEEP` | 23,000 | 22,280 |
-| Gemini app | `SkillText.gemini()` | all, in the fixed order | `HOST_GEMINI`, `TOOLS_GEMINI`, `CLOCK_GEMINI` | none (23,595 now; convert 37,043) | |
+| `DEEP` | heavy run on the phone (`build(deep = true)`) | all except Gemini-only | `HOST_PHONE_DEEP` | 23,000 | 22,280 |
+| Gemini app | `SkillText.gemini()` | all, in the fixed order | `HOST_GEMINI`, `TOOLS_GEMINI`, `CLOCK_GEMINI` | none (27,317 now; convert 40,765) | |
 
 `compose` adds after the body: the third-party notice (when the provider is third-party), the wake rules and `THE SITUATION` (wake), the spoken-answer rule (voice), `THE USER` profile, the local time and zone, `WHAT YOU ALREADY KNOW` (or `CANDIDATES` for the edit lane), `YOUR WORDS` (the captured Event id), `ALREADY SAVED` (deep). `SkillKit.staticChars(lane)` is the size before those. `SkillKitTest` prints the table (`-i` shows it) and fails over budget.
 
@@ -48,15 +48,15 @@ Design and rationale: [docs/v3/09-skill-parts-and-lanes.md](../v3/09-skill-parts
 
 1. Models: `fallbackOrder(LIGHT)` filtered to usable providers, up to 3 tried; a model failure goes to `noteKeyFailed` and the next one; **all failing -> offload to the tray** (with `capture`).
 2. Candidates (free, on the phone): `EditCandidates.build(workingSet, searchHere(text), privateAllowed)`: planned talks (kind `planned`, id = the want's id), deadlines, routines, then word-search hits with an id (kinds as in the catalogue, `said` for raw words); deduped by id, capped at 12, private ones withheld from third parties. Rendered `id | kind | title | when`. Appointments have no id and are not candidates.
-3. Prompt: `SkillKit.compose(Lane.EDIT, ...)`, plus the last 4 chat lines and the request. **One request** (`EditLane.decide`, 30 s), tools `EditTools.all` = `postpone`, `mark`, `remind`, `cancel_talk`, `quiet_until`, `offload`.
+3. Prompt: `SkillKit.compose(Lane.EDIT, ...)`, plus the last 4 chat lines and the request. **One request** (`EditLane.decide`, 30 s), tools `EditTools.all` = `postpone`, `mark`, `remind`, `cancel_talk`, `quiet_until`, `journal`, `show_screen`, `offload`.
 4. The reply: no tool calls -> `EditPlan.Reply(text)` (small talk, an answer, or a question such as "which one?"); an `offload` call -> `EditPlan.Offload`; otherwise `EditPlan.Act(calls)`.
-5. `Memory.act` runs each call: `quiet_until` -> `quietUntilLocal` (no graph); the rest -> `EditWrites.apply(call, byId, intentions, capture)`:
+5. `Memory.applyCalls` (called by `act` for a model's calls, and by `editNow` for a tap on Today) runs each call: `quiet_until` -> `quietUntilLocal` (no graph); `show_screen` -> `showScreen` (asks the app); `journal` -> `Memory.journal` (no `EditWrites`, no raw `said` copy); the rest -> `EditWrites.apply(call, byId, intentions, capture)`:
    - `postpone(id, until, reason)`: id must be a candidate; `until` must parse and be in the future; binds `shape.postpone` (the want's pending steps become `snoozed`, a new planned step is made, `next_nudge_at` moves; the old step's action is kept, default `check-in`).
-   - `mark(id, outcome, note)`: outcome in done/partial/missed/skipped; `shape.result` (an `Event` keyed `<want>|<date>`; done sets the want's status).
+   - `mark(id, outcome, note)`: outcome in done/partial/missed/skipped; `shape.result` (an `Event` keyed `<want>|<date>`; done sets the want's status). Done or skipped on an item with a planned step also runs `shape.cancelTalk`, so the reminder ends (a refusal of only that second write leaves the result standing).
    - `remind(text, at, about?)`: if `about` is an existing item, `shape.planStep` (action `remind`); otherwise the words are captured first (`capture(..., idWhenQueued = true)`), then `shape.fileInbox` (a Task with no home, `FROM` the Event) and `shape.planStep` on it.
    - `cancel_talk(id)`: `shape.cancelTalk` (pending steps `dismissed`, `next_nudge_at` cleared; the want stays).
    - Each statement is sent now; an unreachable graph queues it (the answer says so and the cache is still patched); no rows -> "I could not find ... nothing was changed"; a refusal -> "memory refused that change"; a made-up id is never written.
-6. Then: `patchPlanned`/`dropPlanned` the cached working set, `planNextWake()`, `refreshWorkingSet()` (skipped when something was queued), and the answer is composed by the phone (`Answer.Replied(text, wrote)`; a caption "ran here on ... · quick edit · 1 request" goes in the chat). No second model request.
+6. Then: `patchPlanned`/`dropPlanned`/`patchReported` the cached working set, `planNextWake()`, `refreshWorkingSet()` (skipped when something was queued), and the answer is composed by the phone (`Answer.Replied(text, wrote)`; a caption "ran here on ... · quick edit · 1 request" goes in the chat). No second model request.
 7. Not captured: small talk and questions. Captured: anything offloaded or changed.
 
 ## 6. The Gemini skill
@@ -97,3 +97,12 @@ Not parts; plain strings: `core/Prompts.kt` (persona, context, language rules, `
 - The working-set query and the prompt's TODAY queries describe the same facts in two shapes; `Capture.STATEMENT` is a hand-written variant of `shape.capture` (it is a `MERGE` with a channel). A test comparing them on a seeded graph is not written.
 - `docs/v3/lab/model.py` holds a third copy of the write shapes (Python); the lab is a schema dry run, not a model benchmark.
 - No real model has read the edit-lane or wake prompts yet (only fake models); see [08](08-decisions-gaps-gotchas.md).
+
+## Changed by page 09 (journal, Today actions, Wake)
+
+- **09/1.1** done: the Gemini-only flag, section 2 above.
+- **09/1.2** done: the journal parts, section 2 above and [09](09-journal-today-screens.md).
+- **09/1.3** done: four write shapes (`TemplatesTest` lists their parameters), [09](09-journal-today-screens.md).
+- **09/1.4** done: version 6; only the Gemini hashes moved, [09](09-journal-today-screens.md).
+- **09/2.4** done: the edit lane's `journal` and `show_screen` tools (section 5 above), `HOST_EDIT` one bullet longer; see [09](09-journal-today-screens.md).
+- **09/2.6** done: done/skipped ends the planned step (section 5 above).

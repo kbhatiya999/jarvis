@@ -94,12 +94,14 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = palette.colorScheme()) {
                 Surface(Modifier.fillMaxSize(), color = Ui.Background) {
                     val vm: JarvisViewModel = viewModel()
+                    // The Wake button in the middle of the bottom bar works from every screen (09/3.6).
+                    val wake = rememberWakeButton(vm)
                     // Any text on any screen can be selected and copied (long-press); the chat list scopes it per message (see ChatScreen).
                     // Jarvis opens only once it has a key for every required provider (Gemini and Groq; OpenRouter and NVIDIA are optional): this screen asks for each missing one, with the page that makes it.
                     val keyScreen = vm.jarvis.apiKey.observe().isNullOrBlank() || vm.editingKey || vm.jarvis.memory.settings.live().missingKeys().isNotEmpty()
                     androidx.compose.runtime.CompositionLocalProvider(LocalManageAccounts provides (if (keyScreen) null else ({ vm.open("google-account", vm.screen) }))) {
                     SelectionContainer {
-                    val topLevel = !keyScreen && (vm.screen == null || vm.screen == "today" || vm.screen == "mind" || vm.screen == "settings")
+                    val topLevel = !keyScreen && (vm.screen == null || vm.screen == "today" || vm.screen == "mind" || vm.screen == "journal" || vm.screen == "settings")
                     val imeUp = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
                     androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
                         androidx.compose.foundation.layout.Box(
@@ -108,6 +110,7 @@ class MainActivity : ComponentActivity() {
                     when {
                         keyScreen -> KeyScreen(vm)
                         vm.screen == "today" || vm.screen == "mind" -> TodayScreen(vm)
+                        vm.screen == "journal" -> JournalScreen(vm)
                         vm.screen == "settings" -> SettingsScreen(vm)
                         vm.screen == "essentials" -> EssentialsScreen(vm)
                         vm.screen == "essentials-edit" -> EssentialsEditScreen(vm)
@@ -133,7 +136,10 @@ class MainActivity : ComponentActivity() {
                         else -> ChatScreen(vm)
                     }
                         }
-                        if (topLevel && !imeUp) BottomBar(if (vm.screen == "settings") "settings" else if (vm.screen == null) "chat" else "today") { vm.go(if (it == "chat") null else it) }
+                        if (topLevel && !imeUp) BottomBar(
+                            selected = when (vm.screen) { null -> "chat"; "settings" -> "settings"; "journal" -> "journal"; else -> "today" },
+                            awake = wake.awake, onSelect = { vm.go(if (it == "chat") null else it) }, onWake = wake.onTap,
+                        )
                     }
                     }
                     }

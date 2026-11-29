@@ -25,6 +25,10 @@ class TemplatesTest {
             "shape.markSorted" to setOf("ids"),
             "shape.keepPrivate" to setOf("event", "visibility"),
             "shape.archive" to setOf("id"),
+            "shape.journal" to setOf("text", "mood", "source", "visibility"),
+            "shape.moodReading" to setOf("entry", "reading", "valence", "energy"),
+            "shape.markJournalSorted" to setOf("ids"),
+            "shape.deleteJournal" to setOf("id"),
         )
         assertEquals(expected.keys, SkillParts.SHAPES.map { it.id }.toSet(), "every write shape is covered here")
         for (p in SkillParts.SHAPES) assertEquals(expected.getValue(p.id), Templates.parameters(p), p.id)
@@ -39,6 +43,20 @@ class TemplatesTest {
         assertEquals("m-1", b.params["id0"]!!.jsonPrimitive.content)
         assertEquals("1800000000000", b.params["atMs"]!!.jsonPrimitive.content)
         assertEquals("call about the device", b.params["what"]!!.jsonPrimitive.content)
+    }
+
+    /** 09/1.3: the journal entry is written by the phone with the phone's clock (so a queued entry keeps the time it was written), and a delete takes the entry's readings with it. */
+    @Test fun aJournalEntryTakesTheTimeTheWordsTheMoodAndWhoCanSeeIt() {
+        val b = Templates.bind(
+            SkillParts.SHAPE_JOURNAL, tz, "phone", mapOf("text" to "a hard day", "mood" to listOf("tired", "calm"), "source" to "app", "visibility" to "private"),
+            atMs = 1_800_000_000_000, ids = listOf("j-1"),
+        )
+        for (marker in listOf("{{", "}}", "<the time>", "randomUUID()", "§")) assertFalse(marker in b.statement, "$marker is left in: ${b.statement}")
+        assertEquals(2, Regex("datetime\\(\\{epochMillis: \\\$atMs}\\)").findAll(b.statement).count(), "the time is used for at and created_at")
+        assertEquals("[\"tired\",\"calm\"]", b.params["mood"].toString())
+        assertEquals("j-1", b.params["id0"]!!.jsonPrimitive.content)
+        assertTrue("type: 'journal'" in b.statement && "by: 'phone'" in b.statement)
+        assertTrue(assertFailsWith<IllegalArgumentException> { Templates.bind(SkillParts.SHAPE_JOURNAL, tz, "phone", mapOf("text" to "x", "mood" to emptyList<String>(), "source" to "app", "visibility" to "private")) }.message!!.contains("needs a time"))
     }
 
     @Test fun idsAreMadeWhenNotGivenAndAreDistinct() {

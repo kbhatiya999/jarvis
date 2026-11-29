@@ -24,6 +24,13 @@ class Tools internal constructor(private val jarvis: Jarvis) {
             "Jarvis then stays quiet until then; they can still talk to you. Say a very short acknowledgement with the time. No need for ask_jarvis.",
             "until" to "When the quiet ends, local time, as YYYY-MM-DDTHH:MM, worked out from the current local time.",
             "reason" to "Their words, in short."),
+        fn(SAVE_JOURNAL, "The user wants something kept in their journal: they say journal (\"journal: ...\", \"put this in my journal\"), or they tell you about their day or how they feel and want it " +
+            "written down. Pass their own words as they said them (joined if they spoke over several turns), never a summary and never your own words. Then say in a few words that it is kept. " +
+            "Never say it is kept unless the result says so. No need for ask_jarvis.",
+            "text" to "What to keep, in their own words.",
+            "mood" to "How they feel, in a few words separated by commas, or an empty string if they did not say."),
+        fn(SHOW_SCREEN, "The user asks to see a screen of the app (\"open the journal\", \"show me today\", \"go to settings\", \"back to the chat\"). Say a very short acknowledgement.",
+            "screen" to "chat, today, journal or settings."),
     )
 
     private fun functions(): List<JsonObject> =
@@ -64,6 +71,21 @@ class Tools internal constructor(private val jarvis: Jarvis) {
                     else error("I couldn't read that time (or it has passed). Use YYYY-MM-DDTHH:MM, a time in the future."),
                 )
             }
+            SAVE_JOURNAL ->
+                if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
+                else if (jarvis.memory.journalBlocker() != null) reply(error(jarvis.memory.journalBlocker() + " Tell the user it was not saved."))
+                else jarvis.scope.launch {
+                    val mood = args.str("mood").split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }
+                    val r = jarvis.memory.journal(args.str("text"), mood, "private", "voice")
+                    reply(if (r.ok) ok(r.text) else error(r.text + " Tell the user it was not saved."))
+                }
+            SHOW_SCREEN -> {
+                val screen = Screens.parse(args.str("screen"))
+                reply(
+                    if (screen != null && jarvis.memory.enabled && jarvis.memory.showScreen(screen)) ok("Asked the app to open ${Screens.label(screen)}. It is there when they look at the app.")
+                    else error("I do not have that screen. They are: chat, today, journal and settings."),
+                )
+            }
             else -> reply(error("Unknown function $name"))
         }
     }
@@ -101,6 +123,12 @@ class Tools internal constructor(private val jarvis: Jarvis) {
 
         /** Quiet until a time, asked for by voice: a free call, no model behind it. */
         const val GO_QUIET = "go_quiet"
+
+        /** Keep what the user said in their journal: a free call, no model behind it (09/2.5). */
+        const val SAVE_JOURNAL = "save_journal"
+
+        /** Show a screen of the app (09/2.5). */
+        const val SHOW_SCREEN = "show_screen"
     }
 
     private fun timed(r: TimedReminders.Result, verb: String) = when (r) {

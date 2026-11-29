@@ -44,6 +44,21 @@ class SkillKitTest {
         for (dropped in listOf("THE QUERIES", "Write shapes:", "FILING what", "WHAT PEOPLE ASK YOU", "A1 A new want")) assertFalse(dropped in edit, "an edit drops: $dropped")
     }
 
+    /** 09/1.1: the journal is sorted by the Gemini skill alone; no phone lane (not even the ones that read every part) carries a part flagged for Gemini. */
+    @Test fun noPhoneLaneCarriesAGeminiOnlyPart() {
+        val only = SkillParts.ALL.filter { it.geminiOnly }
+        assertEquals(
+            setOf("graph.journal", "filing.journal", "shape.journal", "shape.moodReading", "shape.markJournalSorted", "shape.deleteJournal", "ask.journal", "query.journal1", "query.journal2"),
+            only.map { it.id }.toSet(), "exactly the journal parts are for Gemini alone",
+        )
+        for (lane in Lane.entries) {
+            val text = SkillKit.compose(lane, "Asia/Kolkata", "name kb", "now", 8, false, wake = if (lane == Lane.WAKE) "It is 6 pm." else null)
+            for (p in only) assertFalse(p.text.take(40) in text, "${lane.name} carries ${p.id}")
+        }
+        val gemini = SkillText.gemini()
+        for (p in only) assertTrue(p.text.take(40) in gemini, "${p.id} is in the Gemini skill")
+    }
+
     @Test fun theBodyOfAFullLaneIsTheBodyTheGeminiSkillIsMadeFrom() {
         assertEquals(SkillParts.body(), SkillParts.body { true })
         assertTrue(SkillParts.body().indexOf("{{HOST}}") > SkillParts.body().indexOf("WHAT PEOPLE ASK YOU"), "the host paragraph hangs on the playbook")

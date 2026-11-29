@@ -30,21 +30,21 @@
 
 ## 4. Tests
 
-All unit tests live in `shared/src/androidUnitTest/kotlin/com/kbhatiya999/jarvis/core/` (about 500 tests, 0 failing at the last run on 2026-11-29). Run one: `mise exec -- ./gradlew :shared:testDebugUnitTest --tests '*EditLaneTest'`; add `-i` to see printed output (the lane size table, golden hashes); results are XML in `shared/build/test-results/testDebugUnitTest/`. `./gradlew -q` hides everything on success.
+All unit tests live in `shared/src/androidUnitTest/kotlin/com/kbhatiya999/jarvis/core/` (565 tests, 0 failing at the last run on 2026-11-29). Run one: `mise exec -- ./gradlew :shared:testDebugUnitTest --tests '*EditLaneTest'`; add `-i` to see printed output (the lane size table, golden hashes); results are XML in `shared/build/test-results/testDebugUnitTest/`. `./gradlew -q` hides everything on success.
 
 | Area | Tests |
 |---|---|
-| front door and routing | `OffloadTest`, `EditLaneTest`, `QuickFirstTest`, `MemoryTest`, `RouterTest` |
+| front door and routing | `OffloadTest`, `EditLaneTest`, `TodayActionsTest`, `QuickFirstTest`, `MemoryTest`, `RouterTest` |
 | skill and prompts | `SkillRuntimeTest`, `SkillPartsTest`, `SkillKitTest`, `TemplatesTest`, `PromptGoldenTest`, `GeminiSkillTest`, `GraphToolsTest`, `CallLogTest` |
-| caches and queue | `WorkingSetTest`, `CaptureQueueTest`, `WordSearchTest`, `SenseWriterTest`, `TimezoneTest` |
-| wake and quiet | `WakeTest`, `VoiceQuietTest`, `QuietJarvisTest`, `SilenceTest`, `ActiveModeTest`, `agent/AgentTest` |
+| caches and queue | `WorkingSetTest`, `JournalTest`, `JournalReaderTest`, `CaptureQueueTest`, `WordSearchTest`, `SenseWriterTest`, `TimezoneTest` |
+| wake and quiet | `WakeTest`, `WakeActionTest`, `LaterChoicesTest`, `VoiceQuietTest`, `QuietJarvisTest`, `SilenceTest`, `ActiveModeTest`, `agent/AgentTest` |
 | models and keys | `KeysTest`, `ModelRankerTest`, `ModelChoiceTest`, `CuratedModelsTest`, `FreeLimitTest`, `AccountsTest`, `NvidiaTest`, `ClientsTest`, `McpTest`, `PowerLockTest` |
 | setup, links, themes | `SetupTest`, `GeminiLinksTest`, `theme/ThemeTest`, `RoutineTriggerTest` |
 | move an earlier memory | `ConvertTest`, `MemoryExportTest`, `SyntheticExport`, `ConvertLiveTest`, `ReplaceLiveTest` |
-| guards that read the sources | `AppButtonGuardTest`, `AppLinksGuardTest`, `CallPathGuardTest`, `ChatBarGuardTest`, `EssentialsGuardTest`, `LiveSettingsGuardTest`, `ThemeGuardTest` |
-| voice and the rest | `LanguageTest(s)`, `WireFormatTest`, `BridgeTest`, `ConversationThreadsTest`, `JarvisLogTest` |
+| guards that read the sources | `AppButtonGuardTest`, `AppLinksGuardTest`, `CallPathGuardTest`, `ChatBarGuardTest`, `EssentialsGuardTest`, `LiveSettingsGuardTest`, `ThemeGuardTest`, `BottomBarGuardTest`, `HandoverGuardTest` (every link and `.kt`/`.md` path in `docs/handover` resolves, every page is in its README, the rule is in AGENTS.md) |
+| voice and the rest | `VoiceJournalTest`, `ScreensTest`, `LanguageTest(s)`, `WireFormatTest`, `BridgeTest`, `ConversationThreadsTest`, `JarvisLogTest` |
 
-**Helpers** (`memory/Fakes.kt`, `TestPlatform.kt`): `FakeGraph(script)` records every statement and answers by a script (`qr(fields, rows...)`); `FakeChat(script...)` answers in order (a `String`, a `ChatReply` made with `say(...)`/`call(name, args)`, or a `Throwable` to throw) and records models, messages and tool counts; `FakeHost` records hand-offs; `FakePlatform(now = 1_000_000_000_000)`; `Memory(jarvis, FakeGraph(), FakeChat())`.
+**Helpers** (`tests/memory/Fakes.kt`, `tests/TestPlatform.kt`): `FakeGraph(script)` records every statement and answers by a script (`qr(fields, rows...)`); `FakeChat(script...)` answers in order (a `String`, a `ChatReply` made with `say(...)`/`call(name, args)`, or a `Throwable` to throw) and records models, messages and tool counts; `FakeHost` records hand-offs; `FakePlatform(now = 1_000_000_000_000)`; `Memory(jarvis, FakeGraph(), FakeChat())`.
 
 **Live tests (opt-in, real Neo4j).** `LiveNeo4jTest`, `ConvertLiveTest`, `ReplaceLiveTest` run every query and write template of the skill on a **disposable** Neo4j 5 and wipe it. They skip (and still show as passed) unless these are set, and refuse a non-local address unless `JARVIS_NEO4J_TEST_WIPE=yes`:
 
@@ -65,4 +65,9 @@ A skipped live test looks like a pass: check the testcase times in `TEST-...Live
 - It is **the owner's live phone** (adb over Wi-Fi). Check what is in the foreground before any tap or input; never tap blind.
 - `tilt:install` printing "Activity not started, its current task has been brought to the front" means the app was running: close it and open it again to run the new build.
 - A release build is **not debuggable**: `adb shell run-as` is refused and logcat does not carry the app's lines reliably. Read the app's log from Settings > Logs > Share, or the Model calls screen (Settings) for what each model call sent.
+- The test phone is a foldable with two displays: `adb exec-out screencap -p` alone prints a warning before the PNG, and the inner display is black while folded. List the ids with `adb shell dumpsys SurfaceFlinger --display-id` and capture the outer one with `-d <id>` (a screenshot of the right one is 1080x2364). Coordinates for `adb shell input tap` are in that size.
 - Gradle may print "SDK XML version" warnings about the command-line tools; they are only warnings.
+
+## Changed by page 09 (journal, Today actions, Wake)
+
+- **09/4.3** done: `HandoverGuardTest` is in the guard row above; it already found one stale path (`memory/Fakes.kt`, which lives in the test tree).

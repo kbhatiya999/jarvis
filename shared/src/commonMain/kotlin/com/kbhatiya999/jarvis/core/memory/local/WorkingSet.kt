@@ -36,6 +36,9 @@ data class WorkingSet(
     val unsortedInbox: Int,
     val oldestUnsortedMs: Long?,
     val geminiBy: String?,
+    /** Journal entries Gemini has not sorted yet (vault ones are never counted) and when the last entry was written. Counts only: the words of an entry are never in the working set. */
+    val unsortedJournal: Int = 0,
+    val lastJournalMs: Long? = null,
 ) {
     /** The version of the skill Gemini last wrote with ("4"), or null if Gemini has not written yet. */
     val geminiSkillVersion: String? get() = geminiBy?.removePrefix("gemini:")?.takeIf { it.isNotBlank() }
@@ -46,6 +49,22 @@ data class WorkingSet(
     data class Hurdle(val title: String, val want: String, val dueMs: Long?)
 
     val hurdles: List<Hurdle> get() = list("hurdles").mapNotNull { o -> Hurdle(o.str("hurdle") ?: return@mapNotNull null, o.str("want").orEmpty(), o.long("due_ms")) }
+
+    /** A routine due today, for Today to list. [reported] is how today's went (done, skipped, partial, missed, unsure), or null while nothing was said. [winStart] and [winEnd] are minutes after local midnight. */
+    data class Routine(val id: String, val title: String, val essential: Boolean, val winStart: Long?, val winEnd: Long?, val reported: String?, val visibility: String)
+    val routines: List<Routine> get() = list("routines").mapNotNull { o ->
+        Routine(o.str("id") ?: return@mapNotNull null, o.str("title").orEmpty(), o.bool("essential") == true, o.long("win_start"), o.long("win_end"), o.str("reported"), o.str("vis") ?: "normal")
+    }
+
+    /** A project or task due soon, for Today to list. */
+    data class Deadline(val id: String, val title: String, val dueMs: Long?, val hard: Boolean, val visibility: String)
+    val deadlines: List<Deadline> get() = list("deadlines").mapNotNull { o ->
+        Deadline(o.str("id") ?: return@mapNotNull null, o.str("title").orEmpty(), o.long("due_ms"), o.bool("hard") == true, o.str("vis") ?: "normal")
+    }
+
+    /** A fixed block of time, for Today to show. It has no id here: appointments are read-only on Today (moving one means changing its start, which no template does yet). */
+    data class Appointment(val title: String, val atMs: Long?, val visibility: String)
+    val appointments: List<Appointment> get() = list("appointments").mapNotNull { o -> Appointment(o.str("title") ?: return@mapNotNull null, o.long("at_ms"), o.str("vis") ?: "normal") }
 }
 
 /** The one read that builds a [WorkingSet]. Read-only; datetimes come back as epoch milliseconds (the memory cannot return them directly). */
@@ -79,10 +98,13 @@ CALL { MATCH (e:Event {type: 'said'}) WHERE e.sorted_at IS NULL AND e.converted_
   RETURN count(e) AS unsorted_raw, min(${ms("e.at")}) AS oldest_ms }
 CALL { OPTIONAL MATCH (n:Note) WHERE NOT (n)-[:IN]->() AND n.convert_review IS NULL AND NOT EXISTS { MATCH (:Legacy)-[:BECAME]->(n) }
   RETURN count(n) AS unsorted_inbox }
+CALL { MATCH (e:Event {type: 'journal'}) WHERE e.sorted_at IS NULL AND NOT EXISTS { MATCH (x)-[:FROM]->(e) } AND coalesce(e.visibility, 'private') <> 'vault'
+  RETURN count(e) AS unsorted_journal }
+CALL { OPTIONAL MATCH (e:Event {type: 'journal'}) WITH e ORDER BY e.at DESC LIMIT 1 RETURN ${ms("e.at")} AS last_journal_ms }
 CALL { MATCH (s:State) WHERE s.value IS NOT NULL AND (s.expires_at IS NULL OR s.expires_at > datetime())
   RETURN collect({slot: s.slot, value: s.value, until_ms: ${ms("s.expires_at")}}) AS state }
 CALL { OPTIONAL MATCH (e:Event) WHERE e.by STARTS WITH 'gemini:' WITH e ORDER BY e.at DESC LIMIT 1 RETURN e.by AS gemini_by }
-RETURN ready, p.name AS name, p.pronoun_subject AS pronoun_subject, p.pronoun_object AS pronoun_object, p.pronoun_possessive AS pronoun_possessive, p.timezone AS timezone, p.language AS language, moves, nudges, appointments, routines, deadlines, hurdles, outcomes, talks, fresh, unsorted_raw, oldest_ms, unsorted_inbox, state, gemini_by
+RETURN ready, p.name AS name, p.pronoun_subject AS pronoun_subject, p.pronoun_object AS pronoun_object, p.pronoun_possessive AS pronoun_possessive, p.timezone AS timezone, p.language AS language, moves, nudges, appointments, routines, deadlines, hurdles, outcomes, talks, fresh, unsorted_raw, oldest_ms, unsorted_inbox, unsorted_journal, last_journal_ms, state, gemini_by
 """.trim()
 
     private val SECTIONS = listOf("appointments", "routines", "deadlines", "hurdles", "outcomes", "talks", "fresh", "state")
@@ -122,6 +144,8 @@ RETURN ready, p.name AS name, p.pronoun_subject AS pronoun_subject, p.pronoun_ob
             unsortedInbox = (row["unsorted_inbox"] as? JsonPrimitive)?.longOrNull?.toInt() ?: 0,
             oldestUnsortedMs = (row["oldest_ms"] as? JsonPrimitive)?.longOrNull,
             geminiBy = text("gemini_by"),
+            unsortedJournal = (row["unsorted_journal"] as? JsonPrimitive)?.longOrNull?.toInt() ?: 0,
+            lastJournalMs = (row["last_journal_ms"] as? JsonPrimitive)?.longOrNull,
         )
     }
 

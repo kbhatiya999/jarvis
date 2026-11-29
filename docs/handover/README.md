@@ -1,6 +1,6 @@
 # Jarvis: code handover
 
-Written 2026-11-29 from the working tree at that day. **Everything since release v1.0.2 (commit `1da1f63`) is uncommitted** (about 90 changed files): the central UI kit, themes, Essentials, Gemini links by email, keys and curated models, offload-first routing, the skill in parts, the edit lane, the code lock. Commit it before anything else.
+Written 2026-11-29. The work since release v1.0.2 (the central UI kit, themes, Essentials, Gemini links by email, keys and curated models, offload-first routing, the skill in parts, the edit lane, the code lock) is committed on `main` as `6431d5a`. Page 09 is the numbered plan being built on top of it (journal, Today actions, `show_screen`, the Wake button).
 
 This folder says how the code is put together, so nobody has to read it all again. It is about the code. The *why* and the product decisions are in [`docs/v3`](../v3/README.md) (start with [00-spec](../v3/00-spec.md), [03-android-thin-client](../v3/03-android-thin-client.md) and [09-skill-parts-and-lanes](../v3/09-skill-parts-and-lanes.md)). Where this folder and the code disagree, the code wins; tell the next person.
 
@@ -25,6 +25,7 @@ This folder says how the code is put together, so nobody has to read it all agai
 | [06-state-and-storage.md](06-state-and-storage.md) | every store, file, secret, setting family and what refreshes when |
 | [07-build-test-release.md](07-build-test-release.md) | mise/Tilt tasks, versions, signing, CI, the test suites and how to run the live ones |
 | [08-decisions-gaps-gotchas.md](08-decisions-gaps-gotchas.md) | decisions with dates, what is not done, what is not verified, traps |
+| [09-journal-today-screens.md](09-journal-today-screens.md) | the numbered plan for the Journal tab, Today actions, `show_screen` and the Wake button; one heading per change number `09/x.y` |
 
 ## Path prefixes used below
 
@@ -39,7 +40,7 @@ This folder says how the code is put together, so nobody has to read it all agai
 ## Quick start
 
 ```bash
-mise run test            # all unit tests of shared (about 500, 15 s)
+mise run test            # all unit tests of shared (565, about 15 s warm)
 mise run lint            # Android lint (release)
 mise run tilt:build      # signed APK -> app/build/outputs/apk/release/
 mise run tilt:install    # build + adb install on the paired phone

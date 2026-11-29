@@ -11,6 +11,9 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import com.kbhatiya999.jarvis.core.ActiveMode
 import com.kbhatiya999.jarvis.core.LiveSession
+import com.kbhatiya999.jarvis.core.Prompts
+import com.kbhatiya999.jarvis.core.Screens
+import com.kbhatiya999.jarvis.core.Subscription
 import com.kbhatiya999.jarvis.core.memory.Answer
 import com.kbhatiya999.jarvis.core.memory.HandOff
 import com.kbhatiya999.jarvis.core.memory.Router
@@ -107,6 +110,14 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     class ConfirmRequest(val statement: String, val answer: CompletableDeferred<Boolean>)
+
+    /** Follows the screen a request asked for ("open the journal" by voice or typing, 09/3.5): goes there, then says it has. Cancelled in [onCleared]. */
+    private val screenRequests: Subscription = jarvis.memory.screenRequest.watch { request ->
+        if (request != null) {
+            go(Screens.route(request.screen))
+            jarvis.memory.screenRequestHandled(request)
+        }
+    }
 
     init {
         VoiceChatService.onStopRequested = { endSession() }
@@ -206,6 +217,47 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * A message typed on Today (09/3.4): the same request as in the chat, one cheap request, with the answer handed to [shown] to put right there instead of in the chat. The chat still
+     * has the line, so the history is whole.
+     */
+    fun sendFromToday(text: String, shown: (String) -> Unit) {
+        val t = text.trim()
+        if (t.isEmpty()) return
+        writer.addUser(t)
+        val memory = jarvis.memory
+        if (!memory.enabled) return shown("Memory is not switched on, so nothing can be changed from here.")
+        asking = true
+        memory.askAsync(t) { answer ->
+            asking = false
+            shown(
+                when (answer) {
+                    is Answer.Replied -> answer.text
+                    is Answer.HandOffCard -> "That one needs Gemini. It is waiting in the tray on the chat screen."
+                    is Answer.HandedOff -> answer.note
+                    is Answer.Deferred -> "Waiting: ${answer.reason}. I will try again when the app opens."
+                    is Answer.Failed -> "Memory: ${answer.message} Nothing was saved."
+                    is Answer.UseVoice -> "That is not a change to your memory (${answer.reason}); the chat is the place to talk about it."
+                },
+            )
+        }
+    }
+
+    /** Whether the next voice session starts in journal mode (set by [startJournalTalk], used once when the session is made). */
+    private var journalPrompt = false
+
+    /**
+     * Talk from the Journal screen (09/3.3): the ordinary voice talk, with one more paragraph in its prompt (listen, one gentle question at most, keep their own words with `save_journal`). While
+     * a talk is going this stops it; if a session is already open (the mic was paused) the same paragraph goes in as a context turn.
+     */
+    fun startJournalTalk() {
+        if (listening) return toggleVoice()
+        val fresh = session == null
+        journalPrompt = fresh
+        toggleVoice()
+        if (!fresh) session?.sendText(Prompts.JOURNAL_NUDGE)
+    }
+
     fun endSession() {
         currentToken = Any()
         // A voice talk on the chat screen ended: what was said that never reached memory is kept by a digest a minute later.
@@ -232,7 +284,9 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         endAfterTurn = false
         val token = Any().also { currentToken = it }
         writer = jarvis.conversation.createWriter()
-        return jarvis.createSession(jarvis.systemPrompt(), Callbacks(token)).also {
+        val extra = if (journalPrompt) Prompts.JOURNAL_MODE else null
+        journalPrompt = false
+        return jarvis.createSession(jarvis.systemPrompt(extra), Callbacks(token)).also {
             session = it
             OneJarvis.chat = it
             it.connect()
@@ -271,6 +325,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        screenRequests.cancel()
         VoiceChatService.onStopRequested = null
         pendingConfirm?.answer?.complete(false)
         jarvis.memory.confirmer = null

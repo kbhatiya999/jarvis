@@ -1,6 +1,10 @@
 package com.kbhatiya999.jarvis
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +28,8 @@ import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -32,6 +39,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,9 +62,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 
 /**
@@ -361,9 +371,9 @@ fun TopBarFrame(bar: @Composable ColumnScope.() -> Unit, body: @Composable Colum
     }
 }
 
-/** A page: the band with a back arrow, a title and an optional [action] at the right, then [content], which scrolls. */
+/** A page: the band with a back arrow, a title and an optional [action] at the right, then [content], which scrolls, then an optional [bottom] that stays put under it (a message bar). */
 @Composable
-fun Page(title: String, onBack: (() -> Unit)?, action: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+fun Page(title: String, onBack: (() -> Unit)?, action: (@Composable () -> Unit)? = null, bottom: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     if (onBack != null) BackHandler(onBack = onBack)
     TopBarFrame(bar = {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -373,6 +383,7 @@ fun Page(title: String, onBack: (() -> Unit)?, action: (@Composable () -> Unit)?
         }
     }) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+        bottom?.invoke()
     }
 }
 
@@ -405,6 +416,15 @@ private fun navIcon(name: String, path: String) = ImageVector.Builder(name, 24.d
 private val ChatIcon = navIcon("chat", "M4 5h16v11H9l-5 4z")
 private val TodayIcon = navIcon("today", "M12 4a8 8 0 1 0 0.001 0zM12 8v4l3 2")
 private val SettingsIcon = navIcon("settings", "M4 7h10M18 7h2M4 17h2M10 17h10M16 5a2 2 0 1 0 0.001 0zM8 15a2 2 0 1 0 0.001 0z")
+
+/** A notebook with lines: the journal. */
+private val JournalIcon = navIcon("journal", "M7 4h10a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H7zM7 4v16M10.5 9h4.5M10.5 13h4.5")
+
+/** A power sign: wake Jarvis up (or put it to sleep). */
+private val WakeIcon = navIcon("wake", "M12 3.5v8M7.4 6.8a7.5 7.5 0 1 0 9.2 0")
+
+/** A check mark: done. */
+private val CheckIcon = navIcon("done", "M5.5 12.5l4.2 4.2L18.5 7.5")
 
 /** Asks for a short code (digits). [onDone] gets what was typed, or null when it was cancelled. A speed bump in front of something that spends the free allowances, not security. */
 @Composable
@@ -486,21 +506,93 @@ fun QuietIconButton(memory: com.kbhatiya999.jarvis.core.memory.Memory, describe:
     }
 }
 
-/** Chat, Today and Settings. [selected] is "chat", "today" or "settings"; [onSelect] gets the one tapped. */
+/**
+ * The bottom row, left to right: Chat, Today, **Wake**, Journal, Settings. Four of them are tabs ([selected] is "chat", "today", "journal" or "settings"; [onSelect] gets the one tapped). Wake,
+ * the round button in the middle, is not a tab and goes nowhere: it wakes Jarvis up from any screen (or puts it to sleep while it is awake: [awake], [onWake]), like saying "Jarvis wake up".
+ */
 @Composable
-fun BottomBar(selected: String, onSelect: (String) -> Unit) {
+fun BottomBar(selected: String, awake: Boolean, onSelect: (String) -> Unit, onWake: () -> Unit) {
     Column {
         HorizontalDivider(color = Ui.Line)
-        Row(Modifier.fillMaxWidth().background(Ui.Surface).navigationBarsPadding()) {
-            listOf(Triple("chat", "Chat", ChatIcon), Triple("today", "Today", TodayIcon), Triple("settings", "Settings", SettingsIcon)).forEach { (id, label, icon) ->
-                val on = id == selected
-                Column(
-                    Modifier.weight(1f).heightIn(min = 64.dp).clickable { onSelect(id) }.padding(vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(icon, contentDescription = null, tint = if (on) Ui.Accent else Ui.Muted)
-                    Text(label, color = if (on) Ui.Accent else Ui.Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                }
+        Row(Modifier.fillMaxWidth().background(Ui.Surface).navigationBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
+            BarTab("chat", "Chat", ChatIcon, selected, onSelect)
+            BarTab("today", "Today", TodayIcon, selected, onSelect)
+            WakeButton(awake, onWake)
+            BarTab("journal", "Journal", JournalIcon, selected, onSelect)
+            BarTab("settings", "Settings", SettingsIcon, selected, onSelect)
+        }
+    }
+}
+
+@Composable
+private fun RowScope.BarTab(id: String, label: String, icon: ImageVector, selected: String, onSelect: (String) -> Unit) {
+    val on = id == selected
+    Column(
+        Modifier.weight(1f).heightIn(min = 64.dp).clickable { onSelect(id) }.padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = if (on) Ui.Accent else Ui.Muted)
+        Text(label, color = if (on) Ui.Accent else Ui.Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** The round button in the middle of the bar: grey while Jarvis sleeps ("Wake"), the accent while a conversation is going ("Sleep"). */
+@Composable
+private fun RowScope.WakeButton(awake: Boolean, onWake: () -> Unit) {
+    Column(
+        Modifier.weight(1f).heightIn(min = 64.dp).clickable(onClickLabel = if (awake) "Put Jarvis to sleep" else "Wake Jarvis up", role = Role.Button, onClick = onWake).padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Box(Modifier.size(42.dp).clip(CircleShape).background(if (awake) Ui.Accent else Ui.Quiet, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(WakeIcon, contentDescription = null, tint = if (awake) Ui.OnAccent else Ui.OnQuiet, modifier = Modifier.size(24.dp))
+        }
+        Text(if (awake) "Sleep" else "Wake", color = if (awake) Ui.Accent else Ui.Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** A round tick for a row: empty, or filled green with a check once it is done (then it cannot be pressed again). The touch area is a full 48 dp. */
+@Composable
+fun TickBox(checked: Boolean, label: String, enabled: Boolean = true, onToggle: () -> Unit) {
+    Box(Modifier.size(48.dp).clickable(enabled = enabled && !checked, onClickLabel = label, role = Role.Checkbox, onClick = onToggle), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(28.dp).clip(CircleShape).background(if (checked) Ui.Ok else Ui.Quiet, CircleShape), contentAlignment = Alignment.Center) {
+            if (checked) Icon(CheckIcon, contentDescription = "Done", tint = Ui.OnOk, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+/**
+ * The bar at the bottom of the chat and of Today: a text box and, beside it, Send and Gemini (offload at once) while there is text, or Talk (Stop while listening) while there is not. The one
+ * place this is drawn. [onSend] and [onGemini] get the text; by default they are the chat's (`sendText`, `askGeminiNow`).
+ */
+@Composable
+fun MessageBar(
+    vm: JarvisViewModel, placeholder: String = "Message Jarvis",
+    onSend: (String) -> Unit = { vm.sendText(it) }, onGemini: (String) -> Unit = { vm.askGeminiNow(it) },
+) {
+    val context = LocalContext.current
+    val settings = vm.jarvis.memory.settings.live()
+    var input by remember { mutableStateOf("") }
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) vm.toggleVoice() }
+    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
+            value = input,
+            onValueChange = { input = it },
+            placeholder = { Text(placeholder) },
+            modifier = Modifier.weight(1f),
+            maxLines = 4,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+            keyboardActions = KeyboardActions(onSend = { onSend(input); input = "" }),
+        )
+        Spacer(Modifier.padding(4.dp))
+        if (input.isNotBlank()) {
+            // Gemini first: the one that asks Gemini now sits beside Send, so offloading is always one tap away.
+            AppButton("Gemini", if (settings.offloadFirst) ButtonKind.Primary else ButtonKind.Secondary) { onGemini(input); input = "" }
+            Spacer(Modifier.padding(2.dp))
+            AppButton("Send", if (settings.offloadFirst) ButtonKind.Secondary else ButtonKind.Primary) { onSend(input); input = "" }
+        } else {
+            AppButton(if (vm.listening) "Stop" else "Talk", if (vm.listening) ButtonKind.Danger else ButtonKind.Primary) {
+                val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                if (granted || vm.listening) vm.toggleVoice() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
             }
         }
     }

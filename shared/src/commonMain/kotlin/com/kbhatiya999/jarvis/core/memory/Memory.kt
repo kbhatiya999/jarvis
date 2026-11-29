@@ -10,6 +10,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.kbhatiya999.jarvis.core.Screens
+import com.kbhatiya999.jarvis.core.ScreenRequest
+import com.kbhatiya999.jarvis.core.memory.local.JournalEntry
+import com.kbhatiya999.jarvis.core.memory.local.JournalReader
+import com.kbhatiya999.jarvis.core.memory.local.JournalStore
+import com.kbhatiya999.jarvis.core.memory.local.str
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -55,6 +62,12 @@ class Memory internal constructor(
 
     /** What Jarvis already knows (a copy of the graph's working set, with its read time); null until first read. Screens watch it. */
     val workingSet = com.kbhatiya999.jarvis.core.Watchable(workingSetStore.load())
+
+    private val journalStore = JournalStore(jarvis.platform)
+
+    /** The journal as the Journal screen shows it (09/2.1): what was last read from the graph, the entries still waiting in the outbox first. A copy for the screen; the graph holds the truth. */
+    val journalEntries = com.kbhatiya999.jarvis.core.Watchable(JournalReader.merge(journalStore.entries(connectionKey()), queue.items()))
+    private var journalReadAt = journalStore.readAt()
 
     /** Called after the working set was read again (the wake-ups re-plan from it). */
     var onWorkingSet: ((com.kbhatiya999.jarvis.core.memory.local.WorkingSet) -> Unit)? = null
@@ -341,6 +354,9 @@ class Memory internal constructor(
         if (!settings.neo4jConfigured || !settings.graphReady || queue.pending.value == 0) return
         val r = queue.flush(graph)
         if (r.stoppedBecause != null) graphDownAt = now
+        // Journal entries that waited for the graph have now been sent: the Journal screen stops saying "waiting".
+        val waiting = queue.items().map { it.id }.toSet()
+        if (journalEntries.value.any { it.pending && it.id !in waiting }) journalEntries.value = journalEntries.value.map { if (it.pending && it.id !in waiting) it.copy(pending = false) else it }
     }
 
     /** The network came back: send what waited, then run what was deferred. */
@@ -689,8 +705,20 @@ class Memory internal constructor(
         return offload(text, source, "offloaded first: no model could read the request", captured = capture(text, source))
     }
 
+    /** What a set of changes came to: a line for each (what was done, or why not), whether anything was written, and whether a write waits in the outbox. */
+    private class EditsMade(val lines: List<String>, val wrote: Boolean, val queued: Boolean)
+
     /** Makes the changes of an edit and answers in the phone's own words (no second request): what it did, or why it could not. */
     private suspend fun act(calls: List<ToolCall>, candidates: List<Candidate>, text: String, source: Source, model: ModelRef, ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?): Answer {
+        val made = applyCalls(calls, candidates, text, source, ws)
+        return replied(made.lines.joinToString(" "), source, model, made.wrote)
+    }
+
+    /**
+     * Makes each call in order: the typed edits through [EditWrites], the quiet, the journal and the screen the phone does itself. The one place changes are made, for a model's tool calls
+     * ([act]) and for a tap that needs no model ([editNow]) alike (09/2.6). The cache shows each change at once; the next read of memory confirms it.
+     */
+    private suspend fun applyCalls(calls: List<ToolCall>, candidates: List<Candidate>, text: String, source: Source, ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?): EditsMade {
         val byId = candidates.associateBy { it.id }
         val tz = ws?.tz ?: jarvis.agent.clock.zoneName()
         val writes = EditWrites(graph, queue, jarvis.agent.clock, { now }, tz)
@@ -699,10 +727,27 @@ class Memory internal constructor(
         var wrote = false
         var queued = false
         for (call in calls) {
-            if (call.name == PhoneTools.QUIET_UNTIL) {
-                val until = quietUntilLocal(PhoneTools.arg(call, "until"))
-                lines += if (until != null) "Quiet until ${jarvis.agent.clock.describe(until)}: I will not speak up on my own before then." else "I could not read that time for the quiet, so nothing changed."
-                continue
+            when (call.name) {
+                PhoneTools.QUIET_UNTIL -> {
+                    val until = quietUntilLocal(PhoneTools.arg(call, "until"))
+                    lines += if (until != null) "Quiet until ${jarvis.agent.clock.describe(until)}: I will not speak up on my own before then." else "I could not read that time for the quiet, so nothing changed."
+                    continue
+                }
+                EditTools.SHOW_SCREEN -> {
+                    val name = PhoneTools.arg(call, "screen")
+                    lines += if (showScreen(name)) "Opened ${Screens.label(Screens.parse(name)!!)}." else "I do not have a screen called “$name”."
+                    continue
+                }
+                EditTools.JOURNAL -> {
+                    val r = journal(PhoneTools.arg(call, "text"), moodWords(PhoneTools.arg(call, "mood")), "private", if (source == Source.VOICE) "voice" else "chat")
+                    lines += r.text
+                    if (r.ok) {
+                        wrote = true
+                        if (r.queued) queued = true
+                        jarvis.conversation.addDecision("Saved: " + r.text)
+                    }
+                    continue
+                }
             }
             val applied = writes.apply(call, byId, currentWorkingSet()?.intentions.orEmpty()) {
                 captured ?: capture(text, source, idWhenQueued = true).also { captured = it }
@@ -713,6 +758,7 @@ class Memory internal constructor(
                 if (applied.queued) queued = true
                 applied.planned?.let { patchPlanned(it) }
                 applied.cancelled?.let { dropPlanned(it) }
+                applied.reported?.let { (id, outcome) -> patchReported(id, outcome) }
                 jarvis.conversation.addDecision("Saved: " + applied.text)
             }
         }
@@ -721,7 +767,46 @@ class Memory internal constructor(
             // What was patched is confirmed by reading memory again, unless a write is waiting in the queue (the read would not show it yet).
             if (!queued) refreshWorkingSet()
         }
-        return replied(lines.joinToString(" "), source, model, wrote)
+        return EditsMade(lines, wrote, queued)
+    }
+
+    private fun moodWords(s: String): List<String> = s.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }
+
+    /** What a change made without a model came to: [text] says what was done, or why not (09/2.6). */
+    data class EditNowResult(val ok: Boolean, val text: String)
+
+    /**
+     * Makes typed changes (postpone, mark, cancel a step) for a tap on a screen: no model, no chat reply, the very same writes, queue and cache patching as the edit lane. One skill run at a
+     * time, like every other: it waits for a request in progress.
+     */
+    suspend fun editNow(calls: List<ToolCall>, candidates: List<Candidate>): EditNowResult = runLock.withLock {
+        val allowed = setOf(EditTools.POSTPONE, EditTools.MARK, EditTools.CANCEL_TALK)
+        if (calls.isEmpty() || calls.any { it.name !in allowed }) return@withLock EditNowResult(false, "That change needs a model.")
+        if (!settings.neo4jConfigured || !settings.graphReady) return@withLock EditNowResult(false, "Your memory is not connected, so nothing was changed.")
+        val made = applyCalls(calls, candidates, "", Source.TEXT, currentWorkingSet())
+        EditNowResult(made.wrote, made.lines.joinToString(" "))
+    }
+
+    private fun tool(name: String, vararg args: Pair<String, String>) = ToolCall("tap", name, JsonObject(args.associate { (k, v) -> k to JsonPrimitive(v) }))
+
+    /** A tick on Today: [outcome] is done, skipped, partial or missed. The item's reminder ends with done or skipped. */
+    suspend fun tick(item: Candidate, outcome: String = "done"): EditNowResult =
+        editNow(listOf(tool(EditTools.MARK, "id" to item.id, "outcome" to outcome, "note" to "$outcome, from Today")), listOf(item))
+
+    /** "Later" on Today: the item's step moves to [atMs] (a time from [LaterChoices]). */
+    suspend fun later(item: Candidate, atMs: Long): EditNowResult =
+        editNow(listOf(tool(EditTools.POSTPONE, "id" to item.id, "until_ms" to atMs.toString(), "reason" to "moved from Today")), listOf(item))
+
+    /** "Cancel reminder" on Today: the item stays, its planned step ends. */
+    suspend fun cancelReminder(item: Candidate): EditNowResult =
+        editNow(listOf(tool(EditTools.CANCEL_TALK, "id" to item.id)), listOf(item))
+
+    /** The cache shows how an item went at once: a routine is reported, a done deadline leaves the list. The next read confirms. */
+    private fun patchReported(id: String, outcome: String) {
+        val ws = workingSet.value ?: return
+        val routines = ws.list("routines").map { o -> if (o.str("id") == id) JsonObject(o + ("reported" to JsonPrimitive(outcome))) else o }
+        val deadlines = ws.list("deadlines").filterNot { outcome == "done" && it.str("id") == id }
+        workingSet.value = ws.copy(sections = JsonObject(ws.sections + ("routines" to JsonArray(routines)) + ("deadlines" to JsonArray(deadlines))))
     }
 
     /** The cache shows a re-timed or new step at once; the next read of memory confirms it. */
@@ -1190,6 +1275,125 @@ class Memory internal constructor(
     private fun scheduleFollowUp() {
         settings.saveWakeLog(settings.wakeLog().copy(followUpAt = now + FOLLOW_UP_MS))
         planNextWake()
+    }
+
+    // ---- the journal and the screens (09/2.2, 09/2.3)
+
+    /** What a journal write came to: [text] says it honestly (saved, waiting to be sent, or not saved and why). */
+    data class JournalResult(val ok: Boolean, val text: String, val queued: Boolean = false, val id: String? = null)
+
+    private var lastJournal: Triple<String, Long, String>? = null
+
+    /** Why a journal entry cannot be written now (the memory is not connected), or null. Checked at once, before anything asynchronous, so a caller can answer without waiting. */
+    fun journalBlocker(): String? =
+        if (!settings.neo4jConfigured || !settings.graphReady) "Your memory is not connected yet, so nothing was written to the journal." else null
+
+    /**
+     * Writes one journal entry, no model: the person's own words with the phone's clock, through the skill's own `shape.journal` ([Templates]). Secret-shaped words are not kept (as in
+     * [com.kbhatiya999.jarvis.core.memory.local.Capture]). The same words twice within two minutes are one entry (a voice model may call the tool twice). An unreachable memory keeps the
+     * entry in the outbox, and the screen shows it as waiting. [visibility] is `private`, or `vault` (typed in the Journal screen only). Sorting is Gemini's, never the phone's.
+     */
+    suspend fun journal(text: String, mood: List<String> = emptyList(), visibility: String = "private", source: String = "app"): JournalResult {
+        val words = text.trim()
+        if (words.isEmpty()) return JournalResult(false, "There was nothing to write in the journal.")
+        journalBlocker()?.let { return JournalResult(false, it) }
+        val key = words.lowercase()
+        lastJournal?.let { (k, at, id) -> if (k == key && now - at < JOURNAL_DUPLICATE_MS) return JournalResult(true, "That is already in your journal.", id = id) }
+        val secret = MemoryConvert.secretShaped(words)
+        val kept = if (secret) MemoryConvert.REDACTED else words.take(JOURNAL_MAX_CHARS)
+        val vis = if (visibility == "vault") "vault" else "private"
+        val moods = mood.map { it.trim().lowercase().take(24) }.filter { it.isNotEmpty() }.distinct().take(5)
+        val from = if (source in setOf("app", "voice", "chat")) source else "app"
+        val bound = Templates.bind(
+            SkillParts.SHAPE_JOURNAL, currentWorkingSet()?.tz ?: jarvis.agent.clock.zoneName(), "phone",
+            mapOf("text" to kept, "mood" to moods, "source" to from, "visibility" to vis), atMs = now,
+        )
+        val sent = try {
+            TemplateSender(graph, queue, { now }).send(bound, JournalReader.KIND)
+        } catch (e: TemplateSender.Refused) {
+            return JournalResult(false, "Your memory refused the journal entry (${e.why.take(120)}), so it was not saved.")
+        }
+        if (sent == TemplateSender.Sent.NOTHING_MATCHED) return JournalResult(false, "Your memory did not confirm the journal entry, so it was not saved.")
+        val queued = sent == TemplateSender.Sent.QUEUED
+        val id = bound.ids.single()
+        lastJournal = Triple(key, now, id)
+        val entry = JournalEntry(id, kept, now, moods, vis, pending = queued)
+        journalEntries.value = listOf(entry) + journalEntries.value.filterNot { it.id == id }
+        if (!queued) journalStore.save(journalEntries.value, journalReadAt.takeIf { it > 0 } ?: now, connectionKey())
+        // Today shows the count and the last entry's time at once; the next read of memory confirms them.
+        workingSet.value?.let { ws -> workingSet.value = ws.copy(unsortedJournal = ws.unsortedJournal + if (vis == "vault") 0 else 1, lastJournalMs = now) }
+        val said = when {
+            secret -> "That looked like a secret, so I only wrote that something was withheld."
+            vis == "vault" -> "Written to your journal, in the vault."
+            else -> "Written to your journal."
+        }
+        return JournalResult(true, if (queued) "$said It is saved on the phone and reaches your memory when the connection is back." else said, queued, id)
+    }
+
+    /** Reads the journal again (one read, no model). Keeps what the screen shows when the read fails. True when it was read. */
+    suspend fun refreshJournal(): Boolean {
+        if (!settings.neo4jConfigured || !settings.graphReady) return false
+        return try {
+            val entries = JournalReader.read(graph)
+            journalReadAt = now
+            journalStore.save(entries, now, connectionKey())
+            journalEntries.value = JournalReader.merge(entries, queue.items())
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: GraphException) {
+            if (e.unreachable) graphDownAt = now
+            false
+        }
+    }
+
+    /** The Journal screen opened: read again when what it shows is more than five minutes old (or was never read). */
+    fun journalOpened() {
+        if (now - journalReadAt > JOURNAL_STALE_MS) scope.launch { refreshJournal() }
+    }
+
+    /**
+     * Deletes an entry (the owner asked, and confirmed in the screen). An entry still waiting in the outbox never reached the graph: it is only taken out of the outbox. Otherwise the
+     * entry and its mood readings go (what Gemini made from it stays, its link goes); an unreachable memory keeps the deletion waiting and the screen hides the entry meanwhile.
+     */
+    suspend fun deleteJournal(id: String): JournalResult {
+        val gone = { journalEntries.value = journalEntries.value.filterNot { it.id == id }; journalStore.save(journalEntries.value, journalReadAt, connectionKey()) }
+        if (queue.items().any { it.id == id && it.kind == JournalReader.KIND }) {
+            queue.remove(id)
+            gone()
+            return JournalResult(true, "Deleted. It had not reached your memory yet.")
+        }
+        if (!settings.neo4jConfigured || !settings.graphReady) return JournalResult(false, "Your memory is not connected, so the entry was not deleted.")
+        val bound = Templates.bind(SkillParts.SHAPE_DELETE_JOURNAL, currentWorkingSet()?.tz ?: jarvis.agent.clock.zoneName(), "phone", mapOf("id" to id))
+        val sent = try {
+            TemplateSender(graph, queue, { now }).send(bound, JournalReader.DELETE_KIND)
+        } catch (e: TemplateSender.Refused) {
+            return JournalResult(false, "Your memory refused to delete the entry (${e.why.take(120)}).")
+        }
+        gone()
+        journalEntries.value = JournalReader.merge(journalEntries.value, queue.items())
+        return JournalResult(true, if (sent == TemplateSender.Sent.QUEUED) "Deleted here; it is removed from your memory when the connection is back." else "Deleted.", sent == TemplateSender.Sent.QUEUED)
+    }
+
+    /** "Sort the journal in Gemini": the request waits in the tray with the rest and is copied for the Gemini app. Sorting the journal is the Gemini skill's job alone. */
+    fun sortJournalInGemini(): String {
+        addToTray(JOURNAL_SORT_REQUEST, Source.TEXT, "deep: sorting the journal", emptyList(), null)
+        return copyWaiting(interactive = true)
+    }
+
+    /** The screen the app was last asked to show ("open the journal" by voice or typing); the app clears it with [screenRequestHandled] once it has gone there. */
+    val screenRequest = com.kbhatiya999.jarvis.core.Watchable<ScreenRequest?>(null)
+    private var screenRequestId = 0L
+
+    /** Asks the app to show [name] (chat, today, journal, settings, or a way of saying one). False when it is not a screen the app has. */
+    fun showScreen(name: String): Boolean {
+        val screen = Screens.parse(name) ?: return false
+        screenRequest.value = ScreenRequest(screen, ++screenRequestId)
+        return true
+    }
+
+    fun screenRequestHandled(request: ScreenRequest) {
+        if (screenRequest.value == request) screenRequest.value = null
     }
 
     // ---- the voice model's function
@@ -1721,6 +1925,9 @@ class Memory internal constructor(
         /** The edit lane: how long its one request may take, and how many chat lines it sees (enough for "move that to later"). */
         private const val EDIT_TIMEOUT_MS = 30_000L
         private const val EDIT_HISTORY = 4
+        private const val JOURNAL_DUPLICATE_MS = 120_000L
+        private const val JOURNAL_MAX_CHARS = 8_000
+        private const val JOURNAL_STALE_MS = 5 * 60_000L
 
         /** How long a key is put aside after a rate limit with no reset time (a per-minute limit), and after the provider refused it (until the person fixes it). */
         private const val KEY_LIMIT_REST_MS = 60_000L
@@ -1741,6 +1948,7 @@ class Memory internal constructor(
         private const val NIGHT_SORT_PILE = 15
         private const val VOICE_CONTEXT_MAX = 2500
         private const val DIGEST_DELAY_MS = 60_000L
+        const val JOURNAL_SORT_REQUEST = "Please sort my journal: read the entries that are not sorted yet, file what they teach, add a mood reading to each, and mark them sorted."
         const val SORT_REQUEST = "Please sort what I have told you lately: file each thing where it belongs, link it to what it came from, and mark it sorted."
         private const val DIGEST_MAX_CHARS = 6000
         private const val TRIM_AGE_MS = 30L * 86_400_000L

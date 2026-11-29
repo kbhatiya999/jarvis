@@ -46,6 +46,16 @@ class WriteQueue(private val platform: Platform) {
         pending.value = list.size
     }
 
+    /** Takes a waiting write out (an entry deleted before it was ever sent). True when it was there. */
+    fun remove(id: String): Boolean {
+        val before = load(FILE)
+        val list = before.filterNot { it.id == id }
+        if (list.size == before.size) return false
+        save(FILE, list)
+        pending.value = list.size
+        return true
+    }
+
     /** Sends what is waiting, oldest first. Never throws. */
     suspend fun flush(graph: GraphStore): FlushResult = lock.withLock {
         var list = load(FILE)

@@ -22,7 +22,7 @@ The phone's prompt was one 18,000-character text (about 4.5k tokens, 22,485 with
 | `ANSWER` | a request run on the phone with all keys unlocked, or with offload-first off | 22,485 | everything, as before | the graph's three, escalate, quiet, search |
 | `WAKE` | the phone looking around on its own | 13,561 (was 22,485) | no playbook for requests, no filing, three write shapes, six queries | speak, stay quiet, quiet, search, graph |
 | `DEEP` | heavy work on the phone (unlocked only) | 22,280 | everything | graph |
-| Gemini app | everything | 23,595 (convert variant 37,043) | the union | the connector's three |
+| Gemini app | everything, journal parts included | 27,317 (convert variant 40,765) | the union | the connector's three |
 
 `SkillKitTest` prints this table and fails when a lane goes over its budget. `PromptGoldenTest` pins the length and SHA-256 of every text sent to a model (a change on purpose updates its line).
 
@@ -39,12 +39,12 @@ Gone with it: the separate classifier request, `Intent`, "You handle it yourself
 
 ## 5. How to add a purpose
 
-Add parts to `SkillParts` (and their ids to a lane's list), a `Lane` and its `Spec` (budget included) in `SkillKit`, its tools where the others are, and its writes as templates in `SkillParts.SHAPES` run through `Templates`. Nothing else changes; the Gemini skill picks the new parts up and `SKILL_VERSION` is raised.
+Add parts to `SkillParts` (and their ids to a lane's list), a `Lane` and its `Spec` (budget included) in `SkillKit`, its tools where the others are, and its writes as templates in `SkillParts.SHAPES` run through `Templates`. Nothing else changes; the Gemini skill picks the new parts up and `SKILL_VERSION` is raised. A part flagged `geminiOnly` (the journal's sort rule, its mood-reading shape, its queries) goes to the Gemini text and to no phone lane, so the phone's prompts do not change.
 
 ## 6. Not done, and not verified
 
 - **Exact-time reminders.** A reminder is a planned step; it is spoken at a wake, which the daily cap, quiet hours and spacing can move. Making asked-for reminders exempt needs a marker the skill defines (the step's origin is `prompted` for every step, so it cannot tell them apart). `Tools` still has the phone's own timed-reminder calls as the fallback.
-- **`show_screen`** (voice and typed "open the journal"), the Journal tab, tick-to-done on Today: discussed, not built.
+- **`show_screen`**, the Journal tab and the actions on Today were built on 2026-11-29: see [handover 09](../handover/09-journal-today-screens.md).
 - **Real-model behaviour** of the short lane prompts and of the slimmer wake prompt: only fake models ran. `LiveNeo4jTest` ran every template and query on a real Neo4j (including the refused second copy of a write). A trial on the phone is the check.
 - **The same fact in two places**: the working-set query and the prompt's TODAY queries are still written twice (different shapes for different readers); a test that compares their answers on a seeded graph is a follow-up. The Python lab (`docs/v3/lab`) is a third copy of the write shapes and is a schema dry run, not a model benchmark.
-- Gemini taking the regenerated, longer skill (23,595 characters; convert 37,043).
+- Gemini taking the regenerated, longer skill (27,317 characters; convert 40,765).

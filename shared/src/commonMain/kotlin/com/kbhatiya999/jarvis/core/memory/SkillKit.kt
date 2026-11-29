@@ -21,7 +21,8 @@ object SkillKit {
         val tools: () -> String = { SkillParts.TOOLS_PHONE },
         val clock: () -> String = { SkillParts.CLOCK_PHONE },
     ) {
-        val include: (SkillPart) -> Boolean = { ids == null || it.id in ids }
+        /** A phone lane never reads a part the Gemini app alone reads (the journal's sort), whatever its ids say. */
+        val include: (SkillPart) -> Boolean = { !it.geminiOnly && (ids == null || it.id in ids) }
     }
 
     private fun only(vararg ids: String): Set<String> = ids.toSet()

@@ -1,6 +1,8 @@
 package com.kbhatiya999.jarvis.core.memory
 
 import com.kbhatiya999.jarvis.core.memory.local.Capture
+import com.kbhatiya999.jarvis.core.memory.local.QueuedWrite
+import com.kbhatiya999.jarvis.core.memory.local.WriteQueue
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -72,5 +74,26 @@ object Templates {
         is Number -> JsonPrimitive(v)
         is Iterable<*> -> JsonArray(v.map { json(it) })
         else -> JsonPrimitive(v.toString())
+    }
+}
+
+/**
+ * Sends a bound template now, and keeps it in the [queue] when the memory cannot be reached, so it is sent when it can be (the ids are fixed, so a copy that already landed is refused by the
+ * unique ids and counts as sent). The one way the phone writes a template: the edit lane's changes and the journal both use it, so "sent", "waiting" and "refused" mean the same everywhere.
+ */
+internal class TemplateSender(private val graph: GraphStore, private val queue: WriteQueue, private val now: () -> Long) {
+    enum class Sent { OK, QUEUED, NOTHING_MATCHED }
+
+    /** The memory understood the statement and said no (a constraint, a syntax error): nothing was written and nothing is queued. */
+    class Refused(val why: String) : Exception(why)
+
+    suspend fun send(b: Templates.Bound, kind: String): Sent = try {
+        if (graph.run(b.statement, b.params, write = true).rows.isNotEmpty()) Sent.OK else Sent.NOTHING_MATCHED
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: GraphException) {
+        if (!e.unreachable) throw Refused(e.message ?: "refused")
+        queue.add(QueuedWrite(b.ids.firstOrNull() ?: Capture.newId(), kind, b.statement, b.params, now()))
+        Sent.QUEUED
     }
 }

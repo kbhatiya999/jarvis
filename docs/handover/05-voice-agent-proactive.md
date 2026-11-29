@@ -4,7 +4,7 @@
 
 - `LiveSession`: one Gemini Live WebSocket session (`MODEL = "models/gemini-3.8-live"`, `VOICE = "Charon"`), mic audio 16 kHz PCM up, voice 24 kHz PCM down, transcripts of both sides, tool calls. Created by `Jarvis.createSession(systemPrompt, listener, speakOnly, interruptible)`; callbacks on the main thread. It uses the Gemini key in `Jarvis.apiKey` (also settable as the Gemini key in memory settings).
 - `Jarvis.systemPrompt(extra)` = `Prompts.PERSONA` + `Prompts.context` (contacts, language rules, `addressedRules`: only answer speech meant for Jarvis, else `stay_silent`) + (memory off: `timedContext` with the pending timed reminders; **memory on: just "The current local time is ..."**) + `voiceContext()` (the working-set summary: "WHAT YOU KNOW FROM THE USER'S MEMORY") + `extra` (one of `Prompts.proactive|wakeTalk|followUp|relay`) + the conversation memory.
-- **Voice tools** (`Tools.declarations`): `send_message`, `set_timed_reminder`, `move_timed_reminder`, `cancel_timed_reminder`, `list_timed_reminders`, `stay_silent` and `end_conversation` (handled by the session), and, **only when memory is on**, `ask_jarvis` (-> `Memory.askFromVoice` -> `Memory.ask(..., Source.VOICE)`, the same front door as typing, so an edit is one cheap request; the result text is said by the voice model) and `go_quiet(until, reason)` (free, `Memory.quietUntilLocal`).
+- **Voice tools** (`Tools.declarations`): `send_message`, `set_timed_reminder`, `move_timed_reminder`, `cancel_timed_reminder`, `list_timed_reminders`, `stay_silent` and `end_conversation` (handled by the session), and, **only when memory is on**, `ask_jarvis` (-> `Memory.askFromVoice` -> `Memory.ask(..., Source.VOICE)`, the same front door as typing, so an edit is one cheap request; the result text is said by the voice model) `go_quiet(until, reason)` (free, `Memory.quietUntilLocal`), `save_journal(text, mood)` (free, `Memory.journal`: their own words, private, honest result) and `show_screen(screen)` (free, `Memory.showScreen`).
 - With memory on the voice prompt tells the model to send reminders and changes to `ask_jarvis`; the phone-local timed-reminder tools remain as the fallback and for memory-off use.
 - A voice turn does not wait for a deep run: `escalate` for a voice request runs the deep side in the background and says it will come back (`Memory.followUp` speaks the answer later).
 - After a conversation ends, `Memory.conversationEnded` schedules `digest()` (keeps what memory should hold from what the voice model answered alone).
@@ -33,3 +33,10 @@ Making a reminder the person asked for exempt from the cap (so "at 6" is exact) 
 ## 6. Jarvis to Jarvis (older, still live)
 
 `Contacts`, `Identity` (an EC P-256 key pair; the address `jarvis:<inbox topic>.<public key>`; AES-256-GCM with HKDF over ECDH: changing the format breaks messaging between versions), `Relay` (ntfy.sh topics, ciphertext only, ~12 h retention, live stream while an app holds one, poll on open and every 15 min), `Inbox`. `send_message` is the voice tool.
+
+## Changed by page 09 (journal, Today actions, Wake)
+
+- **09/2.5** done: `save_journal` and `show_screen` (section 1 above and [09](09-journal-today-screens.md)).
+- **09/2.8** done: the pure `WakeAction.next(activeOn, awake, chatListening)` decides what a tap on the Wake button does.
+- **09/3.3** done: `JarvisViewModel.startJournalTalk()` and `Prompts.JOURNAL_MODE`; the Journal screen's Talk starts it.
+- **09/3.6** done: the Wake button in the bottom bar wakes Jarvis from any screen like "Jarvis wake up": `ActiveModeService.wake` (existing), and new `awake` and `sleep(context)` (an `ACTION_SLEEP` that runs `powerDown()`); see [09](09-journal-today-screens.md).

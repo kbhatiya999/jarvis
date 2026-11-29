@@ -30,6 +30,7 @@ Everything on the phone is in SharedPreferences, app files (`filesDir`), or the 
 | `working_set.json` | `WorkingSetStore` | the last working-set row with its read time, connection and zone |
 | `catalogue.json` | `Catalogue` | titles of every filed item (max 1 MB) |
 | `write_queue.json`, `write_queue_failed.json` | `WriteQueue` | writes waiting; writes set aside after too many refusals |
+| `journal.json` | `JournalStore` | the last read of the journal (up to 200 entries, `readAt`, the connection they came from); the outbox's entries are not in it |
 | `calls.json` | `CallLog` | the last model calls with their prompts (for the Model calls screen) |
 | the rolling log (~1 MB) | `AppLog` | Settings > Logs; shared by hand |
 | Vosk model | `WakeListener.Models` | the offline phrase model (one-time download) |
@@ -52,4 +53,10 @@ Connection: `connectionMode`, `mcpUrl`, `oauthSignedIn`, `neo4jUrl/User/Database
 
 ## 6. The graph's vocabulary the code relies on
 
-Full layout: [docs/v3/06-para-schema.md](../v3/06-para-schema.md). In one paragraph: containers `Area`, `Project`, `Resource`, and `Archive` (archiving = moving the `IN` edge to the Archive, never deleting); every filed item is a `Note` with one kind (`Task`, `Routine`, `Appointment` also `Want`; `Obstacle`, `Protocol`, `Principle`, `Dynamic`, `Lesson`, `Transaction`, or plain `Note`); the acting layer is `Event` (never edited; `said`, `done`, `partial`, `missed`, `skipped`, ...; a result's key is `<want id>|<date>`), `State` (seven slots) and `Move` (`action` remind|coach-toward|check-in|...; `outcome` pending|acted|snoozed|ignored|dismissed|unknown; `due_at`); `Person {id:'me'}` holds the profile; edges `IN`, `ABOUT`, `FROM`, `BLOCKS`, ...; `visibility` normal|private|vault on every node; writers stamp `by` (`phone`, `phone-skill`, `gemini:<version>`).
+Full layout: [docs/v3/06-para-schema.md](../v3/06-para-schema.md). In one paragraph: containers `Area`, `Project`, `Resource`, and `Archive` (archiving = moving the `IN` edge to the Archive, never deleting); every filed item is a `Note` with one kind (`Task`, `Routine`, `Appointment` also `Want`; `Obstacle`, `Protocol`, `Principle`, `Dynamic`, `Lesson`, `Transaction`, or plain `Note`); the acting layer is `Event` (never edited; `said`, `done`, `partial`, `missed`, `skipped`, ...; a result's key is `<want id>|<date>`), including `journal` (the owner's own entry, private by default, sorted only by Gemini) and `observation` with `kind 'mood'`, `State` (seven slots) and `Move` (`action` remind|coach-toward|check-in|...; `outcome` pending|acted|snoozed|ignored|dismissed|unknown; `due_at`); `Person {id:'me'}` holds the profile; edges `IN`, `ABOUT`, `FROM`, `BLOCKS`, ...; `visibility` normal|private|vault on every node; writers stamp `by` (`phone`, `phone-skill`, `gemini:<version>`).
+
+## Changed by page 09 (journal, Today actions, Wake)
+
+- **09/1.3** done: `Event {type:'journal'}` (title = their words, `mood` list, `source`, `visibility` private|vault, `sorted_at`) and `Event {type:'observation', kind:'mood'}` ABOUT it; see the graph paragraph in section 6 and [09](09-journal-today-screens.md).
+- **09/1.5** done: `WorkingSet.unsortedJournal` and `lastJournalMs` (counts and a time only), see [09](09-journal-today-screens.md).
+- **09/2.1** done: `journal.json` (above); queue kinds `journal` (an entry; id = the entry's id) and `journal-delete` (a deletion waiting).

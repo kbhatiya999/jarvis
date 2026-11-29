@@ -91,7 +91,7 @@ class EditLaneTest {
         val system = (chat.seen.single().first() as ChatMessage.System).text
         assertTrue(system.length < 6_500, "${system.length} chars")
         assertFalse("THE QUERIES" in system || "Write shapes:" in system || "write-cypher" in system)
-        assertEquals(listOf("postpone", "mark", "remind", "cancel_talk", "quiet_until", "offload"), EditTools.all.map { it.name })
+        assertEquals(listOf("postpone", "mark", "remind", "cancel_talk", "quiet_until", "journal", "show_screen", "offload"), EditTools.all.map { it.name })
     }
 
     @Test fun twoItemsThatFitMakeItAskOneShortQuestionAndWriteNothing() = runBlocking<Unit> {
@@ -156,9 +156,66 @@ class EditLaneTest {
             ToolCall("c2", "mark", JsonObject(mapOf("id" to JsonPrimitive("w2"), "outcome" to JsonPrimitive("done"), "note" to JsonPrimitive("kb said"))))))))
         workingSet(m, listOf(Intention("w1", "Device purchase", System.currentTimeMillis() + 60_000L), Intention("w2", "Gym", System.currentTimeMillis() + 90_000L)))
         val a = m.ask("forget the reminder for the device and the gym is done", Source.TEXT) as Answer.Replied
-        assertTrue("Cancelled the planned step for “Device purchase”." in a.text && "Marked “Gym” as done." in a.text, a.text)
-        assertTrue(graph.calls.any { it.third && "'dismissed'" in it.first } && graph.calls.any { it.third && "e.type = \$outcome" in it.first })
-        assertTrue(m.workingSet.value!!.intentions.none { it.aboutId == "w1" }, "the cancelled step left the cache")
+        // 09/2.6: the gym had a step planned, and it is done, so its reminder ends too: nothing is raised about it later.
+        assertTrue("Cancelled the planned step for “Device purchase”." in a.text && "Marked “Gym” as done and ended its reminder." in a.text, a.text)
+        assertEquals(2, graph.calls.count { it.third && "'dismissed'" in it.first }, "the cancelled step and the finished one")
+        assertTrue(graph.calls.any { it.third && "e.type = \$outcome" in it.first })
+        assertTrue(m.workingSet.value!!.intentions.isEmpty(), "both steps left the cache")
+    }
+
+    /** 09/2.6: only done and skipped end the reminder; a partial result leaves it. */
+    @Test fun aPartialResultLeavesTheReminderInPlace() = runBlocking<Unit> {
+        val (m, graph, _) = memory(FakeChat(call("mark", "id" to "w2", "outcome" to "partial", "note" to "half")))
+        workingSet(m, listOf(Intention("w2", "Gym", System.currentTimeMillis() + 90_000L)))
+        val a = m.ask("I did half of the gym", Source.TEXT) as Answer.Replied
+        assertEquals("Marked “Gym” as partial.", a.text)
+        assertTrue(graph.calls.none { it.third && "'dismissed'" in it.first })
+        assertEquals(listOf("w2"), m.workingSet.value!!.intentions.map { it.aboutId })
+    }
+
+    /** 09/2.4: "journal ..." is one cheap request; the phone writes the entry with the journal shape, the words as given, private, and files nothing else. */
+    @Test fun aJournalRequestIsWrittenByThePhoneWithTheWordsAsGiven() = runBlocking<Unit> {
+        val chat = FakeChat(call("journal", "text" to "A hard day at work", "mood" to "Tired, calm"))
+        val (m, graph, _) = memory(chat)
+        workingSet(m); m.settings.graphReady = true
+        val a = m.ask("journal: a hard day at work", Source.TEXT) as Answer.Replied
+        assertTrue(a.wrote && a.text.startsWith("Written to your journal."), a.text)
+        assertEquals(1, chat.models.size, "one request")
+        assertEquals(1, graph.calls.count { it.third && "type: 'journal'" in it.first }, "one entry")
+        val write = graph.calls.single { it.third && "type: 'journal'" in it.first }
+        assertEquals("A hard day at work", write.second["text"]!!.jsonPrimitive.content)
+        assertEquals("[\"tired\",\"calm\"]", write.second["mood"].toString())
+        assertEquals("chat", write.second["source"]!!.jsonPrimitive.content)
+        assertEquals("private", write.second["visibility"]!!.jsonPrimitive.content)
+        assertTrue(graph.calls.none { it.third && "type = 'said'" in it.first }, "the words are the entry: no second raw copy")
+        assertEquals("A hard day at work", m.journalEntries.value.first().text)
+        assertEquals(1, m.workingSet.value!!.unsortedJournal, "Today counts it at once")
+    }
+
+    /** 09/2.4: a request to see a screen asks the app, once; a name that is no screen is refused in words. */
+    @Test fun aScreenRequestIsOfferedToTheAppAndAnUnknownOneIsRefused() = runBlocking<Unit> {
+        val (m, graph, _) = memory(FakeChat(call("show_screen", "screen" to "the Journal tab"), call("show_screen", "screen" to "the moon")))
+        workingSet(m)
+        val a = m.ask("open the journal", Source.TEXT) as Answer.Replied
+        assertEquals("Opened the journal.", a.text)
+        val req = assertNotNull(m.screenRequest.value)
+        assertEquals("journal", req.screen)
+        m.screenRequestHandled(req)
+        assertNull(m.screenRequest.value, "the app clears it once it has gone there")
+        val b = m.ask("open the moon", Source.TEXT) as Answer.Replied
+        assertTrue(b.text.startsWith("I do not have a screen called"), b.text)
+        assertNull(m.screenRequest.value)
+        assertTrue(graph.calls.none { it.third }, "showing a screen writes nothing")
+    }
+
+    /** 09/2.2: with no memory connection nothing is written and the reply says so, never "written". */
+    @Test fun aJournalWithNoMemoryConnectionIsNeverReportedAsWritten() = runBlocking<Unit> {
+        val (m, graph, _) = memory(FakeChat(call("journal", "text" to "a thought")))
+        workingSet(m); m.settings.graphReady = false
+        val a = m.ask("journal: a thought", Source.TEXT) as Answer.Replied
+        assertFalse(a.wrote)
+        assertTrue("not connected" in a.text, a.text)
+        assertTrue(graph.calls.none { it.third })
     }
 
     @Test fun aWriteTheMemoryRefusesOrDoesNotMatchIsNeverReportedAsDone() = runBlocking<Unit> {

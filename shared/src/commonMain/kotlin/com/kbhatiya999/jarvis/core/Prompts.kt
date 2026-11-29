@@ -87,6 +87,20 @@ object Prompts {
             "words, once per decision, and say what it answers. Never decide, promise a time or record anything yourself. If they are busy or say not " +
             "now, pass that to ask_jarvis too, then end the conversation. If they say nothing, that is fine."
 
+    /**
+     * Added to the voice prompt when the person starts a talk from the Journal screen (09/3.3): listen, keep their own words with `save_journal`, give no advice unless asked.
+     * Never claims anything is kept unless the tool's result says so.
+     */
+    const val JOURNAL_MODE =
+        "THE USER IS JOURNALING. They opened the Journal to tell you about their day or how they feel, by voice. Listen and let them finish. Answer briefly and warmly, and ask at most " +
+            "one gentle question, only if it helps them go on. Give no advice unless they ask. Keep what they say with save_journal: pass their own words as they said them (join what " +
+            "they said over several turns, never a summary and never your words), when they pause or say they are done. Say in a few words that it is kept, only when the result says so."
+
+    /** The same, for a voice session that is already going (a text turn, so the model reads it as context, not as something the user said). */
+    const val JOURNAL_NUDGE =
+        "(Context: the user opened the Journal to journal by voice. Listen, ask at most one gentle question, give no advice unless asked, and keep their own words with save_journal when " +
+            "they pause or are done.)"
+
     /** An answer Jarvis promised to come back with (a deeper run finished after the talk moved on): pass it on, then listen. */
     fun followUp(text: String, time: String) =
         "FOLLOW-UP. You told the user you would come back with an answer, and it is ready (the local time is $time). Say it naturally and " +

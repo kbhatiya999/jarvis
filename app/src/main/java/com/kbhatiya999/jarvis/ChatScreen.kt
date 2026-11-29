@@ -65,11 +65,7 @@ import com.kbhatiya999.jarvis.core.memory.SetupGuide
 @Composable
 fun ChatScreen(vm: JarvisViewModel) {
     val context = LocalContext.current
-    var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
-    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) vm.toggleVoice()
-    }
 
     val all = vm.jarvis.conversation.messages.observe()
     val messages = all.filter { it.inJarvisThread }
@@ -162,29 +158,8 @@ fun ChatScreen(vm: JarvisViewModel) {
             }
         }
 
-        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it },
-                placeholder = { Text("Message Jarvis") },
-                modifier = Modifier.weight(1f),
-                maxLines = 4,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { vm.sendText(input); input = "" }),
-            )
-            Spacer(Modifier.padding(4.dp))
-            if (input.isNotBlank()) {
-                // Gemini first: the one that asks Gemini now sits beside Send, so offloading is always one tap away.
-                AppButton("Gemini", if (settings.offloadFirst) ButtonKind.Primary else ButtonKind.Secondary) { vm.askGeminiNow(input); input = "" }
-                Spacer(Modifier.padding(2.dp))
-                AppButton("Send", if (settings.offloadFirst) ButtonKind.Secondary else ButtonKind.Primary) { vm.sendText(input); input = "" }
-            } else {
-                AppButton(if (vm.listening) "Stop" else "Talk", if (vm.listening) ButtonKind.Danger else ButtonKind.Primary) {
-                    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                    if (granted || vm.listening) vm.toggleVoice() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                }
-            }
-        }
+        // The message bar is one piece of the kit, shared with Today (09/3.1).
+        MessageBar(vm)
     }
 
     vm.pendingConfirm?.let { ask ->

@@ -12,7 +12,7 @@ rates below are **expectations**, not history: v3 is days old.
 | what v3 is and what is decided | [00-spec.md](00-spec.md) |
 | what kb actually does with Jarvis (the user's side) | [01-usecases/](01-usecases/00-index.md) |
 | how the memory is shaped | [06-para-schema.md](06-para-schema.md) |
-| [08-gemini-first-and-takeover-plan.md](08-gemini-first-and-takeover-plan.md) | the restructuring: Gemini first with a pinned tray, no default limits and leashes, mood and a journal, taking over the phone | **Draft** (nothing built) | yes | every milestone | the plan for the next work |
+| [08-gemini-first-and-takeover-plan.md](08-gemini-first-and-takeover-plan.md) | the restructuring: Gemini first with a pinned tray, no default limits and leashes, mood and a journal, taking over the phone | **Draft** (the journal, a first part of M4, is built: see handover 09) | yes | every milestone | the plan for the next work |
 | how the skill behaves in Gemini and on the phone | [02-jarvis-skill.md](02-jarvis-skill.md) |
 | how the Android app is built | [gemini-skill.md](gemini-skill.md) | the skill to create in the Gemini app: name, description, instructions, connector steps | **Generated** (do not edit; a test fails when it is stale) | regenerated with the code | whenever `SkillText.kt` changes | try it in Gemini Task mode; the text is 16k characters and Gemini's limit is not known |
 | [03-android-thin-client.md](03-android-thin-client.md) |
