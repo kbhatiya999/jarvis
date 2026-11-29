@@ -167,7 +167,7 @@ internal fun AuraGuide(oauth: Boolean = true, startOpen: Boolean = true) {
         }
         if (open) {
             Text("1. Open Neo4j Aura and sign in. With no instance yet, create one (a free one is enough). Jarvis checks what it holds in the next step, and changes nothing before you say so.", fontSize = 13.sp)
-            WebButton(WebSite.NEO4J_AURA, "Create or open your database", AURA_CONSOLE_URL)
+            WebButton(WebSite.NEO4J_AURA, "Open Aura and create your free database", AURA_CONSOLE_URL, primary = true, note = "Opens console.neo4j.io in your browser. Sign in with Google.")
             if (oauth) {
                 Text("2. In Aura, pick your organization in the top bar, open Security in the left menu, and turn on \"Tool authentication with Aura user\".", fontSize = 13.sp)
                 Text("3. Copy the instance's MCP address: it is in the instance's details, or build it as https://<instance id>.mcp-instances.neo4j.io with the id from the Instances list. It is not the connection address and not the query API address.", fontSize = 13.sp)

@@ -9,7 +9,9 @@ import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.kbhatiya999.jarvis.core.JarvisLog
+import com.kbhatiya999.jarvis.core.memory.GeminiDrive
 import com.kbhatiya999.jarvis.core.memory.GeminiLinks
+import com.kbhatiya999.jarvis.core.memory.GeminiTarget
 import com.kbhatiya999.jarvis.core.memory.HandOff
 import com.kbhatiya999.jarvis.core.memory.HandOffHost
 
@@ -24,16 +26,20 @@ class GeminiHandOff(
     private val email: () -> String? = { null },
     /** Open Gemini in the browser, as that account, even when the Gemini app is installed. On unless the person turned it off (see MemorySettings.handOffInBrowser). */
     private val inBrowser: () -> Boolean = { true },
+    /** 11/3.1: what to do in the Gemini app once it is open: "off", "type" or "send" (MemorySettings.geminiFillMode). */
+    private val fillMode: () -> String = { "off" },
 ) : HandOffHost {
-    override fun handOff(prompt: String, interactive: Boolean): String {
+    override fun handOff(prompt: String, interactive: Boolean, target: GeminiTarget): String {
+        if (target == GeminiTarget.APP && !installed(context)) return APP_MISSING
         copyText(context, prompt)
         // Lengths only: the prompt is the user's own words and stays out of the log.
         JarvisLog.i("HandOff", "prompt copied (${prompt.length} chars), interactive=$interactive, gemini app installed=${installed(context)}")
-        val open = target().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val open = target(target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (interactive) {
             return try {
                 context.startActivity(open)
-                HandOff.INSTRUCTION
+                val helper = armGemini(target, prompt)
+                HandOff.INSTRUCTION + appAccountNote(target) + helper
             } catch (e: Exception) {
                 JarvisLog.w("HandOff", "could not open Gemini", e)
                 "Copied, but Gemini would not open (${e.message}). Open it yourself, start a Task chat and paste."
@@ -43,10 +49,11 @@ class GeminiHandOff(
     }
 
     /** "Ask Gemini" with nothing to copy: a new Gemini chat (the browser as the default Google user, or the app), or a notification that opens it when the app is not in front. */
-    override fun openGemini(interactive: Boolean): String {
-        val open = target().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    override fun openGemini(interactive: Boolean, target: GeminiTarget): String {
+        if (target == GeminiTarget.APP && !installed(context)) return APP_MISSING
+        val open = target(target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (interactive) {
-            return try { context.startActivity(open); "Gemini is open." } catch (e: Exception) {
+            return try { context.startActivity(open); val helper = armGemini(target, null); "Gemini is open." + appAccountNote(target) + helper } catch (e: Exception) {
                 JarvisLog.w("HandOff", "could not open Gemini", e)
                 "Gemini would not open (${e.message}). Open it yourself."
             }
@@ -55,9 +62,45 @@ class GeminiHandOff(
     }
 
     /** The browser at the chosen account's chat (the default), or the Gemini app when the person chose it and it is installed. Never an address written by hand: it comes from [GeminiLinks], with the Google user's email. */
-    private fun target(): Intent =
-        if (inBrowser() || !installed(context)) browserIntent(GeminiLinks.chat(email()))
-        else context.packageManager.getLaunchIntentForPackage(GEMINI_PACKAGE)!!
+    private fun target(t: GeminiTarget): Intent = when {
+        t == GeminiTarget.APP -> appIntent()
+        t == GeminiTarget.WEB -> browserIntent(GeminiLinks.chat(email()))
+        inBrowser() || !installed(context) -> browserIntent(GeminiLinks.chat(email()))
+        else -> appIntent()
+    }
+
+    private fun appIntent(): Intent = context.packageManager.getLaunchIntentForPackage(GEMINI_PACKAGE)!!
+
+    private fun usesApp(t: GeminiTarget) = t == GeminiTarget.APP || (t == GeminiTarget.DEFAULT && !inBrowser() && installed(context))
+
+    /**
+     * After the Gemini app was opened (the person is in front of the phone): hand the helper its steps (switch to Task, type [prompt], press send when chosen, check the account). Returns what to add to the
+     * line for the person: nothing when the helper runs or has nothing to do, or how to turn it on.
+     */
+    private fun armGemini(t: GeminiTarget, prompt: String?): String {
+        if (!usesApp(t)) return ""
+        val mode = GeminiDrive.Mode.of(fillMode())
+        val steps = GeminiDrive.plan(mode, hasPrompt = prompt != null, live = false, checkAccount = true)
+        if (GeminiAccountWatcher.start(context, steps, prompt, email())) return ""
+        return if (mode != GeminiDrive.Mode.OFF && prompt != null) " To have it typed for you, turn on \"Jarvis Gemini helper\" in Accessibility settings." else ""
+    }
+
+    /** 11/3.2: the Gemini app, then Gemini Live (a hands-free talk). */
+    override fun talkInGemini(): String {
+        if (!installed(context)) return APP_MISSING
+        return try {
+            context.startActivity(appIntent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            if (GeminiAccountWatcher.start(context, GeminiDrive.plan(GeminiDrive.Mode.OFF, hasPrompt = false, live = true, checkAccount = false), null, email())) "Opening Gemini Live."
+            else "Gemini is open. Turn on \"Jarvis Gemini helper\" in Accessibility settings so I can start Gemini Live, or tap it yourself."
+        } catch (e: Exception) {
+            JarvisLog.w("HandOff", "could not open Gemini", e)
+            "Gemini would not open (${e.message})."
+        }
+    }
+
+    /** The Gemini app cannot be told which Google account to use (tested on the Pixel: no intent extra works), so say which one the web would use. */
+    private fun appAccountNote(t: GeminiTarget): String =
+        if (t == GeminiTarget.APP || (t == GeminiTarget.DEFAULT && !inBrowser() && installed(context))) " The Gemini app uses the account selected inside it." else ""
 
     private fun offer(open: Intent): Boolean {
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
@@ -81,6 +124,7 @@ class GeminiHandOff(
     companion object {
         /** The Gemini app's package id. Seen on the Pixel this was tested on (adb shell pm list packages). */
         const val GEMINI_PACKAGE = "com.google.android.apps.bard"
+        private const val APP_MISSING = "The Gemini app is not installed on this phone. Use Gemini web."
         private const val CHANNEL = "handoff"
         private const val HANDOFF_NOTIFICATION = 7
 

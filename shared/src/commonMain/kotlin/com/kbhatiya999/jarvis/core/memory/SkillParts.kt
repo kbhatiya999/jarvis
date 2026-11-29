@@ -37,7 +37,7 @@ THE GRAPH. Use only these labels and edges; never invent others. ids: randomUUID
 - Acting layer, no home: Event {id, at, type said|happened|transition|done|partial|missed|skipped|unsure|observation|decline|refiled, title, key, visibility} is never edited; a result's key is '<want id>|<YYYY-MM-DD>'. State is seven fixed nodes by slot (activity, location, energy, day_mode, window, focus, company) each with value and expires_at. Move {id, action remind|coach-toward|check-in|encourage|seek-context|rescue|connect-people|just-talk|hold, origin prompted|noticed, reason, outcome pending|acted|snoozed|ignored|dismissed|unknown, at, due_at} is what you chose to say or hold.
 """.trimIndent())
     val GRAPH_JOURNAL = geminiPart("graph.journal", """
-- Journal: Event {type 'journal', title (their own words, never edited), at, mood [words], source app|voice|chat|gemini, visibility private|vault, sorted_at}. A reading of mood is a new Event {type 'observation', kind 'mood', title (one plain line), valence -2..2, energy -2..2} with (reading)-[:ABOUT]->(entry). An entry is private by default; vault only when they say so.
+- Journal: Event {type 'journal', title (their own words, never edited), at, mood [words], source app|voice|chat|gemini, visibility private|normal|vault, sorted_at}. A reading of mood is a new Event {type 'observation', kind 'mood', title (one plain line), valence -2..2, energy -2..2} with (reading)-[:ABOUT]->(entry). The person chose private or normal when the phone or you asked; vault only when they say so.
 """.trimIndent())
     val GRAPH_WORLD = part("graph.world", """
 - World layer, no home: Person {id; id:'me' is the user and holds the profile}, Thing, Quote.
@@ -55,6 +55,7 @@ THE GRAPH. Use only these labels and edges; never invent others. ids: randomUUID
 FILING what the user tells you. Step 0: write Event type said with their words. Step 1: split it into single ideas. Step 2: pick the first kind that fits: secret (nothing) / a want that is done over days (Project) / one step (Task) / it repeats (Routine) / a fixed block or milestone date (Appointment) / it gets in the way (Obstacle) / a reusable how-to (Protocol) / what is good or off limits (Principle) / a when-then about them (Dynamic) / a lived episode (Lesson) / true and useful (Note). A stable detail of a person or thing is a property, not a Note. Step 3: choose ONE home, first match wins: it advances a live Project (IN that Project; an Obstacle goes there only if it would end with the Project) / it supports a responsibility (IN the most specific Area whose charter fits) / it is an interest with no standard (IN a Resource) / otherwise no IN (the inbox) and ask in your next reply. Never guess a home. Step 4: search the same home first and update instead of duplicating. Step 5: link FROM the Event.
 """.trimIndent())
     val FILING_JOURNAL = geminiPart("filing.journal", """
+CONSENT FIRST. Before you read any journal entry in a conversation (to sort, to review, or to understand them better), ask once: "May I read your journal, your private and normal entries, to understand you better?" Read only after a clear yes; on a no, do not read it and carry on. Do not remember the answer: ask again in the next conversation. Vault entries only if they ask.
 SORTING THE JOURNAL. Journal entries are raw words, like said Events: when the user asks you to sort, organise or review their journal, or an entry has no sorted_at, run JOURNAL 1 and take the entries oldest first. For each, derive what it holds as in FILING, linking FROM the entry: a Lesson (a lived episode and what it taught), a Dynamic (a when-then about them, only with three entries as evidence or their confirmation), a Principle (what they say is good or off limits), a Want or Obstacle (what they want, or what gets in the way). Then write one mood reading and mark the entries sorted. What comes from a private entry is private. Never edit or delete an entry, never read vault entries unless they ask, never give advice they did not ask for, and say in two lines what you made.
 """.trimIndent())
     val SHAPES_HEADER = part("shapes.header", """
@@ -94,7 +95,7 @@ Write shapes:
 - cancel a planned step (the user no longer wants the reminder or check-in; the want itself stays): MATCH (w:Want {id: §want}) SET w.next_nudge_at = null, w.updated_at = datetime({timezone: {{TZ}}}) WITH w OPTIONAL MATCH (m:Move)-[:ABOUT]->(w) WHERE m.outcome = 'pending' AND m.action <> 'hold' SET m.outcome = 'dismissed' RETURN w.id AS id, count(m) AS dismissed
 """.trimIndent())
     val SHAPE_JOURNAL = geminiPart("shape.journal", """
-- journal entry (what the user wants kept in their journal, in their own words; the phone writes this same statement, and <the time> is now): CREATE (e:Event {id: randomUUID(), type: 'journal', title: §text, at: <the time>, created_at: <the time>, mood: §mood, source: §source, visibility: §visibility, by: {{BY}}}) RETURN e.id AS id   (§mood is a list of words, possibly empty; §source is app, voice, chat or gemini; §visibility is private, or vault only when they ask)
+- journal entry (what the user wants kept in their journal, in their own words; the phone writes this same statement, and <the time> is now): CREATE (e:Event {id: randomUUID(), type: 'journal', title: §text, at: <the time>, created_at: <the time>, mood: §mood, source: §source, visibility: §visibility, by: {{BY}}}) RETURN e.id AS id   (§mood is a list of words, possibly empty; §source is app, voice, chat or gemini; §visibility is private or normal, as they answered when asked, or vault only when they ask)
 """.trimIndent())
     val SHAPE_MOOD_READING = geminiPart("shape.moodReading", """
 - mood reading of a journal entry (when you sort it: a new Event, the entry is never edited): MATCH (j:Event {id: §entry, type: 'journal'}) CREATE (o:Event {id: randomUUID(), type: 'observation', kind: 'mood', title: §reading, valence: §valence, energy: §energy, at: datetime({timezone: {{TZ}}}), created_at: datetime({timezone: {{TZ}}}), visibility: coalesce(j.visibility, 'private'), by: {{BY}}}) CREATE (o)-[:ABOUT]->(j) RETURN o.id AS id   (§reading is one plain line; §valence and §energy are whole numbers from -2 to 2)
@@ -160,7 +161,7 @@ WHAT PEOPLE ASK YOU. There are no commands: people talk to you in plain words, a
 - How much is stored: call get-schema, then MATCH (n) RETURN labels(n) AS labels, count(*) AS c ORDER BY c DESC.
 """.trimIndent())
     val ASK_JOURNAL = geminiPart("ask.journal", """
-- They journal ("journal: ...", or they tell you how their day or they feel and want it kept): write the entry with their exact words (journal entry), say it is saved and add nothing else unless they ask; do not file it as a want. How they have been lately, or what the journal shows: run JOURNAL 2 and say what you see in plain words, without diagnosing and without advice they did not ask for.
+- They journal ("journal: ...", or they tell you how their day or they feel and want it kept): ask whether it is private or normal (vault only if they ask), then write the entry with their exact words and what they chose (journal entry), say it is saved and add nothing else unless they ask; do not file it as a want. How they have been lately, or what the journal shows: once they have said yes to reading it (CONSENT FIRST), run JOURNAL 2 and say what you see in plain words, without diagnosing and without advice they did not ask for.
 """.trimIndent())
     val QUERIES_HEADER = part("queries.header", """
 THE QUERIES (TZ is already filled in).
@@ -307,7 +308,7 @@ ON THE PHONE (you read one request and act on it).
 - "Later" with no time: choose a sensible one yourself (later is about three hours on, within waking hours; this evening 18:00; tomorrow 09:00) and say which, so they can correct you. Ask one short question only when one unknown changes what you do, for example when two candidates fit.
 - Needs searching widely or thinking long (sorting what is unsorted, a review of weeks, research, a new long-term plan, restructuring, photos or documents, a long open discussion): call offload with one line why, and nothing else.
 - Keep something in their journal (the journal tool, their own words) when they say journal, or tell you how their day went or how they feel and want it written down. Show a screen of the app (show_screen) when they ask to open or go to it.
-- The user's words are saved by the phone: you do not save them.
+- Something new they tell you (not a CANDIDATES item, a question or small talk): call note; Gemini files their words. mark only when they say how an existing item went.
 """.trimIndent()
 
     /** The phone's deep side: a heavy model on the phone when the person allows it. No escalation, and it may sort. */

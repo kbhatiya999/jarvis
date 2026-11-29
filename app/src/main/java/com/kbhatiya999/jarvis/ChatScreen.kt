@@ -72,6 +72,8 @@ fun ChatScreen(vm: JarvisViewModel) {
     val entries = remember(messages) { foldChat(messages) }
     var tab by remember { mutableStateOf(TAB_JARVIS) }
     var searching by remember { mutableStateOf(false) }
+    var geminiMenu by remember { mutableStateOf(false) }
+    var showWaiting by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     val friendsNew = all.lastOrNull { !it.inJarvisThread }?.let { it.role == Message.RECEIVED } == true && tab != TAB_PEOPLE
     val requests = vm.jarvis.contacts.requests.observe()
@@ -103,7 +105,7 @@ fun ChatScreen(vm: JarvisViewModel) {
                 LaunchedEffect(vm.asking) { waited = 0; while (vm.asking) { delay(1000); waited += 1 } }
                 Text(
                     if (vm.asking) (step ?: "Working on it…") + (if (waited >= 3) " · $waited s" else "") else vm.status,
-                    fontSize = 12.sp,
+                    fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     color = if (vm.connected || vm.asking) Ui.Accent else Ui.Muted,
                 )
             }
@@ -111,10 +113,22 @@ fun ChatScreen(vm: JarvisViewModel) {
             // What is used often is an icon of its own next to the three dots: search, active mode (blue when on) and quiet (amber while Jarvis holds back).
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (tab == TAB_JARVIS) SearchIconButton(searching) { searching = !searching; query = "" }
-                ActiveIconButton(activeSwitch.enabled) { activeSwitch.set(!activeSwitch.enabled) }
+                ActiveIconButton(activeSwitch.mode) { activeSwitch.cycle() }
                 QuietIconButton(memory, clock::describe)
+                val waitingNow = settings.waiting().size
+                val copy = if (waitingNow > 0) " (copies $waitingNow)" else ""
+                Box {
+                    GeminiIconButton(waitingNow) { geminiMenu = true }
+                    androidx.compose.material3.DropdownMenu(expanded = geminiMenu, onDismissRequest = { geminiMenu = false }) {
+                        androidx.compose.material3.DropdownMenuItem(text = { Text("Gemini app$copy") }, onClick = { geminiMenu = false; vm.openGeminiNow(com.kbhatiya999.jarvis.core.memory.GeminiTarget.APP) })
+                        androidx.compose.material3.DropdownMenuItem(text = { Text("Gemini on the web$copy") }, onClick = { geminiMenu = false; vm.openGeminiNow(com.kbhatiya999.jarvis.core.memory.GeminiTarget.WEB) })
+                        if (waitingNow > 0) androidx.compose.material3.DropdownMenuItem(text = { Text(if (showWaiting) "Hide what is waiting" else "See what is waiting ($waitingNow)") }, onClick = { geminiMenu = false; showWaiting = !showWaiting })
+                    }
+                }
+                GeminiLiveIconButton { vm.talkInGemini() }
             }
             OverflowMenu { close ->
+                MenuItem("Accounts") { close(); vm.open("accounts") }
                 MenuItem("Essential settings") { close(); vm.open("essentials") }
                 if (nextWake != null && settings.proactive) MenuItem("Next look around ${clock.describe(nextWake.at)}") { close(); vm.go("today") }
                 if (showSetup) MenuItem("Hide setup reminder") { close(); settings.setupHidden = true }
@@ -128,8 +142,8 @@ fun ChatScreen(vm: JarvisViewModel) {
                 keyProblems.forEach { (text, kind) -> Chip(text, kind) }
             }
         }
-        // Always there: what waits for Gemini, one tap to send it all, or just to open Gemini.
-        GeminiBar(vm)
+        GeminiWaiting(vm, showWaiting)
+        JournalAskCard(vm)
         if (showSetup) SetupStrip(vm)
         Spacer(Modifier.padding(bottom = 6.dp))
     }) {
@@ -217,39 +231,39 @@ private fun MemoryChip(vm: JarvisViewModel, settings: MemorySettings) {
     }
 }
 
+/**
+ * 10/6.1: a message the model read as a journal entry is not written until the person says how: Private, Normal, or Not a journal (kept as a note for Gemini). Nothing is guessed, and who may
+ * read it is the person's choice.
+ */
+@Composable
+private fun JournalAskCard(vm: JarvisViewModel) {
+    val ask = vm.jarvis.memory.journalAsk.observe() ?: return
+    AppCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Text("Is this a journal entry?", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(ask.text.take(140), fontSize = 13.sp, color = Ui.Muted, maxLines = 3)
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AppButton("Private", ButtonKind.Primary, modifier = Modifier.weight(1f)) { vm.answerJournal(com.kbhatiya999.jarvis.core.memory.JournalChoice.PRIVATE) }
+            AppButton("Normal", ButtonKind.Secondary, modifier = Modifier.weight(1f)) { vm.answerJournal(com.kbhatiya999.jarvis.core.memory.JournalChoice.NORMAL) }
+        }
+        AppButton("Not a journal: just keep it", ButtonKind.Text, modifier = Modifier.fillMaxWidth()) { vm.answerJournal(com.kbhatiya999.jarvis.core.memory.JournalChoice.NOT_A_JOURNAL) }
+    }
+}
+
 // ---- the setup strip
 
 /**
- * Offload first, always in view: what waits for Gemini and one button that sends all of it as one bundle (copies it and opens Gemini); with nothing waiting the same button just opens Gemini.
- * Tapping the words opens the list, where a request can be dropped.
+ * What waits for Gemini and what was sent (11/6): shown under the top bar only when there is something to say. The Gemini icon of the bar opens "See what is waiting"; each request can be dropped.
+ * There is no banner when nothing waits.
  */
 @Composable
-private fun GeminiBar(vm: JarvisViewModel) {
+private fun GeminiWaiting(vm: JarvisViewModel, show: Boolean) {
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
-    val clock = vm.jarvis.agent.clock
     val waiting = settings.waiting()
     val sent = settings.pendingHandOffs().size
-    var open by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1f).clickable(enabled = waiting.isNotEmpty()) { open = !open }) {
-                Text(
-                    when {
-                        waiting.isNotEmpty() -> "Gemini · ${waiting.size} waiting" + if (open) " ▴" else " ▾"
-                        sent > 0 -> "Sent to Gemini · I will tell you what changed"
-                        else -> "Gemini first"
-                    },
-                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    if (waiting.isNotEmpty()) waiting.first().text.take(60) else "Ask Gemini, or send what is pending",
-                    fontSize = 12.sp, color = Ui.Muted, maxLines = 1,
-                )
-            }
-            AppButton(if (waiting.isNotEmpty()) "Copy and open Gemini" else "Open Gemini", if (waiting.isNotEmpty()) ButtonKind.Primary else ButtonKind.Secondary) { vm.openGeminiNow() }
-        }
-        if (open && waiting.isNotEmpty()) {
+    if (show && waiting.isNotEmpty()) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+            Text("Waiting for Gemini", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             waiting.forEach { item ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(item.text.take(90), fontSize = 13.sp, maxLines = 2, modifier = Modifier.weight(1f))
@@ -257,6 +271,8 @@ private fun GeminiBar(vm: JarvisViewModel) {
                 }
             }
         }
+    } else if (sent > 0 && waiting.isEmpty()) {
+        Text("Sent to Gemini: I will tell you what changed", fontSize = 12.sp, color = Ui.Muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
     }
 }
 

@@ -20,15 +20,20 @@ class Tools internal constructor(private val jarvis: Jarvis) {
             "with a deeper answer, say so and carry on. If it says the request was copied for the Gemini app, tell them to open Gemini, " +
             "start a Task chat and paste. Never decide, promise or say something was saved unless the result says so.",
             "request" to "The user's request, in their words."),
+        fn(HAND_TO_GEMINI, "The user wants a long discussion, to go deeper, or to take this to Gemini (\"let's discuss this properly\", \"take this to Gemini\", \"transfer this\"). Pass the topic in their words. " +
+            "Jarvis saves it, copies it for the Gemini app and posts a notification that opens Gemini; Gemini cannot open by itself during a talk. Tell them to tap the notification, then end the conversation. " +
+            "Never say Gemini is open or the topic is handed over unless the result says so.",
+            "topic" to "What they want to discuss, in their words."),
         fn(GO_QUIET, "The user asks you not to speak up on your own for a while (\"be quiet for an hour\", \"not today\", \"leave me alone till 5\"). " +
             "Jarvis then stays quiet until then; they can still talk to you. Say a very short acknowledgement with the time. No need for ask_jarvis.",
             "until" to "When the quiet ends, local time, as YYYY-MM-DDTHH:MM, worked out from the current local time.",
             "reason" to "Their words, in short."),
         fn(SAVE_JOURNAL, "The user wants something kept in their journal: they say journal (\"journal: ...\", \"put this in my journal\"), or they tell you about their day or how they feel and want it " +
             "written down. Pass their own words as they said them (joined if they spoke over several turns), never a summary and never your own words. Then say in a few words that it is kept. " +
-            "Never say it is kept unless the result says so. No need for ask_jarvis.",
+            "Never say it is kept unless the result says so. First ask them whether it should be private or normal, and use exactly their answer: never choose for them. No need for ask_jarvis.",
             "text" to "What to keep, in their own words.",
-            "mood" to "How they feel, in a few words separated by commas, or an empty string if they did not say."),
+            "mood" to "How they feel, in a few words separated by commas, or an empty string if they did not say.",
+            "visibility" to "private or normal, exactly as the user answered when you asked."),
         fn(SHOW_SCREEN, "The user asks to see a screen of the app (\"open the journal\", \"show me today\", \"go to settings\", \"back to the chat\"). Say a very short acknowledgement.",
             "screen" to "chat, today, journal or settings."),
     )
@@ -64,6 +69,9 @@ class Tools internal constructor(private val jarvis: Jarvis) {
             "ask_jarvis" ->
                 if (jarvis.memory.enabled) jarvis.memory.askFromVoice(args.str("request"), reply)
                 else reply(error("Memory is not switched on in this app."))
+            HAND_TO_GEMINI ->
+                if (jarvis.memory.enabled) jarvis.memory.handToGeminiFromVoice(args.str("topic"), reply)
+                else reply(error("Memory is not switched on in this app."))
             GO_QUIET -> {
                 val until = if (jarvis.memory.enabled) jarvis.memory.quietUntilLocal(args.str("until")) else null
                 reply(
@@ -73,10 +81,11 @@ class Tools internal constructor(private val jarvis: Jarvis) {
             }
             SAVE_JOURNAL ->
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
+                else if (args.str("visibility").lowercase() !in setOf("private", "normal")) reply(error("Ask the user whether it should be private or normal, then call save_journal again with their answer. Nothing was saved."))
                 else if (jarvis.memory.journalBlocker() != null) reply(error(jarvis.memory.journalBlocker() + " Tell the user it was not saved."))
                 else jarvis.scope.launch {
                     val mood = args.str("mood").split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }
-                    val r = jarvis.memory.journal(args.str("text"), mood, "private", "voice")
+                    val r = jarvis.memory.journal(args.str("text"), mood, args.str("visibility").lowercase(), "voice")
                     reply(if (r.ok) ok(r.text) else error(r.text + " Tell the user it was not saved."))
                 }
             SHOW_SCREEN -> {
@@ -120,6 +129,9 @@ class Tools internal constructor(private val jarvis: Jarvis) {
 
         /** Handled by the session itself (it mutes Jarvis until the user speaks again), not by [call]. */
         const val STAY_SILENT = "stay_silent"
+
+        /** Hand a discussion to the Gemini app: saved and queued first, then a notification opens Gemini (10/4.1). */
+        const val HAND_TO_GEMINI = "hand_to_gemini"
 
         /** Quiet until a time, asked for by voice: a free call, no model behind it. */
         const val GO_QUIET = "go_quiet"

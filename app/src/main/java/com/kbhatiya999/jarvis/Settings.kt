@@ -19,6 +19,7 @@ class Settings(context: Context) {
     }
 
     var activeEnabled by active::enabled
+    var hyper by active::hyper
     var cooldownSeconds by active::cooldownSeconds
     var quietHours by active::quietHours
     var quietRanges by active::quietRanges

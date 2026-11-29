@@ -24,19 +24,8 @@ fun GeminiAppScreen(vm: JarvisViewModel) {
     val gemini = memory.currentWorkingSet()?.geminiSkillVersion
     val older = gemini != null && gemini != SkillText.SKILL_VERSION
     val instructions = remember { GeminiSkill.instructions() }
-    var note by remember { mutableStateOf<String?>(null) }
     Page("Gemini app", onBack = { vm.closeScreen() }) {
-        Group {
-            PrefRow("Google account", settings.googleEmail.ifBlank { "Not set: tell Jarvis the email Gemini is signed in with" }, onClick = { vm.open("google-account", "gemini-app") })
-            PrefRow("Connector", if (settings.connectorAdded) "${GeminiSkill.CONNECTOR_NAME}, added" else "Not added yet") { Chip(if (settings.connectorAdded) "Added" else "To do", if (settings.connectorAdded) ChipKind.Ok else ChipKind.Warn) }
-            PrefRow("Skill", when { !settings.skillAdded -> "Not added yet"; older -> "Gemini has version $gemini, this app has version ${SkillText.SKILL_VERSION}"; else -> "Added, version ${SkillText.SKILL_VERSION}" }) {
-                Chip(if (!settings.skillAdded) "To do" else if (older) "Older" else "Current", if (!settings.skillAdded) ChipKind.Warn else if (older) ChipKind.Warn else ChipKind.Ok)
-            }
-            PrefRow("Last test", if (settings.geminiTested) "It worked" else if (settings.geminiTestToken != null) "Waiting for Gemini" else "Not run", last = true) {
-                AppButton("Test", ButtonKind.Secondary) { note = if (memory.startGeminiTest()) null else "This device cannot open Gemini." }
-            }
-        }
-        note?.let { Hint(it, Ui.Bad) }
+        Group { PrefRow("Connector, skill, account and test", if (settings.connectorAdded && settings.skillAdded) "Set up: see Accounts" else "Not finished: see Accounts", onClick = { vm.open("accounts", "gemini-app") }, last = true) { Chip(if (settings.connectorAdded && settings.skillAdded) "Added" else "To do", if (settings.connectorAdded && settings.skillAdded) ChipKind.Ok else ChipKind.Warn) } }
         if (!settings.connectorAdded || !settings.skillAdded) {
             AppButton("Set up, step by step", modifier = Modifier.fillMaxWidth()) { vm.open("setup", "gemini-app") }
         }
@@ -52,9 +41,35 @@ fun GeminiAppScreen(vm: JarvisViewModel) {
         SectionLabel("Hand-offs")
         Group {
             SettingRow("offload-first", vm)
+            SettingRow("gemini-fill", vm)
             SettingRow("gemini-in-browser", vm, last = true)
         }
         SectionLabel("Good to know")
         GeminiOwnMemoryNote()
     }
+}
+
+/** 11/2.2: the Gemini app's account rows (the Google user, the account check, the connector, the skill, the last test), now a section of Accounts. */
+@Composable
+internal fun GeminiAppStatusRows(vm: JarvisViewModel) {
+    val memory = vm.jarvis.memory
+    val settings = memory.settings.live()
+    memory.workingSet.observe()
+    val gemini = memory.currentWorkingSet()?.geminiSkillVersion
+    val older = gemini != null && gemini != SkillText.SKILL_VERSION
+    var note by remember { mutableStateOf<String?>(null) }
+        Group {
+            PrefRow("Gemini helper", if (GeminiAccountWatcher.isEnabled(androidx.compose.ui.platform.LocalContext.current)) "On: types, switches to Task, starts Live and checks the account" else "Off: turn it on in Accessibility settings to let Jarvis type in Gemini") {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                AppButton(if (GeminiAccountWatcher.isEnabled(context)) "Manage" else "Turn on", ButtonKind.Secondary) { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+            PrefRow("Connector", if (settings.connectorAdded) "${GeminiSkill.CONNECTOR_NAME}, added" else "Not added yet") { Chip(if (settings.connectorAdded) "Added" else "To do", if (settings.connectorAdded) ChipKind.Ok else ChipKind.Warn) }
+            PrefRow("Skill", when { !settings.skillAdded -> "Not added yet"; older -> "Gemini has version $gemini, this app has version ${SkillText.SKILL_VERSION}"; else -> "Added, version ${SkillText.SKILL_VERSION}" }) {
+                Chip(if (!settings.skillAdded) "To do" else if (older) "Older" else "Current", if (!settings.skillAdded) ChipKind.Warn else if (older) ChipKind.Warn else ChipKind.Ok)
+            }
+            PrefRow("Last test", if (settings.geminiTested) "It worked" else if (settings.geminiTestToken != null) "Waiting for Gemini" else "Not run", last = true) {
+                AppButton("Run test", ButtonKind.Secondary) { note = if (memory.startGeminiTest()) null else "This device cannot open Gemini." }
+            }
+        }
+    note?.let { Hint(it, Ui.Bad) }
 }

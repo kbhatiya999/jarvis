@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kbhatiya999.jarvis.core.ListenMode
 import com.kbhatiya999.jarvis.core.ActiveMode
 import com.kbhatiya999.jarvis.core.memory.Talkativeness
 
@@ -63,7 +64,10 @@ internal object SettingCatalog {
         // ---- Jarvis
         SettingEntry("active-mode", "Jarvis", "Active mode", "Chat, the three dots") { vm, last ->
             val sw = rememberActiveSwitch(vm)
-            PrefSwitch("Active mode", if (sw.enabled) "On: Jarvis can speak up and listen" else "Off: no voice, only notifications", sw.enabled, last) { sw.set(it) }
+            ChoiceRow(
+                "Active mode", "Active: Jarvis can speak up and listen, and wakes by voice after you start it. Hyper: the phone listens for \"Jarvis\" all the time, even locked, with no Google routine (uses more battery).",
+                listOf(ListenMode.OFF to "Off", ListenMode.ACTIVE to "Active", ListenMode.HYPER to "Hyper"), sw.mode, last,
+            ) { sw.choose(it) }
         },
         SettingEntry("reach-me", "Jarvis", "How Jarvis reaches you", "Jarvis page, when Jarvis has something to say") { vm, last ->
             val memory = vm.jarvis.memory
@@ -135,7 +139,7 @@ internal object SettingCatalog {
                 settings.offloadFirst, last,
             ) { settings.offloadFirst = it }
         },
-        SettingEntry("run-on-phone", "Models and Gemini", "Run everything on this phone", "Models & keys") { vm, last ->
+        SettingEntry("run-on-phone", "Models and Gemini", "Run everything on this phone", "Models") { vm, last ->
             val memory = vm.jarvis.memory
             val settings = memory.settings.live()
             var asking by remember { mutableStateOf(false) }
@@ -158,9 +162,40 @@ internal object SettingCatalog {
                 }
             }
         },
-        SettingEntry("auto-ranking", "Models and Gemini", "Automatic ranking", "Models & keys") { vm, last ->
+        SettingEntry("auto-ranking", "Models and Gemini", "Automatic ranking", "Models") { vm, last ->
             val settings = vm.jarvis.memory.settings.live()
             PrefSwitch("Automatic ranking", if (settings.autoRanking) "Jarvis tests the models and puts the best first" else "Off: the order of the lists, as you ticked them", settings.autoRanking, last) { settings.autoRanking = it }
+        },
+        SettingEntry("accounts", "Models and Gemini", "Accounts", "Settings, Accounts") { vm, last ->
+            val settings = vm.jarvis.memory.settings.live()
+            PrefRow("Accounts", accountsSummary(settings), onClick = { vm.open("accounts", vm.screen) }, last = last) { KeysChip(settings) }
+        },
+        // 11/2.5: the email is typed right here: no screen to open for the common case. Several emails: pick one; the default is what Gemini web opens as.
+        SettingEntry("gemini-account", "Models and Gemini", "Gemini account", "Accounts") { vm, last ->
+            val settings = vm.jarvis.memory.settings.live()
+            var email by remember { mutableStateOf("") }
+            val valid = email.isBlank() || com.kbhatiya999.jarvis.core.memory.GeminiLinks.isEmail(email)
+            val emails = settings.googleEmails()
+            PrefRow("Gemini account", settings.webEmail() ?: "Not set: type the email you use with Gemini")
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.OutlinedTextField(
+                    value = email, onValueChange = { email = it }, singleLine = true, isError = !valid, modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Email") }, placeholder = { Text(settings.webEmail() ?: "you@gmail.com") },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email),
+                )
+                if (!valid) Hint("That does not look like an email address.", Ui.Bad)
+                AppButton("Save", ButtonKind.Primary, enabled = email.isNotBlank() && valid, modifier = Modifier.fillMaxWidth()) {
+                    if (settings.addGoogleEmail(email)) { settings.googleEmail = email; email = "" }
+                }
+                if (emails.size > 1) ChoiceRow("Use another saved email", null, emails.map { it to it }, settings.webEmail().orEmpty(), last = true) { settings.googleEmail = it }
+            }
+        },
+        SettingEntry("gemini-fill", "Models and Gemini", "Fill Gemini for me", "Gemini app") { vm, last ->
+            val settings = vm.jarvis.memory.settings.live()
+            ChoiceRow(
+                "Fill Gemini for me", "After Jarvis opens the Gemini app: type what you handed over into a Task chat (or the chat that is open). Needs \"Jarvis Gemini helper\" in Accessibility settings.",
+                listOf("off" to "Paste myself", "type" to "Type it, I send", "send" to "Type and send"), settings.geminiFillMode, last,
+            ) { settings.geminiFillMode = it }
         },
         SettingEntry("gemini-in-browser", "Models and Gemini", "Open Gemini in the browser", "Gemini app") { vm, last ->
             val settings = vm.jarvis.memory.settings.live()
@@ -187,7 +222,7 @@ internal object EssentialsStore {
     private const val KEY = "ids"
 
     /** What a new install shows: a first guess at the settings that matter most. */
-    val DEFAULT = listOf("offload-first", "active-mode", "reach-me", "quiet-hours", "interrupt", "gemini-in-browser")
+    val DEFAULT = listOf("offload-first", "active-mode", "reach-me", "quiet-hours", "interrupt", "gemini-account", "gemini-in-browser")
 
     private var state = mutableStateOf<List<String>?>(null)
 

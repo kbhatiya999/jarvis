@@ -41,7 +41,7 @@ class JournalTest {
         val (m, graph) = memory()
         val r = m.journal("A hard day at work", listOf("Tired"), "private", "app")
         assertTrue(r.ok && !r.queued, r.text)
-        assertEquals("Written to your journal.", r.text)
+        assertEquals("Written to your journal, as private.", r.text)
         val w = entryWrites(graph).single()
         assertEquals("A hard day at work", w.second["text"]!!.jsonPrimitive.content)
         assertEquals(platform.now.toString(), w.second["atMs"]!!.jsonPrimitive.content, "the phone's own clock, not the time it arrives")

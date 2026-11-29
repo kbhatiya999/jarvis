@@ -1,15 +1,21 @@
 package com.kbhatiya999.jarvis.core.memory
 
+/** Where a hand-off opens Gemini (10/3.1): the web (as the Google user in the link), the Gemini app, or what the person's setting says. */
+enum class GeminiTarget { DEFAULT, WEB, APP }
+
 /** The platform's half of a hand-off: the clipboard and opening the Gemini app. Android sets one; iOS does not (iOS is on hold). */
 interface HandOffHost {
     /**
      * Puts [prompt] on the clipboard and opens the Gemini app. With [interactive] false (a spoken request, a notification reply) the app is
      * not in front, so it offers an "Open Gemini" notification instead. Returns one line to tell the user.
      */
-    fun handOff(prompt: String, interactive: Boolean): String
+    fun handOff(prompt: String, interactive: Boolean, target: GeminiTarget = GeminiTarget.DEFAULT): String
+
+    /** 11/3.2: opens the Gemini app and starts Gemini Live (a hands-free talk). Returns one line to tell the person. */
+    fun talkInGemini(): String = "This device cannot open Gemini."
 
     /** Opens Gemini with nothing copied (the "Ask Gemini" button): a new chat, as the chosen Google user. Returns one line to tell the user. */
-    fun openGemini(interactive: Boolean): String = "This device cannot open Gemini."
+    fun openGemini(interactive: Boolean, target: GeminiTarget = GeminiTarget.DEFAULT): String = "This device cannot open Gemini."
 }
 
 /**

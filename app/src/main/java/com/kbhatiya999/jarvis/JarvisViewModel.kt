@@ -131,6 +131,14 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     fun answerConfirm(yes: Boolean) { pendingConfirm?.answer?.complete(yes) }
 
     /** A hand-off card's "Copy and open Gemini". */
+    /** 10/6.2: the person's answer to "journal entry?" under a message. */
+    fun answerJournal(choice: com.kbhatiya999.jarvis.core.memory.JournalChoice) {
+        jarvis.memory.answerJournalAskAsync(choice) { jarvis.conversation.addDecision(it) }
+    }
+
+    /** 11/3.2: opens the Gemini app and starts Gemini Live. */
+    fun talkInGemini(): String = jarvis.memory.talkInGemini()
+
     fun openGemini(prompt: String): String = jarvis.memory.openGemini(prompt)
 
     /** The mic is on: keep it working when the screen locks (a microphone foreground service). */
@@ -190,7 +198,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The pinned bar: send everything that waits for Gemini, or just open Gemini when nothing does. */
-    fun openGeminiNow(): String = jarvis.memory.copyWaiting(interactive = true)
+    fun openGeminiNow(target: com.kbhatiya999.jarvis.core.memory.GeminiTarget = com.kbhatiya999.jarvis.core.memory.GeminiTarget.DEFAULT): String = jarvis.memory.copyWaiting(interactive = true, target = target)
 
     fun sendText(text: String) {
         val t = text.trim()

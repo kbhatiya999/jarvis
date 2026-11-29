@@ -66,6 +66,8 @@ class Memory internal constructor(
     private val journalStore = JournalStore(jarvis.platform)
 
     /** The journal as the Journal screen shows it (09/2.1): what was last read from the graph, the entries still waiting in the outbox first. A copy for the screen; the graph holds the truth. */
+    /** 10/6.1: a message the model read as a journal entry waits here, unwritten, until the person says Private, Normal or Not a journal. Survives a restart. */
+    val journalAsk = com.kbhatiya999.jarvis.core.Watchable<JournalAsk?>(loadJournalAsk())
     val journalEntries = com.kbhatiya999.jarvis.core.Watchable(JournalReader.merge(journalStore.entries(connectionKey()), queue.items()))
     private var journalReadAt = journalStore.readAt()
 
@@ -604,11 +606,11 @@ class Memory internal constructor(
      * Copies everything waiting for Gemini as one bundle and opens Gemini ([interactive]: the app is in front; else a notification carries the tap). What was copied is now sent, not
      * waiting: it is remembered so memory is read afterwards ([checkHandOffs]). With nothing waiting, it just opens Gemini. Returns one line to tell the person.
      */
-    fun copyWaiting(interactive: Boolean): String {
+    fun copyWaiting(interactive: Boolean, target: GeminiTarget = GeminiTarget.DEFAULT): String {
         val host = handOffHost ?: return "This device cannot open Gemini."
         val items = HandOff.bundled(settings.waiting(), jarvis.agent.clock.nowForPrompt())
-        if (items.isEmpty()) return host.openGemini(interactive)
-        val note = host.handOff(HandOff.bundle(items, jarvis.agent.clock.nowForPrompt()), interactive)
+        if (items.isEmpty()) return host.openGemini(interactive, target)
+        val note = host.handOff(HandOff.bundle(items, jarvis.agent.clock.nowForPrompt()), interactive, target)
         items.forEach { settings.addPendingHandOff(PendingHandOff(it.text, now)) }
         settings.removeWaiting(items)
         val left = settings.waiting().size
@@ -700,9 +702,90 @@ class Memory internal constructor(
                 is EditPlan.Reply -> replied(plan.text, source, model, wrote = false)
                 is EditPlan.Offload -> offload(text, source, "deep: ${plan.reason}", captured = capture(text, source))
                 is EditPlan.Act -> act(plan.calls, candidates, text, source, model, ws)
+                is EditPlan.Note -> note(text, source, model, plan.why)
             }
         }
         return offload(text, source, "offloaded first: no model could read the request", captured = capture(text, source))
+    }
+
+    private fun loadJournalAsk(): JournalAsk? = try {
+        settings.journalAskJson?.let { raw ->
+            val o = kotlinx.serialization.json.Json.parseToJsonElement(raw) as JsonObject
+            val text = (o["text"] as? JsonPrimitive)?.contentOrNull ?: return null
+            JournalAsk(
+                text, (o["mood"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty(),
+                (o["source"] as? JsonPrimitive)?.contentOrNull ?: "chat", (o["at"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L,
+            )
+        }
+    } catch (e: Exception) { null }
+
+    private fun setJournalAsk(ask: JournalAsk?) {
+        journalAsk.value = ask
+        settings.journalAskJson = ask?.let {
+            buildJsonObject {
+                put("text", it.text); put("source", it.source); put("at", it.at.toString())
+                put("mood", JsonArray(it.mood.map { m -> JsonPrimitive(m) }))
+            }.toString()
+        }
+    }
+
+    /**
+     * 10/6.2: the person's answer to "journal entry?". Private or Normal writes the entry with that visibility (the words exactly as said, no raw copy); Not a journal keeps the same words as
+     * a note for Gemini to file. Returns one line to tell the person.
+     */
+    suspend fun answerJournalAsk(choice: JournalChoice): String {
+        val ask = journalAsk.value ?: return "There is nothing waiting to be kept."
+        return when (choice) {
+            JournalChoice.PRIVATE, JournalChoice.NORMAL -> {
+                val r = journal(ask.text, ask.mood, if (choice == JournalChoice.PRIVATE) "private" else "normal", ask.source)
+                if (r.ok) setJournalAsk(null)
+                r.text
+            }
+            JournalChoice.NOT_A_JOURNAL -> {
+                val id = keepAsNote(ask.text, if (ask.source == "voice") Source.VOICE else Source.TEXT, "not a journal entry")
+                setJournalAsk(null)
+                if (id != null) "Kept as a note, queued for Gemini to file." else "Kept on the phone as a note, queued for Gemini to file; it reaches your memory when the connection is back."
+            }
+        }
+    }
+
+    /**
+     * 11/3.6: text shared into Jarvis from another app (Share on a Gemini answer, then Jarvis): kept as said and queued for Gemini to file, like [note]. Returns the line for the person.
+     */
+    suspend fun keepShared(text: String): String {
+        val words = text.trim().take(GeminiDrive.SHARED_MAX_CHARS)
+        if (words.isEmpty()) return "There was nothing to keep."
+        if (!enabled) return "Memory is not set up yet, so nothing was kept."
+        val id = keepAsNote(words, Source.TEXT, "shared from another app")
+        return if (id != null) "Kept, and queued for Gemini to file." else "Kept on the phone and queued for Gemini to file; it reaches your memory when the connection is back."
+    }
+
+    fun keepSharedAsync(text: String, done: (String) -> Unit) { jarvis.scope.launch { done(keepShared(text)) } }
+
+    /** 11/3.2: opens the Gemini app and starts Gemini Live. */
+    fun talkInGemini(): String = handOffHost?.talkInGemini() ?: "This device cannot open Gemini."
+
+    /** [answerJournalAsk] from the screen: runs it and reports the line when done. */
+    fun answerJournalAskAsync(choice: JournalChoice, done: (String) -> Unit = {}) {
+        jarvis.scope.launch { done(answerJournalAsk(choice)) }
+    }
+
+    /** Saves [words] as said and queues them for Gemini to file. Returns the Event's id, or null when it is still waiting in the outbox. */
+    private suspend fun keepAsNote(words: String, source: Source, why: String): String? {
+        val id = capture(words, source, idWhenQueued = true)
+        addToTray(words, source, "kept: $why", listOf("kept on the phone as said; Gemini files it"), id)
+        if (id != null) refreshWorkingSet()
+        return id
+    }
+
+    /**
+     * 10/1.1: something new to keep (a hurdle, a lesson, a fact). The words are saved as said before anything else, so the phone can use them as context at once ("Said lately"),
+     * and the request waits in the tray for Gemini to file it properly. Nothing is marked or acted on here.
+     */
+    private suspend fun note(text: String, source: Source, model: ModelRef, why: String): Answer {
+        val id = keepAsNote(text, source, why)
+        val line = if (id != null) "Saved, and queued for Gemini to file." else "Saved on the phone and queued for Gemini to file; it reaches your memory when the connection is back."
+        return replied(line, source, model, wrote = id != null)
     }
 
     /** What a set of changes came to: a line for each (what was done, or why not), whether anything was written, and whether a write waits in the outbox. */
@@ -739,13 +822,12 @@ class Memory internal constructor(
                     continue
                 }
                 EditTools.JOURNAL -> {
-                    val r = journal(PhoneTools.arg(call, "text"), moodWords(PhoneTools.arg(call, "mood")), "private", if (source == Source.VOICE) "voice" else "chat")
-                    lines += r.text
-                    if (r.ok) {
-                        wrote = true
-                        if (r.queued) queued = true
-                        jarvis.conversation.addDecision("Saved: " + r.text)
-                    }
+                    // 10/6.1: never guess that it is a journal entry, and never choose who may read it: ask first. Nothing is written until the answer.
+                    val words = PhoneTools.arg(call, "text").trim()
+                    if (words.isEmpty()) { lines += "There was nothing to write in the journal."; continue }
+                    setJournalAsk(JournalAsk(words, moodWords(PhoneTools.arg(call, "mood")), if (source == Source.VOICE) "voice" else "chat", now))
+                    lines += if (source == Source.VOICE) "Should I keep that in your journal as private, or as normal? Or is it not a journal entry?"
+                    else "Is that a journal entry? Choose below: Private, Normal, or Not a journal."
                     continue
                 }
             }
@@ -907,7 +989,7 @@ class Memory internal constructor(
         }
         when {
             r.rows.isNotEmpty() -> {
-                val titles = r.strings("title").joinToString("; ") { it.take(60) }
+                val titles = r.strings("title").joinToString("; ") { it.take(140) }
                 jarvis.conversation.addDecision("Since the hand-off, memory has ${r.rows.size} new entr${if (r.rows.size == 1) "y" else "ies"}: $titles")
                 settings.clearPendingHandOffs()
                 refreshWorkingSet()
@@ -1301,7 +1383,8 @@ class Memory internal constructor(
         lastJournal?.let { (k, at, id) -> if (k == key && now - at < JOURNAL_DUPLICATE_MS) return JournalResult(true, "That is already in your journal.", id = id) }
         val secret = MemoryConvert.secretShaped(words)
         val kept = if (secret) MemoryConvert.REDACTED else words.take(JOURNAL_MAX_CHARS)
-        val vis = if (visibility == "vault") "vault" else "private"
+        val vis = when (visibility) { "vault" -> "vault"; "normal" -> "normal"; else -> "private" } // 10/6.2: the person chooses private or normal; vault only from the Journal screen
+        if (visibility == "vault" && source != "app") return JournalResult(false, "A vault entry can only be written from the Journal screen.")
         val moods = mood.map { it.trim().lowercase().take(24) }.filter { it.isNotEmpty() }.distinct().take(5)
         val from = if (source in setOf("app", "voice", "chat")) source else "app"
         val bound = Templates.bind(
@@ -1325,7 +1408,8 @@ class Memory internal constructor(
         val said = when {
             secret -> "That looked like a secret, so I only wrote that something was withheld."
             vis == "vault" -> "Written to your journal, in the vault."
-            else -> "Written to your journal."
+            vis == "normal" -> "Written to your journal, as normal."
+            else -> "Written to your journal, as private."
         }
         return JournalResult(true, if (queued) "$said It is saved on the phone and reaches your memory when the connection is back." else said, queued, id)
     }
@@ -1419,6 +1503,37 @@ class Memory internal constructor(
         }
     }
 
+    /**
+     * 10/4.1: "take this to Gemini" said in a voice talk. The words are saved as said first, queued in the tray, and the bundle is copied with an "Open Gemini" notification (the app is not in front
+     * during a talk, so Android may not open Gemini by itself). Returns the line for the person, or null when this device cannot open Gemini.
+     */
+    suspend fun handToGeminiNow(topic: String): String? {
+        val host = handOffHost ?: return null
+        val words = topic.trim()
+        val id = capture(words, Source.VOICE, idWhenQueued = true)
+        addToTray(words, Source.VOICE, "discussion: handed over by voice", listOf("kept on the phone as said; Gemini carries on the discussion"), id)
+        return copyWaiting(interactive = false).also { if (id != null) refreshWorkingSet() }
+    }
+
+    /** `hand_to_gemini` from a Live session: never says it is done unless it was; the result tells the voice model exactly what to say. */
+    fun handToGeminiFromVoice(topic: String, reply: (JsonObject) -> Unit) {
+        if (topic.isBlank()) return reply(error("There is nothing to hand over: ask what they want to talk about."))
+        jarvis.scope.launch {
+            val note = try {
+                handToGeminiNow(topic)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                reply(error("Could not hand it over (${e.message ?: e::class.simpleName}). Tell the user nothing was handed over."))
+                return@launch
+            }
+            reply(
+                if (note == null) error("This phone cannot open Gemini. Tell the user nothing was handed over.")
+                else result("$note Gemini is NOT open yet: they tap the notification to open it, then start a Task chat and paste. Say that in a few words, then end the conversation. Never say Gemini is open."),
+            )
+        }
+    }
+
     private fun result(text: String) = JsonObject(mapOf("result" to JsonPrimitive(text)))
     private fun error(text: String) = JsonObject(mapOf("error" to JsonPrimitive(text)))
 
@@ -1447,7 +1562,8 @@ class Memory internal constructor(
             try {
                 oauth.completeSignIn(callbackUrl)
                 settings.oauthSignedIn = true
-                done(null)
+                // 11/4.1: a sign-in is only useful once the database answers, so look now: setup counts the step as done only when the database was reached.
+                checkGraph { _, problem -> done(problem?.let { "Signed in, but the database did not answer: $it" }) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: OAuthException) {
@@ -1960,3 +2076,9 @@ class Memory internal constructor(
         const val WAKE_SOURCE = "wake"
     }
 }
+
+/** 10/6.1: words the model read as a journal entry, waiting for the person's answer. */
+data class JournalAsk(val text: String, val mood: List<String>, val source: String, val at: Long)
+
+/** 10/6.2: what the person answers to "journal entry?". */
+enum class JournalChoice { PRIVATE, NORMAL, NOT_A_JOURNAL }

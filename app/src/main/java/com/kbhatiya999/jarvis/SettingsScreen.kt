@@ -49,12 +49,15 @@ fun SettingsScreen(vm: JarvisViewModel) {
 
         Group { PrefRow("Essentials", "${EssentialsStore.ids(LocalContext.current).size} settings that matter most, in one place", onClick = { vm.open("essentials", "settings") }, last = true) }
 
+        SectionLabel("Accounts")
+        Group { PrefRow("Accounts", accountsSummary(settings), onClick = { vm.open("accounts", "settings") }, last = true) { KeysChip(settings) } }
+
         SectionLabel("Jarvis")
         Group { PrefRow("Jarvis", jarvisSummary(vm), onClick = { vm.open("jarvis", "settings") }, last = true) }
 
         SectionLabel("Models, memory, Gemini")
         Group {
-            PrefRow("Models & keys", modelsSummary(settings), onClick = { vm.open("models", "settings") }) { KeysChip(settings) }
+            PrefRow("Models", modelsSummary(settings), onClick = { vm.open("models", "settings") })
             PrefRow("Memory", memorySummary(settings), onClick = { vm.open("memory", "settings") }) { MemoryChip(settings) }
             PrefRow("Gemini app", geminiSummary(settings), onClick = { vm.open("gemini-app", "settings") }, last = true) { GeminiChip(settings) }
         }
@@ -87,6 +90,15 @@ internal fun jarvisSummary(vm: JarvisViewModel): String {
     return how + " · " + talkativeLabel(settings) + if (active.quietHours) " · quiet " + HourRange.describe(active.quietRanges).removePrefix("quiet ") else ""
 }
 
+/** "3 of 4 keys working · you@gmail.com": the Accounts row in one line. */
+@Composable
+internal fun accountsSummary(settings: MemorySettings): String {
+    settings.live()
+    val working = Provider.entries.count { settings.keyUsable(it) }
+    val expected = Provider.entries.count { !it.optional || settings.key(it) != null }
+    return "$working of $expected keys working · " + (settings.webEmail() ?: "no Google email yet")
+}
+
 @Composable
 private fun modelsSummary(settings: MemorySettings): String {
     settings.live()
@@ -97,7 +109,7 @@ private fun modelsSummary(settings: MemorySettings): String {
 }
 
 @Composable
-private fun memorySummary(settings: MemorySettings): String = when (settings.live().memoryState) {
+internal fun memorySummary(settings: MemorySettings): String = when (settings.live().memoryState) {
     MemoryState.NO_LOGIN -> "Not signed in"
     MemoryState.UNTESTED -> "Signed in, not checked yet"
     MemoryState.NOT_SET_UP -> "Signed in, database not set up"
@@ -117,7 +129,7 @@ private fun geminiSummary(settings: MemorySettings): String {
 }
 
 @Composable
-private fun MemoryChip(settings: MemorySettings) {
+internal fun MemoryChip(settings: MemorySettings) {
     when (settings.live().memoryState) {
         MemoryState.READY -> Chip("Ready", ChipKind.Ok)
         MemoryState.NO_LOGIN -> Chip("Sign in", ChipKind.Warn)

@@ -23,7 +23,10 @@ class ChatBarGuardTest {
         assertTrue("fun IconAction(" in kit && "fun QuietIconButton(" in kit && "fun ActiveIconButton(" in kit && "fun SearchIconButton(" in kit)
         assertTrue("IconTone.Amber -> Ui.WarnBg" in kit && "IconTone.Amber -> Ui.Warn" in kit, "a quiet is amber")
         assertTrue("IconTone.Blue -> Ui.Accent" in kit, "active mode is blue")
-        assertTrue("if (quiet) IconTone.Amber" in kit && "if (on) IconTone.Blue" in kit, "lit only while it is on")
+        assertTrue("if (quiet) IconTone.Amber" in kit && "if (open) IconTone.Blue" in kit, "lit only while it is on")
+        assertTrue("IconTone.Green -> Ui.Ok" in kit && "IconTone.Red -> Ui.Bad" in kit, "10/5.4: active is solid green, hyper is solid red")
+        assertTrue("ListenMode.ACTIVE -> IconTone.Green" in kit && "ListenMode.HYPER -> IconTone.Red" in kit && "ListenMode.OFF -> IconTone.Plain" in kit, "three modes, three colours")
+        assertTrue("OffPersonIcon" in kit && "HyperPersonIcon" in kit && "ActivePersonIcon" in kit, "three different icons")
     }
 
     @Test fun thereIsNoYouHandleItYourselfAndEverythingOnThisPhoneIsOnlyUnderLockInSettings() {

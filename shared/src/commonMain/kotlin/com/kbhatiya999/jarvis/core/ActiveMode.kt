@@ -100,6 +100,32 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
             ?: if (store.get(WAKE) == "true") WAKE_ALWAYS else WAKE_CONVERSATION // 0.8.x had an on/off switch
         set(v) = store.set(WAKE_MODE, v.takeIf { it in WAKE_MODES } ?: WAKE_CONVERSATION)
 
+    /**
+     * 10/5.1 Hyper mode: the phone listens for "Jarvis" all the time, even on the lock screen, with no Google routine in between, and never rests (no battery, Battery Saver or quiet-hour rests; the
+     * checks for speaking out loud stay). Costs battery and keeps the microphone in use, so it is a separate, visible state from active mode.
+     */
+    var hyper: Boolean
+        get() = store.get(HYPER) == "true"
+        set(v) = store.set(HYPER, v.toString())
+
+    /** The offline "Jarvis" listener runs all the time: in hyper mode, or when voice commands are set to always. */
+    val listensAlways: Boolean get() = hyper || wakeMode == WAKE_ALWAYS
+
+    /**
+     * 11/1.1: whether hearing the name while idle should wake Jarvis. It must follow the same rule that keeps the listener running ([listensAlways]); it once checked only the voice-command setting, so in hyper
+     * mode the name was heard and ignored. Not twice within [NAME_WAKE_GAP_MS], so a voice on the TV does not start talk after talk.
+     */
+    fun wakesOnName(nowMs: Long, lastWakeMs: Long, sessionOpen: Boolean): Boolean =
+        listensAlways && !sessionOpen && nowMs - lastWakeMs > NAME_WAKE_GAP_MS
+
+    /** Why [wakesOnName] said no, for the log (so a name that is heard and ignored never hides). */
+    fun nameIgnoredReason(nowMs: Long, lastWakeMs: Long, sessionOpen: Boolean): String? = when {
+        wakesOnName(nowMs, lastWakeMs, sessionOpen) -> null
+        sessionOpen -> "a conversation is already going"
+        !listensAlways -> "voice commands are set to only while talking, and hyper is off"
+        else -> "less than ${NAME_WAKE_GAP_MS / 1000} seconds since the last wake"
+    }
+
     /** The phone stops listening for "Jarvis" in quiet hours (unless charging), to save battery. No longer shown: it follows the quiet hours. */
     var wakePauseAtNight: Boolean
         get() = store.get(WAKE_NIGHT) != "false"
@@ -115,6 +141,7 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
      * (it costs nothing then).
      */
     fun wakePauseReason(hour: Int, batteryPercent: Int, charging: Boolean, batterySaver: Boolean): String? = when {
+        hyper -> null
         charging -> null
         batterySaver -> "Battery Saver is on"
         wakeMinBattery > 0 && batteryPercent in 0 until wakeMinBattery -> "battery below $wakeMinBattery%"
@@ -185,6 +212,8 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
         private val WAKE_MODES = setOf(WAKE_ALWAYS, WAKE_CONVERSATION, WAKE_OFF)
         private const val WAKE_MODE = "wake_mode"
         private const val WAKE_NIGHT = "wake_pause_night"
+        private const val HYPER = "hyper"
+        const val NAME_WAKE_GAP_MS = 10_000L
         private const val WAKE_MIN_BATTERY = "wake_min_battery"
         private const val INTERRUPT_MODE = "interrupt_mode"
         private const val WAKE = "wake_enabled"
@@ -198,5 +227,18 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
         private const val QUIET_RANGES = "quiet_ranges"
         private const val SPEAK_ON_CALLS = "speak_on_calls"
         private const val LAST = "last_prompt_at"
+    }
+}
+
+/** 10/5.1: what the microphone is doing for Jarvis: nothing, active mode, or hyper mode (listening for the name all the time). */
+enum class ListenMode {
+    OFF, ACTIVE, HYPER;
+
+    /** What one tap on the mode icon does: off, then active, then hyper, then off again. */
+    fun next(): ListenMode = when (this) { OFF -> ACTIVE; ACTIVE -> HYPER; HYPER -> OFF }
+
+    companion object {
+        /** [running]: active mode is on and its service is up. Hyper only counts while it is. */
+        fun of(running: Boolean, hyper: Boolean): ListenMode = when { !running -> OFF; hyper -> HYPER; else -> ACTIVE }
     }
 }

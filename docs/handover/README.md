@@ -26,6 +26,8 @@ This folder says how the code is put together, so nobody has to read it all agai
 | [07-build-test-release.md](07-build-test-release.md) | mise/Tilt tasks, versions, signing, CI, the test suites and how to run the live ones |
 | [08-decisions-gaps-gotchas.md](08-decisions-gaps-gotchas.md) | decisions with dates, what is not done, what is not verified, traps |
 | [09-journal-today-screens.md](09-journal-today-screens.md) | the numbered plan for the Journal tab, Today actions, `show_screen` and the Wake button; one heading per change number `09/x.y` |
+| [10-gemini-account-hyper-wake.md](10-gemini-account-hyper-wake.md) | the numbered plan for the Gemini account (email), the two Gemini buttons, hyper mic mode, hand-over by voice and the hurdle `note` tool; one heading per change number `10/x.y` |
+| [11-accounts-and-hyper-fix.md](11-accounts-and-hyper-fix.md) | the numbered plan for the hyper wake fix, the Accounts area and a smoother Gemini app hand-off; one heading per change number `11/x.y` |
 
 ## Path prefixes used below
 

@@ -63,6 +63,7 @@ class Jarvis private constructor(val platform: Platform) {
             append("\n\nWHAT YOU KNOW FROM THE USER'S MEMORY ").append(it)
             append("\nAnswer questions about what is planned, due or recent from this at once. Anything that should change their memory or plans goes through ask_jarvis.")
         }
+        if (memory.enabled) append("\nIf they want a long discussion, to go deeper, or say to take this to Gemini, call hand_to_gemini with the topic in their words, then follow its result: never say Gemini is open or that something is handed over before the result says so.")
         if (extra != null) append("\n\n").append(extra)
         val memory = conversation.memoryText()
         if (memory.isNotEmpty()) append("\n\n").append(Prompts.MEMORY_INTRO).append('\n').append(memory)

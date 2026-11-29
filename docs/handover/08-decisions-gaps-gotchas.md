@@ -82,3 +82,14 @@ Nothing from 2026-11-29 has been reported back from the phone. In particular: **
 ## Changed by page 09 (journal, Today actions, Wake)
 
 - **09/4.2** done: this page (decisions, not built, not verified, traps).
+
+## Added by page [10](10-gemini-account-hyper-wake.md) (2026-11-29)
+- **Decisions:** the Gemini account is an email, not a number (numbers follow the browser's sign-in order); the Gemini app cannot be pointed at an account, so Jarvis checks which one it opened (accessibility, 60 s after it opens the app); journal entries are never guessed (Jarvis asks Private, Normal or Not a journal) and Gemini asks before reading the journal, each conversation; hyper mode listens all the time with no rests.
+- **Not verified on a phone:** the account check (tap position and toolbar id come from one dump), the two bar buttons, the spoken hand-over, hyper mode (lock screen, battery), the icons, the journal card.
+- **Traps:** a background start of Gemini is refused by Android, so a spoken hand-over is a notification tap; the iOS targets do not have `putIfAbsent` (shared code must not use it).
+- **Open:** the wrong "partial" result on the kitchen-cloths routine (key `<routine id>|2026-11-29`) is still in the user's Aura database; repairing it waits for their OK.
+
+## Added by page [11](11-accounts-and-hyper-fix.md) (2026-11-29)
+- **Decisions:** accounts live in one Accounts area (Settings, the three dots, Essentials), keys left Models; the Gemini email is typed in its Essentials row; the Gemini app extras (type, Task, send, Live, open chat) need the "Jarvis Gemini helper" and are off by default; Share to Jarvis keeps an answer as a note.
+- **Traps:** an accessibility service only sees view ids when its configuration has `flagReportViewIds`; Gemini's chat screen has unlabelled and non-clickable controls (Task, the picture), so the helper taps by position; `putIfAbsent` is JVM-only (iOS targets).
+- **Not verified on a phone:** Accounts, the helper's steps, the share target, Live.

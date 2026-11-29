@@ -76,3 +76,16 @@ Rules, enforced by tests that read the sources (so a violation fails `mise run t
 - **09/3.4** done: `TodayScreen.kt` rewritten with action rows and a message bar; see [09](09-journal-today-screens.md).
 - **09/3.5** done: `JarvisViewModel.screenRequests`, `MainActivity` route.
 - **09/3.6** done: `WakeButton.kt` and `ActiveModeService.awake/sleep`.
+
+## Added by page [10](10-gemini-account-hyper-wake.md)
+- **Gemini account:** one email field (the Essentials row `gemini-account`, and the Google section of Accounts); no guide.
+- **Gemini bar:** two buttons, "Gemini web" and "Gemini app", and under it the journal card (`JournalAskCard`) while a journal question waits ([10](10-gemini-account-hyper-wake.md) 3.2, 6.1).
+- **Mode icon:** three icons in three colours (grey struck-through person, solid green, solid red with waves) from `ActiveIconButton(mode, onNext)`; `IconTone` has `Green` and `Red` ([10](10-gemini-account-hyper-wake.md) 5.4).
+- **Account check:** a second accessibility service, `GeminiAccountWatcher.kt`, on the Gemini app screen row ([10](10-gemini-account-hyper-wake.md) 2.3).
+
+## Added by page [11](11-accounts-and-hyper-fix.md)
+- **Settings** is now: Essentials, **Accounts**, Jarvis, Models / Memory / Gemini app, People & language, Appearance, Help. **Accounts** (`AccountsScreen.kt`, screen `accounts`) gathers the Google users, the Gemini app's connector, skill and account check, the model keys, the memory login and your Jarvis address; also reached from the chat's three dots and from Essentials. "Models" has no Keys tab any more ([11](11-accounts-and-hyper-fix.md) 2.2 to 2.5).
+
+- **Gemini bar** also has "Talk in Gemini Live"; the Gemini app page has "Fill Gemini for me" (`gemini-fill`); the share sheet has "Keep in Jarvis" (`ShareReceiverActivity`) ([11](11-accounts-and-hyper-fix.md) 3.1 to 3.6).
+- **Setup** shows each part as one scrollable page with a status card on top and one Done; the sign-in's redirect returns to it and the database is checked at once ([11](11-accounts-and-hyper-fix.md) 4.1 to 4.3).
+- **Gemini** is two round icons in the chat top bar next to search, active mode and quiet: a spark that opens an app-or-web menu (with a count while requests wait) and a sound-bars icon for Gemini Live; there is no banner ([11](11-accounts-and-hyper-fix.md) 6.1).

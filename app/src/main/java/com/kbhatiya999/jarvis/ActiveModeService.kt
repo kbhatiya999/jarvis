@@ -139,8 +139,9 @@ class ActiveModeService : Service() {
         if (instance !== this || destroyed) return
         main.removeCallbacks(recheckWake)
         val mode = jarvis.active.wakeMode
-        val ready = mode != ActiveMode.WAKE_OFF && WakeListener.Models.ready(this)
-        val always = ready && mode == ActiveMode.WAKE_ALWAYS
+        val hyper = jarvis.active.hyper
+        val ready = (hyper || mode != ActiveMode.WAKE_OFF) && WakeListener.Models.ready(this)
+        val always = ready && jarvis.active.listensAlways
         wakePaused = if (always) pauseReason() else null
         // Night starts and ends on the clock: look again in a while.
         if (always) main.postDelayed(recheckWake, WAKE_RECHECK_MS)
@@ -156,7 +157,10 @@ class ActiveModeService : Service() {
             wake?.stop()
             wake = null
         }
+        holdWake(hyper && wake != null)
         val why = when {
+            hyper && !ready -> "hyper mode needs the speech model"
+            hyper -> "hyper: always listening"
             mode == ActiveMode.WAKE_OFF -> "voice commands are off"
             !ready -> "speech model not downloaded"
             always && wakePaused != null -> "resting: $wakePaused"
@@ -171,7 +175,16 @@ class ActiveModeService : Service() {
         if (session == null) update(idleText())
     }
 
+    /** 10/5.2: in hyper mode keep the CPU awake while the phrase listener runs, so it hears the name with the screen off. Re-taken at every look (about every 5 minutes) so it can never be stuck on. */
+    private fun holdWake(hold: Boolean) {
+        val lock = hyperLock ?: getSystemService(android.os.PowerManager::class.java)
+            .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "jarvis:hyper").also { it.setReferenceCounted(false); hyperLock = it }
+        if (hold) lock.acquire(WAKE_RECHECK_MS * 3) else if (lock.isHeld) lock.release()
+    }
+    private var hyperLock: android.os.PowerManager.WakeLock? = null
+
     private fun idleText() = when {
+        jarvis.active.hyper && wake != null -> "Hyper: say \"Jarvis\" any time"
         wake != null -> "Say \"Jarvis\""
         wakePaused != null -> "Resting ($wakePaused): say \"Hey Google, open Jarvis Talk\""
         else -> "Say \"Hey Google, open Jarvis Talk\" to talk"
@@ -298,7 +311,9 @@ class ActiveModeService : Service() {
         val s = session
         if (s == null) {
             // Idle and always listening: the name wakes Jarvis (not twice within ten seconds, so a voice on the TV does not start talk after talk).
-            if (jarvis.active.wakeMode == ActiveMode.WAKE_ALWAYS && System.currentTimeMillis() - lastNameWake > 10_000L) { lastNameWake = System.currentTimeMillis(); wakePhrase() }
+            val now = System.currentTimeMillis()
+            if (jarvis.active.wakesOnName(now, lastNameWake, sessionOpen = false)) { lastNameWake = now; wakePhrase() }
+            else JarvisLog.i(TAG, "name heard, not waking: ${jarvis.active.nameIgnoredReason(now, lastNameWake, sessionOpen = false)}")
             return
         }
         if (jarvis.active.interruptMode != ActiveMode.INTERRUPT_NAME) return
@@ -348,6 +363,7 @@ class ActiveModeService : Service() {
         if (instance === this) try { unregisterReceiver(power); unregisterReceiver(screen) } catch (e: IllegalArgumentException) { }
         wake?.stop()
         wake = null
+        holdWake(false)
         Chime.stop()
         end(sound = false, reason = "service stopped")
         if (streaming) jarvis.relay.releaseStream()

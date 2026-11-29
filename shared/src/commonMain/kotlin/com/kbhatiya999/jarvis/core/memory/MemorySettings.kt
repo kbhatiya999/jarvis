@@ -716,6 +716,16 @@ class MemorySettings(
         set(v) { store.set("quiet_until", v.toString()); bump() }
 
     // ---- speaking up on its own (the wake-ups)
+    /** 11/3.1: what Jarvis does in the Gemini app once it opens it: `off` (the person pastes), `type` (types it, the person taps send) or `send`. Needs the "Jarvis Gemini helper" accessibility service. */
+    var geminiFillMode: String
+        get() = store.get("gemini_fill")?.takeIf { it in setOf("off", "type", "send") } ?: "off"
+        set(v) { store.set("gemini_fill", v); bump() }
+
+    /** 10/6.1: the words of a message the model read as a journal entry, waiting for the person to say private, normal or not a journal. JSON, or null when nothing is waiting. */
+    var journalAskJson: String?
+        get() = store.get("journal_ask")?.takeIf { it.isNotEmpty() }
+        set(v) { store.set("journal_ask", v ?: ""); bump() }
+
     /** Jarvis wakes itself, thinks, and speaks up when something is worth raising. On by default: it is what Jarvis is for. */
     var proactive: Boolean
         get() = store.get("proactive") != "false"

@@ -64,5 +64,7 @@ fun call(name: String, vararg args: Pair<String, String>, id: String = "c1") =
 
 class FakeHost : HandOffHost {
     val prompts = mutableListOf<Pair<String, Boolean>>()
-    override fun handOff(prompt: String, interactive: Boolean): String { prompts += prompt to interactive; return "Copied (fake)." }
+    val targets = mutableListOf<GeminiTarget>()
+    override fun handOff(prompt: String, interactive: Boolean, target: GeminiTarget): String { prompts += prompt to interactive; targets += target; return "Copied (fake)." }
+    override fun openGemini(interactive: Boolean, target: GeminiTarget): String { targets += target; return "Opened (fake)." }
 }

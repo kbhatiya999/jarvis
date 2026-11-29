@@ -60,3 +60,11 @@ Full layout: [docs/v3/06-para-schema.md](../v3/06-para-schema.md). In one paragr
 - **09/1.3** done: `Event {type:'journal'}` (title = their words, `mood` list, `source`, `visibility` private|vault, `sorted_at`) and `Event {type:'observation', kind:'mood'}` ABOUT it; see the graph paragraph in section 6 and [09](09-journal-today-screens.md).
 - **09/1.5** done: `WorkingSet.unsortedJournal` and `lastJournalMs` (counts and a time only), see [09](09-journal-today-screens.md).
 - **09/2.1** done: `journal.json` (above); queue kinds `journal` (an entry; id = the entry's id) and `journal-delete` (a deletion waiting).
+
+## Added by page [10](10-gemini-account-hyper-wake.md)
+- `jarvis_active`: `hyper` (true or false). `jarvis_memory`: `journal_ask` (the words and mood of a message waiting for "journal entry?", JSON, or empty). Nothing is stored for Gemini's journal consent: Gemini asks again each conversation. A journal entry's `visibility` is now `private`, `normal` or `vault` ([10](10-gemini-account-hyper-wake.md) 5.1, 6.1, 6.3).
+
+## Added by page [11](11-accounts-and-hyper-fix.md)
+- The Accounts area moved screens, not storage: keys, the Google emails, the Aura login and your Jarvis identity are stored where they were ([11](11-accounts-and-hyper-fix.md) 2.3).
+
+- `jarvis_memory`: `gemini_fill` (`off`, `type` or `send`) ([11](11-accounts-and-hyper-fix.md) 3.1).

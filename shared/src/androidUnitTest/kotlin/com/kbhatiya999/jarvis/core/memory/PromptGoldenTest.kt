@@ -7,7 +7,7 @@ import kotlin.test.assertEquals
 /**
  * The safety net for cutting the skill into parts: the texts Jarvis sends to models, by length and SHA-256. A refactor that only moves text between parts must leave
  * every one of these as it was; a change on purpose updates the line it changes (and the commit says why). On purpose so far: the postpone, cancel and inbox write shapes and the "later" line of the
- * playbook (skill version 5), the wake lane reading fewer parts (24,584 to 15,534 characters), and the journal parts that only the Gemini text carries (skill version 6, 09/1.4: the four phone lanes did not change). The Gemini skill and its convert variant are also compared whole with
+ * playbook (skill version 5), the wake lane reading fewer parts (24,584 to 15,534 characters), and the journal parts that only the Gemini text carries (skill version 6, 09/1.4:  the four phone lanes did not change). The Gemini skill and its convert variant are also compared whole with
  * docs/v3/gemini-skill.md by [GeminiSkillTest].
  *
  * To print the table after a change on purpose: `JARVIS_PRINT_GOLDEN=1 mise exec -- ./gradlew :shared:cleanTestDebugUnitTest :shared:testDebugUnitTest --tests '*PromptGoldenTest' -i`
@@ -35,7 +35,7 @@ class PromptGoldenTest {
     )
 
     /** The version the Gemini text below is pinned at. When the Gemini skill's hash changes, raise [SkillText.SKILL_VERSION] and this together: Gemini's copy has to be pasted again. */
-    private val geminiVersion = "6"
+    private val geminiVersion = "7"
 
     private val golden = mapOf(
         "phone quick" to (22986 to "572f00f4525fb273028cbda4e1c73cac3d2e0cf72cecf0a221126cba2f6b78e2"),
@@ -43,8 +43,8 @@ class PromptGoldenTest {
         "phone quick, voice, no profile" to (23024 to "ca6458c2d5f6398cf4752441a5ac0d0afbdfd067728d10dda982403321cfbe70"),
         "phone deep" to (22858 to "bbb302dea0c3e9102fb5821fc64f4afd5193de72fdcb6aa20bd73d78bbae9a99"),
         "phone wake" to (15534 to "a3eeccd867a0a304f69838f1f3afd937a9da2b02d00a16023c58cc8554117fe6"),
-        "gemini skill" to (27317 to "bb13a5d08a590cfe44583370779e1fb8d87d3381f87840479e2d90a170d47509"),
-        "gemini convert instructions" to (40765 to "9824c9d7326030a33c931c544ddecabafdfe773c13f3e5823b4fadb0665f7d7b"),
+        "gemini skill" to (27915 to "37326b219a382f61f465620e99e3b1265064db0b026bea8457715055da2d51ef"),
+        "gemini convert instructions" to (41363 to "ef13dc8e6cd7e0d702c03144c0eba539002bb9c5cc9f1724f94e404112c110d7"),
         "digest" to (691 to "868d200b47bd4bdce2970f02effeb74162331914762e4c837a9f8885c9e59e58"),
         "wake rules" to (1567 to "8b02cb690580e7dfd097318789cf30326942d9df7aa6a1a88ffffc25aba10d94"),
     )

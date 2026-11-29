@@ -163,15 +163,53 @@ class OffloadTest {
         assertTrue(m.settings.waiting().isEmpty())
     }
 
+    // ---- 10/4: handing a discussion to Gemini by voice
+
+    @Test fun aSpokenHandOverSavesTheWordsQueuesThemAndOnlyOffersTheNotification() = runBlocking<Unit> {
+        val host = FakeHost()
+        val graph = FakeGraph { _, _, w -> if (w) qr(listOf("id"), listOf("row-1")) else qr(emptyList()) }
+        val m = Memory(jarvis, graph, FakeChat()); m.handOffHost = host; m.settings.clearWaiting(); m.settings.graphReady = true
+        val note = m.handToGeminiNow("let's talk through my savings plan properly")
+        assertTrue(note != null && "Copied" in note, note)
+        assertEquals(1, graph.calls.count { it.third && "type = 'said'" in it.first }, "the words were saved as said")
+        assertEquals(listOf(false), host.prompts.map { it.second }, "not interactive: a notification, not an opened app")
+        assertTrue("savings plan" in host.prompts.single().first)
+        assertEquals(0, m.settings.waiting().size, "what was copied is no longer waiting")
+        assertEquals(1, m.settings.pendingHandOffs().size, "and is remembered so memory is read afterwards")
+    }
+
+    @Test fun aPhoneThatCannotOpenGeminiNeverClaimsAHandOver() = runBlocking<Unit> {
+        val m = Memory(jarvis, FakeGraph(), FakeChat()); m.handOffHost = null
+        assertEquals(null, m.handToGeminiNow("anything"))
+        var out: kotlinx.serialization.json.JsonObject? = null
+        m.handToGeminiFromVoice(" ") { out = it }
+        assertTrue(out!!.containsKey("error"), "an empty topic is refused")
+    }
+
+    // ---- 10/3: the bar's two buttons choose the target
+
+    @Test fun theWebAndAppButtonsEachCarryTheirTargetAndTheDefaultIsUnchanged() = runBlocking<Unit> {
+        val host = FakeHost()
+        val m = Memory(jarvis, FakeGraph(), FakeChat()); m.handOffHost = host; m.settings.clearWaiting()
+        m.copyWaiting(interactive = true, target = GeminiTarget.WEB)
+        m.copyWaiting(interactive = true, target = GeminiTarget.APP)
+        m.openGeminiEmpty()
+        assertEquals(listOf(GeminiTarget.WEB, GeminiTarget.APP, GeminiTarget.DEFAULT), host.targets)
+        m.settings.addWaiting(TrayItem("t1", "remember to ask about the plan", 1L, Source.TEXT, "deep: x", emptyList(), null))
+        m.copyWaiting(interactive = true, target = GeminiTarget.APP)
+        assertEquals(GeminiTarget.APP, host.targets.last(), "a bundle goes to the chosen target too")
+        assertEquals(1, host.prompts.size)
+    }
+
     @Test fun withNothingWaitingTheBarJustOpensGemini() = runBlocking<Unit> {
         val host = object : HandOffHost {
             var opened = 0
-            override fun handOff(prompt: String, interactive: Boolean) = "copied"
-            override fun openGemini(interactive: Boolean): String { opened++; return "opened" }
+            override fun handOff(prompt: String, interactive: Boolean, target: GeminiTarget) = "copied"
+            override fun openGemini(interactive: Boolean, target: GeminiTarget): String { opened++; return "opened" }
         }
         val m = Memory(jarvis, FakeGraph(), FakeChat()); m.handOffHost = host; m.settings.clearWaiting()
         assertEquals("opened", m.openGeminiEmpty()); assertEquals(1, host.opened)
-        assertEquals("This device cannot open Gemini.", object : HandOffHost { override fun handOff(prompt: String, interactive: Boolean) = "" }.openGemini(true))
+        assertEquals("This device cannot open Gemini.", object : HandOffHost { override fun handOff(prompt: String, interactive: Boolean, target: GeminiTarget) = "" }.openGemini(true))
         assertNull(Memory(jarvis, FakeGraph(), FakeChat()).also { it.handOffHost = null }.handOffHost)
     }
 

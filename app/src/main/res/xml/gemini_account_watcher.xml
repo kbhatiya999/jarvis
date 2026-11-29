@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 10/2.3, 11/3: reads and acts on the Gemini app, only for about a minute after Jarvis opens it: switch to Task, type the hand-off (and press send only when chosen), start Gemini Live, check which Google account it is on. Limited to the Google app (the Gemini app's home) and the Gemini launcher package. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:canRetrieveWindowContent="true"
+    android:canPerformGestures="true"
+    android:accessibilityFlags="flagReportViewIds|flagIncludeNotImportantViews|flagRetrieveInteractiveWindows"
+    android:packageNames="com.google.android.googlequicksearchbox,com.google.android.apps.bard"
+    android:description="@string/gemini_watcher_description"
+    android:notificationTimeout="400" />

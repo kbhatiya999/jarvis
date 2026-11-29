@@ -117,10 +117,10 @@ object Ui {
 enum class ButtonKind { Primary, Secondary, Text, Danger, Done }
 
 /**
- * The one button. Every button in the app is this, so none is drawn on its own: a screen picks a [kind] and nothing else about how it looks. Every kind is a SOLID, bright block that
- * stands out from the page and the cards, so it reads as something to press and not as a read-only row: Primary (the accent) is what you came to do, one per screen; Secondary
- * another real action; Danger (red) always confirmed; Done (green) a finished step; Text (a quiet block) cancel or skip. Never an outline or a dim tint. A button that cannot be
- * pressed is a dull block with muted text. The colours are the theme's (Theme.kt). `AppButtonGuardTest` fails for a screen that uses a Material button or chip directly.
+ * The one button. Every button in the app is this, so none is drawn on its own: a screen picks a [kind] and nothing else about how it looks. One loud button per screen, the rest quiet but plainly
+ * tappable (11/5): [Primary] (solid accent) is what you came to do; [Secondary] another real action: a light-blue block with bold blue text; [Text] a small action (back, drop, hide, add another):
+ * bold blue text, no block; [Danger] red bold text on a light red block, always confirmed; [Done] (solid green) a finished step. A button that cannot be pressed has faded text and no fill (a Primary
+ * or Done one keeps a dull block, so the main button is still seen). No outlines. The colours are the theme's (Theme.kt). `AppButtonGuardTest` fails for a screen that uses a Material button or chip directly.
  */
 @Composable
 fun AppButton(text: String, kind: ButtonKind = ButtonKind.Primary, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
@@ -128,16 +128,18 @@ fun AppButton(text: String, kind: ButtonKind = ButtonKind.Primary, enabled: Bool
     val m = modifier.heightIn(min = 48.dp)
     val (container, content) = when (kind) {
         ButtonKind.Primary -> Ui.Accent to Ui.OnAccent
-        ButtonKind.Secondary -> Ui.Secondary to Ui.OnSecondary
-        ButtonKind.Danger -> Ui.Bad to Ui.OnBad
+        ButtonKind.Secondary -> Ui.Highlight to Ui.Accent
+        ButtonKind.Danger -> Ui.BadBg to Ui.Bad
         ButtonKind.Done -> Ui.Ok to Ui.OnOk
-        ButtonKind.Text -> Ui.Quiet to Ui.OnQuiet
+        ButtonKind.Text -> Color.Transparent to Ui.Accent
     }
-    Button(onClick, m, enabled, shape = shape, colors = fill(container, content)) { Text(text, color = if (enabled) content else Ui.Muted, fontWeight = FontWeight.SemiBold) }
+    val dullBlock = kind == ButtonKind.Primary || kind == ButtonKind.Done
+    Button(
+        onClick, m, enabled, shape = shape,
+        colors = ButtonDefaults.buttonColors(containerColor = container, contentColor = content, disabledContainerColor = if (dullBlock) Ui.Surface2 else Color.Transparent, disabledContentColor = Ui.Muted),
+        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+    ) { Text(text, color = if (enabled) content else Ui.Muted.copy(alpha = 0.7f), fontWeight = FontWeight.Bold) }
 }
-
-@Composable
-private fun fill(container: Color, content: Color) = ButtonDefaults.buttonColors(containerColor = container, contentColor = content, disabledContainerColor = Ui.Surface2, disabledContentColor = Ui.Muted)
 
 /**
  * One choice among a few that are not a segmented row ([PrefChoice]): a pill, filled with the accent when it is the chosen one and a solid quiet block when it is not. A list of these
@@ -179,22 +181,22 @@ fun keySite(p: com.kbhatiya999.jarvis.core.memory.Provider) = when (p) {
  * [AppButton]); one per place that sends you to a site.
  */
 @Composable
-fun WebButton(site: WebSite, label: String, url: String, modifier: Modifier = Modifier) {
+fun WebButton(site: WebSite, label: String, url: String, modifier: Modifier = Modifier, primary: Boolean = false, note: String? = null) {
     val context = LocalContext.current
     val shape = RoundedCornerShape(14.dp)
+    // [primary]: the link IS the next thing to do (a setup step that starts on a website): the accent fill of the page's one main button, a verb for a label, nothing else competing.
+    val fill = if (primary) Ui.Accent else Ui.Highlight
+    val on = if (primary) Ui.OnAccent else Ui.Accent
     Row(
-        modifier.fillMaxWidth().heightIn(min = 64.dp).clip(shape).background(Ui.Secondary, shape)
-            .clickable(role = Role.Button) { GeminiHandOff.openInBrowser(context, url) }.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+        modifier.fillMaxWidth().heightIn(min = if (primary) 72.dp else 64.dp).clip(shape).background(fill, shape)
+            .clickable(role = Role.Button) { GeminiHandOff.openInBrowser(context, url) }.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(40.dp).background(Ui.Accent, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-            Text(site.initial, color = Ui.OnAccent, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        }
         Column(Modifier.weight(1f)) {
-            Text(label, color = Ui.OnSecondary, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text("Opens ${site.displayName} · ${site.host}", color = Ui.OnSecondary.copy(alpha = 0.7f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, color = on, fontWeight = FontWeight.Bold, fontSize = if (primary) 18.sp else 16.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(note ?: "Opens ${site.displayName} in your browser (${site.host})", color = on.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        Box(Modifier.size(32.dp).background(Ui.OnSecondary, CircleShape), contentAlignment = Alignment.Center) { Text("↗", color = Ui.Secondary, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+        Box(Modifier.size(36.dp).background(on, CircleShape), contentAlignment = Alignment.Center) { Text("↗", color = if (primary) fill else Ui.Background, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
     }
 }
 
@@ -457,17 +459,29 @@ private val SearchIcon = navIcon("search", "M11 4a7 7 0 1 0 0.001 0zM16.5 16.5L2
 /** A person with arms up: Jarvis is listening for its name. */
 private val ActivePersonIcon = navIcon("active", "M12 3.5a1.9 1.9 0 1 0 0.001 0zM12 8v6.5M12 9.5L7 6.5M12 9.5l5-3M12 14.5l-3.5 6M12 14.5l3.5 6")
 
+/** The same person, arms down and struck through: Jarvis is not listening (10/5.4). */
+private val OffPersonIcon = navIcon("active-off", "M12 3.5a1.9 1.9 0 1 0 0.001 0zM12 8v6.5M12 9.5L8 13M12 9.5l4 3.5M12 14.5l-3.5 6M12 14.5l3.5 6M4 4l16 16")
+
+/** The person with sound waves on both sides: hyper mode, listening for the name all the time (10/5.4). */
+private val HyperPersonIcon = navIcon("active-hyper", "M12 3.5a1.9 1.9 0 1 0 0.001 0zM12 8v6.5M12 9.5L7.5 7M12 9.5l4.5-2.5M12 14.5l-3 6M12 14.5l3 6M3.5 7.5c-1 1.7-1 3.8 0 5.5M20.5 7.5c1 1.7 1 3.8 0 5.5")
+
 /** Two z's, a big one and a small one: Jarvis sleeps for a while. */
+/** A four-pointed spark: Gemini (11/6). */
+private val GeminiSparkIcon = navIcon("gemini", "M12 3c.6 4.6 3.4 7.4 9 9-5.6 1.6-8.4 4.4-9 9-.6-4.6-3.4-7.4-9-9 5.6-1.6 8.4-4.4 9-9z")
+
+/** Sound bars: a hands-free talk, Gemini Live (11/6). */
+private val LiveWaveIcon = navIcon("live", "M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4")
+
 private val ZzzIcon = navIcon("quiet", "M4.5 5.5h6l-6 7h6M13.5 11.5h5l-5 6.5h5")
 
 /** How a bar icon looks: [Plain] is off, [Blue] is on (the accent), [Amber] is on and holding something back (a quiet). */
-enum class IconTone { Plain, Blue, Amber }
+enum class IconTone { Plain, Blue, Amber, Green, Red }
 
 /** One round icon button of a top bar, the same size and look as the three dots; [tone] lights it. [label] is what a screen reader says and the tooltip. */
 @Composable
 fun IconAction(icon: ImageVector, label: String, tone: IconTone = IconTone.Plain, onClick: () -> Unit) {
-    val fill = when (tone) { IconTone.Plain -> Ui.Quiet; IconTone.Blue -> Ui.Highlight; IconTone.Amber -> Ui.WarnBg }
-    val tint = when (tone) { IconTone.Plain -> Ui.OnQuiet; IconTone.Blue -> Ui.Accent; IconTone.Amber -> Ui.Warn }
+    val fill = when (tone) { IconTone.Plain -> Ui.Quiet; IconTone.Blue -> Ui.Highlight; IconTone.Amber -> Ui.WarnBg; IconTone.Green -> Ui.Ok; IconTone.Red -> Ui.Bad }
+    val tint = when (tone) { IconTone.Plain -> Ui.OnQuiet; IconTone.Blue -> Ui.Accent; IconTone.Amber -> Ui.Warn; IconTone.Green, IconTone.Red -> Ui.Background }
     Box(
         Modifier.size(40.dp).clip(CircleShape).background(fill, CircleShape).clickable(role = Role.Button, onClickLabel = label, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -479,10 +493,36 @@ fun IconAction(icon: ImageVector, label: String, tone: IconTone = IconTone.Plain
 fun SearchIconButton(open: Boolean, onClick: () -> Unit) =
     IconAction(SearchIcon, if (open) "Close search" else "Search messages", if (open) IconTone.Blue else IconTone.Plain, onClick)
 
-/** The active-mode button of a bar: blue while Jarvis listens for its name, grey when it does not. */
+/** The mode button of a bar (10/5.4): three icons in three colours, so the state is clear at a glance. Grey and struck through: not listening. Solid green: active mode. Solid red with waves: hyper mode (always listening). One tap goes to the next. */
 @Composable
-fun ActiveIconButton(on: Boolean, onToggle: () -> Unit) =
-    IconAction(ActivePersonIcon, if (on) "Active mode is on: tap to turn it off" else "Active mode is off: tap to turn it on", if (on) IconTone.Blue else IconTone.Plain, onToggle)
+fun ActiveIconButton(mode: com.kbhatiya999.jarvis.core.ListenMode, onNext: () -> Unit) {
+    val m = com.kbhatiya999.jarvis.core.ListenMode.values().first { it == mode }
+    IconAction(
+        when (m) { com.kbhatiya999.jarvis.core.ListenMode.OFF -> OffPersonIcon; com.kbhatiya999.jarvis.core.ListenMode.ACTIVE -> ActivePersonIcon; com.kbhatiya999.jarvis.core.ListenMode.HYPER -> HyperPersonIcon },
+        when (m) {
+            com.kbhatiya999.jarvis.core.ListenMode.OFF -> "Listening is off: tap for active mode"
+            com.kbhatiya999.jarvis.core.ListenMode.ACTIVE -> "Active mode is on: tap for hyper mode, which listens all the time"
+            com.kbhatiya999.jarvis.core.ListenMode.HYPER -> "Hyper mode is on, listening all the time: tap to turn it off"
+        },
+        when (m) { com.kbhatiya999.jarvis.core.ListenMode.OFF -> IconTone.Plain; com.kbhatiya999.jarvis.core.ListenMode.ACTIVE -> IconTone.Green; com.kbhatiya999.jarvis.core.ListenMode.HYPER -> IconTone.Red },
+        onNext,
+    )
+}
+
+/** The Gemini button of a bar (11/6): a round icon; a tap opens a menu (the app, or the web). Lit, with a count, while requests wait for Gemini. */
+@Composable
+fun GeminiIconButton(waiting: Int, onClick: () -> Unit) {
+    Box {
+        IconAction(GeminiSparkIcon, if (waiting > 0) "Gemini, $waiting waiting: choose the app or the web" else "Gemini: choose the app or the web", if (waiting > 0) IconTone.Blue else IconTone.Plain, onClick)
+        if (waiting > 0) Box(Modifier.align(Alignment.TopEnd).size(18.dp).background(Ui.Accent, CircleShape), contentAlignment = Alignment.Center) {
+            Text("$waiting", color = Ui.OnAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+/** The Gemini Live button of a bar (11/6): a hands-free talk in the Gemini app. */
+@Composable
+fun GeminiLiveIconButton(onClick: () -> Unit) = IconAction(LiveWaveIcon, "Talk in Gemini Live", IconTone.Plain, onClick)
 
 /**
  * The quiet button of a bar (zzz): a tap offers an hour, this evening or tomorrow morning; while Jarvis is quiet the icon is amber and one tap speaks up again. The model can also set a quiet when
@@ -600,11 +640,11 @@ fun MessageBar(
 
 
 /** The Gemini pages setup uses. */
-enum class GeminiPage(val purpose: String) { CONNECTORS("Connectors"), SKILLS("Skills"), CHAT("A new chat") }
+enum class GeminiPage(val purpose: String, val label: String) { CONNECTORS("Connectors", "Open Gemini Connectors"), SKILLS("Skills", "Open Gemini Skills"), CHAT("A new chat", "Open a new Gemini chat") }
 
 /** A link to a Gemini page, opening as the default Google user (the page it opens says which). */
 @Composable
-fun GeminiLink(page: GeminiPage, settings: com.kbhatiya999.jarvis.core.memory.MemorySettings, modifier: Modifier = Modifier) {
+fun GeminiLink(page: GeminiPage, settings: com.kbhatiya999.jarvis.core.memory.MemorySettings, modifier: Modifier = Modifier, primary: Boolean = false) {
     settings.live()
     val email = settings.webEmail()
     val url = when (page) {
@@ -612,7 +652,7 @@ fun GeminiLink(page: GeminiPage, settings: com.kbhatiya999.jarvis.core.memory.Me
         GeminiPage.SKILLS -> com.kbhatiya999.jarvis.core.memory.GeminiLinks.skills(email)
         GeminiPage.CHAT -> com.kbhatiya999.jarvis.core.memory.GeminiLinks.chat(email)
     }
-    WebButton(WebSite.GEMINI, page.purpose + (email?.let { ", as $it" } ?: ""), url, modifier)
+    WebButton(WebSite.GEMINI, page.label, url, modifier, primary, note = email?.let { "As $it" } ?: "In your browser's own account")
 }
 
 

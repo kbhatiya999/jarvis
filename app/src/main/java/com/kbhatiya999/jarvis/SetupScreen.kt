@@ -54,6 +54,10 @@ private class Step(
     val image: Int? = null,
     /** False while something must happen first (an address pasted, a sign-in done): Done, next waits for it. */
     val ready: @Composable () -> Boolean = { true },
+    /** 11/4.3: what the status card at the top of the page shows for this step: a label and whether it is done. */
+    val checks: @Composable () -> List<Pair<String, Boolean>> = { emptyList() },
+    /** True when the step starts on a website: its button comes before the picture, so nobody scrolls past it. */
+    val contentFirst: Boolean = false,
     val content: @Composable () -> Unit = {},
 )
 
@@ -64,18 +68,22 @@ private class Step(
 @Composable
 fun SetupScreen(vm: JarvisViewModel) {
     val steps = rememberSetupSteps(vm)
-    var part by remember { mutableStateOf<SetupStepId?>(null) }
-    val open = part
-    if (open == null) Overview(vm, steps) { part = it } else PartScreen(vm, open) { part = null }
+    val open = SetupState.part // kept outside the composition (11/4.2): a trip to the browser must not send the person back to the overview
+    if (open == null) Overview(vm, steps) { SetupState.part = it } else PartScreen(vm, open) { SetupState.part = null }
+}
+
+/** Which part of setup is open. Process-wide, so it survives the sign-in's trip to the browser and back. */
+internal object SetupState {
+    var part by mutableStateOf<SetupStepId?>(null)
 }
 
 private val PART_NOTES = mapOf(
     SetupStepId.KEY to "Your Google email and the three keys.",
-    SetupStepId.SIGN_IN to "Make a free database in Aura, copy its address, sign in. 10 steps.",
-    SetupStepId.DATABASE to "Jarvis looks at the database and sets it up. 1 step.",
-    SetupStepId.CONNECTOR to "Connect Gemini to your memory. 7 steps.",
-    SetupStepId.SKILL to "Teach Gemini to be Jarvis. 4 steps.",
-    SetupStepId.TEST to "Send one message and check it arrived. 2 steps.",
+    SetupStepId.SIGN_IN to "Make a free database in Aura, copy its address, sign in: one page.",
+    SetupStepId.DATABASE to "Jarvis looks at the database and sets it up.",
+    SetupStepId.CONNECTOR to "Connect Gemini to your memory: one page.",
+    SetupStepId.SKILL to "Teach Gemini to be Jarvis: one page.",
+    SetupStepId.TEST to "Send one message and check it arrived: one page.",
     SetupStepId.CONVERT to "Optional: bring your earlier memory over.",
 )
 
@@ -109,41 +117,52 @@ private fun Overview(vm: JarvisViewModel, steps: List<SetupStep>, open: (SetupSt
     }
 }
 
+/**
+ * 11/4.3: a part of setup is one scrollable page: a status card on top (what is done, what is not, the last thing the sign-in said), then every instruction with its picture in order, then one Done.
+ * Before, each instruction was a screen of its own with Next and Back buttons, and nothing said where the sign-in stood until the last one.
+ */
 @Composable
 private fun PartScreen(vm: JarvisViewModel, id: SetupStepId, back: () -> Unit) {
     val settings = vm.jarvis.memory.settings.live()
     val list = stepsFor(vm, id)
-    var index by remember(id) { mutableStateOf(settings.wizardStep(id.name).coerceIn(0, (list.size - 1).coerceAtLeast(0))) }
-    val step = list[index]
-    var enlarge by remember { mutableStateOf(false) }
-    fun go(i: Int) { index = i; settings.setWizardStep(id.name, i) }
-    fun next() {
-        if (index < list.lastIndex) go(index + 1) else { finish(vm, id); settings.setWizardStep(id.name, 0); back() }
-    }
-    val title = (SetupGuide.steps(settings, true).firstOrNull { it.id == id }?.title ?: "Setup") + " · step ${index + 1} of ${list.size}"
-    Page(title, onBack = { if (index > 0) go(index - 1) else back() }) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            list.indices.forEach { i -> Box(Modifier.weight(1f).height(4.dp).background(if (i <= index) Ui.Accent else Ui.Line, RoundedCornerShape(2.dp))) }
+    var enlarge by remember { mutableStateOf<Step?>(null) }
+    val title = SetupGuide.steps(settings, true).firstOrNull { it.id == id }?.title ?: "Setup"
+    Page(title, onBack = back) {
+        PartStatus(list)
+        list.forEachIndexed { i, step ->
+            if (list.size > 1) Text("${i + 1}. ${step.title}", fontSize = 18.sp, fontWeight = FontWeight.Bold) else Text(step.title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(step.text, color = Ui.Muted)
+            if (step.contentFirst) step.content()
+            step.image?.let { img ->
+                Image(
+                    painterResource(img), contentDescription = step.title, contentScale = ContentScale.FillWidth,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { enlarge = step },
+                )
+            }
+            if (!step.contentFirst) step.content()
         }
-        Text(step.title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text(step.text, color = Ui.Muted)
-        step.image?.let { img ->
-            Image(
-                painterResource(img), contentDescription = step.title, contentScale = ContentScale.FillWidth,
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { enlarge = true },
-            )
-            Hint("Tap the picture to enlarge it.")
-        }
-        step.content()
-        val ready = step.ready()
-        AppButton(if (index == list.lastIndex) "Done" else "Done, next", enabled = ready, modifier = Modifier.fillMaxWidth()) { next() }
-        AppButton(if (index > 0) "Back" else "Overview", ButtonKind.Text, modifier = Modifier.fillMaxWidth()) { if (index > 0) go(index - 1) else back() }
+        val ready = list.all { it.ready() }
+        AppButton("Done", enabled = ready, modifier = Modifier.fillMaxWidth()) { finish(vm, id); back() }
+        if (!ready) Hint("Done turns on when everything in the status card at the top is ticked.")
     }
-    if (enlarge && step.image != null) AlertDialog(
-        onDismissRequest = { enlarge = false },
-        confirmButton = { AppButton("Close", ButtonKind.Text) { enlarge = false } },
-        text = { Image(painterResource(step.image), contentDescription = step.title, contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth()) },
-    )
+    enlarge?.let { s -> AlertDialog(
+        onDismissRequest = { enlarge = null },
+        confirmButton = { AppButton("Close", ButtonKind.Text) { enlarge = null } },
+        text = { Image(painterResource(s.image!!), contentDescription = s.title, contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth()) },
+    ) }
+}
+
+/** The card at the top of a part: each thing that has to be true, ticked or not, and what the sign-in last said. Nothing when the part has nothing to check. */
+@Composable
+private fun PartStatus(list: List<Step>) {
+    val checks = list.flatMap { it.checks() }
+    val said = SignInStatus.message
+    if (checks.isEmpty() && said == null) return
+    AppCard(tone = if (checks.isNotEmpty() && checks.all { it.second }) CardTone.Plain else CardTone.Highlight) {
+        Text(if (checks.isNotEmpty() && checks.all { it.second }) "All done here" else "Where you are", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+        checks.forEach { (label, ok) -> Text((if (ok) "✓ " else "○ ") + label, color = if (ok) Ui.Ok else Ui.Text, fontSize = 15.sp) }
+        said?.let { Text(it, color = if (it.startsWith("Failed") || it.startsWith("Sign-in failed") || it.startsWith("Signed in, but")) Ui.Bad else Ui.Muted, fontSize = 13.sp) }
+    }
 }
 
 /** What finishing a part means: the Gemini parts are marked done (the app cannot see Gemini); the others are known from the memory itself. */
@@ -162,7 +181,7 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
     val context = LocalContext.current
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
-    val auraSite: @Composable () -> Unit = { WebButton(WebSite.NEO4J_AURA, "Create or open your database", AURA_CONSOLE_URL) }
+    val auraSite: @Composable () -> Unit = { WebButton(WebSite.NEO4J_AURA, "Open Aura and create your free database", AURA_CONSOLE_URL, primary = true, note = "Opens console.neo4j.io in your browser. Sign in with Google.") }
     return when (id) {
         SetupStepId.KEY -> listOf(
             Step("Your Google account and keys", "Jarvis opens Gemini and AI Studio pages as your Google account: give its email. The Gemini and Groq API keys are already saved (OpenRouter is optional: add it under Models & keys).", ready = { settings.googleEmail.isNotBlank() || true }) {
@@ -175,14 +194,14 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
             },
         )
         SetupStepId.SIGN_IN -> listOf(
-            Step("Tell Aura your goal", "In Aura, pick “Build a graph-powered application”. Open Aura first, and sign in with Google.", R.drawable.setup_a1_goal, content = auraSite),
+            Step("Tell Aura your goal", "In Aura, pick “Build a graph-powered application”. Open Aura first, and sign in with Google.", R.drawable.setup_a1_goal, contentFirst = true, content = auraSite),
             Step("Pick your role", "Choose Student, or whatever fits you.", R.drawable.setup_a2_role),
             Step("Pick the use case", "Pick “Knowledge Graph”.", R.drawable.setup_a3_use_case),
             Step("Create a free instance", "Click “Create a free instance”. No credit card is needed.", R.drawable.setup_a4_free_instance),
             Step("Download the credentials", "Click “Download and continue”. Jarvis does not need the password; keep the file somewhere private.", R.drawable.setup_a5_credentials),
             Step("Open Instances", "Click “Instances” in the left menu.", R.drawable.setup_a6_console_home),
             Step("Inspect your instance", "On the Free instance card (it says RUNNING), click ⋯, then “Inspect”.", R.drawable.setup_a7_instance_menu),
-            Step("Copy the MCP URL", "Next to “MCP URL”, tap the copy icon. It looks like https://xxxx.mcp-instances.neo4j.io. Then come back here.", R.drawable.setup_a8_mcp_url, ready = { settings.mcpUrl.isNotBlank() }) {
+            Step("Copy the MCP URL", "Next to “MCP URL”, tap the copy icon. It looks like https://xxxx.mcp-instances.neo4j.io. Then come back here.", R.drawable.setup_a8_mcp_url, ready = { settings.mcpUrl.isNotBlank() }, checks = { listOf("MCP address pasted" to settings.mcpUrl.isNotBlank()) }) {
                 var typed by remember { mutableStateOf(settings.mcpUrl) }
                 fun use(v: String) { typed = v; settings.mcpUrl = v.trim(); if (v.isNotBlank()) settings.connectionMode = ConnectionMode.OAUTH }
                 val clip = remember { clipboardAddress(context) }
@@ -193,22 +212,29 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
                 OutlinedTextField(typed, { use(it) }, label = { Text("MCP address") }, placeholder = { Text("https://xxxx.mcp-instances.neo4j.io") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             },
             Step("Turn on tool authentication", "In Aura, pick your organization in the top bar, open Security in the left menu, and turn on “Tool authentication with Aura user” for your instance. Without it sign-in fails. (There is no screenshot of this page yet.)", content = auraSite),
-            Step("Sign in", "Jarvis opens Aura's sign-in in your browser and brings you back here. No database password is kept on this phone.", ready = { settings.oauthSignedIn }) {
+            Step("Sign in", "Jarvis opens Aura's sign-in in your browser and brings you back here, then looks at the database. No database password is kept on this phone.", ready = { settings.oauthSignedIn && settings.graphConnected },
+                checks = { listOf("Signed in to Aura" to settings.oauthSignedIn, "Database answered" to settings.graphConnected) }) {
                 var status by remember { mutableStateOf<String?>(null) }
                 var busy by remember { mutableStateOf(false) }
+                var checking by remember { mutableStateOf(false) }
                 AppButton(if (settings.oauthSignedIn) "Sign in again" else "Sign in with Aura", if (settings.oauthSignedIn) ButtonKind.Secondary else ButtonKind.Primary, enabled = !busy && settings.mcpUrl.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-                    busy = true; status = "Opening Aura's sign-in…"; SignInStatus.message = null
-                    memory.startSignIn { page, error -> busy = false; if (page != null) { status = "Finish signing in in the browser. It brings you back here."; openPage(context, page) } else status = "Failed: $error" }
+                    busy = true; status = "Opening Aura's sign-in…"; SignInStatus.message = null; SignInStatus.origin = "setup"; SetupState.part = SetupStepId.SIGN_IN
+                    memory.startSignIn { page, error -> busy = false; if (page != null) { status = "Finish signing in in the browser. It brings you back here."; openPage(context, page) } else { status = null; SignInStatus.message = "Failed: $error" } }
                 }
-                (SignInStatus.message ?: status)?.let { Hint(it, if (it.startsWith("Failed") || it.startsWith("Sign-in failed")) Ui.Bad else Ui.Muted) }
-                if (settings.oauthSignedIn) Hint("Signed in.", Ui.Ok)
+                status?.let { Hint(it) }
+                if (settings.oauthSignedIn && !settings.graphConnected) {
+                    AppButton(if (checking) "Checking…" else "Check the database now", ButtonKind.Secondary, enabled = !checking, modifier = Modifier.fillMaxWidth()) {
+                        checking = true; SignInStatus.message = "Checking the database…"
+                        memory.checkGraph { _, problem -> checking = false; SignInStatus.message = problem?.let { "Signed in, but the database did not answer: $it" } ?: "The database answered." }
+                    }
+                }
             },
         )
         SetupStepId.DATABASE -> listOf(
             Step("Prepare the database", "Jarvis looks at what the database holds and sets it up when it is empty. It adds none of your data.", ready = { settings.memoryState == MemoryState.READY }) { DatabaseContent(vm) },
         )
         SetupStepId.CONNECTOR -> listOf(
-            Step("Open Gemini's Connectors", "Open the Connectors page (the link below) and click “+ Custom”.", R.drawable.setup_c1_connectors) { GeminiLink(GeminiPage.CONNECTORS, settings) },
+            Step("Open Gemini's Connectors", "Open the Connectors page (the link below) and click “+ Custom”.", R.drawable.setup_c1_connectors, contentFirst = true) { GeminiLink(GeminiPage.CONNECTORS, settings, primary = true) },
             Step("Paste the address in Gemini", "In the “Connect to an MCP server” box, paste it into “MCP server URL”, then tap Next. Leave Client ID and secret empty.", R.drawable.setup_c2_mcp_url) {
                 CopyBlock("MCP server URL", settings.mcpUrl.ifBlank { "Not set: sign in first" }, number = 1, enabled = settings.mcpUrl.isNotBlank())
             },
@@ -223,7 +249,7 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
         SetupStepId.SKILL -> {
             val instructions = remember { GeminiSkill.instructions() }
             listOf(
-                Step("Create the skill", "Open Skills (the link below), click “Create”, then “Create manually”.", R.drawable.setup_s1_create) { GeminiLink(GeminiPage.SKILLS, settings) },
+                Step("Create the skill", "Open Skills (the link below), click “Create”, then “Create manually”.", R.drawable.setup_s1_create, contentFirst = true) { GeminiLink(GeminiPage.SKILLS, settings, primary = true) },
                 Step("Name it and describe it", "In the new skill, fill the two fields at the top, in this order: copy each one here, paste it there.", R.drawable.setup_s2_name) {
                     CopyBlock("Name", GeminiSkill.NAME, number = 1)
                     CopyBlock("Description", GeminiSkill.DESCRIPTION, number = 2)

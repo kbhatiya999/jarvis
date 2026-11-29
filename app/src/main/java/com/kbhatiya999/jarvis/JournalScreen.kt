@@ -46,7 +46,7 @@ fun JournalScreen(vm: JarvisViewModel) {
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
     var moods by remember { mutableStateOf(setOf<String>()) }
-    var vault by remember { mutableStateOf(false) }
+    var visibility by remember { mutableStateOf("private") } // 11/5: private, normal or vault: the person chooses
     var filter by remember { mutableStateOf("") }
     var note by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<JournalEntry?>(null) }
@@ -65,13 +65,16 @@ fun JournalScreen(vm: JarvisViewModel) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 MOODS.forEach { m -> ChoiceChip(m, m in moods) { moods = if (m in moods) moods - m else moods + m } }
             }
-            PrefChoice(listOf(false to "Private", true to "Vault"), vault) { vault = it }
-            Hint(if (vault) "Vault: never counted, offered or sorted. Gemini does not read it unless you ask." else "Private: Gemini can sort it into lessons and a mood reading. It is never shown to other models.")
+            PrefChoice(listOf("private" to "Private", "normal" to "Normal", "vault" to "Vault"), visibility) { visibility = it }
+            Hint(when (visibility) {
+                "vault" -> "Vault: never counted, offered or sorted. Gemini does not read it unless you ask."
+                "normal" -> "Normal: Gemini can sort it into lessons and a mood reading, and what comes from it is not private."
+                else -> "Private: Gemini can sort it into lessons and a mood reading. It is never shown to other models."
+            })
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppButton("Save", enabled = text.isNotBlank()) {
                     val words = text
                     val chosen = moods.toList()
-                    val visibility = if (vault) "vault" else "private"
                     scope.launch {
                         val r = memory.journal(words, chosen, visibility, "app")
                         note = r.text

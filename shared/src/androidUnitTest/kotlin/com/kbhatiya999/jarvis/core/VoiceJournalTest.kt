@@ -57,10 +57,21 @@ class VoiceJournalTest {
     @Test fun anEntryThatCannotBeWrittenIsNeverSaidToBeSaved() {
         on()
         jarvis.memory.settings.graphReady = false
-        val r = voiceCall("save_journal", "text" to "a long day", "mood" to "tired")
+        val r = voiceCall("save_journal", "text" to "a long day", "mood" to "tired", "visibility" to "private")
         val error = (r["error"] as? JsonPrimitive)?.contentOrNull.orEmpty()
         // The reply may arrive a moment later (the write is asynchronous); either way it is an error that says nothing was saved.
         assertTrue(r["result"] == null, r.toString())
         assertTrue("not saved" in error || "not connected" in error, error)
+    }
+
+    /** 10/6.2: the voice model must ask private or normal first and pass the answer; it never chooses for the person. */
+    @Test fun aSpokenJournalEntryNeedsThePersonsAnswerAboutWhoMayReadItAndSaysSoInWords() {
+        on()
+        jarvis.memory.settings.graphReady = true
+        val none = voiceCall("save_journal", "text" to "a long day", "mood" to "tired")
+        assertTrue("private or normal" in (none["error"] as JsonPrimitive).content && none["result"] == null, none.toString())
+        val vault = voiceCall("save_journal", "text" to "a long day", "mood" to "", "visibility" to "vault")
+        assertTrue("private or normal" in (vault["error"] as JsonPrimitive).content, "vault cannot be chosen by voice: $vault")
+        assertTrue("first ask them whether it should be private or normal" in jarvis.tools.declarations.toString().lowercase(), "the tool tells the model to ask")
     }
 }

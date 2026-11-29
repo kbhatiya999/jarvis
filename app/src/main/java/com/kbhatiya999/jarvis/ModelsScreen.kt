@@ -63,11 +63,10 @@ private fun seconds(ms: Long) = "${ms / 1000}.${(ms % 1000) / 100} s"
 fun ModelsScreen(vm: JarvisViewModel) {
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
-    var tab by rememberSaveable { mutableStateOf(if (vm.screen == "accounts") "keys" else "models") }
     var open by remember { mutableStateOf<ModelRef?>(null) }
-    Page("Models & keys", onBack = { vm.closeScreen() }) {
-        PrefChoice(listOf("models" to "Models", "keys" to "Keys"), tab) { tab = it }
-        if (tab == "models") ModelsTab(vm, onOpen = { open = it }) else KeysTab(vm)
+    Page("Models", onBack = { vm.closeScreen() }) {
+        ModelsTab(vm, onOpen = { open = it })
+        Group { PrefRow("API keys", "Moved to Accounts, with your other sign-ins", onClick = { vm.open("accounts", "models") }, last = true) { KeysChip(settings) } }
     }
     open?.let { ModelSheet(vm, it) { open = null } }
 }
@@ -90,7 +89,8 @@ private fun ModelsTab(vm: JarvisViewModel, onOpen: (ModelRef) -> Unit) {
     ProviderTabs(sel, all = true, hasKey = { settings.key(it) != null }, greyedOut = { settings.providerGreyedOut(it) }) { pick = it?.name ?: "all" }
     if (sel != null && settings.providerGreyedOut(sel)) Hint(greyedWhy(settings), Ui.Warn)
     if (sel == Provider.OPENROUTER || (sel == null && settings.freeHeldUntil(now) > 0)) FreeAllowanceCard(settings, clock::describe, now)
-    if (sel != null && settings.key(sel) == null) Hint(if (sel.optional) "No ${sel.label} key. It is optional: add one under Keys to use its models." else "No ${sel.label} key. Add one under Keys.", Ui.Warn)
+    if (sel == Provider.NVIDIA) NvidiaNoteCard()
+    if (sel != null && settings.key(sel) == null) Hint(if (sel.optional) "No ${sel.label} key. It is optional: add one in Accounts to use its models." else "No ${sel.label} key. Add one in Accounts.", Ui.Warn)
     listOf(TaskClass.LIGHT to "Quick requests", TaskClass.HEAVY to "Deep requests").forEach { (c, title) ->
         SectionLabel(title)
         val ranked = settings.ranked(c, now)
@@ -226,22 +226,12 @@ private fun why(r: Ranked, c: TaskClass, pinned: Boolean, describe: (Long) -> St
  * key, or test it, with the rest under "More"), the website that makes keys as a real button, what the last test found per model, the other keys saved, and the provider's settings.
  */
 @Composable
-private fun KeysTab(vm: JarvisViewModel) {
-    val memory = vm.jarvis.memory
-    val settings = memory.settings.live()
-    val scope = rememberCoroutineScope()
-    var progress by remember { mutableStateOf<String?>(null) }
+internal fun KeysTab(vm: JarvisViewModel) {
+    val settings = vm.jarvis.memory.settings.live()
     var pick by rememberSaveable { mutableStateOf(Provider.GEMINI.name) }
     val sel = Provider.entries.firstOrNull { it.name == pick } ?: Provider.GEMINI
     ProviderTabs(sel, all = false, hasKey = { settings.key(it) != null }, dot = { keyDot(settings, it) }, greyedOut = { settings.providerGreyedOut(it) }) { pick = (it ?: Provider.GEMINI).name }
     KeyPanel(vm, sel)
-    SectionLabel("All keys")
-    AppButton(if (progress == null) "Test all keys" else "Testing…", ButtonKind.Secondary, enabled = progress == null, modifier = Modifier.fillMaxWidth()) {
-        progress = "Starting…"
-        scope.launch { try { memory.testAllKeys { if (it.isNotEmpty()) progress = it } } finally { progress = null } }
-    }
-    Hint(progress ?: "Tests every allowed model with its key and updates the ranking. A free OpenRouter model costs two of its day's requests, so only its first two are checked.")
-    Hint("A key that fails is named wherever it matters, with the reason. Keys stay on this phone, encrypted.")
 }
 
 /** The colour of the dot on a provider's tab: how its key is doing as far as is known, or none when there is no key or it was never tested. */
@@ -269,7 +259,6 @@ private fun KeyPanel(vm: JarvisViewModel, p: Provider) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(p.label, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             if (p.optional) Chip("Optional", ChipKind.Neutral)
-            if (settings.providerGreyedOut(p)) Chip("Small shared limit", ChipKind.Warn)
             Spacer(Modifier.weight(1f))
             if (hasKey) KeyStatusChip(health) else Chip("No key", ChipKind.Warn)
         }
@@ -298,27 +287,13 @@ private fun KeyPanel(vm: JarvisViewModel, p: Provider) {
         }
     }
 
-    if (hasKey && entries.size < MAX_KEYS && !settings.providerGreyedOut(p)) Hint("Up to $MAX_KEYS keys, one per account: when one is out of limit, Jarvis uses the next.")
-    if (settings.providerGreyedOut(p)) Hint(greyedWhy(settings), Ui.Warn)
-    if (p == Provider.OPENROUTER) FreeAllowanceCard(settings, vm.jarvis.agent.clock::describe, System.currentTimeMillis())
-    if (p == Provider.NVIDIA) NvidiaNoteCard()
+    if (hasKey && entries.size < MAX_KEYS) Hint("Up to $MAX_KEYS keys, one per account: when one is out of limit, Jarvis uses the next.")
 
     // 2. Adding or replacing, where the tap happened; else the website that makes keys.
     if (editing != null) KeyForm(vm, p, adding = editing == "add", hasKey = hasKey, count = entries.size) { editing = null }
     else KeyPageButton(p, settings, label = if (hasKey) "Manage your ${p.label} API keys" else "Create an API key")
 
-    // 3. What the last test found, model by model.
-    val results = if (active != null) settings.pingResults(p, active.id) else emptyList()
-    if (results.isNotEmpty()) {
-        SectionLabel("Models tested")
-        Group {
-            results.forEachIndexed { i, r ->
-                PrefRow(r.model, listOfNotNull(if (r.ms > 0) seconds(r.ms) else null, r.note).joinToString(" · "), last = i == results.lastIndex) { PingChip(r) }
-            }
-        }
-    }
-
-    // 4. Other keys of this provider: which one is in use.
+    // 3. Other keys of this provider: which one is in use.
     if (entries.size > 1) {
         SectionLabel("Keys saved (${entries.size} of $MAX_KEYS)")
         Group {
@@ -336,10 +311,8 @@ private fun KeyPanel(vm: JarvisViewModel, p: Provider) {
         }
     }
 
-    // 5. This provider's settings.
+    // 4. This provider's account settings (no models here: the models, their tests and limits are on the Models page).
     if (p == Provider.GEMINI) {
-        SectionLabel("Google users")
-        Group { PrefRow("Google users", settings.googleEmails().let { if (it.isEmpty()) "None yet: add the email Gemini is signed in with" else "${it.size} saved · default ${settings.webEmail() ?: it.first()}" }, onClick = { vm.open("google-account", "models") }, last = true) }
         StudioProjectsButton(settings)
     } else if (hasKey) {
         SectionLabel("Privacy")
@@ -398,18 +371,6 @@ private fun clipboardText(context: android.content.Context): String? =
     context.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
 
 /** What one model did in the key test, as the chip on its row. */
-@Composable
-private fun PingChip(r: PingResult) {
-    when {
-        r.ok -> Chip("Passed", ChipKind.Ok)
-        r.kind == com.kbhatiya999.jarvis.core.memory.PingKind.KEY -> Chip("Key refused", ChipKind.Bad)
-        r.kind == com.kbhatiya999.jarvis.core.memory.PingKind.QUOTA -> Chip("Quota", ChipKind.Warn)
-        r.kind == com.kbhatiya999.jarvis.core.memory.PingKind.BUSY -> Chip("Busy", ChipKind.Warn)
-        r.kind == com.kbhatiya999.jarvis.core.memory.PingKind.MODEL -> Chip("Model gone", ChipKind.Bad)
-        r.kind == com.kbhatiya999.jarvis.core.memory.PingKind.TOO_LARGE -> Chip("Too large", ChipKind.Warn)
-        else -> Chip("Failed", ChipKind.Bad)
-    }
-}
 
 /** What NVIDIA's free API is: a per-minute limit and no daily cap, for testing and evaluation (from reports of NVIDIA's limits, not read from NVIDIA's own pages). */
 @Composable

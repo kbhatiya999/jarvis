@@ -2,6 +2,8 @@ package com.kbhatiya999.jarvis
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
@@ -24,20 +26,29 @@ import com.kbhatiya999.jarvis.core.memory.GeminiLinks
  */
 @Composable
 fun GoogleAccountScreen(vm: JarvisViewModel) {
+    Page("Google users", onBack = { vm.closeScreen() }) { GoogleUsersBlock(vm) }
+}
+
+/** The Google users (the list, the default, add one, the guide): the page above and a section of Accounts (11/2.2). */
+@Composable
+internal fun GoogleUsersBlock(vm: JarvisViewModel) {
     val settings = vm.jarvis.memory.settings.live()
     var email by remember { mutableStateOf("") }
     val valid = email.isBlank() || GeminiLinks.isEmail(email)
     val emails = settings.googleEmails()
-    Page("Google users", onBack = { vm.closeScreen() }) {
-        Hint("Jarvis opens Google's websites (AI Studio, Gemini) as one of these users, so the right account opens by default. An email is used for that and nothing else: it is never sent to a model, and it is not part of a key.")
+    run {
+        Hint("The email you use with Gemini. Jarvis opens Gemini and AI Studio as that account. It is used for that and nothing else: never sent to a model.")
         if (emails.isEmpty()) Hint("None yet.")
         else Group {
+            // The email gets the whole width (it used to wrap beside two buttons); what can be done with it sits on its own line under it.
             emails.forEachIndexed { i, e ->
                 val default = e == settings.webEmail()
-                PrefRow(e, if (default) "Default: opens Gemini's connector, skill and chat pages" else null, last = i == emails.lastIndex) {
-                    if (default) Chip("Default", ChipKind.Ok) else AppButton("Make default", ButtonKind.Text) { settings.googleEmail = e }
+                PrefRow(e, if (default) "Default: Gemini opens as this account" else null, last = true) { if (default) Chip("Default", ChipKind.Ok) }
+                Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 4.dp), horizontalArrangement = Arrangement.End) {
+                    if (!default) AppButton("Make default", ButtonKind.Text) { settings.googleEmail = e }
                     AppButton("Remove", ButtonKind.Danger) { settings.removeGoogleEmail(e) }
                 }
+                if (i != emails.lastIndex) HorizontalDivider()
             }
         }
         SectionLabel("Add a Google user")

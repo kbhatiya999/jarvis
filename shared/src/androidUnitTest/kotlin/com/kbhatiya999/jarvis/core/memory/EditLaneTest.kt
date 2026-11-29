@@ -91,7 +91,7 @@ class EditLaneTest {
         val system = (chat.seen.single().first() as ChatMessage.System).text
         assertTrue(system.length < 6_500, "${system.length} chars")
         assertFalse("THE QUERIES" in system || "Write shapes:" in system || "write-cypher" in system)
-        assertEquals(listOf("postpone", "mark", "remind", "cancel_talk", "quiet_until", "journal", "show_screen", "offload"), EditTools.all.map { it.name })
+        assertEquals(listOf("postpone", "mark", "remind", "cancel_talk", "quiet_until", "journal", "show_screen", "note", "offload"), EditTools.all.map { it.name })
     }
 
     @Test fun twoItemsThatFitMakeItAskOneShortQuestionAndWriteNothing() = runBlocking<Unit> {
@@ -173,23 +173,44 @@ class EditLaneTest {
         assertEquals(listOf("w2"), m.workingSet.value!!.intentions.map { it.aboutId })
     }
 
-    /** 09/2.4: "journal ..." is one cheap request; the phone writes the entry with the journal shape, the words as given, private, and files nothing else. */
-    @Test fun aJournalRequestIsWrittenByThePhoneWithTheWordsAsGiven() = runBlocking<Unit> {
+    /** 10/6: a message the model reads as a journal entry is not written: the person is asked Private, Normal or Not a journal, and the words wait (and survive a restart). */
+    @Test fun aJournalRequestWaitsForThePersonsAnswerAndThenIsWrittenWithTheWordsAsGiven() = runBlocking<Unit> {
         val chat = FakeChat(call("journal", "text" to "A hard day at work", "mood" to "Tired, calm"))
         val (m, graph, _) = memory(chat)
         workingSet(m); m.settings.graphReady = true
-        val a = m.ask("journal: a hard day at work", Source.TEXT) as Answer.Replied
-        assertTrue(a.wrote && a.text.startsWith("Written to your journal."), a.text)
+        val a = m.ask("a hard day at work", Source.TEXT) as Answer.Replied
+        assertFalse(a.wrote, "nothing is written before the answer")
+        assertTrue("Private, Normal, or Not a journal" in a.text, a.text)
         assertEquals(1, chat.models.size, "one request")
-        assertEquals(1, graph.calls.count { it.third && "type: 'journal'" in it.first }, "one entry")
+        assertTrue(graph.calls.none { it.third }, "no write at all yet")
+        val ask = assertNotNull(m.journalAsk.value)
+        assertEquals("A hard day at work", ask.text)
+        assertNotNull(m.settings.journalAskJson, "kept on the phone, so a restart does not lose it")
+        val line = m.answerJournalAsk(JournalChoice.NORMAL)
+        assertTrue(line.startsWith("Written to your journal"), line)
         val write = graph.calls.single { it.third && "type: 'journal'" in it.first }
         assertEquals("A hard day at work", write.second["text"]!!.jsonPrimitive.content)
         assertEquals("[\"tired\",\"calm\"]", write.second["mood"].toString())
         assertEquals("chat", write.second["source"]!!.jsonPrimitive.content)
-        assertEquals("private", write.second["visibility"]!!.jsonPrimitive.content)
+        assertEquals("normal", write.second["visibility"]!!.jsonPrimitive.content, "the person's choice")
         assertTrue(graph.calls.none { it.third && "type = 'said'" in it.first }, "the words are the entry: no second raw copy")
-        assertEquals("A hard day at work", m.journalEntries.value.first().text)
+        assertNull(m.journalAsk.value); assertNull(m.settings.journalAskJson)
         assertEquals(1, m.workingSet.value!!.unsortedJournal, "Today counts it at once")
+    }
+
+    @Test fun privateIsWrittenAsPrivateAndNotAJournalBecomesANoteForGemini() = runBlocking<Unit> {
+        val (m, graph, _) = memory(FakeChat(call("journal", "text" to "first words"), call("journal", "text" to "second words")))
+        workingSet(m); m.settings.graphReady = true
+        m.ask("first words", Source.TEXT)
+        m.answerJournalAsk(JournalChoice.PRIVATE)
+        assertEquals("private", graph.calls.single { it.third && "type: 'journal'" in it.first }.second["visibility"]!!.jsonPrimitive.content)
+        m.ask("second words", Source.TEXT)
+        val line = m.answerJournalAsk(JournalChoice.NOT_A_JOURNAL)
+        assertTrue("Kept as a note" in line, line)
+        assertEquals(1, graph.calls.count { it.third && "type: 'journal'" in it.first }, "no second journal entry")
+        assertEquals(1, graph.calls.count { it.third && "type = 'said'" in it.first }, "kept as said")
+        assertEquals(1, m.settings.waiting().size, "queued for Gemini")
+        assertEquals("There is nothing waiting to be kept.", m.answerJournalAsk(JournalChoice.PRIVATE))
     }
 
     /** 09/2.4: a request to see a screen asks the app, once; a name that is no screen is refused in words. */
@@ -212,9 +233,10 @@ class EditLaneTest {
     @Test fun aJournalWithNoMemoryConnectionIsNeverReportedAsWritten() = runBlocking<Unit> {
         val (m, graph, _) = memory(FakeChat(call("journal", "text" to "a thought")))
         workingSet(m); m.settings.graphReady = false
-        val a = m.ask("journal: a thought", Source.TEXT) as Answer.Replied
-        assertFalse(a.wrote)
-        assertTrue("not connected" in a.text, a.text)
+        m.ask("journal: a thought", Source.TEXT)
+        val line = m.answerJournalAsk(JournalChoice.PRIVATE)
+        assertTrue("not connected" in line, line)
+        assertNotNull(m.journalAsk.value, "refused: the words stay, so the person can answer again when connected")
         assertTrue(graph.calls.none { it.third })
     }
 
@@ -262,6 +284,29 @@ class EditLaneTest {
         assertIs<Answer.HandOffCard>(a)
         assertEquals(1, m.settings.waiting().size); assertTrue(host.prompts.isEmpty())
         assertTrue("deep: a review of the whole month" in HandOff.whyOf(a.prompt).orEmpty(), a.prompt)
+    }
+
+    // ---- 10/1: something new to keep goes to the tray, never to mark
+
+    @Test fun aHurdleToNoteIsSavedAsSaidAndQueuedForGeminiAndNoResultIsWritten() = runBlocking<Unit> {
+        val chat = FakeChat(call("note", "why" to "a hurdle with washing spoons"))
+        val (m, graph, host) = memory(chat)
+        workingSet(m)
+        m.settings.graphReady = true
+        val a = m.ask("note down a hurdle: I have trouble washing spoons", Source.TEXT) as Answer.Replied
+        assertTrue(a.wrote && a.text.startsWith("Saved, and queued for Gemini to file"), a.text)
+        assertEquals(1, chat.models.size, "one request")
+        val writes = graph.calls.filter { it.third }.map { it.first }
+        assertEquals(1, writes.count { "type = 'said'" in it }, "the words are saved as said")
+        assertTrue(writes.none { "'partial'" in it || "shape" in it.lowercase() && "result" in it.lowercase() }, "no result is written: $writes")
+        assertEquals(1, m.settings.waiting().size, "queued for Gemini")
+        assertTrue("kept: a hurdle with washing spoons" in m.settings.waiting().single().why, m.settings.waiting().single().why)
+        assertTrue(host.prompts.isEmpty(), "nothing is opened by itself")
+    }
+
+    @Test fun theNoteToolIsOfferedAndMarkIsLimitedToHowSomethingWent() {
+        assertTrue(EditTools.all.any { it.name == EditTools.NOTE })
+        assertTrue("call note" in SkillParts.HOST_EDIT && "mark only when" in SkillParts.HOST_EDIT && "hurdle" !in SkillParts.HOST_EDIT.lowercase() && "hurdle" !in EditTools.note.description.lowercase())
     }
 
     @Test fun everyModelFailingOffloadsInsteadOfLosingTheRequest() = runBlocking<Unit> {

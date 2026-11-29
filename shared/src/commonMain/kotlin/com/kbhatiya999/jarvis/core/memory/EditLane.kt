@@ -19,6 +19,7 @@ object EditTools {
     const val OFFLOAD = "offload"
     const val JOURNAL = "journal"
     const val SHOW_SCREEN = "show_screen"
+    const val NOTE = "note"
 
     val postpone = ToolDef(
         POSTPONE,
@@ -58,6 +59,12 @@ object EditTools {
         toolSchema(Triple("reason", "One line: why this needs the deep side.", true)),
     )
 
+    val note = ToolDef(
+        NOTE,
+        "The user is telling you something new that is worth keeping: it is not a change to an item in CANDIDATES, not a question and not small talk. Their words are kept and the deep side files them, whatever kind of thing it is. Never use mark for it. Call it alone.",
+        toolSchema(Triple("why", "One line, in your own words: what they want kept.", true)),
+    )
+
     val journal = ToolDef(
         JOURNAL,
         "Keep something in their journal: they said journal (\"journal: ...\", \"note in my journal ...\"), or they are telling you how their day went or how they feel and want it written down, not acted on. Pass their own words, without the word journal.",
@@ -73,7 +80,7 @@ object EditTools {
     )
 
     /** What the lane offers: the typed edits, the quiet the phone sets itself, the journal, a screen to show, and the way out. */
-    val all = listOf(postpone, mark, remind, cancelTalk, PhoneTools.quietUntil, journal, showScreen, offload)
+    val all = listOf(postpone, mark, remind, cancelTalk, PhoneTools.quietUntil, journal, showScreen, note, offload)
 }
 
 /** What the edit lane's one request decided. */
@@ -86,6 +93,9 @@ sealed interface EditPlan {
 
     /** It needs the deep side. */
     data class Offload(val reason: String) : EditPlan
+
+    /** Something new to keep (10/1.1): the words are saved as said and queued for Gemini to file; nothing is acted on here. */
+    data class Note(val why: String) : EditPlan
 }
 
 /** One thing the user may mean: an id the phone can write to, what it is, what it is called, and when (a planned time or a due time). */
@@ -98,7 +108,7 @@ object EditCandidates {
 
     fun build(ws: WorkingSet?, hits: List<Hit>, privateAllowed: Boolean): List<Candidate> {
         val out = LinkedHashMap<String, Candidate>()
-        fun add(c: Candidate) { if (c.title.isNotBlank() && (privateAllowed || c.visibility == "normal")) out.putIfAbsent(c.id, c) }
+        fun add(c: Candidate) { if (c.title.isNotBlank() && (privateAllowed || c.visibility == "normal")) if (c.id !in out) out[c.id] = c }
         ws?.intentions?.forEach { add(Candidate(it.aboutId, "planned", it.about, it.dueMs, it.visibility)) }
         ws?.list("deadlines")?.forEach { o -> o.str("id")?.let { id -> add(Candidate(id, "deadline", o.str("title").orEmpty(), o.long("due_ms"), o.str("vis") ?: "normal")) } }
         ws?.list("routines")?.forEach { o -> o.str("id")?.let { id -> add(Candidate(id, "routine", o.str("title").orEmpty(), null, o.str("vis") ?: "normal")) } }
@@ -122,6 +132,7 @@ class EditLane(private val chat: ChatClient) {
         val reply = chat.chat(model, listOf<ChatMessage>(ChatMessage.System(system)) + history + ChatMessage.User(request), EditTools.all, timeoutMs)
         val calls = reply.toolCalls
         if (calls.isEmpty()) return EditPlan.Reply(reply.text?.trim().orEmpty().ifEmpty { "I did not catch that: could you say it again?" })
+        calls.firstOrNull { it.name == EditTools.NOTE }?.let { return EditPlan.Note(PhoneTools.arg(it, "why").ifEmpty { "kept as said" }) }
         calls.firstOrNull { it.name == EditTools.OFFLOAD }?.let { return EditPlan.Offload(PhoneTools.arg(it, "reason").ifEmpty { "needs the deep side" }) }
         return EditPlan.Act(calls)
     }

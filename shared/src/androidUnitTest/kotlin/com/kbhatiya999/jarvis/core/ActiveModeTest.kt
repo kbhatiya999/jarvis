@@ -149,4 +149,60 @@ class ActiveModeTest {
         active.wakeMinBattery = 0
         assertEquals(null, active.wakePauseReason(2, 5, charging = false, batterySaver = false))
     }
+
+    // ---- 10/5: hyper mode
+
+    @Test
+    fun hyperIsOffByDefaultAndListensAllTheTimeWithNoRests() {
+        assertFalse(active.hyper, "off until the person turns it on")
+        active.wakeMode = ActiveMode.WAKE_CONVERSATION
+        assertFalse(active.listensAlways)
+        active.wakePauseAtNight = true
+        active.wakeMinBattery = 20
+        assertEquals("quiet hours", active.wakePauseReason(23, 80, charging = false, batterySaver = false), "active mode still rests")
+        active.hyper = true
+        assertTrue(active.listensAlways, "hyper listens all the time whatever the voice-command setting says")
+        assertEquals(null, active.wakePauseReason(23, 5, charging = false, batterySaver = true), "no battery, Battery Saver or quiet-hour rests in hyper")
+        active.hyper = false
+        active.wakePauseAtNight = false
+        active.wakeMinBattery = 0
+    }
+
+    @Test
+    fun theModeIconCyclesOffActiveHyperOffAndHyperOnlyCountsWhileTheServiceRuns() {
+        assertEquals(ListenMode.ACTIVE, ListenMode.OFF.next())
+        assertEquals(ListenMode.HYPER, ListenMode.ACTIVE.next())
+        assertEquals(ListenMode.OFF, ListenMode.HYPER.next())
+        assertEquals(ListenMode.OFF, ListenMode.of(running = false, hyper = true), "a stopped service is off, whatever was saved")
+        assertEquals(ListenMode.ACTIVE, ListenMode.of(running = true, hyper = false))
+        assertEquals(ListenMode.HYPER, ListenMode.of(running = true, hyper = true))
+    }
+
+    // ---- 11/1.1: the name wakes Jarvis in hyper
+
+    @Test
+    fun theNameWakesJarvisInHyperAndWhenVoiceCommandsAreAlwaysButNotOtherwise() {
+        active.wakeMode = ActiveMode.WAKE_CONVERSATION
+        active.hyper = false
+        assertFalse(active.wakesOnName(100_000L, 0L, sessionOpen = false), "only while talking: the name does not wake it")
+        assertContains(active.nameIgnoredReason(100_000L, 0L, false).orEmpty(), "only while talking")
+        active.hyper = true
+        assertTrue(active.wakesOnName(100_000L, 0L, sessionOpen = false), "hyper: the name wakes it, whatever the voice-command setting says (the bug on the phone)")
+        assertEquals(null, active.nameIgnoredReason(100_000L, 0L, false))
+        active.hyper = false
+        active.wakeMode = ActiveMode.WAKE_ALWAYS
+        assertTrue(active.wakesOnName(100_000L, 0L, sessionOpen = false), "always: unchanged")
+        active.wakeMode = ActiveMode.WAKE_CONVERSATION
+    }
+
+    @Test
+    fun theNameDoesNotWakeTwiceWithinTenSecondsOrDuringAConversation() {
+        active.hyper = true
+        assertFalse(active.wakesOnName(105_000L, 100_000L, false), "five seconds after the last wake")
+        assertContains(active.nameIgnoredReason(105_000L, 100_000L, false).orEmpty(), "seconds since the last wake")
+        assertTrue(active.wakesOnName(110_001L, 100_000L, false), "just over ten seconds")
+        assertFalse(active.wakesOnName(500_000L, 0L, sessionOpen = true), "a conversation is going")
+        assertContains(active.nameIgnoredReason(500_000L, 0L, true).orEmpty(), "already going")
+        active.hyper = false
+    }
 }

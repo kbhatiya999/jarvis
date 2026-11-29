@@ -10,6 +10,9 @@ import androidx.compose.runtime.setValue
 /** The last thing Aura's sign-in said, for the Memory login screen to show: an error, or a confirmation. */
 internal object SignInStatus {
     var message by mutableStateOf<String?>(null)
+
+    /** 11/4.2: the screen the sign-in started from ("setup" or "memory-login"): the browser returns the person there. */
+    var origin: String = "memory-login"
 }
 
 /**
@@ -24,13 +27,13 @@ class OAuthRedirectActivity : Activity() {
         if (uri != null) {
             SignInStatus.message = "Finishing the sign-in…"
             AndroidPlatform.jarvis(this).memory.finishSignIn(uri.toString()) { error ->
-                SignInStatus.message = error?.let { "Sign-in failed: $it" } ?: "Signed in to Aura."
+                SignInStatus.message = error?.let { if (it.startsWith("Signed in")) it else "Sign-in failed: $it" } ?: "Signed in to Aura, and the database answered."
             }
         }
         startActivity(
             Intent(this, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra(MainActivity.EXTRA_OPEN, "memory-login"),
+                .putExtra(MainActivity.EXTRA_OPEN, SignInStatus.origin),
         )
         finish()
     }

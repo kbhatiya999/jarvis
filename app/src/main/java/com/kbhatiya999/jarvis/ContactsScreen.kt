@@ -82,33 +82,8 @@ fun ContactsScreen(vm: JarvisViewModel) {
 
         HorizontalDivider()
         Text("Your Jarvis", fontWeight = FontWeight.Bold)
-        OutlinedTextField(
-            value = myName,
-            onValueChange = { myName = it.take(40); book.updateMyName(myName) },
-            label = { Text("Your name (what friends' Jarvises call you)") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        SelectionContainer {
-            Text(
-                me.address,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 11.sp,
-                color = Ui.Muted,
-                modifier = Modifier.fillMaxWidth().well(8.dp).padding(10.dp),
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AppButton("Share", ButtonKind.Primary) {
-                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, book.shareText(me.address))
-                context.startActivity(Intent.createChooser(send, "Share your Jarvis address"))
-            }
-            AppButton("Copy", ButtonKind.Secondary) {
-                context.getSystemService(ClipboardManager::class.java)
-                    .setPrimaryClip(ClipData.newPlainText("Jarvis address", book.shareText(me.address)))
-            }
-        }
-        Text("Send this to a friend who uses Jarvis; they add it under Contacts. Add theirs here too.", fontSize = 13.sp, color = Ui.Muted)
+        Text("Your name and your Jarvis address are in Accounts: send the address to a friend who uses Jarvis.", fontSize = 13.sp, color = Ui.Muted)
+        AppButton("Open Accounts", ButtonKind.Secondary) { vm.open("accounts", "contacts") }
 
         if (requests.isNotEmpty()) {
             HorizontalDivider()
@@ -172,5 +147,43 @@ fun ContactsScreen(vm: JarvisViewModel) {
             }
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** 11/2.2: your name and your Jarvis address (to share with a friend), now a section of Accounts. */
+@Composable
+internal fun JarvisIdentityBlock(vm: JarvisViewModel) {
+    val context = LocalContext.current
+    val book = vm.jarvis.contacts
+    val me = remember { vm.jarvis.identity }
+    var myName by remember { mutableStateOf(book.myName.value) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(
+            value = myName,
+            onValueChange = { myName = it.take(40); book.updateMyName(myName) },
+            label = { Text("Your name (what friends' Jarvises call you)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        SelectionContainer {
+            Text(
+                me.address,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                color = Ui.Muted,
+                modifier = Modifier.fillMaxWidth().well(8.dp).padding(10.dp),
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AppButton("Share", ButtonKind.Primary) {
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, book.shareText(me.address))
+                context.startActivity(Intent.createChooser(send, "Share your Jarvis address"))
+            }
+            AppButton("Copy", ButtonKind.Secondary) {
+                context.getSystemService(ClipboardManager::class.java)
+                    .setPrimaryClip(ClipData.newPlainText("Jarvis address", book.shareText(me.address)))
+            }
+        }
+        Text("Send this to a friend who uses Jarvis; they add it under Contacts. Add theirs here too.", fontSize = 13.sp, color = Ui.Muted)
     }
 }

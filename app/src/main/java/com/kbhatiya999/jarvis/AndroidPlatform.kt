@@ -168,7 +168,7 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
             return Jarvis.setUp(AndroidPlatform(context.applicationContext)).also {
                 it.languageCode = AppLog.languageCode()
                 AgentAndroid.attach(context, it.agent)
-                if (it.memory.handOffHost == null) it.memory.handOffHost = GeminiHandOff(context.applicationContext, { it.memory.settings.webEmail() }, { it.memory.settings.handOffInBrowser })
+                if (it.memory.handOffHost == null) it.memory.handOffHost = GeminiHandOff(context.applicationContext, { it.memory.settings.webEmail() }, { it.memory.settings.handOffInBrowser }, { it.memory.settings.geminiFillMode })
                 if (it.memory.proactiveHost == null) it.memory.proactiveHost = AndroidProactive(context.applicationContext)
                 watchNetwork(context.applicationContext, it)
             }

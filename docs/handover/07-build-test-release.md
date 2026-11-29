@@ -70,4 +70,4 @@ A skipped live test looks like a pass: check the testcase times in `TEST-...Live
 
 ## Changed by page 09 (journal, Today actions, Wake)
 
-- **09/4.3** done: `HandoverGuardTest` is in the guard row above; it already found one stale path (`memory/Fakes.kt`, which lives in the test tree).
+- **09/4.3** done: `HandoverGuardTest` is in the guard row above; it already found one stale path (`tests/memory/Fakes.kt`, which lives in the test tree).

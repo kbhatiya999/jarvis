@@ -40,3 +40,9 @@ Making a reminder the person asked for exempt from the cap (so "at 6" is exact) 
 - **09/2.8** done: the pure `WakeAction.next(activeOn, awake, chatListening)` decides what a tap on the Wake button does.
 - **09/3.3** done: `JarvisViewModel.startJournalTalk()` and `Prompts.JOURNAL_MODE`; the Journal screen's Talk starts it.
 - **09/3.6** done: the Wake button in the bottom bar wakes Jarvis from any screen like "Jarvis wake up": `ActiveModeService.wake` (existing), and new `awake` and `sleep(context)` (an `ACTION_SLEEP` that runs `powerDown()`); see [09](09-journal-today-screens.md).
+
+## Added by page [10](10-gemini-account-hyper-wake.md)
+- **Hyper mode:** `ActiveMode.hyper` makes the offline "Jarvis" listener run all the time with no rests and a partial wake lock, so it wakes on the lock screen with no Google routine; it still needs the app opened once after a reboot or kill ([10](10-gemini-account-hyper-wake.md) 5.1 to 5.3).
+- **Voice tools:** `hand_to_gemini(topic)` saves, queues and posts the "Open Gemini" notification (it does not open Gemini by itself); `save_journal` needs `visibility` private or normal, asked from the user ([10](10-gemini-account-hyper-wake.md) 4.1, 6.1).
+
+- **Hyper fix:** the name wakes Jarvis whenever the listener runs (`ActiveMode.wakesOnName`); a heard-but-ignored name is logged with the reason ([11](11-accounts-and-hyper-fix.md) 1.1).

@@ -48,8 +48,8 @@ Design and rationale: [docs/v3/09-skill-parts-and-lanes.md](../v3/09-skill-parts
 
 1. Models: `fallbackOrder(LIGHT)` filtered to usable providers, up to 3 tried; a model failure goes to `noteKeyFailed` and the next one; **all failing -> offload to the tray** (with `capture`).
 2. Candidates (free, on the phone): `EditCandidates.build(workingSet, searchHere(text), privateAllowed)`: planned talks (kind `planned`, id = the want's id), deadlines, routines, then word-search hits with an id (kinds as in the catalogue, `said` for raw words); deduped by id, capped at 12, private ones withheld from third parties. Rendered `id | kind | title | when`. Appointments have no id and are not candidates.
-3. Prompt: `SkillKit.compose(Lane.EDIT, ...)`, plus the last 4 chat lines and the request. **One request** (`EditLane.decide`, 30 s), tools `EditTools.all` = `postpone`, `mark`, `remind`, `cancel_talk`, `quiet_until`, `journal`, `show_screen`, `offload`.
-4. The reply: no tool calls -> `EditPlan.Reply(text)` (small talk, an answer, or a question such as "which one?"); an `offload` call -> `EditPlan.Offload`; otherwise `EditPlan.Act(calls)`.
+3. Prompt: `SkillKit.compose(Lane.EDIT, ...)`, plus the last 4 chat lines and the request. **One request** (`EditLane.decide`, 30 s), tools `EditTools.all` = `postpone`, `mark`, `remind`, `cancel_talk`, `quiet_until`, `journal`, `show_screen`, `note`, `offload`.
+4. The reply: no tool calls -> `EditPlan.Reply(text)` (small talk, an answer, or a question such as "which one?"); an `offload` call -> `EditPlan.Offload`; a `note` call -> `EditPlan.Note` (`Memory.note`: save the words as `said`, queue them in the tray for Gemini, [10/1.1](10-gemini-account-hyper-wake.md)); otherwise `EditPlan.Act(calls)`.
 5. `Memory.applyCalls` (called by `act` for a model's calls, and by `editNow` for a tap on Today) runs each call: `quiet_until` -> `quietUntilLocal` (no graph); `show_screen` -> `showScreen` (asks the app); `journal` -> `Memory.journal` (no `EditWrites`, no raw `said` copy); the rest -> `EditWrites.apply(call, byId, intentions, capture)`:
    - `postpone(id, until, reason)`: id must be a candidate; `until` must parse and be in the future; binds `shape.postpone` (the want's pending steps become `snoozed`, a new planned step is made, `next_nudge_at` moves; the old step's action is kept, default `check-in`).
    - `mark(id, outcome, note)`: outcome in done/partial/missed/skipped; `shape.result` (an `Event` keyed `<want>|<date>`; done sets the want's status). Done or skipped on an item with a planned step also runs `shape.cancelTalk`, so the reminder ends (a refusal of only that second write leaves the result standing).
@@ -106,3 +106,7 @@ Not parts; plain strings: `core/Prompts.kt` (persona, context, language rules, `
 - **09/1.4** done: version 6; only the Gemini hashes moved, [09](09-journal-today-screens.md).
 - **09/2.4** done: the edit lane's `journal` and `show_screen` tools (section 5 above), `HOST_EDIT` one bullet longer; see [09](09-journal-today-screens.md).
 - **09/2.6** done: done/skipped ends the planned step (section 5 above).
+
+## Added by page [10](10-gemini-account-hyper-wake.md)
+- The edit lane's `journal` call no longer writes: it asks (Private, Normal, Not a journal) first ([10](10-gemini-account-hyper-wake.md) 6.1, 6.2); `note` saves and queues something new ([10](10-gemini-account-hyper-wake.md) 1.1).
+- The Gemini skill is version 7: it asks before reading the journal, each conversation, and asks private or normal before writing an entry ([10](10-gemini-account-hyper-wake.md) 6.3). Raise the version again whenever the Gemini text changes.
