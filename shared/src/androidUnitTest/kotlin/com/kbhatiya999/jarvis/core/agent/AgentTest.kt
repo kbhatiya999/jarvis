@@ -102,4 +102,26 @@ class AgentTest {
         assertEquals("2026-11-18 18:05 UTC", clock.describe(t))
         assertEquals(null, clock.parseLocal("2026-13-01T00:00"))
     }
+
+    /** 12/4.1: a reminder tied to a memory step speaks at its time, is replaced when moved, and ends with its step. */
+    @Test
+    fun aReminderTiedToAStepIsExactMovedAndEndedWithTheStep() {
+        val phone = Phone()
+        val agent = phone.agent()
+        val at1 = at(agent.clock, "2026-11-18T01:17")
+        val r = agent.timedReminders.armForStep("test", at1, "move-1", "want-1")!!
+        assertEquals(setOf("move-1"), agent.timedReminders.exactMoveIds())
+        val moved = agent.timedReminders.armForStep("test", at(agent.clock, "2026-11-18T02:00"), "move-2", "want-1")!!
+        assertEquals(listOf(moved.id), agent.timedReminders.pending().map { it.id }, "moving it replaces the earlier timer")
+        assertTrue(r.id != moved.id)
+        agent.timedReminders.cancelForAbout("want-1")
+        assertTrue(agent.timedReminders.pending().isEmpty())
+        val again = agent.timedReminders.armForStep("call", at(agent.clock, "2026-11-18T03:00"), "move-3", "want-2")!!
+        phone.advanceTo(agent, at(agent.clock, "2026-11-18T03:00"))
+        assertEquals(1, phone.spoken.size)
+        assertTrue("call" in phone.spoken[0].prompt)
+        assertTrue(!phone.spoken[0].proactive, "a reminder the person asked for is not held back by the limits")
+        assertTrue("move-3" in agent.timedReminders.exactMoveIds(), "a said reminder still keeps the planner off its step")
+        assertTrue(again.id.isNotEmpty())
+    }
 }

@@ -27,7 +27,9 @@ class WakeTest {
     // 2027-01-15 is a Friday; times are UTC (the test clock).
     private val clock = UtcClock { 0 }
     private fun at(hhmm: String, day: String = "2027-01-15") = clock.parseLocal("${day}T$hhmm")!!
-    private val rules = WakeRules(enabled = true, quietHours = true)
+    /** The limits switched on (12/2.1: they are all off by default), so the tests below check each one holds when the person turns it on. */
+    private val rules = WakeRules(enabled = true, quietHours = true, minGapMs = 20 * 60_000L, dailyCap = 8)
+    private val noLimits = WakeRules(enabled = true, quietHours = false)
 
     private fun ws(vararg i: Intention) = WorkingSetReader.fromRow(mapOf("ready" to json(1)), at("09:00"), "c", "UTC").copy(intentions = i.toList())
 
@@ -79,7 +81,7 @@ class WakeTest {
     @Test fun twoWakesAreNeverTooCloseAndAskedForQuietIsKept() {
         val now = at("10:00")
         val near = WakePlanner.next(now, ws(Intention("w", "A", now + 60_000)), rules, WakeLog(lastWakeAt = now - 2 * 60_000), 0, 0, clock)!!
-        assertEquals(now - 2 * 60_000 + WakePlanner.MIN_SPACING_MS, near.at)
+        assertEquals(now - 2 * 60_000 + WakePlanner.WAKE_LOOP_GUARD_MS, near.at)
         val quiet = WakePlanner.next(now, ws(Intention("w", "A", now + 60_000)), rules, WakeLog(), quietUntil = at("15:00"), quotaUntil = 0, clock = clock)!!
         assertEquals(at("15:00"), quiet.at, "nothing before the time they asked for quiet until")
     }
@@ -395,5 +397,22 @@ class WakeTest {
         val m = memory(FakeChat(call("stay_quiet", "reason" to "nothing tonight")), wsRow(platform.now + 9_000_000))
         m.wake(WakePlan(platform.now, WakeReason.EVENING))
         assertEquals(jarvis.agent.clock.localDate(platform.now), m.settings.wakeLog().eveningDay)
+    }
+
+    /** 12/2.1: with no limit on, a reminder planned for 1:17 am is planned for 1:17 am, and nothing silences it. */
+    @Test fun withNoLimitsATalkIsPlannedAtItsTimeAnyHour() {
+        val now = at("01:15")
+        val plan = WakePlanner.next(now, ws(Intention("w", "Test", at("01:17"))), noLimits, WakeLog(lastWakeAt = at("00:00"), day = "2027-01-15", spokenToday = 50, lastSpokeAt = at("01:14")), 0, 0, clock)!!
+        assertEquals(at("01:17"), plan.at); assertEquals(WakeReason.PLANNED, plan.reason)
+        assertNull(WakePlanner.mustStayQuiet(at("01:17"), noLimits, WakeLog(day = "2027-01-15", spokenToday = 50, lastSpokeAt = at("01:16"), ignoredInARow = 5), 0, 0, clock))
+    }
+
+    /** 12/2.1: the wait is one setting; set, it holds a planned talk back and the planner knows when it ends. */
+    @Test fun theWaitBetweenTalksIsOneSettingAndPlansWhenItEnds() {
+        val waits = noLimits.copy(minGapMs = 30 * 60_000L)
+        val spoke = at("10:00")
+        val plan = WakePlanner.next(at("10:05"), ws(Intention("w", "A", at("10:10"))), waits, WakeLog(lastWakeAt = spoke, lastSpokeAt = spoke), 0, 0, clock)!!
+        assertEquals(at("10:30"), plan.at)
+        assertTrue("spoke up" in WakePlanner.mustStayQuiet(at("10:10"), waits, WakeLog(lastSpokeAt = spoke), 0, 0, clock)!!)
     }
 }

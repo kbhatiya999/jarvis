@@ -24,10 +24,16 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.kbhatiya999.jarvis.core.ActiveMode
 import com.kbhatiya999.jarvis.core.HourRange
 import com.kbhatiya999.jarvis.core.memory.MemorySettings
-import com.kbhatiya999.jarvis.core.memory.Talkativeness
 
-/** "Balanced", "Rarely", "Often", or "custom": how talkative Jarvis is. */
-internal fun talkativeLabel(settings: MemorySettings) = settings.talkativeness?.label?.lowercase() ?: "custom"
+/** 12/3.1 The limits that are on, in a few words ("no limits" when none is): for the Settings summary. */
+internal fun limitsLabel(settings: MemorySettings, active: ActiveMode): String {
+    val on = buildList {
+        if (active.quietHours) add("quiet hours")
+        if (active.cooldownSeconds > 0) add("wait ${active.cooldownSeconds / 60} min")
+        if (settings.dailyCap > 0) add("${settings.dailyCap} a day")
+    }
+    return if (on.isEmpty()) "no limits" else on.joinToString(", ")
+}
 
 /**
  * Jarvis: when it speaks up and how. Everything about its talking in one place, in the order people ask: how it reaches you, when it may, how often, how a talk goes, and how
@@ -50,10 +56,8 @@ fun JarvisScreen(vm: JarvisViewModel) {
     var evening by remember { mutableStateOf(active.eveningLookBack) }
     var eveningHour by remember { mutableStateOf(active.eveningHour) }
     var minBattery by remember { mutableStateOf(active.wakeMinBattery) }
-    var custom by remember { mutableStateOf(settings.talkativeness == null) }
     var watcherOn by remember { mutableStateOf(AppWatcher.isEnabled(context)) }
     LifecycleResumeEffect(Unit) { watcherOn = AppWatcher.isEnabled(context); onPauseOrDispose {} }
-    LaunchedEffect(settings.dailyCap, settings.minGapMinutes, settings.floorHours) { if (settings.talkativeness == null) custom = true }
 
     Page("Jarvis", onBack = { vm.closeScreen() }) {
         // ---- how it reaches you
@@ -67,8 +71,10 @@ fun JarvisScreen(vm: JarvisViewModel) {
             }
         }
 
-        // ---- when it may talk
-        SectionLabel("When it may talk")
+        // ---- limits (12/3.1): all off until the person turns one on
+        SectionLabel("Limits")
+        Hint("Jarvis may speak at any time. Turn on only the limits you want. A reminder you asked for ignores all of them except Quiet until.")
+        if (memory.limitsWereReset.observe()) Hint("Limits were reset to none in this update; the ones you want are below.")
         Group {
             PrefSwitch("Quiet hours", if (quietOn) "Silent in the hours below" else "Off: it may speak at any hour", quietOn, last = !quietOn) { quietOn = it; active.quietHours = it; memory.planNextWake() }
             if (quietOn) {
@@ -91,6 +97,16 @@ fun JarvisScreen(vm: JarvisViewModel) {
             }
         }
         Group {
+            SettingRow("wait-between-talks", vm)
+            SettingRow("daily-limit", vm, last = true)
+        }
+        Text("Look around every", modifier = Modifier.padding(start = 4.dp))
+        PrefChoice(listOf(2, 3, 4, 6, 8).map { it to "$it h" }, settings.floorHours.takeIf { it in listOf(2, 3, 4, 6, 8) } ?: -1) { settings.floorHours = it; memory.planNextWake() }
+        Hint("Not a limit: how often Jarvis checks what it knows when nothing is planned. Each look is a model request.")
+
+        // ---- when it may talk
+        SectionLabel("When it may talk")
+        Group {
             SettingRow("speak-calls", vm)
             SettingRow("speak-locked", vm)
             SettingRow("speak-no-headphones", vm, last = true)
@@ -102,20 +118,8 @@ fun JarvisScreen(vm: JarvisViewModel) {
         PrefChoice(listOf(ActiveMode.CANNOT_NOTIFY to "Notify me", ActiveMode.CANNOT_WAIT to "Wait", ActiveMode.CANNOT_DROP to "Drop it"), ifCannot) { ifCannot = it; active.ifCannotSpeak = it }
         Hint("Do Not Disturb, silent mode and a ringing phone always hold it back. That is not a setting.")
 
-        // ---- how often
-        SectionLabel("How talkative")
-        PrefChoice(listOf(Talkativeness.RARELY to "Rarely", Talkativeness.BALANCED to "Balanced", Talkativeness.OFTEN to "Often", null to "Custom"), if (custom) null else settings.talkativeness) { choice ->
-            if (choice == null) custom = true else { custom = false; settings.talkativeness = choice; memory.planNextWake() }
-        }
-        Hint("At most ${settings.dailyCap} talks a day, ${settings.minGapMinutes} minutes apart, a look around every ${settings.floorHours} hours. It waits longer after talks that get no answer and goes back to normal when you answer.")
-        if (custom) {
-            Text("Talks a day, at most", modifier = Modifier.padding(start = 4.dp))
-            PrefChoice(listOf(4, 6, 8, 12, 20).map { it to "$it" }, settings.dailyCap.takeIf { it in listOf(4, 6, 8, 12, 20) } ?: -1) { settings.dailyCap = it; memory.planNextWake() }
-            Text("Minutes between two talks, at least", modifier = Modifier.padding(start = 4.dp))
-            PrefChoice(listOf(10, 20, 30, 60, 120).map { it to "$it" }, settings.minGapMinutes.takeIf { it in listOf(10, 20, 30, 60, 120) } ?: -1) { settings.minGapMinutes = it; memory.planNextWake() }
-            Text("Hours between looks around", modifier = Modifier.padding(start = 4.dp))
-            PrefChoice(listOf(2, 3, 4, 6, 8).map { it to "$it" }, settings.floorHours.takeIf { it in listOf(2, 3, 4, 6, 8) } ?: -1) { settings.floorHours = it; memory.planNextWake() }
-        }
+        // ---- looking around
+        SectionLabel("Looking around")
         Group {
             PrefSwitch("Morning plan", if (morning) "The first look after quiet hours plans the day" else "Off: that look is just a look", morning) { morning = it; active.morningPlan = it; memory.planNextWake() }
             PrefSwitch("Evening look-back", if (evening) "At ${HourRange.hourLabel(eveningHour)}, how the day went" else "Off", evening, last = !evening) { evening = it; active.eveningLookBack = it; memory.planNextWake() }

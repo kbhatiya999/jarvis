@@ -87,7 +87,7 @@ internal fun jarvisSummary(vm: JarvisViewModel): String {
         active.enabled && ActiveModeService.running -> "Out loud"
         else -> "Notifications"
     }
-    return how + " · " + talkativeLabel(settings) + if (active.quietHours) " · quiet " + HourRange.describe(active.quietRanges).removePrefix("quiet ") else ""
+    return how + " · " + limitsLabel(settings, active) + if (active.quietHours) " · quiet " + HourRange.describe(active.quietRanges).removePrefix("quiet ") else ""
 }
 
 /** "3 of 4 keys working · you@gmail.com": the Accounts row in one line. */

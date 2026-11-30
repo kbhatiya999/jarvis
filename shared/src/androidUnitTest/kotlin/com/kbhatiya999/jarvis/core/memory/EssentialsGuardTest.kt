@@ -15,7 +15,7 @@ class EssentialsGuardTest {
     private val entries get() = Regex("""SettingEntry\("([a-z-]+)", "([^"]+)", "([^"]+)", """).findAll(catalogSource).map { Triple(it.groupValues[1], it.groupValues[2], it.groupValues[3]) }.toList()
 
     /** Settings the catalog draws that a page ALSO draws itself, because the page hangs more controls on the same switch (the quiet hours' ranges, the talkativeness' custom numbers). */
-    private val ownCopyAllowed = setOf("active-mode", "quiet-hours", "talkativeness")
+    private val ownCopyAllowed = setOf("active-mode", "quiet-hours")
 
     @Test fun theCatalogIsConsistent() {
         val ids = entries.map { it.first }

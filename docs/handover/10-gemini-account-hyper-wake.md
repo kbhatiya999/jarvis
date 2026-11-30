@@ -95,3 +95,5 @@ Pages 03 (the `note` tool, the journal question), 04 (the guide screen, the bar'
 The account check (2.3: the tap and the toolbar id), the two bar buttons, the spoken hand-over, hyper mode (lock-screen wake, battery), the three icons and the journal card are built and unit-tested where they can be, installed on nothing yet. The wrong "partial" result written before step 1 is still in the user's Aura database.
 
 See also [11](11-accounts-and-hyper-fix.md): the service of 2.3 is now the "Jarvis Gemini helper" (it also types, switches to Task and starts Gemini Live), its configuration gained `flagReportViewIds` (view-id lookups failed without it), and Accounts holds the rows 2.1 and 2.3 describe.
+
+> Update (page [13](13-gemini-experiments.md)): the helper's account check is still after typing in the app (13/6.1 moves it first); on the web the check runs before anything is typed.

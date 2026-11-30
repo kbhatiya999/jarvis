@@ -164,14 +164,15 @@ class ModelChoiceTest {
         assertEquals(ModelCatalog.first(Role.HEAVY, all)!!.ref, (none as Route.Local).model, "nothing ticked: the catalogue's first suggestion")
     }
 
-    @Test fun theTalkativenessDialIsTheThreeNumbersAndCustomWhenTheyAreNot() {
+    /** 12/2.2: the daily limit is none by default; "reset everyone" sets the old value to none once and later choices stay. */
+    @Test fun theDailyLimitStartsAsNoneAndTheResetRunsOnce() {
         val s = Harness().settings()
-        s.talkativeness = Talkativeness.RARELY
-        assertEquals(Triple(4, 60, 6), Triple(s.dailyCap, s.minGapMinutes, s.floorHours))
-        s.talkativeness = Talkativeness.OFTEN; assertEquals(Talkativeness.OFTEN, s.talkativeness)
-        s.talkativeness = Talkativeness.BALANCED; assertEquals(Triple(8, 20, 3), Triple(s.dailyCap, s.minGapMinutes, s.floorHours))
+        assertEquals(0, s.dailyCap, "no limit by default")
+        s.dailyCap = 8
+        s.resetLimitsOnce()
+        assertEquals(0, s.dailyCap, "the old default of 8 is reset")
         s.dailyCap = 5
-        assertNull(s.talkativeness, "own numbers are Custom")
-        s.talkativeness = null; assertEquals(5, s.dailyCap, "choosing Custom changes nothing")
+        s.resetLimitsOnce()
+        assertEquals(5, s.dailyCap, "a choice made after the reset stays")
     }
 }

@@ -39,9 +39,13 @@ fun GeminiAppScreen(vm: JarvisViewModel) {
         GeminiLink(GeminiPage.CONNECTORS, settings)
         GeminiLink(GeminiPage.CHAT, settings)
         SectionLabel("Hand-offs")
+        Hint("Typing into Gemini and reading its answer are experimental: Jarvis taps and reads the page, a Gemini update can break it, and it says what it did.")
         Group {
             SettingRow("offload-first", vm)
             SettingRow("gemini-fill", vm)
+            SettingRow("gemini-read-reply", vm)
+            SettingRow("gemini-switch-account", vm)
+            SettingRow("gemini-speak-for-me", vm)
             SettingRow("gemini-in-browser", vm, last = true)
         }
         SectionLabel("Good to know")
@@ -59,7 +63,7 @@ internal fun GeminiAppStatusRows(vm: JarvisViewModel) {
     val older = gemini != null && gemini != SkillText.SKILL_VERSION
     var note by remember { mutableStateOf<String?>(null) }
         Group {
-            PrefRow("Gemini helper", if (GeminiAccountWatcher.isEnabled(androidx.compose.ui.platform.LocalContext.current)) "On: types, switches to Task, starts Live and checks the account" else "Off: turn it on in Accessibility settings to let Jarvis type in Gemini") {
+            PrefRow("Gemini helper", if (GeminiAccountWatcher.isEnabled(androidx.compose.ui.platform.LocalContext.current)) "On: types into Gemini (the app, or Chrome on the Gemini page only), switches to Task, starts Live, checks the account and reads the answer" else "Off: turn it on in Accessibility settings to let Jarvis type in Gemini") {
                 val context = androidx.compose.ui.platform.LocalContext.current
                 AppButton(if (GeminiAccountWatcher.isEnabled(context)) "Manage" else "Turn on", ButtonKind.Secondary) { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }

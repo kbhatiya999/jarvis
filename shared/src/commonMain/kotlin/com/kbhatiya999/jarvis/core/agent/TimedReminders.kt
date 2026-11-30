@@ -19,7 +19,8 @@ import kotlinx.serialization.json.long
 class TimedReminders internal constructor(private val agent: Agent, private val store: KeyValueStore) : Feature {
     enum class Status { PENDING, SAID, CANCELLED, MISSED }
 
-    data class Reminder(val id: String, val text: String, val at: Long, val status: Status)
+    /** [moveId] and [aboutId] (12/4.1) tie a reminder to the memory step the edit lane planned for it, so the wake planner leaves that step to this exact timer. */
+    data class Reminder(val id: String, val text: String, val at: Long, val status: Status, val moveId: String? = null, val aboutId: String? = null)
 
     val items = Watchable(load())
 
@@ -37,6 +38,33 @@ class TimedReminders internal constructor(private val agent: Agent, private val 
         agent.schedule(timerId(r.id), at)
         return Result.Ok(r)
     }
+
+    /**
+     * 12/4.1 A reminder the person asked for in chat or by voice, whose step is also in memory (Today and Gemini see it). This exact timer is the one that speaks; the planner skips the step
+     * ([exactMoveIds]). A reminder for the same item replaces the earlier one (a moved reminder). Null when it cannot be armed (in the past, or too many waiting): the memory step then stands alone.
+     */
+    fun armForStep(text: String, atMs: Long, moveId: String?, aboutId: String): Reminder? {
+        if (atMs <= agent.now || text.isBlank()) return null
+        pending().filter { it.aboutId == aboutId }.forEach { agent.cancel(timerId(it.id)) }
+        val kept = items.value.map { if (it.aboutId == aboutId && it.status == Status.PENDING) it.copy(status = Status.CANCELLED) else it }
+        if (kept.count { it.status == Status.PENDING } >= MAX_PENDING) { save(kept); return null }
+        val r = Reminder(newId(), text.trim().take(MAX_TEXT), atMs, Status.PENDING, moveId, aboutId)
+        save(kept + r)
+        agent.schedule(timerId(r.id), atMs)
+        com.kbhatiya999.jarvis.core.JarvisLog.i("Reminder", "armed for ${agent.clock.describe(atMs)}: ${r.text.take(60)}")
+        return r
+    }
+
+    /** The step about [aboutId] ended (done, cancelled): its exact timer ends too. */
+    fun cancelForAbout(aboutId: String) {
+        val mine = pending().filter { it.aboutId == aboutId }
+        if (mine.isEmpty()) return
+        mine.forEach { agent.cancel(timerId(it.id)) }
+        save(items.value.map { if (it.aboutId == aboutId && it.status == Status.PENDING) it.copy(status = Status.CANCELLED) else it })
+    }
+
+    /** The memory steps whose reminder is on an exact timer (waiting, said or missed): the wake planner does not wake for these. */
+    fun exactMoveIds(): Set<String> = items.value.filter { it.status != Status.CANCELLED }.mapNotNull { it.moveId }.toSet()
 
     /** Moves the reminder matching [what] to [whenLocal]. */
     fun move(what: String, whenLocal: String): Result {
@@ -122,6 +150,7 @@ class TimedReminders internal constructor(private val agent: Agent, private val 
             JsonObject(mapOf(
                 "id" to JsonPrimitive(it.id), "text" to JsonPrimitive(it.text),
                 "at" to JsonPrimitive(it.at), "status" to JsonPrimitive(it.status.name),
+                "move" to JsonPrimitive(it.moveId.orEmpty()), "about" to JsonPrimitive(it.aboutId.orEmpty()),
             ))
         }).toString())
     }
@@ -132,6 +161,7 @@ class TimedReminders internal constructor(private val agent: Agent, private val 
             Reminder(
                 o["id"]!!.jsonPrimitive.content, o["text"]!!.jsonPrimitive.content, o["at"]!!.jsonPrimitive.long,
                 Status.valueOf(o["status"]!!.jsonPrimitive.content),
+                o["move"]?.jsonPrimitive?.content?.ifEmpty { null }, o["about"]?.jsonPrimitive?.content?.ifEmpty { null },
             )
         }
     } catch (e: Exception) {

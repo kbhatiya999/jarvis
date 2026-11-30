@@ -12,16 +12,6 @@ import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
  */
 enum class WakeReason { PLANNED, FLOOR, MORNING, RETRY, FOLLOW_UP, NIGHT_SORT, EVENING }
 
-/** How talkative Jarvis is, as one dial instead of three numbers: talks a day at most, minutes between two talks at least, hours between looks around. */
-enum class Talkativeness(val label: String, val dailyCap: Int, val minGapMinutes: Int, val floorHours: Int) {
-    RARELY("Rarely", 4, 60, 6), BALANCED("Balanced", 8, 20, 3), OFTEN("Often", 12, 10, 2);
-
-    companion object {
-        /** The position these three numbers are, or null when they are the person's own (Custom). */
-        fun of(cap: Int, gap: Int, floor: Int) = entries.firstOrNull { it.dailyCap == cap && it.minGapMinutes == gap && it.floorHours == floor }
-    }
-}
-
 /** One planned wake: when, why, and for a planned talk which want (and Move) it is about. Carried in the timer's payload. */
 data class WakePlan(val at: Long, val reason: WakeReason, val aboutId: String? = null, val moveId: String? = null) {
     fun payload() = listOf(reason.name, aboutId.orEmpty(), moveId.orEmpty()).joinToString("|")
@@ -39,8 +29,10 @@ data class WakeRules(
     val enabled: Boolean,
     val quietHours: Boolean,
     val floorMs: Long = 3 * 3_600_000L,
-    val minGapMs: Long = 20 * 60_000L,
-    val dailyCap: Int = 8,
+    /** The wait between two talks (0 = none). */
+    val minGapMs: Long = 0L,
+    /** Talks a day at most (0 = no limit). */
+    val dailyCap: Int = 0,
     /** The stretches of the day it stays silent in (any number), used while [quietHours] is on. */
     val quietRanges: List<com.kbhatiya999.jarvis.core.HourRange> = listOf(com.kbhatiya999.jarvis.core.HourRange.NIGHT),
     /** The first look after quiet hours is the morning plan. Off: it is just a look. */
@@ -76,8 +68,11 @@ data class WakeLog(
 
 /** When Jarvis next looks around, and whether it may speak now. Pure: everything it needs is passed in. */
 object WakePlanner {
-    /** Two wakes are never closer than this (a run costs a model call). */
-    const val MIN_SPACING_MS = 10 * 60_000L
+    /**
+     * A loop guard, not a speaking limit: a wake that finds nothing to say (a step still pending) re-plans no sooner than this after the last wake, so it cannot ask a model every 30 seconds. Speech is
+     * limited only by the settings in [WakeRules].
+     */
+    const val WAKE_LOOP_GUARD_MS = 5 * 60_000L
     /** A planned talk that came due within this long ago is still raised. */
     const val OVERDUE_GRACE_MS = 12 * 3_600_000L
     private const val STEP_MS = 15 * 60_000L
@@ -108,18 +103,19 @@ object WakePlanner {
     }
 
     /** The gap the phone keeps after speaking: longer after each talk that was ignored (two or more in a row), up to eight times. */
-    fun gap(rules: WakeRules, log: WakeLog): Long = if (log.ignoredInARow < 2) rules.minGapMs else rules.minGapMs * (1L shl (log.ignoredInARow - 1).coerceAtMost(3))
+    fun gap(rules: WakeRules, log: WakeLog): Long = if (rules.minGapMs <= 0L) 0L else if (log.ignoredInARow < 2) rules.minGapMs else rules.minGapMs * (1L shl (log.ignoredInARow - 1).coerceAtMost(3))
 
     /**
      * The next wake: the earliest planned talk (overdue ones at once), a follow-up or retry, the regular look around, or the morning; then moved out of
      * quiet hours, past a requested quiet and a used-up quota, never closer than [MIN_SPACING_MS] to the last wake, and to tomorrow once today's cap of
      * spoken talks is reached. Null when speaking up is off.
      */
-    fun next(now: Long, ws: WorkingSet?, rules: WakeRules, log: WakeLog, quietUntil: Long, quotaUntil: Long, clock: AgentClock): WakePlan? {
+    fun next(now: Long, ws: WorkingSet?, rules: WakeRules, log: WakeLog, quietUntil: Long, quotaUntil: Long, clock: AgentClock, exactMoveIds: Set<String> = emptySet()): WakePlan? {
         if (!rules.enabled) return null
-        val earliest = maxOf(now + 30_000, log.lastWakeAt + MIN_SPACING_MS, quietUntil, quotaUntil)
+        val afterTalk = if (log.lastSpokeAt > 0) log.lastSpokeAt + gap(rules, log) else 0L
+        val earliest = maxOf(now + 30_000, log.lastWakeAt + WAKE_LOOP_GUARD_MS, afterTalk, quietUntil, quotaUntil)
         val c = ArrayList<WakePlan>()
-        ws?.intentions?.filter { it.dueMs >= now - OVERDUE_GRACE_MS }?.forEach { c += WakePlan(maxOf(it.dueMs, earliest), WakeReason.PLANNED, it.aboutId, it.moveId) }
+        ws?.intentions?.filter { it.dueMs >= now - OVERDUE_GRACE_MS && it.moveId !in exactMoveIds }?.forEach { c += WakePlan(maxOf(it.dueMs, earliest), WakeReason.PLANNED, it.aboutId, it.moveId) }
         if (log.followUpAt > 0) c += WakePlan(maxOf(log.followUpAt, earliest), WakeReason.FOLLOW_UP)
         if (log.retryAt > 0) c += WakePlan(maxOf(log.retryAt, earliest), WakeReason.RETRY, log.pendingTalkAbout)
         // The regular look comes a floor interval after the last one (or from now, the first time), so it never pushes ahead of a planned talk.
@@ -133,7 +129,7 @@ object WakePlanner {
         }
         val day = clock.localDate(plan.at)
         val spoken = if (log.day == day) log.spokenToday else 0
-        if (spoken >= rules.dailyCap) plan = plan.copy(at = nextDayAwake(plan.at, rules, clock), reason = morning, aboutId = null, moveId = null)
+        if (rules.dailyCap > 0 && spoken >= rules.dailyCap) plan = plan.copy(at = nextDayAwake(plan.at, rules, clock), reason = morning, aboutId = null, moveId = null)
         return plan
     }
 
@@ -142,7 +138,7 @@ object WakePlanner {
         !rules.enabled -> "speaking up on its own is off"
         now < quietUntil -> "you asked for quiet until ${clock.describe(quietUntil)}"
         rules.isQuiet(clock.hour(now)) -> "quiet hours"
-        log.day == clock.localDate(now) && log.spokenToday >= rules.dailyCap -> "today's ${rules.dailyCap} talks are done"
+        rules.dailyCap > 0 && log.day == clock.localDate(now) && log.spokenToday >= rules.dailyCap -> "today's ${rules.dailyCap} talks are done"
         log.lastSpokeAt > 0 && now - log.lastSpokeAt < gap(rules, log) -> "it spoke up ${(now - log.lastSpokeAt) / 60_000} min ago" + if (log.ignoredInARow >= 2) " and the last talks were ignored" else ""
         now < quotaUntil -> "the free model limit is used up for now"
         else -> null

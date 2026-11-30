@@ -16,8 +16,9 @@ class GeminiDriveTest {
     @Test fun theStepsFollowTheModeAndAlwaysEndWithTheAccountCheck() {
         assertEquals(listOf(D.Step.CHECK_ACCOUNT), D.plan(D.Mode.OFF, hasPrompt = true, live = false, checkAccount = true), "off: only the check")
         assertEquals(emptyList(), D.plan(D.Mode.OFF, true, false, false))
-        assertEquals(listOf(D.Step.SWITCH_TASK, D.Step.FILL, D.Step.CHECK_ACCOUNT), D.plan(D.Mode.TYPE, true, false, true))
-        assertEquals(listOf(D.Step.SWITCH_TASK, D.Step.FILL, D.Step.SEND), D.plan(D.Mode.SEND, true, false, false))
+        // 13/6.1 the account is checked first, on a new chat (the avatar is only there), before anything is typed
+        assertEquals(listOf(D.Step.NEW_CHAT, D.Step.CHECK_ACCOUNT, D.Step.SWITCH_TASK, D.Step.FILL), D.plan(D.Mode.TYPE, true, false, true))
+        assertEquals(listOf(D.Step.NEW_CHAT, D.Step.SWITCH_TASK, D.Step.FILL, D.Step.SEND), D.plan(D.Mode.SEND, true, false, false))
         assertEquals(emptyList(), D.plan(D.Mode.SEND, hasPrompt = false, live = false, checkAccount = false), "nothing to type: nothing to do")
         assertEquals(listOf(D.Step.LIVE), D.plan(D.Mode.SEND, true, live = true, checkAccount = false), "talk: no typing")
     }
@@ -45,7 +46,10 @@ class GeminiDriveTest {
 
     @Test fun textSharedIntoJarvisIsKeptAsSaidAndQueuedForGemini() = runBlocking<Unit> {
         val graph = FakeGraph { _, _, w -> if (w) qr(listOf("id"), listOf("row-1")) else qr(emptyList()) }
-        val m = Memory(jarvis, graph, FakeChat()); m.settings.clearWaiting(); m.settings.graphReady = true; m.settings.skillAdded = true
+        val m = Memory(jarvis, graph, FakeChat()); m.settings.clearWaiting()
+        // Connected on its own account (this test used to pass only when another test had configured the database first), then ready: changing the login clears the ready flag.
+        m.settings.apply { connectionMode = ConnectionMode.PASSWORD; neo4jUrl = "neo4j+s://test.databases.neo4j.io"; neo4jUser = "neo4j"; neo4jPassword = "pw" }
+        m.settings.graphReady = true; m.settings.skillAdded = true
         assertEquals("There was nothing to keep.", m.keepShared("   "))
         val line = m.keepShared("Gemini said: try the 20-minute plan. " + "x".repeat(8_000))
         assertTrue(line.startsWith("Kept, and queued for Gemini"), line)
@@ -54,5 +58,96 @@ class GeminiDriveTest {
         assertTrue(item.text.length <= D.SHARED_MAX_CHARS, "cut to the limit: ${item.text.length}")
         assertTrue("shared from another app" in item.why, item.why)
         assertFalse(m.settings.waiting().isEmpty())
+    }
+
+    // ---- 13/3: Gemini web
+
+    @Test fun theWebStepsGoPageAccountTypeSendThenWaitAndReadTheAnswer() {
+        assertEquals(emptyList(), D.planWeb(D.Mode.OFF, hasPrompt = true, checkAccount = true, readReply = true), "typing off: the page just opens")
+        assertEquals(emptyList(), D.planWeb(D.Mode.SEND, hasPrompt = false, checkAccount = true, readReply = true), "nothing to type")
+        assertEquals(listOf(D.Step.WAIT_PAGE, D.Step.CHECK_ACCOUNT, D.Step.FILL), D.planWeb(D.Mode.TYPE, true, true, false))
+        assertEquals(listOf(D.Step.WAIT_PAGE, D.Step.FILL, D.Step.SEND), D.planWeb(D.Mode.SEND, true, false, false))
+        assertEquals(
+            listOf(D.Step.WAIT_PAGE, D.Step.CHECK_ACCOUNT, D.Step.FILL, D.Step.SEND, D.Step.WAIT_REPLY, D.Step.READ_REPLY),
+            D.planWeb(D.Mode.SEND, true, true, true),
+        )
+        assertEquals(listOf(D.Step.WAIT_PAGE, D.Step.FILL, D.Step.WAIT_REPLY, D.Step.READ_REPLY), D.planWeb(D.Mode.TYPE, true, false, true), "the person taps send; Jarvis still waits for the answer")
+        val p = D.planWeb(D.Mode.SEND, true, true, true)
+        assertTrue(p.indexOf(D.Step.CHECK_ACCOUNT) < p.indexOf(D.Step.FILL) && p.indexOf(D.Step.WAIT_PAGE) < p.indexOf(D.Step.CHECK_ACCOUNT), "nothing is typed before the page and the account were looked at")
+    }
+
+    @Test fun aWrongAccountStopsAndAnUnreadableOneStopsOnlyWhereItIsStrictAndSends() {
+        val wrong = GeminiAccountCheck.verdict("me@x.com", "other@x.com")
+        assertTrue(D.afterCheck(wrong, sends = false, strict = false) is D.Next.Stop, "wrong: stop, even on the web and for plain typing")
+        assertTrue("did not type or send" in (D.afterCheck(wrong, true, false) as D.Next.Stop).line)
+        assertTrue(D.afterCheck(GeminiAccountCheck.verdict("Me@X.com", "me@x.com"), true, true) is D.Next.Continue)
+        assertTrue(D.afterCheck(GeminiAccountCheck.verdict(null, "other@x.com"), true, true) is D.Next.Continue, "no email set: nothing to compare")
+        assertTrue(D.afterCheck(GeminiAccountCheck.Unknown, sends = true, strict = true) is D.Next.Stop, "the app: unreadable and sending: stop")
+        assertTrue(D.afterCheck(GeminiAccountCheck.Unknown, sends = true, strict = false) is D.Next.Continue, "the web: unreadable, go on, with a note")
+        assertTrue(D.afterCheck(GeminiAccountCheck.Unknown, sends = false, strict = true) is D.Next.Continue, "typing only: go on")
+    }
+
+    @Test fun theWebSummarySaysOnlyWhatWasDone() {
+        val noPage = D.summary(listOf(D.Result(D.Step.WAIT_PAGE, false, "timed out")), null)
+        assertTrue("could not find the Gemini page" in noPage && "typed nothing" in noPage, noPage)
+        val read = D.summary(listOf(D.Result(D.Step.FILL, true), D.Result(D.Step.SEND, true), D.Result(D.Step.WAIT_REPLY, true), D.Result(D.Step.READ_REPLY, true, text = "x".repeat(412))), null)
+        assertTrue("pressed send" in read && "Read Gemini's answer (412 characters)" in read, read)
+        val left = D.summary(listOf(D.Result(D.Step.FILL, true), D.Result(D.Step.WAIT_REPLY, false, "you left the page")), null)
+        assertTrue("stopped waiting for Gemini's answer (you left the page)" in left && "Read Gemini" !in left, left)
+        assertFalse("x".repeat(20) in read, "the summary carries the length, never the text")
+        assertEquals("Gemini answered:\nhello", D.replyLine("  hello \n"))
+        assertEquals(D.REPLY_MAX_CHARS + "Gemini answered:\n".length, D.replyLine("y".repeat(10_000)).length)
+    }
+
+    @Test fun anAnswerIsFinishedWhenItStopsGrowingAndGeminiStoppedWriting() {
+        val w = D.ReplyWatch(settleMs = 3_000)
+        assertEquals(null, w.update(0, null, busy = false), "no text yet")
+        assertEquals(null, w.update(1_000, "Hel", busy = true), "still writing")
+        assertEquals(null, w.update(2_000, "Hello", busy = false), "text changed, the clock starts")
+        assertEquals(null, w.update(4_000, "Hello", busy = false), "unchanged for 2 s")
+        assertEquals(null, w.update(4_500, "Hello wor", busy = false), "it grew again")
+        assertEquals("Hello wor", w.update(7_600, "Hello wor", busy = false), "unchanged for 3 s and not busy")
+    }
+
+    @Test fun theHelperActsOnlyOnTheGeminiPage() {
+        assertTrue(D.isGeminiPage("gemini.google.com/app", hasComposer = false))
+        assertTrue(D.isGeminiPage("https://gemini.google.com/u/1/app?authuser=a%40b.com", false))
+        assertFalse(D.isGeminiPage("bank.example.com", hasComposer = true), "another address, even with a box that looks like a composer")
+        assertFalse(D.isGeminiPage("gemini.google.com.evil.com/app", hasComposer = true), "the whole host must match")
+        assertFalse(D.isGeminiPage("evil.com/gemini.google.com", true))
+        assertTrue(D.isGeminiPage(null, hasComposer = true), "address bar hidden: the composer stands in")
+        assertFalse(D.isGeminiPage(null, hasComposer = false))
+        assertFalse(D.isGeminiPage("   ", hasComposer = false))
+    }
+
+    // 13/6.1, 13/6.2, 13/6.3
+    @Test
+    fun theAppChecksTheAccountFirstThenTypesSendsAndReadsOrSpeaksIntoLive() {
+        assertEquals(
+            listOf(D.Step.NEW_CHAT, D.Step.CHECK_ACCOUNT, D.Step.SWITCH_TASK, D.Step.FILL, D.Step.SEND, D.Step.WAIT_REPLY, D.Step.READ_REPLY),
+            D.plan(D.Mode.SEND, hasPrompt = true, live = false, checkAccount = true, readReply = true),
+        )
+        assertEquals(listOf(D.Step.NEW_CHAT, D.Step.CHECK_ACCOUNT, D.Step.LIVE, D.Step.SPEAK), D.plan(D.Mode.OFF, true, false, true, speak = true), "speak for me: Live and say it, even with typing off")
+        assertEquals(listOf(D.Step.CHECK_ACCOUNT), D.plan(D.Mode.OFF, false, false, true, speak = true), "nothing to say: only the check")
+        assertEquals(listOf(D.Step.LIVE), D.plan(D.Mode.SEND, true, live = true, checkAccount = true, speak = false), "talk in Gemini: Live only")
+    }
+
+    @Test
+    fun aWrongAccountIsSwitchedOnlyWhenAllowedAndOnlyOnce() {
+        val wrong = GeminiAccountCheck.verdict("me@x.com", "other@x.com")
+        assertEquals(D.Next.Switch, D.afterCheck(wrong, sends = true, strict = true, canSwitch = true))
+        assertTrue(D.afterCheck(wrong, sends = true, strict = true, canSwitch = false) is D.Next.Stop, "switching off, or already tried: stop")
+        assertTrue(D.afterCheck(GeminiAccountCheck.verdict("me@x.com", "me@x.com"), true, true, canSwitch = true) is D.Next.Continue)
+        assertTrue(D.afterCheck(GeminiAccountCheck.Unknown, true, true, canSwitch = true) is D.Next.Stop, "unreadable is never switched blind")
+    }
+
+    @Test
+    fun speakForMeSaysOnlyTheRequest() {
+        val prompt = "@jarvis Ask Gemini to reply with ok.\n(context: now=Monday, captured=abc-123, why handed off: the person chose Gemini for this)"
+        assertEquals("Ask Gemini to reply with ok.", D.spokenText(prompt))
+        assertEquals("plain words", D.spokenText("plain words"))
+        assertTrue(D.spokenText("x".repeat(2_000)).length == D.SPOKEN_MAX_CHARS)
+        val said = D.summary(listOf(D.Result(D.Step.LIVE, true), D.Result(D.Step.SPEAK, true, "28 characters")), null)
+        assertTrue("Started Gemini Live." in said && "Said your request into it (28 characters)." in said, said)
     }
 }

@@ -97,3 +97,5 @@ The "Find your Gemini account" screen (route `gemini-account-guide`), its two an
 
 ### Not seen on a phone yet (read this first)
 The hyper fix is installed (logcat will show `name heard, not waking: ...` when something else blocks); nothing else in this page is installed. The helper's steps (Task, fill, send, Live) and the open-chat detection rest on one dump of the Gemini screen. Gemini's screen can change without notice; every step reports its own failure.
+
+> Update (page [13](13-gemini-experiments.md)): the same helper now also works on **Gemini web in Chrome** (type, send, bring the answer back; the Gemini page only), and the planned change of the app's order (account check first) is 13/6.1.

@@ -74,12 +74,23 @@ class Memory internal constructor(
     /** Called after the working set was read again (the wake-ups re-plan from it). */
     var onWorkingSet: ((com.kbhatiya999.jarvis.core.memory.local.WorkingSet) -> Unit)? = null
 
+    /** True in the run that reset the limits of an install that already had settings (12/2.2): the Jarvis page says so until it is dismissed. */
+    val limitsWereReset = com.kbhatiya999.jarvis.core.Watchable(false)
+
     init {
         // Jarvis's own wake-ups are one feature of the agent: an exact alarm, re-armed after a reboot, handled once.
         jarvis.agent.register(WakeFeature(this))
         jarvis.agent.onProactiveUndelivered = { undelivered(it) }
         onWorkingSet = { planNextWake() }
     }
+
+    /** 12/2.2: once per install every speaking limit goes to none (also on a fresh install, where it only marks it done). Called by [Jarvis] once active mode exists. */
+    internal fun resetLimitsOnce() {
+        val hadSettings = jarvis.active.hasSettings
+        if (jarvis.active.resetLimitsOnce() && hadSettings) limitsWereReset.value = true
+        settings.resetLimitsOnce()
+    }
+
 
     /** Every item of memory by title, kept on the phone for the word search (never the vault). Screens watch it. */
     val catalogue = com.kbhatiya999.jarvis.core.Watchable(com.kbhatiya999.jarvis.core.memory.local.Catalogue.load(jarvis.platform))
@@ -762,6 +773,23 @@ class Memory internal constructor(
 
     fun keepSharedAsync(text: String, done: (String) -> Unit) { jarvis.scope.launch { done(keepShared(text)) } }
 
+    /**
+     * 13/3.2 Gemini's last answer, read from the page by the Gemini helper: shown in the chat as a Jarvis line with a caption, nothing else (not saved, no request, not logged beyond its length).
+     */
+    fun geminiAnswered(text: String, web: Boolean = true) {
+        val body = text.trim()
+        if (body.isEmpty()) return
+        jarvis.conversation.add(Message.JARVIS, GeminiDrive.replyLine(body))
+        jarvis.conversation.addRoute("read from Gemini ${if (web) "on the web" else "in the app"} · not saved · ${body.length} characters")
+        JarvisLog.i("GeminiReply", "shown in the chat (${body.length} characters)")
+    }
+
+    /** 13/6.1 What the Gemini helper did (its one-line summary, or why it stopped), as a caption in the chat; the notification says it too. No model request, nothing saved. */
+    fun geminiHelperSaid(line: String) {
+        if (line.isBlank()) return
+        jarvis.conversation.addRoute("Gemini helper · " + line.trim())
+    }
+
     /** 11/3.2: opens the Gemini app and starts Gemini Live. */
     fun talkInGemini(): String = handOffHost?.talkInGemini() ?: "This device cannot open Gemini."
 
@@ -838,8 +866,8 @@ class Memory internal constructor(
             if (applied.ok) {
                 wrote = true
                 if (applied.queued) queued = true
-                applied.planned?.let { patchPlanned(it) }
-                applied.cancelled?.let { dropPlanned(it) }
+                applied.planned?.let { patchPlanned(it); armExact(it) }
+                applied.cancelled?.let { dropPlanned(it); jarvis.agent.timedReminders.cancelForAbout(it) }
                 applied.reported?.let { (id, outcome) -> patchReported(id, outcome) }
                 jarvis.conversation.addDecision("Saved: " + applied.text)
             }
@@ -895,6 +923,12 @@ class Memory internal constructor(
     private fun patchPlanned(i: com.kbhatiya999.jarvis.core.memory.local.Intention) {
         val ws = workingSet.value ?: return
         workingSet.value = ws.copy(intentions = (ws.intentions.filterNot { it.aboutId == i.aboutId } + i).sortedBy { it.dueMs })
+    }
+
+    /** 12/4.1 A reminder the person asked for also gets an exact phone timer: it speaks at that time whatever the limits are, and the planner leaves the step alone. */
+    private fun armExact(i: com.kbhatiya999.jarvis.core.memory.local.Intention) {
+        if (i.action != "remind") return
+        jarvis.agent.timedReminders.armForStep(i.reason.ifBlank { i.about }, i.dueMs, i.moveId, i.aboutId)
     }
 
     private fun dropPlanned(aboutId: String) {
@@ -1017,7 +1051,7 @@ class Memory internal constructor(
         morning = jarvis.active.morningPlan,
         eveningHour = if (jarvis.active.eveningLookBack) jarvis.active.eveningHour else null,
         floorMs = settings.floorHours * 3_600_000L,
-        minGapMs = settings.minGapMinutes * 60_000L,
+        minGapMs = jarvis.active.cooldownSeconds * 1000L,
         dailyCap = settings.dailyCap,
     )
 
@@ -1036,7 +1070,7 @@ class Memory internal constructor(
     /** Arms the one wake timer for the next look around (or cancels it when speaking up is off). Cheap: no reads. */
     fun planNextWake() {
         val ws = currentWorkingSet()
-        var plan = WakePlanner.next(now, ws, wakeRules(), settings.wakeLog(), settings.quietUntil, settings.geminiQuotaUntil, jarvis.agent.clock)
+        var plan = WakePlanner.next(now, ws, wakeRules(), settings.wakeLog(), settings.quietUntil, settings.geminiQuotaUntil, jarvis.agent.clock, jarvis.agent.timedReminders.exactMoveIds())
         nightSortAt(ws)?.let { night -> if (plan != null && night < plan.at) plan = WakePlan(night, WakeReason.NIGHT_SORT) }
         val existing = jarvis.agent.pending().firstOrNull { it.id == WakeFeature.TIMER }
         if (plan == null) {

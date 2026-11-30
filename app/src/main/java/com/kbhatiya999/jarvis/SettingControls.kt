@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kbhatiya999.jarvis.core.ListenMode
 import com.kbhatiya999.jarvis.core.ActiveMode
-import com.kbhatiya999.jarvis.core.memory.Talkativeness
 
 /**
  * A setting that can be shown in more than one place. Most settings live on one page; the few that matter most also show on Essentials, a focused page of the person's own choosing.
@@ -82,13 +81,23 @@ internal object SettingCatalog {
                 }
             }
         },
-        SettingEntry("talkativeness", "Jarvis", "How talkative", "Jarvis page, how talkative") { vm, last ->
+        SettingEntry("wait-between-talks", "Jarvis", "Wait between talks", "Jarvis page, limits") { vm, last ->
+            val active = vm.jarvis.active
+            var minutes by remember { mutableStateOf(active.cooldownSeconds / 60) }
+            val options = listOf(0 to "None", 10 to "10 min", 30 to "30 min", 60 to "1 h", 120 to "2 h")
+            ChoiceRow(
+                "Wait between talks", if (minutes == 0) "None: Jarvis may speak again at once" else "At least $minutes minutes between two talks it starts",
+                options, minutes.takeIf { m -> options.any { it.first == m } } ?: -1, last,
+            ) { minutes = it; active.cooldownSeconds = it * 60; vm.jarvis.memory.planNextWake() }
+        },
+        SettingEntry("daily-limit", "Jarvis", "Daily limit", "Jarvis page, limits") { vm, last ->
             val memory = vm.jarvis.memory
             val settings = memory.settings.live()
-            ChoiceRow<Talkativeness?>(
-                "How talkative", "At most ${settings.dailyCap} talks a day, ${settings.minGapMinutes} minutes apart. Custom numbers are on the Jarvis page.",
-                listOf(Talkativeness.RARELY to "Rarely", Talkativeness.BALANCED to "Balanced", Talkativeness.OFTEN to "Often"), settings.talkativeness, last,
-            ) { choice -> if (choice != null) { settings.talkativeness = choice; memory.planNextWake() } }
+            val options = listOf(0 to "None", 4 to "4", 8 to "8", 12 to "12", 20 to "20")
+            ChoiceRow(
+                "Daily limit", if (settings.dailyCap == 0) "None: as many talks a day as there is to say" else "At most ${settings.dailyCap} talks a day that Jarvis starts",
+                options, settings.dailyCap.takeIf { c -> options.any { it.first == c } } ?: -1, last,
+            ) { settings.dailyCap = it; memory.planNextWake() }
         },
         SettingEntry("quiet-hours", "Jarvis", "Quiet hours", "$SPEECH (the hours are set there)") { vm, last ->
             val active = vm.jarvis.active
@@ -193,9 +202,33 @@ internal object SettingCatalog {
         SettingEntry("gemini-fill", "Models and Gemini", "Fill Gemini for me", "Gemini app") { vm, last ->
             val settings = vm.jarvis.memory.settings.live()
             ChoiceRow(
-                "Fill Gemini for me", "After Jarvis opens the Gemini app: type what you handed over into a Task chat (or the chat that is open). Needs \"Jarvis Gemini helper\" in Accessibility settings.",
+                "Fill Gemini for me", "Experimental. After Jarvis opens Gemini (in Chrome, or the Gemini app): type what you handed over into the chat, and press send if you choose. Needs \"Jarvis Gemini helper\" in Accessibility settings.",
                 listOf("off" to "Paste myself", "type" to "Type it, I send", "send" to "Type and send"), settings.geminiFillMode, last,
             ) { settings.geminiFillMode = it }
+        },
+        SettingEntry("gemini-read-reply", "Models and Gemini", "Bring Gemini's answer back", "Gemini app") { vm, last ->
+            val settings = vm.jarvis.memory.settings.live()
+            PrefSwitch(
+                "Bring Gemini's answer back",
+                if (settings.geminiReadReply) "On: after it types into Gemini (web or app), Jarvis waits and shows Gemini's answer here. Not saved." else "Off: you read the answer in Gemini",
+                settings.geminiReadReply, last,
+            ) { settings.geminiReadReply = it }
+        },
+        SettingEntry("gemini-switch-account", "Models and Gemini", "Switch the Gemini app's account", "Gemini app") { vm, last ->
+            val settings = vm.jarvis.memory.settings.live()
+            PrefSwitch(
+                "Switch the Gemini app's account",
+                if (settings.geminiSwitchAccount) "On: if the Gemini app is on another account, Jarvis picks ${settings.googleEmail.ifBlank { "your email" }} in its account list, then checks again" else "Off: on another account, Jarvis stops and tells you",
+                settings.geminiSwitchAccount, last,
+            ) { settings.geminiSwitchAccount = it }
+        },
+        SettingEntry("gemini-speak-for-me", "Models and Gemini", "Speak for me in Gemini Live", "Gemini app") { vm, last ->
+            val settings = vm.jarvis.memory.settings.live()
+            PrefSwitch(
+                "Speak for me in Gemini Live",
+                if (settings.geminiSpeakForMe) "On: a hand-off to the Gemini app starts Gemini Live and Jarvis says your request aloud instead of typing it" else "Off: Jarvis types it (if typing is on)",
+                settings.geminiSpeakForMe, last,
+            ) { settings.geminiSpeakForMe = it }
         },
         SettingEntry("gemini-in-browser", "Models and Gemini", "Open Gemini in the browser", "Gemini app") { vm, last ->
             val settings = vm.jarvis.memory.settings.live()

@@ -21,14 +21,14 @@ class ActiveModeTest {
 
     @Test
     fun defaults() {
-        // Same defaults as Android 0.6.0: off, 30 minutes, quiet hours on.
+        // 12/2.1: no limits by default: off, no wait between talks, quiet hours off.
         val store = platform.store("jarvis_active") as MemStore
         val saved = store.map.toMap()
         store.map.clear()
         assertFalse(active.enabled)
         assertFalse(active.hasSettings)
-        assertEquals(1800, active.cooldownSeconds)
-        assertTrue(active.quietHours)
+        assertEquals(0, active.cooldownSeconds)
+        assertFalse(active.quietHours)
         // What the user picked as defaults: listen 5 s after Jarvis finishes, also on the lock screen, no interrupting.
         assertEquals(20, active.listenSeconds)
         assertTrue(active.speakWhenLocked)
@@ -204,5 +204,20 @@ class ActiveModeTest {
         assertFalse(active.wakesOnName(500_000L, 0L, sessionOpen = true), "a conversation is going")
         assertContains(active.nameIgnoredReason(500_000L, 0L, true).orEmpty(), "already going")
         active.hyper = false
+    }
+
+    /** 12/2.2: reset everyone: the first run puts every limit to none, a later choice stays. */
+    @Test
+    fun theLimitsAreResetOnceAndLaterChoicesStay() {
+        val store = platform.store("jarvis_active") as MemStore
+        val saved = store.map.toMap()
+        store.map.clear()
+        active.cooldownSeconds = 1800; active.quietHours = true
+        assertTrue(active.resetLimitsOnce())
+        assertEquals(0, active.cooldownSeconds); assertFalse(active.quietHours)
+        active.quietHours = true
+        assertFalse(active.resetLimitsOnce(), "it runs once")
+        assertTrue(active.quietHours, "what the person chose after stays")
+        store.map.clear(); store.map.putAll(saved)
     }
 }

@@ -26,4 +26,12 @@ object GeminiAccountCheck {
         val want = expected?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return NotSet(found)
         return if (found == want) Match(found) else Mismatch(found, want)
     }
+
+    /** 13/3.1 The same verdict in words for Gemini on the web (the app's words talk about its picture and menu). */
+    fun lineFor(v: Verdict, web: Boolean): String = if (!web) v.line else when (v) {
+        is Match -> "Gemini on the web is on ${v.email}, as you set."
+        is Mismatch -> "Gemini on the web opened as ${v.found}, but you set ${v.expected}. Switch account in the page (the picture at the top right) and try again."
+        is NotSet -> "Gemini on the web is on ${v.found}. You have not set an email for Jarvis yet (Settings, Gemini account)."
+        Unknown -> "I could not read which account Gemini on the web is on."
+    }
 }

@@ -24,7 +24,7 @@ Standing principles from the owner: no keyword rules or commands (a model unders
 
 ## 2. Not built (planned or discussed)
 
-- **Exact-time reminders.** A reminder is a planned step spoken at a wake; the daily cap, quiet hours and spacing can move it. The fix needs a marker for "asked for" (every plan step has `origin: 'prompted'`).
+- **Exact-time reminders (fixed by [12](12-speaking-limits.md) 4.1).** The edit lane now arms an exact timer for a reminder; it ignores every limit and also "quiet until" (it is the person's own request). Left: the graph step is not marked acted after the timer says it.
 - **Journal extras** (the journal itself is built, [09](09-journal-today-screens.md)): valence, energy and frustration on an entry and the signals behind them, tags, the evening prompted entry, a mood line over the weeks, the weekly review, search beyond a word filter, a typed "journal ..." with offload-first off (the ANSWER lane has no journal part; the Journal tab and voice work in both modes).
 - **Today extras**: appointments cannot be ticked or moved (moving one means changing its start; no template does that), and "Later" moves a step, not a deadline.
 - Part B of [docs/v3/08](../v3/08-gemini-first-and-takeover-plan.md): leashes and the capability ladder, mood signals and proposals (the journal as `Event type 'journal'` sorted by Gemini is built), taking over the phone. Doc 08 section 11 has five open questions for the owner.

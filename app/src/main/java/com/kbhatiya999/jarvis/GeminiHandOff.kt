@@ -28,6 +28,12 @@ class GeminiHandOff(
     private val inBrowser: () -> Boolean = { true },
     /** 11/3.1: what to do in the Gemini app once it is open: "off", "type" or "send" (MemorySettings.geminiFillMode). */
     private val fillMode: () -> String = { "off" },
+    /** 13/5.1: on the web, wait for Gemini's answer and show it in the chat (MemorySettings.geminiReadReply). */
+    private val readReply: () -> Boolean = { false },
+    /** 13/6.2: in the Gemini app, switch a wrong account to [email] (MemorySettings.geminiSwitchAccount). */
+    private val switchAccount: () -> Boolean = { false },
+    /** 13/6.3: in the Gemini app, start Gemini Live and say the request aloud (MemorySettings.geminiSpeakForMe). */
+    private val speakForMe: () -> Boolean = { false },
 ) : HandOffHost {
     override fun handOff(prompt: String, interactive: Boolean, target: GeminiTarget): String {
         if (target == GeminiTarget.APP && !installed(context)) return APP_MISSING
@@ -78,11 +84,24 @@ class GeminiHandOff(
      * line for the person: nothing when the helper runs or has nothing to do, or how to turn it on.
      */
     private fun armGemini(t: GeminiTarget, prompt: String?): String {
-        if (!usesApp(t)) return ""
+        if (!usesApp(t)) return armWeb(prompt)
         val mode = GeminiDrive.Mode.of(fillMode())
-        val steps = GeminiDrive.plan(mode, hasPrompt = prompt != null, live = false, checkAccount = true)
-        if (GeminiAccountWatcher.start(context, steps, prompt, email())) return ""
-        return if (mode != GeminiDrive.Mode.OFF && prompt != null) " To have it typed for you, turn on \"Jarvis Gemini helper\" in Accessibility settings." else ""
+        val speak = speakForMe() && prompt != null
+        val steps = GeminiDrive.plan(mode, hasPrompt = prompt != null, live = false, checkAccount = true, readReply = readReply(), speak = speak)
+        if (GeminiAccountWatcher.start(context, steps, prompt, email(), switchAccount = switchAccount())) return if (speak) " I will start Gemini Live and say it for you." else ""
+        return if ((mode != GeminiDrive.Mode.OFF || speak) && prompt != null) " To have it done for you, turn on \"Jarvis Gemini helper\" in Accessibility settings." else ""
+    }
+
+    /**
+     * 13/4.3 Gemini on the web in Chrome: with typing on, wait for the Gemini page, read which account it is on, type what was handed over, press send when chosen, and (if the person asked) read the answer back. The
+     * helper acts in Chrome only while the page is gemini.google.com. Returns what to add to the line for the person.
+     */
+    private fun armWeb(prompt: String?): String {
+        val mode = GeminiDrive.Mode.of(fillMode())
+        val steps = GeminiDrive.planWeb(mode, hasPrompt = prompt != null, checkAccount = true, readReply = readReply())
+        if (steps.isEmpty()) return ""
+        if (GeminiAccountWatcher.start(context, steps, prompt, email(), web = true)) return " I will type it into Gemini" + (if (mode == GeminiDrive.Mode.SEND) " and press send" else "") + "; stay on that page."
+        return " To have it typed for you, turn on \"Jarvis Gemini helper\" in Accessibility settings."
     }
 
     /** 11/3.2: the Gemini app, then Gemini Live (a hands-free talk). */

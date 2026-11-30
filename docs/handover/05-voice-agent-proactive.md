@@ -11,7 +11,7 @@
 
 ## 2. Active mode (`core/ActiveMode.kt`, `app/ActiveModeService.kt`)
 
-Shared rules (on/off, cooldown, quiet-hour ranges `HourRange`, when it last spoke, the wake phrase mode `WAKE_CONVERSATION|ALWAYS|OFF`, `interruptible`, `privateAloud`) in prefs `jarvis_active`. Android adds the bad-moment checks (a call, Do Not Disturb, silent mode, locked screen, headphones: `AndroidProactive.senses()`). `ActiveModeService.speak(outcome)` is how a wake's talk is spoken; if it cannot, a notification with Talk and an inline Reply is posted (`WakeReplyReceiver` -> `Memory.replyFromNotification`).
+Shared rules (on/off, the wait between talks (`cooldownSeconds`, none by default), quiet-hour ranges (off by default) `HourRange`, when it last spoke, the wake phrase mode `WAKE_CONVERSATION|ALWAYS|OFF`, `interruptible`, `privateAloud`) in prefs `jarvis_active`. Android adds the bad-moment checks (a call, Do Not Disturb, silent mode, locked screen, headphones: `AndroidProactive.senses()`). `ActiveModeService.speak(outcome)` is how a wake's talk is spoken; if it cannot, a notification with Talk and an inline Reply is posted (`WakeReplyReceiver` -> `Memory.replyFromNotification`).
 
 ## 3. The agent framework (`core/agent/Agent.kt`)
 
@@ -23,12 +23,12 @@ Registered features: `TimedReminders` (the phone-local list, prefs `agent_timed_
 
 "Quiet" = a time before which Jarvis does not speak up on its own (`settings.quietUntil`, in `WakePlanner` and `mustStayQuiet`). Ways to set it: the zzz icon (`Memory.quietFor(HOUR|EVENING|TOMORROW)`, `clearQuiet`), by voice (`go_quiet`), by typing/saying it to the edit lane (`quiet_until` tool), or a model run on the phone (`PhoneTools.quietUntil`). All end in `Memory.quietUntilLocal` or `quietFor`; both re-plan the next wake. It does not stop the person talking to Jarvis.
 
-## 5. Reminders: the two paths
+## 5. Reminders: the two paths, joined
 
-1. **In memory** (the intended one): a planned step on a want (a `Move` with `due_at` and `Want.next_nudge_at`), written by the edit lane (`remind`), by a phone run, or by Gemini. It is spoken at a wake and is subject to the daily cap, quiet hours and spacing, so "at 6" is **not guaranteed**.
-2. **Phone-local timed reminders** (`TimedReminders`): exact alarm, spoken or notified at the time, not visible to Gemini or Today.
+1. **In memory**: a planned step on a want (a `Move` with `due_at` and `Want.next_nudge_at`), written by the edit lane (`remind`), by a phone run, or by Gemini. Raised at a wake, so the limits that are on (quiet hours, wait, daily limit) can move it. This is the record Today and Gemini see.
+2. **Phone-local timed reminders** (`TimedReminders`): exact alarm, spoken or notified at the time; not held back by any limit (`proactive = false`).
 
-Making a reminder the person asked for exempt from the cap (so "at 6" is exact) needs a way to tell it from a step Jarvis chose; every plan step has `origin: 'prompted'`, so it cannot today. See [08](08-decisions-gaps-gotchas.md).
+**12/4.1: the edit lane's `remind` does both.** `Memory` calls `TimedReminders.armForStep(text, at, moveId, aboutId)` for every applied step with action `remind` (also a moved one: the old timer is replaced), `cancelForAbout` when the step ends, and `WakePlanner.next` skips the steps in `exactMoveIds()`. So "in 2 minutes" is exact, at night too. Known gap: after the reminder is said the step stays pending in the graph until the next sort (the planner ignores it); a reminder spoken by the timer is not yet written back as acted. A log line `Reminder: armed for ...` records each one.
 
 ## 6. Jarvis to Jarvis (older, still live)
 

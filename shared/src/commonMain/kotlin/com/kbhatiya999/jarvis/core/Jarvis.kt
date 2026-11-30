@@ -29,6 +29,8 @@ class Jarvis private constructor(val platform: Platform) {
     val tools = Tools(this)
     val active = ActiveMode(this)
 
+    init { memory.resetLimitsOnce() }
+
     init {
         agent.onDecision = { conversation.addDecision(it) }
     }

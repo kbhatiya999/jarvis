@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Jarvis</string>
     <string name="gemini_watcher_label">Jarvis Gemini helper</string>
-    <string name="gemini_watcher_description">After Jarvis opens the Gemini app it can switch to a Task chat, type what you handed over into the chat box, press send if you chose that, start Gemini Live, and tell you which Google account the app is on. It only works for about a minute after Jarvis opens Gemini, only in the Gemini app, and keeps nothing it reads.</string>
+    <string name="gemini_watcher_description">After Jarvis opens Gemini it can type what you handed over into the chat, press send if you chose that, and show you Gemini\'s answer; in the Gemini app it can also switch to a Task chat, start Gemini Live and tell you which Google account it is on. It works for about a minute after Jarvis opens Gemini (up to three minutes while it waits for an answer), only in the Gemini app, or in Chrome on the Gemini page (gemini.google.com), and ignores every other page. It keeps nothing it reads, except an answer it shows you in the Jarvis chat.</string>
     <string name="app_watcher_label">Jarvis active mode</string>
     <string name="app_watcher_description">Lets Jarvis notice when you open an app, so it can pass on waiting messages from other Jarvises. It only reads which app is in front, never what is on screen.</string>
     <string name="talk_tile_label">Talk to Jarvis</string>

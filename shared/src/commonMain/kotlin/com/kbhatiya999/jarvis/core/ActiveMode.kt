@@ -13,14 +13,14 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
         get() = store.get(ENABLED) == "true"
         set(v) = store.set(ENABLED, v.toString())
 
-    /** Minimum gap between two times Jarvis speaks up, in seconds. 0 = every app open. */
+    /** 12/2.1 "Wait between talks": the one gap Jarvis keeps between two times it speaks up unasked (app opens and its own wake-ups alike), in seconds. 0 = none, which is the default. */
     var cooldownSeconds: Int
         get() = store.get(COOLDOWN)?.toIntOrNull() ?: DEFAULT_COOLDOWN
         set(v) = store.set(COOLDOWN, maxOf(0, v).toString())
 
-    /** Jarvis stays silent in [quietRanges] (on by default). Off means it may speak at any hour. */
+    /** Jarvis stays silent in [quietRanges] while this is on. Off by default (12/2.1): it may speak at any hour. */
     var quietHours: Boolean
-        get() = store.get(QUIET) != "false"
+        get() = store.get(QUIET) == "true"
         set(v) = store.set(QUIET, v.toString())
 
     /**
@@ -161,6 +161,18 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
     /** True once settings exist here (Android uses this to copy its older settings over once). */
     val hasSettings: Boolean get() = store.get(COOLDOWN) != null
 
+    /**
+     * 12/2.2 Reset everyone: once per install, every speaking limit goes to none (quiet hours off, no wait; the daily limit is reset by the memory's own settings, see
+     * `MemorySettings.resetLimitsOnce`). Returns true when it ran, so the screen can say so. Later choices are the person's and stay.
+     */
+    fun resetLimitsOnce(): Boolean {
+        if (store.get(LIMITS_RESET) == LIMITS_RESET_VERSION) return false
+        quietHours = false
+        cooldownSeconds = 0
+        store.set(LIMITS_RESET, LIMITS_RESET_VERSION)
+        return true
+    }
+
     fun isQuietHour(hour: Int) = quietHours && HourRange.anyContains(quietRanges, hour)
 
     /** The shared rules, given the local hour (0-23). */
@@ -185,7 +197,7 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
         /** Sent right after connecting so Jarvis starts talking. Not stored in memory. */
         fun cue(appName: String) = "(The user has just opened $appName. Speak up now.)"
 
-        const val DEFAULT_COOLDOWN = 30 * 60
+        const val DEFAULT_COOLDOWN = 0
         const val DEFAULT_LISTEN = 20
         const val PRIVATE_HEADPHONES = "headphones"
         const val PRIVATE_ALWAYS = "always"
@@ -224,6 +236,8 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
         private const val ENABLED = "enabled"
         private const val COOLDOWN = "cooldown_seconds"
         private const val QUIET = "quiet_hours"
+        private const val LIMITS_RESET = "limits_reset"
+        private const val LIMITS_RESET_VERSION = "1"
         private const val QUIET_RANGES = "quiet_ranges"
         private const val SPEAK_ON_CALLS = "speak_on_calls"
         private const val LAST = "last_prompt_at"

@@ -25,5 +25,14 @@ class GeminiAccountCheckTest {
         assertTrue("could not check" in GeminiAccountCheck.Unknown.line)
     }
 
+    /** 13/3.1: the web has its own words (no picture or menu of the app), the app's stay as they were. */
+    @Test fun theSameVerdictHasWordsForTheWebAndTheApp() {
+        val wrong = GeminiAccountCheck.verdict("a@b.com", "c@d.com")
+        assertEquals(wrong.line, GeminiAccountCheck.lineFor(wrong, web = false))
+        val web = GeminiAccountCheck.lineFor(wrong, web = true)
+        assertTrue("on the web" in web && "c@d.com" in web && "a@b.com" in web && "tap your picture" !in web, web)
+        assertTrue("on the web" in GeminiAccountCheck.lineFor(GeminiAccountCheck.Unknown, web = true))
+    }
+
     @Test fun theWindowIsAboutAMinute() = assertEquals(60_000L, GeminiAccountCheck.WINDOW_MS)
 }

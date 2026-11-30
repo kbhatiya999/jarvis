@@ -146,7 +146,7 @@ fun TodayScreen(vm: JarvisViewModel) {
         val log = settings.wakeLog()
         Hint(
             (ws?.let { "Memory read ${clock.describe(it.readAt)} · " } ?: "Nothing read yet · ") +
-                "talks today ${if (log.day == clock.localDate(System.currentTimeMillis())) log.spokenToday else 0} of ${settings.dailyCap}" +
+                "talks today ${if (log.day == clock.localDate(System.currentTimeMillis())) log.spokenToday else 0}" + (if (settings.dailyCap > 0) " of ${settings.dailyCap}" else "") +
                 (if (log.ignoredInARow >= 2) " · waits longer after talks that get no answer" else "") +
                 (if (queued > 0) " · $queued write(s) waiting to be sent" else ""),
         )

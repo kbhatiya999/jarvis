@@ -161,8 +161,8 @@ exact alarms (`AlarmScheduler`, re-armed after reboot, handled once) carry **one
 - otherwise a **regular look** every 3 hours; the first one after quiet hours is the **morning** look;
 - with the toggle on, a **night sort** at 2:30 when 15 or more things are unsorted or the oldest is more than 2 days old.
 
-Then moved out of **quiet hours** (Active mode, Speaking up: a list of any number of hour ranges, from an hour to an hour, one running through midnight if it ends earlier than it starts; the default is the one range 11 pm to 7 am, the switch turns them all off, and a range whose start equals its end covers nothing), past a "be quiet until" the person asked for, past a used-up free quota, never closer
-than 10 minutes to the last wake, and to tomorrow once today's cap of spoken talks (8) is reached.
+Then (all limits are OFF by default since handover page 12; this is what each does when switched on) moved out of **quiet hours** (Active mode, Speaking up: a list of any number of hour ranges, from an hour to an hour, one running through midnight if it ends earlier than it starts; the default is the one range 11 pm to 7 am, the switch turns them all off, and a range whose start equals its end covers nothing), past a "be quiet until" the person asked for, past a used-up free quota, never closer
+than 5 minutes to the last wake (a loop guard), after the wait between talks when one is set, and to tomorrow once a daily limit (none by default) is reached.
 
 **On a wake** (an expedited WorkManager job, because a model call outlasts a broadcast): read the working set again; check it may speak
 (`mustStayQuiet`: off, quiet-until, quiet hours, daily cap, the gap after the last talk, quota); check a planned talk still stands (Gemini may
@@ -609,7 +609,7 @@ Hindi or Hinglish spellings in the search, anything on iOS (the shared code keep
 The design is on a canvas (https://claude.ai/artifact/N8TAegCd5FFKHEuUgkanSS, private). What was built from it:
 
 **Structure.** A bottom bar of five: Chat, Today, **Wake** (a round button in the middle, not a tab: it wakes Jarvis from any screen), **Journal** and Settings. Settings is six pages, one owner per setting: **Jarvis** (`JarvisScreen`: replaces Active mode; how it reaches you, quiet hours as ranges,
-calls, locked, headphones, private things, if it cannot speak, the talkativeness dial, morning plan and evening look-back, the wait for your answer, cutting off, sounds, the "Jarvis" hot
+calls, locked, headphones, private things, if it cannot speak, the Limits section (quiet hours, wait between talks, daily limit), morning plan and evening look-back, the wait for your answer, cutting off, sounds, the "Jarvis" hot
 word and its battery rule, Google Home routine under Advanced), **Models & keys** (`ModelsScreen`: Models and Keys tabs; Allowed models and the model sheet), **Memory** (`MemoryScreen`),
 **Gemini app** (`GeminiAppScreen`), **People & language** and **Help** (`SettingsScreen.kt`). Today (`TodayScreen`) replaces "What Jarvis has in mind". The Google account is asked as an **email**
 (`GoogleAccountScreen`, the Google users page): no `u/N` appears anywhere; Gemini and AI Studio links carry `authuser=<email>` (**not verified for gemini.google.com**). Back goes through a stack
@@ -624,7 +624,7 @@ something is pasted, an address detected in the clipboard, progress remembered p
 quickest for quick requests, most capable (the catalogue's idea) then fewest failures for deep ones, a pin first, a failure rests the model 5 minutes, 15, an hour, 6 hours, a refused key is the key's
 problem. Tests run when a key is saved, nightly on Wi-Fi while charging (`ModelTestWorker`), when a rest ends (`retestResting`), and on "Test now". Automatic ranking can be turned off (the lists' order).
 
-**Rules in the shared module:** `Talkativeness` (Rarely, Balanced, Often, Custom), `ActiveMode.speakWithoutHeadphones`, `privateAloud`, `ifCannotSpeak`, `morningPlan`, `eveningLookBack` and
+**Rules in the shared module:** (`Talkativeness` was replaced by the Limits settings, page 12), `ActiveMode.speakWithoutHeadphones`, `privateAloud`, `ifCannotSpeak`, `morningPlan`, `eveningLookBack` and
 `eveningHour` (`WakeReason.EVENING`, once a day), `Memory.quietFor`. One wait for your answer (default 20 s) replaces two. The hot-word grammar is the one word "Jarvis" (it wakes Jarvis when idle in
 Always mode, and cuts it off while it speaks); "stop" and "that's enough" were already understood by the voice model through `end_conversation`.
 

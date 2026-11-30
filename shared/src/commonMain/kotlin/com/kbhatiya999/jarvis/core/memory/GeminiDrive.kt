@@ -10,19 +10,70 @@ object GeminiDrive {
         companion object { fun of(s: String?): Mode = entries.firstOrNull { it.name.equals(s, ignoreCase = true) } ?: OFF }
     }
 
-    enum class Step { SWITCH_TASK, FILL, SEND, LIVE, CHECK_ACCOUNT }
+    enum class Step { SWITCH_TASK, FILL, SEND, LIVE, CHECK_ACCOUNT, WAIT_PAGE, WAIT_REPLY, READ_REPLY, NEW_CHAT, SPEAK }
 
-    /** The steps for an open of the Gemini app, in order. [prompt] is what would be typed (none for "just open" or "talk"); [live] starts Gemini Live instead of typing; [checkAccount] reads which account it is on, last. */
-    fun plan(mode: Mode, hasPrompt: Boolean, live: Boolean, checkAccount: Boolean): List<Step> = buildList {
-        if (live) add(Step.LIVE)
-        else if (hasPrompt && mode != Mode.OFF) {
-            add(Step.SWITCH_TASK); add(Step.FILL)
-            if (mode == Mode.SEND) add(Step.SEND)
+    /**
+     * The steps for an open of the Gemini app, in order. [hasPrompt]: something would be typed (none for "just open" or "talk"); [live] starts Gemini Live instead of typing; [checkAccount] reads which account it is on.
+     * 13/6.1 The account is checked **first**, before anything is typed, sent or spoken; it needs the new-chat screen (the avatar is only there), so a hand-off starts with [Step.NEW_CHAT] and goes into a new
+     * chat (this replaces 11/3.4, "a chat already open takes the text"). 13/6.3 [speak]: instead of typing, start Gemini Live and say the request aloud. [readReply]: wait for the answer and read it back.
+     */
+    fun plan(mode: Mode, hasPrompt: Boolean, live: Boolean, checkAccount: Boolean, readReply: Boolean = false, speak: Boolean = false): List<Step> = buildList {
+        if (live && !speak) { add(Step.LIVE); return@buildList } // "talk in Gemini": Live only, nothing typed or checked
+        val acts = hasPrompt && (speak || mode != Mode.OFF)
+        if (acts) { add(Step.NEW_CHAT); if (checkAccount) add(Step.CHECK_ACCOUNT) }
+        when {
+            acts && speak -> { add(Step.LIVE); add(Step.SPEAK) }
+            acts -> {
+                add(Step.SWITCH_TASK); add(Step.FILL)
+                if (mode == Mode.SEND) add(Step.SEND)
+                if (readReply) { add(Step.WAIT_REPLY); add(Step.READ_REPLY) }
+            }
+            checkAccount -> add(Step.CHECK_ACCOUNT)
         }
-        if (checkAccount) add(Step.CHECK_ACCOUNT)
     }
 
-    data class Result(val step: Step, val ok: Boolean, val note: String = "")
+    /**
+     * 13/6.3 What "speak for me" says into Gemini Live: the person's request only. The hand-off's "(context: ...)" paragraph (ids, times) is for the skill and would be read out as noise, and the "@jarvis" mention
+     * is a typing gesture, so both are dropped.
+     */
+    fun spokenText(prompt: String): String =
+        prompt.substringBefore("(context:").trim().removePrefix("@jarvis").trim().take(SPOKEN_MAX_CHARS)
+
+    const val SPOKEN_MAX_CHARS = 600
+
+    /** [text] is what a step read (only `READ_REPLY`): kept out of the summary, which says only its length. */
+    data class Result(val step: Step, val ok: Boolean, val note: String = "", val text: String? = null)
+
+    /**
+     * 13/3.1 The steps for a hand-off on **Gemini web** in Chrome, in order: wait for the Gemini page, read which account it is on, put the prompt in the composer, press send when chosen, then (when the person asked
+     * for the answer back) wait for the answer and read it. Nothing to do (no prompt, or typing is off) is an empty list: the page just opens. Web has no Task to switch to.
+     */
+    fun planWeb(mode: Mode, hasPrompt: Boolean, checkAccount: Boolean, readReply: Boolean): List<Step> = buildList {
+        if (!hasPrompt || mode == Mode.OFF) return@buildList
+        add(Step.WAIT_PAGE)
+        if (checkAccount) add(Step.CHECK_ACCOUNT)
+        add(Step.FILL)
+        if (mode == Mode.SEND) add(Step.SEND)
+        if (readReply) { add(Step.WAIT_REPLY); add(Step.READ_REPLY) }
+    }
+
+    /** What to do after the account was read. [sends]: the next steps press send (or speak), which cannot be taken back. [strict]: an unreadable account stops those (the app); on the web it does not, the address asked Google for the account. */
+    sealed interface Next { data class Continue(val note: String? = null) : Next; data class Stop(val line: String) : Next; data object Switch : Next }
+
+    /** [canSwitch] (13/6.2, the app, the person turned switching on, not tried yet): a wrong account is switched to the right one and checked again instead of stopping. */
+    fun afterCheck(verdict: GeminiAccountCheck.Verdict, sends: Boolean, strict: Boolean, web: Boolean = false, canSwitch: Boolean = false): Next = when (verdict) {
+        is GeminiAccountCheck.Match -> Next.Continue()
+        is GeminiAccountCheck.NotSet -> Next.Continue()
+        is GeminiAccountCheck.Mismatch -> if (canSwitch) Next.Switch else Next.Stop(GeminiAccountCheck.lineFor(verdict, web) + " I did not " + (if (sends) "type or send anything." else "type anything."))
+        GeminiAccountCheck.Unknown ->
+            if (sends && strict) Next.Stop(GeminiAccountCheck.lineFor(verdict, web) + " Because the next step sends, I did not type or send anything.")
+            else Next.Continue(GeminiAccountCheck.lineFor(verdict, web))
+    }
+
+    /** 13/3.2 The line the chat shows for what Gemini answered (the text is capped at [REPLY_MAX_CHARS]). */
+    fun replyLine(text: String): String = "Gemini answered:\n" + text.trim().take(REPLY_MAX_CHARS)
+
+    const val REPLY_MAX_CHARS = 6_000
 
     /** One honest line for what the steps came to ([results] in the order they ran; a step that never ran is absent). */
     fun summary(results: List<Result>, accountLine: String?): String {
@@ -39,11 +90,42 @@ object GeminiDrive {
             if (task != null && !task.ok && r.ok) parts += "I could not switch to Task (${task.note.ifBlank { "not found" }}), so it is in the chat as it was."
             if (task != null && task.ok && task.note.isNotBlank()) parts += task.note
         }
+        by[Step.WAIT_PAGE]?.takeIf { !it.ok }?.let { parts += "I could not find the Gemini page (${it.note.ifBlank { "it did not show up" }}), so I typed nothing: paste it yourself, it is copied." }
+        by[Step.WAIT_REPLY]?.takeIf { !it.ok }?.let { parts += "I stopped waiting for Gemini's answer (${it.note.ifBlank { "it did not finish" }})." }
+        by[Step.READ_REPLY]?.let { parts += if (it.ok) "Read Gemini's answer (${it.text.orEmpty().length} characters)." else "I could not read Gemini's answer (${it.note.ifBlank { "nothing found" }})." }
+        by[Step.NEW_CHAT]?.takeIf { !it.ok }?.let { parts += "I could not open a new Gemini chat (${it.note.ifBlank { "button not found" }})." }
         by[Step.LIVE]?.let { parts += if (it.ok) "Started Gemini Live." else "I could not start Gemini Live (${it.note.ifBlank { "button not found" }}): tap it yourself." }
+        by[Step.SPEAK]?.let { parts += if (it.ok) "Said your request into it (${it.note.ifBlank { "done" }})." else "I could not say it into Gemini Live (${it.note.ifBlank { "no voice" }}): say it yourself, it is copied." }
         accountLine?.let { parts += it }
         return parts.joinToString(" ")
     }
 
     /** The one place to say a handed-over text is cut: the Gemini chat box takes plenty, but a share into Jarvis keeps this many characters. */
     const val SHARED_MAX_CHARS = 6_000
+
+    /**
+     * 13/4.1 The page guard: the helper acts in a browser only while the page is Gemini: the address bar says `gemini.google.com`; when the bar is hidden (full screen, scrolled away) the Gemini composer being on
+     * screen stands in for it. Anything else is ignored and never read.
+     */
+    fun isGeminiPage(urlBarText: String?, hasComposer: Boolean): Boolean {
+        val u = urlBarText?.trim()?.lowercase()?.removePrefix("https://")?.removePrefix("http://")?.removePrefix("www.")
+        if (u.isNullOrEmpty()) return hasComposer
+        val host = u.substringBefore('/').substringBefore('?').substringBefore('#').substringBefore(':')
+        return host == "gemini.google.com" // the whole host: "gemini.google.com.evil.com" is not it
+    }
+
+    /**
+     * 13/3.1 Knows when an answer is finished: there is text, Gemini is not still writing (its stop control is gone) and the text has not changed for [settleMs]. Feed it a snapshot every tick; it returns the
+     * finished text once, else null.
+     */
+    class ReplyWatch(private val settleMs: Long = 3_000L) {
+        private var last: String? = null
+        private var since = 0L
+        fun update(nowMs: Long, text: String?, busy: Boolean): String? {
+            val t = text?.trim().orEmpty()
+            if (t.isEmpty() || busy) { last = null; return null }
+            if (t != last) { last = t; since = nowMs; return null }
+            return if (nowMs - since >= settleMs) t else null
+        }
+    }
 }

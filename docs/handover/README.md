@@ -28,6 +28,8 @@ This folder says how the code is put together, so nobody has to read it all agai
 | [09-journal-today-screens.md](09-journal-today-screens.md) | the numbered plan for the Journal tab, Today actions, `show_screen` and the Wake button; one heading per change number `09/x.y` |
 | [10-gemini-account-hyper-wake.md](10-gemini-account-hyper-wake.md) | the numbered plan for the Gemini account (email), the two Gemini buttons, hyper mic mode, hand-over by voice and the hurdle `note` tool; one heading per change number `10/x.y` |
 | [11-accounts-and-hyper-fix.md](11-accounts-and-hyper-fix.md) | the numbered plan for the hyper wake fix, the Accounts area and a smoother Gemini app hand-off; one heading per change number `11/x.y` |
+| [13-gemini-experiments.md](13-gemini-experiments.md) | the numbered plan for the Gemini helper on the web first (type, send, bring the answer back), then the Gemini app (account check first, switch, speak); one heading per change number `13/x.y` |
+| [12-speaking-limits.md](12-speaking-limits.md) | the numbered plan for speaking limits off by default, the wait between talks as its own setting, and reminders that fire on time; one heading per change number `12/x.y` |
 
 ## Path prefixes used below
 

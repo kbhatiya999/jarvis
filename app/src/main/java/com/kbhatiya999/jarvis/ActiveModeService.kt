@@ -83,6 +83,8 @@ class ActiveModeService : Service() {
     private var streaming = false
     private var listenMs = ActiveMode.DEFAULT_LISTEN * 1000L
     private var wake: WakeListener? = null
+    /** 13/6.3 Jarvis is saying a request into Gemini Live: its own "Jarvis" listener is off meanwhile, so it does not wake itself (the request may contain the name). */
+    private var heldForSpeech = false
     // "That's enough": end once Jarvis's goodbye has played instead of listening again.
     private var endAfterTurn = false
     // Why voice commands are resting to save battery (night, low battery, Battery Saver), or null.
@@ -147,7 +149,7 @@ class ActiveModeService : Service() {
         if (always) main.postDelayed(recheckWake, WAKE_RECHECK_MS)
         // Listening all the time, or (also while "always" rests to save battery) only during a conversation, so
         // "Jarvis power down" and "Jarvis" to cut it off still work. startSession() and end() look again.
-        val want = ready && ((always && wakePaused == null) || session != null)
+        val want = !heldForSpeech && ready && ((always && wakePaused == null) || session != null)
         if (want && wake == null) {
             wake = WakeListener(
                 this,
@@ -762,6 +764,14 @@ class ActiveModeService : Service() {
         /** Like saying "Jarvis power down": stops the conversation at once and goes back to waiting for the phrase (the Wake button's second tap). */
         fun sleep(context: Context) {
             context.startService(Intent(context, ActiveModeService::class.java).setAction(ACTION_SLEEP))
+        }
+
+        /** 13/6.3 Holds (true) or releases the "Jarvis" listener while the Gemini helper speaks into Gemini Live. Main thread; does nothing when active mode is off. */
+        fun holdListener(hold: Boolean) {
+            val s = instance ?: return
+            if (s.heldForSpeech == hold) return
+            s.heldForSpeech = hold
+            s.refreshWake()
         }
 
         /** The chat screen is starting its conversation: end active mode's, so only one Jarvis talks. Main thread. */

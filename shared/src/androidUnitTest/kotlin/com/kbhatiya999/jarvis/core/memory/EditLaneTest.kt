@@ -136,6 +136,10 @@ class EditLaneTest {
         val plan = writes.first { "next_nudge_at" in it.first && "'snoozed'" !in it.first }
         assertEquals(file.second["id0"]!!.jsonPrimitive.content, plan.second["want"]!!.jsonPrimitive.content, "the step is on the task just filed")
         assertEquals("remind", plan.second["action"]!!.jsonPrimitive.content)
+        // 12/4.1: the reminder is also an exact phone timer tied to that step, and the planner leaves the step to it.
+        val armed = jarvis.agent.timedReminders.pending().single()
+        assertEquals(file.second["id0"]!!.jsonPrimitive.content, armed.aboutId)
+        assertTrue(armed.moveId != null && armed.moveId in jarvis.agent.timedReminders.exactMoveIds())
     }
 
     @Test fun aNewReminderWithNothingPlannedCapturesTheWordsFirst() = runBlocking<Unit> {

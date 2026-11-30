@@ -716,6 +716,21 @@ class MemorySettings(
         set(v) { store.set("quiet_until", v.toString()); bump() }
 
     // ---- speaking up on its own (the wake-ups)
+    /** 13/5.1 Experimental, off by default: after Jarvis typed into Gemini on the web, wait for the answer and show it in the chat (not saved). */
+    var geminiReadReply: Boolean
+        get() = store.get("gemini_read_reply") == "true"
+        set(v) { store.set("gemini_read_reply", v.toString()); bump() }
+
+    /** 13/6.2 Experimental, off by default: when the Gemini app is on another account than the person's email, switch to it in the app's account panel (once) and check again, instead of stopping. */
+    var geminiSwitchAccount: Boolean
+        get() = store.get("gemini_switch_account") == "true"
+        set(v) { store.set("gemini_switch_account", v.toString()); bump() }
+
+    /** 13/6.3 Experimental, off by default: a hand-off to the Gemini app starts Gemini Live and Jarvis says the request aloud (the phone's own voice) instead of typing it. */
+    var geminiSpeakForMe: Boolean
+        get() = store.get("gemini_speak_for_me") == "true"
+        set(v) { store.set("gemini_speak_for_me", v.toString()); bump() }
+
     /** 11/3.1: what Jarvis does in the Gemini app once it opens it: `off` (the person pastes), `type` (types it, the person taps send) or `send`. Needs the "Jarvis Gemini helper" accessibility service. */
     var geminiFillMode: String
         get() = store.get("gemini_fill")?.takeIf { it in setOf("off", "type", "send") } ?: "off"
@@ -731,20 +746,19 @@ class MemorySettings(
         get() = store.get("proactive") != "false"
         set(v) { store.set("proactive", v.toString()); bump() }
 
-    /** At most this many talks Jarvis starts in a day. */
+    /** At most this many talks Jarvis starts in a day. 0 = no limit, which is the default (12/2.1). */
     var dailyCap: Int
-        get() = store.get("daily_cap")?.toIntOrNull()?.coerceIn(1, 30) ?: 8
-        set(v) { store.set("daily_cap", v.coerceIn(1, 30).toString()); bump() }
+        get() = store.get("daily_cap")?.toIntOrNull()?.coerceIn(0, 30) ?: 0
+        set(v) { store.set("daily_cap", v.coerceIn(0, 30).toString()); bump() }
 
-    /** At least this many minutes between two talks Jarvis starts (longer after talks that got no answer). */
-    var minGapMinutes: Int
-        get() = store.get("min_gap")?.toIntOrNull()?.coerceIn(5, 240) ?: 20
-        set(v) { store.set("min_gap", v.coerceIn(5, 240).toString()); bump() }
-
-    /** The dial: Rarely, Balanced or Often, when the three numbers are one of its positions; null when they are the person's own (Custom). Setting it sets the three numbers. */
-    var talkativeness: Talkativeness?
-        get() = Talkativeness.of(dailyCap, minGapMinutes, floorHours)
-        set(v) { if (v != null) { dailyCap = v.dailyCap; minGapMinutes = v.minGapMinutes; floorHours = v.floorHours } }
+    /**
+     * 12/2.2 The memory's half of "reset everyone": the old daily limit (8 by default, or the person's Rarely/Balanced/Often) goes to none, once. The gap that used to sit here (`min_gap`) is the
+     * one wait between talks in `ActiveMode.cooldownSeconds` now, so the old value is dropped.
+     */
+    fun resetLimitsOnce() {
+        if (store.get("limits_reset") == "1") return
+        store.set("daily_cap", "0"); store.set("min_gap", ""); store.set("limits_reset", "1"); bump()
+    }
 
     /** Jarvis looks around at least every this many hours, even with nothing planned. */
     var floorHours: Int
