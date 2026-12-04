@@ -60,14 +60,14 @@ internal fun GeminiAppStatusRows(vm: JarvisViewModel) {
     memory.workingSet.observe()
     val gemini = memory.currentWorkingSet()?.geminiSkillVersion
     val older = gemini != null && gemini != SkillText.SKILL_VERSION
-        Group {
-            PrefRow("Gemini helper", if (GeminiAccountWatcher.isEnabled(androidx.compose.ui.platform.LocalContext.current)) "On: types into Gemini (the app, or Chrome on the Gemini page only), switches to Task, starts Live, checks the account and reads the answer" else "Off: turn it on in Accessibility settings to let Jarvis type in Gemini") {
-                val context = androidx.compose.ui.platform.LocalContext.current
-                AppButton(if (GeminiAccountWatcher.isEnabled(context)) "Manage" else "Turn on", ButtonKind.Open) { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            }
-            // 24/4.4 The connector, the skill and the test are on Memory & Gemini only: one link here instead of three copies of their rows.
-            PrefRow("Gemini connector and skill", if (settings.connectorAdded && settings.skillAdded) { if (older) "Added; the skill is older than this app's" else "Both added" + if (settings.geminiTested) ", tested" else ", not tested" } else "Not both added yet: set them up in Memory & Gemini", onClick = { vm.open("gemini-app", "accounts") }, last = true) {
-                Chip(if (!settings.connectorAdded || !settings.skillAdded) "To do" else if (older) "Older" else "Added", if (!settings.connectorAdded || !settings.skillAdded || older) ChipKind.Warn else ChipKind.Ok)
-            }
+    Group {
+        PrefRow("Gemini helper", if (GeminiAccountWatcher.isEnabled(androidx.compose.ui.platform.LocalContext.current)) "On: types into Gemini (the app, or Chrome on the Gemini page only), switches to Task, starts Live, checks the account and reads the answer" else "Off: turn it on in Accessibility settings to let Jarvis type in Gemini") {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            AppButton(if (GeminiAccountWatcher.isEnabled(context)) "Manage" else "Turn on", ButtonKind.Open) { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }
+        // 24/4.4 The connector, the skill and the test are on Memory & Gemini only: one link here instead of three copies of their rows.
+        PrefRow("Gemini connector and skill", if (settings.connectorAdded && settings.skillAdded) { if (older) "Added; the skill is older than this app's" else "Both added" + if (settings.geminiTested) ", tested" else ", not tested" } else "Not both added yet: set them up in Memory & Gemini", onClick = { vm.open("gemini-app", "accounts") }, last = true) {
+            Chip(if (!settings.connectorAdded || !settings.skillAdded) "To do" else if (older) "Older" else "Added", if (!settings.connectorAdded || !settings.skillAdded || older) ChipKind.Warn else ChipKind.Ok)
+        }
+    }
 }
