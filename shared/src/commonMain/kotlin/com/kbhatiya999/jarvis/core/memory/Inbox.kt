@@ -1,0 +1,100 @@
+package com.kbhatiya999.jarvis.core.memory
+
+import com.kbhatiya999.jarvis.core.SpeechHold
+import com.kbhatiya999.jarvis.core.Talk
+import com.kbhatiya999.jarvis.core.memory.local.QueuedWrite
+import com.kbhatiya999.jarvis.core.memory.local.SaidWords
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/**
+ * 16/3.1: the inbox wall. A talk on the phone becomes one `:Capture` node in Neo4j, kept apart from the PARA tree (the app links it to nothing):
+ * what was said (the transcript of record), when, where, the mind's notes, the proposed changes, the audio reference and a status. Only Gemini,
+ * through the skill, files a Capture into memory and changes its status (16/6.1); the app only adds. The node is written once (`MERGE` by id,
+ * `ON CREATE` only), so a retried write from the queue changes nothing that is there.
+ */
+object Inbox {
+    /** The statuses a Capture can have. The app writes [NEW]; the others are Gemini's. */
+    const val NEW = "new"
+    const val FILED = "filed"
+    const val DISCARDED = "discarded"
+    const val NEEDS_ASKING = "needs-asking"
+
+    /** One talk as the inbox keeps it. [proposals] is the mind's list as JSON text (16/4.3, `Proposals.toJson`, secret-looking text withheld), `[]` when it wrote none. */
+    data class Capture(
+        val id: String,
+        val startedAt: Long,
+        val endedAt: Long,
+        val transcript: String,
+        val where: String,
+        val notes: String?,
+        val proposals: String,
+        val audio: String?,
+        val resumes: Int,
+        val cutIns: Int,
+        val audioSeconds: Int = 0,
+    )
+
+    const val STATEMENT = "MERGE (c:Capture {id: \$id}) ON CREATE SET c.status = '$NEW', c.by = 'phone', " +
+        "c.started_at = datetime({epochMillis: \$started}), c.ended_at = datetime({epochMillis: \$ended}), " +
+        "c.transcript = \$transcript, c.where = \$where, c.notes = \$notes, c.proposals = \$proposals, c.audio = \$audio, c.audio_seconds = \$audioSeconds, " +
+        "c.resumes = \$resumes, c.cut_ins = \$cutIns, c.visibility = 'normal' RETURN c.id AS id"
+
+    /**
+     * The Capture of [talk], ended at [endedAt], or null when the user said nothing in it (a talk Jarvis started and nobody answered is not
+     * something to file). A line of the user's that looks like a secret is withheld, as the skill's rule says.
+     */
+    fun of(talk: Talk, endedAt: Long, id: String = talk.captureId ?: talk.id, audio: String? = talk.audio): Capture? { // 22/3.6: the talk's own id, which is its chat thread's
+        if (talk.turns.none { it.user.isNotBlank() }) return heardOnly(talk, endedAt, id, audio)
+        val transcript = buildString {
+            for (t in talk.turns) {
+                // 16/5.3: a misheard name reads "Name [heard: original]".
+                if (t.user.isNotEmpty()) append("User: ").append(if (MemoryConvert.secretShaped(t.user)) MemoryConvert.REDACTED else NameFixes.apply(t.user, talk.nameFixes)).append('\n')
+                if (t.jarvis.isNotEmpty()) append("Jarvis: ").append(t.jarvis).append('\n')
+            }
+        }.trimEnd().take(MAX_TRANSCRIPT_CHARS)
+        return Capture(
+            id = id, startedAt = talk.startedAt, endedAt = endedAt, transcript = transcript, where = talk.where,
+            notes = talk.notes?.trim()?.takeIf { it.isNotEmpty() },
+            proposals = Proposals.toJson(Questions.mark(talk.proposals)) { if (MemoryConvert.secretShaped(it)) MemoryConvert.REDACTED else it }, audio = audio,
+            resumes = talk.resumes, cutIns = talk.cutIns.size, audioSeconds = if (audio != null) talk.audioSeconds else 0,
+        )
+    }
+
+    /** 16/2.5: the microphone heard real speech ([SpeechHold.HEARD_KEEP_SECONDS]) in a talk Gemini transcribed none of: it is still kept, as a Capture with the audio. */
+    fun heardOnly(talk: Talk, endedAt: Long, id: String = talk.captureId ?: talk.id, audio: String? = talk.audio): Capture? {
+        if (talk.heardSeconds < SpeechHold.HEARD_KEEP_SECONDS) return null
+        val note = "the mic heard about ${talk.heardSeconds} s of speech that Gemini did not transcribe" + if (audio != null) "; the audio is kept (${talk.audioSeconds} s)." else "; no audio was kept."
+        val notes = listOfNotNull(talk.notes?.trim()?.takeIf { it.isNotEmpty() }, note).joinToString("\n")
+        return Capture(
+            id = id, startedAt = talk.startedAt, endedAt = endedAt, transcript = "", where = talk.where, notes = notes,
+            proposals = "[]", audio = audio, resumes = talk.resumes, cutIns = talk.cutIns.size, audioSeconds = if (audio != null) talk.audioSeconds else 0,
+        )
+    }
+
+    /** The one write the app makes into the inbox: the queue holds it when the graph cannot be reached. */
+    fun write(c: Capture): QueuedWrite = QueuedWrite(
+        c.id, KIND, STATEMENT,
+        JsonObject(mapOf(
+            "id" to JsonPrimitive(c.id),
+            "started" to JsonPrimitive(c.startedAt),
+            "ended" to JsonPrimitive(c.endedAt),
+            "transcript" to JsonPrimitive(c.transcript),
+            "where" to JsonPrimitive(c.where),
+            "notes" to (c.notes?.let { JsonPrimitive(it) } ?: JsonNull),
+            "proposals" to JsonPrimitive(c.proposals),
+            "audio" to (c.audio?.let { JsonPrimitive(it) } ?: JsonNull),
+            "resumes" to JsonPrimitive(c.resumes),
+            "cutIns" to JsonPrimitive(c.cutIns),
+            "audioSeconds" to JsonPrimitive(c.audioSeconds),
+        )),
+        c.endedAt,
+    )
+
+    /** The queue's kind for a Capture. */
+    const val KIND = "capture"
+
+    /** About two hours of talk; a longer one is cut at the end rather than refused. */
+    const val MAX_TRANSCRIPT_CHARS = 120_000
+}

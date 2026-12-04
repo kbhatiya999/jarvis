@@ -13,6 +13,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import dev.freellm.ToolCall
 
 /**
  * Runs against a **disposable** Neo4j 5 (not Aura): the Query API client, the schema setup, and every query and write template in
@@ -53,6 +54,41 @@ class LiveNeo4jTest {
     @Test fun thePhonesSkillRunsOnARealNeo4j() = runBlocking { gemini = false; runAll() }
 
     @Test fun theGeminiSkillRunsOnARealNeo4j() = runBlocking { gemini = true; runAll() }
+
+    /**
+     * 17/1.3 The Gemini skill's SETUP, run from its own text the way the skill tells Gemini to, on a database with no constraints, indexes or nodes:
+     * status says empty, the check finds nothing, the statements and the seed make it ready, the check finds them all, and a second run changes nothing.
+     */
+    @Test fun theGeminiSkillSetsAnEmptyDatabaseUp() = runBlocking {
+        if (url.isNullOrBlank()) { println("LiveNeo4jTest skipped: JARVIS_NEO4J_TEST_URL is not set"); return@runBlocking }
+        val local = Regex("^https?://(localhost|127\\.0\\.0\\.1|\\[::1])([:/]|$)").containsMatchIn(url)
+        check(local || System.getenv("JARVIS_NEO4J_TEST_WIPE") == "yes") { "refusing to wipe a non-local database" }
+        val graph = Neo4jClient(HttpClient()) { Neo4jConnection(url, user, password) }
+        graph.run("MATCH (n) DETACH DELETE n", write = true)
+        for (c in graph.run("SHOW CONSTRAINTS YIELD name").strings("name")) graph.run("DROP CONSTRAINT `$c`", write = true)
+        for (i in graph.run("SHOW INDEXES YIELD name, type WHERE type <> 'LOOKUP' RETURN name").strings("name")) graph.run("DROP INDEX `$i`", write = true)
+
+        val text = SkillText.gemini()
+        fun line(label: String) = text.lines().first { it.startsWith("$label: ") }.substringAfter("$label: ")
+        val statements = text.lines().dropWhile { !it.startsWith("SETUP STATEMENTS") }.drop(1).takeWhile { Regex("^\\d+\\. ").containsMatchIn(it) }.map { it.substringAfter(". ") }
+        assertEquals(MemorySchema.ddl, statements, "the skill lists every setup statement, in order")
+
+        val status = graph.run(line("SETUP STATUS"))
+        assertEquals(listOf("0"), status.strings("nodes"), "an empty database")
+        assertEquals(listOf("0"), graph.run(line("SETUP CHECK")).strings("present"))
+        for (s in statements) graph.run(s, write = true)
+        val seeded = graph.run(line("SETUP SEED"), write = true)
+        assertEquals(listOf("archive"), seeded.strings("archive")); assertEquals(listOf("7"), seeded.strings("slots")); assertEquals(listOf("me"), seeded.strings("profile"))
+        graph.run("CALL db.awaitIndexes(60)", write = true)
+        assertEquals(listOf(MemorySchema.NAMES.size.toString()), graph.run(line("SETUP CHECK")).strings("present"), "every constraint and index exists")
+        assertTrue(MemorySchema.state(graph).ready, "the profile read says ready")
+        assertEquals("1", (graph.run(SkillText.PROFILE_QUERY).first("ready") as JsonPrimitive).content)
+
+        // Forced again (a repair): nothing changes.
+        for (s in statements) graph.run(s, write = true)
+        graph.run(line("SETUP SEED"), write = true)
+        assertEquals(listOf("9"), graph.run(line("SETUP STATUS")).strings("nodes"), "the Archive, seven State slots and the profile, still once each")
+    }
 
     /** The journal, in a method of its own: runAll is near the size a JVM method may have. */
     private suspend fun journalCases(graph: Neo4jClient) {
@@ -150,7 +186,7 @@ class LiveNeo4jTest {
         assertEquals("2", textual.strings("snoozed").single(), "both pending steps of the want were snoozed: ${textual.rows}")
         assertEquals(2, moves(taskId).strings("outcome").count { it == "snoozed" })
         val at = System.currentTimeMillis() + 12 * 3_600_000L
-        val bound = Templates.bind(SkillParts.SHAPE_POSTPONE, tz, "phone-skill", mapOf("want" to taskId, "action" to "check-in", "what" to "moved to tomorrow"), atMs = at)
+        val bound = Templates.bind(SkillParts.SHAPE_POSTPONE, tz, "phone-skill", mapOf("want" to taskId, "action" to "check-in", "what" to "moved to tomorrow", "fit" to "anywhere"), atMs = at)
         assertEquals("1", graph.run(bound.statement, bound.params, write = true).strings("snoozed").single(), "the textual step was the one pending step left")
         assertEquals(at.toString(), graph.run("MATCH (w:Want {id: \$w}) RETURN w.next_nudge_at.epochMillis AS ms", obj("w" to taskId)).strings("ms").single(), "the want's next nudge is the new time")
         val newMove = bound.ids.single()
@@ -167,7 +203,7 @@ class LiveNeo4jTest {
         assertTrue(graph.run("MATCH (n:Task {id: \$id})-[:FROM]->(e:Event {id: \$e}) RETURN n", obj("id" to reminderId, "e" to said)).rows.isNotEmpty())
         assertTrue("Call about the device purchase" in graph.run(statement("INBOX"), obj()).strings("title"), "the inbox query lists it")
         val remindAt = System.currentTimeMillis() + 3_600_000L
-        val plan = Templates.bind(SkillParts.SHAPE_PLAN_STEP, tz, "phone-skill", mapOf("want" to reminderId, "action" to "remind", "what" to "call about the device purchase"), atMs = remindAt)
+        val plan = Templates.bind(SkillParts.SHAPE_PLAN_STEP, tz, "phone-skill", mapOf("want" to reminderId, "action" to "remind", "what" to "call about the device purchase", "fit" to "anywhere"), atMs = remindAt)
         graph.run(plan.statement, plan.params, write = true)
         assertEquals(remindAt.toString(), graph.run("MATCH (w:Want {id: \$w}) RETURN w.next_nudge_at.epochMillis AS ms", obj("w" to reminderId)).strings("ms").single())
         val cancel = Templates.bind(SkillParts.SHAPE_CANCEL_TALK, tz, "phone-skill", mapOf("want" to reminderId))
@@ -213,7 +249,7 @@ class LiveNeo4jTest {
         assertEquals(0, graph.run("MATCH (n {id: \$id})-[:IN]->(c) WHERE NOT c:Archive RETURN n", obj("id" to familyTask)).rows.size)
 
         // 7b. What the phone writes itself and reads in one go: the raw words it captures and the working set.
-        val phoneWords = com.kbhatiya999.jarvis.core.memory.local.Capture.said("phone-1", "my password is 1234", 1_800_000_000_000, "voice")
+        val phoneWords = com.kbhatiya999.jarvis.core.memory.local.SaidWords.said("phone-1", "my password is 1234", 1_800_000_000_000, "voice")
         assertEquals(listOf("phone-1"), graph.run(phoneWords.statement, phoneWords.params, write = true).strings("id"))
         assertEquals(listOf("phone-1"), graph.run(phoneWords.statement, phoneWords.params, write = true).strings("id"), "sent twice, kept once")
         assertEquals(1, graph.run("MATCH (e:Event {id: 'phone-1'}) RETURN e.title AS t, e.by AS by").rows.size)

@@ -5,6 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import dev.freellm.Account
 
 /** 10/2.3: reading which account the Gemini app opened on, and what to say. */
 class GeminiAccountCheckTest {

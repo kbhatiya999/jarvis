@@ -1,8 +1,9 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.conversation
 import com.kbhatiya999.jarvis.core.FakePlatform
 import com.kbhatiya999.jarvis.core.Jarvis
-import com.kbhatiya999.jarvis.core.memory.local.Capture
+import com.kbhatiya999.jarvis.core.memory.local.SaidWords
 import com.kbhatiya999.jarvis.core.memory.local.WriteQueue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -12,6 +13,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import dev.freellm.ChatClient
+import dev.freellm.ChatMessage
+import dev.freellm.Provider
 
 /** Nothing said to Jarvis is lost: the phone writes the raw words first, queues them when the memory is out of reach, and sends them later once. */
 class CaptureQueueTest {
@@ -20,7 +24,7 @@ class CaptureQueueTest {
 
     private fun memory(chat: ChatClient, graph: GraphStore, configure: MemorySettings.() -> Unit = {}): Memory {
         platform.files.remove(WriteQueue.FILE); platform.files.remove(WriteQueue.FAILED)
-        val m = Memory(jarvis, graph, chat)
+        val m = Memory(jarvis, graph, chat).also { it.settings.inboxWall = false }
         m.settings.offloadFirst = false; m.settings.clearWaiting() // these tests are about the phone running requests itself; offload first has its own tests
         m.handOffHost = FakeHost()
         m.scope = CoroutineScope(Dispatchers.Unconfined)
@@ -46,7 +50,7 @@ class CaptureQueueTest {
         }
     }
 
-    private fun captured(graph: FakeGraph) = graph.calls.filter { it.first == Capture.STATEMENT }
+    private fun captured(graph: FakeGraph) = graph.calls.filter { it.first == SaidWords.STATEMENT }
 
     @Test fun theWordsAreWrittenFirstAndTheModelIsToldWhereTheyAre() = runBlocking {
         val graph = ok()
@@ -89,7 +93,7 @@ class CaptureQueueTest {
     @Test fun theQueueKeepsOrderStopsWhenUnreachableAndSetsAsideWhatIsAlwaysRefused() = runBlocking {
         platform.files.remove(WriteQueue.FILE); platform.files.remove(WriteQueue.FAILED)
         val q = WriteQueue(platform)
-        val a = Capture.said("a", "first", 1, "text"); val b = Capture.said("b", "second", 2, "text"); val c = Capture.said("c", "third", 3, "text")
+        val a = SaidWords.said("a", "first", 1, "text"); val b = SaidWords.said("b", "second", 2, "text"); val c = SaidWords.said("c", "third", 3, "text")
         q.add(a); q.add(b); q.add(c)
         val order = mutableListOf<String>()
         var downAt: String? = "b"
@@ -106,7 +110,7 @@ class CaptureQueueTest {
         q.flush(graph)
         assertTrue(q.items().isEmpty())
         // A write the graph always refuses (not unreachable) is set aside after MAX_ATTEMPTS, so it never blocks the rest and is never silently lost.
-        q.add(Capture.said("bad", "x", 4, "text")); q.add(Capture.said("good", "y", 5, "text"))
+        q.add(SaidWords.said("bad", "x", 4, "text")); q.add(SaidWords.said("good", "y", 5, "text"))
         val refusing = FakeGraph { _, p, _ ->
             val id = (p["id"] as JsonPrimitive).content
             if (id == "bad") throw GraphException("syntax error") else qr(listOf("id"), listOf(id))

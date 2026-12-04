@@ -46,7 +46,11 @@ fun CheckScreen(vm: JarvisViewModel) {
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
-    val checks = remember(refresh) { SelfCheck.run(context) }
+    val checks = remember(refresh) {
+        // 33/6.1 the loop with Gemini, read from what the phone holds
+        val loop = vm.jarvis.memory.loopHealth()
+        SelfCheck.run(context) + Check(com.kbhatiya999.jarvis.core.memory.LoopHealth.TITLE, loop.ok, loop.detail)
+    }
 
     LaunchedEffect(testing) {
         if (!testing) return@LaunchedEffect
@@ -64,33 +68,30 @@ fun CheckScreen(vm: JarvisViewModel) {
         refresh++
     }
 
-    Column(
-        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AppButton("Back", ButtonKind.Text) { vm.closeScreen() }
-            Text("Self-check", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        }
-        Text(
-            "\"Hey Google\" can only wake Jarvis if every step below works. Fix any cross, then come back: the list updates by itself.",
-            color = Ui.Muted,
-        )
-        checks.forEach { c ->
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    "${when (c.ok) { true -> "✓"; false -> "✗"; null -> "•" }}  ${c.title}",
-                    fontWeight = FontWeight.Bold,
-                    color = when (c.ok) { true -> Ui.Ok; false -> Ui.Bad; null -> Ui.Muted },
-                )
-                Text(c.detail, color = Ui.Muted, fontSize = 14.sp)
-                if (c.fix != null && c.fixLabel != null) AppButton(c.fixLabel, ButtonKind.Secondary, onClick = c.fix)
+    // 37/2.8 one page of two blocks: the checks (a tick line each, a failing one with its fix) and the test notification.
+    Page("Self-check", onBack = { vm.closeScreen() }) {
+        // 35/2.5: a check that works is one tick line; only a check that fails shows its detail and its fix, as a compact button at the right of its row.
+        val failing = checks.count { it.ok == false }
+        Block("Checks") {
+            Text(if (failing == 0) "Every link \"Hey Google\" needs works." else "$failing to fix. The list updates when you come back.", color = if (failing == 0) Ui.Ok else Ui.Warn, fontSize = 14.sp)
+            checks.forEach { c ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            "${when (c.ok) { true -> "✓"; false -> "✗"; null -> "•" }}  ${c.title}",
+                            fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                            color = when (c.ok) { true -> Ui.Ok; false -> Ui.Bad; null -> Ui.Muted },
+                        )
+                        if (c.ok != true) Text(c.detail, color = Ui.Muted, fontSize = 13.sp)
+                    }
+                    if (c.ok != true && c.fix != null && c.fixLabel != null) AppButton(c.fixLabel, ButtonKind.Secondary, compact = true, onClick = c.fix)
+                }
             }
         }
-        Text("Test notification", fontWeight = FontWeight.Bold)
-        Text("Sends a \"Jarvis wake up\" notification from Jarvis itself and checks that Jarvis sees it. Nothing wakes.", color = Ui.Muted, fontSize = 14.sp)
-        AppButton(if (testing) "Testing…" else "Run test", ButtonKind.Primary, enabled = !testing) { testResult = null; testing = true }
-        testResult?.let { Text(it, color = Ui.Muted) }
-        Text("The results are also written to the log (Settings › Logs), so Share logs includes them.", color = Ui.Muted, fontSize = 12.sp)
+        Block("Test notification") {
+            AppButton(if (testing) "Testing…" else "Run test", ButtonKind.Primary, enabled = !testing, compact = true) { testResult = null; testing = true }
+            testResult?.let { Text(it, color = Ui.Muted, fontSize = 13.sp) }
+            Hint("Results are also in the log (Settings › Logs).")
+        }
     }
 }

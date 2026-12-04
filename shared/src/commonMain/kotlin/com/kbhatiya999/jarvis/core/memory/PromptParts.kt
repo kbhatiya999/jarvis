@@ -25,7 +25,8 @@ object PromptParts {
         "THE SITUATION:" to "The situation of this wake",
         "SPOKEN:" to "Spoken answer rule",
         "THE USER (from the graph):" to "The user: profile and time",
-        "WHAT YOU ALREADY KNOW" to "What the app already knows",
+        "PLANNED (a filtered window" to "The plan: a filtered window, not the truth",
+        "CANDIDATES (only to find an id" to "Candidates to find an id",
         "YOUR WORDS:" to "Id of the saved words",
         "ALREADY SAVED" to "What the quick model saved",
     )

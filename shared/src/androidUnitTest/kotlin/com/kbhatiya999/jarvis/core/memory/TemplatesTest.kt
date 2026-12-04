@@ -18,9 +18,11 @@ class TemplatesTest {
             "shape.fileTask" to setOf("home", "event", "title"),
             "shape.fileInbox" to setOf("event", "title"),
             "shape.result" to setOf("want", "outcome", "note"),
-            "shape.planStep" to setOf("want", "action", "what"),
-            "shape.postpone" to setOf("want", "action", "what"),
+            "shape.planStep" to setOf("want", "action", "what", "fit"),
+            "shape.postpone" to setOf("want", "action", "what", "fit"),
             "shape.cancelTalk" to setOf("want"),
+            "shape.ackTalk" to setOf("want"),
+            "shape.setRepeat" to setOf("want", "every", "left"),
             "shape.logTalk" to setOf("about", "action", "origin", "why"),
             "shape.markSorted" to setOf("ids"),
             "shape.keepPrivate" to setOf("event", "visibility"),
@@ -29,16 +31,53 @@ class TemplatesTest {
             "shape.moodReading" to setOf("entry", "reading", "valence", "energy"),
             "shape.markJournalSorted" to setOf("ids"),
             "shape.deleteJournal" to setOf("id"),
+            "shape.linkCapture" to setOf("event", "capture"),
+            "shape.settleCapture" to setOf("capture", "status", "asking"),
+            "shape.planPhoneStep" to setOf("change", "want", "action", "what", "fit"), // 33/5.2
+            "shape.settlePhoneChange" to setOf("change", "status", "note"),
+            "shape.phoneSynced" to emptySet(),
+            "shape.talkOutcome" to setOf("about", "outcome"),
+            "shape.endWant" to setOf("want", "why"),
+            "shape.moveTime" to setOf("want", "why"),
+            "shape.editItem" to setOf("id", "title", "body", "why"),
+            // 30/7.1 to 7.4: the handshake, a routine's own fields and the apply scripts (the batch is read from the graph, so only the kind is a parameter)
+            "shape.contract" to emptySet(),
+            "shape.routine" to setOf("routine", "days", "rrule", "win_start", "win_end", "time_anchor", "essential", "target", "period", "days_allowed", "every_days", "every_from", "on_miss", "pause_until", "ends_on"),
+            // 31/4.2 and 31/5.2: a result for another day, and the reorg scripts (the batch is read from the graph, so none takes a parameter)
+            "shape.resultOn" to setOf("want", "day", "outcome", "count", "note"),
+            "shape.reorgSnapshot" to emptySet(),
+            "shape.applyReorgEnd" to emptySet(),
+            "shape.applyReorgPause" to emptySet(),
+            "shape.applyReorgConvert" to emptySet(),
+            "shape.applyReorgMove" to emptySet(),
+            "shape.applyReorgArea" to emptySet(),
+            "shape.applyReorgTime" to emptySet(),
+            "shape.applyReorgRoutine" to emptySet(),
+            "shape.applyReorgUndo" to emptySet(),
+            "shape.applyReorgGoal" to emptySet(), // 31/6.2
+            "shape.goal" to setOf("goal", "title", "body", "visibility", "horizon", "target_date", "measure", "unit", "target_value", "current_value", "status", "review_every_days", "area", "parent"),
+            "shape.advance" to setOf("item", "goal"), // 31/6.2
+            "shape.review" to setOf("period", "title", "body", "focus", "covered"), // 31/6.4
+            "shape.applyResult" to setOf("kind"),
+            "shape.applyPostpone" to setOf("kind"),
+            "shape.applyAck" to setOf("kind"),
+            "shape.applyRaised" to emptySet(),
+            "shape.applySpoke" to emptySet(),
+            "shape.applyLapsed" to emptySet(),
+            "shape.applyWithdraw" to emptySet(),
+            "shape.basics" to setOf("payload"),
+            "shape.talk" to setOf("started", "ended", "source", "summary", "lines", "about"),
+            "shape.geminiSession" to setOf("request", "summary", "visibility", "steps"),
         )
         assertEquals(expected.keys, SkillParts.SHAPES.map { it.id }.toSet(), "every write shape is covered here")
         for (p in SkillParts.SHAPES) assertEquals(expected.getValue(p.id), Templates.parameters(p), p.id)
     }
 
     @Test fun theMarkersAreFilledInAndNoneIsLeft() {
-        val b = Templates.bind(SkillParts.SHAPE_POSTPONE, tz, "phone-skill", mapOf("want" to "w1", "action" to "remind", "what" to "call about the device"), atMs = 1_800_000_000_000, ids = listOf("m-1"))
+        val b = Templates.bind(SkillParts.SHAPE_POSTPONE, tz, "phone-skill", mapOf("want" to "w1", "action" to "remind", "what" to "call about the device", "fit" to "anywhere"), atMs = 1_800_000_000_000, ids = listOf("m-1"))
         for (marker in listOf("{{", "}}", "<the time>", "randomUUID()", "§")) assertFalse(marker in b.statement, "$marker is left in: ${b.statement}")
         assertTrue("timezone: 'Asia/Kolkata'" in b.statement && "by: 'phone-skill'" in b.statement)
-        assertEquals(2, Regex("datetime\\(\\{epochMillis: \\\$atMs}\\)").findAll(b.statement).count(), "the time is used twice: the want's next nudge and the new step")
+        assertEquals(3, Regex("datetime\\(\\{epochMillis: \\\$atMs}\\)").findAll(b.statement).count(), "the time is used three times: the want's next nudge, the new step and its window")
         assertEquals(listOf("m-1"), b.ids)
         assertEquals("m-1", b.params["id0"]!!.jsonPrimitive.content)
         assertEquals("1800000000000", b.params["atMs"]!!.jsonPrimitive.content)
@@ -69,7 +108,7 @@ class TemplatesTest {
     @Test fun aMissingOrLeftOverParameterOrTimeIsRefused() {
         assertTrue(assertFailsWith<IllegalArgumentException> { Templates.bind(SkillParts.SHAPE_RESULT, tz, "phone", mapOf("want" to "w", "outcome" to "done")) }.message!!.contains("note"))
         assertTrue(assertFailsWith<IllegalArgumentException> { Templates.bind(SkillParts.SHAPE_ARCHIVE, tz, "phone", mapOf("id" to "x", "oops" to "y")) }.message!!.contains("oops"))
-        assertTrue(assertFailsWith<IllegalArgumentException> { Templates.bind(SkillParts.SHAPE_PLAN_STEP, tz, "phone", mapOf("want" to "w", "action" to "remind", "what" to "x")) }.message!!.contains("needs a time"))
+        assertTrue(assertFailsWith<IllegalArgumentException> { Templates.bind(SkillParts.SHAPE_PLAN_STEP, tz, "phone", mapOf("want" to "w", "action" to "remind", "what" to "x", "fit" to "anywhere")) }.message!!.contains("needs a time"))
         assertTrue(assertFailsWith<IllegalArgumentException> { Templates.bind(SkillParts.SHAPE_ARCHIVE, tz, "phone", mapOf("id" to "x"), atMs = 5) }.message!!.contains("takes no time"))
     }
 

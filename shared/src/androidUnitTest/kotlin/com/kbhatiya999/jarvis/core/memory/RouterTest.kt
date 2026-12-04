@@ -5,6 +5,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import dev.freellm.ModelRef
+import dev.freellm.Provider
 
 /** The rule table of docs/v3/03-android-thin-client.md 4.3, one test per rule and the two standing guarantees. */
 class RouterTest {

@@ -10,12 +10,16 @@ object Screens {
     const val JOURNAL = "journal"
     const val SETTINGS = "settings"
 
+    /** 31/2.4 The structure (Projects, Areas, Resources, Archive): a tab of the bottom bar beside Today, shown as "Structure". */
+    const val PARA = "para"
+
     /** The screens a request may name, in the order the bottom bar shows them (Wake sits between Today and Journal and is not a screen). */
-    val ALL = listOf(CHAT, TODAY, JOURNAL, SETTINGS)
+    val ALL = listOf(CHAT, TODAY, PARA, JOURNAL, SETTINGS)
 
     private val WORDS = mapOf(
         "chat" to CHAT, "jarvis" to CHAT, "home" to CHAT, "talk" to CHAT, "conversation" to CHAT,
         "today" to TODAY, "plan" to TODAY,
+        "structure" to PARA, "para" to PARA, "areas" to PARA, "area" to PARA, "projects" to PARA, "project" to PARA, "resources" to PARA, "archive" to PARA,
         "journal" to JOURNAL, "diary" to JOURNAL,
         "settings" to SETTINGS, "setting" to SETTINGS, "preferences" to SETTINGS,
     )
@@ -32,6 +36,7 @@ object Screens {
     fun label(screen: String): String = when (screen) {
         CHAT -> "the chat"
         TODAY -> "Today"
+        PARA -> "Structure"
         JOURNAL -> "the journal"
         SETTINGS -> "Settings"
         else -> screen

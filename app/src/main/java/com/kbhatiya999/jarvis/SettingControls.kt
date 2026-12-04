@@ -19,18 +19,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kbhatiya999.jarvis.core.ListenMode
 import com.kbhatiya999.jarvis.core.ActiveMode
+import com.kbhatiya999.jarvis.core.TalkAudio
 
 /**
- * A setting that can be shown in more than one place. Most settings live on one page; the few that matter most also show on Essentials, a focused page of the person's own choosing.
+ * A setting that can be shown in more than one place. Most settings live on one page; the few used every day also show under "Every day" at the top of Settings (24/3.1), a list of the person's own choosing.
  * Both places draw the SAME control (this one, from [SettingCatalog]) and write the same stored value, so a setting is never two copies that can disagree. A page that has the setting
  * in its own list calls [SettingRow] with its id instead of drawing it again.
  */
 internal class SettingEntry(
     val id: String,
-    /** The section it is under on Essentials. */
+    /** The section it is under in the chooser of "Every day". */
     val group: String,
     val title: String,
-    /** Where it is in Settings, said in words, for the list of what to show on Essentials. */
+    /** Where it is in Settings, said in words, for the chooser of "Every day". */
     val place: String,
     /** The row: inside a [Group]; [last] is true for the row at the bottom, which has no line under it. */
     val content: @Composable (vm: JarvisViewModel, last: Boolean) -> Unit,
@@ -51,24 +52,39 @@ internal fun <T> ChoiceRow(title: String, hint: String?, options: List<Pair<T, S
     }
 }
 
+/** 14/7.3 How often a kind of brief may run on the phone: it costs model requests, so within this time the last result is shown instead (each kind has its own). */
+@Composable
+private fun BriefCooldownRow(vm: JarvisViewModel, kind: com.kbhatiya999.jarvis.core.memory.Briefs.Kind, last: Boolean) {
+    val settings = vm.jarvis.memory.settings.live()
+    val minutes = settings.briefCooldownMinutes(kind)
+    val options = listOf(0, 15, 30, 60, 180, 360, 720, 1440)
+    ChoiceRow(
+        "How often the ${kind.title} may run", "It reads your whole memory with a strong model, so it costs requests. Inside this time Jarvis shows the last one instead; \"Run now\" on Today runs it anyway.",
+        (options + minutes).distinct().sorted().map { it.toString() to if (it == 0) "Every time" else com.kbhatiya999.jarvis.core.memory.Briefs.age(it * 60_000L) }, minutes.toString(), last,
+    ) { settings.setBriefCooldownMinutes(kind, it.toInt()) }
+}
+
 /** Draws the setting called [id] (see [SettingCatalog]). */
 @Composable
 internal fun SettingRow(id: String, vm: JarvisViewModel, last: Boolean = false) = SettingCatalog.entry(id).content(vm, last)
 
 internal object SettingCatalog {
-    private val SPEECH = "Jarvis page, when it may talk"
-    private val TALK = "Jarvis page, talking with Jarvis"
+    // 24/3.3: where each setting lives now, said in the words of the Settings screen (the chooser for "Every day" shows it).
+    private val SPEECH = "When Jarvis speaks up"
+    private val TALK = "Talking & voice"
+    private val PRIVACY = "Privacy & data"
+    private val GEMINI = "Memory & Gemini"
 
     val all: List<SettingEntry> = listOf(
         // ---- Jarvis
-        SettingEntry("active-mode", "Jarvis", "Active mode", "Chat, the three dots") { vm, last ->
+        SettingEntry("active-mode", "Speaking up", "Active mode", "the icon in the chat bar") { vm, last ->
             val sw = rememberActiveSwitch(vm)
             ChoiceRow(
                 "Active mode", "Active: Jarvis can speak up and listen, and wakes by voice after you start it. Hyper: the phone listens for \"Jarvis\" all the time, even locked, with no Google routine (uses more battery).",
                 listOf(ListenMode.OFF to "Off", ListenMode.ACTIVE to "Active", ListenMode.HYPER to "Hyper"), sw.mode, last,
             ) { sw.choose(it) }
         },
-        SettingEntry("reach-me", "Jarvis", "How Jarvis reaches you", "Jarvis page, when Jarvis has something to say") { vm, last ->
+        SettingEntry("reach-me", "Speaking up", "How Jarvis reaches you", SPEECH) { vm, last ->
             val memory = vm.jarvis.memory
             val settings = memory.settings.live()
             val sw = rememberActiveSwitch(vm)
@@ -81,7 +97,7 @@ internal object SettingCatalog {
                 }
             }
         },
-        SettingEntry("wait-between-talks", "Jarvis", "Wait between talks", "Jarvis page, limits") { vm, last ->
+        SettingEntry("wait-between-talks", "Speaking up", "Wait between talks", "When Jarvis speaks up, limits") { vm, last ->
             val active = vm.jarvis.active
             var minutes by remember { mutableStateOf(active.cooldownSeconds / 60) }
             val options = listOf(0 to "None", 10 to "10 min", 30 to "30 min", 60 to "1 h", 120 to "2 h")
@@ -90,7 +106,7 @@ internal object SettingCatalog {
                 options, minutes.takeIf { m -> options.any { it.first == m } } ?: -1, last,
             ) { minutes = it; active.cooldownSeconds = it * 60; vm.jarvis.memory.planNextWake() }
         },
-        SettingEntry("daily-limit", "Jarvis", "Daily limit", "Jarvis page, limits") { vm, last ->
+        SettingEntry("daily-limit", "Speaking up", "Daily limit", "When Jarvis speaks up, limits") { vm, last ->
             val memory = vm.jarvis.memory
             val settings = memory.settings.live()
             val options = listOf(0 to "None", 4 to "4", 8 to "8", 12 to "12", 20 to "20")
@@ -99,48 +115,184 @@ internal object SettingCatalog {
                 options, settings.dailyCap.takeIf { c -> options.any { it.first == c } } ?: -1, last,
             ) { settings.dailyCap = it; memory.planNextWake() }
         },
-        SettingEntry("quiet-hours", "Jarvis", "Quiet hours", "$SPEECH (the hours are set there)") { vm, last ->
+        // 30/3.1 and 30/3.3: the gate's budget and voice threshold, and the batch.
+        SettingEntry("interruption-budget", "Speaking up", "Interruptions a day", "When Jarvis speaks up, limits") { vm, last ->
+            val memory = vm.jarvis.memory
+            val settings = memory.settings.live()
+            val options = listOf(0 to "No limit", 3 to "3", 6 to "6", 10 to "10", 20 to "20")
+            ChoiceRow(
+                "Interruptions a day", if (settings.speakBudget == 0) "No limit: talks and notifications Jarvis starts are not counted" else "At most ${settings.speakBudget} talks and notifications together that Jarvis starts (a hard deadline due within a day may use two more)",
+                options, settings.speakBudget.takeIf { c -> options.any { it.first == c } } ?: -1, last,
+            ) { settings.speakBudget = it; memory.planNextWake() }
+        },
+        SettingEntry("voice-for", "Speaking up", "Speak aloud for", "When Jarvis speaks up, limits") { vm, last ->
+            val memory = vm.jarvis.memory
+            val settings = memory.settings.live()
+            val options = listOf(0 to "Everything", 1 to "Deadlines", 2 to "Hard deadlines", 3 to "Due today")
+            ChoiceRow(
+                "Speak aloud for", when (settings.voiceFromUrgency) {
+                    0 -> "Everything it plans; nothing waits for a digest"
+                    1 -> "Any deadline that is close or past; the rest waits for the digest"
+                    2 -> "A hard deadline that is close or past; the rest waits for the digest"
+                    else -> "Only a hard deadline due within a day; the rest waits for the digest"
+                },
+                options, settings.voiceFromUrgency, last,
+            ) { settings.voiceFromUrgency = it; memory.planNextWake() }
+        },
+        SettingEntry("batch-window", "Speaking up", "Bring things together within", "When Jarvis speaks up, limits") { vm, last ->
+            val memory = vm.jarvis.memory
+            val settings = memory.settings.live()
+            val options = listOf(0 to "Don't", 10 to "10 min", 20 to "20 min", 45 to "45 min", 60 to "1 h")
+            ChoiceRow(
+                "Bring things together within", if (settings.batchWindowMinutes == 0) "Each thing is its own talk" else "Things due within ${settings.batchWindowMinutes} minutes of each other are one talk",
+                options, settings.batchWindowMinutes.takeIf { c -> options.any { it.first == c } } ?: -1, last,
+            ) { settings.batchWindowMinutes = it; memory.planNextWake() }
+        },
+        SettingEntry("batch-items", "Speaking up", "Things in one talk", "When Jarvis speaks up, limits") { vm, last ->
+            val memory = vm.jarvis.memory
+            val settings = memory.settings.live()
+            val options = listOf(1 to "1", 2 to "2", 3 to "3", 4 to "4", 6 to "6")
+            ChoiceRow(
+                "Things in one talk", "Up to ${settings.batchMaxItems} are spoken, most urgent first; the rest are only offered",
+                options, settings.batchMaxItems.takeIf { c -> options.any { it.first == c } } ?: -1, last,
+            ) { settings.batchMaxItems = it; memory.planNextWake() }
+        },
+        SettingEntry("quiet-hours", "Speaking up", "Quiet hours", "$SPEECH (the hours are set there)") { vm, last ->
             val active = vm.jarvis.active
             var on by remember { mutableStateOf(active.quietHours) }
             PrefSwitch("Quiet hours", if (on) "Silent in the hours set on the Jarvis page" else "Off: it may speak at any hour", on, last) { on = it; active.quietHours = it; vm.jarvis.memory.planNextWake() }
         },
-        SettingEntry("speak-calls", "Jarvis", "Speak during calls", SPEECH) { vm, last ->
+        // 30/4.1 The meeting signal: the phone's calendar, read only, on the phone. Turning it on asks for READ_CALENDAR (optional); refused, it stays off.
+        SettingEntry("meeting-signal", "Speaking up", "Know when I am in a meeting", SPEECH) { vm, last ->
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val settings = vm.jarvis.memory.settings.live()
+            var asked by remember { mutableStateOf(false) }
+            val permission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+                settings.meetingSignal = ok
+                asked = !ok
+            }
+            val on = settings.meetingSignal && AndroidCalendar.permitted(context)
+            PrefSwitch(
+                "Know when I am in a meeting",
+                when {
+                    on -> "On: Jarvis does not speak aloud while a busy event of your calendar is on (read only, on this phone, nothing leaves it)"
+                    asked -> "Off: the calendar permission was not given"
+                    else -> "Off: Jarvis has no way to know. Turning it on asks to read your calendar, only on this phone"
+                },
+                on, last,
+            ) { want ->
+                if (!want) { settings.meetingSignal = false; asked = false }
+                else if (AndroidCalendar.permitted(context)) settings.meetingSignal = true
+                else permission.launch(android.Manifest.permission.READ_CALENDAR)
+            }
+        },
+        // 30/4.3 and 30/5.1 The day's sort time: the evening wrap and the one quiet notification about what waits for Gemini.
+        SettingEntry("sort-time", "Speaking up", "Evening wrap and sort time", SPEECH) { vm, last ->
+            val active = vm.jarvis.active
+            var minutes by remember { mutableStateOf(active.eveningHour * 60 + active.eveningMinute) }
+            val options = listOf(18 * 60, 19 * 60, 19 * 60 + 30, 20 * 60, 20 * 60 + 30, 21 * 60, 21 * 60 + 30, 22 * 60)
+            fun label(m: Int) = "%02d:%02d".format(m / 60, m % 60)
+            ChoiceRow(
+                "Evening wrap and sort time", "At ${label(minutes)}: how the day went (when the evening look-back is on), and at most one quiet notification a day about what waits for Gemini",
+                options.map { it to label(it) }, minutes.takeIf { m -> m in options } ?: -1, last,
+            ) { minutes = it; active.eveningHour = it / 60; active.eveningMinute = it % 60; vm.jarvis.memory.planNextWake() }
+        },
+        SettingEntry("speak-calls", "Speaking up", "Speak during calls", SPEECH) { vm, last ->
             val active = vm.jarvis.active
             var on by remember { mutableStateOf(active.speakOnCalls) }
             PrefSwitch("Speak during calls", if (on) "On: it may speak up on a call" else "Off: it waits until the call ends", on, last) { on = it; active.speakOnCalls = it }
         },
-        SettingEntry("speak-locked", "Jarvis", "Speak while the phone is locked", SPEECH) { vm, last ->
+        SettingEntry("speak-locked", "Speaking up", "Speak while the phone is locked", SPEECH) { vm, last ->
             val active = vm.jarvis.active
             var on by remember { mutableStateOf(active.speakWhenLocked) }
             PrefSwitch("Speak while the phone is locked", if (on) "On" else "Off: a notification instead", on, last) { on = it; active.speakWhenLocked = it }
         },
-        SettingEntry("speak-no-headphones", "Jarvis", "Out loud without headphones", SPEECH) { vm, last ->
+        SettingEntry("speak-no-headphones", "Speaking up", "Out loud without headphones", SPEECH) { vm, last ->
             val active = vm.jarvis.active
             var on by remember { mutableStateOf(active.speakWithoutHeadphones) }
             PrefSwitch("Out loud without headphones", if (on) "On: the speaker is fine" else "Off: a notification unless headphones are on", on, last) { on = it; active.speakWithoutHeadphones = it }
         },
         // ---- Talking
-        SettingEntry("listen-seconds", "Talking", "How long it waits for your answer", TALK) { vm, last ->
+        SettingEntry("listen-seconds", "Talking & voice", "How long it waits for your answer", TALK) { vm, last ->
             val active = vm.jarvis.active
             var seconds by remember { mutableStateOf(active.listenSeconds) }
             val options = listOf(8, 12, 20, 30)
             ChoiceRow("How long it waits for your answer", null, options.map { it to "$it s" }, options.minBy { kotlin.math.abs(it - seconds) }, last) { seconds = it; active.listenSeconds = it }
         },
-        SettingEntry("interrupt", "Talking", "Cutting it off", TALK) { vm, last ->
+        SettingEntry("interrupt", "Talking & voice", "Cutting it off", TALK) { vm, last ->
             val active = vm.jarvis.active
             var mode by remember { mutableStateOf(active.interruptMode) }
             ChoiceRow("Cutting it off", "What may stop Jarvis while it speaks", listOf(ActiveMode.INTERRUPT_NAME to "Say “Jarvis”", ActiveMode.INTERRUPT_ANY to "Any talking", ActiveMode.INTERRUPT_NEVER to "Never"), mode, last) { mode = it; active.interruptMode = it }
         },
-        SettingEntry("chimes", "Talking", "Wake and sleep sounds", TALK) { vm, last ->
+        SettingEntry("chimes", "Talking & voice", "Wake and sleep sounds", TALK) { vm, last ->
             val active = vm.jarvis.active
             var on by remember { mutableStateOf(active.chimes) }
             PrefSwitch("Wake and sleep sounds", if (on) "A chime when it starts and when it stops listening" else "Off", on, last) { on = it; active.chimes = it }
         },
-        SettingEntry("wake-mode", "Talking", "The phone listens for “Jarvis”", "Jarvis page, reaching Jarvis") { vm, last ->
+        // 23/3.1: the talks' voice recordings (16/3.2): keep or not, and delete them now.
+        SettingEntry("keep-recordings", "Privacy", "Keep talk recordings", PRIVACY) { vm, last ->
+            val settings = vm.jarvis.memory.settings.live()
+            PrefSwitch(
+                "Keep talk recordings",
+                if (settings.keepTalkRecordings) "On: each talk's microphone audio stays on this phone (never in Neo4j, never in a backup) for 30 days, so a better recogniser can check the words again" else "Off: new talks are not recorded. Recordings already kept stay until you delete them",
+                settings.keepTalkRecordings, last,
+            ) { settings.keepTalkRecordings = it }
+        },
+        SettingEntry("delete-recordings", "Privacy", "Delete recordings now", PRIVACY) { vm, last ->
+            val store = vm.jarvis.talkAudio
+            var bytes by remember { mutableStateOf(store?.let { TalkAudio.totalBytes(it) } ?: 0L) }
+            var confirm by remember { mutableStateOf(false) }
+            PrefRow(
+                "Delete recordings now",
+                "Kept on this phone: ${TalkAudio.sizeText(bytes)}",
+                onClick = if (store != null && bytes > 0) ({ confirm = true }) else null,
+                last = last,
+            )
+            if (confirm && store != null) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { confirm = false },
+                    title = { Text("Delete the recordings?") },
+                    text = { Text("Every kept talk recording (${TalkAudio.sizeText(bytes)}) is deleted from this phone. What was written to your memory is not touched. This can't be undone.") },
+                    confirmButton = { AppButton("Delete", ButtonKind.Danger) { confirm = false; TalkAudio.deleteAll(store); bytes = 0L } },
+                    dismissButton = { AppButton("Cancel", ButtonKind.Text) { confirm = false } },
+                )
+            }
+        },
+        SettingEntry("wake-mode", "Talking & voice", "The phone listens for “Jarvis”", TALK) { vm, last ->
             ChoiceRow("The phone listens for “Jarvis”", "Offline, on the phone; nothing leaves it", listOf(ActiveMode.WAKE_CONVERSATION to "Only while talking", ActiveMode.WAKE_ALWAYS to "Always", ActiveMode.WAKE_OFF to "Never"), vm.wakeMode, last) { vm.chooseWakeMode(it) }
         },
+        // 16/5.1: the names from memory given to the voice's transcription.
+        SettingEntry("voice-vocabulary", "Talking & voice", "Listen for my names", TALK) { vm, last ->
+            val settings = vm.jarvis.memory.settings.live()
+            PrefSwitch(
+                "Listen for my names",
+                when {
+                    !settings.voiceVocabulary -> "Off"
+                    settings.vocabularyRefusedBy.isNotEmpty() -> "The voice model refused the list, so it is not sent; a misheard name is still corrected in the saved talk, with what was heard beside it. Switch off and on to try again"
+                    else -> "On: the names of people and projects in your memory are given to the voice, so it hears them right, and a misheard name is corrected in the saved talk, with what was heard beside it"
+                },
+                settings.voiceVocabulary, last,
+            ) { settings.voiceVocabulary = it; settings.vocabularyRefusedBy = "" }
+        },
         // ---- Models and Gemini
-        SettingEntry("offload-first", "Models and Gemini", "Offload to Gemini first", "Gemini app") { vm, last ->
+        // 16/3.3: the inbox wall; off brings the old app-side memory writes back.
+        SettingEntry("inbox-wall", "Memory & Gemini", "Only Gemini writes memory", GEMINI) { vm, last ->
+            val settings = vm.jarvis.memory.settings.live()
+            PrefSwitch(
+                "Only Gemini writes memory",
+                if (settings.inboxWall) "On: every talk goes into your inbox and Gemini files it; this phone only reads your memory" else "Off: this phone also writes your memory itself (the old way)",
+                settings.inboxWall, last,
+            ) { settings.inboxWall = it }
+        },
+        SettingEntry("changes-ready", "Memory & Gemini", "Tell me when changes are ready", GEMINI) { vm, last ->
+            val settings = vm.jarvis.memory.settings.live()
+            PrefSwitch(
+                "Tell me when changes are ready",
+                if (settings.changesReadyNotice) "On: after a talk, a notification says how many changes wait; tap it to open the Gemini tab" else "Off: no notification; Gemini still finds your talks when you open it",
+                settings.changesReadyNotice, last,
+            ) { settings.changesReadyNotice = it }
+        },
+        SettingEntry("offload-first", "Memory & Gemini", "Offload to Gemini first", GEMINI) { vm, last ->
             val settings = vm.jarvis.memory.settings.live()
             PrefSwitch(
                 "Offload to Gemini first",
@@ -148,7 +300,7 @@ internal object SettingCatalog {
                 settings.offloadFirst, last,
             ) { settings.offloadFirst = it }
         },
-        SettingEntry("run-on-phone", "Models and Gemini", "Run everything on this phone", "Models") { vm, last ->
+        SettingEntry("run-on-phone", "Models", "Run everything on this phone", "Advanced & diagnostics, Models") { vm, last ->
             val memory = vm.jarvis.memory
             val settings = memory.settings.live()
             var asking by remember { mutableStateOf(false) }
@@ -171,16 +323,16 @@ internal object SettingCatalog {
                 }
             }
         },
-        SettingEntry("auto-ranking", "Models and Gemini", "Automatic ranking", "Models") { vm, last ->
+        SettingEntry("auto-ranking", "Models", "Automatic ranking", "Advanced & diagnostics, Models") { vm, last ->
             val settings = vm.jarvis.memory.settings.live()
             PrefSwitch("Automatic ranking", if (settings.autoRanking) "Jarvis tests the models and puts the best first" else "Off: the order of the lists, as you ticked them", settings.autoRanking, last) { settings.autoRanking = it }
         },
-        SettingEntry("accounts", "Models and Gemini", "Accounts", "Settings, Accounts") { vm, last ->
+        SettingEntry("accounts", "Accounts", "Accounts", "Settings, Accounts & free tiers") { vm, last ->
             val settings = vm.jarvis.memory.settings.live()
             PrefRow("Accounts", accountsSummary(settings), onClick = { vm.open("accounts", vm.screen) }, last = last) { KeysChip(settings) }
         },
         // 11/2.5: the email is typed right here: no screen to open for the common case. Several emails: pick one; the default is what Gemini web opens as.
-        SettingEntry("gemini-account", "Models and Gemini", "Gemini account", "Accounts") { vm, last ->
+        SettingEntry("gemini-account", "Accounts", "Gemini account", "Accounts & free tiers") { vm, last ->
             val settings = vm.jarvis.memory.settings.live()
             var email by remember { mutableStateOf("") }
             val valid = email.isBlank() || com.kbhatiya999.jarvis.core.memory.GeminiLinks.isEmail(email)
@@ -193,20 +345,20 @@ internal object SettingCatalog {
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email),
                 )
                 if (!valid) Hint("That does not look like an email address.", Ui.Bad)
-                AppButton("Save", ButtonKind.Primary, enabled = email.isNotBlank() && valid, modifier = Modifier.fillMaxWidth()) {
+                AppButton("Save", ButtonKind.Done, enabled = email.isNotBlank() && valid) {
                     if (settings.addGoogleEmail(email)) { settings.googleEmail = email; email = "" }
                 }
                 if (emails.size > 1) ChoiceRow("Use another saved email", null, emails.map { it to it }, settings.webEmail().orEmpty(), last = true) { settings.googleEmail = it }
             }
         },
-        SettingEntry("gemini-fill", "Models and Gemini", "Fill Gemini for me", "Gemini app") { vm, last ->
+        SettingEntry("gemini-fill", "Memory & Gemini", "Fill Gemini for me", GEMINI) { vm, last ->
             val settings = vm.jarvis.memory.settings.live()
             ChoiceRow(
                 "Fill Gemini for me", "Experimental. After Jarvis opens Gemini (in Chrome, or the Gemini app): type what you handed over into the chat, and press send if you choose. Needs \"Jarvis Gemini helper\" in Accessibility settings.",
                 listOf("off" to "Paste myself", "type" to "Type it, I send", "send" to "Type and send"), settings.geminiFillMode, last,
             ) { settings.geminiFillMode = it }
         },
-        SettingEntry("gemini-read-reply", "Models and Gemini", "Bring Gemini's answer back", "Gemini app") { vm, last ->
+        SettingEntry("gemini-read-reply", "Memory & Gemini", "Bring Gemini's answer back", GEMINI) { vm, last ->
             val settings = vm.jarvis.memory.settings.live()
             PrefSwitch(
                 "Bring Gemini's answer back",
@@ -214,7 +366,7 @@ internal object SettingCatalog {
                 settings.geminiReadReply, last,
             ) { settings.geminiReadReply = it }
         },
-        SettingEntry("gemini-switch-account", "Models and Gemini", "Switch the Gemini app's account", "Gemini app") { vm, last ->
+        SettingEntry("gemini-switch-account", "Memory & Gemini", "Switch the Gemini app's account", GEMINI) { vm, last ->
             val settings = vm.jarvis.memory.settings.live()
             PrefSwitch(
                 "Switch the Gemini app's account",
@@ -222,7 +374,7 @@ internal object SettingCatalog {
                 settings.geminiSwitchAccount, last,
             ) { settings.geminiSwitchAccount = it }
         },
-        SettingEntry("gemini-speak-for-me", "Models and Gemini", "Speak for me in Gemini Live", "Gemini app") { vm, last ->
+        SettingEntry("gemini-speak-for-me", "Memory & Gemini", "Speak for me in Gemini Live", GEMINI) { vm, last ->
             val settings = vm.jarvis.memory.settings.live()
             PrefSwitch(
                 "Speak for me in Gemini Live",
@@ -230,11 +382,30 @@ internal object SettingCatalog {
                 settings.geminiSpeakForMe, last,
             ) { settings.geminiSpeakForMe = it }
         },
-        SettingEntry("gemini-in-browser", "Models and Gemini", "Open Gemini in the browser", "Gemini app") { vm, last ->
+        SettingEntry("gemini-send-unreadable", "Memory & Gemini", "Send even if I cannot read the account", GEMINI) { vm, last ->
+            val settings = vm.jarvis.memory.settings.live()
+            PrefSwitch(
+                "Send even if I cannot read the account",
+                if (settings.geminiSendUnreadable) "On: when Jarvis cannot tell which Google account the Gemini app is on, it still presses send" else "Off: when it cannot tell which account the Gemini app is on, it types the request and leaves send to you; a wrong account it can read stops everything and brings you back here",
+                settings.geminiSendUnreadable, last,
+            ) { settings.geminiSendUnreadable = it }
+        },
+        SettingEntry("gemini-basics-morning", "Memory & Gemini", "Refresh the basics every morning", GEMINI) { vm, last ->
+            val settings = vm.jarvis.memory.settings.live()
+            PrefSwitch(
+                "Refresh the basics every morning",
+                if (settings.geminiBasicsMorning) "On: the first look of the day queues a refresh of the Basics (what is overdue, the real priorities) when they were not written today" else "Off: refresh them yourself from Today",
+                settings.geminiBasicsMorning, last,
+            ) { settings.geminiBasicsMorning = it }
+        },
+        SettingEntry("brief-cooldown-today", "Speaking up", "How often the today brief may run", "Today") { vm, last -> BriefCooldownRow(vm, com.kbhatiya999.jarvis.core.memory.Briefs.Kind.TODAY, last) },
+        SettingEntry("brief-cooldown-checkin", "Speaking up", "How often the check-in may run", "Today") { vm, last -> BriefCooldownRow(vm, com.kbhatiya999.jarvis.core.memory.Briefs.Kind.CHECKIN, last) },
+        SettingEntry("brief-cooldown-brief", "Speaking up", "How often the full brief may run", "Today") { vm, last -> BriefCooldownRow(vm, com.kbhatiya999.jarvis.core.memory.Briefs.Kind.BRIEF, last) },
+        SettingEntry("gemini-in-browser", "Memory & Gemini", "Open Gemini in the browser", GEMINI) { vm, last ->
             val settings = vm.jarvis.memory.settings.live()
             PrefSwitch(
                 "Open Gemini in the browser",
-                if (settings.handOffInBrowser) "On: a hand-off opens gemini.google.com as ${settings.googleEmail.ifBlank { "your browser's account" }}" else "Off: a hand-off opens the Gemini app, which uses the account signed in inside it",
+                if (settings.handOffInBrowser) "On: a hand-off opens Gemini on the web as ${settings.googleEmail.ifBlank { "your browser's account" }}" else "Off: a hand-off opens the Gemini app, which uses the account signed in inside it",
                 settings.handOffInBrowser, last,
             ) { settings.handOffInBrowser = it }
         },
@@ -247,15 +418,15 @@ internal object SettingCatalog {
 }
 
 /**
- * The settings the person put on Essentials, in the catalog's order. A fresh install starts with a suggestion ([DEFAULT]); the person changes it on "Choose what is here". Kept on the phone,
+ * The settings the person put under "Every day" (stored under the old name Essentials: the prefs file and key did not change), in the catalog's order. A fresh install starts with a suggestion ([DEFAULT]); the person changes it on "Change this list". Kept on the phone,
  * in its own file, and read as state so the page follows a change at once.
  */
 internal object EssentialsStore {
     private const val PREFS = "jarvis_essentials"
     private const val KEY = "ids"
 
-    /** What a new install shows: a first guess at the settings that matter most. */
-    val DEFAULT = listOf("offload-first", "active-mode", "reach-me", "quiet-hours", "interrupt", "gemini-account", "gemini-in-browser")
+    /** What a new install shows under "Every day" (24/3.1): the switches used daily. A list the person saved is kept as it is. */
+    val DEFAULT = listOf("active-mode", "reach-me", "offload-first", "run-on-phone", "quiet-hours", "keep-recordings", "delete-recordings")
 
     private var state = mutableStateOf<List<String>?>(null)
 
@@ -265,7 +436,7 @@ internal object EssentialsStore {
         return SettingCatalog.all.map { it.id }.filter { it in ids } // the catalog's order, and nothing that no longer exists
     }
 
-    /** The ids on Essentials. Reading it in a composable subscribes to changes. */
+    /** The ids under Every day. Reading it in a composable subscribes to changes. */
     fun ids(context: Context): List<String> {
         if (state.value == null) state.value = read(context)
         return state.value!!
@@ -280,44 +451,37 @@ internal object EssentialsStore {
     fun reset(context: Context) = set(context, DEFAULT)
 }
 
-/** Essentials: the settings the person chose as the ones that matter most, on one page. Each is also in its own place in Settings (the same setting, drawn by the same control). */
+/**
+ * 24/3.1 "Every day": the settings the person chose as the ones used most, drawn at the top of Settings (there is no Essentials page between any more). One group, in the catalog's order; each row is
+ * the same control the setting has on its own page. "Change this list" opens [EssentialsEditScreen].
+ */
 @Composable
-fun EssentialsScreen(vm: JarvisViewModel) {
+internal fun EveryDayRows(vm: JarvisViewModel) {
     val context = LocalContext.current
     vm.jarvis.memory.settings.live()
     val entries = EssentialsStore.ids(context).mapNotNull { SettingCatalog.find(it) }
-    Page("Essentials", onBack = { vm.closeScreen() }, action = {
-        OverflowMenu { close ->
-            MenuItem("Choose what is here") { close(); vm.open("essentials-edit") }
-        }
-    }) {
-        Hint("The settings that matter most, in one place. Each is also in its own place in Settings: it is the same setting, so changing it here changes it there.")
-        if (entries.isEmpty()) {
-            Hint("Nothing is here yet.")
-            AppButton("Choose what is here", ButtonKind.Primary, modifier = Modifier.fillMaxWidth()) { vm.open("essentials-edit") }
-        }
-        entries.groupBy { it.group }.forEach { (group, list) ->
-            SectionLabel(group)
-            Group { list.forEachIndexed { i, e -> e.content(vm, i == list.lastIndex) } }
-        }
+    Group("Every day") {
+        entries.forEach { e -> e.content(vm, false) }
+        PrefRow("Change this list", if (entries.isEmpty()) "Nothing is here yet: choose the settings you use every day" else "Choose which settings are shown here", onClick = { vm.open("essentials-edit", "settings") }, last = true)
     }
 }
 
-/** Which settings are on Essentials: every setting that can be, each with a switch and where it is in Settings. */
+/** Which settings are under "Every day": every setting that can be, each with a switch and the page it also lives on (24/3.1). */
 @Composable
 fun EssentialsEditScreen(vm: JarvisViewModel) {
     val context = LocalContext.current
     val ids = EssentialsStore.ids(context)
-    Page("Choose what is here", onBack = { vm.closeScreen() }) {
-        Hint("Switch on the settings you want on Essentials. They stay in their own place in Settings too.")
+    Page("Change this list", onBack = { vm.closeScreen() }) {
+        Block("Every day") {
+            Hint("Switch on the settings you want under Every day, at the top of Settings. Each stays on its own page too: it is the same setting, so changing it in either place changes both.")
+            AppButton("Back to the suggested list", ButtonKind.Text) { EssentialsStore.reset(context) }
+        }
         SettingCatalog.all.groupBy { it.group }.forEach { (group, list) ->
-            SectionLabel(group)
-            Group {
+            Group(group) {
                 list.forEachIndexed { i, e ->
                     PrefSwitch(e.title, "Also in: ${e.place}", e.id in ids, last = i == list.lastIndex) { on -> EssentialsStore.set(context, if (on) ids + e.id else ids - e.id) }
                 }
             }
         }
-        AppButton("Back to the suggested list", ButtonKind.Text) { EssentialsStore.reset(context) }
     }
 }

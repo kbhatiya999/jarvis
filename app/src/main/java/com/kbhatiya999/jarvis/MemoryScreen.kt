@@ -38,14 +38,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kbhatiya999.jarvis.core.memory.ConnectionMode
-import com.kbhatiya999.jarvis.core.memory.GeminiLinks
-import com.kbhatiya999.jarvis.core.memory.GeminiSkill
-import com.kbhatiya999.jarvis.core.memory.HandOff
 import com.kbhatiya999.jarvis.core.memory.Memory
 import com.kbhatiya999.jarvis.core.memory.MemorySettings
 import com.kbhatiya999.jarvis.core.memory.ModelCatalog
 import com.kbhatiya999.jarvis.core.memory.ModelOption
-import com.kbhatiya999.jarvis.core.memory.Provider
+import dev.freellm.Provider
 import com.kbhatiya999.jarvis.core.memory.Role
 import com.kbhatiya999.jarvis.core.memory.Route
 import com.kbhatiya999.jarvis.core.memory.Source
@@ -71,13 +68,12 @@ internal fun LiveSwitch(settings: MemorySettings, read: MemorySettings.() -> Boo
     Switch(checked = settings.read(), onCheckedChange = { settings.write(it) })
 }
 
-/** One detail page of Settings: a Back button to Settings and a title, then [content]. */
+/** One detail page of Settings: a Back button to Settings and a title, then [content], which is made of blocks (37/2.7) and puts the [intro] line inside its first one. */
 @Composable
-internal fun DetailPage(vm: JarvisViewModel, title: String, intro: String, content: @Composable () -> Unit) {
+internal fun DetailPage(vm: JarvisViewModel, title: String, intro: String, content: @Composable (intro: String) -> Unit) {
     vm.jarvis.memory.settings.changes.observe() // recompose on any change
     Page(title, onBack = { vm.closeScreen() }) {
-        Hint(intro)
-        content()
+        content(intro)
     }
 }
 
@@ -86,17 +82,17 @@ internal fun DetailPage(vm: JarvisViewModel, title: String, intro: String, conte
 fun MemoryLoginScreen(vm: JarvisViewModel) = DetailPage(
     vm, "Memory login",
     "Jarvis remembers in a Neo4j database. Sign in to it, test the connection, then set the database up once.",
-) { NeoSection(vm) }
+) { intro -> NeoSection(vm, intro) }
 
 /** Settings, Export memory: the whole graph to a file in Downloads, read-only. */
 @Composable
 fun MemoryExportScreen(vm: JarvisViewModel) = DetailPage(
     vm, "Export memory",
-    "Writes your whole memory to a file in Downloads: a backup, or what you upload to Gemini to move it into the new layout. It only reads; nothing in your database changes.",
-) { ExportSection(vm) }
+    "Writes your whole memory to a file in Downloads: a backup, or what you upload elsewhere to move it into the new layout. It only reads; nothing in your database changes.",
+) { intro -> ExportSection(vm, intro) }
 
 @Composable
-private fun ExportSection(vm: JarvisViewModel) {
+private fun ExportSection(vm: JarvisViewModel, intro: String) {
     val context = LocalContext.current
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
@@ -106,39 +102,42 @@ private fun ExportSection(vm: JarvisViewModel) {
     var error by remember { mutableStateOf<String?>(null) }
     var saved by remember { mutableStateOf<android.net.Uri?>(null) }
 
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text("Include private items")
-            Note("Off: anything marked private or vault stays out of the file. Turn it on for a backup: a copy without private items is not a full copy. The skill's own text and migrations are never included.")
+    Block("Export memory") {
+        Hint(intro)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text("Include private items")
+                Note("Off: private and vault items stay out. Turn it on for a full backup.")
+            }
+            androidx.compose.material3.Switch(checked = includePrivate, onCheckedChange = { includePrivate = it })
         }
-        androidx.compose.material3.Switch(checked = includePrivate, onCheckedChange = { includePrivate = it })
-    }
-    AppButton(if (busy) "Exporting…" else "Export to Downloads", ButtonKind.Primary, enabled = settings.neo4jConfigured && !busy) {
-            busy = true; error = null; saved = null; status = "Reading…"
-            memory.exportAsync(includePrivate, progress = { status = it }) { result, problem ->
-                busy = false
-                if (result == null) {
-                    error = problem; status = null
-                } else {
-                    val name = "jarvis-memory-" + java.text.SimpleDateFormat("yyyy-MM-dd-HHmm", java.util.Locale.US).format(java.util.Date()) + ".json"
-                    val uri = ExportFiles.saveToDownloads(context, name, result.json)
-                    if (uri == null) {
-                        error = "The file could not be saved (it needs Android 10 or newer)."; status = null
+        AppButton(if (busy) "Exporting…" else "Export to Downloads", ButtonKind.Primary, enabled = settings.neo4jConfigured && !busy) {
+                busy = true; error = null; saved = null; status = "Reading…"
+                memory.exportAsync(includePrivate, progress = { status = it }) { result, problem ->
+                    busy = false
+                    if (result == null) {
+                        error = problem; status = null
                     } else {
-                        saved = uri
-                        status = "Saved Download/$name: ${result.nodes} nodes and ${result.relationships} relationships" +
-                            (if (result.includesPrivate) " (private items included)" else " (private items left out)") +
-                            ". ${result.leftOut} nodes were left out: the skill's own text and migrations" +
-                            (if (result.includesPrivate) "." else ", and anything private.")
+                        val name = "jarvis-memory-" + java.text.SimpleDateFormat("yyyy-MM-dd-HHmm", java.util.Locale.US).format(java.util.Date()) + ".json"
+                        val uri = ExportFiles.saveToDownloads(context, name, result.json)
+                        if (uri == null) {
+                            error = "The file could not be saved (it needs Android 10 or newer)."; status = null
+                        } else {
+                            saved = uri
+                            status = "Saved Download/$name: ${result.nodes} nodes and ${result.relationships} relationships" +
+                                (if (result.includesPrivate) " (private items included)" else " (private items left out)") +
+                                ". ${result.leftOut} nodes were left out: the skill's own text and migrations" +
+                                (if (result.includesPrivate) "." else ", and anything private.")
+                        }
                     }
                 }
             }
-        }
-    if (!settings.neo4jConfigured) Note("Connect memory first (Settings, Memory connection).", Ui.Warn)
-    status?.let { Text(it, fontSize = 13.sp, color = Ui.Muted) }
-    error?.let { Text("Failed: $it", fontSize = 13.sp, color = Ui.Bad) }
-    saved?.let { uri -> AppButton("Share…", ButtonKind.Secondary) { ExportFiles.share(context, uri) } }
-    Note("The file holds your memory as plain text. Anyone you share it with can read it. In the Gemini app, attach it from Downloads, or pick Gemini in Share.", Ui.Warn)
+        if (!settings.neo4jConfigured) Note("Connect memory first (Settings, Memory connection).", Ui.Warn)
+        status?.let { Text(it, fontSize = 13.sp, color = Ui.Muted) }
+        error?.let { Text("Failed: $it", fontSize = 13.sp, color = Ui.Bad) }
+        saved?.let { uri -> AppButton("Share…", ButtonKind.Secondary) { ExportFiles.share(context, uri) } }
+        Note("The file is plain text: anyone you share it with can read it.", Ui.Warn)
+    }
 }
 
 @Composable
@@ -154,40 +153,49 @@ internal fun openPage(context: android.content.Context, url: String) =
     context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
 
 /**
- * From nothing to a signed-in memory: where the Neo4j database lives (Neo4j Aura), what to switch on there, which address to copy, and a button that
- * opens Aura's page. [oauth] is the sign-in-with-Aura way (the MCP address); otherwise the database's own address and password.
+ * From nothing to a signed-in memory (35/2.3): a [Playbook] of short steps (where the Neo4j database lives, what to switch on in Aura, which address to copy, then sign in), hidden behind "Show steps"
+ * once you have done it. [oauth] is the sign-in-with-Aura way (the MCP address); otherwise the database's own address and password.
  */
 @Composable
 internal fun AuraGuide(oauth: Boolean = true, startOpen: Boolean = true) {
     var open by remember { mutableStateOf(startOpen) }
-    AppCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Your memory lives in a Neo4j Aura database", fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            AppButton(if (open) "Hide the steps" else "Show the steps", ButtonKind.Text) { open = !open }
-        }
-        if (open) {
-            Text("1. Open Neo4j Aura and sign in. With no instance yet, create one (a free one is enough). Jarvis checks what it holds in the next step, and changes nothing before you say so.", fontSize = 13.sp)
-            WebButton(WebSite.NEO4J_AURA, "Open Aura and create your free database", AURA_CONSOLE_URL, primary = true, note = "Opens console.neo4j.io in your browser. Sign in with Google.")
-            if (oauth) {
-                Text("2. In Aura, pick your organization in the top bar, open Security in the left menu, and turn on \"Tool authentication with Aura user\".", fontSize = 13.sp)
-                Text("3. Copy the instance's MCP address: it is in the instance's details, or build it as https://<instance id>.mcp-instances.neo4j.io with the id from the Instances list. It is not the connection address and not the query API address.", fontSize = 13.sp)
-                Text("4. Paste it below and sign in. Your browser opens Aura's sign-in and brings you back here. No database password is kept on this phone.", fontSize = 13.sp)
-            } else {
-                Text("2. Keep the password Aura showed when it created the instance (it is shown once, in a file you can download).", fontSize = 13.sp)
-                Text("3. Copy the connection address (neo4j+s://…databases.neo4j.io) from the instance's page, paste it below with the user and password, then test the connection.", fontSize = 13.sp)
+    if (!open) {
+        Block {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Your memory lives in a Neo4j Aura database", fontSize = 13.sp, color = Ui.Muted, modifier = Modifier.weight(1f))
+                AppButton("Show steps", ButtonKind.Text, compact = true) { open = true }
             }
         }
+        return
     }
+    val aura = PlaybookStep("Open Aura", "Sign in. With no instance yet, create a free one.", more = "Jarvis checks what it holds in the next step, and changes nothing before you say so.") {
+        WebButton(WebSite.NEO4J_AURA, "Open Aura", AURA_CONSOLE_URL, primary = true, note = "Opens console.neo4j.io in your browser")
+    }
+    Playbook(
+        if (oauth) listOf(
+            aura,
+            PlaybookStep("Tool authentication", "Organization, Security: turn on “Tool authentication with Aura user”."),
+            PlaybookStep("Copy the MCP address", "It is in the instance's details.", more = "Or build it: https://<instance id>.mcp-instances.neo4j.io, with the id from the Instances list. It is not the connection address and not the query API address."),
+            PlaybookStep("Paste it and sign in", "Below. Aura's sign-in opens in your browser and brings you back.", more = "No database password is kept on this phone."),
+        ) else listOf(
+            aura,
+            PlaybookStep("Keep the password", "Aura shows it once, in a file you can download."),
+            PlaybookStep("Copy the address", "neo4j+s://…databases.neo4j.io, from the instance's page. Paste it below with the user and password, then test."),
+        ),
+        key = "aura-guide-$oauth", finishLabel = "Hide steps", onFinish = { open = false },
+    )
 }
 
 @Composable
-private fun NeoSection(vm: JarvisViewModel) {
+private fun NeoSection(vm: JarvisViewModel, intro: String) {
     val settings = vm.jarvis.memory.settings.live()
     val oauth = settings.connectionMode == ConnectionMode.OAUTH
     AuraGuide(oauth, startOpen = !(settings.oauthSignedIn || settings.mcpUrl.isNotBlank() || settings.neo4jUrl.isNotBlank()))
-    Title("How Jarvis reaches your memory")
-    PrefChoice(listOf(true to "Sign in with Aura", false to "Database password"), oauth) { settings.connectionMode = if (it) ConnectionMode.OAUTH else ConnectionMode.PASSWORD }
-    if (oauth) OAuthBlock(vm) else PasswordBlock(vm)
+    Block("How Jarvis reaches your memory") {
+        Hint(intro)
+        PrefChoice(listOf(true to "Sign in with Aura", false to "Database password"), oauth) { settings.connectionMode = if (it) ConnectionMode.OAUTH else ConnectionMode.PASSWORD }
+        if (oauth) OAuthBlock(vm) else PasswordBlock(vm)
+    }
 }
 
 /** Signing in to Aura's MCP server in the browser (OAuth): no database password on this phone. */
@@ -200,13 +208,13 @@ private fun OAuthBlock(vm: JarvisViewModel) {
     var result by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val signedIn = settings.oauthSignedIn
-    Note("Only a sign-in token that Aura can revoke is kept on this phone. It is the same address you give the Gemini app's Jarvis Memory connector.")
+    Note("Only a sign-in token Aura can revoke is kept here. The same address goes in Gemini's connector.")
     OutlinedTextField(
         url, { url = it }, label = { Text("MCP address") }, placeholder = { Text("https://xxxx.mcp-instances.neo4j.io") },
         singleLine = true, modifier = Modifier.fillMaxWidth(),
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        AppButton(if (signedIn) "Sign in again" else "Sign in with Aura", ButtonKind.Primary, enabled = !busy && url.isNotBlank()) {
+        AppButton(if (signedIn) "Sign in again" else "Sign in with Aura", ButtonKind.Done, enabled = !busy && url.isNotBlank()) {
             settings.mcpUrl = url
             busy = true; result = "Opening Aura's sign-in…"; SignInStatus.message = null
             memory.startSignIn { page, error ->
@@ -234,7 +242,7 @@ private fun PasswordBlock(vm: JarvisViewModel) {
     var user by remember { mutableStateOf(settings.neo4jUser) }
     var password by remember { mutableStateOf(settings.neo4jPassword) }
     var database by remember { mutableStateOf(settings.neo4jDatabase) }
-    Note("The address is on the AuraDB page (neo4j+s://…databases.neo4j.io). The phone talks to it over HTTPS and keeps the password encrypted on this device only. This is the database's own login, with full control of it.")
+    Note("The address is on the AuraDB page. The password stays encrypted on this phone. It is the database's own login, with full control of it.")
     OutlinedTextField(url, { url = it }, label = { Text("Address") }, placeholder = { Text("neo4j+s://xxxx.databases.neo4j.io") }, singleLine = true, modifier = Modifier.fillMaxWidth())
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(user, { user = it }, label = { Text("User") }, singleLine = true, modifier = Modifier.weight(1f))
@@ -278,7 +286,7 @@ private fun CheckAndSetUp(vm: JarvisViewModel, canRun: Boolean, beforeRun: () ->
                 }
             }
         }
-        AppButton("Set up memory", ButtonKind.Secondary, enabled = !busy && canRun) {
+        AppButton("Set up memory", ButtonKind.Done, enabled = !busy && canRun) {
             beforeRun(); busy = true; result = "Checking…"
             memory.checkGraph { state, error ->
                 if (error != null) { busy = false; result = "Failed: $error" }
@@ -288,5 +296,5 @@ private fun CheckAndSetUp(vm: JarvisViewModel, canRun: Boolean, beforeRun: () ->
         }
     }
     result?.let { Text(it, fontSize = 13.sp, color = if (it.startsWith("Failed") || it.startsWith("Setup stopped")) Ui.Bad else Ui.Muted) }
-    Note("Set up memory creates the labels, indexes and the Archive, the seven moment slots and your profile node. It adds no data of yours, is safe to run twice, and refuses a database that already holds anything else: it never deletes or changes what is there.")
+    Note("Set up memory adds the labels, indexes, Archive, moment slots and your profile node. It is safe to run twice and never deletes or changes anything else.")
 }

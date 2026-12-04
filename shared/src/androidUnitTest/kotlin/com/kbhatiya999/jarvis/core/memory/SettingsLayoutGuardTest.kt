@@ -1,0 +1,103 @@
+package com.kbhatiya999.jarvis.core.memory
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * 24/5.1 The shape of Settings and of the chat's three dots (page 24): the menu is short with Settings last, the daily things are at the top of Settings with no page between, every top-level row says in
+ * one line what is behind it, the developer and diagnostic items are under Advanced and not at the top, every screen is reachable and every setting is on a page. It reads the sources, so a change
+ * that buries an important option again fails `mise run test`.
+ */
+class SettingsLayoutGuardTest {
+    private val dir = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
+    private fun code(name: String) = java.io.File(dir, name).readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") || it.trim().startsWith("/*") }.joinToString("\n")
+    private val allCode get() = dir.walkTopDown().filter { it.extension == "kt" }.joinToString("\n") { code(it.name) }
+
+    /** The body of `fun [name](`, up to the next top-level declaration. */
+    private fun body(source: String, name: String): String {
+        val start = source.indexOf("fun $name(")
+        assertTrue(start >= 0, "$name exists")
+        val next = Regex("\n(?:@Composable|internal fun|private fun|fun |/\\*\\*)").find(source, start + 10)?.range?.first ?: source.length
+        return source.substring(start, next)
+    }
+
+    @Test fun theThreeDotsAreShortAndEndWithSettings() {
+        val chat = code("ChatScreen.kt")
+        val menu = chat.substringAfter("OverflowMenu { close ->").substringBefore("\n        }\n")
+        val labels = Regex("""MenuItem\(([^)]*?)\) \{""").findAll(menu).map { it.groupValues[1] }.toList()
+        assertTrue(labels.size in 2..9, "a handful of items, not a list: ${labels.size}")
+        assertTrue("Settings" in labels.last() && "MenuDivider()" in menu, "Settings is the way out, last, after a line: $labels")
+        for (gone in listOf("Gemini Live", "Refresh basics from Gemini", "Check what the phone did", "Send what is waiting")) assertTrue(labels.none { gone in it }, "$gone moved to the Gemini tab (36/2.1)")
+        for (gone in listOf("\"Accounts\"", "Essential settings", "Next look around")) assertTrue(gone !in menu, "$gone is not in the menu any more (24/2.1)")
+    }
+
+    @Test fun theDailyThingsAreAtTheTopOfSettingsWithNoPageBetween() {
+        val settings = body(code("SettingsScreen.kt"), "SettingsScreen")
+        assertTrue(settings.indexOf("EveryDayRows(vm)") in 0 until settings.indexOf("PrefRow("), "Every day is the first section, before any row that opens a page")
+        assertTrue("EveryDayRows(vm)" in settings && "PhoneCopyRows(vm)" in settings, "the list and the phone-copy actions are drawn on Settings itself")
+        assertTrue("\"Essentials\"" !in settings && "vm.open(\"essentials\"" !in allCode, "no Essentials page between (24/3.1)")
+        val controls = code("SettingControls.kt")
+        val default = Regex("""val DEFAULT = listOf\(([^)]*)\)""").find(controls)!!.groupValues[1].split(',').map { it.trim().trim('"') }
+        for (daily in listOf("active-mode", "reach-me", "offload-first", "run-on-phone", "keep-recordings", "delete-recordings")) assertTrue(daily in default, "$daily is under Every day by default")
+        assertTrue("jarvis_essentials" in controls && "\"ids\"" in controls, "24/3.1 the stored list kept its file and key, so a saved list survives")
+    }
+
+    @Test fun everyTopLevelRowSaysInOneLineWhatIsBehindIt() {
+        val settings = body(code("SettingsScreen.kt"), "SettingsScreen")
+        val rows = Regex("""PrefRow\("([^"]+)",\s*([^,]+),""").findAll(settings).map { it.groupValues[1] to it.groupValues[2].trim() }.toList()
+        assertTrue(rows.size >= 8, "the page rows were read: $rows")
+        assertEquals(emptyList(), rows.filter { it.second.startsWith("onClick") || it.second == "null" }.map { it.first }, "every row has a description")
+        val titles = rows.map { it.first }
+        assertEquals(listOf("Talking & voice", "When Jarvis speaks up", "Memory & Gemini", "Privacy & data", "People & languages", "Appearance", "Accounts & free tiers", "Advanced & diagnostics"), titles.filter { it != "Change this list" }, "the pages by task, in order of use")
+    }
+
+    @Test fun developerAndDiagnosticItemsAreUnderAdvancedNotAtTheTop() {
+        val settings = body(code("SettingsScreen.kt"), "SettingsScreen")
+        for (technical in listOf("Self-check", "Logs", "Model calls", "Models and ranking", "Run setup again", "API keys", "Free tiers")) assertTrue("\"$technical\"" !in settings, "$technical is not a top-level row")
+        val advanced = body(code("SettingsScreen.kt"), "AdvancedScreen")
+        for (technical in listOf("Self-check", "Logs", "Model calls", "Models and ranking", "Run setup again")) assertTrue("\"$technical\"" in advanced, "$technical is under Advanced & diagnostics")
+        assertTrue("Free tiers" in code("AccountsScreen.kt"), "the free tiers sit beside the keys")
+    }
+
+    @Test fun theConnectorAndSkillRowsAreOnMemoryAndGeminiOnlyAndAccountsLinksToThem() {
+        val gemini = code("GeminiAppScreen.kt")
+        val page = body(gemini, "GeminiAppScreen")
+        assertTrue("\"Gemini connector\"" in page && "\"Gemini skill\"" in page, "the one place for them")
+        val status = body(gemini, "GeminiAppStatusRows")
+        assertTrue("\"Connector\"" !in status && "\"Skill\"" !in status && "\"Last test\"" !in status, "24/4.4 Accounts has one link, not the three rows")
+        assertTrue("vm.open(\"gemini-app\"" in status, "the link")
+    }
+
+    @Test fun everyScreenCanBeReachedAndEveryLinkLeadsToAScreen() {
+        val main = code("MainActivity.kt")
+        val routes = Regex("""vm\.screen == "([a-z-]+)"""").findAll(main.substringAfter("keyScreen -> KeyScreen(vm)").substringBefore("else -> ChatScreen(vm)")).map { it.groupValues[1] }.toSet()
+        val opened = Regex("""vm\.open\("([a-z-]+)"""").findAll(allCode).map { it.groupValues[1] }.toSet()
+        val tabs = setOf("today", "mind", "para", "gemini", "journal", "settings")
+        val aliases = setOf("active", "help", "mind")
+        assertEquals(emptySet(), opened - routes, "a link opens a screen that is not routed")
+        assertEquals(emptySet(), routes - opened - tabs - aliases, "a screen nothing links to")
+        for (page in listOf("talking", "privacy", "advanced", "jarvis", "gemini-app", "accounts", "people", "appearance", "memory", "free-tiers", "models")) assertTrue(page in opened, "$page is linked")
+    }
+
+    @Test fun everySettingOfTheCatalogIsOnAPage() {
+        val controls = code("SettingControls.kt")
+        val ids = Regex("""SettingEntry\("([a-z-]+)",""").findAll(controls).map { it.groupValues[1] }.toList()
+        val drawn = Regex("""SettingRow\("([a-z-]+)"""").findAll(allCode).map { it.groupValues[1] }.toSet()
+        // The Accounts row and the Gemini account field are only shortcuts for Every day: their page is Accounts & free tiers itself.
+        // Quiet hours is drawn by When Jarvis speaks up itself (it hangs the hour ranges on the same switch: EssentialsGuardTest allows that copy).
+        val onlyEveryDay = setOf("accounts", "gemini-account", "quiet-hours")
+        assertEquals(emptyList(), ids.filter { it !in drawn && it !in onlyEveryDay }, "a setting nobody can find unless it was added to Every day")
+        for (id in listOf("voice-vocabulary", "inbox-wall")) assertTrue(id in drawn, "24/4.1 and 24/4.2: $id was on no page")
+    }
+
+    @Test fun theTalkingPageHoldsHowATalkGoesAndTheSpeakUpPageHoldsWhenJarvisSpeaks() {
+        val talking = body(code("JarvisScreen.kt"), "TalkingScreen")
+        for (id in listOf("active-mode", "listen-seconds", "interrupt", "chimes", "voice-vocabulary", "wake-mode")) assertTrue("SettingRow(\"$id\"" in talking, "$id is on Talking & voice")
+        val speakUp = body(code("JarvisScreen.kt"), "SpeakUpScreen")
+        for (id in listOf("reach-me", "wait-between-talks", "daily-limit", "speak-calls", "speak-locked", "speak-no-headphones")) assertTrue("SettingRow(\"$id\"" in speakUp, "$id is on When Jarvis speaks up")
+        assertTrue("listen-seconds" !in speakUp && "wake-mode" !in speakUp, "the two pages do not repeat each other")
+        val privacy = body(code("SettingsScreen.kt"), "PrivacyScreen")
+        assertTrue("keep-recordings" in privacy && "delete-recordings" in privacy && "Clear all Jarvis chats" in privacy, "24/4.3")
+    }
+}

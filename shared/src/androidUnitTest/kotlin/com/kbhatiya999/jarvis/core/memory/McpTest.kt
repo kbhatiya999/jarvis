@@ -29,6 +29,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import dev.freellm.ToolCall
 
 private const val MCP = "https://abc123.mcp-instances.neo4j.io"
 private const val AS = "https://tenant.us.auth0.com"

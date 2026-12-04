@@ -10,15 +10,16 @@ object GeminiDrive {
         companion object { fun of(s: String?): Mode = entries.firstOrNull { it.name.equals(s, ignoreCase = true) } ?: OFF }
     }
 
-    enum class Step { SWITCH_TASK, FILL, SEND, LIVE, CHECK_ACCOUNT, WAIT_PAGE, WAIT_REPLY, READ_REPLY, NEW_CHAT, SPEAK }
+    enum class Step { SWITCH_TASK, FILL, SEND, LIVE, CHECK_ACCOUNT, WAIT_PAGE, WAIT_REPLY, READ_REPLY, NEW_CHAT, SPEAK, MIC }
 
     /**
      * The steps for an open of the Gemini app, in order. [hasPrompt]: something would be typed (none for "just open" or "talk"); [live] starts Gemini Live instead of typing; [checkAccount] reads which account it is on.
      * 13/6.1 The account is checked **first**, before anything is typed, sent or spoken; it needs the new-chat screen (the avatar is only there), so a hand-off starts with [Step.NEW_CHAT] and goes into a new
      * chat (this replaces 11/3.4, "a chat already open takes the text"). 13/6.3 [speak]: instead of typing, start Gemini Live and say the request aloud. [readReply]: wait for the answer and read it back.
      */
-    fun plan(mode: Mode, hasPrompt: Boolean, live: Boolean, checkAccount: Boolean, readReply: Boolean = false, speak: Boolean = false): List<Step> = buildList {
+    fun plan(mode: Mode, hasPrompt: Boolean, live: Boolean, checkAccount: Boolean, readReply: Boolean = false, speak: Boolean = false, mic: Boolean = false): List<Step> = buildList {
         if (live && !speak) { add(Step.LIVE); return@buildList } // "talk in Gemini": Live only, nothing typed or checked
+        if (mic) { add(Step.MIC); return@buildList } // 14/9.1 the mic button: the composer's microphone only, nothing typed, checked or sent
         val acts = hasPrompt && (speak || mode != Mode.OFF)
         if (acts) { add(Step.NEW_CHAT); if (checkAccount) add(Step.CHECK_ACCOUNT) }
         when {
@@ -44,6 +45,9 @@ object GeminiDrive {
     /** [text] is what a step read (only `READ_REPLY`): kept out of the summary, which says only its length. */
     data class Result(val step: Step, val ok: Boolean, val note: String = "", val text: String? = null)
 
+    /** 14/9.1 The mic button on Gemini web: wait for the page, then tap the page's dictate button. */
+    fun planMicWeb(): List<Step> = listOf(Step.WAIT_PAGE, Step.MIC)
+
     /**
      * 13/3.1 The steps for a hand-off on **Gemini web** in Chrome, in order: wait for the Gemini page, read which account it is on, put the prompt in the composer, press send when chosen, then (when the person asked
      * for the answer back) wait for the answer and read it. Nothing to do (no prompt, or typing is off) is an empty list: the page just opens. Web has no Task to switch to.
@@ -58,15 +62,24 @@ object GeminiDrive {
     }
 
     /** What to do after the account was read. [sends]: the next steps press send (or speak), which cannot be taken back. [strict]: an unreadable account stops those (the app); on the web it does not, the address asked Google for the account. */
-    sealed interface Next { data class Continue(val note: String? = null) : Next; data class Stop(val line: String) : Next; data object Switch : Next }
+    sealed interface Next {
+        data class Continue(val note: String? = null) : Next
+        data class Stop(val line: String) : Next
+        data object Switch : Next
 
-    /** [canSwitch] (13/6.2, the app, the person turned switching on, not tried yet): a wrong account is switched to the right one and checked again instead of stopping. */
-    fun afterCheck(verdict: GeminiAccountCheck.Verdict, sends: Boolean, strict: Boolean, web: Boolean = false, canSwitch: Boolean = false): Next = when (verdict) {
+        /** 14/10.2 The account could not be read and the person did not allow sending then: type it, never press send or speak, and say so. */
+        data class TypeOnly(val line: String) : Next
+    }
+
+    /** [sendUnreadable] (14/10.2, the setting "Send even if I cannot read the account", off by default): when false an unreadable account in the app is typed into but never sent to. [canSwitch] (13/6.2, the app, the person turned switching on, not tried yet): a wrong account is switched to the right one and checked again instead of stopping. */
+    fun afterCheck(verdict: GeminiAccountCheck.Verdict, sends: Boolean, strict: Boolean, web: Boolean = false, canSwitch: Boolean = false, sendUnreadable: Boolean = true): Next = when (verdict) {
         is GeminiAccountCheck.Match -> Next.Continue()
         is GeminiAccountCheck.NotSet -> Next.Continue()
         is GeminiAccountCheck.Mismatch -> if (canSwitch) Next.Switch else Next.Stop(GeminiAccountCheck.lineFor(verdict, web) + " I did not " + (if (sends) "type or send anything." else "type anything."))
         GeminiAccountCheck.Unknown ->
             if (sends && strict) Next.Stop(GeminiAccountCheck.lineFor(verdict, web) + " Because the next step sends, I did not type or send anything.")
+            // 14/10.2 in the app an unreadable account is never sent to unless the person said so: it is typed, and they check the account and tap send themselves
+            else if (sends && !web && !sendUnreadable) Next.TypeOnly(GeminiAccountCheck.lineFor(verdict, web) + " I did not press send or speak: check the account at the top of Gemini, then send it yourself.")
             else Next.Continue(GeminiAccountCheck.lineFor(verdict, web))
     }
 
@@ -94,6 +107,7 @@ object GeminiDrive {
         by[Step.WAIT_REPLY]?.takeIf { !it.ok }?.let { parts += "I stopped waiting for Gemini's answer (${it.note.ifBlank { "it did not finish" }})." }
         by[Step.READ_REPLY]?.let { parts += if (it.ok) "Read Gemini's answer (${it.text.orEmpty().length} characters)." else "I could not read Gemini's answer (${it.note.ifBlank { "nothing found" }})." }
         by[Step.NEW_CHAT]?.takeIf { !it.ok }?.let { parts += "I could not open a new Gemini chat (${it.note.ifBlank { "button not found" }})." }
+        by[Step.MIC]?.let { parts += if (it.ok) "Tapped the microphone: talk now." else "I could not tap the microphone (${it.note.ifBlank { "button not found" }}): tap it yourself." }
         by[Step.LIVE]?.let { parts += if (it.ok) "Started Gemini Live." else "I could not start Gemini Live (${it.note.ifBlank { "button not found" }}): tap it yourself." }
         by[Step.SPEAK]?.let { parts += if (it.ok) "Said your request into it (${it.note.ifBlank { "done" }})." else "I could not say it into Gemini Live (${it.note.ifBlank { "no voice" }}): say it yourself, it is copied." }
         accountLine?.let { parts += it }

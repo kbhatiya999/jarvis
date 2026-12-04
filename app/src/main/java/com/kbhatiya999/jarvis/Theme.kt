@@ -49,6 +49,10 @@ class Palette(val spec: ThemeSpec) {
     val badBg = c("badBg")
     val chart = (1..6).map { c("chart$it") }
 
+    /** 35/4.1 The Open button's fill: the theme's own `open` colour if it has one, else its third chart colour (violet in the built-in themes), so a pasted theme without it still works. */
+    val open = Color(spec.colors["open"] ?: spec.color("chart3"))
+    val onOpen = Color(spec.colors["onOpen"] ?: com.kbhatiya999.jarvis.core.theme.Contrast.readableOn(spec.colors["open"] ?: spec.color("chart3")))
+
     /** What Material's own pieces (dialogs, menus, text fields, switches) draw with, so they follow the theme too. */
     fun colorScheme(): ColorScheme = if (dark) {
         darkColorScheme(

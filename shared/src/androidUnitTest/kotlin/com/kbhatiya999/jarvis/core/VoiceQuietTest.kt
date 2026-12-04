@@ -31,7 +31,7 @@ class VoiceQuietTest {
         if (!jarvis.memory.enabled) assertFalse("go_quiet" in off, "no memory, nothing to be quiet about")
         on()
         val tools = jarvis.tools.declarations.toString()
-        assertTrue("go_quiet" in tools && "ask_jarvis" in tools, tools)
+        assertTrue("go_quiet" in tools && "consult_mind" in tools && "ask_jarvis" !in tools, tools)
         assertTrue("YYYY-MM-DDTHH:MM" in tools)
     }
 

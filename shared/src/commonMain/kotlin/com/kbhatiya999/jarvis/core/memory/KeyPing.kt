@@ -2,12 +2,22 @@ package com.kbhatiya999.jarvis.core.memory
 
 import kotlinx.coroutines.CancellationException
 import kotlin.time.TimeSource
-
-/** Why a ping failed, in the terms that decide what to do: a key problem hits every model, a model problem hits one. */
-enum class PingKind { OK, KEY, QUOTA, MODEL, BUSY, OTHER, TOO_LARGE }
+import dev.freellm.ChatClient
+import dev.freellm.ChatMessage
+import dev.freellm.DailyLimit
+import dev.freellm.LearnedLimit
+import dev.freellm.LlmException
+import dev.freellm.ModelRef
+import dev.freellm.PingKind
+import dev.freellm.Provider
+import dev.freellm.ToolDef
 
 /** One model's answer to the ping: [ok], what [kind] of failure if not, a few plain words, how long it took, and when. */
-data class PingResult(val model: String, val ok: Boolean, val kind: PingKind, val note: String, val ms: Long, val at: Long, val daily: DailyLimit? = null)
+data class PingResult(
+    val model: String, val ok: Boolean, val kind: PingKind, val note: String, val ms: Long, val at: Long, val daily: DailyLimit? = null,
+    /** 20/3.3 The windows and limits a refusal named, and the organisation it named as a hash (20/3.4): the key test hands them to the ledger and the key's group. */
+    val limits: List<LearnedLimit> = emptyList(), val org: String? = null,
+)
 
 /** What the app last learned about a key, from a real request or from a test: whether it worked, in a few words, and when. [partial]: it works for some models and not others. */
 data class KeyHealth(val ok: Boolean, val note: String, val at: Long, val partial: Boolean = false)
@@ -23,19 +33,13 @@ object KeyPing {
     private const val SYSTEM = "This is a connectivity check. Do exactly what the user asks, as briefly as you can."
     const val TIMEOUT_MS = 25_000L
 
-    fun kindOf(e: LlmException) = when {
-        e.tooLarge -> PingKind.TOO_LARGE
-        e.keyRejected -> PingKind.KEY
-        e.quota -> PingKind.QUOTA
-        e.modelRejected -> PingKind.MODEL
-        e.unavailable -> PingKind.BUSY
-        else -> PingKind.OTHER
-    }
+    fun kindOf(e: LlmException) = PingKind.of(e)
 
     /** Pings [ref] through [chat], which must use the key under test. Never throws except for cancellation. */
     suspend fun model(chat: ChatClient, ref: ModelRef, nowMillis: () -> Long, timeoutMs: Long = TIMEOUT_MS): PingResult {
         val started = TimeSource.Monotonic.markNow()
-        fun result(ok: Boolean, kind: PingKind, note: String, daily: DailyLimit? = null) = PingResult(ref.id, ok, kind, note, started.elapsedNow().inWholeMilliseconds, nowMillis(), daily)
+        fun result(ok: Boolean, kind: PingKind, note: String, daily: DailyLimit? = null, e: LlmException? = null) =
+            PingResult(ref.id, ok, kind, note, started.elapsedNow().inWholeMilliseconds, nowMillis(), daily, e?.limits.orEmpty(), e?.org)
         return try {
             val ask = listOf(ChatMessage.System(SYSTEM), ChatMessage.User(ASK))
             val first = chat.chat(ref, ask, listOf(PING), timeoutMs)
@@ -51,10 +55,43 @@ object KeyPing {
         } catch (e: CancellationException) {
             throw e
         } catch (e: LlmException) {
-            result(false, kindOf(e), e.brief, e.daily)
+            result(false, kindOf(e), e.brief, e.daily, e)
         } catch (e: Exception) {
             result(false, PingKind.OTHER, (e.message ?: e::class.simpleName ?: "error").take(140))
         }
+    }
+
+    /** What the key test adds to a model's note when the provider's own list of models does not have it. */
+    const val NOT_LISTED = "not in this provider's model list"
+
+    /**
+     * 20/5.1: the key test of one key: every model in [models] (the ticked ones and every catalogue model of the provider, [FreeTiers]) gets the ping above through [chat], which must use the key under
+     * test. A model the provider's list ([inList], null when it was not read) does not have is marked [NOT_LISTED], and one that failed for no other reason is then a model this account cannot
+     * call ([PingKind.MODEL]): the router's gate (20/4.1) reads that, and Settings shows it as gone. A refused key stops the test (the rest would fail the same way). [save] gets the results so
+     * far after each model; [progress] says which model is being asked.
+     */
+    suspend fun keyTest(
+        chat: ChatClient, p: Provider, models: List<String>, inList: Set<String>?, nowMillis: () -> Long,
+        progress: (String) -> Unit = {}, save: (List<PingResult>) -> Unit = {},
+    ): List<PingResult> {
+        val results = ArrayList<PingResult>()
+        for ((i, m) in models.withIndex()) {
+            progress("Testing $m (${i + 1} of ${models.size})…")
+            val pinged = model(chat, ModelRef(p, m), nowMillis)
+            val r = if (!pinged.ok && inList != null && m !in inList) {
+                val note = pinged.note + " · " + NOT_LISTED
+                // a catalogue model the provider no longer lists, failing for no reason of its own, is gone for this account
+                if (FreeTiers.of(ModelRef(p, m)) != null && pinged.kind == PingKind.OTHER) pinged.copy(kind = PingKind.MODEL, note = note) else pinged.copy(note = note)
+            } else pinged
+            results += r
+            save(results.toList())
+            if (r.kind == PingKind.KEY) {
+                // The key is refused: the rest would fail the same way.
+                models.drop(i + 1).forEach { results += PingResult(it, false, PingKind.KEY, r.note, 0, nowMillis()) }
+                break
+            }
+        }
+        return results
     }
 
     /** What a set of results says about the key as a whole, in a few words: it feeds the key card's status and the chat. */

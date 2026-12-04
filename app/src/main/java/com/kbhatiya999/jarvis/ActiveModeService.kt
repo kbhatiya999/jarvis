@@ -1,10 +1,13 @@
 package com.kbhatiya999.jarvis
 
-import com.kbhatiya999.jarvis.core.Conversation
+import com.kbhatiya999.jarvis.core.Chats
+import com.kbhatiya999.jarvis.core.Message
 import com.kbhatiya999.jarvis.core.Jarvis
 import com.kbhatiya999.jarvis.core.LiveSession
 import com.kbhatiya999.jarvis.core.ActiveMode
 import com.kbhatiya999.jarvis.core.Prompts
+import com.kbhatiya999.jarvis.core.SpeechHold
+import com.kbhatiya999.jarvis.core.AsleepWake
 import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -42,21 +45,58 @@ class ActiveModeService : Service() {
     private lateinit var jarvis: Jarvis
     private var session: LiveSession? = null
     private var token = Any()
-    private var writer: Conversation.Writer? = null
+    /** 22/3.1: writes the lines of this service's talk, in the talk's own thread. */
+    private var writer: Chats.Writer? = null
     private var micOn = false
     private var focus: AudioFocusRequest? = null
-    private val endSession = Runnable { end(reason = "reached the 3-minute limit") }
+    private val endSession = Runnable { sessionCapReached() }
+
+    /** 15/2.1: the 3-minute cap does not cut someone off mid-speech: while they speak it looks again soon (up to [SpeechHold.CEILING_MS] in all). */
+    private fun sessionCapReached() {
+        val s = session
+        val now = System.currentTimeMillis()
+        if (s != null && !SpeechHold.mayEnd(now, s.lastVoiceAt, s.lastUserTextAt, sessionStartedAt, s.voiceChunks)) {
+            main.postDelayed(endSession, SpeechHold.RECHECK_MS)
+        } else {
+            // 16/2.5: past the 3 minutes a talk ends only after a real quiet ([SpeechHold.TALK_QUIET_MS]), or at the ceiling.
+            if (s != null) logCeiling(now, s)
+            end(reason = "reached the 3-minute limit")
+        }
+    }
+
+    /** 16/2.5: the ceiling cut a talk that was still being heard: say so, clearly. */
+    private fun logCeiling(now: Long, s: LiveSession) {
+        if (SpeechHold.ceilingReached(now, sessionStartedAt) && SpeechHold.speaking(now, s.lastVoiceAt, s.lastUserTextAt))
+            JarvisLog.w(TAG, "talk ended by the ${SpeechHold.CEILING_MS / 60_000}-minute ceiling while the person was still being heard (last voice ${(now - s.lastVoiceAt) / 1000} s ago)")
+    }
+
+    // 15/3.1: "turn it off" by voice while a talk is going: the talk finishes (the goodbye is said), then the service stops.
+    private var stopWhenTalkEnds = false
     private val endAfterGoodbye = Runnable { end(reason = "goodbye") }
     private var sessionStartedAt = 0L
     // A talk Jarvis started on its own ends by telling the memory whether the person answered (it backs off when ignored).
     private var sessionSource = ""
     private var userSpokeThisTalk = false
+    // 30/3.2 An addressed turn: the person spoke and Jarvis treated it as meant for it (LiveSession.lastTurnReplied). This, not any transcript (a TV), is what "answered" means for the ledger and the back-off.
+    private var addressedThisTalk = false
+    // 30/3.5 A talk Jarvis opened ends after SpeakPolicy.OPENED_TALK_MAX_MS unless the person speaks.
+    private val openedTalkLimit = Runnable {
+        if (session != null && sessionSource == com.kbhatiya999.jarvis.core.memory.Memory.WAKE_SOURCE && !userSpokeThisTalk) end(reason = "the talk Jarvis opened got no word in ${com.kbhatiya999.jarvis.core.memory.SpeakPolicy.OPENED_TALK_MAX_MS / 1000} s")
+    }
     // Logs Google's audio during a conversation (is Gemini still talking after waking Jarvis?).
     private val otherAudio by lazy { OtherAudioLog(getSystemService(AudioManager::class.java)) }
     // The user spoke this turn / Jarvis answered this turn / the 10 s wait for an answer was already used in this window.
     private var userTurnOpen = false
     private var jarvisSpoke = false
     private var replyWaitUsed = false
+    // 16/2.5: the answer window: when it opened, when it ends and the talk's voice chunk count then (a window's own count is the difference).
+    private var windowStartedAt = 0L
+
+    /** 16/2.6: when the talk started waiting for the tool answers now pending (0 when none is). */
+    private var toolsPendingSince = 0L
+    private var waitLogged = false
+    private var windowEndsAt = 0L
+    private var windowVoiceBase = 0
     // The last "phrase listener" state written to the log, so only changes are logged.
     private var lastWakeState: String? = null
     // When the screen last went off, and the last unlock (some phones send the unlock signal several times).
@@ -72,6 +112,8 @@ class ActiveModeService : Service() {
                     unlockedAt = now
                     val idle = if (screenOffAt > 0) now - screenOffAt else 0L
                     JarvisLog.i(TAG, "phone unlocked (idle ${idle / 60_000} min)")
+                    // 30/5.1 the first unlock after the quiet window, once a day, is the morning: Jarvis wakes for the brief (the gate and the batch decide how it is said)
+                    jarvis.memory.onUnlocked()
                 }
                 Intent.ACTION_SCREEN_ON -> { screenOffSince = null; JarvisLog.i(TAG, "screen on, ${if (locked()) "locked" else "unlocked"}") }
                 else -> {}
@@ -109,10 +151,13 @@ class ActiveModeService : Service() {
         } catch (e: Exception) {
             // e.g. mic permission missing, or started from the background.
             JarvisLog.w(TAG, "Cannot start active mode", e)
-            settings.activeEnabled = false
+            // 27/1.3: the owner's choice stays on (it used to be cleared here, so one refused background start switched active mode off for good);
+            // the next visible moment (the app, Jarvis Talk, the asleep notification's tap) starts it again.
+            noteStartFailed(this)
             stopSelf()
             return
         }
+        state(this).edit().remove(KEY_START_FAILED).apply() // 27/1.3: it runs now
         instance = this
         jarvis.onMessageArrived = { messageArrived() }
         jarvis.relay.acquireStream()
@@ -218,13 +263,16 @@ class ActiveModeService : Service() {
         }
         if (skip != null) {
             JarvisLog.i(TAG, "wake skipped: $skip")
+            if (wakeForced) RoutineWakeStore.record(this, packageName, com.kbhatiya999.jarvis.core.WakeOutcome.SKIPPED, skip) // 27/4.2
             return
         }
+        // 30/5.2 a Home routine's "Hey Jarvis" is the person starting a talk (an addressed turn: what Jarvis had just raised counts as answered) and the first of the day opens with the morning brief
+        val opening = if (wakeForced) jarvis.memory.routineOpening() else null
         startSession(
             "The user woke you by voice (\"Hey Jarvis\"; the phone may be locked or in another app); you have already " +
                 "answered them. Listen and help, briefly. They may ask you to send a message: send it right away " +
-                "with send_message unless it's unclear.",
-            cue = null,
+                "with send_message unless it's unclear." + (opening?.let { " " + it.instructions } ?: ""),
+            cue = opening?.cue,
             countsForCooldown = false,
             source = if (wakeForced) "routine wake" else "wake phrase",
         )
@@ -318,6 +366,8 @@ class ActiveModeService : Service() {
             else JarvisLog.i(TAG, "name heard, not waking: ${jarvis.active.nameIgnoredReason(now, lastNameWake, sessionOpen = false)}")
             return
         }
+        // 16/2.4 the phone heard the person: the talk stays open even if the mic level or Gemini's transcript says nobody spoke
+        s.heardSpeech()
         if (jarvis.active.interruptMode != ActiveMode.INTERRUPT_NAME) return
         if (s.playbackRemainingMs() <= 0) return // not speaking: the mic already reaches Gemini
         if (s.replyContainsName()) { // Jarvis's own voice saying "Jarvis" (echo), not the user
@@ -345,6 +395,10 @@ class ActiveModeService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
+                settings.activeEnabled = false
+                stopSelf()
+            }
+            ACTION_STOP_AFTER_TALK -> if (session != null) stopWhenTalkEnds = true else {
                 settings.activeEnabled = false
                 stopSelf()
             }
@@ -423,6 +477,8 @@ class ActiveModeService : Service() {
         if (s != null) {
             // The same instructions a fresh conversation would get (e.g. ask why if they can't), not just "tell them".
             s.sendText("(${o.prompt})")
+            // 22 (follow-up to 21/3.5): a wake told inside a talk that is going makes it a wake talk: end() then calls Memory.talkEnded, and only what the person says from now on counts as the answer.
+            if (s === session && o.source == com.kbhatiya999.jarvis.core.memory.Memory.WAKE_SOURCE) { sessionSource = o.source; userSpokeThisTalk = false; addressedThisTalk = false }
             JarvisLog.i(TAG, "${o.source} told inside the ${if (s === session) "active mode" else "chat"} conversation")
             return true
         }
@@ -474,14 +530,16 @@ class ActiveModeService : Service() {
         sessionStartedAt = System.currentTimeMillis()
         sessionSource = source
         userSpokeThisTalk = false
+        addressedThisTalk = false
         userTurnOpen = false
         jarvisSpoke = false
         replyWaitUsed = false
+        toolsPendingSince = 0L // 16/2.6
+        waitLogged = false
         if (countsForCooldown) jarvis.active.markSpoke()
         // A talk Jarvis started gives the person longer to answer: they were not expecting it.
         listenMs = jarvis.active.listenSeconds * 1000L // one wait for the answer, in every talk
         val t = Any().also { token = it }
-        writer = jarvis.conversation.createWriter()
         micOn = false
         endAfterTurn = false
         requestFocus()
@@ -489,12 +547,19 @@ class ActiveModeService : Service() {
         session = jarvis.createSession(jarvis.systemPrompt(prompt), Callbacks(t), interruptible = jarvis.active.interruptible).also {
             // While a tool call runs (memory can take many seconds) nobody is expected to speak: hold every timer that would end the talk.
             it.onToolsChanged = { n -> main.post { if (t === token) toolsChanged(n) } }
-            it.onLateToolResult = { name, text -> main.post { lateToolResult(name, text) } }
+            val talkThread = it.talk.id
+            it.onLateToolResult = { name, text -> main.post { lateToolResult(name, text, talkThread) } }
+            // 16/3.1: where the talk happened, kept on its Capture.
+            it.talk.where = "${if (locked()) "lock screen" else "unlocked"}, $source"
+            writer = jarvis.chats.writerFor(it.talk) // 22/3.1: the origin of the thread is where the talk began
             it.connect()
             // Cue for Jarvis to start talking. Not stored in memory.
             if (cue != null) it.sendText(cue)
         }
         main.postDelayed(endSession, MAX_SESSION_MS)
+        // 30/3.5 a talk Jarvis opened is short: no word from the person in 45 s and it ends.
+        main.removeCallbacks(openedTalkLimit)
+        if (source == com.kbhatiya999.jarvis.core.memory.Memory.WAKE_SOURCE) main.postDelayed(openedTalkLimit, com.kbhatiya999.jarvis.core.memory.SpeakPolicy.OPENED_TALK_MAX_MS)
         otherAudio.start()
         refreshWake() // "only during conversations": start listening for "Jarvis power down"
     }
@@ -531,7 +596,8 @@ class ActiveModeService : Service() {
             if (!replyWaitUsed) {
                 replyWaitUsed = true
                 main.removeCallbacks(listenTimeout)
-                main.postDelayed(listenTimeout, REPLY_WAIT_MS)
+                // 16/2.5: the first words never shorten a longer window that is still running.
+                main.postDelayed(listenTimeout, SpeechHold.waitAfterFirstText(REPLY_WAIT_MS, windowEndsAt - System.currentTimeMillis()))
             }
             update("Listening")
         }
@@ -548,7 +614,8 @@ class ActiveModeService : Service() {
             if (!live()) return
             writer?.closeTurn()
             val heardUser = userTurnOpen
-            val addressed = jarvisSpoke
+            val addressed = session?.lastTurnReplied ?: jarvisSpoke // 16/2.5: a turn answered by a tool call was meant for Jarvis too
+            if (heardUser && addressed) addressedThisTalk = true // 30/3.2
             userTurnOpen = false
             jarvisSpoke = false
             val wait = session?.playbackRemainingMs() ?: 0
@@ -590,19 +657,25 @@ class ActiveModeService : Service() {
     }
 
     /**
-     * The answer window ran out. If the mic heard speech in the last moment, they've started talking (the
-     * transcript just hasn't arrived yet), so keep listening, up to [MAX_VOICE_WAIT_MS] on loudness alone.
+     * The answer window ran out. While the person is still speaking (the mic hears speech, or the transcript is still growing) the talk stays open however long they go on, up to
+     * [SpeechHold.CEILING_MS] (15/2.1; it used to give up about ten seconds after the window).
      */
     private val listenTimeout: Runnable = Runnable {
         val s = session
         val now = System.currentTimeMillis()
-        if (s != null && now - s.lastVoiceAt < VOICE_RECENT_MS && now - listenStartedAt < listenMs + MAX_VOICE_WAIT_MS) {
-            main.postDelayed(listenTimeout, VOICE_RECHECK_MS)
+        // 16/2.5: only this window's words and voice count as "started talking"; once started, 8 s of real quiet ends it.
+        val text = if (s != null && s.lastUserTextAt >= windowStartedAt) s.lastUserTextAt else 0L
+        if (s != null && SpeechHold.waitingForAnswer(now, s.toolsPending, toolsPendingSince) && !SpeechHold.ceilingReached(now, sessionStartedAt)) {
+            // 16/2.6: they are quiet because they are waiting for the answer they asked for (startListening re-arms this timer after Jarvis's turn even while a tool runs).
+            if (!waitLogged) { waitLogged = true; JarvisLog.i(TAG, "quiet, but waiting for ${s.toolsPending} answer(s): talk kept open") }
+            main.postDelayed(listenTimeout, SpeechHold.RECHECK_MS)
+        } else if (s != null && !SpeechHold.mayEnd(now, s.lastVoiceAt, text, sessionStartedAt, s.voiceChunks - windowVoiceBase)) {
+            main.postDelayed(listenTimeout, SpeechHold.RECHECK_MS)
         } else {
+            if (s != null) logCeiling(now, s)
             end(reason = "nobody spoke to Jarvis in time")
         }
     }
-    private var listenStartedAt = 0L
 
     private val startListening: Runnable = Runnable {
         val s = session ?: return@Runnable
@@ -617,8 +690,10 @@ class ActiveModeService : Service() {
             micOn = true
         }
         update("Listening")
-        listenStartedAt = System.currentTimeMillis()
         replyWaitUsed = false
+        windowStartedAt = System.currentTimeMillis()
+        windowEndsAt = windowStartedAt + listenMs
+        windowVoiceBase = s.voiceChunks
         main.removeCallbacks(listenTimeout)
         main.postDelayed(listenTimeout, listenMs)
     }
@@ -626,27 +701,41 @@ class ActiveModeService : Service() {
     /** A tool call started or finished. While any is pending the answer window and the session cap are held; afterwards the cap restarts. */
     private fun toolsChanged(pending: Int) {
         if (pending > 0) {
+            if (toolsPendingSince == 0L) toolsPendingSince = System.currentTimeMillis()
             main.removeCallbacks(listenTimeout)
             main.removeCallbacks(endSession)
+            // 16/2.6: the timer still runs, so an answer that never comes ends the talk after SpeechHold.ANSWER_WAIT_MS of waiting.
+            main.postDelayed(listenTimeout, SpeechHold.RECHECK_MS)
             update("Thinking")
         } else {
+            if (toolsPendingSince > 0) JarvisLog.i(TAG, "answer(s) in after ${(System.currentTimeMillis() - toolsPendingSince) / 1000} s")
+            toolsPendingSince = 0L
+            waitLogged = false
             main.removeCallbacks(endSession)
             main.postDelayed(endSession, MAX_SESSION_MS)
+            // 16/2.6: a fresh answer window from now (after anything Jarvis then says), not what was left of the one that ran while waiting.
+            main.removeCallbacks(startListening)
+            main.postDelayed(startListening, 300)
         }
     }
 
     /** A tool's answer came after the talk had ended: it goes to the chat and a notification, so it isn't lost. */
-    private fun lateToolResult(name: String, text: String) {
+    private fun lateToolResult(name: String, text: String, talkThread: String) {
         JarvisLog.i(TAG, "late result from $name: ${text.length} chars")
-        jarvis.conversation.addJarvis(text)
-        jarvis.conversation.save()
-        jarvis.platform.notify("Jarvis", text.take(300))
+        // 22/3.5: into the thread of the talk that asked for it (a thread that was deleted meanwhile makes a new one), not whatever thread is current.
+        jarvis.chats.add(talkThread, Message.JARVIS, text)
+        // 30/3.1 the notification asks the gate (an answer to the person's own question is always admitted; the ledger counts it)
+        if (jarvis.memory.admit(com.kbhatiya999.jarvis.core.memory.SpeakPolicy.Origin.LATE_RESULT, "late-result", text.take(60)).interrupts) jarvis.platform.notify("Jarvis", text.take(300))
     }
 
     /** Ends the conversation; [sound] plays the falling "stopped listening" tone (not on power down / shutdown). */
     private fun end(sound: Boolean = true, reason: String = "ended") {
         val endedWakeTalk = session != null && sessionSource == com.kbhatiya999.jarvis.core.memory.Memory.WAKE_SOURCE
         val answered = userSpokeThisTalk
+        // 30/3.2 "answered" for the ledger and the back-off is an addressed turn; 30/3.5 "not now" is the voice's end_conversation reason.
+        val addressed = addressedThisTalk
+        val declined = session?.declinedNow == true
+        main.removeCallbacks(openedTalkLimit)
         if (session != null) JarvisLog.i(TAG, "session end: $reason, after ${(System.currentTimeMillis() - sessionStartedAt) / 1000} s")
         if (sound && session != null && !destroyed) chime(Chime.Kind.SLEEP)
         otherAudio.stop()
@@ -663,9 +752,14 @@ class ActiveModeService : Service() {
         abandonFocus()
         if (instance === this) refreshWake()
         sessionSource = ""
-        if (endedWakeTalk) jarvis.memory.talkEnded(answered)
+        if (endedWakeTalk) jarvis.memory.talkEnded(addressed, declined)
         // Whatever was said that never reached memory is kept by a digest a minute later.
         if (answered) jarvis.memory.conversationEnded()
+        if (stopWhenTalkEnds) {
+            stopWhenTalkEnds = false
+            settings.activeEnabled = false
+            stopSelf()
+        }
     }
 
     private fun appLabel(pkg: String): String = try {
@@ -730,6 +824,7 @@ class ActiveModeService : Service() {
         private const val CHANNEL = "active_mode"
         private const val NOTIFICATION_ID = 1
         private const val ACTION_STOP = "com.kbhatiya999.jarvis.STOP"
+        private const val ACTION_STOP_AFTER_TALK = "com.kbhatiya999.jarvis.STOP_AFTER_TALK"
         private const val ACTION_TEST = "com.kbhatiya999.jarvis.TEST"
         private const val ACTION_TALK = "com.kbhatiya999.jarvis.TALK"
         private const val ACTION_REFRESH = "com.kbhatiya999.jarvis.REFRESH_WAKE"
@@ -743,9 +838,6 @@ class ActiveModeService : Service() {
         private const val WAKE_RECHECK_MS = 5 * 60_000L
 
         private const val REPLY_WAIT_MS = 10_000L
-        private const val VOICE_RECENT_MS = 1_500L
-        private const val VOICE_RECHECK_MS = 500L
-        private const val MAX_VOICE_WAIT_MS = 10_000L
         private const val MAX_SESSION_MS = 3 * 60_000L
         private const val UNLOCK_DEDUPE_MS = 10_000L
 
@@ -794,12 +886,66 @@ class ActiveModeService : Service() {
             instance?.appOpened(pkg)
         }
 
-        fun start(context: Context) {
+        /**
+         * Starts the service; false when Android refused (27/1.3: `ForegroundServiceStartNotAllowedException` from the background, or anything else), so a caller can fall
+         * back instead of crashing. The owner's "active mode on" is never cleared by a refusal: the next visible moment starts it.
+         */
+        fun start(context: Context): Boolean = try {
             context.startForegroundService(Intent(context, ActiveModeService::class.java))
+            true
+        } catch (e: Exception) {
+            JarvisLog.w(TAG, "Android refused to start active mode", e)
+            noteStartFailed(context)
+            false
         }
+
+        /** 27/1.3: when a start last failed (0 = never, or it has run since). The routine page shows it. */
+        fun lastStartFailedAt(context: Context): Long = state(context).getLong(KEY_START_FAILED, 0L)
+
+        internal fun noteStartFailed(context: Context) = state(context).edit().putLong(KEY_START_FAILED, System.currentTimeMillis()).apply()
+
+        private fun state(context: Context) = context.getSharedPreferences("jarvis_active_state", Context.MODE_PRIVATE)
+        private const val KEY_START_FAILED = "start_failed_at"
+
+        /**
+         * 27/1.1: a routine wanted Jarvis but active mode's service is stopped (Android won't let it start the mic from the background). Say so with a
+         * notification whose tap opens Jarvis Talk: a tap is allowed to start the mic, so it does what the routine could not.
+         */
+        fun notifyAsleep(context: Context) {
+            val (title, text) = AsleepWake.note(Settings(context).activeEnabled)
+            val nm = context.getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(NotificationChannel(ASLEEP_CHANNEL, "Jarvis could not wake", NotificationManager.IMPORTANCE_HIGH))
+            val tap = PendingIntent.getActivity(
+                context, REQ_ASLEEP,
+                Intent(context, TalkActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val n = androidx.core.app.NotificationCompat.Builder(context, ASLEEP_CHANNEL)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(text))
+                .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
+                .setCategory(androidx.core.app.NotificationCompat.CATEGORY_REMINDER)
+                .setContentIntent(tap)
+                .setAutoCancel(true)
+                .setTimeoutAfter(10 * 60_000L)
+                .build()
+            try { nm.notify(NOTE_ASLEEP, n) } catch (e: SecurityException) { JarvisLog.w(TAG, "cannot post the asleep notification", e) }
+            JarvisLog.w(TAG, "routine wake found active mode stopped: posted \"$title\"")
+        }
+
+        private const val ASLEEP_CHANNEL = "wake_missed"
+        private const val NOTE_ASLEEP = 4301
+        private const val REQ_ASLEEP = 51
 
         fun stop(context: Context) {
             context.stopService(Intent(context, ActiveModeService::class.java))
+        }
+
+        /** 15/3.1: stops active mode once the talk that is going ends (at once when none is): the voice model's "turn it off" must not cut its own goodbye. */
+        fun stopAfterTalk(context: Context) {
+            if (running) context.startService(Intent(context, ActiveModeService::class.java).setAction(ACTION_STOP_AFTER_TALK))
         }
 
         /** Only while the service runs (it holds the mic): Jarvis greets you and listens. */

@@ -22,7 +22,7 @@ class ScreensTest {
     @Test fun theChatIsTheAppsHomeAndTheOthersAreRoutes() {
         assertNull(Screens.route(Screens.CHAT))
         assertEquals("journal", Screens.route(Screens.JOURNAL))
-        assertEquals(listOf("chat", "today", "journal", "settings"), Screens.ALL)
+        assertEquals(listOf("chat", "today", "para", "journal", "settings"), Screens.ALL)
         assertEquals("the journal", Screens.label(Screens.JOURNAL))
     }
 

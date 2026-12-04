@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.conversation
 import com.kbhatiya999.jarvis.core.FakePlatform
 import com.kbhatiya999.jarvis.core.Jarvis
 import kotlinx.coroutines.runBlocking
@@ -9,6 +10,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import dev.freellm.LlmException
 
 /**
  * Offload first: requests go to Gemini by default, wait together in one tray and leave as one bundle; small talk stays on the phone; "you handle it yourself" runs the request
@@ -19,7 +21,7 @@ class OffloadTest {
     private val now = "Sat 09:40 (Asia/Kolkata)"
 
     private fun memory(chat: FakeChat, host: FakeHost? = FakeHost()): Pair<Memory, FakeHost?> {
-        val m = Memory(jarvis, FakeGraph(), chat)
+        val m = Memory(jarvis, FakeGraph(), chat).also { it.settings.inboxWall = false }
         m.handOffHost = host
         m.settings.apply {
             connectionMode = ConnectionMode.PASSWORD
@@ -136,8 +138,11 @@ class OffloadTest {
         val (m, host) = memory(FakeChat(deep()))
         val a = m.ask("remind me to call the plumber", Source.VOICE)
         assertIs<Answer.HandedOff>(a)
-        assertEquals(1, host!!.prompts.size); assertFalse(host.prompts.single().second, "not interactive: a notification carries the tap")
-        assertTrue(host.prompts.single().first.startsWith("@jarvis remind me to call the plumber"))
+        // 36/3.1 a spoken request is queued and the Gemini tab is offered: nothing is copied or opened until the tab's button is tapped
+        assertTrue(host!!.prompts.isEmpty()); assertEquals(listOf(1), host.tabOffers)
+        assertTrue(m.settings.waiting().single().text.startsWith("remind me to call the plumber")); assertTrue(m.settings.pendingHandOffs().isEmpty())
+        m.copyWaiting(interactive = true) // what the tab's hand-over ends in: it copies it, interactive
+        assertTrue(host.prompts.single().first.startsWith("@jarvis remind me to call the plumber") && host.prompts.single().second)
         assertTrue(m.settings.waiting().isEmpty()); assertEquals(1, m.settings.pendingHandOffs().size)
     }
 
@@ -168,18 +173,18 @@ class OffloadTest {
     @Test fun aSpokenHandOverSavesTheWordsQueuesThemAndOnlyOffersTheNotification() = runBlocking<Unit> {
         val host = FakeHost()
         val graph = FakeGraph { _, _, w -> if (w) qr(listOf("id"), listOf("row-1")) else qr(emptyList()) }
-        val m = Memory(jarvis, graph, FakeChat()); m.handOffHost = host; m.settings.clearWaiting(); m.settings.graphReady = true
+        val m = Memory(jarvis, graph, FakeChat()).also { it.settings.inboxWall = false }; m.handOffHost = host; m.settings.clearWaiting(); m.settings.graphReady = true
         val note = m.handToGeminiNow("let's talk through my savings plan properly")
-        assertTrue(note != null && "Copied" in note, note)
+        assertTrue(note != null && "Queued" in note, note)
         assertEquals(1, graph.calls.count { it.third && "type = 'said'" in it.first }, "the words were saved as said")
-        assertEquals(listOf(false), host.prompts.map { it.second }, "not interactive: a notification, not an opened app")
-        assertTrue("savings plan" in host.prompts.single().first)
-        assertEquals(0, m.settings.waiting().size, "what was copied is no longer waiting")
-        assertEquals(1, m.settings.pendingHandOffs().size, "and is remembered so memory is read afterwards")
+        assertTrue(host.prompts.isEmpty(), "36/3.1 nothing is copied or opened from a talk")
+        assertEquals(listOf(1), host.tabOffers, "the Gemini tab is offered")
+        assertTrue("savings plan" in m.settings.waiting().single().text, "it waits in the tray")
+        assertEquals(0, m.settings.pendingHandOffs().size, "and is remembered as handed over only when the tab hands it over")
     }
 
     @Test fun aPhoneThatCannotOpenGeminiNeverClaimsAHandOver() = runBlocking<Unit> {
-        val m = Memory(jarvis, FakeGraph(), FakeChat()); m.handOffHost = null
+        val m = Memory(jarvis, FakeGraph(), FakeChat()).also { it.settings.inboxWall = false }; m.handOffHost = null
         assertEquals(null, m.handToGeminiNow("anything"))
         var out: kotlinx.serialization.json.JsonObject? = null
         m.handToGeminiFromVoice(" ") { out = it }
@@ -190,7 +195,7 @@ class OffloadTest {
 
     @Test fun theWebAndAppButtonsEachCarryTheirTargetAndTheDefaultIsUnchanged() = runBlocking<Unit> {
         val host = FakeHost()
-        val m = Memory(jarvis, FakeGraph(), FakeChat()); m.handOffHost = host; m.settings.clearWaiting()
+        val m = Memory(jarvis, FakeGraph(), FakeChat()).also { it.settings.inboxWall = false }; m.handOffHost = host; m.settings.clearWaiting()
         m.copyWaiting(interactive = true, target = GeminiTarget.WEB)
         m.copyWaiting(interactive = true, target = GeminiTarget.APP)
         m.openGeminiEmpty()
@@ -207,10 +212,10 @@ class OffloadTest {
             override fun handOff(prompt: String, interactive: Boolean, target: GeminiTarget) = "copied"
             override fun openGemini(interactive: Boolean, target: GeminiTarget): String { opened++; return "opened" }
         }
-        val m = Memory(jarvis, FakeGraph(), FakeChat()); m.handOffHost = host; m.settings.clearWaiting()
+        val m = Memory(jarvis, FakeGraph(), FakeChat()).also { it.settings.inboxWall = false }; m.handOffHost = host; m.settings.clearWaiting()
         assertEquals("opened", m.openGeminiEmpty()); assertEquals(1, host.opened)
         assertEquals("This device cannot open Gemini.", object : HandOffHost { override fun handOff(prompt: String, interactive: Boolean, target: GeminiTarget) = "" }.openGemini(true))
-        assertNull(Memory(jarvis, FakeGraph(), FakeChat()).also { it.handOffHost = null }.handOffHost)
+        assertNull(Memory(jarvis, FakeGraph(), FakeChat()).also { it.settings.inboxWall = false }.also { it.handOffHost = null }.handOffHost)
     }
 
     @Test fun whatStillWaitsIsPutInFrontOfThePersonAgainWhenTheAppOpensButNotTwice() = runBlocking<Unit> {
@@ -218,11 +223,10 @@ class OffloadTest {
         m.ask("pay rent", Source.TEXT)
         val cardsBefore = cards().size
         m.remindTray()
-        assertEquals(cardsBefore, cards().size, "the same card is already the latest: no second one")
-        jarvis.conversation.addHandOff("@jarvis something older\n(context: now=x)") // another card came after
+        jarvis.conversation.addHandOff("@jarvis something older\n(context: now=x)")
         m.remindTray()
-        assertEquals(cardsBefore + 2, cards().size, "the older card is the latest now, so the bundle is shown again")
-        assertTrue(captions().any { it == "1 still waiting for Gemini" })
-        m.settings.clearWaiting(); val n = cards().size; m.remindTray(); assertEquals(n, cards().size, "nothing waits: nothing to say")
+        assertEquals(cardsBefore + 1, cards().size, "36/3.1 opening the app puts nothing in the chat: what waits is on the Gemini tab")
+        assertTrue(captions().none { it == "1 still waiting for Gemini" })
+        assertEquals(1, m.settings.waiting().size, "and it is still waiting")
     }
 }

@@ -18,9 +18,12 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
         get() = store.get(COOLDOWN)?.toIntOrNull() ?: DEFAULT_COOLDOWN
         set(v) = store.set(COOLDOWN, maxOf(0, v).toString())
 
-    /** Jarvis stays silent in [quietRanges] while this is on. Off by default (12/2.1): it may speak at any hour. */
+    /**
+     * Jarvis stays silent in [quietRanges] while this is on. 30/5.1 On by default (23:00 to 07:00): it was off from 12/2.1, on the owner's choice, and the owner approved turning it back on as part of the day's
+     * rhythm; [resetRhythmOnce] does it once for an install that had switched it off. A timer the person set is never held by it.
+     */
     var quietHours: Boolean
-        get() = store.get(QUIET) == "true"
+        get() = store.get(QUIET) != "false"
         set(v) = store.set(QUIET, v.toString())
 
     /**
@@ -64,14 +67,19 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
         get() = store.get(MORNING) != "false"
         set(v) = store.set(MORNING, v.toString())
 
-    /** A look back at the day, at [eveningHour]. Off until the person turns it on. */
+    /** The evening wrap, a look back at the day, at [eveningHour]:[eveningMinute] (the day's sort time). 30/5.1 On by default; [resetRhythmOnce] turns it on once for an install that had it off. */
     var eveningLookBack: Boolean
-        get() = store.get(EVENING) == "true"
+        get() = store.get(EVENING) != "false"
         set(v) = store.set(EVENING, v.toString())
 
     var eveningHour: Int
         get() = store.get(EVENING_HOUR)?.toIntOrNull()?.coerceIn(0, 23) ?: 20
         set(v) = store.set(EVENING_HOUR, v.coerceIn(0, 23).toString())
+
+    /** 30/4.3 The minute of the evening wrap and of the sort time: 30 until the person picks an hour (so 20:30), 0 for an hour already picked before minutes existed. */
+    var eveningMinute: Int
+        get() = store.get(EVENING_MINUTE)?.toIntOrNull()?.coerceIn(0, 59) ?: if (store.get(EVENING_HOUR) != null) 0 else 30
+        set(v) = store.set(EVENING_MINUTE, v.coerceIn(0, 59).toString())
 
     /** Messages from other Jarvises are said aloud (and answered) on the lock screen too (Android). */
     var speakWhenLocked: Boolean
@@ -173,6 +181,18 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
         return true
     }
 
+    /**
+     * 30/5.1 The day's rhythm, once per install: quiet hours on (the ranges the person has stay; none means 23:00 to 07:00) and the evening wrap on at the sort time. It runs after [resetLimitsOnce] (which
+     * switched quiet hours off) and overrides a switch the person turned off since: the owner approved it on 2026-12-02. Returns true when it ran. Later choices stay.
+     */
+    fun resetRhythmOnce(): Boolean {
+        if (store.get(RHYTHM) == RHYTHM_VERSION) return false
+        quietHours = true
+        eveningLookBack = true
+        store.set(RHYTHM, RHYTHM_VERSION)
+        return true
+    }
+
     fun isQuietHour(hour: Int) = quietHours && HourRange.anyContains(quietRanges, hour)
 
     /** The shared rules, given the local hour (0-23). */
@@ -213,6 +233,9 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
         private const val MORNING = "morning_plan"
         private const val EVENING = "evening_lookback"
         private const val EVENING_HOUR = "evening_hour"
+        private const val EVENING_MINUTE = "evening_minute"
+        private const val RHYTHM = "rhythm_reset"
+        private const val RHYTHM_VERSION = "1"
         const val INTERRUPT_NAME = "name"
         const val INTERRUPT_ANY = "any"
         const val INTERRUPT_NEVER = "never"
@@ -254,5 +277,18 @@ enum class ListenMode {
     companion object {
         /** [running]: active mode is on and its service is up. Hyper only counts while it is. */
         fun of(running: Boolean, hyper: Boolean): ListenMode = when { !running -> OFF; hyper -> HYPER; else -> ACTIVE }
+
+        /** 15/3.1: a mode as the voice model says it ("off", "active" or "on", "hyper"); null when it is none of them. */
+        fun parse(word: String): ListenMode? = when (word.trim().lowercase()) {
+            "off", "stop", "none" -> OFF
+            "active", "on" -> ACTIVE
+            "hyper" -> HYPER
+            else -> null
+        }
     }
+}
+
+/** 15/3.1: what the phone does when the voice model asks for a listening mode. Android sets it up; null from [set] means done, else why not (told to the person). */
+interface ListenModeHost {
+    fun set(mode: ListenMode): String?
 }

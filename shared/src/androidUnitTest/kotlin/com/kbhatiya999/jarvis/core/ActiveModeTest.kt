@@ -21,14 +21,14 @@ class ActiveModeTest {
 
     @Test
     fun defaults() {
-        // 12/2.1: no limits by default: off, no wait between talks, quiet hours off.
+        // 12/2.1: no wait between talks by default. 30/5.1: quiet hours are on by default (23:00 to 07:00) and so is the evening wrap, at 20:30.
         val store = platform.store("jarvis_active") as MemStore
         val saved = store.map.toMap()
         store.map.clear()
         assertFalse(active.enabled)
         assertFalse(active.hasSettings)
         assertEquals(0, active.cooldownSeconds)
-        assertFalse(active.quietHours)
+        assertTrue(active.quietHours)
         // What the user picked as defaults: listen 5 s after Jarvis finishes, also on the lock screen, no interrupting.
         assertEquals(20, active.listenSeconds)
         assertTrue(active.speakWhenLocked)
@@ -38,9 +38,9 @@ class ActiveModeTest {
         assertTrue(active.wakePauseAtNight)
         assertEquals(20, active.wakeMinBattery)
         assertTrue(active.chimes)
-        // The Jarvis page's rules start the way the design says: speaker fine, private things only with headphones, a notification when it cannot speak, a morning plan, no evening look-back.
+        // The Jarvis page's rules start the way the design says: speaker fine, private things only with headphones, a notification when it cannot speak, a morning brief and an evening wrap.
         assertTrue(active.speakWithoutHeadphones); assertEquals(ActiveMode.PRIVATE_HEADPHONES, active.privateAloud); assertEquals(ActiveMode.CANNOT_NOTIFY, active.ifCannotSpeak)
-        assertTrue(active.morningPlan); assertFalse(active.eveningLookBack); assertEquals(20, active.eveningHour)
+        assertTrue(active.morningPlan); assertTrue(active.eveningLookBack); assertEquals(20, active.eveningHour); assertEquals(30, active.eveningMinute)
         store.map.putAll(saved)
     }
 

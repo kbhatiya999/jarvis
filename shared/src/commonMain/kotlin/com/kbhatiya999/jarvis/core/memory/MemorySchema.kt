@@ -35,6 +35,24 @@ object MemorySchema {
             "CREATE FULLTEXT INDEX event_text IF NOT EXISTS FOR (n:Event) ON EACH [n.title]",
             "CREATE INDEX event_sorted IF NOT EXISTS FOR (n:Event) ON (n.sorted_at)",
         ),
+        // 14/3.1 and 14/8.1: the Basics record, the talks (a conversation's lines, and a Gemini session's) and the steps of a Gemini session.
+        3 to listOf(
+            "CREATE CONSTRAINT basics_id IF NOT EXISTS FOR (n:Basics) REQUIRE n.id IS UNIQUE",
+            "CREATE CONSTRAINT talk_id IF NOT EXISTS FOR (n:Talk) REQUIRE n.id IS UNIQUE",
+            "CREATE CONSTRAINT step_id IF NOT EXISTS FOR (n:Step) REQUIRE n.id IS UNIQUE",
+            "CREATE INDEX talk_ended IF NOT EXISTS FOR (n:Talk) ON (n.ended_at)",
+        ),
+        // 16/3.1: the inbox: one Capture per talk, found by its status (new until Gemini files it).
+        4 to listOf(
+            "CREATE CONSTRAINT capture_id IF NOT EXISTS FOR (n:Capture) REQUIRE n.id IS UNIQUE",
+            "CREATE INDEX capture_status IF NOT EXISTS FOR (n:Capture) ON (n.status)",
+        ),
+        // 21/4.3: the phone's change log (one PhoneChange per entry, found by status until Gemini settles it) and the one PhoneSync node Gemini bumps when it has applied the log.
+        5 to listOf(
+            "CREATE CONSTRAINT phone_change_id IF NOT EXISTS FOR (n:PhoneChange) REQUIRE n.id IS UNIQUE",
+            "CREATE INDEX phone_change_status IF NOT EXISTS FOR (n:PhoneChange) ON (n.status)",
+            "CREATE CONSTRAINT phone_sync_id IF NOT EXISTS FOR (n:PhoneSync) REQUIRE n.id IS UNIQUE",
+        ),
     )
 
     /** The version a database has once [apply] or [upgrade] has run on it. */
@@ -44,6 +62,33 @@ object MemorySchema {
         slots.map {
             "MERGE (s:State {slot: '$it'}) ON CREATE SET s.id = 'state:$it', s.created_at = datetime(), s.visibility = 'normal'"
         } + "MERGE (p:Person {id: 'me'}) ON CREATE SET p.title = 'me', p.created_at = datetime(), p.visibility = 'normal'"
+
+    /**
+     * 17/1.1 The seed as one statement, for the Gemini skill (one statement per tool call there): the same nodes as [seed], created only when missing.
+     * Returns archive 'archive', slots 7 and profile 'me' when every node is there.
+     */
+    val SEED_ONE: String = "MERGE (a:Archive {id: 'archive'}) ON CREATE SET a.title = 'Archive', a.visibility = 'normal' " +
+        "WITH a UNWIND ${slots.joinToString(", ", "[", "]") { "'$it'" }} AS slot " +
+        "MERGE (s:State {slot: slot}) ON CREATE SET s.id = 'state:' + slot, s.created_at = datetime(), s.visibility = 'normal' " +
+        "WITH a, count(s) AS slots " +
+        "MERGE (p:Person {id: 'me'}) ON CREATE SET p.title = 'me', p.created_at = datetime(), p.visibility = 'normal' " +
+        "RETURN a.id AS archive, slots, p.id AS profile"
+
+    /** 17/1.1 The name of every constraint and index [ddl] creates (a constraint's backing index has its name, so SHOW INDEXES lists them all). */
+    val NAMES: List<String> = ddl.map { Regex("^CREATE (?:CONSTRAINT|INDEX|FULLTEXT INDEX) (\\w+) ").find(it)!!.groupValues[1] }
+
+    /**
+     * 17/1.1 Which of [NAMES] exist: present = how many of them, have = which. Setup is complete when present is NAMES.size. (Neo4j 5 allows no WITH after SHOW,
+     * so the missing ones cannot be computed here: the reader compares.)
+     */
+    val CHECK_QUERY: String = "SHOW INDEXES YIELD name WHERE name IN ${NAMES.joinToString(", ", "[", "]") { "'$it'" }} RETURN count(*) AS present, collect(name) AS have"
+
+    /** What [state] reads: how many nodes, whether the Archive and the profile exist, and how many nodes of the earlier layout. */
+    const val STATE_QUERY = "OPTIONAL MATCH (n) WITH count(n) AS nodes " +
+        "OPTIONAL MATCH (a:Archive {id: 'archive'}) WITH nodes, count(a) AS archives " +
+        "OPTIONAL MATCH (p:Person {id: 'me'}) WITH nodes, archives, count(p) AS profiles " +
+        "OPTIONAL MATCH (o) WHERE o:Sphere OR o:Intention OR o:JarvisConfig OR o:Migration " +
+        "RETURN nodes, archives, profiles, count(o) AS old"
 
     /** Which layout a database is in, from what it holds. */
     enum class Layout {
@@ -74,13 +119,7 @@ object MemorySchema {
     }
 
     suspend fun state(graph: GraphStore): State {
-        val r = graph.run(
-            "OPTIONAL MATCH (n) WITH count(n) AS nodes " +
-                "OPTIONAL MATCH (a:Archive {id: 'archive'}) WITH nodes, count(a) AS archives " +
-                "OPTIONAL MATCH (p:Person {id: 'me'}) WITH nodes, archives, count(p) AS profiles " +
-                "OPTIONAL MATCH (o) WHERE o:Sphere OR o:Intention OR o:JarvisConfig OR o:Migration " +
-                "RETURN nodes, archives, profiles, count(o) AS old",
-        )
+        val r = graph.run(STATE_QUERY)
         fun num(name: String) = (r.first(name) as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull() ?: 0L
         return State(num("nodes"), num("archives") > 0, num("profiles") > 0, num("old"))
     }

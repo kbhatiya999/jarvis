@@ -11,6 +11,8 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import com.kbhatiya999.jarvis.core.ActiveMode
 import com.kbhatiya999.jarvis.core.LiveSession
+import com.kbhatiya999.jarvis.core.Message
+import com.kbhatiya999.jarvis.core.ThreadIds
 import com.kbhatiya999.jarvis.core.Prompts
 import com.kbhatiya999.jarvis.core.Screens
 import com.kbhatiya999.jarvis.core.Subscription
@@ -18,13 +20,14 @@ import com.kbhatiya999.jarvis.core.memory.Answer
 import com.kbhatiya999.jarvis.core.memory.HandOff
 import com.kbhatiya999.jarvis.core.memory.Router
 import kotlinx.coroutines.CompletableDeferred
+import dev.freellm.Provider
 
 class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     val jarvis = AndroidPlatform.jarvis(app)
     val settings = Settings(app)
 
     var editingKey by mutableStateOf(false)
-    /** Which screen is showing over the chat: null, "settings", "memory-login", "models", "gemini-app", "accounts", "memory-export", "memory-convert", "setup", "active", "contacts", "logs", "check", "languages". */
+    /** Which screen is showing over the chat: null, "settings", "memory-login", "models", "gemini-app", "gemini-connector", "gemini-skill", "accounts", "memory-export", "memory-convert", "setup", "active", "talking", "privacy", "advanced", "contacts", "logs", "check", "languages" (24/x: Settings' pages). */
     var screen by mutableStateOf<String?>(null)
 
     /** The screens Back returns through, last first: a page opened from a page opened from Settings goes back page by page. */
@@ -34,6 +37,15 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     fun open(next: String, from: String? = null) {
         back.addLast(from ?: screen)
         screen = next
+    }
+
+    /** 31/2.4 The row of the Structure tab to scroll to once it is open (the id of a Project, Area or Routine, or "archive"); the screen clears it when it has gone there. */
+    var paraFocus by mutableStateOf<String?>(null)
+
+    /** 31/2.4 Opens the Structure tab at [id]'s home (see [com.kbhatiya999.jarvis.core.memory.ParaTree.Path.anchor]). */
+    fun openPara(anchor: String?) {
+        paraFocus = anchor
+        go("para")
     }
 
     fun closeScreen() {
@@ -96,7 +108,8 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     private var session: LiveSession? = null
     // Callbacks from a session that was already replaced are ignored.
     private var currentToken = Any()
-    private var writer = jarvis.conversation.createWriter()
+    /** 22/3.1: writes the lines of the voice talk that is open, in its own thread; null when none is. */
+    private var writer: com.kbhatiya999.jarvis.core.Chats.Writer? = null
     private val main = Handler(Looper.getMainLooper())
     // "That's enough": end the chat once Jarvis's goodbye has played.
     private var endAfterTurn = false
@@ -130,16 +143,12 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
 
     fun answerConfirm(yes: Boolean) { pendingConfirm?.answer?.complete(yes) }
 
-    /** A hand-off card's "Copy and open Gemini". */
     /** 10/6.2: the person's answer to "journal entry?" under a message. */
     fun answerJournal(choice: com.kbhatiya999.jarvis.core.memory.JournalChoice) {
-        jarvis.memory.answerJournalAskAsync(choice) { jarvis.conversation.addDecision(it) }
+        jarvis.memory.answerJournalAskAsync(choice) { jarvis.chats.note(Message.DECISION, it) }
     }
 
-    /** 11/3.2: opens the Gemini app and starts Gemini Live. */
-    fun talkInGemini(): String = jarvis.memory.talkInGemini()
-
-    fun openGemini(prompt: String): String = jarvis.memory.openGemini(prompt)
+    // 36/2.1 The view model has no way to open Gemini or hand work to it any more (talkInGemini, micInGemini, openGemini, askGeminiNow, openGeminiNow, refreshBasics were here): the Gemini tab calls Memory itself.
 
     /** The mic is on: keep it working when the screen locks (a microphone foreground service). */
     private fun keepAlive(on: Boolean) {
@@ -154,7 +163,9 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         val contact = jarvis.contacts.find(contactName).singleOrNull() ?: return
         viewModelScope.launch {
             val error = jarvis.relay.send(contact, t)
-            if (error == null) jarvis.conversation.addSent(contact.name, t) else jarvis.conversation.addDecision("Could not send to ${contact.name}'s Jarvis: $error")
+            // 22/3.4: into that friend's thread; a failure is a notice (ACTIVITY).
+            if (error == null) jarvis.chats.add(jarvis.chats.contactThread(contact.name), Message.SENT, "To ${contact.name}'s Jarvis: $t")
+            else jarvis.chats.add(ThreadIds.ACTIVITY, Message.DECISION, "Could not send to ${contact.name}'s Jarvis: $error")
         }
     }
 
@@ -165,15 +176,50 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveKey(key: String) {
         // The key belongs to the Gemini account in use (it is also the app's key from now on).
-        jarvis.memory.settings.setKey(com.kbhatiya999.jarvis.core.memory.Provider.GEMINI, key.trim())
+        jarvis.memory.settings.setKey(dev.freellm.Provider.GEMINI, key.trim())
         editingKey = false
         endSession() // reconnect with the new key next time
     }
 
+    /** Settings "clear all Jarvis chats" (22/5.5): every thread but the friends' and the Gemini app's. */
     fun clearMemory() {
         endSession()
-        jarvis.conversation.clear()
+        viewing = null
+        showChats = false
+        jarvis.chats.clearAll()
     }
+
+    // ---- 22/5: which chat the screen shows
+
+    /** An older chat opened from the Chats list (typed lines go to it); null: the current one ([com.kbhatiya999.jarvis.core.Chats.peekTyped]), or an empty new chat. */
+    var viewing by mutableStateOf<String?>(null)
+        private set
+
+    /** The Chats list is showing instead of a chat. */
+    var showChats by mutableStateOf(false)
+
+    /** Opens a chat from the list. */
+    fun openChat(id: String) {
+        viewing = id
+        showChats = false
+    }
+
+    /** 22/5.2: the top bar's New chat: the next typed line starts a new thread. */
+    fun newChat() {
+        jarvis.chats.typedThread(newChat = true)
+        viewing = null
+        showChats = false
+    }
+
+    /** 22/5.5: delete one chat. */
+    fun deleteChat(id: String) {
+        if (viewing == id) viewing = null
+        jarvis.chats.deleteThread(id)
+    }
+
+    /** The thread a typed line goes to: the older chat being shown, else the current one (the open voice talk, the typed thread used in the last 30 minutes, a new one). */
+    private fun typedTarget(): String = viewing?.takeIf { jarvis.chats.thread(it) != null } ?: jarvis.chats.typedThread()
+
 
     fun toggleVoice() {
         if (listening) {
@@ -189,37 +235,43 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** The "Gemini" button next to Send: the words go to Gemini at once, with everything else that waits (one copied bundle). */
-    fun askGeminiNow(text: String) {
-        val t = text.trim()
-        if (t.isEmpty()) return
-        writer.addUser(t)
-        jarvis.memory.askGeminiNowAsync(t) { note -> if (note.startsWith("Could not")) jarvis.conversation.addDecision(note) }
+    /** 14/7.3 "Run now" on Today: runs [kind] at once, whatever its cooldown, and says in one line where the result is. */
+    fun runBrief(kind: com.kbhatiya999.jarvis.core.memory.Briefs.Kind, done: (String) -> Unit) {
+        viewModelScope.launch {
+            val answer = try { jarvis.memory.runBrief(kind) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { done("Could not run it: ${e.message}"); return@launch }
+            done(if (answer is com.kbhatiya999.jarvis.core.memory.Answer.Replied) "Done: the ${kind.title} is in the chat." else "Queued for deeper work instead: see the chat.")
+        }
     }
-
-    /** The pinned bar: send everything that waits for Gemini, or just open Gemini when nothing does. */
-    fun openGeminiNow(target: com.kbhatiya999.jarvis.core.memory.GeminiTarget = com.kbhatiya999.jarvis.core.memory.GeminiTarget.DEFAULT): String = jarvis.memory.copyWaiting(interactive = true, target = target)
 
     fun sendText(text: String) {
         val t = text.trim()
         if (t.isEmpty()) return
-        writer.addUser(t)
         val memory = jarvis.memory
         if (!memory.enabled) {
-            ensureSession().sendText(t)
+            // The voice answers: the line goes into the talk's thread (22/3.2).
+            val s = ensureSession()
+            jarvis.chats.add(jarvis.chats.voiceThread() ?: typedTarget(), Message.USER, t)
+            s.sendText(t)
             return
         }
+        val tid = typedTarget()
+        val lineId = jarvis.chats.add(tid, Message.USER, t)
         // v3: the router decides: run the skill here, copy it to the Gemini app, wait, or just talk.
         asking = true
-        memory.askAsync(t) { answer ->
+        memory.askAsync(t, tid) { answer -> // 22/3.3: the request knows its thread; what it notes (route, decisions) and its reply land there
             asking = false
             when (answer) {
                 is Answer.UseVoice -> {
+                    val hadTalk = jarvis.chats.voiceThread() != null
+                    val s = ensureSession()
+                    // A request the voice answers belongs with the talk it starts: the line moves from the typed thread into the talk's thread.
+                    val to = jarvis.chats.voiceThread() ?: tid
+                    if (!hadTalk && to != tid) { jarvis.chats.remove(tid, lineId); jarvis.chats.add(to, Message.USER, t) }
                     // Small talk needs no explanation; anything else that skipped memory says why, so it is never silent.
-                    if (answer.reason != Router.NO_MEMORY) jarvis.conversation.addRoute("voice only · ${answer.reason}. Nothing was saved.")
-                    ensureSession().sendText(t)
+                    if (answer.reason != Router.NO_MEMORY) jarvis.chats.add(to, Message.ROUTE, "voice only · ${answer.reason}. Nothing was saved.")
+                    s.sendText(t)
                 }
-                is Answer.Failed -> jarvis.conversation.addDecision("Memory: ${answer.message} Nothing was saved.")
+                is Answer.Failed -> jarvis.chats.add(tid, Message.DECISION, "Memory: ${answer.message} Nothing was saved.")
                 else -> {} // the reply, or why it waits, is already in the chat
             }
         }
@@ -232,20 +284,22 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     fun sendFromToday(text: String, shown: (String) -> Unit) {
         val t = text.trim()
         if (t.isEmpty()) return
-        writer.addUser(t)
+        val tid = typedTarget()
+        jarvis.chats.add(tid, Message.USER, t)
         val memory = jarvis.memory
         if (!memory.enabled) return shown("Memory is not switched on, so nothing can be changed from here.")
         asking = true
-        memory.askAsync(t) { answer ->
+        memory.askAsync(t, tid) { answer -> // 22/3.2: `Memory.ask` for TEXT writes the reply into the running thread, so the chat has the answer too
             asking = false
             shown(
                 when (answer) {
                     is Answer.Replied -> answer.text
-                    is Answer.HandOffCard -> "That one needs Gemini. It is waiting in the tray on the chat screen."
+                    is Answer.HandOffCard -> "That one needs deeper work. It is queued."
                     is Answer.HandedOff -> answer.note
                     is Answer.Deferred -> "Waiting: ${answer.reason}. I will try again when the app opens."
                     is Answer.Failed -> "Memory: ${answer.message} Nothing was saved."
                     is Answer.UseVoice -> "That is not a change to your memory (${answer.reason}); the chat is the place to talk about it."
+                    is Answer.WithTalk -> "That one needs deeper work (${answer.why})."
                 },
             )
         }
@@ -276,7 +330,8 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         connected = false
         if (listening) keepAlive(false)
         listening = false
-        writer.closeTurn()
+        writer?.closeTurn()
+        writer = null
     }
 
     /** Opened from the Quick Settings tile: start listening if not already. */
@@ -291,12 +346,15 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         status = "Connecting"
         endAfterTurn = false
         val token = Any().also { currentToken = it }
-        writer = jarvis.conversation.createWriter()
-        val extra = if (journalPrompt) Prompts.JOURNAL_MODE else null
+        val journal = journalPrompt
+        val extra = if (journal) Prompts.JOURNAL_MODE else null
         journalPrompt = false
+        viewing = null // 22/5: the talk's own thread is what the screen shows now
         return jarvis.createSession(jarvis.systemPrompt(extra), Callbacks(token)).also {
             session = it
             OneJarvis.chat = it
+            it.talk.where = if (journal) "chat screen, journal" else "chat screen" // 16/3.1; 22/3.1 the thread's origin
+            writer = jarvis.chats.writerFor(it.talk) // 22/3.1
             it.connect()
         }
     }
@@ -308,21 +366,21 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             connected = true
             status = if (listening) "Listening" else "Online"
         }
-        override fun onUserText(delta: String) { if (live()) writer.userDelta(delta) }
-        override fun onJarvisText(delta: String) { if (live()) writer.jarvisDelta(delta) }
+        override fun onUserText(delta: String) { if (live()) writer?.userDelta(delta) }
+        override fun onJarvisText(delta: String) { if (live()) writer?.jarvisDelta(delta) }
         override fun onTurnComplete() {
             if (!live()) return
-            writer.closeTurn()
+            writer?.closeTurn()
             if (endAfterTurn) {
                 val wait = session?.playbackRemainingMs() ?: 0
                 main.postDelayed({ if (live()) { endSession(); status = "" } }, wait + 300)
             }
         }
         override fun onEndRequested() { if (live()) endAfterTurn = true }
-        override fun onInterrupted() { if (live()) writer.closeTurn() }
+        override fun onInterrupted() { if (live()) writer?.closeTurn() }
         override fun onClosed(reason: String?) {
             if (!live()) return
-            writer.closeTurn()
+            writer?.closeTurn()
             if (OneJarvis.chat === session) OneJarvis.chat = null
             session = null
             connected = false
@@ -338,6 +396,6 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         pendingConfirm?.answer?.complete(false)
         jarvis.memory.confirmer = null
         endSession()
-        jarvis.conversation.save()
+        jarvis.chats.flush()
     }
 }

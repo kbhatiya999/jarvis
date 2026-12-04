@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.conversation
 import com.kbhatiya999.jarvis.core.FakePlatform
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -7,6 +8,13 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import dev.freellm.Account
+import dev.freellm.DailyLimit
+import dev.freellm.LlmException
+import dev.freellm.ModelOutcome
+import dev.freellm.ModelRef
+import dev.freellm.PingKind
+import dev.freellm.Provider
 
 /** Keys (named, up to five per provider, with a page that opens as a Google user) and the Google users (emails, used only to open Google's websites) are two separate things. */
 class AccountsTest {
@@ -246,7 +254,7 @@ class AccountsTest {
     @Test fun aRequestThatHitsALimitIsAnsweredByTheNextAccountsKey() = kotlinx.coroutines.runBlocking {
         val jarvis = com.kbhatiya999.jarvis.core.Jarvis.setUp(FakePlatform())
         val chat = FakeChat(LlmException("Gemini: quota", status = 429, quota = true), say("Nothing today."))
-        val memory = Memory(jarvis, FakeGraph(), chat)
+        val memory = Memory(jarvis, FakeGraph(), chat).also { it.settings.inboxWall = false }
         memory.settings.offloadFirst = false; memory.settings.clearWaiting() // these tests are about the phone running requests itself; offload first has its own tests
         val s = memory.settings
         s.connectionMode = ConnectionMode.PASSWORD; s.neo4jUrl = "neo4j+s://x.databases.neo4j.io"; s.neo4jPassword = "pw"

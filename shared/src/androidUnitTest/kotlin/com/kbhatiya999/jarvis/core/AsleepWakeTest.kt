@@ -1,0 +1,53 @@
+package com.kbhatiya999.jarvis.core
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** 27/1.1–1.3: a routine wake that finds active mode stopped is said out loud and recoverable, and a refused start never switches active mode off. */
+class AsleepWakeTest {
+    private val app = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
+    private fun src(name: String) = app.resolve(name).readText()
+
+    @Test fun jarvisTalkStartsAStoppedServiceWhenActiveModeIsOn() { // 27/1.2
+        assertEquals(TalkOpen.TALK, AsleepWake.talkOpen(running = true, activeEnabled = true, micGranted = true))
+        assertEquals(TalkOpen.TALK, AsleepWake.talkOpen(running = true, activeEnabled = false, micGranted = false))
+        assertEquals(TalkOpen.START_THEN_TALK, AsleepWake.talkOpen(running = false, activeEnabled = true, micGranted = true))
+        assertEquals(TalkOpen.OPEN_APP, AsleepWake.talkOpen(running = false, activeEnabled = false, micGranted = true))
+        assertEquals(TalkOpen.OPEN_APP, AsleepWake.talkOpen(running = false, activeEnabled = true, micGranted = false))
+    }
+
+    @Test fun theAsleepNotificationSaysWhyAndWhatATapDoes() { // 27/1.1
+        val (t1, x1) = AsleepWake.note(activeEnabled = true)
+        assertEquals("Jarvis was asleep", t1)
+        assertTrue("Tap to wake" in x1)
+        val (t2, x2) = AsleepWake.note(activeEnabled = false)
+        assertEquals("Jarvis is not listening", t2)
+        assertTrue("Tap to open Jarvis" in x2)
+        assertEquals(WakeOutcome.ACTIVE_OFF, RoutineWake.classify("com.google.android.apps.chromecast.app", "hey jarvis", running = false))
+    }
+
+    @Test fun theRoutineListenerPostsTheNotificationInsteadOfDroppingTheWake() { // 27/1.1
+        val listener = src("RoutineListener.kt")
+        assertTrue("ActiveModeService.notifyAsleep(this)" in listener)
+        val service = src("ActiveModeService.kt")
+        val notify = service.substringAfter("fun notifyAsleep(").substringBefore("private const val ASLEEP_CHANNEL")
+        assertTrue("TalkActivity::class.java" in notify, "the tap opens Jarvis Talk, which may start the mic")
+    }
+
+    @Test fun jarvisTalkUsesTheRuleAndFallsBackWhenTheStartIsRefused() { // 27/1.2
+        val talk = src("TalkActivity.kt")
+        assertTrue("AsleepWake.talkOpen(" in talk)
+        assertTrue("TalkOpen.START_THEN_TALK -> ActiveModeService.start(this)" in talk)
+    }
+
+    @Test fun aRefusedStartKeepsTheOwnersChoice() { // 27/1.3
+        val service = src("ActiveModeService.kt")
+        val create = service.substringAfter("override fun onCreate()").substringBefore("instance = this")
+        assertFalse("activeEnabled = false" in create, "a failed start must not switch active mode off")
+        assertTrue("noteStartFailed(this)" in create)
+        val start = service.substringAfter("fun start(context: Context): Boolean").substringBefore("fun lastStartFailedAt")
+        assertTrue("catch (e: Exception)" in start, "a refused startForegroundService is caught, not a crash")
+    }
+}

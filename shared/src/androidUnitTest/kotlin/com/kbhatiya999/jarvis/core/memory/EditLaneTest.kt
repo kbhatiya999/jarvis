@@ -1,7 +1,9 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.conversation
 import com.kbhatiya999.jarvis.core.FakePlatform
 import com.kbhatiya999.jarvis.core.Jarvis
+import com.kbhatiya999.jarvis.core.Message
 import com.kbhatiya999.jarvis.core.memory.local.Intention
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
 import kotlinx.coroutines.runBlocking
@@ -16,6 +18,10 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import dev.freellm.ChatMessage
+import dev.freellm.ChatReply
+import dev.freellm.LlmException
+import dev.freellm.ToolCall
 
 /**
  * The edit lane: "move the device purchase to later" is ONE cheap request in which a model reads the words into a tool call, and the phone writes the change itself with the skill's own
@@ -28,7 +34,7 @@ class EditLaneTest {
     private fun anyWrite(s: String, p: JsonObject, w: Boolean) = if (w) qr(listOf("id"), listOf("row-1")) else qr(emptyList())
 
     private fun memory(chat: FakeChat, graph: FakeGraph = FakeGraph(::anyWrite), host: FakeHost = FakeHost()): Triple<Memory, FakeGraph, FakeHost> {
-        val m = Memory(jarvis, graph, chat)
+        val m = Memory(jarvis, graph, chat).also { it.settings.inboxWall = false }
         m.handOffHost = host
         m.settings.apply {
             connectionMode = ConnectionMode.PASSWORD
@@ -89,9 +95,9 @@ class EditLaneTest {
         workingSet(m, listOf(Intention("w1", "Device purchase", System.currentTimeMillis() + 600_000L, "remind", "", "m1")))
         m.ask("move the device purchase to later", Source.TEXT)
         val system = (chat.seen.single().first() as ChatMessage.System).text
-        assertTrue(system.length < 6_500, "${system.length} chars")
+        assertTrue(system.length < 7_400, "${system.length} chars")
         assertFalse("THE QUERIES" in system || "Write shapes:" in system || "write-cypher" in system)
-        assertEquals(listOf("postpone", "mark", "remind", "cancel_talk", "quiet_until", "journal", "show_screen", "note", "offload"), EditTools.all.map { it.name })
+        assertEquals(listOf("postpone", "mark", "remind", "working_on_it", "cancel_talk", "quiet_until", "journal", "show_screen", "reorganise", "brief", "truth", "plan", "note", "offload"), EditTools.all.map { it.name })
     }
 
     @Test fun twoItemsThatFitMakeItAskOneShortQuestionAndWriteNothing() = runBlocking<Unit> {
@@ -137,7 +143,7 @@ class EditLaneTest {
         assertEquals(file.second["id0"]!!.jsonPrimitive.content, plan.second["want"]!!.jsonPrimitive.content, "the step is on the task just filed")
         assertEquals("remind", plan.second["action"]!!.jsonPrimitive.content)
         // 12/4.1: the reminder is also an exact phone timer tied to that step, and the planner leaves the step to it.
-        val armed = jarvis.agent.timedReminders.pending().single()
+        val armed = jarvis.agent.timedReminders.pending().single { it.aboutId == file.second["id0"]!!.jsonPrimitive.content } // the store is shared by the tests of this class
         assertEquals(file.second["id0"]!!.jsonPrimitive.content, armed.aboutId)
         assertTrue(armed.moveId != null && armed.moveId in jarvis.agent.timedReminders.exactMoveIds())
     }
@@ -149,7 +155,7 @@ class EditLaneTest {
         val a = m.ask("remind me to call Mom at six", Source.TEXT) as Answer.Replied
         assertTrue(a.wrote && a.text.startsWith("I will remind you at "), a.text)
         val order = graph.calls.filter { it.third }.map { c -> when { "type = 'said'" in c.first -> "capture"; "(n:Task:Want:Note" in c.first -> "file"; "next_nudge_at" in c.first -> "plan"; else -> "other" } }
-        assertEquals(listOf("capture", "file", "plan"), order)
+        assertEquals(listOf("capture", "file", "plan", "other"), order, "the last write sets how the reminder repeats (14/5.4)")
     }
 
     // ---- cancel, mark, quiet, deep
@@ -339,4 +345,175 @@ class EditLaneTest {
         assertNull(EditCandidates.build(null, emptyList(), true).firstOrNull())
         assertNotNull(EditLane.profileText(mapOf("name" to "kb", "timezone" to "UTC")).takeIf { "name kb" in it && "timezone UTC" in it })
     }
+
+    // ---- 14/2 the plan is not the truth
+
+    @Test fun howThingsStandIsReadFromTheGraphNotAnsweredFromThePlan() = runBlocking<Unit> {
+        val chat = FakeChat(call("truth", "question" to "what is on today"), say("You have the form due at five, and the tax call is overdue."))
+        val (m, _, _) = memory(chat)
+        m.settings.graphReady = true
+        workingSet(m, listOf(Intention("w1", "Device purchase", System.currentTimeMillis() + 600_000L, "remind", "", "m1")))
+        val a = m.ask("what is on today", Source.TEXT)
+        assertEquals(2, chat.seen.size, "the edit lane routed it, then the quick side ran it: ${chat.seen.size}")
+        val quick = (chat.seen[1].first() as ChatMessage.System).text
+        assertTrue("ON THE PHONE (you are the quick side)" in quick && "TRUTH vs PLAN" in quick && "PLANNED (a filtered window, not the truth)" in quick, "the quick side is told the plan is not the truth")
+        assertTrue("the tax call is overdue" in a.toString(), a.toString())
+    }
+
+    @Test fun aQuestionAboutThePlannedTalksIsAnsweredFromThePlanByThePhoneItself() = runBlocking<Unit> {
+        val chat = FakeChat(call("plan", "question" to "what will you remind me of"))
+        val (m, graph, _) = memory(chat)
+        workingSet(m, listOf(Intention("w1", "Device purchase", System.currentTimeMillis() + 600_000L, "remind", "the sale ends", "m1")))
+        val a = m.ask("what will you remind me of", Source.TEXT) as Answer.Replied
+        assertEquals(1, chat.seen.size, "one request: the routing")
+        assertTrue("Planned next (a filtered list" in a.text && "not everything" in a.text && "remind about Device purchase (the sale ends)" in a.text, a.text)
+        assertFalse(a.wrote); assertTrue(graph.calls.none { it.third })
+    }
+
+    @Test fun thePlanAnswerSaysWhenThereIsNothingAndNeverPassesItOffAsEverything() {
+        assertTrue("not read your plan" in PlanAnswer.render(null, { "t" }))
+        val empty = WorkingSet(1L, "c", "UTC", true, emptyMap(), emptyList(), JsonObject(emptyMap()), 0, 0, null, null)
+        assertTrue("only the plan, not everything" in PlanAnswer.render(empty, { "t" }))
+        val priv = empty.copy(intentions = listOf(Intention("w9", "Private thing", 5_000L, visibility = "private"), Intention("w1", "Gym", 4_000L)))
+        val shown = PlanAnswer.render(priv, { "t$it" }, privateAllowed = false)
+        assertTrue("Gym" in shown && "Private thing" !in shown, shown)
+    }
+
+    @Test fun theEditLanesPromptRoutesByMeaningAndSaysCandidatesAreNotTheTruth() = runBlocking<Unit> {
+        val chat = FakeChat(say("Hello."))
+        val (m, _, _) = memory(chat)
+        workingSet(m, listOf(Intention("w1", "Device purchase", System.currentTimeMillis() + 600_000L, "remind", "", "m1")))
+        m.ask("hello", Source.TEXT)
+        val system = (chat.seen.single().first() as ChatMessage.System).text
+        assertTrue("call truth" in system && "is plan" in system && "not the truth about how things stand" in system, system)
+        assertFalse("answer from the profile and CANDIDATES" in system, "a status question is never answered from CANDIDATES")
+        assertTrue("CANDIDATES (only to find an id, not the truth" in system)
+        assertEquals(setOf("truth", "plan"), EditTools.all.map { it.name }.toSet().intersect(setOf("truth", "plan")))
+    }
+
+
+    // ---- 14/4 "mark it done" is safe
+
+    @Test fun theItemJarvisJustRaisedComesFirstAndIsSaidToBeJustRaised() = runBlocking<Unit> {
+        val chat = FakeChat(say("Which one?"))
+        val (m, _, _) = memory(chat)
+        val soon = System.currentTimeMillis() + 600_000L
+        workingSet(m, listOf(Intention("w2", "Phone plan", soon), Intention("w1", "Device purchase", soon + 1_000L)))
+        m.settings.saveWakeLog(WakeLog(raisedAbout = "w1", raisedAt = (jarvis.platform as FakePlatform).now - 60_000L))
+        m.ask("done", Source.TEXT)
+        val system = (chat.seen.single().first() as ChatMessage.System).text
+        val line = system.lines().first { "Device purchase" in it && "|" in it }
+        assertTrue(line.startsWith("w1 | just raised | Device purchase"), line)
+        assertTrue(system.indexOf("w1 | just raised") < system.indexOf("w2 | planned"), "just raised is listed first")
+        // not for ever: half an hour later it is an ordinary item again
+        val (m2, _, _) = memory(FakeChat(say("ok")))
+        workingSet(m2, listOf(Intention("w1", "Device purchase", soon)))
+        m2.settings.saveWakeLog(WakeLog(raisedAbout = "w1", raisedAt = (jarvis.platform as FakePlatform).now - 31 * 60_000L))
+        val chat2 = FakeChat(say("ok")); val (m3, _, _) = memory(chat2)
+        workingSet(m3, listOf(Intention("w1", "Device purchase", soon)))
+        m3.settings.saveWakeLog(WakeLog(raisedAbout = "w1", raisedAt = (jarvis.platform as FakePlatform).now - 31 * 60_000L))
+        m3.ask("done", Source.TEXT)
+        assertTrue("just raised" !in (chat2.seen.single().first() as ChatMessage.System).text.substringAfter("CANDIDATES (only to find an id"), "after 30 minutes it is not just raised any more")
+    }
+
+    @Test fun doneWithTheReminderEndsTheStepNamesTheItemAndLeavesTheTaskOpen() = runBlocking<Unit> {
+        val (m, graph, _) = memory(FakeChat(call("mark", "id" to "w1", "outcome" to "done", "note" to "done", "what" to "reminder")))
+        workingSet(m, listOf(Intention("w1", "Device purchase", System.currentTimeMillis() + 60_000L)))
+        val a = m.ask("market done", Source.TEXT) as Answer.Replied
+        assertTrue("Marked the reminder about “Device purchase” as done." in a.text && "itself stays open" in a.text && "remind me again in 10 minutes" in a.text, a.text)
+        assertFalse("market" in a.text.lowercase(), "the misheard word is never repeated as if it were the item")
+        val writes = graph.calls.filter { it.third }
+        assertEquals(1, writes.size, "one write: the step is answered")
+        assertTrue("m.outcome = 'acted'" in writes.single().first && "e.type" !in writes.single().first, "no result is recorded for the task itself")
+        assertTrue(m.workingSet.value!!.intentions.isEmpty(), "the step left the cache")
+    }
+
+    @Test fun theTaskItselfIsMarkedOnlyWhenTheModelSaysTheTaskIsDone() = runBlocking<Unit> {
+        val (m, graph, _) = memory(FakeChat(call("mark", "id" to "w1", "outcome" to "done", "note" to "kb said it is done", "what" to "task")))
+        workingSet(m, listOf(Intention("w1", "Device purchase", System.currentTimeMillis() + 60_000L)))
+        val a = m.ask("yes the purchase is done", Source.TEXT) as Answer.Replied
+        assertTrue("Marked “Device purchase” as done and ended its reminder." in a.text, a.text)
+        assertTrue(graph.calls.any { it.third && "e.type = \$outcome" in it.first }, "a result is recorded for the task")
+    }
+
+    @Test fun theEditLaneReadsTenChatLinesSoAYesHasItsQuestion() = runBlocking<Unit> {
+        val chat = FakeChat(say("ok"))
+        val (m, _, _) = memory(chat)
+        workingSet(m)
+        jarvis.chats.clearAll()
+        val tid = jarvis.chats.typedThread()
+        repeat(6) { jarvis.chats.add(tid, Message.USER, "question $it"); jarvis.chats.add(tid, Message.JARVIS, "answer $it") }
+        m.ask("yes", Source.TEXT, threadId = tid)
+        assertEquals(1 + 10 + 1, chat.seen.single().size, "the system prompt, ten chat lines and the request")
+    }
+
+    @Test fun theEditLanesRulesCoverMishearingJustRaisedAndReminderVsTask() = runBlocking<Unit> {
+        val chat = FakeChat(say("Hello."))
+        val (m, _, _) = memory(chat)
+        workingSet(m)
+        m.ask("hello", Source.TEXT)
+        val system = (chat.seen.single().first() as ChatMessage.System).text
+        for (want in listOf("Voice typing may mishear", "market done", "marked just raised", "what=reminder", "Mark ‘X’?")) assertTrue(want in system, want)
+    }
+
+
+    // ---- 14/5 reminders that follow up and repeat
+
+    @Test fun aReminderWithoutASubjectIsAskedAboutAndNothingIsPlanned() = runBlocking<Unit> {
+        val (m, graph, _) = memory(FakeChat(call("remind", "text" to "remind me in 5 minutes", "at" to "2099-01-01T18:00")))
+        workingSet(m); m.settings.graphReady = true
+        val a = m.ask("remind me in 5 minutes", Source.TEXT) as Answer.Replied
+        assertTrue("Remind you about what?" in a.text && !a.wrote, a.text)
+        assertTrue(graph.calls.none { it.third }, "nothing was written, not even the words as a task")
+    }
+
+    @Test fun aReminderComesBackOnceMoreByDefaultAndAsOftenAsAskedWhenAsked() = runBlocking<Unit> {
+        val (m, graph, _) = memory(FakeChat(call("remind", "text" to "call Mom", "at" to "2099-01-01T18:00")))
+        workingSet(m); m.settings.graphReady = true
+        m.ask("remind me to call Mom at six", Source.TEXT)
+        val rep = graph.calls.single { it.third && "repeat_every_min" in it.first }
+        assertEquals("30", rep.second["every"]!!.jsonPrimitive.content); assertEquals("1", rep.second["left"]!!.jsonPrimitive.content)
+        val (m2, graph2, _) = memory(FakeChat(call("remind", "text" to "submit the form", "at" to "2099-01-01T18:00", "repeat_every_minutes" to "20", "repeat_times" to "5")))
+        workingSet(m2); m2.settings.graphReady = true
+        val a = m2.ask("keep reminding me every 20 minutes to submit the form", Source.TEXT) as Answer.Replied
+        val rep2 = graph2.calls.single { it.third && "repeat_every_min" in it.first }
+        assertEquals("20", rep2.second["every"]!!.jsonPrimitive.content); assertEquals("5", rep2.second["left"]!!.jsonPrimitive.content)
+        assertTrue("every 20 minutes, up to 5 more times" in a.text, a.text)
+    }
+
+    @Test fun workingOnItMarksTheRaisedReminderDoneAndPlansOneCheckInLater() = runBlocking<Unit> {
+        val (m, graph, _) = memory(FakeChat(call("working_on_it", "id" to "w1", "note" to "on the market run")))
+        val now = (jarvis.platform as FakePlatform).now
+        workingSet(m, listOf(Intention("w1", "Go to the market", now + 60_000L, "remind", "go to the market", "m1")))
+        val a = m.ask("working on it", Source.TEXT) as Answer.Replied
+        assertTrue("Good luck with “Go to the market”" in a.text && "marked that reminder as done" in a.text, a.text)
+        val writes = graph.calls.filter { it.third }
+        assertEquals(2, writes.size, "the raised step is answered, one check-in is planned")
+        assertTrue("m.outcome = 'acted'" in writes[0].first && "e.type" !in writes[0].first, "no result for the task itself")
+        assertEquals("check-in", writes[1].second["action"]!!.jsonPrimitive.content)
+        assertTrue("working on it" in writes[1].second["what"]!!.jsonPrimitive.content)
+        val planned = m.workingSet.value!!.intentions.single()
+        assertEquals("check-in", planned.action)
+        assertTrue(planned.dueMs >= now + 44 * 60_000L && planned.dueMs <= now + 46 * 60_000L + 24 * 3_600_000L, "about 45 minutes later (or the first waking moment)")
+    }
+
+
+    // ---- 14/6.2 one extra round of looking
+
+    @Test fun theEditLaneMayLookOnceMoreBeforeItActsAndNeverTwice() = runBlocking<Unit> {
+        val chat = FakeChat(call("search_here", "words" to "market"), call("postpone", "id" to "w1", "until" to "2099-01-01T18:00", "reason" to "later"))
+        val (m, graph, _) = memory(chat)
+        workingSet(m, listOf(Intention("w1", "Go to the market", System.currentTimeMillis() + 600_000L, "remind", "", "m1")))
+        val a = m.ask("push the thing I forgot to later", Source.TEXT) as Answer.Replied
+        assertEquals(2, chat.seen.size, "the first request and one extra round")
+        assertEquals(listOf(EditTools.all.size + 1, EditTools.all.size), chat.toolsOffered, "the second round offers no search")
+        assertTrue(chat.seen[1].any { it is ChatMessage.ToolResult && it.name == "search_here" }, "the answer of the search is given back")
+        assertTrue("Moved “Go to the market”" in a.text && graph.calls.any { it.third }, a.text)
+        // a second look in the second round is not run: it answers
+        val (m2, graph2, _) = memory(FakeChat(call("search_here", "words" to "a"), call("search_here", "words" to "b")))
+        workingSet(m2)
+        val b = m2.ask("push it", Source.TEXT) as Answer.Replied
+        assertTrue(graph2.calls.none { it.third } && !b.wrote, "nothing is written: ${b.text}")
+    }
+
 }

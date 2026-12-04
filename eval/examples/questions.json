@@ -1,0 +1,45 @@
+[
+  {
+    "id": "ex-q-single",
+    "kind": "single",
+    "question": "When is my dentist appointment?",
+    "must_say": [
+      "dentist"
+    ],
+    "skip": true
+  },
+  {
+    "id": "ex-q-multi",
+    "kind": "multi",
+    "question": "What have I said about the gym across my talks?",
+    "must_say": [
+      "gym"
+    ],
+    "skip": true
+  },
+  {
+    "id": "ex-q-temporal",
+    "kind": "temporal",
+    "question": "What did I finish last week?",
+    "must_say": [],
+    "skip": true
+  },
+  {
+    "id": "ex-q-update",
+    "kind": "update",
+    "question": "What time is the gym now?",
+    "must_say": [
+      "7|19|seven"
+    ],
+    "must_not_say": [
+      "6 pm"
+    ],
+    "skip": true
+  },
+  {
+    "id": "ex-q-abstain",
+    "kind": "abstain",
+    "question": "What is my sister's favourite colour?",
+    "skip": true
+  }
+]

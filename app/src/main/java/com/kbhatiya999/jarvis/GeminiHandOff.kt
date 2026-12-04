@@ -34,24 +34,39 @@ class GeminiHandOff(
     private val switchAccount: () -> Boolean = { false },
     /** 13/6.3: in the Gemini app, start Gemini Live and say the request aloud (MemorySettings.geminiSpeakForMe). */
     private val speakForMe: () -> Boolean = { false },
+    /** 14/10.2: go on when the Gemini app's account cannot be read (MemorySettings.geminiSendUnreadable; off: it types and leaves send to the person). */
+    private val sendUnreadable: () -> Boolean = { false },
+    /** 30/3.1 Every notification this posts asks the speak policy gate first ([com.kbhatiya999.jarvis.core.memory.Memory.admit]); the default admits all (tests, and a host with no memory). */
+    private val admit: (com.kbhatiya999.jarvis.core.memory.SpeakPolicy.Origin, String) -> Boolean = { _, _ -> true },
 ) : HandOffHost {
-    override fun handOff(prompt: String, interactive: Boolean, target: GeminiTarget): String {
+    override fun handOff(prompt: String, interactive: Boolean, target: GeminiTarget): String = handOffImpl(prompt, interactive, target, forceSend = false)
+
+    /** 34/1.4 The Gemini tab's Reconnect button: the web, the app in front, and the helper types and sends whatever the setting says. */
+    override fun sendOnWeb(prompt: String): String = handOffImpl(prompt, interactive = true, GeminiTarget.WEB, forceSend = true)
+
+    private fun handOffImpl(prompt: String, interactive: Boolean, target: GeminiTarget, forceSend: Boolean): String {
         if (target == GeminiTarget.APP && !installed(context)) return APP_MISSING
-        copyText(context, prompt)
+        copyText(context, prompt, sensitive = true) // 23/5.1: the person's own words: hidden from the clipboard preview, not shared to other devices
         // Lengths only: the prompt is the user's own words and stays out of the log.
         JarvisLog.i("HandOff", "prompt copied (${prompt.length} chars), interactive=$interactive, gemini app installed=${installed(context)}")
         val open = target(target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (interactive) {
             return try {
                 context.startActivity(open)
-                val helper = armGemini(target, prompt)
-                HandOff.INSTRUCTION + appAccountNote(target) + helper
+                val helper = armGemini(target, prompt, forceSend)
+                if (forceSend) "Opening Gemini on the web." + appAccountNote(target) + helper else HandOff.INSTRUCTION + appAccountNote(target) + helper
             } catch (e: Exception) {
                 JarvisLog.w("HandOff", "could not open Gemini", e)
                 "Copied, but Gemini would not open (${e.message}). Open it yourself, start a Task chat and paste."
             }
         }
-        return if (offer(open)) "Copied. A notification will open Gemini." else "Copied. Notifications are off, so open Gemini yourself, start a Task chat and paste."
+        return offerTab(0) // 36/3.1 not in front: the Gemini tab is offered, never Gemini itself
+    }
+
+    /** 36/3.1 A spoken request, a talk or a notification only queues: a notification whose tap opens the Gemini tab, the one place that hands the queue over. */
+    override fun offerTab(waiting: Int): String = when (offer(waiting)) {
+        Offer.POSTED -> "Queued. A notification will open the Gemini tab."
+        Offer.ON_THE_CARD, Offer.NOTIFICATIONS_OFF -> "Queued. It waits in the Gemini tab."
     }
 
     /** "Ask Gemini" with nothing to copy: a new Gemini chat (the browser as the default Google user, or the app), or a notification that opens it when the app is not in front. */
@@ -64,7 +79,7 @@ class GeminiHandOff(
                 "Gemini would not open (${e.message}). Open it yourself."
             }
         }
-        return if (offer(open)) "A notification will open Gemini." else "Notifications are off, so open Gemini yourself."
+        return offerTab(0) // 36/3.1
     }
 
     /** The browser at the chosen account's chat (the default), or the Gemini app when the person chose it and it is installed. Never an address written by hand: it comes from [GeminiLinks], with the Google user's email. */
@@ -83,12 +98,12 @@ class GeminiHandOff(
      * After the Gemini app was opened (the person is in front of the phone): hand the helper its steps (switch to Task, type [prompt], press send when chosen, check the account). Returns what to add to the
      * line for the person: nothing when the helper runs or has nothing to do, or how to turn it on.
      */
-    private fun armGemini(t: GeminiTarget, prompt: String?): String {
-        if (!usesApp(t)) return armWeb(prompt)
+    private fun armGemini(t: GeminiTarget, prompt: String?, forceSend: Boolean = false): String {
+        if (!usesApp(t)) return armWeb(prompt, forceSend)
         val mode = GeminiDrive.Mode.of(fillMode())
         val speak = speakForMe() && prompt != null
         val steps = GeminiDrive.plan(mode, hasPrompt = prompt != null, live = false, checkAccount = true, readReply = readReply(), speak = speak)
-        if (GeminiAccountWatcher.start(context, steps, prompt, email(), switchAccount = switchAccount())) return if (speak) " I will start Gemini Live and say it for you." else ""
+        if (GeminiAccountWatcher.start(context, steps, prompt, email(), switchAccount = switchAccount(), sendUnreadable = sendUnreadable())) return if (speak) " I will start Gemini Live and say it for you." else ""
         return if ((mode != GeminiDrive.Mode.OFF || speak) && prompt != null) " To have it done for you, turn on \"Jarvis Gemini helper\" in Accessibility settings." else ""
     }
 
@@ -96,12 +111,27 @@ class GeminiHandOff(
      * 13/4.3 Gemini on the web in Chrome: with typing on, wait for the Gemini page, read which account it is on, type what was handed over, press send when chosen, and (if the person asked) read the answer back. The
      * helper acts in Chrome only while the page is gemini.google.com. Returns what to add to the line for the person.
      */
-    private fun armWeb(prompt: String?): String {
-        val mode = GeminiDrive.Mode.of(fillMode())
+    private fun armWeb(prompt: String?, forceSend: Boolean = false): String {
+        val mode = if (forceSend) GeminiDrive.Mode.SEND else GeminiDrive.Mode.of(fillMode()) // 34/1.4
         val steps = GeminiDrive.planWeb(mode, hasPrompt = prompt != null, checkAccount = true, readReply = readReply())
         if (steps.isEmpty()) return ""
         if (GeminiAccountWatcher.start(context, steps, prompt, email(), web = true)) return " I will type it into Gemini" + (if (mode == GeminiDrive.Mode.SEND) " and press send" else "") + "; stay on that page."
         return " To have it typed for you, turn on \"Jarvis Gemini helper\" in Accessibility settings."
+    }
+
+    /** 14/9.1 Gemini opens (the app or Chrome, as [target] says) and the helper taps the microphone in its composer: dictation, not Gemini Live. */
+    override fun micInGemini(target: GeminiTarget): String {
+        val web = !usesApp(target)
+        if (!web && !installed(context)) return APP_MISSING
+        return try {
+            context.startActivity(target(target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            val steps = if (web) GeminiDrive.planMicWeb() else GeminiDrive.plan(GeminiDrive.Mode.OFF, hasPrompt = false, live = false, checkAccount = false, mic = true)
+            if (GeminiAccountWatcher.start(context, steps, null, email(), web = web)) "Opening Gemini with the microphone."
+            else "Gemini is open. Turn on \"Jarvis Gemini helper\" in Accessibility settings so I can tap the microphone, or tap it yourself."
+        } catch (e: Exception) {
+            JarvisLog.w("HandOff", "could not open Gemini", e)
+            "Gemini would not open (${e.message})."
+        }
     }
 
     /** 11/3.2: the Gemini app, then Gemini Live (a hands-free talk). */
@@ -121,26 +151,62 @@ class GeminiHandOff(
     private fun appAccountNote(t: GeminiTarget): String =
         if (t == GeminiTarget.APP || (t == GeminiTarget.DEFAULT && !inBrowser() && installed(context))) " The Gemini app uses the account selected inside it." else ""
 
-    private fun offer(open: Intent): Boolean {
-        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+    /** What became of the "Gemini tab" notification: posted, not allowed by the phone's settings, or kept by the gate for the digest (30/4.3: no hand-off of the person's was under way). */
+    private enum class Offer { POSTED, NOTIFICATIONS_OFF, ON_THE_CARD }
+
+    private fun offer(waiting: Int): Offer {
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return Offer.NOTIFICATIONS_OFF
+        // 30/3.1 "Open Gemini" is the consequence of the person's own hand-off: the gate admits it and counts it while one is under way (30/4.3); otherwise it joins the Gemini card, and the wording says so.
+        if (!admit(com.kbhatiya999.jarvis.core.memory.SpeakPolicy.Origin.OPEN_GEMINI, "open-gemini")) return Offer.ON_THE_CARD
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Hand-offs to Gemini", NotificationManager.IMPORTANCE_HIGH))
-        val tap = PendingIntent.getActivity(context, 3, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val tap = PendingIntent.getActivity(context, 3, tabIntent(), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         nm.notify(
             HANDOFF_NOTIFICATION,
             NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("Open Gemini")
-                .setContentText("Your request is copied. Start a Task chat, paste and send.")
+                .setContentTitle(if (waiting > 0) "$waiting waiting for Gemini" else "Waiting for Gemini")
+                .setContentText("Tap to open the Gemini tab and hand it over.")
                 .setContentIntent(tap)
-                .addAction(0, "Open Gemini", tap)
+                .addAction(0, "Open the Gemini tab", tap)
+                .setAutoCancel(true)
+                .build(),
+        )
+        return Offer.POSTED
+    }
+
+    /** 36/3.1 Brings Jarvis to the front on the Gemini tab (MainActivity.EXTRA_OPEN = "gemini"): the one place that hands work to Gemini. */
+    private fun tabIntent(): Intent = Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN, "gemini")
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
+    /** 16/6.2: "N changes ready": the tap brings Jarvis to the front on the Gemini tab (36/3.1; it used to hand off at once). */
+    override fun changesReady(title: String, text: String): Boolean {
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(READY_CHANNEL, "Changes ready for Gemini", NotificationManager.IMPORTANCE_DEFAULT))
+        val tap = PendingIntent.getActivity(context, 4, tabIntent(), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) // 36/3.1 the tap opens the Gemini tab
+        nm.notify(
+            READY_NOTIFICATION,
+            NotificationCompat.Builder(context, READY_CHANNEL)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setContentIntent(tap)
+                .addAction(0, "Open the Gemini tab", tap)
                 .setAutoCancel(true)
                 .build(),
         )
         return true
     }
 
+    override fun clearChangesReady() {
+        context.getSystemService(NotificationManager::class.java).cancel(READY_NOTIFICATION)
+    }
+
     companion object {
+        private const val READY_CHANNEL = "changes_ready"
+        private const val READY_NOTIFICATION = 8
+
         /** The Gemini app's package id. Seen on the Pixel this was tested on (adb shell pm list packages). */
         const val GEMINI_PACKAGE = "com.google.android.apps.bard"
         private const val APP_MISSING = "The Gemini app is not installed on this phone. Use Gemini web."

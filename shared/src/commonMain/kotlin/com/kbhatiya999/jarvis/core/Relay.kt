@@ -173,7 +173,9 @@ class Inbox internal constructor(private val jarvis: Jarvis) {
 
     /** A message from a known contact (or a request you just accepted). */
     fun receive(name: String, text: String, fromBridge: Boolean = false) {
-        jarvis.conversation.addReceived(name, text, if (fromBridge) "the Gemini app" else "$name's Jarvis")
+        // 22/3.4: the Gemini app's reports go to the Gemini thread, a friend's message to theirs: never into a thread with Jarvis.
+        if (fromBridge) jarvis.chats.add(jarvis.chats.geminiThread(name), Message.RECEIVED, "From the Gemini app: $text")
+        else jarvis.chats.add(jarvis.chats.contactThread(name), Message.RECEIVED, "From $name's Jarvis: $text")
         // Gemini (through the bridge) isn't someone's Jarvis and can't receive a reply.
         val line = if (fromBridge) "$name, the Gemini app (reports back, can't be replied to): $text" else "$name's Jarvis: $text"
         store.set("pending", stringListJson((stringList(store.get("pending")) + line).takeLast(10)))

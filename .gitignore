@@ -21,3 +21,6 @@ ios/build/
 # personal notes
 .scratch/
 .kotlin/
+
+# 16/7.1: the owner's own talks and questions for the eval set
+eval/personal/

@@ -32,7 +32,7 @@ import com.kbhatiya999.jarvis.core.memory.Memory
 import com.kbhatiya999.jarvis.core.memory.MemorySettings
 import com.kbhatiya999.jarvis.core.memory.PageTweak
 import com.kbhatiya999.jarvis.core.memory.PingResult
-import com.kbhatiya999.jarvis.core.memory.Provider
+import dev.freellm.Provider
 import com.kbhatiya999.jarvis.core.memory.ProviderLinks
 
 
@@ -104,4 +104,29 @@ internal fun GoogleUserPicker(vm: JarvisViewModel, settings: MemorySettings, key
             }
         }
     }
+}
+
+
+/**
+ * 35/2.4: how a key is made, as a [Playbook]: the provider's own steps one at a time (the first has [first], the page that makes the key, and the last is "paste it": [paste] with the key field), and the last step's
+ * button saves ([saveLabel], on only while [canSave]). The steps' words come from `ProviderLinks.keySteps`; their titles are only "Open ...", "Create the key" and "Paste and save".
+ */
+@Composable
+internal fun KeyPlaybook(
+    p: Provider, key: Any, saveLabel: String, canSave: Boolean, onSave: () -> Unit,
+    first: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit, paste: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+    title: String? = null, onCancel: (() -> Unit)? = null,
+) {
+    val texts = com.kbhatiya999.jarvis.core.memory.ProviderLinks.keySteps(p)
+    Playbook(
+        texts.mapIndexed { i, t ->
+            val (line, more) = sentenceSplit(t)
+            when (i) {
+                0 -> PlaybookStep("Open ${keySite(p).displayName}", line, more, content = first)
+                texts.lastIndex -> PlaybookStep("Paste and save", line, more, ready = canSave, content = paste)
+                else -> PlaybookStep("Create the key", line, more)
+            }
+        },
+        key = key, finishLabel = saveLabel, onFinish = onSave, title = title, onCancel = onCancel,
+    )
 }

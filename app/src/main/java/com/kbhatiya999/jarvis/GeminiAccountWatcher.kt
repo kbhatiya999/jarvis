@@ -5,6 +5,7 @@ import android.accessibilityservice.GestureDescription
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.ComponentName
+import android.content.Intent
 import android.content.Context
 import android.graphics.Path
 import android.graphics.Rect
@@ -29,7 +30,7 @@ import com.kbhatiya999.jarvis.core.memory.GeminiDrive.Step
  * says what it did: a step that could not be done is reported as such, never as done. The screen positions and ids come from one dump of the Gemini screen; **not seen working on a phone yet**.
  */
 class GeminiAccountWatcher : AccessibilityService() {
-    private class Run(val steps: ArrayDeque<Step>, val prompt: String?, val expected: String?, var until: Long, val web: Boolean = false, val switchAccount: Boolean = false) {
+    private class Run(val steps: ArrayDeque<Step>, val prompt: String?, val expected: String?, var until: Long, val web: Boolean = false, val switchAccount: Boolean = false, val sendUnreadable: Boolean = true) {
         val results = ArrayList<Result>()
         var stepSince = 0L
         var tapped = 0L
@@ -91,6 +92,7 @@ class GeminiAccountWatcher : AccessibilityService() {
             Step.FILL -> if (r.web) { if (now - r.pageAt < FILL_DELAY_MS) null else webFill(root, r, now) } else fill(root, r.prompt.orEmpty())
             Step.SEND -> webSend(root, r, now)
             Step.LIVE -> live(root)
+            Step.MIC -> micStep(root, r, now)
             Step.CHECK_ACCOUNT -> if (r.web) readPageAccount(root, r) else checkAccount(root, r, now)
             Step.WAIT_PAGE -> if (webComposer(root) != null) Result(Step.WAIT_PAGE, true) else null
             Step.WAIT_REPLY -> waitReply(root, r, now)
@@ -115,9 +117,27 @@ class GeminiAccountWatcher : AccessibilityService() {
             r.steps.removeFirst()
             r.results += Result(Step.CHECK_ACCOUNT, false, "no new chat")
             r.accountLine = GeminiAccountCheck.lineFor(GeminiAccountCheck.Unknown, web = false)
+            // 14/10.2 the account could not be read: without the person's say-so nothing is sent
+            (GeminiDrive.afterCheck(GeminiAccountCheck.Unknown, r.steps.any { it in SENDING }, strict = false, sendUnreadable = r.sendUnreadable) as? GeminiDrive.Next.TypeOnly)?.let { typeOnly(r, it.line) }
         }
         if (r.stop != null) r.steps.clear()
         if (r.steps.isEmpty()) finish(r, false)
+    }
+
+    /** 14/10.2 The account could not be read and sending was not allowed: what sends or speaks is dropped from the run (the request is still typed), and [line] says so. */
+    private fun typeOnly(r: Run, line: String) {
+        r.steps.removeAll { it in SENDING }
+        r.accountLine = line
+        JarvisLog.i("GeminiAccount", "unreadable account: typing only, nothing is sent or spoken")
+    }
+
+    /** 14/10.2 A wrong account stopped the run: Jarvis is brought back to the front (the request is still copied), as the notification's tap also does. */
+    private fun comeBack() {
+        try {
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        } catch (e: Exception) {
+            JarvisLog.w("GeminiStep", "could not bring Jarvis back to the front: ${e.message}")
+        }
     }
 
     /** Says once per stretch why the helper is holding back (it is not on the Gemini window or page); no page content. */
@@ -214,6 +234,7 @@ class GeminiAccountWatcher : AccessibilityService() {
             is GeminiDrive.Next.Stop -> r.stop = next.line
             is GeminiDrive.Next.Continue -> r.accountLine = next.note ?: GeminiAccountCheck.lineFor(verdict, web = true)
             GeminiDrive.Next.Switch -> Unit // never on the web: the address picks the account
+            is GeminiDrive.Next.TypeOnly -> r.accountLine = next.line // not returned on the web (the address asked Google for the account)
         }
         return Result(Step.CHECK_ACCOUNT, email != null)
     }
@@ -362,6 +383,13 @@ class GeminiAccountWatcher : AccessibilityService() {
         return Result(Step.FILL, ok, if (ok) "" else "the field did not take the text")
     }
 
+    /** 14/9.1 The microphone of the composer: "Microphone" in the Gemini app (left of Live), "Dictate" or a microphone label on the web page. A real tap on the web, as for Send. */
+    private fun micStep(root: AccessibilityNodeInfo, r: Run, now: Long): Result? {
+        val button = byLabel(root) { it.equals("Microphone", true) || it.equals("Dictate", true) || it.equals("Use microphone", true) || it.equals("Voice input", true) }
+            ?: return if (now - r.stepSince > MIC_WAIT_MS) Result(Step.MIC, false, "no microphone button found") else null
+        return Result(Step.MIC, if (r.web) press(button) else tap(button))
+    }
+
     private fun live(root: AccessibilityNodeInfo): Result? {
         if (toolbar(root) == null) return null
         val button = byLabel(root) { it == "Open Gemini Live" || it == "Gemini Live" } ?: return null
@@ -408,15 +436,16 @@ class GeminiAccountWatcher : AccessibilityService() {
         val sends = r.steps.any { it == Step.SEND || it == Step.SPEAK }
         // 13/7.2: on the Pixel the account panel opens on screen but its window never reaches this service (Android keeps it from it), so the account is unreadable every time. Not strict: an
         // unreadable account goes on with a note, as on the web; a wrong one that is read still stops.
-        when (val next = GeminiDrive.afterCheck(verdict, sends, strict = false, canSwitch = r.switchAccount && !r.switched && email != null)) {
+        when (val next = GeminiDrive.afterCheck(verdict, sends, strict = false, canSwitch = r.switchAccount && !r.switched && email != null, sendUnreadable = r.sendUnreadable)) {
             GeminiDrive.Next.Switch -> {
                 val header = panelRoots(root).firstNotNullOfOrNull { it.findAccessibilityNodeInfosByViewId(PANEL_HEADER_ID).firstOrNull() }
-                if (header == null) { performGlobalAction(GLOBAL_ACTION_BACK); r.stop = GeminiAccountCheck.lineFor(verdict, web = false) + " I could not open the account list, so I did not type or send anything."; return Result(Step.CHECK_ACCOUNT, true) }
+                if (header == null) { performGlobalAction(GLOBAL_ACTION_BACK); r.stop = GeminiAccountCheck.lineFor(verdict, web = false) + " I could not open the account list, so I did not type or send anything. $COPIED"; return Result(Step.CHECK_ACCOUNT, true) }
                 tap(header) // expands the list of accounts on the phone
                 r.expandedAt = now
                 return null
             }
-            is GeminiDrive.Next.Stop -> { performGlobalAction(GLOBAL_ACTION_BACK); r.stop = next.line }
+            is GeminiDrive.Next.Stop -> { performGlobalAction(GLOBAL_ACTION_BACK); r.stop = next.line + " $COPIED" }
+            is GeminiDrive.Next.TypeOnly -> { performGlobalAction(GLOBAL_ACTION_BACK); typeOnly(r, next.line) }
             is GeminiDrive.Next.Continue -> { performGlobalAction(GLOBAL_ACTION_BACK); r.accountLine = if (r.switched) "Switched the Gemini app to your account. " + verdict.line else (next.note ?: verdict.line) }
         }
         return Result(Step.CHECK_ACCOUNT, email != null)
@@ -503,6 +532,7 @@ class GeminiAccountWatcher : AccessibilityService() {
         }
         memory.geminiHelperSaid(line)
         say(this, line)
+        if (r.stop != null) comeBack() // 14/10.2 a wrong account sends nothing and brings the person back to Jarvis
     }
 
     companion object {
@@ -522,6 +552,7 @@ class GeminiAccountWatcher : AccessibilityService() {
         private const val ZERO_STATE_ID = "com.google.android.googlequicksearchbox:id/assistant_robin_zero_state_content_sheet"
         private const val INPUT_ID = "com.google.android.googlequicksearchbox:id/assistant_robin_input_collapsed_text_half_sheet"
         private const val STEP_MS = 9_000L
+        private const val MIC_WAIT_MS = 5_000L
         private const val READ_MS = 6_000L
         private const val ACCOUNT_MS = 30_000L
         private const val SPEAK_MS = 70_000L
@@ -532,6 +563,9 @@ class GeminiAccountWatcher : AccessibilityService() {
         private const val ACCOUNT_ROW_EMAIL_ID = "com.google.android.googlequicksearchbox:id/og_secondary_account_information"
         private const val STREAMING_ID = "com.google.android.googlequicksearchbox:id/assistant_robin_response_streaming_status_a11y"
         private const val TICK_MS = 500L
+        /** 14/10.2 What sends or speaks for the person, and what only follows a send. */
+        private val SENDING = setOf(Step.SEND, Step.WAIT_REPLY, Step.READ_REPLY, Step.SPEAK, Step.LIVE)
+        private const val COPIED = "Your request is still copied: paste it where it belongs."
         private const val CHANNEL = "gemini-account"
         @Volatile private var run: Run? = null
         @Volatile private var instance: GeminiAccountWatcher? = null
@@ -546,20 +580,23 @@ class GeminiAccountWatcher : AccessibilityService() {
          * Starts a run: [steps] in order for [GeminiAccountCheck.WINDOW_MS], typing [prompt] when a step needs it, comparing the account with [email] when it checks. Returns false when the service is
          * off (the person turns it on in Accessibility settings); nothing is read or done then.
          */
-        fun start(context: Context, steps: List<Step>, prompt: String?, email: String?, web: Boolean = false, switchAccount: Boolean = false): Boolean {
+        fun start(context: Context, steps: List<Step>, prompt: String?, email: String?, web: Boolean = false, switchAccount: Boolean = false, sendUnreadable: Boolean = true): Boolean {
             if (steps.isEmpty() || !isEnabled(context)) return false
             JarvisLog.i("GeminiStep", "start web=$web steps=$steps prompt=${prompt != null}")
-            run = Run(ArrayDeque(steps), prompt, email, System.currentTimeMillis() + GeminiAccountCheck.WINDOW_MS, web, switchAccount)
+            run = Run(ArrayDeque(steps), prompt, email, System.currentTimeMillis() + GeminiAccountCheck.WINDOW_MS, web, switchAccount, sendUnreadable)
             instance?.kick()
             return true
         }
 
         private fun say(context: Context, text: String) {
             if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+            // 30/3.1 a helper notice is the consequence of the person's own hand-off: the gate admits it and counts it.
+            if (!AndroidPlatform.jarvis(context).memory.admit(com.kbhatiya999.jarvis.core.memory.SpeakPolicy.Origin.HELPER_NOTICE, "helper-notice", text.take(60)).interrupts) return
             val nm = context.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "Gemini helper", NotificationManager.IMPORTANCE_DEFAULT))
             nm.notify(8, NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_notification).setContentTitle("Gemini")
-                .setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setAutoCancel(true).build())
+                .setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setAutoCancel(true)
+                .setContentIntent(android.app.PendingIntent.getActivity(context, 4, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)).build())
         }
     }
 }

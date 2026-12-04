@@ -9,6 +9,10 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import dev.freellm.ChatMessage
+import dev.freellm.LlmException
+import dev.freellm.ModelRef
+import dev.freellm.Provider
 
 class SkillRuntimeTest {
     private val gemini = ModelRef(Provider.GEMINI, "gemini-3.8-flash")
@@ -103,7 +107,7 @@ class SkillRuntimeTest {
 
     @Test fun aThirdPartyModelGetsThePrivacyRule() {
         val chat = FakeChat(say("ok"))
-        run(chat, model = groq)
+        run(chat, model = ModelRef(Provider.OPENROUTER, "some/free-model")) // Groq's free limit cannot take the whole quick lane (19/4.1)
         val system = (chat.seen.single().first() as ChatMessage.System).text
         assertTrue("third-party" in system)
         val chat2 = FakeChat(say("ok"))
@@ -156,12 +160,12 @@ class SkillTextTest {
         val labels = Regex("\\(\\w*:([A-Z][A-Za-z]+)").findAll(text).map { it.groupValues[1] }.toSet()
         val allowed = setOf("Area", "Project", "Resource", "Archive", "Note", "Task", "Routine", "Appointment", "Obstacle", "Protocol", "Principle",
             "Dynamic", "Lesson", "Transaction", "Event", "State", "Move", "Person", "Thing", "Quote", "Want",
-            "Legacy") // the conversion's staging copy: read only to leave it out of the inbox
+            "Talk", "Step", "Basics", "Legacy") // 14: talks, their steps and the basics record; the conversion's staging copy: read only to leave it out of the inbox
 
         assertTrue(allowed.containsAll(labels), "unknown labels in the skill text: ${labels - allowed}")
         val edges = Regex("\\[\\w*:([A-Z_]+)").findAll(text).map { it.groupValues[1] }.toSet()
         val allowedEdges = setOf("IN", "SERVES", "PART_OF", "BLOCKS", "RESOLVES", "GUIDES", "DEPENDS_ON", "GOVERNS", "USES", "INVOLVES", "ABOUT", "FROM", "SUPERSEDES",
-            "BECAME") // the conversion's link from a staged original, read only to leave converted drafts out of the inbox
+            "HAS_STEP", "BECAME") // 14: a Gemini session's steps; the conversion's link from a staged original, read only to leave converted drafts out of the inbox
         assertTrue(allowedEdges.containsAll(edges), "unknown edges in the skill text: ${edges - allowedEdges}")
     }
 }

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 23/2.1: Android 11 and older (full backup): the same exclusions as data_extraction_rules.xml. -->
+<full-backup-content>
+    <exclude domain="file" path="talks/" />
+    <exclude domain="file" path="logs/" />
+    <exclude domain="file" path="." />
+    <exclude domain="sharedpref" path="." />
+    <exclude domain="external" path="logs/" />
+</full-backup-content>

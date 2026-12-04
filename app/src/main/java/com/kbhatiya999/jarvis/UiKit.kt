@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
+import dev.freellm.Provider
 
 /**
  * The pieces every screen is made of, so a button, a link, a switch and a copy field look and behave the same everywhere (the rules are on the design canvas):
@@ -109,36 +110,46 @@ object Ui {
     val OnOk get() = palette.onOk
     val OnBad get() = palette.onBad
 
+    /** 35/4.1 The fill of a button that goes somewhere else ([ButtonKind.Open]) and the words on it. */
+    val Open get() = palette.open
+    val OnOpen get() = palette.onOpen
+
     /** One of six colours that tell apart the parts of a chart. */
     fun Chart(i: Int) = palette.chart[i % palette.chart.size]
 }
 
-/** How heavy a button is. [Done] is green and says a step is finished ("Copied ✓ Now paste it"). */
-enum class ButtonKind { Primary, Secondary, Text, Danger, Done }
+/**
+ * 35/4.1, 37/3.1 What a button is for, and so its colour (one colour per purpose, so a glance tells them apart): [Primary] blue, the one main thing you came to do in a block: ask, send, talk, test, run,
+ * make or get something; [Secondary] slate, another action that stays here (copy, refresh, share, change); [Open] violet, goes somewhere else (a website, another tab or screen, a system setting) and does
+ * nothing by itself; [Danger] red, removes or undoes, always confirmed; [Done] green, yes: it commits what you chose or typed, or turns something on (Save, Add, Accept, Allow, Turn on, Sign in, Start,
+ * Set up, Use it, Unlock, the last step of a playbook), and a finished step ("Copied ✓"); [Text] no block, a small move (back, hide, skip, cancel). One blue button at most in a block: when a block has both
+ * a thing to run and a thing to confirm, the run is blue and the confirm is green.
+ */
+enum class ButtonKind { Primary, Secondary, Open, Text, Danger, Done }
 
 /**
- * The one button. Every button in the app is this, so none is drawn on its own: a screen picks a [kind] and nothing else about how it looks. One loud button per screen, the rest quiet but plainly
- * tappable (11/5): [Primary] (solid accent) is what you came to do; [Secondary] another real action: a light-blue block with bold blue text; [Text] a small action (back, drop, hide, add another):
- * bold blue text, no block; [Danger] red bold text on a light red block, always confirmed; [Done] (solid green) a finished step. A button that cannot be pressed has faded text and no fill (a Primary
- * or Done one keeps a dull block, so the main button is still seen). No outlines. The colours are the theme's (Theme.kt). `AppButtonGuardTest` fails for a screen that uses a Material button or chip directly.
+ * The one button. Every button in the app is this, so none is drawn on its own: a screen picks a [kind] (what it is for, see [ButtonKind]: blue main, slate another action, violet goes somewhere, red
+ * removes, green confirms or turns on, text a small move) and nothing else about how it looks. A button that cannot be pressed has faded text and a dull block (a Text one has none). A button is **never full width** (35/1.3): it is as wide as its label, so no caller passes `fillMaxWidth`; [compact] (36 dp, 13 sp) is the size a playbook uses. No outlines. The colours are the theme's (Theme.kt). `AppButtonGuardTest` fails for a screen that uses a Material button or chip directly.
  */
 @Composable
-fun AppButton(text: String, kind: ButtonKind = ButtonKind.Primary, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun AppButton(text: String, kind: ButtonKind = ButtonKind.Primary, enabled: Boolean = true, modifier: Modifier = Modifier, compact: Boolean = false, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
-    val m = modifier.heightIn(min = 48.dp)
+    val m = modifier.heightIn(min = if (compact) 36.dp else 48.dp)
     val (container, content) = when (kind) {
         ButtonKind.Primary -> Ui.Accent to Ui.OnAccent
-        ButtonKind.Secondary -> Ui.Highlight to Ui.Accent
-        ButtonKind.Danger -> Ui.BadBg to Ui.Bad
+        ButtonKind.Secondary -> Ui.Secondary to Ui.OnSecondary
+        ButtonKind.Open -> Ui.Open to Ui.OnOpen
+        ButtonKind.Danger -> Ui.Bad to Ui.OnBad
         ButtonKind.Done -> Ui.Ok to Ui.OnOk
         ButtonKind.Text -> Color.Transparent to Ui.Accent
     }
-    val dullBlock = kind == ButtonKind.Primary || kind == ButtonKind.Done
+    val dullBlock = kind != ButtonKind.Text
     Button(
         onClick, m, enabled, shape = shape,
         colors = ButtonDefaults.buttonColors(containerColor = container, contentColor = content, disabledContainerColor = if (dullBlock) Ui.Surface2 else Color.Transparent, disabledContentColor = Ui.Muted),
         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
-    ) { Text(text, color = if (enabled) content else Ui.Muted.copy(alpha = 0.7f), fontWeight = FontWeight.Bold) }
+        contentPadding = if (compact) androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 4.dp) else ButtonDefaults.ContentPadding,
+    ) { Text(text, color = if (enabled) content else Ui.Muted.copy(alpha = 0.7f), fontWeight = FontWeight.Bold, fontSize = if (compact) 13.sp else androidx.compose.ui.unit.TextUnit.Unspecified) }
 }
 
 /**
@@ -168,35 +179,33 @@ enum class WebSite(val displayName: String, val host: String, val initial: Strin
 }
 
 /** The site a provider's key page is on. */
-fun keySite(p: com.kbhatiya999.jarvis.core.memory.Provider) = when (p) {
-    com.kbhatiya999.jarvis.core.memory.Provider.GEMINI -> WebSite.AI_STUDIO
-    com.kbhatiya999.jarvis.core.memory.Provider.GROQ -> WebSite.GROQ
-    com.kbhatiya999.jarvis.core.memory.Provider.OPENROUTER -> WebSite.OPENROUTER
-    com.kbhatiya999.jarvis.core.memory.Provider.NVIDIA -> WebSite.NVIDIA_BUILD
+fun keySite(p: dev.freellm.Provider) = when (p) {
+    dev.freellm.Provider.GEMINI -> WebSite.AI_STUDIO
+    dev.freellm.Provider.GROQ -> WebSite.GROQ
+    dev.freellm.Provider.OPENROUTER -> WebSite.OPENROUTER
+    dev.freellm.Provider.NVIDIA -> WebSite.NVIDIA_BUILD
 }
 
 /**
- * A button that opens a website in the browser. It is a solid block (the same fill as a Secondary [AppButton], strong against the page, never an outline or a dim tint), so it reads as a button and not as a row of text or a read-only card: the site's tile
+ * A button that opens a website in the browser. It is a solid block (the violet of an Open [AppButton], 35/4.1, strong against the page, never an outline or a dim tint), so it reads as a button and not as a row of text or a read-only card: the site's tile
  * at the left, what you do there as the label, "Opens <site> · <host>" under it, and an arrow button at the right. Never the primary action (that is the filled accent
  * [AppButton]); one per place that sends you to a site.
  */
 @Composable
 fun WebButton(site: WebSite, label: String, url: String, modifier: Modifier = Modifier, primary: Boolean = false, note: String? = null) {
     val context = LocalContext.current
-    val shape = RoundedCornerShape(14.dp)
-    // [primary]: the link IS the next thing to do (a setup step that starts on a website): the accent fill of the page's one main button, a verb for a label, nothing else competing.
-    val fill = if (primary) Ui.Accent else Ui.Highlight
-    val on = if (primary) Ui.OnAccent else Ui.Accent
+    val shape = RoundedCornerShape(12.dp)
+    // [primary]: the link IS the next thing to do (a setup step that starts on a website): the accent fill of the page's one main button. 35/1.3: as wide as its label, never full width; [note] is only
+    // what a screen reader says (where it goes), not a second line on screen.
+    val fill = if (primary) Ui.Accent else Ui.Open
+    val on = if (primary) Ui.OnAccent else Ui.OnOpen
     Row(
-        modifier.fillMaxWidth().heightIn(min = if (primary) 72.dp else 64.dp).clip(shape).background(fill, shape)
-            .clickable(role = Role.Button) { GeminiHandOff.openInBrowser(context, url) }.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier.heightIn(min = 40.dp).clip(shape).background(fill, shape)
+            .clickable(role = Role.Button, onClickLabel = note ?: "Opens ${site.displayName} (${site.host}) in your browser") { GeminiHandOff.openInBrowser(context, url) }.padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(label, color = on, fontWeight = FontWeight.Bold, fontSize = if (primary) 18.sp else 16.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            Text(note ?: "Opens ${site.displayName} in your browser (${site.host})", color = on.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        Box(Modifier.size(36.dp).background(on, CircleShape), contentAlignment = Alignment.Center) { Text("↗", color = if (primary) fill else Ui.Background, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+        Text(label, color = on, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text("↗", color = on, fontSize = 16.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -228,46 +237,146 @@ fun InfoCard(title: String, text: String, modifier: Modifier = Modifier) = AppCa
 }
 
 /**
- * One value to copy and paste somewhere else, tied to the field it fills: the number is the field's place in the form, a short preview shows what it is (and its size when it is
- * long), one wide button copies all of it and turns green saying what to do next, and stays so for a minute so you can see which values you already took.
+ * One value to copy and paste somewhere else, tied to the field it fills (35/1.3): one compact row, the number of the field, its name over a one-line preview (and its size when it is long), and a
+ * button sized to its label at the right that copies all of it and turns green saying what to do next, and stays so for a minute so you can see which values you already took.
  */
 @Composable
 fun CopyBlock(
-    label: String, value: String, number: Int? = null, long: Boolean = false, sensitive: Boolean = false, enabled: Boolean = true, previewLines: Int = 2,
+    label: String, value: String, number: Int? = null, long: Boolean = false, sensitive: Boolean = false, enabled: Boolean = true, previewLines: Int = 1,
     modifier: Modifier = Modifier, onCopied: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var copied by remember(label, value) { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { delay(60_000); copied = false } }
-    AppCard(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (number != null) Box(Modifier.size(22.dp).background(Ui.Accent, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) { Text("$number", color = Ui.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-            Text(label + if (long) " · long" else "", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            Text(if (copied) "Copied" else "Not copied", color = if (copied) Ui.Ok else Ui.Muted, fontSize = 12.sp)
+    Row(modifier.fillMaxWidth().well(12.dp).padding(start = 10.dp, top = 6.dp, bottom = 6.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (number != null) Box(Modifier.size(22.dp).background(Ui.Accent, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) { Text("$number", color = Ui.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+        Column(Modifier.weight(1f)) {
+            Text(label + if (long && enabled) " · ${value.length} characters" else "", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                if (enabled) value.replace('\n', ' ') else "Not available yet",
+                fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = Ui.Muted, maxLines = previewLines, overflow = TextOverflow.Ellipsis,
+            )
         }
-        Text(
-            if (enabled) value.replace('\n', ' ') else "Not available yet",
-            fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = Ui.Text, maxLines = previewLines, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().background(Ui.Surface2, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 8.dp),
+        if (copied) AppButton("Copied ✓", ButtonKind.Done, compact = true) { copyText(context, value, sensitive); onCopied() }
+        else AppButton("Copy", ButtonKind.Secondary, enabled, compact = true) { copyText(context, value, sensitive); copied = true; onCopied() }
+    }
+}
+
+/**
+ * One step of a [Playbook] (35/1.2): a short [title], ONE sentence [line], optional detail [more] hidden behind "Why?", an optional [image] hidden behind "Picture", a [content] slot for the
+ * fields, copy rows and compact buttons the step needs, and [ready] (false keeps Next off until something happened).
+ */
+class PlaybookStep(
+    val title: String,
+    val line: String,
+    val more: String? = null,
+    val image: Int? = null,
+    val ready: Boolean = true,
+    val content: @Composable ColumnScope.() -> Unit = {},
+)
+
+/**
+ * The one guided step-by-step flow of the app (35/1.2). A progress line on top (one thin segment per step: green for a done step, the accent for this one, tapping a done segment goes back to it, and
+ * "Step 2 of 4" beside it); under it ONLY the current step: its title, one sentence, "Why?" and "Picture" as small text buttons that open the detail, the step's own content, and a row of compact
+ * buttons sized to their label (Back as text, Next solid; the last step's button is [finishLabel]). Nothing else shows, so a playbook fits a 360 x 780 dp phone without scrolling (pictures and the
+ * detail open on a tap). [key] keeps where the person stopped across a trip to the browser or a rotation; it starts at the first step. [showNav] false leaves out Back and Next when a step brings
+ * its own actions (the setup overview). 37/1.2 [title] is the short caption of the block ("Gemini API key"); [onCancel] adds a Cancel text button to the row for a flow that can be left.
+ */
+@Composable
+fun Playbook(
+    steps: List<PlaybookStep>, key: Any = "playbook", finishLabel: String = "Done", onFinish: () -> Unit = {}, showNav: Boolean = true, startAt: Int = 0, modifier: Modifier = Modifier,
+    title: String? = null, onCancel: (() -> Unit)? = null,
+) {
+    if (steps.isEmpty()) return
+    var index by androidx.compose.runtime.saveable.rememberSaveable(key = "$key/at") { mutableStateOf(startAt.coerceIn(0, steps.lastIndex)) }
+    var furthest by androidx.compose.runtime.saveable.rememberSaveable(key = "$key/furthest") { mutableStateOf(index) }
+    val i = index.coerceIn(0, steps.lastIndex)
+    val step = steps[i]
+    var why by remember(key, i) { mutableStateOf(false) }
+    var picture by remember(key, i) { mutableStateOf(false) }
+    AppCard(modifier) {
+        if (title != null) BlockTitle(title) // 37/1.2 a playbook is a block: it can carry the short title of what it is for
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Step ${i + 1} of ${steps.size}", color = Ui.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                steps.forEachIndexed { n, _ ->
+                    Box(Modifier.weight(1f).heightIn(min = 24.dp).clickable(enabled = n <= furthest && n != i, role = Role.Button) { index = n }, contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxWidth().heightIn(min = 5.dp, max = 5.dp).background(if (n == i) Ui.Accent else if (n < i || n < furthest) Ui.Ok else Ui.Line, RoundedCornerShape(3.dp)))
+                    }
+                }
+            }
+        }
+        Text((if (i < furthest && i < steps.lastIndex) "✓ " else "") + step.title, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(step.line, fontSize = 14.sp)
+        if (step.more != null || step.image != null) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (step.more != null) AppButton(if (why) "Hide" else "Why?", ButtonKind.Text, compact = true) { why = !why }
+            if (step.image != null) AppButton(if (picture) "Hide picture" else "Picture", ButtonKind.Text, compact = true) { picture = !picture }
+        }
+        if (why && step.more != null) Text(step.more, color = Ui.Muted, fontSize = 13.sp)
+        if (picture && step.image != null) androidx.compose.foundation.Image(
+            androidx.compose.ui.res.painterResource(step.image), contentDescription = step.title, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).clip(RoundedCornerShape(10.dp)),
         )
-        if (long && enabled) Text("${value.length} characters", color = Ui.Muted, fontSize = 12.sp)
-        if (copied) {
-            AppButton("Copied ✓ Now paste it", ButtonKind.Done, modifier = Modifier.fillMaxWidth()) { copyText(context, value, sensitive); onCopied() }
-        } else {
-            AppButton(if (long) "Copy all" else "Copy", ButtonKind.Primary, enabled, Modifier.fillMaxWidth()) { copyText(context, value, sensitive); copied = true; onCopied() }
+        step.content(this)
+        if (showNav) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
+            if (onCancel != null) AppButton("Cancel", ButtonKind.Text, compact = true) { onCancel() }
+            if (i > 0) AppButton("Back", ButtonKind.Text, compact = true) { index = i - 1 }
+            Spacer(Modifier.weight(1f))
+            if (i < steps.lastIndex) AppButton("Next", ButtonKind.Primary, step.ready, compact = true) { index = i + 1; if (i + 1 > furthest) furthest = i + 1 }
+            else if (finishLabel.isNotEmpty()) AppButton(finishLabel, ButtonKind.Done, step.ready, compact = true) { onFinish() }
         }
     }
 }
 
-/** A small caption over a group of rows. */
-@Composable
-fun SectionLabel(text: String) = Text(text.uppercase(), color = Ui.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
-
-/** A rounded group of rows with thin lines between them. */
-@Composable
-fun Group(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Ui.Surface, RoundedCornerShape(16.dp)), content = content)
+/** 35/1.4: a long instruction as one short sentence and the rest behind "Why?": the first sentence is the line, anything after it is the detail. */
+internal fun sentenceSplit(text: String): Pair<String, String?> {
+    val i = text.indexOf(". ")
+    return if (i < 0 || i + 2 >= text.length) text to null else text.substring(0, i + 1) to text.substring(i + 2)
 }
+
+/**
+ * 37/1.2 The one titled block: what a screen is made of. Related things sit together in one [Block] (an [AppCard] with a short [title] over its content), so a screen reads as a few logical groups and
+ * nothing floats between them: no loose row, button or line of text at the top of a page. A block never holds another card. [tone] [CardTone.Highlight] is the one block that asks you to do something.
+ * A list of rows ([PrefRow]) is a [Group] with the same title; both are blocks. `BlockGuardTest` fails for a loose control at the top of a page.
+ */
+@Composable
+fun Block(title: String? = null, modifier: Modifier = Modifier, tone: CardTone = CardTone.Plain, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) =
+    AppCard(modifier, tone, onClick) {
+        if (title != null) BlockTitle(title)
+        content()
+    }
+
+/** 37/1.2 The short title of a [Block] or [Group]: small, bold, muted, one line. */
+@Composable
+fun BlockTitle(text: String, modifier: Modifier = Modifier) =
+    Text(text, color = Ui.Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
+
+/** 37/1.2 A thin line between two items inside one [Block] (two suggestions, two entries), so they stay one block and do not nest cards. */
+@Composable
+fun BlockDivider() = HorizontalDivider(color = Ui.Line)
+
+/** A block of rows with thin lines between them, under an optional short [title] (37/1.2: the block of a list of [PrefRow]). */
+@Composable
+fun Group(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().background(Ui.Surface, RoundedCornerShape(16.dp))) {
+        if (title != null) BlockTitle(title, Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 2.dp))
+        content()
+    }
+}
+
+/** 37/1.2 The buttons of a [Group], in one row under its rows (a Group has no padding of its own, so they sit lined up with the rows). */
+@Composable
+fun GroupActions(content: @Composable RowScope.() -> Unit) =
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+
+/** 37/1.2 What opens under a row of a [Group] (a day's items, the rhythm of a routine): padded like the rows, never a card inside the block. */
+@Composable
+fun GroupDetail(content: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+
+/** 37/1.2 A line of explanation inside a [Group], lined up with its rows. */
+@Composable
+fun GroupNote(text: String, color: Color = Ui.Muted) = Text(text, color = color, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
 
 /** A row: the title, one line under it, then what shows its state; a tap opens its page when [onClick] is given. */
 @Composable
@@ -329,11 +438,11 @@ fun <T> PrefChoice(options: List<Pair<T, String>>, selected: T, modifier: Modifi
  */
 @Composable
 fun ProviderTabs(
-    selected: com.kbhatiya999.jarvis.core.memory.Provider?, all: Boolean, hasKey: (com.kbhatiya999.jarvis.core.memory.Provider) -> Boolean,
-    dot: (com.kbhatiya999.jarvis.core.memory.Provider) -> Color? = { null }, greyedOut: (com.kbhatiya999.jarvis.core.memory.Provider) -> Boolean = { false },
-    onSelect: (com.kbhatiya999.jarvis.core.memory.Provider?) -> Unit,
+    selected: dev.freellm.Provider?, all: Boolean, hasKey: (dev.freellm.Provider) -> Boolean,
+    dot: (dev.freellm.Provider) -> Color? = { null }, greyedOut: (dev.freellm.Provider) -> Boolean = { false },
+    onSelect: (dev.freellm.Provider?) -> Unit,
 ) {
-    val tabs: List<com.kbhatiya999.jarvis.core.memory.Provider?> = (if (all) listOf(null) else emptyList()) + com.kbhatiya999.jarvis.core.memory.Provider.entries
+    val tabs: List<dev.freellm.Provider?> = (if (all) listOf(null) else emptyList()) + dev.freellm.Provider.entries
     Row(Modifier.fillMaxWidth().background(Ui.Surface2, RoundedCornerShape(12.dp)).padding(3.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         tabs.forEach { p ->
             val on = p == selected
@@ -408,8 +517,12 @@ fun OverflowMenu(modifier: Modifier = Modifier, content: @Composable ColumnScope
 @Composable
 fun MenuItem(label: String, enabled: Boolean = true, onClick: () -> Unit) = DropdownMenuItem(text = { Text(label) }, onClick = onClick, enabled = enabled)
 
+/** 24/2.1 A line between the menu's actions and the way out of it (Settings). */
+@Composable
+fun MenuDivider() = HorizontalDivider(color = Ui.Line)
 
-// ---- the bottom bar: Chat, Today, Settings
+
+// ---- the bottom bar: Chat, Today, Structure, Wake, Gemini, Journal, Settings
 
 private fun navIcon(name: String, path: String) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).addPath(
     PathParser().parsePathString(path).toNodes(), fill = null, stroke = SolidColor(Color.White), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
@@ -417,10 +530,17 @@ private fun navIcon(name: String, path: String) = ImageVector.Builder(name, 24.d
 
 private val ChatIcon = navIcon("chat", "M4 5h16v11H9l-5 4z")
 private val TodayIcon = navIcon("today", "M12 4a8 8 0 1 0 0.001 0zM12 8v4l3 2")
+
+/** A folder: the structure of Projects, Areas, Resources and the Archive (31/2.4). */
+private val ParaIcon = navIcon("para", "M4 6.5h6l2 2h8V18H4zM4 11.5h16")
+
 private val SettingsIcon = navIcon("settings", "M4 7h10M18 7h2M4 17h2M10 17h10M16 5a2 2 0 1 0 0.001 0zM8 15a2 2 0 1 0 0.001 0z")
 
 /** A notebook with lines: the journal. */
 private val JournalIcon = navIcon("journal", "M7 4h10a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H7zM7 4v16M10.5 9h4.5M10.5 13h4.5")
+
+/** A four-pointed spark: the Gemini tab (34/1.2). */
+private val GeminiIcon = navIcon("gemini", "M12 3c.6 4.6 2.4 6.4 7 7-4.6.6-6.4 2.4-7 7-.6-4.6-2.4-6.4-7-7 4.6-.6 6.4-2.4 7-7z")
 
 /** A power sign: wake Jarvis up (or put it to sleep). */
 private val WakeIcon = navIcon("wake", "M12 3.5v8M7.4 6.8a7.5 7.5 0 1 0 9.2 0")
@@ -447,7 +567,7 @@ fun CodeDialog(title: String, message: String, wrong: Boolean, onDone: (String?)
                 if (wrong) Text("That is not the code.", fontSize = 12.sp, color = Ui.Bad)
             }
         },
-        confirmButton = { AppButton("Unlock", ButtonKind.Primary, enabled = code.isNotEmpty()) { onDone(code) } },
+        confirmButton = { AppButton("Unlock", ButtonKind.Done, enabled = code.isNotEmpty()) { onDone(code) } },
         dismissButton = { AppButton("Cancel", ButtonKind.Text) { onDone(null) } },
     )
 }
@@ -469,10 +589,38 @@ private val HyperPersonIcon = navIcon("active-hyper", "M12 3.5a1.9 1.9 0 1 0 0.0
 /** A four-pointed spark: Gemini (11/6). */
 private val GeminiSparkIcon = navIcon("gemini", "M12 3c.6 4.6 3.4 7.4 9 9-5.6 1.6-8.4 4.4-9 9-.6-4.6-3.4-7.4-9-9 5.6-1.6 8.4-4.4 9-9z")
 
-/** Sound bars: a hands-free talk, Gemini Live (11/6). */
-private val LiveWaveIcon = navIcon("live", "M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4")
+/** A microphone: dictate in Gemini (14/9.1). */
+private val MicIcon = navIcon("mic", "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6")
+
+/** A globe: Gemini on the web (14/9.2). */
+private val GlobeIcon = navIcon("globe", "M12 3a9 9 0 1 0 0.001 0zM3 12h18M12 3c2.6 2.6 3.9 5.6 3.9 9s-1.3 6.4-3.9 9M12 3C9.4 5.6 8.1 8.6 8.1 12s1.3 6.4 3.9 9")
+
+/** A circle with a question mark: help (38/1.1). */
+private val HelpIcon = navIcon("help", "M12 3a9 9 0 1 0 0.001 0zM9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.5-1.1 1-1.1 1.8M12 16.8v.2")
 
 private val ZzzIcon = navIcon("quiet", "M4.5 5.5h6l-6 7h6M13.5 11.5h5l-5 6.5h5")
+
+// ---- 22/5: the chats list, New chat and the kind of a chat
+
+private val NewChatIcon = navIcon("new-chat", "M4 5h16v11H9l-5 4zM12 7.5v6M9 10.5h6")
+private val ActivityIcon = navIcon("activity", "M3.5 12h4l2.5-6 4 12 2.5-6h4")
+
+/** The New chat button of the chat's bar (22/5.2). */
+@Composable
+fun NewChatIconButton(onClick: () -> Unit) = IconAction(NewChatIcon, "New chat", IconTone.Plain, onClick)
+
+/** The small icon that says what kind of chat a row of the Chats list is: a spoken talk (microphone), a typed one (a bubble), a friend, the Gemini app, background activity. */
+@Composable
+fun ThreadKindIcon(kind: com.kbhatiya999.jarvis.core.ThreadKind) {
+    val (icon, label) = when (kind) {
+        com.kbhatiya999.jarvis.core.ThreadKind.VOICE -> MicIcon to "Talk"
+        com.kbhatiya999.jarvis.core.ThreadKind.TYPED -> ChatIcon to "Typed chat"
+        com.kbhatiya999.jarvis.core.ThreadKind.CONTACT -> ActivePersonIcon to "Friend"
+        com.kbhatiya999.jarvis.core.ThreadKind.GEMINI -> GeminiSparkIcon to "Gemini"
+        com.kbhatiya999.jarvis.core.ThreadKind.ACTIVITY -> ActivityIcon to "Activity"
+    }
+    Icon(icon, contentDescription = label, tint = Ui.Muted, modifier = Modifier.size(20.dp))
+}
 
 /** How a bar icon looks: [Plain] is off, [Blue] is on (the accent), [Amber] is on and holding something back (a quiet). */
 enum class IconTone { Plain, Blue, Amber, Green, Red }
@@ -487,6 +635,10 @@ fun IconAction(icon: ImageVector, label: String, tone: IconTone = IconTone.Plain
         contentAlignment = Alignment.Center,
     ) { Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp)) }
 }
+
+/** 38/1.1 The "?" of a top bar: what this screen is for and how to use it, in a few short lines the screen shows when it is tapped. */
+@Composable
+fun HelpIconButton(onClick: () -> Unit) = IconAction(HelpIcon, "Help", IconTone.Plain, onClick)
 
 /** The search button of a bar: lit while the search is open. */
 @Composable
@@ -508,21 +660,6 @@ fun ActiveIconButton(mode: com.kbhatiya999.jarvis.core.ListenMode, onNext: () ->
         onNext,
     )
 }
-
-/** The Gemini button of a bar (11/6): a round icon; a tap opens a menu (the app, or the web). Lit, with a count, while requests wait for Gemini. */
-@Composable
-fun GeminiIconButton(waiting: Int, onClick: () -> Unit) {
-    Box {
-        IconAction(GeminiSparkIcon, if (waiting > 0) "Gemini, $waiting waiting: choose the app or the web" else "Gemini: choose the app or the web", if (waiting > 0) IconTone.Blue else IconTone.Plain, onClick)
-        if (waiting > 0) Box(Modifier.align(Alignment.TopEnd).size(18.dp).background(Ui.Accent, CircleShape), contentAlignment = Alignment.Center) {
-            Text("$waiting", color = Ui.OnAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        }
-    }
-}
-
-/** The Gemini Live button of a bar (11/6): a hands-free talk in the Gemini app. */
-@Composable
-fun GeminiLiveIconButton(onClick: () -> Unit) = IconAction(LiveWaveIcon, "Talk in Gemini Live", IconTone.Plain, onClick)
 
 /**
  * The quiet button of a bar (zzz): a tap offers an hour, this evening or tomorrow morning; while Jarvis is quiet the icon is amber and one tap speaks up again. The model can also set a quiet when
@@ -547,17 +684,19 @@ fun QuietIconButton(memory: com.kbhatiya999.jarvis.core.memory.Memory, describe:
 }
 
 /**
- * The bottom row, left to right: Chat, Today, **Wake**, Journal, Settings. Four of them are tabs ([selected] is "chat", "today", "journal" or "settings"; [onSelect] gets the one tapped). Wake,
+ * The bottom row, left to right: Chat, Today, Structure, **Wake**, Gemini, Journal, Settings (seven since 34/1.2; [geminiBadge] puts a dot on Gemini while a newer skill is waiting). Six of them are tabs ([selected] is "chat", "today", "para", "gemini", "journal" or "settings"; [onSelect] gets the one tapped). Wake,
  * the round button in the middle, is not a tab and goes nowhere: it wakes Jarvis up from any screen (or puts it to sleep while it is awake: [awake], [onWake]), like saying "Jarvis wake up".
  */
 @Composable
-fun BottomBar(selected: String, awake: Boolean, onSelect: (String) -> Unit, onWake: () -> Unit) {
+fun BottomBar(selected: String, awake: Boolean, onSelect: (String) -> Unit, onWake: () -> Unit, geminiBadge: Boolean = false) {
     Column {
         HorizontalDivider(color = Ui.Line)
         Row(Modifier.fillMaxWidth().background(Ui.Surface).navigationBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
             BarTab("chat", "Chat", ChatIcon, selected, onSelect)
             BarTab("today", "Today", TodayIcon, selected, onSelect)
+            BarTab("para", "Structure", ParaIcon, selected, onSelect)
             WakeButton(awake, onWake)
+            BarTab("gemini", "Gemini", GeminiIcon, selected, onSelect, badge = geminiBadge)
             BarTab("journal", "Journal", JournalIcon, selected, onSelect)
             BarTab("settings", "Settings", SettingsIcon, selected, onSelect)
         }
@@ -565,14 +704,18 @@ fun BottomBar(selected: String, awake: Boolean, onSelect: (String) -> Unit, onWa
 }
 
 @Composable
-private fun RowScope.BarTab(id: String, label: String, icon: ImageVector, selected: String, onSelect: (String) -> Unit) {
+private fun RowScope.BarTab(id: String, label: String, icon: ImageVector, selected: String, onSelect: (String) -> Unit, badge: Boolean = false) {
     val on = id == selected
     Column(
-        Modifier.weight(1f).heightIn(min = 64.dp).clickable { onSelect(id) }.padding(vertical = 8.dp),
+        Modifier.weight(1f).heightIn(min = 64.dp).clickable(onClickLabel = if (badge) "$label, something is waiting" else null) { onSelect(id) }.padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = if (on) Ui.Accent else Ui.Muted)
-        Text(label, color = if (on) Ui.Accent else Ui.Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        // 34/1.2 seven slots: the labels are 11 sp on one line, and a dot on the icon says a newer skill is waiting
+        Box {
+            Icon(icon, contentDescription = null, tint = if (on) Ui.Accent else Ui.Muted)
+            if (badge) Box(Modifier.size(9.dp).align(Alignment.TopEnd).background(Ui.Warn, CircleShape))
+        }
+        Text(label, color = if (on) Ui.Accent else Ui.Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
     }
 }
 
@@ -586,7 +729,7 @@ private fun RowScope.WakeButton(awake: Boolean, onWake: () -> Unit) {
         Box(Modifier.size(42.dp).clip(CircleShape).background(if (awake) Ui.Accent else Ui.Quiet, CircleShape), contentAlignment = Alignment.Center) {
             Icon(WakeIcon, contentDescription = null, tint = if (awake) Ui.OnAccent else Ui.OnQuiet, modifier = Modifier.size(24.dp))
         }
-        Text(if (awake) "Sleep" else "Wake", color = if (awake) Ui.Accent else Ui.Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Text(if (awake) "Sleep" else "Wake", color = if (awake) Ui.Accent else Ui.Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -601,13 +744,13 @@ fun TickBox(checked: Boolean, label: String, enabled: Boolean = true, onToggle: 
 }
 
 /**
- * The bar at the bottom of the chat and of Today: a text box and, beside it, Send and Gemini (offload at once) while there is text, or Talk (Stop while listening) while there is not. The one
- * place this is drawn. [onSend] and [onGemini] get the text; by default they are the chat's (`sendText`, `askGeminiNow`).
+ * The bar at the bottom of the chat and of Today: a text box and, beside it, Send while there is text, or Talk (Stop while listening) while there is not. The one place this is drawn. [onSend] gets
+ * the text; by default it is the chat's (`sendText`). 36/2.1 The "Gemini" button that offloaded at once is gone: only the Gemini tab hands work over.
  */
 @Composable
 fun MessageBar(
     vm: JarvisViewModel, placeholder: String = "Message Jarvis",
-    onSend: (String) -> Unit = { vm.sendText(it) }, onGemini: (String) -> Unit = { vm.askGeminiNow(it) },
+    onSend: (String) -> Unit = { vm.sendText(it) },
 ) {
     val context = LocalContext.current
     val settings = vm.jarvis.memory.settings.live()
@@ -625,10 +768,7 @@ fun MessageBar(
         )
         Spacer(Modifier.padding(4.dp))
         if (input.isNotBlank()) {
-            // Gemini first: the one that asks Gemini now sits beside Send, so offloading is always one tap away.
-            AppButton("Gemini", if (settings.offloadFirst) ButtonKind.Primary else ButtonKind.Secondary) { onGemini(input); input = "" }
-            Spacer(Modifier.padding(2.dp))
-            AppButton("Send", if (settings.offloadFirst) ButtonKind.Secondary else ButtonKind.Primary) { onSend(input); input = "" }
+            AppButton("Send", ButtonKind.Primary) { onSend(input); input = "" }
         } else {
             AppButton(if (vm.listening) "Stop" else "Talk", if (vm.listening) ButtonKind.Danger else ButtonKind.Primary) {
                 val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -680,7 +820,10 @@ fun QuietMenu(memory: com.kbhatiya999.jarvis.core.memory.Memory, describe: (Long
 /** Copies [text]; [sensitive] hides it from the clipboard preview (a secret link). Android 13 and newer show their own confirmation. */
 internal fun copyText(context: android.content.Context, text: String, sensitive: Boolean = false) {
     val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
-    val clip = android.content.ClipData.newPlainText(if (sensitive) "Jarvis link" else text, text)
-    if (sensitive) clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+    val clip = android.content.ClipData.newPlainText(if (sensitive) "Jarvis" else text, text)
+    // 23/5.1: Android 13+ hides a sensitive clip from the clipboard preview; older versions ignore the extra (the key is the same string).
+    if (sensitive) clip.description.extras = android.os.PersistableBundle().apply {
+        putBoolean(if (android.os.Build.VERSION.SDK_INT >= 33) android.content.ClipDescription.EXTRA_IS_SENSITIVE else "android.content.extra.IS_SENSITIVE", true)
+    }
     clipboard.setPrimaryClip(clip)
 }

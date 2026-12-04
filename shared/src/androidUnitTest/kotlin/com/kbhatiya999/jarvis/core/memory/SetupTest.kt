@@ -117,7 +117,7 @@ class GeminiTestTest {
     private val jarvis = Jarvis.setUp(FakePlatform())
 
     private fun memory(host: HandOffHost?, graph: FakeGraph): Memory {
-        val m = Memory(jarvis, graph, FakeChat())
+        val m = Memory(jarvis, graph, FakeChat()).also { it.settings.inboxWall = false }
         m.settings.offloadFirst = false; m.settings.clearWaiting() // these tests are about the phone running requests itself; offload first has its own tests
         m.handOffHost = host
         m.settings.geminiTestToken = null; m.settings.geminiTested = false; m.settings.connectorAdded = false; m.settings.skillAdded = false
@@ -166,7 +166,7 @@ class GeminiTestTest {
 
     @Test fun setUpRefusesADatabaseThatHoldsTheEarlierMemoryAndWritesNothing() = kotlinx.coroutines.runBlocking {
         val graph = FakeGraph { _, _, _ -> qr(listOf("nodes", "archives", "profiles", "old"), listOf(774, 0, 1, 241)) }
-        val memory = Memory(jarvis, graph, FakeChat())
+        val memory = Memory(jarvis, graph, FakeChat()).also { it.settings.inboxWall = false }
         memory.settings.offloadFirst = false; memory.settings.clearWaiting() // these tests are about the phone running requests itself; offload first has its own tests
         val said = memory.setUpGraphNow()
         assertTrue(said.startsWith("Setup refused"), said)

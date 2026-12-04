@@ -2,6 +2,9 @@ package com.kbhatiya999.jarvis
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,28 +40,35 @@ internal fun GoogleUsersBlock(vm: JarvisViewModel) {
     val valid = email.isBlank() || GeminiLinks.isEmail(email)
     val emails = settings.googleEmails()
     run {
-        Hint("The email you use with Gemini. Jarvis opens Gemini and AI Studio as that account. It is used for that and nothing else: never sent to a model.")
-        if (emails.isEmpty()) Hint("None yet.")
-        else Group {
+        Block("Google users") {
+            Hint("The email you use with Gemini. Jarvis opens Gemini and AI Studio as that account. It is used for that and nothing else: never sent to a model.")
+            if (emails.isEmpty()) Hint("None yet.")
             // The email gets the whole width (it used to wrap beside two buttons); what can be done with it sits on its own line under it.
             emails.forEachIndexed { i, e ->
                 val default = e == settings.webEmail()
-                PrefRow(e, if (default) "Default: Gemini opens as this account" else null, last = true) { if (default) Chip("Default", ChipKind.Ok) }
-                Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 4.dp), horizontalArrangement = Arrangement.End) {
+                if (i > 0) BlockDivider()
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(e, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        if (default) Text("Default: Gemini opens as this account", color = Ui.Muted, fontSize = 13.sp)
+                    }
+                    if (default) Chip("Default", ChipKind.Ok)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     if (!default) AppButton("Make default", ButtonKind.Text) { settings.googleEmail = e }
                     AppButton("Remove", ButtonKind.Danger) { settings.removeGoogleEmail(e) }
                 }
-                if (i != emails.lastIndex) HorizontalDivider()
             }
-        }
-        SectionLabel("Add a Google user")
-        OutlinedTextField(
-            value = email, onValueChange = { email = it }, label = { Text("Email") }, placeholder = { Text("you@gmail.com") }, singleLine = true, isError = !valid,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth(),
-        )
-        if (!valid) Hint("That does not look like an email address.", Ui.Bad)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            AppButton("Add", ButtonKind.Primary, enabled = email.isNotBlank() && valid) { if (settings.addGoogleEmail(email)) email = "" }
+            BlockDivider()
+            BlockTitle("Add a Google user")
+            OutlinedTextField(
+                value = email, onValueChange = { email = it }, label = { Text("Email") }, placeholder = { Text("you@gmail.com") }, singleLine = true, isError = !valid,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth(),
+            )
+            if (!valid) Hint("That does not look like an email address.", Ui.Bad)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                AppButton("Add", ButtonKind.Done, enabled = email.isNotBlank() && valid) { if (settings.addGoogleEmail(email)) email = "" }
+            }
         }
         InfoCard("If a page opens as the wrong account",
             "The page may ignore the email: Google decides. In the page, tap your picture at the top right and choose the right account once. " +

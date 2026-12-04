@@ -168,8 +168,10 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
             return Jarvis.setUp(AndroidPlatform(context.applicationContext)).also {
                 it.languageCode = AppLog.languageCode()
                 AgentAndroid.attach(context, it.agent)
-                if (it.memory.handOffHost == null) it.memory.handOffHost = GeminiHandOff(context.applicationContext, { it.memory.settings.webEmail() }, { it.memory.settings.handOffInBrowser }, { it.memory.settings.geminiFillMode }, { it.memory.settings.geminiReadReply }, { it.memory.settings.geminiSwitchAccount }, { it.memory.settings.geminiSpeakForMe })
+                if (it.memory.handOffHost == null) it.memory.handOffHost = GeminiHandOff(context.applicationContext, { it.memory.settings.webEmail() }, { it.memory.settings.handOffInBrowser }, { it.memory.settings.geminiFillMode }, { it.memory.settings.geminiReadReply }, { it.memory.settings.geminiSwitchAccount }, { it.memory.settings.geminiSpeakForMe }, { it.memory.settings.geminiSendUnreadable }, { origin, id -> it.memory.admit(origin, id).interrupts })
                 if (it.memory.proactiveHost == null) it.memory.proactiveHost = AndroidProactive(context.applicationContext)
+                if (it.listenModeHost == null) it.listenModeHost = AndroidListenMode(context.applicationContext, it)
+                if (it.talkAudio == null) it.talkAudio = AndroidTalkAudio(context.applicationContext) // 16/3.2
                 watchNetwork(context.applicationContext, it)
             }
         }

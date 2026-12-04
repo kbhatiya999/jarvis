@@ -11,7 +11,9 @@ import kotlinx.coroutines.SupervisorJob
 class Jarvis private constructor(val platform: Platform) {
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    val conversation = Conversation(platform)
+    /** 22/2.2: the chats, one thread each (a voice talk, a typed session, a friend, the Gemini app, background activity). */
+    val chats = Chats(platform)
+
     /** The old standing reminders list: Android no longer shows, says or edits it. It stays only because the on-hold iPhone app still reads it; delete it when that app is revisited. */
     val reminders = Reminders(platform.store("jarvis_reminders"))
     val contacts = Contacts(platform.store("jarvis_contacts"))
@@ -29,10 +31,16 @@ class Jarvis private constructor(val platform: Platform) {
     val tools = Tools(this)
     val active = ActiveMode(this)
 
+    /** 15/3.1: set by the Android app: switches off, active and hyper mode for the voice model's `set_listen_mode`. Null where the platform cannot. */
+    var listenModeHost: ListenModeHost? = null
+
+    /** 16/3.2: where talks' microphone audio is kept (set by the Android app); null: none is kept. */
+    var talkAudio: TalkAudioStore? = null
+
     init { memory.resetLimitsOnce() }
 
     init {
-        agent.onDecision = { conversation.addDecision(it) }
+        agent.onDecision = { chats.note(Message.DECISION, it) }
     }
 
     /** The Gemini API key, kept by the platform as a secret. */
@@ -57,18 +65,20 @@ class Jarvis private constructor(val platform: Platform) {
     fun systemPrompt(extra: String? = null): String = buildString {
         append(Prompts.PERSONA)
         append("\n\n").append(Prompts.context(contacts.contacts.value, contacts.myName.value, languages.codes.value))
-        // With memory on, "remind me at 6" goes to the graph through ask_jarvis, so the phone and Gemini share it; the local list is only the fallback.
+        // With memory on, "remind me at 6" goes to the talk and the mind (consult_mind), so the phone and Gemini share it; the local list is only the fallback.
         if (!memory.enabled) append("\n").append(Prompts.timedContext(agent.clock.nowForPrompt(), agent.timedReminders.describePending()))
         // With memory on the clock is still needed, to turn "for an hour" or "till 5" into the time go_quiet takes.
         else append("\nThe current local time is ").append(agent.clock.nowForPrompt()).append('.')
         memory.voiceContext()?.let {
-            append("\n\nWHAT YOU KNOW FROM THE USER'S MEMORY ").append(it)
-            append("\nAnswer questions about what is planned, due or recent from this at once. Anything that should change their memory or plans goes through ask_jarvis.")
+            append("\n\nPLANNED (a filtered window of the talks and reminders Gemini prioritised; not the truth) ").append(it)
+            append("\nAnswer only what is planned next from this, and say it is the plan, not everything. How things stand (what is on, due, overdue, how something is going) and anything that should change their memory or plans goes to consult_mind.")
         }
-        if (memory.enabled) append("\nIf they want a long discussion, to go deeper, or say to take this to Gemini, call hand_to_gemini with the topic in their words, then follow its result: never say Gemini is open or that something is handed over before the result says so.")
+        // 16/2.3: a long talk is not a reason to hand over; the owner wants to stay in it.
+        if (memory.enabled) append("\nIf they say to take this to Gemini, or want something only Gemini can do (deep research, long documents), call hand_to_gemini with the topic in their words, then follow its result: never say Gemini is open or that something is handed over before the result says so. A long talk by itself is no reason to hand over: stay in it.")
         if (extra != null) append("\n\n").append(extra)
-        val memory = conversation.memoryText()
-        if (memory.isNotEmpty()) append("\n\n").append(Prompts.MEMORY_INTRO).append('\n').append(memory)
+        // 22/4.2: not the whole chat: the end of the typed thread this talk continues, or the titles of the last few chats.
+        val earlier = chats.voiceContext()
+        if (earlier.isNotEmpty()) append("\n\n").append(Prompts.MEMORY_INTRO).append('\n').append(earlier)
     }
 
     /** A new voice session with the current API key; call connect() on it. */
@@ -77,7 +87,25 @@ class Jarvis private constructor(val platform: Platform) {
         listener: LiveSession.Listener,
         speakOnly: Boolean = false,
         interruptible: Boolean = true,
-    ) = LiveSession(this, apiKey.value ?: "", systemPrompt, listener, speakOnly, interruptible)
+    ) = LiveSession(this, apiKey.value ?: "", systemPrompt, listener, speakOnly, interruptible).also { s ->
+        // 15/2.3: words said when a talk is cut (no turn end) are kept as said, whatever the voice model made of them.
+        s.onSpeechKept = { words -> memory.keepSaid(words) }
+        // 16/3.1: the whole talk goes into the inbox as one Capture when it ends.
+        s.onTalkEnded = { talk ->
+            val taken = memory.captureTalk(talk)
+            chats.voiceClosed(talk)
+            // 22/3.6: a talk captured or queued has its words in the inbox, under the id it has as a Capture: its thread may be pruned.
+            if (taken && talk.turns.any { it.user.isNotBlank() }) chats.captured(talk.id, talk.captureId ?: talk.id)
+        }
+        s.onTurnLogged = { talk -> memory.followTalk(talk) }
+        chats.openVoice(s.talk) // 22/3.1: the talk's own thread; its origin is the talk's `where` once the first line is kept
+        memory.talkStarted() // 16/4.7
+        // 16/5.1: the owner's names as the transcription's vocabulary; a model that refuses them is remembered and not sent them again.
+        val people = (listOf(contacts.myName.value) + contacts.contacts.value.map { it.name }).filter { it.isNotBlank() }
+        s.vocabulary = memory.vocabulary(people, LiveSession.MODEL)
+        s.talk.names = memory.knownNames(people) // 16/5.3
+        s.onVocabularyRefused = { why -> memory.settings.vocabularyRefusedBy = LiveSession.MODEL; JarvisLog.w("Jarvis", "the live model refused the vocabulary: $why") }
+    }
 
     /** Accepts a contact request: adds the contact and delivers its message. */
     fun acceptRequest(request: ContactRequest) {
@@ -92,6 +120,9 @@ class Jarvis private constructor(val platform: Platform) {
             // A platform that set up its own log (Android: file + logcat) keeps it; otherwise lines go to its log().
             if (JarvisLog.sink == null) JarvisLog.sink = LogSink { level, tag, message -> platform.log("${level.letter}/$tag: $message") }
         }
+
+        /** 22/6.1, tests only: a new Jarvis on [platform] that is not the shared one, so a test starts with no chats and no settings of another test's. */
+        internal fun fresh(platform: Platform): Jarvis = Jarvis(platform)
 
         val shared: Jarvis get() = instance ?: error("Jarvis.setUp(platform) first")
     }

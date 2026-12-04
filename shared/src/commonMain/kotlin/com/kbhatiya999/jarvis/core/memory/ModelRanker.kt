@@ -1,5 +1,9 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import dev.freellm.ModelRef
+import dev.freellm.ModelStats
+import dev.freellm.Provider
+
 /** Where a model stands for the ranking. [OK] and [UNTESTED] may run; the others are held back and listed after the ones that may. [LIMIT]: the free requests of its account are used up (or kept for the person's own requests). */
 enum class ModelState { OK, UNTESTED, RESTING, LIMIT, FAILED, TOO_SMALL, NO_KEY }
 

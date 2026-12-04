@@ -6,6 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import dev.freellm.Provider
 
 /** Google's websites open as the person's email (`authuser=<email>`), never as an account number (`/u/N`); the email is used for that and nothing else. */
 class GeminiLinksTest {

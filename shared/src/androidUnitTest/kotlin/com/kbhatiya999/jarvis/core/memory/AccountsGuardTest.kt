@@ -4,14 +4,14 @@ import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** 11/2: Accounts is one place with three doors (Settings, the three dots, Essentials), keys left Models, and the Gemini email is typed where Essentials shows it. */
+/** 11/2: Accounts is one place with doors from Settings and Every day (24/2.1: no longer the three dots, which end with Settings), keys left Models, and the Gemini email is typed where Essentials shows it. */
 class AccountsGuardTest {
     private val dir = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
     private fun code(name: String) = java.io.File(dir, name).readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") }.joinToString("\n")
 
     @Test fun accountsHasThreeDoorsAndARoute() {
-        assertTrue("vm.open(\"accounts\", \"settings\")" in code("SettingsScreen.kt"), "Settings has an Accounts row")
-        assertTrue("MenuItem(\"Accounts\")" in code("ChatScreen.kt"), "the three dots have Accounts")
+        assertTrue("vm.open(\"accounts\", \"settings\")" in code("SettingsScreen.kt"), "Settings has an Accounts & free tiers row")
+        assertTrue("MenuItem(\"Accounts\")" !in code("ChatScreen.kt") && "MenuItem(\"Settings\")" in code("ChatScreen.kt"), "24/2.1 the three dots lead to Settings, where Accounts & free tiers is")
         assertTrue("SettingEntry(\"accounts\"" in code("SettingControls.kt"), "Essentials can show Accounts")
         assertTrue("vm.screen == \"accounts\" -> AccountsScreen(vm)" in code("MainActivity.kt"), "the route")
     }
@@ -30,14 +30,13 @@ class AccountsGuardTest {
         assertTrue("OutlinedTextField" in entry && "addGoogleEmail(email)" in entry && "isEmail(email)" in entry, "an email field that validates and saves")
     }
 
-    /** 11/6: Gemini is two round icons in the top bar's icon row (a menu: app or web; Gemini Live), not a banner. */
-    @Test fun geminiIsTwoRoundIconsInTheTopBarRow() {
+    /** 36/2.1 (was 11/6 and 14/9: Gemini as two round icons and a menu item): the top bar keeps search, active and quiet; nothing of Gemini is on the chat screen or in the kit's icons. */
+    @Test fun theTopBarHasNoGeminiIconsAndTheChatMenuHasNoGeminiItems() {
         val chat = code("ChatScreen.kt")
-        for (piece in listOf("SearchIconButton(", "ActiveIconButton(", "QuietIconButton(", "GeminiIconButton(", "GeminiLiveIconButton {")) assertTrue(piece in chat, "$piece is in the bar")
-        assertTrue("\"Gemini app" in chat && "\"Gemini on the web" in chat && "vm.talkInGemini()" in chat, "the menu has the app and the web; Live has its own icon")
-        assertFalse("private fun GeminiBar" in chat || "\"Gemini first\"" in chat || "Ask Gemini ▾" in chat, "no banner and no wide button")
+        for (piece in listOf("SearchIconButton(", "ActiveIconButton(", "QuietIconButton(")) assertTrue(piece in chat, "$piece is in the bar")
+        for (gone in listOf("GeminiMicIconButton", "GeminiTargetIconButton", "MenuItem(\"Gemini Live\")", "vm.talkInGemini()", "vm.micInGemini()", "GeminiWaiting(", "HandOffCard(")) assertFalse(gone in chat, "$gone moved to the Gemini tab (36/2.1)")
         val kit = java.io.File(dir, "UiKit.kt").readText()
-        assertTrue("fun GeminiIconButton(" in kit && "fun GeminiLiveIconButton(" in kit && "IconAction(GeminiSparkIcon" in kit && "IconAction(LiveWaveIcon" in kit, "both are round IconActions")
+        assertFalse("fun GeminiMicIconButton(" in kit || "fun GeminiTargetIconButton(" in kit, "the kit has no Gemini bar icons")
     }
 
     /** 11/6.2: Accounts shows accounts and keys only: no model results, allowances or model tests (those are on the Models page). */
@@ -48,4 +47,15 @@ class AccountsGuardTest {
         val tab = models.substring(models.indexOf("internal fun KeysTab"), models.indexOf("private fun keyDot"))
         assertFalse("testAllKeys" in tab, "testing every model is on the Models page, not in Accounts")
     }
+
+    /** 14/10: a wrong account stops the run and brings the person back to Jarvis; an unreadable one in the app is typed and never sent unless the owner allowed it, and the setting exists and is off by default. */
+    @Test fun aWrongOrUnreadableAccountSendsNothingAndComesBack() {
+        val watcher = code("GeminiAccountWatcher.kt")
+        assertTrue("if (r.stop != null) comeBack()" in watcher && "FLAG_ACTIVITY_REORDER_TO_FRONT" in watcher && "MainActivity::class.java" in watcher, "a stop brings Jarvis back")
+        assertTrue("r.steps.removeAll { it in SENDING }" in watcher && "Step.SEND, Step.WAIT_REPLY, Step.READ_REPLY, Step.SPEAK, Step.LIVE" in watcher, "nothing that sends or speaks survives an unreadable account")
+        assertTrue("sendUnreadable = r.sendUnreadable" in watcher && "COPIED" in watcher, "the setting reaches the decision, and the stop says the request is still copied")
+        assertTrue("sendUnreadable()" in code("GeminiHandOff.kt") && "geminiSendUnreadable" in code("AndroidPlatform.kt"), "the app run is given the setting")
+        assertTrue("\"gemini-send-unreadable\"" in code("SettingControls.kt") && "gemini-send-unreadable" in code("GeminiAppScreen.kt"), "the owner can turn it on from the Gemini app screen")
+    }
+
 }

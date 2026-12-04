@@ -1,5 +1,8 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import dev.freellm.ModelRef
+import dev.freellm.Provider
+
 /** What a model is suggested for. VOICE is the Gemini Live model, a constant in LiveSession; it is not in the lists. ROUTER marks the small model that classifies a request. */
 enum class Role { LIGHT, HEAVY, ROUTER, VOICE }
 
@@ -59,7 +62,7 @@ object ModelCatalog {
      * A model whose requests count against a small daily allowance of the whole account: OpenRouter's free models (ids ending in `:free`, and the free router), 50 a day without
      * credit and 1000 with $10. Gemini's and Groq's limits are per model or per key and handled by their own quota rules.
      */
-    fun isFreeLimited(ref: ModelRef) = ref.provider == Provider.OPENROUTER && (ref.id.endsWith(":free") || ref.id == "openrouter/free")
+    fun isFreeLimited(ref: ModelRef) = ref.isFreeLimited // 25/6.6: the provider's own data, [dev.freellm.Provider.sharedFreeAllowance]
 
     private val light = setOf(Role.LIGHT)
     private val lite = setOf(Role.LIGHT, Role.ROUTER)

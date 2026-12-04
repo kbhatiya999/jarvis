@@ -18,7 +18,7 @@ object SkillText {
      * The version of these instructions. Every write carries it in `by` ('gemini:<version>' from the Gemini app), so the phone can tell which version
      * Gemini is running and ask the person to paste the new one. Raise it whenever the text changes in a way Gemini should have.
      */
-    const val SKILL_VERSION = "7"
+    const val SKILL_VERSION = "14"
 
     /**
      * The system prompt for one run on the phone, composed for its lane ([SkillKit]): a deep run, a wake, or the quick side. [profile] is the profile text, or empty if there is none yet. [known]: what the app already
@@ -37,8 +37,11 @@ object SkillText {
         alreadySaved: List<String> = emptyList(),
         wake: String? = null,
         voice: Boolean = false,
+        brief: Boolean = false,
+        /** 19/5.1 A quick run that may only read (behind the inbox wall): the lean [Lane.READ]. */
+        read: Boolean = false,
     ): String = SkillKit.compose(
-        lane = when { deep -> Lane.DEEP; wake != null -> Lane.WAKE; else -> Lane.ANSWER },
+        lane = when { deep -> Lane.DEEP; wake != null -> Lane.WAKE; brief -> Lane.BRIEF; read -> Lane.READ; else -> Lane.ANSWER },
         tz = tz, profile = profile, nowLocal = nowLocal, maxCalls = maxCalls, thirdParty = thirdParty, known = known, eventId = eventId,
         alreadySaved = alreadySaved, wake = wake, voice = voice,
     )
@@ -54,7 +57,30 @@ object SkillText {
         .replace("{{PROFILE}}", PROFILE_QUERY)
         .replace("{{TZ}}", "\$tz")
         .replace("{{CALLS}}", "6")
-        .trim()
+        .trim() + "\n\n" + geminiSetup()
+
+    /**
+     * 17/1.2 The SETUP section of the Gemini skill: Gemini sets an empty database up by itself, repairs one that is set up (only adds what is missing),
+     * and sets up beside other data only when the user forces it. Built from [MemorySchema], so it creates exactly what the app's "Set up memory" does.
+     */
+    fun geminiSetup(): String {
+        val n = MemorySchema.NAMES.size
+        val statements = MemorySchema.ddl.mapIndexed { i, s -> "${i + 1}. $s" }.joinToString("\n")
+        return """
+SETUP. You set the memory up yourself; the Jarvis app is not needed. Follow this when ready is 0, or when the user asks you to set up, repair, check or force the setup of their memory. Every setup statement only adds what is missing (IF NOT EXISTS, MERGE ... ON CREATE): it never changes or deletes anything, so running it again is safe. Never delete or change data to make setup work.
+- (1) Run SETUP STATUS (Read Cypher). nodes 0: the database is empty: set it up (say so in one line; no need to ask). archives 1: it is already set up: when the user asked, run the setup as a repair (it adds only what is missing) and say what it added. old above 0: it holds the user's earlier Jarvis memory (Sphere, Intention, Fact): do not set up; say it is moved with the Jarvis app (Settings, Export memory, then Convert), unless the user forces the setup. Anything else: it holds other data (say how many nodes): do not set up unless the user forces it.
+- Forcing: the user says to set it up anyway after you told them what is there. Before a forced setup on a database with data, say once that the Jarvis layout will be added beside what is there, nothing will be changed or deleted, and you will read and write only the new layout from then on (the earlier data will not be read or moved). Then go on.
+- (2) Run SETUP CHECK (Read Cypher). present is how many of the $n constraints and indexes exist, have is which. (3) Run, one per Write Cypher call and in order, every SETUP STATEMENT whose name is not in have (the name follows CREATE CONSTRAINT, CREATE INDEX or CREATE FULLTEXT INDEX). If Read Cypher refuses SETUP CHECK, run all of them. (4) Run SETUP SEED (Write Cypher); it returns archive 'archive', slots 7 and profile 'me'. (5) Run CALL db.awaitIndexes(60) (Write Cypher), then SETUP CHECK again. Setup is done only when present is $n and the seed returned those three values; then say it is ready, and ask for what the profile lacks (name, pronouns, timezone, language) as THE USER AND THE CLOCK says.
+- A statement that fails: stop, say which one and the error in plain words, and never claim setup is done. A unique constraint fails when existing data holds the same id twice: tell the user and ask; never delete data to fix it.
+- The tool-call limit does not apply to setup: it may take up to ${n + 4} calls. If you are stopped before the end, say how far you got; the next turn starts again at SETUP CHECK and runs only what is still missing. Record the session (if at all) only once setup is done.
+
+SETUP STATUS: ${MemorySchema.STATE_QUERY}
+SETUP CHECK: ${MemorySchema.CHECK_QUERY}
+SETUP STATEMENTS ($n, in this order):
+$statements
+SETUP SEED: ${MemorySchema.SEED_ONE}
+""".trim()
+    }
 
     /**
      * The convert command and its queries: the section that makes the skill able to form the earlier memory (see [MemoryConvert] for the app's half).

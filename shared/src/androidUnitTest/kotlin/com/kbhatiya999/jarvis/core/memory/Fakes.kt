@@ -7,6 +7,13 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import dev.freellm.ChatClient
+import dev.freellm.ChatMessage
+import dev.freellm.ChatReply
+import dev.freellm.LlmException
+import dev.freellm.ModelRef
+import dev.freellm.ToolCall
+import dev.freellm.ToolDef
 
 /** A result from plain values: `qr(listOf("a","b"), listOf(1, "x"))`. */
 fun qr(fields: List<String>, vararg rows: List<Any?>, counters: JsonObject? = null) =
@@ -67,4 +74,12 @@ class FakeHost : HandOffHost {
     val targets = mutableListOf<GeminiTarget>()
     override fun handOff(prompt: String, interactive: Boolean, target: GeminiTarget): String { prompts += prompt to interactive; targets += target; return "Copied (fake)." }
     override fun openGemini(interactive: Boolean, target: GeminiTarget): String { targets += target; return "Opened (fake)." }
+    /** 16/6.2: the "N changes ready" notifications shown (title to text), and how many times it was taken away. */
+    val ready = mutableListOf<Pair<String, String>>()
+    var readyCleared = 0
+    override fun changesReady(title: String, text: String): Boolean { ready += title to text; return true }
+    override fun clearChangesReady() { readyCleared++ }
+    /** 36/3.1: how many requests waited each time the Gemini tab was offered instead of opening Gemini. */
+    val tabOffers = mutableListOf<Int>()
+    override fun offerTab(waiting: Int): String { tabOffers += waiting; return "Queued (fake)." }
 }

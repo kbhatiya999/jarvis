@@ -9,6 +9,13 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import dev.freellm.DailyLimit
+import dev.freellm.LlmException
+import dev.freellm.ModelOutcome
+import dev.freellm.ModelRef
+import dev.freellm.OpenAiCompatClient
+import dev.freellm.PingKind
+import dev.freellm.Provider
 
 /** OpenRouter's free models are one small allowance a day for the whole account: seen in its refusal, held for every free model, counted, and kept from background work. */
 class FreeLimitTest {

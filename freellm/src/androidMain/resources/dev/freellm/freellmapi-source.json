@@ -1,0 +1,13 @@
+{
+  "url": "https://api.freellmapi.co/v1/latest",
+  "snapshotVersion": "2026.11.30",
+  "generatedAt": "2026-11-30T23:00:46.213Z",
+  "tier": "monthly",
+  "fetchedAt": "2026-12-02T03:16:06Z",
+  "sha256": "0c5d3dc5bdcaa125e4ec2aa855131150b0c6df6f29fd7a86e95e83ac421ac843",
+  "signature": "7IS2sNnDO8/CNJIhieQv4PQ63QP7Wknm/4h7//1lHHgte8nxJN+WlOFCbyKuiIvSdhEIsOiytTQyVfC3hbx/Dw==",
+  "repository": "https://github.com/tashfeenahmed/freellmapi",
+  "repositoryCommit": "3871379c4d419ce2b1e02c45c6ee14243e783bcf",
+  "licence": "MIT (the repository code, (c) 2026 Tashfeen Ahmed)",
+  "licenceNote": "The catalogue data is served by api.freellmapi.co and its own licence is not stated; only the repository code is MIT. The public monthly tier is what every free install of FreeLLMAPI fetches without a key. Keep the MIT notice and credit FreeLLMAPI (https://github.com/tashfeenahmed/freellmapi) where this data is shipped; ask the author before redistributing it in a published library."
+}

@@ -30,11 +30,25 @@ object SelfCheck {
 
     fun run(context: Context): List<Check> {
         val checks = listOf(
-            micCheck(context), serviceCheck(), accessCheck(context), batteryCheck(context), assistantCheck(context),
+            micCheck(context), serviceCheck(context), accessCheck(context), batteryCheck(context), assistantCheck(context),
             googleCheck(context), homeCheck(context),
         )
         JarvisLog.i("Check", checks.joinToString("; ") { "${it.title}=${when (it.ok) { true -> "ok"; false -> "FAIL"; null -> "info" }}" })
         return checks
+    }
+
+    /** 27/4.3 The five things the routine path needs, in the order the page shows them: access, connected, active mode, battery, microphone. */
+    fun routineChecks(c: Context): List<Check> {
+        val on = RoutineListener.hasAccess(c)
+        val access = Check("Notification access", on, if (on) "Allowed: Jarvis can see the routine's notification." else "Off: Jarvis cannot see the routine's notification.",
+            if (on) null else "Open notification access") { openNotificationAccess(c) }
+        val live = on && RoutineListener.connected
+        val connected = Check("Listener connected", live, when {
+            live -> "The system is delivering notifications to Jarvis."
+            on -> "Allowed, but the system has not connected it. Switch it off and on again."
+            else -> "Not connected until notification access is on."
+        }, if (live || !on) null else "Open notification access") { openNotificationAccess(c) }
+        return listOf(access, connected, serviceCheck(c), batteryCheck(c), micCheck(c))
     }
 
     private fun micCheck(c: Context): Check {
@@ -44,10 +58,13 @@ object SelfCheck {
         }
     }
 
-    private fun serviceCheck(): Check {
+    private fun serviceCheck(c: Context): Check {
         val ok = ActiveModeService.running
+        // 27/1.3: a refused start no longer switches active mode off; say when it happened, so "on but not running" is explained.
+        val failed = ActiveModeService.lastStartFailedAt(c).takeIf { !ok && it > 0 }
+            ?.let { " Android last refused to start it at ${java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.getDefault()).format(java.util.Date(it))}: opening Jarvis starts it again." }.orEmpty()
         return Check("Active mode is running", ok, if (ok) "Jarvis is on and holding the microphone service." else
-            "Turn Active mode on (Settings › Active mode). If you did and it stops, your phone is closing it: see the battery line.")
+            "Turn Active mode on (Settings › Active mode). If you did and it stops, your phone is closing it: see the battery line.$failed")
     }
 
     private fun accessCheck(c: Context): Check {

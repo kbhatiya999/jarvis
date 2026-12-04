@@ -1,0 +1,34 @@
+{
+  "models": [
+    {
+      "provider": "GEMINI", "id": "gemini-3.8-flash",
+      "note": "the catalogue lists no limits for it: they are learned from its refusals (per project and model), only ever tighter",
+      "checked": "2026-12-01"
+    },
+    {
+      "provider": "GROQ", "id": "qwen/qwen3.8-27b",
+      "limits": { "tpm": null, "itpm": 7000 },
+      "source": "input tokens a minute from a real Groq account's refusal (\"input tokens per minute (ITPM): Limit 7000\")",
+      "note": "the catalogue says 70K tokens a minute; a real account was refused at 7,000 input tokens a minute",
+      "checked": "2026-12-01"
+    },
+    {
+      "provider": "NVIDIA", "id": "nvidia/nemotron-3-ultra-550b-a55b",
+      "limits": { "rpm": null }, "pool": { "rpm": 40 },
+      "source": "NVIDIA's 40 requests a minute count for the whole account, not per model",
+      "checked": "2026-12-01"
+    },
+    {
+      "provider": "NVIDIA", "id": "nvidia/nemotron-3-super-120b-a12b",
+      "limits": { "rpm": null }, "pool": { "rpm": 40 },
+      "source": "NVIDIA's 40 requests a minute count for the whole account, not per model",
+      "checked": "2026-12-01"
+    },
+    {
+      "provider": "OPENROUTER", "id": "nvidia/nemotron-3.5-lightning:free",
+      "limits": { "rpd": null }, "pool": { "rpd": 50 },
+      "source": "OpenRouter's 50 free requests a day count for the whole account (1,000 after $10 of credit; a limit learned from a refusal never raises it)",
+      "checked": "2026-12-01"
+    }
+  ]
+}

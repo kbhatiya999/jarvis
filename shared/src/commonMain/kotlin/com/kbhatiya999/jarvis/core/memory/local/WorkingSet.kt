@@ -1,7 +1,15 @@
 package com.kbhatiya999.jarvis.core.memory.local
 
 import com.kbhatiya999.jarvis.core.Platform
+import com.kbhatiya999.jarvis.core.memory.Contract
+import com.kbhatiya999.jarvis.core.memory.Pause
+import com.kbhatiya999.jarvis.core.memory.DayReport
+import com.kbhatiya999.jarvis.core.memory.RoutineRhythm
+import com.kbhatiya999.jarvis.core.memory.ContractCheck
+import com.kbhatiya999.jarvis.core.memory.ContractCounts
 import com.kbhatiya999.jarvis.core.memory.GraphStore
+import com.kbhatiya999.jarvis.core.memory.Slipping
+import com.kbhatiya999.jarvis.core.memory.Urgency
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -16,6 +24,12 @@ import kotlinx.serialization.json.longOrNull
 data class Intention(
     val aboutId: String, val about: String, val dueMs: Long, val action: String = "check-in", val reason: String = "",
     val moveId: String? = null, val visibility: String = "normal", val by: String? = null,
+    /** 21/3.2 When the step was planned (the Move's `at`): a step planned after a phone change was made is Gemini's newer word, so the change is flagged as in conflict. */
+    val createdMs: Long? = null,
+    /** 30/2.1 The latest time the step is still useful (the Move's `window_end`, which the skill does not write yet): null means the default of [com.kbhatiya999.jarvis.core.memory.ContractCheck.DEFAULT_WINDOW_HOURS] hours after [dueMs]. */
+    val windowEndMs: Long? = null,
+    /** 30/7.2 Where the step fits (the Move's `fit`: desk, home, calls or anywhere); empty when the skill that planned it did not write one. The gate reads it ([com.kbhatiya999.jarvis.core.memory.SpeakPolicy.fitBlock]). */
+    val fit: String = "",
 )
 
 /**
@@ -39,60 +53,162 @@ data class WorkingSet(
     /** Journal entries Gemini has not sorted yet (vault ones are never counted) and when the last entry was written. Counts only: the words of an entry are never in the working set. */
     val unsortedJournal: Int = 0,
     val lastJournalMs: Long? = null,
+    /** 14/3.1 The Basics record as last written (by Gemini or the phone): when, by whom and its JSON payload. A snapshot with a time, never the truth ([com.kbhatiya999.jarvis.core.memory.Basics]). */
+    val basicsAtMs: Long? = null,
+    val basicsBy: String? = null,
+    val basicsPayload: String? = null,
+    /** 21/5.1 What Gemini last wrote about the phone's change log (version, settled entries, Capture statuses); null before the first read that carries it. */
+    val sync: PhoneSyncInfo? = null,
+    /** 21/3.2 The ids of the items a change on this phone touches and Gemini has not applied: only the view has any (the base never does). */
+    val changedOnPhone: Set<String> = emptySet(),
+    /** 30/2.2 How many nodes break each rule of the contract (counts only), or null when the row carries none (a copy saved before it existed). */
+    val contract: ContractCounts? = null,
+    /** 30/7.1 What the skill's `Contract` node says (null: no node, so the skill never introduced itself and no feature that needs it is on). Replaces the search of every `by`. */
+    val handshake: Contract.Handshake? = null,
+    /** 30/6.3 The graph's `Move.outcome` history of the last 14 days (counts and ids only), the ledger's source after a reinstall. */
+    val history: List<History> = emptyList(),
 ) {
+    /** 30/6.3 One closed step of the graph's history: what Jarvis planned ([action]), who it was about, when it was due and made, and what the person did ([outcome]: acted, ignored, snoozed, dismissed). No words. */
+    data class History(val action: String, val outcome: String, val aboutId: String, val dueMs: Long?, val atMs: Long?)
+
     /** The version of the skill Gemini last wrote with ("4"), or null if Gemini has not written yet. */
     val geminiSkillVersion: String? get() = geminiBy?.removePrefix("gemini:")?.takeIf { it.isNotBlank() }
 
     fun list(name: String): List<JsonObject> = (sections[name] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
 
     /** What is in the way of an active want, for a screen to list (the app has no JSON of its own). */
-    data class Hurdle(val title: String, val want: String, val dueMs: Long?)
+    data class Hurdle(val title: String, val want: String, val dueMs: Long?, val id: String? = null)
 
-    val hurdles: List<Hurdle> get() = list("hurdles").mapNotNull { o -> Hurdle(o.str("hurdle") ?: return@mapNotNull null, o.str("want").orEmpty(), o.long("due_ms")) }
+    val hurdles: List<Hurdle> get() = list("hurdles").mapNotNull { o -> Hurdle(o.str("hurdle") ?: return@mapNotNull null, o.str("want").orEmpty(), o.long("due_ms"), o.str("id")) }
 
     /** A routine due today, for Today to list. [reported] is how today's went (done, skipped, partial, missed, unsure), or null while nothing was said. [winStart] and [winEnd] are minutes after local midnight. */
-    data class Routine(val id: String, val title: String, val essential: Boolean, val winStart: Long?, val winEnd: Long?, val reported: String?, val visibility: String)
-    val routines: List<Routine> get() = list("routines").mapNotNull { o ->
-        Routine(o.str("id") ?: return@mapNotNull null, o.str("title").orEmpty(), o.bool("essential") == true, o.long("win_start"), o.long("win_end"), o.str("reported"), o.str("vis") ?: "normal")
-    }
+    data class Routine(
+        val id: String, val title: String, val essential: Boolean, val winStart: Long?, val winEnd: Long?, val reported: String?, val visibility: String,
+        /** 30/2.3 What the schedule is made from: `days` (ISO 1 to 7), `rrule`, `next_due_at`, `time_anchor`, and whether an active hard deadline depends on the routine. */
+        val days: Set<Int> = emptySet(), val rrule: String? = null, val nextDueMs: Long? = null, val timeAnchor: String? = null, val tied: Boolean = false,
+        /** 31/4.1 The new rhythms, the pause and the end date, and 31/4.2 the reports of the last 35 days (the day each is FOR, its type and count). */
+        val rhythm: RoutineRhythm = RoutineRhythm(), val reports: List<DayReport> = emptyList(),
+    )
+    private fun routineOf(o: JsonObject): Routine? = Routine(
+        o.str("id") ?: return null, o.str("title").orEmpty(), o.bool("essential") == true, o.long("win_start"), o.long("win_end"), o.str("reported"), o.str("vis") ?: "normal",
+        ((o["days"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toInt() } ?: emptyList()).toSet(), o.str("rrule"), o.long("next_due_ms"), o.str("time_anchor"), o.bool("tied") == true,
+        rhythmOf(o), reportsOf(o),
+    )
+
+    /** The routines due today by the graph's own day test (`days`, `next_due_at`), for Today and the prompt. */
+    val routines: List<Routine> get() = list("routines").mapNotNull(::routineOf)
+
+    /** 30/2.3 Routines read only because they have an `rrule` (the graph cannot evaluate it): the phone decides whether one is due on a day ([com.kbhatiya999.jarvis.core.memory.RoutineSchedule]). */
+    val ruleRoutines: List<Routine> get() = list("routine_rules").mapNotNull(::routineOf)
 
     /** A project or task due soon, for Today to list. */
-    data class Deadline(val id: String, val title: String, val dueMs: Long?, val hard: Boolean, val visibility: String)
-    val deadlines: List<Deadline> get() = list("deadlines").mapNotNull { o ->
-        Deadline(o.str("id") ?: return@mapNotNull null, o.str("title").orEmpty(), o.long("due_ms"), o.bool("hard") == true, o.str("vis") ?: "normal")
+    data class Deadline(
+        val id: String, val title: String, val dueMs: Long?, val hard: Boolean, val visibility: String,
+        /** 30/2.1 What the urgency and the slipping test are made from: `lead_days`, `criticality`, `essential`, the want's `next_nudge_at` and the Moves about it from the last day. */
+        val leadDays: Int? = null, val criticality: Int = 0, val essential: Boolean = false, val nextNudgeMs: Long? = null, val steps: List<Slipping.Step> = emptyList(),
+    ) {
+        val due: Urgency.Due get() = Urgency.Due(dueMs, hard, leadDays, criticality, essential)
+        val plan: Slipping.Plan get() = Slipping.Plan(nextNudgeMs, steps)
+        fun urgency(now: Long): Int = Urgency.of(due, now)
+        fun slipping(now: Long): Boolean = Slipping.isSlipping(due, plan, now)
     }
+    /** Deadlines in the order the read left them: most urgent first (30/2.1). */
+    val deadlines: List<Deadline> get() = list("deadlines").mapNotNull(::deadlineOf)
 
-    /** A fixed block of time, for Today to show. It has no id here: appointments are read-only on Today (moving one means changing its start, which no template does yet). */
-    data class Appointment(val title: String, val atMs: Long?, val visibility: String)
-    val appointments: List<Appointment> get() = list("appointments").mapNotNull { o -> Appointment(o.str("title") ?: return@mapNotNull null, o.long("at_ms"), o.str("vis") ?: "normal") }
+    /** A fixed block of time, for Today to show. Read-only on Today (moving one means changing its start, which no template does yet); 21/2.1 it has an id so the phone's copy can name it. */
+    data class Appointment(val title: String, val atMs: Long?, val visibility: String, val id: String? = null)
+    val appointments: List<Appointment> get() = list("appointments").mapNotNull { o -> Appointment(o.str("title") ?: return@mapNotNull null, o.long("at_ms"), o.str("vis") ?: "normal", o.str("id")) }
 }
+
+internal fun deadlineOf(o: JsonObject): WorkingSet.Deadline? = WorkingSet.Deadline(
+    o.str("id") ?: return null, o.str("title").orEmpty(), o.long("due_ms"), o.bool("hard") == true, o.str("vis") ?: "normal",
+    o.long("lead_days")?.toInt(), o.long("crit")?.toInt() ?: 0, o.bool("essential") == true, o.long("nudge_ms"),
+    (o["steps"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.mapNotNull { st -> Slipping.Step(st.str("action") ?: return@mapNotNull null, st.long("due_ms"), st.long("at_ms") ?: return@mapNotNull null) } ?: emptyList(),
+)
+
+/**
+ * 21/5.1 What the read says Gemini did with the phone's change log: the last `PhoneSync.version` (null before Gemini ever synced), the entries it settled in the last 14 days (id, status,
+ * note) and the status of each Capture the phone tracks. A copy, with the working set it came in.
+ */
+data class PhoneSyncInfo(
+    val version: Long?, val settled: List<Settled>, val captures: Map<String, String>,
+    /** 33/4.3 Captures in the graph still waiting for Gemini (status new or needs-asking), whoever wrote them, and the oldest one's end (epoch ms). */
+    val capturesWaiting: Int = 0, val capturesOldestMs: Long? = null,
+) {
+    data class Settled(val id: String, val status: String, val note: String?)
+
+    companion object {
+        fun fromRow(row: Map<String, JsonElement>): PhoneSyncInfo {
+            fun objs(k: String) = (row[k] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
+            return PhoneSyncInfo(
+                version = (row["sync_version"] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.let { it.longOrNull ?: it.contentOrNull?.toDoubleOrNull()?.toLong() },
+                settled = objs("settled").mapNotNull { o -> Settled(o.str("id") ?: return@mapNotNull null, o.str("status") ?: return@mapNotNull null, o.str("note")) },
+                captures = objs("captures").mapNotNull { o -> (o.str("id") ?: return@mapNotNull null) to (o.str("status") ?: return@mapNotNull null) }.toMap(),
+                capturesWaiting = (row["captures_waiting"] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.let { it.longOrNull ?: it.contentOrNull?.toDoubleOrNull()?.toLong() }?.toInt() ?: 0,
+                capturesOldestMs = (row["captures_oldest_ms"] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.let { it.longOrNull ?: it.contentOrNull?.toDoubleOrNull()?.toLong() },
+            )
+        }
+    }
+}
+
+/** 31/4.1 The rhythm fields of a routine row (the working-set and horizon reads name them the same). */
+internal fun rhythmOf(o: JsonObject): RoutineRhythm = RoutineRhythm(
+    perPeriod = o.long("per_period")?.toInt(), period = o.str("period"),
+    daysAllowed = ((o["days_allowed"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toInt() } ?: emptyList()).toSet(),
+    everyDays = o.long("every_days")?.toInt(), everyFrom = o.str("every_from"), onMiss = o.str("on_miss"), pauseUntil = o.str("pause_until"), endsOn = o.str("ends_on"),
+)
+
+/** 31/4.2 The reports of a routine row: `[{d: 'YYYY-MM-DD', t: type, c: count}]`. */
+internal fun reportsOf(o: JsonObject): List<DayReport> = (o["reports"] as? JsonArray)?.mapNotNull { e ->
+    val r = e as? JsonObject ?: return@mapNotNull null
+    DayReport(r.str("d") ?: return@mapNotNull null, r.str("t") ?: return@mapNotNull null, r.long("c")?.toInt()?.coerceAtLeast(1) ?: 1)
+} ?: emptyList()
 
 /** The one read that builds a [WorkingSet]. Read-only; datetimes come back as epoch milliseconds (the memory cannot return them directly). */
 object WorkingSetReader {
     /** `x.epochMillis` only when x really is a datetime (an old string value must not break the whole read). */
     private fun ms(x: String) = "CASE WHEN $x IS :: ZONED DATETIME THEN $x.epochMillis END"
 
+    /**
+     * 30/2.1 Every `collect(...)[..N]` is preceded by an `ORDER BY` in its own block (what is kept is what matters most, not what the store happened to return first), the deadline window is each deadline's
+     * own lead (the default [DEADLINE_DEFAULT_LEAD_DAYS] with none, at least a day) bounded below by [DEADLINE_OVERDUE_DAYS], and the Cypher carries what [Urgency] and [Slipping] are made of.
+     * 30/2.2 The counts of the contract checks come with the same row ([ContractCheck.countCalls]).
+     */
     val QUERY = """
 OPTIONAL MATCH (a:Archive {id: 'archive'}) WITH count(a) AS ready
 OPTIONAL MATCH (p:Person {id: 'me'}) WITH ready, p
 CALL { MATCH (m:Move)-[:ABOUT]->(n) WHERE m.outcome = 'pending' AND m.action <> 'hold' AND m.due_at >= datetime() - duration('P1D') AND m.due_at <= datetime() + duration('P2D') AND coalesce(m.visibility, 'normal') <> 'vault'
-  RETURN collect({move: m.id, action: m.action, reason: m.reason, due_ms: ${ms("m.due_at")}, about_id: n.id, about: coalesce(n.title, n.name, n.id), vis: coalesce(m.visibility, 'normal'), by: m.by})[..30] AS moves }
-CALL { MATCH (w:Want) WHERE w.status = 'active' AND w.next_nudge_at >= datetime() - duration('P1D') AND w.next_nudge_at <= datetime() + duration('P2D') AND NOT (w)-[:IN]->(:Archive) AND coalesce(w.visibility, 'normal') <> 'vault'
+  WITH m, n ORDER BY m.due_at, m.id
+  RETURN collect({move: m.id, action: m.action, reason: m.reason, due_ms: ${ms("m.due_at")}, made_ms: ${ms("m.at")}, window_ms: ${ms("m.window_end")}, fit: m.fit, about_id: n.id, about: coalesce(n.title, n.name, n.id), vis: coalesce(m.visibility, 'normal'), by: m.by})[..30] AS moves }
+CALL { MATCH (w:Want) WHERE ${Pause.active("w")} AND w.next_nudge_at >= datetime() - duration('P1D') AND w.next_nudge_at <= datetime() + duration('P2D') AND NOT (w)-[:IN]->(:Archive) AND coalesce(w.visibility, 'normal') <> 'vault'
+  WITH w ORDER BY w.next_nudge_at, w.id
   RETURN collect({about_id: w.id, about: w.title, due_ms: ${ms("w.next_nudge_at")}, vis: coalesce(w.visibility, 'normal')})[..30] AS nudges }
-CALL { MATCH (n:Appointment) WHERE n.status = 'active' AND n.starts_at >= datetime() - duration('PT12H') AND n.starts_at <= datetime() + duration('P2D') AND NOT (n)-[:IN]->(:Archive) AND coalesce(n.visibility, 'normal') <> 'vault'
-  RETURN collect({title: n.title, at_ms: ${ms("n.starts_at")}, vis: coalesce(n.visibility, 'normal')})[..20] AS appointments }
-CALL { MATCH (n:Routine) WHERE n.status = 'active' AND NOT (n)-[:IN]->(:Archive) AND coalesce(n.visibility, 'normal') <> 'vault' AND (date({timezone: ${'$'}tz}).dayOfWeek IN coalesce(n.days, []) OR date(n.next_due_at) = date({timezone: ${'$'}tz}))
+CALL { MATCH (n:Appointment) WHERE ${Pause.active("n")} AND n.starts_at >= datetime() - duration('PT12H') AND n.starts_at <= datetime() + duration('P2D') AND NOT (n)-[:IN]->(:Archive) AND coalesce(n.visibility, 'normal') <> 'vault'
+  WITH n ORDER BY n.starts_at, n.id
+  RETURN collect({id: n.id, title: n.title, at_ms: ${ms("n.starts_at")}, vis: coalesce(n.visibility, 'normal')})[..20] AS appointments }
+CALL { MATCH (n:Routine) WHERE ${Pause.active("n")} AND NOT (n)-[:IN]->(:Archive) AND coalesce(n.visibility, 'normal') <> 'vault' AND (date({timezone: ${'$'}tz}).dayOfWeek IN coalesce(n.days, []) OR date(n.next_due_at) = date({timezone: ${'$'}tz}) OR n.rrule IS NOT NULL OR n.target_per_period IS NOT NULL OR n.every_days IS NOT NULL)
   OPTIONAL MATCH (e:Event {key: n.id + '|' + toString(date({timezone: ${'$'}tz}))})
-  RETURN collect({id: n.id, title: n.title, essential: coalesce(n.essential, false), win_start: n.win_start, win_end: n.win_end, reported: e.type, vis: coalesce(n.visibility, 'normal')})[..20] AS routines }
-CALL { MATCH (n:Want) WHERE (n:Project OR n:Task) AND n.status = 'active' AND n.due_at <= datetime() + duration('P3D') AND NOT (n)-[:IN]->(:Archive) AND coalesce(n.visibility, 'normal') <> 'vault'
-  RETURN collect({id: n.id, title: n.title, due_ms: ${ms("n.due_at")}, hard: coalesce(n.due_kind = 'hard', false), crit: coalesce(n.criticality, 0), vis: coalesce(n.visibility, 'normal')})[..20] AS deadlines }
-CALL { MATCH (o:Obstacle)-[:BLOCKS]->(w:Want) WHERE w.status = 'active' AND NOT (o)-[:IN]->(:Archive) AND coalesce(o.visibility, 'normal') <> 'vault'
-  RETURN collect({hurdle: o.title, want: w.title, due_ms: ${ms("w.due_at")}, ways: [(r:Protocol)-[:RESOLVES]->(o) | r.title][..2], vis: coalesce(o.visibility, 'normal')})[..10] AS hurdles }
+  WITH n, e, coalesce((date({timezone: ${'$'}tz}).dayOfWeek IN coalesce(n.days, []) OR date(n.next_due_at) = date({timezone: ${'$'}tz})) AND n.target_per_period IS NULL AND n.every_days IS NULL, false) AS today ORDER BY coalesce(n.essential, false) DESC, n.win_start, n.id
+  RETURN collect({id: n.id, title: n.title, essential: coalesce(n.essential, false), win_start: n.win_start, win_end: n.win_end, reported: e.type, today: today, days: n.days, rrule: n.rrule, time_anchor: n.time_anchor, next_due_ms: ${ms("n.next_due_at")},
+    per_period: n.target_per_period, period: n.period, days_allowed: n.days_allowed, every_days: n.every_days, every_from: n.every_from, on_miss: n.on_miss, pause_until: toString(n.pause_until), ends_on: toString(n.ends_on),
+    reports: [(r:Event)-[:ABOUT]->(n) WHERE r.key IS NOT NULL AND r.type IN ['done', 'skipped', 'missed', 'partial', 'unsure'] AND r.at >= datetime() - duration('P40D') | {d: right(r.key, 10), t: r.type, c: coalesce(r.count, 1)}][..45],
+    tied: EXISTS { MATCH (d:Want)-[:DEPENDS_ON]->(n) WHERE d.status = 'active' AND d.due_kind = 'hard' } OR EXISTS { MATCH (n)-[:IN]->(pr:Project) WHERE pr.status = 'active' AND pr.due_kind = 'hard' },
+    vis: coalesce(n.visibility, 'normal')})[..30] AS routines }
+CALL { MATCH (n:Want) WHERE (n:Project OR n:Task) AND ${Pause.active("n")} AND n.due_at >= datetime() - duration({days: $DEADLINE_OVERDUE_DAYS}) AND n.due_at <= datetime() + duration({days: CASE WHEN coalesce(n.lead_days, $DEADLINE_DEFAULT_LEAD_DAYS) < 1 THEN 1 ELSE coalesce(n.lead_days, $DEADLINE_DEFAULT_LEAD_DAYS) END}) AND NOT (n)-[:IN]->(:Archive) AND coalesce(n.visibility, 'normal') <> 'vault'
+  WITH n ORDER BY coalesce(n.due_kind = 'hard', false) DESC, coalesce(n.criticality, 0) DESC, n.due_at, n.id
+  RETURN collect({id: n.id, title: n.title, due_ms: ${ms("n.due_at")}, hard: coalesce(n.due_kind = 'hard', false), crit: coalesce(n.criticality, 0), lead_days: n.lead_days, essential: coalesce(n.essential, false), nudge_ms: ${ms("n.next_nudge_at")},
+    steps: [(m:Move)-[:ABOUT]->(n) WHERE m.at >= datetime() - duration('P1D') | {action: m.action, due_ms: ${ms("m.due_at")}, at_ms: ${ms("m.at")}}], upd_ms: ${ms("n.updated_at")}, vis: coalesce(n.visibility, 'normal')})[..20] AS deadlines }
+CALL { MATCH (o:Obstacle)-[:BLOCKS]->(w:Want) WHERE ${Pause.active("w")} AND NOT (o)-[:IN]->(:Archive) AND coalesce(o.visibility, 'normal') <> 'vault'
+  WITH o, w ORDER BY w.due_at IS NULL, w.due_at, coalesce(w.criticality, 0) DESC, o.id
+  RETURN collect({id: o.id, hurdle: o.title, want: w.title, due_ms: ${ms("w.due_at")}, ways: [(r:Protocol)-[:RESOLVES]->(o) | r.title][..2], vis: coalesce(o.visibility, 'normal')})[..10] AS hurdles }
 CALL { MATCH (e:Event)-[:ABOUT]->(w) WHERE e.type IN ['done', 'partial', 'missed', 'skipped', 'unsure'] AND e.at >= datetime() - duration('P2D')
+  WITH e, w ORDER BY e.at DESC, e.id
   RETURN collect({type: e.type, about: w.title, at_ms: ${ms("e.at")}, vis: coalesce(e.visibility, 'normal')})[..15] AS outcomes }
 CALL { MATCH (m:Move)-[:ABOUT]->(n) WHERE m.at >= datetime() - duration('P2D') AND m.action <> 'hold'
+  WITH m, n ORDER BY m.at DESC, m.id
   RETURN collect({action: m.action, outcome: m.outcome, about: coalesce(n.title, n.name, n.id), at_ms: ${ms("m.at")}, by: m.by, vis: coalesce(m.visibility, 'normal')})[..10] AS talks }
 CALL { MATCH (e:Event {type: 'said'}) WHERE e.at >= datetime() - duration('P3D') AND e.converted_from IS NULL AND coalesce(e.visibility, 'normal') <> 'vault'
+  WITH e ORDER BY e.at DESC, e.id
   RETURN collect({id: e.id, words: left(e.title, 160), at_ms: ${ms("e.at")}, sorted: e.sorted_at IS NOT NULL OR EXISTS { MATCH (x)-[:FROM]->(e) }, vis: coalesce(e.visibility, 'normal')})[..12] AS fresh }
 CALL { MATCH (e:Event {type: 'said'}) WHERE e.sorted_at IS NULL AND e.converted_from IS NULL AND NOT EXISTS { MATCH (x)-[:FROM]->(e) }
   RETURN count(e) AS unsorted_raw, min(${ms("e.at")}) AS oldest_ms }
@@ -102,20 +218,45 @@ CALL { MATCH (e:Event {type: 'journal'}) WHERE e.sorted_at IS NULL AND NOT EXIST
   RETURN count(e) AS unsorted_journal }
 CALL { OPTIONAL MATCH (e:Event {type: 'journal'}) WITH e ORDER BY e.at DESC LIMIT 1 RETURN ${ms("e.at")} AS last_journal_ms }
 CALL { MATCH (s:State) WHERE s.value IS NOT NULL AND (s.expires_at IS NULL OR s.expires_at > datetime())
+  WITH s ORDER BY s.slot
   RETURN collect({slot: s.slot, value: s.value, until_ms: ${ms("s.expires_at")}}) AS state }
-CALL { OPTIONAL MATCH (e:Event) WHERE e.by STARTS WITH 'gemini:' WITH e ORDER BY e.at DESC LIMIT 1 RETURN e.by AS gemini_by }
-RETURN ready, p.name AS name, p.pronoun_subject AS pronoun_subject, p.pronoun_object AS pronoun_object, p.pronoun_possessive AS pronoun_possessive, p.timezone AS timezone, p.language AS language, moves, nudges, appointments, routines, deadlines, hurdles, outcomes, talks, fresh, unsorted_raw, oldest_ms, unsorted_inbox, unsorted_journal, last_journal_ms, state, gemini_by
+CALL { MATCH (t:Talk) WHERE t.ended_at >= datetime() - duration('P7D') AND coalesce(t.visibility, 'private') <> 'vault' WITH t ORDER BY t.ended_at DESC LIMIT 5
+  RETURN collect({id: t.id, summary: left(t.summary, 160), at_ms: ${ms("t.ended_at")}, source: t.source, vis: coalesce(t.visibility, 'private')}) AS recent_talks }
+CALL { OPTIONAL MATCH (c:Contract {id: 'contract'}) RETURN c.skill_version AS contract_skill, c.schema_version AS contract_schema, c.features AS contract_features, ${ms("c.as_of")} AS contract_ms,
+  CASE WHEN c.skill_version IS NULL THEN null ELSE 'gemini:' + toString(c.skill_version) END AS gemini_by }
+CALL { MATCH (m:Move)-[:ABOUT]->(n) WHERE m.at >= datetime() - duration('P14D') AND m.action <> 'hold' AND m.outcome IN ['acted', 'ignored', 'snoozed', 'dismissed'] AND coalesce(m.visibility, 'normal') <> 'vault'
+  WITH m, n ORDER BY m.at DESC, m.id
+  RETURN collect({a: m.action, o: m.outcome, i: n.id, d: ${ms("m.due_at")}, t: ${ms("m.at")}})[..$HISTORY_MAX] AS history }
+CALL { OPTIONAL MATCH (b:Basics {id: 'basics'}) RETURN ${ms("b.as_of")} AS basics_ms, b.by AS basics_by, b.payload AS basics_payload }
+CALL { OPTIONAL MATCH (s:PhoneSync {id: 'phone'}) RETURN s.version AS sync_version }
+CALL { MATCH (p:PhoneChange) WHERE p.status IN ['applied', 'rejected', 'needs-asking'] AND (p.id IN ${'$'}sent OR coalesce(p.settled_at, p.at) >= datetime() - duration('P30D'))
+  WITH p ORDER BY p.id IN ${'$'}sent DESC, coalesce(p.settled_at, p.at) DESC, p.id
+  RETURN collect({id: p.id, status: p.status, note: left(p.note, 200)})[..150] AS settled }
+CALL { MATCH (c:Capture) WHERE c.id IN ${'$'}tracked WITH c ORDER BY c.id RETURN collect({id: c.id, status: c.status})[..60] AS captures }
+CALL { MATCH (c:Capture) WHERE c.status IN ['new', 'needs-asking'] RETURN count(c) AS captures_waiting, min(${ms("coalesce(c.ended_at, c.started_at)")}) AS captures_oldest_ms }
+${ContractCheck.countCalls()}
+RETURN ready, p.name AS name, p.pronoun_subject AS pronoun_subject, p.pronoun_object AS pronoun_object, p.pronoun_possessive AS pronoun_possessive, p.timezone AS timezone, p.language AS language, moves, nudges, appointments, routines, deadlines, hurdles, outcomes, talks, fresh, unsorted_raw, oldest_ms, unsorted_inbox, unsorted_journal, last_journal_ms, state, recent_talks, gemini_by, contract_skill, contract_schema, contract_features, contract_ms, history, basics_ms, basics_by, basics_payload, sync_version, settled, captures, captures_waiting, captures_oldest_ms, ${ContractCheck.columns()}
 """.trim()
 
-    private val SECTIONS = listOf("appointments", "routines", "deadlines", "hurdles", "outcomes", "talks", "fresh", "state")
+    /** 30/2.1 The deadline window: a deadline with no `lead_days` is read from this many days before it is due, and one overdue by more than [DEADLINE_OVERDUE_DAYS] days no longer fills the list. */
+    const val DEADLINE_DEFAULT_LEAD_DAYS = 3
+    const val DEADLINE_OVERDUE_DAYS = 14
+
+    /** 30/6.3 At most this many closed steps of the last 14 days come with the read. */
+    const val HISTORY_MAX = 300
+
+    private val SECTIONS = listOf("appointments", "hurdles", "outcomes", "talks", "fresh", "state", "recent_talks")
     private val PROFILE = listOf("name", "pronoun_subject", "pronoun_object", "pronoun_possessive", "timezone", "language")
 
     /**
      * Reads the working set's one row. [tz] is the user's timezone as last known (the day's routines are counted in it). Null when the graph
      * returned no row (it always returns one when the read works). Throws GraphException.
      */
-    suspend fun readRow(graph: GraphStore, tz: String): Map<String, JsonElement>? {
-        val r = graph.run(QUERY, JsonObject(mapOf("tz" to JsonPrimitive(tz))))
+    suspend fun readRow(graph: GraphStore, tz: String, tracked: List<String> = emptyList(), sent: List<String> = emptyList()): Map<String, JsonElement>? {
+        // 33/4.1 [sent] are the ids the phone sent and has not seen settled: matched first, whatever their age, so a long wait cannot hide one
+        val r = graph.run(QUERY, JsonObject(mapOf(
+            "tz" to JsonPrimitive(tz), "tracked" to JsonArray(tracked.map { JsonPrimitive(it) }), "sent" to JsonArray(sent.map { JsonPrimitive(it) }),
+        )))
         val first = r.rows.firstOrNull() ?: return null
         return r.fields.zip(first).toMap()
     }
@@ -126,7 +267,7 @@ RETURN ready, p.name AS name, p.pronoun_subject AS pronoun_subject, p.pronoun_ob
         val profile = PROFILE.mapNotNull { k -> text(k)?.let { k to it } }.toMap()
         val moves = objs("moves").mapNotNull { o ->
             val due = o.long("due_ms") ?: return@mapNotNull null
-            Intention(o.str("about_id") ?: return@mapNotNull null, o.str("about").orEmpty(), due, o.str("action") ?: "check-in", o.str("reason").orEmpty(), o.str("move"), o.str("vis") ?: "normal", o.str("by"))
+            Intention(o.str("about_id") ?: return@mapNotNull null, o.str("about").orEmpty(), due, o.str("action") ?: "check-in", o.str("reason").orEmpty(), o.str("move"), o.str("vis") ?: "normal", o.str("by"), o.long("made_ms"), o.long("window_ms"), o.str("fit").orEmpty())
         }
         // A want's next_nudge_at with no pending Move for it (written by hand, or by an older skill) still counts as a planned talk.
         val nudges = objs("nudges").mapNotNull { o ->
@@ -139,21 +280,44 @@ RETURN ready, p.name AS name, p.pronoun_subject AS pronoun_subject, p.pronoun_ob
             ready = (row["ready"] as? JsonPrimitive)?.contentOrNull?.let { it != "0" } ?: true,
             profile = profile,
             intentions = (moves + nudges).sortedBy { it.dueMs },
-            sections = JsonObject(SECTIONS.associateWith { k -> JsonArray(objs(k)) }),
+            sections = JsonObject(
+                SECTIONS.associateWith { k -> JsonArray(objs(k)) } + mapOf(
+                    // 30/2.3 the routines the graph's own day test chose, and (apart) those read only for their rrule.
+                    "routines" to JsonArray(objs("routines").filter { it.bool("today") != false }),
+                    "routine_rules" to JsonArray(objs("routines").filter { it.bool("today") == false }),
+                    // 30/2.1 most urgent first (the read keeps the 20 that matter; this orders them with the full rule).
+                    "deadlines" to JsonArray(Urgency.order(objs("deadlines"), now, { o -> deadlineOf(o)?.due ?: Urgency.Due(null, false) }, { it.str("title").orEmpty() })),
+                ),
+            ),
             unsortedRaw = (row["unsorted_raw"] as? JsonPrimitive)?.longOrNull?.toInt() ?: 0,
             unsortedInbox = (row["unsorted_inbox"] as? JsonPrimitive)?.longOrNull?.toInt() ?: 0,
             oldestUnsortedMs = (row["oldest_ms"] as? JsonPrimitive)?.longOrNull,
             geminiBy = text("gemini_by"),
             unsortedJournal = (row["unsorted_journal"] as? JsonPrimitive)?.longOrNull?.toInt() ?: 0,
             lastJournalMs = (row["last_journal_ms"] as? JsonPrimitive)?.longOrNull,
+            basicsAtMs = (row["basics_ms"] as? JsonPrimitive)?.longOrNull,
+            basicsBy = text("basics_by"),
+            basicsPayload = text("basics_payload"),
+            sync = PhoneSyncInfo.fromRow(row),
+            contract = ContractCheck.fromRow(row),
+            handshake = handshakeOf(row),
+            history = objs("history").mapNotNull { o -> WorkingSet.History(o.str("a") ?: return@mapNotNull null, o.str("o") ?: return@mapNotNull null, o.str("i") ?: return@mapNotNull null, o.long("d"), o.long("t")) },
         )
+    }
+
+    /** 30/7.1 The `Contract` node as the read returned it: null when the row says no skill version (no node, or a copy saved before the handshake existed). */
+    private fun handshakeOf(row: Map<String, JsonElement>): Contract.Handshake? {
+        fun num(k: String) = (row[k] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.let { it.longOrNull ?: it.contentOrNull?.toDoubleOrNull()?.toLong() }?.toInt()
+        val skill = num("contract_skill") ?: return null
+        val features = (row["contract_features"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }?.toSet().orEmpty()
+        return Contract.Handshake(skill, num("contract_schema"), features, (row["contract_ms"] as? JsonPrimitive)?.longOrNull)
     }
 
     /**
      * The working set as the model reads it, in plain lines with the time it was read. [describe] writes a time for the user ("Sat 2:30 pm").
      * Private items are left out when [privateAllowed] is false (a third-party provider), as the graph tools do.
      */
-    fun render(ws: WorkingSet, describe: (Long) -> String, privateAllowed: Boolean): String {
+    fun render(ws: WorkingSet, describe: (Long) -> String, privateAllowed: Boolean, planOnly: Boolean = false): String {
         fun ok(o: JsonObject) = privateAllowed || (o.str("vis") ?: "normal") == "normal"
         fun okI(i: Intention) = privateAllowed || i.visibility == "normal"
         fun quote(s: String?) = "\"${s.orEmpty()}\""
@@ -162,6 +326,7 @@ RETURN ready, p.name AS name, p.pronoun_subject AS pronoun_subject, p.pronoun_ob
         ws.intentions.filter(::okI).take(8).takeIf { it.isNotEmpty() }?.let { l ->
             lines += "Talks you planned: " + l.joinToString("; ") { "${describe(it.dueMs)} ${it.action} about ${quote(it.about)} (id ${it.aboutId})" + if (it.reason.isNotBlank()) ": ${it.reason}" else "" }
         }
+        if (planOnly) return header(ws, describe) + if (lines.isEmpty()) "No talks planned in this window." else lines.joinToString("\n")
         ws.list("appointments").filter(::ok).takeIf { it.isNotEmpty() }?.let { l -> lines += "Appointments: " + l.joinToString("; ") { "${it.long("at_ms")?.let(describe) ?: "?"} ${quote(it.str("title"))}" } }
         ws.list("routines").filter(::ok).takeIf { it.isNotEmpty() }?.let { l ->
             lines += "Routines due today: " + l.joinToString("; ") { o ->
@@ -181,10 +346,26 @@ RETURN ready, p.name AS name, p.pronoun_subject AS pronoun_subject, p.pronoun_ob
         ws.list("outcomes").filter(::ok).takeIf { it.isNotEmpty() }?.let { l -> lines += "Lately: " + l.joinToString("; ") { "${it.str("type")} ${quote(it.str("about"))} (${it.long("at_ms")?.let(describe) ?: "?"})" } }
         ws.list("talks").filter(::ok).takeIf { it.isNotEmpty() }?.let { l -> lines += "What you raised lately: " + l.joinToString("; ") { "${it.str("action")} about ${quote(it.str("about"))} → ${it.str("outcome")}" + if (it.str("by")?.startsWith("gemini") == true) " (in Gemini)" else "" } }
         ws.list("fresh").filter(::ok).takeIf { it.isNotEmpty() }?.let { l -> lines += "Said lately: " + l.joinToString("; ") { "${quote(it.str("words"))} (${it.long("at_ms")?.let(describe) ?: "?"}${if (it.bool("sorted") == true) "" else ", not filed yet"})" } }
+        // 14/8.3 What was said lately with Jarvis, one line per talk (private ones withheld from a third party).
+        if (!planOnly) ws.list("recent_talks").filter(::ok).takeIf { it.isNotEmpty() }?.let { l ->
+            lines += "Talks lately (chat and voice, kept as Talk records): " + l.joinToString("; ") { "${it.long("at_ms")?.let(describe) ?: "?"} ${quote(it.str("summary"))}" + (it.str("source")?.let { s -> " ($s)" } ?: "") }
+        }
+        if (!planOnly) ws.basicsAtMs?.let { at ->
+            lines += "Basics (a snapshot " + (com.kbhatiya999.jarvis.core.memory.Basics.writer(ws.basicsBy)?.let { "$it wrote" } ?: "written") + " ${describe(at)}, not the truth): " + (com.kbhatiya999.jarvis.core.memory.Basics.summary(ws.basicsPayload) ?: "nothing in it")
+        }
         if (ws.unsortedRaw + ws.unsortedInbox > 0) lines += "Unsorted: ${ws.unsortedRaw} raw, ${ws.unsortedInbox} in the inbox" + (ws.oldestUnsortedMs?.let { ", oldest ${describe(it)}" } ?: "")
         ws.list("state").takeIf { it.isNotEmpty() }?.let { l -> lines += "Now: " + l.joinToString("; ") { "${it.str("slot")} ${it.str("value")}" + (it.long("until_ms")?.let { u -> " until ${describe(u)}" } ?: "") } }
-        return "(read ${describe(ws.readAt)})\n" + if (lines.isEmpty()) "Nothing planned, due or recent." else lines.joinToString("\n")
+        return header(ws, describe) + if (lines.isEmpty()) "Nothing planned, due or recent in this window." else lines.joinToString("\n")
     }
+
+    /**
+     * 14/2.1 What this text is: the planned talks and reminders Gemini prioritised, and what is near, as a window read at one time. It is a filtered view, not everything and not the truth about how
+     * things stand: how things stand is read from the graph (14/2.4), and this is used for one thing, saying what is planned next. Every prompt that carries it starts with this line.
+     */
+    fun header(ws: WorkingSet, describe: (Long) -> String): String =
+        "(read ${describe(ws.readAt)}; $WINDOW_NOTE)\n"
+
+    const val WINDOW_NOTE = "a filtered window: the talks and reminders Gemini prioritised and what is near (yesterday to two days ahead), not everything and not the truth about how things stand"
 }
 
 /** Keeps the working set in a file, so a cold start already knows something. */

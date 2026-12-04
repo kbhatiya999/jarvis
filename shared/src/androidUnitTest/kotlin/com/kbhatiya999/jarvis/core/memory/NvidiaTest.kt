@@ -17,6 +17,13 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import dev.freellm.ChatMessage
+import dev.freellm.LlmException
+import dev.freellm.ModelRef
+import dev.freellm.OpenAiCompatClient
+import dev.freellm.Provider
+import dev.freellm.TokenUse
+import dev.freellm.ToolDef
 
 /** NVIDIA's hosted NIM catalogue as the fourth, optional provider: the same OpenAI-style client at its own address, its own key shape and page, and its models. */
 class NvidiaTest {

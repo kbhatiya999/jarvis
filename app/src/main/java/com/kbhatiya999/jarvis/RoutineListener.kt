@@ -6,6 +6,9 @@ import android.content.Context
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.kbhatiya999.jarvis.core.JarvisLog
+import com.kbhatiya999.jarvis.core.RoutineTrigger
+import com.kbhatiya999.jarvis.core.RoutineWake
+import com.kbhatiya999.jarvis.core.WakeOutcome
 import androidx.core.app.NotificationManagerCompat
 
 /**
@@ -38,12 +41,17 @@ class RoutineListener : NotificationListenerService() {
             return
         }
         val text = allText(sbn.notification ?: return)
-        val google = sbn.packageName in GOOGLE_APPS || sbn.packageName.startsWith("com.google.")
+        val google = RoutineTrigger.isGoogle(sbn.packageName)
         // What arrived from Google (the app and whether it matched; never the text): shows where a routine posts.
         if (google) JarvisLog.i(TAG, "Notification from ${sbn.packageName}: ${if (isTrigger(text)) "matches" else "no match"}")
-        if (!isTrigger(text)) return
-        if (!google) {
+        val outcome = RoutineWake.classify(sbn.packageName, text, ActiveModeService.running)
+        if (outcome == WakeOutcome.NO_MATCH) {
+            if (RoutineWake.worthLogging(sbn.packageName, outcome)) RoutineWakeStore.record(this, sbn.packageName, outcome)
+            return
+        }
+        if (outcome == WakeOutcome.NOT_GOOGLE) {
             JarvisLog.i(TAG, "Ignoring a \"Jarvis wake up\" notification from ${sbn.packageName}")
+            RoutineWakeStore.record(this, sbn.packageName, outcome)
             return
         }
         JarvisLog.i(TAG, "Routine trigger from ${sbn.packageName}")
@@ -51,8 +59,9 @@ class RoutineListener : NotificationListenerService() {
         val now = System.currentTimeMillis()
         if (now - lastWake < DEDUPE_MS) return // the same routine can post twice (phone + watch, updates)
         lastWake = now
-        if (ActiveModeService.running) ActiveModeService.wake(this, fromRoutine = true)
-        else JarvisLog.i(TAG, "Active mode is off: nothing to wake")
+        RoutineWakeStore.record(this, sbn.packageName, outcome)
+        if (outcome == WakeOutcome.WOKE) ActiveModeService.wake(this, fromRoutine = true)
+        else ActiveModeService.notifyAsleep(this) // 27/1.1: it used to log "Active mode is off: nothing to wake" and drop the wake silently
     }
 
     companion object {
@@ -67,13 +76,6 @@ class RoutineListener : NotificationListenerService() {
         /** When the self-check's own test notification was last seen by the listener (0 = never). */
         @Volatile var testSeenAt = 0L
             private set
-
-        /** Google Home, the Google app (Assistant) and Gemini: where routine notifications come from. */
-        private val GOOGLE_APPS = setOf(
-            "com.google.android.apps.chromecast.app",
-            "com.google.android.googlequicksearchbox",
-            "com.google.android.apps.bard",
-        )
 
         /** Every piece of text a notification can carry (Google Home may use any of these styles). */
         private fun allText(n: Notification): String {

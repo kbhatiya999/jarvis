@@ -3,7 +3,7 @@ package com.kbhatiya999.jarvis.core.memory
 import com.kbhatiya999.jarvis.core.FakePlatform
 import com.kbhatiya999.jarvis.core.Jarvis
 import com.kbhatiya999.jarvis.core.Message
-import com.kbhatiya999.jarvis.core.memory.local.Capture
+import com.kbhatiya999.jarvis.core.memory.local.SaidWords
 import com.kbhatiya999.jarvis.core.memory.local.Catalogue
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
 import com.kbhatiya999.jarvis.core.memory.local.Doc
@@ -19,6 +19,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import dev.freellm.ChatMessage
 
 /** The phone's own word search: forgiving matches, sensible order, privacy kept, and the sources it covers. */
 class WordSearchTest {
@@ -68,7 +69,7 @@ class WordSearchTest {
             "deadlines" to json(listOf(mapOf("id" to "w-tax", "title" to "File the tax return", "due_ms" to t0, "vis" to "normal"))),
             "fresh" to json(listOf(mapOf("id" to "e1", "words" to "the plumber comes Friday", "at_ms" to t0, "sorted" to false, "vis" to "normal"))),
         ), t0, "api:x", "UTC")
-        val waiting = Capture.said("e-wait", "buy cardamom for the chai", t0, "text")
+        val waiting = SaidWords.said("e-wait", "buy cardamom for the chai", t0, "text")
         val chats = listOf(
             Message(Message.USER, "where did I put the bike keys", t0, uid = "u1"),
             Message(Message.RECEIVED, "dinner at eight works", t0, uid = "u2", thread = Message.contactThread("Asha")),
@@ -109,7 +110,7 @@ class WordSearchTest {
             }
         }
         val chat = FakeChat(call(PhoneTools.SEARCH_HERE, "words" to "pasport"), say("It's the passport form task."))
-        val m = Memory(jarvis, graph, chat)
+        val m = Memory(jarvis, graph, chat).also { it.settings.inboxWall = false }
         m.settings.offloadFirst = false; m.settings.clearWaiting() // these tests are about the phone running requests itself; offload first has its own tests
         m.scope = CoroutineScope(Dispatchers.Unconfined)
         m.settings.apply {

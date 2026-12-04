@@ -11,6 +11,14 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import dev.freellm.ChatMessage
+import dev.freellm.ChatReply
+import dev.freellm.ModelRef
+import dev.freellm.OpenAiCompatClient
+import dev.freellm.PingKind
+import dev.freellm.Provider
+import dev.freellm.TokenUse
+import dev.freellm.ToolDef
 
 /** What a call to a model was for. Worked out from the prompt itself, so every call is labelled without the callers saying anything. */
 enum class CallPurpose(val label: String) {
@@ -78,6 +86,8 @@ data class CallRecord(
     val requestedTokens: Int?,
     val answer: String?,
     val answerCalls: List<String>,
+    /** 20/6.1 Where the call went and why (the allowance, its room, the score's parts, sticky or moved), as the router wrote it; null for a call made outside the router. */
+    val route: String? = null,
 ) {
     val messageChars get() = messages.sumOf { it.chars }
     val toolChars get() = tools.sumOf { it.chars }
@@ -179,7 +189,7 @@ class CallLog(private val platform: Platform) {
         /** The call as made, before it is known how it went. */
         internal fun build(
             id: Long, at: Long, model: ModelRef, messages: List<ChatMessage>, tools: List<ToolDef>,
-            ok: Boolean, kind: PingKind, ms: Long, error: String?, reply: ChatReply?,
+            ok: Boolean, kind: PingKind, ms: Long, error: String?, reply: ChatReply?, route: String? = null,
         ): CallRecord {
             val limits = error?.let { OpenAiCompatClient.tokenLimits(it) }
             return CallRecord(
@@ -191,6 +201,7 @@ class CallLog(private val platform: Platform) {
                 usage = reply?.usage, limitTokens = limits?.first, requestedTokens = limits?.second,
                 answer = reply?.text?.let { clip(it) },
                 answerCalls = reply?.toolCalls?.map { it.name + it.arguments.toString().take(600) }.orEmpty(),
+                route = route,
             )
         }
 
@@ -214,6 +225,7 @@ class CallLog(private val platform: Platform) {
                 put("req", r.requestedTokens?.let { JsonPrimitive(it) } ?: JsonNull)
                 put("a", r.answer?.let { JsonPrimitive(it) } ?: JsonNull)
                 put("ac", JsonArray(r.answerCalls.map { JsonPrimitive(it) }))
+                put("rt", r.route?.let { JsonPrimitive(it) } ?: JsonNull)
             })
         }))).toString()
 
@@ -253,6 +265,7 @@ class CallLog(private val platform: Platform) {
                     },
                     limitTokens = i("lim"), requestedTokens = i("req"), answer = s("a"),
                     answerCalls = (o["ac"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
+                    route = s("rt"),
                 )
             }
         } catch (e: Exception) {

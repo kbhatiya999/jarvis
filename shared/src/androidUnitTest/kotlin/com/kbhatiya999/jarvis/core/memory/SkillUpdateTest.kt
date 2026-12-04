@@ -1,0 +1,60 @@
+package com.kbhatiya999.jarvis.core.memory
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** 34/1.1 and 34/1.4: is a newer Gemini skill waiting, the words the Gemini tab says, and the text the reconnect button sends. */
+class SkillUpdateTest {
+    private fun hs(v: Int?) = Contract.Handshake(v, 3, emptySet(), null)
+
+    @Test fun aMissingVersionOnAReadGraphIsNotInstalledAndCountsAsAnUpdateWaiting() {
+        assertEquals(SkillUpdate.Status.NOT_INSTALLED, SkillUpdate.status(null, known = true, expected = 13))
+        assertEquals(SkillUpdate.Status.NOT_INSTALLED, SkillUpdate.status(hs(null), known = true, expected = 13))
+        assertTrue(SkillUpdate.updateWaiting(SkillUpdate.Status.NOT_INSTALLED))
+    }
+
+    @Test fun anOlderVersionIsAnUpdateWaitingAndTheSameOrNewerIsNot() {
+        assertEquals(SkillUpdate.Status.UPDATE_WAITING, SkillUpdate.status(hs(12), known = true, expected = 13))
+        assertEquals(SkillUpdate.Status.CURRENT, SkillUpdate.status(hs(13), known = true, expected = 13))
+        assertEquals(SkillUpdate.Status.NEWER, SkillUpdate.status(hs(14), known = true, expected = 13))
+        assertTrue(SkillUpdate.updateWaiting(SkillUpdate.Status.UPDATE_WAITING))
+        assertFalse(SkillUpdate.updateWaiting(SkillUpdate.Status.CURRENT))
+        assertFalse(SkillUpdate.updateWaiting(SkillUpdate.Status.NEWER))
+    }
+
+    @Test fun nothingIsSaidBeforeMemoryWasRead() {
+        assertEquals(SkillUpdate.Status.UNKNOWN, SkillUpdate.status(null, known = false))
+        assertEquals(SkillUpdate.Status.UNKNOWN, SkillUpdate.status(hs(1), known = false))
+        assertFalse(SkillUpdate.updateWaiting(SkillUpdate.Status.UNKNOWN), "no badge on a guess")
+    }
+
+    @Test fun theDefaultExpectationIsTheVersionTheAppBundles() {
+        val bundled = SkillText.SKILL_VERSION.toInt()
+        assertEquals(SkillUpdate.Status.CURRENT, SkillUpdate.status(hs(bundled), known = true))
+        assertEquals(SkillUpdate.Status.UPDATE_WAITING, SkillUpdate.status(hs(bundled - 1), known = true))
+    }
+
+    @Test fun theLineNamesBothVersionsOrSaysNotInstalled() {
+        assertEquals("Gemini runs skill v8, this app has v13.", SkillUpdate.line(SkillUpdate.Status.UPDATE_WAITING, hs(8), 13))
+        assertTrue("not installed" in SkillUpdate.line(SkillUpdate.Status.NOT_INSTALLED, null, 13))
+        assertTrue("v13" in SkillUpdate.line(SkillUpdate.Status.NOT_INSTALLED, null, 13))
+        assertTrue("same as this app" in SkillUpdate.line(SkillUpdate.Status.CURRENT, hs(13), 13))
+    }
+
+    @Test fun theStepsAreNumberedInOrderAndEndWithReconnecting() {
+        for (first in listOf(true, false)) {
+            val steps = SkillUpdate.steps(first)
+            assertEquals(4, steps.size)
+            assertTrue("Skills page" in steps.first())
+            assertTrue("Reconnect Jarvis memory" in steps.last())
+        }
+        assertTrue("Create" in SkillUpdate.steps(true)[1] && "Edit manually" in SkillUpdate.steps(false)[1])
+    }
+
+    @Test fun theReconnectTextIsExactlyAtJarvisBrief() {
+        assertEquals("@jarvis brief", SkillUpdate.RECONNECT_REQUEST)
+        assertEquals("brief", HandOff.requestOf(SkillUpdate.RECONNECT_REQUEST), "remembered as a hand-off so memory is read when the person is back")
+    }
+}

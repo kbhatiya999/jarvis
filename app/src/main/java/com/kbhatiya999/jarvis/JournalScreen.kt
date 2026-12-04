@@ -30,8 +30,7 @@ import kotlinx.coroutines.launch
 private val MOODS = listOf("calm", "happy", "grateful", "tired", "anxious", "sad", "frustrated", "stressed")
 
 /**
- * The journal (09/3.2): the person's own words, kept in their memory, private. A write card (text or Talk), the entries by day, and, when some wait, one button that hands them to Gemini
- * to sort (the Gemini skill sorts the journal and nothing on this phone does). Writing needs no model: Save puts the words in memory at once, or in the outbox while memory cannot be reached,
+ * The journal (09/3.2): the person's own words, kept in their memory, private. A write card (text or Talk), the entries by day, and, when some wait, a count (36/2.3: sorting them is queued and handed over from the Gemini tab; nothing on this phone sorts the journal). Writing needs no model: Save puts the words in memory at once, or in the outbox while memory cannot be reached,
  * and the entry says it is waiting.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -56,8 +55,7 @@ fun JournalScreen(vm: JarvisViewModel) {
     Page("Journal", null, action = {
         AppButton("Read again", ButtonKind.Text) { note = "Reading…"; scope.launch { note = if (memory.refreshJournal()) "Read just now." else "Could not read your journal now." } }
     }) {
-        AppCard {
-            Text("Write it down", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Block("Write it down") {
             OutlinedTextField(
                 value = text, onValueChange = { text = it }, placeholder = { Text("What is on your mind?") },
                 modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 8,
@@ -67,12 +65,12 @@ fun JournalScreen(vm: JarvisViewModel) {
             }
             PrefChoice(listOf("private" to "Private", "normal" to "Normal", "vault" to "Vault"), visibility) { visibility = it }
             Hint(when (visibility) {
-                "vault" -> "Vault: never counted, offered or sorted. Gemini does not read it unless you ask."
-                "normal" -> "Normal: Gemini can sort it into lessons and a mood reading, and what comes from it is not private."
-                else -> "Private: Gemini can sort it into lessons and a mood reading. It is never shown to other models."
+                "vault" -> "Vault: never counted, offered or sorted, and not read unless you ask."
+                "normal" -> "Normal: it can be sorted into lessons and a mood reading, and what comes from it is not private."
+                else -> "Private: it can be sorted into lessons and a mood reading. It is never shown to other models."
             })
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppButton("Save", enabled = text.isNotBlank()) {
+                AppButton("Save", ButtonKind.Done, enabled = text.isNotBlank()) {
                     val words = text
                     val chosen = moods.toList()
                     scope.launch {
@@ -89,28 +87,25 @@ fun JournalScreen(vm: JarvisViewModel) {
         }
 
         if (unsorted > 0) {
-            AppCard(tone = CardTone.Highlight) {
-                Text(if (unsorted == 1) "1 entry waits for Gemini to sort it" else "$unsorted entries wait for Gemini to sort them", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                Hint("Gemini turns them into lessons and a mood reading in your memory. This phone does not sort the journal.")
-                AppButton("Sort in Gemini", ButtonKind.Secondary) { note = memory.sortJournalInGemini() }
+            Block(tone = CardTone.Highlight) {
+                Text(if (unsorted == 1) "1 entry is not sorted yet" else "$unsorted entries are not sorted yet", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Hint("They become lessons and a mood reading in your memory. This phone does not sort the journal.")
             }
-        }
-
-        if (entries.size > 5) {
-            OutlinedTextField(value = filter, onValueChange = { filter = it }, placeholder = { Text("Find a word or a mood") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         }
 
         val word = filter.trim()
         val shown = entries.filter { word.isEmpty() || it.text.contains(word, ignoreCase = true) || it.mood.any { m -> m.contains(word, ignoreCase = true) } }
-        if (entries.isEmpty()) {
-            Hint("Nothing here yet. Write something above, or tap Talk and say it.")
-        } else if (shown.isEmpty()) {
-            Hint("Nothing matches “$word”.")
+        if (entries.size > 5 || entries.isEmpty() || shown.isEmpty()) Block("Entries") {
+            if (entries.size > 5) OutlinedTextField(value = filter, onValueChange = { filter = it }, placeholder = { Text("Find a word or a mood") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            if (entries.isEmpty()) {
+                Hint("Nothing here yet. Write something above, or tap Talk and say it.")
+            } else if (shown.isEmpty()) {
+                Hint("Nothing matches “$word”.")
+            }
         }
         val today = clock.localDate(clock.now())
         shown.groupBy { clock.localDate(it.atMs) }.forEach { (day, list) ->
-            SectionLabel(if (day == today) "Today" else day)
-            Group {
+            Group(if (day == today) "Today" else day) {
                 list.forEachIndexed { i, e -> JournalRow(e, clock::describe, last = i == list.lastIndex) { deleting = e } }
             }
         }
@@ -120,7 +115,7 @@ fun JournalScreen(vm: JarvisViewModel) {
         AlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text("Delete this entry?") },
-            text = { Text("It is removed from your memory. What Gemini made from it stays, without the link to these words.") },
+            text = { Text("It is removed from your memory. What was made from it stays, without the link to these words.") },
             confirmButton = {
                 AppButton("Delete", ButtonKind.Danger) {
                     deleting = null

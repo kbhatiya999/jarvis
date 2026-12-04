@@ -1,0 +1,243 @@
+package com.kbhatiya999.jarvis.core.memory.local
+
+import com.kbhatiya999.jarvis.core.Platform
+import com.kbhatiya999.jarvis.core.Watchable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+
+/** 21/3.1 What the phone did, one thing per kind. The names are what Gemini reads in `PhoneChange.kind` (lower case). */
+enum class ChangeKind {
+    /** The item was done, skipped, done in part or missed (the outcome of a tick or of words). */
+    DONE, SKIPPED, PARTIAL, MISSED,
+    /** The person is done with the reminder or talk; the item itself stays open. */
+    ACK_STEP,
+    /** The planned step moves to [PhoneChange.UNTIL]. */
+    LATER,
+    /** The planned step ends; the item stays. */
+    CANCEL_STEP,
+    /** "I am working on it": the step is answered and a check-in comes at [PhoneChange.UNTIL]. */
+    WORKING_ON_IT,
+    /** A new reminder (text, at, about?, every, left). */
+    REMIND,
+    /** Jarvis raised a planned step; [PhoneChange.ANSWER] says whether it was answered or ignored, [PhoneChange.MOVE] which step. */
+    RAISED,
+    /** An unanswered reminder is raised again at [PhoneChange.AT]. */
+    FOLLOW_UP,
+    /** Journal entry or note or shared text: its words are in the Capture named by [PhoneChange.capture]. */
+    JOURNAL, NOTE,
+    /** A reminder set by voice on an exact phone timer. */
+    TIMED_REMINDER,
+    /** Hide an item from the phone's view. Local only: never sent. */
+    HIDE,
+    /** Withdraw earlier entries ([PhoneChange.IDS]): Gemini must not apply them. */
+    WITHDRAW,
+    /** 30/7.3 What the speak policy did about an item and how the person reacted ([PhoneChange.CHANNEL], [PhoneChange.REACTION], [PhoneChange.REASON], the step's time in [PhoneChange.DUE]). Bookkeeping: sent in batches from the ledger, applied by the script. */
+    SPOKE,
+    /** 30/7.3 A planned step lapsed on the phone: nobody raised it in its window ([PhoneChange.MOVE], [PhoneChange.DUE]). Bookkeeping, applied by the script. */
+    LAPSED,
+    /**
+     * 31/5.1 One reorganisation the person confirmed on the Structure screen, in one change: [PhoneChange.OP] says which ([com.kbhatiya999.jarvis.core.memory.ReorgRequest.Op]), the target is the item, [PhoneChange.TO] the
+     * new title, kind, home id, date or days, [PhoneChange.CASCADE] how far it reaches and [PhoneChange.IDS] exactly the items the person saw in the preview. Gemini's apply script does it in one statement.
+     */
+    REORG;
+
+    val wire get() = name.lowercase()
+}
+
+/** How an entry reaches Gemini: a `PhoneChange` node, the Capture of its words, or not at all. */
+enum class Transport { PHONE_CHANGE, CAPTURE, LOCAL }
+
+/** Where an entry is: waiting on the phone, sent, or settled by Gemini (applied, rejected, or needs the person's answer). */
+enum class ChangeStatus { UNSENT, SENT, APPLIED, REJECTED, NEEDS_ASKING }
+
+/** What an entry is about: the item's id (or `phone:<changeId>` for something the phone made), its kind, title and visibility. */
+data class ChangeTarget(val id: String?, val kind: String, val title: String, val visibility: String = "normal") {
+    val isPhoneItem get() = id?.startsWith(PHONE_PREFIX) == true
+
+    companion object { const val PHONE_PREFIX = "phone:" }
+}
+
+/**
+ * 21/3.1 One change the phone made to its own copy. Never written to real records: it is sent to Gemini as a `PhoneChange` (or, for words, as a Capture) and Gemini decides. [values] are
+ * plain strings (times in epoch milliseconds). [capture] is the Capture holding the words of a journal entry, note or shared text. [queued] means the send is waiting in the outbox.
+ */
+data class PhoneChange(
+    val id: String, val at: Long, val kind: ChangeKind, val target: ChangeTarget, val values: Map<String, String> = emptyMap(), val why: String = "",
+    val source: String = "today", val capture: String? = null, val transport: Transport = Transport.PHONE_CHANGE, val status: ChangeStatus = ChangeStatus.UNSENT,
+    val note: String? = null, val queued: Boolean = false,
+) {
+    fun long(k: String): Long? = values[k]?.toLongOrNull()
+    val untilMs get() = long(UNTIL)
+    val settled get() = status == ChangeStatus.APPLIED || status == ChangeStatus.REJECTED
+    /** 30/7.3 `spoke` and `lapsed` are the phone's bookkeeping for Gemini's script, not something the person did: they are never counted as "changes waiting". */
+    val bookkeeping get() = kind == ChangeKind.SPOKE || kind == ChangeKind.LAPSED
+    val waiting get() = transport != Transport.LOCAL && !bookkeeping && (status == ChangeStatus.UNSENT || status == ChangeStatus.SENT)
+    /**
+     * 38/2.1 The one definition of "a change Gemini must apply": a waiting entry that travels as a `PhoneChange` node. A Capture entry (a journal entry, a note) is counted as a talk, not as a change; a
+     * local entry and the phone's bookkeeping are not Gemini's to apply. The Waiting card, the hand-over and its request all count with this.
+     */
+    val forGemini get() = waiting && transport == Transport.PHONE_CHANGE
+    /** 33/4.2 Sent more than [PhoneChangeLog.STALE_MS] ago and nobody settled it: shown as "Gemini has not applied this", and dropped at [PhoneChangeLog.UNSETTLED_MAX_AGE_MS]. */
+    fun stale(now: Long) = status == ChangeStatus.SENT && transport == Transport.PHONE_CHANGE && now - at > PhoneChangeLog.STALE_MS
+
+    companion object {
+        const val UNTIL = "until"; const val AT = "at"; const val TEXT = "text"; const val ABOUT = "about"; const val EVERY = "every"; const val LEFT = "left"
+        const val ANSWER = "answer"; const val MOVE = "move"; const val IDS = "ids"; const val OUTCOME = "outcome"; const val ACTION = "action"
+        const val STEP = "step"; const val DUE = "due"; const val CHANNEL = "channel"; const val REACTION = "reaction"; const val REASON = "reason"
+        const val ANSWERED = "answered"; const val IGNORED = "ignored"; const val RAISED_NOW = "raised"
+        /** 31/2.3 A `note` entry that asks Gemini to reorganise something in exact words ([com.kbhatiya999.jarvis.core.memory.ReorgRequest]): `op` is the [com.kbhatiya999.jarvis.core.memory.ReorgRequest.Op] wire name, `to` the new title, kind, home id or date (epoch ms). The words are in the Capture. */
+        const val OP = "op"; const val TO = "to"
+        /** 31/4.2 The day a result is FOR (ISO date), when it is not just recorded: "I did it yesterday". 31/5.1 for a [ChangeKind.REORG]: [CASCADE] (`close`, `archive`, `keep`, `rehome:<id>`) and, for an undo, [GROUP] (the id of the entry it undoes). */
+        const val FOR_DATE = "for_date"; const val CASCADE = "cascade"; const val GROUP = "group"
+        /** 31/5.1 How many items the person saw in the preview (a reorg's script applies only while the live count is no more than this). */
+        const val COUNT = "count"
+    }
+}
+
+/**
+ * 21/3.1 The phone's change log: `phone_changes.json`, in order. Entries are added (never edited, except that Gemini's settlement is read in), an unsent one can be undone, and the last
+ * [HISTORY] settled ones are kept as history (the screen shows what Gemini did). Screens watch [entries].
+ */
+class PhoneChangeLog(private val platform: Platform) {
+    val entries = Watchable(load())
+
+    fun all(): List<PhoneChange> = entries.value
+
+    /** Entries still in play: not settled as applied or rejected. */
+    fun active(): List<PhoneChange> = entries.value.filterNot { it.settled }
+
+    /** The last [HISTORY] settled entries, newest first. */
+    fun history(): List<PhoneChange> = entries.value.filter { it.settled }.sortedByDescending { it.at }.take(HISTORY)
+
+    fun get(id: String) = entries.value.firstOrNull { it.id == id }
+
+    /** Adds [c] (an entry with that id is replaced only while it is still unsent). */
+    fun add(c: PhoneChange) {
+        val have = get(c.id)
+        if (have != null && have.status != ChangeStatus.UNSENT) return
+        set(entries.value.filterNot { it.id == c.id } + c)
+    }
+
+    /** Unsent entries that go out as a `PhoneChange`, oldest first. */
+    fun unsent(): List<PhoneChange> = entries.value.filter { it.status == ChangeStatus.UNSENT && it.transport == Transport.PHONE_CHANGE }.sortedBy { it.at }
+
+    fun markSent(ids: Collection<String>) = set(entries.value.map { if (it.id in ids && it.status == ChangeStatus.UNSENT) it.copy(status = ChangeStatus.SENT, queued = false) else it })
+
+    fun markQueued(ids: Collection<String>) = set(entries.value.map { if (it.id in ids) it.copy(queued = true) else it })
+
+    /**
+     * Takes an unsent entry back (Undo). False when it was already sent, settled or is not there: then it can only be withdrawn. Its words in a Capture, if any, cannot be taken back, so a
+     * Capture entry is not undoable.
+     */
+    fun undo(id: String): Boolean {
+        val c = get(id) ?: return false
+        if (c.status != ChangeStatus.UNSENT || c.transport == Transport.CAPTURE || c.queued) return false
+        set(entries.value.filterNot { it.id == id })
+        return true
+    }
+
+    /** Gemini settled [id]. Unknown ids are ignored. */
+    fun settle(id: String, status: ChangeStatus, note: String?) {
+        val c = get(id) ?: return
+        if (c.status == status && c.note == note) return
+        set(entries.value.map { if (it.id == id) it.copy(status = status, note = note) else it })
+    }
+
+    /** Drops entries by [drop] (cleaned or aged out). */
+    fun remove(drop: (PhoneChange) -> Boolean) {
+        val kept = entries.value.filterNot(drop)
+        if (kept.size != entries.value.size) set(kept)
+    }
+
+    /** Settled entries beyond the history, and local ones older than a day, go. Called after every read of the real records. */
+    fun prune(now: Long) {
+        // 31/5.4 an applied reorganisation stays for 30 days so it can be undone, beyond the last 50 settled entries
+        val keep = history().map { it.id }.toSet() + entries.value.filter { it.kind == ChangeKind.REORG && it.status == ChangeStatus.APPLIED && now - it.at <= 30 * 86_400_000L }.map { it.id }
+        // 33/4.2 an entry sent (or asked about) and never settled leaves the log after two weeks: the graph keeps it, and Gemini still finds it
+        remove {
+            (it.settled && it.id !in keep) || (it.transport == Transport.LOCAL && now - it.at > LOCAL_MAX_AGE_MS) || (it.bookkeeping && now - it.at > BOOKKEEPING_MAX_AGE_MS) ||
+                (it.transport == Transport.PHONE_CHANGE && (it.status == ChangeStatus.SENT || it.status == ChangeStatus.NEEDS_ASKING) && now - it.at > UNSETTLED_MAX_AGE_MS)
+        }
+    }
+
+    fun clear() = set(emptyList())
+
+    private fun set(list: List<PhoneChange>) {
+        entries.value = list
+        if (list.isEmpty()) platform.deleteFile(FILE) else platform.writeFile(FILE, JsonArray(list.map { toJson(it) }).toString())
+    }
+
+    private fun load(): List<PhoneChange> = try {
+        (platform.readFile(FILE)?.let { Json.parseToJsonElement(it) } as? JsonArray)?.mapNotNull { fromJson(it as? JsonObject ?: return@mapNotNull null) } ?: emptyList()
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    companion object {
+        const val FILE = "phone_changes.json"
+        const val HISTORY = 50
+        const val LOCAL_MAX_AGE_MS = 24 * 3_600_000L
+        /** 30/7.3 A `spoke` or `lapsed` entry nobody settled is forgotten after two weeks (the ledger is only kept that long too). */
+        const val BOOKKEEPING_MAX_AGE_MS = 14 * 86_400_000L
+        /** 33/4.2 A sent entry with no settlement after this long is shown as stale. */
+        const val STALE_MS = 3 * 86_400_000L
+        /** 33/4.2 A sent or needs-asking entry with no settlement after this long leaves the log. */
+        const val UNSETTLED_MAX_AGE_MS = 14 * 86_400_000L
+
+        fun toJson(c: PhoneChange) = JsonObject(mapOf(
+            "id" to JsonPrimitive(c.id), "at" to JsonPrimitive(c.at), "kind" to JsonPrimitive(c.kind.name),
+            "target" to JsonObject(mapOf(
+                "id" to (c.target.id?.let { JsonPrimitive(it) } ?: JsonNull), "kind" to JsonPrimitive(c.target.kind),
+                "title" to JsonPrimitive(c.target.title), "vis" to JsonPrimitive(c.target.visibility),
+            )),
+            "values" to JsonObject(c.values.mapValues { JsonPrimitive(it.value) }), "why" to JsonPrimitive(c.why), "source" to JsonPrimitive(c.source),
+            "capture" to (c.capture?.let { JsonPrimitive(it) } ?: JsonNull), "transport" to JsonPrimitive(c.transport.name), "status" to JsonPrimitive(c.status.name),
+            "note" to (c.note?.let { JsonPrimitive(it) } ?: JsonNull), "queued" to JsonPrimitive(c.queued),
+        ))
+
+        fun fromJson(o: JsonObject): PhoneChange? {
+            val kind = ChangeKind.entries.firstOrNull { it.name == o.str("kind") } ?: return null
+            val t = o["target"] as? JsonObject ?: return null
+            return PhoneChange(
+                id = o.str("id") ?: return null, at = o.long("at") ?: 0L, kind = kind,
+                target = ChangeTarget(t.str("id"), t.str("kind").orEmpty(), t.str("title").orEmpty(), t.str("vis") ?: "normal"),
+                values = (o["values"] as? JsonObject)?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.let { k to it } }?.toMap().orEmpty(),
+                why = o.str("why").orEmpty(), source = o.str("source") ?: "today", capture = o.str("capture"),
+                transport = Transport.entries.firstOrNull { it.name == o.str("transport") } ?: Transport.PHONE_CHANGE,
+                status = ChangeStatus.entries.firstOrNull { it.name == o.str("status") } ?: ChangeStatus.UNSENT,
+                note = o.str("note"), queued = o.bool("queued") == true,
+            )
+        }
+    }
+}
+
+/** 21/3.8 What the phone says about its own waiting changes, in the prompts that carry the working set. */
+object PhoneChangeText {
+    const val MAX_SHOWN = 6
+
+    fun describe(c: PhoneChange, describe: (Long) -> String): String {
+        val what = "“${c.target.title.replace('\n', ' ').take(60)}”"
+        return when (c.kind) {
+            ChangeKind.DONE -> "marked $what done"; ChangeKind.SKIPPED -> "marked $what skipped"; ChangeKind.PARTIAL -> "marked $what partly done"; ChangeKind.MISSED -> "marked $what missed"
+            ChangeKind.ACK_STEP -> "answered the reminder about $what"; ChangeKind.CANCEL_STEP -> "cancelled the step for $what"
+            ChangeKind.LATER -> "moved $what to ${c.untilMs?.let(describe) ?: "later"}"; ChangeKind.WORKING_ON_IT -> "is working on $what"
+            ChangeKind.REMIND -> "a new reminder $what at ${c.long(PhoneChange.AT)?.let(describe) ?: "?"}"; ChangeKind.FOLLOW_UP -> "will be reminded again about $what"
+            ChangeKind.RAISED -> "was asked about $what (${c.values[PhoneChange.ANSWER]})"; ChangeKind.JOURNAL -> "a journal entry"
+            ChangeKind.NOTE, ChangeKind.REORG -> c.values[PhoneChange.OP]?.let { op -> "asked Gemini to ${com.kbhatiya999.jarvis.core.memory.ReorgRequest.Op.parse(op)?.title?.lowercase() ?: op} $what" } ?: "a note"
+            ChangeKind.TIMED_REMINDER -> "a timed reminder $what"; ChangeKind.HIDE -> "hid $what"; ChangeKind.WITHDRAW -> "withdrew changes"
+            ChangeKind.SPOKE -> "raised $what (${c.values[PhoneChange.REACTION]})"; ChangeKind.LAPSED -> "the step about $what lapsed"
+        }
+    }
+
+    /** "Changed on this phone, not yet applied by Gemini: ..." or null when nothing waits. Private items are left out when [privateAllowed] is false. */
+    fun line(log: List<PhoneChange>, describe: (Long) -> String, privateAllowed: Boolean): String? {
+        val waiting = log.filter { it.waiting && it.kind != ChangeKind.WITHDRAW && (privateAllowed || it.target.visibility == "normal") }.sortedBy { it.at }
+        if (waiting.isEmpty()) return null
+        val shown = waiting.takeLast(MAX_SHOWN).joinToString("; ") { describe(it, describe) }
+        return "Changed on this phone, not yet applied by Gemini: $shown" + if (waiting.size > MAX_SHOWN) " (and ${waiting.size - MAX_SHOWN} more)" else ""
+    }
+}

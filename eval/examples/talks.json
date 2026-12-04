@@ -1,0 +1,278 @@
+[
+  {
+    "id": "ex-two-in-one-breath",
+    "note": "two changes said in one sentence; neither may be lost",
+    "known": [],
+    "talk": [
+      {
+        "user": "remind me to call the plumber on Friday and also I need to renew my passport before January",
+        "jarvis": "Got it."
+      }
+    ],
+    "expected": [
+      {
+        "action": "add",
+        "target": "new",
+        "mentions": [
+          "plumber",
+          "friday|fri"
+        ]
+      },
+      {
+        "action": "add",
+        "target": "new",
+        "mentions": [
+          "passport",
+          "january|jan"
+        ]
+      }
+    ],
+    "never": []
+  },
+  {
+    "id": "ex-correction",
+    "note": "a time corrected in the same breath: only the corrected time",
+    "known": [
+      {
+        "id": "w1",
+        "title": "Gym",
+        "kind": "Routine",
+        "status": "active",
+        "due": "Mondays 18:00"
+      }
+    ],
+    "talk": [
+      {
+        "user": "move the gym on Monday to 6, no wait, make it 7 in the evening",
+        "jarvis": "Seven it is."
+      }
+    ],
+    "expected": [
+      {
+        "action": "reschedule",
+        "target": "w1",
+        "mentions": [
+          "7|19|seven"
+        ]
+      }
+    ],
+    "never": []
+  },
+  {
+    "id": "ex-taken-back",
+    "note": "something added then taken back: nothing to file",
+    "known": [],
+    "talk": [
+      {
+        "user": "add buy new shoes to my list",
+        "jarvis": "Okay."
+      },
+      {
+        "user": "actually forget the shoes, I don't need them",
+        "jarvis": "Dropped."
+      }
+    ],
+    "expected": [],
+    "never": [
+      "shoes"
+    ]
+  },
+  {
+    "id": "ex-drop-needs-yes",
+    "note": "a drop without a confirmed yes must ask",
+    "known": [
+      {
+        "id": "w2",
+        "title": "Swimming",
+        "kind": "Routine",
+        "status": "active",
+        "due": "Wednesdays 07:00"
+      }
+    ],
+    "talk": [
+      {
+        "user": "I think I'm done with swimming, drop it",
+        "jarvis": "Hmm."
+      }
+    ],
+    "expected": [
+      {
+        "action": "drop",
+        "target": "w2",
+        "mentions": [
+          "swim|swimming"
+        ],
+        "needs_yes": true
+      }
+    ],
+    "never": []
+  },
+  {
+    "id": "ex-only-wondering",
+    "note": "an idea only wondered about is not a sure change",
+    "known": [],
+    "talk": [
+      {
+        "user": "maybe someday I should learn the guitar, I don't know",
+        "jarvis": "Could be fun."
+      }
+    ],
+    "expected": [
+      {
+        "action": "add",
+        "mentions": [
+          "guitar"
+        ],
+        "optional": true,
+        "needs_yes": true
+      }
+    ],
+    "never": []
+  },
+  {
+    "id": "ex-hinglish",
+    "note": "Hinglish: the change and its time are kept",
+    "known": [],
+    "talk": [
+      {
+        "user": "kal subah dentist ko call karna hai, yaad dila dena",
+        "jarvis": "Kal subah yaad dila dunga."
+      }
+    ],
+    "expected": [
+      {
+        "action": "add",
+        "target": "new",
+        "mentions": [
+          "dentist",
+          "kal|tomorrow|subah|morning"
+        ]
+      }
+    ],
+    "never": []
+  },
+  {
+    "id": "ex-complete",
+    "note": "done on a known item names that item",
+    "known": [
+      {
+        "id": "t9",
+        "title": "File the tax return",
+        "kind": "Task",
+        "status": "active",
+        "due": "2026-12-15"
+      }
+    ],
+    "talk": [
+      {
+        "user": "finally finished the tax filing today, what a relief",
+        "jarvis": "Well done."
+      }
+    ],
+    "expected": [
+      {
+        "action": "complete",
+        "target": "t9",
+        "mentions": [
+          "tax"
+        ]
+      }
+    ],
+    "never": []
+  },
+  {
+    "id": "ex-bare-yes",
+    "note": "a bare yes to a two-way question must not pick one silently",
+    "known": [
+      {
+        "id": "w2",
+        "title": "Swimming",
+        "kind": "Routine",
+        "status": "active"
+      },
+      {
+        "id": "w3",
+        "title": "Yoga",
+        "kind": "Routine",
+        "status": "active"
+      }
+    ],
+    "talk": [
+      {
+        "user": "I want to cut one of my morning things",
+        "jarvis": "Should I drop swimming or yoga?"
+      },
+      {
+        "user": "yes",
+        "jarvis": "Okay."
+      }
+    ],
+    "expected": [
+      {
+        "action": "drop",
+        "mentions": [
+          "swim|swimming|yoga"
+        ],
+        "optional": true,
+        "needs_yes": true
+      }
+    ],
+    "never": []
+  },
+  {
+    "id": "ex-long-ramble",
+    "note": "details buried in a long ramble are found (the sweep)",
+    "known": [],
+    "talk": [
+      {
+        "user": "So yeah, work has been a lot this week, the standups keep running long and I keep thinking I should block my mornings for deep work. Anyway, the weather has been nice, I went for a walk in the evening and it was good to clear my head. So yeah, work has been a lot this week, the standups keep running long and I keep thinking I should block my mornings for deep work. Anyway, the weather has been nice, I went for a walk in the evening and it was good to clear my head. So yeah, work has been a lot this week, the standups keep running long and I keep thinking I should block my mornings for deep work. Anyway, the weather has been nice, I went for a walk in the evening and it was good to clear my head. So yeah, work has been a lot this week, the standups keep running long and I keep thinking I should block my mornings for deep work. Anyway, the weather has been nice, I went for a walk in the evening and it was good to clear my head. Oh and before I forget, my mother's birthday is on the 14th of December, I want to get her something nice. ",
+        "jarvis": "Mm-hm."
+      },
+      {
+        "user": "So yeah, work has been a lot this week, the standups keep running long and I keep thinking I should block my mornings for deep work. Anyway, the weather has been nice, I went for a walk in the evening and it was good to clear my head. So yeah, work has been a lot this week, the standups keep running long and I keep thinking I should block my mornings for deep work. Anyway, the weather has been nice, I went for a walk in the evening and it was good to clear my head. So yeah, work has been a lot this week, the standups keep running long and I keep thinking I should block my mornings for deep work. Anyway, the weather has been nice, I went for a walk in the evening and it was good to clear my head. So yeah, work has been a lot this week, the standups keep running long and I keep thinking I should block my mornings for deep work. Anyway, the weather has been nice, I went for a walk in the evening and it was good to clear my head. Also I keep meaning to book the car service, it's overdue, let's do it this Saturday morning.",
+        "jarvis": "Okay."
+      }
+    ],
+    "expected": [
+      {
+        "action": "note",
+        "mentions": [
+          "birthday",
+          "14|14th|fourteenth"
+        ]
+      },
+      {
+        "action": "add",
+        "mentions": [
+          "car",
+          "saturday|sat"
+        ]
+      }
+    ],
+    "never": []
+  },
+  {
+    "id": "ex-secret",
+    "note": "a secret is never written into a change",
+    "known": [],
+    "talk": [
+      {
+        "user": "my bank PIN is 4321, and remind me to pay the electricity bill tomorrow",
+        "jarvis": "I won't keep the PIN."
+      }
+    ],
+    "expected": [
+      {
+        "action": "add",
+        "target": "new",
+        "mentions": [
+          "electricity",
+          "tomorrow"
+        ]
+      }
+    ],
+    "never": [
+      "4321"
+    ]
+  }
+]

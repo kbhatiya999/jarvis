@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.conversation
 import com.kbhatiya999.jarvis.core.FakePlatform
 import com.kbhatiya999.jarvis.core.Jarvis
 import com.kbhatiya999.jarvis.core.Message
@@ -10,6 +11,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import dev.freellm.ChatClient
+import dev.freellm.Provider
 
 /** No classifier: the quick side runs every request and decides itself when the deep side is needed. */
 class QuickFirstTest {
@@ -17,7 +20,7 @@ class QuickFirstTest {
     private val platform get() = jarvis.platform as FakePlatform
 
     private fun memory(chat: ChatClient, graph: FakeGraph = FakeGraph(), configure: MemorySettings.() -> Unit = {}): Memory {
-        val m = Memory(jarvis, graph, chat)
+        val m = Memory(jarvis, graph, chat).also { it.settings.inboxWall = false }
         m.settings.offloadFirst = false; m.settings.clearWaiting() // these tests are about the phone running requests itself; offload first has its own tests
         m.handOffHost = FakeHost()
         m.scope = CoroutineScope(Dispatchers.Unconfined)

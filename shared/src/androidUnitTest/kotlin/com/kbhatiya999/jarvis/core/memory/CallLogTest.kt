@@ -10,6 +10,16 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import dev.freellm.ChatMessage
+import dev.freellm.ChatReply
+import dev.freellm.LlmException
+import dev.freellm.ModelRef
+import dev.freellm.OpenAiCompatClient
+import dev.freellm.PingKind
+import dev.freellm.Provider
+import dev.freellm.TokenUse
+import dev.freellm.ToolCall
+import dev.freellm.ToolDef
 
 /** The call log: what was sent to a model, cut into named parts with sizes, and what the provider counted and said. */
 class CallLogTest {
@@ -35,21 +45,21 @@ class CallLogTest {
         assertEquals(PromptParts.OPENING, labels.first())
         for (want in listOf(
             "The graph: labels, edges, fields", "Filing and write shapes", "The charter", "What people ask you", "Quick and deep side rules", "The queries (Cypher)",
-            "Privacy on a third-party model", "Spoken answer rule", "The user: profile and time", "What the app already knows", "Id of the saved words",
+            "Privacy on a third-party model", "Spoken answer rule", "The user: profile and time", "The plan: a filtered window, not the truth", "Id of the saved words",
         )) assertTrue(want in labels, "$want is a section: $labels")
         assertEquals(labels.distinct(), labels, "each section once")
         // The queries and the graph rules are the bulk of the skill; the profile is a line.
         val size = parts.associate { it.label to it.chars }
         assertTrue(size.getValue("The queries (Cypher)") > 4000, "$size")
         assertTrue(size.getValue("The user: profile and time") < 300, "$size")
-        assertEquals("WHAT YOU ALREADY KNOW ".length + known.length + 2, size.getValue("What the app already knows"), "the app's own knowledge is counted as written (its heading, the text, the blank line)")
+        assertEquals("PLANNED (a filtered window, not the truth) ".length + known.length + 2, size.getValue("The plan: a filtered window, not the truth"), "the app's own knowledge is counted as written (its heading, the text, the blank line)")
     }
 
     @Test fun aWakeHasItsOwnSectionsAndReadsNoFilingOrPlaybook() {
         val text = system(wake = "a step is due", known = "(read 10:00) today: gym", eventId = null, third = true)
         val labels = PromptParts.sections(text).map { it.label }
         assertEquals(text.length, PromptParts.sections(text).sumOf { it.chars }, "nothing is left out of the count")
-        for (want in listOf("The graph: labels, edges, fields", "The charter", "Quick and deep side rules", "The queries (Cypher)", "Privacy on a third-party model", "Wake rules", "The situation of this wake", "What the app already knows"))
+        for (want in listOf("The graph: labels, edges, fields", "The charter", "Quick and deep side rules", "The queries (Cypher)", "Privacy on a third-party model", "Wake rules", "The situation of this wake", "The plan: a filtered window, not the truth"))
             assertTrue(want in labels, "$want is a section of a wake: $labels")
         for (gone in listOf("Filing and write shapes", "What people ask you")) assertTrue(gone !in labels, "a wake no longer reads: $gone")
         assertEquals(labels.distinct(), labels, "each section once")

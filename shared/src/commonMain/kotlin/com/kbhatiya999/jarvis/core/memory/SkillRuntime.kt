@@ -5,6 +5,13 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlin.time.Duration
 import kotlin.time.TimeSource
+import dev.freellm.ChatClient
+import dev.freellm.ChatMessage
+import dev.freellm.DEFAULT_CHAT_TIMEOUT_MS
+import dev.freellm.LlmException
+import dev.freellm.ModelRef
+import dev.freellm.TokenBudget
+import dev.freellm.ToolResults
 
 /**
  * What one run ended with. [stopped] is set when the run ended early (tool errors, out of calls); [text] then says so in plain words.
@@ -24,10 +31,12 @@ data class RunResult(
     val saved: List<String> = emptyList(),
     val quietUntil: String? = null,
     val outOfCalls: Boolean = false,
+    /** 14/6.2 Requests a wake put in the Gemini tray for later (request, reason): nothing was said about them. */
+    val offloaded: List<Pair<String, String>> = emptyList(),
 )
 
 /** What kind of run this is: the quick side (may escalate), the deep side (a heavy model on the phone), or a wake (ends with speak or stay quiet). */
-enum class RunKind { QUICK, DEEP, WAKE }
+enum class RunKind { QUICK, DEEP, WAKE, BRIEF }
 
 /**
  * Runs the Jarvis skill on a model: the skill text is the system prompt, the model gets the graph's tools and the phone's own ([PhoneTools]), and
@@ -37,6 +46,19 @@ enum class RunKind { QUICK, DEEP, WAKE }
  */
 class SkillRuntime(private val chat: ChatClient, private val graph: GraphStore) {
     companion object {
+        /** 16/3.3 */
+        const val WRITE_TOOL = "write-cypher"
+
+        /** 16/3.3: added to the skill when the run is behind the inbox wall. */
+        const val READ_ONLY = "INBOX WALL: in this run you can read the memory graph but never write to it; only the Gemini app writes memory. " +
+            "Answer questions from what you read. When the user tells you something to remember or change (done, later, a new time, a plan), " +
+            "do not try to save it: say in one short sentence that it is in their inbox for Gemini to file, and never say it was saved."
+
+        /** 21/3.5: added to a wake run behind the wall (the wake rules ask for a log a talk and a plan a step, which are refused there: the phone records what it raises itself). */
+        const val WAKE_READ_ONLY = "INBOX WALL: skip the paragraph that asks you to log a talk or plan a step: you cannot write here, and the phone records what you raise itself. Look, then end with speak or stay_quiet."
+
+        const val READ_ONLY_REFUSAL = "Refused: behind the inbox wall this run cannot write. Tell the user it is in their inbox for Gemini to file."
+
         /** [RunResult.stopped] when the database is not set up for the new layout. */
         const val NOT_SET_UP = "not set up"
     }
@@ -47,6 +69,9 @@ class SkillRuntime(private val chat: ChatClient, private val graph: GraphStore) 
     /** The phone's word search, when the app has built one: words in (and whether private items may be shown), a few lines of matches out. */
     var searchHere: ((words: String, privateAllowed: Boolean) -> String)? = null
 
+    /** 16/4.7: the reader the fast reads run through ([FastReads]); offered to read-only runs (the mind, behind the wall) when set. */
+    var fastReads: MemoryReader? = null
+
     /**
      * @param known what the app already knows (the working set), shown to the model before it reads anything.
      * @param profileOverride the profile and `ready` flag from the working set; null reads them from the graph (one statement).
@@ -55,6 +80,9 @@ class SkillRuntime(private val chat: ChatClient, private val graph: GraphStore) 
      * @throws GraphException when the profile read cannot reach the graph (the caller treats memory as unavailable)
      * @throws LlmException when the provider refuses (quota, unknown model, bad key)
      */
+    /** 19/4.1 What one request to a model may come to, in tokens (null: no limit). [TokenBudget.limit] until each model has a learned budget (19/3.1). */
+    var limitOf: (ModelRef) -> Int? = TokenBudget::limit
+
     suspend fun run(
         request: String,
         model: ModelRef,
@@ -77,6 +105,8 @@ class SkillRuntime(private val chat: ChatClient, private val graph: GraphStore) 
         alreadySaved: List<String> = emptyList(),
         wake: String? = null,
         voice: Boolean = false,
+        /** 16/3.3: behind the inbox wall the run may read the graph but never write it: no write-cypher on offer, and one refused if called. */
+        readOnly: Boolean = false,
     ): RunResult {
         val profile = profileOverride ?: readProfile()
         // The skill writes the new layout. A database that is not set up for it (empty, or holding the earlier memory) must not be written to.
@@ -87,23 +117,30 @@ class SkillRuntime(private val chat: ChatClient, private val graph: GraphStore) 
             )
         }
         val tz = profile["timezone"]?.takeIf { it.isNotBlank() } ?: defaultZone()
-        val tools = GraphTools(graph, GraphPolicy(thirdParty = model.provider.thirdParty, allowPrivate = allowPrivate), confirm)
+        // 19/5.2 a small model gets smaller tool results
+        val tools = GraphTools(graph, GraphPolicy(thirdParty = model.provider.thirdParty, allowPrivate = allowPrivate, maxResultChars = FreeTiers.resultCap(model, GraphPolicy.DEFAULT_RESULT_CHARS)), confirm)
         val phoneTools = buildList {
             if (kind == RunKind.QUICK) add(PhoneTools.escalate)
-            if (kind == RunKind.WAKE) { add(PhoneTools.speak); add(PhoneTools.stayQuiet) }
+            if (kind == RunKind.WAKE) { add(PhoneTools.speak); add(PhoneTools.stayQuiet); add(PhoneTools.offloadLater) }
             add(PhoneTools.quietUntil)
             if (searchHere != null) add(PhoneTools.searchHere)
         }
         val messages = ArrayList<ChatMessage>()
-        messages += ChatMessage.System(
+        fun system(known: String) =
             SkillText.build(
                 tz, profileText(profile), nowLocal, maxCalls, model.provider.thirdParty,
                 known = known, eventId = eventId, deep = kind == RunKind.DEEP, alreadySaved = alreadySaved,
-                wake = if (kind == RunKind.WAKE) wake.orEmpty() else null, voice = voice,
-            ),
-        )
+                wake = if (kind == RunKind.WAKE) wake.orEmpty() else null, voice = voice, brief = kind == RunKind.BRIEF,
+                // 19/5.1 a quick read-only run reads the lean lane; it always has the fast reads it relies on
+                read = readOnly && kind == RunKind.QUICK && fastReads != null,
+            ) + (if (readOnly) "\n\n" + READ_ONLY else "") + (if (readOnly && kind == RunKind.WAKE) "\n" + WAKE_READ_ONLY else "") + (if (readOnly && fastReads != null) "\n" + FastReads.PREFER else "")
+        messages += ChatMessage.System(system(known))
+        // 19/5.5 the system text without the working set, made only if a request has to shrink that far
+        val leanSystem = { if (known.isBlank()) null else system("") }
         messages += history
         messages += ChatMessage.User(request)
+        // 19/5.2 where the run's own messages start: earlier rounds' tool results after this are shortened for a small model
+        val runStart = messages.size
 
         var calls = 0
         var wrote = false
@@ -111,16 +148,27 @@ class SkillRuntime(private val chat: ChatClient, private val graph: GraphStore) 
         var rounds = 0
         val saved = ArrayList<String>()
         var quietUntil: String? = null
+        val offloaded = ArrayList<Pair<String, String>>()
         fun result(text: String, stopped: String? = null, escalation: String? = null, spoken: String? = null, quiet: String? = null, outOfCalls: Boolean = false) =
-            RunResult(text, calls, wrote, stopped, tz, escalation, spoken, quiet, saved.toList(), quietUntil, outOfCalls)
+            RunResult(text, calls, wrote, stopped, tz, escalation, spoken, quiet, saved.toList(), quietUntil, outOfCalls, offloaded.toList())
 
         while (true) {
             val offerTools = calls < maxCalls
             onStep("Asking $model" + if (rounds > 0) " (round ${rounds + 1})…" else "…")
             val asked = TimeSource.Monotonic.markNow()
             // The phone's own tools stay on offer after the graph budget is spent: a wake must still be able to end with speak or stay quiet.
-            val offered = (if (offerTools) tools.definitions else emptyList()) + phoneTools
-            val reply = chat.chat(model, messages, offered, modelTimeoutMs)
+            val graphTools = if (readOnly) tools.definitions.filter { it.name != WRITE_TOOL } + (if (fastReads != null) FastReads.definitions else emptyList()) else tools.definitions
+            val offered = (if (offerTools) graphTools else emptyList()) + phoneTools
+            val compacted = if (FreeTiers.small(model)) ToolResults.compact(messages, runStart) else messages
+            if (compacted !== messages) JarvisLog.i("Memory", "shortened ${compacted.indices.count { compacted[it] !== messages[it] }} earlier tool result(s) for $model")
+            // 19/4.1 + 19/5.5 sized before it is sent, and shrunk in a set order when it would not fit; too big even then, the next model takes it
+            val fit = RequestFit.fit(model, compacted, history.size, leanSystem, offered, limitOf(model))
+            if (fit.steps.isNotEmpty()) JarvisLog.i("Memory", "made the request fit $model: ${fit.steps.joinToString("; ")} (about ${fit.tokens} of ${fit.limit} tokens)")
+            if (!fit.fits) throw LlmException(
+                "$model: the request is too big for this model even after shrinking (about ${fit.tokens} tokens; it takes ${fit.limit}).", tooLarge = true,
+                brief = "too big for this model even after shrinking (about ${fit.tokens} of ${fit.limit} tokens)",
+            )
+            val reply = chat.chat(model, fit.messages, offered, modelTimeoutMs)
             JarvisLog.i("Memory", "$model answered in ${seconds(asked.elapsedNow())}" + if (reply.toolCalls.isEmpty()) "" else ", ${reply.toolCalls.size} tool call(s)")
             if (reply.toolCalls.isEmpty()) {
                 val text = reply.text?.trim().orEmpty()
@@ -145,6 +193,13 @@ class SkillRuntime(private val chat: ChatClient, private val graph: GraphStore) 
                         messages += ChatMessage.ToolResult(call.id, call.name, "Done: the phone will not speak up on its own until then.")
                         continue
                     }
+                    PhoneTools.OFFLOAD_LATER -> {
+                        val ask = PhoneTools.arg(call, "request")
+                        if (ask.isNotEmpty()) offloaded += ask to PhoneTools.arg(call, "reason").ifEmpty { "needs the deep side" }
+                        onTrace("For the Gemini app later: ${ask.take(100)}")
+                        messages += ChatMessage.ToolResult(call.id, call.name, "Queued for the Gemini app. Carry on: end with speak or stay_quiet.")
+                        continue
+                    }
                     PhoneTools.SEARCH_HERE -> {
                         val found = searchHere?.invoke(PhoneTools.arg(call, "words"), !model.provider.thirdParty || allowPrivate) ?: "No index on this phone yet."
                         onTrace("Searched here: ${PhoneTools.arg(call, "words")}")
@@ -160,7 +215,12 @@ class SkillRuntime(private val chat: ChatClient, private val graph: GraphStore) 
                 onStep("Calling ${call.name}…")
                 val query = (call.arguments["query"] as? JsonPrimitive)?.contentOrNull
                 val started = TimeSource.Monotonic.markNow()
-                val out = tools.execute(call)
+                val reader = fastReads
+                val out = when {
+                    readOnly && call.name == WRITE_TOOL -> ToolOutput(READ_ONLY_REFUSAL, isError = true)
+                    readOnly && reader != null && call.name in FastReads.NAMES -> FastReads.execute(call, reader, !model.provider.thirdParty || allowPrivate, FreeTiers.resultCap(model, FastReads.MAX_RESULT_CHARS))
+                    else -> tools.execute(call)
+                }
                 val took = seconds(started.elapsedNow())
                 val rows = Regex("\"rowCount\":(\\d+)").find(out.text)?.groupValues?.get(1)
                 // On screen the person sees which query ran; the log keeps only sizes and counts, never what was asked.

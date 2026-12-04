@@ -24,7 +24,8 @@ object Prompts {
         append("\"goodbye\"), reply with a very short acknowledgement in character, in different words each time, and call ")
         append("end_conversation.\n")
         append(languageRules(languages)).append('\n')
-        append(addressedRules)
+        append(addressedRules).append('\n')
+        append(thinkingAloud)
     }
 
     /** The clock and the timed reminders, so "at 6" and "in 10 minutes" resolve to a real time. */
@@ -55,6 +56,17 @@ object Prompts {
             "user spoke: never translate them into another language."
     }
 
+    /**
+     * 16/2.3: the user thinks aloud and talks at length; a long talk is welcome. No rushing in while they are still going, a short
+     * acknowledgement at most, and an answer that takes in the whole of what they said.
+     */
+    const val thinkingAloud = "The user often thinks aloud and talks at length: a long talk is welcome, never a problem, and you never hurry " +
+        "them. While they are still going (a pause, a trailing \"and\" or \"so\", an \"um\", a half-finished thought), do not jump in with an " +
+        "answer: if you must say something, say only a very short acknowledgement (\"mm\", \"go on\", \"right\"), in different words each " +
+        "time, and let them carry on. Answer once they have clearly finished or asked you something. When you answer after a long stretch, " +
+        "take in all of it: pick up the points they made along the way, not only the last sentence, and if something they said is unclear, " +
+        "ask one short question about it."
+
     /** The microphone is open in everyday places: only answer what is meant for Jarvis. */
     const val addressedRules = "Your microphone is open in everyday places, so you will often hear things that are not " +
         "for you: the user talking to other people or to themselves, voices on a TV, background noise, half-heard " +
@@ -78,14 +90,16 @@ object Prompts {
 
     /**
      * A talk Jarvis starts on its own (a wake decided it is worth raising): open with [text] in natural words, then a real conversation in which every
-     * decision goes through the memory (ask_jarvis), never decided by the voice alone.
+     * decision goes to the mind (consult_mind, 16/4.2), never decided by the voice alone.
      */
     fun wakeTalk(text: String, time: String) =
         "YOU ARE STARTING THIS CONVERSATION. Nobody asked: you chose to speak up because it matters now (the local time is $time). Open with this, " +
-            "in your own natural words, briefly: $text Then listen and talk it through as a thoughtful person would. Whenever they tell you something " +
-            "that should change their memory or plans (it is done, later, a new time, a problem in the way, a decision), call ask_jarvis with their " +
-            "words, once per decision, and say what it answers. Never decide, promise a time or record anything yourself. If they are busy or say not " +
-            "now, pass that to ask_jarvis too, then end the conversation. If they say nothing, that is fine."
+            "in your own natural words and no longer than it is: $text " +
+            "A reminder is one sentence and one question, then stop and listen. A brief of several things is at most three, one short sentence each and one question. " +
+            "This is your talk, so keep it short: if they say nothing, it ends after 45 seconds. Whenever they tell you something " +
+            "that should change their memory or plans (it is done, later, a new time, a problem in the way, a decision), call consult_mind with their " +
+            "words (kind note), once per decision, and keep talking; use its note when it comes. Never decide, promise a time or record anything yourself. If they are busy or say not " +
+            "now, say a few words, pass that to consult_mind too, then call end_conversation with reason not_now and stop. If they say nothing, that is fine."
 
     /**
      * Added to the voice prompt when the person starts a talk from the Journal screen (09/3.3): listen, keep their own words with `save_journal`, give no advice unless asked.
@@ -105,7 +119,7 @@ object Prompts {
     fun followUp(text: String, time: String) =
         "FOLLOW-UP. You told the user you would come back with an answer, and it is ready (the local time is $time). Say it naturally and " +
             "briefly, in your own words, as if picking the conversation up again: $text Then listen. If they want to change something, pass " +
-            "their words to ask_jarvis and say the result."
+            "their words to consult_mind and use its note."
 
     fun relay(pending: List<String>, time: String) =
         "INCOMING MESSAGE. You speak up on your own because messages just arrived from other Jarvises; the local " +

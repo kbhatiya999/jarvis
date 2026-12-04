@@ -21,7 +21,7 @@ fun interface LogSink {
  * shares the log file by hand.
  *
  * Privacy: never log the API key or contact details. What the user said or Jarvis replied goes through [said],
- * which writes only at DEBUG and only the first [SAID_MAX] characters. [redact] is a last line of defence.
+ * which writes the first [SAID_MAX] characters at DEBUG and only the length at INFO (23/4.1). [redact] is a last line of defence.
  */
 object JarvisLog {
     const val SAID_MAX = 80
@@ -44,10 +44,17 @@ object JarvisLog {
         if (enabled(LogLevel.DEBUG)) d(tag, message())
     }
 
-    /** Something the user or Jarvis said: DEBUG only, cut short. [who] is "user" or "jarvis". */
+    /**
+     * Something the user or Jarvis said. 23/4.1: at DEBUG the first [SAID_MAX] characters; at INFO and above only how long it was; at WARN and ERROR nothing.
+     * [who] is "user" or "jarvis".
+     */
     fun said(tag: String, who: String, text: String) {
-        if (enabled(LogLevel.DEBUG)) d(tag, "$who said: \"${snippet(text)}\"")
+        if (enabled(LogLevel.DEBUG)) d(tag, saidLine(who, text, debug = true)) else if (enabled(LogLevel.INFO)) i(tag, saidLine(who, text, debug = false))
     }
+
+    /** 23/4.1: the log line for a spoken or typed text: a short snippet when [debug], else its length. */
+    fun saidLine(who: String, text: String, debug: Boolean): String =
+        if (debug) "$who said: \"${snippet(text)}\"" else "$who said ${text.length} characters"
 
     private fun write(level: LogLevel, tag: String, message: String, error: Throwable?) {
         if (!enabled(level)) return

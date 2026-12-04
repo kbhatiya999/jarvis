@@ -5,6 +5,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import dev.freellm.DailyLimit
+import dev.freellm.Provider
 
 /**
  * Free limits are small, so the models ticked by default are a short curated list of stable models whose provider gives each model its own limit, and a provider whose small limit is shared

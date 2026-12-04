@@ -547,7 +547,7 @@ toggle is off, do the wide and deep work. Sections 4, 7 and 9 describe the shape
 | Phone tools | `PhoneTools.kt` | `escalate(reason)`; `speak(text)` and `stay_quiet(reason)` on a wake; `quiet_until(time, reason)` sets the local quiet at once; `search_here(words)` |
 | Capture | `local/Capture.kt` | the user's words written as a raw Event before any model runs; secrets withheld |
 | Outbox | `local/WriteQueue.kt` | the phone's own writes wait here when the graph cannot be reached; flushed on the next write, at app open, on a wake, when the network comes back (`NetworkCallback`) and by the background job |
-| Working set | `local/WorkingSet.kt` | one read of what Jarvis already knows, kept in a file, given to every run as WHAT YOU ALREADY KNOW and a short version to the voice model; it also supplies the profile, so a run no longer starts by reading it |
+| Working set | `local/WorkingSet.kt` | one read of what Jarvis already knows, kept in a file, given to every run as PLANNED (a filtered window, not the truth, 14/2.1) and, as the planned talks only, to the voice model; it also supplies the profile, so a run no longer starts by reading it |
 | Self-wake | `Wake.kt` (`WakePlanner`, `WakeFeature`, `WakeSituation`), `AndroidProactive.kt` (`WakeWorker`) | section 7 |
 | Voice talks Jarvis starts | `Prompts.wakeTalk`, `ActiveModeService` | says the thing naturally, talks it through, sends each decision to `ask_jarvis`, never decides or records on its own; 20 s to answer; when it ends: the outcome, a digest, a fresh read, the next wake |
 | Delivery tiers | `AgentAndroid.startTalkFromBackground`, `AndroidProactive` (`offerTalk`, `WakeReplyReceiver`, `ReplyWorker`, `GeminiCopyActivity`) | section 7 |
@@ -644,7 +644,7 @@ answer) and, when a provider refuses a request as too large, the limit and size 
 A text over 80,000 characters is kept clipped, with its true size.
 
 **The system prompt is cut into its sections** (`PromptParts`): who Jarvis is, the graph's rules, filing and write shapes, the charter, what people ask, the quick/deep rules, the queries, the tool and clock
-paragraphs, privacy on a third-party model, the wake rules and situation, the profile, what the app already knows (`WHAT YOU ALREADY KNOW`), and so on. The slices add up to the whole prompt, so nothing is left out of a count.
+paragraphs, privacy on a third-party model, the wake rules and situation, the profile, the plan (`PLANNED (a filtered window, not the truth)`), and so on. The slices add up to the whole prompt, so nothing is left out of a count.
 
 **The screen** (Settings, Help, Model calls: `CallsScreen`): a list (purpose, model, time, characters and tokens, how it went), and for one call: the numbers, "What took the room" (every part as a bar, biggest
 first, colour by where it comes from: skill, earlier conversation, the request, the model's own calls, tool results, tool definitions), the whole text of each message to read and select, and Copy / Share of

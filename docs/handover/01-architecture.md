@@ -1,12 +1,19 @@
 # 1. Architecture
 
+> Moved ([36](36-gemini-handoff-only-in-gemini-tab.md) 2.1, 3.1): the typed request that needs Gemini no longer shows a card with buttons in the chat (`Answer.HandOffCard` still exists; the chat shows one muted line). Everything that hands work to Gemini is on the Gemini tab.
+
 ## Modules
 
 | Module | What | Notes |
 |---|---|---|
-| `shared` | Kotlin Multiplatform: all logic (`commonMain`), Android specifics (`androidMain`), iOS specifics (`iosMain`), and **all unit tests** (`androidUnitTest`) | targets Android and iOS; keep `commonMain` free of Android APIs |
+| `shared` | Kotlin Multiplatform: all the app's logic (`commonMain`), Android specifics (`androidMain`), iOS specifics (`iosMain`), and the app's unit tests (`androidUnitTest`) | targets Android and iOS; keep `commonMain` free of Android APIs; depends on `freellm` |
+| `freellm` | Kotlin Multiplatform library in package `dev.freellm`, **the one layer for every LLM chat call** ([25](25-freellm-library.md)): providers, the OpenAI-compatible client and its errors, the model catalogue (FreeLLMAPI's public snapshot plus local overrides), the usage ledger, the free-tier router, the chat wrapper, the token budget; its own unit tests (`androidUnitTest`) | depends on nothing of this app (no `shared`, no `app`, no secrets, no app names); built to be published on its own; `mise run freellm:sync` updates its catalogue |
 | `app` | Android application: Compose screens, services, receivers, audio, platform glue | `applicationId com.kbhatiya999.jarvis`, minSdk 26, target/compile 35, ABIs arm64-v8a and armeabi-v7a (Vosk) |
 | `ios` | Swift app | **on hold**; do not touch or run its builds in routine work |
+
+## LLM calls
+
+Every request to a text model goes through the `freellm` module: `FreeLlm` (25/6) is the one interface over every model: a request states what it needs (a duty, tools, a size, preferences), and the library picks the provider, model and key, fails over across models and keys, rests what failed, counts usage and throws one `LlmExhausted` when nothing is left. `Memory` gives it a `Connection` (the app's HTTP client and the key in use: the only provider HTTP in the repository is the library's `OpenAiCompatClient`) and its own layer `RecordingChat` (the call log and the model record, `shared`); `FreeTierKit` builds the `FreeLlmConfig` from the settings. The skill runs, the mind, the edit lane, the key test and the briefs use `freeTiers.chat` and run their jobs through `FreeLlm.run` and `walk`, so no caller names a provider, builds a URL or decides a retry (`FreeLlmGuardTest`). What is Jarvis's stays in `shared`: the skill lanes, the prompts, `RequestFit`, `RecordingChat`, `KeyPing`, `MemorySettings` and the app's catalogue choices (`JarvisCatalogue`). Not through the library: the Gemini Live voice, a WebSocket session in `LiveSession` ([25](25-freellm-library.md) 3.6F). Details: [25](25-freellm-library.md).
 
 ## The one `Jarvis` object
 
@@ -14,7 +21,7 @@
 
 | Field | What it is |
 |---|---|
-| `conversation` | the chat (Jarvis's own thread and one per friend), saved to `conversation.json`; the voice model reads it back |
+| `chats` | the chats, one thread each (a voice talk, a typed session, a friend, the Gemini app, background activity), one file per thread ([22](22-chats-and-threads.md)); the voice model is given only a tail or titles (`Chats.voiceContext`) |
 | `agent` | the alarm framework (`core/agent`): timers, `TimedReminders`, `WakeFeature` plug in here |
 | `memory` | the v3 memory (`core/memory/Memory.kt`): router, skill runs, caches, Gemini tray, wake planner |
 | `tools` | what the voice model may call (`core/Tools.kt`) |
@@ -40,7 +47,7 @@
 ## Four ways in
 
 1. **Typed** (chat): `JarvisViewModel.sendText` -> `memory.askAsync` (when memory is on; else the text goes to the voice model) -> `Memory.ask`.
-2. **Voice**: `LiveSession` (Gemini Live, `models/gemini-3.8-live`, voice Charon) -> a tool call; `ask_jarvis` -> `Memory.askFromVoice` -> `Memory.ask(…, Source.VOICE)`. Free voice tools need no memory call (`go_quiet`, timed reminders, `send_message`).
+2. **Voice**: `LiveSession` (Gemini Live, `models/gemini-3.8-live`, voice Charon) -> a tool call; `consult_mind` (16/4.2, `NON_BLOCKING`: the voice keeps talking) -> `Memory.consultFromVoice` -> `Memory.ask(…, Source.VOICE)`, answered as a `Whisper` with a `scheduling`. Free voice tools need no memory call (`go_quiet`, timed reminders, `send_message`).
 3. **Wake**: an exact alarm (`wake:next`) -> `WakeFeature` -> `Memory.wake(plan)` -> maybe `Outcome.Speak` (a talk) or silence.
 4. **Outside triggers**: Google Home routine notification (`RoutineListener`), "Jarvis Talk" activity, Quick Settings tile, digital-assistant slot, the "Jarvis" phrase (Vosk `WakeListener`), notification reply (`WakeReplyReceiver`).
 
@@ -56,7 +63,7 @@
             │  catalogue.json    titles of everything      │
             │  write_queue.json  writes waiting for network│
             └─────────────────────────────────────────────┘
-   local state (not in memory): conversation.json, settings (prefs), timed reminders, wake log, tray, keys (Keystore)
+   local state (not in memory): chats.json and chat-<id>.json, settings (prefs), timed reminders, wake log, tray, keys (Keystore)
 ```
 
 ## The request, end to end (typed, offload-first on, the default)
@@ -82,6 +89,6 @@ Everything in `Memory` that runs a model or writes goes through `runLock` (a `Mu
 ## Legacy and parked
 
 - `core/Reminders.kt`: the old standing wellbeing list; unused on Android, kept only because the on-hold iOS app reads it.
-- `core/GeminiBridge.kt` and the `bridge/` MCP server: removed from the code 2026-11-27 and parked (details in `docs/v3/04-stalled-ideas-details.md`).
+- `core/GeminiBridge.kt` and the `bridge/` MCP server: parked 2026-11-27 (details in `docs/v3/04-stalled-ideas-details.md`). The server is not in the repo, but `GeminiBridge.kt` is still compiled (`Jarvis.bridge`; `Relay.kt` still files a message from it into the GEMINI chat thread) and no screen pairs it ([26](26-handoff-audit.md) A21).
 - `core/agent/Profile.kt`: a small visible-facts store, the seed of a person model; barely used now.
 - The Python lab (`docs/v3/lab`): a dry run of the PARA schema on a throwaway Neo4j; not a model benchmark.

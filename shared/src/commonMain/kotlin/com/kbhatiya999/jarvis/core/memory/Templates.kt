@@ -1,6 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
-import com.kbhatiya999.jarvis.core.memory.local.Capture
+import com.kbhatiya999.jarvis.core.memory.local.SaidWords
 import com.kbhatiya999.jarvis.core.memory.local.QueuedWrite
 import com.kbhatiya999.jarvis.core.memory.local.WriteQueue
 import kotlinx.serialization.json.JsonArray
@@ -21,7 +21,7 @@ object Templates {
     /** A statement ready for the graph, its parameters (the ids and time included), and the ids it carries. */
     data class Bound(val statement: String, val params: JsonObject, val ids: List<String>)
 
-    private val STARTS = listOf("MATCH ", "CALL db", "CREATE (")
+    private val STARTS = listOf("MATCH ", "CALL db", "CREATE (", "MERGE (")
     private val PARAM = Regex("""\$([A-Za-z_][A-Za-z0-9_]*)""")
     private val GENERATED = Regex("""id\d+|atMs""")
 
@@ -50,7 +50,7 @@ object Templates {
         } else require(atMs == null) { "${part.id} takes no time" }
         val used = ArrayList<String>()
         while ("randomUUID()" in statement) {
-            val id = ids.getOrNull(used.size) ?: Capture.newId()
+            val id = ids.getOrNull(used.size) ?: SaidWords.newId()
             statement = statement.replaceFirst("randomUUID()", "\$id${used.size}")
             used += id
         }
@@ -93,7 +93,7 @@ internal class TemplateSender(private val graph: GraphStore, private val queue: 
         throw e
     } catch (e: GraphException) {
         if (!e.unreachable) throw Refused(e.message ?: "refused")
-        queue.add(QueuedWrite(b.ids.firstOrNull() ?: Capture.newId(), kind, b.statement, b.params, now()))
+        queue.add(QueuedWrite(b.ids.firstOrNull() ?: SaidWords.newId(), kind, b.statement, b.params, now()))
         Sent.QUEUED
     }
 }

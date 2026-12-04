@@ -58,11 +58,11 @@ private val markNames = mapOf(
 @Composable
 fun ConvertScreen(vm: JarvisViewModel) = DetailPage(
     vm, "Convert earlier memory",
-    "Moves your earlier memory into the new format. All of it is copied word for word into the new database, then Gemini forms it into the new shape, and a program checks that not one piece is lost before the copy is removed. Nothing is deleted before there is a verified backup.",
-) { ConvertSection(vm) }
+    "Moves your earlier memory to the new format: copied word for word, formed by Gemini, checked before the copy is removed. Nothing is deleted before a verified backup.",
+) { intro -> ConvertSection(vm, intro) }
 
 @Composable
-private fun ConvertSection(vm: JarvisViewModel) {
+private fun ConvertSection(vm: JarvisViewModel, intro: String) {
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
     var layout by remember { mutableStateOf<String?>(settings.graphLayout) }
@@ -79,69 +79,73 @@ private fun ConvertSection(vm: JarvisViewModel) {
     }
     LaunchedEffect(Unit) { look() }
 
-    AccountPicker(settings)
-    Title("The database")
-    when {
-        !settings.neo4jConfigured -> Note("Connect memory first (Settings, Memory connection).", Ui.Warn)
-        lookError != null -> Text("Could not look: $lookError", fontSize = 13.sp, color = Ui.Bad)
-        layout == null -> Note("Looking at the database…")
-        else -> Text(
-            when (layout) {
-                "OLD" -> "This database holds your earlier memory (${nodes ?: "?"} nodes). It will be replaced in place, after a verified backup. Or sign in to a second, empty database instead and nothing here is touched."
-                "EMPTY" -> "This database is empty: it can be set up and your backup converted into it."
-                "JARVIS" -> "This database is set up for the new layout."
-                else -> "This database holds something that is not your earlier Jarvis memory. The app does not convert into it."
-            },
-            fontSize = 13.sp, color = if (layout == "OLD") Ui.Warn else Ui.Muted,
-        )
+    Block("Convert earlier memory") {
+        Hint(intro)
+        AccountPicker(settings)
+        when {
+            !settings.neo4jConfigured -> Note("Connect memory first (Settings, Memory connection).", Ui.Warn)
+            lookError != null -> Text("Could not look: $lookError", fontSize = 13.sp, color = Ui.Bad)
+            layout == null -> Note("Looking at the database…")
+            else -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    when (layout) {
+                        "OLD" -> "Holds your earlier memory (${nodes ?: "?"} nodes). It is replaced in place, after a verified backup."
+                        "EMPTY" -> "Empty: ready to be set up and converted into."
+                        "JARVIS" -> "Set up for the new layout."
+                        else -> "Holds something else. The app does not convert into it."
+                    },
+                    fontSize = 13.sp, color = if (layout == "OLD") Ui.Warn else Ui.Muted, modifier = Modifier.weight(1f),
+                )
+                AppButton("Look again", ButtonKind.Text, compact = true) { look() }
+            }
+        }
+        status?.let { WhereNext(it) }
     }
-    AppButton("Look again", ButtonKind.Secondary) { look() }
-    WhereYouAre(layout, status, settings)
 
+    // 35/2.4: the conversion is one Playbook, one step at a time; its steps are the ones that fit where the database is (the layout), and it starts at the first one not done.
     val stage = status?.stage
-    if (layout == "OLD") {
-        SnapshotStep(settings)
-        BackupStep(memory, settings)
-        GeminiFirstStep(vm)
-        EraseStep(memory, settings, nodes)
+    val steps: List<PlaybookStep> = when {
+        layout == "OLD" -> listOf(
+            PlaybookStep("A snapshot in Aura", "Optional: a second way back.") { SnapshotStep(settings) },
+            PlaybookStep("A complete backup file", "Make it, and keep a copy off this phone.", ready = settings.backupComplete) { BackupStep(memory, settings) },
+            PlaybookStep("Gemini first", "Add the new skill so it is ready when the database is.") { GeminiFirstStep(vm) },
+            PlaybookStep("Erase this database", "Allowed only after the complete backup.") { EraseStep(memory, settings, nodes) },
+        )
+        layout == "EMPTY" -> listOf(
+            PlaybookStep("Set up the new layout", "Adds no data of yours.") { SetUpStep(memory) { look() } },
+            PlaybookStep("Convert", "Copy it all, then draft it.") { ConvertStep(vm, memory, settings, setUp = false, status = status, refresh = { refresh() }) },
+        )
+        layout == "JARVIS" -> buildList {
+            add(PlaybookStep(if (stage == ConvertStage.INTERRUPTED) "Finish the conversion" else "Convert", "Copy it all, then draft it.", ready = stage == ConvertStage.FORMING || stage == ConvertStage.CHECKING || stage == ConvertStage.DONE) { ConvertStep(vm, memory, settings, setUp = true, status = status, refresh = { refresh() }) })
+            if (stage == ConvertStage.FORMING || stage == ConvertStage.CHECKING || stage == ConvertStage.DONE) {
+                add(PlaybookStep("Gemini forms it", "Reply to Gemini until nothing is left.", ready = stage != ConvertStage.FORMING) { FormStep(vm, memory, status) { refresh() } })
+                add(PlaybookStep("Check, then remove the copy", "Nothing is removed until every check passes.") { CheckStep(vm, memory) { refresh() } })
+            }
+        }
+        else -> emptyList()
     }
-    if (layout == "EMPTY") SetUpStep(memory) { look() }
-    if (layout == "JARVIS" || layout == "EMPTY") {
-        ConvertStep(vm, memory, settings, setUp = layout == "JARVIS", status = status, refresh = { refresh() })
-        if (stage == ConvertStage.FORMING || stage == ConvertStage.CHECKING) FormAndCheck(vm, memory, status) { refresh() }
-    }
+    if (steps.isNotEmpty()) Playbook(
+        steps, key = "convert-$layout", finishLabel = "",
+        startAt = when {
+            layout == "OLD" -> if (!settings.backupComplete) 1 else if (!settings.skillAdded) 2 else 3
+            layout == "JARVIS" -> when (stage) { ConvertStage.FORMING -> 1; ConvertStage.CHECKING, ConvertStage.DONE -> 2; else -> 0 }
+            else -> 0
+        },
+    )
 }
 
-/** What has been done and the one thing to do next, read from the database (so it is right after the app was closed, updated or killed mid-run). */
+/** The one thing to do next, read from the database (so it is right after the app was closed, updated or killed mid-run). */
 @Composable
-private fun WhereYouAre(layout: String?, status: ConvertStatus?, settings: com.kbhatiya999.jarvis.core.memory.MemorySettings) {
-    settings.live()
-    Title("Where you are")
-    if (status == null) { Note("Looking…"); return }
+private fun WhereNext(status: ConvertStatus) {
     val stage = status.stage
-    val past = stage == ConvertStage.INTERRUPTED || stage == ConvertStage.FORMING || stage == ConvertStage.CHECKING || stage == ConvertStage.DONE
-    val steps = listOf(
-        "Backup of the earlier memory" to (settings.backupComplete || past),
-        "Database emptied and set up" to (layout == "JARVIS" || past),
-        "Copied whole and drafted (6)" to (stage == ConvertStage.FORMING || stage == ConvertStage.CHECKING || stage == ConvertStage.DONE),
-        ("Formed by Gemini (7)" + (if (stage == ConvertStage.FORMING) ": ${status.left} left" else "")) to (stage == ConvertStage.CHECKING || stage == ConvertStage.DONE),
-        "Checked, copy removed (8)" to (stage == ConvertStage.DONE),
-    )
-    val firstOpen = steps.indexOfFirst { !it.second }
-    steps.forEachIndexed { i, (label, done) ->
-        Text((if (done) "✓ " else if (i == firstOpen) "● " else "○ ") + label, fontSize = 14.sp, color = if (done) Ui.Ok else if (i == firstOpen) Ui.Text else Ui.Muted)
-    }
     val next = when {
-        stage == ConvertStage.INTERRUPTED -> "The conversion was cut short: the app was closed or updated while it ran (${status.legacy} items copied, ${status.unaccounted} not yet accounted for). Next: step 6, choose the same backup file and tap Convert again. It carries on from where it stopped, nothing is duplicated, and anything you wrote since is kept."
-        stage == ConvertStage.FORMING -> "Copied and drafted. Next: step 7, ${status.left} drafts are left for Gemini to form."
-        stage == ConvertStage.CHECKING -> "Gemini has nothing left to form. Next: step 8, check that nothing was lost, then remove the copy."
-        stage == ConvertStage.DONE -> "Done: your earlier memory is converted, nothing was lost, and the copy is removed."
-        layout == "OLD" -> "Next: make the complete backup (2), then erase and set up (4, 5)."
-        layout == "EMPTY" -> "Next: set up the new layout (5)."
-        layout == "JARVIS" -> "Next: step 6, choose your backup file and tap Convert."
+        stage == ConvertStage.INTERRUPTED -> "Cut short (${status.legacy} copied, ${status.unaccounted} not yet accounted for): choose the same backup file and convert again."
+        stage == ConvertStage.FORMING -> "${status.left} drafts are left for Gemini to form."
+        stage == ConvertStage.CHECKING -> "Nothing left to form: check that nothing was lost, then remove the copy."
+        stage == ConvertStage.DONE -> "Done: converted, nothing lost, copy removed."
         else -> null
     }
-    next?.let { Text(it, fontSize = 13.sp, color = Ui.Warn) }
+    next?.let { Hint(it, Ui.Warn) }
 }
 
 // ---- 1. the Aura snapshot (optional)
@@ -149,8 +153,7 @@ private fun WhereYouAre(layout: String?, status: ConvertStatus?, settings: com.k
 @Composable
 private fun SnapshotStep(settings: com.kbhatiya999.jarvis.core.memory.MemorySettings) {
     settings.live()
-    Title("1. A snapshot in Aura (optional)")
-    Note("If your Aura plan offers one, take it: in the Aura console open this instance, Snapshots, Take snapshot, and wait for Completed. Restoring it brings the earlier layout back exactly, so it is a second way back. Aura Free may not offer one. Without it your backup file (2) is the only copy: nothing in it is lost, and it can be converted again, but the earlier layout itself cannot be restored from it.")
+    Note("In Aura: this instance, Snapshots, Take snapshot, wait for Completed. It is a second way back. Aura Free may not offer one.")
     Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = settings.snapshotAttested, onCheckedChange = { settings.snapshotAttested = it })
         Text("I took a snapshot (optional)", fontSize = 14.sp)
@@ -168,8 +171,7 @@ private fun BackupStep(memory: Memory, settings: com.kbhatiya999.jarvis.core.mem
     var problems by remember { mutableStateOf<List<String>>(emptyList()) }
     var saved by remember { mutableStateOf<android.net.Uri?>(null) }
 
-    Title("2. A complete backup file")
-    Note("Every node and link in the database, private items and the skill's own text included, written as a file in Downloads. The app reads it back and compares it with the database, property by property, and checks that the converter can read it. Only a file that passes counts.")
+    Note("Everything in the database as a file in Downloads, read back and compared. Only a file that passes counts.")
     AppButton(if (busy) "Backing up…" else "Make the complete backup", ButtonKind.Primary, enabled = settings.neo4jConfigured && !busy) {
             busy = true; problems = emptyList(); saved = null; status = "Reading…"
             memory.backupAsync(progress = { status = it }) { result, error ->
@@ -198,15 +200,14 @@ private fun BackupStep(memory: Memory, settings: com.kbhatiya999.jarvis.core.mem
     problems.forEach { Text("• $it", fontSize = 13.sp, color = Ui.Bad) }
     if (saved == null && settings.backupComplete) Note("Last verified backup: ${settings.backupFile} (${settings.backupNodes} nodes, ${settings.backupRelationships} relationships).", Ui.Muted)
     saved?.let { uri -> AppButton("Copy it somewhere safe: Share…", ButtonKind.Secondary) { ExportFiles.share(context, uri) } }
-    Note("The file is plain text and holds everything, private items too. Keep a second copy off this phone (your computer or a drive you trust).", Ui.Warn)
+    Note("The file holds everything, private items too. Keep a second copy off this phone.", Ui.Warn)
 }
 
 // ---- 3. Gemini first
 
 @Composable
 private fun GeminiFirstStep(vm: JarvisViewModel) {
-    Title("3. Gemini first (so it is ready the moment the database is)")
-    Note("Your Gemini connector already points at this database, so it needs no change. Add the new Jarvis skill now, under a different name from your old skill (for example jarvis-new) so the old one keeps working until the move is done. The new skill refuses to write into a database that is not set up, so it is safe to add before the erase.")
+    Note("The connector needs no change. Add the new skill now under another name (for example jarvis-new): the old one keeps working until the move is done.")
     ConnectorStep(vm, showSkip = false)
     SkillStep(vm, showSkip = false)
 }
@@ -222,16 +223,15 @@ private fun EraseStep(memory: Memory, settings: com.kbhatiya999.jarvis.core.memo
     var ok by remember { mutableStateOf(false) }
     val ready = settings.backupComplete
 
-    Title("4. Erase this database")
-    Text("This deletes everything in the database. It is allowed only after the complete backup (2).", fontSize = 13.sp, color = Ui.Warn)
-    Note("It erases the data and the earlier layout's indexes, not the instance, so a snapshot you took stays. The app checks again, against the database itself, that it still holds exactly what the backup holds; if anything was written since (for example by Gemini), it refuses and asks for a new backup.")
-    if (!settings.snapshotAttested) Note("No snapshot: your backup file is the only copy. All of it can be converted into the new format, but the earlier layout cannot be restored from it.", Ui.Warn)
-    if (!ready) Note("Not yet: make the complete backup (2).", Ui.Warn)
+    Text("This deletes everything in the database, and only after the complete backup.", fontSize = 13.sp, color = Ui.Warn)
+    Note("It checks again that the database still matches the backup, and refuses if anything was written since.")
+    if (!settings.snapshotAttested) Note("No snapshot: the backup file is the only copy.", Ui.Warn)
+    if (!ready) Note("Not yet: make the backup first.", Ui.Warn)
     OutlinedTextField(
         typed, { typed = it }, label = { Text("Type the number of nodes to erase${nodes?.let { " ($it)" } ?: ""}") },
         singleLine = true, enabled = ready && !busy, modifier = Modifier.fillMaxWidth(),
     )
-    AppButton(if (busy) "Working…" else "Erase this database", ButtonKind.Primary, enabled = ready && !busy && typed.isNotBlank()) {
+    AppButton(if (busy) "Working…" else "Erase this database", ButtonKind.Danger, enabled = ready && !busy && typed.isNotBlank()) {
         busy = true; result = "Checking…"
         memory.eraseAsync(typed, progress = { result = it }) { outcome -> busy = false; ok = outcome.ok; result = outcome.message }
     }
@@ -244,9 +244,8 @@ private fun EraseStep(memory: Memory, settings: com.kbhatiya999.jarvis.core.memo
 private fun SetUpStep(memory: Memory, after: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
-    Title("5. Set up the new layout")
-    Note("Creates the labels, indexes, the Archive and the seven moment slots. Adds none of your data.")
-    AppButton("Set up the database", ButtonKind.Primary, enabled = !busy) { busy = true; result = "Setting up…"; memory.setUpGraph { result = it; busy = false; after() } }
+    Note("Creates the labels, indexes, Archive and moment slots. Adds none of your data.")
+    AppButton("Set up the database", ButtonKind.Done, enabled = !busy) { busy = true; result = "Setting up…"; memory.setUpGraph { result = it; busy = false; after() } }
     result?.let { Text(it, fontSize = 13.sp, color = if (it.startsWith("Setup")) Ui.Bad else Ui.Ok) }
 }
 
@@ -283,19 +282,16 @@ private fun ConvertStep(vm: JarvisViewModel, memory: Memory, settings: com.kbhat
     val stage = status?.stage
     val interrupted = stage == ConvertStage.INTERRUPTED
     if (stage == ConvertStage.FORMING || stage == ConvertStage.CHECKING || stage == ConvertStage.DONE) {
-        Title("6. Convert: copy it all, then draft it")
         Text("✓ Done: ${status.legacy} items copied whole and ${status.drafted} drafted in the new layout.", fontSize = 13.sp, color = Ui.Ok)
         return
     }
-    Title(if (interrupted) "6. Finish the conversion" else "6. Convert: copy it all, then draft it")
     if (!setUp) {
-        Note("Set up the new layout first (5).", Ui.Warn)
+        Note("Set up the new layout first.", Ui.Warn)
         return
     }
     Note(
-        (if (interrupted) "Choose the same backup file as before (" else "Choose the backup file (") +
-            "${settings.backupFile ?: "the one made in step 2, or a file from Settings, Export memory"}). It is read on the phone and never uploaded. " +
-            if (interrupted) "Everything already written stays; what is missing is written, and nothing is duplicated." else "Every item is copied into the database word for word, then drafted in the new layout by simple rules. Whatever takes judgement is marked for Gemini.",
+        (if (interrupted) "Choose the same backup file as before: " else "Choose the backup file: ") + "${settings.backupFile ?: "the one made earlier, or one from Settings, Export memory"}. It is read on the phone and never uploaded. " +
+            if (interrupted) "What is already written stays; only what is missing is written." else "Every item is copied word for word, then drafted by simple rules; what needs judgement is marked for Gemini."
     )
     AppButton(if (plan == null) "Choose the backup file" else "Choose another file", ButtonKind.Secondary, enabled = !running) { picker.launch(arrayOf("*/*")) }
     fileError?.let { Text(it, fontSize = 13.sp, color = Ui.Bad) }
@@ -311,8 +307,8 @@ private fun ConvertStep(vm: JarvisViewModel, memory: Memory, settings: com.kbhat
         plan == null -> Note("Choose the file first.")
         state == ConvertReadiness.AlreadyConverted -> Text("The app's part is already done in this database.", fontSize = 13.sp, color = Ui.Ok)
         state is ConvertReadiness.Resume -> Note("An earlier run was cut short. This carries on; nothing is duplicated and notes you wrote since are kept.", Ui.Warn)
-        state is ConvertReadiness.HasOtherData -> Text("This database still holds ${state.nodes} items of the earlier layout, so nothing is converted into it. Erase it first (step 4).", fontSize = 13.sp, color = Ui.Warn)
-        state == ConvertReadiness.NotSetUp -> Text("The database is not set up yet (5).", fontSize = 13.sp, color = Ui.Warn)
+        state is ConvertReadiness.HasOtherData -> Text("This database still holds ${state.nodes} items of the earlier layout. Erase it first.", fontSize = 13.sp, color = Ui.Warn)
+        state == ConvertReadiness.NotSetUp -> Text("The database is not set up yet.", fontSize = 13.sp, color = Ui.Warn)
         !canRun && !running -> Note("Looking at the database…")
     }
     progress?.let { Note(it, Ui.Muted) }
@@ -349,7 +345,30 @@ private fun ReportSummary(r: ConvertReport) {
 }
 
 @Composable
-private fun FormAndCheck(vm: JarvisViewModel, memory: Memory, status: ConvertStatus?, refresh: () -> Unit) {
+private fun FormStep(vm: JarvisViewModel, memory: Memory, status: ConvertStatus?, refresh: () -> Unit) {
+    val settings = memory.settings.live()
+    val convertAll = remember { GeminiSkill.convertInstructions() }
+    val marks = status?.marks
+    val left = marks?.values?.sum()
+
+    when {
+        marks == null -> Note("Counting what is left…")
+        left == 0 -> Text("Nothing is left for Gemini to form.", fontSize = 13.sp, color = Ui.Ok)
+        else -> Text("$left drafts are left for Gemini: " + marks!!.entries.joinToString(", ") { "${it.value} ${markNames[it.key] ?: it.key}" } + ".", fontSize = 13.sp, color = Ui.Warn)
+    }
+    Note("Gemini shows 15 proposals at a time. Reply ok to apply them, or name the numbers to change; ok for all the rest and it keeps going on its own. Needs the skill and the connector working.")
+    GeminiOwnMemoryNote()
+    CopyBlock("Convert instructions (the whole skill)", convertAll, long = true)
+    Note("Copy it, then in your jarvis skill in Gemini replace ALL of the instructions with it and save.")
+    AccountPicker(settings)
+    ToGeminiTab(vm)
+    Note("Then in a Gemini Task chat send this, and keep replying until nothing is left:")
+    CopyBlock("Message", "@jarvis convert")
+    AppButton("Count what is left", ButtonKind.Text, compact = true) { refresh() }
+}
+
+@Composable
+private fun CheckStep(vm: JarvisViewModel, memory: Memory, refresh: () -> Unit) {
     val context = LocalContext.current
     val settings = memory.settings.live()
     var copied by remember { mutableStateOf<String?>(null) }
@@ -358,32 +377,8 @@ private fun FormAndCheck(vm: JarvisViewModel, memory: Memory, status: ConvertSta
     var confirmRetire by remember { mutableStateOf(false) }
     var retired by remember { mutableStateOf<String?>(null) }
     var restoreMsg by remember { mutableStateOf<String?>(null) }
-    val convertAll = remember { GeminiSkill.convertInstructions() }
     val plain = remember { GeminiSkill.instructions() }
-    val marks = status?.marks
-    val left = marks?.values?.sum()
-
-    Title("7. Gemini forms it")
-    when {
-        marks == null -> Note("Counting what is left…")
-        left == 0 -> Text("Nothing is left for Gemini to form.", fontSize = 13.sp, color = Ui.Ok)
-        else -> Text("$left drafts are left for Gemini: " + marks!!.entries.joinToString(", ") { "${it.value} ${markNames[it.key] ?: it.key}" } + ".", fontSize = 13.sp, color = Ui.Warn)
-    }
-    Note("What you will see: Gemini first says in one line what is left, then shows 15 proposals at a time (what each item is and what it will write) and ends with one line saying what to reply. Reply ok to apply them, or name the numbers to change; say ok for all the rest and it keeps going on its own, checking after every batch. You paste nothing more after the add-on below. This needs the skill and the connector working.")
-    GeminiOwnMemoryNote()
-    Note("a. Copy the convert instructions: the whole skill, with the convert command in it.")
-    CopyBlock("Convert instructions (the whole skill)", convertAll, long = true)
-    Note("b. Open your jarvis skill in Gemini, edit it, select ALL of the instructions and delete them, paste this in their place, and save. Replace the whole text, do not add to it: anything that was there before goes with it.")
-    AccountPicker(settings)
-    GeminiLink(GeminiPage.SKILLS, settings)
-    Note("c. Open a Gemini chat in a Task, send this, and keep replying to what it shows until it says nothing is left:")
-    GeminiLink(GeminiPage.CHAT, settings)
-    CopyBlock("Message", "@jarvis convert")
-    Note("Already started? Just reply in the same chat, for example: ok, start with the 7 Areas and go in your recommended order.")
-    AppButton("Count what is left", ButtonKind.Text) { refresh() }
-
-    Title("8. Check that nothing was lost, then remove the copy")
-    Note("The app compares everything copied with everything formed: every old item accounted for, every text, name, date and number carried, every tag, sphere and link kept. The copy can be removed only when all of that passes.")
+    Note("Everything copied is compared with everything formed. The copy can be removed only when all checks pass.")
     AppButton("Check that nothing was lost", ButtonKind.Primary) {
         checkError = null; checks = null
         memory.conversionChecksAsync { r, e -> checks = r; checkError = e; refresh() }
@@ -397,7 +392,7 @@ private fun FormAndCheck(vm: JarvisViewModel, memory: Memory, status: ConvertSta
         if (losses.isNotEmpty()) {
             val carried = setOf("every old date is carried", "every old number is carried")
             if (losses.any { it.name in carried }) {
-                Note("A date or number that an edit overwrote is put back by the app itself, as a was_… property on the same item. Nothing else changes.")
+                Note("An overwritten date or number is put back as a was_… property on the same item.")
                 AppButton("Restore the missing dates and numbers", ButtonKind.Primary) {
                     restoreMsg = "Restoring…"
                     memory.restoreCarriedAsync { n, e ->
@@ -407,8 +402,8 @@ private fun FormAndCheck(vm: JarvisViewModel, memory: Memory, status: ConvertSta
                 }
             }
             if (losses.any { it.name !in carried }) {
-                Note("The rest needs Gemini: copy this message and send it in the chat.")
-                AppButton(if (copied == "f") "Copied" else "Copy a message for Gemini", ButtonKind.Secondary) {
+                Note("The rest needs another pass: send this message in the chat.")
+                AppButton(if (copied == "f") "Copied" else "Copy the message", ButtonKind.Secondary) {
                     copyText(context, "The Jarvis app's check found these items missing. Fix each one (the original wording goes in the body with CONVERT EDIT), then run CONVERT CHECK:\n" +
                         losses.filter { it.name !in carried }.joinToString("\n") { it.name + ": " + it.violations.joinToString(", ") })
                     copied = "f"
@@ -418,9 +413,9 @@ private fun FormAndCheck(vm: JarvisViewModel, memory: Memory, status: ConvertSta
         }
         results.filter { !it.ok && !it.blocking }.forEach { Text("• ${it.name}: ${it.violations.size}. Their text stays only in the copy and your backup once the copy is removed.", fontSize = 13.sp, color = Ui.Warn) }
         if (losses.isEmpty()) {
-            AppButton("Remove the copy of the earlier memory", ButtonKind.Secondary) { confirmRetire = true }
-            Note("Your backup file keeps all of it. Then replace the whole instructions again with the plain skill instructions below (select all, delete, paste), so the convert command goes.")
-            GeminiLink(GeminiPage.SKILLS, settings)
+            AppButton("Remove the copy of the earlier memory", ButtonKind.Danger) { confirmRetire = true }
+            Note("Your backup keeps all of it. Then replace the instructions with the plain skill below, so the convert command goes.")
+            ToGeminiTab(vm)
             CopyBlock("Plain skill instructions (replace everything)", plain, long = true)
         }
     }

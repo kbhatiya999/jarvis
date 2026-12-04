@@ -10,7 +10,7 @@ import kotlin.random.Random
  * written by the app (`by: 'phone'`) before any model runs. The model then files what it derives FROM it. A message that looks like a secret is
  * never written: it becomes "[secret withheld]", as the skill's rule says.
  */
-object Capture {
+object SaidWords {
     /** A random UUID (version 4), made on the phone, so a retried write is recognised as the same one. */
     fun newId(random: Random = Random.Default): String {
         val b = ByteArray(16).also { random.nextBytes(it) }

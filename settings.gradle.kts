@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "jarvis"
-include(":app", ":shared")
+include(":app", ":shared", ":freellm")

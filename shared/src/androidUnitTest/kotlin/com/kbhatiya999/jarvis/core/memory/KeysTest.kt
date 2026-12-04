@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.conversation
 import com.kbhatiya999.jarvis.core.FakePlatform
 import com.kbhatiya999.jarvis.core.Jarvis
 import kotlinx.coroutines.runBlocking
@@ -10,13 +11,23 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import dev.freellm.ChatClient
+import dev.freellm.ChatMessage
+import dev.freellm.ChatReply
+import dev.freellm.DailyLimit
+import dev.freellm.LlmException
+import dev.freellm.ModelOutcome
+import dev.freellm.ModelRef
+import dev.freellm.PingKind
+import dev.freellm.Provider
+import dev.freellm.ToolCall
 
 /** What the person is told about a key: by its name in the chat, on its card, and by the per-model test. */
 class KeysTest {
     private val jarvis = Jarvis.setUp(FakePlatform())
 
     private fun memory(chat: ChatClient, graph: FakeGraph = FakeGraph()): Memory {
-        val m = Memory(jarvis, graph, chat)
+        val m = Memory(jarvis, graph, chat).also { it.settings.inboxWall = false }
         m.settings.offloadFirst = false; m.settings.clearWaiting() // these tests are about the phone running requests itself; offload first has its own tests
         m.handOffHost = FakeHost()
         m.settings.apply {

@@ -18,14 +18,14 @@ import kotlin.test.assertTrue
  * says so; the words never reach a model; sorting is Gemini's alone.
  */
 class JournalTest {
-    private val jarvis = Jarvis.setUp(FakePlatform())
+    private val jarvis = Jarvis.fresh(FakePlatform()) // 22/6.1: its own chats and files, so another test's journal entry cannot show up here
     private val platform get() = jarvis.platform as FakePlatform
 
     private fun fine(s: String, p: JsonObject, w: Boolean) = if (w) qr(listOf("id"), listOf("row-1")) else qr(emptyList())
 
     private fun memory(graph: FakeGraph = FakeGraph(::fine), ready: Boolean = true, host: FakeHost? = null): Pair<Memory, FakeGraph> {
-        platform.files.remove("write_queue.json"); platform.files.remove("journal.json")
-        val m = Memory(jarvis, graph, FakeChat())
+        platform.files.remove("write_queue.json"); platform.files.remove("phone_changes.json"); platform.files.remove("phone_copy.json"); platform.files.remove("journal.json")
+        val m = Memory(jarvis, graph, FakeChat()).also { it.settings.inboxWall = false }
         m.handOffHost = host
         m.settings.apply {
             connectionMode = ConnectionMode.PASSWORD
@@ -145,7 +145,7 @@ class JournalTest {
         assertFalse(m.refreshJournal(), "an unreachable memory keeps what the screen shows")
         assertEquals(3, m.journalEntries.value.size)
         // A new run of the app opens the screen from the file, with the waiting entry from the outbox.
-        val again = Memory(jarvis, graph, FakeChat())
+        val again = Memory(jarvis, graph, FakeChat()).also { it.settings.inboxWall = false }
         assertEquals(listOf("Waiting one", "Old entry", "Newer entry"), again.journalEntries.value.map { it.text })
     }
 

@@ -7,6 +7,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import dev.freellm.ToolCall
 
 class CypherTest {
     @Test fun wordsInsideTextDoNotCount() {

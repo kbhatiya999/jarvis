@@ -57,13 +57,14 @@ class WriteQueue(private val platform: Platform) {
     }
 
     /** Sends what is waiting, oldest first. Never throws. */
-    suspend fun flush(graph: GraphStore): FlushResult = lock.withLock {
+    /** [only]: send just the writes of these kinds and keep the rest waiting, in order (16/3.3: behind the inbox wall only Captures go). */
+    suspend fun flush(graph: GraphStore, only: Set<String>? = null): FlushResult = lock.withLock {
         var list = load(FILE)
         var sent = 0
         var stopped: String? = null
         val keep = ArrayList<QueuedWrite>()
         for ((i, w) in list.withIndex()) {
-            if (stopped != null) { keep += w; continue }
+            if (stopped != null || (only != null && w.kind !in only)) { keep += w; continue }
             try {
                 val r = graph.run(w.statement, w.params, write = true)
                 if (r.rows.isNotEmpty()) {

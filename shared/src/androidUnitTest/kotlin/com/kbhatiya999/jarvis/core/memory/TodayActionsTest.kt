@@ -13,6 +13,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import dev.freellm.ToolCall
 
 /**
  * 09/2.6: a tap on Today (tick, later, cancel the reminder) makes the same writes as a typed request, through the same code, with no model: the skill's own shapes, the queue when the memory
@@ -26,8 +27,8 @@ class TodayActionsTest {
     private fun fine(s: String, p: JsonObject, w: Boolean) = if (w) qr(listOf("id"), listOf("row-1")) else qr(emptyList())
 
     private fun memory(graph: FakeGraph = FakeGraph(::fine), ready: Boolean = true): Pair<Memory, FakeGraph> {
-        platform.files.remove("write_queue.json")
-        val m = Memory(jarvis, graph, FakeChat())
+        platform.files.remove("write_queue.json"); platform.files.remove("phone_changes.json"); platform.files.remove("phone_copy.json")
+        val m = Memory(jarvis, graph, FakeChat()).also { it.settings.inboxWall = false }
         m.settings.apply {
             connectionMode = ConnectionMode.PASSWORD
             neo4jUrl = "neo4j+s://test.databases.neo4j.io"; neo4jUser = "neo4j"; neo4jPassword = "pw"

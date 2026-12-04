@@ -6,7 +6,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * 09/3.1 and 09/3.6: the bottom row is Chat, Today, Wake, Journal, Settings, in that order. Wake, the round button in the middle, is not a tab: it goes nowhere and wakes Jarvis up from any screen.
+ * 09/3.1 and 09/3.6 (31/2.4 added Structure after Today, 34/1.2 added Gemini after Wake): the bottom row is Chat, Today, Structure, Wake, Gemini, Journal, Settings, in that order. Wake, the round button in the middle, is not a tab: it goes nowhere and wakes Jarvis up from any screen.
  * What a tap on it does is decided by shared logic (`WakeAction`, tested), and the message bar of the chat and Today is one piece of the kit.
  */
 class BottomBarGuardTest {
@@ -16,10 +16,10 @@ class BottomBarGuardTest {
     @Test fun theRowIsChatTodayWakeJournalSettingsAndWakeIsNotATab() {
         val kit = code("UiKit.kt")
         val bar = kit.substringAfter("fun BottomBar(").substringBefore("private fun RowScope.BarTab")
-        val order = listOf("BarTab(\"chat\"", "BarTab(\"today\"", "WakeButton(awake, onWake)", "BarTab(\"journal\"", "BarTab(\"settings\"")
+        val order = listOf("BarTab(\"chat\"", "BarTab(\"today\"", "WakeButton(awake, onWake)", "BarTab(\"gemini\"", "BarTab(\"journal\"", "BarTab(\"settings\"")
         val at = order.map { bar.indexOf(it) }
         assertTrue(at.all { it >= 0 }, "every slot is in the bar: $at")
-        assertEquals(at.sorted(), at, "left to right: Chat, Today, Wake, Journal, Settings")
+        assertEquals(at.sorted(), at, "left to right: Chat, Today, Wake, Gemini, Journal, Settings")
         assertFalse("BarTab(\"wake\"" in kit || "onSelect(\"wake\")" in kit, "Wake is a button, not a tab")
         assertTrue("Ui.Accent else Ui.Quiet" in kit && "if (awake) \"Sleep\" else \"Wake\"" in kit, "it shows asleep or awake")
     }

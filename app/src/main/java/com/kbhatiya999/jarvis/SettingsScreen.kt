@@ -20,16 +20,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import com.kbhatiya999.jarvis.core.HourRange
 import com.kbhatiya999.jarvis.core.memory.MemoryState
 import com.kbhatiya999.jarvis.core.memory.MemorySettings
-import com.kbhatiya999.jarvis.core.memory.Provider
+import dev.freellm.Provider
 import com.kbhatiya999.jarvis.core.memory.SetupGuide
 
 /**
- * Settings: Essentials on top (the few settings the person chose as the ones that matter most), then six pages, each with its state in one line, in the order people ask the
- * questions: Jarvis (when and how it talks), Models & keys, Memory, Gemini app, People & language, Help. A setting lives on one of them; the ones on Essentials are also drawn there,
- * by the same control, so the two are one setting. Anywhere else a setting only shows its state and leads here. Setup shows as a card until it is finished.
+ * Settings, organised by what the person is trying to do and how often (24/3.3). From the top: the setup card until setup is done; **Every day**, the person's own list of switches drawn right here
+ * (24/3.1); **Right now**, the two phone-copy actions (24/3.2); then pages grouped by task: how Jarvis behaves (Talking & voice, When Jarvis speaks up), Memory & Gemini, you and this phone (Privacy &
+ * data, People & languages, Appearance), and setup (Accounts & free tiers, Advanced & diagnostics). Every row has a one-line description. A setting lives on one page; the ones under Every day are
+ * also drawn there by the same control (SettingCatalog), so the two are one setting.
  */
 @Composable
 fun SettingsScreen(vm: JarvisViewModel) {
@@ -39,42 +41,75 @@ fun SettingsScreen(vm: JarvisViewModel) {
     val (done, total) = SetupGuide.progress(steps)
     Page("Settings", null) {
         if (!SetupGuide.complete(steps)) {
-            AppCard(tone = CardTone.Highlight) {
+            Block(tone = CardTone.Highlight) {
                 Text("Finish setting up", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                 LinearProgressIndicator(progress = { done.toFloat() / total }, modifier = Modifier.fillMaxWidth())
                 Text("$done of $total done. Next: ${SetupGuide.current(steps)?.title ?: "the last step"}.", color = Ui.Text, fontSize = 14.sp)
-                AppButton("Continue setup") { vm.open("setup", "settings") }
+                AppButton("Continue setup", ButtonKind.Open, compact = true) { vm.open("setup", "settings") }
             }
         }
 
-        Group { PrefRow("Essentials", "${EssentialsStore.ids(LocalContext.current).size} settings that matter most, in one place", onClick = { vm.open("essentials", "settings") }, last = true) }
+        EveryDayRows(vm)
+        PhoneCopyRows(vm)
 
-        SectionLabel("Accounts")
-        Group { PrefRow("Accounts", accountsSummary(settings), onClick = { vm.open("accounts", "settings") }, last = true) { KeysChip(settings) } }
-
-        SectionLabel("Jarvis")
-        Group { PrefRow("Jarvis", jarvisSummary(vm), onClick = { vm.open("jarvis", "settings") }, last = true) }
-
-        SectionLabel("Models, memory, Gemini")
-        Group {
-            PrefRow("Models", modelsSummary(settings), onClick = { vm.open("models", "settings") })
-            PrefRow("Memory", memorySummary(settings), onClick = { vm.open("memory", "settings") }) { MemoryChip(settings) }
-            PrefRow("Gemini app", geminiSummary(settings), onClick = { vm.open("gemini-app", "settings") }, last = true) { GeminiChip(settings) }
+        Group("How Jarvis behaves") {
+            PrefRow("Talking & voice", talkingSummary(vm), onClick = { vm.open("talking", "settings") })
+            PrefRow("When Jarvis speaks up", jarvisSummary(vm), onClick = { vm.open("jarvis", "settings") }, last = true)
         }
 
-        SectionLabel("You")
-        Group {
-            PrefRow("People & language", "${vm.jarvis.contacts.contacts.observe().size} contacts · ${languageSummary(vm)}", onClick = { vm.open("people", "settings") }, last = true) {
+        Group("Memory and Gemini") {
+            PrefRow("Memory & Gemini", memoryAndGeminiSummary(settings), onClick = { vm.open("gemini-app", "settings") }, last = true) { MemoryAndGeminiChip(settings) }
+        }
+
+        Group("You and this phone") {
+            PrefRow("Privacy & data", "Talk recordings, chats kept on this phone, export your memory", onClick = { vm.open("privacy", "settings") })
+            PrefRow("People & languages", "${vm.jarvis.contacts.contacts.observe().size} contacts · ${languageSummary(vm)}", onClick = { vm.open("people", "settings") }) {
                 if (requests.isNotEmpty()) Chip("${requests.size} new", ChipKind.Warn)
             }
+            PrefRow("Appearance", themeSummary(), onClick = { vm.open("appearance", "settings") }, last = true)
         }
 
-        SectionLabel("Look")
-        Group { PrefRow("Appearance", themeSummary(), onClick = { vm.open("appearance", "settings") }, last = true) }
-
-        SectionLabel("Help")
-        Group { PrefRow("Help", "Self-check, logs, run setup again", onClick = { vm.open("help", "settings") }, last = true) }
+        Group("Setup") {
+            PrefRow("Accounts & free tiers", accountsSummary(settings), onClick = { vm.open("accounts", "settings") }) { KeysChip(settings) }
+            PrefRow("Advanced & diagnostics", "Model order, self-check, logs, model calls, run setup again", onClick = { vm.open("advanced", "settings") }, last = true)
+        }
     }
+}
+
+/** 24/3.2 "Right now": what the phone changed on its own copy, checked or cleaned from here (it was at the bottom of Today, and only while a change was open). Same calls as Today's buttons. */
+@Composable
+internal fun PhoneCopyRows(vm: JarvisViewModel) {
+    val memory = vm.jarvis.memory
+    memory.settings.live()
+    val waiting = memory.changes.entries.observe().count { it.waiting }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var note by remember { mutableStateOf<String?>(null) }
+    var confirmClean by remember { mutableStateOf(false) }
+    Group("Right now") {
+        // 36/2.3 "Check what the phone did" opened Gemini: the Gemini tab's one hand-over now sends the phone's changes with the rest.
+        PrefRow("Clean my phone copy", if (waiting == 0) "Drops what was not seen and reads your memory again" else "$waiting change${if (waiting == 1) "" else "s"} not applied yet. Drops what was not seen and reads your memory again", onClick = { confirmClean = true }, last = note == null)
+        note?.let { GroupNote(it) }
+    }
+    if (confirmClean) {
+        AlertDialog(
+            onDismissRequest = { confirmClean = false },
+            title = { Text("Clean my phone copy?") },
+            text = { Text("This drops what the phone changed that was not seen, withdraws what it has not applied, cancels the phone's reminders for those and reads your memory again.") },
+            confirmButton = { AppButton("Yes, clean my copy", ButtonKind.Danger) { confirmClean = false; note = "Cleaning…"; scope.launch { note = memory.cleanPhoneCopy() } } },
+            dismissButton = { AppButton("Keep it", ButtonKind.Text) { confirmClean = false } },
+        )
+    }
+}
+
+/** "Wake word always on · speech model ready": the Talking & voice row in one line. */
+@Composable
+private fun talkingSummary(vm: JarvisViewModel): String {
+    val word = when (vm.wakeMode) {
+        com.kbhatiya999.jarvis.core.ActiveMode.WAKE_ALWAYS -> "Listens for “Jarvis” always"
+        com.kbhatiya999.jarvis.core.ActiveMode.WAKE_CONVERSATION -> "Listens for “Jarvis” while talking"
+        else -> "Does not listen for “Jarvis”"
+    }
+    return "$word · how a talk goes"
 }
 
 /** "Out loud · balanced · quiet 11 pm to 7 am": the Jarvis page in one line. */
@@ -116,16 +151,18 @@ internal fun memorySummary(settings: MemorySettings): String = when (settings.li
     MemoryState.READY -> "Signed in · database ready"
 }
 
+/** 24/3.3 The Memory & Gemini row in one line: the memory first (it is what stops everything when it is not ready), then how far Gemini is set up. */
 @Composable
-private fun geminiSummary(settings: MemorySettings): String {
+internal fun memoryAndGeminiSummary(settings: MemorySettings): String {
     settings.live()
-    return when {
-        settings.geminiSkipped -> "Skipped: Jarvis runs only on this phone"
-        settings.geminiTested -> "Connector and skill added · tested"
-        settings.connectorAdded && settings.skillAdded -> "Connector and skill added · not tested"
-        settings.connectorAdded -> "Connector added · skill not yet"
-        else -> "Not set up"
+    val gemini = when {
+        settings.geminiSkipped -> "Gemini skipped"
+        settings.geminiTested -> "Gemini works"
+        settings.connectorAdded && settings.skillAdded -> "Gemini not tested"
+        settings.connectorAdded -> "Gemini skill not added"
+        else -> "Gemini not set up"
     }
+    return memorySummary(settings) + " · " + gemini
 }
 
 @Composable
@@ -138,9 +175,10 @@ internal fun MemoryChip(settings: MemorySettings) {
 }
 
 @Composable
-private fun GeminiChip(settings: MemorySettings) {
+internal fun MemoryAndGeminiChip(settings: MemorySettings) {
     settings.live()
     when {
+        settings.memoryState != MemoryState.READY -> MemoryChip(settings)
         settings.geminiSkipped -> Chip("Skipped", ChipKind.Neutral)
         settings.geminiTested -> Chip("Works", ChipKind.Ok)
         settings.connectorAdded && settings.skillAdded -> Chip("Test", ChipKind.Warn)
@@ -159,38 +197,62 @@ internal fun KeysChip(settings: MemorySettings) {
     }
 }
 
-/** Help: self-check, logs, setup again, forgetting the chat, and which version this is. */
+/**
+ * 24/4.3 Privacy & data: what stays on the phone and how to get rid of it. The recordings' two settings are the catalog's controls (also under Every day); clearing the chats and exporting the
+ * memory were under Help and Memory's three dots.
+ */
 @Composable
-fun HelpScreen(vm: JarvisViewModel) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+fun PrivacyScreen(vm: JarvisViewModel) {
     var confirmForget by remember { mutableStateOf(false) }
-    val version = remember { try { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() } catch (e: Exception) { "" } }
-    Page("Help", onBack = { vm.closeScreen() }) {
-        Group {
-            PrefRow("Self-check", "Tests each part and says which one is not working", onClick = { vm.open("check", "help") })
-            PrefRow("Logs", "What Jarvis did, to read or share", onClick = { vm.open("logs", "help") })
-            PrefRow("Model calls", "The prompt of each call to a model and what it weighed", onClick = { vm.open("calls", "help") })
-            PrefRow("Run setup again", "The step-by-step setup, from the start", onClick = { vm.jarvis.memory.settings.setupHidden = false; vm.open("setup", "help") }, last = true)
+    Page("Privacy & data", onBack = { vm.closeScreen() }) {
+        Group("Talk recordings") {
+            GroupNote("What this phone keeps, and how to delete it. Recordings and chats never go into your Neo4j memory or a backup.")
+            SettingRow("keep-recordings", vm)
+            SettingRow("delete-recordings", vm, last = true)
         }
-        Group { PrefRow("Forget the conversation", "Clears this chat. Your Neo4j memory is not touched", onClick = { confirmForget = true }, last = true) }
-        if (version.isNotEmpty()) Hint("Version $version")
+        Group("Chats") { PrefRow("Clear all Jarvis chats", "Deletes every chat with Jarvis from this phone. Friends' chats and your Neo4j memory are not touched", onClick = { confirmForget = true }, last = true) }
+        Group("Your memory") { PrefRow("Export memory", "Save a copy of what Jarvis remembers", onClick = { vm.open("memory-export", "privacy") }, last = true) }
     }
     if (confirmForget) {
         AlertDialog(
             onDismissRequest = { confirmForget = false },
-            title = { Text("Forget the conversation?") },
-            text = { Text("Jarvis will lose its memory of everything said so far in this chat. Your Neo4j memory is not touched. This can't be undone.") },
-            confirmButton = { AppButton("Forget", ButtonKind.Danger) { confirmForget = false; vm.clearMemory(); vm.closeScreen() } },
+            title = { Text("Clear all Jarvis chats?") },
+            text = { Text("Every talk and typed chat with Jarvis is deleted from this phone. Friends' chats and your Neo4j memory are not touched. This can't be undone.") },
+            confirmButton = { AppButton("Clear", ButtonKind.Danger) { confirmForget = false; vm.clearMemory(); vm.closeScreen() } },
             dismissButton = { AppButton("Cancel", ButtonKind.Text) { confirmForget = false } },
         )
     }
 }
 
-/** People & language: contacts and languages. */
+/**
+ * 24/4.5 Advanced & diagnostics (was Help, with Models): for when something is wrong or the setup needs doing again, and the developer's views: model order and allowed lists, the self-check, the
+ * log, the prompt of each model call. Nothing here is needed day to day.
+ */
+@Composable
+fun AdvancedScreen(vm: JarvisViewModel) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val settings = vm.jarvis.memory.settings.live()
+    val version = remember { try { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() } catch (e: Exception) { "" } }
+    Page("Advanced & diagnostics", onBack = { vm.closeScreen() }) {
+        Group("When something is wrong") {
+            GroupNote("Not needed day to day: for when something is wrong, and for looking under the bonnet.")
+            PrefRow("Self-check", "Tests each part and says which one is not working", onClick = { vm.open("check", "advanced") })
+            PrefRow("Logs", "What Jarvis did, to read or share", onClick = { vm.open("logs", "advanced") })
+            PrefRow("Run setup again", "The step-by-step setup, from the start", onClick = { settings.setupHidden = false; vm.open("setup", "advanced") }, last = true)
+        }
+        Group("Models") {
+            PrefRow("Models and ranking", modelsSummary(settings), onClick = { vm.open("models", "advanced") })
+            PrefRow("Model calls", "The prompt of each call to a model and what it weighed", onClick = { vm.open("calls", "advanced") }, last = version.isEmpty())
+            if (version.isNotEmpty()) GroupNote("Version $version")
+        }
+    }
+}
+
+/** People & languages: contacts and languages. */
 @Composable
 fun PeopleScreen(vm: JarvisViewModel) {
     val requests = vm.jarvis.contacts.requests.observe()
-    Page("People & language", onBack = { vm.closeScreen() }) {
+    Page("People & languages", onBack = { vm.closeScreen() }) {
         Group {
             PrefRow("Contacts", "${vm.jarvis.contacts.contacts.observe().size} contacts", onClick = { vm.open("contacts", "people") }) {
                 if (requests.isNotEmpty()) Chip("${requests.size} new", ChipKind.Warn)

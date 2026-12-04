@@ -46,7 +46,7 @@ class GeminiDriveTest {
 
     @Test fun textSharedIntoJarvisIsKeptAsSaidAndQueuedForGemini() = runBlocking<Unit> {
         val graph = FakeGraph { _, _, w -> if (w) qr(listOf("id"), listOf("row-1")) else qr(emptyList()) }
-        val m = Memory(jarvis, graph, FakeChat()); m.settings.clearWaiting()
+        val m = Memory(jarvis, graph, FakeChat()).also { it.settings.inboxWall = false }; m.settings.clearWaiting()
         // Connected on its own account (this test used to pass only when another test had configured the database first), then ready: changing the login clears the ready flag.
         m.settings.apply { connectionMode = ConnectionMode.PASSWORD; neo4jUrl = "neo4j+s://test.databases.neo4j.io"; neo4jUser = "neo4j"; neo4jPassword = "pw" }
         m.settings.graphReady = true; m.settings.skillAdded = true
@@ -150,4 +150,37 @@ class GeminiDriveTest {
         val said = D.summary(listOf(D.Result(D.Step.LIVE, true), D.Result(D.Step.SPEAK, true, "28 characters")), null)
         assertTrue("Started Gemini Live." in said && "Said your request into it (28 characters)." in said, said)
     }
+
+    // ---- 14/9.1 the mic button
+
+    @Test fun theMicButtonOnlyTapsTheMicrophoneAndTypesNothing() {
+        assertEquals(listOf(D.Step.MIC), D.plan(D.Mode.SEND, hasPrompt = false, live = false, checkAccount = true, mic = true), "the app: just the microphone")
+        assertEquals(listOf(D.Step.LIVE), D.plan(D.Mode.OFF, hasPrompt = false, live = true, checkAccount = false, mic = true), "Live still means Live")
+        assertEquals(listOf(D.Step.WAIT_PAGE, D.Step.MIC), D.planMicWeb(), "the web: wait for the page, then the page's dictate button")
+        assertEquals(emptyList<D.Step>(), D.plan(D.Mode.OFF, hasPrompt = false, live = false, checkAccount = false), "without mic nothing changed for a plain open")
+    }
+
+    @Test fun theMicSummarySaysOnlyWhatWasDone() {
+        assertEquals("Tapped the microphone: talk now.", D.summary(listOf(D.Result(D.Step.MIC, true)), null))
+        assertEquals("I could not tap the microphone (no microphone button found): tap it yourself.", D.summary(listOf(D.Result(D.Step.MIC, false, "no microphone button found")), null))
+    }
+
+
+    // ---- 14/10.2 a wrong or unreadable account sends nothing
+
+    @Test fun anUnreadableAccountInTheAppIsTypedButNeverSentToUnlessTheOwnerAllowsIt() {
+        val unknown = GeminiAccountCheck.Unknown
+        val held = D.afterCheck(unknown, sends = true, strict = false, sendUnreadable = false)
+        assertTrue(held is D.Next.TypeOnly && "I did not press send or speak" in held.line && "send it yourself" in held.line, held.toString())
+        assertTrue(D.afterCheck(unknown, sends = true, strict = false, sendUnreadable = true) is D.Next.Continue, "the owner allowed it")
+        assertTrue(D.afterCheck(unknown, sends = false, strict = false, sendUnreadable = false) is D.Next.Continue, "nothing sends: nothing to hold back")
+        assertTrue(D.afterCheck(unknown, sends = true, strict = false, web = true, sendUnreadable = false) is D.Next.Continue, "on the web the address asked Google for the account")
+        assertTrue(D.afterCheck(unknown, sends = true, strict = true, sendUnreadable = false) is D.Next.Stop, "strict still stops before typing")
+        // a readable wrong account stops whatever the setting says; a right one goes on
+        val wrong = GeminiAccountCheck.verdict("me@x.com", "other@x.com")
+        assertTrue(D.afterCheck(wrong, true, false, sendUnreadable = true) is D.Next.Stop && D.afterCheck(wrong, true, false, sendUnreadable = false) is D.Next.Stop)
+        assertTrue(D.afterCheck(GeminiAccountCheck.verdict("me@x.com", "me@x.com"), true, false, sendUnreadable = false) is D.Next.Continue)
+        assertFalse(jarvis.memory.settings.geminiSendUnreadable, "off by default")
+    }
+
 }

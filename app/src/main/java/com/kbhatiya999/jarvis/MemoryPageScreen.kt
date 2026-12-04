@@ -19,7 +19,7 @@ import com.kbhatiya999.jarvis.core.memory.MemoryState
 
 /**
  * Memory: the Neo4j database Jarvis remembers in. The screen shows what a person needs now and nothing else: how the connection stands with the one action that state asks for, and the
- * place to ask Gemini to organise what was captured (always there, with how much waits). What is rarely needed (check the connection, sign in again, another database, a password login,
+ * count of what waits to be filed (36/2.3). What is rarely needed (check the connection, sign in again, another database, a password login,
  * export, convert an earlier memory, Aura's console, the setup steps) is in the three dots.
  */
 @Composable
@@ -30,7 +30,6 @@ fun MemoryScreen(vm: JarvisViewModel) {
     val ws = memory.workingSet.observe()?.takeIf { memory.currentWorkingSet() != null }
     var result by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var organiseNote by remember { mutableStateOf<String?>(null) }
     val state = settings.memoryState
     val converting = settings.convertStage in listOf("INTERRUPTED", "FORMING", "CHECKING")
 
@@ -50,7 +49,7 @@ fun MemoryScreen(vm: JarvisViewModel) {
             MenuItem(
                 when (settings.convertStage) {
                     "INTERRUPTED" -> "Convert earlier memory: finish it"
-                    "FORMING" -> "Convert earlier memory: Gemini still has to form it"
+                    "FORMING" -> "Convert earlier memory: it still has to be formed"
                     "CHECKING" -> "Convert earlier memory: check nothing was lost"
                     "DONE" -> "Convert earlier memory: done"
                     else -> "Convert earlier memory"
@@ -61,10 +60,9 @@ fun MemoryScreen(vm: JarvisViewModel) {
         }
     }) {
         // How the connection stands, and the one action that state asks for.
-        AppCard {
+        Block("Your memory") {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text("Your memory", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                     Text(
                         when (state) {
                             MemoryState.NO_LOGIN -> "Not signed in to Neo4j Aura"
@@ -78,51 +76,36 @@ fun MemoryScreen(vm: JarvisViewModel) {
                 Chip(if (state == MemoryState.READY) "Ready" else if (state == MemoryState.NO_LOGIN) "Sign in" else "Check", if (state == MemoryState.READY) ChipKind.Ok else ChipKind.Warn)
             }
             if (state == MemoryState.NO_LOGIN) {
-                AppButton("Sign in", modifier = Modifier.fillMaxWidth()) { login() }
+                AppButton("Sign in", ButtonKind.Done) { login() }
             } else {
                 when (settings.graphLayout) {
                     "EMPTY" -> {
                         Hint("The database is empty. Setting it up adds Jarvis's labels, indexes and your profile; none of your data.")
-                        AppButton(if (busy) "Setting up…" else "Set up the database", enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                        AppButton(if (busy) "Setting up…" else "Set up the database", ButtonKind.Done, enabled = !busy) {
                             busy = true; result = "Setting up…"; memory.setUpGraph { result = it; busy = false }
                         }
                     }
                     "OLD" -> {
                         Hint("This database holds your earlier Jarvis memory, in the old layout. Nothing was changed or deleted.")
-                        AppButton("Convert this memory (backup first)", modifier = Modifier.fillMaxWidth()) { vm.open("memory-convert", "memory") }
-                        AppButton("Use another database", ButtonKind.Secondary, modifier = Modifier.fillMaxWidth()) { login() }
+                        AppButton("Convert this memory (backup first)", ButtonKind.Open) { vm.open("memory-convert", "memory") }
+                        AppButton("Use another database", ButtonKind.Secondary) { login() }
                     }
                     "OTHER" -> {
                         Hint("This database holds other data. Jarvis needs an empty one of its own, and will not write to this one.")
-                        AppButton("Use another database", ButtonKind.Secondary, modifier = Modifier.fillMaxWidth()) { login() }
+                        AppButton("Use another database", ButtonKind.Secondary) { login() }
                     }
-                    else -> if (state == MemoryState.UNTESTED) AppButton(if (busy) "Checking…" else "Check connection", enabled = !busy, modifier = Modifier.fillMaxWidth()) { check() }
+                    else -> if (state == MemoryState.UNTESTED) AppButton(if (busy) "Checking…" else "Check connection", enabled = !busy) { check() }
                 }
             }
             if (converting) {
                 Hint("A conversion of your earlier memory is not finished.", Ui.Warn)
-                AppButton("Open the conversion", ButtonKind.Secondary, modifier = Modifier.fillMaxWidth()) { vm.open("memory-convert", "memory") }
+                AppButton("Open the conversion", ButtonKind.Open) { vm.open("memory-convert", "memory") }
             }
             result?.let { Hint(it, if (it.startsWith("Failed") || it.startsWith("Setup stopped")) Ui.Bad else Ui.Muted) }
-        }
-
-        // Where Jarvis asks Gemini to organise: always here, with how much waits.
-        val raw = ws?.unsortedRaw ?: 0
-        val inbox = ws?.unsortedInbox ?: 0
-        val waiting = raw + inbox > 0
-        AppCard {
-            Text("Organise with Gemini", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-            Text(
-                if (waiting) "$raw things you said and $inbox notes with no home are waiting to be filed." else "Nothing is waiting. You can still ask Gemini to tidy up.",
-                color = Ui.Muted, fontSize = 14.sp,
-            )
-            Hint("Gemini files them in the right place in your memory. Jarvis copies the request and opens Gemini: paste it in a Task chat.")
-            if (settings.skillAdded) {
-                AppButton("Organise with Gemini", if (waiting) ButtonKind.Primary else ButtonKind.Secondary, modifier = Modifier.fillMaxWidth()) { organiseNote = memory.sortInGemini() }
-            } else {
-                AppButton("Set up Gemini first", modifier = Modifier.fillMaxWidth()) { vm.open("setup", "memory") }
-            }
-            organiseNote?.let { Hint(it) }
+            // 36/2.3 What waits to be filed is only counted here; queuing it and handing it over is the Gemini tab's.
+            val raw = ws?.unsortedRaw ?: 0
+            val inbox = ws?.unsortedInbox ?: 0
+            if (raw + inbox > 0) Hint("$raw things you said and $inbox notes with no home are waiting to be filed.")
         }
     }
 }

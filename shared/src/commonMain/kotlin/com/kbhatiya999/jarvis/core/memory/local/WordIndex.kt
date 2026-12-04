@@ -110,7 +110,7 @@ class WordIndex(private val docs: List<Doc>) {
  * lately), the chats, and raw words still waiting in the outbox. Pure, so tests feed it directly.
  */
 object LocalSearch {
-    fun docs(catalogue: List<CatalogueEntry>, ws: WorkingSet?, messages: List<Message>, queued: List<QueuedWrite>): List<Doc> = buildList {
+    fun docs(catalogue: List<CatalogueEntry>, ws: WorkingSet?, messages: List<Message>, queued: List<QueuedWrite>, chatId: (Message) -> String? = { null }): List<Doc> = buildList {
         addAll(Catalogue.asDocs(catalogue))
         if (ws != null) {
             ws.intentions.forEach { add(Doc("planned", it.about, "${it.action} ${it.reason}", it.aboutId, it.dueMs, it.visibility)) }
@@ -127,7 +127,7 @@ object LocalSearch {
             if (id !in known) add(Doc("waiting", "", text, id, w.at))
         }
         messages.filter { it.role in CHAT_ROLES && it.text.isNotBlank() }.forEach { m ->
-            add(Doc("chat", "", m.text, null, m.time, who = whoSaid(m)))
+            add(Doc("chat", "", m.text, chatId(m), m.time, who = whoSaid(m))) // 22/4.5: the id names the thread (Chats.hitId)
         }
     }
 

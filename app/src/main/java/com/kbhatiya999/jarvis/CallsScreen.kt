@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.launch
 import com.kbhatiya999.jarvis.core.memory.CallRecord
-import com.kbhatiya999.jarvis.core.memory.PingKind
+import dev.freellm.PingKind
 import com.kbhatiya999.jarvis.core.memory.SliceGroup
 import java.io.File
 import java.text.NumberFormat
@@ -61,12 +61,9 @@ fun CallsScreen(vm: JarvisViewModel) {
 private fun CallList(vm: JarvisViewModel, calls: List<CallRecord>, open: (CallRecord) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    Hint("The last ${calls.size.coerceAtLeast(1)} calls to a model, with the whole prompt of each and its size. The prompts hold your memory, private items included: they stay on this phone unless you copy or share one.")
-    if (calls.isEmpty()) {
-        Hint("No call yet. Ask Jarvis something and its call shows here.")
-        return
-    }
-    Group {
+    Group("Model calls") {
+        GroupNote("The last ${calls.size.coerceAtLeast(1)} calls to a model, with the whole prompt of each and its size. The prompts hold your memory, private items included: they stay on this phone unless you copy or share one.")
+        if (calls.isEmpty()) GroupNote("No call yet. Ask Jarvis something and its call shows here.")
         calls.forEachIndexed { i, c ->
             PrefRow(
                 "${c.purpose.label} · ${c.model.provider.label} ${c.model.id}" + if (c.round > 1) " · round ${c.round}" else "",
@@ -74,10 +71,12 @@ private fun CallList(vm: JarvisViewModel, calls: List<CallRecord>, open: (CallRe
                 onClick = { open(c) }, last = i == calls.lastIndex,
             ) { OutcomeChip(c) }
         }
-    }
-    AppButton("Clear the list", ButtonKind.Secondary, modifier = Modifier.fillMaxWidth()) {
-        scope.launch { vm.jarvis.memory.callLog.clear() }
-        File(File(context.filesDir, "logs"), SHARE_FILE).delete()
+        if (calls.isNotEmpty()) GroupActions {
+            AppButton("Clear the list", ButtonKind.Secondary) {
+                scope.launch { vm.jarvis.memory.callLog.clear() }
+                File(File(context.filesDir, "logs"), SHARE_FILE).delete()
+            }
+        }
     }
 }
 
@@ -97,12 +96,13 @@ private fun OutcomeChip(c: CallRecord) {
 @Composable
 private fun CallDetail(c: CallRecord) {
     val context = LocalContext.current
-    Group {
-        PrefRow("${c.purpose.label}${if (c.round > 1) ", round ${c.round}" else ""}", "${c.model.provider.label} ${c.model.id} · ${whenText(c.at)} · took ${seconds(c.ms)}", last = true) { OutcomeChip(c) }
+    Group("Call") {
+        PrefRow("${c.purpose.label}${if (c.round > 1) ", round ${c.round}" else ""}", "${c.model.provider.label} ${c.model.id} · ${whenText(c.at)} · took ${seconds(c.ms)}", last = c.route == null) { OutcomeChip(c) }
+        // 20/6.1 where the router sent it and why
+        c.route?.let { PrefRow("Where it went", it, last = true) }
     }
 
-    SectionLabel("How big")
-    Group {
+    Group("How big") {
         PrefRow("Prompt", "${num(c.promptChars)} characters in ${c.messages.size} message${if (c.messages.size == 1) "" else "s"} and ${c.tools.size} tool definition${if (c.tools.size == 1) "" else "s"}")
         PrefRow("Request on the wire", "${num(c.bodyBytes)} bytes of JSON, as the provider received it")
         val exact = c.exactTokens
@@ -116,19 +116,17 @@ private fun CallDetail(c: CallRecord) {
             exact != null -> PrefRow("Tokens, quoted by ${c.model.provider.label}", "${num(exact)} requested" + (c.limitTokens?.let { " against a limit of ${num(it)}: over by ${num(exact - it)}" } ?: ""), last = true)
             else -> PrefRow("Tokens", if (c.ok) "The provider did not report them" else "Not counted: the call did not get that far", last = true)
         }
+        if (c.exactTokens == null) GroupNote("Without the provider's count a rough size is characters divided by 4: about ${num(c.promptChars / 4)} tokens.")
     }
-    if (c.exactTokens == null) Hint("Without the provider's count a rough size is characters divided by 4: about ${num(c.promptChars / 4)} tokens.")
 
     if (!c.ok && c.error != null) {
-        SectionLabel("What the provider said")
-        AppCard { Text(c.error!!, fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = Ui.Bad) }
+        Block("What the provider said") { Text(c.error!!, fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = Ui.Bad) }
     }
 
-    SectionLabel("What took the room")
     val slices = c.slices()
     val total = c.promptChars.coerceAtLeast(1)
     var all by remember(c.id) { mutableStateOf(false) }
-    Group {
+    Group("What took the room") {
         val shown = if (all) slices else slices.take(10)
         shown.forEachIndexed { i, s ->
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -144,23 +142,23 @@ private fun CallDetail(c: CallRecord) {
             if (i < shown.lastIndex || slices.size > shown.size) HorizontalDivider(color = Ui.Line)
         }
         if (slices.size > 10) PrefRow(if (all) "Show only the biggest 10" else "Show all ${slices.size} parts", onClick = { all = !all }, last = true)
+        GroupNote(
+            if (c.exactTokens != null) "Sizes are in characters. Tokens per part are the provider's exact total shared out by size, so they add up but each is an estimate."
+            else "Sizes are in characters, the same count the prompt text has.",
+        )
     }
-    Hint(
-        if (c.exactTokens != null) "Sizes are in characters. Tokens per part are the provider's exact total shared out by size, so they add up but each is an estimate."
-        else "Sizes are in characters, the same count the prompt text has.",
-    )
 
-    SectionLabel("The prompt")
-    Group {
+    Group("The prompt") {
         c.messages.forEachIndexed { i, m -> TextRow("${m.label}", "${num(m.chars)} characters · ${m.role}", m.text, last = i == c.messages.lastIndex && c.tools.isEmpty()) }
         if (c.tools.isNotEmpty()) TextRow("Tool definitions", "${c.tools.size} tools · ${num(c.toolChars)} characters", c.tools.joinToString("\n\n") { it.text }, last = true)
+        GroupActions {
+            AppButton("Copy the whole prompt", ButtonKind.Primary) { copyText(context, c.promptText(), sensitive = true) }
+            AppButton("Share it as a file", ButtonKind.Secondary) { share(context, c.promptText()) }
+        }
     }
-    AppButton("Copy the whole prompt", ButtonKind.Primary, modifier = Modifier.fillMaxWidth()) { copyText(context, c.promptText(), sensitive = true) }
-    AppButton("Share it as a file", ButtonKind.Secondary, modifier = Modifier.fillMaxWidth()) { share(context, c.promptText()) }
 
     if (c.answer != null || c.answerCalls.isNotEmpty()) {
-        SectionLabel("What came back")
-        Group {
+        Group("What came back") {
             if (c.answerCalls.isNotEmpty()) TextRow("Tool calls", "${c.answerCalls.size}", c.answerCalls.joinToString("\n\n"), last = c.answer == null)
             if (c.answer != null) TextRow("Answer", "${num(c.answer!!.length)} characters", c.answer!!, last = true)
         }

@@ -7,6 +7,8 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import dev.freellm.ToolCall
+import dev.freellm.ToolDef
 
 /** What a tool call gave back to the model. [unreachable]: the graph could not be reached at all. */
 class ToolOutput(val text: String, val isError: Boolean = false, val wrote: Boolean = false, val unreachable: Boolean = false)
@@ -16,7 +18,12 @@ class ToolOutput(val text: String, val isError: Boolean = false, val wrote: Bool
  * and Neo4j's trust boundary (Groq, OpenRouter); [allowPrivate] lets such a provider see `private` nodes (spec Q5). `vault` is
  * never shown to a third party. These are guards against a careless model, not a security boundary against a hostile one.
  */
-data class GraphPolicy(val thirdParty: Boolean, val allowPrivate: Boolean = false, val maxResultChars: Int = 12_000)
+data class GraphPolicy(val thirdParty: Boolean, val allowPrivate: Boolean = false, val maxResultChars: Int = DEFAULT_RESULT_CHARS) {
+    companion object {
+        /** One tool result, at most, for a model with room (19/5.2: a small model gets [ToolResults.SMALL_MODEL_RESULT_CHARS]). */
+        const val DEFAULT_RESULT_CHARS = 12_000
+    }
+}
 
 /** Looks at a Cypher statement without a parser: enough to keep reads read-only, writes single and bulk deletes confirmed. */
 internal object Cypher {

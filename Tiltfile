@@ -38,6 +38,7 @@ step('secrets-push', 'secrets:push', 'setup')
 
 step('lint', 'lint', 'build')
 step('test', 'test', 'build')
+step('eval', 'eval', 'build')  # the mind eval on a real model (16/7.1)
 step('build', 'build', 'build')
 step('build-ci', 'build:ci', 'build')  # same build, on GitHub Actions
 

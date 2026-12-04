@@ -41,40 +41,35 @@ fun LogsScreen(vm: JarvisViewModel) {
     BackHandler { vm.closeScreen() }
     LaunchedEffect(refresh) { bytes = withContext(Dispatchers.IO) { AppLog.bytes() } }
 
-    Column(
-        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AppButton("Back", ButtonKind.Text) { vm.closeScreen() }
-            Text("Logs", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        }
-        Text(
-            "Jarvis keeps a short log on this phone (about 1 MB, oldest lines dropped) so a problem can be traced. " +
-                "It never holds your API key or your contacts. At Debug it also holds the first few words of what you " +
-                "and Jarvis said. Nothing leaves the phone unless you tap Share.",
-            color = Ui.Muted,
-        )
-
-        Text("Detail", fontWeight = FontWeight.Bold)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ChoiceChip("Default (${AppLog.releaseLevel().label()})", setting == AppLog.DEFAULT) { setting = AppLog.DEFAULT; AppLog.setSetting(AppLog.DEFAULT) }
-            LogLevel.values().forEach { level ->
-                ChoiceChip(level.label(), setting == level.name.lowercase()) { setting = level.name.lowercase(); AppLog.setSetting(setting) }
+    // 37/2.8 two blocks: the log (what it holds, its size, share, clear, refresh) and how much detail it keeps.
+    Page("Logs", onBack = { vm.closeScreen() }) {
+        Block("Log") {
+            Text(
+                "Jarvis keeps a short log on this phone (about 1 MB, oldest lines dropped) so a problem can be traced. " +
+                    "It never holds your API key or your contacts. At Debug it also holds the first few words of what you " +
+                    "and Jarvis said. Nothing leaves the phone unless you tap Share.",
+                color = Ui.Muted, fontSize = 13.sp,
+            )
+            Text("Log file: ${if (bytes < 1024) "$bytes bytes" else "${bytes / 1024} KB"}", color = Ui.Muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppButton("Share logs", ButtonKind.Primary) {
+                    val intent = AppLog.shareIntent(context)
+                    if (intent == null) nothingToShare = true else { nothingToShare = false; context.startActivity(intent) }
+                }
+                AppButton("Clear", ButtonKind.Secondary) { AppLog.clear(); refresh++ }
+                AppButton("Refresh", ButtonKind.Text) { refresh++ }
             }
+            if (nothingToShare) Text("Nothing logged yet.", color = Ui.Muted)
         }
-        Text("Default follows what this version of Jarvis was built to log.", color = Ui.Muted, fontSize = 12.sp)
-
-        Text("Log file: ${if (bytes < 1024) "$bytes bytes" else "${bytes / 1024} KB"}", color = Ui.Muted)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AppButton("Share logs", ButtonKind.Primary) {
-                val intent = AppLog.shareIntent(context)
-                if (intent == null) nothingToShare = true else { nothingToShare = false; context.startActivity(intent) }
+        Block("Detail") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChoiceChip("Default (${AppLog.releaseLevel().label()})", setting == AppLog.DEFAULT) { setting = AppLog.DEFAULT; AppLog.setSetting(AppLog.DEFAULT) }
+                LogLevel.values().forEach { level ->
+                    ChoiceChip(level.label(), setting == level.name.lowercase()) { setting = level.name.lowercase(); AppLog.setSetting(setting) }
+                }
             }
-            AppButton("Clear", ButtonKind.Secondary) { AppLog.clear(); refresh++ }
-            AppButton("Refresh", ButtonKind.Text) { refresh++ }
+            Text("Default follows what this version of Jarvis was built to log.", color = Ui.Muted, fontSize = 12.sp)
         }
-        if (nothingToShare) Text("Nothing logged yet.", color = Ui.Muted)
     }
 }
 

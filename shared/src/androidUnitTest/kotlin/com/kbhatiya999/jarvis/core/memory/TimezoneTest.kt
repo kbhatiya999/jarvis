@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.conversation
 import com.kbhatiya999.jarvis.core.FakePlatform
 import com.kbhatiya999.jarvis.core.Jarvis
 import com.kbhatiya999.jarvis.core.Message
@@ -17,6 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import dev.freellm.ChatMessage
 
 /** The date and time Jarvis works in: the phone's zone until the profile names one, and the profile gets the phone's zone once, only into the gap. */
 class TimezoneTest {
@@ -39,7 +41,7 @@ class TimezoneTest {
                 else -> qr(emptyList())
             }
         }
-        val m = Memory(jarvis, graph, chat)
+        val m = Memory(jarvis, graph, chat).also { it.settings.inboxWall = false }
         m.settings.offloadFirst = false; m.settings.clearWaiting() // these tests are about the phone running requests itself; offload first has its own tests
         m.scope = CoroutineScope(Dispatchers.Unconfined)
         m.settings.apply {

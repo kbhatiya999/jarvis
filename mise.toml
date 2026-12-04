@@ -124,6 +124,11 @@ arg "[lines]" help="How many lines (default 200)"
 '''
 run = 'scripts/tilt-input.sh logs-filter "${usage_filter:-}" && scripts/tilt-input.sh logs-lines "${usage_lines:-}" && scripts/tilt-run.sh phone-logs'
 
+[tasks."tilt:eval"]
+description = "Run the mind eval on a real model (keys from fnox): mise run tilt:eval [provider:model]"
+usage = 'arg "[model]" help="e.g. gemini:gemini-3.8-flash; defaults to JARVIS_EVAL_MODEL in fnox.toml"'
+run = 'scripts/tilt-input.sh eval-model "${usage_model:-}" && scripts/tilt-run.sh eval'
+
 [tasks."tilt:env-check"]
 description = "Check the fnox environment"
 run = "scripts/tilt-run.sh env-check"
@@ -139,6 +144,10 @@ run = "scripts/tilt-run.sh keystore-gen"
 [tasks."tilt:secrets-push"]
 description = "Copy the signing key to GitHub secrets (for the Release/Build workflows)"
 run = "scripts/tilt-run.sh secrets-push"
+
+[tasks."freellm:sync"]
+description = "Update the bundled copy of FreeLLMAPI's public model catalogue (freellm module): mise run freellm:sync [-- --check]"
+run = "scripts/freellm-sync.sh"
 
 [tasks."tilt:gollum"]
 description = "Run Gollum (wiki over the project root's git repo) as a Tilt service on http://localhost:4567"
@@ -190,9 +199,19 @@ run = "scripts/run.sh ./gradlew --no-daemon lintRelease"
 
 [tasks.test]
 hide = true
-description = "Unit tests of the shared module"
+description = "Unit tests of the freellm and shared modules"
 depends = ["setup"]
-run = "scripts/run.sh ./gradlew --no-daemon :shared:testDebugUnitTest"
+run = "scripts/run.sh ./gradlew --no-daemon :freellm:testDebugUnitTest :shared:testDebugUnitTest"
+
+[tasks.eval]
+hide = true
+description = "Mind eval on a real model (16/7.1); key and Neo4j settings from fnox"
+depends = ["setup"]
+run = '''
+m="$(cat .tilt-inputs/eval-model 2>/dev/null || true)"
+if [ -n "$m" ]; then export JARVIS_EVAL_MODEL="$m"; fi
+scripts/run.sh ./gradlew --no-daemon :shared:cleanTestDebugUnitTest :shared:testDebugUnitTest --tests '*MindEvalLiveTest' -i
+'''
 
 [tasks.build]
 hide = true

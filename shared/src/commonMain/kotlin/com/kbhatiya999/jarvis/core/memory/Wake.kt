@@ -4,6 +4,7 @@ import com.kbhatiya999.jarvis.core.agent.AgentClock
 import com.kbhatiya999.jarvis.core.agent.Feature
 import com.kbhatiya999.jarvis.core.agent.Outcome
 import com.kbhatiya999.jarvis.core.agent.Trigger
+import com.kbhatiya999.jarvis.core.memory.local.Intention
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
 
 /**
@@ -39,6 +40,8 @@ data class WakeRules(
     val morning: Boolean = true,
     /** The hour (0 to 23) of the evening look-back, or null for none. */
     val eveningHour: Int? = null,
+    /** 30/4.3 The minute of the evening wrap and of the day's sort time (20:30 by default: [eveningHour] 20, 30). */
+    val eveningMinute: Int = 0,
 ) {
     fun isQuiet(hour: Int) = quietHours && com.kbhatiya999.jarvis.core.HourRange.anyContains(quietRanges, hour)
 }
@@ -64,6 +67,9 @@ data class WakeLog(
      */
     val pendingTalk: String? = null,
     val pendingTalkAt: Long = 0,
+    /** 14/4.1 The item Jarvis last raised and when: kept after the talk ended (unlike [pendingTalkAbout]), so a bare "done" or "later" a little after it means that item. */
+    val raisedAbout: String? = null,
+    val raisedAt: Long = 0,
 )
 
 /** When Jarvis next looks around, and whether it may speak now. Pure: everything it needs is passed in. */
@@ -95,10 +101,13 @@ object WakePlanner {
         return firstAwake(t, rules, clock)
     }
 
-    /** The next time the clock reads [hour]:00 that the evening look-back has not already run on (looked for two days ahead), or null. */
-    fun nextEvening(now: Long, hour: Int, log: WakeLog, clock: AgentClock): Long? {
-        var t = ceilStep(now)
-        repeat(2 * 24 * 4) { if (clock.hour(t) == hour && clock.localDate(t) != log.eveningDay) return t; t += STEP_MS }
+    /** The next time the clock reads [hour]:[minute] that the evening look-back has not already run on (looked for two days ahead), or null. */
+    fun nextEvening(now: Long, hour: Int, log: WakeLog, clock: AgentClock, minute: Int = 0): Long? {
+        repeat(3) { d ->
+            val date = clock.localDate(now + d * 86_400_000L)
+            val at = clock.parseLocal("${date}T${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}") ?: return@repeat
+            if (at > now && date != log.eveningDay) return at
+        }
         return null
     }
 
@@ -109,18 +118,30 @@ object WakePlanner {
      * The next wake: the earliest planned talk (overdue ones at once), a follow-up or retry, the regular look around, or the morning; then moved out of
      * quiet hours, past a requested quiet and a used-up quota, never closer than [MIN_SPACING_MS] to the last wake, and to tomorrow once today's cap of
      * spoken talks is reached. Null when speaking up is off.
+     *
+     * 30/2.4 A planned step is left to an exact timer when it shares the timer's Move id ([exactMoveIds]) or is the same reminder by item and minute ([exactTimers], [ReminderIdentity]): the Move id changes
+     * when Gemini applies the entry, the item and the minute do not. 30/2.3 [slots] are today's routine slots ([RoutineSchedule]): the ones that may be raised join the planned steps, and the skill's
+     * per-day Moves about a routine that has a slot are ignored; [talkedAbout] (item and time) keeps a slot from being raised twice.
      */
-    fun next(now: Long, ws: WorkingSet?, rules: WakeRules, log: WakeLog, quietUntil: Long, quotaUntil: Long, clock: AgentClock, exactMoveIds: Set<String> = emptySet()): WakePlan? {
+    fun next(
+        now: Long, ws: WorkingSet?, rules: WakeRules, log: WakeLog, quietUntil: Long, quotaUntil: Long, clock: AgentClock, exactMoveIds: Set<String> = emptySet(),
+        exactTimers: List<ReminderIdentity.Timer> = emptyList(), slots: List<RoutineSchedule.Slot> = emptyList(), talkedAbout: List<Pair<String, Long>> = emptyList(),
+        ledger: Ledger = Ledger.EMPTY,
+    ): WakePlan? {
         if (!rules.enabled) return null
         val afterTalk = if (log.lastSpokeAt > 0) log.lastSpokeAt + gap(rules, log) else 0L
         val earliest = maxOf(now + 30_000, log.lastWakeAt + WAKE_LOOP_GUARD_MS, afterTalk, quietUntil, quotaUntil)
         val c = ArrayList<WakePlan>()
-        ws?.intentions?.filter { it.dueMs >= now - OVERDUE_GRACE_MS && it.moveId !in exactMoveIds }?.forEach { c += WakePlan(maxOf(it.dueMs, earliest), WakeReason.PLANNED, it.aboutId, it.moveId) }
+        // 30/3.2 a step the ledger says was dealt with is not waited for, and one raised and ignored waits for the end of its item's back-off (1 h, 2 h, 4 h ... a day), whatever the wait between talks is.
+        WakeCandidates.steps(ws, slots, now, talkedAbout, exactMoveIds, exactTimers, ledger).forEach { c += WakePlan(maxOf(WakeCandidates.effectiveMs(it, ledger), earliest), WakeReason.PLANNED, it.aboutId, it.moveId) }
         if (log.followUpAt > 0) c += WakePlan(maxOf(log.followUpAt, earliest), WakeReason.FOLLOW_UP)
         if (log.retryAt > 0) c += WakePlan(maxOf(log.retryAt, earliest), WakeReason.RETRY, log.pendingTalkAbout)
         // The regular look comes a floor interval after the last one (or from now, the first time), so it never pushes ahead of a planned talk.
-        c += WakePlan(maxOf((if (log.lastWakeAt == 0L) now else log.lastWakeAt) + rules.floorMs, earliest), WakeReason.FLOOR)
-        rules.eveningHour?.let { h -> nextEvening(now, h, log, clock) }?.takeIf { !rules.isQuiet(clock.hour(it)) }?.let { c += WakePlan(maxOf(it, earliest), WakeReason.EVENING) }
+        // 30/3.4 With quiet hours off there is still no regular look in the night window ([HourRange.NIGHT]): it waits for the morning.
+        var floorAt = maxOf((if (log.lastWakeAt == 0L) now else log.lastWakeAt) + rules.floorMs, earliest)
+        if (!rules.quietHours) floorAt = outOfNight(floorAt, clock)
+        c += WakePlan(floorAt, WakeReason.FLOOR)
+        rules.eveningHour?.let { h -> nextEvening(now, h, log, clock, rules.eveningMinute) }?.takeIf { !rules.isQuiet(clock.hour(it)) }?.let { c += WakePlan(maxOf(it, earliest), WakeReason.EVENING) }
         var plan = c.minBy { it.at }
         val morning = if (rules.morning) WakeReason.MORNING else WakeReason.FLOOR
         if (rules.isQuiet(clock.hour(plan.at))) {
@@ -133,20 +154,35 @@ object WakePlanner {
         return plan
     }
 
-    /** Why Jarvis must not speak up now, or null. Checked on every wake before any model runs. */
-    fun mustStayQuiet(now: Long, rules: WakeRules, log: WakeLog, quietUntil: Long, quotaUntil: Long, clock: AgentClock): String? = when {
-        !rules.enabled -> "speaking up on its own is off"
-        now < quietUntil -> "you asked for quiet until ${clock.describe(quietUntil)}"
-        rules.isQuiet(clock.hour(now)) -> "quiet hours"
-        rules.dailyCap > 0 && log.day == clock.localDate(now) && log.spokenToday >= rules.dailyCap -> "today's ${rules.dailyCap} talks are done"
-        log.lastSpokeAt > 0 && now - log.lastSpokeAt < gap(rules, log) -> "it spoke up ${(now - log.lastSpokeAt) / 60_000} min ago" + if (log.ignoredInARow >= 2) " and the last talks were ignored" else ""
-        now < quotaUntil -> "the free model limit is used up for now"
-        else -> null
+    /** 30/3.4 The first quarter hour at or after [from] that is outside the night window ([com.kbhatiya999.jarvis.core.HourRange.NIGHT]); [from] itself when it is already outside. */
+    fun outOfNight(from: Long, clock: AgentClock): Long {
+        if (!com.kbhatiya999.jarvis.core.HourRange.NIGHT.contains(clock.hour(from))) return from
+        var t = ceilStep(from)
+        repeat(24 * 4 + 1) { if (!com.kbhatiya999.jarvis.core.HourRange.NIGHT.contains(clock.hour(t))) return t; t += STEP_MS }
+        return from
     }
+
+    /** 30/2.4 Whether an exact timer already says this planned step: the same reminder by item and minute (or words and minute), whatever Move id it has now. */
+    fun isCoveredByTimer(timers: List<ReminderIdentity.Timer>, i: Intention): Boolean =
+        timers.isNotEmpty() && ReminderIdentity.covered(timers, ReminderIdentity.Planned(i.aboutId, i.about, i.reason, i.dueMs))
 }
 
 /** What the phone senses now, in plain words, and whether Jarvis could speak aloud at this moment. Raw signals never leave the phone. */
-data class Senses(val canSpeak: Boolean, val whyNot: String? = null, val headphones: Boolean = false, val notes: List<String> = emptyList())
+data class Senses(
+    val canSpeak: Boolean, val whyNot: String? = null, val headphones: Boolean = false, val notes: List<String> = emptyList(),
+    /** 30/4.1 The free signals about the person ([Presence]); each default is "not known", which leaves the gate as it was. */
+    val asleep: Boolean = false,
+    /** The time of the next alarm clock, or null when none is set (or the phone does not say). */
+    val nextAlarmMs: Long? = null,
+    /** The screen is on and the phone is unlocked (the person is using it); null when the platform does not say. */
+    val inUse: Boolean? = null,
+    /** Car UI mode, or an audio link whose name reads as a car ([Presence.looksLikeCar]). */
+    val car: Boolean = false,
+    /** A busy calendar event covers now. Always false with the calendar signal off ([calendarOn]). */
+    val inMeeting: Boolean = false,
+    val calendarOn: Boolean = false,
+    val batteryLow: Boolean = false,
+)
 
 /** The platform's half of speaking up: what it senses, and how it reaches the person when it cannot speak. Android sets one; iOS does not. */
 interface ProactiveHost {
@@ -167,23 +203,53 @@ interface ProactiveHost {
 
 /** The situation a wake gives the model, in plain words: why now, what it planned, how the person answered lately, and the moment. */
 object WakeSituation {
-    fun describe(plan: WakePlan, ws: WorkingSet?, now: Long, clock: AgentClock, senses: Senses?, pendingHandOffs: List<PendingHandOff>, log: WakeLog): String = buildString {
+    fun describe(
+        plan: WakePlan, ws: WorkingSet?, now: Long, clock: AgentClock, senses: Senses?, pendingHandOffs: List<PendingHandOff>, log: WakeLog, facts: PlanFacts? = null, slot: RoutineSchedule.Slot? = null,
+        spoken: List<WakeCandidates.Entry> = emptyList(), offered: List<WakeCandidates.Entry> = emptyList(), raisedToday: List<String> = emptyList(), maxSpoken: Int = Batch.DEFAULT_MAX_SPOKEN,
+        /** 30/5.1 What the morning brief adds ([MorningBrief.describe]); null for any other wake. */
+        brief: String? = null,
+        /** 31/6.4 The evening wrap's line about a waiting review ([Reviews.wrapLine]); null for any other wake or when none waits. */
+        reviewLine: String? = null,
+    ): String = buildString {
         append("It is ").append(clock.describe(now)).append(". ")
+        val several = spoken.size > 1 || offered.isNotEmpty()
         when (plan.reason) {
-            WakeReason.PLANNED -> {
-                val i = ws?.intentions?.firstOrNull { it.aboutId == plan.aboutId && (plan.moveId == null || it.moveId == plan.moveId) }
+            // 30/3.3 several things are due together: one talk, in this order, at most [maxSpoken]; the rest are only offered.
+            WakeReason.PLANNED -> if (several) {
+                append("Several things are due together. Raise them in ONE short talk, in this order (at most ").append(maxSpoken).append("): ")
+                spoken.forEachIndexed { n, e -> append(n + 1).append(". ").append(describeItem(e, ws, clock, now)).append(' ') }
+                if (offered.isNotEmpty()) append("Also waiting, only offered (say in a few words that more is waiting and ask if they want it; do not read it out): ").append(offered.joinToString("; ") { "\"${it.candidate.title}\"" }).append(". ")
+            } else if (slot != null) {
+                // 30/2.3 a routine's window is ending and nothing was reported: no Move was planned, the schedule is the plan.
+                append("The window of the routine \"").append(slot.title).append("\" (id ").append(slot.routineId).append(") is ending")
+                append(if (slot.essential) ", and it is one of the essential ones" else ", and a deadline depends on it")
+                append(", and nothing has been reported for it today. ")
+            } else {
+                val i = spoken.firstOrNull()?.intention ?: ws?.intentions?.firstOrNull { it.aboutId == plan.aboutId && (plan.moveId == null || it.moveId == plan.moveId) }
                 append("You planned this moment: ").append(i?.action ?: "a talk").append(" about \"").append(i?.about ?: plan.aboutId).append("\" (id ").append(plan.aboutId).append(")")
                 if (!i?.reason.isNullOrBlank()) append(", because ").append(i!!.reason)
                 if (i?.by?.startsWith("gemini") == true) append(" (planned in the Gemini app)")
                 append(". ")
+                // 14/5.2 the graph's own facts about the item: what it is called and what they said when they set it.
+                facts?.title?.let { append("The item itself is \"").append(it).append("\". ") }
+                facts?.words?.let { append("What they said when they set it: \"").append(it).append("\". ") }
+                facts?.talk?.let { append("The last talk about it: \"").append(it).append("\". ") }
             }
-            WakeReason.MORNING -> append("This is your first look of the day. ")
-            WakeReason.FLOOR -> append("This is your regular look around; nothing was planned for now. ")
+            WakeReason.MORNING -> append("This is your first look of the day: the person has just unlocked the phone. ").also { if (brief != null) append(brief).append(' ') }
+            WakeReason.FLOOR -> append(if (spoken.isNotEmpty()) "This is your regular look around; nothing was planned for now, but these are urgent. Raise only these, nothing else. " else "This is your regular look around; nothing was planned for now. ")
             WakeReason.RETRY -> append("A moment ago you wanted to raise something but could not reach them (busy or away); see if it still matters. ")
             WakeReason.FOLLOW_UP -> append("Earlier you handed something to the Gemini app; see whether the plan changed and say so. ")
             WakeReason.NIGHT_SORT -> append("It is night and the phone is charging: sort what is unsorted (you are the deep side for this). ")
-            WakeReason.EVENING -> append("It is evening, your look back at the day: what got done, what slipped, what tomorrow needs. Raise one thing if it matters, otherwise stay quiet. ")
+            WakeReason.EVENING -> append("It is evening, your look back at the day: what got done, what slipped, what tomorrow needs. Raise one thing if it matters, otherwise stay quiet. ").also { if (reviewLine != null) append(reviewLine).append(' ') }
         }
+        // 30/3.3 the look, the morning, the evening and the follow-up are given what is urgent, in order, as the planned talk is.
+        if (plan.reason != WakeReason.PLANNED && plan.reason != WakeReason.RETRY && (spoken.isNotEmpty() || offered.isNotEmpty())) {
+            append("Raise at most ").append(maxSpoken).append(" of these, in this order, in ONE short talk: ")
+            spoken.forEachIndexed { n, e -> append(n + 1).append(". ").append(describeItem(e, ws, clock, now)).append(' ') }
+            if (offered.isNotEmpty()) append("Also waiting, only offered (do not read it out): ").append(offered.joinToString("; ") { "\"${it.candidate.title}\"" }).append(". ")
+        }
+        // 30/3.2 what was already raised today is not raised again.
+        if (raisedToday.isNotEmpty()) append("Already raised today, so do not raise it again: ").append(raisedToday.joinToString("; ")).append(". ")
         if (pendingHandOffs.isNotEmpty()) append("Waiting for the Gemini app: ").append(pendingHandOffs.joinToString("; ") { "\"${it.request.take(80)}\"" }).append(". ")
         if (log.ignoredInARow >= 2) append("Your last ${log.ignoredInARow} talks got no answer: raise only what really matters. ")
         if (senses != null) {
@@ -192,6 +258,18 @@ object WakeSituation {
             if (senses.notes.isNotEmpty()) append("The phone senses: ").append(senses.notes.joinToString("; ")).append(". ")
         }
         if (ws == null) append("What you already know could not be read; read what you need.")
+    }
+
+    /** One item of a batch in plain words: what it is, why, how urgent, and when it is due. A private item's reason is left out, as for a single talk. */
+    private fun describeItem(e: WakeCandidates.Entry, ws: WorkingSet?, clock: AgentClock, now: Long): String = buildString {
+        val c = e.candidate
+        val i = e.intention
+        if (e.slot != null) append("the routine \"").append(c.title).append("\" (id ").append(c.id).append("), its window is ending and nothing was reported")
+        else if (i != null) { append(i.action).append(" about \"").append(c.title).append("\" (id ").append(c.id).append(")"); if (i.reason.isNotBlank() && e.visibility == "normal") append(", because ").append(i.reason) }
+        else append("the deadline \"").append(c.title).append("\" (id ").append(c.id).append(")")
+        if (c.dueMs != null && e.slot == null) append(", ").append(if (c.dueMs < now) "was due " else "due ").append(clock.describe(c.dueMs))
+        if (c.urgency > 0) append(" [urgency ").append(c.urgency).append(" of ").append(Urgency.MAX).append(']')
+        append('.')
     }
 }
 
@@ -214,5 +292,44 @@ class WakeFeature(private val memory: Memory) : Feature {
     companion object {
         const val PREFIX = "wake:"
         const val TIMER = "wake:next"
+    }
+}
+
+
+/** 14/5.2 What the graph says about the item a planned talk is about: why the talk is no longer true (or null), the item's title, the words said when it was set, its repeat. */
+data class PlanFacts(val gone: String?, val title: String?, val words: String?, val repeatEveryMin: Int?, val repeatLeft: Int?, val talk: String? = null)
+
+/**
+ * 14/2.4 A planned talk is a nudge Gemini set, not a record: before the phone speaks about one it asks the graph whether the item is still open and still has a step. [QUERY] reads the item by id
+ * (any label); [gone] says why the talk is no longer true, or null when it still is (or the graph could not say). 14/5.2 The same read brings the item's title, the words it came from (the `said`
+ * Event it was filed FROM, only for a normal item) and its repeat, so the wake can say what the reminder is for ([facts]).
+ */
+object PlanCheck {
+    const val QUERY = "MATCH (w {id: \$id}) OPTIONAL MATCH (w)-[:FROM]->(e:Event {type: 'said'}) WITH w, collect(e.title)[0] AS words " +
+        "CALL { WITH w OPTIONAL MATCH (t:Talk)-[:ABOUT]->(w) WITH t ORDER BY t.ended_at DESC LIMIT 1 RETURN t.summary AS talk } " +
+        "RETURN w.title AS title, w.status AS status, EXISTS { (w)-[:IN]->(:Archive) } AS archived, " +
+        "COUNT { MATCH (m:Move)-[:ABOUT]->(w) WHERE m.outcome = 'pending' AND m.action <> 'hold' } AS pending, w.next_nudge_at IS NOT NULL AS nudge, " +
+        "words, talk, w.repeat_every_min AS every, w.repeat_left AS left, coalesce(w.visibility, 'normal') AS vis"
+
+    fun gone(status: String?, archived: Boolean, pending: Long, nudge: Boolean): String? = when {
+        status != null && status != "active" -> "it is $status"
+        archived -> "it is archived"
+        pending == 0L && !nudge -> "nothing is planned for it any more"
+        else -> null
+    }
+
+    /** The facts from a row of [QUERY]'s result, or null when the row is not one (no `pending` column: a graph that answered something else). */
+    fun facts(fields: List<String>, row: List<kotlinx.serialization.json.JsonElement>): PlanFacts? {
+        if ("pending" !in fields) return null
+        fun cell(name: String) = (row.getOrNull(fields.indexOf(name)) as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.content
+        val normal = (cell("vis") ?: "normal") == "normal"
+        return PlanFacts(
+            gone = gone(cell("status"), cell("archived") == "true", cell("pending")?.toDoubleOrNull()?.toLong() ?: 0L, cell("nudge") == "true"),
+            title = cell("title")?.takeIf { normal && it.isNotBlank() },
+            words = cell("words")?.takeIf { normal && it.isNotBlank() }?.take(300),
+            repeatEveryMin = cell("every")?.toDoubleOrNull()?.toInt()?.takeIf { it > 0 },
+            repeatLeft = cell("left")?.toDoubleOrNull()?.toInt()?.coerceAtLeast(0),
+            talk = cell("talk")?.takeIf { normal && it.isNotBlank() }?.take(200),
+        )
     }
 }

@@ -1,0 +1,135 @@
+package com.kbhatiya999.jarvis.core.memory
+
+import com.kbhatiya999.jarvis.core.memory.StructureTestKit.DAY
+import com.kbhatiya999.jarvis.core.memory.StructureTestKit.NOW
+import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
+import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
+import com.kbhatiya999.jarvis.core.memory.local.ChangeTarget
+import com.kbhatiya999.jarvis.core.memory.local.Intention
+import com.kbhatiya999.jarvis.core.memory.local.PhoneChange
+import com.kbhatiya999.jarvis.core.memory.local.Transport
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** 31/2.1 and 31/2.4 `ParaTree`: the structure as a pure function over a fixture of this graph's shapes, its badges, its row counts, and the lookup from an item to its home. */
+class ParaTreeTest {
+    private val kit = StructureTestKit
+    private val tree = ParaTree.build(kit.graph(), null, NOW)
+
+    @Test fun theShapesOfTheGraphAreAllThere() {
+        assertEquals(7, tree.areas.size)
+        assertEquals(17, tree.projects.size)
+        assertEquals(23, tree.counts.routines)
+        assertEquals(0, tree.resources.size)
+        assertEquals(26, tree.archive.total, "25 archived notes and the archived DKB duplicate")
+        assertEquals(mapOf("Obstacle" to 8, "Task" to 6, "Principle" to 12), tree.archive.byKind)
+        assertTrue(tree.counts.rows >= 130 && !tree.counts.capped)
+        assertFalse(tree.isEmpty)
+    }
+
+    @Test fun anAreaHoldsItsItemsProjectsRoutinesAndTodaysSlots() {
+        val slot = RoutineSchedule.Slot("r10", "Routine 10", "2026-12-02", null, null, false, false, null)
+        val t = ParaTree.build(kit.graph(), null, NOW, slots = listOf(slot))
+        val home = t.areas.first { it.routines.any { r -> r.row.id == "r10" } }
+        assertEquals(listOf(slot), home.todaySlots)
+        assertEquals(listOf(slot), home.routines.first { it.row.id == "r10" }.slots)
+        assertTrue(home.items > 0 && home.projects.all { it.areaId == home.id })
+        assertEquals(17, t.areas.sumOf { it.projects.size }, "every project serves exactly one area")
+    }
+
+    @Test fun aProjectCarriesDeadlineUrgencyNextStepAndProgress() {
+        val due = NOW + 2 * DAY
+        val cat = kit.graph().map { if (it.id == "p1") it.copy(dueMs = NOW + 2 * DAY, leadDays = 3, dueKind = "hard", doneTasks = 3, openTasks = 17) else it }
+        val planned = Intention("pt3", "check the budget", NOW + 2 * 3_600_000L, "check-in")
+        val p = ParaTree.build(cat, kit.ws(intentions = listOf(planned)), NOW).project("p1")!!
+        assertEquals(due, p.dueMs); assertTrue(p.hard)
+        assertEquals(2, p.urgency, "a hard deadline in its lead time")
+        assertEquals(ParaTree.NextStep("check the budget", NOW + 2 * 3_600_000L), p.next, "a planned step of one of its tasks is the next step")
+        assertEquals("3 of 20 steps", p.progress.text())
+        assertEquals(0.15, p.progress.fraction!!, 1e-9)
+        assertEquals("p1", ParaTree.build(cat, null, NOW).projects.first().id)
+        val plain = tree.project("p1")!!
+        assertEquals(ParaTree.NextStep("Task 1", null), plain.next, "without a plan the first open task")
+        assertNull(tree.project("p5")!!.next); assertNull(tree.project("p5")!!.progress.text(), "no measure: no number")
+    }
+
+    @Test fun theKindChecksShowAsBadgesOnTheRowsTheyAreAbout() {
+        assertEquals(15, tree.projects.count { ParaTree.Badge.PROJECT_NO_TASK in it.badges }, "15 of 17 have no open task")
+        assertEquals(17, tree.projects.count { ParaTree.Badge.PROJECT_NO_DATE in it.badges })
+        val formings = tree.areas.flatMap { it.routines }.count { ParaTree.Badge.FORMING_NO_SCHEDULE in it.row.badges }
+        assertEquals(9, formings)
+        val flagged = tree.flagged.associateBy { it.row.id }
+        for (id in listOf("orphan1", "orphan2", "orphan3")) assertTrue(ParaTree.Badge.KIND_HOME_WRONG in flagged.getValue(id).row.badges, id)
+        assertTrue(ParaTree.Badge.REMINDER_AS_DEADLINE in flagged.getValue("dkb").row.badges, "the DKB task is a reminder written as a deadline")
+        assertTrue("dkb0" !in flagged, "an archived item is not flagged as live")
+        val stuck = ParaTree.build(kit.graph(), null, NOW, stuck = setOf("dkb")).flagged.first { it.row.id == "dkb" }
+        assertTrue(ParaTree.Badge.STUCK_HARD in stuck.row.badges)
+        assertEquals(ContractCheck.KIND_KEYS.toSet(), ParaTree.Badge.entries.map { it.key }.toSet(), "one badge per kind check")
+    }
+
+    @Test fun anArchivedItemThatIsStillActiveIsBadged() {
+        val archived = tree.archive.rows.first { it.id == "dkb0" }
+        assertTrue(ParaTree.Badge.ARCHIVED_STILL_ACTIVE in archived.badges)
+    }
+
+    @Test fun aWaitingActionHidesItsItemAtOnceAndListsItAsWaiting() {
+        val log = listOf(PhoneChange("capture:c", NOW, ChangeKind.NOTE, ChangeTarget("p3", "Project", "Project 3"), mapOf(PhoneChange.OP to "terminate"), "", "para", capture = "c", transport = Transport.CAPTURE))
+        val t = ParaTree.build(kit.graph(), null, NOW, log = log)
+        assertEquals(16, t.projects.size)
+        assertEquals(listOf(ParaTree.Waiting("p3", "Project 3", "Project", "Terminate")), t.waiting)
+        val rename = log.map { it.copy(values = mapOf(PhoneChange.OP to "rename")) }
+        assertEquals(17, ParaTree.build(kit.graph(), null, NOW, log = rename).projects.size, "a rename does not hide")
+    }
+
+    @Test fun theFirstBuildLogsTheRowCountsAndSaysWhenTheCopyHitTheCap() {
+        val line = tree.counts.line()
+        assertTrue(line.startsWith("structure: ${tree.counts.rows} rows of at most 5000") && "7 areas" in line && "17 projects" in line && "23 routines" in line, line)
+        val capped = ParaTree.Counts(5000, true, emptyMap(), 0, 0, 0, 0, 0, 0, 0).line()
+        assertTrue("the cap of 5000 was reached" in capped)
+    }
+
+    @Test fun privateItemsAreLeftOutWhenNotAllowed() {
+        val cat = kit.graph().map { if (it.id == "p1") it.copy(visibility = "private") else it }
+        assertEquals(16, ParaTree.build(cat, null, NOW, privateAllowed = false).projects.size)
+    }
+
+    @Test fun theGoalsSlotIsThereAndEmpty() { assertEquals(emptyList(), tree.goals) }
+
+    // ---- 31/2.4 where an item lives
+
+    @Test fun theLookupGivesTheHomeOfAnyItemAndTheRowToScrollTo() {
+        val look = ParaTree.lookup(kit.graph())
+        val task = look.path("pt3")!!
+        assertEquals(listOf("Area", "Project", "Task"), task.steps.map { it.kind })
+        assertEquals("p1", task.anchor, "a task is not a row of its own: the screen scrolls to its project")
+        assertEquals("p1", task.project!!.id)
+        assertEquals(task.area!!.id, tree.project("p1")!!.areaId)
+        assertTrue(task.home.contains("Project 1"))
+        val routine = look.path("r12")!!
+        assertEquals("r12", routine.anchor); assertEquals("Area", routine.steps.first().kind)
+        val project = look.path("p4")!!
+        assertEquals("p4", project.anchor); assertEquals(listOf("Area", "Project"), project.steps.map { it.kind })
+        val area = look.path("a-home")!!
+        assertEquals("a-home", area.anchor); assertEquals("", area.home)
+        val note = look.path("pr1")!!
+        assertEquals("a-life", note.anchor, "a note in an area: the area's row")
+        assertEquals("archive", look.path("arch3")!!.anchor)
+        assertTrue(look.path("arch3")!!.archived)
+        assertNull(look.path("nope"))
+    }
+
+    @Test fun aHomeLoopOrAMissingHomeStopsInsteadOfLooping() {
+        val a = CatalogueEntry("a", listOf("Task"), "A", null, "active", homeId = "b", homeKind = "Task")
+        val b = CatalogueEntry("b", listOf("Task"), "B", null, "active", homeId = "a", homeKind = "Task")
+        assertEquals(2, ParaTree.lookup(listOf(a, b)).path("a")!!.steps.size)
+        assertEquals(1, ParaTree.lookup(listOf(a.copy(homeId = "gone"))).path("a")!!.steps.size)
+    }
+
+    @Test fun theTreeNamesNoModelRuntime() {
+        val src = java.io.File("src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/ParaTree.kt").readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("/*") || it.trim().startsWith("//") }.joinToString("\n")
+        for (w in listOf("freellm", "FreeLlm", "Router", "LlmProvider", "GraphStore", "Gemini", "HandOff", "kotlinx.coroutines")) assertFalse(w in src, "ParaTree is pure: no `$w`")
+    }
+}

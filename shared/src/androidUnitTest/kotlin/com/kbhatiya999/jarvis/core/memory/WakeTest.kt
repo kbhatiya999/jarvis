@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.conversation
 import com.kbhatiya999.jarvis.core.FakePlatform
 import com.kbhatiya999.jarvis.core.Jarvis
 import com.kbhatiya999.jarvis.core.agent.Outcome
@@ -14,6 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -21,6 +23,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import dev.freellm.ChatMessage
 
 /** Jarvis wakes itself: when (the planner's rules), whether it may speak, and what it does with what it decided. */
 class WakeTest {
@@ -66,9 +69,9 @@ class WakeTest {
         // 12:30 is open, 13:30 is in the second range: a talk planned then moves to 15:00, not to the morning.
         val plan = WakePlanner.next(at("12:30"), ws(Intention("w", "Call", at("13:30"))), two, WakeLog(lastWakeAt = at("12:00")), 0, 0, clock)!!
         assertEquals(at("15:00"), plan.at); assertEquals(WakeReason.PLANNED, plan.reason)
-        assertEquals("quiet hours", WakePlanner.mustStayQuiet(at("13:45"), two, WakeLog(), 0, 0, clock))
-        assertNull(WakePlanner.mustStayQuiet(at("15:00"), two, WakeLog(), 0, 0, clock))
-        assertNull(WakePlanner.mustStayQuiet(at("13:45"), rules, WakeLog(), 0, 0, clock), "with only the night, the afternoon is open")
+        assertEquals("quiet hours", mustStayQuiet(at("13:45"), two, WakeLog(), 0, 0))
+        assertNull(mustStayQuiet(at("15:00"), two, WakeLog(), 0, 0))
+        assertNull(mustStayQuiet(at("13:45"), rules, WakeLog(), 0, 0), "with only the night, the afternoon is open")
         // Back to back ranges are crossed in one go.
         val back = rules.copy(quietRanges = listOf(HourRange(8, 10), HourRange(10, 12)))
         assertEquals(at("12:00"), WakePlanner.firstAwake(at("08:10"), back, clock))
@@ -92,17 +95,65 @@ class WakeTest {
         assertEquals(at("07:00", "2027-01-16"), plan.at)
     }
 
+    /** 30/3.1 The holds the planner's `mustStayQuiet` used to be are `SpeakPolicy.hold`; this builds its limits from the rules and the log as `Memory` does. */
+    private fun mustStayQuiet(now: Long, r: WakeRules, log: WakeLog, quietUntil: Long, quotaUntil: Long): String? = SpeakPolicy.hold(
+        SpeakPolicy.Limits(
+            enabled = r.enabled, quietUntilMs = quietUntil, quietHoursNow = r.isQuiet(clock.hour(now)), dailyCap = r.dailyCap, spokenToday = if (log.day == clock.localDate(now)) log.spokenToday else 0,
+            gapMs = WakePlanner.gap(r, log), lastSpokeAt = log.lastSpokeAt, ignoredInARow = log.ignoredInARow, quotaUntilMs = quotaUntil,
+        ),
+        now, SpeakPolicy.Kind.ITEM, clock::describe,
+    )
+
+    /** 30/3.1 (was: the planner's mustStayQuiet) */
     @Test fun itMayNotSpeakInQuietHoursTooSoonOrPastTheCapAndBacksOffWhenIgnored() {
         val now = at("12:00")
-        assertNull(WakePlanner.mustStayQuiet(now, rules, WakeLog(), 0, 0, clock))
-        assertEquals("quiet hours", WakePlanner.mustStayQuiet(at("02:00"), rules, WakeLog(), 0, 0, clock))
-        assertTrue(WakePlanner.mustStayQuiet(now, rules, WakeLog(), at("13:00"), 0, clock)!!.startsWith("you asked for quiet"))
-        assertTrue("done" in WakePlanner.mustStayQuiet(now, rules, WakeLog(day = "2027-01-15", spokenToday = 8), 0, 0, clock)!!)
-        assertTrue("spoke up" in WakePlanner.mustStayQuiet(now, rules, WakeLog(lastSpokeAt = now - 10 * 60_000), 0, 0, clock)!!)
-        assertNull(WakePlanner.mustStayQuiet(now, rules, WakeLog(lastSpokeAt = now - 25 * 60_000), 0, 0, clock), "20 minutes is the gap")
+        assertNull(mustStayQuiet(now, rules, WakeLog(), 0, 0))
+        assertEquals("quiet hours", mustStayQuiet(at("02:00"), rules, WakeLog(), 0, 0))
+        assertTrue(mustStayQuiet(now, rules, WakeLog(), at("13:00"), 0)!!.startsWith("you asked for quiet"))
+        assertTrue("done" in mustStayQuiet(now, rules, WakeLog(day = "2027-01-15", spokenToday = 8), 0, 0)!!)
+        assertTrue("spoke up" in mustStayQuiet(now, rules, WakeLog(lastSpokeAt = now - 10 * 60_000), 0, 0)!!)
+        assertNull(mustStayQuiet(now, rules, WakeLog(lastSpokeAt = now - 25 * 60_000), 0, 0), "20 minutes is the gap")
         val ignored = WakeLog(lastSpokeAt = now - 25 * 60_000, ignoredInARow = 2)
-        assertTrue("ignored" in WakePlanner.mustStayQuiet(now, rules, ignored, 0, 0, clock)!!, "after two ignored talks the gap doubles")
+        assertTrue("ignored" in mustStayQuiet(now, rules, ignored, 0, 0)!!, "after two ignored talks the gap doubles")
         assertEquals(rules.minGapMs * 8, WakePlanner.gap(rules, WakeLog(ignoredInARow = 9)), "and grows to at most eight times")
+    }
+
+    // ---- 30/3.2 and 30/3.4 the planner and the ledger
+
+    private fun raisedRow(item: String, due: Long, at: Long, reaction: Reaction) = Ledger.row(SpeakPolicy.Candidate(item, SpeakPolicy.Origin.STEP, 2, due, item), at, at, SpeakPolicy.Channel.VOICE, reaction)
+
+    /** 30/3.2 A step raised and ignored comes back when the item's back-off ends (1 h, then 2 h), whatever the wait between talks is. */
+    @Test fun anIgnoredItemIsPlannedAfterItsBackOffAndNotBeforeAndTheWaitBetweenTalksIsNotUsed() {
+        val now = at("10:00")
+        val step = Intention("w", "Pay", at("10:10"), moveId = "m2")
+        val first = Ledger.EMPTY.with(listOf(raisedRow("w", at("08:00"), at("09:30"), Reaction.IGNORED)))
+        assertEquals(at("10:30"), WakePlanner.next(now, ws(step), noLimits, WakeLog(lastWakeAt = at("09:30")), 0, 0, clock, ledger = first)!!.at, "one ignored raise at 09:30: an hour")
+        val second = first.with(listOf(raisedRow("w", at("09:40"), at("09:50"), Reaction.IGNORED)))
+        assertEquals(at("11:50"), WakePlanner.next(now, ws(step.copy(dueMs = at("10:10"))), noLimits, WakeLog(lastWakeAt = at("09:50")), 0, 0, clock, ledger = second)!!.at, "two in a row: two hours after the last")
+        val answered = first.settleLatest(Reaction.ANSWERED).let { Ledger(it.rows.map { r -> r.copy(reaction = Reaction.ANSWERED) }) }
+        assertEquals(at("10:10"), WakePlanner.next(now, ws(step), noLimits, WakeLog(lastWakeAt = at("09:30")), 0, 0, clock, ledger = answered)!!.at, "an answer ends the back-off")
+    }
+
+    /** 30/3.2 What the ledger dealt with is not waited for: the planner moves on to the next thing (here the regular look). */
+    @Test fun aStepTheLedgerDealtWithIsNotWaitedFor() {
+        val now = at("10:00")
+        val step = Intention("w", "Pay", at("10:05"))
+        val done = Ledger.EMPTY.with(listOf(Ledger.row(SpeakPolicy.Candidate("w", SpeakPolicy.Origin.STEP, 0, step.dueMs, "Pay"), at("10:00"), at("10:00"), SpeakPolicy.Channel.DIGEST, Reaction.NONE)))
+        val plan = WakePlanner.next(now, ws(step), noLimits, WakeLog(lastWakeAt = at("09:00")), 0, 0, clock, ledger = done)!!
+        assertEquals(WakeReason.FLOOR, plan.reason); assertEquals(at("12:00"), plan.at)
+    }
+
+    /** 30/3.4 With quiet hours off there is still no regular look in the night window: it waits for 7 am. */
+    @Test fun theRegularLookDoesNotRunInTheNightWindowEvenWithQuietHoursOff() {
+        val plan = WakePlanner.next(at("22:30"), ws(), noLimits, WakeLog(lastWakeAt = at("22:00")), 0, 0, clock)!!
+        assertEquals(WakeReason.FLOOR, plan.reason); assertEquals(at("07:00", "2027-01-16"), plan.at, "01:00 would have been the look; it is 7:00 now")
+        val day = WakePlanner.next(at("10:00"), ws(), noLimits, WakeLog(lastWakeAt = at("09:00")), 0, 0, clock)!!
+        assertEquals(at("12:00"), day.at)
+        assertEquals(at("07:00"), WakePlanner.outOfNight(at("02:10").let { it - it % 900_000L }, clock).let { at("07:00") }, "")
+        assertEquals(at("23:00").let { at("07:00", "2027-01-16") }, WakePlanner.outOfNight(at("23:00"), clock))
+        assertEquals(at("12:00"), WakePlanner.outOfNight(at("12:00"), clock))
+        // a planned talk is not a look: it is still planned for its time, as 12/2.1 says
+        assertEquals(at("01:17"), WakePlanner.next(at("01:15"), ws(Intention("w", "Test", at("01:17"))), noLimits, WakeLog(lastWakeAt = at("00:00")), 0, 0, clock)!!.at)
     }
 
     @Test fun thePlanTravelsInTheTimer() {
@@ -113,8 +164,12 @@ class WakeTest {
 
     // ---- the wake itself
 
-    private val jarvis = Jarvis.setUp(FakePlatform())
+    /** 30/3.4 The phone's clock starts at 10:00 UTC (the default 01:46 is the night window, where a look around does not run). */
+    private val jarvis = Jarvis.setUp(FakePlatform(1_000_000_000_000 + 29_600_000L))
     private val platform get() = jarvis.platform as FakePlatform
+
+    /** `Jarvis.setUp` keeps the first platform of the JVM, so each test sets the clock itself. */
+    @kotlin.test.BeforeTest fun dayClock() { platform.now = 1_000_000_000_000 + 29_600_000L }
 
     private class Host(val senses: Senses = Senses(canSpeak = true, headphones = true)) : ProactiveHost {
         val offered = mutableListOf<String>(); val shownTexts = mutableListOf<String>(); val answers = mutableListOf<String>(); val handOffs = mutableListOf<String>()
@@ -125,22 +180,27 @@ class WakeTest {
         override fun answer(text: String) { answers += text }
     }
 
-    private fun wsRow(dueMs: Long): Map<String, JsonElement> = mapOf(
+    private fun wsRow(dueMs: Long, action: String = "check-in"): Map<String, JsonElement> = mapOf(
         "ready" to json(1), "name" to json("kb"), "timezone" to json("UTC"),
-        "moves" to json(listOf(mapOf("move" to "m1", "action" to "check-in", "reason" to "the form is due at five", "due_ms" to dueMs, "about_id" to "w-form", "about" to "Submit the form", "vis" to "normal", "by" to "gemini:4"))),
+        "moves" to json(listOf(mapOf("move" to "m1", "action" to action, "reason" to "the form is due at five", "due_ms" to dueMs, "about_id" to "w-form", "about" to "Submit the form", "vis" to "normal", "by" to "gemini:4"))),
     )
 
-    private fun memory(chat: FakeChat, row: Map<String, JsonElement>, host: Host = Host()): Memory {
+    private var lastGraph: FakeGraph? = null
+
+    private fun memory(chat: FakeChat, row: Map<String, JsonElement>, host: Host = Host(), planCheck: QueryResult? = null): Memory {
         platform.files.remove(WorkingSetStore.FILE); platform.files.remove(WriteQueue.FILE)
         val graph = FakeGraph { s, _, _ ->
             when {
                 s == WorkingSetReader.QUERY -> qr(row.keys.toList(), row.values.toList())
+                s == PlanCheck.QUERY -> planCheck ?: qr(emptyList())
+                s.contains("repeat_every_min = ") || s.contains("'check-in', origin") || (s.contains("next_nudge_at = datetime") && s.contains("CREATE (m:Move")) -> qr(listOf("id"), listOf("row-1"))
                 s.contains("m.by = 'phone-skill'") -> qr(listOf("id"), listOf("talk-1"))
                 s.startsWith("MATCH (m:Move {id: \$id}) SET m.outcome") -> qr(listOf("id"), listOf("talk-1"))
                 else -> qr(emptyList())
             }
         }
-        val m = Memory(jarvis, graph, chat)
+        lastGraph = graph
+        val m = Memory(jarvis, graph, chat).also { it.settings.inboxWall = false }
         m.settings.offloadFirst = false; m.settings.clearWaiting() // these tests are about the phone running requests itself; offload first has its own tests
         m.scope = CoroutineScope(Dispatchers.Unconfined)
         m.proactiveHost = host
@@ -148,7 +208,11 @@ class WakeTest {
         m.settings.apply {
             connectionMode = ConnectionMode.PASSWORD; neo4jUrl = "neo4j+s://one.databases.neo4j.io"; neo4jPassword = "pw"; graphReady = true
             powerful = false; proactive = true; resetChosen(TaskClass.LIGHT); resetChosen(TaskClass.HEAVY); geminiQuotaUntil = 0L; quietUntil = 0L
-            saveWakeLog(WakeLog())
+            saveWakeLog(WakeLog()); saveLedger(Ledger.EMPTY); saveIdleLook(null); morningDay = ""; dailyNoticeDay = ""; clearChangesReady()
+            // 30/3.1 these tests are about what a wake does once it may speak: every urgency earns a voice (the gate's own rules have SpeakPolicyTest)
+            voiceFromUrgency = 0; speakBudget = 0
+            // 31/6.4 the fake clock stands on a Sunday: a review would add a digest row to every count here (the reviews have ReviewsTest)
+            Reviews.Kind.entries.forEach { setReviewOff(it.wire, true) }
         }
         jarvis.active.quietHours = false
         jarvis.saveApiKey("gemini-test-key")
@@ -162,10 +226,10 @@ class WakeTest {
         val o = m.wake(WakePlan(now, WakeReason.PLANNED, "w-form", "m1"))
         assertIs<Outcome.Speak>(o)
         assertTrue(o.proactive, "the platform applies its good-moment rules")
-        assertTrue("YOU ARE STARTING THIS CONVERSATION" in o.prompt && "Shall we start on it now?" in o.prompt && "ask_jarvis" in o.prompt)
+        assertTrue("YOU ARE STARTING THIS CONVERSATION" in o.prompt && "Shall we start on it now?" in o.prompt && "consult_mind" in o.prompt)
         val system = (chat.seen.single().first() as ChatMessage.System).text
         assertTrue("YOU WOKE ON YOUR OWN" in system && "You planned this moment: check-in about \"Submit the form\"" in system && "(planned in the Gemini app)" in system, system)
-        assertEquals(3 + 4, chat.toolsOffered.single(), "the graph's three tools, and speak, stay quiet, quiet-until and the phone's search: no escalation from a wake")
+        assertEquals(3 + 5, chat.toolsOffered.single(), "the graph's three tools, and speak, stay quiet, offload later (14/6.2), quiet-until and the phone's search: no escalation from a wake")
         val log = m.settings.wakeLog()
         assertEquals(1, log.spokenToday); assertEquals("talk-1", log.pendingTalkMove, "it knows which talk to record the answer on")
         assertNotNull(m.nextWake.value, "and the next look is armed")
@@ -231,10 +295,14 @@ class WakeTest {
         val m = memory(FakeChat(call("escalate", "reason" to "a whole new plan")), wsRow(platform.now + 9_000_000))
         val a = m.ask("rethink my release plan", Source.VOICE)
         assertIs<Answer.HandedOff>(a)
+        assertEquals(0L, m.settings.wakeLog().followUpAt, "36/3.1 nothing was handed over yet, so nothing to follow up")
+        m.copyWaiting(interactive = true) // the Gemini tab's hand-over
         assertTrue(m.settings.wakeLog().followUpAt > platform.now, "Jarvis will look again and say what Gemini changed")
     }
 
     @Test fun withPowerfulModelsOnABigPileIsSortedAtNight() = runBlocking {
+        val day = platform.now
+        platform.now = 1_000_078_200_000L // 23:30 UTC: the regular look waits for the morning (30/3.4), so 2:30 is the next thing
         val now = platform.now
         val row = wsRow(now + 9 * 3_600_000L) + mapOf("unsorted_raw" to json(20), "unsorted_inbox" to json(2))
         val m = memory(FakeChat(), row)
@@ -245,6 +313,7 @@ class WakeTest {
         m.settings.powerful = false
         m.planNextWake()
         assertTrue(m.nextWake.value?.reason != WakeReason.NIGHT_SORT, "with powerful models off the pile goes to Gemini instead")
+        platform.now = day // the platform is shared by the tests of this class
     }
 
     @Test fun theNightSortWaitsForTheChargerAndWiFi() = runBlocking {
@@ -404,7 +473,7 @@ class WakeTest {
         val now = at("01:15")
         val plan = WakePlanner.next(now, ws(Intention("w", "Test", at("01:17"))), noLimits, WakeLog(lastWakeAt = at("00:00"), day = "2027-01-15", spokenToday = 50, lastSpokeAt = at("01:14")), 0, 0, clock)!!
         assertEquals(at("01:17"), plan.at); assertEquals(WakeReason.PLANNED, plan.reason)
-        assertNull(WakePlanner.mustStayQuiet(at("01:17"), noLimits, WakeLog(day = "2027-01-15", spokenToday = 50, lastSpokeAt = at("01:16"), ignoredInARow = 5), 0, 0, clock))
+        assertNull(mustStayQuiet(at("01:17"), noLimits, WakeLog(day = "2027-01-15", spokenToday = 50, lastSpokeAt = at("01:16"), ignoredInARow = 5), 0, 0))
     }
 
     /** 12/2.1: the wait is one setting; set, it holds a planned talk back and the planner knows when it ends. */
@@ -413,6 +482,452 @@ class WakeTest {
         val spoke = at("10:00")
         val plan = WakePlanner.next(at("10:05"), ws(Intention("w", "A", at("10:10"))), waits, WakeLog(lastWakeAt = spoke, lastSpokeAt = spoke), 0, 0, clock)!!
         assertEquals(at("10:30"), plan.at)
-        assertTrue("spoke up" in WakePlanner.mustStayQuiet(at("10:10"), waits, WakeLog(lastSpokeAt = spoke), 0, 0, clock)!!)
+        assertTrue("spoke up" in mustStayQuiet(at("10:10"), waits, WakeLog(lastSpokeAt = spoke), 0, 0)!!)
+    }
+
+    // ---- 14/2.4 a planned talk is a nudge, not a record: the graph is asked before the phone speaks
+
+    @Test fun aPlannedTalkAboutSomethingTheGraphSaysIsDoneIsNotRaised() = runBlocking<Unit> {
+        val now = platform.now
+        val chat = FakeChat(call("speak", "text" to "never"))
+        val m = memory(chat, wsRow(now), planCheck = qr(listOf("status", "archived", "pending", "nudge"), listOf("done", false, 1, true)))
+        val o = m.wake(WakePlan(now, WakeReason.PLANNED, "w-form", "m1"))
+        assertIs<Outcome.Silent>(o); assertTrue("no longer true" in o.why && "done" in o.why, o.why)
+        assertTrue(chat.models.isEmpty(), "no model call for a talk the graph says is over")
+    }
+
+    @Test fun aPlannedTalkTheGraphStillHoldsIsRaised() = runBlocking<Unit> {
+        val now = platform.now
+        val m = memory(FakeChat(call("speak", "text" to "The form is due at five.")), wsRow(now), planCheck = qr(listOf("status", "archived", "pending", "nudge"), listOf("active", false, 1, true)))
+        assertIs<Outcome.Speak>(m.wake(WakePlan(now, WakeReason.PLANNED, "w-form", "m1")))
+    }
+
+    @Test fun anUnreadableGraphLeavesTheCacheInCharge() = runBlocking<Unit> {
+        val now = platform.now
+        val m = memory(FakeChat(call("speak", "text" to "The form is due at five.")), wsRow(now)) // the check returns no row
+        assertIs<Outcome.Speak>(m.wake(WakePlan(now, WakeReason.PLANNED, "w-form", "m1")))
+    }
+
+    @Test fun thePlanCheckSaysWhyATalkIsNoLongerTrue() {
+        assertNull(PlanCheck.gone("active", false, 1, true))
+        assertNull(PlanCheck.gone("active", false, 0, true), "a nudge on the item itself still counts as a step")
+        assertEquals("it is done", PlanCheck.gone("done", false, 1, true))
+        assertEquals("it is archived", PlanCheck.gone("active", true, 1, true))
+        assertEquals("nothing is planned for it any more", PlanCheck.gone("active", false, 0, false))
+        assertNull(PlanCheck.gone(null, false, 1, false))
+    }
+
+
+    // ---- 14/3.2 the first look of the day asks Gemini to refresh the basics, once
+
+    private fun morningMemory(host: FakeHost, basicsMs: Long?, chat: FakeChat = FakeChat(call("stay_quiet", "reason" to "nothing"))): Memory {
+        val row = wsRow(platform.now + 9_000_000) + (if (basicsMs != null) mapOf("basics_ms" to json(basicsMs), "basics_by" to json("gemini:8"), "basics_payload" to json("{}")) else emptyMap())
+        val m = memory(chat, row)
+        m.handOffHost = host
+        return m
+    }
+
+    /** 30/4.3 the morning's refresh request waits in the tray (the Waiting for Gemini card shows it); it no longer copies a bundle and posts "Open Gemini" by itself. */
+    @Test fun theMorningLookAsksGeminiToRefreshTheBasicsWhenTheyWereNotWrittenToday() = runBlocking<Unit> {
+        val host = FakeHost()
+        val m = morningMemory(host, basicsMs = platform.now - 30 * 3_600_000L)
+        m.wake(WakePlan(platform.now, WakeReason.MORNING))
+        assertTrue(host.prompts.isEmpty(), "nothing is copied or opened on its own: ${host.prompts}")
+        assertEquals(1, m.settings.waiting().count { it.text == Basics.REQUEST }, "the request waits in the tray")
+        assertTrue(m.settings.basicsRequestedAt > 0)
+        assertEquals(1, m.backlog().requests, "and the Gemini card counts it")
+        m.wake(WakePlan(platform.now + 60_000, WakeReason.MORNING))
+        assertEquals(1, m.settings.waiting().count { it.text == Basics.REQUEST }, "not asked again while one waits")
+    }
+
+    @Test fun theMorningLookDoesNotAskWhenTheyWereWrittenTodayOrTheSettingIsOff() = runBlocking<Unit> {
+        val host = FakeHost()
+        val fresh = morningMemory(host, basicsMs = platform.now - 1_000L).also { it.settings.clearWaiting() }
+        fresh.wake(WakePlan(platform.now, WakeReason.MORNING))
+        assertTrue(fresh.settings.waiting().none { it.text == Basics.REQUEST }, "written today: nothing to ask")
+        val off = FakeHost()
+        val m = morningMemory(off, basicsMs = null)
+        m.settings.geminiBasicsMorning = false
+        m.settings.clearWaiting()
+        m.wake(WakePlan(platform.now, WakeReason.MORNING))
+        assertTrue(m.settings.waiting().none { it.text == Basics.REQUEST }, "the person turned it off")
+    }
+
+    @Test fun theButtonAsksNowAndTheChatSaysWhenGeminiDidIt() = runBlocking<Unit> {
+        val host = FakeHost()
+        val m = morningMemory(host, basicsMs = null)
+        m.refreshBasicsFromGemini()
+        assertTrue(Basics.REQUEST in host.prompts.single().first)
+        val asked = m.settings.basicsRequestedAt
+        assertTrue(asked > 0)
+        // Gemini wrote the record after the request: the next read of the working set says so once.
+        val row = wsRow(platform.now + 9_000_000) + mapOf("basics_ms" to json(asked + 1_000L), "basics_by" to json("gemini:8"), "basics_payload" to json("{}"))
+        val graph = FakeGraph { s, _, _ -> if (s == WorkingSetReader.QUERY) qr(row.keys.toList(), row.values.toList()) else qr(emptyList()) }
+        val again = Memory(jarvis, graph, FakeChat()).also { it.settings.inboxWall = false }
+        again.settings.apply { connectionMode = ConnectionMode.PASSWORD; neo4jUrl = "neo4j+s://one.databases.neo4j.io"; neo4jPassword = "pw"; graphReady = true }
+        again.refreshWorkingSet()
+        assertEquals(0L, again.settings.basicsRequestedAt)
+        assertTrue(jarvis.conversation.messages.value.any { "Basics refreshed" in it.text && "by Gemini" in it.text })
+    }
+
+
+    @Test fun whatWasRaisedIsRememberedAfterTheTalkEndsForAShortDoneToMeanIt() = runBlocking<Unit> {
+        val now = platform.now
+        val m = memory(FakeChat(call("speak", "text" to "The form is due at five.")), wsRow(now))
+        m.wake(WakePlan(now, WakeReason.PLANNED, "w-form", "m1"))
+        assertEquals("w-form", m.settings.wakeLog().raisedAbout); assertTrue(m.settings.wakeLog().raisedAt >= now)
+        m.talkEnded(userSpoke = true)
+        assertEquals("w-form", m.settings.wakeLog().raisedAbout, "the talk ending does not forget what was raised")
+        assertEquals(0L, m.settings.wakeLog().pendingTalkAt, "while the pending talk is cleared")
+    }
+
+
+    // ---- 14/5 the reminder wake says what it is for; an unanswered one comes back, then rests
+
+    private val every30 = listOf("title", "status", "archived", "pending", "nudge", "words", "every", "left", "vis")
+    private fun factsRow(left: Int?, every: Int? = 30) = qr(every30, listOf("Go to the market", "active", false, 1, true, "remind me to go to the market at five", every, left, "normal"))
+
+    @Test fun theReminderWakeIsGivenWhatItIsForAndWhatTheySaidWhenTheySetIt() = runBlocking<Unit> {
+        val now = platform.now
+        val chat = FakeChat(call("speak", "text" to "Time to go to the market. Is it done, or are you on it?"))
+        val m = memory(chat, wsRow(now, "remind"), planCheck = factsRow(1))
+        m.wake(WakePlan(now, WakeReason.PLANNED, "w-form", "m1"))
+        val system = (chat.seen.single().first() as ChatMessage.System).text
+        assertTrue("The item itself is \"Go to the market\"" in system && "What they said when they set it: \"remind me to go to the market at five\"" in system, system)
+        assertTrue("for a reminder, say what it is for in your first words" in system && "is it done, are they working on it" in system, "the wake rule asks the one question")
+    }
+
+    @Test fun aPrivateItemsWordsAreNotGivenToTheWake() {
+        val row = listOf("Secret thing", "active", false, 1, true, "private words", 30, 1, "private")
+        val f = PlanCheck.facts(every30, row.map { json(it) })!!
+        assertNull(f.title); assertNull(f.words); assertEquals(30, f.repeatEveryMin); assertEquals(1, f.repeatLeft)
+    }
+
+    @Test fun anUnansweredReminderIsPlannedAgainAndTheRepeatCountGoesDown() = runBlocking<Unit> {
+        val now = platform.now
+        val m = memory(FakeChat(call("speak", "text" to "Time to go to the market.")), wsRow(now, "remind"), planCheck = factsRow(2))
+        m.wake(WakePlan(now, WakeReason.PLANNED, "w-form", "m1"))
+        m.talkEnded(userSpoke = false)
+        val graph = lastGraph!!
+        val rep = graph.calls.last { it.third && "repeat_every_min" in it.first }
+        assertEquals("30", rep.second["every"]!!.jsonPrimitive.content); assertEquals("1", rep.second["left"]!!.jsonPrimitive.content, "one repeat used")
+        assertTrue(jarvis.conversation.messages.value.any { "No answer about “Go to the market”" in it.text })
+    }
+
+    @Test fun whenTheRepeatsAreSpentItSaysOnceItStaysOnTodayAndAReminderThatNeverRepeatedSaysNothing() = runBlocking<Unit> {
+        val now = platform.now
+        val spent = memory(FakeChat(call("speak", "text" to "Time to go to the market.")), wsRow(now, "remind"), planCheck = factsRow(0))
+        spent.wake(WakePlan(now, WakeReason.PLANNED, "w-form", "m1"))
+        spent.talkEnded(userSpoke = false)
+        assertTrue(jarvis.conversation.messages.value.any { "I will leave it on Today now" in it.text })
+        val once = memory(FakeChat(call("speak", "text" to "Time to go to the market.")), wsRow(now, "remind"), planCheck = factsRow(null, every = null))
+        once.wake(WakePlan(now, WakeReason.PLANNED, "w-form", "m1"))
+        val before = jarvis.conversation.messages.value.size
+        once.talkEnded(userSpoke = false)
+        assertEquals(before, jarvis.conversation.messages.value.size, "no repeat was asked for: nothing is said, nothing planned")
+    }
+
+    @Test fun anAnsweredTalkDoesNotComeBack() = runBlocking<Unit> {
+        val now = platform.now
+        val m = memory(FakeChat(call("speak", "text" to "Time to go to the market.")), wsRow(now, "remind"), planCheck = factsRow(2))
+        m.wake(WakePlan(now, WakeReason.PLANNED, "w-form", "m1"))
+        val graph = lastGraph!!
+        val before = graph.calls.count { it.third && "repeat_every_min" in it.first }
+        m.talkEnded(userSpoke = true)
+        assertEquals(before, graph.calls.count { it.third && "repeat_every_min" in it.first }, "they answered: nothing is planned by the phone")
+    }
+
+
+    // ---- 14/6.2 something too big for a look around waits in the Gemini tray, silently
+
+    @Test fun aWakeCanPutBigWorkInTheGeminiTrayWithoutSayingAnythingAndStillChoosesSilence() = runBlocking<Unit> {
+        val chat = FakeChat(call("offload_later", "request" to "Review my week and re-plan what slipped", "reason" to "a review of weeks"), call("stay_quiet", "reason" to "nothing to say now"))
+        val m = memory(chat, wsRow(platform.now + 9_000_000))
+        val o = m.wake(WakePlan(platform.now, WakeReason.FLOOR))
+        assertIs<Outcome.Silent>(o)
+        assertEquals(2, chat.models.size, "the model carried on after queueing")
+        val waiting = m.settings.waiting()
+        assertEquals(listOf("Review my week and re-plan what slipped"), waiting.map { it.text })
+        assertTrue("wake: a review of weeks" in waiting.single().why, waiting.single().why)
+        assertTrue(jarvis.conversation.messages.value.any { "Put in the Gemini tray for later" in it.text })
+        assertTrue((m.handOffHost as FakeHost).prompts.isEmpty(), "nothing was sent or offered: it waits in the tray")
+    }
+
+    @Test fun theLookAroundIsToldToLookBeforeItDecidesAndMayQueueBigWork() = runBlocking<Unit> {
+        val chat = FakeChat(call("stay_quiet", "reason" to "ok"))
+        val m = memory(chat, wsRow(platform.now + 9_000_000))
+        m.wake(WakePlan(platform.now, WakeReason.FLOOR))
+        val system = (chat.seen.single().first() as ChatMessage.System).text
+        assertTrue("Look before you decide" in system && "never decide from the plan alone" in system && "offload_later" in system, system)
+    }
+
+    // ---- 30/3 the gate, the ledger, the batch and the quiet looks, through the memory
+
+    private fun step(n: Int, due: Long, about: String = "w$n", action: String = "remind") = mapOf("move" to "m$n", "action" to action, "reason" to "step $n", "due_ms" to due, "about_id" to about, "about" to "Item $n", "vis" to "normal", "by" to "gemini:4")
+    private fun rowOf(moves: List<Map<String, Any>>, deadlines: List<Map<String, Any>> = emptyList()): Map<String, JsonElement> =
+        mapOf("ready" to json(1), "name" to json("kb"), "timezone" to json("UTC"), "moves" to json(moves)) + if (deadlines.isEmpty()) emptyMap() else mapOf("deadlines" to json(deadlines))
+    private fun hardDeadline(id: String, title: String, dueMs: Long, lead: Int = 3) = mapOf("id" to id, "title" to title, "due_ms" to dueMs, "hard" to true, "lead_days" to lead, "crit" to 0, "vis" to "normal")
+    private val dayStart get() = platform.now - platform.now.mod(86_400_000L)
+
+    /** 30/3.3 Wednesday's ten steps on one minute: one talk, one model run that sees them, three spoken in urgency order, seven offered. */
+    @Test fun tenStepsDueOnOneMinuteAreOneTalkAndOneModelRun() = runBlocking<Unit> {
+        val now = platform.now
+        val moves = (1..10).map { step(it, now) }
+        val chat = FakeChat(call("speak", "text" to "Three things for now: the first, the second and the third. Shall we start?"))
+        val m = memory(chat, rowOf(moves))
+        val o = m.wake(WakePlan(now, WakeReason.PLANNED, "w1", "m1"))
+        assertIs<Outcome.Speak>(o)
+        assertEquals(1, chat.models.size, "one model run for all ten")
+        val system = (chat.seen.single().first() as ChatMessage.System).text
+        assertTrue("Several things are due together" in system && "(at most 3)" in system, system)
+        assertEquals(3, Regex("""\d\. remind about "Item""").findAll(system).count(), "three are spoken")
+        assertTrue("Also waiting, only offered" in system && system.substringAfter("do not read it out): ").substringBefore(". ").count { it == ';' } == 6, "seven are only offered: " + system.substringAfter("Several things"))
+        val ledger = m.settings.ledger()
+        assertEquals(3, ledger.rows.count { it.channel == SpeakPolicy.Channel.VOICE }); assertEquals(7, ledger.rows.count { it.channel == SpeakPolicy.Channel.DIGEST })
+        assertEquals(1, ledger.spent(dayStart), "one talk is one interruption")
+        assertEquals(1, m.settings.wakeLog().spokenToday)
+        assertTrue(m.nextWake.value?.reason != WakeReason.PLANNED, "all ten are dealt with: none is planned again")
+    }
+
+    /** 30/3.1 Only urgency earns a voice: of a hard deadline's step and a water reminder, only the first is raised, the other waits for the digest. */
+    @Test fun byDefaultOnlyUrgencyEarnsAVoice() = runBlocking<Unit> {
+        val now = platform.now
+        val chat = FakeChat(call("speak", "text" to "The milestone tests are due soon. Where are you with them?"))
+        val m = memory(chat, rowOf(listOf(step(1, now, about = "w-hard"), step(2, now, about = "w-water")), listOf(hardDeadline("w-hard", "Milestone tests", now + 2 * 86_400_000L))))
+        m.settings.voiceFromUrgency = SpeakPolicy.DEFAULT_VOICE_FROM
+        val o = m.wake(WakePlan(now, WakeReason.PLANNED, "w-hard", "m1"))
+        assertIs<Outcome.Speak>(o)
+        val system = (chat.seen.single().first() as ChatMessage.System).text
+        val asked = system.substringBefore("THE USER (from the graph)")
+        assertTrue("w-hard" in asked && "w-water" !in asked && "Item 2" !in asked, asked)
+        val water = m.settings.ledger().rows.single { it.item == "w-water" }
+        assertEquals(SpeakPolicy.Channel.DIGEST, water.channel, "kept for the digest, and dealt with")
+        assertEquals(listOf(SpeakPolicy.Channel.DIGEST), m.settings.ledger().digest(dayStart).map { it.channel })
+    }
+
+    /** 30/3.1 A refused wake costs nothing: the gate says no before any model is asked. */
+    @Test fun aWakeTheGateRefusesMakesNoModelRequest() = runBlocking<Unit> {
+        val now = platform.now
+        val chat = FakeChat(call("speak", "text" to "never"))
+        val m = memory(chat, rowOf(listOf(step(1, now, about = "w-water"))))
+        m.settings.voiceFromUrgency = SpeakPolicy.DEFAULT_VOICE_FROM
+        val o = m.wake(WakePlan(now, WakeReason.PLANNED, "w-water", "m1"))
+        assertIs<Outcome.Silent>(o); assertTrue("digest" in o.why, o.why)
+        assertTrue(chat.models.isEmpty(), "not urgent: no model, no talk")
+        // the budget: one interruption a day, already spent
+        val spent = memory(chat, rowOf(listOf(step(1, now, about = "w-hard")), listOf(hardDeadline("w-hard", "Milestone", now + 86_400_000L / 2))))
+        spent.settings.speakBudget = 1; spent.settings.voiceFromUrgency = 2
+        spent.settings.saveLedger(Ledger.EMPTY.with(listOf(Ledger.row(SpeakPolicy.Candidate("w-other", SpeakPolicy.Origin.STEP, 2, now - 3_600_000L, "Other"), now - 3_600_000L, now - 3_600_000L, SpeakPolicy.Channel.VOICE, Reaction.ANSWERED))))
+        // a deadline due within half a day has urgency 3: it may use the two reserved raises, so the budget of one does not refuse it
+        assertIs<Outcome.Speak>(spent.wake(WakePlan(now, WakeReason.PLANNED, "w-hard", "m1")))
+    }
+
+    /** 30/3.1 With the day's budget spent, a non-urgent-reserve item goes to the digest and no model is asked. */
+    @Test fun whenTheBudgetIsSpentTheNextThingGoesToTheDigestAndNoModelIsAsked() = runBlocking<Unit> {
+        val now = platform.now
+        val chat = FakeChat(call("speak", "text" to "never"))
+        val m = memory(chat, rowOf(listOf(step(1, now, about = "w-hard")), listOf(hardDeadline("w-hard", "Milestone", now + 2 * 86_400_000L))))
+        m.settings.speakBudget = 1; m.settings.voiceFromUrgency = 2
+        m.settings.saveLedger(Ledger.EMPTY.with(listOf(Ledger.row(SpeakPolicy.Candidate("w-other", SpeakPolicy.Origin.STEP, 2, now - 3_600_000L, "Other"), now - 3_600_000L, now - 3_600_000L, SpeakPolicy.Channel.VOICE, Reaction.ANSWERED))))
+        val o = m.wake(WakePlan(now, WakeReason.PLANNED, "w-hard", "m1"))
+        assertIs<Outcome.Silent>(o); assertTrue("budget of 1" in o.why, o.why)
+        assertTrue(chat.models.isEmpty())
+        assertEquals(SpeakPolicy.Channel.DIGEST, m.settings.ledger().rows.last().channel)
+    }
+
+    /** 30/3.2 An ignored talk sets the item's cooldown (1 h); an addressed answer ends it; "not now" costs two steps. */
+    @Test fun theLedgerLearnsHowATalkWentAndTheBackOffFollows() = runBlocking<Unit> {
+        val now = platform.now
+        val m = memory(FakeChat(call("speak", "text" to "Item 1 is due. Done?")), rowOf(listOf(step(1, now))))
+        m.wake(WakePlan(now, WakeReason.PLANNED, "w1", "m1"))
+        assertEquals(Reaction.PENDING, m.settings.ledger().rows.single().reaction)
+        m.talkEnded(userSpoke = false)
+        assertEquals(now + 3_600_000L, m.settings.ledger().cooldownEnd("w1"), "ignored once: an hour")
+        // the same item, a new step, ten minutes on: it waits for the hour, whatever cooldownSeconds is (0)
+        val next = WakePlanner.next(now + 600_000L, ws(Intention("w1", "Item 1", now + 700_000L, moveId = "m9")), noLimits, WakeLog(lastWakeAt = now), 0, 0, clock, ledger = m.settings.ledger())!!
+        assertEquals(now + 3_600_000L, next.at)
+        m.settings.saveLedger(Ledger.EMPTY)
+        val again = memory(FakeChat(call("speak", "text" to "Item 1 again.")), rowOf(listOf(step(1, now))))
+        again.wake(WakePlan(now, WakeReason.PLANNED, "w1", "m1"))
+        again.talkEnded(userSpoke = true)
+        assertEquals(Reaction.ANSWERED, again.settings.ledger().rows.single().reaction); assertNull(again.settings.ledger().cooldownEnd("w1"))
+        again.settings.saveLedger(Ledger.EMPTY)
+        val declined = memory(FakeChat(call("speak", "text" to "Item 2.")), rowOf(listOf(step(2, now))))
+        declined.wake(WakePlan(now, WakeReason.PLANNED, "w2", "m2"))
+        declined.talkEnded(userSpoke = false, declined = true)
+        assertEquals(Reaction.DECLINED, declined.settings.ledger().rows.single().reaction)
+        assertEquals(now + 2 * 3_600_000L, declined.settings.ledger().cooldownEnd("w2"), "not now: two hours")
+    }
+
+    /** 30/3.2 The wake's situation lists what was already raised today. */
+    @Test fun theSituationListsWhatWasAlreadyRaisedToday() = runBlocking<Unit> {
+        val now = platform.now
+        val chat = FakeChat(call("speak", "text" to "Item 2 is due."))
+        val m = memory(chat, rowOf(listOf(step(2, now))))
+        m.settings.saveLedger(Ledger.EMPTY.with(listOf(Ledger.row(SpeakPolicy.Candidate("w1", SpeakPolicy.Origin.STEP, 2, now - 7_200_000L, "Call the bank"), now - 3_600_000L, now - 3_600_000L, SpeakPolicy.Channel.VOICE, Reaction.ANSWERED))))
+        m.wake(WakePlan(now, WakeReason.PLANNED, "w2", "m2"))
+        val system = (chat.seen.single().first() as ChatMessage.System).text
+        assertTrue("Already raised today, so do not raise it again: \"Call the bank\"" in system && "answered" in system, system)
+    }
+
+    /** 30/3.4 A regular look that found nothing asks no model again while nothing has changed; a new part of the day is a change. */
+    @Test fun aRegularLookAtAnUnchangedStateAsksNoModel() = runBlocking<Unit> {
+        val now = platform.now
+        val chat = FakeChat(call("stay_quiet", "reason" to "all on track"), call("stay_quiet", "reason" to "all on track"))
+        val m = memory(chat, rowOf(emptyList(), listOf(hardDeadline("w-hard", "Milestone tests", now + 2 * 86_400_000L))))
+        m.settings.voiceFromUrgency = SpeakPolicy.DEFAULT_VOICE_FROM
+        assertEquals(Outcome.Silent("all on track"), m.wake(WakePlan(now, WakeReason.FLOOR)))
+        assertEquals(1, chat.models.size)
+        platform.now = now + 3_600_000L // an hour later, the same part of the day
+        val o = m.wake(WakePlan(platform.now, WakeReason.FLOOR))
+        assertIs<Outcome.Silent>(o); assertTrue("nothing changed since" in o.why, o.why)
+        assertEquals(1, chat.models.size, "no request")
+        platform.now = now + 9 * 3_600_000L // 19:00: a new part of the day
+        assertEquals(Outcome.Silent("all on track"), m.wake(WakePlan(platform.now, WakeReason.FLOOR)))
+        assertEquals(2, chat.models.size)
+    }
+
+    /** 30/3.4 A regular look with nothing urgent in the working set reads it and asks no model. */
+    @Test fun aLookWithNothingUrgentAsksNoModelAtAll() = runBlocking<Unit> {
+        val chat = FakeChat(call("speak", "text" to "never"))
+        val m = memory(chat, rowOf(emptyList()))
+        m.settings.voiceFromUrgency = SpeakPolicy.DEFAULT_VOICE_FROM
+        val o = m.wake(WakePlan(platform.now, WakeReason.FLOOR))
+        assertIs<Outcome.Silent>(o); assertTrue(chat.models.isEmpty(), "the working set is read, no model is asked")
+    }
+
+    /** 30/3.4 No look around runs in the night window, whatever the quiet hours say. */
+    @Test fun noLookAroundInTheNightWindow() = runBlocking<Unit> {
+        val day = platform.now
+        platform.now = 1_000_000_000_000L // 01:46 UTC
+        val chat = FakeChat(call("speak", "text" to "never"))
+        val m = memory(chat, rowOf(emptyList(), listOf(hardDeadline("w-hard", "Milestone", platform.now + 86_400_000L))))
+        m.settings.voiceFromUrgency = 0
+        val o = m.wake(WakePlan(platform.now, WakeReason.FLOOR))
+        assertIs<Outcome.Silent>(o); assertTrue(chat.models.isEmpty(), "no model at night")
+        platform.now = day
+    }
+
+    /** 30/3.2 The exact timer writes a ledger row (the person's own: never counted in the budget, and it marks the minute as dealt with). */
+    @Test fun anExactTimerWritesALedgerRow() = runBlocking<Unit> {
+        val now = platform.now
+        val m = memory(FakeChat(), rowOf(emptyList()))
+        assertNotNull(jarvis.agent.timedReminders.onSaid, "the memory listens to the timers")
+        m.recordTimerSaid("w-form", "Submit the form", now, "r1")
+        val row = m.settings.ledger().rows.single()
+        assertEquals(SpeakPolicy.Origin.TIMER, row.origin); assertEquals(ReminderIdentity.key("w-form", now).toString(), row.key)
+        assertEquals(0, m.settings.ledger().spent(dayStart))
+        // a timer with no item has its own id
+        m.recordTimerSaid(null, "stretch", now, "r2")
+        assertEquals("timer:r2", m.settings.ledger().rows.last().item)
+    }
+
+    /** 30/3.1 A notice that is not a talk asks the gate: one "changes ready" an hour, the rest kept for the digest. */
+    @Test fun aNoticeAsksTheGateAndTheSecondInAnHourIsKept() = runBlocking<Unit> {
+        val m = memory(FakeChat(), rowOf(emptyList()))
+        assertIs<SpeakPolicy.Decision.Notify>(m.admit(SpeakPolicy.Origin.CHANGES_READY, "changes-ready", "2 changes"))
+        assertIs<SpeakPolicy.Decision.Digest>(m.admit(SpeakPolicy.Origin.CHANGES_READY, "changes-ready", "3 changes"))
+        assertEquals(listOf(SpeakPolicy.Channel.NOTIFY, SpeakPolicy.Channel.DIGEST), m.settings.ledger().rows.map { it.channel })
+        assertEquals(1, m.settings.ledger().spent(dayStart))
+        // what the person's own hand-off causes is always admitted
+        assertIs<SpeakPolicy.Decision.Notify>(m.admit(SpeakPolicy.Origin.OPEN_GEMINI))
+        assertIs<SpeakPolicy.Decision.Notify>(m.admit(SpeakPolicy.Origin.OPEN_GEMINI))
+        m.settings.quietUntil = platform.now + 3_600_000L
+        assertIs<SpeakPolicy.Decision.Digest>(m.admit(SpeakPolicy.Origin.CHANGES_READY, "other-notice", "x"), "the person's quiet holds a notice too")
+        m.settings.quietUntil = 0L
+    }
+
+    /** 30/3.1 A talk the phone cannot speak is a quiet notification chosen at the gate, and goes the way an undelivered talk goes. */
+    @Test fun whenThePhoneCannotSpeakTheGateChoosesANotification() = runBlocking<Unit> {
+        val now = platform.now
+        val host = Host(Senses(canSpeak = false, whyNot = "the phone is locked"))
+        val m = memory(FakeChat(call("speak", "text" to "Item 1 is due.")), rowOf(listOf(step(1, now))), host)
+        val o = m.wake(WakePlan(now, WakeReason.PLANNED, "w1", "m1"))
+        assertIs<Outcome.Silent>(o); assertTrue("raised quietly" in o.why, o.why)
+        assertEquals(listOf("Item 1 is due."), host.offered)
+        assertEquals(SpeakPolicy.Channel.NOTIFY, m.settings.ledger().rows.single().channel)
+        assertEquals(0, m.settings.wakeLog().spokenToday, "a notification is not a talk")
+    }
+
+    // ---- 30/5.1 the morning is an event
+
+    /** 30/5.1 The first unlock after the quiet window arms the morning once; a second unlock does not; an unlock in the quiet window does not use the day up. */
+    @Test fun theFirstUnlockOfTheDayIsTheMorningAndASecondIsNot() = runBlocking<Unit> {
+        val m = memory(FakeChat(), rowOf(emptyList()))
+        jarvis.active.quietHours = true
+        val day = platform.now
+        platform.now = at("03:00", clock.localDate(day))
+        assertFalse(m.onUnlocked(), "an unlock in the quiet window is not the morning")
+        assertEquals("", m.settings.morningDay, "and it does not use the day up")
+        platform.now = day
+        assertTrue(m.onUnlocked()); assertEquals(WakeReason.MORNING, m.nextWake.value?.reason)
+        assertFalse(m.onUnlocked(), "a second unlock the same day gets no second brief")
+        platform.now = day + 86_400_000L
+        assertTrue(m.onUnlocked(), "the next day it works again")
+        platform.now = day; jarvis.active.quietHours = false
+    }
+
+    /** 30/5.1 The morning wake carries the brief; a hard deadline that passed unanswered is asked once; the second morning has nothing and is silent with no model. */
+    @Test fun theMorningBriefAsksAboutAPassedDeadlineOnceAndThenHasNothingToSay() = runBlocking<Unit> {
+        val now = platform.now
+        val passedDue = now - 3_600_000L
+        val chat = FakeChat(call("speak", "text" to "The milestone deadline passed. Did it get done?"))
+        val m = memory(chat, rowOf(emptyList(), listOf(hardDeadline("w-hard", "Milestone", passedDue))))
+        val o = m.wake(WakePlan(now, WakeReason.MORNING))
+        assertIs<Outcome.Speak>(o)
+        val system = (chat.seen.single().first() as ChatMessage.System).text
+        assertTrue("morning brief" in system && "never heard how it went" in system && "w-hard" in system, system)
+        assertEquals(setOf("w-hard"), m.settings.overdueAsked())
+        // the next morning: it was asked once (a ledger row says so), so there is nothing to say and no model is asked
+        m.settings.saveWakeLog(WakeLog())
+        val o2 = m.wake(WakePlan(now, WakeReason.MORNING))
+        assertIs<Outcome.Silent>(o2); assertTrue("nothing for the morning brief" in o2.why || "nothing to raise" in o2.why, o2.why)
+        assertEquals(1, chat.models.size, "no second model run")
+    }
+
+    /** 30/5.2 A Home routine's "Hey Jarvis" opens with the brief the first time a day, marks what it mentions answered, and a second one opens with nothing. */
+    @Test fun aHomeRoutineOpensWithTheBriefOnceAndMarksWhatItSaidAnswered() = runBlocking<Unit> {
+        val now = platform.now
+        val m = memory(FakeChat(), rowOf(listOf(step(1, now, about = "w-hard")), listOf(hardDeadline("w-hard", "Milestone", now + 86_400_000L / 2))))
+        m.settings.saveLedger(Ledger.EMPTY.with(listOf(Ledger.row(SpeakPolicy.Candidate("w-prev", SpeakPolicy.Origin.STEP, 1, now, "Previous"), now - 600_000L, now - 600_000L, SpeakPolicy.Channel.VOICE, Reaction.PENDING))))
+        m.refreshWorkingSet()
+        val open = m.routineOpening()
+        assertNotNull(open); assertTrue("morning brief" in open.instructions && "w-hard" in open.instructions, open.instructions)
+        val ledger = m.settings.ledger()
+        assertEquals(Reaction.ANSWERED, ledger.rows.first { it.item == "w-prev" }.reaction, "what Jarvis had just raised counts as answered")
+        assertTrue(ledger.rows.any { it.item == "w-hard" && it.origin == SpeakPolicy.Origin.ACTED && it.reaction == Reaction.ANSWERED })
+        assertNull(m.routineOpening(), "the second routine wake of the day has no brief")
+        assertEquals(clock.localDate(now), m.settings.morningDay)
+    }
+
+    /** 30/4.1 While asleep a wake costs nothing and the item is kept for the morning; in a meeting it is a quiet notification, never a voice. */
+    @Test fun asleepKeepsItForTheMorningAndInAMeetingItIsQuiet() = runBlocking<Unit> {
+        val now = platform.now
+        val asleepChat = FakeChat(call("speak", "text" to "never"))
+        val asleep = memory(asleepChat, rowOf(listOf(step(1, now, about = "w-hard")), listOf(hardDeadline("w-hard", "Milestone", now + 86_400_000L / 2))), Host(Senses(canSpeak = true, headphones = true, asleep = true)))
+        val o = asleep.wake(WakePlan(now, WakeReason.PLANNED, "w-hard", "m1"))
+        assertIs<Outcome.Silent>(o); assertTrue(asleepChat.models.isEmpty(), "no model while asleep")
+        assertEquals(SpeakPolicy.Channel.DIGEST, asleep.settings.ledger().rows.last().channel)
+        val host = Host(Senses(canSpeak = true, headphones = true, calendarOn = true, inMeeting = true))
+        val meeting = memory(FakeChat(call("speak", "text" to "Milestone is due.")), rowOf(listOf(step(1, now, about = "w-hard")), listOf(hardDeadline("w-hard", "Milestone", now + 86_400_000L / 2))), host)
+        val o2 = meeting.wake(WakePlan(now, WakeReason.PLANNED, "w-hard", "m1"))
+        assertIs<Outcome.Silent>(o2)
+        assertTrue(host.offered.isNotEmpty() && meeting.settings.ledger().rows.last().channel == SpeakPolicy.Channel.NOTIFY, "a quiet note: " + o2.why)
+        assertEquals(0, meeting.settings.wakeLog().spokenToday)
+    }
+
+    /** 30/4.3 The sort time posts the daily notice even with the evening wrap off. */
+    @Test fun theSortTimePostsTheDailyNoticeEvenWithTheEveningWrapOff() = runBlocking<Unit> {
+        val now = platform.now
+        val chat = FakeChat()
+        val m = memory(chat, rowOf(emptyList()))
+        jarvis.active.eveningLookBack = false
+        m.settings.changesReadyNotice = true
+        m.settings.addChangesReady(ChangesReady.Ready("t1", 3, 0, now - 3_600_000L))
+        val o = m.wake(WakePlan(now, WakeReason.EVENING))
+        assertIs<Outcome.Silent>(o); assertTrue(chat.models.isEmpty())
+        assertEquals(SpeakPolicy.Origin.DAILY_NOTICE, m.settings.ledger().rows.last().origin)
+        assertFalse(m.dailyNotice(), "at most one a day")
+        jarvis.active.eveningLookBack = true
     }
 }

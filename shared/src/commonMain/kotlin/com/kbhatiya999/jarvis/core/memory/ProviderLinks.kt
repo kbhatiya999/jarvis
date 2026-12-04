@@ -1,5 +1,7 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import dev.freellm.Provider
+
 /**
  * Where a key's "make a key" page opens, when the person changes it. [email] is the Google user the key belongs to: only Gemini's page (Google AI Studio) takes one, and it opens as
  * that user instead of the default one (see [GeminiLinks]; never a number). [url] replaces the whole address, for any provider. Both empty: the default page.

@@ -1,0 +1,70 @@
+package com.kbhatiya999.jarvis.core.memory
+
+import com.kbhatiya999.jarvis.core.memory.SpeakPolicy.Candidate
+import com.kbhatiya999.jarvis.core.memory.SpeakPolicy.Origin
+import com.kbhatiya999.jarvis.core.memory.local.Intention
+import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
+
+/**
+ * 30/3.3 What a wake has to consider: everything due within the batch window (30/3.1 then decides each), found from the working set, today's routine slots and the ledger. Pure: the planner (when to wake) and
+ * the wake (what to raise) use the same functions, so a step the planner waits for is the step the wake finds.
+ */
+object WakeCandidates {
+    /** A routine slot that may be raised has no Move: it is urgent because the routine is essential or a hard deadline depends on it (2.3 only makes essential or tied slots raisable). */
+    const val SLOT_URGENCY = 2
+
+    /** A candidate with what the wake needs to talk about it: the planned step, or the slot, or neither (a deadline found by a look, a rhythm event). */
+    data class Entry(val candidate: Candidate, val intention: Intention? = null, val slot: RoutineSchedule.Slot? = null, val visibility: String = "normal")
+
+    /**
+     * The planned steps that may still be raised: the working set's steps (the skill's per-day Moves about a routine with a slot left out) and the slots that may be raised, not too long past, not left to an
+     * exact timer ([exactMoveIds], [exactTimers]: 30/2.4) and not already dealt with in the [ledger] (the same item at the same minute).
+     */
+    fun steps(
+        ws: WorkingSet?, slots: List<RoutineSchedule.Slot>, now: Long, talkedAbout: List<Pair<String, Long>>, exactMoveIds: Set<String>, exactTimers: List<ReminderIdentity.Timer>, ledger: Ledger,
+    ): List<Intention> =
+        (RoutineSchedule.withoutCovered(ws?.intentions.orEmpty(), slots) + RoutineSchedule.candidates(slots, now, talkedAbout))
+            .filter { it.dueMs >= now - WakePlanner.OVERDUE_GRACE_MS && it.moveId !in exactMoveIds && !WakePlanner.isCoveredByTimer(exactTimers, it) && !ledger.handled(ReminderIdentity.key(it.aboutId, it.dueMs).toString()) }
+
+    /** When a step may be raised: its time, or the end of its item's back-off when it was raised and ignored (30/3.2). */
+    fun effectiveMs(i: Intention, ledger: Ledger): Long = maxOf(i.dueMs, ledger.cooldownEnd(i.aboutId) ?: 0L)
+
+    /** 30/4.1 A step the person set themselves: a reminder they asked for (made on the phone), not a routine slot and not Gemini's plan. Even asleep it may reach them, quietly. */
+    fun isOwn(i: Intention): Boolean = i.action == "remind" && i.by?.startsWith(Contract.PHONE_BY) == true && i.moveId?.startsWith(RoutineSchedule.SLOT_PREFIX) != true
+
+    /** The level of [Urgency] of a step: its item's deadline (a step is urgent when what it serves is), or [SLOT_URGENCY] for a routine slot; 0 when the item has no deadline in the working set. */
+    fun urgencyOf(i: Intention, ws: WorkingSet?, now: Long): Int =
+        if (i.moveId?.startsWith(RoutineSchedule.SLOT_PREFIX) == true) SLOT_URGENCY else ws?.deadlines?.firstOrNull { it.id == i.aboutId }?.urgency(now) ?: 0
+
+    /** The look or rhythm event a reason stands for, as a candidate with no item (null for a planned step, a retry, the night sort). */
+    private fun rhythmOf(reason: WakeReason): Candidate? = when (reason) {
+        WakeReason.MORNING -> Candidate(SpeakPolicy.LOOK_PREFIX + "morning", Origin.RHYTHM, title = "the first look of the day")
+        WakeReason.EVENING -> Candidate(SpeakPolicy.LOOK_PREFIX + "evening", Origin.RHYTHM, title = "the evening look back")
+        WakeReason.FOLLOW_UP -> Candidate(SpeakPolicy.LOOK_PREFIX + "follow-up", Origin.RHYTHM, title = "the follow-up on what went to Gemini")
+        else -> null
+    }
+
+    /**
+     * Everything the wake [plan] may raise, before the gate decides each: the [steps] whose time (or end of back-off) is within [rules]'s window of [now]; for a look around, the morning, the evening and the
+     * follow-up also the deadlines that are urgent (level 1 or more) and not already a step here; and the rhythm event itself. [useFit] is false while the skill that wrote the plan is too old to have a `fit` (30/7.1). With [voiceFrom] 0 (everything may speak) a plain look with nothing else is a
+     * candidate of its own, as the model alone decided before the gate. A retry is the one talk again ([retryAbout] is what it was about).
+     */
+    fun entries(plan: WakePlan, ws: WorkingSet?, now: Long, steps: List<Intention>, slots: List<RoutineSchedule.Slot>, ledger: Ledger, rules: Batch.Rules, voiceFrom: Int, retryAbout: String?, useFit: Boolean = true): List<Entry> {
+        if (plan.reason == WakeReason.NIGHT_SORT) return emptyList()
+        if (plan.reason == WakeReason.RETRY) return listOf(Entry(Candidate(retryAbout ?: "look:retry", Origin.RETRY, title = "the talk that could not be spoken")))
+        val out = ArrayList<Entry>()
+        val horizon = now + rules.windowMs
+        steps.filter { effectiveMs(it, ledger) <= horizon }.forEach { i ->
+            val slot = RoutineSchedule.slotFor(i.moveId, slots)
+            out += Entry(Candidate(i.aboutId, if (slot != null) Origin.SLOT else Origin.STEP, urgencyOf(i, ws, now), i.dueMs, i.about, own = isOwn(i), action = i.action, fit = if (useFit) i.fit else ""), i, slot, i.visibility)
+        }
+        if (plan.reason != WakeReason.PLANNED) {
+            ws?.deadlines.orEmpty().filter { d -> d.urgency(now) >= 1 && out.none { it.candidate.id == d.id } }.forEach { d ->
+                out += Entry(Candidate(d.id, Origin.DEADLINE, d.urgency(now), d.dueMs, d.title), visibility = d.visibility)
+            }
+            rhythmOf(plan.reason)?.let { out += Entry(it) }
+            if (plan.reason == WakeReason.FLOOR && voiceFrom <= 0 && out.isEmpty()) out += Entry(Candidate(SpeakPolicy.LOOK_PREFIX + "floor", Origin.LOOK, title = "a look around"))
+        }
+        return out
+    }
+}

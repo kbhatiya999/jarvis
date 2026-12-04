@@ -46,54 +46,49 @@ fun LanguagesScreen(vm: JarvisViewModel) {
         if (error == null) typed = ""
     }
 
-    Column(
-        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AppButton("Back", ButtonKind.Text) { vm.closeScreen() }
-            Text("Languages", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        }
-        Text(
-            "Jarvis listens for all of these, so you can mix them (Hinglish works). It speaks the first one and " +
-                "answers in whichever of them you just spoke. Notes and messages stay in the language you used.",
-            color = Ui.Muted,
-        )
-
-        codes.forEachIndexed { i, code ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(Languages.label(code))
-                    if (i == 0) Text("Jarvis speaks this by default", color = Ui.Muted, fontSize = 12.sp)
+    // 37/2.6 two blocks: the languages Jarvis listens for, and adding one.
+    Page("Languages", onBack = { vm.closeScreen() }) {
+        Block("Languages") {
+            Text(
+                "Jarvis listens for all of these, so you can mix them (Hinglish works). It speaks the first one and " +
+                    "answers in whichever of them you just spoke. Notes and messages stay in the language you used.",
+                color = Ui.Muted, fontSize = 13.sp,
+            )
+            codes.forEachIndexed { i, code ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(Languages.label(code))
+                        if (i == 0) Text("Jarvis speaks this by default", color = Ui.Muted, fontSize = 12.sp)
+                    }
+                    if (i > 0) AppButton("Move up", ButtonKind.Text) { languages.moveUp(code) }
+                    if (codes.size > 1) AppButton("Remove", ButtonKind.Text) { languages.remove(code) }
                 }
-                if (i > 0) AppButton("Move up", ButtonKind.Text) { languages.moveUp(code) }
-                if (codes.size > 1) AppButton("Remove", ButtonKind.Text) { languages.remove(code) }
             }
+            if (codes != Languages.DEFAULT) {
+                AppButton("Back to English (India) and Hindi", ButtonKind.Text) { languages.resetToDefaults() }
+            }
+            Text("Changes apply from the next conversation.", color = Ui.Muted, fontSize = 12.sp)
         }
 
-        if (codes.size < Languages.MAX) {
-            Text("Add a language", fontWeight = FontWeight.Bold)
-            val phone = Languages.normalize(vm.jarvis.languageCode)
-            val offer = (listOfNotNull(phone) + Languages.SUGGESTED).distinct().filter { it !in codes }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                offer.forEach { code -> ChoiceChip(Languages.label(code)) { add(code) } }
+        Block("Add a language") {
+            if (codes.size < Languages.MAX) {
+                val phone = Languages.normalize(vm.jarvis.languageCode)
+                val offer = (listOfNotNull(phone) + Languages.SUGGESTED).distinct().filter { it !in codes }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    offer.forEach { code -> ChoiceChip(Languages.label(code)) { add(code) } }
+                }
+                Text("Not listed? Type its code, like or-IN or pa-IN:", color = Ui.Muted, fontSize = 12.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = typed, onValueChange = { typed = it; error = null }, singleLine = true,
+                        placeholder = { Text("xx-XX") }, modifier = Modifier.weight(1f),
+                    )
+                    AppButton("Add", ButtonKind.Done, enabled = typed.isNotBlank()) { add(typed) }
+                }
+            } else {
+                Text("At most ${Languages.MAX} languages: Gemini hears better with fewer. Remove one to add another.", color = Ui.Muted)
             }
-            Text("Not listed? Type its code, like or-IN or pa-IN:", color = Ui.Muted, fontSize = 12.sp)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = typed, onValueChange = { typed = it; error = null }, singleLine = true,
-                    placeholder = { Text("xx-XX") }, modifier = Modifier.weight(1f),
-                )
-                AppButton("Add", ButtonKind.Primary, enabled = typed.isNotBlank()) { add(typed) }
-            }
-        } else {
-            Text("At most ${Languages.MAX} languages: Gemini hears better with fewer. Remove one to add another.", color = Ui.Muted)
+            error?.let { Text(it, color = Ui.Warn) }
         }
-        error?.let { Text(it, color = Ui.Warn) }
-
-        if (codes != Languages.DEFAULT) {
-            AppButton("Back to English (India) and Hindi", ButtonKind.Text) { languages.resetToDefaults() }
-        }
-        Text("Changes apply from the next conversation.", color = Ui.Muted, fontSize = 12.sp)
     }
 }

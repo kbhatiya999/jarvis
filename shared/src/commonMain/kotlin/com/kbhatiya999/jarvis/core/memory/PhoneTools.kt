@@ -2,6 +2,8 @@ package com.kbhatiya999.jarvis.core.memory
 
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import dev.freellm.ToolCall
+import dev.freellm.ToolDef
 
 /**
  * The phone's own tools, offered next to the graph's: they are how the model tells the app what to do, not reads or writes. Which ones a run
@@ -14,6 +16,7 @@ object PhoneTools {
     const val STAY_QUIET = "stay_quiet"
     const val QUIET_UNTIL = "quiet_until"
     const val SEARCH_HERE = "search_here"
+    const val OFFLOAD_LATER = "offload_later"
 
     /** The tools that end the run: nothing after them is read or written. */
     val terminal = setOf(ESCALATE, SPEAK, STAY_QUIET)
@@ -39,6 +42,15 @@ object PhoneTools {
         toolSchema(
             Triple("until", "The local time it ends, as YYYY-MM-DDTHH:MM.", true),
             Triple("reason", "Their words, in short.", true),
+        ),
+    )
+    /** 14/6.2 A wake may put work in the Gemini tray for later without saying anything now (a review, sorting, research); it still ends with speak or stay quiet. */
+    val offloadLater = ToolDef(
+        OFFLOAD_LATER,
+        "Hand something to the Gemini app to do later, without saying anything now: a review of the week, sorting, research, a long plan. It waits in the tray; you still end with speak or stay_quiet. Use it for what is too big for a look around.",
+        toolSchema(
+            Triple("request", "What to ask the Gemini app, in the user's words.", true),
+            Triple("reason", "One line: why it needs the deep side.", true),
         ),
     )
     val searchHere = ToolDef(

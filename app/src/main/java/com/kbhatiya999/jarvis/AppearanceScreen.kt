@@ -1,6 +1,7 @@
 package com.kbhatiya999.jarvis
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,36 +41,39 @@ fun AppearanceScreen(vm: JarvisViewModel) {
     var message by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
     Page("Appearance", onBack = { vm.closeScreen() }) {
-        SectionLabel("Theme")
-        ThemeCard("Match the phone", "Light by day, dark at night", listOf(Themes.LIGHT, Themes.DARK), selected == Themes.SYSTEM, null) { ThemeStore.select(Themes.SYSTEM) }
-        ThemeStore.available.forEach { t ->
-            val own = custom.any { it.id == t.id }
-            val where = if (t in Themes.builtIn) "built in" else if (own) "yours" else "shipped with this app"
-            ThemeCard(t.name, (if (t.dark) "Dark" else "Light") + " · " + where, listOf(t), selected == t.id, if (own) ({ ThemeStore.removeCustom(t.id) }) else null) { ThemeStore.select(t.id) }
-        }
-
-        SectionLabel("Make your own")
-        Hint("A theme is a little text: a name, a base (light or dark) and the colours you want to change, like #E4572E. Copy the current theme to see every colour you can set, change what you like in any editor, copy it, and paste it here.")
-        AppButton("Copy the current theme as text", ButtonKind.Secondary, modifier = Modifier.fillMaxWidth()) {
-            copyText(context, ThemeStore.current.toJson(asTemplate = true))
-            failed = false
-            message = "Copied. Change the name and the colours, then paste it back here."
-        }
-        AppButton("Paste a theme from the clipboard", ButtonKind.Primary, modifier = Modifier.fillMaxWidth()) {
-            val text = context.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
-            when (val r = if (text.isEmpty()) ThemeResult.Failed("The clipboard is empty. Copy a theme first.") else ThemeStore.addCustom(text)) {
-                is ThemeResult.Ok -> { failed = false; message = "“${r.theme.name}” is added and in use." }
-                is ThemeResult.Failed -> { failed = true; message = r.message }
+        Block("Theme") {
+            ThemeCard("Match the phone", "Light by day, dark at night", listOf(Themes.LIGHT, Themes.DARK), selected == Themes.SYSTEM, null) { ThemeStore.select(Themes.SYSTEM) }
+            ThemeStore.available.forEach { t ->
+                val own = custom.any { it.id == t.id }
+                val where = if (t in Themes.builtIn) "built in" else if (own) "yours" else "shipped with this app"
+                BlockDivider()
+                ThemeCard(t.name, (if (t.dark) "Dark" else "Light") + " · " + where, listOf(t), selected == t.id, if (own) ({ ThemeStore.removeCustom(t.id) }) else null) { ThemeStore.select(t.id) }
             }
         }
-        message?.let { Hint(it, if (failed) Ui.Bad else Ui.Muted) }
+
+        Block("Make your own") {
+            Hint("A theme is a little text: a name, a base (light or dark) and the colours you want to change, like #E4572E. Copy the current theme to see every colour you can set, change what you like in any editor, copy it, and paste it here.")
+            AppButton("Copy the current theme as text", ButtonKind.Secondary) {
+                copyText(context, ThemeStore.current.toJson(asTemplate = true))
+                failed = false
+                message = "Copied. Change the name and the colours, then paste it back here."
+            }
+            AppButton("Paste a theme from the clipboard", ButtonKind.Done) {
+                val text = context.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
+                when (val r = if (text.isEmpty()) ThemeResult.Failed("The clipboard is empty. Copy a theme first.") else ThemeStore.addCustom(text)) {
+                    is ThemeResult.Ok -> { failed = false; message = "“${r.theme.name}” is added and in use." }
+                    is ThemeResult.Failed -> { failed = true; message = r.message }
+                }
+            }
+            message?.let { Hint(it, if (failed) Ui.Bad else Ui.Muted) }
+        }
     }
 }
 
 /** One theme: its name, what it is, a few of its colours, and (for one the person pasted in) a way to remove it. */
 @Composable
 private fun ThemeCard(title: String, note: String, themes: List<ThemeSpec>, on: Boolean, remove: (() -> Unit)?, onClick: () -> Unit) {
-    AppCard(onClick = onClick) {
+    Column(Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)

@@ -1,5 +1,8 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import dev.freellm.ModelRef
+import dev.freellm.Provider
+
 /** Where a request came from. A wake (Jarvis looking around on its own) has nobody there to paste into the Gemini app. */
 enum class Source { VOICE, TEXT, WAKE, NOTIFICATION }
 

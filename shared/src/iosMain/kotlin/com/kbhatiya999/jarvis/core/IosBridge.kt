@@ -30,7 +30,7 @@ object IosBridge {
     fun send(contact: Contact, text: String, done: (String?) -> Unit) {
         MainScope().launch {
             val err = Jarvis.shared.relay.send(contact, text)
-            if (err == null) Jarvis.shared.conversation.addSent(contact.name, text)
+            if (err == null) Jarvis.shared.chats.add(Jarvis.shared.chats.contactThread(contact.name), Message.SENT, "To ${contact.name}'s Jarvis: $text")
             done(err)
         }
     }

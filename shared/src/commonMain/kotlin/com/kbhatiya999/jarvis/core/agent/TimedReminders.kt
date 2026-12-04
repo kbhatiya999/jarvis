@@ -3,6 +3,7 @@ package com.kbhatiya999.jarvis.core.agent
 import com.kbhatiya999.jarvis.core.KeyValueStore
 import com.kbhatiya999.jarvis.core.Prompts
 import com.kbhatiya999.jarvis.core.Watchable
+import com.kbhatiya999.jarvis.core.memory.ReminderIdentity
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -23,6 +24,9 @@ class TimedReminders internal constructor(private val agent: Agent, private val 
     data class Reminder(val id: String, val text: String, val at: Long, val status: Status, val moveId: String? = null, val aboutId: String? = null)
 
     val items = Watchable(load())
+
+    /** 30/3.2 Called when a timer is about to say its reminder: the memory records it in its ledger of what was raised (the timer is the person's own and is never refused). */
+    var onSaid: ((Reminder) -> Unit)? = null
 
     override val name = "timed reminders"
 
@@ -66,6 +70,12 @@ class TimedReminders internal constructor(private val agent: Agent, private val 
     /** The memory steps whose reminder is on an exact timer (waiting, said or missed): the wake planner does not wake for these. */
     fun exactMoveIds(): Set<String> = items.value.filter { it.status != Status.CANCELLED }.mapNotNull { it.moveId }.toSet()
 
+    /**
+     * 30/2.4 The reminders on exact timers (waiting, said or missed) as identities ([ReminderIdentity.Timer]: the item, the words and the time): the planner leaves a planned step to a timer when it is the
+     * same reminder by item and minute, not only when it shares the Move id (the id changes when Gemini applies the entry). Every reminder with words counts, not only those armed for a step.
+     */
+    fun exactTimers(): List<ReminderIdentity.Timer> = items.value.filter { it.status != Status.CANCELLED }.map { ReminderIdentity.Timer(it.aboutId, it.text, it.at) }
+
     /** Moves the reminder matching [what] to [whenLocal]. */
     fun move(what: String, whenLocal: String): Result {
         val r = find(what) ?: return notFound(what)
@@ -103,6 +113,7 @@ class TimedReminders internal constructor(private val agent: Agent, private val 
         val r = items.value.firstOrNull { it.id == id } ?: return Outcome.Silent("reminder $id no longer exists")
         if (r.status != Status.PENDING) return Outcome.Silent("reminder $id is ${r.status.name.lowercase()}")
         save(items.value.map { if (it.id == id) it.copy(status = Status.SAID) else it })
+        onSaid?.invoke(r) // 30/3.2 the memory writes a ledger row for it
         val late = agent.now - r.at
         return Outcome.Speak(
             prompt = Prompts.timedReminder(r.text, agent.clock.nowForPrompt()),

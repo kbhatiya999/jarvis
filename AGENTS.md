@@ -29,4 +29,9 @@
   setting, a screen, a test, a trap. A plan with no handover item is incomplete.
 - A placeholder is finished only when its text is true and the marker is gone (`grep -rn "^> IN PROGRESS" docs/handover` finds nothing
   when the work is done). Where the handover and the code disagree the code wins and the doc is fixed.
-- `HandoverGuardTest` fails the build on a link or file path in `docs/handover` that does not resolve.
+- **A number followed by `F` is a future draft** (rule from the owner, 2026-11-30): `<page>/<x.y>F`, for example `14/7.4F`. It is a heading
+  marked `> FUTURE DRAFT` (never `> IN PROGRESS`) that describes work planned for later and not built. The current handover says what
+  exists; the F drafts say what is planned, so `grep -rn "^> IN PROGRESS" docs/handover` still means unfinished current work. Building a
+  draft drops the F and gives it a real number in a plan. Do not build an F item without the owner's word.
+- `HandoverGuardTest` fails the build on a link or file path in `docs/handover` that does not resolve; `FutureDraftGuardTest` fails it on an
+  F heading without `> FUTURE DRAFT` or a `> FUTURE DRAFT` under a heading with no F.

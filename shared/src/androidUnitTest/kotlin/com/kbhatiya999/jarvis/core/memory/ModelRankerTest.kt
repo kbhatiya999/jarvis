@@ -7,6 +7,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import dev.freellm.LlmException
+import dev.freellm.ModelOutcome
+import dev.freellm.ModelRef
+import dev.freellm.ModelStats
+import dev.freellm.PingKind
+import dev.freellm.Provider
 
 /** The models rank themselves: what is remembered of each, who may run, the order for quick and deep requests, pins, rests. */
 class ModelRankerTest {

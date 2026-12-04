@@ -44,9 +44,10 @@ schema (Sphere, Intention, Fact) and will write that layout if the graph is the 
    `https://<instance id>.mcp-instances.neo4j.io` (the address on the Aura page, no path); leave Client ID and secret empty (Aura supports dynamic client registration).
    If another connector already has that name (for the old layout), rename it first so Gemini has one "Jarvis Memory".
    In Aura, Organization, Security: turn on "Tool authentication with Aura user" for the instance.
-3. Prepare an **empty** database once: in the Jarvis app, Settings, Memory connection, sign in, then "Set up memory". The skill expects the
-   Archive node, the seven State slots and your profile node to exist. A database that already holds the old layout (Sphere, Intention, Fact)
-   is moved with the export file (Settings, Export memory), not by running "Set up memory" on it.
+3. The skill sets the database up by itself (17/1.2): on an empty database it does so the first time it is used; on one that is already set up, ask it to
+   "check" or "repair the setup" and it adds only what is missing; on a database that holds other data it refuses unless you tell it to set up anyway
+   (nothing is ever changed or deleted). The Jarvis app can do the same (Settings, Memory connection, "Set up memory"). A database that already holds the
+   old layout (Sphere, Intention, Fact) is moved with the export file (Settings, Export memory), not set up over.
 4. Use it in a **Task** chat, not Chat (in Chat the skill once did not load). Talk to it in plain words: there are no commands. Pick the skill with `@jarvis`
    (Gemini's way of choosing a skill), or paste what the Jarvis app copied, which starts with it.
    Set the connector's three tools (Get Neo4j Schema, Read Cypher, Write Cypher) to "Always ask" until you trust it.

@@ -24,6 +24,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.kbhatiya999.jarvis.core.ActiveMode
 import com.kbhatiya999.jarvis.core.HourRange
 import com.kbhatiya999.jarvis.core.memory.MemorySettings
+import com.kbhatiya999.jarvis.core.memory.Tuning
+import com.kbhatiya999.jarvis.core.memory.Weekly
 
 /** 12/3.1 The limits that are on, in a few words ("no limits" when none is): for the Settings summary. */
 internal fun limitsLabel(settings: MemorySettings, active: ActiveMode): String {
@@ -31,17 +33,18 @@ internal fun limitsLabel(settings: MemorySettings, active: ActiveMode): String {
         if (active.quietHours) add("quiet hours")
         if (active.cooldownSeconds > 0) add("wait ${active.cooldownSeconds / 60} min")
         if (settings.dailyCap > 0) add("${settings.dailyCap} a day")
+        if (settings.speakBudget > 0) add("${settings.speakBudget} interruptions a day")
     }
     return if (on.isEmpty()) "no limits" else on.joinToString(", ")
 }
 
 /**
- * Jarvis: when it speaks up and how. Everything about its talking in one place, in the order people ask: how it reaches you, when it may, how often, how a talk goes, and how
- * you reach it. Replaces Active mode. The two quick switches are also on Chat; they are the same settings.
+ * 24/4.1 When Jarvis speaks up (screen `jarvis`, also `active`): how it reaches you, when it may, how often, and where and when out loud. It was one long page with how a talk goes and how you wake it;
+ * those are [TalkingScreen] now. The listening-mode and quiet switches are also in the chat bar; they are the same settings.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun JarvisScreen(vm: JarvisViewModel) {
+fun SpeakUpScreen(vm: JarvisViewModel) {
     val context = LocalContext.current
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
@@ -54,29 +57,39 @@ fun JarvisScreen(vm: JarvisViewModel) {
     var ifCannot by remember { mutableStateOf(active.ifCannotSpeak) }
     var morning by remember { mutableStateOf(active.morningPlan) }
     var evening by remember { mutableStateOf(active.eveningLookBack) }
-    var eveningHour by remember { mutableStateOf(active.eveningHour) }
-    var minBattery by remember { mutableStateOf(active.wakeMinBattery) }
-    var watcherOn by remember { mutableStateOf(AppWatcher.isEnabled(context)) }
-    LifecycleResumeEffect(Unit) { watcherOn = AppWatcher.isEnabled(context); onPauseOrDispose {} }
 
-    Page("Jarvis", onBack = { vm.closeScreen() }) {
-        // ---- how it reaches you
-        SectionLabel("When Jarvis has something to say")
-        Group { SettingRow("reach-me", vm, last = true) }
-        Hint("Out loud needs Active mode, the switch on Chat. With it off this reads Notification: Jarvis still looks around and plans, and a notification lets you answer.")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { QuietMenu(memory, clock::describe) }
-        Group {
-            PrefRow("Next look around", memory.nextWake.observe()?.let { clock.describe(it.at) } ?: if (settings.proactive) "Not armed yet" else "Jarvis waits until you ask", onClick = { vm.open("today", "jarvis") }) {
+    // 37/2.6 blocks by task: reaching you, the last 7 days, quiet hours, the limits, when it may talk, looking around.
+    Page("When Jarvis speaks up", onBack = { vm.closeScreen() }) {
+        Group("Reaching you") {
+            SettingRow("reach-me", vm)
+            GroupNote("Out loud needs Active mode (the icon in the chat bar, or Talking & voice). With it off this reads Notification: Jarvis still looks around and plans, and a notification lets you answer.")
+            GroupActions { QuietMenu(memory, clock::describe) }
+            PrefRow("Next look around", memory.nextWake.observe()?.let { clock.describe(it.at) } ?: if (settings.proactive) "Not armed yet" else "Jarvis waits until you ask", onClick = { vm.open("today", "jarvis") }, last = true) {
                 AppButton("Test now", ButtonKind.Text) { ActiveModeService.test(context) }
             }
         }
 
+        // ---- 30/6.2 the last 7 days: numbers to tune by, from the ledger and the wake log
+        val week = memory.weeklyReport()
+        val weekLines = Weekly.lines(week)
+        // ---- 31/4.3 how the routines went (counts of what you ticked; a day nobody reported is never called missed)
+        val adherence = memory.adherenceLines()
+        val counted = "Counted from what Jarvis raised and how you answered. A kind of thing you rarely answer in a part of the day waits for the digest there; one you usually answer may speak. It needs ${Tuning.MIN_SAMPLE} answers before it changes anything."
+        Group("Last 7 days") {
+            weekLines.forEachIndexed { i, line -> PrefRow(line, last = i == weekLines.lastIndex) }
+            if (adherence.isEmpty()) GroupNote(counted)
+        }
+        if (adherence.isNotEmpty()) Group("Routines") {
+            adherence.forEachIndexed { i, line -> PrefRow(line, last = i == adherence.lastIndex) }
+            GroupNote(counted)
+        }
+
         // ---- limits (12/3.1): all off until the person turns one on
-        SectionLabel("Limits")
-        Hint("Jarvis may speak at any time. Turn on only the limits you want. A reminder you asked for ignores all of them except Quiet until.")
-        if (memory.limitsWereReset.observe()) Hint("Limits were reset to none in this update; the ones you want are below.")
-        Group {
-            PrefSwitch("Quiet hours", if (quietOn) "Silent in the hours below" else "Off: it may speak at any hour", quietOn, last = !quietOn) { quietOn = it; active.quietHours = it; memory.planNextWake() }
+        Group("Quiet hours") {
+            GroupNote("Quiet hours are on by default, 23:00 to 07:00: nothing is raised then except a timer you set. Turn on only the other limits you want. A reminder you asked for ignores all of them except Quiet until.")
+            if (memory.limitsWereReset.observe()) GroupNote("Limits were reset to none in this update; the ones you want are below.")
+            if (memory.rhythmWasTurnedOn.observe()) GroupNote("This update turned quiet nights (23:00 to 07:00) and the evening wrap back on, with your approval of the day's rhythm. Switch either off below.")
+            PrefSwitch("Quiet hours", if (quietOn) "Silent in the hours below, for everything but a timer you set" else "Off: it may speak at any hour", quietOn, last = !quietOn) { quietOn = it; active.quietHours = it; memory.planNextWake() }
             if (quietOn) {
                 quietRanges.forEachIndexed { i, r ->
                     PrefRow(r.label(), if (r.isEmpty) "Same hour twice: this covers nothing" else null) {
@@ -86,73 +99,106 @@ fun JarvisScreen(vm: JarvisViewModel) {
                         AppButton("Remove", ButtonKind.Danger) { quietRanges = quietRanges.filterIndexed { j, _ -> j != i }; active.quietRanges = quietRanges; memory.planNextWake() }
                     }
                 }
-                PrefRow("Add a range", "An end earlier than the start runs through midnight", last = true) {
-                    AppButton("Add", ButtonKind.Secondary) { quietRanges = quietRanges + HourRange(13, 14); active.quietRanges = quietRanges; memory.planNextWake() }
+                PrefRow("Add a range", "An end earlier than the start runs through midnight") {
+                    AppButton("Add", ButtonKind.Done) { quietRanges = quietRanges + HourRange(13, 14); active.quietRanges = quietRanges; memory.planNextWake() }
+                }
+                GroupDetail {
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Sleep" to HourRange(23, 7), "Lunch" to HourRange(13, 14), "Work block" to HourRange(10, 12)).forEach { (name, r) ->
+                            Chip("+ $name", ChipKind.Neutral) { quietRanges = quietRanges + r; active.quietRanges = quietRanges; memory.planNextWake() }
+                        }
+                    }
                 }
             }
         }
-        if (quietOn) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Sleep" to HourRange(23, 7), "Lunch" to HourRange(13, 14), "Work block" to HourRange(10, 12)).forEach { (name, r) ->
-                Chip("+ $name", ChipKind.Neutral) { quietRanges = quietRanges + r; active.quietRanges = quietRanges; memory.planNextWake() }
-            }
-        }
-        Group {
+        // 30/3.1 and 30/3.3 One budget for talks and notifications together, what earns a voice, and how many things one talk holds.
+        Group("Limits") {
             SettingRow("wait-between-talks", vm)
-            SettingRow("daily-limit", vm, last = true)
+            SettingRow("daily-limit", vm)
+            SettingRow("interruption-budget", vm)
+            SettingRow("voice-for", vm)
+            SettingRow("batch-window", vm)
+            SettingRow("batch-items", vm, last = true)
+            GroupNote("Jarvis decides before it asks a model: things that are not urgent wait for the digest instead of interrupting, nothing is raised twice in a row without a longer wait each time it is ignored, and several things due together are one short talk.")
         }
-        Text("Look around every", modifier = Modifier.padding(start = 4.dp))
-        PrefChoice(listOf(2, 3, 4, 6, 8).map { it to "$it h" }, settings.floorHours.takeIf { it in listOf(2, 3, 4, 6, 8) } ?: -1) { settings.floorHours = it; memory.planNextWake() }
-        Hint("Not a limit: how often Jarvis checks what it knows when nothing is planned. Each look is a model request.")
 
         // ---- when it may talk
-        SectionLabel("When it may talk")
-        Group {
+        Group("When it may talk") {
             SettingRow("speak-calls", vm)
             SettingRow("speak-locked", vm)
             SettingRow("speak-no-headphones", vm, last = true)
+            GroupDetail {
+                Text("Private things out loud")
+                PrefChoice(listOf(ActiveMode.PRIVATE_HEADPHONES to "Headphones only", ActiveMode.PRIVATE_ALWAYS to "Always", ActiveMode.PRIVATE_NEVER to "Never"), privateAloud) { privateAloud = it; active.privateAloud = it }
+                Hint("A talk about a private thing that stays off the speaker arrives as a notification that does not show what it is about.")
+                Text("If it cannot speak right now")
+                PrefChoice(listOf(ActiveMode.CANNOT_NOTIFY to "Notify me", ActiveMode.CANNOT_WAIT to "Wait", ActiveMode.CANNOT_DROP to "Drop it"), ifCannot) { ifCannot = it; active.ifCannotSpeak = it }
+                Hint("Do Not Disturb, silent mode and a ringing phone always hold it back. That is not a setting.")
+            }
         }
-        Text("Private things out loud", modifier = Modifier.padding(start = 4.dp))
-        PrefChoice(listOf(ActiveMode.PRIVATE_HEADPHONES to "Headphones only", ActiveMode.PRIVATE_ALWAYS to "Always", ActiveMode.PRIVATE_NEVER to "Never"), privateAloud) { privateAloud = it; active.privateAloud = it }
-        Hint("A talk about a private thing that stays off the speaker arrives as a notification that does not show what it is about.")
-        Text("If it cannot speak right now", modifier = Modifier.padding(start = 4.dp))
-        PrefChoice(listOf(ActiveMode.CANNOT_NOTIFY to "Notify me", ActiveMode.CANNOT_WAIT to "Wait", ActiveMode.CANNOT_DROP to "Drop it"), ifCannot) { ifCannot = it; active.ifCannotSpeak = it }
-        Hint("Do Not Disturb, silent mode and a ringing phone always hold it back. That is not a setting.")
 
         // ---- looking around
-        SectionLabel("Looking around")
-        Group {
-            PrefSwitch("Morning plan", if (morning) "The first look after quiet hours plans the day" else "Off: that look is just a look", morning) { morning = it; active.morningPlan = it; memory.planNextWake() }
-            PrefSwitch("Evening look-back", if (evening) "At ${HourRange.hourLabel(eveningHour)}, how the day went" else "Off", evening, last = !evening) { evening = it; active.eveningLookBack = it; memory.planNextWake() }
-            if (evening) PrefRow("Evening look-back at", HourRange.hourLabel(eveningHour), last = true) { HourPicker(eveningHour) { eveningHour = it; active.eveningHour = it; memory.planNextWake() } }
+        Group("Looking around") {
+            PrefSwitch("Morning brief", if (morning) "The first time you unlock the phone after quiet hours, Jarvis gives the day: routines, what is urgent, what passed, what was kept aside" else "Off: no brief when you unlock", morning) { morning = it; active.morningPlan = it }
+            PrefSwitch("Evening look-back", if (evening) "At ${"%02d:%02d".format(active.eveningHour, active.eveningMinute)}, how the day went" else "Off", evening, last = false) { evening = it; active.eveningLookBack = it; memory.planNextWake() }
+            SettingRow("sort-time", vm)
+            SettingRow("meeting-signal", vm)
+            GroupDetail {
+                Text("Look around every")
+                PrefChoice(listOf(2, 3, 4, 6, 8).map { it to "$it h" }, settings.floorHours.takeIf { it in listOf(2, 3, 4, 6, 8) } ?: -1) { settings.floorHours = it; memory.planNextWake() }
+                Hint("Not a limit: how often Jarvis checks what it knows when nothing is planned. Each look is a model request.")
+            }
         }
+    }
+}
 
-        // ---- how a talk goes
-        SectionLabel("Talking with Jarvis")
-        Group {
+/**
+ * 24/4.1 Talking & voice (screen `talking`): how a talk goes (how long it waits, cutting it off, the chimes, the names it listens for) and how you wake it by voice (the word "Jarvis", its battery
+ * floor, the speech model, the App watcher); the Google Home routine is its own page one row under the listening mode (27/4.3). The listening mode is the first row. Recordings are in Privacy & data, one row away.
+ */
+@Composable
+fun TalkingScreen(vm: JarvisViewModel) {
+    val context = LocalContext.current
+    val active = vm.jarvis.active
+    vm.jarvis.memory.settings.live()
+    var minBattery by remember { mutableStateOf(active.wakeMinBattery) }
+    var watcherOn by remember { mutableStateOf(AppWatcher.isEnabled(context)) }
+    LifecycleResumeEffect(Unit) { watcherOn = AppWatcher.isEnabled(context); onPauseOrDispose {} }
+
+    Page("Talking & voice", onBack = { vm.closeScreen() }) {
+        Group("Listening mode") {
+            SettingRow("active-mode", vm)
+            // 27/4.3 Its own page: a live checklist, the Google Home steps and the last wake attempts.
+            val routineReady = SelfCheck.routineChecks(context).all { it.ok == true }
+            PrefRow("Wake from a Home routine", if (routineReady) "Set up on this phone: say “Hey Google, hey Jarvis”, even locked" else "Needs a fix on this phone; also the routine in Google Home", onClick = { vm.open("routine", "talking") }, last = true) {
+                Chip(if (routineReady) "Ready" else "Fix", if (routineReady) ChipKind.Ok else ChipKind.Warn)
+            }
+        }
+        Group("How a talk goes") {
             SettingRow("listen-seconds", vm)
             SettingRow("interrupt", vm)
-            SettingRow("chimes", vm, last = true)
+            SettingRow("chimes", vm)
+            SettingRow("voice-vocabulary", vm)
+            PrefRow("Talk recordings", "Keep them or not, and delete them: in Privacy & data", onClick = { vm.open("privacy", "talking") }, last = true)
         }
 
         // ---- reaching it
-        SectionLabel("Reaching Jarvis")
-        Group { SettingRow("wake-mode", vm, last = true) }
-        Hint("Offline, on the phone; nothing leaves it. It rests in quiet hours, and on a low battery unless charging. Only the word “Jarvis” wakes it; after it, say anything.")
-        if (vm.wakeMode == ActiveMode.WAKE_ALWAYS) {
-            Text("Rest below this battery", modifier = Modifier.padding(start = 4.dp))
-            PrefChoice(listOf(0, 15, 20, 30, 50).map { it to if (it == 0) "Never" else "$it%" }, listOf(0, 15, 20, 30, 50).minBy { kotlin.math.abs(it - minBattery) }) { minBattery = it; active.wakeMinBattery = it; ActiveModeService.refreshWake(context) }
-        }
-        Group {
+        Group("Waking Jarvis by voice") {
+            SettingRow("wake-mode", vm)
+            GroupNote("Offline, on the phone; nothing leaves it. It rests in quiet hours, and on a low battery unless charging. Only the word “Jarvis” wakes it; after it, say anything.")
+            if (vm.wakeMode == ActiveMode.WAKE_ALWAYS) GroupDetail {
+                Text("Rest below this battery")
+                PrefChoice(listOf(0, 15, 20, 30, 50).map { it to if (it == 0) "Never" else "$it%" }, listOf(0, 15, 20, 30, 50).minBy { kotlin.math.abs(it - minBattery) }) { minBattery = it; active.wakeMinBattery = it; ActiveModeService.refreshWake(context) }
+            }
             PrefRow("Start talks from the background", if (watcherOn) "App watcher is allowed" else "Needs the App watcher permission", onClick = { context.startActivity(Intent(AndroidSettings.ACTION_ACCESSIBILITY_SETTINGS)) }) {
                 Chip(if (watcherOn) "Allowed" else "Allow", if (watcherOn) ChipKind.Ok else ChipKind.Warn)
             }
-            PrefRow("Speech model", if (vm.wakeModelReady) "Downloaded (40 MB, once)" else "Needed for the word “Jarvis”", last = false) {
+            PrefRow("Speech model", if (vm.wakeModelReady) "Downloaded (40 MB, once)" else "Needed for the word “Jarvis”", last = true) {
                 if (vm.wakeDownload != null) Text("${(vm.wakeDownload!! * 100).toInt()}%")
-                else if (vm.wakeModelReady) Chip("Ready", ChipKind.Ok) else AppButton("Download", ButtonKind.Secondary) { vm.downloadModel() }
+                else if (vm.wakeModelReady) Chip("Ready", ChipKind.Ok) else AppButton("Download", ButtonKind.Primary) { vm.downloadModel() }
             }
-            PrefRow("Advanced", "Wake from the lock screen with a Google Home routine", onClick = { vm.open("routine", "jarvis") }, last = true)
+            vm.wakeError?.let { GroupNote(it, Ui.Bad) }
         }
-        vm.wakeError?.let { Hint(it, Ui.Bad) }
     }
 }
 

@@ -12,6 +12,18 @@ import kotlinx.serialization.json.contentOrNull
 data class CatalogueEntry(
     val id: String, val kinds: List<String>, val title: String, val home: String?, val status: String?,
     val visibility: String = "normal", val updatedMs: Long = 0, val archived: Boolean = false,
+    /** 31/2.1 What the structure view needs, all read-only and all optional (a copy saved before they existed has none, and the screen then says less, never guesses). [homeId] and [homeKind] are the `IN` home (null when archived or none); a Project's Area is [servesId] (a Project is not `IN` anything). */
+    val homeId: String? = null, val homeKind: String? = null, val servesId: String? = null,
+    val createdMs: Long? = null, val dueMs: Long? = null, val dueKind: String? = null, val leadDays: Int? = null, val criticality: Int = 0, val essential: Boolean = false, val nudgeMs: Long? = null,
+    /** A Project's own `progress` (0 to 1), its open and done Tasks, the title of the first open Task and the time of its earliest pending step. */
+    val progress: Double? = null, val openTasks: Int? = null, val doneTasks: Int? = null, val nextTask: String? = null, val stepMs: Long? = null,
+    /** A Routine's schedule: whether it has any of `days`, `rrule`, `win_start`, `time_anchor`, `next_due_at` (null: not read). */
+    val hasSchedule: Boolean? = null,
+    /** 31/6.1 A Principle's `kind` (value, preference, boundary): the Direction rung of the goal ladder counts the values. */
+    val principleKind: String? = null,
+    /** 31/6.2 A Goal's `horizon`, `target_date`, `measure`, `unit`, `target_value`, `current_value`; the goals any Project, Routine or Goal `ADVANCES`; and when the item was last reviewed (a Goal's `last_reviewed_at`, an Area's `reviewed_at`). */
+    val horizon: String? = null, val targetMs: Long? = null, val measure: String? = null, val unit: String? = null, val targetValue: Double? = null, val currentValue: Double? = null,
+    val advancesIds: List<String> = emptyList(), val reviewedMs: Long? = null, val reviewEveryDays: Int? = null,
 )
 
 /**
@@ -28,7 +40,24 @@ MATCH (n) WHERE (n:Note OR n:Project OR n:Area OR n:Resource OR n:Person OR n:Th
 OPTIONAL MATCH (n)-[:IN]->(h)
 WITH n, head(collect(h)) AS h
 RETURN n.id AS id, [l IN labels(n) WHERE NOT l IN ['Note', 'Want']] AS kinds, coalesce(n.title, n.name) AS title, CASE WHEN h:Archive THEN null ELSE h.title END AS home,
-  n.status AS status, coalesce(n.visibility, 'normal') AS vis, CASE WHEN n.updated_at IS :: ZONED DATETIME THEN n.updated_at.epochMillis END AS updated_ms, coalesce(h:Archive, false) AS archived
+  n.status AS status, coalesce(n.visibility, 'normal') AS vis, CASE WHEN n.updated_at IS :: ZONED DATETIME THEN n.updated_at.epochMillis END AS updated_ms, coalesce(h:Archive, false) AS archived,
+  CASE WHEN h:Archive THEN null ELSE h.id END AS home_id, CASE WHEN h:Archive THEN null ELSE head([l IN labels(h) WHERE l IN ['Area', 'Project', 'Resource', 'Task']]) END AS home_kind,
+  head([(n)-[:SERVES]->(a:Area) | a.id]) AS serves_id,
+  CASE WHEN n.created_at IS :: ZONED DATETIME THEN n.created_at.epochMillis END AS created_ms,
+  CASE WHEN n.due_at IS :: ZONED DATETIME THEN n.due_at.epochMillis END AS due_ms, n.due_kind AS due_kind, n.lead_days AS lead_days, n.criticality AS crit, coalesce(n.essential, false) AS essential,
+  CASE WHEN n.next_nudge_at IS :: ZONED DATETIME THEN n.next_nudge_at.epochMillis END AS nudge_ms, n.progress AS progress,
+  CASE WHEN n:Project THEN COUNT { MATCH (t:Task)-[:IN]->(n) WHERE t.status = 'active' } END AS open_tasks,
+  CASE WHEN n:Project THEN COUNT { MATCH (t:Task)-[:IN]->(n) WHERE t.status = 'done' } END AS done_tasks,
+  CASE WHEN n:Project THEN head([(t:Task)-[:IN]->(n) WHERE t.status = 'active' | t.title]) END AS next_task,
+  CASE WHEN n:Project THEN head([(m:Move)-[:ABOUT]->(x) WHERE (x = n OR (x:Task AND (x)-[:IN]->(n))) AND m.outcome = 'pending' AND m.action <> 'hold' AND m.due_at IS :: ZONED DATETIME | m.due_at.epochMillis]) END AS step_ms,
+  CASE WHEN n:Routine THEN n.days IS NOT NULL OR n.rrule IS NOT NULL OR n.win_start IS NOT NULL OR n.time_anchor IS NOT NULL OR n.next_due_at IS NOT NULL END AS has_schedule,
+  CASE WHEN n:Principle THEN n.kind END AS principle_kind,
+  CASE WHEN n:Goal THEN n.horizon END AS horizon,
+  CASE WHEN n:Goal AND n.target_date IS :: DATE THEN datetime({date: n.target_date}).epochMillis END AS target_ms,
+  CASE WHEN n:Goal THEN n.measure END AS measure, CASE WHEN n:Goal THEN n.unit END AS unit, CASE WHEN n:Goal THEN n.target_value END AS target_value, CASE WHEN n:Goal THEN n.current_value END AS current_value,
+  [(n)-[:ADVANCES]->(g:Goal) | g.id] AS advances_ids,
+  CASE WHEN (n:Goal OR n:Area) AND coalesce(n.last_reviewed_at, n.reviewed_at) IS :: ZONED DATETIME THEN coalesce(n.last_reviewed_at, n.reviewed_at).epochMillis END AS reviewed_ms,
+  CASE WHEN n:Goal OR n:Area THEN n.review_every_days END AS review_every_days
 LIMIT 5000
 """.trim()
 
@@ -44,6 +73,13 @@ LIMIT 5000
         title = o.str("title") ?: return null,
         home = o.str("home"), status = o.str("status"), visibility = o.str("vis") ?: "normal",
         updatedMs = o.long("updated_ms") ?: 0L, archived = o.bool("archived") == true,
+        homeId = o.str("home_id"), homeKind = o.str("home_kind"), servesId = o.str("serves_id"), createdMs = o.long("created_ms"), dueMs = o.long("due_ms"), dueKind = o.str("due_kind"),
+        leadDays = o.long("lead_days")?.toInt(), criticality = o.long("crit")?.toInt() ?: 0, essential = o.bool("essential") == true, nudgeMs = o.long("nudge_ms"),
+        progress = (o["progress"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull(), openTasks = o.long("open_tasks")?.toInt(), doneTasks = o.long("done_tasks")?.toInt(),
+        nextTask = o.str("next_task"), stepMs = o.long("step_ms"), hasSchedule = o.bool("has_schedule"), principleKind = o.str("principle_kind"),
+        horizon = o.str("horizon"), targetMs = o.long("target_ms"), measure = o.str("measure"), unit = o.str("unit"),
+        targetValue = (o["target_value"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull(), currentValue = (o["current_value"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull(),
+        advancesIds = (o["advances_ids"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList(), reviewedMs = o.long("reviewed_ms"), reviewEveryDays = o.long("review_every_days")?.toInt(),
     )
 
     fun save(platform: Platform, entries: List<CatalogueEntry>, readAt: Long, connection: String) {
@@ -55,6 +91,13 @@ LIMIT 5000
                     "id" to JsonPrimitive(e.id), "kinds" to JsonArray(e.kinds.map(::JsonPrimitive)), "title" to JsonPrimitive(e.title),
                     "home" to JsonPrimitive(e.home), "status" to JsonPrimitive(e.status), "vis" to JsonPrimitive(e.visibility),
                     "updated_ms" to JsonPrimitive(e.updatedMs), "archived" to JsonPrimitive(e.archived),
+                    "home_id" to JsonPrimitive(e.homeId), "home_kind" to JsonPrimitive(e.homeKind), "serves_id" to JsonPrimitive(e.servesId), "created_ms" to JsonPrimitive(e.createdMs),
+                    "due_ms" to JsonPrimitive(e.dueMs), "due_kind" to JsonPrimitive(e.dueKind), "lead_days" to JsonPrimitive(e.leadDays), "crit" to JsonPrimitive(e.criticality),
+                    "essential" to JsonPrimitive(e.essential), "nudge_ms" to JsonPrimitive(e.nudgeMs), "progress" to JsonPrimitive(e.progress), "open_tasks" to JsonPrimitive(e.openTasks),
+                    "done_tasks" to JsonPrimitive(e.doneTasks), "next_task" to JsonPrimitive(e.nextTask), "step_ms" to JsonPrimitive(e.stepMs), "has_schedule" to JsonPrimitive(e.hasSchedule),
+                    "principle_kind" to JsonPrimitive(e.principleKind), "horizon" to JsonPrimitive(e.horizon), "target_ms" to JsonPrimitive(e.targetMs), "measure" to JsonPrimitive(e.measure), "unit" to JsonPrimitive(e.unit),
+                    "target_value" to JsonPrimitive(e.targetValue), "current_value" to JsonPrimitive(e.currentValue), "advances_ids" to JsonArray(e.advancesIds.map(::JsonPrimitive)), "reviewed_ms" to JsonPrimitive(e.reviewedMs),
+                    "review_every_days" to JsonPrimitive(e.reviewEveryDays),
                 ))
             }),
         )).toString())

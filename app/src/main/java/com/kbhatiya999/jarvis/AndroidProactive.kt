@@ -1,6 +1,9 @@
 package com.kbhatiya999.jarvis
 
 import android.app.Activity
+import android.app.AlarmManager
+import android.app.UiModeManager
+import android.content.res.Configuration
 import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -26,6 +29,7 @@ import androidx.work.Worker
 import androidx.work.WorkerParameters
 import com.kbhatiya999.jarvis.core.JarvisLog
 import com.kbhatiya999.jarvis.core.memory.Memory
+import com.kbhatiya999.jarvis.core.memory.Presence
 import com.kbhatiya999.jarvis.core.memory.ProactiveHost
 import com.kbhatiya999.jarvis.core.memory.Senses
 import kotlinx.coroutines.runBlocking
@@ -77,7 +81,21 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
             if (charging) add(Memory.CHARGING)
             if (unmetered) add(Memory.UNMETERED)
         }
-        return Senses(canSpeak = whyNot == null, whyNot = whyNot, headphones = headphones, notes = notes)
+        // 30/4.1 the free signals about the person, all read on the phone, none sent anywhere
+        val now = System.currentTimeMillis()
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val offSince = ActiveModeService.screenOffSince
+        val asleep = !screenOn && Presence.asleep(offSince?.let { now - it }, charging, hour)
+        val percent = battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+        val carUi = context.getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_CAR
+        val carLink = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP && Presence.looksLikeCar(it.productName?.toString()) }
+        val calendarOn = AndroidPlatform.jarvis(context).memory.settings.meetingSignal && AndroidCalendar.permitted(context)
+        return Senses(
+            canSpeak = whyNot == null, whyNot = whyNot, headphones = headphones, notes = notes,
+            asleep = asleep, nextAlarmMs = context.getSystemService(AlarmManager::class.java)?.nextAlarmClock?.triggerTime,
+            inUse = screenOn && !locked, car = carUi || carLink, calendarOn = calendarOn,
+            inMeeting = calendarOn && Presence.inMeeting(AndroidCalendar.eventsAt(context, now), now), batteryLow = Presence.batteryLow(percent, charging),
+        )
     }
 
     override fun snapshot() = com.kbhatiya999.jarvis.core.memory.local.SenseSnapshot(
@@ -97,13 +115,14 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
     }
 
     override fun offerHandOff(prompt: String) {
-        val copy = PendingIntent.getActivity(
+        // 36/3.1 The request waits in the tray; the tap opens the Gemini tab, the one place that hands it over (nothing is copied or opened from a notification).
+        val tab = PendingIntent.getActivity(
             context, REQ_COPY,
-            Intent(context, GeminiCopyActivity::class.java).putExtra(GeminiCopyActivity.EXTRA_PROMPT, prompt).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN, "gemini").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        notify(NOTE_TALK, "Jarvis: this needs the Gemini app", "It needs a deeper look. Tap to copy it, then paste it in a Gemini Task chat.",
-            listOf(NotificationCompat.Action.Builder(0, "Copy for Gemini", copy).build()), copy)
+        notify(NOTE_TALK, "Jarvis: this needs a deeper look", "It is queued. Tap to open the Gemini tab and hand it over.",
+            listOf(NotificationCompat.Action.Builder(0, "Open the Gemini tab", tab).build()), tab)
     }
 
     override fun answer(text: String) = notify(NOTE_TALK, "Jarvis", text, listOf(replyAction()))
@@ -214,15 +233,4 @@ private fun thinking(context: Context): ForegroundInfo {
     return ForegroundInfo(4202, n)
 }
 
-/** "Copy for Gemini" on a notification: copies the hand-off prompt and opens Gemini, the same way the chat's hand-off card does. Shows nothing itself. */
-class GeminiCopyActivity : Activity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        intent.getStringExtra(EXTRA_PROMPT)?.let { AndroidPlatform.jarvis(this).memory.openGemini(it) }
-        finish()
-    }
 
-    companion object {
-        const val EXTRA_PROMPT = "prompt"
-    }
-}

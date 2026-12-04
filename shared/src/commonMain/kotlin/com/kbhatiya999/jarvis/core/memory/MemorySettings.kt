@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.KeyValueStore
 import com.kbhatiya999.jarvis.core.Platform
 import com.kbhatiya999.jarvis.core.Watchable
 import com.kbhatiya999.jarvis.core.long
@@ -15,6 +16,13 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
+import dev.freellm.DailyLimit
+import dev.freellm.Grade
+import dev.freellm.ModelOutcome
+import dev.freellm.ModelRef
+import dev.freellm.ModelStats
+import dev.freellm.PingKind
+import dev.freellm.Provider
 
 /** How the phone reaches the database: signed in to Aura's MCP server (OAuth), or with the database's own user and password (Query API). */
 enum class ConnectionMode { OAUTH, PASSWORD }
@@ -375,6 +383,7 @@ class MemorySettings(
         val v = secret?.trim()?.ifEmpty { null }
         platform.secrets.set(secretKey(p, id), v)
         store.set(healthStore(p, id), null); store.set(pingStore(p, id), null); store.set(keyRestStore(p, id), null)
+        forgetKeyGroup(p, id) // 20/3.4 a new secret may be another account
         if (p == Provider.GEMINI && v != null && activeKey(p)?.id == id) { setGeminiKey(v); geminiQuotaUntil = 0 }
         bump()
     }
@@ -401,7 +410,8 @@ class MemorySettings(
         val list = keyEntries(p)
         val active = activeKey(p) ?: return null
         val at = list.indexOfFirst { it.id == active.id }
-        val next = (list.drop(at + 1) + list.take(at)).firstOrNull { it.hasKey && keyRestUntil(p, it.id, now) == 0L } ?: return null
+        // 20/3.4 a key of the same account shares the allowance that just ran out: it is no way out
+        val next = (list.drop(at + 1) + list.take(at)).firstOrNull { it.hasKey && keyRestUntil(p, it.id, now) == 0L && keyGroup(p, it.id) != keyGroup(p, active.id) } ?: return null
         useKey(p, next.id)
         clearProviderRests(p)
         return next
@@ -422,6 +432,7 @@ class MemorySettings(
         val wasActive = activeKey(p)?.id == id
         platform.secrets.set(secretKey(p, id), null)
         store.set(healthStore(p, id), null); store.set(pingStore(p, id), null); store.set(keyRestStore(p, id), null)
+        forgetKeyGroup(p, id)
         writeKeys(p, readKeys(p).filter { it.id != id })
         if (wasActive) {
             val next = readKeys(p).firstOrNull()
@@ -441,6 +452,52 @@ class MemorySettings(
 
     /** The Google user key [id] opens pages as: its own choice, else the default (null: the browser's own account). */
     fun keyEmail(p: Provider, id: String): String? = keyEntries(p).firstOrNull { it.id == id }?.page?.email ?: webEmail()
+
+    // ---- 20/3.4 keys grouped by account, 20/2.3 grades, 20/3.1 the ledger's store
+
+    /** The store the usage ledger keeps its day counts and learned limits in (20/3.1). */
+    val ledgerStore: KeyValueStore get() = store
+
+    /**
+     * The account key [id] of [p] belongs to: the owner's word ("same account as that key", [setKeySameAs]), else the organisation a refusal named ([noteKeyOrg], a hash, never shown), else
+     * the key alone. Keys of one group share one allowance (20/3.4).
+     */
+    fun keyGroup(p: Provider, id: String, depth: Int = 0): String {
+        val other = store.get("kgrp_same_${p.name}_$id")
+        if (other != null && depth < 4 && readKeys(p).any { it.id == other }) return keyGroup(p, other, depth + 1)
+        store.get("kgrp_org_${p.name}_$id")?.let { return "org:$it" }
+        // a replaced secret may be another account: the key's own group starts again (its usage and learned limits are under the old name)
+        val epoch = store.get("kgrp_epoch_${p.name}_$id")?.toIntOrNull() ?: 0
+        return if (epoch > 0) "key:$id.$epoch" else "key:$id"
+    }
+
+    /** The owner says key [id] is from the same account (one Google project, one Groq organisation) as key [other]; null forgets it. */
+    fun setKeySameAs(p: Provider, id: String, other: String?) {
+        store.set("kgrp_same_${p.name}_$id", other?.takeIf { it != id && readKeys(p).any { k -> k.id == it } }); bump()
+    }
+
+    /** Who key [id] was told it is the same as, if the owner said so. */
+    fun keySameAs(p: Provider, id: String): String? = store.get("kgrp_same_${p.name}_$id")
+
+    /** A refusal named the organisation key [id] belongs to (as a hash): keys that name the same one are one group. */
+    fun noteKeyOrg(p: Provider, id: String, orgHash: String) {
+        if (store.get("kgrp_org_${p.name}_$id") != orgHash) { store.set("kgrp_org_${p.name}_$id", orgHash); bump() }
+    }
+
+    private fun forgetKeyGroup(p: Provider, id: String) {
+        store.set("kgrp_same_${p.name}_$id", null); store.set("kgrp_org_${p.name}_$id", null)
+        store.set("kgrp_epoch_${p.name}_$id", ((store.get("kgrp_epoch_${p.name}_$id")?.toIntOrNull() ?: 0) + 1).toString())
+    }
+
+    /** What the eval found for [ref] and [role] (20/2.3), kept here or shipped ([Grades.shipped]); null when neither. A stale one is the caller's to treat as untested ([Grades.effective]). */
+    fun grade(ref: ModelRef, role: ModelPool.Role): GradeRecord? {
+        store.get("mgrade_${ref.encode()}_${role.name}")?.split('|')?.takeIf { it.size == 3 }?.let { v ->
+            return GradeRecord(ref, role, Grade.entries.firstOrNull { it.name == v[0] } ?: return@let, v[1], v[2])
+        }
+        return Grades.shipped.firstOrNull { it.model == ref && it.role == role }
+    }
+
+    fun setGrade(r: GradeRecord) { store.set("mgrade_${r.model.encode()}_${r.role.name}", "${r.grade.name}|${r.hash}|${r.at}"); bump() }
 
     // What the app last learned about each key: from a real request or from the key test. Shown by the key's name wherever the key appears.
     fun keyHealth(p: Provider, id: String): KeyHealth? = parseList("[" + (store.get(healthStore(p, id)) ?: "") + "]").firstOrNull()?.let { o ->
@@ -580,7 +637,7 @@ class MemorySettings(
     fun noteModelOutcome(m: ModelRef, o: ModelOutcome) {
         store.set("mstat_" + m.encode(), modelStats(m).with(o).encode())
         // A request on a free model counts against the account's daily allowance (a refused one does not). A test is two requests when it passes: the call and its answer to the tool result.
-        if (ModelCatalog.isFreeLimited(m) && o.kind != PingKind.QUOTA && o.kind != PingKind.KEY && o.kind != PingKind.MODEL) noteFreeUse(o.at, if (o.test && o.ok) 2 else 1)
+        if (m.isFreeLimited && o.kind != PingKind.QUOTA && o.kind != PingKind.KEY && o.kind != PingKind.MODEL) noteFreeUse(o.at, if (o.test && o.ok) 2 else 1)
         // A request too big for one model of a provider's plan is very likely too big for its other models (the same plan, similar limits): they are held back for a day,
         // so the next request does not spend a call on each. The model that said so is held for a week; the others are tried again tomorrow.
         if (!o.ok && o.kind == PingKind.TOO_LARGE) {
@@ -635,7 +692,7 @@ class MemorySettings(
      * (looking around on its own, digests, retests) already when half the day's requests are gone, so the person's own requests have the rest.
      */
     fun freeBlockedUntil(ref: ModelRef, now: Long, background: Boolean): Long {
-        if (!ModelCatalog.isFreeLimited(ref)) return 0L
+        if (!ref.isFreeLimited) return 0L
         freeHeldUntil(now).let { if (it > 0) return it }
         return if (background && freeRemaining(now) < freeReserve) (utcDay(now) + 1) * 86_400_000L else 0L
     }
@@ -726,6 +783,82 @@ class MemorySettings(
         get() = store.get("gemini_switch_account") == "true"
         set(v) { store.set("gemini_switch_account", v.toString()); bump() }
 
+    /** 14/8.2 The time of the last chat line already written to long-term memory as part of a Talk (epoch ms): later lines are the next talk. */
+    var talksWrittenUntil: Long
+        get() = store.get("talks_written_until")?.toLongOrNull() ?: 0L
+        set(v) { store.set("talks_written_until", v.toString()); bump() }
+
+    /** 14/8.1 The items a conversation was about, with the time they came up (an item raised, marked, moved or planned): the Talk written for that stretch links to them. The last [MAX_TALK_ABOUT]. */
+    fun talkAbout(): List<Pair<String, Long>> = try {
+        (store.get("talk_about")?.let { Json.parseToJsonElement(it) as? JsonArray }).orEmpty().mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            ((o["id"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null) to ((o["at"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L)
+        }
+    } catch (e: Exception) { emptyList() }
+    /** Forgets the items talks were about (tests start from none: settings live in one store per test run). */
+    internal fun clearTalkAbout() { store.set("talk_about", null); bump() }
+    fun addTalkAbout(id: String, at: Long) {
+        val all = (talkAbout().filterNot { it.first == id && at - it.second < 60_000L } + (id to at)).takeLast(MAX_TALK_ABOUT)
+        store.set("talk_about", JsonArray(all.map { buildJsonObject { put("id", it.first); put("at", it.second.toString()) } }).toString()); bump()
+    }
+
+    /** 14/7.3 How long after a run of this kind the next may run (minutes; 0 never blocks): each kind has its own, defaulting to [Briefs.Kind.defaultCooldownMin]. */
+    fun briefCooldownMinutes(kind: Briefs.Kind): Int = store.get("brief_cooldown_${kind.id}")?.toIntOrNull()?.coerceIn(0, 7 * 24 * 60) ?: kind.defaultCooldownMin
+    fun setBriefCooldownMinutes(kind: Briefs.Kind, minutes: Int) { store.set("brief_cooldown_${kind.id}", minutes.coerceIn(0, 7 * 24 * 60).toString()); bump() }
+
+    /** 14/7.3 The last result of a kind with its time, for a run that is too soon. */
+    fun briefLast(kind: Briefs.Kind): Briefs.Last? = try {
+        (store.get("brief_last_${kind.id}")?.let { Json.parseToJsonElement(it) as? JsonObject })?.let { o ->
+            Briefs.Last((o["at"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: return null, (o["text"] as? JsonPrimitive)?.contentOrNull ?: return null)
+        }
+    } catch (e: Exception) { null }
+    fun saveBriefLast(kind: Briefs.Kind, last: Briefs.Last) {
+        store.set("brief_last_${kind.id}", buildJsonObject { put("at", last.at.toString()); put("text", last.text.take(8_000)) }.toString()); bump()
+    }
+
+    private val MAX_TALK_ABOUT = 100
+
+    companion object {
+        /** The person's own hand-off to Gemini is "under way" this long after it starts (the Gemini app is opening, the helper is typing). */
+        const val HAND_OFF_UNDER_WAY_MS = 10 * 60_000L
+    }
+
+    /** 14/7.5 The last runs, newest first (kept for tuning the cooldowns and the cost: [MAX_BRIEF_RUNS] of them). */
+    fun briefRuns(): List<Briefs.Run> = try {
+        (store.get("brief_runs")?.let { Json.parseToJsonElement(it) as? JsonArray }).orEmpty().mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            fun s(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull
+            Briefs.Run(s("kind") ?: return@mapNotNull null, s("at")?.toLongOrNull() ?: 0L, s("model").orEmpty(), s("calls")?.toIntOrNull() ?: 0, s("seconds")?.toIntOrNull() ?: 0, s("wrote") == "true", s("cooldown")?.toIntOrNull() ?: 0, s("chars")?.toIntOrNull() ?: 0)
+        }
+    } catch (e: Exception) { emptyList() }
+    fun clearBriefRuns() { store.set("brief_runs", "[]"); bump() }
+    fun addBriefRun(run: Briefs.Run) {
+        val all = (listOf(run) + briefRuns()).take(Briefs.MAX_RUNS)
+        store.set("brief_runs", JsonArray(all.map { r ->
+            buildJsonObject { put("kind", r.kind); put("at", r.at.toString()); put("model", r.model); put("calls", r.calls.toString()); put("seconds", r.seconds.toString()); put("wrote", r.wrote.toString()); put("cooldown", r.cooldownMin.toString()); put("chars", r.chars.toString()) }
+        }).toString()); bump()
+    }
+
+    /** 14/5.3 How many minutes after "I'm working on it" the reminder comes back (45 by default). */
+    var workingGapMinutes: Int
+        get() = store.get("working_gap_minutes")?.toIntOrNull()?.coerceIn(5, 8 * 60) ?: ReminderFollowUp.WORKING_GAP_MIN
+        set(v) { store.set("working_gap_minutes", v.coerceIn(5, 8 * 60).toString()); bump() }
+
+    /** 14/10.2 Off by default: when the Gemini app's account cannot be read (the account panel is unreadable to the helper on some phones) the helper types the request but does not press send or speak; on, it goes on. */
+    var geminiSendUnreadable: Boolean
+        get() = store.get("gemini_send_unreadable") == "true"
+        set(v) { store.set("gemini_send_unreadable", v.toString()); bump() }
+
+    /** 14/3.2 On by default: the first look of the day asks Gemini to refresh the Basics (one "Open Gemini" notification) when they were not written today. */
+    var geminiBasicsMorning: Boolean
+        get() = store.get("gemini_basics_morning") != "false"
+        set(v) { store.set("gemini_basics_morning", v.toString()); bump() }
+
+    /** 14/3.2 When the phone last asked Gemini to refresh the Basics (epoch ms, 0 = never): the chat says "Basics refreshed ..." when the record turns out newer than this. */
+    var basicsRequestedAt: Long
+        get() = store.get("basics_requested_at")?.toLongOrNull() ?: 0L
+        set(v) { store.set("basics_requested_at", v.toString()); bump() }
+
     /** 13/6.3 Experimental, off by default: a hand-off to the Gemini app starts Gemini Live and Jarvis says the request aloud (the phone's own voice) instead of typing it. */
     var geminiSpeakForMe: Boolean
         get() = store.get("gemini_speak_for_me") == "true"
@@ -765,12 +898,163 @@ class MemorySettings(
         get() = store.get("floor_hours")?.toIntOrNull()?.coerceIn(1, 12) ?: 3
         set(v) { store.set("floor_hours", v.coerceIn(1, 12).toString()); bump() }
 
+    /** 30/3.1 How many interruptions a day Jarvis may make on its own, talks and notifications together. 0 = no budget (as before the gate). The most urgent level may use [SpeakPolicy.DEFAULT_URGENT_RESERVE] more. */
+    var speakBudget: Int
+        get() = store.get("speak_budget")?.toIntOrNull()?.coerceIn(0, 30) ?: SpeakPolicy.DEFAULT_PER_DAY
+        set(v) { store.set("speak_budget", v.coerceIn(0, 30).toString()); bump() }
+
+    /** 30/3.1 The lowest urgency (0 to 3, [Urgency]) that earns a voice: 0 everything may speak (the way it was), 1 a soft deadline in its lead, 2 a hard deadline in its lead (the default), 3 only a hard deadline due within a day. Below it things go to the digest. */
+    var voiceFromUrgency: Int
+        get() = store.get("voice_from_urgency")?.toIntOrNull()?.coerceIn(0, Urgency.MAX) ?: SpeakPolicy.DEFAULT_VOICE_FROM
+        set(v) { store.set("voice_from_urgency", v.coerceIn(0, Urgency.MAX).toString()); bump() }
+
+    /** 30/3.3 Things due within this many minutes of a wake are raised in that one talk (0 = only what is due now). */
+    var batchWindowMinutes: Int
+        get() = store.get("batch_window_min")?.toIntOrNull()?.coerceIn(0, 120) ?: (Batch.DEFAULT_WINDOW_MS / 60_000L).toInt()
+        set(v) { store.set("batch_window_min", v.coerceIn(0, 120).toString()); bump() }
+
+    /** 30/3.3 At most this many items are spoken in one talk; the rest are offered. */
+    var batchMaxItems: Int
+        get() = store.get("batch_max_items")?.toIntOrNull()?.coerceIn(1, 6) ?: Batch.DEFAULT_MAX_SPOKEN
+        set(v) { store.set("batch_max_items", v.coerceIn(1, 6).toString()); bump() }
+
+    /** 30/3.1 The gate's budget and voice threshold, from the settings above. */
+    fun budget() = SpeakPolicy.Budget(perDay = speakBudget, voiceFromUrgency = voiceFromUrgency)
+
+    /** 30/3.3 The batch window and the item count, from the settings above. */
+    fun batchRules() = Batch.Rules(batchWindowMinutes * 60_000L, batchMaxItems)
+
+    /** 30/3.2 The ledger of what Jarvis raised (phone prefs, 14 days; nothing is written to the graph). An unreadable one is an empty one. */
+    fun ledger(): Ledger = Ledger.decode(store.get("speak_ledger"))
+
+    fun saveLedger(l: Ledger) { store.set("speak_ledger", l.encode()); bump() }
+
+    // ---- 30/4 and 30/5: the day's rhythm, the climb and the cards
+
+    /**
+     * 30/4.1 Off by default: read the phone's own calendar (read only, on the phone, nothing leaves it) to know when the person is in a meeting, so Jarvis does not speak aloud then. Turning it on asks for the
+     * optional `READ_CALENDAR` permission from the settings row; with it off, or the permission refused, there is no meeting signal at all.
+     */
+    var meetingSignal: Boolean
+        get() = store.get("meeting_signal") == "true"
+        set(v) { store.set("meeting_signal", v.toString()); bump() }
+
+    /** 30/5.1 The local day (`2026-12-02`) the morning brief already ran on: the first unlock after the quiet window starts it, a second unlock the same day does not. */
+    var morningDay: String
+        get() = store.get("morning_day").orEmpty()
+        set(v) { store.set("morning_day", v); bump() }
+
+    /** 30/4.3 The local day the one quiet notification about what waits for Gemini was already posted (or refused) on: at most one a day. */
+    var dailyNoticeDay: String
+        get() = store.get("daily_notice_day").orEmpty()
+        set(v) { store.set("daily_notice_day", v); bump() }
+
+    /** 30/4.2 The hard deadlines a morning brief already asked about once (item ids): a passed deadline is asked about one time. */
+    fun overdueAsked(): Set<String> = stringList(store.get("overdue_asked")).toSet()
+    fun addOverdueAsked(ids: Collection<String>) { if (ids.isNotEmpty()) { store.set("overdue_asked", stringListJson((overdueAsked() + ids).toList().takeLast(100))); bump() } }
+
+    /** 30/4.2 "Later" on a card at the top of Today: the item and the time its card comes back (epoch ms). Past ones are forgotten. */
+    fun climbLater(now: Long): Map<String, Long> = stringList(store.get("climb_later")).mapNotNull { e -> e.substringBefore('=', "").takeIf { it.isNotEmpty() }?.let { id -> e.substringAfter('=').toLongOrNull()?.takeIf { it > now }?.let { id to it } } }.toMap()
+    fun setClimbLater(id: String, until: Long, now: Long) { store.set("climb_later", stringListJson((climbLater(now) + (id to until)).map { "${it.key}=${it.value}" })); bump() }
+
+    /** 31/1.2 "Keep" on a Stuck card: the item and the time its silence ends (epoch ms). Past ones are forgotten. */
+    fun stuckKept(now: Long): Map<String, Long> = stringList(store.get("stuck_kept")).mapNotNull { e -> e.substringBefore('=', "").takeIf { it.isNotEmpty() }?.let { id -> e.substringAfter('=').toLongOrNull()?.takeIf { it > now }?.let { id to it } } }.toMap()
+    fun setStuckKept(id: String, until: Long, now: Long) { store.set("stuck_kept", stringListJson((stuckKept(now) + (id to until)).map { "${it.key}=${it.value}" })); bump() }
+
+    // ---- 31/3 planning: the daily load cap and the suggestions
+
+    /** 31/3.1 The most points a day should hold: on Monday to Friday and at weekends ([Lookahead.Config]). */
+    var loadCapWeekday: Int
+        get() = store.get("load_cap_weekday")?.toIntOrNull()?.coerceIn(1, 30) ?: Lookahead.Config().weekday
+        set(v) { store.set("load_cap_weekday", v.coerceIn(1, 30).toString()); bump() }
+    var loadCapWeekend: Int
+        get() = store.get("load_cap_weekend")?.toIntOrNull()?.coerceIn(1, 30) ?: Lookahead.Config().weekend
+        set(v) { store.set("load_cap_weekend", v.coerceIn(1, 30).toString()); bump() }
+    fun loadConfig() = Lookahead.Config(loadCapWeekday, loadCapWeekend)
+
+    /** 31/3.4 The rules of [Suggest.Rule] the person switched off (by key). */
+    fun suggestOff(): Set<String> = stringList(store.get("suggest_off")).toSet()
+    fun setSuggestOff(ruleKey: String, off: Boolean) { store.set("suggest_off", stringListJson((suggestOff() - ruleKey + (if (off) setOf(ruleKey) else emptySet())).toList())); bump() }
+
+    /** 31/3.4 How many times each suggestion (by its key) was answered "Not now", and the muted ones with the time the mute ends (past ones are forgotten). */
+    fun suggestNotNow(): Map<String, Int> = stringList(store.get("suggest_not_now")).mapNotNull { e -> e.substringBefore('=', "").takeIf { it.isNotEmpty() }?.let { k -> e.substringAfter('=').toIntOrNull()?.let { k to it } } }.toMap()
+    fun suggestMuted(now: Long): Map<String, Long> = stringList(store.get("suggest_muted")).mapNotNull { e -> e.substringBefore('=', "").takeIf { it.isNotEmpty() }?.let { id -> e.substringAfter('=').toLongOrNull()?.takeIf { it > now }?.let { id to it } } }.toMap()
+
+    /** "Not now" on a suggestion: counted, and muted for [Suggest.MUTE_DAYS] days from the [Suggest.NOT_NOW_MUTES]th time. Returns whether it is muted now. */
+    fun noteSuggestNotNow(key: String, now: Long): Boolean {
+        val n = (suggestNotNow()[key] ?: 0) + 1
+        store.set("suggest_not_now", stringListJson((suggestNotNow() + (key to n)).map { "${it.key}=${it.value}" }.takeLast(200)))
+        val muted = Suggest.mutes(n)
+        if (muted) store.set("suggest_muted", stringListJson((suggestMuted(now) + (key to now + Suggest.MUTE_DAYS * 86_400_000L)).map { "${it.key}=${it.value}" }.takeLast(200)))
+        bump()
+        return muted
+    }
+
+    /** 31/6.4 The review kinds ([Reviews.Kind.wire]) the person switched off. */
+    fun reviewsOff(): Set<String> = stringList(store.get("reviews_off")).toSet()
+    fun setReviewOff(kind: String, off: Boolean) { store.set("reviews_off", stringListJson((reviewsOff() - kind + (if (off) setOf(kind) else emptySet())).toList())); bump() }
+
+    /** 31/6.4 The minute of Sunday the weekly review opens (default [Reviews.WEEKLY_AT_MIN]: 18:00, the slot of "Plan the week on Sunday evenings"). */
+    var reviewWeeklyAtMin: Int
+        get() = store.get("review_weekly_at")?.toIntOrNull()?.coerceIn(0, 23 * 60 + 59) ?: Reviews.WEEKLY_AT_MIN
+        set(v) { store.set("review_weekly_at", v.coerceIn(0, 23 * 60 + 59).toString()); bump() }
+    fun reviewConfig() = Reviews.Config(reviewWeeklyAtMin, reviewsOff())
+
+    /** 31/6.4 The review occurrences ([Reviews.Due.key]) already handed to Gemini, with the time. */
+    fun reviewHandled(): Map<String, Long> = stringList(store.get("review_handled")).mapNotNull { e -> e.substringBefore('=', "").takeIf { it.isNotEmpty() }?.let { k -> e.substringAfter('=').toLongOrNull()?.let { k to it } } }.toMap()
+    fun markReviewHandled(key: String, now: Long) { store.set("review_handled", stringListJson((reviewHandled() + (key to now)).map { "${it.key}=${it.value}" }.takeLast(60))); bump() }
+
+    /** 31/6.4 "Not now" on a review occurrence: how many times and the day of the last ([Reviews.Mark]). */
+    fun reviewNotNow(): Map<String, Reviews.Mark> = stringList(store.get("review_not_now")).mapNotNull { e ->
+        val p = e.split('|'); if (p.size == 3 && p[0].isNotEmpty()) p[0] to Reviews.Mark(p[1].toIntOrNull() ?: 0, p[2].ifEmpty { null }) else null
+    }.toMap()
+    fun noteReviewNotNow(key: String, day: String): Int {
+        val n = (reviewNotNow()[key]?.count ?: 0) + 1
+        store.set("review_not_now", stringListJson((reviewNotNow() + (key to Reviews.Mark(n, day))).map { "${it.key}|${it.value.count}|${it.value.lastDay.orEmpty()}" }.takeLast(60))); bump()
+        return n
+    }
+
+    /** 30/4.3 When the person last started a hand-off to Gemini themselves (epoch ms, 0 = never): for [HAND_OFF_UNDER_WAY_MS] after it the "Open Gemini" and helper notices are the consequence of what they did and are posted; otherwise they join the Gemini card. */
+    var handOffStartedAt: Long
+        get() = store.get("hand_off_started_at")?.toLongOrNull() ?: 0L
+        set(v) { store.set("hand_off_started_at", v.toString()) }
+
+    /** 30/4.3 The helper's and the hand-off's notices that joined the Gemini card instead of being posted (newest last, at most 3). Cleared by the next hand-off. */
+    fun geminiCardNotes(): List<String> = stringList(store.get("gemini_card_notes"))
+    fun addGeminiCardNote(text: String) { store.set("gemini_card_notes", stringListJson((geminiCardNotes().filter { it != text } + text.take(200)).takeLast(3))); bump() }
+    fun clearGeminiCardNotes() { if (geminiCardNotes().isNotEmpty()) { store.set("gemini_card_notes", null); bump() } }
+
+    /** 30/4.4 The steps (a Move id, or `item@minute` for one with none) already counted as lapsed on the phone's copy: each is told to the sink once. */
+    fun lapsedSeen(): Set<String> = stringList(store.get("lapsed_seen")).toSet()
+    fun addLapsedSeen(keys: Collection<String>) { if (keys.isNotEmpty()) store.set("lapsed_seen", stringListJson((lapsedSeen() + keys).toList().takeLast(300))) }
+
+    /** 30/6.2 The wake log's daily tally (wakes made, silent, model runs), 14 days: what the weekly page counts besides the ledger. */
+    fun wakeTally(): Map<String, Weekly.Tally> = Weekly.decode(stringList(store.get("wake_tally")))
+    fun addWakeTally(day: String, add: Weekly.Tally) {
+        val t = wakeTally().toMutableMap()
+        t[day] = (t[day] ?: Weekly.Tally()) + add
+        store.set("wake_tally", stringListJson(Weekly.encode(t)))
+    }
+
+    /** 30/7.3 The lapsed steps already sent to Gemini as `lapsed` changes (same keys as [lapsedSeen]): each is sent once. */
+    fun lapsedSent(): Set<String> = stringList(store.get("lapsed_sent")).toSet()
+    fun addLapsedSent(keys: Collection<String>) { if (keys.isNotEmpty()) store.set("lapsed_sent", stringListJson((lapsedSent() + keys).toList().takeLast(300))) }
+
+    /** 30/7.3 The ledger rows already sent to Gemini as `spoke` changes ([Spoke.id]): each is sent once. */
+    fun spokeSent(): Set<String> = stringList(store.get("spoke_sent")).toSet()
+    fun addSpokeSent(ids: Collection<String>) { if (ids.isNotEmpty()) store.set("spoke_sent", stringListJson((spokeSent() + ids).toList().takeLast(600))) }
+
+    /** 30/3.4 The fingerprint and time of the last look around that stayed silent (null before one). */
+    fun idleLook(): IdleLook.Seen? = store.get("idle_look")?.split('|')?.takeIf { it.size == 2 }?.let { p -> p[1].toLongOrNull()?.let { IdleLook.Seen(p[0], it) } }
+
+    fun saveIdleLook(s: IdleLook.Seen?) { store.set("idle_look", s?.let { "${it.fingerprint}|${it.at}" }); bump() }
+
     /** What the phone remembers about its own talks today (cap, gap, back-off, the talk whose answer it waits for). */
     fun wakeLog(): WakeLog = try {
         val o = store.get("wake_log")?.let { Json.parseToJsonElement(it) as? JsonObject } ?: return WakeLog()
         fun l(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L
         fun s(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-        WakeLog(s("day").orEmpty(), l("spoken").toInt(), l("last_spoke"), l("last_wake"), l("ignored").toInt(), l("follow_up"), l("retry"), s("talk_move"), s("talk_about"), s("evening_day").orEmpty(), l("wait_tries").toInt(), s("pending_talk"), l("pending_talk_at"))
+        WakeLog(s("day").orEmpty(), l("spoken").toInt(), l("last_spoke"), l("last_wake"), l("ignored").toInt(), l("follow_up"), l("retry"), s("talk_move"), s("talk_about"), s("evening_day").orEmpty(), l("wait_tries").toInt(), s("pending_talk"), l("pending_talk_at"), s("raised_about"), l("raised_at"))
     } catch (e: Exception) {
         WakeLog()
     }
@@ -778,7 +1062,7 @@ class MemorySettings(
     fun saveWakeLog(w: WakeLog) {
         store.set("wake_log", buildJsonObject {
             put("day", w.day); put("spoken", w.spokenToday); put("last_spoke", w.lastSpokeAt); put("last_wake", w.lastWakeAt); put("ignored", w.ignoredInARow)
-            put("follow_up", w.followUpAt); put("retry", w.retryAt); put("talk_move", w.pendingTalkMove.orEmpty()); put("talk_about", w.pendingTalkAbout.orEmpty()); put("evening_day", w.eveningDay); put("wait_tries", w.waitTries); put("pending_talk", w.pendingTalk.orEmpty()); put("pending_talk_at", w.pendingTalkAt)
+            put("follow_up", w.followUpAt); put("retry", w.retryAt); put("talk_move", w.pendingTalkMove.orEmpty()); put("talk_about", w.pendingTalkAbout.orEmpty()); put("evening_day", w.eveningDay); put("wait_tries", w.waitTries); put("pending_talk", w.pendingTalk.orEmpty()); put("pending_talk_at", w.pendingTalkAt); put("raised_about", w.raisedAbout.orEmpty()); put("raised_at", w.raisedAt)
         }.toString())
         bump()
     }
@@ -804,8 +1088,60 @@ class MemorySettings(
         get() = store.get("gemini_quota_until")?.toLongOrNull() ?: 0L
         set(v) { store.set("gemini_quota_until", v.toString()) }
 
+    /**
+     * 25/6.3 When the free limit of [p] holds all its models (the library asks, so nothing here names a provider): a day's limit the library found ([holdProvider], kept where Gemini's pause
+     * always was), or the account's free allowance a provider shares among its free models (OpenRouter's, [freeHeldUntil]). 0 when nothing holds it.
+     */
+    fun heldUntil(p: Provider, now: Long): Long =
+        maxOf((store.get(holdKey(p))?.toLongOrNull() ?: 0L).takeIf { it > now } ?: 0L, if (p.sharesFreeAllowance) freeHeldUntil(now) else 0L)
+
+    /** 25/6.3 The library found [p]'s day limit used up: its models are held until [until]. */
+    fun holdProvider(p: Provider, until: Long) { store.set(holdKey(p), until.toString()) }
+
+    // Gemini's pause was the first hold and keeps the key it was stored under; any other provider's is stored under its own name.
+    private fun holdKey(p: Provider) = if (p == Provider.GEMINI) "gemini_quota_until" else "hold_${p.name}"
+
     // ---- offload first: Gemini is where the work goes unless the person says otherwise
     /** Requests go to Gemini first (the default). Off: the phone's own models answer, and Gemini is offered for the deep ones. */
+    /**
+     * 16/3.3: the inbox wall. On (the default): the app only adds Captures to the inbox; only Gemini through the skill writes memory. The old app-side
+     * memory writes (the edit lane, raw words, talk records, digests, sensed State, the profile's timezone, journal writes, skill runs that write) are
+     * switched off, not deleted; off brings them back.
+     */
+    var inboxWall: Boolean
+        get() = store.get("inbox_wall") != "false"
+        set(v) { store.set("inbox_wall", v.toString()); bump() }
+
+    /** 23/3.1: keep each talk's microphone audio on the phone (`TalkAudio`, 16/3.2). On by default, as before; off, no recording is written. */
+    var keepTalkRecordings: Boolean
+        get() = store.get("keep_talk_recordings") != "false"
+        set(v) { store.set("keep_talk_recordings", v.toString()); com.kbhatiya999.jarvis.core.TalkAudio.keepRecordings = v; bump() }
+
+    init { com.kbhatiya999.jarvis.core.TalkAudio.keepRecordings = keepTalkRecordings }
+
+    /** 16/5.1: give the voice the names from memory to listen for (`customVocabulary`). On by default. */
+    var voiceVocabulary: Boolean
+        get() = store.get("voice_vocabulary") != "false"
+        set(v) { store.set("voice_vocabulary", v.toString()); bump() }
+
+    /** 16/5.1: the live model that refused a setup with vocabulary in it ("" when none did): not sent to that model again. */
+    var vocabularyRefusedBy: String
+        get() = store.get("vocabulary_refused_by").orEmpty()
+        set(v) { store.set("vocabulary_refused_by", v.ifEmpty { null }); bump() }
+
+    /** 16/6.2: say "N changes ready" (a notification and a line in the chat) after a talk is captured into the inbox. */
+    var changesReadyNotice: Boolean
+        get() = store.get("changes_ready_notice") != "false"
+        set(v) { store.set("changes_ready_notice", v.toString()); bump() }
+
+    /** 16/6.2: the captured talks waiting for the next "file my talks" hand-off, oldest first. */
+    fun changesReady(): List<ChangesReady.Ready> = readObjects("changes_ready") {
+        ChangesReady.Ready(it.str("c"), it.long("n").toInt(), it.long("y").toInt(), it.long("t"))
+    }
+    fun addChangesReady(r: ChangesReady.Ready) = writeChangesReady((changesReady().filter { it.capture != r.capture } + r).takeLast(ChangesReady.MAX_KEPT))
+    fun clearChangesReady() = writeChangesReady(emptyList())
+    private fun writeChangesReady(list: List<ChangesReady.Ready>) { writeObjects("changes_ready", list) { obj("c" to it.capture, "n" to it.changes, "y" to it.needYes, "t" to it.at) }; bump() }
+
     var offloadFirst: Boolean
         get() = store.get("offload_first") != "false"
         set(v) { store.set("offload_first", v.toString()); bump() }

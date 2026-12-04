@@ -55,6 +55,13 @@ object IntegrityChecks {
         Check("Dynamic window times are minutes", "MATCH (d:Dynamic) WHERE d.after IS NOT NULL AND NOT d.after IS :: INTEGER RETURN d.id AS id"),
     )
 
+    /**
+     * 30/2.2 The contract checks ([ContractCheck]): where the graph and the skill's rules disagree (steps past their window, stale nudges, pending holds, unknown Capture statuses, unstamped recent writes,
+     * hard deadlines in lead with no step, routines with no window). The same `MATCH` as the counts on Today. Unlike [all] these are not expected to be empty on a live graph (they measure drift), so they are
+     * not part of [all] and the importer does not run them; the live test and the lab list them.
+     */
+    val contract: List<Check> = ContractCheck.specs.map { Check(it.label, it.idCypher) }
+
     /** Runs every check (reads only). A check that cannot run is reported as broken, not as passed. */
     suspend fun run(graph: GraphStore, only: List<Check> = all): List<Result> = only.map { c ->
         val rows = try {

@@ -1,0 +1,109 @@
+package com.kbhatiya999.jarvis.core
+
+/**
+ * 16/2.2: one conversation from its start to its goodbye, across the server's reconnects (16/2.1), kept on the phone and not in the voice
+ * model's context: every turn as heard and said (the transcript of record), and the notes the mind keeps on it (16/4.3). A [LiveSession]
+ * owns one. Main thread only.
+ */
+class Talk internal constructor(val startedAt: Long) {
+    /** 22/2.5: this talk's id, also the id of its chat thread ([ThreadIds]) and of the Capture's talk; stable for the life of the talk (a reconnect keeps it). */
+    val id: String = "talk-" + startedAt + "-" + kotlin.random.Random.Default.nextInt(0x10000).toString(16).padStart(4, '0')
+
+    /** One turn: what the user said (may be empty when Jarvis spoke first) and what Jarvis said (empty when it stayed quiet). */
+    data class Turn(val at: Long, val user: String, val jarvis: String)
+
+    private val _turns = mutableListOf<Turn>()
+    val turns: List<Turn> get() = _turns
+
+    /**
+     * The mind's short "talk so far" (16/4.3): what was said, what is open, what was decided. Given back to the voice after a reconnect, so
+     * the talk goes on from what it knows. Null until the mind writes some.
+     */
+    var notes: String? = null
+
+    /** 16/4.3: the mind's proposed changes so far, each grounded on a quote ([com.kbhatiya999.jarvis.core.memory.Proposals]); kept on the Capture. */
+    var proposals: List<com.kbhatiya999.jarvis.core.memory.Proposals.Proposal> = emptyList()
+
+    /** 16/4.3: how many of the owner's characters the notes cover, and when they were last brought up to date (0: never). */
+    var notedChars = 0
+    var notedAt = 0L
+
+    /** 16/4.5: the questions already given to the voice in this talk ([com.kbhatiya999.jarvis.core.memory.Questions.Question.key]). */
+    val asked = mutableSetOf<String>()
+
+    /** 16/4.5: gives the voice context while the talk is going (set by its [LiveSession], null once it closed); the mind's questions use it. */
+    var whisper: ((String) -> Unit)? = null
+
+    /** 16/4.7: what memory holds about the items the owner named in this talk, read ahead, by item id (oldest first). */
+    val readAhead = linkedMapOf<String, com.kbhatiya999.jarvis.core.memory.FastReads.Ahead>()
+
+    /** 16/4.6: the list as last read back in this talk (null: not read back yet), so the next read-back says only what changed. */
+    var readBack: List<com.kbhatiya999.jarvis.core.memory.Proposals.Proposal>? = null
+
+    /** 16/5.3: the names this talk knows (memory's and the owner's contacts), for the mind to correct a misheard one against; set when it starts. */
+    var names: List<com.kbhatiya999.jarvis.core.memory.NameFixes.Known> = emptyList()
+
+    /** 16/5.3: misheard names the mind found and the code accepted; the Capture's transcript shows them beside what was heard. */
+    var nameFixes: List<com.kbhatiya999.jarvis.core.memory.NameFixes.Fix> = emptyList()
+
+    /** 16/6.3: what the owner asked in this talk that Gemini must answer; handed off with the talk when it ends. */
+    var forGemini: List<com.kbhatiya999.jarvis.core.memory.TalkHandOff.Ask> = emptyList()
+
+    /** 16/4.4: the end-of-talk sweep: how many parts of the transcript it checked of how many (0 of 0: not swept). */
+    var sweptParts = 0
+    var sweepParts = 0
+
+    /**
+     * 16/2.3: a time Jarvis began to answer and was talked over within moments: the user had not finished. [gapMs] is how long after the
+     * user's last words Jarvis began, [afterMs] how far into its reply it was cut. Read from the log to tune the silence setting.
+     */
+    data class CutIn(val at: Long, val gapMs: Long, val afterMs: Long)
+
+    private val _cutIns = mutableListOf<CutIn>()
+    val cutIns: List<CutIn> get() = _cutIns
+
+    internal fun cutIn(c: CutIn) { _cutIns.add(c) }
+
+    /** 16/3.1: where the talk happened ("lock screen, wake word", "chat screen"...), set by whoever started it; kept on its Capture. */
+    /** 21/3.6 The id its Capture will have, when the phone already named it (a change-log entry points at it); null otherwise. */
+    var captureId: String? = null
+    var where: String = "phone"
+
+    /** 16/3.2: the name of the file the talk's microphone audio was kept in on the phone ([TalkAudioStore]), and its length; null when none was kept. */
+    var audio: String? = null
+        internal set
+    var audioSeconds = 0
+        internal set
+
+    /** 16/2.5: seconds of speech-level microphone audio heard in this talk, with or without a transcript; set when the session closes. */
+    var heardSeconds = 0
+        internal set
+
+    /** Connections this talk came back on (16/2.1). */
+    var resumes = 0
+        internal set
+
+    internal fun endTurn(at: Long, user: String, jarvis: String) {
+        val u = user.trim()
+        val j = jarvis.trim()
+        if (u.isEmpty() && j.isEmpty()) return
+        _turns.add(Turn(at, u, j))
+    }
+
+    /** Everything said in this talk, one line per side and turn, oldest first: what a Capture keeps (16/3.1) and the mind reads. */
+    fun transcript(): String = buildString {
+        for (t in _turns) {
+            if (t.user.isNotEmpty()) append("User: ").append(t.user).append('\n')
+            if (t.jarvis.isNotEmpty()) append("Jarvis: ").append(t.jarvis).append('\n')
+        }
+    }.trimEnd()
+
+    /** What is sent back to the voice after a reconnect: the notes, framed as context and not as something the user said; null without notes. */
+    fun recap(): String? = notes?.trim()?.takeIf { it.isNotEmpty() }?.let { RECAP_HEADER + it.take(MAX_RECAP_CHARS) }
+
+    companion object {
+        /** The frame around the notes: the voice must not answer it or read it out. */
+        const val RECAP_HEADER = "[Context for you, not said by the user: notes on this talk so far. Do not reply to this or read it out; carry on the talk.]\n"
+        const val MAX_RECAP_CHARS = 4000
+    }
+}

@@ -47,11 +47,15 @@ class JarvisLogTest {
 
     @Test
     fun spokenTextNeverAppearsBelowDebug() {
-        for (level in listOf(LogLevel.ERROR, LogLevel.WARN, LogLevel.INFO)) {
+        for (level in listOf(LogLevel.ERROR, LogLevel.WARN)) {
             capture(level)
             JarvisLog.said("T", "user", "remind me about the secret plan")
             assertTrue(lines.isEmpty(), "said() leaked at $level")
         }
+        // 23/4.1: at INFO only the length, never the words.
+        capture(LogLevel.INFO)
+        JarvisLog.said("T", "user", "remind me about the secret plan")
+        assertEquals(listOf("I/T: user said 31 characters"), lines)
         capture(LogLevel.DEBUG)
         JarvisLog.said("T", "user", "remind me about the plan")
         assertEquals(listOf("D/T: user said: \"remind me about the plan\""), lines)

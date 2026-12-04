@@ -1,0 +1,118 @@
+package com.kbhatiya999.jarvis.core.memory
+
+import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
+import com.kbhatiya999.jarvis.core.memory.local.ChangeTarget
+import com.kbhatiya999.jarvis.core.memory.local.Intention
+import com.kbhatiya999.jarvis.core.memory.local.Overlay
+import com.kbhatiya999.jarvis.core.memory.local.PhoneChange
+import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
+import com.kbhatiya999.jarvis.core.memory.local.WorkingSetReader
+import kotlinx.serialization.json.JsonObject
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * 30/2.2 The contract object against the skill's text, the conformance checks (pure findings, one line, the live checks and the counts read share one `MATCH`), and the conflict flag that no longer fires for
+ * every step Gemini applies.
+ */
+class ContractTest {
+    private val skill = SkillParts.ALL.joinToString("\n") { it.text }
+    private val t0 = 1_800_000_000_000L
+
+    private fun inSkill(list: List<String>) = list.joinToString("|") in skill
+
+    @Test fun everyListIsWrittenInTheSkillInTheSameWords() {
+        assertTrue(inSkill(Contract.WANT_STATUSES), "Want.status")
+        assertTrue(inSkill(Contract.DUE_KINDS), "due_kind")
+        assertTrue(inSkill(Contract.EVENT_TYPES), "Event.type")
+        assertTrue(inSkill(Contract.MOVE_ACTIONS), "Move.action")
+        assertTrue(inSkill(Contract.MOVE_ORIGINS), "Move.origin")
+        assertTrue(inSkill(Contract.MOVE_OUTCOMES), "Move.outcome")
+        assertTrue(inSkill(Contract.CAPTURE_STATUSES), "Capture.status")
+        assertTrue(inSkill(Contract.PHONE_CHANGE_STATUSES), "PhoneChange.status")
+        assertTrue(inSkill(Contract.PHONE_CHANGE_KINDS), "PhoneChange.kind")
+        assertTrue("criticality 0-3" in skill && Contract.CRITICALITY == 0..3, "criticality")
+        assertTrue("by: {{BY}}" in skill && "gemini:" in SkillText.gemini(), "the stamp is written by the skill")
+        assertTrue("'${Contract.PHONE_BY}'" in skill, "the phone's own `by`")
+        assertTrue(Contract.CLOSING_RESULTS.all { it in Contract.EVENT_TYPES } && "NOT e.type IN ['done','skipped','missed']" in skill, "a report closes a routine day: done, skipped, missed")
+    }
+
+    @Test fun theStampFormat() {
+        assertEquals("gemini:${SkillText.SKILL_VERSION}", Contract.geminiBy(SkillText.SKILL_VERSION))
+        assertTrue(Contract.isGeminiBy("gemini:11") && Contract.isGeminiBy("gemini:8"))
+        assertFalse(Contract.isGeminiBy("gemini:") || Contract.isGeminiBy("phone") || Contract.isGeminiBy(null) || Contract.isGeminiBy("phone-skill"))
+        assertEquals(11, Contract.geminiVersion("gemini:11")); assertNull(Contract.geminiVersion("phone"))
+    }
+
+    @Test fun findingsAreInTheOrderOfTheRulesAndNameTheSkillWhenItIsNotIdentified() {
+        val c = ContractCounts(stepsPastWindow = 36, staleNudges = 26, pendingHolds = 45, unknownCaptureStatus = 16, unstampedRecent = 21, hardNoStep = 2, routinesNoWindow = 18)
+        assertEquals(
+            "Memory health: 36 steps past their time, 26 stale nudges, 45 pending holds, 16 captures with a status the skill does not know, 21 recent writes with no stamp, 2 hard deadlines in lead with no step, 18 routines with no window, Gemini skill not identified",
+            ContractCheck.line(c, null),
+        )
+        assertEquals("Memory health: 2 hard deadlines in lead with no step", ContractCheck.line(ContractCounts(hardNoStep = 2), "gemini:11"))
+        assertEquals("Memory health: all clear", ContractCheck.line(ContractCounts(), "gemini:11"))
+        assertEquals(ContractCheck.specs.map { it.key }, ContractCheck.specs.map { it.key }.distinct(), "one spec per key")
+    }
+
+    @Test fun theCountsComeFromTheRowAndAnOldRowSaysNothing() {
+        val row = mapOf("ready" to json(1), "c_steps_past_window" to json(36), "c_stale_nudges" to json(26), "c_hard_no_step" to json(2))
+        val ws = WorkingSetReader.fromRow(row, t0, "c", "UTC")
+        assertEquals(ContractCounts(stepsPastWindow = 36, staleNudges = 26, hardNoStep = 2), ws.contract)
+        assertNull(WorkingSetReader.fromRow(mapOf("ready" to json(1)), t0, "c", "UTC").contract, "a copy saved before the counts existed is not 'all clear'")
+    }
+
+    /** One text per rule: the count the working set reads, the ids the live check lists and Today's phrase all come from the same spec, and the read carries each. */
+    @Test fun theLiveChecksAndTheCountsShareOneMatch() {
+        assertEquals(ContractCheck.specs.size, IntegrityChecks.contract.size)
+        for ((spec, check) in ContractCheck.specs.zip(IntegrityChecks.contract)) {
+            assertEquals("${spec.match} RETURN n.id AS id", check.cypher, spec.key)
+            assertTrue("CALL { ${spec.match} RETURN count(n) AS ${spec.column} }" in WorkingSetReader.QUERY, "the read counts ${spec.key}")
+            assertTrue(", ${spec.column}" in WorkingSetReader.QUERY.substringAfterLast("RETURN ready"), "and returns it")
+            assertTrue("RETURN" !in spec.match && spec.match.startsWith("MATCH"), spec.key)
+        }
+        assertTrue(IntegrityChecks.contract.none { it in IntegrityChecks.all }, "drift is measured, not part of the importer's checks")
+        val counts = ContractCheck.countCalls() + ContractCheck.columns()
+        assertTrue("n.text" !in counts && "n.title" !in counts && "n.body" !in counts && "transcript" !in counts, "counts only: no text is selected")
+    }
+
+    @Test fun theUnknownCaptureStatusRuleIsTheSkillsList() {
+        val rule = ContractCheck.specs.first { it.key == ContractCheck.UNKNOWN_CAPTURE_STATUS }.match
+        for (s in Contract.CAPTURE_STATUSES) assertTrue("'$s'" in rule)
+        assertFalse("'sorted'" in rule, "`sorted` (16 in the graph) is outside the contract")
+    }
+
+    // ---- the conflict flag
+
+    private fun base(step: Intention) = WorkingSet(
+        readAt = t0, connection = "c", tz = "UTC", ready = true, profile = emptyMap(), intentions = listOf(step), sections = JsonObject(emptyMap()),
+        unsortedRaw = 0, unsortedInbox = 0, oldestUnsortedMs = null, geminiBy = null,
+    )
+
+    private fun later(id: String, untilMs: Long, at: Long) =
+        PhoneChange("c1", at, ChangeKind.LATER, ChangeTarget(id, "x", "T"), mapOf(PhoneChange.UNTIL to untilMs.toString()), "why", "today")
+
+    /** The graph's steps carry no `by`: a step Gemini wrote after the entry, at the minute the entry asked for, is the entry applied, not a conflict. */
+    @Test fun anUnstampedStepAtTheAskedMinuteIsNotAConflict() {
+        val asked = t0 + 3_600_000L
+        val unstamped = base(Intention("w1", "Call", asked + 5_000, "remind", "r", "m9", "normal", null, createdMs = t0 + 1_000))
+        assertTrue(Overlay.apply(unstamped, listOf(later("w1", asked, t0)), t0).conflicts.isEmpty(), "30/2.2 same minute, no stamp: not a conflict")
+        val elsewhere = base(Intention("w1", "Call", asked + 2 * 60_000L, "remind", "r", "m9", "normal", null, createdMs = t0 + 1_000))
+        assertEquals(setOf("c1"), Overlay.apply(elsewhere, listOf(later("w1", asked, t0)), t0).conflicts, "a different minute is Gemini's newer word")
+        val stamped = base(Intention("w1", "Call", asked, "remind", "r", "m9", "normal", "gemini:11", createdMs = t0 + 1_000))
+        assertTrue(Overlay.apply(stamped, listOf(later("w1", asked, t0)), t0).conflicts.isEmpty())
+    }
+
+    /** 30/7.1 The stamp of the skill that wrote the graph comes from the Contract node (the scan of Events and Moves for `by` is gone). */
+    @Test fun theGeminiStampComesFromTheContractNode() {
+        val q = WorkingSetReader.QUERY
+        val line = q.lines().first { "gemini_by" in it }
+        assertTrue("c.skill_version" in line && "'gemini:'" in line, "30/7.1 the stamp is the contract's: $line")
+        assertTrue("(c:Contract {id: 'contract'})" in q && "e:Event OR e:Move" !in q, "30/7.1 no scan of by")
+        assertNotNull(Contract.GEMINI_BY_PREFIX)
+    }
+}

@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.conversation
 import com.kbhatiya999.jarvis.core.FakePlatform
 import com.kbhatiya999.jarvis.core.Jarvis
 import com.kbhatiya999.jarvis.core.Message
@@ -10,6 +11,12 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import dev.freellm.ChatMessage
+import dev.freellm.LlmException
+import dev.freellm.ModelOutcome
+import dev.freellm.ModelRef
+import dev.freellm.PingKind
+import dev.freellm.Provider
 
 /** The orchestration: router, runtime, hand-off, queue and the settings that feed them, with a fake graph and a fake model. */
 class MemoryTest {
@@ -21,7 +28,7 @@ class MemoryTest {
         host: HandOffHost? = FakeHost(),
         configure: MemorySettings.() -> Unit = {},
     ): Memory {
-        val m = Memory(jarvis, graph, chat)
+        val m = Memory(jarvis, graph, chat).also { it.settings.inboxWall = false }
         m.settings.offloadFirst = false; m.settings.clearWaiting() // these tests are about the phone running requests itself; offload first has its own tests
         m.handOffHost = host
         m.settings.apply {
@@ -33,6 +40,8 @@ class MemoryTest {
             resetChosen(TaskClass.LIGHT); resetChosen(TaskClass.HEAVY)
             Provider.entries.forEach { p -> custom(p).forEach { removeCustom(p, it) } } // the Jarvis singleton keeps names other tests added
             setDeferred(emptyList()); clearPendingHandOffs(); geminiQuotaUntil = 0L
+            // Chat lines other tests left in the shared conversation count as written, so a hand-off here records no talk from them (talk= in its context line).
+            jarvis.chats.clearAll() // 22/4.4: a Talk record is per thread now, so chats other tests left in the shared Jarvis must go, not just be counted as written
             // What was seen of each model, and the pins, live in the shared singleton too: start every test from nothing seen, ranked automatically.
             ModelCatalog.listed().forEach { clearModelStats(it.ref) }
             TaskClass.entries.forEach { setPinned(it, null) }; autoRanking = true
@@ -129,10 +138,13 @@ class MemoryTest {
     @Test fun aSpokenHandOffOffersInsteadOfOpening() = runBlocking {
         val host = FakeHost()
         val before = cards().size
-        val a = memory(FakeChat(call("escalate", "reason" to "a release plan")), host = host).ask("plan my release", Source.VOICE)
+        val m = memory(FakeChat(call("escalate", "reason" to "a release plan")), host = host)
+        val a = m.ask("plan my release", Source.VOICE)
         assertIs<Answer.HandedOff>(a)
-        assertEquals(false, host.prompts.single().second)
-        assertEquals(before + 1, cards().size, "the chat also gets the card, so it can be tapped later")
+        assertTrue(host.prompts.isEmpty(), "36/3.1 nothing is copied or opened by a spoken request")
+        assertEquals(listOf(1), host.tabOffers, "the Gemini tab is offered, with the one request waiting")
+        assertEquals(1, m.settings.waiting().size)
+        assertEquals(before + 1, cards().size, "the chat also notes it")
     }
 
     @Test fun theToggleRunsTheDeepSideHereOnTheChosenModel() = runBlocking {
@@ -142,6 +154,7 @@ class MemoryTest {
             powerful = true; setKey(Provider.GROQ, "gk")
             addCustom(Provider.GROQ, "my-own-model"); setChosen(TaskClass.HEAVY, listOf(ModelRef(Provider.GROQ, "my-own-model")))
         }
+        m.tokenLimit = { null } // a model with room: the free Groq limit would send the whole deep lane elsewhere (19/4.1)
         val host = m.handOffHost as FakeHost
         assertEquals(Answer.Replied("Brief done.", false), m.ask("how did my week go?", Source.TEXT))
         assertEquals(2, chat.models.size)
@@ -237,6 +250,7 @@ class MemoryTest {
         val tooBig = LlmException("Groq: Request too large for model `qwen/qwen3.8-27b` in organization `org_abc` on tokens per minute", status = 413, tooLarge = true)
         val chat = FakeChat(tooBig, say("Done, kb."))
         val m = memory(chat) { setKey(Provider.GROQ, "gsk_test"); powerful = true }
+        m.tokenLimit = { null } // the provider's own 413 (the app's estimate let it through): 19/4.1's check is lifted to reach it
         m.settings.setChosen(TaskClass.LIGHT, listOf(groqA, groqB, gemini))
         m.settings.noteModelOutcome(groqA, ModelOutcome(now, true, PingKind.OK, 400, test = true)); m.settings.noteModelOutcome(groqB, ModelOutcome(now, true, PingKind.OK, 500, test = true))
         m.settings.noteModelOutcome(gemini, ModelOutcome(now, true, PingKind.OK, 1900, test = true))

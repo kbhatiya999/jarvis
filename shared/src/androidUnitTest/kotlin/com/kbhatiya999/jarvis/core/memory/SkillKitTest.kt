@@ -48,12 +48,13 @@ class SkillKitTest {
     @Test fun noPhoneLaneCarriesAGeminiOnlyPart() {
         val only = SkillParts.ALL.filter { it.geminiOnly }
         assertEquals(
-            setOf("graph.journal", "filing.journal", "shape.journal", "shape.moodReading", "shape.markJournalSorted", "shape.deleteJournal", "ask.journal", "query.journal1", "query.journal2"),
-            only.map { it.id }.toSet(), "exactly the journal parts are for Gemini alone",
+            setOf("shape.planPhoneStep", "graph.journal", "filing.journal", "shape.journal", "shape.moodReading", "shape.markJournalSorted", "shape.deleteJournal", "ask.journal", "query.journal1", "query.journal2", "graph.rhythm", "charter.kinds", "charter.reorg", "shape.resultOn", "shape.reorgSnapshot", "shape.applyReorgEnd", "shape.applyReorgPause", "shape.applyReorgConvert", "shape.applyReorgMove", "shape.applyReorgArea", "shape.applyReorgTime", "shape.applyReorgRoutine", "shape.applyReorgUndo", "shape.applyReorgGoal", "graph.goal", "shape.goal", "shape.advance", "shape.review", "charter.goals", "query.goals", "query.flexRoutines", "query.reorgPreview", "graph.basics", "shape.basics", "ask.basics", "query.basicsAge", "shape.geminiSession", "ask.session", "graph.capture", "filing.captures", "shape.linkCapture", "shape.settleCapture", "shape.endWant", "shape.moveTime", "shape.editItem", "ask.inbox", "query.capturesCount", "query.captures", "query.same", "graph.phoneChange", "filing.phoneChanges", "shape.settlePhoneChange", "shape.phoneSynced", "shape.talkOutcome", "ask.phone", "query.phoneChangesCount", "query.phoneChanges", "graph.contract", "shape.contract", "shape.routine", "shape.applyResult", "shape.applyPostpone", "shape.applyAck", "shape.applyRaised", "shape.applySpoke", "shape.applyLapsed", "shape.applyWithdraw", "charter.plan", "charter.routines", "ask.contract", "query.contractAge", "query.stepLoad"),
+            only.map { it.id }.toSet(), "exactly the journal parts and the Basics parts (14/3) are for Gemini alone",
         )
         for (lane in Lane.entries) {
             val text = SkillKit.compose(lane, "Asia/Kolkata", "name kb", "now", 8, false, wake = if (lane == Lane.WAKE) "It is 6 pm." else null)
-            for (p in only) assertFalse(p.text.take(40) in text, "${lane.name} carries ${p.id}")
+            // 14/7.2 the brief lane alone carries the Basics record and its write shape (it writes them for the full brief)
+            for (p in only.filter { lane != Lane.BRIEF || it.id !in setOf("graph.basics", "shape.basics") }) assertFalse(p.text.take(40) in text, "${lane.name} carries ${p.id}")
         }
         val gemini = SkillText.gemini()
         for (p in only) assertTrue(p.text.take(40) in gemini, "${p.id} is in the Gemini skill")

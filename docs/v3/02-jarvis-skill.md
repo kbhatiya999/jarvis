@@ -89,6 +89,8 @@ When the schema changes, regenerate GRAPH and the COMMANDS queries; leave the re
 
 ## 5. Commands and the queries they run
 
+> **Plan 14 (skill text v8, 2026-11-30):** the planned steps (next nudges, pending Moves) are a filtered list Gemini chose, not the truth; how things stand is always read from the graph with the queries, and the plan answers only "what will you raise next" (the `charter.truth` part, `ask.planned`, the `PLANNED` query). Routing on the phone and "briefs" are chosen by the model by meaning through tool calls, never typed commands or keyword rules.
+>
 > **Superseded by skill text v4 (section 10):** there are no commands any more. The queries below still exist; the skill now says which
 > ones serve what people ask in plain words.
 

@@ -1,5 +1,7 @@
 # 8. Decisions, gaps, unverified, and traps
 
+> Decision 2026-12-03 ([36](36-gemini-handoff-only-in-gemini-tab.md) 1.1): the Gemini tab is the single place that opens Gemini or hands work to it; other screens show at most the tab's dot. Not verified on a phone. Typed text can no longer be sent to Gemini at once from the message bar (the tab has no text box).
+
 ## 1. Decisions that shaped the code (newest last)
 
 | Date | Decision | Where it shows |
@@ -19,6 +21,9 @@
 | 2026-11-29 | **the journal lives in the graph and Gemini alone sorts it**: entries are written by the phone with no model (Journal tab, a typed "journal ..." in the chat, `save_journal` by voice); no phone lane carries the sort rule; vault entries are typed only and never counted or sorted | `SkillPart.geminiOnly`, `Memory.journal`, [09](09-journal-today-screens.md) |
 | 2026-11-29 | the bottom bar is **Chat, Today, Wake, Journal, Settings**; Wake wakes Jarvis from any screen like "Jarvis wake up" (and sleeps it while awake) | `UiKit.BottomBar`, `WakeButton.kt`, `WakeAction` |
 | 2026-11-29 | **the handover is part of every change**: a plan numbers its changes x.y, the handover gets a placeholder per number before any code, and the doc is updated in the same commit | [AGENTS.md](../../AGENTS.md), [09](09-journal-today-screens.md), `HandoverGuardTest` |
+
+| 2026-11-30 | **the planned talks and reminders are not the truth** (owner): they are priorities Gemini chose and filtered; how things stand is read from the graph with proper calls, and the plan answers only "what is planned next"; routing is by the model through tools (`truth`, `plan`), never keywords; the rule is in the skill (`charter.truth`, skill version 8) and in every phone lane; a wake asks the graph before it speaks about a planned talk (`PlanCheck`) | [14](14-conversation-and-context.md) 2.1 to 2.5, `PlanVsTruthGuardTest` |
+| 2026-11-30 | **no rant mode: a talk waits for the person to finish, and cut words are kept** (owner): nothing ends a talk while they speak (`SpeechHold`, 15 min ceiling), a turn ends only after 2 s of real silence (`LiveSession.SILENCE_MS`, was 900 ms), words of a turn cut off by the session closing are written as said (`Memory.keepSaid`); the listening mode and the Gemini target are changed by voice (`set_listen_mode`, `set_gemini_target`) | `SpeechHold.kt`, `LiveSession.kt`, `Memory.keepSaid`, `Tools.kt`, `AndroidListenMode.kt`, `ActiveModeService.kt`; [15](15-speak-freely-and-voice-switches.md) |
 
 Standing principles from the owner: no keyword rules or commands (a model understands plain words); nothing is claimed saved unless the tool or the graph said so; private and vault nodes never reach a third party unasked; free API limits are the scarce resource, so prefer no model, then one cheap request, then Gemini; setup lives in the app and Tilt, never auto-open URLs; the app links only to pages where the person acts, never to documentation.
 
@@ -41,6 +46,7 @@ Nothing from 2026-11-29 has been reported back from the phone. In particular: **
 ## 4. Traps (each cost time once)
 
 **Environment**
+- Changing `Inbox.STATEMENT` (16/3.1) is not free: `WalledGraph` lets through exactly that text (16/3.4), so Captures already in the write queue with the old text would be refused. New facts about a talk go into its notes or proposals instead (16/4.4), or the change keeps the old text allowed too.
 - macOS has BSD `sed`: no `\b`, `-i ''`; edit multi-line code with Python or perl.
 - A skipped live test looks like a pass; check testcase times. Gradle may not pass environment variables to a reused daemon: use `--no-daemon`.
 - `mise run test` and `lint` use `--no-daemon`; first runs are slow.
@@ -90,6 +96,27 @@ Nothing from 2026-11-29 has been reported back from the phone. In particular: **
 - **Open:** the wrong "partial" result on the kitchen-cloths routine (key `<routine id>|2026-11-29`) is still in the user's Aura database; repairing it waits for their OK.
 
 ## Added by page [11](11-accounts-and-hyper-fix.md) (2026-11-29)
-- **Decisions:** accounts live in one Accounts area (Settings, the three dots, Essentials), keys left Models; the Gemini email is typed in its Essentials row; the Gemini app extras (type, Task, send, Live, open chat) need the "Jarvis Gemini helper" and are off by default; Share to Jarvis keeps an answer as a note.
+- **Decisions:** accounts live in one Accounts area (Settings; since 24/2.1 not the three dots, and since 24/3.1 Essentials is the "Every day" list at the top of Settings), keys left Models; the Gemini email is typed in its Essentials row; the Gemini app extras (type, Task, send, Live, open chat) need the "Jarvis Gemini helper" and are off by default; Share to Jarvis keeps an answer as a note.
 - **Traps:** an accessibility service only sees view ids when its configuration has `flagReportViewIds`; Gemini's chat screen has unlabelled and non-clickable controls (Task, the picture), so the helper taps by position; `putIfAbsent` is JVM-only (iOS targets).
 - **Not verified on a phone:** Accounts, the helper's steps, the share target, Live.
+
+## Added by page [21](21-phone-copy-and-change-log.md) (2026-12-02)
+- **Decision (owner, 2026-12-01):** behind the wall the phone works on its own copy; its changes are a log; Gemini applies them on request; then the copy is replaced.
+- **Trap:** a test or screen that sets `workingSet.value` by hand has no base: use `Memory.setBase`. Tests that share one platform must clear `phone_changes.json` and `phone_copy.json`.
+- **Not seen working:** the `PhoneChange` write on the real instance, the skill's new parts in Gemini, the schema upgrade, the Today section (21/8.3). Open: Gemini's skill version 11 must be pasted; `PromptGoldenTest`/`GeminiSkillTest` need re-pinning by the session changing the skill. A conflict on a deadline relies on its `updated_at`.
+- **Not built:** 21/3.9F and 21/9.1F to 9.6F.
+
+## Added by page [25](25-freellm-library.md) (2026-12-02)
+- **Decision (owner, 2026-12-02):** every LLM chat call goes through the `freellm` module (package `dev.freellm`), written so it can be published later; FreeLLMAPI's public catalogue is its source of truth for models, tiers and limits, with local overrides on top.
+- **Trap:** FreeLLMAPI's repository has **no data file** (its model facts are TypeScript migrations); the module uses the signed monthly feed `https://api.freellmapi.co/v1/latest`. Its data's licence is **not stated** (only the code is MIT): ask the author before publishing the library with the file inside, or fetch it at first use (25/2.4F). Bundled files are the feed byte for byte: do not reformat them (`SignatureTest` fails), use `mise run freellm:sync`.
+- **Done (25/6.8):** the four typealiases (`Provider`, `ModelRef`, `Grade`, `PingKind`) in `LlmProvider.kt` are gone; the screens import `dev.freellm`. `FreeLlmGuardTest` keeps them gone.
+- **Trap (25/6):** do not add a provider URL, an `OpenAiCompatClient`, or a retry, rest or key rule for a provider anywhere but the `freellm` module: go through `FreeLlm` (`chat`, `run`, `walk`). A new OpenAI-compatible provider is one `Provider` entry (25/6.6). The state the library writes to (key rests, a provider's hold, the model record) is still kept by `MemorySettings`; moving it is 25/6.10F.
+- **Trap:** an override for a model FreeLLMAPI dropped fails the tests with the model's name (25/2.3): after a sync, fix `JarvisCatalogue` or the library's `overrides.json`, do not edit the snapshot.
+- **Trap:** the iOS app must add `freellmapi-catalog.json`, `freellmapi-source.json` and `overrides.json` to its bundle when iOS work resumes (`BundledData.ios.kt` reads them by name); not done, `ios/` was not touched.
+- **Not through the library:** the Gemini Live voice (`LiveSession`'s WebSocket). **Not built:** 25/2.4F, 25/3.5F, 25/3.6F.
+- **Not seen working:** a real provider call through the moved code (no live call was made); the test suites and the iOS compile are what cover it.
+
+## Changed by page 34
+
+- 34/1.2: the bottom bar is seven slots (Chat, Today, Structure, Wake, Gemini, Journal, Settings), labels 11 sp, a dot on Gemini while a newer skill is waiting (`SkillUpdate`). The tightness of "Structure" at 360 dp is **not verified on a phone**.
+- 34/1.4: the Gemini tab's Reconnect button makes the web helper type **and send** `@jarvis brief` whatever the "Type and send" setting says (`HandOffHost.sendOnWeb`); not seen working on a phone. See [34](34-gemini-tab-skill-update-and-reconnect.md).

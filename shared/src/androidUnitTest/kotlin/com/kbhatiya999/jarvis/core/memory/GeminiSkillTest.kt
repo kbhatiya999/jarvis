@@ -28,6 +28,18 @@ class GeminiSkillTest {
         assertFalse("timezone: '" in text, "no timezone literal: the profile's timezone comes in as a parameter")
     }
 
+    /** 17/1.3 The skill sets its own database up: it holds every statement the app's setup runs, and no longer stops on a database that is not set up. */
+    @Test fun theSkillCanSetItsOwnDatabaseUp() {
+        val text = GeminiSkill.instructions()
+        assertTrue("follow SETUP" in text && "\nSETUP. " in text, "a database that is not set up leads to SETUP")
+        assertFalse("write nothing at all, and stop" in text, "the skill no longer stops on a database that is not set up")
+        for (s in MemorySchema.ddl) assertTrue(s in text, "the setup lists: $s")
+        assertTrue(MemorySchema.SEED_ONE in text && MemorySchema.CHECK_QUERY in text && MemorySchema.STATE_QUERY in text)
+        assertEquals(MemorySchema.ddl.size, MemorySchema.NAMES.toSet().size, "one unique name per statement")
+        assertTrue("force" in text && "never changes or deletes anything" in text, "a forced setup only adds")
+        assertTrue(GeminiSkill.convertInstructions().startsWith(text), "the convert text carries the setup too")
+    }
+
     @Test fun theToolsAreTheConnectorsNotTheAppsOwn() {
         val text = GeminiSkill.instructions()
         assertTrue("Get Neo4j Schema, Read Cypher and Write Cypher" in text)

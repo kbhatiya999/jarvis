@@ -64,89 +64,76 @@ fun ContactsScreen(vm: JarvisViewModel) {
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
-    BackHandler { vm.closeScreen() }
-
-    Column(
-        Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AppButton("Back", ButtonKind.Text) { vm.closeScreen() }
-            Text("Contacts", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        }
-        Text(
-            "Add a friend's Jarvis, then ask yours: \"tell Priya's Jarvis I'll be late\". Their Jarvis passes it on. " +
-                "Messages are end-to-end encrypted and carried by the free ntfy.sh relay, which keeps them up to 12 hours.",
-            color = Ui.Muted,
-        )
-
-        HorizontalDivider()
-        Text("Your Jarvis", fontWeight = FontWeight.Bold)
-        Text("Your name and your Jarvis address are in Accounts: send the address to a friend who uses Jarvis.", fontSize = 13.sp, color = Ui.Muted)
-        AppButton("Open Accounts", ButtonKind.Secondary) { vm.open("accounts", "contacts") }
-
-        if (requests.isNotEmpty()) {
-            HorizontalDivider()
-            Text("Requests", fontWeight = FontWeight.Bold)
-            requests.forEach { r ->
-                AppCard {
-                    Text("${r.name}'s Jarvis (not in your contacts) says:", fontSize = 13.sp, color = Ui.Warn)
-                    Text(r.text)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AppButton("Accept", ButtonKind.Text) {
-                            vm.jarvis.acceptRequest(r)
-                        }
-                        AppButton("Ignore", ButtonKind.Text) { book.dismissRequest(r) }
+    // 37/2.7 a page of blocks: the contacts (with what Jarvis does for them), requests, add one, and where your own address is.
+    Page("Contacts", onBack = { vm.closeScreen() }) {
+        if (requests.isNotEmpty()) Block("Requests") {
+            requests.forEachIndexed { i, r ->
+                if (i > 0) BlockDivider()
+                Text("${r.name}'s Jarvis (not in your contacts) says:", fontSize = 13.sp, color = Ui.Warn)
+                Text(r.text)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppButton("Accept", ButtonKind.Done) {
+                        vm.jarvis.acceptRequest(r)
                     }
+                    AppButton("Ignore", ButtonKind.Text) { book.dismissRequest(r) }
                 }
             }
             Text("The name is what they chose; rename them after accepting if needed.", fontSize = 13.sp, color = Ui.Muted)
         }
 
-        HorizontalDivider()
-        Text("Add a contact", fontWeight = FontWeight.Bold)
-        OutlinedTextField(
-            value = newAddress,
-            onValueChange = { v ->
-                newAddress = v
-                error = null
-                if (newName.isBlank()) book.extractName(v)?.let { newName = it }
-            },
-            label = { Text("Their Jarvis address") },
-            placeholder = { Text("Paste what they shared") },
-            modifier = Modifier.fillMaxWidth(),
-            maxLines = 4,
-        )
-        OutlinedTextField(
-            value = newName,
-            onValueChange = { newName = it.take(40); error = null },
-            label = { Text("Name") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        error?.let { Text(it, color = Ui.Bad, fontSize = 13.sp) }
-        AppButton("Add", ButtonKind.Primary, enabled = newAddress.isNotBlank()) {
+        Block("Contacts") {
+            Text(
+                "Add a friend's Jarvis, then ask yours: \"tell Priya's Jarvis I'll be late\". Their Jarvis passes it on. " +
+                    "Messages are end-to-end encrypted and carried by the free ntfy.sh relay, which keeps them up to 12 hours.",
+                color = Ui.Muted, fontSize = 13.sp,
+            )
+            if (contacts.isEmpty()) Text("None yet.", color = Ui.Muted)
+            contacts.forEach { c ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(c.name, Modifier.weight(1f))
+                    AppButton("Remove", ButtonKind.Danger) { confirmRemove = c }
+                }
+            }
+            confirmRemove?.let { c ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Remove ${c.name}?", Modifier.weight(1f))
+                    AppButton("Remove", ButtonKind.Text) { book.remove(c); confirmRemove = null }
+                    AppButton("Cancel", ButtonKind.Text) { confirmRemove = null }
+                }
+            }
+        }
+
+        Block("Add a contact") {
+            OutlinedTextField(
+                value = newAddress,
+                onValueChange = { v ->
+                    newAddress = v
+                    error = null
+                    if (newName.isBlank()) book.extractName(v)?.let { newName = it }
+                },
+                label = { Text("Their Jarvis address") },
+                placeholder = { Text("Paste what they shared") },
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = 4,
+            )
+            OutlinedTextField(
+                value = newName,
+                onValueChange = { newName = it.take(40); error = null },
+                label = { Text("Name") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            error?.let { Text(it, color = Ui.Bad, fontSize = 13.sp) }
+            AppButton("Add", ButtonKind.Done, enabled = newAddress.isNotBlank()) {
                 error = if (book.extractAddress(newAddress) == me.address) "That's your own address." else book.add(newName, newAddress)
                 if (error == null) { newName = ""; newAddress = "" }
             }
+        }
 
-        HorizontalDivider()
-        Text("Contacts", fontWeight = FontWeight.Bold)
-        if (contacts.isEmpty()) Text("None yet.", color = Ui.Muted)
-        contacts.forEach { c ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(c.name, Modifier.weight(1f))
-                AppButton("Remove", ButtonKind.Danger) { confirmRemove = c }
-            }
+        Block("Your Jarvis") {
+            Text("Your name and your Jarvis address are in Accounts: send the address to a friend who uses Jarvis.", fontSize = 13.sp, color = Ui.Muted)
+            AppButton("Open Accounts", ButtonKind.Open) { vm.open("accounts", "contacts") }
         }
-        confirmRemove?.let { c ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Remove ${c.name}?", Modifier.weight(1f))
-                AppButton("Remove", ButtonKind.Text) { book.remove(c); confirmRemove = null }
-                AppButton("Cancel", ButtonKind.Text) { confirmRemove = null }
-            }
-        }
-        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -157,7 +144,7 @@ internal fun JarvisIdentityBlock(vm: JarvisViewModel) {
     val book = vm.jarvis.contacts
     val me = remember { vm.jarvis.identity }
     var myName by remember { mutableStateOf(book.myName.value) }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Block("Your Jarvis") {
         OutlinedTextField(
             value = myName,
             onValueChange = { myName = it.take(40); book.updateMyName(myName) },

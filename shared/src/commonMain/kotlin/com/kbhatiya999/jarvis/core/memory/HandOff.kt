@@ -14,6 +14,27 @@ interface HandOffHost {
     /** 11/3.2: opens the Gemini app and starts Gemini Live (a hands-free talk). Returns one line to tell the person. */
     fun talkInGemini(): String = "This device cannot open Gemini."
 
+    /** 14/9.1 Opens Gemini (the app or the web, as [target] says) and taps its microphone: dictate, not Gemini Live. Returns one line to tell the person. */
+    fun micInGemini(target: GeminiTarget = GeminiTarget.DEFAULT): String = "This device cannot open Gemini."
+
+    /**
+     * 16/6.2: shows "N changes ready" ([title], [text]) as a notification whose tap brings the app to the front to hand off ([Memory.handOffReady]);
+     * one notification, replaced each time. Returns false when it cannot (notifications off, no platform).
+     */
+    fun changesReady(title: String, text: String): Boolean = false
+
+    /** 16/6.2: takes the "N changes ready" notification away (the talks were handed off). */
+    fun clearChangesReady() {}
+
+    /**
+     * 34/1.4 Opens Gemini on the web as the chosen account and has the helper type [prompt] and press send, whatever the "Type and send" setting says (the person tapped a button that says so). Chrome, the Gemini page only,
+     * the same helper and steps as [handOff] on the web. Returns one line to tell the person.
+     */
+    fun sendOnWeb(prompt: String): String = "This device cannot open Gemini."
+
+    /** 36/3.1 Offers the Gemini tab instead of opening Gemini (a notification whose tap opens the tab, where the one hand-off action is); [waiting] is how many requests wait. Returns one line to tell the person. */
+    fun offerTab(waiting: Int): String = "This device cannot open Gemini."
+
     /** Opens Gemini with nothing copied (the "Ask Gemini" button): a new chat, as the chosen Google user. Returns one line to tell the user. */
     fun openGemini(interactive: Boolean, target: GeminiTarget = GeminiTarget.DEFAULT): String = "This device cannot open Gemini."
 }
@@ -24,9 +45,9 @@ interface HandOffHost {
  * is listed, so Gemini does not write it again.
  */
 object HandOff {
-    fun prompt(request: String, nowLocal: String, source: Source, why: String, saved: List<String> = emptyList(), captured: String? = null): String =
+    fun prompt(request: String, nowLocal: String, source: Source, why: String, saved: List<String> = emptyList(), captured: String? = null, talk: String? = null): String =
         "@jarvis ${withoutName(request)}\n(context: now=$nowLocal, source=${source.name.lowercase()}" +
-            (if (captured == null) "" else ", captured=$captured") + ", why handed off: $why" +
+            (if (captured == null) "" else ", captured=$captured") + (if (talk == null) "" else ", talk=$talk") + ", why handed off: $why" +
             (if (saved.isEmpty()) "" else ", already saved on the phone: ${saved.joinToString("; ")}") + ")"
 
     /**
@@ -34,9 +55,9 @@ object HandOff {
      * with its own context (what the phone captured and saved), under one `@jarvis` tag, and a context line for the whole. At most [Offload.BUNDLE_MAX_ITEMS] items and
      * [Offload.BUNDLE_MAX_CHARS] characters: [bundledCount] says how many made it, the rest wait for the next copy.
      */
-    fun bundle(items: List<TrayItem>, nowLocal: String): String {
+    fun bundle(items: List<TrayItem>, nowLocal: String, talk: String? = null): String {
         if (items.isEmpty()) return ""
-        if (items.size == 1) items.single().let { return prompt(it.text, nowLocal, it.source, it.why, it.saved, it.captured) }
+        if (items.size == 1) items.single().let { return prompt(it.text, nowLocal, it.source, it.why, it.saved, it.captured, talk) }
         val taken = bundled(items, nowLocal)
         return buildString {
             append("@jarvis several things from my phone, in the order I said them. Do each one in turn, and say what you did for each.\n")
@@ -44,7 +65,7 @@ object HandOff {
                 append("\n${i + 1}. ${withoutName(it.text)}\n   (captured=${it.captured ?: "none"}, source=${it.source.name.lowercase()}, why handed off: ${it.why}" +
                     (if (it.saved.isEmpty()) "" else ", already saved on the phone: ${it.saved.joinToString("; ")}") + ")")
             }
-            append("\n(context: now=$nowLocal, source=bundle, items=${taken.size})")
+            append("\n(context: now=$nowLocal, source=bundle, items=${taken.size}" + (if (talk == null) "" else ", talk=$talk") + ")")
         }
     }
 
@@ -74,4 +95,14 @@ object HandOff {
 
     /** What to tell the user after the prompt is copied. */
     const val INSTRUCTION = "Copied. In Gemini, start a Task chat (not Chat), paste and send, then carry on the conversation there. I will keep track of it here and tell you what changed."
+}
+
+/** 38/1.1 The words of the "?" at the top of the Gemini tab: short, three lines. */
+object HandOverHelp {
+    const val TITLE = "How this tab works"
+    val LINES = listOf(
+        "Waiting is what Gemini has to sort: your talks, changes made on this phone, unsorted notes and your requests.",
+        "Queue adds one more request to it, once.",
+        "Hand over sends everything that waits in one go. You do not have to queue first.",
+    )
 }

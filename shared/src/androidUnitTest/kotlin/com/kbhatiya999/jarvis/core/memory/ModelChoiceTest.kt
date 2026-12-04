@@ -7,6 +7,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import dev.freellm.ModelRef
+import dev.freellm.Provider
 
 /** The model lists (free tier, newest first) and the ticks that choose which models run light and heavy requests. */
 class ModelChoiceTest {
