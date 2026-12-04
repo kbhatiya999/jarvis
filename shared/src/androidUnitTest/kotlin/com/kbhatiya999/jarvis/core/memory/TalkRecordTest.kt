@@ -34,7 +34,7 @@ class TalkRecordTest {
         val long = (1..100).map { Talks.Line(it % 2 == 1, "line $it " + "z".repeat(900), it.toLong()) }
         val lines = Talks.linesOf(long)
         assertEquals(Talks.MAX_LINES, lines.size); assertTrue(lines.first().contains("line 1 ") && lines.last().contains("line 100 "))
-        assertTrue(lines.all { it.length <= Talks.LINE_MAX + 10 })
+        assertTrue(lines.all { it.length <= Talks.LINE_CHARS + 10 })
     }
 
     // ---- the phone writes them

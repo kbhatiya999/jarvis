@@ -120,3 +120,6 @@ Nothing from 2026-11-29 has been reported back from the phone. In particular: **
 
 - 34/1.2: the bottom bar is seven slots (Chat, Today, Structure, Wake, Gemini, Journal, Settings), labels 11 sp, a dot on Gemini while a newer skill is waiting (`SkillUpdate`). The tightness of "Structure" at 360 dp is **not verified on a phone**.
 - 34/1.4: the Gemini tab's Reconnect button makes the web helper type **and send** `@jarvis brief` whatever the "Type and send" setting says (`HandOffHost.sendOnWeb`); not seen working on a phone. See [34](34-gemini-tab-skill-update-and-reconnect.md).
+
+## Found at the v1.0.5 release (2026-12-04)
+- **A Kotlin name that is a C macro breaks the iOS framework.** `Talks.LINE_MAX` (in `shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/Talks.kt`) went into the generated Objective-C header as `@property ... LINE_MAX`. `limits.h` defines `LINE_MAX` as a number, so the header did not parse and `mise run ios:release-build` failed. `compileKotlinIosSimulatorArm64` still passed, because it never parses the header. The constant is now `LINE_CHARS`. Avoid public names that are C or POSIX macros (`LINE_MAX`, `PATH_MAX`, `NAME_MAX`, `EOF`, `NULL`, `TRUE`, `FALSE`, `MIN`, `MAX`). The release builds the iOS app, so a change there is caught at release, not in routine work.

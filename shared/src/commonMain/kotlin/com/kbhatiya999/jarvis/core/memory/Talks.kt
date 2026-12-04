@@ -15,7 +15,7 @@ object Talks {
 
     /** Lines kept per talk (the first half and the last half when there are more) and characters per line. */
     const val MAX_LINES = 40
-    const val LINE_MAX = 600
+    const val LINE_CHARS = 600
 
     /** [lines] (oldest first) grouped into talks. */
     fun group(lines: List<Line>, gapMs: Long = GAP_MS): List<List<Line>> {
@@ -37,9 +37,9 @@ object Talks {
         return first.text.replace(Regex("\\s+"), " ").trim().take(100) + if (more > 0) " (+$more line${if (more == 1) "" else "s"})" else ""
     }
 
-    /** The lines as stored: "You: ..." and "Jarvis: ...", each cut at [LINE_MAX]; a long talk keeps its first and last halves. */
+    /** The lines as stored: "You: ..." and "Jarvis: ...", each cut at [LINE_CHARS]; a long talk keeps its first and last halves. */
     fun linesOf(group: List<Line>): List<String> {
-        val all = group.map { (if (it.fromUser) "You: " else "Jarvis: ") + it.text.replace(Regex("\\s+"), " ").trim().take(LINE_MAX) }
+        val all = group.map { (if (it.fromUser) "You: " else "Jarvis: ") + it.text.replace(Regex("\\s+"), " ").trim().take(LINE_CHARS) }
         return if (all.size <= MAX_LINES) all else all.take(MAX_LINES / 2) + all.takeLast(MAX_LINES / 2)
     }
 }
