@@ -1,0 +1,89 @@
+# Jarvis Data & Sync Contract (`SCHEMA_VERSION = 5`)
+
+**Code-Guarded By:** `SchemaDocGuardTest.kt`, `ContractTest.kt`, `IntegrityChecks.kt`  
+**Source Definitions:** `MemorySchema.kt`, `Contract.kt`, `Basics.kt`, `SkillParts.kt`, `ParaHealth.kt`
+
+---
+
+## 1. Active Neo4j Node Labels
+
+### PARA Storage & Notes (`MemorySchema.labels`)
+- **`Area`** `{id, slug, title, standard, charter, default_visibility, reviewed_at}` — ongoing responsibility with a standard (`PART_OF` Area nesting max 2 levels).
+- **`Project`** (also `:Want`) `{id, title, outcome, status, due_at, due_kind, open_ended, lead_days, criticality, progress, horizon}` — finite effort with an outcome and finish line. Linked via `SERVES` -> `Area`. **Never `:Note`, never `IN` an `Area`.**
+- **`Resource`** `{id, title, topic, status, last_used_at}` — top-level interest/reference container with no standard. **Never `:Note`, no `IN` edge.**
+- **`Archive`** `{id: 'archive', title: 'Archive'}` — singleton holding retired/completed/on-hold items (`IN {at, from}`).
+- **`Note`** `{id, title, body, visibility, created_at, updated_at, kind, principle_kind}` — single unified note label. Optional `kind`: `'note' | 'principle' | 'protocol' | 'lesson' | 'dynamic' | 'price'` (principles carry `principle_kind`: `'value' | 'boundary' | 'preference'`).
+
+### Execution & Jarvis Coach Edge (`MemorySchema.labels`)
+- **`Task`** (also `:Want:Note`) — single actionable next step (`fit`, `waiting_on`, `wake_at`, `horizon`, `migration_count`, `last_migrated_at`).
+- **`Routine`** (also `:Want:Note`) — recurring essential (`essential`, `time_anchor`, `win_start`, `win_end`, `days [1..7]`, `rrule`, `next_due_at`, `target_per_period`, `period`, `days_allowed`, `every_days`, `every_from`, `on_miss`, `pause_until`, `ends_on`).
+- **`Appointment`** (also `:Want:Note`) — time-anchored fixed event (`starts_at`, `ends_at`).
+- **`Obstacle`** (also `:Note`) — recurring blocker or friction (`BLOCKS` -> `:Want`; solved by `Note {kind: 'protocol'}` `RESOLVES` `Obstacle`).
+- **`Person`** `{id, title, visibility}` — world entity (`id: 'me'` is the user profile singleton).
+- **`Event`** `{id, at, type, action, origin, reason, title, key, visibility, sorted_at, mood, source, count}` — immutable log (`key = '<want>|<YYYY-MM-DD>'` for daily routine results).
+- **`State`** `{id, slot, value, expires_at}` — **exactly 7 singletons** (`activity`, `location`, `energy`, `day_mode`, `window`, `focus`, `company`). Any non-null `value` must have `expires_at`.
+
+### Mixin Label `:Want`
+Carried by `Project`, `Task`, `Routine`, `Appointment`. Shared fields:
+`status`, `criticality` (`0..3`), `due_at`, `due_kind`, `lead_days`, `next_nudge_at`, `window_end`, `nudge_action`, `nudge_reason`, `waiting_on`, `wake_at`, `fit` (`desk|home|calls|anywhere`), `horizon` (`today|week|month|future`), `migration_count`, `last_migrated_at`, `repeat_every_min`, `repeat_left`, `heavy`, `declined_reason`, `declined_at`, `done_at`.
+
+### Runtime & Sync Bus Labels (`MemorySchema.upgrades`)
+- **`Basics`** `{id: 'basics', as_of, by, scope, payload, visibility}` — compacted JSON snapshot (`max 8000` chars).
+- **`Talk`** `{id, started_at, ended_at, source, summary, lines, request, visibility, by}` — conversation transcript (`(Talk)-[:ABOUT]->(item)`).
+- **`Capture`** `{id, transcript, started_at, ended_at, where, notes, proposals, status, asking, settled_at, by, visibility}` — unclarified phone inbox item.
+- **`PhoneChange`** `{id, status, by: 'phone', kind, target, target_title, target_kind, values, why, source, capture, at, visibility, note, settled_at, settled_by}` — phone outbox mutation.
+- **`PhoneSync`** `{id: 'phone', version, at, by}` — monotonic sync counter bumped by Gemini when applying a batch.
+- **`AskWindow`** `{id, title, days, ranges, per_go, per_day, topic, status, visibility}` — proactive voice schedule constraints (`(AskWindow)-[:GOVERNS]->(want)`).
+- **`Contract`** `{id: 'contract', skill_version, schema_version, features, as_of, by}` — handshake node checked on phone sync (`EXPECTED_SKILL_VERSION = 17`, `SCHEMA_VERSION = 5`).
+
+---
+
+## 2. Allowed Relationships (`SkillParts.GRAPH_EDGES`)
+
+`IN` (item -> **one** `Project`, `Area`, `Resource`, or `Archive`; none = Inbox) · `SERVES` (`Project` -> `Area`) · `PART_OF` (`Area` -> `Area`) · `BLOCKS` (`Obstacle` -> `:Want`) · `RESOLVES` (`Note {kind: 'protocol'}` -> `Obstacle`) · `GUIDES` · `DEPENDS_ON` (`:Want` -> `:Want`) · `GOVERNS` (`Note {kind: 'principle'}` / `AskWindow` -> `:Want`) · `INVOLVES {role}` · `ABOUT` (`Event` / `Talk` -> node) · `FROM` (derived `Note` -> `Event`/`Capture`) · `SUPERSEDES`.
+
+---
+
+## 3. Contract Vocabularies (`Contract.kt`)
+
+| Field | Exact Values |
+| --- | --- |
+| `Want.status` | `forming`, `active`, `waiting`, `done`, `dropped`, `declined`, `lapsed` |
+| `Want.due_kind` | `hard`, `soft`, `none` |
+| `Event.type` | `said`, `happened`, `transition`, `done`, `partial`, `missed`, `skipped`, `unsure`, `observation`, `decline`, `refiled`, `review`, `nudge_acted`, `nudge_snoozed`, `nudge_ignored`, `nudge_dismissed`, `nudge_hold` |
+| `CLOSING_RESULTS` | `done`, `skipped`, `missed` (`partial`/`unsure` leave routine slots open) |
+| `MOVE_ACTIONS` | `remind`, `coach-toward`, `check-in`, `encourage`, `seek-context`, `rescue`, `connect-people`, `just-talk`, `hold` |
+| `MOVE_ORIGINS` | `prompted`, `noticed` |
+| `MOVE_OUTCOMES` | `pending`, `acted`, `snoozed`, `ignored`, `dismissed`, `unknown` |
+| `Capture.status` | `new`, `filed`, `discarded`, `needs-asking` |
+| `PhoneChange.status` | `new`, `applied`, `rejected`, `needs-asking` |
+| `PhoneChange.kind` | `done`, `skipped`, `partial`, `missed`, `ack_step`, `later`, `cancel_step`, `working_on_it`, `remind`, `raised`, `follow_up`, `journal`, `note`, `timed_reminder`, `withdraw`, `spoke`, `lapsed`, `reorg` |
+
+---
+
+## 4. `Basics.payload` JSON Contract (`Basics.kt`)
+
+```json
+{
+  "essentials": ["<normal title>"],
+  "hard_deadlines": [{"id": "...", "title": "...", "due": "...", "next_step": true}],
+  "overdue": [{"id": "...", "title": "...", "due": "...", "next_step": false}],
+  "top": [{"id": "...", "title": "...", "why": "..."}],
+  "private": 0,
+  "unsorted": 0,
+  "anchors": [{"label": "Office", "at": "10:30", "kind": "wake|start|meal|fixed|sleep", "ready_by": "10:00", "days": [1,2,3,4,5]}],
+  "migrate_check": [{"id": "...", "title": "...", "migration_count": 3, "last_migrated_at": "YYYY-MM-DD"}]
+}
+```
+*(Private items are counted in `"private"`, never named; `vault` items are never included in `Basics`.)*
+
+---
+
+## 5. Hard Graph Invariants (`IntegrityChecks` & `ParaHealth`)
+
+1. **Single `IN` Home:** A `Note` has at most one `IN` edge; containers (`Area`, `Project`, `Resource`) never have `IN` except `IN` -> `Archive`.
+2. **Strict PARA Separation:** `Project` links via `SERVES Area` (`has outcome`, never `:Note`); active `Project` soft WIP cap = **8** (`ParaHealth.ACTIVE_PROJECT_CAP = 8`).
+3. **Active Means Unarchived:** Archival deletes old `IN` and creates `-[:IN {at, from}]->(:Archive)`. Nothing active may live `IN` an archived container.
+4. **Acyclic Dependencies & Provenance:** Zero `DEPENDS_ON` cycles; derived `Note`s / `Obstacle`s carry `-[:FROM]->(Event)` and never loosen visibility (`normal < private < vault`).
+5. **No Secrets:** Never persist passwords, PINs, OTPs, or 12+ digit card/account numbers (record `Event {title: '[secret withheld]'}`).
+6. **Retired Labels (Do Not Recreate):** `Move`, `Step`, `Goal`, `Thing`, `Quote`, `Lesson`, `Dynamic`, `Protocol`, `Principle`.

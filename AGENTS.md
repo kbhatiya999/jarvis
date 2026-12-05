@@ -14,10 +14,20 @@
 
 ## Where the code is explained
 
-- **Start at [docs/archive/2026-12-05/handover/README.md](docs/archive/2026-12-05/handover/README.md)** (archived snapshot of `docs/handover` as of `2026-12-05`): the architecture, the request flows, the skill and prompt
-  lanes, the Android app, storage, build and test, and the traps. Read it before opening the code; where it and the
-  code disagree, the code wins (fix the doc).
-- The archived v3 product decisions and designs are in [docs/archive/2026-12-05/v3](docs/archive/2026-12-05/v3/README.md).
+- **Start at the 4 living docs in `docs/`** (kept tight and guard-tested against the code):
+  1. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): 4-layer PARA/GTD+BuJo/Coach/CQRS map, read/write boundaries, and navigation surfaces.
+  2. [docs/SCHEMA.md](docs/SCHEMA.md): active Neo4j labels, relationships, `Contract` vocabularies, `Basics` payload, and graph invariants (`SchemaDocGuardTest` fails the build if it drifts).
+  3. [docs/BEHAVIOR_SPEC.md](docs/BEHAVIOR_SPEC.md): `NowPicker`, backward anchor math, `ReadyChecks`, `Review` triage, and unified Voice/Text rules.
+  4. [docs/DECISIONS.md](docs/DECISIONS.md): append-only ADR log of architectural decisions and retired concepts.
+- Historical handover pages (`docs/handover` snapshot) and v3 design docs as of `2026-12-05` live in [docs/archive/2026-12-05/handover/README.md](docs/archive/2026-12-05/handover/README.md) and [docs/archive/2026-12-05/v3/README.md](docs/archive/2026-12-05/v3/README.md).
+
+### When to update the 4 living docs (decided 2026-12-05)
+
+- **Pure code/UI bug fix** (crash, layout glitch, wrong query filter where the rule was already right) → **No doc change**; fix the code + add a regression test + commit. Never turn living docs into a changelog.
+- **Behavior / ranking / voice-rule change** (`NowPicker`, anchor math, readiness checks, voice/text tool rules) → Update [docs/BEHAVIOR_SPEC.md](docs/BEHAVIOR_SPEC.md).
+- **Schema / property / `Basics` contract change** → Update [docs/SCHEMA.md](docs/SCHEMA.md) (`SchemaDocGuardTest` enforces this).
+- **Layer / read-write boundary / navigation change** → Update [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- **Intentional tradeoff or reversal** → Append a short ADR to [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## The handover is part of every change (rule from the owner, 2026-11-29)
 

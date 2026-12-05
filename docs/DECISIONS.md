@@ -1,0 +1,43 @@
+# Architecture Decision Records (ADR Log)
+
+*Append-only log of settled architectural decisions and retired concepts. Check here before re-proposing retired ideas.*
+
+---
+
+### ADR-001 · Zero-Server AuraDB CQRS Bus
+- **Date:** 2026-11
+- **Decision:** Run no custom application backend. Android + KMP `shared/` read Neo4j AuraDB directly, enqueue offline mutations as `PhoneChange` and `Capture` nodes, and let the Gemini Web skill settle batches and bump `PhoneSync` / rebuild `Basics`.
+- **Why:** Zero server hosting/maintenance, full inspectable graph truth in AuraDB, and clean separation between mobile capture/action and LLM clarification/structuring.
+- **Retired:** Any assumption of a custom REST middleware or server-owned sync queue.
+
+---
+
+### ADR-002 · KMP Shared Core (`shared/`) with Android-First UI (`app/`)
+- **Date:** 2026-11-18
+- **Decision:** Keep all business logic, graph queries, Cypher templates, and behavioral rules in pure Kotlin Multiplatform (`shared/commonMain`) while putting `ios/` Swift UI work on hold until the Android app stabilizes.
+- **Why:** Prevents platform logic duplication while avoiding double UI churn during rapid iteration. `:shared:compileKotlinIosArm64` must stay green.
+- **Retired:** Routine iOS UI/Xcode changes until Android hold is lifted.
+
+---
+
+### ADR-003 · Path A Schema Consolidation (Official PARA + GTD + BuJo + Coach Edge)
+- **Date:** 2026-12-05
+- **Decision:** Align the Neo4j graph to **19 active labels**: strict PARA containers (`Area`, `Project`, `Resource`, `Archive`, single `Note` with `kind`), GTD+BuJo execution (`Task` with `waiting_on`/`fit`/`horizon`/`migration_count`/`last_migrated_at`, `Appointment`, `Capture`), minimal AI Coach (`Routine`, `Obstacle`, `Person`, `State`, `Event`, `Talk`, `AskWindow`), and CQRS bus (`Basics`, `PhoneChange`, `PhoneSync`, `Contract`).
+- **Why:** 24+ overlapping custom labels (`Move`, `Step`, `Goal`, 6 `Note` subtypes) bloated the graph and forced fragile custom skill rules instead of well-established methodology semantics.
+- **Retired:** `:Step` / `HAS_STEP`, `:Move` (migrated to `:Want.next_nudge_at` + outcome `Event`s), `:Goal` / Goal Ladder (replaced by `Project`s + `Area` notes), `:Thing`, `:Quote`, and separate `:Lesson` / `:Dynamic` / `:Protocol` / `:Principle` node labels.
+
+---
+
+### ADR-004 · Replace `Today`/`Plan` Overload with `Now`, `Review`, Pure `Structure`, and Unified Voice
+- **Date:** 2026-12-05
+- **Decision:** Replace the 12-section `TodayScreen` + `PlanScreen` (and `TAB_ACTIVITY` / `SetupStrip` / `MemoryChip` in `ChatScreen`) with a 5-slot bottom bar (`Chat · Now · Wake · Review · Structure`), top-bar `Settings` gear, pure 4-bucket `ParaScreen`, and unified Voice/Text `Memory.kt` actions (removing standalone `set_timed_reminder` split-brain and "British butler" persona copy).
+- **Why:** Daily execution (`Now`) needed 1 clear primary action with anchor readiness and zero management clutter; triage/migration/future log belong in `Review`; PARA belongs in read-only `Structure`; Voice and Text must mutate the same graph truth.
+- **Retired:** `TodayScreen.kt`, `PlanScreen.kt`, `Goals.kt`, `GoalProgress.kt`, `GoalDay.kt`, `Ladder.kt`, arbitrary point-load day bars, Season Goal reviews, `TAB_ACTIVITY`, `SetupStrip`, and standalone voice timed-reminder split-brain tools.
+
+---
+
+### ADR-005 · Four Living Docs + Dated Archive
+- **Date:** 2026-12-05
+- **Decision:** Move 40+ historical `handover/`, `v2/`, `v3/`, and research docs to `docs/archive/2026-12-05/` and maintain **4 concise living documents** in `docs/`: `ARCHITECTURE.md`, `SCHEMA.md` (guard-tested against `MemorySchema.kt` & `Contract.kt`), `BEHAVIOR_SPEC.md`, and `DECISIONS.md`.
+- **Why:** Eliminates doc sprawl and prevents stale pre-Path-A docs from misleading future coding/adviser sessions. Future doc cleanups archive into `docs/archive/<YYYY-MM-DD>/`.
+- **Retired:** Top-level sprawl of stale design/handover pages in `docs/`.

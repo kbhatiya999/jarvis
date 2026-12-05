@@ -1,0 +1,74 @@
+# Jarvis Behavior Spec (`Now`, `Review`, & Voice)
+
+**Sources:** `NowPicker.kt`, `LivingDay.kt`, `ReadyChecks.kt`, `Decide.kt`, `Methodology.kt`, `SpeakPolicy.kt`, `Tools.kt`, `Prompts.kt`
+
+---
+
+## 1. `Now` Screen (`NowPicker` + `LivingDay` + `NowScreen`)
+
+`Now` shows only what fits the user's **current moment** across 3 fixed blocks:
+
+### Block 1: Time & Anchor Strip (`LivingDay` + `NowPicker.anchorStrip`)
+- **Backward anchor math:**
+  - `wakeBy`: tomorrow's earliest `wake` anchor, or the `ready_by` of tomorrow's earliest `start` anchor (`+1440` min).
+  - `sleepBy`: today's latest `sleep` anchor (if earlier than `wake` / noon, treated as past midnight `+1440` min), else `wakeBy - sleepHours * 60`.
+  - Free slots: calculated around blocking anchors and fixed blocks (`MIN_FREE_MIN = 30`, `STEP_BLOCK_MIN = 30`). Flexible routine slots (`window > SLOT_BLOCK_MAX_MIN = 60`) do not consume free time.
+- **Anchor display:** Shows `"Free <duration> until <nextAnchor> · Sleep <hh:mm>"`, `"Next <hh:mm> <nextAnchor>"`, or `"No fixed anchors set yet."`
+- **Inline Prerequisite Pill (0–1 item):** If an active `ReadyChecks.Source` or `plan.nextNeed(nowMin)` exists before the next anchor, renders `"Before <time> (<owner>): <first prereq/blocker>"` with one `[Done]` action.
+
+### Block 2: `"Do This Next"` (`NowPicker.pickActions`)
+- **Inputs & Filters:** Reads live `WorkingSet.deadlines`, excludes `horizon == "future"` and `hiddenIds` (items marked `Done`/`Later`/`Blocked` this session), and filters by selected `@context` chip (`All`, `@desk`, `@home`, `@calls`, `@anywhere`; `fit == null` or `"anywhere"` matches all contexts).
+- **Deterministic Ranking Order:**
+  1. `slipping(nowMs)` descending
+  2. `urgency(nowMs)` descending
+  3. `hard` deadline descending
+  4. `criticality` descending
+  5. `dueMs` ascending (`null` treated as `Long.MAX_VALUE`)
+  6. `title.lowercase()` ascending
+- **Visible Slice:** Returns up to **3** items:
+  - **#1 (Primary Card):** Displayed with title, 1-line tip (`Hurdle: <obstacle> — <protocol>` if matched, else `dependLine`, else `Plain.dueRow`), and `[Done]`, `[Later]`, `[Blocked]`.
+  - **`[Blocked]` Behavior:** Opens a 1-line `"What's blocking it?"` dialog; submitting calls `Memory.blockItem(...)` (records `Obstacle` + `BLOCKS` edge in queue) and hides the item so `#2` swaps in immediately.
+  - **#2–#3 (Alternates):** Collapsed behind `"N more fit right now"`.
+  - **Routines:** Open routines today (`reported` not in `CLOSING_RESULTS`) collapsed behind `"N routines left today"`.
+- **Empty State:** When no action fits right now, renders `"Clear until <nextAnchor>."` (or `"All clear for now."`). Never pulls Future Log or low-priority clutter into `Now`.
+
+### Block 3: Rapid Capture
+- Single capture input + `Talk` mic button queueing straight to `Capture` / `quickCaptureAsync`.
+
+---
+
+## 2. `Review` Screen (`ReviewScreen` + `Decide` + `Reviews`)
+
+`Review` separates triage and reflection out of daily execution across **4 tabs** (no arbitrary point-load math):
+
+1. **`Triage` (`Decide.build`):** Shows `Decide.VISIBLE = 3` cards at a time (`"N more"` expandable), ordered strictly by `Kind.priority`:
+   - `0 — NEEDS_YOU` (queued/pending clarification or phone sync questions)
+   - `1 — STUCK` (`Stuck.Card` items that keep slipping without completion)
+   - `2 — MIGRATE` (`Basics.migrate_check` items with `migration_count >= 3`: Keep / Move to Future log / Drop)
+   - `3 — REVIEW` (`Reviews.Due`: Daily, Weekly, or Monthly review prompts — no Season Goal)
+   - `4 — SUGGESTION` (non-stuck `Suggest` rules)
+   - `5 — KEPT` (`Digest` items waiting for a good moment)
+2. **`Waiting`:** Active GTD Waiting For (`status == 'waiting'`, `waiting_on != 'paused'`), follow-up status, and `wake_at`.
+3. **`Agenda`:** Upcoming horizon & fixed `Appointment`s without daily point bars.
+4. **`Future`:** Non-dated `horizon in ["future", "month"]` items (BuJo Future Log / GTD Someday-Maybe).
+
+---
+
+## 3. Proactive Readiness & Gate Rules (`ReadyChecks` + `SpeakPolicy`)
+
+- **Readiness lead:** Raised `DEFAULT_LEAD_MIN = 45` minutes before `deadlineMs` (`readyByMs ?: atMs`, configurable `15..120` min). Private items use neutral wording (`"Something private at <time>: is it ready?"`).
+- **Deadline Sentinels:**
+  - Before due (`!planned || squeezed`): warns at `7, 3, 1` days for `Project` and `3, 1` days for `Task`/`Routine`.
+  - After due: waits `AFTER_DELAY_MS = 60` min before a single guilt-free renegotiation, up to `AFTER_DAYS = 3` days.
+- **Voice Gate (`SpeakPolicy.decide`):** Enforces active `AskWindow` ranges/per-day caps, quiet hours, neglect backoff, and digest cooldowns before waking the user aloud.
+
+---
+
+## 4. Unified Voice & Text (`Tools.kt` + `Prompts.kt` + `EditLane.kt`)
+
+- **Persona (`Prompts.PERSONA`):** Calm executive assistant; never announces systems are up, never invents status filler.
+- **Unified Memory Tools (`Tools.kt` when `memory.enabled`):**
+  - **Capture & Mutate:** `quick_capture`, `mark` (`done|skipped|partial|missed|working_on_it`, optional `what: reminder|task`), `remind`, `postpone`, `cancel_reminder`, `block_item`, `waiting_for`, `future_log`.
+  - **Read & Coach:** `next_actions` (optional `@context`), `day_ripple` (local anchor what-if), `readiness_check`, `consult_mind` (`NON_BLOCKING`), `read_back` (`NON_BLOCKING`).
+  - **Session / App:** `hand_to_gemini`, `go_quiet`, `save_journal` (**defaults `visibility` to `"private"` without blocking to ask**; supports `private|normal|vault`), `show_screen` (`chat|now|review|structure|journal|settings`), `send_message`, `set_listen_mode`, `set_gemini_target`, `stay_silent`, `end_conversation`.
+- **Single Reminder Pipeline:** Both Voice (`remind`/`postpone`/`cancel_reminder`) and UI act on unified `:Want.next_nudge_at` via `Memory.kt` -> `PhoneChange`; `TimedReminders.armForStep` only schedules local OS alarms for already-planned reminders. Standalone split-brain voice reminder tools (`set_timed_reminder`, `move_timed_reminder`, `cancel_timed_reminder`, `list_timed_reminders`) are removed.
