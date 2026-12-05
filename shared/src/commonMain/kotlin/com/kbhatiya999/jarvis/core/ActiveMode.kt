@@ -8,9 +8,9 @@ package com.kbhatiya999.jarvis.core
 class ActiveMode internal constructor(private val jarvis: Jarvis) {
     private val store = jarvis.platform.store("jarvis_active")
 
-    /** Android: the background service is on. iPhone: check-ins from Shortcuts are allowed. */
+    /** Android: the background service is on (starts enabled by default). iPhone: check-ins from Shortcuts are allowed. */
     var enabled: Boolean
-        get() = store.get(ENABLED) == "true"
+        get() = store.get(ENABLED) != "false"
         set(v) = store.set(ENABLED, v.toString())
 
     /** 12/2.1 "Wait between talks": the one gap Jarvis keeps between two times it speaks up unasked (app opens and its own wake-ups alike), in seconds. 0 = none, which is the default. */

@@ -25,7 +25,7 @@ class ActiveModeTest {
         val store = platform.store("jarvis_active") as MemStore
         val saved = store.map.toMap()
         store.map.clear()
-        assertFalse(active.enabled)
+        assertTrue(active.enabled)
         assertFalse(active.hasSettings)
         assertEquals(0, active.cooldownSeconds)
         assertTrue(active.quietHours)

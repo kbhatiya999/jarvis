@@ -96,7 +96,7 @@ internal object SettingCatalog {
                 listOf(ListenMode.OFF to "Off", ListenMode.ACTIVE to "Active", ListenMode.HYPER to "Hyper"),
                 sw.mode,
                 last,
-                below = if (sw.enabled) ({ PreflightInlineWarning(if (sw.hyper) Preflight.Target.HYPER_MODE else Preflight.Target.ACTIVE_MODE, gate) }) else null,
+                below = if (sw.enabled || vm.settings.activeEnabled) ({ PreflightInlineWarning(if (sw.hyper || vm.settings.hyper) Preflight.Target.HYPER_MODE else Preflight.Target.ACTIVE_MODE, gate) }) else null,
             ) { sw.choose(it) }
         },
         SettingEntry("reach-me", "Proactive", "How Jarvis reaches you", SPEECH) { vm, last ->
@@ -105,10 +105,10 @@ internal object SettingCatalog {
             val sw = rememberActiveSwitch(vm)
             val gate = rememberPreflightGate(vm)
             val how = when { !settings.proactive -> "wait"; sw.enabled -> "loud"; else -> "notify" }
-            val activeTarget = when (how) {
-                "loud" -> Preflight.Target.REACH_OUT_LOUD
-                "notify" -> Preflight.Target.REACH_NOTIFICATION
-                else -> null
+            val activeTarget = when {
+                !settings.proactive -> null
+                sw.enabled || vm.settings.activeEnabled -> Preflight.Target.REACH_OUT_LOUD
+                else -> Preflight.Target.REACH_NOTIFICATION
             }
             ChoiceRow(
                 "When Jarvis has something to say",

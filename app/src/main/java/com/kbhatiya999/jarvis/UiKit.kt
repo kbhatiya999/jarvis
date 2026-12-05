@@ -443,16 +443,41 @@ fun PrefSwitch(
     }
 }
 
-/** A choice of a few, side by side: the chosen one is filled. */
+/** A choice of options: compact horizontal pills for short labels, or vertical full-width rows so longer options never truncate. */
 @Composable
-fun <T> PrefChoice(options: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
-    Row(modifier.fillMaxWidth().background(Ui.Surface2, RoundedCornerShape(12.dp)).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        options.forEach { (value, label) ->
-            val on = value == selected
-            Box(
-                Modifier.weight(1f).heightIn(min = 40.dp).background(if (on) Ui.Accent else Color.Transparent, RoundedCornerShape(10.dp)).clickable { onSelect(value) }.padding(horizontal = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(label, color = if (on) Ui.OnAccent else Ui.Muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+fun <T> PrefChoice(
+    options: List<Pair<T, String>>,
+    selected: T,
+    modifier: Modifier = Modifier,
+    vertical: Boolean = options.sumOf { it.second.length } > 24 || (options.size >= 3 && options.any { it.second.length > 9 }),
+    onSelect: (T) -> Unit,
+) {
+    if (vertical) {
+        Column(
+            modifier.fillMaxWidth().background(Ui.Surface2, RoundedCornerShape(12.dp)).padding(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            options.forEach { (value, label) ->
+                val on = value == selected
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 42.dp).background(if (on) Ui.Accent else Color.Transparent, RoundedCornerShape(10.dp)).clickable { onSelect(value) }.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(label, color = if (on) Ui.OnAccent else Ui.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    if (on) Text("✓", color = Ui.OnAccent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    } else {
+        Row(modifier.fillMaxWidth().background(Ui.Surface2, RoundedCornerShape(12.dp)).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            options.forEach { (value, label) ->
+                val on = value == selected
+                Box(
+                    Modifier.weight(1f).heightIn(min = 40.dp).background(if (on) Ui.Accent else Color.Transparent, RoundedCornerShape(10.dp)).clickable { onSelect(value) }.padding(horizontal = 4.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(label, color = if (on) Ui.OnAccent else Ui.Muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            }
         }
     }
 }

@@ -114,6 +114,8 @@ class AccountsGuardTest {
         assertTrue("Gemini app only" in auto, "GeminiAutomationScreen groups app-only toggles under Gemini app only")
         val activeSwitch = code("ActiveSwitch.kt")
         assertTrue("Preflight.Target.HYPER_MODE" in activeSwitch && "Preflight.Target.ACTIVE_MODE" in activeSwitch, "ActiveSwitch gates Active and Hyper")
+        val uiKit = code("UiKit.kt")
+        assertTrue("vertical: Boolean" in uiKit && "Column(" in uiKit.substringAfter("fun <T> PrefChoice("), "PrefChoice stacks longer multi-word choices vertically")
     }
 
 }

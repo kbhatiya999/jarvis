@@ -864,9 +864,9 @@ class MemorySettings(
         get() = store.get("gemini_speak_for_me") == "true"
         set(v) { store.set("gemini_speak_for_me", v.toString()); bump() }
 
-    /** 11/3.1: what Jarvis does in the Gemini app once it opens it: `off` (the person pastes), `type` (types it, the person taps send) or `send`. Needs the "Jarvis Gemini helper" accessibility service. */
+    /** 11/3.1: what Jarvis does in the Gemini app once it opens it: `off` (the person pastes), `type` (types it, the person taps send) or `send` (default). Needs the "Jarvis Gemini helper" accessibility service. */
     var geminiFillMode: String
-        get() = store.get("gemini_fill")?.takeIf { it in setOf("off", "type", "send") } ?: "off"
+        get() = store.get("gemini_fill")?.takeIf { it in setOf("off", "type", "send") } ?: "send"
         set(v) { store.set("gemini_fill", v); bump() }
 
     /** 10/6.1: the words of a message the model read as a journal entry, waiting for the person to say private, normal or not a journal. JSON, or null when nothing is waiting. */

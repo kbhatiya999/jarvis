@@ -11,7 +11,7 @@ class Settings(context: Context) {
         // Up to 0.6.0 these lived in SharedPreferences "jarvis_settings": copy them over once.
         if (!active.hasSettings) {
             val old = context.getSharedPreferences("jarvis_settings", Context.MODE_PRIVATE)
-            active.enabled = old.getBoolean("active_enabled", false)
+            active.enabled = old.getBoolean("active_enabled", true)
             active.quietHours = old.getBoolean("quiet_hours", true)
             active.lastPromptAt = old.getLong("last_prompt_at", 0)
             active.cooldownSeconds = old.getInt("cooldown_seconds", old.getInt("cooldown_minutes", 30) * 60)

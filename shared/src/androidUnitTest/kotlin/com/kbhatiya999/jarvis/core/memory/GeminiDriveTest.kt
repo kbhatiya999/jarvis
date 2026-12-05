@@ -37,11 +37,11 @@ class GeminiDriveTest {
         assertTrue("could not start Gemini Live" in D.summary(listOf(D.Result(D.Step.LIVE, false)), null))
     }
 
-    @Test fun theFillSettingDefaultsToOffAndIgnoresAnythingElse() {
-        assertEquals("off", jarvis.memory.settings.geminiFillMode)
-        jarvis.memory.settings.geminiFillMode = "send"; assertEquals("send", jarvis.memory.settings.geminiFillMode)
+    @Test fun theFillSettingDefaultsToSendAndIgnoresAnythingElse() {
+        assertEquals("send", jarvis.memory.settings.geminiFillMode)
+        jarvis.memory.settings.geminiFillMode = "type"; assertEquals("type", jarvis.memory.settings.geminiFillMode)
         assertEquals(D.Mode.SEND, D.Mode.of("send")); assertEquals(D.Mode.OFF, D.Mode.of("nonsense")); assertEquals(D.Mode.TYPE, D.Mode.of("TYPE"))
-        jarvis.memory.settings.geminiFillMode = "off"
+        jarvis.memory.settings.geminiFillMode = "send"
     }
 
     @Test fun textSharedIntoJarvisIsKeptAsSaidAndQueuedForGemini() = runBlocking<Unit> {
