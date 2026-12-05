@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Android <= 13 devices (such as Android 12) lack SSL.com TLS RSA Root CA 2022 in /system/etc/security/cacerts. -->
+    <domain-config>
+        <domain includeSubdomains="true">neo4j.io</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/sslcom_tls_rsa_root_ca_2022" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>

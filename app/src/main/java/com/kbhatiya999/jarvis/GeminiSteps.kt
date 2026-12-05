@@ -29,7 +29,7 @@ internal fun ConnectorStep(vm: JarvisViewModel, showSkip: Boolean = true) {
     AccountPicker(settings)
     Playbook(
         listOf(
-            PlaybookStep("Open Connectors", "In Gemini on the web, add a custom app (MCP).", more = "Use a browser. If the page shows the app download instead, use the browser's Desktop site.") { ToGeminiTab(vm) },
+            PlaybookStep("Open Connectors", "In Gemini on the web, add a custom app (MCP).", more = "Use a browser. If the page shows the app download instead, use the browser's Desktop site.") { GeminiLink(GeminiPage.CONNECTORS, settings, primary = true) },
             PlaybookStep("Enter the two values", "Leave Client ID and secret empty.") {
                 CopyBlock("Connector name", GeminiSkill.CONNECTOR_NAME, number = 1)
                 CopyBlock("MCP address", address.ifBlank { "Not set: sign in first" }, number = 2, enabled = address.isNotBlank())
@@ -50,7 +50,7 @@ internal fun SkillStep(vm: JarvisViewModel, showSkip: Boolean = true) {
     AccountPicker(settings)
     Playbook(
         listOf(
-            PlaybookStep("Open Skills", "In Gemini on the web: Create, then Create manually.") { ToGeminiTab(vm) },
+            PlaybookStep("Open Skills", "In Gemini on the web: Create, then Create manually.") { GeminiLink(GeminiPage.SKILLS, settings, primary = true) },
             PlaybookStep("Name and description", "Paste each into its field.") {
                 CopyBlock("Name", GeminiSkill.NAME, number = 1)
                 CopyBlock("Description", GeminiSkill.DESCRIPTION, number = 2)

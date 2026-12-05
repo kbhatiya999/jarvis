@@ -51,7 +51,7 @@ class PlaybookGuardTest {
     @Test fun everyGuidedFlowUsesThePlaybook() {
         val kit = java.io.File(dir, "UiKit.kt").readText()
         assertTrue("class PlaybookStep(" in kit && "fun Playbook(" in kit, "35/1.2: the Playbook is a kit piece")
-        for (name in listOf("SetupScreen.kt", "GeminiSetupScreens.kt", "GeminiSteps.kt", "MemoryScreen.kt", "ConvertScreen.kt", "MainActivity.kt", "ModelsScreen.kt", "RoutineScreen.kt", "KeyUi.kt")) {
+        for (name in listOf("SetupScreen.kt", "GeminiSteps.kt", "MemoryScreen.kt", "ConvertScreen.kt", "MainActivity.kt", "ModelsScreen.kt", "RoutineScreen.kt", "KeyUi.kt")) {
             val s = java.io.File(dir, name).readText()
             assertTrue("Playbook(" in s || "KeyPlaybook(" in s, "35/2.x: $name shows its steps as a Playbook")
         }

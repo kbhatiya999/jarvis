@@ -24,27 +24,32 @@ import com.kbhatiya999.jarvis.core.memory.SkillText
 @Composable
 fun GeminiConnectorScreen(vm: JarvisViewModel) {
     val settings = vm.jarvis.memory.settings.live()
+    var showSteps by remember { mutableStateOf(false) }
     Page("Gemini connector", onBack = { vm.closeScreen() }) {
         Block("Gemini connector") {
             Text(if (settings.connectorAdded) "${GeminiSkill.CONNECTOR_NAME}: added in Gemini" else "Not added in Gemini yet", color = if (settings.connectorAdded) Ui.Ok else Ui.Warn, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                GeminiLink(GeminiPage.CONNECTORS, settings, primary = !settings.connectorAdded)
                 AppButton("With pictures", ButtonKind.Open, compact = true) { vm.open("setup", "gemini-connector") }
                 AppButton("Google account", ButtonKind.Open, compact = true) { vm.open("accounts", "gemini-connector") }
                 if (settings.connectorAdded) AppButton("Mark not added", ButtonKind.Text, compact = true) { settings.connectorAdded = false }
             }
         }
-        Playbook(
-            listOf(
-                PlaybookStep("Open Connectors", "Click “+ Custom”.", more = "The connector is how Gemini reaches your memory: your Neo4j Aura database, added once as a custom app.") { ToGeminiTab(vm) },
-                PlaybookStep("Paste the address", "Into “MCP server URL”. Leave Client ID and secret empty.", ready = settings.mcpUrl.isNotBlank()) {
-                    CopyBlock("MCP server URL", settings.mcpUrl.ifBlank { "Not set: sign in to your memory first" }, number = 1, enabled = settings.mcpUrl.isNotBlank())
-                },
-                PlaybookStep("Connect", "Tick the risks box, Connect, Agree, Continue with Neo4j Aura, Accept."),
-                PlaybookStep("Name it", "Name it exactly like this. It cannot be changed later.") { CopyBlock("Name", GeminiSkill.CONNECTOR_NAME, number = 2) },
-                PlaybookStep("Always allow", "Set its three tools to Always allow.", more = "Get Neo4j Schema, Read Cypher and Write Cypher. Otherwise Gemini stops and waits at every save."),
-            ),
-            key = "gemini-connector", finishLabel = if (settings.connectorAdded) "Added ✓" else "I added it", onFinish = { settings.connectorAdded = true },
-        )
+        Block("Connector fields") {
+            CopyBlock("MCP server URL", settings.mcpUrl.ifBlank { "Not set: sign in to your memory first" }, number = 1, enabled = settings.mcpUrl.isNotBlank())
+            CopyBlock("Name", GeminiSkill.CONNECTOR_NAME, number = 2)
+            Hint("Leave Client ID and secret empty (Aura uses dynamic OAuth). After connecting, set Get Neo4j Schema, Read Cypher, and Write Cypher to Always allow.")
+            AppButton(if (settings.connectorAdded) "Added ✓" else "I added it", ButtonKind.Done, compact = true) { settings.connectorAdded = true }
+        }
+        Block("First time? Show setup steps") {
+            AppButton(if (showSteps) "Hide setup steps" else "Show setup steps", ButtonKind.Text, compact = true) { showSteps = !showSteps }
+            if (showSteps) {
+                Hint("1. Open Gemini Connectors above and click “+ Custom”.")
+                Hint("2. Paste MCP server URL and Name (${GeminiSkill.CONNECTOR_NAME}) using Copy above; leave Client ID and secret empty.")
+                Hint("3. Tick the risks box, click Connect → Agree → Continue with Neo4j Aura → Accept.")
+                Hint("4. Set all three tools to Always allow, then tap “I added it”.")
+            }
+        }
     }
 }
 
@@ -57,36 +62,36 @@ fun GeminiSkillScreen(vm: JarvisViewModel) {
     val older = gemini != null && gemini != SkillText.SKILL_VERSION
     val instructions = remember { GeminiSkill.instructions() }
     var note by remember { mutableStateOf<String?>(null) }
+    var showSteps by remember { mutableStateOf(false) }
+    val conv = convertNote(settings).trim()
     Page("Gemini skill", onBack = { vm.closeScreen() }) {
         Block("Gemini skill") {
             Text(
                 when { !settings.skillAdded -> "Skill not added yet"; older -> "Gemini has version $gemini, this app ${SkillText.SKILL_VERSION}"; else -> "Skill added, version ${SkillText.SKILL_VERSION}" + if (settings.geminiTested) ", tested" else "" },
                 color = if (!settings.skillAdded || older) Ui.Warn else Ui.Ok, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                GeminiLink(GeminiPage.SKILLS, settings, primary = !settings.skillAdded || older)
                 AppButton("With pictures", ButtonKind.Open, compact = true) { vm.open("setup", "gemini-skill") }
                 if (settings.skillAdded && !older) AppButton("Mark not added", ButtonKind.Text, compact = true) { settings.skillAdded = false }
             }
             note?.let { Hint(it, Ui.Bad) }
         }
-        Playbook(
-            if (settings.skillAdded) listOf(
-                PlaybookStep("Open Skills", "Open the skill's ⋯ menu, then “Edit manually”.", more = "The skill teaches Gemini to be Jarvis. It is made inside this app, so it matches this app's version.") { ToGeminiTab(vm) },
-                PlaybookStep("Replace the instructions", "Copy all, replace everything in the field, Save.", more = "Your memories are not touched. After pasting it should start like the preview." + convertNote(settings)) {
-                    CopyBlock(if (older) "New instructions" else "Instructions", instructions, number = 1, long = true)
-                },
-            ) else listOf(
-                PlaybookStep("Create the skill", "In Skills: Create, then “Create manually”.", more = "The skill teaches Gemini to be Jarvis: how it files what you say and reads your memory.") { ToGeminiTab(vm) },
-                PlaybookStep("Name and description", "Copy each one, paste it into its field.") {
-                    CopyBlock("Name", GeminiSkill.NAME, number = 1)
-                    CopyBlock("Description", GeminiSkill.DESCRIPTION, number = 2)
-                },
-                PlaybookStep("Instructions", "Copy all, paste all into the long field.", more = "After pasting it should start like the preview. Then tap Create and wait for “Saved”." + convertNote(settings)) {
-                    CopyBlock("Instructions", instructions, number = 3, long = true)
-                },
-            ),
-            key = "gemini-skill-${settings.skillAdded}", finishLabel = "I added it", onFinish = { settings.skillAdded = true },
-        )
+        Block("Skill fields") {
+            CopyBlock("Name", GeminiSkill.NAME, number = 1)
+            CopyBlock("Description", GeminiSkill.DESCRIPTION, number = 2)
+            CopyBlock(if (older) "New instructions" else "Instructions", instructions, number = 3, long = true)
+            if (conv.isNotEmpty()) Hint(conv)
+            AppButton(if (settings.skillAdded && !older) "Added ✓" else "I added it", ButtonKind.Done, compact = true) { settings.skillAdded = true }
+        }
+        Block("First time? Show setup steps") {
+            AppButton(if (showSteps) "Hide setup steps" else "Show setup steps", ButtonKind.Text, compact = true) { showSteps = !showSteps }
+            if (showSteps) {
+                Hint("1. Open Gemini Skills above, then tap Create → Create manually (or ⋯ → Edit manually when updating).")
+                Hint("2. Paste Name, Description, and Instructions into their matching fields using Copy above.")
+                Hint("3. Tap Save / Create and wait for “Saved”, then tap “I added it”. Your memories are not touched.")
+            }
+        }
     }
 }
 

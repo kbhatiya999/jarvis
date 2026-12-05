@@ -221,7 +221,7 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
             Step("Set up the database", "Jarvis checks it and sets it up if it is empty.", more = "It adds none of your data.", ready = { settings.memoryState == MemoryState.READY }) { DatabaseContent(vm) },
         )
         SetupStepId.CONNECTOR -> listOf(
-            Step("Open Connectors", "Click “+ Custom”.", R.drawable.setup_c1_connectors) { ToGeminiTab(vm) },
+            Step("Open Connectors", "Click “+ Custom”.", R.drawable.setup_c1_connectors) { GeminiLink(GeminiPage.CONNECTORS, settings, primary = true) },
             Step("Paste the address", "Paste it into “MCP server URL”, then Next.", R.drawable.setup_c2_mcp_url, more = "Leave Client ID and secret empty.") {
                 CopyBlock("MCP server URL", settings.mcpUrl.ifBlank { "Not set: sign in first" }, number = 1, enabled = settings.mcpUrl.isNotBlank())
             },
@@ -236,7 +236,7 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
         SetupStepId.SKILL -> {
             val instructions = remember { GeminiSkill.instructions() }
             listOf(
-                Step("Create the skill", "Open Skills, click “Create”, then “Create manually”.", R.drawable.setup_s1_create) { ToGeminiTab(vm) },
+                Step("Create the skill", "Open Skills, click “Create”, then “Create manually”.", R.drawable.setup_s1_create) { GeminiLink(GeminiPage.SKILLS, settings, primary = true) },
                 Step("Name and description", "Copy each one, paste it into its field.", R.drawable.setup_s2_name) {
                     CopyBlock("Name", GeminiSkill.NAME, number = 1)
                     CopyBlock("Description", GeminiSkill.DESCRIPTION, number = 2)

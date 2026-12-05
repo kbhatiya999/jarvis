@@ -35,4 +35,22 @@ class GeminiTabGuardTest {
         val memory = java.io.File("../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/Memory.kt").readText()
         assertTrue("host.sendOnWeb(SkillUpdate.RECONNECT_REQUEST)" in memory && "settings.addPendingHandOff(PendingHandOff(HandOff.requestOf(SkillUpdate.RECONNECT_REQUEST)" in memory)
     }
+
+    @Test fun theSkillScreenShowsAllThreeFieldsOnOneScreenAndOpensSkillsDirectly() {
+        val skill = code("GeminiSetupScreens.kt").substringAfter("fun GeminiSkillScreen(")
+        assertTrue("CopyBlock(\"Name\", GeminiSkill.NAME" in skill, "Name field has a Copy button")
+        assertTrue("CopyBlock(\"Description\", GeminiSkill.DESCRIPTION" in skill, "Description field has a Copy button")
+        assertTrue("instructions, number = 3, long = true" in skill, "Instructions field has a Copy button")
+        assertTrue("GeminiLink(GeminiPage.SKILLS" in skill && "ToGeminiTab(" !in skill, "opens Gemini Skills directly instead of bouncing back")
+        assertTrue("Playbook(" !in skill && "First time? Show setup steps" in skill, "single-screen layout with collapsed tutorial toggle")
+    }
+
+    @Test fun theConnectorScreenShowsAllFieldsOnOneScreenAndOpensConnectorsDirectly() {
+        val conn = code("GeminiSetupScreens.kt").substringAfter("fun GeminiConnectorScreen(").substringBefore("fun GeminiSkillScreen(")
+        assertTrue("CopyBlock(\"MCP server URL\"" in conn, "MCP server URL field has a Copy button")
+        assertTrue("CopyBlock(\"Name\", GeminiSkill.CONNECTOR_NAME" in conn, "Connector Name field has a Copy button")
+        assertTrue("Client ID and secret empty" in conn && "Always allow" in conn, "auth/tool-allow instructions are shown inline")
+        assertTrue("GeminiLink(GeminiPage.CONNECTORS" in conn && "ToGeminiTab(" !in conn, "opens Gemini Connectors directly instead of bouncing back")
+        assertTrue("Playbook(" !in conn && "First time? Show setup steps" in conn, "single-screen layout with collapsed tutorial toggle")
+    }
 }
