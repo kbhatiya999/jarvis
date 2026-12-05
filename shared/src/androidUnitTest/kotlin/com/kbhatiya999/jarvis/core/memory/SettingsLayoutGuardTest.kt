@@ -49,7 +49,7 @@ class SettingsLayoutGuardTest {
         assertTrue(rows.size >= 8, "the page rows were read: $rows")
         assertEquals(emptyList(), rows.filter { it.second.startsWith("onClick") || it.second == "null" }.map { it.first }, "every row has a description")
         val titles = rows.map { it.first }
-        assertEquals(listOf("Talking & voice", "When Jarvis speaks up", "Memory & Gemini", "Privacy & data", "People & languages", "Appearance", "Accounts & free tiers", "Advanced & diagnostics"), titles.filter { it != "Change this list" }, "the pages by task, in order of use")
+        assertEquals(listOf("Gemini sync & hand over", "Memory & Gemini setup", "Help & glossary", "Talking & voice", "When Jarvis speaks up", "Privacy & data", "Languages", "Appearance", "Accounts & free tiers", "Advanced & diagnostics"), titles.filter { it != "Change this list" }, "the pages by task, in order of use")
     }
 
     @Test fun developerAndDiagnosticItemsAreUnderAdvancedNotAtTheTop() {
@@ -73,11 +73,12 @@ class SettingsLayoutGuardTest {
         val main = code("MainActivity.kt")
         val routes = Regex("""vm\.screen == "([a-z-]+)"""").findAll(main.substringAfter("keyScreen -> KeyScreen(vm)").substringBefore("else -> ChatScreen(vm)")).map { it.groupValues[1] }.toSet()
         val opened = Regex("""vm\.open\("([a-z-]+)"""").findAll(allCode).map { it.groupValues[1] }.toSet()
-        val tabs = setOf("today", "mind", "para", "gemini", "journal", "settings")
-        val aliases = setOf("active", "help", "mind")
+        val tabs = setOf("now", "review", "para")
+        val aliases = setOf("active", "mind", "today", "plan")
         assertEquals(emptySet(), opened - routes, "a link opens a screen that is not routed")
         assertEquals(emptySet(), routes - opened - tabs - aliases, "a screen nothing links to")
-        for (page in listOf("talking", "privacy", "advanced", "jarvis", "gemini-app", "accounts", "people", "appearance", "memory", "free-tiers", "models")) assertTrue(page in opened, "$page is linked")
+        for (page in listOf("talking", "privacy", "advanced", "jarvis", "gemini-app", "accounts", "languages", "appearance", "memory", "free-tiers", "models")) assertTrue(page in opened, "$page is linked")
+        assertTrue("people" !in opened && "contacts" !in opened, "41/3.2 People & Contacts removed")
     }
 
     @Test fun everySettingOfTheCatalogIsOnAPage() {

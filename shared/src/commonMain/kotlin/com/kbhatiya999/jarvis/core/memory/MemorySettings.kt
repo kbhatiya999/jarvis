@@ -549,7 +549,7 @@ class MemorySettings(
 
     fun setWizardStep(part: String, step: Int) { store.set("wizard_$part", step.toString()) }
 
-    /** The providers that still have no key and need one: Jarvis asks for these (Gemini and Groq) before it opens. An optional provider (OpenRouter) is never asked for. */
+    /** The providers that still have no key and need one: Jarvis asks for Gemini before it opens. Optional providers (Groq, OpenRouter, NVIDIA) are never asked for. */
     fun missingKeys(): List<Provider> = Provider.entries.filter { !it.optional && key(it) == null }
 
     // ---- the toggle and the Gemini hand-off
@@ -928,6 +928,76 @@ class MemorySettings(
     fun ledger(): Ledger = Ledger.decode(store.get("speak_ledger"))
 
     fun saveLedger(l: Ledger) { store.set("speak_ledger", l.encode()); bump() }
+
+    // ---- 40/4 ask windows, the neglect count and the heavy ask
+
+    /**
+     * 40/4.1 The local fallback for the ask windows, used only while the graph holds none (the graph's windows, written by Gemini from what the person said, always win): the hours Jarvis may bring things up on its
+     * own (every day), how many interruptions a day and how many things in one talk. From = to with no counts is off. Hours are whole, 0 to 24.
+     */
+    var askFromHour: Int
+        get() = store.get("ask_from")?.toIntOrNull()?.coerceIn(0, 24) ?: 0
+        set(v) { store.set("ask_from", v.coerceIn(0, 24).toString()); bump() }
+    var askToHour: Int
+        get() = store.get("ask_to")?.toIntOrNull()?.coerceIn(0, 24) ?: 0
+        set(v) { store.set("ask_to", v.coerceIn(0, 24).toString()); bump() }
+    var askPerDay: Int
+        get() = store.get("ask_per_day")?.toIntOrNull()?.coerceIn(0, 30) ?: 0
+        set(v) { store.set("ask_per_day", v.coerceIn(0, 30).toString()); bump() }
+    var askPerGo: Int
+        get() = store.get("ask_per_go")?.toIntOrNull()?.coerceIn(0, 6) ?: 0
+        set(v) { store.set("ask_per_go", v.coerceIn(0, 6).toString()); bump() }
+
+    fun askFallback(): AskWindows.Window? = AskWindows.fallback(askFromHour, askToHour, askPerDay, askPerGo)
+
+    /** 40/6.2 How long before an anchor's prerequisites are due the readiness check comes (minutes, 15 to 120; default 45). */
+    var readyLeadMin: Int
+        get() = store.get("ready_lead_min")?.toIntOrNull()?.coerceIn(ReadyChecks.MIN_LEAD_MIN, ReadyChecks.MAX_LEAD_MIN) ?: ReadyChecks.DEFAULT_LEAD_MIN
+        set(v) { store.set("ready_lead_min", v.coerceIn(ReadyChecks.MIN_LEAD_MIN, ReadyChecks.MAX_LEAD_MIN).toString()); bump() }
+
+    /** 40/6.1 The person's sleep length in hours (0 = not given): with the next morning's anchor it gives the time to sleep by when no `sleep` anchor says it. */
+    var sleepHours: Int
+        get() = store.get("sleep_hours")?.toIntOrNull()?.coerceIn(0, 12) ?: 0
+        set(v) { store.set("sleep_hours", v.coerceIn(0, 12).toString()); bump() }
+
+    /** 40/6.1 The hour (0 = not given) from which the person is usually free after their day's open-ended anchor (office): free slots are only worked out after it. */
+    var freeFromHour: Int
+        get() = store.get("free_from_hour")?.toIntOrNull()?.coerceIn(0, 23) ?: 0
+        set(v) { store.set("free_from_hour", v.coerceIn(0, 23).toString()); bump() }
+
+    /** 40/6.2 The readiness checks answered "ready" on this phone: key ([ReadyChecks.ackKey]) to when. Local and today-level; entries older than two days go. */
+    fun readyAcks(now: Long): Set<String> = (store.get("ready_acks") ?: "").lines().mapNotNull { l -> l.split('\t').takeIf { it.size == 2 }?.let { it[0] to (it[1].toLongOrNull() ?: 0L) } }
+        .filter { now - it.second < 2 * 86_400_000L }.map { it.first }.toSet()
+
+    fun ackReady(key: String, now: Long) {
+        val kept = (store.get("ready_acks") ?: "").lines().filter { l -> l.isNotBlank() && l.substringBefore('\t') != key && now - (l.substringAfter('\t').toLongOrNull() ?: 0L) < 2 * 86_400_000L }
+        store.set("ready_acks", (kept + "$key\t$now").joinToString("\n")); bump()
+    }
+
+    /** 40/4.2 The neglect store (phone prefs; nothing is written to the graph): how many times each item was raised with no answer. An unreadable one is an empty one. */
+    fun neglect(): Neglect.Store = Neglect.Store.decode(store.get("neglect"))
+
+    fun saveNeglect(n: Neglect.Store) { store.set("neglect", n.encode()); bump() }
+
+    /** 40/4.2 After how many unanswered raises Jarvis says the history and asks keep, move or drop (default 3, as the Bullet Journal does). */
+    var neglectThreshold: Int
+        get() = store.get("neglect_threshold")?.toIntOrNull()?.coerceIn(Neglect.MIN_THRESHOLD, Neglect.MAX_THRESHOLD) ?: Neglect.DEFAULT_THRESHOLD
+        set(v) { store.set("neglect_threshold", v.coerceIn(Neglect.MIN_THRESHOLD, Neglect.MAX_THRESHOLD).toString()); bump() }
+
+    /** 40/4.2 When counting pushed-back items began (the `later` changes before it are not counted) and the `later` changes already counted. */
+    var neglectStart: Long
+        get() = store.get("neglect_start")?.toLongOrNull() ?: 0L
+        set(v) { store.set("neglect_start", v.toString()); bump() }
+    fun postponedSeen(): Set<String> = stringList(store.get("postponed_seen")).toSet()
+    fun addPostponedSeen(ids: Collection<String>) { if (ids.isNotEmpty()) store.set("postponed_seen", stringListJson((postponedSeen() + ids).toList().takeLast(300))) }
+
+    /** 40/4.2 What the last Hand over said about neglected items (ids and counts) and when, so the same list is not sent again within three days. */
+    var neglectSent: String
+        get() = store.get("neglect_sent").orEmpty()
+        set(v) { store.set("neglect_sent", v); bump() }
+    var neglectSentAt: Long
+        get() = store.get("neglect_sent_at")?.toLongOrNull() ?: 0L
+        set(v) { store.set("neglect_sent_at", v.toString()); bump() }
 
     // ---- 30/4 and 30/5: the day's rhythm, the climb and the cards
 

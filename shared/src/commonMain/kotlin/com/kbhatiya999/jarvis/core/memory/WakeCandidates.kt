@@ -22,8 +22,10 @@ object WakeCandidates {
      */
     fun steps(
         ws: WorkingSet?, slots: List<RoutineSchedule.Slot>, now: Long, talkedAbout: List<Pair<String, Long>>, exactMoveIds: Set<String>, exactTimers: List<ReminderIdentity.Timer>, ledger: Ledger,
+        /** 40/6.2 and 40/6.3 What the phone derived about the day: readiness checks and the deadline sentinel ([ReadyChecks]). They are steps of the phone's own, never in the graph. */
+        derived: List<Intention> = emptyList(),
     ): List<Intention> =
-        (RoutineSchedule.withoutCovered(ws?.intentions.orEmpty(), slots) + RoutineSchedule.candidates(slots, now, talkedAbout))
+        (RoutineSchedule.withoutCovered(ws?.intentions.orEmpty(), slots) + RoutineSchedule.candidates(slots, now, talkedAbout) + derived)
             .filter { it.dueMs >= now - WakePlanner.OVERDUE_GRACE_MS && it.moveId !in exactMoveIds && !WakePlanner.isCoveredByTimer(exactTimers, it) && !ledger.handled(ReminderIdentity.key(it.aboutId, it.dueMs).toString()) }
 
     /** When a step may be raised: its time, or the end of its item's back-off when it was raised and ignored (30/3.2). */
@@ -33,8 +35,13 @@ object WakeCandidates {
     fun isOwn(i: Intention): Boolean = i.action == "remind" && i.by?.startsWith(Contract.PHONE_BY) == true && i.moveId?.startsWith(RoutineSchedule.SLOT_PREFIX) != true
 
     /** The level of [Urgency] of a step: its item's deadline (a step is urgent when what it serves is), or [SLOT_URGENCY] for a routine slot; 0 when the item has no deadline in the working set. */
-    fun urgencyOf(i: Intention, ws: WorkingSet?, now: Long): Int =
-        if (i.moveId?.startsWith(RoutineSchedule.SLOT_PREFIX) == true) SLOT_URGENCY else ws?.deadlines?.firstOrNull { it.id == i.aboutId }?.urgency(now) ?: 0
+    fun urgencyOf(i: Intention, ws: WorkingSet?, now: Long): Int = when {
+        i.moveId?.startsWith(RoutineSchedule.SLOT_PREFIX) == true -> SLOT_URGENCY
+        // 40/6.2 and 40/6.3 a readiness check and a renegotiation are a talk that earns a voice; a warning ahead of a deadline is one too, and a deadline due within a day keeps its own level
+        i.moveId?.startsWith(ReadyChecks.AFTER_PREFIX) == true || i.moveId?.startsWith(ReadyChecks.READY_PREFIX) == true -> ReadyChecks.URGENCY
+        i.moveId?.startsWith(ReadyChecks.SENTINEL_PREFIX) == true -> maxOf(ReadyChecks.URGENCY, ws?.deadlines?.firstOrNull { it.id == i.aboutId }?.urgency(now) ?: 0)
+        else -> ws?.deadlines?.firstOrNull { it.id == i.aboutId }?.urgency(now) ?: 0
+    }
 
     /** The look or rhythm event a reason stands for, as a candidate with no item (null for a planned step, a retry, the night sort). */
     private fun rhythmOf(reason: WakeReason): Candidate? = when (reason) {
@@ -56,7 +63,8 @@ object WakeCandidates {
         val horizon = now + rules.windowMs
         steps.filter { effectiveMs(it, ledger) <= horizon }.forEach { i ->
             val slot = RoutineSchedule.slotFor(i.moveId, slots)
-            out += Entry(Candidate(i.aboutId, if (slot != null) Origin.SLOT else Origin.STEP, urgencyOf(i, ws, now), i.dueMs, i.about, own = isOwn(i), action = i.action, fit = if (useFit) i.fit else ""), i, slot, i.visibility)
+            val origin = ReadyChecks.originOf(i.moveId) ?: if (slot != null) Origin.SLOT else Origin.STEP
+            out += Entry(Candidate(i.aboutId, origin, urgencyOf(i, ws, now), i.dueMs, i.about, own = isOwn(i), action = i.action, fit = if (useFit) i.fit else ""), i, slot, i.visibility)
         }
         if (plan.reason != WakeReason.PLANNED) {
             ws?.deadlines.orEmpty().filter { d -> d.urgency(now) >= 1 && out.none { it.candidate.id == d.id } }.forEach { d ->

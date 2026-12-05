@@ -104,7 +104,7 @@ private fun Overview(vm: JarvisViewModel, steps: List<SetupStep>, open: (SetupSt
                         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             AppButton(when (s.state) { StepState.DONE -> "Open again"; StepState.CURRENT -> "Continue"; else -> "Open" }, if (s.state == StepState.CURRENT) ButtonKind.Primary else ButtonKind.Open, s.state != StepState.WAITING, compact = true, onClick = go)
                             if (complete) AppButton("Back to the chat", ButtonKind.Text, compact = true) { vm.go(null) }
-                            else AppButton("Skip Gemini: use only this phone", ButtonKind.Text, compact = true) { settings.geminiSkipped = true }
+                            else if (s.id in setOf(SetupStepId.CONNECTOR, SetupStepId.SKILL, SetupStepId.TEST)) AppButton("Skip Gemini: use only this phone", ButtonKind.Text, compact = true) { settings.geminiSkipped = true }
                         }
                     },
                 )
@@ -164,7 +164,7 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
     val auraSite: @Composable () -> Unit = { WebButton(WebSite.NEO4J_AURA, "Open Aura", AURA_CONSOLE_URL, primary = true, note = "Opens console.neo4j.io in your browser") }
     return when (id) {
         SetupStepId.KEY -> listOf(
-            Step("Your Google email", "Jarvis opens Gemini pages as this account.", more = "The Gemini and Groq API keys are already saved. OpenRouter is optional: add it under Models & keys.") {
+            Step("Google account (optional)", "Your Gemini key is saved. Add your Google email so Gemini links open in the right account.", more = "Optional providers (Groq, OpenRouter, NVIDIA) can be added anytime under Settings, Accounts & free tiers.") {
                 var email by remember { mutableStateOf(settings.googleEmail) }
                 OutlinedTextField(
                     email, { email = it; if (com.kbhatiya999.jarvis.core.memory.GeminiLinks.isEmail(it)) settings.googleEmail = it }, label = { Text("Your Google email") }, placeholder = { Text("you@gmail.com") }, singleLine = true,
@@ -174,11 +174,16 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
             },
         )
         SetupStepId.SIGN_IN -> listOf(
-            Step("Open Aura", "Sign in with Google, then pick “Build a graph-powered application”.", R.drawable.setup_a1_goal, content = auraSite),
+            Step("Open Aura", "Sign in with Google, then pick “Build a graph-powered application”.", R.drawable.setup_a1_goal) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    auraSite()
+                    AppButton("Use database password instead", ButtonKind.Open, compact = true) { vm.open("memory-login", "setup") }
+                }
+            },
             Step("Your role", "Choose Student, or what fits.", R.drawable.setup_a2_role),
             Step("The use case", "Choose “Knowledge Graph”.", R.drawable.setup_a3_use_case),
             Step("A free instance", "Click “Create a free instance”. No card needed.", R.drawable.setup_a4_free_instance),
-            Step("Credentials", "Click “Download and continue”. Jarvis does not need the file.", R.drawable.setup_a5_credentials),
+            Step("Credentials", "Tap “Download and continue” to proceed (Jarvis uses sign-in, not that file).", R.drawable.setup_a5_credentials),
             Step("Instances", "Click “Instances” in the left menu.", R.drawable.setup_a6_console_home),
             Step("Inspect", "On the RUNNING Free card, click ⋯, then “Inspect”.", R.drawable.setup_a7_instance_menu),
             Step("Copy the MCP URL", "Tap the copy icon next to “MCP URL”, then come back.", R.drawable.setup_a8_mcp_url, ready = { settings.mcpUrl.isNotBlank() }, checks = { listOf("MCP address pasted" to settings.mcpUrl.isNotBlank()) }, more = "It looks like https://xxxx.mcp-instances.neo4j.io.") {
@@ -191,7 +196,7 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
                 }
                 OutlinedTextField(typed, { use(it) }, label = { Text("MCP address") }, placeholder = { Text("https://xxxx.mcp-instances.neo4j.io") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             },
-            Step("Tool authentication", "In Aura: your organization, Security, turn on “Tool authentication with Aura user”.", more = "Without it sign-in fails. There is no screenshot of this page yet.", content = auraSite),
+            Step("Tool authentication", "In Aura's left menu: Organization → Security → turn ON “Tool authentication with Aura user”.", more = "Required: without this toggle, Aura sign-in fails in the next step.", content = auraSite),
             Step("Sign in", "Jarvis opens Aura's sign-in and brings you back.", more = "No database password is kept on this phone.", ready = { settings.oauthSignedIn && settings.graphConnected },
                 checks = { listOf("Signed in" to settings.oauthSignedIn, "Database answered" to settings.graphConnected) }) {
                 var status by remember { mutableStateOf<String?>(null) }

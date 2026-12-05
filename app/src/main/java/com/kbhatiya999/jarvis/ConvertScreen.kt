@@ -39,8 +39,8 @@ import kotlinx.coroutines.withContext
 
 
 private val kindNames = mapOf(
-    "Area" to "Areas", "Person" to "people", "Thing" to "things", "Task" to "tasks", "Routine" to "routines", "Principle" to "principles",
-    "Obstacle" to "obstacles", "Protocol" to "protocols", "Note" to "notes", "Event" to "events", "Move" to "moves", "Quote" to "price quotes",
+    "Area" to "Areas", "Person" to "people", "Task" to "tasks", "Routine" to "routines",
+    "Obstacle" to "obstacles", "Note" to "notes", "Event" to "events",
 )
 
 /** What each mark on a draft asks of the model (see the skill's `convert` command). */
@@ -50,7 +50,7 @@ private val markNames = mapOf(
     "type" to "what kind of thing it is",
     "home" to "which home it belongs in",
     "link" to "hurdles that block nothing yet",
-    "lesson" to "feelings that may become Lessons",
+    "lesson" to "feelings that may become notes",
     "form" to "drafts to shape",
 )
 

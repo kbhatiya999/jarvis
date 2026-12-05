@@ -378,18 +378,34 @@ fun GroupDetail(content: @Composable ColumnScope.() -> Unit) =
 @Composable
 fun GroupNote(text: String, color: Color = Ui.Muted) = Text(text, color = color, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
 
-/** A row: the title, one line under it, then what shows its state; a tap opens its page when [onClick] is given. */
+/** A row: the title, one line under it, then what shows its state; a tap opens its page when [onClick] is given. 40/2.2 [chip] is the small label of what the item is and where it lives ([ItemChip]). */
 @Composable
-fun PrefRow(title: String, subtitle: String? = null, onClick: (() -> Unit)? = null, last: Boolean = false, leading: (@Composable () -> Unit)? = null, trailing: @Composable () -> Unit = {}) {
+fun PrefRow(title: String, subtitle: String? = null, onClick: (() -> Unit)? = null, last: Boolean = false, leading: (@Composable () -> Unit)? = null, chip: String? = null, chipNote: String? = null, under: (@Composable RowScope.() -> Unit)? = null, trailing: @Composable () -> Unit = {}) {
+    var noteExpanded by remember(chipNote) { mutableStateOf(false) }
     Column {
         Row(
-            Modifier.fillMaxWidth().let { if (onClick != null) it.clickable(onClick = onClick) else it }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().let { if (onClick != null) it.clickable(onClick = onClick) else it }.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             leading?.invoke()
             Column(Modifier.weight(1f)) {
                 Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 if (subtitle != null) Text(subtitle, color = Ui.Muted, fontSize = 13.sp)
+                if (chip != null || under != null) {
+                    Spacer(Modifier.size(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (chip != null) ItemChip(chip) // 40/2.2 what the item is and where it lives
+                        under?.invoke(this)
+                    }
+                }
+                if (chipNote != null) Text(
+                    chipNote,
+                    color = Ui.Muted,
+                    fontSize = 12.sp,
+                    maxLines = if (noteExpanded) Int.MAX_VALUE else 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clickable { noteExpanded = !noteExpanded }.padding(top = 2.dp),
+                ) // 41/5.2 compact 1-line summary by default; tap to expand
             }
             trailing()
             if (onClick != null) Text("›", color = Ui.Muted, fontSize = 20.sp)
@@ -595,7 +611,7 @@ private val MicIcon = navIcon("mic", "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 
 /** A globe: Gemini on the web (14/9.2). */
 private val GlobeIcon = navIcon("globe", "M12 3a9 9 0 1 0 0.001 0zM3 12h18M12 3c2.6 2.6 3.9 5.6 3.9 9s-1.3 6.4-3.9 9M12 3C9.4 5.6 8.1 8.6 8.1 12s1.3 6.4 3.9 9")
 
-/** A circle with a question mark: help (38/1.1). */
+/** A circle with a question mark: help (38/1.1), and the Help tab (39/1.2). */
 private val HelpIcon = navIcon("help", "M12 3a9 9 0 1 0 0.001 0zM9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.5-1.1 1-1.1 1.8M12 16.8v.2")
 
 private val ZzzIcon = navIcon("quiet", "M4.5 5.5h6l-6 7h6M13.5 11.5h5l-5 6.5h5")
@@ -683,9 +699,17 @@ fun QuietIconButton(memory: com.kbhatiya999.jarvis.core.memory.Memory, describe:
     }
 }
 
+@Composable
+fun SettingsGearButton(badge: Boolean, onClick: () -> Unit) {
+    Box {
+        IconAction(SettingsIcon, "Settings", IconTone.Plain, onClick)
+        if (badge) Box(Modifier.size(9.dp).align(Alignment.TopEnd).background(Ui.Warn, CircleShape))
+    }
+}
+
 /**
- * The bottom row, left to right: Chat, Today, Structure, **Wake**, Gemini, Journal, Settings (seven since 34/1.2; [geminiBadge] puts a dot on Gemini while a newer skill is waiting). Six of them are tabs ([selected] is "chat", "today", "para", "gemini", "journal" or "settings"; [onSelect] gets the one tapped). Wake,
- * the round button in the middle, is not a tab and goes nowhere: it wakes Jarvis up from any screen (or puts it to sleep while it is awake: [awake], [onWake]), like saying "Jarvis wake up".
+ * Step 8.4 The bottom row, left to right: Chat, Now, **Wake**, Review, Structure.
+ * Settings sits in the top bar ([SettingsGearButton]).
  */
 @Composable
 fun BottomBar(selected: String, awake: Boolean, onSelect: (String) -> Unit, onWake: () -> Unit, geminiBadge: Boolean = false) {
@@ -693,12 +717,10 @@ fun BottomBar(selected: String, awake: Boolean, onSelect: (String) -> Unit, onWa
         HorizontalDivider(color = Ui.Line)
         Row(Modifier.fillMaxWidth().background(Ui.Surface).navigationBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
             BarTab("chat", "Chat", ChatIcon, selected, onSelect)
-            BarTab("today", "Today", TodayIcon, selected, onSelect)
-            BarTab("para", "Structure", ParaIcon, selected, onSelect)
+            BarTab("now", "Now", TodayIcon, selected, onSelect)
             WakeButton(awake, onWake)
-            BarTab("gemini", "Gemini", GeminiIcon, selected, onSelect, badge = geminiBadge)
-            BarTab("journal", "Journal", JournalIcon, selected, onSelect)
-            BarTab("settings", "Settings", SettingsIcon, selected, onSelect)
+            BarTab("review", "Review", JournalIcon, selected, onSelect, badge = geminiBadge)
+            BarTab("para", "Structure", ParaIcon, selected, onSelect)
         }
     }
 }
@@ -707,10 +729,9 @@ fun BottomBar(selected: String, awake: Boolean, onSelect: (String) -> Unit, onWa
 private fun RowScope.BarTab(id: String, label: String, icon: ImageVector, selected: String, onSelect: (String) -> Unit, badge: Boolean = false) {
     val on = id == selected
     Column(
-        Modifier.weight(1f).heightIn(min = 64.dp).clickable(onClickLabel = if (badge) "$label, something is waiting" else null) { onSelect(id) }.padding(vertical = 8.dp),
+        Modifier.weight(1f).heightIn(min = 60.dp).clickable(onClickLabel = if (badge) "$label, something is waiting" else null) { onSelect(id) }.padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        // 34/1.2 seven slots: the labels are 11 sp on one line, and a dot on the icon says a newer skill is waiting
         Box {
             Icon(icon, contentDescription = null, tint = if (on) Ui.Accent else Ui.Muted)
             if (badge) Box(Modifier.size(9.dp).align(Alignment.TopEnd).background(Ui.Warn, CircleShape))
@@ -729,7 +750,7 @@ private fun RowScope.WakeButton(awake: Boolean, onWake: () -> Unit) {
         Box(Modifier.size(42.dp).clip(CircleShape).background(if (awake) Ui.Accent else Ui.Quiet, CircleShape), contentAlignment = Alignment.Center) {
             Icon(WakeIcon, contentDescription = null, tint = if (awake) Ui.OnAccent else Ui.OnQuiet, modifier = Modifier.size(24.dp))
         }
-        Text(if (awake) "Sleep" else "Wake", color = if (awake) Ui.Accent else Ui.Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        Text(if (awake) "Sleep" else "Wake", color = if (awake) Ui.Accent else Ui.Muted, fontSize = 10.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -756,7 +777,7 @@ fun MessageBar(
     val settings = vm.jarvis.memory.settings.live()
     var input by remember { mutableStateOf("") }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) vm.toggleVoice() }
-    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(
             value = input,
             onValueChange = { input = it },

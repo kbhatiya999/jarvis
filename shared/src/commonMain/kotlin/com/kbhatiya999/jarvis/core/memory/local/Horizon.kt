@@ -47,9 +47,9 @@ CALL { MATCH (n:Routine) WHERE ${Pause.active("n")} AND NOT (n)-[:IN]->(:Archive
     win_start: n.win_start, win_end: n.win_end, done_60: done_60, last_done_ms: CASE WHEN last_done IS :: ZONED DATETIME THEN last_done.epochMillis END, vis: coalesce(n.visibility, 'normal'),
     per_period: n.target_per_period, period: n.period, days_allowed: n.days_allowed, every_days: n.every_days, every_from: n.every_from, on_miss: n.on_miss, pause_until: toString(n.pause_until), ends_on: toString(n.ends_on),
     reports: [(r:Event)-[:ABOUT]->(n) WHERE r.key IS NOT NULL AND r.type IN ['done', 'skipped', 'missed', 'partial', 'unsure'] AND r.at >= datetime() - duration('P40D') | {d: right(r.key, 10), t: r.type, c: coalesce(r.count, 1)}][..45]})[..60] AS routines }
-CALL { MATCH (m:Move)-[:ABOUT]->(n) WHERE m.outcome = 'pending' AND m.action <> 'hold' AND m.due_at IS :: ZONED DATETIME AND m.due_at >= datetime() AND m.due_at <= datetime() + duration('P${STEP_DAYS}D') AND coalesce(m.visibility, 'normal') <> 'vault'
-  WITH m, n ORDER BY m.due_at, m.id
-  RETURN collect({id: m.id, action: m.action, about_id: n.id, about: coalesce(n.title, n.name, n.id), due_ms: m.due_at.epochMillis, vis: coalesce(m.visibility, 'normal')})[..200] AS steps }
+CALL { MATCH (w:Want) WHERE ${Pause.active("w")} AND w.next_nudge_at IS :: ZONED DATETIME AND w.next_nudge_at >= datetime() AND w.next_nudge_at <= datetime() + duration('P${STEP_DAYS}D') AND NOT (w)-[:IN]->(:Archive) AND coalesce(w.visibility, 'normal') <> 'vault'
+  WITH w ORDER BY w.next_nudge_at, w.id
+  RETURN collect({id: 'want:' + w.id, action: coalesce(w.nudge_action, 'remind'), about_id: w.id, about: w.title, due_ms: w.next_nudge_at.epochMillis, vis: coalesce(w.visibility, 'normal')})[..200] AS steps }
 CALL { MATCH (n:Appointment) WHERE ${Pause.active("n")} AND n.starts_at IS :: ZONED DATETIME AND n.starts_at >= datetime() AND n.starts_at <= datetime() + duration('P${STEP_DAYS}D') AND NOT (n)-[:IN]->(:Archive) AND coalesce(n.visibility, 'normal') <> 'vault'
   WITH n ORDER BY n.starts_at, n.id
   RETURN collect({id: n.id, title: n.title, at_ms: n.starts_at.epochMillis, end_ms: CASE WHEN n.ends_at IS :: ZONED DATETIME THEN n.ends_at.epochMillis END, vis: coalesce(n.visibility, 'normal')})[..60] AS appointments }

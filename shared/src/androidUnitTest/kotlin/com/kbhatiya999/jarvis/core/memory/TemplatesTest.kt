@@ -16,6 +16,9 @@ class TemplatesTest {
         val expected = mapOf(
             "shape.capture" to setOf("text"),
             "shape.fileTask" to setOf("home", "event", "title"),
+            "shape.fileProject" to setOf("event", "area", "title", "outcome", "due_kind", "open_ended", "criticality", "horizon"),
+            "shape.fileResource" to setOf("event", "title", "topic"),
+            "shape.waitFor" to setOf("want", "waiting_on", "person"),
             "shape.fileInbox" to setOf("event", "title"),
             "shape.result" to setOf("want", "outcome", "note"),
             "shape.planStep" to setOf("want", "action", "what", "fit"),
@@ -42,6 +45,11 @@ class TemplatesTest {
             "shape.editItem" to setOf("id", "title", "body", "why"),
             // 30/7.1 to 7.4: the handshake, a routine's own fields and the apply scripts (the batch is read from the graph, so only the kind is a parameter)
             "shape.contract" to emptySet(),
+            // 40/4.1 to 4.5: an ask window, retiring one, the heavy mark and a push back
+            "shape.askWindow" to setOf("title", "days", "ranges", "per_go", "per_day", "topic", "about"),
+            "shape.retireAskWindow" to setOf("id"),
+            "shape.setHeavy" to setOf("want", "heavy"),
+            "shape.migrate" to setOf("want", "times", "horizon"),
             "shape.routine" to setOf("routine", "days", "rrule", "win_start", "win_end", "time_anchor", "essential", "target", "period", "days_allowed", "every_days", "every_from", "on_miss", "pause_until", "ends_on"),
             // 31/4.2 and 31/5.2: a result for another day, and the reorg scripts (the batch is read from the graph, so none takes a parameter)
             "shape.resultOn" to setOf("want", "day", "outcome", "count", "note"),
@@ -54,9 +62,6 @@ class TemplatesTest {
             "shape.applyReorgTime" to emptySet(),
             "shape.applyReorgRoutine" to emptySet(),
             "shape.applyReorgUndo" to emptySet(),
-            "shape.applyReorgGoal" to emptySet(), // 31/6.2
-            "shape.goal" to setOf("goal", "title", "body", "visibility", "horizon", "target_date", "measure", "unit", "target_value", "current_value", "status", "review_every_days", "area", "parent"),
-            "shape.advance" to setOf("item", "goal"), // 31/6.2
             "shape.review" to setOf("period", "title", "body", "focus", "covered"), // 31/6.4
             "shape.applyResult" to setOf("kind"),
             "shape.applyPostpone" to setOf("kind"),
@@ -67,7 +72,7 @@ class TemplatesTest {
             "shape.applyWithdraw" to emptySet(),
             "shape.basics" to setOf("payload"),
             "shape.talk" to setOf("started", "ended", "source", "summary", "lines", "about"),
-            "shape.geminiSession" to setOf("request", "summary", "visibility", "steps"),
+            "shape.geminiSession" to setOf("request", "summary", "visibility"),
         )
         assertEquals(expected.keys, SkillParts.SHAPES.map { it.id }.toSet(), "every write shape is covered here")
         for (p in SkillParts.SHAPES) assertEquals(expected.getValue(p.id), Templates.parameters(p), p.id)
@@ -77,7 +82,7 @@ class TemplatesTest {
         val b = Templates.bind(SkillParts.SHAPE_POSTPONE, tz, "phone-skill", mapOf("want" to "w1", "action" to "remind", "what" to "call about the device", "fit" to "anywhere"), atMs = 1_800_000_000_000, ids = listOf("m-1"))
         for (marker in listOf("{{", "}}", "<the time>", "randomUUID()", "§")) assertFalse(marker in b.statement, "$marker is left in: ${b.statement}")
         assertTrue("timezone: 'Asia/Kolkata'" in b.statement && "by: 'phone-skill'" in b.statement)
-        assertEquals(3, Regex("datetime\\(\\{epochMillis: \\\$atMs}\\)").findAll(b.statement).count(), "the time is used three times: the want's next nudge, the new step and its window")
+        assertEquals(2, Regex("datetime\\(\\{epochMillis: \\\$atMs}\\)").findAll(b.statement).count(), "the time is used twice: the want's next nudge and its window")
         assertEquals(listOf("m-1"), b.ids)
         assertEquals("m-1", b.params["id0"]!!.jsonPrimitive.content)
         assertEquals("1800000000000", b.params["atMs"]!!.jsonPrimitive.content)

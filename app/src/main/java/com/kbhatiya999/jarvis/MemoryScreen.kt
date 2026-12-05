@@ -190,7 +190,7 @@ internal fun AuraGuide(oauth: Boolean = true, startOpen: Boolean = true) {
 private fun NeoSection(vm: JarvisViewModel, intro: String) {
     val settings = vm.jarvis.memory.settings.live()
     val oauth = settings.connectionMode == ConnectionMode.OAUTH
-    AuraGuide(oauth, startOpen = !(settings.oauthSignedIn || settings.mcpUrl.isNotBlank() || settings.neo4jUrl.isNotBlank()))
+    AuraGuide(oauth, startOpen = false)
     Block("How Jarvis reaches your memory") {
         Hint(intro)
         PrefChoice(listOf(true to "Sign in with Aura", false to "Database password"), oauth) { settings.connectionMode = if (it) ConnectionMode.OAUTH else ConnectionMode.PASSWORD }
@@ -241,7 +241,7 @@ private fun PasswordBlock(vm: JarvisViewModel) {
     var url by remember { mutableStateOf(settings.neo4jUrl) }
     var user by remember { mutableStateOf(settings.neo4jUser) }
     var password by remember { mutableStateOf(settings.neo4jPassword) }
-    var database by remember { mutableStateOf(settings.neo4jDatabase) }
+    var database by remember(settings.neo4jDatabase) { mutableStateOf(settings.neo4jDatabase) }
     Note("The address is on the AuraDB page. The password stays encrypted on this phone. It is the database's own login, with full control of it.")
     OutlinedTextField(url, { url = it }, label = { Text("Address") }, placeholder = { Text("neo4j+s://xxxx.databases.neo4j.io") }, singleLine = true, modifier = Modifier.fillMaxWidth())
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -258,7 +258,7 @@ private fun PasswordBlock(vm: JarvisViewModel) {
 }
 
 private const val FOREIGN_MESSAGE = "Connected. This database already holds %d nodes that are not in the new layout, probably your earlier Jarvis memory. " +
-    "Nothing was changed, and Jarvis will not write to it or set it up. Before you delete, reset or replace anything in Aura: read Settings, Setup, Prepare the database."
+    "Nothing was changed, and Jarvis will not write to it or set it up. Before you delete, reset or replace anything in Aura: read Settings, Memory & Gemini, Connection (⋮ → Setup steps)."
 
 /** "Test the connection" and "Set up memory", the same for both ways in. [beforeRun] saves what was typed. */
 @Composable

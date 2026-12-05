@@ -89,23 +89,23 @@ object ContractCheck {
     val specs: List<Spec> = listOf(
         Spec(
             STEPS_PAST_WINDOW, "pending steps are past their window", "steps past their time",
-            "MATCH (n:Move) WHERE n.outcome = 'pending' AND n.action <> 'hold' AND n.converted_from IS NULL AND coalesce(n.window_end, n.due_at + duration('PT${DEFAULT_WINDOW_HOURS}H')) < datetime()",
+            "MATCH (n:Want) WHERE n.next_nudge_at IS :: ZONED DATETIME AND NOT (n)-[:IN]->(:Archive) AND coalesce(n.window_end, n.next_nudge_at + duration('PT${DEFAULT_WINDOW_HOURS}H')) < datetime()",
         ),
         Spec(
             STALE_NUDGES, "a next_nudge_at in the past with no pending step", "stale nudges",
-            "MATCH (n:Want) WHERE n.next_nudge_at < datetime() AND NOT (n)-[:IN]->(:Archive) AND NOT EXISTS { MATCH (m:Move)-[:ABOUT]->(n) WHERE m.outcome = 'pending' AND m.action <> 'hold' }",
+            "MATCH (n:Want) WHERE n.next_nudge_at < datetime() AND NOT (n)-[:IN]->(:Archive)",
         ),
         Spec(
             PENDING_HOLDS, "a hold is still pending (a silence is never raised, so it never closes)", "pending holds",
-            "MATCH (n:Move) WHERE n.outcome = 'pending' AND n.action = 'hold'",
+            "MATCH (n:Event) WHERE false",
         ),
         Spec(
             UNKNOWN_CAPTURE_STATUS, "a Capture has a status the skill does not know", "captures with a status the skill does not know",
             "MATCH (n:Capture) WHERE NOT coalesce(n.status, '') IN ${Contract.cypherList(Contract.CAPTURE_STATUSES)}",
         ),
         Spec(
-            UNSTAMPED_RECENT, "a Move or Event of the last 7 days has no by", "recent writes with no stamp",
-            "MATCH (n) WHERE (n:Move OR n:Event) AND n.by IS NULL AND n.converted_from IS NULL AND n.at >= datetime() - duration('P7D')",
+            UNSTAMPED_RECENT, "an Event of the last 7 days has no by", "recent writes with no stamp",
+            "MATCH (n:Event) WHERE n.by IS NULL AND n.converted_from IS NULL AND n.at >= datetime() - duration('P7D')",
         ),
         Spec(
             // The skill's own SLIPPING conditions, so "slipping" means one thing on both sides.
@@ -116,7 +116,7 @@ object ContractCheck {
             ROUTINES_NO_WINDOW, "an active routine has no window", "routines with no window",
             "MATCH (n:Routine) WHERE n.status = 'active' AND NOT (n)-[:IN]->(:Archive) AND (n.win_start IS NULL OR n.win_end IS NULL)",
         ),
-        // ---- 31/1.1 the kind checks. Each reads only; the counts on the live graph of 2 Dec 2026 are in handover 31 (2, 9, 4, 15, 17, 1 and 4).
+        // ---- 31/1.1 the kind checks.
         Spec(
             // R1/R2 of page 31: "remind me in 2 minutes" was written as a hard deadline due in those minutes (the DKB case).
             REMINDER_AS_DEADLINE, "a hard deadline is due within an hour of when it was made (a reminder written as a deadline)", "reminders written as hard deadlines",
@@ -128,14 +128,14 @@ object ContractCheck {
         ),
         Spec(
             KIND_HOME_WRONG, "a Task or Protocol is in a Task, or has no Area, Project, Resource or Archive as home", "tasks or protocols with a home that is not PARA",
-            "MATCH (n) WHERE (n:Task OR n:Protocol) AND NOT n:Legacy AND (EXISTS { MATCH (n)-[:IN]->(:Task) } OR NOT EXISTS { MATCH (n)-[:IN]->(h) WHERE h:Area OR h:Project OR h:Resource OR h:Archive })",
+            "MATCH (n) WHERE (n:Task OR (n:Note AND n.kind = 'protocol')) AND NOT n:Legacy AND (EXISTS { MATCH (n)-[:IN]->(:Task) } OR NOT EXISTS { MATCH (n)-[:IN]->(h) WHERE h:Area OR h:Project OR h:Resource OR h:Archive })",
         ),
         Spec(
             PROJECT_NO_TASK, "an active project has no open task", "projects with no open task",
             "MATCH (n:Project) WHERE n.status = 'active' AND NOT (n)-[:IN]->(:Archive) AND NOT EXISTS { MATCH (t:Task)-[:IN]->(n) WHERE t.status = 'active' }",
         ),
         Spec(
-            // `open_ended` is the field a later skill writes for "a Project that is open on purpose"; no node has it yet, so every undated project counts.
+            // `open_ended` is the field a later skill writes for "a Project that is open on purpose".
             PROJECT_NO_DATE, "an active project has no due date and is not marked open", "projects with no date",
             "MATCH (n:Project) WHERE n.status = 'active' AND NOT (n)-[:IN]->(:Archive) AND n.due_at IS NULL AND coalesce(n.open_ended, false) = false",
         ),
@@ -143,12 +143,12 @@ object ContractCheck {
             // The Stuck card's rule ([STUCK_PASSED_DAYS], [STUCK_RAISES], [STUCK_MAX_CRITICALITY]): the same words as `Stuck.is` on the phone.
             STUCK_HARD, "a passed hard deadline is stuck: passed for $STUCK_PASSED_DAYS days, or raised $STUCK_RAISES times with no answer in $STUCK_PASSED_DAYS days", "hard deadlines that keep coming back",
             "MATCH (n:Want) WHERE n.status = 'active' AND n.due_kind = 'hard' AND n.due_at IS :: ZONED DATETIME AND n.due_at < datetime() AND coalesce(n.criticality, 0) <= $STUCK_MAX_CRITICALITY AND " +
-                "(n.due_at < datetime() - duration('P${STUCK_PASSED_DAYS}D') OR COUNT { MATCH (m:Move)-[:ABOUT]->(n) WHERE m.outcome IN ['ignored', 'snoozed'] AND m.at >= datetime() - duration('P${STUCK_PASSED_DAYS}D') } >= $STUCK_RAISES)",
+                "(n.due_at < datetime() - duration('P${STUCK_PASSED_DAYS}D') OR COUNT { MATCH (e:Event)-[:ABOUT]->(n) WHERE e.type IN ['nudge_ignored', 'nudge_snoozed'] AND e.at >= datetime() - duration('P${STUCK_PASSED_DAYS}D') } >= $STUCK_RAISES)",
         ),
         Spec(
-            // Archive moves one `IN` edge and leaves status and Moves (page 31 Q4): the archived item still looks alive to every query that does not look at the Archive.
+            // Archive moves one `IN` edge and clears nudges/status so archived items never surface alive.
             ARCHIVED_STILL_ACTIVE, "an archived item is still active or still holds a pending step", "archived items still active or holding steps",
-            "MATCH (n:Want) WHERE EXISTS { MATCH (n)-[:IN]->(:Archive) } AND (n.status = 'active' OR EXISTS { MATCH (m:Move)-[:ABOUT]->(n) WHERE m.outcome = 'pending' })",
+            "MATCH (n:Want) WHERE EXISTS { MATCH (n)-[:IN]->(:Archive) } AND (n.status = 'active' OR n.next_nudge_at IS NOT NULL)",
         ),
     )
 

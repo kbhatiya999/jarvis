@@ -9,7 +9,9 @@ class ScreensTest {
     @Test fun aNameIsReadTheWayAPersonSaysIt() {
         assertEquals(Screens.JOURNAL, Screens.parse("journal"))
         assertEquals(Screens.JOURNAL, Screens.parse("the Journal tab"))
-        assertEquals(Screens.TODAY, Screens.parse("show me Today"))
+        assertEquals(Screens.NOW, Screens.parse("show me Now"))
+        assertEquals(Screens.NOW, Screens.parse("show me Today"))
+        assertEquals(Screens.REVIEW, Screens.parse("open Review"))
         assertEquals(Screens.SETTINGS, Screens.parse("go to settings"))
         assertEquals(Screens.CHAT, Screens.parse("back to the chat"))
         assertEquals(Screens.CHAT, Screens.parse("Jarvis"))
@@ -22,7 +24,7 @@ class ScreensTest {
     @Test fun theChatIsTheAppsHomeAndTheOthersAreRoutes() {
         assertNull(Screens.route(Screens.CHAT))
         assertEquals("journal", Screens.route(Screens.JOURNAL))
-        assertEquals(listOf("chat", "today", "para", "journal", "settings"), Screens.ALL)
+        assertEquals(listOf("chat", "now", "review", "para", "journal", "settings", "help"), Screens.ALL)
         assertEquals("the journal", Screens.label(Screens.JOURNAL))
     }
 

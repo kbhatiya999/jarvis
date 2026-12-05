@@ -1,0 +1,163 @@
+package com.kbhatiya999.jarvis.core.memory
+
+import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
+import kotlin.math.abs
+
+/**
+ * Pure selector for the 3-block `Now` screen (GTD Engage + Jarvis Readiness Coach):
+ * 1) Time & Anchor strip (free window until next anchor + optional sleep time + 0–1 inline prerequisite).
+ * 2) "Do This Next" (1 primary Next Action filtered by context/time + max 2 alternates + optional 1-line Obstacle/Protocol tip + open routines count).
+ * Never shows Future Log clutter or point-load telemetry; when nothing fits right now, returns a calm `"Clear until ..."` message.
+ */
+object NowPicker {
+    data class Prereq(val ownerLabel: String, val atMin: Int, val label: String, val readySource: ReadyChecks.Source?)
+
+    data class AnchorStrip(val line: String, val nextAnchorLabel: String?, val prereq: Prereq?)
+
+    data class ActionPick(
+        val id: String,
+        val title: String,
+        val dueMs: Long?,
+        val hard: Boolean,
+        val fit: String?,
+        val visibility: String,
+        val urgency: Int,
+        val tip: String?,
+    )
+
+    data class RoutinesLeft(val openCount: Int, val routines: List<WorkingSet.Routine>)
+
+    data class State(
+        val anchors: AnchorStrip,
+        val primary: ActionPick?,
+        val alternates: List<ActionPick>,
+        val routines: RoutinesLeft,
+        val clearLine: String,
+    )
+
+    fun build(
+        dayPlan: LivingDay.Plan?,
+        nowMin: Int,
+        readySources: List<ReadyChecks.Source>,
+        ws: WorkingSet?,
+        routinesToday: List<WorkingSet.Routine>,
+        gtdFilter: GtdContext,
+        hiddenIds: Set<String>,
+        dependLine: (String) -> String?,
+        nowMs: Long,
+        describe: (Long) -> String,
+        hhmm: (Int) -> String = LivingDay::hhmm,
+    ): State {
+        val anchorStrip = anchorStrip(dayPlan, nowMin, readySources, hhmm)
+        val hurdles = ws?.hurdles.orEmpty()
+        val picked = pickActions(ws?.deadlines.orEmpty(), hurdles, gtdFilter, hiddenIds, dependLine, nowMs, describe)
+        val openRoutines = routinesToday.filter { it.reported == null || it.reported !in Contract.CLOSING_RESULTS }
+        val clearLine = anchorStrip.nextAnchorLabel?.let { "Clear until $it." } ?: "All clear for now."
+        return State(
+            anchors = anchorStrip,
+            primary = picked.firstOrNull(),
+            alternates = picked.drop(1).take(2),
+            routines = RoutinesLeft(openRoutines.size, openRoutines),
+            clearLine = clearLine,
+        )
+    }
+
+    internal fun anchorStrip(
+        plan: LivingDay.Plan?,
+        nowMin: Int,
+        readySources: List<ReadyChecks.Source>,
+        hhmm: (Int) -> String,
+    ): AnchorStrip {
+        val nextMark = plan?.marks?.firstOrNull { it.kind != "wake-by" && it.kind != "sleep-by" && it.atMin >= nowMin }
+        val sleepMark = plan?.marks?.firstOrNull { it.kind == "sleep-by" }
+        val nextLabel = nextMark?.let { "${hhmm(it.atMin)} ${it.label}" } ?: sleepMark?.let { hhmm(it.atMin) + " Sleep" }
+        val line = if (plan == null || !plan.hasAnchors) {
+            "No fixed anchors set yet."
+        } else {
+            val freeSlot = plan.free.firstOrNull { it.toMin > nowMin }
+            val freePart = when {
+                freeSlot != null -> {
+                    val mins = (freeSlot.toMin - maxOf(nowMin, freeSlot.fromMin)).coerceAtLeast(0)
+                    val until = nextMark?.let { " until ${hhmm(it.atMin)} ${it.label}" }.orEmpty()
+                    "Free ${durationWords(mins)}$until"
+                }
+                nextMark != null -> "Next ${hhmm(nextMark.atMin)} ${nextMark.label}"
+                else -> "Rest of evening open"
+            }
+            val sleepPart = sleepMark?.let { " · Sleep ${hhmm(it.atMin)}" }.orEmpty()
+            freePart + sleepPart
+        }
+
+        val ready = readySources.firstOrNull()
+        val prereq = when {
+            ready != null -> {
+                val label = (ready.blockedBy + ready.needs).firstOrNull()?.let { "Before ${ready.title}: $it" } ?: ready.title
+                Prereq(ready.title, nowMin, label, ready)
+            }
+            plan != null -> {
+                val n = plan.nextNeed(nowMin)
+                val firstItem = n?.let { (it.blocked + it.names).firstOrNull() }
+                if (n != null && firstItem != null) {
+                    Prereq(n.ownerLabel, n.byMin, "Before ${hhmm(n.byMin)} (${n.ownerLabel}): $firstItem", null)
+                } else null
+            }
+            else -> null
+        }
+        return AnchorStrip(line, nextLabel, prereq)
+    }
+
+    internal fun pickActions(
+        deadlines: List<WorkingSet.Deadline>,
+        hurdles: List<WorkingSet.Hurdle>,
+        gtdFilter: GtdContext,
+        hiddenIds: Set<String>,
+        dependLine: (String) -> String?,
+        nowMs: Long,
+        describe: (Long) -> String,
+    ): List<ActionPick> = deadlines
+        .asSequence()
+        .filter { it.id !in hiddenIds }
+        .filter { it.horizon != "future" }
+        .filter { gtdFilter.matches(it.fit) }
+        .sortedWith(
+            compareByDescending<WorkingSet.Deadline> { it.slipping(nowMs) }
+                .thenByDescending { it.urgency(nowMs) }
+                .thenByDescending { it.hard }
+                .thenByDescending { it.criticality }
+                .thenBy { it.dueMs ?: Long.MAX_VALUE }
+                .thenBy { it.title.lowercase() },
+        )
+        .map { d ->
+            val hurdle = hurdles.firstOrNull { it.want.equals(d.title, ignoreCase = true) }
+            val tip = when {
+                hurdle != null -> {
+                    val way = hurdle.ways.firstOrNull()?.let { " — $it" }.orEmpty()
+                    "Hurdle: ${hurdle.title}$way"
+                }
+                else -> dependLine(d.id)
+            }
+            ActionPick(
+                id = d.id,
+                title = d.title,
+                dueMs = d.dueMs,
+                hard = d.hard,
+                fit = d.fit,
+                visibility = d.visibility,
+                urgency = d.urgency(nowMs),
+                tip = tip ?: Plain.dueRow(d.dueMs, d.hard, d.slipping(nowMs), describe),
+            )
+        }
+        .take(3)
+        .toList()
+
+    private fun durationWords(totalMin: Int): String {
+        val m = abs(totalMin)
+        val h = m / 60
+        val rem = m % 60
+        return when {
+            h > 0 && rem > 0 -> "${h}h ${rem}m"
+            h > 0 -> "${h}h"
+            else -> "${rem}m"
+        }
+    }
+}

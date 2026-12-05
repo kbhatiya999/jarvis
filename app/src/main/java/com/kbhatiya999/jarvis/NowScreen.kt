@@ -1,0 +1,262 @@
+package com.kbhatiya999.jarvis
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kbhatiya999.jarvis.core.memory.Candidate
+import com.kbhatiya999.jarvis.core.memory.GtdContext
+import com.kbhatiya999.jarvis.core.memory.LaterChoices
+import com.kbhatiya999.jarvis.core.memory.NowPicker
+import kotlinx.coroutines.launch
+
+/**
+ * Step 8.3 Calm 3-block `Now` screen (GTD Engage + Jarvis Readiness Coach):
+ * 1) Time & Anchor strip (free window until next anchor + Sleep + 0–1 inline prerequisite pill).
+ * 2) "Do This Next" (1 primary Next Action + max 2 alternates + Obstacle/Protocol tip + collapsed routines pill, or calm "Clear until ...").
+ * 3) Rapid Capture bar (text or voice).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun NowScreen(vm: JarvisViewModel) {
+    val memory = vm.jarvis.memory
+    val clock = vm.jarvis.agent.clock
+    val scope = rememberCoroutineScope()
+    memory.workingSet.observe()
+    memory.catalogue.observe()
+    memory.changes.entries.observe()
+    memory.blockedNowIds.observe()
+    memory.settings.live()
+
+    var note by remember { mutableStateOf<String?>(null) }
+    var gtdFilter by rememberSaveable { mutableStateOf(GtdContext.ALL) }
+    var tick by remember { mutableStateOf(0) }
+    var showMore by remember { mutableStateOf(false) }
+    var showRoutines by remember { mutableStateOf(false) }
+    var blocking by remember { mutableStateOf<NowPicker.ActionPick?>(null) }
+    var blockerText by remember { mutableStateOf("") }
+
+    val state = remember(
+        tick,
+        gtdFilter,
+        memory.currentWorkingSet(),
+        memory.blockedNowIds.value,
+        memory.changes.entries.observe(),
+    ) { memory.nowState(gtdFilter) }
+
+    blocking?.let { item ->
+        AlertDialog(
+            onDismissRequest = { blocking = null; blockerText = "" },
+            title = { Text("What's blocking it?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(item.title, fontSize = 14.sp, color = Ui.Muted)
+                    OutlinedTextField(
+                        value = blockerText,
+                        onValueChange = { blockerText = it },
+                        placeholder = { Text("e.g., waiting on dishes, missing PDF...") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                AppButton("Save blocker", ButtonKind.Primary, enabled = blockerText.isNotBlank()) {
+                    val reason = blockerText.trim()
+                    blocking = null
+                    blockerText = ""
+                    memory.blockItem(item.id, item.title, reason) { note = it; tick++ }
+                    tick++
+                }
+            },
+            dismissButton = {
+                AppButton("Cancel", ButtonKind.Text) { blocking = null; blockerText = "" }
+            },
+        )
+    }
+
+    Page(
+        "Now",
+        null,
+        action = {
+            AppButton("Read", ButtonKind.Text) {
+                note = "Reading…"
+                scope.launch {
+                    val ok = memory.refreshWorkingSet() != null
+                    note = if (ok) "Updated." else "Could not read right now."
+                    tick++
+                }
+            }
+            QuietIconButton(memory, clock::describe)
+            SettingsGearButton(geminiTabBadge(vm)) { vm.open("settings", "now") }
+        },
+        bottom = {
+            Column {
+                note?.let { Hint(it) }
+                MessageBar(
+                    vm,
+                    "Capture a task, note, or blocker...",
+                    onSend = { text -> note = "Capturing…"; vm.sendFromNow(text) { note = it; tick++ } },
+                )
+            }
+        },
+    ) {
+        // ---- Block 1: Time & Anchor Strip (max 2 lines + 0–1 inline prerequisite pill)
+        Block {
+            Text(state.anchors.line, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            state.anchors.prereq?.let { p ->
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(p.label, fontSize = 13.sp, color = Ui.Accent, modifier = Modifier.weight(1f))
+                    AppButton("Done", ButtonKind.Done, compact = true) {
+                        p.readySource?.let { memory.ackReady(it) }
+                        tick++
+                        note = "Marked ready."
+                    }
+                }
+            }
+        }
+
+        // ---- Block 2: Do This Next (1 Primary Card + max 2 Alternates + collapsed Routines pill)
+        Block("Do This Next") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                GtdContext.entries.forEach { ctx ->
+                    ChoiceChip(ctx.label, gtdFilter == ctx) { gtdFilter = ctx }
+                }
+            }
+            val primary = state.primary
+            if (primary == null) {
+                Text(state.clearLine, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                Hint("Nothing fits right now. Enjoy the space or switch context above.")
+            } else {
+                NowActionCard(
+                    vm = vm,
+                    pick = primary,
+                    onDone = {
+                        scope.launch {
+                            note = memory.tick(Candidate(primary.id, "deadline", primary.title, primary.dueMs, primary.visibility)).text
+                            tick++
+                        }
+                    },
+                    onLater = { atMs ->
+                        scope.launch {
+                            note = memory.later(Candidate(primary.id, "deadline", primary.title, primary.dueMs, primary.visibility), atMs).text
+                            tick++
+                        }
+                    },
+                    onBlocked = { blocking = primary },
+                )
+            }
+
+            if (state.alternates.isNotEmpty()) {
+                BlockDivider()
+                AppButton(
+                    if (showMore) "Hide alternates" else "${state.alternates.size} more fit right now",
+                    ButtonKind.Text,
+                    compact = true,
+                ) { showMore = !showMore }
+                if (showMore) {
+                    state.alternates.forEachIndexed { idx, alt ->
+                        if (idx > 0) BlockDivider()
+                        NowActionCard(
+                            vm = vm,
+                            pick = alt,
+                            onDone = {
+                                scope.launch {
+                                    note = memory.tick(Candidate(alt.id, "deadline", alt.title, alt.dueMs, alt.visibility)).text
+                                    tick++
+                                }
+                            },
+                            onLater = { atMs ->
+                                scope.launch {
+                                    note = memory.later(Candidate(alt.id, "deadline", alt.title, alt.dueMs, alt.visibility), atMs).text
+                                    tick++
+                                }
+                            },
+                            onBlocked = { blocking = alt },
+                        )
+                    }
+                }
+            }
+
+            if (state.routines.openCount > 0) {
+                BlockDivider()
+                AppButton(
+                    if (showRoutines) "Hide routines" else "${state.routines.openCount} routine${if (state.routines.openCount == 1) "" else "s"} left today",
+                    ButtonKind.Text,
+                    compact = true,
+                ) { showRoutines = !showRoutines }
+                if (showRoutines) {
+                    state.routines.routines.forEachIndexed { idx, r ->
+                        PrefRow(
+                            r.title,
+                            if (r.essential) "Essential" else null,
+                            last = idx == state.routines.routines.lastIndex,
+                            leading = {
+                                TickBox(r.reported == "done", "Mark ${r.title} done") {
+                                    scope.launch {
+                                        note = memory.tick(Candidate(r.id, "routine", r.title, null, r.visibility)).text
+                                        tick++
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NowActionCard(
+    vm: JarvisViewModel,
+    pick: NowPicker.ActionPick,
+    onDone: () -> Unit,
+    onLater: (Long) -> Unit,
+    onBlocked: () -> Unit,
+) {
+    var laterMenu by remember { mutableStateOf(false) }
+    val choices = LaterChoices.choices(vm.jarvis.agent.clock)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val ctxPrefix = pick.fit?.takeIf { it.isNotBlank() }?.let { "@${it.lowercase()} · " }.orEmpty()
+        Text(ctxPrefix + pick.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        pick.tip?.let { Hint(it) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            AppButton("Done", ButtonKind.Done, compact = true, onClick = onDone)
+            Box {
+                AppButton("Later", ButtonKind.Secondary, compact = true) { laterMenu = true }
+                DropdownMenu(expanded = laterMenu, onDismissRequest = { laterMenu = false }) {
+                    choices.forEach { c ->
+                        DropdownMenuItem(text = { Text(c.label) }, onClick = { laterMenu = false; onLater(c.atMs) })
+                    }
+                }
+            }
+            AppButton("Blocked", ButtonKind.Text, compact = true, onClick = onBlocked)
+        }
+    }
+}

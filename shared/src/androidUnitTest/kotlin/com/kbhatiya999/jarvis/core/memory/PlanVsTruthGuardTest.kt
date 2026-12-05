@@ -43,6 +43,6 @@ class PlanVsTruthGuardTest {
     @Test fun thePlannedAskAndQueryAreInTheSkill() {
         val ids = SkillParts.ALL.map { it.id }
         assertTrue("charter.truth" in ids && "ask.planned" in ids && "query.planned" in ids, ids.toString())
-        assertTrue(SkillParts.Q_PLANNED.text.contains("m.outcome = 'pending'") && SkillParts.Q_PLANNED.text.contains("LIMIT 20"))
+        assertTrue(SkillParts.Q_PLANNED.text.contains("n.next_nudge_at IS NOT NULL") && SkillParts.Q_PLANNED.text.contains("LIMIT 20"))
     }
 }

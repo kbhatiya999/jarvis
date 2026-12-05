@@ -61,7 +61,7 @@ class TuningTest {
     @Test fun theOutcomeRuleIsTheSkillsAndThePhones() {
         assertTrue(OutcomeRule.skip(2, hardInLead = false)); assertTrue(!OutcomeRule.skip(1, false)); assertTrue(!OutcomeRule.skip(5, hardInLead = true))
         val line = SkillParts.Q_CHECKIN.text
-        assertTrue("ignored < ${OutcomeRule.IGNORED_MIN}" in line && "duration('P${OutcomeRule.WINDOW_DAYS}D')" in line && "m.outcome = 'ignored'" in line && "n.due_kind = 'hard'" in line, line)
+        assertTrue("ignored < ${OutcomeRule.IGNORED_MIN}" in line && "duration('P${OutcomeRule.WINDOW_DAYS}D')" in line && "e.type = 'nudge_ignored'" in line && "n.due_kind = 'hard'" in line, line)
         val now = 10 * 86_400_000L
         val l = Ledger.EMPTY.with(listOf(row("w", now - hour, Reaction.IGNORED), row("w", now - 2 * hour, Reaction.DECLINED), row("w", now - 4 * 86_400_000L, Reaction.IGNORED), row("v", now - hour, Reaction.IGNORED)))
         assertEquals(2, l.ignoredSince("w", now - OutcomeRule.WINDOW_MS)); assertEquals(1, l.ignoredSince("v", now - OutcomeRule.WINDOW_MS))

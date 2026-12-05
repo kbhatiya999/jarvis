@@ -11,7 +11,15 @@ import kotlin.test.assertTrue
  */
 class HandoverGuardTest {
     private val root = java.io.File("..")
-    private val handover = java.io.File(root, "docs/handover")
+    private val handover: java.io.File by lazy {
+        val active = java.io.File(root, "docs/handover")
+        if (active.isDirectory) active
+        else java.io.File(root, "docs/archive").listFiles { f -> f.isDirectory }.orEmpty()
+            .sortedByDescending { it.name }
+            .map { java.io.File(it, "handover") }
+            .firstOrNull { it.isDirectory }
+            ?: active
+    }
     private val pages get() = handover.listFiles { f -> f.extension == "md" }.orEmpty().sortedBy { it.name }
 
     /** The short names the handover README defines for its paths. */
@@ -30,9 +38,12 @@ class HandoverGuardTest {
         root.walkTopDown().onEnter { it.name !in skipDirs }.filter { it.isFile }.map { it.name }.toSet()
     }
 
+    private val docRoot: java.io.File by lazy { handover.parentFile }
+
     private fun exists(token: String, from: java.io.File): Boolean {
         val t = token.removePrefix("./")
         if (java.io.File(root, t).exists() || java.io.File(from.parentFile, t).exists()) return true
+        if (t.startsWith("docs/") && java.io.File(docRoot, t.removePrefix("docs/")).exists()) return true
         for ((short, full) in prefixes) if (t.startsWith(short) && java.io.File(root, full + t.removePrefix(short)).exists()) return true
         // Files named on their own live somewhere in the repo; a path that ends in a name must still end in a real file of that name.
         return "/" !in t && t in allNames
@@ -46,7 +57,8 @@ class HandoverGuardTest {
             // [text](relative/path.md#anchor)
             Regex("""\]\(([^)\s]+)\)""").findAll(text).map { it.groupValues[1] }.filterNot { it.startsWith("http") || it.startsWith("#") || it.startsWith("mailto:") }.forEach { link ->
                 val path = link.substringBefore('#')
-                if (path.isNotEmpty() && !java.io.File(page.parentFile, path).exists() && !java.io.File(root, path).exists()) bad += "${page.name}: link ($link)"
+                val resolvedFromOriginalRoot = path.startsWith("../../") && java.io.File(root, path.removePrefix("../../")).exists()
+                if (path.isNotEmpty() && !java.io.File(page.parentFile, path).exists() && !java.io.File(root, path).exists() && !resolvedFromOriginalRoot) bad += "${page.name}: link ($link)"
             }
             // `path/or/File.kt` and `File.md`
             Regex("""`([A-Za-z0-9_./-]+\.(?:kt|md))`""").findAll(text).map { it.groupValues[1] }.distinct().forEach { token ->

@@ -47,7 +47,7 @@ class GeminiLinksTest {
 
     @Test fun aKeyThatStartsWrongIsRecognisedButNeverRefused() {
         assertTrue(ProviderLinks.looksRight(Provider.GROQ, " gsk_abc") && !ProviderLinks.looksRight(Provider.GROQ, "sk-or-v1-abc"))
-        assertTrue(ProviderLinks.looksRight(Provider.OPENROUTER, "sk-or-v1-abc") && ProviderLinks.looksRight(Provider.GEMINI, "AIzaSy"))
+        assertTrue(ProviderLinks.looksRight(Provider.OPENROUTER, "sk-or-v1-abc") && ProviderLinks.looksRight(Provider.GEMINI, "AIzaSy") && ProviderLinks.looksRight(Provider.GEMINI, "AQ.Abc"))
         val s = Memory(Jarvis.setUp(FakePlatform()), FakeGraph(), FakeChat()).settings
         s.addKey(Provider.GROQ, "Odd", "not-a-groq-key")
         assertEquals("not-a-groq-key", s.key(Provider.GROQ), "saved anyway: the check is a hint")

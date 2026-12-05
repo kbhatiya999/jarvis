@@ -93,19 +93,18 @@ class ModelChoiceTest {
         assertTrue(h.settings().isChecked(TaskClass.HEAVY, hydrogen), "ticked again, it stays ticked after a restart: the switch-off happens once")
     }
 
-    @Test fun jarvisAsksForGeminiAndGroqAndOpenRouterIsOptional() {
+    @Test fun jarvisAsksForGeminiAndOtherProvidersAreOptional() {
         var gemini: String? = null // the app keeps the Gemini key itself; the settings read and write it through these
         val s = MemorySettings(FakePlatform(), { gemini }) { gemini = it }
-        assertEquals(listOf(Provider.GEMINI, Provider.GROQ), s.missingKeys(), "OpenRouter is never asked for")
-        assertTrue(Provider.OPENROUTER.optional && !Provider.GEMINI.optional && !Provider.GROQ.optional)
-        s.addKey(Provider.GROQ, "Groq key", "gsk_test")
-        assertEquals(listOf(Provider.GEMINI), s.missingKeys())
+        assertEquals(listOf(Provider.GEMINI), s.missingKeys(), "Groq, OpenRouter, and NVIDIA are optional")
+        assertTrue(!Provider.GEMINI.optional && Provider.GROQ.optional && Provider.OPENROUTER.optional && Provider.NVIDIA.optional)
         s.setKey(Provider.GEMINI, "AIza-test")
-        assertEquals(emptyList(), s.missingKeys(), "Gemini and Groq are enough: Jarvis opens without OpenRouter")
+        assertEquals(emptyList(), s.missingKeys(), "Gemini alone is enough: Jarvis opens without Groq, OpenRouter, or NVIDIA")
+        s.addKey(Provider.GROQ, "Groq key", "gsk_test")
         s.addKey(Provider.OPENROUTER, "OpenRouter key", "sk-or-v1-test")
         assertEquals(emptyList(), s.missingKeys())
         s.removeKey(Provider.GROQ, s.activeKey(Provider.GROQ)!!.id)
-        assertEquals(listOf(Provider.GROQ), s.missingKeys(), "remove one and it is asked for again")
+        assertEquals(emptyList(), s.missingKeys(), "removing an optional key leaves Jarvis unlocked")
         assertEquals("https://console.groq.com/keys", s.keyPage(Provider.GROQ))
         assertEquals("https://openrouter.ai/settings/keys", s.keyPage(Provider.OPENROUTER))
     }

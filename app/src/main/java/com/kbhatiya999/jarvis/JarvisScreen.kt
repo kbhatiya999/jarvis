@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.kbhatiya999.jarvis.core.ActiveMode
 import com.kbhatiya999.jarvis.core.HourRange
+import com.kbhatiya999.jarvis.core.memory.AskWindows
 import com.kbhatiya999.jarvis.core.memory.MemorySettings
 import com.kbhatiya999.jarvis.core.memory.Tuning
 import com.kbhatiya999.jarvis.core.memory.Weekly
@@ -122,6 +123,22 @@ fun SpeakUpScreen(vm: JarvisViewModel) {
             GroupNote("Jarvis decides before it asks a model: things that are not urgent wait for the digest instead of interrupting, nothing is raised twice in a row without a longer wait each time it is ignored, and several things due together are one short talk.")
         }
 
+        // 40/4.1 and 40/4.2 Ask windows: when Jarvis may bring things up on its own, how many, how many times a day. What you say to Jarvis is written by Gemini and wins over the fallback here.
+        val asks = memory.currentWorkingSet()?.askWindows
+        Group("Ask windows") {
+            val said = asks?.let { AskWindows.lines(it) }.orEmpty()
+            if (said.isNotEmpty()) said.forEachIndexed { i, line -> PrefRow(line, "From what you said, kept in your memory", last = i == said.lastIndex) }
+            else GroupNote("Nothing written in your memory yet. Tell Jarvis when it may ask (\"ask me between 9 and 11 on weekdays, two things at a time, three times a day\", or \"ask me about MongoDB on weekends\"); it is handed to Gemini, which keeps it. Until then these apply.")
+            SettingRow("ask-hours", vm)
+            SettingRow("ask-per-day", vm)
+            SettingRow("ask-per-go", vm)
+            SettingRow("neglect-threshold", vm)
+            SettingRow("ready-lead", vm)
+            SettingRow("sleep-hours", vm)
+            SettingRow("free-from", vm, last = true)
+            GroupNote("Outside the hours, Jarvis keeps things for the next window. Your own reminders and timers, and the morning and evening you switched on, are not held. A hard deadline due within a day may still reach you as a quiet notification, never aloud.")
+        }
+
         // ---- when it may talk
         Group("When it may talk") {
             SettingRow("speak-calls", vm)
@@ -138,6 +155,7 @@ fun SpeakUpScreen(vm: JarvisViewModel) {
         }
 
         // ---- looking around
+        var briefNote by remember { mutableStateOf<String?>(null) }
         Group("Looking around") {
             PrefSwitch("Morning brief", if (morning) "The first time you unlock the phone after quiet hours, Jarvis gives the day: routines, what is urgent, what passed, what was kept aside" else "Off: no brief when you unlock", morning) { morning = it; active.morningPlan = it }
             PrefSwitch("Evening look-back", if (evening) "At ${"%02d:%02d".format(active.eveningHour, active.eveningMinute)}, how the day went" else "Off", evening, last = false) { evening = it; active.eveningLookBack = it; memory.planNextWake() }
@@ -148,6 +166,32 @@ fun SpeakUpScreen(vm: JarvisViewModel) {
                 PrefChoice(listOf(2, 3, 4, 6, 8).map { it to "$it h" }, settings.floorHours.takeIf { it in listOf(2, 3, 4, 6, 8) } ?: -1) { settings.floorHours = it; memory.planNextWake() }
                 Hint("Not a limit: how often Jarvis checks what it knows when nothing is planned. Each look is a model request.")
             }
+        }
+        // 41/3.1 Briefs & cooldowns moved off Today into Settings.
+        Group("Briefs") {
+            com.kbhatiya999.jarvis.core.memory.Briefs.Kind.entries.forEach { kind ->
+                val lastRun = settings.briefLast(kind)
+                PrefRow(
+                    kind.title.replaceFirstChar { it.uppercase() },
+                    (lastRun?.let { "Last run ${clock.describe(it.at)}" } ?: "Not run yet") + " · at most every ${com.kbhatiya999.jarvis.core.memory.Briefs.age(settings.briefCooldownMinutes(kind) * 60_000L)}",
+                    last = false,
+                ) {
+                    AppButton("Run now", ButtonKind.Secondary) { briefNote = "Running the ${kind.title}…"; vm.runBrief(kind) { briefNote = it } }
+                }
+            }
+            briefNote?.let { GroupNote(it) }
+            settings.briefRuns().firstOrNull()?.let { GroupNote("Last brief: " + it.line(clock::describe)) }
+            SettingRow("brief-cooldown-today", vm)
+            SettingRow("brief-cooldown-checkin", vm)
+            SettingRow("brief-cooldown-brief", vm, last = true)
+        }
+        // 41/3.1 Planning & review switches moved off PlanScreen into Settings.
+        Group("Planning & reviews") {
+            SettingRow("load-cap-weekday", vm)
+            SettingRow("load-cap-weekend", vm)
+            SettingRow("suggest-rules", vm)
+            SettingRow("review-rituals", vm, last = true)
+            GroupNote("Reviews are a card in Review and a line in the evening wrap, never a voice: the weekly one on Sunday evening, the monthly one from the first Sunday, the yearly one in the last week of December. Suggestions are cards and digest lines, never interruptions. An item you answer Not now twice is muted for ${com.kbhatiya999.jarvis.core.memory.Suggest.MUTE_DAYS} days.")
         }
     }
 }
@@ -170,7 +214,7 @@ fun TalkingScreen(vm: JarvisViewModel) {
             SettingRow("active-mode", vm)
             // 27/4.3 Its own page: a live checklist, the Google Home steps and the last wake attempts.
             val routineReady = SelfCheck.routineChecks(context).all { it.ok == true }
-            PrefRow("Wake from a Home routine", if (routineReady) "Set up on this phone: say “Hey Google, hey Jarvis”, even locked" else "Needs a fix on this phone; also the routine in Google Home", onClick = { vm.open("routine", "talking") }, last = true) {
+            PrefRow("Google Home wake", if (routineReady) "Set up on this phone: say “Hey Google, hey Jarvis”, even locked" else "Needs a fix on this phone; also the routine in Google Home", onClick = { vm.open("routine", "talking") }, last = true) {
                 Chip(if (routineReady) "Ready" else "Fix", if (routineReady) ChipKind.Ok else ChipKind.Warn)
             }
         }

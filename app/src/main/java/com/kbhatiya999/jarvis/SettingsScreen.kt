@@ -36,7 +36,6 @@ import com.kbhatiya999.jarvis.core.memory.SetupGuide
 @Composable
 fun SettingsScreen(vm: JarvisViewModel) {
     val settings = vm.jarvis.memory.settings.live()
-    val requests = vm.jarvis.contacts.requests.observe()
     val steps = rememberSetupSteps(vm)
     val (done, total) = SetupGuide.progress(steps)
     Page("Settings", null) {
@@ -52,20 +51,20 @@ fun SettingsScreen(vm: JarvisViewModel) {
         EveryDayRows(vm)
         PhoneCopyRows(vm)
 
+        Group("Memory and Gemini") {
+            PrefRow("Gemini sync & hand over", "Queue, basics, skill version, and reconnect", onClick = { vm.open("gemini", "settings") }) { if (geminiTabBadge(vm)) Chip("Waiting", ChipKind.Warn) }
+            PrefRow("Memory & Gemini setup", memoryAndGeminiSummary(settings), onClick = { vm.open("gemini-app", "settings") }) { MemoryAndGeminiChip(settings) }
+            PrefRow("Help & glossary", "How Jarvis works in everyday moments", onClick = { vm.open("help", "settings") }, last = true)
+        }
+
         Group("How Jarvis behaves") {
             PrefRow("Talking & voice", talkingSummary(vm), onClick = { vm.open("talking", "settings") })
             PrefRow("When Jarvis speaks up", jarvisSummary(vm), onClick = { vm.open("jarvis", "settings") }, last = true)
         }
 
-        Group("Memory and Gemini") {
-            PrefRow("Memory & Gemini", memoryAndGeminiSummary(settings), onClick = { vm.open("gemini-app", "settings") }, last = true) { MemoryAndGeminiChip(settings) }
-        }
-
         Group("You and this phone") {
             PrefRow("Privacy & data", "Talk recordings, chats kept on this phone, export your memory", onClick = { vm.open("privacy", "settings") })
-            PrefRow("People & languages", "${vm.jarvis.contacts.contacts.observe().size} contacts · ${languageSummary(vm)}", onClick = { vm.open("people", "settings") }) {
-                if (requests.isNotEmpty()) Chip("${requests.size} new", ChipKind.Warn)
-            }
+            PrefRow("Languages", languageSummary(vm), onClick = { vm.open("languages", "settings") })
             PrefRow("Appearance", themeSummary(), onClick = { vm.open("appearance", "settings") }, last = true)
         }
 
@@ -231,7 +230,12 @@ fun PrivacyScreen(vm: JarvisViewModel) {
 @Composable
 fun AdvancedScreen(vm: JarvisViewModel) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val settings = vm.jarvis.memory.settings.live()
+    val memory = vm.jarvis.memory
+    val settings = memory.settings.live()
+    val ws = memory.workingSet.observe()?.takeIf { memory.currentWorkingSet() != null }
+    val clock = vm.jarvis.agent.clock
+    val wakeLog = settings.wakeLog()
+    var details by remember { mutableStateOf(false) }
     val version = remember { try { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() } catch (e: Exception) { "" } }
     Page("Advanced & diagnostics", onBack = { vm.closeScreen() }) {
         Group("When something is wrong") {
@@ -240,24 +244,22 @@ fun AdvancedScreen(vm: JarvisViewModel) {
             PrefRow("Logs", "What Jarvis did, to read or share", onClick = { vm.open("logs", "advanced") })
             PrefRow("Run setup again", "The step-by-step setup, from the start", onClick = { settings.setupHidden = false; vm.open("setup", "advanced") }, last = true)
         }
+        // 41/3.1 Moved off Today ("What it knows") into Advanced diagnostics.
+        Block("Phone copy snapshot") {
+            Hint(
+                (ws?.let { "Memory read ${clock.describe(it.readAt)} · " } ?: "Nothing read yet · ") +
+                    "talks today ${if (wakeLog.day == clock.localDate(System.currentTimeMillis())) wakeLog.spokenToday else 0}" + (if (settings.dailyCap > 0) " of ${settings.dailyCap}" else "") +
+                    (if (wakeLog.ignoredInARow >= 2) " · waits longer after talks that get no answer" else ""),
+            )
+            if (ws != null) {
+                AppButton(if (details) "Hide what it knows" else "Everything it knows", ButtonKind.Text) { details = !details }
+                if (details) Text(com.kbhatiya999.jarvis.core.memory.local.WorkingSetReader.render(ws, clock::describe, privateAllowed = true), fontSize = 13.sp, modifier = Modifier.well().padding(10.dp))
+            }
+        }
         Group("Models") {
             PrefRow("Models and ranking", modelsSummary(settings), onClick = { vm.open("models", "advanced") })
             PrefRow("Model calls", "The prompt of each call to a model and what it weighed", onClick = { vm.open("calls", "advanced") }, last = version.isEmpty())
             if (version.isNotEmpty()) GroupNote("Version $version")
-        }
-    }
-}
-
-/** People & languages: contacts and languages. */
-@Composable
-fun PeopleScreen(vm: JarvisViewModel) {
-    val requests = vm.jarvis.contacts.requests.observe()
-    Page("People & languages", onBack = { vm.closeScreen() }) {
-        Group {
-            PrefRow("Contacts", "${vm.jarvis.contacts.contacts.observe().size} contacts", onClick = { vm.open("contacts", "people") }) {
-                if (requests.isNotEmpty()) Chip("${requests.size} new", ChipKind.Warn)
-            }
-            PrefRow("Languages", languageSummary(vm), onClick = { vm.open("languages", "people") }, last = true)
         }
     }
 }

@@ -22,9 +22,12 @@ class QuietJarvisTest {
     @Test fun theSessionPromptHasNoStandingRemindersAndOffersNoVoiceToolForThem() {
         val prompt = jarvis.systemPrompt()
         assertFalse("standing reminders" in prompt || "add_reminder" in prompt || "remove_reminder" in prompt, prompt)
+        val offTools = functionNames()
+        assertFalse("add_reminder" in offTools || "remove_reminder" in offTools || "set_timed_reminder" in offTools, "standalone timed_reminder split-brain removed")
+        jarvis.memory.settings.skillAdded = true
         val tools = functionNames()
-        assertFalse("add_reminder" in tools || "remove_reminder" in tools, "the model can no longer add a wellbeing list")
-        assertTrue("set_timed_reminder" in tools, "timed reminders, the alarm path, are still there")
+        assertFalse("add_reminder" in tools || "remove_reminder" in tools || "set_timed_reminder" in tools, "standalone timed_reminder split-brain removed")
+        assertTrue("remind" in tools && "quick_capture" in tools, "unified voice memory tools are exposed")
     }
 
     @Test fun nothingSpokenIsCanned() {

@@ -46,9 +46,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -61,6 +65,7 @@ import com.kbhatiya999.jarvis.core.Watchable
 import com.kbhatiya999.jarvis.core.memory.MemorySettings
 import com.kbhatiya999.jarvis.core.memory.MemoryState
 import com.kbhatiya999.jarvis.core.memory.SetupGuide
+import com.kbhatiya999.jarvis.core.memory.SetupStepId
 import dev.freellm.Provider
 
 
@@ -77,7 +82,6 @@ fun ChatScreen(vm: JarvisViewModel) {
     val chats = vm.jarvis.chats
     val threads = chats.threads.observe()
     var tab by remember { mutableStateOf(TAB_JARVIS) }
-    var openPeople by remember { mutableStateOf<String?>(null) } // a friend's thread id (or the Gemini thread) opened in People
     var confirmDelete by remember { mutableStateOf<String?>(null) }
     // 24/2.1 What a menu action answers (it used to be thrown away), shown once in a dialog.
     var menuNote by remember { mutableStateOf<String?>(null) }
@@ -85,30 +89,24 @@ fun ChatScreen(vm: JarvisViewModel) {
     // 22/5.3: only the thread that is open is watched and folded; what is shown is the chat the owner opened, or the current one (an open talk, or typed within the last 30 minutes), or an empty new one.
     val shown = vm.viewing?.takeIf { chats.thread(it) != null } ?: chats.peekTyped()
     val watched = when (tab) {
-        TAB_ACTIVITY -> ThreadIds.ACTIVITY
         TAB_JARVIS -> if (vm.showChats) null else shown
         else -> null
     }
     val noLines = remember { Watchable<List<Message>>(emptyList()) }
     val messages = (watched?.let { chats.messagesOf(it) } ?: noLines).observe()
-    val entries = remember(messages) { if (tab == TAB_ACTIVITY) messages.map { ChatEntry.Single(it) } else foldChat(messages) }
+    val entries = remember(messages) { foldChat(messages) }
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    val friendsNew = threads.any { (it.kind == ThreadKind.CONTACT || it.kind == ThreadKind.GEMINI) && it.unread } && tab != TAB_PEOPLE
-    val activityNew = chats.thread(ThreadIds.ACTIVITY)?.unread == true && tab != TAB_ACTIVITY
     // The thread that is open is read, and a line that arrives in it is not unread.
-    val openId = when (tab) { TAB_JARVIS -> watched; TAB_PEOPLE -> openPeople; TAB_ACTIVITY -> ThreadIds.ACTIVITY; else -> null }
+    val openId = if (tab == TAB_JARVIS) watched else null
     DisposableEffect(openId) {
         chats.openThread = openId
         openId?.let { chats.markRead(it) }
         onDispose { chats.openThread = null }
     }
-    val requests = vm.jarvis.contacts.requests.observe()
     val settings = vm.jarvis.memory.settings
-    settings.changes.observe() // the chips and the setup card follow the settings
+    settings.changes.observe()
     val activeSwitch = rememberActiveSwitch(vm)
-    val setupSteps = rememberSetupSteps(vm)
-    val showSetup = !settings.setupHidden && !SetupGuide.complete(setupSteps)
     // 22/5.3: the list follows new lines only while it is at the bottom: scrolling up to read stays where it is.
     var follow by remember(watched) { mutableStateOf(true) }
     LaunchedEffect(listState, watched) {
@@ -125,10 +123,6 @@ fun ChatScreen(vm: JarvisViewModel) {
 
     val memory = vm.jarvis.memory
     val clock = vm.jarvis.agent.clock
-    val nextWake = memory.nextWake.observe()
-    val keyProblems = keyProblems(settings)
-    val needsAttention = settings.memoryState != MemoryState.READY || keyProblems.isNotEmpty()
-    // The top is a band of its own surface: the title and what is happening, the three dots for what is not needed all the time, the two chats, and a row of chips only when something needs attention.
     TopBarFrame(bar = {
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 4.dp, bottom = 4.dp),
@@ -147,44 +141,29 @@ fun ChatScreen(vm: JarvisViewModel) {
                 )
             }
             if (vm.asking) AppButton("Stop", ButtonKind.Danger) { vm.stopAsking() }
-            // What is used often is an icon of its own next to the three dots: search, active mode (blue when on) and quiet (amber while Jarvis holds back).
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (tab == TAB_JARVIS || tab == TAB_CHATS) SearchIconButton(searching) { searching = !searching; query = "" }
                 ActiveIconButton(activeSwitch.mode) { activeSwitch.cycle() }
                 QuietIconButton(memory, clock::describe)
+                SettingsGearButton(geminiTabBadge(vm)) { vm.open("settings") }
             }
-            // 24/2.1 Short, most-used first, Settings last. Accounts, Essential settings and Next look around are gone from here: Settings has Every day and Accounts & free tiers, and Today has the plan.
             OverflowMenu { close ->
                 if (tab == TAB_JARVIS && !vm.showChats && shown != null && chats.isKept(shown)) MenuItem("Delete this chat") { close(); confirmDelete = shown }
-                if (showSetup) MenuItem("Hide setup reminder") { close(); settings.setupHidden = true }
+                MenuItem("Journal") { close(); vm.open("journal") }
+                MenuItem("Help") { close(); vm.open("help") }
                 MenuDivider()
                 MenuItem("Settings") { close(); vm.go("settings") }
             }
         }
-        // Jarvis's own chat, and one chat per friend (their Jarvis-to-Jarvis messages).
-        // 22/5: the chat that is open, the list of chats, what Jarvis did in the background, and the friends'. New chat sits beside them.
         Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PrefChoice(
-                listOf(TAB_JARVIS to "Jarvis", TAB_CHATS to "Chats", TAB_ACTIVITY to if (activityNew) "Activity •" else "Activity", TAB_PEOPLE to if (friendsNew) "People •" else "People"),
+                listOf(TAB_JARVIS to "Jarvis", TAB_CHATS to "Chats"),
                 tab, Modifier.weight(1f),
             ) { tab = it; searching = false; if (it == TAB_JARVIS) vm.showChats = false }
             NewChatIconButton { tab = TAB_JARVIS; searching = false; vm.newChat() }
         }
-        if (needsAttention) {
-            FlowRow(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                MemoryChip(vm, settings)
-                keyProblems.forEach { (text, kind) -> Chip(text, kind) }
-            }
-        }
-        JournalAskCard(vm)
-        if (showSetup) SetupStrip(vm)
         Spacer(Modifier.padding(bottom = 6.dp))
     }) {
-
-        if (tab == TAB_PEOPLE) {
-            Box(Modifier.weight(1f)) { PeoplePane(vm, openPeople) { openPeople = it } }
-            return@TopBarFrame
-        }
 
         if (searching) {
             Box(Modifier.weight(1f)) {
@@ -192,9 +171,7 @@ fun ChatScreen(vm: JarvisViewModel) {
                     // 22/5.5: a hit opens the thread it is in.
                     searching = false; query = ""
                     when (chats.thread(id)?.kind) {
-                        ThreadKind.CONTACT, ThreadKind.GEMINI -> { tab = TAB_PEOPLE; openPeople = id }
-                        ThreadKind.ACTIVITY -> tab = TAB_ACTIVITY
-                        null -> {}
+                        ThreadKind.ACTIVITY, ThreadKind.CONTACT, ThreadKind.GEMINI, null -> {}
                         else -> { tab = TAB_JARVIS; vm.openChat(id) }
                     }
                 }
@@ -217,7 +194,7 @@ fun ChatScreen(vm: JarvisViewModel) {
                 if (entries.isEmpty()) {
                     item {
                         Text(
-                            if (tab == TAB_ACTIVITY) "Nothing yet. What Jarvis does on its own (a plan, a check, staying quiet, a hand-off) is listed here." else "Tell me what is on your mind, or ask what is on today.",
+                            "Tell me what is on your mind, or capture a task.",
                             color = Ui.Muted, modifier = Modifier.padding(8.dp),
                         )
                     }
@@ -226,8 +203,8 @@ fun ChatScreen(vm: JarvisViewModel) {
             }
         }
 
-        // The message bar is one piece of the kit, shared with Today (09/3.1). Activity is not a chat: nothing is typed there.
-        if (tab != TAB_ACTIVITY) MessageBar(vm)
+        // The message bar is one piece of the kit, shared with Now.
+        MessageBar(vm)
     }
 
     menuNote?.let { note ->
@@ -278,75 +255,8 @@ internal fun Chip(text: String, kind: ChipKind, onClick: (() -> Unit)? = null) {
     )
 }
 
-/** A key that failed its last request or test is named at the top of the chat, so a failure is seen before the next request hits it. Empty when every key is fine. */
-private fun keyProblems(settings: MemorySettings): List<Pair<String, ChipKind>> {
-    val providers = if (settings.powerful) dev.freellm.Provider.entries else listOf(dev.freellm.Provider.GEMINI)
-    return providers.mapNotNull { p ->
-        val k = settings.activeKey(p) ?: return@mapNotNull null
-        val h = settings.keyHealth(p, k.id) ?: return@mapNotNull null
-        if (!h.ok) "${p.label} key \u201C${k.label}\u201D failing" to ChipKind.Bad
-        else if (h.partial) "${p.label} key \u201C${k.label}\u201D: some models fail" to ChipKind.Warn
-        else null
-    }
-}
-
-@Composable
-private fun MemoryChip(vm: JarvisViewModel, settings: MemorySettings) {
-    settings.live()
-    // Every state opens something: the setup steps while memory is not ready, the memory login once it is.
-    val setup = { vm.open("setup") }
-    when (settings.memoryState) {
-        MemoryState.READY -> Unit // fine: nothing to say
-        MemoryState.NOT_SET_UP -> Chip("Memory: not set up ›", ChipKind.Warn, setup)
-        MemoryState.UNTESTED -> Chip("Memory: not tested ›", ChipKind.Warn, setup)
-        MemoryState.NO_LOGIN ->
-            if (settings.skillAdded) Chip("Memory: connected elsewhere ›", ChipKind.Neutral, setup) else Chip("Memory: off, set up ›", ChipKind.Warn, setup)
-    }
-}
-
-/**
- * 10/6.1: a message the model read as a journal entry is not written until the person says how: Private, Normal, or Not a journal (kept as a note for Gemini). Nothing is guessed, and who may
- * read it is the person's choice.
- */
-@Composable
-private fun JournalAskCard(vm: JarvisViewModel) {
-    val ask = vm.jarvis.memory.journalAsk.observe() ?: return
-    Block("Is this a journal entry?", Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-        Text(ask.text.take(140), fontSize = 13.sp, color = Ui.Muted, maxLines = 3)
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AppButton("Private", ButtonKind.Primary) { vm.answerJournal(com.kbhatiya999.jarvis.core.memory.JournalChoice.PRIVATE) }
-            AppButton("Normal", ButtonKind.Secondary) { vm.answerJournal(com.kbhatiya999.jarvis.core.memory.JournalChoice.NORMAL) }
-        }
-        AppButton("Not a journal: just keep it", ButtonKind.Text) { vm.answerJournal(com.kbhatiya999.jarvis.core.memory.JournalChoice.NOT_A_JOURNAL) }
-    }
-}
-
-// ---- the setup strip
-
-/** The step to do now, in the top band so it cannot scroll away: how far along, its title, and one button to the Setup screen. Gone when setup is done, or hidden from the three dots. */
-@Composable
-private fun SetupStrip(vm: JarvisViewModel) {
-    val steps = rememberSetupSteps(vm)
-    val current = SetupGuide.current(steps) ?: return
-    val (done, total) = SetupGuide.progress(steps)
-    Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 2.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text("Setup $done of $total", color = Ui.Muted, fontSize = 11.sp)
-            Text(current.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        }
-        AppButton("Continue", ButtonKind.Open) { vm.open("setup") }
-    }
-}
-
-// ---- messages
-
 private const val TAB_JARVIS = "jarvis"
 private const val TAB_CHATS = "chats"
-private const val TAB_ACTIVITY = "activity"
-private const val TAB_PEOPLE = "people"
 
 /**
  * One row of Jarvis's chat: a message, or a reply with the steps behind it folded under it (the route caption, each tool call, each "Saved", the
@@ -415,71 +325,8 @@ private fun Steps(lines: List<Message>, start: Int, openAtFirst: Boolean = false
     }
 }
 
-/** The friends' chats (22/5.5: each is a CONTACT thread; the Gemini app's reports are one more): a list, then one chat with its own box that sends straight to that friend's Jarvis. */
-@Composable
-private fun PeoplePane(vm: JarvisViewModel, open: String?, setOpen: (String?) -> Unit) {
-    val chats = vm.jarvis.chats
-    val threads = chats.threads.observe()
-    val contacts = vm.jarvis.contacts.contacts.observe()
-    val thread = open?.let { chats.thread(it) }
-    if (open == null || thread == null) {
-        val gemini = threads.firstOrNull { it.kind == ThreadKind.GEMINI }
-        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (contacts.isEmpty() && gemini == null) item { Text("No friends yet. Add their Jarvis under Settings, Contacts.", color = Ui.Muted, modifier = Modifier.padding(8.dp)) }
-            items(contacts.filter { !vm.jarvis.bridge.isBridge(it.address) }, key = { it.address }) { c ->
-                val id = ThreadIds.contact(c.name)
-                val t = threads.firstOrNull { it.id == id }
-                val last = remember(t?.lastAt) { t?.let { chats.linesOf(id).lastOrNull()?.text } }
-                AppCard(onClick = { setOpen(id) }) {
-                    Text((if (t?.unread == true) "• " else "") + c.name, fontWeight = FontWeight.Bold)
-                    Text(last ?: "No messages yet.", color = Ui.Muted, fontSize = 12.sp, maxLines = 2)
-                }
-            }
-            if (gemini != null) item(key = "gemini") {
-                val last = remember(gemini.lastAt) { chats.linesOf(gemini.id).lastOrNull()?.text }
-                AppCard(onClick = { setOpen(gemini.id) }) {
-                    Text((if (gemini.unread) "• " else "") + "Gemini app", fontWeight = FontWeight.Bold)
-                    Text(last ?: "No reports yet.", color = Ui.Muted, fontSize = 12.sp, maxLines = 2)
-                }
-            }
-        }
-        return
-    }
-    var input by remember(open) { mutableStateOf("") }
-    val lines = chats.messagesOf(open).observe()
-    val name = thread.contact ?: thread.title
-    val canSend = thread.kind == ThreadKind.CONTACT
-    LaunchedEffect(open) { chats.markRead(open) }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            AppButton("‹ People", ButtonKind.Text) { setOpen(null) }
-            Text(if (thread.kind == ThreadKind.GEMINI) "Gemini app" else name, fontWeight = FontWeight.Bold)
-        }
-        DisableSelection {
-            LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(lines, key = { it.id }) { m ->
-                    SelectionContainer {
-                        Box(Modifier.fillMaxWidth(), contentAlignment = if (m.role == Message.SENT) Alignment.CenterEnd else Alignment.CenterStart) {
-                            Text(
-                                m.text.substringAfter(": "),
-                                color = if (m.role == Message.SENT) Ui.OnAccent else Ui.Text,
-                                modifier = Modifier.widthIn(max = 300.dp).background(if (m.role == Message.SENT) Ui.Accent else Ui.Surface2, RoundedCornerShape(14.dp)).padding(12.dp, 8.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        if (canSend) Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(input, { input = it }, placeholder = { Text("Message $name's Jarvis") }, modifier = Modifier.weight(1f), maxLines = 4)
-            Spacer(Modifier.padding(4.dp))
-            AppButton("Send", ButtonKind.Primary, enabled = input.isNotBlank()) { vm.sendToFriend(name, input); input = "" }
-        }
-    }
-}
-
 /**
- * 22/5.1: the list of chats with Jarvis, most recent first (a talk or a typed chat; the friends' are under People and what Jarvis did on its own under Activity): the kind, the title (the first thing
+ * 22/5.1: the list of chats with Jarvis, most recent first (a talk or a typed chat; what Jarvis did on its own is under Activity): the kind, the title (the first thing
  * said), when, the last line and a dot while a reply is unread. A row opens it; Delete removes it after asking. Only the rows on screen read their last line.
  */
 @Composable
@@ -532,15 +379,53 @@ private fun ChatItem(vm: JarvisViewModel, m: Message) {
             )
         }
         else -> Box(Modifier.fillMaxWidth(), contentAlignment = if (m.fromUser) Alignment.CenterEnd else Alignment.CenterStart) {
-            Text(
-                m.text,
-                color = if (m.fromUser) Ui.OnAccent else Ui.Text,
-                modifier = Modifier
-                    .widthIn(max = 300.dp)
-                    .background(if (m.fromUser) Ui.Accent else Ui.Surface2, RoundedCornerShape(14.dp))
-                    .padding(12.dp, 8.dp),
-            )
+            val mod = Modifier
+                .widthIn(max = 316.dp)
+                .background(if (m.fromUser) Ui.Accent else Ui.Surface2, RoundedCornerShape(14.dp))
+                .padding(12.dp, 8.dp)
+            if (m.fromUser) Text(m.text, color = Ui.OnAccent, modifier = mod)
+            else Text(formatChatMarkdown(m.text), color = Ui.Text, modifier = mod)
         }
+    }
+}
+
+private fun formatChatMarkdown(text: String): AnnotatedString = buildAnnotatedString {
+    val lines = text.lines()
+    lines.forEachIndexed { idx, raw ->
+        val t = raw.trimEnd()
+        val trimmed = t.trim()
+        if (trimmed == "---" || trimmed == "***") return@forEachIndexed
+        val heading = Regex("""^(#{1,4})\s+(.+)$""").matchEntire(trimmed)
+        if (heading != null) {
+            if (length > 0 && !toString().endsWith("\n\n")) append("\n")
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { appendInlineMarkdown(heading.groupValues[2]) }
+            if (idx < lines.lastIndex) append("\n")
+            return@forEachIndexed
+        }
+        val bullet = Regex("""^[-*]\s+(.+)$""").matchEntire(trimmed)
+        if (bullet != null) {
+            append("• ")
+            appendInlineMarkdown(bullet.groupValues[1])
+        } else {
+            appendInlineMarkdown(t)
+        }
+        if (idx < lines.lastIndex) append("\n")
+    }
+}
+
+private fun AnnotatedString.Builder.appendInlineMarkdown(line: String) {
+    var i = 0
+    while (i < line.length) {
+        if (line.startsWith("**", i)) {
+            val end = line.indexOf("**", i + 2)
+            if (end > i + 2) {
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(line.substring(i + 2, end)) }
+                i = end + 2
+                continue
+            }
+        }
+        append(line[i])
+        i++
     }
 }
 

@@ -60,7 +60,7 @@ object SkillKit {
         Spec(Lane.DEEP, null, { SkillParts.HOST_PHONE_DEEP }, 28_700),
         Spec(Lane.WAKE, wake, { SkillParts.HOST_PHONE_WAKE }, 16_500),
         Spec(Lane.BRIEF, null, { SkillParts.HOST_PHONE_BRIEF }, 29_400, extra = setOf("graph.basics", "shape.basics")),
-        Spec(Lane.EDIT, edit, { SkillParts.HOST_EDIT }, 6_900, tools = { SkillParts.TOOLS_EDIT }, clock = { SkillParts.CLOCK_EDIT }),
+        Spec(Lane.EDIT, edit, { SkillParts.HOST_EDIT }, 7_000, tools = { SkillParts.TOOLS_EDIT }, clock = { SkillParts.CLOCK_EDIT }), // 40/4.1 6,900 to 7,000: the edit lane routes a rule about when to ask to `note`
     ).associateBy { it.lane }
 
     /**

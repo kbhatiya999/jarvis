@@ -65,9 +65,8 @@ class Jarvis private constructor(val platform: Platform) {
     fun systemPrompt(extra: String? = null): String = buildString {
         append(Prompts.PERSONA)
         append("\n\n").append(Prompts.context(contacts.contacts.value, contacts.myName.value, languages.codes.value))
-        // With memory on, "remind me at 6" goes to the talk and the mind (consult_mind), so the phone and Gemini share it; the local list is only the fallback.
-        if (!memory.enabled) append("\n").append(Prompts.timedContext(agent.clock.nowForPrompt(), agent.timedReminders.describePending()))
-        // With memory on the clock is still needed, to turn "for an hour" or "till 5" into the time go_quiet takes.
+        // All reminders go through memory (:Want.next_nudge_at / PhoneChange) when memory is on.
+        if (!memory.enabled) append("\nThe current local time is ").append(agent.clock.nowForPrompt()).append('.')
         else append("\nThe current local time is ").append(agent.clock.nowForPrompt()).append('.')
         memory.voiceContext()?.let {
             append("\n\nPLANNED (a filtered window of the talks and reminders Gemini prioritised; not the truth) ").append(it)

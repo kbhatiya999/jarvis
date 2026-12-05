@@ -193,7 +193,7 @@ class WakeTest {
             when {
                 s == WorkingSetReader.QUERY -> qr(row.keys.toList(), row.values.toList())
                 s == PlanCheck.QUERY -> planCheck ?: qr(emptyList())
-                s.contains("repeat_every_min = ") || s.contains("'check-in', origin") || (s.contains("next_nudge_at = datetime") && s.contains("CREATE (m:Move")) -> qr(listOf("id"), listOf("row-1"))
+                s.contains("repeat_every_min = ") || s.contains("'check-in', origin") || s.contains("next_nudge_at = datetime") -> qr(listOf("id"), listOf("row-1"))
                 s.contains("m.by = 'phone-skill'") -> qr(listOf("id"), listOf("talk-1"))
                 s.startsWith("MATCH (m:Move {id: \$id}) SET m.outcome") -> qr(listOf("id"), listOf("talk-1"))
                 else -> qr(emptyList())
@@ -774,7 +774,8 @@ class WakeTest {
     @Test fun aRegularLookAtAnUnchangedStateAsksNoModel() = runBlocking<Unit> {
         val now = platform.now
         val chat = FakeChat(call("stay_quiet", "reason" to "all on track"), call("stay_quiet", "reason" to "all on track"))
-        val m = memory(chat, rowOf(emptyList(), listOf(hardDeadline("w-hard", "Milestone tests", now + 2 * 86_400_000L))))
+        // 40/6.3 the deadline has a step planned (a next nudge): the sentinel has nothing to warn about, so the state is the one the model looks at
+        val m = memory(chat, rowOf(emptyList(), listOf(hardDeadline("w-hard", "Milestone tests", now + 2 * 86_400_000L) + ("nudge_ms" to now + 5 * 86_400_000L))))
         m.settings.voiceFromUrgency = SpeakPolicy.DEFAULT_VOICE_FROM
         assertEquals(Outcome.Silent("all on track"), m.wake(WakePlan(now, WakeReason.FLOOR)))
         assertEquals(1, chat.models.size)

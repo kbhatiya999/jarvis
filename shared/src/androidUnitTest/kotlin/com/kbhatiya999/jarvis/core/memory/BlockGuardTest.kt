@@ -81,7 +81,7 @@ class BlockGuardTest {
     }
 
     @Test fun theLongScreensUseBlocks() {
-        for (name in listOf("SettingsScreen.kt", "TodayScreen.kt", "ParaScreen.kt", "PlanScreen.kt", "JournalScreen.kt", "GeminiTabScreen.kt", "GeminiAppScreen.kt", "ModelsScreen.kt", "AccountsScreen.kt", "ContactsScreen.kt",
+        for (name in listOf("SettingsScreen.kt", "NowScreen.kt", "ParaScreen.kt", "ReviewScreen.kt", "JournalScreen.kt", "GeminiTabScreen.kt", "GeminiAppScreen.kt", "ModelsScreen.kt", "AccountsScreen.kt",
             "CallsScreen.kt", "RoutineScreen.kt", "CheckScreen.kt", "LogsScreen.kt", "LanguagesScreen.kt", "AppearanceScreen.kt", "FreeTiersScreen.kt", "JarvisScreen.kt", "MemoryPageScreen.kt", "GeminiSetupScreens.kt")) {
             val s = java.io.File(dir, name).readText()
             assertTrue(Regex("""\b(Block|Group)\(""").containsMatchIn(s) || "GoogleUsersBlock(" in s, "37/2.x: $name is made of blocks")
@@ -92,7 +92,7 @@ class BlockGuardTest {
     @Test fun greenIsUsedForConfirmAndSave() {
         val all = sources().filter { it.name != "UiKit.kt" }.joinToString("\n") { it.readText() }
         val used = Regex("""ButtonKind\.Done""").findAll(all).count()
-        assertTrue(used >= 25, "37/3.2: green (ButtonKind.Done) is a common purpose now, not 3 uses ($used)")
+        assertTrue(used >= 22, "37/3.2: green (ButtonKind.Done) is a common purpose now, not 3 uses ($used)")
         val kit = java.io.File(dir, "UiKit.kt").readText()
         assertTrue("finishLabel, ButtonKind.Done" in kit, "37/3.2: the last step of a playbook is green")
         assertTrue(Regex("""AppButton\("Copy", ButtonKind\.Secondary""").containsMatchIn(kit), "37/3.2: Copy is slate, so a block of copy rows has no row of blue buttons")

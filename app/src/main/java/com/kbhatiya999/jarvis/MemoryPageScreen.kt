@@ -39,7 +39,7 @@ fun MemoryScreen(vm: JarvisViewModel) {
     }
     fun login() = vm.open("memory-login", "memory")
 
-    Page("Memory", onBack = { vm.closeScreen() }, action = {
+    Page("Connection", onBack = { vm.closeScreen() }, action = {
         OverflowMenu { close ->
             if (state != MemoryState.NO_LOGIN) MenuItem("Check connection", enabled = !busy) { close(); check() }
             MenuItem(if (state == MemoryState.NO_LOGIN) "Sign in" else "Sign in again") { close(); login() }

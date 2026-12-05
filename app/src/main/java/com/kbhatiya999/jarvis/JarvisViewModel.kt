@@ -281,7 +281,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
      * A message typed on Today (09/3.4): the same request as in the chat, one cheap request, with the answer handed to [shown] to put right there instead of in the chat. The chat still
      * has the line, so the history is whole.
      */
-    fun sendFromToday(text: String, shown: (String) -> Unit) {
+    fun sendFromNow(text: String, shown: (String) -> Unit) {
         val t = text.trim()
         if (t.isEmpty()) return
         val tid = typedTarget()
@@ -294,11 +294,11 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             shown(
                 when (answer) {
                     is Answer.Replied -> answer.text
-                    is Answer.HandOffCard -> "That one needs deeper work. It is queued."
+                    is Answer.HandOffCard -> "Queued for Gemini."
                     is Answer.HandedOff -> answer.note
                     is Answer.Deferred -> "Waiting: ${answer.reason}. I will try again when the app opens."
                     is Answer.Failed -> "Memory: ${answer.message} Nothing was saved."
-                    is Answer.UseVoice -> "That is not a change to your memory (${answer.reason}); the chat is the place to talk about it."
+                    is Answer.UseVoice -> "Captured: (${answer.reason})."
                     is Answer.WithTalk -> "That one needs deeper work (${answer.why})."
                 },
             )

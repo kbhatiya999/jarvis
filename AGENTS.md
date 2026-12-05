@@ -14,10 +14,10 @@
 
 ## Where the code is explained
 
-- **Start at [docs/handover/README.md](docs/handover/README.md)**: the architecture, the request flows, the skill and prompt
+- **Start at [docs/archive/2026-12-05/handover/README.md](docs/archive/2026-12-05/handover/README.md)** (archived snapshot of `docs/handover` as of `2026-12-05`): the architecture, the request flows, the skill and prompt
   lanes, the Android app, storage, build and test, and the traps. Read it before opening the code; where it and the
   code disagree, the code wins (fix the doc).
-- The product decisions and designs are in [docs/v3](docs/v3/README.md).
+- The archived v3 product decisions and designs are in [docs/archive/2026-12-05/v3](docs/archive/2026-12-05/v3/README.md).
 
 ## The handover is part of every change (rule from the owner, 2026-11-29)
 

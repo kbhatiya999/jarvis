@@ -56,7 +56,7 @@ fun RoutineScreen(vm: JarvisViewModel) {
     val ready = checks.all { it.ok == true }
     val clock = remember { SimpleDateFormat("d MMM, HH:mm:ss", Locale.getDefault()) }
 
-    Page("Wake from a Home routine", onBack = { vm.closeScreen() }) {
+    Page("Google Home wake", onBack = { vm.closeScreen() }) {
         Group("What this phone needs") {
             GroupNote("Wake Jarvis, even on the lock screen, with “Hey Google, hey Jarvis”. Google does the listening and runs a routine that sends this phone a notification; Jarvis hides it and answers. It costs no battery.")
             checks.forEachIndexed { i, c ->

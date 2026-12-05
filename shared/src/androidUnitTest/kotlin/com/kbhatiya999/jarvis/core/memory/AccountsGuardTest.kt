@@ -18,7 +18,8 @@ class AccountsGuardTest {
 
     @Test fun keysAreInAccountsAndModelsOnlyPointsThere() {
         val accounts = code("AccountsScreen.kt")
-        for (piece in listOf("GoogleUsersBlock(vm)", "GeminiAppStatusRows(vm)", "KeysTab(vm)", "memory-login", "JarvisIdentityBlock(vm)")) assertTrue(piece in accounts, "Accounts holds $piece")
+        for (piece in listOf("GoogleUsersBlock(vm)", "GeminiAppStatusRows(vm)", "KeysTab(vm)", "memory-login")) assertTrue(piece in accounts, "Accounts holds $piece")
+        assertFalse("JarvisIdentityBlock(" in accounts, "41/3.2 client identity moved out of Accounts")
         val models = code("ModelsScreen.kt")
         assertFalse("\"keys\" to \"Keys\"" in models, "no Keys tab in Models")
         assertTrue("vm.open(\"accounts\", \"models\")" in models, "Models points to Accounts")

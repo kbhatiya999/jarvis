@@ -39,13 +39,14 @@ class ChatBarGuardTest {
         assertTrue("CodeDialog(" in controls && "settings.unlockPower(" in controls && "locked" in controls, "the switch asks for the code")
     }
 
-    /** 22/5: the chat screen shows one thread, watched on its own; it never reads every line of every chat. */
-    @Test fun theChatScreenWatchesOnlyTheOpenThreadAndHasTheChatsActivityAndNewChat() {
+    /** 22/5 & Step 8.4: the chat screen shows one thread, watched on its own, without Activity/Setup/Memory chips crowding it. */
+    @Test fun theChatScreenWatchesOnlyTheOpenThreadAndHasChatsAndNewChat() {
         val chat = code("ChatScreen.kt")
         assertTrue("conversation.messages" !in chat, "22/5.3: no screen reads the whole old conversation")
         assertTrue("chats.messagesOf(" in chat && "foldChat(messages)" in chat, "only the open thread is watched and folded")
-        for (part in listOf("NewChatIconButton", "TAB_CHATS", "TAB_ACTIVITY", "ChatsList(", "ThreadKindIcon(", "confirmDelete", "threadOfHit(")) assertTrue(part in chat, "$part is in the chat screen")
-        assertTrue("\"Chats\"" in chat && "\"Activity" in chat && "\"People" in chat, "the tabs")
+        for (part in listOf("NewChatIconButton", "TAB_CHATS", "ChatsList(", "ThreadKindIcon(", "confirmDelete", "threadOfHit(", "SettingsGearButton(")) assertTrue(part in chat, "$part is in the chat screen")
+        assertTrue("\"Chats\"" in chat, "the tabs")
+        for (gone in listOf("TAB_PEOPLE", "PeoplePane", "TAB_ACTIVITY", "SetupStrip(", "MemoryChip(", "JournalAskCard(")) assertTrue(gone !in chat, "Step 8.4 removed $gone from Chat")
         assertTrue("Clear all Jarvis chats" in code("SettingsScreen.kt"), "22/5.5: the settings row")
     }
 }

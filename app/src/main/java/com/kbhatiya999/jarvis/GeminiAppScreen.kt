@@ -25,8 +25,8 @@ fun GeminiAppScreen(vm: JarvisViewModel) {
     val older = gemini != null && gemini != SkillText.SKILL_VERSION
     Page("Memory & Gemini", onBack = { vm.closeScreen() }) {
         Group("Your memory") {
-            PrefRow("Memory", memorySummary(settings), onClick = { vm.open("memory", "gemini-app") }) { MemoryChip(settings) }
-            PrefRow("Your structure", "Projects, Areas, Resources and the Archive: see them, rename, move, pause or end one", onClick = { vm.go("para") })
+            PrefRow("Connection", memorySummary(settings), onClick = { vm.open("memory", "gemini-app") }) { MemoryChip(settings) }
+            PrefRow("Your structure", "Projects, Areas, Resources and the Archive: see them in PARA", onClick = { vm.go("para") })
             SettingRow("inbox-wall", vm, last = true)
         }
         Group("Handing things to Gemini") {

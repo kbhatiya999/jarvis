@@ -14,7 +14,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** 31/1.2 The Stuck card: the DKB case as a fixture (a hard deadline from "remind me", 4 days of ignores), the climb unchanged for a fresh deadline, the five exits and what each does to the phone's view. */
+/** 31/1.2 The Stuck card: the DKB case as a fixture (a hard deadline from "remind me", 4 days of ignores), the climb unchanged for a fresh deadline, the two exits on the card (40/2.1) and what each does to the phone's view. */
 class StuckTest {
     private val kit = StructureTestKit
     private val ws = kit.ws(listOf(kit.dkbDeadline()), kit.dkbHistory())
@@ -26,7 +26,7 @@ class StuckTest {
         assertEquals(Stuck.Why.RAISED_OFTEN, cards[0].why)
         assertEquals(4, cards[0].raises)
         assertEquals(3, cards[0].urgency, "a passed hard deadline is urgency 3: it never decays by itself")
-        assertTrue(cards[0].line(describe).contains("raised 4 times with no real answer"))
+        assertTrue(cards[0].line(describe).contains("brought up 4 times with no real answer"))
         // the same deadline one day after it passed, raised once: still the climb's, not stuck
         val fresh = kit.ws(listOf(kit.deadline("dkb", "Call DKB", NOW - DAY, crit = 1)), kit.dkbHistory().take(1))
         assertEquals(emptyList(), Stuck.cards(fresh, Ledger.EMPTY, emptyMap(), NOW))
@@ -62,22 +62,17 @@ class StuckTest {
         assertEquals(3, Stuck.cards(kit.ws(many), Ledger.EMPTY, emptyMap(), NOW).size)
     }
 
-    @Test fun theExitsAreFiveAndOnlyThreeAskInWords() {
-        assertEquals(listOf("Done", "Move to a date", "Only a reminder", "Drop", "Keep"), Stuck.Exit.entries.map { it.label })
-        assertEquals(listOf(null, ReorgRequest.Op.MOVE_DATE, ReorgRequest.Op.ONLY_REMINDER, ReorgRequest.Op.DROP, null), Stuck.Exit.entries.map { it.op })
+    // 40/2.1 the phone decides nothing: two exits are the person's own, the rest are sentences to say
+    @Test fun theCardHasOnlyDoneAndKeepAndTheRestIsSaidInWords() {
+        assertEquals(listOf("Done", "Keep"), Stuck.Exit.entries.map { it.label })
         val card = Stuck.cards(ws, Ledger.EMPTY, emptyMap(), NOW).single()
-        assertNull(Stuck.request(card, Stuck.Exit.DONE, null, describe))
-        assertNull(Stuck.request(card, Stuck.Exit.KEEP, null, describe))
-        val only = Stuck.request(card, Stuck.Exit.ONLY_REMINDER, null, describe)!!
-        assertTrue("only a reminder, never a deadline" in only.request && "id dkb" in only.request && "due_kind to none" in only.request)
-        assertEquals(Proposals.Action.EDIT, only.proposal.action)
-        assertEquals(only.request, only.proposal.confirmed, "the owner's tap is the confirmation")
-        assertTrue(only.proposal.sure && !ReadBack.needsYes(only.proposal))
-        assertEquals(Proposals.Action.DROP, Stuck.request(card, Stuck.Exit.DROP, null, describe)!!.proposal.action)
-        val move = Stuck.request(card, Stuck.Exit.MOVE, NOW + 3 * DAY, describe)!!
-        assertEquals(Proposals.Action.RESCHEDULE, move.proposal.action)
-        assertTrue("(epoch milliseconds ${NOW + 3 * DAY})" in move.request)
+        val say = Suggest.stuckPhrases(card.title)
+        assertEquals(listOf("Shift the deadline of Call DKB to next Friday", "Do a bit more of Call DKB each day", "Keep Call DKB on my list"), say)
+        assertEquals("Take the date off Call DKB, keep it as a next step", Suggest.stuckPhrases(card.title, small = true).first(), "a small task is offered to lose its hard date")
+        assertTrue(say.size in Suggest.MIN_PHRASES..Suggest.MAX_PHRASES)
+        assertEquals("was due t${NOW - 4 * DAY + 3 * HOUR + 31 * 60_000L}, 3 days ago · brought up 4 times with no real answer", card.line(describe), "plain words, no \"raised\"")
     }
+
 
     private fun entry(op: ReorgRequest.Op, to: Long? = null) = PhoneChange(
         "capture:c1", NOW, ChangeKind.NOTE, ChangeTarget("dkb", "item", "Call DKB"), buildMap { put(PhoneChange.OP, op.wire); to?.let { put(PhoneChange.TO, it.toString()) } }, "", "para",

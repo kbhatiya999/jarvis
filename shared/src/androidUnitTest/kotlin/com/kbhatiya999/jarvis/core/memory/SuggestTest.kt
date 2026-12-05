@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
 
 /**
  * 31/3.4 Suggestions by rule: the DKB-like fixture of [StructureTestKit] (a reminder written as a deadline that keeps coming back), a one-off routine, a project with no step, an overloaded day, a squeeze, an aim
- * with no rhythm; the cards (at most 3, 2 a rule, off and muted), every offer a [ReorgRequest], and the gate's answer (always the digest).
+ * with no rhythm; the cards (at most 3, 2 a rule, off and muted), every suggestion with 2 to 3 sentences to say (40/2.1), plain-words reasons (40/2.2), and the gate answer (always the digest).
  */
 class SuggestTest {
     private val kit = StructureTestKit
@@ -25,20 +25,52 @@ class SuggestTest {
 
     private fun oneOff() = Horizon(readAt = NOW, connection = "c", routines = listOf(k.routine("visa", emptySet(), nextDueMs = k.at(9, 9))))
 
-    @Test fun theDkbLikeDeadlineIsAStuckSuggestionWithThreeRequestsAsOffers() {
+    @Test fun theDkbLikeDeadlineIsAStuckSuggestionWithThreeSentencesToSay() {
         val all = Suggest.all(input(stuck = stuck()))
         val s = all.single { it.rule == Suggest.Rule.STUCK }
         assertEquals("dkb", s.itemId); assertEquals("suggest:s1_stuck:dkb", s.key)
-        assertEquals(listOf(ReorgRequest.Op.MOVE_DATE, ReorgRequest.Op.ONLY_REMINDER, ReorgRequest.Op.DROP), s.offers.map { it.op })
-        assertTrue("raised 4 times" in s.evidence, s.evidence)
-        assertEquals("Task", s.target?.kind, "its kind is read from the copy")
+        // 40/2.1 DKB is a Task: a small task should not carry a hard date, so it is offered to lose the date; migration words, no blame
+        assertEquals(listOf("Take the date off Call DKB, keep it as a next step", "Shift the deadline of Call DKB to next Friday", "Keep Call DKB on my list"), s.sayPhrases)
+        assertTrue("brought up 4 times" in s.evidence, s.evidence)
+        assertEquals("“Call DKB” keeps coming back", s.title)
+    }
+
+    // 40/2.1 every suggestion the rules can make says 2 to 3 sentences, each built from the item, none a button the phone decides
+    @Test fun everySuggestionHasTwoToThreeSentencesToSayBuiltFromTheItem() {
+        val i = k.input((1..9).map { k.routine("c$it", setOf(3)) }, dues = listOf(k.due("report", 6, lead = 2)), steps = listOf(k.step("s1", 0, about = "t1")))
+        val all = Suggest.all(input(horizon = oneOff(), plan = Lookahead.project(i, k.TODAY, 14), stuck = stuck()))
+        assertEquals(Suggest.Rule.entries.toSet() - Suggest.Rule.FORMING, all.map { it.rule }.toSet())
+        val forming = Suggest.all(input(kit.graph().map { if (it.id == "r1") it.copy(createdMs = NOW - 10 * DAY) else it })).single { it.rule == Suggest.Rule.FORMING }
+        for (s in all + forming) {
+            assertTrue(s.sayPhrases.size in Suggest.MIN_PHRASES..Suggest.MAX_PHRASES, "${s.rule}: ${s.sayPhrases}")
+            assertEquals(s.sayPhrases.size, s.sayPhrases.toSet().size, "${s.rule}: no sentence twice")
+            assertTrue(s.sayPhrases.all { it.length in 8..120 && !it.startsWith("“") }, "${s.rule}: plain sentences (the screen quotes them): ${s.sayPhrases}")
+            if (!s.itemId.startsWith("day:")) assertTrue(s.sayPhrases.any { p -> p.contains(s.title.removePrefix("“").substringBefore("”")) || p.contains("report") }, "${s.rule}: built from the item: ${s.sayPhrases}")
+        }
+        assertTrue(Suggest.stuckPhrases("x".repeat(60)).all { "…" in it && it.length < 100 }, "a long title is cut to what can be said")
+    }
+
+    // 40/2.2 plain words, never the engine's names
+    @Test fun theReasonsAreInPlainWordsNotSlippingStuckOrSqueeze() {
+        val plan = Lookahead.project(k.input(dues = listOf(k.due("report", 6, lead = 2))), k.TODAY, 14)
+        val all = Suggest.all(input(horizon = oneOff(), plan = plan, stuck = stuck())) + Suggest.all(input()).filter { it.rule == Suggest.Rule.NO_STEP }.take(1)
+        val words = all.flatMap { listOf(it.title, it.evidence) } + Suggest.Rule.entries.map { it.label } + plan.flags.map { it.second.text + it.second.kind.label + it.second.kind.noun }
+        for (w in words) for (bad in listOf("slipping", "squeeze", "squeezed", "stuck", "Stuck", "raised ")) assertFalse(bad in w, "\"$w\" says \"$bad\"")
+        assertEquals("Due Sun 6 Dec, and nothing is planned to move it forward before then", Plain.due(1L, true) { "Sun 6 Dec" })
+        assertEquals("Due Sun 6 Dec", Plain.due(1L, false) { "Sun 6 Dec" })
+        assertEquals("Has no date", Plain.due(null, false) { "x" })
+        assertEquals("Due Sun 6 Dec · a firm deadline", Plain.dueRow(1L, true, false) { "Sun 6 Dec" })
+        assertEquals("Nothing to do next: no open task and no step planned, due Fri 6 Dec", Plain.noStepProject(1L) { "Fri 6 Dec" })
+        assertEquals("Nothing to do next: no open task and no step planned, and no date", Plain.noStepProject(null) { "x" })
+        assertEquals("12 points planned in a day that usually holds 8; Fri has only 3", Plain.overload(12, 8, "Fri", 3))
+        assertTrue("nothing is planned to move it forward" in Plain.dueNoStepFlag("report") && "little room" in Plain.dueBusyFlag("report"))
     }
 
     @Test fun aRoutineWhoseOnlyScheduleIsOneDateLooksLikeAOneOff() {
         val s = Suggest.all(input(horizon = oneOff())).single { it.rule == Suggest.Rule.ONE_OFF }
         assertEquals("visa", s.itemId); assertTrue("looks like a one-off, not a routine" in s.title)
-        assertEquals(listOf(ReorgRequest.Op.CONVERT, ReorgRequest.Op.RETIRE), s.offers.map { it.op })
-        assertEquals("Task", s.offers[0].arg.toKind)
+        assertEquals(listOf("Make Routine visa a task", "Make Routine visa repeat every week", "Retire Routine visa"), s.sayPhrases)
+        assertEquals("it has one date (${k.at(9, 9)}) and nothing that repeats", s.evidence)
         val repeating = Horizon(routines = listOf(k.routine("ok", setOf(1, 2)), k.routine("rule", emptySet(), rrule = "FREQ=DAILY", nextDueMs = k.at(1, 9)), k.routine("empty", emptySet())))
         assertTrue(Suggest.all(input(horizon = repeating)).none { it.rule == Suggest.Rule.ONE_OFF }, "a day list, a rule or no date at all is not a one-off")
     }
@@ -47,8 +79,8 @@ class SuggestTest {
         val all = Suggest.all(input()).filter { it.rule == Suggest.Rule.NO_STEP }
         assertEquals(15, all.size, "of the 17 projects of this graph only 2 have a task")
         assertTrue(all.none { it.itemId == "p1" || it.itemId == "p2" })
-        assertEquals(listOf(ReorgRequest.Op.PAUSE, ReorgRequest.Op.TERMINATE), all.first().offers.map { it.op })
-        assertEquals(30, all.first().offers[0].plusDays)
+        assertEquals(listOf("Break Project 3 into steps", "Schedule Project 3 for next month", "Drop Project 3"), all.first { it.itemId == "p3" }.sayPhrases)
+        assertEquals("Nothing to do next: no open task and no step planned, and no date", all.first().evidence)
         val withStep = Horizon(steps = listOf(k.step("m", 1, about = "p3")))
         assertTrue(Suggest.all(input(horizon = withStep)).none { it.rule == Suggest.Rule.NO_STEP && it.itemId == "p3" }, "a planned step is a step")
     }
@@ -61,44 +93,28 @@ class SuggestTest {
     }
 
     private fun crowd(steps: Int = 2) = k.input((1..7).map { k.routine("c$it") }, steps = (1..steps).map { k.step("s$it", 0, about = "t$it") })
-
-    @Test fun anOverloadedDayOffersTheStepsThatCouldMoveToALighterDay() {
+    @Test fun anOverloadedDaySaysWhichStepsCouldMoveToALighterDayAndWhatToAsk() {
         val i = k.input((1..9).map { k.routine("c$it", setOf(3)) }, steps = listOf(k.step("s1", 0, about = "t1"), k.step("s2", 0, about = "t2"), k.step("s3", 0, about = "t3")))
         val plan = Lookahead.project(i, k.TODAY, 14)
         val s = Suggest.all(input(emptyList(), Horizon(), plan)).single { it.rule == Suggest.Rule.OVERLOAD }
         assertEquals("day:${k.TODAY}", s.itemId); assertTrue(s.opensPlan)
-        assertTrue("12 points against 8" in s.evidence, s.evidence)
-        assertEquals(2, s.offers.size, "at most two")
-        assertTrue(s.offers.all { it.op == ReorgRequest.Op.MOVE_STEP && it.arg.stepId != null && it.arg.atMs == k.day(1).epochDay * DAY + 9 * StructureTestKit.HOUR })
-        assertEquals("t1", s.offers[0].target?.id)
+        assertTrue("12 points planned in a day that usually holds 8" in s.evidence, s.evidence)
+        assertEquals(listOf("Move Step s1 to ${k.day(1)}", "Move Step s2 to ${k.day(1)}", "What can wait on ${k.TODAY}?"), s.sayPhrases, "at most two steps, then the question")
         assertTrue(plan.days.take(7).drop(1).all { it.load <= it.cap }, "the other days of the week have room")
     }
 
-    @Test fun anOverloadedDayWithNoStepToMoveStillSaysSoAndOpensThePlan() {
+    @Test fun anOverloadedDayWithNoStepToMoveStillSaysWhatToAskAndOpensThePlan() {
         val plan = Lookahead.project(k.input((1..9).map { k.routine("c$it", setOf(3)) }), k.TODAY, 14)
         val s = Suggest.all(input(emptyList(), Horizon(), plan)).single { it.rule == Suggest.Rule.OVERLOAD }
-        assertTrue(s.offers.isEmpty() && s.opensPlan)
+        assertEquals(listOf("What can wait on ${k.TODAY}?", "Move something from ${k.TODAY} to a lighter day"), s.sayPhrases)
+        assertTrue(s.opensPlan)
     }
 
-    @Test fun aHardDeadlineWithNoStepIsASqueezeThatOffersToMoveItOrCallItAReminder() {
+    @Test fun aHardDeadlineWithNoStepIsASqueezeThatSaysHowToMoveItBreakItDownOrCallItAReminder() {
         val plan = Lookahead.project(k.input(dues = listOf(k.due("report", 6, lead = 2))), k.TODAY, 14)
         val s = Suggest.all(input(emptyList(), Horizon(), plan)).single { it.rule == Suggest.Rule.SQUEEZE }
-        assertEquals("report", s.itemId); assertTrue("no step planned" in s.title)
-        assertEquals(listOf(ReorgRequest.Op.MOVE_DATE, ReorgRequest.Op.ONLY_REMINDER), s.offers.map { it.op })
-    }
-
-    @Test fun everyOfferIsARequestTheReorgPreviewCanBuild() {
-        val i = k.input((1..9).map { k.routine("c$it", setOf(3)) }, dues = listOf(k.due("report", 6, lead = 2)), steps = listOf(k.step("s1", 0, about = "t1")))
-        val all = Suggest.all(input(horizon = oneOff(), plan = Lookahead.project(i, k.TODAY, 14), stuck = stuck()))
-        assertEquals(Suggest.Rule.entries.toSet() - Suggest.Rule.FORMING, all.map { it.rule }.toSet())
-        var built = 0
-        for (s in all) for (o in s.offers) {
-            val arg = o.plusDays?.let { o.arg.copy(atMs = NOW + it * DAY) } ?: o.arg
-            val p = ReorgRequest.preview(o.op, o.target ?: s.target!!, kit.graph(), arg)
-            assertTrue(p.request.isNotBlank() && p.proposal.confirmed != null && p.ids.isNotEmpty(), "${s.rule} ${o.label}")
-            assertEquals(o.op.wire, p.values[com.kbhatiya999.jarvis.core.memory.local.PhoneChange.OP]); built++
-        }
-        assertTrue(built >= 10, "built $built")
+        assertEquals("report", s.itemId); assertTrue("nothing is planned to move it forward" in s.title, s.title)
+        assertEquals(listOf("Shift the deadline of report to next Friday", "Break report into steps", "Do a bit more of report each day"), s.sayPhrases)
     }
 
     @Test fun threeCardsAtMostTwoARuleMostImportantFirst() {

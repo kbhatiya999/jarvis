@@ -17,8 +17,7 @@ fun AccountsScreen(vm: JarvisViewModel) {
         KeysTab(vm)
         Group("Free tiers and memory") {
             PrefRow("Free tiers", "What each free model has left on each account, now and today", onClick = { vm.open("free-tiers", "accounts") })
-            PrefRow("Memory (Neo4j Aura)", memorySummary(settings), onClick = { vm.open("memory-login", "accounts") }, last = true) { MemoryChip(settings) }
+            PrefRow("Connection (Neo4j Aura)", memorySummary(settings), onClick = { vm.open("memory-login", "accounts") }, last = true) { MemoryChip(settings) }
         }
-        JarvisIdentityBlock(vm)
     }
 }

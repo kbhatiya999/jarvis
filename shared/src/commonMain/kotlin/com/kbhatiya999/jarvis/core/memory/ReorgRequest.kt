@@ -38,17 +38,13 @@ object ReorgRequest {
         /** 31/5.2 Drop an Area into another (every note in it and every project that serves it moves, then it is archived), bring a paused item back now, and undo an earlier reorganisation (31/5.4). */
         MERGE_AREA("merge_area", "Merge", Proposals.Action.DROP, hides = true),
         RESUME("resume", "Resume", Proposals.Action.RESCHEDULE),
-        UNDO("undo", "Undo", Proposals.Action.EDIT),
-
-        /** 31/6.2 A goal reached (status achieved) and a goal moved under another goal (its `ADVANCES` parent): only for a Goal ([Preview.feature] is `goals`). */
-        ACHIEVE("achieve", "Achieved", Proposals.Action.EDIT, hides = true),
-        REPARENT("reparent", "Re-parent", Proposals.Action.EDIT);
+        UNDO("undo", "Undo", Proposals.Action.EDIT);
 
         /** True when the skill has an apply script for the op (31/5.2): a rename is only an edit of a title, which Gemini does with `edit an item`, so it goes as words. */
         val scripted: Boolean get() = this != RENAME
 
         /** The feature the handshake must list before the phone sends the op as a `reorg` change instead of words. */
-        val feature: String get() = when (this) { PAUSE, RESUME -> Contract.F_PAUSE; UNDO -> Contract.F_UNDO; ACHIEVE, REPARENT -> Contract.F_GOALS; else -> Contract.F_REORG }
+        val feature: String get() = when (this) { PAUSE, RESUME -> Contract.F_PAUSE; UNDO -> Contract.F_UNDO; else -> Contract.F_REORG }
 
         companion object { fun parse(wire: String?): Op? = entries.firstOrNull { it.wire == wire } }
     }
@@ -73,8 +69,8 @@ object ReorgRequest {
         /** The one line the sheet's button and the Capture's words start from. */
         val title: String get() = "${op.title} “${target.title}”"
 
-        /** The handshake feature the phone needs before it sends this as a `reorg` change: a Goal's ops are the skill's goal script ([Contract.F_GOALS]), any other target's are the op's own. */
-        val feature: String get() = if (target.kind == "Goal") Contract.F_GOALS else op.feature
+        /** The handshake feature the phone needs before it sends this as a `reorg` change. */
+        val feature: String get() = op.feature
     }
 
     /** Said on every sheet: how far this goes until the skill has shapes of its own (31/5.2). */
@@ -121,7 +117,6 @@ object ReorgRequest {
      * home) throws [IllegalArgumentException]: the menu asks for it before it builds the preview.
      */
     fun preview(op: Op, target: Target, catalogue: List<CatalogueEntry>, arg: Arg = Arg(), describe: (Long) -> String = { it.toString() }): Preview {
-        if (target.kind == "Goal" || op == Op.ACHIEVE || op == Op.REPARENT) return goalPreview(op, target, catalogue, arg)
         val kids = children(catalogue, target.id)
         val everyone = allChildren(catalogue, target.id)
         val tasks = kids.filter { "Task" in it.kinds && it.status == "active" }
@@ -247,59 +242,6 @@ object ReorgRequest {
         return Preview(op, target, words, touches, notChanged, LIMITS, proposal, values, listOf(target.id) + (values[PhoneChange.IDS]?.split(',')?.filter { it.isNotEmpty() } ?: emptyList()))
     }
 
-    /** The live things (Projects, Routines, Goals) that `ADVANCE` the goal [id]: listed in the preview and never changed by it. */
-    fun advancing(catalogue: List<CatalogueEntry>, id: String): List<CatalogueEntry> = catalogue.filter { id in it.advancesIds && !it.archived && it.status !in setOf("done", "dropped") }
-
-    /**
-     * 31/6.2 A Goal is not a Want, so its ops are their own: terminate or drop (status dropped), achieve (status achieved), move (the Area it lives in), re-parent (the goal above it) and rename. Nothing is
-     * deleted and what advances the goal is left alone and listed. A goal has no steps, so there is nothing to dismiss.
-     */
-    private fun goalPreview(op: Op, target: Target, catalogue: List<CatalogueEntry>, arg: Arg): Preview {
-        val kids = advancing(catalogue, target.id)
-        val what = "the goal ${q(target.title)} (id ${target.id})"
-        val touches = ArrayList<String>()
-        val notChanged = ArrayList<String>()
-        val values = LinkedHashMap<String, String>()
-        values[PhoneChange.OP] = op.wire
-        if (kids.isNotEmpty()) notChanged += "${counts(kids)} advance${if (kids.size == 1) "s" else ""} it and stay as they are: Gemini lists them for you to decide"
-        val request = when (op) {
-            Op.TERMINATE, Op.DROP -> {
-                touches += "ends the goal ${q(target.title)} (status dropped, kept for good)"
-                values[PhoneChange.CASCADE] = "keep"; values[PhoneChange.COUNT] = kids.size.toString()
-                "Terminate $what: set its status to dropped. A goal has no steps. Do not change anything that advances it${if (kids.isEmpty()) "" else " (${ids(kids)})"}: tell me about those instead. Delete nothing."
-            }
-            Op.ACHIEVE -> {
-                touches += "marks the goal ${q(target.title)} achieved"
-                values[PhoneChange.CASCADE] = "keep"; values[PhoneChange.COUNT] = kids.size.toString()
-                "Mark $what achieved: set its status to achieved. Change nothing else. Delete nothing."
-            }
-            Op.MOVE -> {
-                val toId = requireNotNull(arg.toId) { "move to where" }
-                touches += "moves the goal ${q(target.title)} to the area ${q(arg.toTitle ?: toId)}"
-                values[PhoneChange.TO] = toId
-                "Move $what to the area ${q(arg.toTitle ?: toId)} (id $toId): remove its one home link and give it that area, so it is in exactly one place. Delete nothing."
-            }
-            Op.REPARENT -> {
-                val toId = requireNotNull(arg.toId) { "re-parent under which goal" }
-                touches += "puts the goal ${q(target.title)} under the goal ${q(arg.toTitle ?: toId)}"
-                values[PhoneChange.TO] = toId
-                "Make $what advance the goal ${q(arg.toTitle ?: toId)} (id $toId): remove the goal it advances now and link it to that one. A goal never advances itself or one under it. Delete nothing."
-            }
-            Op.RENAME -> {
-                val title = requireNotNull(arg.title?.trim()?.takeIf { it.isNotEmpty() }) { "rename to what" }
-                touches += "renames ${q(target.title)} to ${q(title)}"
-                values[PhoneChange.TO] = title
-                "Rename $what to ${q(title)}. Change only its title."
-            }
-            else -> throw IllegalArgumentException("a goal cannot be ${op.wire}")
-        }
-        return finish(op, target, request, touches, notChanged, values, null)
-    }
-
-    /**
-     * 31/5.1 The one `reorg` change a confirmed [Preview] becomes: kind `reorg`, the target, [PhoneChange.OP], [PhoneChange.TO], [PhoneChange.CASCADE], [PhoneChange.COUNT] and the exact [PhoneChange.IDS] the
-     * person saw, and the preview's title as the reason. It goes to Gemini as a `PhoneChange` node through the existing wall statement ([PhoneSync]); nothing else is written.
-     */
     fun change(p: Preview, now: Long, id: String, visibility: String = "normal"): PhoneChange =
         PhoneChange(id, now, ChangeKind.REORG, ChangeTarget(p.target.id, p.target.kind, p.target.title, visibility), p.values, p.title.take(300), "para")
 }

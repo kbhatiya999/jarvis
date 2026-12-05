@@ -1,6 +1,6 @@
 package com.kbhatiya999.jarvis.core
 
-import com.kbhatiya999.jarvis.core.agent.TimedReminders
+import com.kbhatiya999.jarvis.core.memory.Source
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -13,65 +13,68 @@ class Tools internal constructor(private val jarvis: Jarvis) {
         get() = JsonArray(listOf(JsonObject(mapOf("functionDeclarations" to JsonArray(functions() + memoryFunctions())))))
 
     internal fun memoryFunctions(enabled: Boolean = jarvis.memory.enabled): List<JsonObject> = if (!enabled) emptyList() else listOf(
-        fn(CONSULT_MIND, "Ask the mind, which reads the user's long-term memory (plans, routines, goals, deadlines, what is due, how things stand, what they told you before) " +
-            "and follows this talk. Call it when they ask about any of that (kind question), or when they tell you or decide something memory should know: done, later, a new time, " +
-            "a problem, a plan (kind note), once per thing rather than for every sentence, passing their words. You keep talking while it thinks: never wait in silence for it; for a question, first say a few words such as \"let me check\" (it can take up to half a minute). " +
-            "Its answer arrives later as a mind's note of facts and intents: say what matters in your own words. Nothing is saved during a talk: the whole talk goes to the " +
-            "inbox and Gemini files it afterwards, so never say something was saved, changed or scheduled unless the note says so.",
+        fn(QUICK_CAPTURE, "Capture a task, thought, note, or idea immediately in the user's words (<1s inbox dump). Prefer this when they just want to save something quickly without discussing it.",
+            "text" to "What to capture, in the user's own words."),
+        fn(MARK, "Mark an active task, routine, or prerequisite done, skipped, partial, missed, or working_on_it.",
+            "item" to "Title or id of the item.",
+            "outcome" to "done, skipped, partial, missed, or working_on_it.",
+            "what" to "Optional: reminder (done only with the reminder) or task (default).", optional = setOf("what")),
+        fn(REMIND, "Plan a reminder for something at a specific local time (backed by unified memory + alarm).",
+            "text" to "What to remind them about.",
+            "at" to "When, local time YYYY-MM-DDTHH:MM.",
+            "about" to "Optional title or id of an existing item.", optional = setOf("about")),
+        fn(POSTPONE, "Move a planned reminder, check-in, or task nudge to a later time.",
+            "item" to "Title or id of the item.",
+            "until" to "New local time YYYY-MM-DDTHH:MM.",
+            "reason" to "Short reason.", optional = setOf("reason")),
+        fn(CANCEL_REMINDER, "Cancel a planned reminder or check-in while keeping the item open.",
+            "item" to "Title or id of the item."),
+        fn(BLOCK_ITEM, "Record an obstacle/blocker stopping an item right now.",
+            "item" to "Title or id of the blocked item.",
+            "blocker" to "What is blocking it."),
+        fn(NEXT_ACTIONS, "List top GTD Next Actions right now, optionally filtered by @context (desk, home, calls, anywhere, or all).",
+            "context" to "all, desk, home, calls, or anywhere.", optional = setOf("context")),
+        fn(WAITING_FOR, "List GTD Waiting For items or add a new delegated/external waiting-for item.",
+            "add" to "Optional item description to add; leave empty to list.",
+            "person" to "Optional person/party waited on.", optional = setOf("add", "person")),
+        fn(FUTURE_LOG, "List BuJo Future Log (Someday/Maybe) items or park a new item without a fake date.",
+            "text" to "Optional item to park in Future log; leave empty to list.", optional = setOf("text")),
+        fn(DAY_RIPPLE, "Answer a what-if timing question for today using fixed anchors (e.g. if dinner runs 20 minutes late or dishes start at 19:30).",
+            "what" to "Anchor or task name.",
+            "late_by" to "Optional minutes late.",
+            "to" to "Optional new start time HH:MM.", optional = setOf("late_by", "to")),
+        fn(READINESS_CHECK, "Check next anchor, free window, open prerequisites (DEPENDS_ON), and remaining routines right now."),
+        fn(CONSULT_MIND, "Ask the deeper background mind for memory queries or multi-item plan changes that are not covered by the direct tools above. You keep talking while it thinks: never wait in silence (say a few words such as \"let me check\"). Nothing is saved during a talk unless the direct tools or Gemini file it, so never say something was saved unless its note says so.",
             "about" to "What they asked or said, in their words.",
             "kind" to "question (they asked and wait for the answer) or note (they told or decided something).",
             behavior = "NON_BLOCKING"),
-        fn(READ_BACK, "The user is wrapping up a talk in which they told you about changes to their plans or memory (they say bye, that's all, done), or asks what you got. " +
-            "Call it before you end: say a short line such as \"one moment, let me go over what I have\" and wait for it. Its answer is the read-back as facts: say them " +
-            "briefly in your own words and ask for a yes only on the ones it says need one. If they correct something, call consult_mind with their words (kind note), then read_back again. " +
-            "Skip it when they want to stop at once or nothing was said that memory should keep.",
+        fn(READ_BACK, "Summarize proposed memory changes from a long talk for confirmation before ending (skip for short captures or direct actions).",
             behavior = "NON_BLOCKING"),
-        fn(HAND_TO_GEMINI, "The user says to take this to Gemini (\"take this to Gemini\", \"transfer this\", \"open Gemini for this\"), or wants something only Gemini can do (deep research, long documents). A long talk by itself is not a reason: stay in it. Pass the topic in their words. " +
-            "Jarvis saves it, copies it for the Gemini app and posts a notification that opens Gemini; Gemini cannot open by itself during a talk. Tell them to tap the notification, then end the conversation. " +
-            "Never say Gemini is open or the topic is handed over unless the result says so.",
+        fn(HAND_TO_GEMINI, "Hand a deep topic to the Gemini app (\"take this to Gemini\"). A long talk by itself is not a reason to hand over. Pass the topic in their words.",
             "topic" to "What they want to discuss, in their words."),
-        fn(GO_QUIET, "The user asks you not to speak up on your own for a while (\"be quiet for an hour\", \"not today\", \"leave me alone till 5\"). " +
-            "Jarvis then stays quiet until then; they can still talk to you. Say a very short acknowledgement with the time. No need for consult_mind.",
-            "until" to "When the quiet ends, local time, as YYYY-MM-DDTHH:MM, worked out from the current local time.",
-            "reason" to "Their words, in short."),
-        fn(SAVE_JOURNAL, "The user wants something kept in their journal: they say journal (\"journal: ...\", \"put this in my journal\"), or they tell you about their day or how they feel and want it " +
-            "written down. Pass their own words as they said them (joined if they spoke over several turns), never a summary and never your own words. Then say in a few words that it is kept. " +
-            "Never say it is kept unless the result says so. First ask them whether it should be private or normal, and use exactly their answer: never choose for them. No need for consult_mind.",
+        fn(GO_QUIET, "Stop proactive voice interruptions until a future local time.",
+            "until" to "Local time YYYY-MM-DDTHH:MM.",
+            "reason" to "Short reason."),
+        fn(SAVE_JOURNAL, "Save a journal reflection verbatim. Defaults to private unless the user explicitly asks for normal or vault visibility.",
             "text" to "What to keep, in their own words.",
-            "mood" to "How they feel, in a few words separated by commas, or an empty string if they did not say.",
-            "visibility" to "private or normal, exactly as the user answered when you asked."),
-        fn(SHOW_SCREEN, "The user asks to see a screen of the app (\"open the journal\", \"show me today\", \"go to settings\", \"back to the chat\"). Say a very short acknowledgement.",
-            "screen" to "chat, today, structure, journal or settings."),
+            "mood" to "Optional comma-separated mood words.",
+            "visibility" to "private (default), normal, or vault.", optional = setOf("mood", "visibility")),
+        fn(SHOW_SCREEN, "Open a screen of the app (\"show now\", \"open review\", \"show structure\", \"open journal\", \"go to settings\", \"back to chat\").",
+            "screen" to "chat, now, review, structure, journal or settings."),
     )
 
     private fun functions(): List<JsonObject> =
         listOf(
             fn("send_message", "Send a message to another person's Jarvis, which will pass it on to them.",
-                "contact" to "Name of the contact, as listed in your contacts.",
+                "contact" to "Name of the contact.",
                 "message" to "The message to deliver, written for the other person."),
-            fn("set_timed_reminder", "Remind the user of something at a set time: Jarvis says it when it's due.",
-                "reminder" to "What to remind them, in their words, e.g. \"call Mom\".",
-                "time" to "When it's due, local time, as YYYY-MM-DDTHH:MM, worked out from the current local time."),
-            fn("move_timed_reminder", "Change when a timed reminder is due.",
-                "reminder" to "The reminder, as the user calls it or as listed.",
-                "time" to "The new local time, as YYYY-MM-DDTHH:MM."),
-            fn("cancel_timed_reminder", "Cancel a timed reminder that hasn't come due yet.",
-                "reminder" to "The reminder, as the user calls it or as listed."),
-            fn("list_timed_reminders", "The timed reminders still to come, with their times."),
-            fn(SET_LISTEN_MODE, "The user asks to change how the phone listens for Jarvis (\"turn hyper mode on\", \"switch to active mode\", \"stop listening\", \"turn active mode off\"). " +
-                "Off: Jarvis stops listening. Active: Jarvis can speak up and listens while you talk with it. Hyper: the phone listens for the name all the time. Say a very short acknowledgement. " +
-                "Never say it changed unless the result says so.",
+            fn(SET_LISTEN_MODE, "Change how the phone listens for Jarvis (off, active, or hyper).",
                 "mode" to "off, active or hyper."),
-            fn(SET_GEMINI_TARGET, "The user says which Gemini Jarvis should use from now on (\"use the Gemini app\", \"switch to Gemini web\", \"use the browser for Gemini\"). This only changes the setting; " +
-                "it does not open Gemini or hand anything over (for that, hand_to_gemini).",
-                "target" to "app (the Gemini app) or web (gemini.google.com in the browser)."),
-            fn(STAY_SILENT, "Say nothing: call this instead of speaking when what you heard wasn't meant for you " +
-                "(the user talking to someone else, a TV, noise, a half-heard fragment). It makes no sound."),
-            fn(END_CONVERSATION, "End this conversation: the user wants you to stop or is done (\"stop\", \"that's " +
-                "enough\", \"never mind\", \"goodbye\", \"power down\"). Say a very short acknowledgement first. " +
-                "When memory is on and they told you about changes, call read_back first unless they want to stop at once. " +
-                "30/3.5 When you started this talk and they say not now, later or that they are busy, pass reason \"not_now\": the phone then keeps the item quiet for longer.",
-                "reason" to "not_now when they declined a talk you started (not now, later, busy); otherwise leave it out.", optional = setOf("reason")),
+            fn(SET_GEMINI_TARGET, "Switch Gemini hand-off target between app and web (it does not open Gemini or hand anything over).",
+                "target" to "app or web."),
+            fn(STAY_SILENT, "Say nothing when speech was not addressed to Jarvis (TV, other people, background noise)."),
+            fn(END_CONVERSATION, "End this conversation when the user is done.",
+                "reason" to "not_now when they declined a proactive talk; otherwise leave it out.", optional = setOf("reason")),
         )
 
     /** Runs a call and hands the result to [reply], possibly later (sending goes over the network). */
@@ -81,15 +84,39 @@ class Tools internal constructor(private val jarvis: Jarvis) {
     fun call(name: String, args: JsonObject, talk: Talk?, reply: (JsonObject) -> Unit) {
         when (name) {
             "send_message" -> sendMessage(args.str("contact"), args.str("message"), reply)
-            "set_timed_reminder" -> {
-                val r = jarvis.agent.timedReminders.add(args.str("reminder"), args.str("time"))
-                // 21/3.7 behind the wall Gemini hears of it too: an entry in the phone's change log (the timer on the phone is what speaks).
-                (r as? TimedReminders.Result.Ok)?.let { jarvis.memory.noteTimedReminder(it.reminder.text, it.reminder.at) }
-                reply(timed(r, "Set"))
-            }
-            "move_timed_reminder" -> reply(timed(jarvis.agent.timedReminders.move(args.str("reminder"), args.str("time")), "Moved"))
-            "cancel_timed_reminder" -> reply(timed(jarvis.agent.timedReminders.cancel(args.str("reminder")), "Cancelled"))
-            "list_timed_reminders" -> reply(ok("Timed reminders still to come: ${jarvis.agent.timedReminders.describePending()}"))
+            QUICK_CAPTURE ->
+                if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
+                else jarvis.memory.quickCaptureAsync(args.str("text"), Source.VOICE) { reply(ok(it)) }
+            MARK ->
+                if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
+                else jarvis.memory.voiceMark(args.str("item"), args.str("outcome"), args.str("what")) { reply(ok(it)) }
+            REMIND ->
+                if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
+                else jarvis.memory.voiceRemind(args.str("text"), args.str("at"), args.str("about").ifBlank { null }) { reply(ok(it)) }
+            POSTPONE ->
+                if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
+                else jarvis.memory.voicePostpone(args.str("item"), args.str("until"), args.str("reason").ifBlank { null }) { reply(ok(it)) }
+            CANCEL_REMINDER ->
+                if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
+                else jarvis.memory.voiceCancelReminder(args.str("item")) { reply(ok(it)) }
+            BLOCK_ITEM ->
+                if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
+                else jarvis.memory.blockItem(args.str("item"), args.str("item"), args.str("blocker")) { reply(ok(it)) }
+            NEXT_ACTIONS ->
+                if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
+                else reply(ok(jarvis.memory.nextActionsText(args.str("context").ifBlank { null })))
+            WAITING_FOR ->
+                if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
+                else jarvis.memory.voiceWaitingFor(args.str("add").ifBlank { null }, args.str("person").ifBlank { null }) { reply(ok(it)) }
+            FUTURE_LOG ->
+                if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
+                else jarvis.memory.voiceFutureLog(args.str("text").ifBlank { null }) { reply(ok(it)) }
+            DAY_RIPPLE ->
+                if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
+                else reply(ok(jarvis.memory.dayRipple(args.str("what"), args.str("late_by").toIntOrNull(), args.str("to").ifBlank { null })))
+            READINESS_CHECK ->
+                if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
+                else reply(ok(jarvis.memory.voiceReadiness()))
             SET_LISTEN_MODE -> {
                 val mode = ListenMode.parse(args.str("mode"))
                 val host = jarvis.listenModeHost
@@ -138,18 +165,20 @@ class Tools internal constructor(private val jarvis: Jarvis) {
             }
             SAVE_JOURNAL ->
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
-                else if (args.str("visibility").lowercase() !in setOf("private", "normal")) reply(error("Ask the user whether it should be private or normal, then call save_journal again with their answer. Nothing was saved."))
                 else if (jarvis.memory.journalBlocker() != null) reply(error(jarvis.memory.journalBlocker() + " Tell the user it was not saved."))
-                else jarvis.scope.launch {
-                    val mood = args.str("mood").split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }
-                    val r = jarvis.memory.journal(args.str("text"), mood, args.str("visibility").lowercase(), "voice")
-                    reply(if (r.ok) ok(r.text) else error(r.text + " Tell the user it was not saved."))
+                else {
+                    val vis = args.str("visibility").lowercase().takeIf { it in setOf("private", "normal", "vault") } ?: "private"
+                    jarvis.scope.launch {
+                        val mood = args.str("mood").split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }
+                        val r = jarvis.memory.journal(args.str("text"), mood, vis, "voice")
+                        reply(if (r.ok) ok(r.text) else error(r.text + " Tell the user it was not saved."))
+                    }
                 }
             SHOW_SCREEN -> {
                 val screen = Screens.parse(args.str("screen"))
                 reply(
                     if (screen != null && jarvis.memory.enabled && jarvis.memory.showScreen(screen)) ok("Asked the app to open ${Screens.label(screen)}. It is there when they look at the app.")
-                    else error("I do not have that screen. They are: chat, today, structure, journal and settings."),
+                    else error("I do not have that screen. They are: chat, now, review, structure, journal and settings."),
                 )
             }
             else -> reply(error("Unknown function $name"))
@@ -210,11 +239,18 @@ class Tools internal constructor(private val jarvis: Jarvis) {
 
         /** Which Gemini Jarvis uses, the app or the web, asked for by voice (15/3.2): a free call. */
         const val SET_GEMINI_TARGET = "set_gemini_target"
-    }
 
-    private fun timed(r: TimedReminders.Result, verb: String) = when (r) {
-        is TimedReminders.Result.Ok -> ok("$verb: \"${r.reminder.text}\" at ${jarvis.agent.clock.describe(r.reminder.at)}.")
-        is TimedReminders.Result.Error -> error(r.message)
+        const val QUICK_CAPTURE = "quick_capture"
+        const val MARK = "mark"
+        const val REMIND = "remind"
+        const val POSTPONE = "postpone"
+        const val CANCEL_REMINDER = "cancel_reminder"
+        const val BLOCK_ITEM = "block_item"
+        const val NEXT_ACTIONS = "next_actions"
+        const val WAITING_FOR = "waiting_for"
+        const val FUTURE_LOG = "future_log"
+        const val DAY_RIPPLE = "day_ripple"
+        const val READINESS_CHECK = "readiness_check"
     }
 
     private fun ok(result: String) = JsonObject(mapOf("result" to JsonPrimitive(result)))

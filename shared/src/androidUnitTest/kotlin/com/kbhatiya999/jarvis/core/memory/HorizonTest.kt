@@ -54,7 +54,7 @@ class HorizonTest {
     @Test fun anEmptyRowIsAnEmptyHorizonAndTheCatalogueCarriesTheValuesKind() {
         val h = Horizon.fromRow(emptyMap(), 5L, "db")
         assertTrue(h.routines.isEmpty() && h.steps.isEmpty() && h.appointments.isEmpty()); assertEquals(5L, h.readAt)
-        assertTrue("CASE WHEN n:Principle THEN n.kind END AS principle_kind" in Catalogue.QUERY)
+        assertTrue("n:Note AND n.kind = 'principle' THEN coalesce(n.principle_kind, 'value') END AS principle_kind" in Catalogue.QUERY)
         val p = FakePlatform()
         Catalogue.save(p, listOf(com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry("v", listOf("Principle"), "V", null, null, principleKind = "value")), 1L, "db")
         assertEquals("value", Catalogue.load(p).items.single().principleKind)

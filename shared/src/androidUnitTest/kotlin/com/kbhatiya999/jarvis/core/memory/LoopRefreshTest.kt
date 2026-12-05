@@ -88,7 +88,7 @@ class LoopRefreshTest {
     @Test fun everyApplyScriptRaisesTheSyncAndIgnoresItsOwnBatchsWrites() {
         val applies = listOf(
             SkillParts.SHAPE_APPLY_RESULT, SkillParts.SHAPE_APPLY_POSTPONE, SkillParts.SHAPE_APPLY_ACK, SkillParts.SHAPE_APPLY_RAISED, SkillParts.SHAPE_APPLY_SPOKE,
-            SkillParts.SHAPE_APPLY_LAPSED, SkillParts.SHAPE_APPLY_WITHDRAW, SkillParts.SHAPE_APPLY_REORG_GOAL, SkillParts.SHAPE_APPLY_REORG_END, SkillParts.SHAPE_APPLY_REORG_PAUSE,
+            SkillParts.SHAPE_APPLY_LAPSED, SkillParts.SHAPE_APPLY_WITHDRAW, SkillParts.SHAPE_APPLY_REORG_END, SkillParts.SHAPE_APPLY_REORG_PAUSE,
             SkillParts.SHAPE_APPLY_REORG_CONVERT, SkillParts.SHAPE_APPLY_REORG_MOVE, SkillParts.SHAPE_APPLY_REORG_AREA, SkillParts.SHAPE_APPLY_REORG_TIME, SkillParts.SHAPE_APPLY_REORG_ROUTINE,
             SkillParts.SHAPE_APPLY_REORG_UNDO,
         )
@@ -110,9 +110,8 @@ class LoopRefreshTest {
     @Test fun aHandAppliedEntryIsWrittenOnceAndSettledInTheSameStatement() {
         val g = SkillText.gemini()
         assertTrue("plan a step for a phone entry" in g)
-        assertTrue("MERGE (m:Move {from_change: p.id})" in g, "a second try finds the step the first wrote")
+        assertTrue("WHERE p.status IN ['new', 'needs-asking'] MATCH (w:Want {id: \$want})" in g, "only writes while the entry is unsettled")
         assertTrue("working_on_it with end a reminder or check-in, then plan a step for a phone entry" in g)
         assertTrue("WHERE p.status IN ['new', 'needs-asking'] WITH p ORDER BY p.status = 'needs-asking', p.at LIMIT 25" in g, "an entry waiting on the user comes back")
-        assertTrue("by, from_change}" in g)
     }
 }

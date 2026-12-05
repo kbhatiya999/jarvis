@@ -108,25 +108,39 @@ internal fun GoogleUserPicker(vm: JarvisViewModel, settings: MemorySettings, key
 
 
 /**
- * 35/2.4: how a key is made, as a [Playbook]: the provider's own steps one at a time (the first has [first], the page that makes the key, and the last is "paste it": [paste] with the key field), and the last step's
- * button saves ([saveLabel], on only while [canSave]). The steps' words come from `ProviderLinks.keySteps`; their titles are only "Open ...", "Create the key" and "Paste and save".
+ * 41/5.1 One-screen key entry: shows the provider link and paste field up front so a key takes one screen, with the step-by-step [Playbook] collapsible behind "How to get a key".
  */
 @Composable
 internal fun KeyPlaybook(
     p: Provider, key: Any, saveLabel: String, canSave: Boolean, onSave: () -> Unit,
     first: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit, paste: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
-    title: String? = null, onCancel: (() -> Unit)? = null,
+    title: String? = null, onCancel: (() -> Unit)? = null, note: String? = null,
 ) {
     val texts = com.kbhatiya999.jarvis.core.memory.ProviderLinks.keySteps(p)
-    Playbook(
-        texts.mapIndexed { i, t ->
-            val (line, more) = sentenceSplit(t)
-            when (i) {
-                0 -> PlaybookStep("Open ${keySite(p).displayName}", line, more, content = first)
-                texts.lastIndex -> PlaybookStep("Paste and save", line, more, ready = canSave, content = paste)
-                else -> PlaybookStep("Create the key", line, more)
-            }
-        },
-        key = key, finishLabel = saveLabel, onFinish = onSave, title = title, onCancel = onCancel,
-    )
+    var guide by remember(key) { mutableStateOf(false) }
+    Block(title) {
+        note?.let { Hint(it) }
+        paste()
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (onCancel != null) AppButton("Cancel", ButtonKind.Text, compact = true) { onCancel() }
+            AppButton(if (guide) "Hide steps ▴" else "How to get a key ▾", ButtonKind.Text, compact = true) { guide = !guide }
+            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            AppButton(saveLabel, ButtonKind.Done, canSave, compact = true) { onSave() }
+        }
+        if (guide) {
+            BlockDivider()
+            first()
+            Playbook(
+                texts.mapIndexed { i, t ->
+                    val (line, more) = sentenceSplit(t)
+                    when (i) {
+                        0 -> PlaybookStep("Open ${keySite(p).displayName}", line, more)
+                        texts.lastIndex -> PlaybookStep("Paste and save", line, more, ready = canSave)
+                        else -> PlaybookStep("Create the key", line, more)
+                    }
+                },
+                key = "$key-guide", finishLabel = "",
+            )
+        }
+    }
 }

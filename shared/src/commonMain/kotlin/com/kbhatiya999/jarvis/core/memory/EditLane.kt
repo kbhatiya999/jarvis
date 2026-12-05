@@ -30,6 +30,7 @@ object EditTools {
     const val BRIEF = "brief"
     const val PLAN = "plan"
     const val REORGANISE = "reorganise"
+    const val RIPPLE = "day_ripple"
 
     val postpone = ToolDef(
         POSTPONE,
@@ -103,6 +104,17 @@ object EditTools {
         toolSchema(Triple("question", "Their question, in their words.", false)),
     )
 
+    /** 40/6.1 A what-if about today's timing, answered by the phone itself from the day it worked out backwards from the anchors; nothing is changed. */
+    val ripple = ToolDef(
+        RIPPLE,
+        "They ask what a delay or a different start would push today: \"if dinner prep runs late\", \"if I start the dishes at 7:30, what happens?\". The phone works it out from their fixed times and says it; nothing is changed. Call it alone.",
+        toolSchema(
+            Triple("what", "The thing, in their words (dishes, the meeting, dinner prep).", true),
+            Triple("late_by", "How many minutes late it runs, when they said so.", false),
+            Triple("to", "When it starts instead, 24-hour local time HH:MM, when they said so.", false),
+        ),
+    )
+
     val note = ToolDef(
         NOTE,
         "The user is telling you something new that is worth keeping: it is not a change to an item in CANDIDATES, not a question and not small talk. Their words are kept and the deep side files them, whatever kind of thing it is. Never use mark for it. Call it alone.",
@@ -119,8 +131,8 @@ object EditTools {
     )
     val showScreen = ToolDef(
         SHOW_SCREEN,
-        "They ask to see a screen of the app (\"open the journal\", \"show today\", \"go to settings\", \"back to the chat\").",
-        toolSchema(Triple("screen", "chat, today, structure, journal or settings.", true)),
+        "They ask to see a screen of the app (\"open the journal\", \"show now\", \"open review\", \"go to settings\", \"back to the chat\").",
+        toolSchema(Triple("screen", "chat, now, review, structure, journal or settings.", true)),
     )
 
     /** 31/5.5 They ask to end, pause, move, merge or convert something: this never changes anything, it opens the sheet that shows what would change and they tap to confirm. */
@@ -135,7 +147,7 @@ object EditTools {
     )
 
     /** What the lane offers: the typed edits, the quiet the phone sets itself, the journal, a screen to show, and the way out. */
-    val all = listOf(postpone, mark, remind, workingOnIt, cancelTalk, PhoneTools.quietUntil, journal, showScreen, reorganise, brief, truth, plan, note, offload)
+    val all = listOf(postpone, mark, remind, workingOnIt, cancelTalk, PhoneTools.quietUntil, journal, showScreen, reorganise, brief, truth, plan, ripple, note, offload)
 }
 
 /** What the edit lane's one request decided. */
@@ -157,6 +169,9 @@ sealed interface EditPlan {
 
     /** 14/2.2: a question about the planned talks and reminders themselves, answered from the plan, labelled as the plan. */
     data object Plan : EditPlan
+
+    /** 40/6.1 A what-if about today's timing: [what] runs [lateBy] minutes late or starts at [to] (HH:MM). The phone says what it pushes. */
+    data class Ripple(val what: String, val lateBy: Int?, val to: String?) : EditPlan
 
     /** Something new to keep (10/1.1): the words are saved as said and queued for Gemini to file; nothing is acted on here. */
     data class Note(val why: String) : EditPlan
@@ -224,6 +239,7 @@ class EditLane(private val chat: ChatClient) {
         calls.firstOrNull { it.name == EditTools.OFFLOAD }?.let { return EditPlan.Offload(PhoneTools.arg(it, "reason").ifEmpty { "needs the deep side" }) }
         calls.firstOrNull { it.name == EditTools.BRIEF }?.let { return EditPlan.Brief(Briefs.Kind.of(PhoneTools.arg(it, "kind")) ?: Briefs.Kind.BRIEF, PhoneTools.arg(it, "force").equals("true", ignoreCase = true)) }
         calls.firstOrNull { it.name == EditTools.TRUTH }?.let { return EditPlan.Truth(PhoneTools.arg(it, "question").ifEmpty { request }) }
+        calls.firstOrNull { it.name == EditTools.RIPPLE }?.let { return EditPlan.Ripple(PhoneTools.arg(it, "what"), PhoneTools.arg(it, "late_by").trim().toIntOrNull(), PhoneTools.arg(it, "to").ifBlank { null }) }
         if (calls.any { it.name == EditTools.PLAN }) return EditPlan.Plan
         return EditPlan.Act(calls)
     }
@@ -307,11 +323,12 @@ class EditWrites(
         val action = intentions.firstOrNull { it.aboutId == c.id }?.action ?: "check-in"
         val what = PhoneTools.arg(call, "reason").ifEmpty { "moved at your request" }
         val b = Templates.bind(SkillParts.SHAPE_POSTPONE, tz, "phone-skill", mapOf("want" to c.id, "action" to action, "what" to what, "fit" to "anywhere"), atMs = at)
-        return when (send(b, "edit")) {
+        val sent = send(b, "edit")
+        return when (sent) {
             TemplateSender.Sent.NOTHING_MATCHED -> nothing(c)
             TemplateSender.Sent.OK, TemplateSender.Sent.QUEUED -> {
-                val queued = queue.items().any { it.id == b.ids.single() }
-                Applied(later("Moved ${title(c)} to ${clock.describe(at)}.", queued), ok = true, queued = queued, planned = Intention(c.id, c.title, at, action, what, b.ids.single(), c.visibility, "phone-skill"))
+                val queued = sent == TemplateSender.Sent.QUEUED
+                Applied(later("Moved ${title(c)} to ${clock.describe(at)}.", queued), ok = true, queued = queued, planned = Intention(c.id, c.title, at, action, what, "want:${c.id}", c.visibility, "phone-skill"))
             }
         }
     }
@@ -406,7 +423,7 @@ class EditWrites(
         val rep = Templates.bind(SkillParts.SHAPE_SET_REPEAT, tz, "phone-skill", mapOf("want" to want, "every" to every, "left" to left))
         if (send(rep, "edit") == TemplateSender.Sent.QUEUED) queued = true
         val again = if (left > 0) " If you do not answer I will come back every $every minutes, up to $left more time${if (left == 1) "" else "s"}." else ""
-        return Applied(later("I will remind you at ${clock.describe(at)}: “${text.take(120)}”.$again", queued), ok = true, queued = queued, planned = Intention(want, shown, at, "remind", text, b.ids.single(), visibility, "phone-skill"))
+        return Applied(later("I will remind you at ${clock.describe(at)}: “${text.take(120)}”.$again", queued), ok = true, queued = queued, planned = Intention(want, shown, at, "remind", text, "want:$want", visibility, "phone-skill"))
     }
 
     /**
@@ -429,7 +446,7 @@ class EditWrites(
         }
         return Applied(
             later("Good luck with ${title(c)}. I marked that reminder as done and will check in again at ${clock.describe(at)}.", queued),
-            ok = true, queued = queued, planned = Intention(c.id, c.title, at, "check-in", what, b.ids.single(), c.visibility, "phone-skill"),
+            ok = true, queued = queued, planned = Intention(c.id, c.title, at, "check-in", what, "want:${c.id}", c.visibility, "phone-skill"),
         )
     }
 
@@ -447,7 +464,7 @@ class EditWrites(
         }
         val rep = Templates.bind(SkillParts.SHAPE_SET_REPEAT, tz, "phone-skill", mapOf("want" to want, "every" to repeatEveryMin, "left" to repeatLeft))
         if (send(rep, "edit") == TemplateSender.Sent.QUEUED) queued = true
-        Applied("I will remind you again at ${clock.describe(atMs)}: “${title.take(120)}”.", ok = true, queued = queued, planned = Intention(want, title, atMs, "remind", what, b.ids.single(), visibility, "phone-skill"))
+        Applied("I will remind you again at ${clock.describe(atMs)}: “${title.take(120)}”.", ok = true, queued = queued, planned = Intention(want, title, atMs, "remind", what, "want:$want", visibility, "phone-skill"))
     } catch (e: TemplateSender.Refused) {
         Applied("Your memory refused that change (${e.why.take(120)}), so nothing was changed.", ok = false)
     }

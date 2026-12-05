@@ -30,7 +30,7 @@ enum class Provider(
     val sharedFreeAllowance: ((String) -> Boolean)? = null,
 ) {
     GEMINI("Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "google", day = DayBoundary.PACIFIC, holdsOnDailyQuota = true),
-    GROQ("Groq", "https://api.groq.com/openai/v1", "groq", rateHeaders = true, cachedFree = true, orgInErrors = true, requestBudget = TokenBudget.GROQ_LIMIT),
+    GROQ("Groq", "https://api.groq.com/openai/v1", "groq", optional = true, rateHeaders = true, cachedFree = true, orgInErrors = true, requestBudget = TokenBudget.GROQ_LIMIT),
     OPENROUTER("OpenRouter", "https://openrouter.ai/api/v1", "openrouter", optional = true, perModelLimit = false, requestBudget = TokenBudget.OPEN_LIMIT,
         sharedFreeAllowance = { it.endsWith(":free") || it == "openrouter/free" }),
     /** NVIDIA's hosted NIM catalogue (build.nvidia.com): free for development, about 40 requests a minute and no published daily cap. */

@@ -59,7 +59,7 @@ private fun BriefCooldownRow(vm: JarvisViewModel, kind: com.kbhatiya999.jarvis.c
     val minutes = settings.briefCooldownMinutes(kind)
     val options = listOf(0, 15, 30, 60, 180, 360, 720, 1440)
     ChoiceRow(
-        "How often the ${kind.title} may run", "It reads your whole memory with a strong model, so it costs requests. Inside this time Jarvis shows the last one instead; \"Run now\" on Today runs it anyway.",
+        "How often the ${kind.title} may run", "It reads your whole memory with a strong model, so it costs requests. Inside this time Jarvis shows the last one instead; \"Run now\" in Settings runs it anyway.",
         (options + minutes).distinct().sorted().map { it.toString() to if (it == 0) "Every time" else com.kbhatiya999.jarvis.core.memory.Briefs.age(it * 60_000L) }, minutes.toString(), last,
     ) { settings.setBriefCooldownMinutes(kind, it.toInt()) }
 }
@@ -156,6 +156,68 @@ internal object SettingCatalog {
                 "Things in one talk", "Up to ${settings.batchMaxItems} are spoken, most urgent first; the rest are only offered",
                 options, settings.batchMaxItems.takeIf { c -> options.any { it.first == c } } ?: -1, last,
             ) { settings.batchMaxItems = it; memory.planNextWake() }
+        },
+        // 40/4.1 The local fallback for the ask windows: used only while the graph holds none (what you said to Jarvis, written by Gemini at Hand over, always wins).
+        SettingEntry("ask-hours", "Speaking up", "Hours Jarvis may ask", "$SPEECH (ask windows)") { vm, last ->
+            val memory = vm.jarvis.memory
+            val settings = memory.settings.live()
+            val options = listOf("0-0" to "Any time", "9-12" to "Mornings", "9-17" to "Daytime", "17-21" to "Evenings", "9-21" to "9 to 9")
+            val now = "${settings.askFromHour}-${settings.askToHour}"
+            ChoiceRow(
+                "Hours Jarvis may ask", if (now == "0-0") "Any time outside quiet hours. Say it in words (\"ask me only in the mornings\") and Gemini keeps it for good" else "Only between ${settings.askFromHour}:00 and ${settings.askToHour}:00 (a hard deadline due within a day may still reach you quietly)",
+                options, now.takeIf { c -> options.any { it.first == c } } ?: "0-0", last,
+            ) { v -> settings.askFromHour = v.substringBefore('-').toInt(); settings.askToHour = v.substringAfter('-').toInt(); memory.planNextWake() }
+        },
+        SettingEntry("ask-per-day", "Speaking up", "Times a day Jarvis may ask", "$SPEECH (ask windows)") { vm, last ->
+            val memory = vm.jarvis.memory
+            val settings = memory.settings.live()
+            val options = listOf(0 to "No limit", 1 to "1", 2 to "2", 3 to "3", 5 to "5")
+            ChoiceRow(
+                "Times a day Jarvis may ask", if (settings.askPerDay == 0) "No limit beyond the interruptions a day above" else "At most ${settings.askPerDay} times a day inside your hours",
+                options, settings.askPerDay.takeIf { c -> options.any { it.first == c } } ?: -1, last,
+            ) { settings.askPerDay = it; memory.planNextWake() }
+        },
+        SettingEntry("ask-per-go", "Speaking up", "Things Jarvis may ask at once", "$SPEECH (ask windows)") { vm, last ->
+            val memory = vm.jarvis.memory
+            val settings = memory.settings.live()
+            val options = listOf(0 to "As above", 1 to "1", 2 to "2", 3 to "3")
+            ChoiceRow(
+                "Things Jarvis may ask at once", if (settings.askPerGo == 0) "As many as Things in one talk allows" else "At most ${settings.askPerGo} in one talk",
+                options, settings.askPerGo.takeIf { c -> options.any { it.first == c } } ?: -1, last,
+            ) { settings.askPerGo = it; memory.planNextWake() }
+        },
+        SettingEntry("neglect-threshold", "Speaking up", "Ask keep, schedule or drop after", "$SPEECH (ask windows)") { vm, last ->
+            val settings = vm.jarvis.memory.settings.live()
+            val options = listOf(2 to "2", 3 to "3", 5 to "5")
+            ChoiceRow(
+                "Ask keep, schedule or drop after", "When Jarvis has asked about something, or pushed it back, this many times, it says so in plain words and asks. It never drops or moves anything itself",
+                options, settings.neglectThreshold.takeIf { c -> options.any { it.first == c } } ?: -1, last,
+            ) { settings.neglectThreshold = it }
+        },
+        // 40/6.2 The lead of the readiness check, and 40/6.1 the two numbers the day block needs that the anchors do not say.
+        SettingEntry("ready-lead", "Speaking up", "Check readiness ahead", "$SPEECH (ask windows)") { vm, last ->
+            val settings = vm.jarvis.memory.settings.live()
+            val options = listOf(15 to "15 min", 30 to "30 min", 45 to "45 min", 60 to "1 hour", 90 to "90 min")
+            ChoiceRow(
+                "Check readiness ahead", "How long before what must be ready is due Jarvis asks \"are the dishes ready?\". It asks inside your ask windows and quiet hours, and only when something is still open",
+                options, settings.readyLeadMin.takeIf { c -> options.any { it.first == c } } ?: -1, last,
+            ) { settings.readyLeadMin = it; vm.jarvis.memory.planNextWake() }
+        },
+        SettingEntry("sleep-hours", "Speaking up", "Hours of sleep", "$SPEECH (ask windows)") { vm, last ->
+            val settings = vm.jarvis.memory.settings.live()
+            val options = listOf(0 to "Not set", 6 to "6", 7 to "7", 8 to "8", 9 to "9")
+            ChoiceRow(
+                "Hours of sleep", if (settings.sleepHours == 0) "Not set: Your day shows the time to sleep by only when a sleep time was told to Jarvis" else "Your day counts back ${settings.sleepHours} hours from tomorrow's first fixed time",
+                options, settings.sleepHours.takeIf { c -> options.any { it.first == c } } ?: -1, last,
+            ) { settings.sleepHours = it }
+        },
+        SettingEntry("free-from", "Speaking up", "Usually free from", "$SPEECH (ask windows)") { vm, last ->
+            val settings = vm.jarvis.memory.settings.live()
+            val options = listOf(0 to "Not set", 17 to "17:00", 18 to "18:00", 19 to "19:00", 20 to "20:00")
+            ChoiceRow(
+                "Usually free from", if (settings.freeFromHour == 0) "Not set: Your day does not guess free time after office or another fixed time" else "Free slots are worked out from ${settings.freeFromHour}:00, after your fixed times",
+                options, settings.freeFromHour.takeIf { c -> options.any { it.first == c } } ?: -1, last,
+            ) { settings.freeFromHour = it }
         },
         SettingEntry("quiet-hours", "Speaking up", "Quiet hours", "$SPEECH (the hours are set there)") { vm, last ->
             val active = vm.jarvis.active
@@ -398,9 +460,32 @@ internal object SettingCatalog {
                 settings.geminiBasicsMorning, last,
             ) { settings.geminiBasicsMorning = it }
         },
-        SettingEntry("brief-cooldown-today", "Speaking up", "How often the today brief may run", "Today") { vm, last -> BriefCooldownRow(vm, com.kbhatiya999.jarvis.core.memory.Briefs.Kind.TODAY, last) },
-        SettingEntry("brief-cooldown-checkin", "Speaking up", "How often the check-in may run", "Today") { vm, last -> BriefCooldownRow(vm, com.kbhatiya999.jarvis.core.memory.Briefs.Kind.CHECKIN, last) },
-        SettingEntry("brief-cooldown-brief", "Speaking up", "How often the full brief may run", "Today") { vm, last -> BriefCooldownRow(vm, com.kbhatiya999.jarvis.core.memory.Briefs.Kind.BRIEF, last) },
+        SettingEntry("brief-cooldown-today", "Speaking up", "How often the today brief may run", SPEECH) { vm, last -> BriefCooldownRow(vm, com.kbhatiya999.jarvis.core.memory.Briefs.Kind.TODAY, last) },
+        SettingEntry("brief-cooldown-checkin", "Speaking up", "How often the check-in may run", SPEECH) { vm, last -> BriefCooldownRow(vm, com.kbhatiya999.jarvis.core.memory.Briefs.Kind.CHECKIN, last) },
+        SettingEntry("brief-cooldown-brief", "Speaking up", "How often the full brief may run", SPEECH) { vm, last -> BriefCooldownRow(vm, com.kbhatiya999.jarvis.core.memory.Briefs.Kind.BRIEF, last) },
+        // 41/3.1 Planning & review switches moved from PlanScreen into Settings.
+        SettingEntry("load-cap-weekday", "Planning & reviews", "Daily load cap, weekdays", SPEECH) { vm, last ->
+            val settings = vm.jarvis.memory.settings.live()
+            ChoiceRow("Daily load cap, weekdays", "More than this many points in a day is flagged as overloaded.", (4..12 step 2).map { it to "$it" }.let { o -> if (o.any { it.first == settings.loadCapWeekday }) o else (o + (settings.loadCapWeekday to "${settings.loadCapWeekday}")).sortedBy { it.first } }, settings.loadCapWeekday, last) { settings.loadCapWeekday = it }
+        },
+        SettingEntry("load-cap-weekend", "Planning & reviews", "Daily load cap, weekends", SPEECH) { vm, last ->
+            val settings = vm.jarvis.memory.settings.live()
+            ChoiceRow("Daily load cap, weekends", null, (2..10 step 2).map { it to "$it" }.let { o -> if (o.any { it.first == settings.loadCapWeekend }) o else (o + (settings.loadCapWeekend to "${settings.loadCapWeekend}")).sortedBy { it.first } }, settings.loadCapWeekend, last) { settings.loadCapWeekend = it }
+        },
+        SettingEntry("suggest-rules", "Planning & reviews", "Suggestions by rule", SPEECH) { vm, last ->
+            val settings = vm.jarvis.memory.settings.live()
+            val off = settings.suggestOff()
+            com.kbhatiya999.jarvis.core.memory.Suggest.Rule.entries.forEachIndexed { i, rule ->
+                PrefSwitch("Suggest: ${rule.label.lowercase()}", if (rule.key in off) "off" else "on", rule.key !in off, last = last && i == com.kbhatiya999.jarvis.core.memory.Suggest.Rule.entries.lastIndex) { settings.setSuggestOff(rule.key, !it) }
+            }
+        },
+        SettingEntry("review-rituals", "Planning & reviews", "Review rituals", SPEECH) { vm, last ->
+            val settings = vm.jarvis.memory.settings.live()
+            val reviewsOff = settings.reviewsOff()
+            com.kbhatiya999.jarvis.core.memory.Reviews.Kind.entries.forEachIndexed { i, k ->
+                PrefSwitch("Review: ${k.title.lowercase()}", if (k.wire in reviewsOff) "off" else "on", k.wire !in reviewsOff, last = last && i == com.kbhatiya999.jarvis.core.memory.Reviews.Kind.entries.lastIndex) { settings.setReviewOff(k.wire, !it) }
+            }
+        },
         SettingEntry("gemini-in-browser", "Memory & Gemini", "Open Gemini in the browser", GEMINI) { vm, last ->
             val settings = vm.jarvis.memory.settings.live()
             PrefSwitch(

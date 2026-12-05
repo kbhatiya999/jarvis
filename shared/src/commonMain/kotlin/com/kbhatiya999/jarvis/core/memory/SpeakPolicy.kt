@@ -18,6 +18,9 @@ import com.kbhatiya999.jarvis.core.HourRange
  * 6. One budget a day counts talks and notifications together ([Budget.perDay]); the most urgent level may use a small reserve on top ([Budget.urgentReserve]). Past it, things go to the digest.
  * 7. The channel ladder ([ladder]) picks the first channel the person's state allows: voice, then a quiet notification, then the digest.
  *
+ * 40/4.1 Between rules 5 and 6: the ask windows ([AskWindows]) hold every item and look around that earns an interruption outside the hours the person set (and past their count for the day): a [Decision.Drop], the
+ * planner brings it back when a window opens. The person's own reminders ([Candidate.own]), timers, replies, rhythm events and notices are not held; a hard deadline of urgency [Urgency.MAX] passes, as a quiet
+ * notification only. 40/4.3 A heavy item that got "not today" is not raised again that day.
  * 30/4.1 [State] carries the free signals about the person ([Presence]: asleep, in use, car, meeting, battery) and [ladder] is the one place that reads them: a voice only when the phone is in use, on headphones or in
  * a car and there is no meeting; a quiet notification when locked; nothing when asleep unless the person set the item. 30/4.2 The climb ([Climb]) is rule 4's second half: an ignored urgent item goes voice again,
  * then a quiet notification, then a card on Today; below urgency 2 it goes to the digest after one ignored raise. A new kind of thing that may interrupt is a new [Origin] with its [Kind]; the rules above do not change.
@@ -53,6 +56,10 @@ object SpeakPolicy {
         STEP(Kind.ITEM, strikes = true, spends = true),
         SLOT(Kind.ITEM, strikes = true, spends = true),
         DEADLINE(Kind.ITEM, strikes = true, spends = true),
+        /** 40/6.2 A short readiness check before something with open prerequisites or blockers ([ReadyChecks.readiness]): an item for the gate, like a slot, spoken in fixed words. */
+        READINESS(Kind.ITEM, strikes = true, spends = true),
+        /** 40/6.3 The deadline sentinel ([ReadyChecks.before] and [ReadyChecks.after]): a warning ahead of a hard deadline with no step, or a guilt-free renegotiation after a miss; fixed words, the phone queues the answer. */
+        SENTINEL(Kind.ITEM, strikes = true, spends = true),
         LOOK(Kind.LOOK, spends = true),
         RHYTHM(Kind.RHYTHM, spends = true),
         RETRY(Kind.RETRY, strikes = true, spends = true),
@@ -115,6 +122,10 @@ object SpeakPolicy {
         val handOffUnderWay: Boolean = false,
         /** 30/6.3 What the person did lately, per kind and part of the day ([Tuning.from]); empty means no band is tuned. */
         val tuning: Tuning.Table = Tuning.Table.EMPTY,
+        /** 40/4.1 The ask windows in force ([AskWindows.effective]: the graph's, else the local fallback) and the ISO weekday and minutes after local midnight now. Empty windows change nothing. */
+        val asks: AskWindows.Windows = AskWindows.Windows.EMPTY, val dayOfWeek: Int = 1, val minute: Int = hour * 60,
+        /** 40/4.3 The heavy items that got "not today" on the local date of now ([Neglect.Store.notTodayOn]): not raised again today. */
+        val notToday: Set<String> = emptySet(),
     )
 
     /**
@@ -244,6 +255,8 @@ object SpeakPolicy {
         if (kind == Kind.RETRY) return on(ladder(c, state, budget).first(), "the same talk, tried again")
         // 3. no look around in the night window
         if (kind == Kind.LOOK && state.night) return Decision.Drop("night: no looks around")
+        // 40/4.3 a heavy item the person said "not today" to is not raised again today (the next ask window brings it back)
+        if (kind == Kind.ITEM && c.id in state.notToday) return Decision.Drop("they said today is not a good day for it: the next ask window")
         // 4. the ledger
         if (kind == Kind.NOTICE) {
             ledger.lastRaiseAt(c.id)?.takeIf { now - it < budget.noticeGapMs }?.let { return Decision.Digest("the same notice was posted ${minutes(now - it)} min ago") }
@@ -254,7 +267,7 @@ object SpeakPolicy {
             ledger.cooldownEnd(c.id)?.takeIf { it > now }?.let { until ->
                 return Decision.Drop("raised and ignored $strikes time(s): not again for ${minutes(until - now)} min")
             }
-            if (c.origin == Origin.STEP || c.origin == Origin.SLOT) {
+            if (c.origin == Origin.STEP || c.origin == Origin.SLOT || c.origin == Origin.READINESS) {
                 if (ledger.handled(c.key)) return Decision.Drop("this step was already dealt with (${c.key})")
             }
             // 30/7.3 the skill's outcome rule: two ignored raises in 3 days and not a hard deadline in its lead: kept for the digest (the check-in query skips it the same way)
@@ -272,6 +285,13 @@ object SpeakPolicy {
         if (!earns(c, state, budget) && kind != Kind.NOTICE) {
             return if (c.id.startsWith(LOOK_PREFIX)) Decision.Drop("nothing urgent to raise") else Decision.Digest("urgency ${c.urgency} is below ${budget.voiceFromUrgency}: it goes to the digest")
         }
+        // 40/4.1 the ask windows: what earns an interruption is raised only inside them. The person's own reminder is not held; a hard deadline at urgency 3 passes, as a quiet notification (never a voice).
+        var outsideAsks = false
+        if ((kind == Kind.ITEM || kind == Kind.LOOK) && !c.own) {
+            AskWindows.closed(c, state.asks, state.dayOfWeek, state.minute, ledger, state.dayStartMs)?.let { why ->
+                if (kind == Kind.ITEM && c.urgency >= Urgency.MAX) outsideAsks = true else return Decision.Drop(why)
+            }
+        }
         // 6. one budget for talks and notifications together
         if (budget.perDay > 0) {
             val limit = budget.perDay + if (c.urgency >= Urgency.MAX) budget.urgentReserve else 0
@@ -282,13 +302,14 @@ object SpeakPolicy {
         fitBlock(c, state)?.let { why -> return if (c.urgency >= Urgency.MAX) Decision.Notify("$why: a quiet notification") else Decision.Digest("$why: kept for later") }
         // 7. the channel the person's state allows (30/4.2: on the second climb step the voice is skipped, a quiet notification is the next thing)
         val quietStep = kind == Kind.ITEM && Climb.rung(ledger.strikes(c.id), c.urgency) == Climb.Rung.QUIET_NOTE
-        val channel = ladder(c, state, budget).firstOrNull { !(quietStep && it == Channel.VOICE) } ?: Channel.DIGEST
+        val channel = ladder(c, state, budget).firstOrNull { !((quietStep || outsideAsks) && it == Channel.VOICE) } ?: Channel.DIGEST
         val block = voiceBlock(c, state, now, describe)
         return on(channel, when (channel) {
             Channel.VOICE -> if (kind == Kind.RHYTHM) "the rhythm they switched on" else "urgency ${c.urgency}"
             Channel.NOTIFY -> when {
                 kind == Kind.NOTICE -> "a notice, quietly"
                 state.asleep -> "asleep, but the person set it: quietly"
+                outsideAsks -> "urgency ${c.urgency} is a hard deadline outside your ask windows: a quiet notification, never a voice"
                 quietStep -> "urgency ${c.urgency}, raised ${ledger.strikes(c.id)} times with no answer: a quiet notification"
                 else -> "urgency ${c.urgency}, but a voice is not right now" + (block?.let { " ($it)" } ?: "")
             }

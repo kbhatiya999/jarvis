@@ -20,7 +20,7 @@ class PlanAheadGuardTest {
     private val memory get() = shared("Memory.kt")
 
     @Test fun theEngineFilesArePureNoModelNoNotificationNoWrite() {
-        for (name in listOf("Lookahead.kt", "Suggest.kt", "Ladder.kt", "ReorgDraft.kt")) {
+        for (name in listOf("Lookahead.kt", "Suggest.kt", "NowPicker.kt", "ReorgDraft.kt")) {
             val src = shared(name)
             for (bad in listOf("FreeLlm", "Router", "askModel", "GeminiLive", "LlmProvider", "notify(", "Platform", "writeFile", "graph.run", "GraphStore", "captures.add", "settings.", "HttpClient")) assertFalse(bad in src, "$name names $bad")
         }
@@ -29,57 +29,62 @@ class PlanAheadGuardTest {
         assertTrue("graph.run(QUERY)" in horizon)
     }
 
-    @Test fun planAheadIsAScreenReachedFromStructureAndFromTodayAndUsesOnlyTheKit() {
+    @Test fun reviewAndNowUseOnlyTheKitAndKeepPointMathOut() {
         val main = app("MainActivity.kt")
-        assertTrue("vm.screen == \"plan\" -> PlanScreen(vm)" in main)
-        assertFalse("plan" in Screens.ALL, "it is a place, not a tab: the bar stays six slots")
-        assertTrue("vm.open(\"plan\", \"para\")" in app("ParaScreen.kt") && "\"Plan ahead\"" in app("ParaScreen.kt"), "Structure")
-        assertTrue("vm.open(\"plan\", vm.screen)" in app("TodayScreen.kt") && "\"Plan ahead\"" in app("TodayScreen.kt"), "Today")
-        val plan = app("PlanScreen.kt")
-        assertTrue("Page(\"Plan ahead\", onBack = { vm.closeScreen() }" in plan, "a page with a way back")
-        for (kit in listOf("Group(", "PrefRow(", "AppButton(", "ChoiceChip(", "Block(", "PrefSwitch(", "ChoiceRow(")) assertTrue(kit in plan, kit)
-        for (stop in listOf("THREE_DAYS(\"3 days\", 3)", "TWO_WEEKS(\"2 weeks\", 14)", "TWO_MONTHS(\"2 months\", 60)")) assertTrue(stop in plan, "the scale has its three stops: $stop")
-        assertFalse(Regex("""(?<![A-Za-z])(Button|TextButton|OutlinedButton|IconButton)\(""").containsMatchIn(plan), "no Material button")
-        for (name in listOf("PlanScreen.kt", "SuggestionCards.kt")) assertFalse("notify(" in app(name) || "startForeground(" in app(name), "$name posts nothing")
+        assertTrue("vm.screen == \"now\" || vm.screen == \"today\" || vm.screen == \"mind\" -> NowScreen(vm)" in main)
+        assertTrue("vm.screen == \"review\" || vm.screen == \"plan\" -> ReviewScreen(vm)" in main)
+        val review = app("ReviewScreen.kt")
+        val nowSrc = app("NowScreen.kt")
+        val speakUp = app("JarvisScreen.kt")
+        val controls = app("SettingControls.kt")
+        for (kit in listOf("Group(", "PrefRow(", "AppButton(", "Block(", "PrefChoice(")) assertTrue(kit in review, kit)
+        assertTrue("\"suggest-rules\"" in speakUp && "\"review-rituals\"" in speakUp && "\"load-cap-weekday\"" in speakUp, "Planning switches live in When Jarvis speaks up")
+        assertTrue("PrefSwitch(" in controls && "ChoiceRow(" in controls, "Switch and choice controls render via SettingControls")
+        for (s in listOf(review, nowSrc, app("SuggestionCards.kt"))) {
+            assertFalse(Regex("""(?<![A-Za-z])(Button|TextButton|OutlinedButton|IconButton)\(""").containsMatchIn(s), "no Material button")
+            assertFalse("notify(" in s || "startForeground(" in s, "posts nothing")
+        }
     }
 
-    @Test fun aDraftIsSentThroughTheRequestPreviewAndTheOneInboxPathWithNoModel() {
-        val fn = memory.substringAfter("fun sendWhatIf(").substringBefore("\n    }\n")
-        assertTrue("ReorgDraft.previews(" in fn && "askGeminiToReorganise" in fn)
-        assertFalse("captureTalk(" in fn || "attempt(" in fn || "followTalkNow" in fn)
-        val plan = app("PlanScreen.kt")
-        assertTrue("memory.sendWhatIf(draft)" in plan && "memory.whatIf(" in plan, "nothing is sent until the button")
-        assertTrue("Nothing is queued until you tap Queue" in plan)
+    @Test fun reviewNowAndSuggestionCardsHaveNoStructuralDecideButtons() {
+        for (name in listOf("NowScreen.kt", "ReviewScreen.kt", "SuggestionCards.kt")) {
+            val src = app(name)
+            for (bad in listOf("queueReorg", "suggestionPreview", "askGeminiToReorganise", "sendReorg", "sendWhatIf", "memory.whatIf(", "stuckExit(c, e, at", "reorgPreview", "ReorgRequest", "dateChoices", "askGemini", "sendToGemini", "openGemini"))
+                assertFalse(bad in src, "$name has $bad")
+            for (label in listOf("Move to a date", "Only a reminder", "\"Drop\"", "\"Pause", "Terminate", "Convert", "Retire", "Move step", "Send to Gemini", "\"Try it\"", "Try without it", "Try +", "Try pausing", "Queue\"")) assertFalse(label in src, "$name still offers $label")
+        }
+        assertFalse("sendWhatIf" in memory || "fun suggestionPreview" in memory || "fun whatIf(" in memory)
         val card = app("SuggestionCards.kt")
-        assertTrue("memory.suggestionPreview(s, o)" in card && "memory.askGeminiToReorganise(p)" in card, "each offer is previewed, then sent as the same request")
+        assertTrue("SayLines(s.sayPhrases)" in card && "You can say" in card)
+        assertTrue("Not now" in card && "Stuck.Exit.DONE.label" in app("ReviewScreen.kt") && "Stuck.Exit.KEEP.label" in app("ReviewScreen.kt"))
+        assertTrue("memory.startReview(review)" in app("ReviewScreen.kt"))
+    }
+
+    @Test fun catalogueReadsKeepNeedsFirstAndInTheWay() {
+        val home = shared("ItemHome.kt") + shared("Plain.kt")
+        assertFalse(Regex("""graph\.run|writeFile|captures\.add|settings\.""").containsMatchIn(home))
+        val q = shared("local/Catalogue.kt").substringAfter("val QUERY").substringBefore("LIMIT 5000")
+        assertFalse(Regex("""\b(CREATE|MERGE|SET|DELETE|REMOVE)\b""").containsMatchIn(q))
+        assertTrue("DEPENDS_ON" in q && "BLOCKS" in q)
     }
 
     @Test fun aSuggestionAsksTheGateAndIsNeverSpokenOrPosted() {
         val admit = memory.substringAfter("fun admitSuggestions(").substringBefore("\n    }\n")
-        assertTrue("SpeakPolicy.decide(" in admit && "SpeakPolicy.Origin.SUGGESTION" in admit && "urgency = 0" in admit, "a candidate of its own origin, urgency 0")
-        assertFalse("notify(" in admit || "handOffHost" in admit || "runWake(" in admit || "speak(" in admit, "it posts and speaks nothing")
+        assertTrue("SpeakPolicy.decide(" in admit && "SpeakPolicy.Origin.SUGGESTION" in admit && "urgency = 0" in admit)
+        assertFalse("notify(" in admit || "handOffHost" in admit || "runWake(" in admit || "speak(" in admit)
         val refresh = memory.substringAfter("suspend fun refreshWorkingSet(").substringBefore("\n    }\n")
-        assertTrue("refreshHorizonIfStale()" in refresh && "admitSuggestions()" in refresh, "read with the working set, then offered to the gate")
+        assertTrue("refreshHorizonIfStale()" in refresh && "admitSuggestions()" in refresh)
         val gate = shared("SpeakPolicy.kt")
-        assertTrue("if (kind == Kind.SUGGESTION) return Decision.Digest(" in gate, "the gate answers the digest before any hold or budget")
-        assertTrue(gate.indexOf("Kind.SUGGESTION) return Decision.Digest(") < gate.indexOf("hold(state.limits"), "before the holds")
-        assertTrue("Today" in app("TodayScreen.kt") && "memory.suggestions()" in app("TodayScreen.kt") && "SuggestionItem(vm, s)" in app("TodayScreen.kt"), "a card on Today")
-        assertTrue("SpeakPolicy.Kind.SUGGESTION" in shared("Rhythm.kt"), "a line of the digest")
-        assertTrue("suggestionCardKeys()" in memory.substringAfter("private fun cardIds(").substringBefore("\n"), "a card is not repeated in the digest")
+        assertTrue("if (kind == Kind.SUGGESTION) return Decision.Digest(" in gate)
+        assertTrue(gate.indexOf("Kind.SUGGESTION) return Decision.Digest(") < gate.indexOf("hold(state.limits"))
+        assertTrue("memory.decideCards()" in app("ReviewScreen.kt") && "SuggestionItem(vm, s" in app("ReviewScreen.kt"))
+        assertTrue("SpeakPolicy.Kind.SUGGESTION" in shared("Rhythm.kt"))
+        assertTrue("suggestionCardKeys()" in memory.substringAfter("private fun cardIds(").substringBefore("\n"))
     }
 
-    @Test fun theStructureLadderIsFilledFromTheCopiesAndShownAtTheTopOfTheScreen() {
-        val tree = memory.substringAfter("fun paraTree(").substringBefore("\n    }\n")
-        assertTrue("Ladder.of(" in tree && "lookaheadPlan(" in tree)
+    @Test fun structureHasOnlyPureFourBucketsAndSkillIsVersion17() {
         val para = app("ParaScreen.kt")
-        assertTrue(para.indexOf("Group(\"Goals ladder\")") < para.indexOf("Group(\"Projects (") && "tree.goals.forEachIndexed" in para)
-        val ladder = shared("Ladder.kt")
-        assertFalse(":Goal" in ladder || "CREATE" in ladder || "settings." in ladder, "no new kind: the ladder stores nothing")
-    }
-
-    @Test fun theSkillAndThePhonePromptsWereNotTouched() {
-        // 31/3 and 31/6.1 changed no skill text; the one version past 12 is 13 (31/1.3, 4, 5), pinned in PromptGoldenTest.
-        // 38/3.1 skill 14 (several talks in one request) is the later bump: plan 31 itself made only 13, and its features still start at 13 (Skill13GuardTest, GoalsTest).
-        assertEquals("14", SkillText.SKILL_VERSION, "skill 14 is pinned in PromptGoldenTest (38/3.1)")
+        assertTrue("ParaOutline.top(tree)" in para && "ParaOutline.extras(" !in para && "Group(\"Health\")" !in para)
+        assertEquals("17", SkillText.SKILL_VERSION)
     }
 }

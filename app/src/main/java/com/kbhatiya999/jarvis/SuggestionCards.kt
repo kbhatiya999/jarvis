@@ -1,50 +1,51 @@
 package com.kbhatiya999.jarvis
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.kbhatiya999.jarvis.core.memory.ReorgRequest
-import com.kbhatiya999.jarvis.core.memory.Suggest
+import androidx.compose.ui.unit.sp
 
 /**
- * 31/3.4 One suggestion by rule, drawn inside the [Block] of its screen (37/2.2, never a card of its own): its title, the evidence in numbers, one button per offer (each is a [ReorgRequest], shown as a preview and sent to Gemini only on "Send to Gemini"), Plan ahead when it
- * is about the days, and "Not now" (twice mutes it for 30 days). Kit pieces only. It asks no model: the rules are [Suggest], the delivery is the speak gate's digest.
+ * 31/3.4 and 40/2.1 One suggestion by rule, drawn inside the [Block] of its screen (37/2.2, never a card of its own): its title, what kind of item it is and where it lives ([ItemChip], 40/2.2), the reason in plain
+ * words, the sentences the person can say ([SayLines]), Plan ahead when it is about the days, and "Not now" (twice mutes it for 30 days). The phone only listens and queues: there is no button that chooses a date or an
+ * end, because the Gemini Jarvis skill decides at Hand over. Kit pieces only. It asks no model: the rules are [com.kbhatiya999.jarvis.core.memory.Suggest], the delivery is the speak gate's digest.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SuggestionItem(vm: JarvisViewModel, s: Suggest.Suggestion, say: (String) -> Unit) {
+fun SuggestionItem(vm: JarvisViewModel, s: com.kbhatiya999.jarvis.core.memory.Suggest.Suggestion, say: (String) -> Unit) {
     val memory = vm.jarvis.memory
-    var preview by remember(s.key) { mutableStateOf<ReorgRequest.Preview?>(null) }
+    memory.catalogue.observe()
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(s.title, fontWeight = FontWeight.Bold)
-        Hint(s.rule.label + " · " + s.evidence)
+        if (!s.itemId.startsWith("day:")) { ItemChip(memory.itemChip(s.itemId)); memory.itemDepends(s.itemId)?.let { Hint(it) } }
+        Hint(s.evidence)
+        SayLines(s.sayPhrases)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            s.offers.forEach { o ->
-                AppButton(o.label, if (o.op == ReorgRequest.Op.DROP || o.op == ReorgRequest.Op.TERMINATE) ButtonKind.Danger else ButtonKind.Secondary) {
-                    preview = memory.suggestionPreview(s, o)
-                    if (preview == null) say("I cannot build that request from what I know. Open it in Structure.")
-                }
-            }
-            if (s.opensPlan && vm.screen != "plan") AppButton("Plan ahead", ButtonKind.Open) { vm.open("plan", vm.screen) }
+            if (s.opensPlan && vm.screen != "review") AppButton("Review", ButtonKind.Open) { vm.open("review", vm.screen) }
             AppButton("Not now", ButtonKind.Text) { say(memory.suggestionNotNow(s)) }
         }
-        preview?.let { p ->
-            p.touches.forEach { Hint("• $it", Ui.Text) }
-            Hint(p.limits)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppButton("Queue", ButtonKind.Done) { say(memory.askGeminiToReorganise(p)); preview = null }
-                AppButton("Cancel", ButtonKind.Text) { preview = null }
-            }
-        }
+    }
+}
+
+/** 40/2.2 A small chip with an item's PARA kind and its home ("Project · Work", "Task · No home yet"): a label, not a button. */
+@Composable
+internal fun ItemChip(text: String) {
+    Text(text, fontSize = 12.sp, color = Ui.Muted, modifier = Modifier.well(radius = 12.dp).padding(horizontal = 10.dp, vertical = 4.dp))
+}
+
+/** 40/2.1 "You can say" and 2 to 3 sentences the person can speak to Jarvis or type in the chat, as quoted phrases (no button: the Gemini Jarvis skill decides). */
+@Composable
+internal fun SayLines(phrases: List<String>) {
+    if (phrases.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Hint("You can say, or type in the chat:")
+        phrases.forEach { Text("“$it”", fontSize = 14.sp, modifier = Modifier.padding(horizontal = 4.dp)) }
     }
 }

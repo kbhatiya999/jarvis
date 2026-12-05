@@ -12,12 +12,12 @@ class GeminiTabGuardTest {
     private val dir = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
     private fun code(name: String) = java.io.File(dir, name).readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") }.joinToString("\n")
 
-    @Test fun theBarHasAGeminiTabWithABadgeAndMainRoutesIt() {
+    @Test fun theTopBarsCarryTheGeminiBadgeAndSettingsAndQueueOpenGeminiScreen() {
         val kit = code("UiKit.kt")
-        assertTrue("BarTab(\"gemini\", \"Gemini\", GeminiIcon, selected, onSelect, badge = geminiBadge)" in kit)
+        assertTrue("fun SettingsGearButton(" in kit && "BottomBar(" in kit)
         val main = code("MainActivity.kt")
-        assertTrue("vm.screen == \"gemini\" -> GeminiTabScreen(vm)" in main && "geminiBadge = geminiTabBadge(vm)" in main && "\"gemini\" -> \"gemini\"" in main)
-        assertTrue("vm.screen == \"gemini\" ||" in main, "a top-level screen: the bar stays")
+        assertTrue("vm.screen == \"gemini\" -> GeminiTabScreen(vm)" in main && "geminiBadge = geminiTabBadge(vm)" in main)
+        assertTrue("vm.open(\"gemini\", \"settings\")" in code("SettingsScreen.kt") && "vm.open(\"gemini\", vm.screen)" in code("QueueStrip.kt"))
     }
 
     @Test fun theBadgeAndTheStatusComeFromTheSharedDecisionAndTheScreenUsesTheKitAndNoAutoOpen() {

@@ -45,7 +45,19 @@ object ProviderLinks {
         Provider.NVIDIA -> "nvapi-"
     }
 
-    fun looksRight(p: Provider, key: String) = key.trim().startsWith(keyStart(p))
+    /** Prefix description used in key-mismatch hints (`Gemini` issues both `AIza` and `AQ.` keys). */
+    fun keyStartHint(p: Provider): String = when (p) {
+        Provider.GEMINI -> "AIza or AQ."
+        else -> keyStart(p)
+    }
+
+    fun looksRight(p: Provider, key: String): Boolean {
+        val trimmed = key.trim()
+        return when (p) {
+            Provider.GEMINI -> trimmed.startsWith("AIza") || trimmed.startsWith("AQ.")
+            else -> trimmed.startsWith(keyStart(p))
+        }
+    }
 
     /**
      * What to do on [p]'s page, in order, as the first-run key screen shows it (without numbers). Groq's and OpenRouter's follow what their pages ask (kb, 2026-11-28). Groq: create a

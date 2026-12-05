@@ -72,7 +72,7 @@ class UrgencyTest {
         assertTrue(match.startsWith("MATCH (n:Want) WHERE") && "RETURN" !in match && "{{TZ}}" !in match)
         for (condition in listOf(
             "n.status = 'active'", "n.due_kind = 'hard'", ">= n.due_at - duration({days: coalesce(n.lead_days, 0)})",
-            "(n.next_nudge_at IS NULL OR n.next_nudge_at <= datetime(", "m.action <> 'hold'", "(m.due_at IS NULL OR m.due_at <= datetime(", "duration('P1D')",
+            "(n.next_nudge_at IS NULL OR n.next_nudge_at <= datetime(", "e.type STARTS WITH 'nudge_'", "duration('P1D')",
         )) {
             assertTrue(condition in line.replace("{{TZ}}", "'UTC'"), "the skill's line has: $condition")
             assertTrue(condition in match, "the checks run: $condition")

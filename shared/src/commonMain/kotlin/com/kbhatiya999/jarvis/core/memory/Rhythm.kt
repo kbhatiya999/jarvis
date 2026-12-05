@@ -32,6 +32,16 @@ object Digest {
 
     fun title(n: Int) = if (n == 1) "1 thing kept for later" else "$n things kept for later"
 
+    /** 40/2.3 The title of the group on Today: what the gate held back is waiting for a good moment, not lost. */
+    fun groupTitle(n: Int) = "Waiting for a good moment ($n)"
+
+    /** 40/2.2 The id of the item a kept row is about, for its chip: a suggestion's ledger key (`suggest:<rule>:<item>`) names its item last; a suggestion about a day (`day:...`) has none. */
+    fun itemIdOf(id: String): String? =
+        if (!id.startsWith(Suggest.KEY_PREFIX)) id else id.split(":", limit = 3).getOrNull(2)?.takeIf { !it.startsWith("day:") }
+
+    /** 40/2.3 The one line under that title. */
+    const val GROUP_NOTE = "Jarvis held these back instead of interrupting you; they are also in the morning brief."
+
     /** One line for a brief: how many and the first few titles. */
     fun line(items: List<Item>, nameThem: Boolean): String? =
         if (items.isEmpty()) null else title(items.size) + if (nameThem) ": " + items.take(3).joinToString("; ") { "\"${it.title}\"" } + (if (items.size > 3) " and more" else "") else ""
@@ -104,9 +114,8 @@ object MorningBrief {
      * What a morning brief adds to a wake's situation, in plain words, or null when there is nothing to say: the day's routines, the deadline that passed, what was kept for the digest (named only when it
      * is few) and the instruction that it is all one short talk of [maxItems] things at most.
      */
-    fun describe(slots: List<RoutineSchedule.Slot>, passed: WorkingSet.Deadline?, digest: List<Digest.Item>, describe: (Long) -> String, maxItems: Int, goal: GoalDay.Focus? = null): String? {
-        // 31/6.5 the one goal-linked item takes the place of the digest line (Today still shows what was kept), so the brief stays at its few things
-        val tail = if (goal != null) GoalDay.briefClause(goal, describe) else Digest.line(digest, nameThem = digest.size <= 3)?.let { "Kept aside, not urgent: $it. Say it in one sentence and that Today shows them." }
+    fun describe(slots: List<RoutineSchedule.Slot>, passed: WorkingSet.Deadline?, digest: List<Digest.Item>, describe: (Long) -> String, maxItems: Int): String? {
+        val tail = Digest.line(digest, nameThem = digest.size <= 3)?.let { "Kept aside, not urgent: $it. Say it in one sentence and that Now shows them." }
         val parts = listOfNotNull(slotsLine(slots, describe), passed?.let { passedLine(it, describe) }, tail)
         if (parts.isEmpty()) return null
         return "This is the morning brief: one short talk of at most $maxItems things, the most urgent first. " + parts.joinToString(" ")

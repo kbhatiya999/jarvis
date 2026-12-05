@@ -33,7 +33,7 @@ class VoiceJournalTest {
         }
         on()
         val tools = jarvis.tools.declarations.toString()
-        assertTrue("save_journal" in tools && "show_screen" in tools && "chat, today, structure, journal or settings" in tools, tools)
+        assertTrue("save_journal" in tools && "show_screen" in tools && "chat, now, review, structure, journal or settings" in tools, tools)
         assertTrue("their own words" in tools, "the model is told to keep their words, not a summary")
     }
 
@@ -64,14 +64,15 @@ class VoiceJournalTest {
         assertTrue("not saved" in error || "not connected" in error, error)
     }
 
-    /** 10/6.2: the voice model must ask private or normal first and pass the answer; it never chooses for the person. */
-    @Test fun aSpokenJournalEntryNeedsThePersonsAnswerAboutWhoMayReadItAndSaysSoInWords() {
+    /** Step 8.2: save_journal defaults visibility to private without blocking to ask every time, while allowing private, normal, or vault. */
+    @Test fun aSpokenJournalEntryDefaultsToPrivateAndAllowsPrivateNormalOrVault() {
         on()
-        jarvis.memory.settings.graphReady = true
+        jarvis.memory.settings.graphReady = false
+        val tools = jarvis.tools.declarations.toString().lowercase()
+        assertTrue("defaults to private" in tools && "private" in tools && "normal" in tools && "vault" in tools, tools)
         val none = voiceCall("save_journal", "text" to "a long day", "mood" to "tired")
-        assertTrue("private or normal" in (none["error"] as JsonPrimitive).content && none["result"] == null, none.toString())
-        val vault = voiceCall("save_journal", "text" to "a long day", "mood" to "", "visibility" to "vault")
-        assertTrue("private or normal" in (vault["error"] as JsonPrimitive).content, "vault cannot be chosen by voice: $vault")
-        assertTrue("first ask them whether it should be private or normal" in jarvis.tools.declarations.toString().lowercase(), "the tool tells the model to ask")
+        val error = (none["error"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        assertTrue("visibility" !in error.lowercase() && "private or normal" !in error.lowercase(), "does not block asking for visibility: $none")
+        assertTrue("not connected" in error, "reached journal write gate directly with default private visibility: $none")
     }
 }

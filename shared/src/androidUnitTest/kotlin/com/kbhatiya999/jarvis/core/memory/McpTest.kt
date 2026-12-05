@@ -343,7 +343,7 @@ class McpGraphTest {
         val r = McpGraph.parseResult("""[{"d":{"Message":"utcDateTimeNamedZone","Err":{}}}]""")
         assertTrue(r.rows[0][0] is JsonObject)
         val skill = SkillText.build("UTC", "", "now", 8, false)
-        assertTrue("toString(n.due_at)" in skill && "toString(n.starts_at)" in skill && "toString(m.at)" in skill)
+        assertTrue("toString(n.due_at)" in skill && "toString(n.starts_at)" in skill && "toString(e.at)" in skill)
         assertTrue("n.due_at AS due_at" !in skill && "n.starts_at AS starts_at" !in skill)
     }
 }

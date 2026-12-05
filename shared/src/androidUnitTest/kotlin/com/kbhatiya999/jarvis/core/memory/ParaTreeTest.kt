@@ -96,8 +96,6 @@ class ParaTreeTest {
         assertEquals(16, ParaTree.build(cat, null, NOW, privateAllowed = false).projects.size)
     }
 
-    @Test fun theGoalsSlotIsThereAndEmpty() { assertEquals(emptyList(), tree.goals) }
-
     // ---- 31/2.4 where an item lives
 
     @Test fun theLookupGivesTheHomeOfAnyItemAndTheRowToScrollTo() {

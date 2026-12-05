@@ -23,6 +23,8 @@ enum class Reaction {
     UNDELIVERED,
     /** Nothing to react to: a digest entry, a timer. */
     NONE,
+    /** 40/4.3 A heavy item was asked "is today a good day?" and the answer was no: neither a strike nor a miss, and the step is not "handled" (it is tried again in the next ask window). Counts in the day's budget. */
+    NOT_TODAY,
 }
 
 /**
@@ -55,7 +57,7 @@ class Ledger(val rows: List<LedgerRow> = emptyList()) {
     fun isEmpty() = rows.isEmpty()
 
     /** The raises of [item] that count for its back-off, oldest first: voice and notifications of an origin that strikes, not those that were never delivered. */
-    private fun raises(item: String) = rows.filter { it.item == item && it.origin.strikes && it.channel != Channel.DIGEST && it.reaction != Reaction.UNDELIVERED && it.reaction != Reaction.NONE }.sortedBy { it.at }
+    private fun raises(item: String) = rows.filter { it.item == item && it.origin.strikes && it.channel != Channel.DIGEST && it.reaction != Reaction.UNDELIVERED && it.reaction != Reaction.NONE && it.reaction != Reaction.NOT_TODAY }.sortedBy { it.at }
 
     /** How many unanswered raises in a row [item] has (a declined one counts as two): the answer to the last raise ends the count. */
     fun strikes(item: String): Int {
@@ -75,7 +77,7 @@ class Ledger(val rows: List<LedgerRow> = emptyList()) {
     }
 
     /** True when something with this [key] (a step at its minute) was already raised, offered, digested or dropped: it is dealt with. */
-    fun handled(key: String): Boolean = rows.any { it.key == key }
+    fun handled(key: String): Boolean = rows.any { it.key == key && it.reaction != Reaction.NOT_TODAY }
 
     /** When [item] was last raised by voice or notification (any origin), or null. */
     fun lastRaiseAt(item: String): Long? = rows.filter { it.item == item && it.channel != Channel.DIGEST && it.reaction != Reaction.UNDELIVERED }.maxOfOrNull { it.at }
@@ -133,6 +135,26 @@ class Ledger(val rows: List<LedgerRow> = emptyList()) {
             "\"${r.title}\" at ${describeTime(r.at)} (${reactionWords(r.reaction)})"
         }
 
+    /** 40/4.2 The rows of the latest pending batch that are items (a planned step, a routine slot, a deadline: the things a miss is counted for), before they are settled. */
+    fun latestPendingItems(): List<LedgerRow> {
+        val batch = latestPendingBatch() ?: return emptyList()
+        return rows.filter { it.batch == batch && it.reaction == Reaction.PENDING && it.channel != Channel.DIGEST && it.origin.kind == SpeakPolicy.Kind.ITEM && it.origin.strikes && it.origin != Origin.HISTORY }
+    }
+
+    /** 40/4.3 The latest pending batch was a heavy item's "is today a good day?" and the answer was no: settled as [Reaction.NOT_TODAY]. */
+    fun settleLatestNotToday(): Ledger = settleLatest(Reaction.NOT_TODAY)
+
+    /**
+     * 40/4.2 A quiet notification nobody answered for [afterMs] counts as ignored: those rows become [Reaction.IGNORED] and are returned (their items get one miss each). A talk is settled when it ends, so only
+     * notifications wait this way.
+     */
+    fun settleStaleNotifications(now: Long, afterMs: Long): Pair<Ledger, List<LedgerRow>> {
+        val stale = rows.filter { it.reaction == Reaction.PENDING && it.channel == Channel.NOTIFY && it.origin.kind != SpeakPolicy.Kind.PERSON && now - it.at >= afterMs }
+        if (stale.isEmpty()) return this to emptyList()
+        val keys = stale.mapTo(HashSet()) { it.key to it.at }
+        return Ledger(rows.map { if ((it.key to it.at) in keys && it.reaction == Reaction.PENDING && it.channel == Channel.NOTIFY) it.copy(reaction = Reaction.IGNORED) else it }) to stale
+    }
+
     /** The batch of the latest talk or notification whose reaction is not known yet, or null. A person's own timer is never in it. */
     fun latestPendingBatch(): Long? = rows.filter { it.reaction == Reaction.PENDING && it.channel != Channel.DIGEST && it.origin.kind != SpeakPolicy.Kind.PERSON }.maxOfOrNull { it.batch }
 
@@ -184,6 +206,7 @@ class Ledger(val rows: List<LedgerRow> = emptyList()) {
             Reaction.DECLINED -> "they said not now"
             Reaction.UNDELIVERED -> "could not be delivered"
             Reaction.NONE -> "noted"
+            Reaction.NOT_TODAY -> "they said not today"
         }
 
         /** The ledger a stored text says; an unreadable or empty one is an empty ledger (never an error: the phone starts over). */

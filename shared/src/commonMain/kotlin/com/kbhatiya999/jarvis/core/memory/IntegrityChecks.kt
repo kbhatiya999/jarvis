@@ -32,7 +32,7 @@ object IntegrityChecks {
         Check("superseded nodes are archived", "MATCH ()-[:SUPERSEDES]->(o) WHERE NOT (o)-[:IN]->(:Archive) RETURN o.id AS id"),
         Check(
             "derived nodes have provenance",
-            "MATCH (n) WHERE (n:Obstacle OR n:Protocol OR n:Principle OR n:Dynamic OR n:Lesson OR (n:Note AND size(labels(n)) = 1)) AND NOT (n)-[:FROM]->() RETURN n.id AS id",
+            "MATCH (n) WHERE (n:Obstacle OR (n:Note AND size(labels(n)) = 1)) AND NOT (n)-[:FROM]->() RETURN n.id AS id",
         ),
         Check(
             "no Event less private than what came from it",
@@ -40,19 +40,16 @@ object IntegrityChecks {
         ),
         Check("a State with a value expires", "MATCH (s:State) WHERE s.value IS NOT NULL AND s.expires_at IS NULL RETURN s.slot AS id"),
         Check("exactly seven State slots", "MATCH (s:State) WITH count(s) AS k WHERE k <> 7 RETURN toString(k) AS id"),
-        Check("Moves are complete", "MATCH (m:Move) WHERE m.action IS NULL OR m.reason IS NULL OR m.origin IS NULL OR m.outcome IS NULL RETURN m.id AS id"),
         // Unlike the lab: text a person has looked at and judged not to be a secret (secret_reviewed) is allowed, so a false positive can be restored.
         Check(
             "no secret-shaped text",
             "MATCH (n) WHERE NOT coalesce(n.secret_reviewed, false) AND any(v IN [n.title, n.body] WHERE v IS NOT NULL AND (toLower(v) CONTAINS 'password' OR v =~ '.*\\\\d{12,}.*')) RETURN n.id AS id",
         ),
         Check("a Project's Area is an Area", "MATCH (p:Project)-[:SERVES]->(a) WHERE NOT a:Area RETURN p.id AS id"),
-        Check(
-            "an active self Dynamic has 3 pieces of evidence or is confirmed",
-            "MATCH (d:Dynamic {scope: 'self', status: 'active'}) WHERE NOT coalesce(d.confirmed, false) AND COUNT { (d)-[:FROM]->() } < 3 RETURN d.id AS id",
-        ),
         Check("ids are unique across labels", "MATCH (n) WHERE n.id IS NOT NULL WITH n.id AS id, count(*) AS k WHERE k > 1 RETURN id"),
-        Check("Dynamic window times are minutes", "MATCH (d:Dynamic) WHERE d.after IS NOT NULL AND NOT d.after IS :: INTEGER RETURN d.id AS id"),
+        // 41/1.1 & 41/7.2: AskWindow and strict PARA Project separation checks.
+        Check("Project is not a Note", "MATCH (p:Project:Note) RETURN p.id AS id"),
+        Check("AskWindow has valid status and is not a Note", "MATCH (w:AskWindow) WHERE w:Note OR NOT coalesce(w.status, '') IN ['active', 'retired'] RETURN w.id AS id"),
     )
 
     /**

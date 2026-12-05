@@ -6,7 +6,10 @@ import com.kbhatiya999.jarvis.core.memory.local.Horizon
 
 /**
  * 31/3.4 Suggestions by rule, never by a model. Pure functions over the phone's own copies (the catalogue, the horizon read, the lookahead plan, the Stuck cards): each rule finds the things that look wrong and
- * gives the evidence in numbers and the [Offer]s that answer it, every one a [ReorgRequest] (the person taps, the request is previewed and sent to Gemini as in 31/2.3).
+ * gives the evidence in plain words (40/2.2, [Plain]) and the sentences the person can say to Jarvis ([Suggestion.sayPhrases], 40/2.1).
+ *
+ * 40/2.1 The phone only listens and queues: a suggestion has no button that decides (no date, no kind, no end is chosen here), only sentences to say or type, because the Gemini Jarvis skill decides at Hand over. Before 40
+ * each offer was a [ReorgRequest] the phone built with a value it had chosen (a date seven days ahead, a month's pause, a step moved to a lighter day).
  *
  * Delivery is the speak gate's: a suggestion is a [SpeakPolicy.Candidate] of [SpeakPolicy.Origin.SUGGESTION] and the gate always answers digest, so a suggestion is a Today card or a line of the digest and never an
  * interruption (urgency 0; [Memory.admitSuggestions]). At most [MAX_CARDS] are cards at a time ([visible]); the rest wait in the digest. A rule can be switched off, and an item answered "Not now"
@@ -19,8 +22,8 @@ object Suggest {
     /** The rule's [key] is what the settings and the ledger name it by; [priority] orders the cards (lowest first). */
     enum class Rule(val key: String, val label: String, val priority: Int) {
         STUCK("s1_stuck", "A deadline that keeps coming back", 0),
-        SQUEEZE("s7_squeeze", "A hard deadline with no room", 1),
-        OVERLOAD("s6_overload", "An overloaded day", 2),
+        SQUEEZE("s7_squeeze", "A firm deadline with no room to work on it", 1),
+        OVERLOAD("s6_overload", "A day with too much in it", 2),
         ONE_OFF("one_off_routine", "A routine that looks like a one-off", 3),
         FORMING("s2_forming", "An aim with no rhythm", 4),
         NO_STEP("s5_no_step", "A project with no step", 5);
@@ -28,14 +31,12 @@ object Suggest {
         companion object { fun of(key: String?) = entries.firstOrNull { it.key == key } }
     }
 
-    /** One answer a card offers: a [ReorgRequest.Op] and its argument; [plusDays] asks the caller to make the date (09:00 that many days ahead) because the clock is not in this file. */
-    data class Offer(val label: String, val op: ReorgRequest.Op, val arg: ReorgRequest.Arg = ReorgRequest.Arg(), val plusDays: Int? = null, val target: ReorgRequest.Target? = null)
-
     /**
-     * A thing the rules found. [key] is `suggest:<rule key>:<item>` (the ledger's id and the mute's). [target] is the item the offers act on (null for a day); [opensPlan] says the card also opens Plan ahead.
+     * A thing the rules found. [key] is `suggest:<rule key>:<item>` (the ledger's id and the mute's). [sayPhrases] are 2 to 3 sentences the person can say to Jarvis or type in the chat, built from the item
+     * ([MIN_PHRASES] to [MAX_PHRASES]); [opensPlan] says the card also links to Plan ahead. An overloaded day is no item: its [itemId] is `day:<date>`.
      */
     data class Suggestion(
-        val rule: Rule, val itemId: String, val title: String, val evidence: String, val target: ReorgRequest.Target?, val offers: List<Offer>, val opensPlan: Boolean = false,
+        val rule: Rule, val itemId: String, val title: String, val evidence: String, val sayPhrases: List<String>, val opensPlan: Boolean = false,
     ) {
         val key get() = KEY_PREFIX + rule.key + ":" + itemId
     }
@@ -46,6 +47,8 @@ object Suggest {
     const val NOT_NOW_MUTES = 2
     const val MUTE_DAYS = 30
     const val FORMING_DAYS = 7
+    const val MIN_PHRASES = 2
+    const val MAX_PHRASES = 3
     private const val DAY_MS = 86_400_000L
 
     /** What the rules read. [plan] is the lookahead of the next weeks (null before the horizon was read); [dayName] and [describe] write a day and a time. */
@@ -57,44 +60,54 @@ object Suggest {
     /** How many days ahead overload is looked for. */
     const val OVERLOAD_DAYS = 7
 
+    /** A title short enough to say aloud: the phrases carry it whole up to 40 characters. */
+    private fun say(title: String) = if (title.length <= 40) title else title.take(39).trimEnd() + "…"
+
+    /**
+     * 40/2.1 What to say about a deadline that has passed or keeps coming back, in the words of a Bullet Journal migration and without blame (moving a deadline is normal in a monthly review, not a failure): shift the
+     * deadline, do a bit each day, or keep it on the list. A [small] task (a Task, not a Project) should not carry a hard date, so it is also offered to lose it and stay as a next step.
+     */
+    fun stuckPhrases(title: String, small: Boolean = false): List<String> = say(title).let { t ->
+        if (small) listOf("Take the date off $t, keep it as a next step", "Shift the deadline of $t to next Friday", "Keep $t on my list")
+        else listOf("Shift the deadline of $t to next Friday", "Do a bit more of $t each day", "Keep $t on my list")
+    }
+
     fun all(i: Input): List<Suggestion> = buildList {
         val cat = i.catalogue.filter { i.privateAllowed || it.visibility == "normal" }
         val byId = cat.associateBy { it.id }
-        fun kind(id: String) = byId[id]?.let(ParaTree::kindOf) ?: "Task"
 
-        // S1 a deadline that keeps coming back: the Stuck rule, with the requests the card's exits send
+        // S1 a deadline that keeps coming back: the Stuck rule
         i.stuck.forEach { c ->
-            add(Suggestion(Rule.STUCK, c.id, "“${c.title}” keeps coming back", c.line(i.describe), ReorgRequest.Target(c.id, c.title, kind(c.id)), listOf(
-                Offer("Move to a date", ReorgRequest.Op.MOVE_DATE, plusDays = 7), Offer("Only a reminder", ReorgRequest.Op.ONLY_REMINDER), Offer("Drop", ReorgRequest.Op.DROP),
-            )))
+            add(Suggestion(Rule.STUCK, c.id, Plain.keepsComingBack(c.title), c.line(i.describe), stuckPhrases(c.title, small = byId[c.id]?.let(ParaTree::kindOf) == "Task")))
         }
 
-        // S7 squeeze: a hard deadline with no step planned, or with an overloaded day before it
-        i.plan?.flags.orEmpty().filter { it.second.kind == Lookahead.FlagKind.SQUEEZE }.forEach { (day, f) ->
+        // S7 squeeze: a firm deadline with no step planned, or with an overloaded day before it
+        i.plan?.flags.orEmpty().filter { it.second.kind == Lookahead.FlagKind.SQUEEZE }.forEach { (_, f) ->
             val id = f.ids.firstOrNull() ?: return@forEach
             val e = byId[id]
-            val target = ReorgRequest.Target(id, e?.title ?: id, e?.let(ParaTree::kindOf) ?: "Task")
-            add(Suggestion(Rule.SQUEEZE, id, f.text.replaceFirstChar { it.uppercase() }, "from ${i.dayName(day)}: " + (e?.dueMs?.let { "due ${i.describe(it)}" } ?: "dated"), target, listOf(
-                Offer("Move to a date", ReorgRequest.Op.MOVE_DATE, plusDays = 7), Offer("Only a reminder", ReorgRequest.Op.ONLY_REMINDER),
-            ), opensPlan = true))
+            val t = say(e?.title ?: id)
+            add(Suggestion(Rule.SQUEEZE, id, f.text.replaceFirstChar { it.uppercase() }, e?.dueMs?.let { Plain.due(it, false, i.describe) } ?: "Has a date", 
+                if (e?.let(ParaTree::kindOf) == "Task") listOf("Take the date off $t, keep it as a next step", "Shift the deadline of $t to next Friday", "Break $t into steps")
+                else listOf("Shift the deadline of $t to next Friday", "Break $t into steps", "Do a bit more of $t each day"), opensPlan = true))
         }
 
         // S6 overload: a day of the next week above the cap, with the planned steps that could move to a lighter day
         val plan = i.plan
         plan?.days?.take(OVERLOAD_DAYS)?.filter { it.overloaded }?.forEach { dp ->
             val lighter = plan.days.filter { it.day.epochDay > dp.day.epochDay && it.day.epochDay <= dp.day.epochDay + OVERLOAD_DAYS && it.load + 1 <= it.cap }.minByOrNull { it.load }
-            val offers = if (lighter == null) emptyList() else dp.items.filter { it.kind == Lookahead.ItemKind.STEP }.take(2).map { s ->
-                Offer("Move “${s.title.take(30)}” to ${i.dayName(lighter.day)}", ReorgRequest.Op.MOVE_STEP, ReorgRequest.Arg(atMs = lighter.dayStartMs + 9 * 3_600_000L, stepId = s.id, stepTitle = s.title), target = ReorgRequest.Target(s.aboutId ?: s.id, s.title, "Task"))
-            }
-            add(Suggestion(Rule.OVERLOAD, "day:${dp.day}", "${i.dayName(dp.day)} is overloaded", "${dp.load} points against ${dp.cap}" + (lighter?.let { "; ${i.dayName(it.day)} has ${it.load}" } ?: ""), null, offers, opensPlan = true))
+            val day = i.dayName(dp.day)
+            val moves = if (lighter == null) emptyList() else dp.items.filter { it.kind == Lookahead.ItemKind.STEP }.take(2).map { s -> "Move ${say(s.title)} to ${i.dayName(lighter.day)}" }
+            val phrases = (moves + "What can wait on $day?").let { if (it.size >= MIN_PHRASES) it else it + "Move something from $day to a lighter day" }
+            add(Suggestion(Rule.OVERLOAD, "day:${dp.day}", "$day has too much in it", Plain.overload(dp.load, dp.cap, lighter?.let { i.dayName(it.day) }, lighter?.load), phrases.take(MAX_PHRASES), opensPlan = true))
         }
 
         // the one-off routine: its only schedule is one date
         i.horizon.routines.filter { i.privateAllowed || it.routine.visibility == "normal" }.forEach { h ->
             val r = h.routine
             if (r.days.isEmpty() && r.rrule == null && r.nextDueMs != null) {
-                add(Suggestion(Rule.ONE_OFF, r.id, "“${r.title}” looks like a one-off, not a routine", "it has one date (${i.describe(r.nextDueMs!!)}) and nothing that repeats", ReorgRequest.Target(r.id, r.title, "Routine"), listOf(
-                    Offer("Convert to a task", ReorgRequest.Op.CONVERT, ReorgRequest.Arg(toKind = "Task")), Offer("Retire", ReorgRequest.Op.RETIRE),
+                val t = say(r.title)
+                add(Suggestion(Rule.ONE_OFF, r.id, "“${r.title}” looks like a one-off, not a routine", Plain.oneDateRoutine(i.describe(r.nextDueMs!!)), listOf(
+                    "Make $t a task", "Make $t repeat every week", "Retire $t",
                 )))
             }
         }
@@ -102,19 +115,20 @@ object Suggest {
         // S2 an aim with no rhythm for a week
         cat.filter { !it.archived && "Routine" in it.kinds && it.status == "forming" && it.hasSchedule == false }.forEach { e ->
             val days = e.createdMs?.let { ((i.now - it) / DAY_MS).toInt() } ?: return@forEach
-            if (days >= FORMING_DAYS) add(Suggestion(Rule.FORMING, e.id, "“${e.title}” has no rhythm yet", "an aim with no schedule for $days days", ReorgRequest.Target(e.id, e.title, "Routine"), listOf(
-                Offer("Convert to a task", ReorgRequest.Op.CONVERT, ReorgRequest.Arg(toKind = "Task")), Offer("Drop", ReorgRequest.Op.DROP),
-            )))
+            if (days >= FORMING_DAYS) add(Suggestion(Rule.FORMING, e.id, "“${e.title}” has no rhythm yet", Plain.noRhythm(days), say(e.title).let { t ->
+                listOf("Do $t on Monday and Thursday", "Keep $t on my list", "Drop $t")
+            }))
         }
 
         // S5 a project with nothing to do next
         val stepped = i.horizon.steps.map { it.aboutId }.toSet()
         cat.filter { !it.archived && "Project" in it.kinds && it.status == "active" && it.openTasks == 0 && it.stepMs == null && it.id !in stepped }.forEach { e ->
-            add(Suggestion(Rule.NO_STEP, e.id, "“${e.title}” has no step", "no open task and no step planned" + (e.dueMs?.let { ", due ${i.describe(it)}" } ?: ", no date"), ReorgRequest.Target(e.id, e.title, "Project"), listOf(
-                Offer("Pause for a month", ReorgRequest.Op.PAUSE, plusDays = 30), Offer("Terminate", ReorgRequest.Op.TERMINATE),
-            )))
+            add(Suggestion(Rule.NO_STEP, e.id, "“${e.title}” has no step", Plain.noStepProject(e.dueMs, i.describe), say(e.title).let { t ->
+                listOf("Break $t into steps", "Schedule $t for next month", "Drop $t")
+            }))
         }
     }
+
 
     /**
      * The cards to show: the suggestions of [all] whose rule is not in [off] and that are not muted ([muted]: key to the time the mute ends), the most important rule first, at most [PER_RULE] of a rule and

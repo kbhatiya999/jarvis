@@ -14,11 +14,8 @@ import kotlin.test.assertTrue
  */
 class ReviewsTest {
     private fun d(y: Int, m: Int, day: Int) = Day(y, m, day)
-    private fun keys(day: Day, minute: Int, goals: List<Goals.Goal> = emptyList(), now: Long = day.epochDay * DAY + minute * 60_000L, config: Reviews.Config = Reviews.Config()) =
-        Reviews.open(now, day, minute, goals, config).map { it.key }
-
-    private fun season(id: String = "g1", created: Long, target: Long?, reviewed: Long? = null) =
-        Goals.Goal(id, "Run", Goals.Level.SIX_MONTHS, Ladder.SEASON, "active", created, target, null, null, null, null, emptyList(), null, reviewed, null)
+    private fun keys(day: Day, minute: Int, now: Long = day.epochDay * DAY + minute * 60_000L, config: Reviews.Config = Reviews.Config()) =
+        Reviews.open(now, day, minute, config).map { it.key }
 
     @Test fun theFixtureDaysAreWhatTheTestsSay() {
         assertEquals(7, d(2026, 12, 6).isoDow, "6 Dec 2026 is a Sunday"); assertEquals(d(2026, 12, 6), Reviews.firstSunday(d(2026, 12, 20))); assertEquals(d(2027, 1, 3), Reviews.firstSunday(d(2027, 1, 20)))
@@ -54,22 +51,6 @@ class ReviewsTest {
         assertEquals(emptyList(), keys(d(2026, 11, 28), 600).filter { it.startsWith("year") })
     }
 
-    @Test fun aSeasonGoalIsReviewedAtItsMidpointAndAtItsEndAndNotAgainOnceReviewed() {
-        val created = 0L; val target = 200 * DAY; val mid = 100 * DAY
-        val g = season(created = created, target = target)
-        val day = Day.ofEpochDay(0)
-        fun at(ms: Long, goal: Goals.Goal = g) = Reviews.open(ms, day, 600, listOf(goal)).filter { it.kind == Reviews.Kind.SEASON }.map { it.key }
-        assertEquals(emptyList(), at(mid - 1)); assertEquals(listOf("season:g1:mid"), at(mid)); assertEquals(listOf("season:g1:mid"), at(mid + 13 * DAY))
-        assertEquals(emptyList(), at(mid + 15 * DAY), "the midpoint review is open for two weeks")
-        assertEquals(emptyList(), at(mid, season(created = created, target = target, reviewed = mid + 1)), "reviewed since the midpoint")
-        assertEquals(listOf("season:g1:end"), at(target + 3 * DAY)); assertEquals(emptyList(), at(target + 31 * DAY))
-        assertEquals(emptyList(), at(target, season(created = created, target = target, reviewed = target)), "reviewed at its end")
-        assertEquals(emptyList(), at(mid, season(created = created, target = null)), "no date, no milestones")
-        val year = Goals.Goal("y", "Fit", Goals.Level.YEARLY, Ladder.YEAR, "active", created, target, null, null, null, null, emptyList(), null, null, null)
-        assertEquals(emptyList(), at(mid, year), "only Season goals have their own review")
-        assertEquals("Run", Reviews.open(mid, day, 600, listOf(g)).single().goalTitle)
-    }
-
     @Test fun eachKindCanBeSwitchedOff() {
         val all = Reviews.Kind.entries.map { it.wire }.toSet()
         assertEquals(emptyList(), keys(d(2026, 12, 27), 1200, config = Reviews.Config(off = all)))
@@ -93,18 +74,17 @@ class ReviewsTest {
 
     @Test fun atMostOneCardADayTheHeaviestKindAndNoneOnceOneWasStarted() {
         val w = Reviews.Due(Reviews.Kind.WEEK, "week:x", "Weekly review", ""); val m = Reviews.Due(Reviews.Kind.MONTH, "month:x", "Monthly review", ""); val y = Reviews.Due(Reviews.Kind.YEAR, "year:x", "Yearly review", "")
-        val s = Reviews.Due(Reviews.Kind.SEASON, "season:g:mid", "Season review", "", "g", "Run")
-        assertEquals(y, Reviews.card(listOf(w, m, s, y), false)); assertEquals(s, Reviews.card(listOf(w, m, s), false)); assertEquals(m, Reviews.card(listOf(w, m), false))
-        assertNull(Reviews.card(listOf(w, m, s, y), true), "one prompt a day: a review started today is the day's"); assertNull(Reviews.card(emptyList(), false))
+        assertEquals(y, Reviews.card(listOf(w, m, y), false)); assertEquals(m, Reviews.card(listOf(w, m), false))
+        assertNull(Reviews.card(listOf(w, m, y), true), "one prompt a day: a review started today is the day's"); assertNull(Reviews.card(emptyList(), false))
     }
 
-    @Test fun aRitualSkippedThreeTimesSaysSoAndTheWrapLineOnlyPointsAtToday() {
+    @Test fun aRitualSkippedThreeTimesSaysSoAndTheWrapLineOnlyPointsAtReview() {
         val marks = (1..3).associate { "week:2026-11-$it" to Reviews.Mark(2, "2026-11-0$it") } + ("month:2026-11" to Reviews.Mark(2, null))
         assertEquals("skipped 3 times: move it or turn it off", Reviews.skipNote(Reviews.Kind.WEEK, marks)); assertNull(Reviews.skipNote(Reviews.Kind.MONTH, marks))
         assertNull(Reviews.skipNote(Reviews.Kind.WEEK, marks.mapValues { Reviews.Mark(1, null) }))
         assertNull(Reviews.wrapLine(null))
-        val line = Reviews.wrapLine(Reviews.Due(Reviews.Kind.SEASON, "season:g:end", "Season review", "", "g", "Run"))!!
-        assertTrue("season review of “run”" in line.lowercase(), line)
+        val line = Reviews.wrapLine(Reviews.Due(Reviews.Kind.WEEK, "week:2026-12-06", "Weekly review", ""))!!
+        assertTrue("weekly review" in line.lowercase() && "in review" in line.lowercase(), line)
         assertTrue("do not start it" in line && "ask nothing" in line, "the wrap never runs the review")
     }
 
@@ -141,7 +121,6 @@ class ReviewsTest {
         assertTrue("admitReviews()" in memory.substringAfter("admitSuggestions()").take(200), "offered right after the suggestions")
         val start = memory.substringAfter("fun startReview(").substringBefore("\n    }\n")
         assertTrue("askGeminiNowAsync(" in start && "runWake(" !in start && "chat." !in start, "Start is the usual hand-off to Gemini, not a phone model")
-        for (name in listOf("Reviews.kt", "GoalProgress.kt", "Goals.kt", "GoalDay.kt")) for (bad in listOf("FreeLlm", "Router", "askModel", "GeminiLive", "notify(", "Platform", "graph.run", "settings.", "HttpClient")) assertTrue(bad !in src(name), "$name names $bad")
-        assertEquals(2, Regex("""MorningBrief\.describe\([^\n]*goalFocus\(privateAllowed = false\)""").findAll(memory).count(), "both briefs take the one goal item, and never a private one")
+        for (bad in listOf("FreeLlm", "Router", "askModel", "GeminiLive", "notify(", "Platform", "graph.run", "settings.", "HttpClient")) assertTrue(bad !in src("Reviews.kt"), "Reviews.kt names $bad")
     }
 }

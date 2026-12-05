@@ -9,7 +9,15 @@ import kotlin.test.assertTrue
  * `grep -rn "^> IN PROGRESS" docs/handover` keeps meaning "unfinished current work". The rule is in AGENTS.md.
  */
 class FutureDraftGuardTest {
-    private val handover = java.io.File("../docs/handover")
+    private val handover: java.io.File by lazy {
+        val active = java.io.File("../docs/handover")
+        if (active.isDirectory) active
+        else java.io.File("../docs/archive").listFiles { f -> f.isDirectory }.orEmpty()
+            .sortedByDescending { it.name }
+            .map { java.io.File(it, "handover") }
+            .firstOrNull { it.isDirectory }
+            ?: active
+    }
     private val pages get() = handover.listFiles { f -> f.extension == "md" }.orEmpty().sortedBy { it.name }
     private val heading = Regex("""^#{2,4} (\d+\.\d+)(F?)\b""")
 

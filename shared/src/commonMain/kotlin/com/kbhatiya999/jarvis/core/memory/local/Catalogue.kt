@@ -24,6 +24,12 @@ data class CatalogueEntry(
     /** 31/6.2 A Goal's `horizon`, `target_date`, `measure`, `unit`, `target_value`, `current_value`; the goals any Project, Routine or Goal `ADVANCES`; and when the item was last reviewed (a Goal's `last_reviewed_at`, an Area's `reviewed_at`). */
     val horizon: String? = null, val targetMs: Long? = null, val measure: String? = null, val unit: String? = null, val targetValue: Double? = null, val currentValue: Double? = null,
     val advancesIds: List<String> = emptyList(), val reviewedMs: Long? = null, val reviewEveryDays: Int? = null,
+    /** 40/2.2 What an item needs first (the titles of the active wants it `DEPENDS_ON`) and what is in its way (the titles of the open Obstacles that `BLOCKS` it): Today says them in one plain line under the row. */
+    val needs: List<String> = emptyList(), val blockedBy: List<String> = emptyList(),
+    /** 40/1.3 How many live `IN` homes the item has (an Archive home does not count); null in a copy saved before it was read. Two or more is the "Two homes" health signal ([com.kbhatiya999.jarvis.core.memory.ParaHealth]). */
+    val homeCount: Int? = null,
+    /** 41/1.2 GTD context (`desk`, `home`, `calls`, `anywhere`) and whether an undated Project is open-ended on purpose (`open_ended`). */
+    val fit: String? = null, val openEnded: Boolean = false,
 )
 
 /**
@@ -36,10 +42,13 @@ object Catalogue {
     const val MAX_AGE_MS = 6 * 3_600_000L
 
     val QUERY = """
-MATCH (n) WHERE (n:Note OR n:Project OR n:Area OR n:Resource OR n:Person OR n:Thing) AND NOT n:Legacy AND coalesce(n.visibility, 'normal') <> 'vault' AND coalesce(n.title, n.name) IS NOT NULL
+MATCH (n) WHERE (n:Note OR n:Project OR n:Area OR n:Resource OR n:Person) AND NOT n:Legacy AND coalesce(n.visibility, 'normal') <> 'vault' AND coalesce(n.title, n.name) IS NOT NULL
 OPTIONAL MATCH (n)-[:IN]->(h)
-WITH n, head(collect(h)) AS h
-RETURN n.id AS id, [l IN labels(n) WHERE NOT l IN ['Note', 'Want']] AS kinds, coalesce(n.title, n.name) AS title, CASE WHEN h:Archive THEN null ELSE h.title END AS home,
+WITH n, head(collect(h)) AS h, size([x IN collect(h) WHERE NOT x:Archive]) AS home_count,
+  [l IN labels(n) WHERE NOT l IN ['Note', 'Want']] AS raw_kinds
+RETURN n.id AS id,
+  CASE WHEN size(raw_kinds) = 0 AND n:Note AND n.kind IN ['principle', 'protocol', 'lesson', 'dynamic', 'price'] THEN [toUpper(substring(n.kind, 0, 1)) + substring(n.kind, 1)] ELSE raw_kinds END AS kinds,
+  coalesce(n.title, n.name) AS title, CASE WHEN h:Archive THEN null ELSE h.title END AS home,
   n.status AS status, coalesce(n.visibility, 'normal') AS vis, CASE WHEN n.updated_at IS :: ZONED DATETIME THEN n.updated_at.epochMillis END AS updated_ms, coalesce(h:Archive, false) AS archived,
   CASE WHEN h:Archive THEN null ELSE h.id END AS home_id, CASE WHEN h:Archive THEN null ELSE head([l IN labels(h) WHERE l IN ['Area', 'Project', 'Resource', 'Task']]) END AS home_kind,
   head([(n)-[:SERVES]->(a:Area) | a.id]) AS serves_id,
@@ -49,15 +58,21 @@ RETURN n.id AS id, [l IN labels(n) WHERE NOT l IN ['Note', 'Want']] AS kinds, co
   CASE WHEN n:Project THEN COUNT { MATCH (t:Task)-[:IN]->(n) WHERE t.status = 'active' } END AS open_tasks,
   CASE WHEN n:Project THEN COUNT { MATCH (t:Task)-[:IN]->(n) WHERE t.status = 'done' } END AS done_tasks,
   CASE WHEN n:Project THEN head([(t:Task)-[:IN]->(n) WHERE t.status = 'active' | t.title]) END AS next_task,
-  CASE WHEN n:Project THEN head([(m:Move)-[:ABOUT]->(x) WHERE (x = n OR (x:Task AND (x)-[:IN]->(n))) AND m.outcome = 'pending' AND m.action <> 'hold' AND m.due_at IS :: ZONED DATETIME | m.due_at.epochMillis]) END AS step_ms,
+  CASE WHEN n:Project THEN coalesce(
+    head([(t:Task)-[:IN]->(n) WHERE t.status = 'active' AND t.next_nudge_at IS :: ZONED DATETIME | t.next_nudge_at.epochMillis]),
+    CASE WHEN n.next_nudge_at IS :: ZONED DATETIME THEN n.next_nudge_at.epochMillis END
+  ) END AS step_ms,
   CASE WHEN n:Routine THEN n.days IS NOT NULL OR n.rrule IS NOT NULL OR n.win_start IS NOT NULL OR n.time_anchor IS NOT NULL OR n.next_due_at IS NOT NULL END AS has_schedule,
-  CASE WHEN n:Principle THEN n.kind END AS principle_kind,
-  CASE WHEN n:Goal THEN n.horizon END AS horizon,
-  CASE WHEN n:Goal AND n.target_date IS :: DATE THEN datetime({date: n.target_date}).epochMillis END AS target_ms,
-  CASE WHEN n:Goal THEN n.measure END AS measure, CASE WHEN n:Goal THEN n.unit END AS unit, CASE WHEN n:Goal THEN n.target_value END AS target_value, CASE WHEN n:Goal THEN n.current_value END AS current_value,
-  [(n)-[:ADVANCES]->(g:Goal) | g.id] AS advances_ids,
-  CASE WHEN (n:Goal OR n:Area) AND coalesce(n.last_reviewed_at, n.reviewed_at) IS :: ZONED DATETIME THEN coalesce(n.last_reviewed_at, n.reviewed_at).epochMillis END AS reviewed_ms,
-  CASE WHEN n:Goal OR n:Area THEN n.review_every_days END AS review_every_days
+  CASE WHEN n:Note AND n.kind = 'principle' THEN coalesce(n.principle_kind, 'value') END AS principle_kind,
+  CASE WHEN n:Want THEN n.horizon END AS horizon,
+  null AS target_ms,
+  null AS measure, null AS unit, null AS target_value, null AS current_value,
+  [] AS advances_ids,
+  CASE WHEN n:Area AND n.reviewed_at IS :: ZONED DATETIME THEN n.reviewed_at.epochMillis END AS reviewed_ms,
+  CASE WHEN n:Area THEN n.review_every_days END AS review_every_days, home_count,
+  n.fit AS fit, coalesce(n.open_ended, false) AS open_ended,
+  [(n)-[:DEPENDS_ON]->(d:Want) WHERE d.status IN ['active', 'waiting'] AND coalesce(d.visibility, 'normal') <> 'vault' | d.title][..3] AS needs,
+  [(o:Obstacle)-[:BLOCKS]->(n) WHERE NOT coalesce(o.status, 'active') IN ['resolved', 'dropped', 'done'] AND coalesce(o.visibility, 'normal') <> 'vault' | o.title][..3] AS blocked_by
 LIMIT 5000
 """.trim()
 
@@ -79,7 +94,9 @@ LIMIT 5000
         nextTask = o.str("next_task"), stepMs = o.long("step_ms"), hasSchedule = o.bool("has_schedule"), principleKind = o.str("principle_kind"),
         horizon = o.str("horizon"), targetMs = o.long("target_ms"), measure = o.str("measure"), unit = o.str("unit"),
         targetValue = (o["target_value"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull(), currentValue = (o["current_value"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull(),
-        advancesIds = (o["advances_ids"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList(), reviewedMs = o.long("reviewed_ms"), reviewEveryDays = o.long("review_every_days")?.toInt(),
+        advancesIds = (o["advances_ids"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList(), reviewedMs = o.long("reviewed_ms"), reviewEveryDays = o.long("review_every_days")?.toInt(), homeCount = o.long("home_count")?.toInt(),
+        fit = o.str("fit"), openEnded = o.bool("open_ended") == true,
+        needs = (o["needs"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList(), blockedBy = (o["blocked_by"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList(),
     )
 
     fun save(platform: Platform, entries: List<CatalogueEntry>, readAt: Long, connection: String) {
@@ -97,7 +114,7 @@ LIMIT 5000
                     "done_tasks" to JsonPrimitive(e.doneTasks), "next_task" to JsonPrimitive(e.nextTask), "step_ms" to JsonPrimitive(e.stepMs), "has_schedule" to JsonPrimitive(e.hasSchedule),
                     "principle_kind" to JsonPrimitive(e.principleKind), "horizon" to JsonPrimitive(e.horizon), "target_ms" to JsonPrimitive(e.targetMs), "measure" to JsonPrimitive(e.measure), "unit" to JsonPrimitive(e.unit),
                     "target_value" to JsonPrimitive(e.targetValue), "current_value" to JsonPrimitive(e.currentValue), "advances_ids" to JsonArray(e.advancesIds.map(::JsonPrimitive)), "reviewed_ms" to JsonPrimitive(e.reviewedMs),
-                    "review_every_days" to JsonPrimitive(e.reviewEveryDays),
+                    "review_every_days" to JsonPrimitive(e.reviewEveryDays), "home_count" to JsonPrimitive(e.homeCount), "fit" to JsonPrimitive(e.fit), "open_ended" to JsonPrimitive(e.openEnded), "needs" to JsonArray(e.needs.map(::JsonPrimitive)), "blocked_by" to JsonArray(e.blockedBy.map(::JsonPrimitive)),
                 ))
             }),
         )).toString())

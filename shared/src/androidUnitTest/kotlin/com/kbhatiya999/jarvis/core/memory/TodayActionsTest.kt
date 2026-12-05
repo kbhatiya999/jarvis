@@ -75,7 +75,7 @@ class TodayActionsTest {
         seed(m, intentions = listOf(Intention("w1", "Submit the form", t0 + 60_000L, "remind")), deadlines = listOf(deadlineRow()))
         val r = m.tick(form)
         assertTrue(r.ok && "ended its reminder" in r.text, r.text)
-        assertEquals(1, graph.calls.count { it.third && "'dismissed'" in it.first }, "the pending step is dismissed")
+        assertEquals(1, graph.calls.count { it.third && "'nudge_dismissed'" in it.first }, "the pending step is dismissed")
         assertTrue(m.workingSet.value!!.list("deadlines").isEmpty(), "a done deadline leaves the list")
         assertTrue(m.workingSet.value!!.intentions.isEmpty(), "and so does its planned step")
     }
@@ -85,7 +85,7 @@ class TodayActionsTest {
         seed(m, intentions = listOf(Intention("r1", "Gym", t0 + 60_000L, "check-in")), routines = listOf(routineRow()))
         val r = m.tick(gym, "skipped")
         assertTrue(r.ok && r.text.startsWith("Marked “Gym” as skipped"), r.text)
-        assertEquals(1, graph.calls.count { it.third && "'dismissed'" in it.first })
+        assertEquals(1, graph.calls.count { it.third && "'nudge_dismissed'" in it.first })
         assertEquals("skipped", reported(m, "r1"))
     }
 
@@ -95,7 +95,7 @@ class TodayActionsTest {
         val at = t0 + 3 * 3_600_000L
         val r = m.later(device, at)
         assertTrue(r.ok && r.text.startsWith("Moved “Device purchase” to "), r.text)
-        val write = graph.calls.single { it.third && "'snoozed'" in it.first }
+        val write = graph.calls.single { it.third && "'nudge_snoozed'" in it.first }
         assertEquals(at.toString(), write.second["atMs"]!!.jsonPrimitive.content)
         assertEquals("remind", write.second["action"]!!.jsonPrimitive.content, "the old step's action is kept")
         assertEquals(at, m.workingSet.value!!.intentions.single().dueMs)
@@ -115,7 +115,7 @@ class TodayActionsTest {
         seed(m, intentions = listOf(Intention("w2", "Device purchase", t0 + 60_000L)))
         val r = m.cancelReminder(device)
         assertEquals("Cancelled the planned step for “Device purchase”.", r.text)
-        assertTrue(graph.calls.any { it.third && "'dismissed'" in it.first })
+        assertTrue(graph.calls.any { it.third && "'nudge_dismissed'" in it.first })
         assertTrue(m.workingSet.value!!.intentions.isEmpty())
     }
 

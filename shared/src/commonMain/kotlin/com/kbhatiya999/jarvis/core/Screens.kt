@@ -6,22 +6,28 @@ package com.kbhatiya999.jarvis.core
  */
 object Screens {
     const val CHAT = "chat"
-    const val TODAY = "today"
+    const val NOW = "now"
+    const val REVIEW = "review"
     const val JOURNAL = "journal"
     const val SETTINGS = "settings"
 
-    /** 31/2.4 The structure (Projects, Areas, Resources, Archive): a tab of the bottom bar beside Today, shown as "Structure". */
+    /** 39/1.2 How to use Jarvis, as moments of a day: under Settings. */
+    const val HELP = "help"
+
+    /** 31/2.4 The structure (Projects, Areas, Resources, Archive): a tab of the bottom bar, shown as "Structure". */
     const val PARA = "para"
 
-    /** The screens a request may name, in the order the bottom bar shows them (Wake sits between Today and Journal and is not a screen). */
-    val ALL = listOf(CHAT, TODAY, PARA, JOURNAL, SETTINGS)
+    /** The screens a request may name, in the order the bottom bar shows them (Wake sits between Now and Review and is not a screen). */
+    val ALL = listOf(CHAT, NOW, REVIEW, PARA, JOURNAL, SETTINGS, HELP)
 
     private val WORDS = mapOf(
         "chat" to CHAT, "jarvis" to CHAT, "home" to CHAT, "talk" to CHAT, "conversation" to CHAT,
-        "today" to TODAY, "plan" to TODAY,
+        "now" to NOW, "today" to NOW,
+        "review" to REVIEW, "plan" to REVIEW, "ahead" to REVIEW, "triage" to REVIEW,
         "structure" to PARA, "para" to PARA, "areas" to PARA, "area" to PARA, "projects" to PARA, "project" to PARA, "resources" to PARA, "archive" to PARA,
         "journal" to JOURNAL, "diary" to JOURNAL,
         "settings" to SETTINGS, "setting" to SETTINGS, "preferences" to SETTINGS,
+        "help" to HELP, "guide" to HELP,
     )
 
     /** The screen a name means ("the Journal tab" gives `journal`), or null when it is none of ours. */
@@ -35,10 +41,12 @@ object Screens {
     /** How a screen is said in a reply ("the journal"). */
     fun label(screen: String): String = when (screen) {
         CHAT -> "the chat"
-        TODAY -> "Today"
+        NOW -> "Now"
+        REVIEW -> "Review"
         PARA -> "Structure"
         JOURNAL -> "the journal"
         SETTINGS -> "Settings"
+        HELP -> "Help"
         else -> screen
     }
 

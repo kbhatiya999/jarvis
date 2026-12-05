@@ -45,7 +45,7 @@ object Lookahead {
     /** One thing on a day. [points] is its load; [startMs] and [endMs] are its block of time when it has one; [aboutId] is the item it is about (a step's, a deadline's own id). */
     data class Item(val kind: ItemKind, val id: String, val title: String, val points: Int, val startMs: Long? = null, val endMs: Long? = null, val aboutId: String? = null, val hard: Boolean = false)
 
-    enum class FlagKind(val label: String, val noun: String) { OVERLOAD("overloaded", "overloaded day"), CONFLICT("overlap", "overlap"), SQUEEZE("squeeze", "squeeze"), IDLE("idle", "idle stretch") }
+    enum class FlagKind(val label: String, val noun: String) { OVERLOAD("overloaded", "overloaded day"), CONFLICT("overlap", "overlap"), SQUEEZE("no room", "tight deadline"), IDLE("idle", "idle stretch") }
 
     /** A problem on a day. [ids] are the items it is about (sorted), so the same problem is recognised before and after a change. */
     data class Flag(val kind: FlagKind, val text: String, val ids: List<String> = emptyList()) { val key get() = kind.name + ids.joinToString(",", "[", "]") }
@@ -154,8 +154,9 @@ object Lookahead {
                 if (dp.day.epochDay != begins || dueDay < plan.from.epochDay || dueDay - plan.from.epochDay > SQUEEZE_DAYS) return@forEach
                 val stepped = input.steps.any { it.aboutId in d.ids && !it.isReminder && it.dueMs <= d.dueMs }
                 val leadOverloaded = plan.days.any { it.day.epochDay in begins..dueDay && it.overloaded }
-                if (!stepped) flags += Flag(FlagKind.SQUEEZE, "“${d.title}” is due with no step planned", listOf(d.id))
-                else if (leadOverloaded) flags += Flag(FlagKind.SQUEEZE, "“${d.title}” is due and a day before it is overloaded", listOf(d.id))
+                // 40/2.2 plain words ([Plain]), never "squeeze"
+                if (!stepped) flags += Flag(FlagKind.SQUEEZE, Plain.dueNoStepFlag(d.title), listOf(d.id))
+                else if (leadOverloaded) flags += Flag(FlagKind.SQUEEZE, Plain.dueBusyFlag(d.title), listOf(d.id))
             }
             idle = if (dp.items.none { it.kind != ItemKind.MILESTONE }) idle + 1 else 0
             if (idle == IDLE_RUN) flags += Flag(FlagKind.IDLE, "nothing planned for $IDLE_RUN days in a row")
@@ -235,8 +236,8 @@ object Lookahead {
         // a hard deadline that now has, or no longer has, a step planned
         val squeezeBefore = b.filter { it.second.kind == FlagKind.SQUEEZE }.flatMap { it.second.ids }.toSet()
         val squeezeAfter = a.filter { it.second.kind == FlagKind.SQUEEZE }.flatMap { it.second.ids }.toSet()
-        (squeezeAfter - squeezeBefore).forEach { id -> afterInput.dues.firstOrNull { it.id == id }?.let { dls += Diff.DeadlineChange(it.id, it.title, afterInput.dayOf(it.dueMs), afterInput.dayOf(it.dueMs), "is squeezed: no step before it") } }
-        (squeezeBefore - squeezeAfter).forEach { id -> afterInput.dues.firstOrNull { it.id == id }?.let { dls += Diff.DeadlineChange(it.id, it.title, afterInput.dayOf(it.dueMs), afterInput.dayOf(it.dueMs), "is no longer squeezed") } }
+        (squeezeAfter - squeezeBefore).forEach { id -> afterInput.dues.firstOrNull { it.id == id }?.let { dls += Diff.DeadlineChange(it.id, it.title, afterInput.dayOf(it.dueMs), afterInput.dayOf(it.dueMs), "has no room: no step before it") } }
+        (squeezeBefore - squeezeAfter).forEach { id -> afterInput.dues.firstOrNull { it.id == id }?.let { dls += Diff.DeadlineChange(it.id, it.title, afterInput.dayOf(it.dueMs), afterInput.dayOf(it.dueMs), "has room again") } }
         return Diff(loads, gone, made, dls.distinctBy { it.id to it.note })
     }
 

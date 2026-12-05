@@ -365,7 +365,7 @@ private fun KeyForm(vm: JarvisViewModel, p: Provider, adding: Boolean, hasKey: B
                     // One button that changes with the field: Paste while it is empty, then Show or Hide.
                     trailingIcon = { AppButton(if (typed.isEmpty()) "Paste" else if (show) "Hide" else "Show", ButtonKind.Text, compact = true) { if (typed.isEmpty()) clipboardText(context)?.let { typed = it } else show = !show } },
                 )
-                if (typed.isNotBlank() && !ProviderLinks.looksRight(p, typed)) Hint("A ${p.label} key starts with ${ProviderLinks.keyStart(p)}. Check you copied the right one.", Ui.Warn)
+                if (typed.isNotBlank() && !ProviderLinks.looksRight(p, typed)) Hint("A ${p.label} key starts with ${ProviderLinks.keyStartHint(p)} — check you copied the right one.", Ui.Warn)
                 Hint("Stored only on this phone, encrypted.")
             },
         )

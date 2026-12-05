@@ -14,56 +14,56 @@ class StructureScreenGuardTest {
     private val dir = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
     private fun code(name: String) = java.io.File(dir, name).readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") || it.trim().startsWith("/*") }.joinToString("\n")
 
-    @Test fun theBottomBarHasTheStructureTabNextToToday() {
+    @Test fun theBottomBarHasTheStructureTabNextToReview() {
         val bar = code("UiKit.kt").substringAfter("fun BottomBar(").substringBefore("private fun RowScope.BarTab")
-        val order = listOf("BarTab(\"chat\"", "BarTab(\"today\"", "BarTab(\"para\"", "WakeButton(awake, onWake)", "BarTab(\"gemini\"", "BarTab(\"journal\"", "BarTab(\"settings\"").map { bar.indexOf(it) }
+        val order = listOf("BarTab(\"chat\"", "BarTab(\"now\"", "WakeButton(awake, onWake)", "BarTab(\"review\"", "BarTab(\"para\"").map { bar.indexOf(it) }
         assertTrue(order.all { it >= 0 }, "every slot is in the bar: $order")
-        assertEquals(order.sorted(), order, "Chat, Today, Structure, Wake, Journal, Settings")
+        assertEquals(order.sorted(), order, "Chat, Now, Wake, Review, Structure")
         assertTrue("\"Structure\"" in bar)
         val main = code("MainActivity.kt")
         assertTrue("vm.screen == \"para\" -> ParaScreen(vm)" in main && "vm.screen == \"para\"" in main.substringBefore("val imeUp"), "a top-level screen with the bar")
         assertTrue("\"para\" -> \"para\"" in main, "the tab is selected on it")
-        assertEquals(listOf("chat", "today", "para", "journal", "settings"), Screens.ALL)
+        assertEquals(listOf("chat", "now", "review", "para", "journal", "settings", "help"), Screens.ALL)
     }
 
-    @Test fun todayNoLongerDrawsTheHealthLineAndTheStructureScreenDoes() {
-        val today = code("TodayScreen.kt")
-        assertFalse("ContractCheck" in today, "the memory health line moved off Today")
-        assertFalse("ws?.contract" in today)
+    @Test fun nowScreenHas3CleanBlocksAndStructureHasPure4Buckets() {
+        val now = code("NowScreen.kt")
+        for (gone in listOf("ContractCheck", "ws?.contract", "Decide (", "PlanScreen", "ParaLink", "1/2/3-pt", "Next look")) assertFalse(gone in now, "Step 8.3 keeps Now calm: no $gone")
+        assertTrue("\"Do This Next\"" in now && "\"Blocked\"" in now && "What's blocking it?" in now && "memory.nowState(" in now)
         val para = code("ParaScreen.kt")
-        assertTrue("ContractCheck.line(it, ws.geminiBy)" in para, "and onto the Structure screen")
-    }
-
-    @Test fun todayKeepsWhatIsTiedToTimeAndLinksEachRowToItsHome() {
-        val today = code("TodayScreen.kt")
-        for (s in listOf("\"Needs you\"", "\"Stuck\"", "\"Appointments\"", "\"Routines today\"", "\"Due today\"", "memory.digestItems()")) assertTrue(s in today, s)
-        assertFalse("memory.backlog()" in today || "handOffBacklog" in today, "36/2.2 the Waiting card moved to the Gemini tab")
-        assertFalse("\"Due soon\"" in today, "the long list of deadlines is Coming up on the Structure screen")
-        assertTrue("\"Coming up\"" in code("ParaScreen.kt"))
-        assertTrue(Regex("""ParaLink\(vm, (c\.id|item\.id)\)""").findAll(today).count() >= 3, "Needs you, the Stuck card and the rows link to their home")
-        assertTrue("vm.openPara(path.anchor)" in today && "memory.paraPath(id)" in today)
-        assertTrue("fun openPara(" in code("JarvisViewModel.kt") && "go(\"para\")" in code("JarvisViewModel.kt"))
+        for (gone in listOf("ContractCheck", "ParaOutline.extras", "Group(\"Health\")", "Plan ahead", "Change something")) assertFalse(gone in para, "Step 8.4 keeps Structure pure PARA: no $gone")
     }
 
     @Test fun theStructureScreenScrollsToTheFocusedRowAndUsesOnlyTheKit() {
         val para = code("ParaScreen.kt")
         assertTrue("vm.paraFocus" in para && "bringIntoView()" in para && "bringIntoViewRequester(" in para)
-        for (kit in listOf("Page(\"Structure\"", "Group(", "PrefRow(", "OverflowMenu", "AppButton(", "ChoiceChip(", "Block(")) assertTrue(kit in para, kit)
+        for (kit in listOf("Page(\"Structure\"", "Group {", "PrefRow(", "AppButton(", "Chip(", "Block(")) assertTrue(kit in para, kit)
         assertFalse(Regex("""(?<![A-Za-z])(Button|TextButton|OutlinedButton|IconButton)\(""").containsMatchIn(para), "no Material button")
     }
 
-    @Test fun theRowMenuIsRenameMoveToPauseConvertToTerminateOrRetire() {
-        assertEquals(listOf("Rename", "Move to", "Pause", "Convert to", "Terminate", "Retire", "Merge into", "Resume", "Undo", "Achieved", "Re-parent to"), ParaTree.Action.entries.map { it.label }) // 31/5.2 and 5.4 the last three
+    @Test fun theStructureScreenHasPureFourPARABuckets() {
         val para = code("ParaScreen.kt")
-        assertTrue("memory.reorgPreview(op, d.target, d.arg)" in para && "memory.askGeminiToReorganise(p)" in para, "an action is previewed, then sent through the one inbox path")
-        assertTrue("AppButton(\"Queue\"" in para, "36/1.3 the request is queued, the Gemini tab hands it over")
+        for (gone in listOf("DropdownMenu", "OverflowMenu", "MenuItem(", "RowMenu", "DraftSheet", "Draft(", "askGeminiToReorganise", "reorgPreview", "reorgSheet", "undoable", "\"Queue\"", "\"Undo\"", "ReorgRequest", "ChoiceChip(", "OutlinedTextField", "memory.ask", "queue"))
+            assertFalse(gone in para, "no $gone on the Structure screen")
+        assertTrue("ParaOutline.top(tree)" in para, "pure 4 PARA buckets")
+        assertTrue("ParaOutline.ARCHIVE_NOTE" in para && "Nothing is deleted" in java.io.File("src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/ParaOutline.kt").readText())
+        assertFalse("ParaOutline.GOALS" in para || "ParaOutline.LOOK" in para, "no Goals bucket and no Needs-a-look bucket")
+    }
+
+    @Test fun theStructureTreeStartsCollapsedAndRemembersWhatIsOpen() {
+        val para = code("ParaScreen.kt")
+        assertTrue("rememberSaveable { mutableStateOf(\"\") }" in para && "ParaOutline.toggle(" in para && "ParaOutline.top(tree" in para)
+        assertTrue("ParaOutline.marker(open)" in para && "level * 16" in para)
+        assertTrue("Chip(it, ChipKind.Neutral)" in para && "ParaOutline.statusLabel(" in para)
+        assertTrue("ParaOutline.reveal(tree, focus)" in para)
     }
 
     @Test fun theStructureIsReachedFromSettingsFromShowScreenAndFromTheBar() {
         assertTrue("PrefRow(\"Your structure\"" in code("GeminiAppScreen.kt") && "vm.go(\"para\")" in code("GeminiAppScreen.kt"), "Settings, Memory & Gemini")
         assertEquals("para", Screens.parse("show me the structure"))
         assertEquals("para", Screens.parse("open the projects"))
-        assertEquals(Screens.TODAY, Screens.parse("plan"))
+        assertEquals(Screens.REVIEW, Screens.parse("plan"))
+        assertEquals(Screens.NOW, Screens.parse("today"))
         assertEquals("para", Screens.route(Screens.PARA)); assertEquals("Structure", Screens.label(Screens.PARA))
     }
 

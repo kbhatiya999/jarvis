@@ -14,7 +14,6 @@ class Skill13GuardTest {
     private val applies = listOf(
         SkillParts.SHAPE_APPLY_REORG_END, SkillParts.SHAPE_APPLY_REORG_PAUSE, SkillParts.SHAPE_APPLY_REORG_CONVERT, SkillParts.SHAPE_APPLY_REORG_MOVE,
         SkillParts.SHAPE_APPLY_REORG_AREA, SkillParts.SHAPE_APPLY_REORG_TIME, SkillParts.SHAPE_APPLY_REORG_ROUTINE, SkillParts.SHAPE_APPLY_REORG_UNDO,
-        SkillParts.SHAPE_APPLY_REORG_GOAL, // 31/6.2
     )
     private fun statement(p: SkillPart) = p.text.substring(p.text.indexOf("MATCH (p:PhoneChange")).substringBefore("   (ids applied")
 
@@ -41,11 +40,10 @@ class Skill13GuardTest {
             SkillParts.SHAPE_APPLY_REORG_END to listOf("terminate", "retire", "drop"), SkillParts.SHAPE_APPLY_REORG_PAUSE to listOf("pause", "resume"),
             SkillParts.SHAPE_APPLY_REORG_CONVERT to listOf("convert", "only_reminder"), SkillParts.SHAPE_APPLY_REORG_MOVE to listOf("move"), SkillParts.SHAPE_APPLY_REORG_AREA to listOf("merge_area"),
             SkillParts.SHAPE_APPLY_REORG_TIME to listOf("move_date", "move_step"), SkillParts.SHAPE_APPLY_REORG_ROUTINE to listOf("reschedule"), SkillParts.SHAPE_APPLY_REORG_UNDO to listOf("undo"),
-            SkillParts.SHAPE_APPLY_REORG_GOAL to listOf("terminate", "drop", "achieve", "move", "reparent"), // 31/6.2
         )
         for ((p, list) in ops) assertTrue(list.all { "'$it'" in statement(p) }, p.id)
-        val all = ReorgRequest.Op.entries.filter { it.scripted }.map { it.wire }.toSet()
-        assertEquals(all, ops.values.flatten().toSet(), "every scripted op of the phone has a script, and no other")
+        val all = ReorgRequest.Op.entries.filter { it.scripted && it.feature != Contract.F_GOALS }.map { it.wire }.toSet()
+        assertEquals(all, ops.values.flatten().toSet(), "every scripted non-goal op of the phone has a script, and no other")
         val snap = statement(SkillParts.SHAPE_REORG_SNAPSHOT)
         assertTrue("v.op <> 'undo'" in snap && "group: p.id" in snap && "was: apoc.convert.toJson" in snap && "NOT EXISTS" in snap, "a snapshot per group, once, never of an undo")
         val filing = SkillParts.FILING_PHONE_CHANGES.text
@@ -54,10 +52,10 @@ class Skill13GuardTest {
 
     @Test fun endingSetsTheStatusForRealAndPausingUsesWaitingWithAWakeTime() {
         val end = statement(SkillParts.SHAPE_APPLY_REORG_END)
-        assertTrue("w.status = 'dropped'" in end && "SET c.status = CASE" in end && "m.outcome = 'dismissed'" in end && "o.status = 'resolved'" in end && "all(c IN kids WHERE c.id IN split(coalesce(v.ids, ''), ','))" in end, "status really set, steps dismissed, only the ids the person saw")
+        assertTrue("w.status = 'dropped'" in end && "SET c.status = CASE" in end && "w.next_nudge_at = null" in end && "o.status = 'resolved'" in end && "all(c IN kids WHERE c.id IN split(coalesce(v.ids, ''), ','))" in end, "status really set, nudges cleared, only the ids the person saw")
         assertTrue("NOT EXISTS { MATCH (o)-[:BLOCKS]->(x) WHERE x <> w }" in end, "an Obstacle that blocks something else is left")
         val pause = statement(SkillParts.SHAPE_APPLY_REORG_PAUSE)
-        assertTrue("waiting_on = CASE v.op WHEN 'pause' THEN 'paused'" in pause && "x.next_nudge_at = null" in pause && "m.outcome = 'snoozed'" in pause)
+        assertTrue("waiting_on = CASE v.op WHEN 'pause' THEN 'paused'" in pause && "x.next_nudge_at = null" in pause && "x.window_end = null" in pause)
         for (q in listOf(SkillParts.Q_TODAY_3, SkillParts.Q_SLIPPING, SkillParts.Q_CHECKIN, SkillParts.Q_TODAY_2)) assertTrue("n.status = 'waiting' AND n.wake_at <= datetime()" in q.text, "${q.id}: a pause that has ended is active again")
         assertTrue("n.pause_until" in SkillParts.Q_TODAY_2.text && "n.ends_on" in SkillParts.Q_TODAY_2.text)
     }
@@ -96,6 +94,6 @@ class Skill13GuardTest {
             assertTrue(Contract.supports(Contract.Handshake(13, 3, Contract.FEATURES.toSet(), null), f), f)
         }
         assertTrue("c.features = [" in SkillParts.SHAPE_CONTRACT.text && new.all { "'$it'" in SkillParts.SHAPE_CONTRACT.text }, "the handshake statement lists them")
-        assertEquals(3, Contract.SCHEMA_VERSION)
+        assertEquals(5, Contract.SCHEMA_VERSION)
     }
 }

@@ -47,7 +47,7 @@ object Climb {
      */
     fun cards(ledger: Ledger, ws: WorkingSet?, now: Long, later: Map<String, Long> = emptyMap(), lapsedHard: Set<String> = emptySet()): List<Card> {
         val deadlines = ws?.deadlines.orEmpty().associateBy { it.id }
-        val fromLedger = ledger.rows.filter { it.origin.strikes && it.origin != SpeakPolicy.Origin.ACTED && it.urgency >= FROM_URGENCY }.map { it.item }.distinct()
+        val fromLedger = ledger.rows.filter { it.origin.strikes && it.origin != SpeakPolicy.Origin.ACTED && it.origin != SpeakPolicy.Origin.READINESS && it.origin != SpeakPolicy.Origin.SENTINEL && it.urgency >= FROM_URGENCY }.map { it.item }.distinct()
             .filter { rung(ledger.strikes(it), 2) == Rung.CARD }
             .map { id ->
                 val last = ledger.rows.filter { it.item == id && it.title.isNotBlank() }.maxByOrNull { it.at }
@@ -70,6 +70,8 @@ object Climb {
     fun passed(ws: WorkingSet?, ledger: Ledger, now: Long, asked: Set<String>): List<WorkingSet.Deadline> =
         ws?.deadlines.orEmpty().filter { d ->
             val due = d.dueMs
-            d.hard && due != null && due < now && d.id !in asked && !ledger.answeredSince(d.id, due)
+            d.hard && due != null && due < now && d.id !in asked && !ledger.answeredSince(d.id, due) &&
+                // 40/6.3 the sentinel already asked about it in its own words
+                ledger.rows.none { it.item == d.id && it.origin == SpeakPolicy.Origin.SENTINEL && it.at >= due }
         }.sortedBy { it.dueMs }
 }

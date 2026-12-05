@@ -7,8 +7,8 @@ package com.kbhatiya999.jarvis.core.memory
  */
 object MemorySchema {
     internal val labels = listOf(
-        "Area", "Project", "Resource", "Task", "Routine", "Appointment", "Obstacle", "Protocol", "Principle", "Dynamic", "Lesson", "Note",
-        "Person", "Thing", "Quote", "Transaction", "Event", "State", "Move", "Archive",
+        "Area", "Project", "Resource", "Task", "Routine", "Appointment", "Obstacle", "Note",
+        "Person", "Event", "State", "Archive",
     )
     private val slots = listOf("activity", "location", "energy", "day_mode", "window", "focus", "company")
 
@@ -20,10 +20,7 @@ object MemorySchema {
         "CREATE INDEX want_next_nudge IF NOT EXISTS FOR (n:Want) ON (n.next_nudge_at)",
         "CREATE INDEX event_at IF NOT EXISTS FOR (n:Event) ON (n.at)",
         "CREATE INDEX event_type IF NOT EXISTS FOR (n:Event) ON (n.type)",
-        "CREATE INDEX move_at IF NOT EXISTS FOR (n:Move) ON (n.at)",
-        "CREATE INDEX thing_category IF NOT EXISTS FOR (n:Thing) ON (n.category)",
-        "CREATE FULLTEXT INDEX content_text IF NOT EXISTS FOR (n:Project|Area|Resource|Task|Routine|Appointment|Obstacle|Protocol|" +
-            "Principle|Dynamic|Lesson|Note|Person|Thing) ON EACH [n.title, n.body]",
+        "CREATE FULLTEXT INDEX content_text IF NOT EXISTS FOR (n:Project|Area|Resource|Task|Routine|Appointment|Obstacle|Note|Person) ON EACH [n.title, n.body]",
     ) + upgrades.flatMap { it.second }
 
     /**
@@ -35,11 +32,10 @@ object MemorySchema {
             "CREATE FULLTEXT INDEX event_text IF NOT EXISTS FOR (n:Event) ON EACH [n.title]",
             "CREATE INDEX event_sorted IF NOT EXISTS FOR (n:Event) ON (n.sorted_at)",
         ),
-        // 14/3.1 and 14/8.1: the Basics record, the talks (a conversation's lines, and a Gemini session's) and the steps of a Gemini session.
+        // 14/3.1 and 14/8.1: the Basics record and talks (a conversation's lines, and a Gemini session's).
         3 to listOf(
             "CREATE CONSTRAINT basics_id IF NOT EXISTS FOR (n:Basics) REQUIRE n.id IS UNIQUE",
             "CREATE CONSTRAINT talk_id IF NOT EXISTS FOR (n:Talk) REQUIRE n.id IS UNIQUE",
-            "CREATE CONSTRAINT step_id IF NOT EXISTS FOR (n:Step) REQUIRE n.id IS UNIQUE",
             "CREATE INDEX talk_ended IF NOT EXISTS FOR (n:Talk) ON (n.ended_at)",
         ),
         // 16/3.1: the inbox: one Capture per talk, found by its status (new until Gemini files it).
@@ -52,6 +48,18 @@ object MemorySchema {
             "CREATE CONSTRAINT phone_change_id IF NOT EXISTS FOR (n:PhoneChange) REQUIRE n.id IS UNIQUE",
             "CREATE INDEX phone_change_status IF NOT EXISTS FOR (n:PhoneChange) ON (n.status)",
             "CREATE CONSTRAINT phone_sync_id IF NOT EXISTS FOR (n:PhoneSync) REQUIRE n.id IS UNIQUE",
+        ),
+        // 41/1.1: AskWindow constraints/indexes, plus BuJo horizon and GTD Waiting For indexes on :Want.
+        6 to listOf(
+            "CREATE CONSTRAINT askwindow_id IF NOT EXISTS FOR (n:AskWindow) REQUIRE n.id IS UNIQUE",
+            "CREATE INDEX askwindow_status IF NOT EXISTS FOR (n:AskWindow) ON (n.status)",
+            "CREATE INDEX want_horizon IF NOT EXISTS FOR (n:Want) ON (n.horizon)",
+            "CREATE INDEX want_waiting IF NOT EXISTS FOR (n:Want) ON (n.status, n.wake_at)",
+        ),
+        // 41/7.2: Path A Note.kind and Event(type, at) indexes after collapsing Note subtypes and retiring Move/Step/Goal/Thing/Quote.
+        7 to listOf(
+            "CREATE INDEX note_kind IF NOT EXISTS FOR (n:Note) ON (n.kind)",
+            "CREATE INDEX event_type_at IF NOT EXISTS FOR (n:Event) ON (n.type, n.at)",
         ),
     )
 

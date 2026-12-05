@@ -73,7 +73,7 @@ fun GeminiTabScreen(vm: JarvisViewModel) {
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { HandOverHelp.LINES.forEach { Text(it, fontSize = 14.sp) } } },
         confirmButton = { AppButton("OK", ButtonKind.Text) { help = false } },
     )
-    Page("Gemini", null, action = { HelpIconButton { help = true } }) {
+    Page("Gemini", onBack = { vm.closeScreen() }, action = { HelpIconButton { help = true } }) {
         // ---- what waits, and the one hand-over
         val backlog = memory.backlog()
         val tray = settings.waiting()

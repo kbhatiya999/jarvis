@@ -112,7 +112,7 @@ class SkillRuntime(private val chat: ChatClient, private val graph: GraphStore) 
         // The skill writes the new layout. A database that is not set up for it (empty, or holding the earlier memory) must not be written to.
         if (profile["ready"] == "0") {
             return RunResult(
-                "This database is not set up for the new layout, so I did not read or write anything. If it holds your earlier memory it is untouched. See Settings, Setup.",
+                "This database is not set up for the new layout, so I did not read or write anything. If it holds your earlier memory it is untouched. See Settings, Memory & Gemini, Connection.",
                 0, false, NOT_SET_UP,
             )
         }

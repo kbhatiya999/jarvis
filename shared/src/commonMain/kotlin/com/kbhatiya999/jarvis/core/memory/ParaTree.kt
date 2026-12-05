@@ -7,11 +7,11 @@ import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
 
 /**
  * 31/2.1 The structure of memory as a pure function: Projects, Areas, Resources and the Archive, built from the phone's own copies (the catalogue of 31/2.1 and the working set), with no read, no write and no
- * model. [build] is all there is; the PARA screen draws the [Tree] and [ReorgRequest] builds the requests its menus send.
+ * model. [build] is all there is; the PARA screen draws the [Tree] (view only since 40/1.1) and [ReorgRequest] builds the requests that voice and chat queue.
  *
  * What the catalogue says is the skeleton (every filed item with its kinds, status and home; a Project's Area is its `SERVES` edge, not an `IN`); the numbers come with it (a Project's date, open and done
  * Tasks, first open Task), and the working set adds what is fresher (the planned steps, today's slots are passed in). A field the copy does not have is null, and the row says less, never guesses.
- * Extension points for later steps: [Tree.goals] (the ladder, 31/6.1) and [Action] (the 5.1 `reorg` kind joins the menu's actions).
+ * Extension point: [Tree.goals] (the ladder, 31/6.1). 40/1.1: the row menu's `Action` list was removed with the menus; [ReorgRequest.Op] is the list of changes.
  */
 object ParaTree {
     /** What a row can be flagged with: the kind checks of 31/1.1 as seen on one row of the copy (the counts for the whole graph are [ContractCheck]'s). [key] is the [ContractCheck] spec's key. */
@@ -23,16 +23,6 @@ object ParaTree {
         PROJECT_NO_DATE(ContractCheck.PROJECT_NO_DATE, "no date"),
         STUCK_HARD(ContractCheck.STUCK_HARD, "a deadline that keeps coming back"),
         ARCHIVED_STILL_ACTIVE(ContractCheck.ARCHIVED_STILL_ACTIVE, "archived but still active"),
-    }
-
-    /** A thing a row's menu can do (31/2.2). The 5.1 `reorg` kind will reach the same list: each [ReorgRequest.Op] is one of these. */
-    enum class Action(val label: String, val op: ReorgRequest.Op) {
-        RENAME("Rename", ReorgRequest.Op.RENAME), MOVE("Move to", ReorgRequest.Op.MOVE), PAUSE("Pause", ReorgRequest.Op.PAUSE),
-        CONVERT("Convert to", ReorgRequest.Op.CONVERT), TERMINATE("Terminate", ReorgRequest.Op.TERMINATE), RETIRE("Retire", ReorgRequest.Op.RETIRE),
-        /** 31/5.2 Drop an Area into another, bring back what is paused, and take back a change (5.4: offered from its own list, not from a row's menu). */
-        MERGE_AREA("Merge into", ReorgRequest.Op.MERGE_AREA), RESUME("Resume", ReorgRequest.Op.RESUME), UNDO("Undo", ReorgRequest.Op.UNDO),
-        /** 31/6.2 A goal's own: reached, and under another goal. */
-        ACHIEVE("Achieved", ReorgRequest.Op.ACHIEVE), REPARENT("Re-parent to", ReorgRequest.Op.REPARENT),
     }
 
     /** One item as the tree names it. [kind] is its main kind (Project, Area, Routine, Task, Principle ... or "Note" when it has none). */
@@ -64,6 +54,8 @@ object ParaTree {
     data class Area(
         val id: String, val title: String, val items: Int, val byKind: Map<String, Int>, val projects: List<Project>, val routines: List<RoutineRow>, val todaySlots: List<RoutineSchedule.Slot>,
         val badges: List<Badge> = emptyList(), val visibility: String = "normal",
+        /** 40/1.2 Everything live that is in the Area and is not a Project (routines, goals, notes, resources, tasks), one row each, so the Structure screen can open an Area to them. */
+        val members: List<Row> = emptyList(),
     ) {
         val routineCount get() = routines.size
     }
@@ -76,15 +68,6 @@ object ParaTree {
     /** An action sent and not yet applied by Gemini: the item leaves the lists and waits here. [what] is "Terminate", "Pause" ... */
     data class Waiting(val id: String, val title: String, val kind: String, val what: String)
 
-    /** A rung of the Goals ladder ([Ladder.of], 31/6.1: a view of what exists; 6.2 stores real Goals). [opens] is where a tap goes (`today`, `plan`) or null. */
-    data class GoalRung(val key: String, val title: String, val summary: String, val opens: String? = null, val fraction: Double? = null, val pace: String? = null)
-
-    /** 31/6.2 A stored Goal as a Structure row: where it sits on the ladder, how far it is and at what pace, and what it advances. [pace] is "ahead", "on track", "behind" or empty. */
-    data class GoalRow(
-        val id: String, val title: String, val rung: String, val level: String, val status: String, val progress: String, val pace: String, val targetMs: Long?, val parentTitle: String?, val reviewedMs: Long?,
-        val advancedBy: Int, val fraction: Double?, val visibility: String = "normal", val paused: Boolean = false,
-    )
-
     /** How big the copy was, for the first-build log (31 asks whether the catalogue copy is complete enough: it caps at [CAP] rows). */
     data class Counts(val rows: Int, val capped: Boolean, val byKind: Map<String, Int>, val areas: Int, val projects: Int, val routines: Int, val tasks: Int, val resources: Int, val archived: Int, val flagged: Int) {
         fun line(): String = "structure: $rows rows" + (if (capped) " (the cap of $CAP was reached: the copy may be incomplete)" else " of at most $CAP") +
@@ -93,10 +76,10 @@ object ParaTree {
 
     data class Tree(
         val projects: List<Project>, val areas: List<Area>, val resources: List<Row>, val archive: Archive, val flagged: List<Flagged>, val waiting: List<Waiting>, val counts: Counts,
-        /** 31/6.1 The Goals ladder, Direction first: the six rungs of [Ladder.of] when the caller passes them to [build] (empty otherwise). */
-        val goals: List<GoalRung> = emptyList(),
-        /** 31/6.2 The stored Goals, Direction first ([Ladder.rows]); empty until a goal exists. */
-        val goalRows: List<GoalRow> = emptyList(),
+        /** 40/1.1 Every change waiting for Gemini, item id to op word (hiding or not): a row shows it as plain information ([ParaOutline.pendingLabel]). */
+        val pending: Map<String, String> = emptyMap(),
+        /** 40/1.3 The official PARA health signals (cap of active projects, no home, two homes, empty projects): information only. */
+        val health: ParaHealth.Report = ParaHealth.Report(),
     ) {
         val isEmpty get() = counts.rows == 0
         fun area(id: String?): Area? = areas.firstOrNull { it.id == id }
@@ -107,7 +90,7 @@ object ParaTree {
     const val CAP = 5000
 
     private val ENDED = setOf("done", "dropped", "declined", "cancelled", "achieved", "resolved", "revised")
-    private val PEOPLE_AND_THINGS = setOf("Person", "Thing")
+    private val PEOPLE_AND_THINGS = setOf("Person")
     private val STRUCTURE = setOf("Area", "Project", "Resource")
 
     /** The kind a row is shown as: the first kind the catalogue lists (it already leaves out Note and Want), "Note" when it lists none. */
@@ -129,7 +112,7 @@ object ParaTree {
      */
     fun build(
         catalogue: List<CatalogueEntry>, ws: WorkingSet?, now: Long, slots: List<RoutineSchedule.Slot> = emptyList(), log: List<PhoneChange> = emptyList(),
-        stuck: Set<String> = emptySet(), privateAllowed: Boolean = true, goals: List<GoalRung> = emptyList(), goalRows: List<GoalRow> = emptyList(),
+        stuck: Set<String> = emptySet(), privateAllowed: Boolean = true,
     ): Tree {
         val all = catalogue.filter { privateAllowed || it.visibility == "normal" }
         val byId = all.associateBy { it.id }
@@ -175,7 +158,7 @@ object ParaTree {
                 .map { r -> RoutineRow(row(r), slots.filter { it.routineId == r.id }) }
             Area(
                 a.id, a.title, inArea.size, inArea.groupingBy(::kindOf).eachCount(), projects.filter { it.areaId == a.id }, routines, routines.flatMap { it.slots }.sortedWith(compareBy({ it.startMs ?: Long.MAX_VALUE }, { it.title })),
-                badges(a), a.visibility,
+                badges(a), a.visibility, inArea.sortedBy { it.title.lowercase() }.map(::row),
             )
         }
         val resources = live.filter { "Resource" in it.kinds }.filterNot(::hiddenByPending).map(::row)
@@ -190,7 +173,7 @@ object ParaTree {
             all.size, all.size >= CAP, all.groupingBy(::kindOf).eachCount(), areas.size, projects.size, live.count { "Routine" in it.kinds }, live.count { "Task" in it.kinds },
             resources.size, archive.total, flagged.size,
         )
-        return Tree(projects, areas, resources, archive, flagged, waiting, counts, goals, goalRows.filterNot { pending[it.id] in LEAVES })
+        return Tree(projects, areas, resources, archive, flagged, waiting, counts, pending, ParaHealth.of(live, ::row))
     }
 
     // ---- 31/2.4 where an item lives: Today links every item to its home here

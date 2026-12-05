@@ -28,7 +28,7 @@ object Briefs {
             "(Run the today brief. Read from the graph, never from the planned list: run SLIPPING and plan a step for each hard deadline in its lead time that has none, then TODAY 1, 2 and 3. Say " +
                 "appointments first, essentials, hard deadlines in their lead time, then the top few, and help with whatever is still winnable today. Keep it short.)"
         Kind.CHECKIN ->
-            "(Run the check-in. Read from the graph, never from the planned list: run SLIPPING and CHECKIN, raise at most three, ask for outcomes and record only what they confirm, and log what you raised as a Move. Keep it short.)"
+            "(Run the check-in. Read from the graph, never from the planned list: run SLIPPING and CHECKIN, raise at most three, ask for outcomes and record only what they confirm, and update next_nudge_at or log a nudge Event. Keep it short.)"
         Kind.BRIEF ->
             "(Run the full brief, in this order, reading from the graph and never from the planned list: SLIPPING (plan a step for each), MISSED, CHECKIN, then TODAY 1, 2 and 3, and read everything overdue and every " +
                 "hard deadline in its lead time whether or not a step is planned. Say what slipped, what is on today and the top things, with appointments first. Then write the basics (refresh the basics) " +

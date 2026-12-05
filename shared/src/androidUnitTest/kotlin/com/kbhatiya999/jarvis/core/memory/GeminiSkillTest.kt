@@ -7,11 +7,18 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class GeminiSkillTest {
-    /** docs/v3/gemini-skill.md, found from wherever Gradle runs the test. */
+    /** `docs/v3/gemini-skill.md` or the latest dated archive under `docs/archive`, found from wherever Gradle runs the test. */
     private fun docFile(): File {
         var dir: File? = File(System.getProperty("user.dir")).absoluteFile
-        while (dir != null && !File(dir, "docs/v3").isDirectory) dir = dir.parentFile
-        return File(checkNotNull(dir) { "docs/v3 not found above ${System.getProperty("user.dir")}" }, "docs/v3/gemini-skill.md")
+        while (dir != null && !File(dir, "docs").isDirectory) dir = dir.parentFile
+        val root = checkNotNull(dir) { "docs not found above ${System.getProperty("user.dir")}" }
+        val active = File(root, "docs/v3/gemini-skill.md")
+        if (active.parentFile.isDirectory) return active
+        val archived = File(root, "docs/archive").listFiles { f -> f.isDirectory }.orEmpty()
+            .sortedByDescending { it.name }
+            .map { File(it, "v3/gemini-skill.md") }
+            .firstOrNull { it.parentFile.isDirectory }
+        return checkNotNull(archived) { "docs/v3 or docs/archive/*/v3 not found under $root" }
     }
 
     @Test fun theDocumentInTheRepoIsTheOneTheCodeGenerates() {

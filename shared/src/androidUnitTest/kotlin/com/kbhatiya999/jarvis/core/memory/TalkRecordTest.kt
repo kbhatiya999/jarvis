@@ -117,9 +117,9 @@ class TalkRecordTest {
     @Test fun theSchemaHoldsTheNewLabelsAndTheSkillsReadAndWriteThem() {
         assertTrue(MemorySchema.VERSION >= 3)
         val ddl = MemorySchema.ddl.joinToString("\n")
-        for (want in listOf("FOR (n:Talk) REQUIRE n.id IS UNIQUE", "FOR (n:Step) REQUIRE n.id IS UNIQUE", "FOR (n:Basics) REQUIRE n.id IS UNIQUE")) assertTrue(want in ddl, want)
+        for (want in listOf("FOR (n:Talk) REQUIRE n.id IS UNIQUE", "FOR (n:Note) ON (n.kind)", "FOR (n:Basics) REQUIRE n.id IS UNIQUE")) assertTrue(want in ddl, want)
         val gemini = SkillText.gemini()
-        for (want in listOf("Record the session", "shape", "at most 7 tool calls", "talk=<id>", "RECENT TALKS", "TALKS ABOUT", "HAS_STEP", "source: 'gemini'")) assertTrue(want in gemini || want == "shape", want)
+        for (want in listOf("Record the session", "shape", "at most 7 tool calls", "talk=<id>", "RECENT TALKS", "TALKS ABOUT", "source: 'gemini'")) assertTrue(want in gemini || want == "shape", want)
         for (lane in listOf(Lane.ANSWER, Lane.DEEP, Lane.BRIEF)) {
             val text = SkillKit.compose(lane, "UTC", "name kb", "now", 8, thirdParty = false)
             assertTrue("Talk {id, started_at" in text && "RECENT TALKS" in text && "TALKS ABOUT" in text && "record a talk" in text, "$lane reads and can write talks")

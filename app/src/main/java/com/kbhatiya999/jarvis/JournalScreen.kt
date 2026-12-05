@@ -52,7 +52,7 @@ fun JournalScreen(vm: JarvisViewModel) {
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) vm.startJournalTalk() }
     LaunchedEffect(Unit) { memory.journalOpened() }
 
-    Page("Journal", null, action = {
+    Page("Journal", onBack = { vm.closeScreen() }, action = {
         AppButton("Read again", ButtonKind.Text) { note = "Reading…"; scope.launch { note = if (memory.refreshJournal()) "Read just now." else "Could not read your journal now." } }
     }) {
         Block("Write it down") {
@@ -66,8 +66,8 @@ fun JournalScreen(vm: JarvisViewModel) {
             PrefChoice(listOf("private" to "Private", "normal" to "Normal", "vault" to "Vault"), visibility) { visibility = it }
             Hint(when (visibility) {
                 "vault" -> "Vault: never counted, offered or sorted, and not read unless you ask."
-                "normal" -> "Normal: it can be sorted into lessons and a mood reading, and what comes from it is not private."
-                else -> "Private: it can be sorted into lessons and a mood reading. It is never shown to other models."
+                "normal" -> "Normal: it can be sorted into notes and a mood reading, and what comes from it is not private."
+                else -> "Private: it can be sorted into notes and a mood reading. It is never shown to other models."
             })
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppButton("Save", ButtonKind.Done, enabled = text.isNotBlank()) {
@@ -89,7 +89,7 @@ fun JournalScreen(vm: JarvisViewModel) {
         if (unsorted > 0) {
             Block(tone = CardTone.Highlight) {
                 Text(if (unsorted == 1) "1 entry is not sorted yet" else "$unsorted entries are not sorted yet", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                Hint("They become lessons and a mood reading in your memory. This phone does not sort the journal.")
+                Hint("They become notes and a mood reading in your memory. This phone does not sort the journal.")
             }
         }
 

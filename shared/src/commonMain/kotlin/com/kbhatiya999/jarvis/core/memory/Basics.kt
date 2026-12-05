@@ -76,4 +76,52 @@ object Basics {
         (o["unsorted"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 }?.let { parts += "$it unsorted" }
         return parts.joinToString("; ").take(maxChars).ifEmpty { null }
     }
+
+    // ---- 40/4.5 anchors and migrate_check: two more keys of the payload, written by the skill, read-only on the phone
+
+    /**
+     * One of the day's hard constraints, as the owner said it (the payload's `anchors`, a JSON array of
+     * `{"label": text, "at": "HH:MM", "kind": "wake|start|meal|fixed|sleep" (optional, default fixed), "ready_by": "HH:MM" (optional), "days": [ISO weekdays 1 to 7] (optional, absent = every day)}`).
+     * [atMin] and [readyByMin] are minutes after local midnight, 0 to 1439. `ready_by` is when what the anchor needs must be done ("cooking 20:00" with `ready_by` "19:30"); it is before `at` on the same day.
+     * A `sleep` anchor is when the owner wants to be asleep by: "00:30" is 30, which belongs to the END of the day it is written for (the night after), so day math must treat a sleep anchor earlier than the
+     * day's wake anchor as "after midnight". An anchor with an unreadable `at` is dropped, never guessed. The phone only reads them; a later step does the day math.
+     */
+    data class Anchor(val label: String, val atMin: Int, val kind: String = "fixed", val readyByMin: Int? = null, val days: Set<Int> = emptySet()) {
+        /** True on [isoDay] (1 Monday to 7 Sunday); an empty day list is every day. */
+        fun on(isoDay: Int) = days.isEmpty() || isoDay in days
+    }
+
+    /** One item the skill says was pushed back [count] times or more (the payload's `migrate_check`: `{"id", "title", "migration_count": N, "last_migrated_at": "YYYY-MM-DD"}`, items with a count of 3 or more). */
+    data class Migrating(val id: String, val title: String, val count: Int, val lastMigratedAt: String?)
+
+    private fun minutesOf(t: String?): Int? {
+        val q = t?.trim()?.split(':') ?: return null
+        if (q.size != 2) return null
+        val h = q[0].toIntOrNull() ?: return null
+        val m = q[1].toIntOrNull() ?: return null
+        return if (h in 0..23 && m in 0..59) h * 60 + m else null
+    }
+
+    private fun payloadObject(payload: String?): JsonObject? = try { Json.parseToJsonElement(payload ?: return null) as? JsonObject } catch (e: Exception) { null }
+
+    /** The anchors of [payload] (empty when there are none or the payload is not JSON). Kinds the phone does not know are kept as `fixed`. */
+    fun anchors(payload: String?): List<Anchor> = (payloadObject(payload)?.get("anchors") as? JsonArray).orEmpty().mapNotNull { e ->
+        val o = e as? JsonObject ?: return@mapNotNull null
+        fun text(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull
+        val at = minutesOf(text("at")) ?: return@mapNotNull null
+        val kind = text("kind")?.lowercase()?.takeIf { it in ANCHOR_KINDS } ?: "fixed"
+        Anchor(
+            label = text("label").orEmpty(), atMin = at, kind = kind, readyByMin = minutesOf(text("ready_by")),
+            days = (o["days"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.intOrNull }.filter { it in 1..7 }.toSet(),
+        )
+    }
+
+    val ANCHOR_KINDS = setOf("wake", "start", "meal", "fixed", "sleep")
+
+    /** The items the skill says were migrated three times or more (empty when none or no payload). */
+    fun migrateCheck(payload: String?): List<Migrating> = (payloadObject(payload)?.get("migrate_check") as? JsonArray).orEmpty().mapNotNull { e ->
+        val o = e as? JsonObject ?: return@mapNotNull null
+        fun text(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull
+        Migrating(text("id") ?: return@mapNotNull null, text("title").orEmpty(), (o["migration_count"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null, text("last_migrated_at"))
+    }
 }

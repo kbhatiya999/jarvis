@@ -234,7 +234,7 @@ class WhatIfTest {
     @Test fun movingTheOnlyStepLeavesTheDeadlineSqueezedWhenItLandsAfterIt() {
         val i = k.input(dues = listOf(k.due("report", 8, lead = 2)), steps = listOf(k.step("s", 1, about = "report")))
         val w = Lookahead.whatIf(i, k.TODAY, 14, listOf(Lookahead.Change.MoveStep("s", k.at(12, 9))))
-        assertTrue(w.diff.deadlines.any { it.id == "report" && "squeezed" in it.note })
+        assertTrue(w.diff.deadlines.any { it.id == "report" && "no room" in it.note })
         assertTrue(w.diff.flagsMade.any { it.second.kind == Lookahead.FlagKind.SQUEEZE })
         val fixed = Lookahead.whatIf(k.input(dues = listOf(k.due("report", 8, lead = 2))), k.TODAY, 14, emptyList())
         assertTrue(fixed.before.flags.any { it.second.kind == Lookahead.FlagKind.SQUEEZE })

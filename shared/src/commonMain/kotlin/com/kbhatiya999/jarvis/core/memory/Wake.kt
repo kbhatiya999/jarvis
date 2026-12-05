@@ -127,13 +127,17 @@ object WakePlanner {
         now: Long, ws: WorkingSet?, rules: WakeRules, log: WakeLog, quietUntil: Long, quotaUntil: Long, clock: AgentClock, exactMoveIds: Set<String> = emptySet(),
         exactTimers: List<ReminderIdentity.Timer> = emptyList(), slots: List<RoutineSchedule.Slot> = emptyList(), talkedAbout: List<Pair<String, Long>> = emptyList(),
         ledger: Ledger = Ledger.EMPTY,
+        /** 40/4.1 The ask windows in force: a planned talk or a look around waits for the next one (a hard deadline of urgency 3 does not wait, it may pass as a quiet notification). */
+        asks: AskWindows.Windows = AskWindows.Windows.EMPTY,
+        /** 40/6.2 and 40/6.3 The phone's own derived raises about the day (readiness checks, the deadline sentinel): planned for like routine slots. */
+        derived: List<Intention> = emptyList(),
     ): WakePlan? {
         if (!rules.enabled) return null
         val afterTalk = if (log.lastSpokeAt > 0) log.lastSpokeAt + gap(rules, log) else 0L
         val earliest = maxOf(now + 30_000, log.lastWakeAt + WAKE_LOOP_GUARD_MS, afterTalk, quietUntil, quotaUntil)
         val c = ArrayList<WakePlan>()
         // 30/3.2 a step the ledger says was dealt with is not waited for, and one raised and ignored waits for the end of its item's back-off (1 h, 2 h, 4 h ... a day), whatever the wait between talks is.
-        WakeCandidates.steps(ws, slots, now, talkedAbout, exactMoveIds, exactTimers, ledger).forEach { c += WakePlan(maxOf(WakeCandidates.effectiveMs(it, ledger), earliest), WakeReason.PLANNED, it.aboutId, it.moveId) }
+        WakeCandidates.steps(ws, slots, now, talkedAbout, exactMoveIds, exactTimers, ledger, derived).forEach { c += WakePlan(maxOf(WakeCandidates.effectiveMs(it, ledger), earliest), WakeReason.PLANNED, it.aboutId, it.moveId) }
         if (log.followUpAt > 0) c += WakePlan(maxOf(log.followUpAt, earliest), WakeReason.FOLLOW_UP)
         if (log.retryAt > 0) c += WakePlan(maxOf(log.retryAt, earliest), WakeReason.RETRY, log.pendingTalkAbout)
         // The regular look comes a floor interval after the last one (or from now, the first time), so it never pushes ahead of a planned talk.
@@ -147,6 +151,12 @@ object WakePlanner {
         if (rules.isQuiet(clock.hour(plan.at))) {
             val awake = firstAwake(plan.at, rules, clock)
             plan = plan.copy(at = awake, reason = if (plan.reason == WakeReason.FLOOR) morning else plan.reason)
+        }
+        // 40/4.1 a planned talk or a regular look waits for an ask window that is open and not used up, outside quiet hours; the quiet rules above still hold at that moment
+        if (!asks.isEmpty && (plan.reason == WakeReason.PLANNED || plan.reason == WakeReason.FLOOR)) {
+            val aboutTitle = ws?.intentions?.firstOrNull { it.aboutId == plan.aboutId }?.about.orEmpty()
+            val urgent = plan.reason == WakeReason.PLANNED && (ws?.deadlines?.firstOrNull { it.id == plan.aboutId }?.urgency(plan.at) ?: 0) >= Urgency.MAX
+            if (!urgent) AskWindows.nextOpen(plan.at, asks, clock, ledger, plan.aboutId.orEmpty(), aboutTitle) { !rules.isQuiet(clock.hour(it)) }?.takeIf { it > plan.at }?.let { plan = plan.copy(at = it) }
         }
         val day = clock.localDate(plan.at)
         val spoken = if (log.day == day) log.spokenToday else 0
@@ -210,6 +220,8 @@ object WakeSituation {
         brief: String? = null,
         /** 31/6.4 The evening wrap's line about a waiting review ([Reviews.wrapLine]); null for any other wake or when none waits. */
         reviewLine: String? = null,
+        /** 40/4.2 For an item at the neglect threshold: its id and the sentence that says the history in plain words ([Neglect.sentence]). */
+        history: Map<String, String> = emptyMap(),
     ): String = buildString {
         append("It is ").append(clock.describe(now)).append(". ")
         val several = spoken.size > 1 || offered.isNotEmpty()
@@ -217,7 +229,7 @@ object WakeSituation {
             // 30/3.3 several things are due together: one talk, in this order, at most [maxSpoken]; the rest are only offered.
             WakeReason.PLANNED -> if (several) {
                 append("Several things are due together. Raise them in ONE short talk, in this order (at most ").append(maxSpoken).append("): ")
-                spoken.forEachIndexed { n, e -> append(n + 1).append(". ").append(describeItem(e, ws, clock, now)).append(' ') }
+                spoken.forEachIndexed { n, e -> append(n + 1).append(". ").append(describeItem(e, ws, clock, now, history)).append(' ') }
                 if (offered.isNotEmpty()) append("Also waiting, only offered (say in a few words that more is waiting and ask if they want it; do not read it out): ").append(offered.joinToString("; ") { "\"${it.candidate.title}\"" }).append(". ")
             } else if (slot != null) {
                 // 30/2.3 a routine's window is ending and nothing was reported: no Move was planned, the schedule is the plan.
@@ -245,7 +257,7 @@ object WakeSituation {
         // 30/3.3 the look, the morning, the evening and the follow-up are given what is urgent, in order, as the planned talk is.
         if (plan.reason != WakeReason.PLANNED && plan.reason != WakeReason.RETRY && (spoken.isNotEmpty() || offered.isNotEmpty())) {
             append("Raise at most ").append(maxSpoken).append(" of these, in this order, in ONE short talk: ")
-            spoken.forEachIndexed { n, e -> append(n + 1).append(". ").append(describeItem(e, ws, clock, now)).append(' ') }
+            spoken.forEachIndexed { n, e -> append(n + 1).append(". ").append(describeItem(e, ws, clock, now, history)).append(' ') }
             if (offered.isNotEmpty()) append("Also waiting, only offered (do not read it out): ").append(offered.joinToString("; ") { "\"${it.candidate.title}\"" }).append(". ")
         }
         // 30/3.2 what was already raised today is not raised again.
@@ -261,7 +273,7 @@ object WakeSituation {
     }
 
     /** One item of a batch in plain words: what it is, why, how urgent, and when it is due. A private item's reason is left out, as for a single talk. */
-    private fun describeItem(e: WakeCandidates.Entry, ws: WorkingSet?, clock: AgentClock, now: Long): String = buildString {
+    private fun describeItem(e: WakeCandidates.Entry, ws: WorkingSet?, clock: AgentClock, now: Long, history: Map<String, String> = emptyMap()): String = buildString {
         val c = e.candidate
         val i = e.intention
         if (e.slot != null) append("the routine \"").append(c.title).append("\" (id ").append(c.id).append("), its window is ending and nothing was reported")
@@ -270,6 +282,8 @@ object WakeSituation {
         if (c.dueMs != null && e.slot == null) append(", ").append(if (c.dueMs < now) "was due " else "due ").append(clock.describe(c.dueMs))
         if (c.urgency > 0) append(" [urgency ").append(c.urgency).append(" of ").append(Urgency.MAX).append(']')
         append('.')
+        // 40/4.2 the history is the phone's own count, said in its words; whatever they answer is passed on, nothing is dropped or moved by you
+        history[c.id]?.let { append(" Say its history in these words: \"").append(it).append("\" Whatever they answer, pass it to consult_mind; never drop or move it yourself.") }
     }
 }
 
@@ -308,7 +322,7 @@ object PlanCheck {
     const val QUERY = "MATCH (w {id: \$id}) OPTIONAL MATCH (w)-[:FROM]->(e:Event {type: 'said'}) WITH w, collect(e.title)[0] AS words " +
         "CALL { WITH w OPTIONAL MATCH (t:Talk)-[:ABOUT]->(w) WITH t ORDER BY t.ended_at DESC LIMIT 1 RETURN t.summary AS talk } " +
         "RETURN w.title AS title, w.status AS status, EXISTS { (w)-[:IN]->(:Archive) } AS archived, " +
-        "COUNT { MATCH (m:Move)-[:ABOUT]->(w) WHERE m.outcome = 'pending' AND m.action <> 'hold' } AS pending, w.next_nudge_at IS NOT NULL AS nudge, " +
+        "CASE WHEN w.next_nudge_at IS NOT NULL THEN 1 ELSE 0 END AS pending, w.next_nudge_at IS NOT NULL AS nudge, " +
         "words, talk, w.repeat_every_min AS every, w.repeat_left AS left, coalesce(w.visibility, 'normal') AS vis"
 
     fun gone(status: String?, archived: Boolean, pending: Long, nudge: Boolean): String? = when {
