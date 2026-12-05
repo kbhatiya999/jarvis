@@ -1,6 +1,6 @@
 # Jarvis Architecture (System Map & Boundaries)
 
-**Last verified:** 2026-12-05 (`SCHEMA_VERSION = 5`, `SKILL_VERSION = "17"`)  
+**Last verified:** 2026-12-05 (`SCHEMA_VERSION = 5`, `SKILL_VERSION = "18"`)  
 **Historical specs & handover pages:** [docs/archive/2026-12-05/](archive/2026-12-05/)
 
 Jarvis is a **zero-server**, offline-first personal assistant built on **Kotlin Multiplatform** (`shared/commonMain`) + **Android Jetpack Compose** (`app/`), backed directly by **Neo4j AuraDB** and **Gemini** (Gemini Live voice + Gemini Web skill).
@@ -30,7 +30,7 @@ Jarvis is a **zero-server**, offline-first personal assistant built on **Kotlin 
    - **Never** directly edits PARA containers (`Area`, `Project`, `Resource`, `Archive`). `Structure` is strictly view-only on mobile.
    - `TimedReminders` handles OS alarm scheduling only for synced `:Want.next_nudge_at` reminders (no separate client reminder database).
 
-2. **Gemini Web Skill (`SKILL_VERSION = "17"`):**
+2. **Gemini Web Skill (`SKILL_VERSION = "18"`):**
    - Clarifies `Capture` inbox items into PARA / GTD / BuJo nodes via strict Cypher templates (`SkillParts.kt`).
    - Settles `PhoneChange` rows (`applied` / `rejected` / `needs-asking`) and bumps `PhoneSync.version` so the phone refreshes cleanly.
    - Rebuilds the `Basics` summary payload (`anchors`, `migrate_check`, deadlines, overdue/top items).

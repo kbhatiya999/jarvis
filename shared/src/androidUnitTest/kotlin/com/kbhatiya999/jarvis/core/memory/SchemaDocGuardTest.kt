@@ -48,4 +48,13 @@ class SchemaDocGuardTest {
             }
         }
     }
+
+    @Test fun initCypherMatchesMemorySchema() {
+        val header = "// Generated from MemorySchema.ddl + SEED_ONE (do not edit by hand; regenerate with JARVIS_WRITE_INIT_CYPHER=1)\n"
+        val expected = header + (MemorySchema.ddl + listOf(MemorySchema.SEED_ONE, "CALL db.awaitIndexes(60)")).joinToString(";\n", postfix = ";\n")
+        val file = java.io.File(docs, "init.cypher")
+        if (System.getenv("JARVIS_WRITE_INIT_CYPHER") == "1") file.writeText(expected)
+        kotlin.test.assertTrue(file.isFile, "docs/init.cypher is missing: regenerate with JARVIS_WRITE_INIT_CYPHER=1")
+        kotlin.test.assertEquals(expected, file.readText(), "docs/init.cypher is stale: regenerate with JARVIS_WRITE_INIT_CYPHER=1")
+    }
 }

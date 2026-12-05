@@ -72,3 +72,15 @@
   - **Read & Coach:** `next_actions` (optional `@context`), `day_ripple` (local anchor what-if), `readiness_check`, `consult_mind` (`NON_BLOCKING`), `read_back` (`NON_BLOCKING`).
   - **Session / App:** `hand_to_gemini`, `go_quiet`, `save_journal` (**defaults `visibility` to `"private"` without blocking to ask**; supports `private|normal|vault`), `show_screen` (`chat|now|review|structure|journal|settings`), `send_message`, `set_listen_mode`, `set_gemini_target`, `stay_silent`, `end_conversation`.
 - **Single Reminder Pipeline:** Both Voice (`remind`/`postpone`/`cancel_reminder`) and UI act on unified `:Want.next_nudge_at` via `Memory.kt` -> `PhoneChange`; `TimedReminders.armForStep` only schedules local OS alarms for already-planned reminders. Standalone split-brain voice reminder tools (`set_timed_reminder`, `move_timed_reminder`, `cancel_timed_reminder`, `list_timed_reminders`) are removed.
+
+---
+
+## 5. Standalone Gemini Web Skill Mode (`SkillParts.kt` / `SKILL_VERSION = "18"`)
+
+When a user runs `user:jarvis` in Gemini Web with Neo4j AuraDB **without** the Android app (`PhoneSync {id: 'phone'}` does not exist):
+- **Fresh DB Bootstrap (`SETUP` or `docs/init.cypher`):** Empty DBs can be initialized in one paste via `docs/init.cypher` (generated from `MemorySchema.ddl` + `SEED_ONE`, guarded by `SchemaDocGuardTest`) or across turns via `SETUP`.
+- **Starter Areas (`shape.fileArea`):** When `0` active `Area`s exist, Gemini offers starter PARA Areas (`Work`, `Health`, `Home`, `Money`, `Relationships`, `Self`, or custom) and creates chosen ones via `SHAPE_FILE_AREA`.
+- **`PhoneSync`-Gated Behavior (`Q_BASICS_AGE` -> `has_phone`):**
+  - `ASK_BASICS`: Skips the automatic 10-call `Basics` refresh when `has_phone` is false (runs only on explicit user request).
+  - `HOST_GEMINI`: Keeps `"never schedule in Gemini"` when `PhoneSync` exists (Android handles alarms); in Standalone Mode, skips phone-change chatter and notes that `next_nudge_at` reminders are passive check-in targets unless Gemini's own scheduled actions are used.
+- **Journal Default (`ASK_JOURNAL`):** Defaults `visibility` to `"private"` without blocking to ask (`"normal"` / `"vault"` only when explicitly requested), matching Android Voice.

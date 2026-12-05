@@ -18,6 +18,7 @@ class TemplatesTest {
             "shape.fileTask" to setOf("home", "event", "title"),
             "shape.fileProject" to setOf("event", "area", "title", "outcome", "due_kind", "open_ended", "criticality", "horizon"),
             "shape.fileResource" to setOf("event", "title", "topic"),
+            "shape.fileArea" to setOf("slug", "title", "standard", "charter", "visibility", "parent"),
             "shape.waitFor" to setOf("want", "waiting_on", "person"),
             "shape.fileInbox" to setOf("event", "title"),
             "shape.result" to setOf("want", "outcome", "note"),
