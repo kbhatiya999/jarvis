@@ -58,8 +58,8 @@ class StructureScreenGuardTest {
         assertTrue("ParaOutline.reveal(tree, focus)" in para)
     }
 
-    @Test fun theStructureIsReachedFromSettingsFromShowScreenAndFromTheBar() {
-        assertTrue("PrefRow(\"Your structure\"" in code("GeminiAppScreen.kt") && "vm.go(\"para\")" in code("GeminiAppScreen.kt"), "Settings, Memory & Gemini")
+    @Test fun theStructureIsReachedFromShowScreenAndFromTheBar() {
+        assertTrue("BottomBar(" in code("MainActivity.kt") && "\"para\"" in code("MainActivity.kt"), "Structure is reached from the bottom bar")
         assertEquals("para", Screens.parse("show me the structure"))
         assertEquals("para", Screens.parse("open the projects"))
         assertEquals(Screens.REVIEW, Screens.parse("plan"))

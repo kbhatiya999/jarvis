@@ -16,8 +16,8 @@ class HandOffOnlyInGeminiTabGuardTest {
 
     /** The mechanism and the one place: everything else is scanned. */
     private val allowed = setOf("GeminiTabScreen.kt", "GeminiHandOff.kt", "GeminiAccountWatcher.kt")
-    /** Setup screens (plus dedicated Gemini setup page) may open Gemini setup pages / run the setup test directly without bouncing back to GeminiTabScreen. */
-    private val skillSetupScreens = setOf("GeminiSetupScreens.kt", "SetupScreen.kt", "GeminiSteps.kt", "GeminiAppScreen.kt")
+    /** Dedicated setup screens may open Gemini Skills/Connectors directly so copying does not bounce back to GeminiTabScreen. */
+    private val skillSetupScreens = setOf("GeminiSetupScreens.kt", "SetupScreen.kt", "GeminiSteps.kt")
 
     /** The code of a file: comments dropped (a doc may say what moved). */
     private fun code(f: java.io.File) = f.readLines().filterNot { val t = it.trim(); t.startsWith("*") || t.startsWith("//") || t.startsWith("/*") }
@@ -46,7 +46,6 @@ class HandOffOnlyInGeminiTabGuardTest {
             // the kit defines GeminiLink and the generic link button (which opens any site) and may name them; setup screens may open GeminiPage.SKILLS directly; nothing else
             val tokens = when (f.name) {
                 "UiKit.kt" -> callTokens - setOf("GeminiLink(", "GeminiPage.", "gemini.google")
-                "GeminiAppScreen.kt" -> callTokens - setOf("GeminiLink(", "GeminiPage.", "startGeminiTest")
                 in skillSetupScreens -> callTokens - setOf("GeminiLink(", "GeminiPage.")
                 else -> callTokens
             }
@@ -67,19 +66,16 @@ class HandOffOnlyInGeminiTabGuardTest {
 
     @Test fun theGeminiLinkIsDefinedOnlyInTheKitAndHandOffChatStaysInTheTab() {
         val users = screens().filter { it.name != "UiKit.kt" && it.name !in skillSetupScreens && "GeminiLink(" in code(it) }.map { it.name }
-        assertTrue(users.isEmpty() || users == listOf("GeminiTabScreen.kt"), "non-setup links to Gemini only live on GeminiTabScreen/GeminiAppScreen: $users")
-        for (s in skillSetupScreens - "GeminiAppScreen.kt") assertTrue("GeminiPage.CHAT" !in code(s), "$s must not open Gemini chat")
+        assertEquals(listOf("GeminiTabScreen.kt"), users, "non-setup links to Gemini stay on the Sync tab only")
+        for (s in skillSetupScreens) assertTrue("GeminiPage.CHAT" !in code(s), "$s must not open Gemini chat")
         assertFalse("GeminiTargetIconButton" in code("UiKit.kt") || "GeminiMicIconButton" in code("UiKit.kt"), "the bar's Gemini icons are gone")
         assertFalse("onGemini" in code("UiKit.kt"), "the message bar has no Gemini button")
     }
 
-    @Test fun theTabHoldsTheHandOffAndGeminiSetupHoldsTheSetupLinksAndTest() {
+    @Test fun theTabHoldsTheHandOffAndTest() {
         val tab = code("GeminiTabScreen.kt")
-        for (need in listOf("memory.handOffBacklog()", "memory.reconnectJarvisMemory()", "memory.dropWaiting(", "fun geminiTabBadge("))
-            assertTrue(need in tab, "the Gemini tab has $need")
-        val setup = code("GeminiAppScreen.kt")
-        for (need in listOf("memory.startGeminiTest()", "GeminiLink(GeminiPage.CONNECTORS", "GeminiLink(GeminiPage.SKILLS", "GeminiLink(GeminiPage.CHAT"))
-            assertTrue(need in setup, "Gemini setup has $need")
+        for (need in listOf("memory.handOffBacklog()", "memory.reconnectJarvisMemory()", "memory.startGeminiTest()", "memory.dropWaiting(", "GeminiLink(GeminiPage.CHAT", "fun geminiTabBadge("))
+            assertTrue(need in tab, "the Sync tab has $need")
         assertFalse("fillMaxWidth" in tab, "no full-width button on the tab")
         assertTrue("geminiBadge = geminiTabBadge(vm)" in code("MainActivity.kt"), "the bar's dot also says something waits")
     }

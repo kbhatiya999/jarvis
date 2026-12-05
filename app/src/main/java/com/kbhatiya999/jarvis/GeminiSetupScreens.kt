@@ -17,15 +17,13 @@ import com.kbhatiya999.jarvis.core.memory.GeminiSkill
 import com.kbhatiya999.jarvis.core.memory.SkillText
 
 /**
- * 18/2.1, then 35/2.2: the Gemini connector and the Gemini skill, each its own page in Settings. Each is a [Playbook] now (one step at a time, one sentence, copy rows and compact buttons), under one status line
- * that says whether it is added and takes it back. The connector page is where Gemini is pointed at the memory; the skill page is what Gemini is taught (and the way to update it when Gemini's copy is older).
- * First-time setup with pictures is still the wizard (Setup).
+ * Connector (screen `gemini-connector`) and Skill (screen `gemini-skill`): standalone single-screen Gemini setup pages.
  */
 @Composable
 fun GeminiConnectorScreen(vm: JarvisViewModel) {
     val settings = vm.jarvis.memory.settings.live()
     var showSteps by remember { mutableStateOf(false) }
-    Page("Gemini connector", onBack = { vm.closeScreen() }) {
+    Page("Connector", onBack = { vm.closeScreen() }) {
         Block("Gemini connector") {
             Text(if (settings.connectorAdded) "${GeminiSkill.CONNECTOR_NAME}: added in Gemini" else "Not added in Gemini yet", color = if (settings.connectorAdded) Ui.Ok else Ui.Warn, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -64,7 +62,7 @@ fun GeminiSkillScreen(vm: JarvisViewModel) {
     var note by remember { mutableStateOf<String?>(null) }
     var showSteps by remember { mutableStateOf(false) }
     val conv = convertNote(settings).trim()
-    Page("Gemini skill", onBack = { vm.closeScreen() }) {
+    Page("Skill", onBack = { vm.closeScreen() }) {
         Block("Gemini skill") {
             Text(
                 when { !settings.skillAdded -> "Skill not added yet"; older -> "Gemini has version $gemini, this app ${SkillText.SKILL_VERSION}"; else -> "Skill added, version ${SkillText.SKILL_VERSION}" + if (settings.geminiTested) ", tested" else "" },

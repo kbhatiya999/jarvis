@@ -29,7 +29,7 @@ import com.kbhatiya999.jarvis.core.memory.GeminiLinks
  */
 @Composable
 fun GoogleAccountScreen(vm: JarvisViewModel) {
-    Page("Google users", onBack = { vm.closeScreen() }) { GoogleUsersBlock(vm) }
+    Page("Google accounts", onBack = { vm.closeScreen() }) { GoogleUsersBlock(vm) }
 }
 
 /** The Google users (the list, the default, add one, the guide): the page above and a section of Accounts (11/2.2). */

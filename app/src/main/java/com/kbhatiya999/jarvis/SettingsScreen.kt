@@ -36,6 +36,7 @@ import com.kbhatiya999.jarvis.core.memory.SetupGuide
 @Composable
 fun SettingsScreen(vm: JarvisViewModel) {
     val settings = vm.jarvis.memory.settings.live()
+    val ws = vm.jarvis.memory.workingSet.observe()?.takeIf { vm.jarvis.memory.currentWorkingSet() != null }
     val steps = rememberSetupSteps(vm)
     val (done, total) = SetupGuide.progress(steps)
     Page("Settings", null) {
@@ -51,30 +52,34 @@ fun SettingsScreen(vm: JarvisViewModel) {
         EveryDayRows(vm)
         PhoneCopyRows(vm)
 
-        Group("Memory & Gemini") {
-            PrefRow("Sync & hand-off", "Waiting queue, Basics snapshot, and Reconnect memory", onClick = { vm.open("gemini", "settings") }) { if (geminiTabBadge(vm)) Chip("Waiting", ChipKind.Warn) }
-            PrefRow("Gemini setup", geminiSetupSummary(settings), onClick = { vm.open("gemini-app", "settings") }) { GeminiSetupChip(settings) }
-            PrefRow("Gemini automation", "Experimental Gemini helper, hand-off routing, and auto-fill", onClick = { vm.open("gemini-automation", "settings") })
-            PrefRow("Memory database", memorySummary(settings), onClick = { vm.open("memory", "settings") }, last = true) { MemoryChip(settings) }
+        Group("Gemini") {
+            PrefRow("Sync", "Waiting queue, Basics snapshot, Reconnect, and Test", onClick = { vm.open("gemini", "settings") }) { if (geminiTabBadge(vm)) Chip("Waiting", ChipKind.Warn) }
+            PrefRow("Connector", if (settings.connectorAdded) "${com.kbhatiya999.jarvis.core.memory.GeminiSkill.CONNECTOR_NAME}, added" else "Not added yet in Gemini", onClick = { vm.open("gemini-connector", "settings") }) { Chip(if (settings.connectorAdded) "Added" else "To do", if (settings.connectorAdded) ChipKind.Ok else ChipKind.Warn) }
+            PrefRow("Skill", skillSummary(settings, ws?.geminiSkillVersion), onClick = { vm.open("gemini-skill", "settings") }) { SkillChip(settings, ws?.geminiSkillVersion) }
+            PrefRow("Automation", "Gemini helper, hand-off routing, and auto-fill", onClick = { vm.open("gemini-automation", "settings") })
+            PrefRow("Memory", memorySummary(settings), onClick = { vm.open("memory", "settings") }, last = true) { MemoryChip(settings) }
         }
 
-        Group("Voice & behavior") {
-            PrefRow("Voice & wake", talkingSummary(vm), onClick = { vm.open("talking", "settings") })
-            PrefRow("Proactive & quiet hours", jarvisSummary(vm), onClick = { vm.open("jarvis", "settings") }, last = true)
+        Group("Coaching") {
+            PrefRow("Voice", talkingSummary(vm), onClick = { vm.open("talking", "settings") })
+            PrefRow("Proactive", jarvisSummary(vm), onClick = { vm.open("jarvis", "settings") })
+            PrefRow("Limits", "Last 7 days, talk limits, ask windows, brief cooldowns, reviews", onClick = { vm.open("coaching-limits", "settings") }, last = true)
         }
 
-        Group("Accounts & models") {
-            PrefRow("Accounts & API keys", accountsSummary(settings), onClick = { vm.open("accounts", "settings") }) { KeysChip(settings) }
-            PrefRow("Models & usage", modelsSummary(settings), onClick = { vm.open("models", "settings") }, last = true)
+        Group("Accounts") {
+            PrefRow("Google accounts", settings.webEmail() ?: "Not set: the email you use with Gemini", onClick = { vm.open("google-account", "settings") })
+            PrefRow("API keys", keysSummary(settings), onClick = { vm.open("accounts", "settings") }) { KeysChip(settings) }
+            PrefRow("Models", modelsSummary(settings), onClick = { vm.open("models", "settings") })
+            PrefRow("Usage", "Model call prompts, token sizes, and recent calls", onClick = { vm.open("calls", "settings") }, last = true)
         }
 
-        Group("This phone & help") {
-            PrefRow("Permissions & device access", permissionsSummary(), onClick = { vm.open("permissions", "settings") }) { PermissionsChip() }
-            PrefRow("Privacy & data", "Talk recordings, chats kept on this phone, export your memory", onClick = { vm.open("privacy", "settings") })
+        Group("Phone") {
+            PrefRow("Permissions", permissionsSummary(), onClick = { vm.open("permissions", "settings") }) { PermissionsChip() }
+            PrefRow("Privacy", "Talk recordings, chats kept on this phone, export your memory", onClick = { vm.open("privacy", "settings") })
             PrefRow("Languages", languageSummary(vm), onClick = { vm.open("languages", "settings") })
             PrefRow("Appearance", themeSummary(), onClick = { vm.open("appearance", "settings") })
-            PrefRow("Help & glossary", "How Jarvis works in everyday moments", onClick = { vm.open("help", "settings") })
-            PrefRow("Diagnostics", "Self-check, logs, phone copy snapshot, run setup again", onClick = { vm.open("advanced", "settings") }, last = true)
+            PrefRow("Diagnostics", "Self-check, logs, phone copy snapshot, run setup again", onClick = { vm.open("advanced", "settings") })
+            PrefRow("Help", "How Jarvis works in everyday moments", onClick = { vm.open("help", "settings") }, last = true)
         }
     }
 }
@@ -128,13 +133,20 @@ internal fun jarvisSummary(vm: JarvisViewModel): String {
     return how + " · " + limitsLabel(settings, active) + if (active.quietHours) " · quiet " + HourRange.describe(active.quietRanges).removePrefix("quiet ") else ""
 }
 
-/** "3 of 4 keys working · you@gmail.com": the Accounts row in one line. */
+/** "3 of 4 keys working": the API keys row in one line. */
 @Composable
-internal fun accountsSummary(settings: MemorySettings): String {
+internal fun keysSummary(settings: MemorySettings): String {
     settings.live()
     val working = Provider.entries.count { settings.keyUsable(it) }
     val expected = Provider.entries.count { !it.optional || settings.key(it) != null }
-    return "$working of $expected keys working · " + (settings.webEmail() ?: "no Google email yet")
+    return "$working of $expected keys working"
+}
+
+/** "3 of 4 keys working · you@gmail.com": summary for the Every day Accounts shortcut. */
+@Composable
+internal fun accountsSummary(settings: MemorySettings): String {
+    settings.live()
+    return keysSummary(settings) + " · " + (settings.webEmail() ?: "no Google email yet")
 }
 
 @Composable
@@ -154,24 +166,28 @@ internal fun memorySummary(settings: MemorySettings): String = when (settings.li
     MemoryState.READY -> "Signed in · database ready"
 }
 
-/** One-line summary of Gemini setup state for Settings. */
+/** One-line summary of the Gemini skill state for Settings. */
 @Composable
-internal fun geminiSetupSummary(settings: MemorySettings): String = when {
-    settings.live().geminiSkipped -> "Gemini skipped"
-    settings.geminiTested -> "Connector, skill & test work"
-    settings.connectorAdded && settings.skillAdded -> "Connector & skill added · test pending"
-    settings.connectorAdded -> "Connector added · add Gemini skill"
-    else -> "Connector, skill, test & Google account"
+internal fun skillSummary(settings: MemorySettings, remoteVersion: String?): String {
+    settings.live()
+    val current = com.kbhatiya999.jarvis.core.memory.SkillText.SKILL_VERSION
+    val older = remoteVersion != null && remoteVersion != current
+    return when {
+        !settings.skillAdded -> "Not added yet"
+        older -> "Older than this app ($current)"
+        settings.geminiTested -> "Version $current, tested"
+        else -> "Version $current"
+    }
 }
 
 @Composable
-internal fun GeminiSetupChip(settings: MemorySettings) {
-    when {
-        settings.live().geminiSkipped -> Chip("Skipped", ChipKind.Neutral)
-        settings.geminiTested -> Chip("Works", ChipKind.Ok)
-        settings.connectorAdded && settings.skillAdded -> Chip("Test", ChipKind.Warn)
-        else -> Chip("Set up", ChipKind.Warn)
-    }
+internal fun SkillChip(settings: MemorySettings, remoteVersion: String?) {
+    settings.live()
+    val older = remoteVersion != null && remoteVersion != com.kbhatiya999.jarvis.core.memory.SkillText.SKILL_VERSION
+    Chip(
+        if (!settings.skillAdded) "To do" else if (older) "Older" else "Current",
+        if (!settings.skillAdded || older) ChipKind.Warn else ChipKind.Ok,
+    )
 }
 
 @Composable
@@ -192,7 +208,7 @@ internal fun KeysChip(settings: MemorySettings) {
 @Composable
 fun PrivacyScreen(vm: JarvisViewModel) {
     var confirmForget by remember { mutableStateOf(false) }
-    Page("Privacy & data", onBack = { vm.closeScreen() }) {
+    Page("Privacy", onBack = { vm.closeScreen() }) {
         Group("Talk recordings") {
             GroupNote("What this phone keeps, and how to delete it. Recordings and chats never go into your Neo4j memory or a backup.")
             SettingRow("keep-recordings", vm)

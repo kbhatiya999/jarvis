@@ -80,7 +80,7 @@ fun GeminiTabScreen(vm: JarvisViewModel) {
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { HandOverHelp.LINES.forEach { Text(it, fontSize = 14.sp) } } },
         confirmButton = { AppButton("OK", ButtonKind.Text) { help = false } },
     )
-    Page("Sync & hand-off", onBack = { vm.closeScreen() }, action = { HelpIconButton { help = true } }) {
+    Page("Sync", onBack = { vm.closeScreen() }, action = { HelpIconButton { help = true } }) {
         // ---- what waits, and the one hand-over
         val backlog = memory.backlog()
         val tray = settings.waiting()
@@ -136,6 +136,27 @@ fun GeminiTabScreen(vm: JarvisViewModel) {
                         }
                     }
                 }
+            }
+        }
+
+        // ---- test connection
+        Block("Test connection") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppButton(if (settings.geminiTestToken != null) "Send the test again" else "Send a test", ButtonKind.Secondary) {
+                    note = if (memory.startGeminiTest()) "The test message is copied; send it in a Task chat." else "This device cannot open Gemini."
+                }
+                if (settings.geminiTestToken != null) {
+                    AppButton("Check the test", ButtonKind.Text) {
+                        memory.checkGeminiTestAsync { ok, error ->
+                            note = when {
+                                ok == true -> "Gemini wrote to your memory. It works."
+                                ok == false -> "Nothing yet. If Gemini asked to confirm, approve it, then check again."
+                                else -> "Could not check: ${error ?: "memory is not reachable"}."
+                            }
+                        }
+                    }
+                }
+                GeminiLink(GeminiPage.CHAT, settings)
             }
         }
     }

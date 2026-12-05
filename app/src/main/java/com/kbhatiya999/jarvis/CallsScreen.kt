@@ -52,7 +52,7 @@ fun CallsScreen(vm: JarvisViewModel) {
     val calls = log.calls.observe().reversed()
     var selected by rememberSaveable { mutableStateOf<Long?>(null) }
     val call = calls.firstOrNull { it.id == selected }
-    Page(if (call == null) "Model calls" else "One call", onBack = { if (call != null) selected = null else vm.closeScreen() }) {
+    Page(if (call == null) "Usage" else "One call", onBack = { if (call != null) selected = null else vm.closeScreen() }) {
         if (call == null) CallList(vm, calls) { selected = it.id } else CallDetail(call)
     }
 }

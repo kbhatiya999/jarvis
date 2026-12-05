@@ -39,7 +39,7 @@ fun MemoryScreen(vm: JarvisViewModel) {
     }
     fun login() = vm.open("memory-login", "memory")
 
-    Page("Memory database", onBack = { vm.closeScreen() }) {
+    Page("Memory", onBack = { vm.closeScreen() }) {
         // Primary database state and action
         Block("Connection") {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

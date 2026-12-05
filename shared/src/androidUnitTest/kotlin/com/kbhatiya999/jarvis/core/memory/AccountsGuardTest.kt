@@ -18,15 +18,18 @@ class AccountsGuardTest {
 
     @Test fun keysAreInAccountsAndModelsOnlyPointsThere() {
         val accounts = code("AccountsScreen.kt")
-        for (piece in listOf("GoogleUsersBlock(vm)", "KeysTab(vm)")) assertTrue(piece in accounts, "Accounts holds $piece")
+        assertTrue("KeysTab(vm)" in accounts, "Accounts holds KeysTab")
+        assertFalse("GoogleUsersBlock(vm)" in accounts, "Google accounts live on their own GoogleAccountScreen")
         assertFalse("GeminiAppStatusRows" in accounts, "Gemini helper moved to GeminiAutomationScreen / PermissionsScreen")
         assertFalse("memory-login" in accounts, "Neo4j connection lives in MemoryPageScreen")
         assertFalse("free-tiers" in accounts, "Free tiers live in ModelsScreen")
         assertFalse("JarvisIdentityBlock(" in accounts, "41/3.2 client identity moved out of Accounts")
+        val settings = code("SettingsScreen.kt")
+        assertTrue("vm.open(\"google-account\", \"settings\")" in settings && "vm.open(\"accounts\", \"settings\")" in settings, "Google accounts and API keys are top-level rows")
         val models = code("ModelsScreen.kt")
         assertFalse("\"keys\" to \"Keys\"" in models, "no Keys tab in Models")
-        assertTrue("vm.open(\"accounts\", \"models\")" in models, "Models points to Accounts")
-        assertTrue("vm.open(\"free-tiers\", \"models\")" in models && "vm.open(\"calls\", \"models\")" in models, "Models holds usage and calls")
+        assertTrue("vm.open(\"accounts\", \"models\")" in models, "Models points to API keys")
+        assertTrue("vm.open(\"free-tiers\", \"models\")" in models && "vm.open(\"calls\", \"models\")" in models, "Models links to Free tiers and Usage")
     }
 
     @Test fun theGeminiEmailIsTypedInItsEssentialsRow() {

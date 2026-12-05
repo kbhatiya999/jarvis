@@ -131,7 +131,6 @@ class MainActivity : ComponentActivity() {
                         vm.screen == "memory-login" -> MemoryLoginScreen(vm)
                         vm.screen == "memory-export" -> MemoryExportScreen(vm)
                         vm.screen == "memory-convert" -> ConvertScreen(vm)
-                        vm.screen == "gemini-app" -> GeminiAppScreen(vm)
                         vm.screen == "gemini-automation" -> GeminiAutomationScreen(vm)
                         vm.screen == "gemini-connector" -> GeminiConnectorScreen(vm)
                         vm.screen == "gemini-skill" -> GeminiSkillScreen(vm)

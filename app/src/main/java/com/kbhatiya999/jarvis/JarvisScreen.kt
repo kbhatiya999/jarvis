@@ -58,10 +58,10 @@ fun SpeakUpScreen(vm: JarvisViewModel) {
     var evening by remember { mutableStateOf(active.eveningLookBack) }
 
     // Minimal proactive & quiet-hours core; limits, ask windows, stats, and cooldowns live on CoachingLimitsScreen.
-    Page("Proactive & quiet hours", onBack = { vm.closeScreen() }) {
+    Page("Proactive", onBack = { vm.closeScreen() }) {
         Group("Reaching you") {
             SettingRow("reach-me", vm)
-            GroupNote("Out loud needs Active mode (the icon in the chat bar, or Voice & wake). With it off this reads Notification: Jarvis still looks around and plans, and a notification lets you answer.")
+            GroupNote("Out loud needs Active mode (the icon in the chat bar, or Voice). With it off this reads Notification: Jarvis still looks around and plans, and a notification lets you answer.")
             GroupActions { QuietMenu(memory, clock::describe) }
             PrefRow("Next look around", memory.nextWake.observe()?.let { clock.describe(it.at) } ?: if (settings.proactive) "Not armed yet" else "Jarvis waits until you ask", onClick = { vm.open("now", "jarvis") }, last = true) {
                 AppButton("Test now", ButtonKind.Text) { ActiveModeService.test(context) }
@@ -120,8 +120,8 @@ fun SpeakUpScreen(vm: JarvisViewModel) {
             }
         }
 
-        Group("Coaching limits & stats") {
-            PrefRow("Coaching limits", "Last 7 days, talk limits, ask windows, brief cooldowns, and reviews", onClick = { vm.open("coaching-limits", "jarvis") }, last = true)
+        Group("Coaching") {
+            PrefRow("Limits", "Last 7 days, talk limits, ask windows, brief cooldowns, and reviews", onClick = { vm.open("coaching-limits", "jarvis") }, last = true)
         }
     }
 }
@@ -141,7 +141,7 @@ fun CoachingLimitsScreen(vm: JarvisViewModel) {
     val adherence = memory.adherenceLines()
     val counted = "Counted from what Jarvis raised and how you answered. A kind of thing you rarely answer in a part of the day waits for the digest there; one you usually answer may speak. It needs ${Tuning.MIN_SAMPLE} answers before it changes anything."
 
-    Page("Coaching limits", onBack = { vm.closeScreen() }) {
+    Page("Limits", onBack = { vm.closeScreen() }) {
         Group("Last 7 days") {
             weekLines.forEachIndexed { i, line -> PrefRow(line, last = i == weekLines.lastIndex) }
             if (adherence.isEmpty()) GroupNote(counted)
@@ -195,7 +195,7 @@ fun CoachingLimitsScreen(vm: JarvisViewModel) {
             SettingRow("brief-cooldown-brief", vm, last = true)
         }
 
-        Group("Suggestions & reviews") {
+        Group("Reviews") {
             SettingRow("suggest-rules", vm)
             SettingRow("review-rituals", vm, last = true)
             GroupNote("Reviews are a card in Review and a line in the evening wrap, never a voice: the weekly one on Sunday evening, the monthly one from the first Sunday, the yearly one in the last week of December. Suggestions are cards and digest lines, never interruptions. An item you answer Not now twice is muted for ${com.kbhatiya999.jarvis.core.memory.Suggest.MUTE_DAYS} days.")
@@ -221,7 +221,7 @@ fun TalkingScreen(vm: JarvisViewModel) {
         onPauseOrDispose {}
     }
 
-    Page("Voice & wake", onBack = { vm.closeScreen() }) {
+    Page("Voice", onBack = { vm.closeScreen() }) {
         Group("Listening mode") {
             SettingRow("active-mode", vm)
             // 27/4.3 Its own page: a live checklist, the Google Home steps and the last wake attempts.

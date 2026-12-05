@@ -3,12 +3,11 @@ package com.kbhatiya999.jarvis
 import androidx.compose.runtime.Composable
 
 /**
- * Accounts & API keys (screen `accounts`): strictly Google users and provider API keys.
+ * API keys (screen `accounts`): strictly provider API keys (Google accounts live on GoogleAccountScreen).
  */
 @Composable
 fun AccountsScreen(vm: JarvisViewModel) {
-    Page("Accounts & API keys", onBack = { vm.closeScreen() }) {
-        GoogleUsersBlock(vm)
+    Page("API keys", onBack = { vm.closeScreen() }) {
         KeysTab(vm)
     }
 }

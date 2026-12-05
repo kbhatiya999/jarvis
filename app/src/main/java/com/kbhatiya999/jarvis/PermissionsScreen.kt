@@ -161,7 +161,7 @@ fun PermissionsScreen(vm: JarvisViewModel) {
         }
     }
 
-    Page("Permissions & device access", onBack = { vm.closeScreen() }) {
+    Page("Permissions", onBack = { vm.closeScreen() }) {
         Group("All permissions") {
             PermissionRow(
                 title = "Microphone",

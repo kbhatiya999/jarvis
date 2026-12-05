@@ -22,8 +22,8 @@ fun GeminiAutomationScreen(vm: JarvisViewModel) {
         onPauseOrDispose {}
     }
 
-    Page("Gemini automation", onBack = { vm.closeScreen() }) {
-        Group("Memory & hand-off rules") {
+    Page("Automation", onBack = { vm.closeScreen() }) {
+        Group("Memory rules") {
             SettingRow("inbox-wall", vm)
             SettingRow("offload-first", vm)
             SettingRow("gemini-in-browser", vm)

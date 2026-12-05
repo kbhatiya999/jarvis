@@ -49,28 +49,31 @@ class SettingsLayoutGuardTest {
         assertTrue(rows.size >= 8, "the page rows were read: $rows")
         assertEquals(emptyList(), rows.filter { it.second.startsWith("onClick") || it.second == "null" }.map { it.first }, "every row has a description")
         val titles = rows.map { it.first }
-        assertEquals(listOf("Sync & hand-off", "Gemini setup", "Gemini automation", "Memory database", "Voice & wake", "Proactive & quiet hours", "Accounts & API keys", "Models & usage", "Permissions & device access", "Privacy & data", "Languages", "Appearance", "Help & glossary", "Diagnostics"), titles.filter { it != "Change this list" }, "the pages by task, single-purpose")
+        assertEquals(listOf("Sync", "Connector", "Skill", "Automation", "Memory", "Voice", "Proactive", "Limits", "Google accounts", "API keys", "Models", "Usage", "Permissions", "Privacy", "Languages", "Appearance", "Diagnostics", "Help"), titles.filter { it != "Change this list" }, "every Settings screen is a single clear noun")
+        val groupTitles = Regex("""Group\("([^"]+)"\)""").findAll(settings).map { it.groupValues[1] }.toList()
+        assertTrue((titles + groupTitles).none { '&' in it }, "zero '&' in Settings group or row labels")
     }
 
     @Test fun developerAndDiagnosticItemsAreUnderAdvancedNotAtTheTop() {
         val settings = body(code("SettingsScreen.kt"), "SettingsScreen")
-        for (technical in listOf("Self-check", "Logs", "Model calls", "Models and ranking", "Run setup again", "API keys", "Free tiers")) assertTrue("\"$technical\"" !in settings, "$technical is not a top-level row")
+        for (technical in listOf("Self-check", "Logs", "Model calls", "Models and ranking", "Run setup again", "Free tiers")) assertTrue("\"$technical\"" !in settings, "$technical is not a top-level row")
         val advanced = body(code("SettingsScreen.kt"), "AdvancedScreen")
         for (technical in listOf("Self-check", "Logs", "Run setup again")) assertTrue("\"$technical\"" in advanced, "$technical is under Diagnostics")
         val models = body(code("ModelsScreen.kt"), "ModelsScreen")
-        for (usage in listOf("Allowed models", "Free tiers", "Model calls", "API keys")) assertTrue("\"$usage\"" in models, "$usage is under Models & usage")
+        for (usage in listOf("Allowed models", "Free tiers", "Usage", "API keys")) assertTrue("\"$usage\"" in models, "$usage is under Models")
     }
 
     @Test fun theConnectorSkillAndHelperLiveWithGeminiAndNotInAccounts() {
-        val setup = body(code("GeminiAppScreen.kt"), "GeminiAppScreen")
-        assertTrue("\"Gemini connector\"" in setup && "\"Gemini skill\"" in setup && "\"Google account\"" in setup, "GeminiAppScreen holds connector, skill, and Google account")
+        assertTrue(!java.io.File(dir, "GeminiAppScreen.kt").exists(), "redundant GeminiAppScreen wrapper removed")
+        val settings = body(code("SettingsScreen.kt"), "SettingsScreen")
+        assertTrue("\"gemini-connector\"" in settings && "\"gemini-skill\"" in settings && "\"gemini-automation\"" in settings, "Connector, Skill, and Automation sit directly in Settings")
         val automation = body(code("GeminiAutomationScreen.kt"), "GeminiAutomationScreen")
         assertTrue("\"Gemini helper\"" in automation && "SettingRow(\"gemini-fill\", vm)" in automation, "GeminiAutomationScreen holds Gemini helper and automation toggles")
         val tab = code("GeminiTabScreen.kt")
-        assertTrue("Gemini helper" in tab && "openAccessibilitySettings(" in tab, "GeminiTabScreen Reconnect has inline Gemini helper button")
-        assertTrue("Talk in Gemini" !in tab && "talkInGemini" !in tab && "micInGemini" !in tab, "Talk in Gemini removed from Sync & hand-off")
+        assertTrue("Gemini helper" in tab && "openAccessibilitySettings(" in tab && "startGeminiTest()" in tab, "Sync holds Reconnect + helper button + Test connection")
+        assertTrue("Talk in Gemini" !in tab && "talkInGemini" !in tab && "micInGemini" !in tab, "Talk in Gemini removed from Sync")
         val accounts = code("AccountsScreen.kt")
-        assertTrue("GeminiAppStatusRows" !in accounts && "Gemini helper" !in accounts && "memory-login" !in accounts && "free-tiers" !in accounts && "\"Models and ranking\"" !in accounts, "Accounts stays strictly about Google accounts and API keys")
+        assertTrue("KeysTab(vm)" in accounts && "GoogleUsersBlock" !in accounts && "GeminiAppStatusRows" !in accounts && "memory-login" !in accounts && "free-tiers" !in accounts, "API keys stays strictly KeysTab")
     }
 
     @Test fun everyScreenCanBeReachedAndEveryLinkLeadsToAScreen() {
@@ -81,7 +84,7 @@ class SettingsLayoutGuardTest {
         val aliases = setOf("active", "mind", "today", "plan")
         assertEquals(emptySet(), opened - routes, "a link opens a screen that is not routed")
         assertEquals(emptySet(), routes - opened - tabs - aliases, "a screen nothing links to")
-        for (page in listOf("talking", "privacy", "permissions", "advanced", "jarvis", "coaching-limits", "gemini-app", "gemini-automation", "accounts", "google-account", "languages", "appearance", "memory", "free-tiers", "models", "calls")) assertTrue(page in opened, "$page is linked")
+        for (page in listOf("talking", "privacy", "permissions", "advanced", "jarvis", "coaching-limits", "gemini-connector", "gemini-skill", "gemini-automation", "accounts", "google-account", "languages", "appearance", "memory", "free-tiers", "models", "calls")) assertTrue(page in opened, "$page is linked")
         assertTrue("people" !in opened && "contacts" !in opened, "41/3.2 People & Contacts removed")
     }
 
