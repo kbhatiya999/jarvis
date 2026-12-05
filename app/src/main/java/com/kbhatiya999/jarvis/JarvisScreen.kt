@@ -57,36 +57,19 @@ fun SpeakUpScreen(vm: JarvisViewModel) {
     var morning by remember { mutableStateOf(active.morningPlan) }
     var evening by remember { mutableStateOf(active.eveningLookBack) }
 
-    // 37/2.6 blocks by task: reaching you, the last 7 days, quiet hours, the limits, when it may talk, looking around.
-    Page("When Jarvis speaks up", onBack = { vm.closeScreen() }) {
+    // Minimal proactive & quiet-hours core; limits, ask windows, stats, and cooldowns live on CoachingLimitsScreen.
+    Page("Proactive & quiet hours", onBack = { vm.closeScreen() }) {
         Group("Reaching you") {
             SettingRow("reach-me", vm)
-            GroupNote("Out loud needs Active mode (the icon in the chat bar, or Talking & voice). With it off this reads Notification: Jarvis still looks around and plans, and a notification lets you answer.")
+            GroupNote("Out loud needs Active mode (the icon in the chat bar, or Voice & wake). With it off this reads Notification: Jarvis still looks around and plans, and a notification lets you answer.")
             GroupActions { QuietMenu(memory, clock::describe) }
             PrefRow("Next look around", memory.nextWake.observe()?.let { clock.describe(it.at) } ?: if (settings.proactive) "Not armed yet" else "Jarvis waits until you ask", onClick = { vm.open("now", "jarvis") }, last = true) {
                 AppButton("Test now", ButtonKind.Text) { ActiveModeService.test(context) }
             }
         }
 
-        // ---- 30/6.2 the last 7 days: numbers to tune by, from the ledger and the wake log
-        val week = memory.weeklyReport()
-        val weekLines = Weekly.lines(week)
-        // ---- 31/4.3 how the routines went (counts of what you ticked; a day nobody reported is never called missed)
-        val adherence = memory.adherenceLines()
-        val counted = "Counted from what Jarvis raised and how you answered. A kind of thing you rarely answer in a part of the day waits for the digest there; one you usually answer may speak. It needs ${Tuning.MIN_SAMPLE} answers before it changes anything."
-        Group("Last 7 days") {
-            weekLines.forEachIndexed { i, line -> PrefRow(line, last = i == weekLines.lastIndex) }
-            if (adherence.isEmpty()) GroupNote(counted)
-        }
-        if (adherence.isNotEmpty()) Group("Routines") {
-            adherence.forEachIndexed { i, line -> PrefRow(line, last = i == adherence.lastIndex) }
-            GroupNote(counted)
-        }
-
-        // ---- limits (12/3.1): all off until the person turns one on
         Group("Quiet hours") {
-            GroupNote("Quiet hours are on by default, 23:00 to 07:00: nothing is raised then except a timer you set. Turn on only the other limits you want. A reminder you asked for ignores all of them except Quiet until.")
-            if (memory.limitsWereReset.observe()) GroupNote("Limits were reset to none in this update; the ones you want are below.")
+            GroupNote("Quiet hours are on by default, 23:00 to 07:00: nothing is raised then except a timer you set.")
             if (memory.rhythmWasTurnedOn.observe()) GroupNote("This update turned quiet nights (23:00 to 07:00) and the evening wrap back on, with your approval of the day's rhythm. Switch either off below.")
             PrefSwitch("Quiet hours", if (quietOn) "Silent in the hours below, for everything but a timer you set" else "Off: it may speak at any hour", quietOn, last = !quietOn) { quietOn = it; active.quietHours = it; memory.planNextWake() }
             if (quietOn) {
@@ -110,8 +93,66 @@ fun SpeakUpScreen(vm: JarvisViewModel) {
                 }
             }
         }
-        // 30/3.1 and 30/3.3 One budget for talks and notifications together, what earns a voice, and how many things one talk holds.
+
+        Group("Looking around") {
+            PrefSwitch("Morning brief", if (morning) "The first time you unlock the phone after quiet hours, Jarvis gives the day: routines, what is urgent, what passed, what was kept aside" else "Off: no brief when you unlock", morning) { morning = it; active.morningPlan = it }
+            PrefSwitch("Evening look-back", if (evening) "At ${"%02d:%02d".format(active.eveningHour, active.eveningMinute)}, how the day went" else "Off", evening, last = false) { evening = it; active.eveningLookBack = it; memory.planNextWake() }
+            SettingRow("sort-time", vm)
+            SettingRow("meeting-signal", vm)
+            GroupDetail {
+                Text("Look around every")
+                PrefChoice(listOf(2, 3, 4, 6, 8).map { it to "$it h" }, settings.floorHours.takeIf { it in listOf(2, 3, 4, 6, 8) } ?: -1) { settings.floorHours = it; memory.planNextWake() }
+                Hint("Not a limit: how often Jarvis checks what it knows when nothing is planned. Each look is a model request.")
+            }
+        }
+
+        Group("When it may talk") {
+            SettingRow("speak-calls", vm)
+            SettingRow("speak-locked", vm)
+            SettingRow("speak-no-headphones", vm, last = true)
+            GroupDetail {
+                Text("Private things out loud")
+                PrefChoice(listOf(ActiveMode.PRIVATE_HEADPHONES to "Headphones only", ActiveMode.PRIVATE_ALWAYS to "Always", ActiveMode.PRIVATE_NEVER to "Never"), privateAloud) { privateAloud = it; active.privateAloud = it }
+                Hint("A talk about a private thing that stays off the speaker arrives as a notification that does not show what it is about.")
+                Text("If it cannot speak right now")
+                PrefChoice(listOf(ActiveMode.CANNOT_NOTIFY to "Notify me", ActiveMode.CANNOT_WAIT to "Wait", ActiveMode.CANNOT_DROP to "Drop it"), ifCannot) { ifCannot = it; active.ifCannotSpeak = it }
+                Hint("Do Not Disturb, silent mode and a ringing phone always hold it back. That is not a setting.")
+            }
+        }
+
+        Group("Coaching limits & stats") {
+            PrefRow("Coaching limits", "Last 7 days, talk limits, ask windows, brief cooldowns, and reviews", onClick = { vm.open("coaching-limits", "jarvis") }, last = true)
+        }
+    }
+}
+
+/**
+ * Secondary coaching-tuning screen (route: `coaching-limits`): last 7 days adherence, rate limits,
+ * ask windows, brief cooldowns, and review/suggestion switches.
+ */
+@Composable
+fun CoachingLimitsScreen(vm: JarvisViewModel) {
+    val memory = vm.jarvis.memory
+    val settings = memory.settings.live()
+    val clock = vm.jarvis.agent.clock
+    var briefNote by remember { mutableStateOf<String?>(null) }
+    val week = memory.weeklyReport()
+    val weekLines = Weekly.lines(week)
+    val adherence = memory.adherenceLines()
+    val counted = "Counted from what Jarvis raised and how you answered. A kind of thing you rarely answer in a part of the day waits for the digest there; one you usually answer may speak. It needs ${Tuning.MIN_SAMPLE} answers before it changes anything."
+
+    Page("Coaching limits", onBack = { vm.closeScreen() }) {
+        Group("Last 7 days") {
+            weekLines.forEachIndexed { i, line -> PrefRow(line, last = i == weekLines.lastIndex) }
+            if (adherence.isEmpty()) GroupNote(counted)
+        }
+        if (adherence.isNotEmpty()) Group("Routines") {
+            adherence.forEachIndexed { i, line -> PrefRow(line, last = i == adherence.lastIndex) }
+            GroupNote(counted)
+        }
+
         Group("Limits") {
+            if (memory.limitsWereReset.observe()) GroupNote("Limits were reset to none in this update; the ones you want are below.")
             SettingRow("wait-between-talks", vm)
             SettingRow("daily-limit", vm)
             SettingRow("interruption-budget", vm)
@@ -121,7 +162,6 @@ fun SpeakUpScreen(vm: JarvisViewModel) {
             GroupNote("Jarvis decides before it asks a model: things that are not urgent wait for the digest instead of interrupting, nothing is raised twice in a row without a longer wait each time it is ignored, and several things due together are one short talk.")
         }
 
-        // 40/4.1 and 40/4.2 Ask windows: when Jarvis may bring things up on its own, how many, how many times a day. What you say to Jarvis is written by Gemini and wins over the fallback here.
         val asks = memory.currentWorkingSet()?.askWindows
         Group("Ask windows") {
             val said = asks?.let { AskWindows.lines(it) }.orEmpty()
@@ -137,35 +177,6 @@ fun SpeakUpScreen(vm: JarvisViewModel) {
             GroupNote("Outside the hours, Jarvis keeps things for the next window. Your own reminders and timers, and the morning and evening you switched on, are not held. A hard deadline due within a day may still reach you as a quiet notification, never aloud.")
         }
 
-        // ---- when it may talk
-        Group("When it may talk") {
-            SettingRow("speak-calls", vm)
-            SettingRow("speak-locked", vm)
-            SettingRow("speak-no-headphones", vm, last = true)
-            GroupDetail {
-                Text("Private things out loud")
-                PrefChoice(listOf(ActiveMode.PRIVATE_HEADPHONES to "Headphones only", ActiveMode.PRIVATE_ALWAYS to "Always", ActiveMode.PRIVATE_NEVER to "Never"), privateAloud) { privateAloud = it; active.privateAloud = it }
-                Hint("A talk about a private thing that stays off the speaker arrives as a notification that does not show what it is about.")
-                Text("If it cannot speak right now")
-                PrefChoice(listOf(ActiveMode.CANNOT_NOTIFY to "Notify me", ActiveMode.CANNOT_WAIT to "Wait", ActiveMode.CANNOT_DROP to "Drop it"), ifCannot) { ifCannot = it; active.ifCannotSpeak = it }
-                Hint("Do Not Disturb, silent mode and a ringing phone always hold it back. That is not a setting.")
-            }
-        }
-
-        // ---- looking around
-        var briefNote by remember { mutableStateOf<String?>(null) }
-        Group("Looking around") {
-            PrefSwitch("Morning brief", if (morning) "The first time you unlock the phone after quiet hours, Jarvis gives the day: routines, what is urgent, what passed, what was kept aside" else "Off: no brief when you unlock", morning) { morning = it; active.morningPlan = it }
-            PrefSwitch("Evening look-back", if (evening) "At ${"%02d:%02d".format(active.eveningHour, active.eveningMinute)}, how the day went" else "Off", evening, last = false) { evening = it; active.eveningLookBack = it; memory.planNextWake() }
-            SettingRow("sort-time", vm)
-            SettingRow("meeting-signal", vm)
-            GroupDetail {
-                Text("Look around every")
-                PrefChoice(listOf(2, 3, 4, 6, 8).map { it to "$it h" }, settings.floorHours.takeIf { it in listOf(2, 3, 4, 6, 8) } ?: -1) { settings.floorHours = it; memory.planNextWake() }
-                Hint("Not a limit: how often Jarvis checks what it knows when nothing is planned. Each look is a model request.")
-            }
-        }
-        // 41/3.1 Briefs & cooldowns moved off Today into Settings.
         Group("Briefs") {
             com.kbhatiya999.jarvis.core.memory.Briefs.Kind.entries.forEach { kind ->
                 val lastRun = settings.briefLast(kind)
@@ -183,10 +194,8 @@ fun SpeakUpScreen(vm: JarvisViewModel) {
             SettingRow("brief-cooldown-checkin", vm)
             SettingRow("brief-cooldown-brief", vm, last = true)
         }
-        // 41/3.1 Planning & review switches moved off PlanScreen into Settings.
-        Group("Planning & reviews") {
-            SettingRow("load-cap-weekday", vm)
-            SettingRow("load-cap-weekend", vm)
+
+        Group("Suggestions & reviews") {
             SettingRow("suggest-rules", vm)
             SettingRow("review-rituals", vm, last = true)
             GroupNote("Reviews are a card in Review and a line in the evening wrap, never a voice: the weekly one on Sunday evening, the monthly one from the first Sunday, the yearly one in the last week of December. Suggestions are cards and digest lines, never interruptions. An item you answer Not now twice is muted for ${com.kbhatiya999.jarvis.core.memory.Suggest.MUTE_DAYS} days.")
@@ -212,7 +221,7 @@ fun TalkingScreen(vm: JarvisViewModel) {
         onPauseOrDispose {}
     }
 
-    Page("Talking & voice", onBack = { vm.closeScreen() }) {
+    Page("Voice & wake", onBack = { vm.closeScreen() }) {
         Group("Listening mode") {
             SettingRow("active-mode", vm)
             // 27/4.3 Its own page: a live checklist, the Google Home steps and the last wake attempts.

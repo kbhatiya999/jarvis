@@ -65,13 +65,13 @@ fun ModelsScreen(vm: JarvisViewModel) {
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
     var open by remember { mutableStateOf<ModelRef?>(null) }
-    Page("Models", onBack = { vm.closeScreen() }) {
+    Page("Models & usage", onBack = { vm.closeScreen() }) {
         ModelsTab(vm, onOpen = { open = it })
-        // 37/2.7 the pages that belong to the list are one block of rows: the allowed models, the keys (moved to Accounts) and, 20/6.2, what each free allowance has left
-        Group("Related pages") {
+        Group("Usage & limits") {
             PrefRow("Allowed models", "${settings.chosen(TaskClass.LIGHT).size} for quick requests, ${settings.chosen(TaskClass.HEAVY).size} for deep", onClick = { vm.open("models-allowed", "models") })
-            PrefRow("API keys", "Moved to Accounts, with your other sign-ins", onClick = { vm.open("accounts", "models") }) { KeysChip(settings) }
-            PrefRow("Free tiers", "What each free model has left on each account, now and today", onClick = { vm.open("free-tiers", "models") }, last = true)
+            PrefRow("Free tiers", "What each free model has left on each account, now and today", onClick = { vm.open("free-tiers", "models") })
+            PrefRow("Model calls", "The prompt of each call to a model and what it weighed", onClick = { vm.open("calls", "models") })
+            PrefRow("API keys", "Manage Google users and provider keys in Accounts & API keys", onClick = { vm.open("accounts", "models") }, last = true) { KeysChip(settings) }
         }
     }
     open?.let { ModelSheet(vm, it) { open = null } }

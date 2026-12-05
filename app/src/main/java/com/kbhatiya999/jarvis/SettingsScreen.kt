@@ -51,27 +51,30 @@ fun SettingsScreen(vm: JarvisViewModel) {
         EveryDayRows(vm)
         PhoneCopyRows(vm)
 
-        Group("Memory and Gemini") {
-            PrefRow("Gemini sync & hand over", "Queue, basics, skill version, and reconnect", onClick = { vm.open("gemini", "settings") }) { if (geminiTabBadge(vm)) Chip("Waiting", ChipKind.Warn) }
-            PrefRow("Memory & Gemini setup", memoryAndGeminiSummary(settings), onClick = { vm.open("gemini-app", "settings") }) { MemoryAndGeminiChip(settings) }
-            PrefRow("Help & glossary", "How Jarvis works in everyday moments", onClick = { vm.open("help", "settings") }, last = true)
+        Group("Memory & Gemini") {
+            PrefRow("Sync & hand-off", "Waiting queue, Basics snapshot, and Reconnect memory", onClick = { vm.open("gemini", "settings") }) { if (geminiTabBadge(vm)) Chip("Waiting", ChipKind.Warn) }
+            PrefRow("Gemini setup", geminiSetupSummary(settings), onClick = { vm.open("gemini-app", "settings") }) { GeminiSetupChip(settings) }
+            PrefRow("Gemini automation", "Experimental Gemini helper, hand-off routing, and auto-fill", onClick = { vm.open("gemini-automation", "settings") })
+            PrefRow("Memory database", memorySummary(settings), onClick = { vm.open("memory", "settings") }, last = true) { MemoryChip(settings) }
         }
 
-        Group("How Jarvis behaves") {
-            PrefRow("Talking & voice", talkingSummary(vm), onClick = { vm.open("talking", "settings") })
-            PrefRow("When Jarvis speaks up", jarvisSummary(vm), onClick = { vm.open("jarvis", "settings") }, last = true)
+        Group("Voice & behavior") {
+            PrefRow("Voice & wake", talkingSummary(vm), onClick = { vm.open("talking", "settings") })
+            PrefRow("Proactive & quiet hours", jarvisSummary(vm), onClick = { vm.open("jarvis", "settings") }, last = true)
         }
 
-        Group("You and this phone") {
+        Group("Accounts & models") {
+            PrefRow("Accounts & API keys", accountsSummary(settings), onClick = { vm.open("accounts", "settings") }) { KeysChip(settings) }
+            PrefRow("Models & usage", modelsSummary(settings), onClick = { vm.open("models", "settings") }, last = true)
+        }
+
+        Group("This phone & help") {
             PrefRow("Permissions & device access", permissionsSummary(), onClick = { vm.open("permissions", "settings") }) { PermissionsChip() }
             PrefRow("Privacy & data", "Talk recordings, chats kept on this phone, export your memory", onClick = { vm.open("privacy", "settings") })
             PrefRow("Languages", languageSummary(vm), onClick = { vm.open("languages", "settings") })
-            PrefRow("Appearance", themeSummary(), onClick = { vm.open("appearance", "settings") }, last = true)
-        }
-
-        Group("Setup") {
-            PrefRow("Accounts & free tiers", accountsSummary(settings), onClick = { vm.open("accounts", "settings") }) { KeysChip(settings) }
-            PrefRow("Advanced & diagnostics", "Model order, self-check, logs, model calls, run setup again", onClick = { vm.open("advanced", "settings") }, last = true)
+            PrefRow("Appearance", themeSummary(), onClick = { vm.open("appearance", "settings") })
+            PrefRow("Help & glossary", "How Jarvis works in everyday moments", onClick = { vm.open("help", "settings") })
+            PrefRow("Diagnostics", "Self-check, logs, phone copy snapshot, run setup again", onClick = { vm.open("advanced", "settings") }, last = true)
         }
     }
 }
@@ -151,35 +154,20 @@ internal fun memorySummary(settings: MemorySettings): String = when (settings.li
     MemoryState.READY -> "Signed in · database ready"
 }
 
-/** 24/3.3 The Memory & Gemini row in one line: the memory first (it is what stops everything when it is not ready), then how far Gemini is set up. */
+/** One-line summary of Gemini setup state for Settings. */
 @Composable
-internal fun memoryAndGeminiSummary(settings: MemorySettings): String {
-    settings.live()
-    val gemini = when {
-        settings.geminiSkipped -> "Gemini skipped"
-        settings.geminiTested -> "Gemini works"
-        settings.connectorAdded && settings.skillAdded -> "Gemini not tested"
-        settings.connectorAdded -> "Gemini skill not added"
-        else -> "Gemini not set up"
-    }
-    return memorySummary(settings) + " · " + gemini
+internal fun geminiSetupSummary(settings: MemorySettings): String = when {
+    settings.live().geminiSkipped -> "Gemini skipped"
+    settings.geminiTested -> "Connector, skill & test work"
+    settings.connectorAdded && settings.skillAdded -> "Connector & skill added · test pending"
+    settings.connectorAdded -> "Connector added · add Gemini skill"
+    else -> "Connector, skill, test & Google account"
 }
 
 @Composable
-internal fun MemoryChip(settings: MemorySettings) {
-    when (settings.live().memoryState) {
-        MemoryState.READY -> Chip("Ready", ChipKind.Ok)
-        MemoryState.NO_LOGIN -> Chip("Sign in", ChipKind.Warn)
-        else -> Chip("Check", ChipKind.Warn)
-    }
-}
-
-@Composable
-internal fun MemoryAndGeminiChip(settings: MemorySettings) {
-    settings.live()
+internal fun GeminiSetupChip(settings: MemorySettings) {
     when {
-        settings.memoryState != MemoryState.READY -> MemoryChip(settings)
-        settings.geminiSkipped -> Chip("Skipped", ChipKind.Neutral)
+        settings.live().geminiSkipped -> Chip("Skipped", ChipKind.Neutral)
         settings.geminiTested -> Chip("Works", ChipKind.Ok)
         settings.connectorAdded && settings.skillAdded -> Chip("Test", ChipKind.Warn)
         else -> Chip("Set up", ChipKind.Warn)
@@ -229,6 +217,15 @@ fun PrivacyScreen(vm: JarvisViewModel) {
  * log, the prompt of each model call. Nothing here is needed day to day.
  */
 @Composable
+internal fun MemoryChip(settings: MemorySettings) {
+    when (settings.live().memoryState) {
+        MemoryState.READY -> Chip("Ready", ChipKind.Ok)
+        MemoryState.NO_LOGIN -> Chip("Sign in", ChipKind.Warn)
+        else -> Chip("Check", ChipKind.Warn)
+    }
+}
+
+@Composable
 fun AdvancedScreen(vm: JarvisViewModel) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val memory = vm.jarvis.memory
@@ -238,14 +235,15 @@ fun AdvancedScreen(vm: JarvisViewModel) {
     val wakeLog = settings.wakeLog()
     var details by remember { mutableStateOf(false) }
     val version = remember { try { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() } catch (e: Exception) { "" } }
-    Page("Advanced & diagnostics", onBack = { vm.closeScreen() }) {
+    Page("Diagnostics", onBack = { vm.closeScreen() }) {
         Group("When something is wrong") {
-            GroupNote("Not needed day to day: for when something is wrong, and for looking under the bonnet.")
+            GroupNote("For checking device health, logs, and restarting setup.")
             PrefRow("Self-check", "Tests each part and says which one is not working", onClick = { vm.open("check", "advanced") })
             PrefRow("Logs", "What Jarvis did, to read or share", onClick = { vm.open("logs", "advanced") })
-            PrefRow("Run setup again", "The step-by-step setup, from the start", onClick = { settings.setupHidden = false; vm.open("setup", "advanced") }, last = true)
+            PrefRow("Run setup again", "The step-by-step setup, from the start", onClick = { settings.setupHidden = false; vm.open("setup", "advanced") }, last = version.isEmpty())
+            if (version.isNotEmpty()) GroupNote("Version $version")
         }
-        // 41/3.1 Moved off Today ("What it knows") into Advanced diagnostics.
+        // 41/3.1 Moved off Today ("What it knows") into Diagnostics.
         Block("Phone copy snapshot") {
             Hint(
                 (ws?.let { "Memory read ${clock.describe(it.readAt)} · " } ?: "Nothing read yet · ") +
@@ -256,11 +254,6 @@ fun AdvancedScreen(vm: JarvisViewModel) {
                 AppButton(if (details) "Hide what it knows" else "Everything it knows", ButtonKind.Text) { details = !details }
                 if (details) Text(com.kbhatiya999.jarvis.core.memory.local.WorkingSetReader.render(ws, clock::describe, privateAllowed = true), fontSize = 13.sp, modifier = Modifier.well().padding(10.dp))
             }
-        }
-        Group("Models") {
-            PrefRow("Models and ranking", modelsSummary(settings), onClick = { vm.open("models", "advanced") })
-            PrefRow("Model calls", "The prompt of each call to a model and what it weighed", onClick = { vm.open("calls", "advanced") }, last = version.isEmpty())
-            if (version.isNotEmpty()) GroupNote("Version $version")
         }
     }
 }

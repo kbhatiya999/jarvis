@@ -49,25 +49,28 @@ class SettingsLayoutGuardTest {
         assertTrue(rows.size >= 8, "the page rows were read: $rows")
         assertEquals(emptyList(), rows.filter { it.second.startsWith("onClick") || it.second == "null" }.map { it.first }, "every row has a description")
         val titles = rows.map { it.first }
-        assertEquals(listOf("Gemini sync & hand over", "Memory & Gemini setup", "Help & glossary", "Talking & voice", "When Jarvis speaks up", "Permissions & device access", "Privacy & data", "Languages", "Appearance", "Accounts & free tiers", "Advanced & diagnostics"), titles.filter { it != "Change this list" }, "the pages by task, in order of use")
+        assertEquals(listOf("Sync & hand-off", "Gemini setup", "Gemini automation", "Memory database", "Voice & wake", "Proactive & quiet hours", "Accounts & API keys", "Models & usage", "Permissions & device access", "Privacy & data", "Languages", "Appearance", "Help & glossary", "Diagnostics"), titles.filter { it != "Change this list" }, "the pages by task, single-purpose")
     }
 
     @Test fun developerAndDiagnosticItemsAreUnderAdvancedNotAtTheTop() {
         val settings = body(code("SettingsScreen.kt"), "SettingsScreen")
         for (technical in listOf("Self-check", "Logs", "Model calls", "Models and ranking", "Run setup again", "API keys", "Free tiers")) assertTrue("\"$technical\"" !in settings, "$technical is not a top-level row")
         val advanced = body(code("SettingsScreen.kt"), "AdvancedScreen")
-        for (technical in listOf("Self-check", "Logs", "Model calls", "Models and ranking", "Run setup again")) assertTrue("\"$technical\"" in advanced, "$technical is under Advanced & diagnostics")
-        assertTrue("Free tiers" in code("AccountsScreen.kt"), "the free tiers sit beside the keys")
+        for (technical in listOf("Self-check", "Logs", "Run setup again")) assertTrue("\"$technical\"" in advanced, "$technical is under Diagnostics")
+        val models = body(code("ModelsScreen.kt"), "ModelsScreen")
+        for (usage in listOf("Allowed models", "Free tiers", "Model calls", "API keys")) assertTrue("\"$usage\"" in models, "$usage is under Models & usage")
     }
 
     @Test fun theConnectorSkillAndHelperLiveWithGeminiAndNotInAccounts() {
-        val gemini = code("GeminiAppScreen.kt")
-        val page = body(gemini, "GeminiAppScreen")
-        assertTrue("\"Gemini helper\"" in page && "\"Gemini connector\"" in page && "\"Gemini skill\"" in page, "GeminiAppScreen holds helper, connector, and skill")
+        val setup = body(code("GeminiAppScreen.kt"), "GeminiAppScreen")
+        assertTrue("\"Gemini connector\"" in setup && "\"Gemini skill\"" in setup && "\"Google account\"" in setup, "GeminiAppScreen holds connector, skill, and Google account")
+        val automation = body(code("GeminiAutomationScreen.kt"), "GeminiAutomationScreen")
+        assertTrue("\"Gemini helper\"" in automation && "SettingRow(\"gemini-fill\", vm)" in automation, "GeminiAutomationScreen holds Gemini helper and automation toggles")
         val tab = code("GeminiTabScreen.kt")
         assertTrue("Gemini helper" in tab && "openAccessibilitySettings(" in tab, "GeminiTabScreen Reconnect has inline Gemini helper button")
+        assertTrue("Talk in Gemini" !in tab && "talkInGemini" !in tab && "micInGemini" !in tab, "Talk in Gemini removed from Sync & hand-off")
         val accounts = code("AccountsScreen.kt")
-        assertTrue("GeminiAppStatusRows" !in accounts && "Gemini helper" !in accounts && "memory-login" !in accounts, "Accounts stays strictly about accounts, keys, free tiers, and models")
+        assertTrue("GeminiAppStatusRows" !in accounts && "Gemini helper" !in accounts && "memory-login" !in accounts && "free-tiers" !in accounts && "\"Models and ranking\"" !in accounts, "Accounts stays strictly about Google accounts and API keys")
     }
 
     @Test fun everyScreenCanBeReachedAndEveryLinkLeadsToAScreen() {
@@ -78,7 +81,7 @@ class SettingsLayoutGuardTest {
         val aliases = setOf("active", "mind", "today", "plan")
         assertEquals(emptySet(), opened - routes, "a link opens a screen that is not routed")
         assertEquals(emptySet(), routes - opened - tabs - aliases, "a screen nothing links to")
-        for (page in listOf("talking", "privacy", "permissions", "advanced", "jarvis", "gemini-app", "accounts", "google-account", "languages", "appearance", "memory", "free-tiers", "models")) assertTrue(page in opened, "$page is linked")
+        for (page in listOf("talking", "privacy", "permissions", "advanced", "jarvis", "coaching-limits", "gemini-app", "gemini-automation", "accounts", "google-account", "languages", "appearance", "memory", "free-tiers", "models", "calls")) assertTrue(page in opened, "$page is linked")
         assertTrue("people" !in opened && "contacts" !in opened, "41/3.2 People & Contacts removed")
     }
 
@@ -97,7 +100,11 @@ class SettingsLayoutGuardTest {
         val talking = body(code("JarvisScreen.kt"), "TalkingScreen")
         for (id in listOf("active-mode", "listen-seconds", "interrupt", "chimes", "voice-vocabulary", "wake-mode")) assertTrue("SettingRow(\"$id\"" in talking, "$id is on Talking & voice")
         val speakUp = body(code("JarvisScreen.kt"), "SpeakUpScreen")
-        for (id in listOf("reach-me", "wait-between-talks", "daily-limit", "speak-calls", "speak-locked", "speak-no-headphones")) assertTrue("SettingRow(\"$id\"" in speakUp, "$id is on When Jarvis speaks up")
+        for (id in listOf("reach-me", "speak-calls", "speak-locked", "speak-no-headphones")) assertTrue("SettingRow(\"$id\"" in speakUp, "$id is on Proactive & quiet hours")
+        assertTrue("vm.open(\"coaching-limits\"" in speakUp, "Proactive links to Coaching limits")
+        val coaching = body(code("JarvisScreen.kt"), "CoachingLimitsScreen")
+        for (id in listOf("wait-between-talks", "daily-limit", "ask-hours", "brief-cooldown-today", "suggest-rules", "review-rituals")) assertTrue("SettingRow(\"$id\"" in coaching, "$id is on Coaching limits")
+        assertTrue("load-cap-weekday" !in allCode && "load-cap-weekend" !in allCode, "dead load-cap UI rows removed")
         assertTrue("listen-seconds" !in speakUp && "wake-mode" !in speakUp, "the two pages do not repeat each other")
         val privacy = body(code("SettingsScreen.kt"), "PrivacyScreen")
         assertTrue("keep-recordings" in privacy && "delete-recordings" in privacy && "Clear all Jarvis chats" in privacy, "24/4.3")

@@ -38,7 +38,7 @@ class PlanAheadGuardTest {
         val speakUp = app("JarvisScreen.kt")
         val controls = app("SettingControls.kt")
         for (kit in listOf("Group(", "PrefRow(", "AppButton(", "Block(", "PrefChoice(")) assertTrue(kit in review, kit)
-        assertTrue("\"suggest-rules\"" in speakUp && "\"review-rituals\"" in speakUp && "\"load-cap-weekday\"" in speakUp, "Planning switches live in When Jarvis speaks up")
+        assertTrue("\"suggest-rules\"" in speakUp && "\"review-rituals\"" in speakUp, "Suggestion & review switches live in CoachingLimitsScreen (JarvisScreen.kt)")
         assertTrue("PrefSwitch(" in controls && "ChoiceRow(" in controls, "Switch and choice controls render via SettingControls")
         for (s in listOf(review, nowSrc, app("SuggestionCards.kt"))) {
             assertFalse(Regex("""(?<![A-Za-z])(Button|TextButton|OutlinedButton|IconButton)\(""").containsMatchIn(s), "no Material button")

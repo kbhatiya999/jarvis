@@ -39,28 +39,9 @@ fun MemoryScreen(vm: JarvisViewModel) {
     }
     fun login() = vm.open("memory-login", "memory")
 
-    Page("Connection", onBack = { vm.closeScreen() }, action = {
-        OverflowMenu { close ->
-            if (state != MemoryState.NO_LOGIN) MenuItem("Check connection", enabled = !busy) { close(); check() }
-            MenuItem(if (state == MemoryState.NO_LOGIN) "Sign in" else "Sign in again") { close(); login() }
-            MenuItem("Use another database") { close(); login() }
-            MenuItem("Use a database password instead") { close(); login() }
-            MenuItem("Export memory") { close(); vm.open("memory-export", "memory") }
-            MenuItem(
-                when (settings.convertStage) {
-                    "INTERRUPTED" -> "Convert earlier memory: finish it"
-                    "FORMING" -> "Convert earlier memory: it still has to be formed"
-                    "CHECKING" -> "Convert earlier memory: check nothing was lost"
-                    "DONE" -> "Convert earlier memory: done"
-                    else -> "Convert earlier memory"
-                },
-            ) { close(); vm.open("memory-convert", "memory") }
-            MenuItem("Open Neo4j Aura") { close(); openPage(context, AURA_CONSOLE_URL) }
-            MenuItem("Setup steps, with screenshots") { close(); vm.open("setup", "memory") }
-        }
-    }) {
-        // How the connection stands, and the one action that state asks for.
-        Block("Your memory") {
+    Page("Memory database", onBack = { vm.closeScreen() }) {
+        // Primary database state and action
+        Block("Connection") {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -106,6 +87,28 @@ fun MemoryScreen(vm: JarvisViewModel) {
             val raw = ws?.unsortedRaw ?: 0
             val inbox = ws?.unsortedInbox ?: 0
             if (raw + inbox > 0) Hint("$raw things you said and $inbox notes with no home are waiting to be filed.")
+        }
+
+        // Database tools surfaced directly instead of hidden in an overflow menu
+        Group("Database tools") {
+            if (state != MemoryState.NO_LOGIN) {
+                PrefRow("Check connection", if (busy) "Checking…" else "Verify Aura reachability and schema state", onClick = { if (!busy) check() })
+            }
+            PrefRow(if (state == MemoryState.NO_LOGIN) "Sign in to Neo4j Aura" else "Switch database or sign in again", "Configure Aura OAuth or database password credentials", onClick = { login() })
+            PrefRow("Export memory", "Write your whole graph to a JSON file in Downloads", onClick = { vm.open("memory-export", "memory") })
+            PrefRow(
+                "Convert earlier memory",
+                when (settings.convertStage) {
+                    "INTERRUPTED" -> "Unfinished conversion: finish it"
+                    "FORMING" -> "It still has to be formed"
+                    "CHECKING" -> "Check nothing was lost"
+                    "DONE" -> "Done"
+                    else -> "Optional: migrate an older Jarvis graph layout"
+                },
+                onClick = { vm.open("memory-convert", "memory") },
+            )
+            PrefRow("Open Neo4j Aura", "Open console.neo4j.io in your browser", onClick = { openPage(context, AURA_CONSOLE_URL) })
+            PrefRow("Setup steps, with screenshots", "Guided walkthrough for Neo4j Aura and Jarvis", onClick = { vm.open("setup", "memory") }, last = true)
         }
     }
 }

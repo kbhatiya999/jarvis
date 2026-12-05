@@ -158,7 +158,7 @@ class HandOverEverythingTest {
     }
 
     @Test fun theTabReadsTopToBottomListQueueThenHandOverAndQueueIsGreenAndShowsQueued() {
-        val waiting = tab.substringAfter("Block(\"Waiting\")").substringBefore("Block(\"Talk in Gemini\")")
+        val waiting = tab.substringAfter("Block(\"Waiting\")").substringBefore("Block(\"Basics\")")
         assertTrue(waiting.indexOf("QueueButton(\"file") in 1 until waiting.indexOf("\"Hand over\""), "Queue comes before Hand over")
         assertTrue("tray.forEach" in waiting.substringBefore("QueueButton("), "the list is first")
         assertTrue("ButtonKind.Done, enabled = !queued" in tab && "\"Queued: \$what\"" in tab, "green, and a second tap is not possible: it shows as queued")

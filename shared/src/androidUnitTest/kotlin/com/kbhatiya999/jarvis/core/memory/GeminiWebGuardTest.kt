@@ -23,6 +23,6 @@ class GeminiWebGuardTest {
     @Test fun theHandOffArmsTheWebSequence() {
         val h = code("GeminiHandOff.kt")
         assertTrue("GeminiDrive.planWeb(" in h && "web = true" in h && "readReply()" in h)
-        assertTrue("SettingEntry(\"gemini-read-reply\"" in code("SettingControls.kt") && "SettingRow(\"gemini-read-reply\", vm)" in code("GeminiAppScreen.kt"))
+        assertTrue("SettingEntry(\"gemini-read-reply\"" in code("SettingControls.kt") && "SettingRow(\"gemini-read-reply\", vm)" in code("GeminiAutomationScreen.kt"))
     }
 }

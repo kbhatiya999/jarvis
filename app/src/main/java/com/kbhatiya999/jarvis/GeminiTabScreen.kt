@@ -60,8 +60,7 @@ fun GeminiTabScreen(vm: JarvisViewModel) {
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
     val clock = vm.jarvis.agent.clock
-    val (status, handshake) = skillStatus(vm)
-    val waiting = SkillUpdate.updateWaiting(status)
+    val (status, _) = skillStatus(vm)
     val ws = memory.workingSet.observe()?.takeIf { memory.currentWorkingSet() != null }
     var note by remember { mutableStateOf<String?>(null) }
     var reading by remember { mutableStateOf(false) }
@@ -81,7 +80,7 @@ fun GeminiTabScreen(vm: JarvisViewModel) {
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { HandOverHelp.LINES.forEach { Text(it, fontSize = 14.sp) } } },
         confirmButton = { AppButton("OK", ButtonKind.Text) { help = false } },
     )
-    Page("Gemini", onBack = { vm.closeScreen() }, action = { HelpIconButton { help = true } }) {
+    Page("Sync & hand-off", onBack = { vm.closeScreen() }, action = { HelpIconButton { help = true } }) {
         // ---- what waits, and the one hand-over
         val backlog = memory.backlog()
         val tray = settings.waiting()
@@ -113,38 +112,12 @@ fun GeminiTabScreen(vm: JarvisViewModel) {
             }
             note?.let { Hint(it) }
         }
-        Block("Talk in Gemini") {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                AppButton("Gemini Live", ButtonKind.Text, compact = true) { note = memory.talkInGemini() }
-                AppButton("Dictate", ButtonKind.Text, compact = true) { note = memory.micInGemini() }
-            }
-        }
-        // 14/3.3 The Basics: a snapshot with its age, never the truth (moved here from Today, 36/2.2)
+        // 14/3.3 The Basics: a snapshot with its age, never the truth
         val basicsNow = System.currentTimeMillis()
         val basics = com.kbhatiya999.jarvis.core.memory.Basics.state(ws?.basicsAtMs, basicsNow)
         Block("Basics") {
             Hint(com.kbhatiya999.jarvis.core.memory.Basics.line(ws?.basicsAtMs, ws?.basicsBy, basicsNow, clock::describe), if (basics == com.kbhatiya999.jarvis.core.memory.Basics.State.FRESH) Ui.Muted else Ui.Warn)
             memory.loopHealth().problems.filterNot { it.startsWith("The Gemini skill is not installed") }.forEach { Hint(it, Ui.Warn) }
-        }
-
-        // ---- the skill
-        Group("Skill") {
-            PrefRow("Gemini skill", SkillUpdate.line(status, handshake), last = waiting) {
-                when {
-                    waiting -> Chip("Update waiting", ChipKind.Warn)
-                    status == SkillUpdate.Status.UNKNOWN -> Chip("Not read", ChipKind.Warn)
-                    else -> Chip("Current", ChipKind.Ok)
-                }
-            }
-            if (!waiting) GroupActions { AppButton("The skill's instructions", ButtonKind.Open, compact = true) { vm.open("gemini-skill", "gemini") } }
-        }
-        if (waiting) {
-            Playbook(
-                SkillUpdate.steps(firstTime = status == SkillUpdate.Status.NOT_INSTALLED).mapIndexed { i, s -> PlaybookStep("Update the skill", s, content = {
-                    if (i == 0) AppButton("Copy the skill text", ButtonKind.Open, compact = true) { vm.open("gemini-skill", "gemini") }
-                }) },
-                key = "gemini-skill-update",
-            )
         }
 
         // ---- reconnect
@@ -164,23 +137,6 @@ fun GeminiTabScreen(vm: JarvisViewModel) {
                     }
                 }
             }
-        }
-
-        // ---- the one-time setup in Gemini: its pages and its test
-        Block("Set up") {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                GeminiLink(GeminiPage.CONNECTORS, settings)
-                GeminiLink(GeminiPage.SKILLS, settings, primary = waiting)
-                GeminiLink(GeminiPage.CHAT, settings)
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppButton(if (settings.geminiTestToken != null) "Send the test again" else "Send a test", ButtonKind.Secondary) { note = if (memory.startGeminiTest()) "The test message is copied; send it in a Task chat." else "This device cannot open Gemini." }
-                if (settings.geminiTestToken != null) AppButton("Check the test", ButtonKind.Text) {
-                    memory.checkGeminiTestAsync { ok, error -> note = when { ok == true -> "Gemini wrote to your memory. It works."; ok == false -> "Nothing yet. If Gemini asked to confirm, approve it, then check again."; else -> "Could not check: ${error ?: "memory is not reachable"}." } }
-                }
-            }
-            Hint("Gemini account: " + (settings.webEmail() ?: "not set, the email you use with Gemini"))
-            AppButton("Gemini account", ButtonKind.Open, compact = true) { vm.open("google-account", "gemini") }
         }
     }
 }

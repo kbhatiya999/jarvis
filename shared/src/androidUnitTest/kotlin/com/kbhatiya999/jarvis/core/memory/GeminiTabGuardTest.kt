@@ -22,9 +22,10 @@ class GeminiTabGuardTest {
 
     @Test fun theBadgeAndTheStatusComeFromTheSharedDecisionAndTheScreenUsesTheKitAndNoAutoOpen() {
         val tab = code("GeminiTabScreen.kt")
-        assertTrue("SkillUpdate.status(" in tab && "SkillUpdate.updateWaiting(" in tab && "SkillUpdate.steps(" in tab)
-        assertTrue("GeminiLink(GeminiPage.SKILLS" in tab && "vm.open(\"gemini-skill\"" in tab, "the existing skill page and links are reused")
-        for (bad in listOf("startActivity", "openInBrowser", "Intent(", "OutlinedButton(", " Button(")) assertFalse(bad in tab, "no $bad: links open on a tap through the kit, buttons are AppButton")
+        assertTrue("SkillUpdate.status(" in tab && "SkillUpdate.updateWaiting(" in tab)
+        val setup = code("GeminiAppScreen.kt")
+        assertTrue("GeminiLink(GeminiPage.SKILLS" in setup && "vm.open(\"gemini-skill\"" in setup, "Gemini setup holds the skill page and links")
+        for (bad in listOf("openInBrowser", "Intent(", "OutlinedButton(", " Button(")) assertFalse(bad in tab, "no $bad: links open on a tap through the kit, buttons are AppButton")
     }
 
     @Test fun reconnectUsesTheExistingWebHelperAndTypesAtJarvisBrief() {

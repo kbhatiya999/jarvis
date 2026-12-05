@@ -18,13 +18,15 @@ class AccountsGuardTest {
 
     @Test fun keysAreInAccountsAndModelsOnlyPointsThere() {
         val accounts = code("AccountsScreen.kt")
-        for (piece in listOf("GoogleUsersBlock(vm)", "KeysTab(vm)", "free-tiers", "models")) assertTrue(piece in accounts, "Accounts holds $piece")
-        assertFalse("GeminiAppStatusRows" in accounts, "Gemini helper moved to GeminiAppScreen / PermissionsScreen")
-        assertFalse("memory-login" in accounts, "Neo4j connection moved out of Accounts")
+        for (piece in listOf("GoogleUsersBlock(vm)", "KeysTab(vm)")) assertTrue(piece in accounts, "Accounts holds $piece")
+        assertFalse("GeminiAppStatusRows" in accounts, "Gemini helper moved to GeminiAutomationScreen / PermissionsScreen")
+        assertFalse("memory-login" in accounts, "Neo4j connection lives in MemoryPageScreen")
+        assertFalse("free-tiers" in accounts, "Free tiers live in ModelsScreen")
         assertFalse("JarvisIdentityBlock(" in accounts, "41/3.2 client identity moved out of Accounts")
         val models = code("ModelsScreen.kt")
         assertFalse("\"keys\" to \"Keys\"" in models, "no Keys tab in Models")
         assertTrue("vm.open(\"accounts\", \"models\")" in models, "Models points to Accounts")
+        assertTrue("vm.open(\"free-tiers\", \"models\")" in models && "vm.open(\"calls\", \"models\")" in models, "Models holds usage and calls")
     }
 
     @Test fun theGeminiEmailIsTypedInItsEssentialsRow() {
@@ -58,7 +60,7 @@ class AccountsGuardTest {
         assertTrue("r.steps.removeAll { it in SENDING }" in watcher && "Step.SEND, Step.WAIT_REPLY, Step.READ_REPLY, Step.SPEAK, Step.LIVE" in watcher, "nothing that sends or speaks survives an unreadable account")
         assertTrue("sendUnreadable = r.sendUnreadable" in watcher && "COPIED" in watcher, "the setting reaches the decision, and the stop says the request is still copied")
         assertTrue("sendUnreadable()" in code("GeminiHandOff.kt") && "geminiSendUnreadable" in code("AndroidPlatform.kt"), "the app run is given the setting")
-        assertTrue("\"gemini-send-unreadable\"" in code("SettingControls.kt") && "gemini-send-unreadable" in code("GeminiAppScreen.kt"), "the owner can turn it on from the Gemini app screen")
+        assertTrue("\"gemini-send-unreadable\"" in code("SettingControls.kt") && "gemini-send-unreadable" in code("GeminiAutomationScreen.kt"), "the owner can turn it on from Gemini automation")
     }
 
     @Test fun googleEmailIsRequiredOnFirstRunAndSetup() {
