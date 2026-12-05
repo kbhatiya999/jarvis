@@ -85,14 +85,25 @@ internal object SettingCatalog {
             ) { sw.choose(it) }
         },
         SettingEntry("reach-me", "Speaking up", "How Jarvis reaches you", SPEECH) { vm, last ->
+            val context = LocalContext.current
             val memory = vm.jarvis.memory
             val settings = memory.settings.live()
             val sw = rememberActiveSwitch(vm)
+            val notificationPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+                androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+            ) {}
             val how = when { !settings.proactive -> "wait"; sw.enabled -> "loud"; else -> "notify" }
             ChoiceRow("When Jarvis has something to say", "Out loud needs Active mode. With it off, a notification lets you answer.", listOf("loud" to "Out loud", "notify" to "Notification", "wait" to "Wait for me"), how, last) { choice ->
                 when (choice) {
                     "loud" -> { settings.proactive = true; memory.planNextWake(); sw.set(true) }
-                    "notify" -> { settings.proactive = true; sw.set(false); memory.planNextWake() }
+                    "notify" -> {
+                        settings.proactive = true
+                        sw.set(false)
+                        memory.planNextWake()
+                        if (android.os.Build.VERSION.SDK_INT >= 33 && !granted(context, android.Manifest.permission.POST_NOTIFICATIONS)) {
+                            notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
                     else -> { settings.proactive = false; memory.planNextWake() }
                 }
             }

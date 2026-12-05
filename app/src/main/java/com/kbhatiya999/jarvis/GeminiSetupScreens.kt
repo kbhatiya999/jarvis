@@ -31,7 +31,7 @@ fun GeminiConnectorScreen(vm: JarvisViewModel) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 GeminiLink(GeminiPage.CONNECTORS, settings, primary = !settings.connectorAdded)
                 AppButton("With pictures", ButtonKind.Open, compact = true) { vm.open("setup", "gemini-connector") }
-                AppButton("Google account", ButtonKind.Open, compact = true) { vm.open("accounts", "gemini-connector") }
+                AppButton("Google account", ButtonKind.Open, compact = true) { vm.open("google-account", "gemini-connector") }
                 if (settings.connectorAdded) AppButton("Mark not added", ButtonKind.Text, compact = true) { settings.connectorAdded = false }
             }
         }

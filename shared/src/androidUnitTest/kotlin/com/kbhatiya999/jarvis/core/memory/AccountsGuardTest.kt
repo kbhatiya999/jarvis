@@ -18,7 +18,9 @@ class AccountsGuardTest {
 
     @Test fun keysAreInAccountsAndModelsOnlyPointsThere() {
         val accounts = code("AccountsScreen.kt")
-        for (piece in listOf("GoogleUsersBlock(vm)", "GeminiAppStatusRows(vm)", "KeysTab(vm)", "memory-login")) assertTrue(piece in accounts, "Accounts holds $piece")
+        for (piece in listOf("GoogleUsersBlock(vm)", "KeysTab(vm)", "free-tiers", "models")) assertTrue(piece in accounts, "Accounts holds $piece")
+        assertFalse("GeminiAppStatusRows" in accounts, "Gemini helper moved to GeminiAppScreen / PermissionsScreen")
+        assertFalse("memory-login" in accounts, "Neo4j connection moved out of Accounts")
         assertFalse("JarvisIdentityBlock(" in accounts, "41/3.2 client identity moved out of Accounts")
         val models = code("ModelsScreen.kt")
         assertFalse("\"keys\" to \"Keys\"" in models, "no Keys tab in Models")
@@ -57,6 +59,34 @@ class AccountsGuardTest {
         assertTrue("sendUnreadable = r.sendUnreadable" in watcher && "COPIED" in watcher, "the setting reaches the decision, and the stop says the request is still copied")
         assertTrue("sendUnreadable()" in code("GeminiHandOff.kt") && "geminiSendUnreadable" in code("AndroidPlatform.kt"), "the app run is given the setting")
         assertTrue("\"gemini-send-unreadable\"" in code("SettingControls.kt") && "gemini-send-unreadable" in code("GeminiAppScreen.kt"), "the owner can turn it on from the Gemini app screen")
+    }
+
+    @Test fun googleEmailIsRequiredOnFirstRunAndSetup() {
+        val main = code("MainActivity.kt")
+        val setup = code("SetupScreen.kt")
+        assertFalse("Google email (optional)" in main, "KeyScreen no longer marks Google email optional")
+        assertFalse("Google account (optional)" in setup, "SetupScreen no longer marks Google account optional")
+        assertTrue("canSave = key.isNotBlank() && emailValid" in main, "KeyScreen requires valid Google email to Save")
+    }
+
+    @Test fun permissionsScreenSurfacesAllEightAndGapsAreFixed() {
+        val perms = code("PermissionsScreen.kt")
+        for (title in listOf(
+            "\"Microphone\"",
+            "\"Notifications\"",
+            "\"Calendar\"",
+            "\"Battery unrestricted\"",
+            "\"Default Digital Assistant\"",
+            "\"Notification access\"",
+            "\"Accessibility — \\\"Jarvis active mode\\\"\"",
+            "\"Accessibility — \\\"Jarvis Gemini helper\\\"\"",
+        )) assertTrue(title in perms, "PermissionsScreen lists $title")
+        val talking = code("JarvisScreen.kt")
+        assertTrue("\"Default Digital Assistant\"" in talking, "Default Digital Assistant is surfaced in Talking & voice")
+        assertTrue("vm.open(\"now\", \"jarvis\")" in talking && "vm.open(\"today\", \"jarvis\")" !in talking, "Next look around opens now instead of legacy today")
+        val controls = code("SettingControls.kt")
+        val reachMe = controls.substringAfter("SettingEntry(\"reach-me\"").substringBefore("SettingEntry(\"wait-between-talks\"")
+        assertTrue("POST_NOTIFICATIONS" in reachMe, "reach-me prompts for POST_NOTIFICATIONS when Notification is chosen")
     }
 
 }

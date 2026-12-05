@@ -52,7 +52,7 @@ TopBar:     [Action controls]  +  [Settings Gear ⚙]
 | **Wake** | Voice Live button | Starts/stops a Gemini Live voice session with unified memory tools (`Tools.kt`). |
 | **Review** | `review` (`ReviewScreen.kt`) | Dedicated **4-tab** GTD + BuJo review: `Triage` (`Decide` stack) \| `Waiting` (`waiting_on`) \| `Agenda` (fixed events/horizon) \| `Future` (`Someday / Maybe`, non-dated). |
 | **Structure** | `para` (`ParaScreen.kt`) | Strictly view-only **4 PARA buckets**: `Projects`, `Areas`, `Resources`, `Archive`. |
-| **Settings** | `settings` (`SettingsScreen.kt`) | Reached via top-bar `⚙` on any tab. First section holds `Gemini sync & hand over` (`gemini`), `Memory & Gemini setup` (`gemini-app`), `Help & glossary` (`help`), plus `Talking & voice`, `When Jarvis speaks up`, `Privacy & data`, `Languages`, `Appearance`, `Accounts & free tiers`, `Advanced & diagnostics`, and `Journal` (`journal`). |
+| **Settings** | `settings` (`SettingsScreen.kt`) | Reached via top-bar `⚙` on any tab. First section holds `Gemini sync & hand over` (`gemini`), `Memory & Gemini setup` (`gemini-app`), `Help & glossary` (`help`), plus `Talking & voice`, `When Jarvis speaks up`, `Permissions & device access` (`permissions`), `Privacy & data`, `Languages`, `Appearance`, `Accounts & free tiers` (Google accounts, API keys, free tiers, model ranking), `Advanced & diagnostics`, and `Journal` (`journal`). |
 
 *(Legacy route aliases `"today" -> "now"` and `"plan" -> "review"` remain mapped in `Screens.kt` and `MainActivity.kt` for deep-link/voice resilience.)*
 

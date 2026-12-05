@@ -49,7 +49,7 @@ class SettingsLayoutGuardTest {
         assertTrue(rows.size >= 8, "the page rows were read: $rows")
         assertEquals(emptyList(), rows.filter { it.second.startsWith("onClick") || it.second == "null" }.map { it.first }, "every row has a description")
         val titles = rows.map { it.first }
-        assertEquals(listOf("Gemini sync & hand over", "Memory & Gemini setup", "Help & glossary", "Talking & voice", "When Jarvis speaks up", "Privacy & data", "Languages", "Appearance", "Accounts & free tiers", "Advanced & diagnostics"), titles.filter { it != "Change this list" }, "the pages by task, in order of use")
+        assertEquals(listOf("Gemini sync & hand over", "Memory & Gemini setup", "Help & glossary", "Talking & voice", "When Jarvis speaks up", "Permissions & device access", "Privacy & data", "Languages", "Appearance", "Accounts & free tiers", "Advanced & diagnostics"), titles.filter { it != "Change this list" }, "the pages by task, in order of use")
     }
 
     @Test fun developerAndDiagnosticItemsAreUnderAdvancedNotAtTheTop() {
@@ -60,13 +60,14 @@ class SettingsLayoutGuardTest {
         assertTrue("Free tiers" in code("AccountsScreen.kt"), "the free tiers sit beside the keys")
     }
 
-    @Test fun theConnectorAndSkillRowsAreOnMemoryAndGeminiOnlyAndAccountsLinksToThem() {
+    @Test fun theConnectorSkillAndHelperLiveWithGeminiAndNotInAccounts() {
         val gemini = code("GeminiAppScreen.kt")
         val page = body(gemini, "GeminiAppScreen")
-        assertTrue("\"Gemini connector\"" in page && "\"Gemini skill\"" in page, "the one place for them")
-        val status = body(gemini, "GeminiAppStatusRows")
-        assertTrue("\"Connector\"" !in status && "\"Skill\"" !in status && "\"Last test\"" !in status, "24/4.4 Accounts has one link, not the three rows")
-        assertTrue("vm.open(\"gemini-app\"" in status, "the link")
+        assertTrue("\"Gemini helper\"" in page && "\"Gemini connector\"" in page && "\"Gemini skill\"" in page, "GeminiAppScreen holds helper, connector, and skill")
+        val tab = code("GeminiTabScreen.kt")
+        assertTrue("Gemini helper" in tab && "openAccessibilitySettings(" in tab, "GeminiTabScreen Reconnect has inline Gemini helper button")
+        val accounts = code("AccountsScreen.kt")
+        assertTrue("GeminiAppStatusRows" !in accounts && "Gemini helper" !in accounts && "memory-login" !in accounts, "Accounts stays strictly about accounts, keys, free tiers, and models")
     }
 
     @Test fun everyScreenCanBeReachedAndEveryLinkLeadsToAScreen() {
@@ -77,7 +78,7 @@ class SettingsLayoutGuardTest {
         val aliases = setOf("active", "mind", "today", "plan")
         assertEquals(emptySet(), opened - routes, "a link opens a screen that is not routed")
         assertEquals(emptySet(), routes - opened - tabs - aliases, "a screen nothing links to")
-        for (page in listOf("talking", "privacy", "advanced", "jarvis", "gemini-app", "accounts", "languages", "appearance", "memory", "free-tiers", "models")) assertTrue(page in opened, "$page is linked")
+        for (page in listOf("talking", "privacy", "permissions", "advanced", "jarvis", "gemini-app", "accounts", "google-account", "languages", "appearance", "memory", "free-tiers", "models")) assertTrue(page in opened, "$page is linked")
         assertTrue("people" !in opened && "contacts" !in opened, "41/3.2 People & Contacts removed")
     }
 

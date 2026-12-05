@@ -1,0 +1,240 @@
+package com.kbhatiya999.jarvis
+
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings as AndroidSettings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+internal fun openAppDetails(context: Context) {
+    context.startActivity(
+        Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+}
+
+internal fun openNotificationSettings(context: Context) {
+    val intent = Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        context.startActivity(intent)
+    } catch (_: Exception) {
+        openAppDetails(context)
+    }
+}
+
+internal fun openBatterySettings(context: Context) {
+    try {
+        context.startActivity(Intent(AndroidSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: Exception) {
+        openAppDetails(context)
+    }
+}
+
+internal fun openAssistantSettings(context: Context) {
+    try {
+        context.startActivity(JarvisAssistant.settingsIntent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: Exception) {
+        context.startActivity(Intent(AndroidSettings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}
+
+internal fun openAccessibilitySettings(context: Context) {
+    context.startActivity(Intent(AndroidSettings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
+internal fun areNotificationsEnabled(context: Context): Boolean =
+    (Build.VERSION.SDK_INT < 33 || granted(context, Manifest.permission.POST_NOTIFICATIONS)) &&
+        NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+internal fun isBatteryUnrestricted(context: Context): Boolean =
+    context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
+
+internal data class PermissionStatus(
+    val microphone: Boolean,
+    val notifications: Boolean,
+    val calendar: Boolean,
+    val batteryUnrestricted: Boolean,
+    val defaultAssistant: Boolean,
+    val notificationAccess: Boolean,
+    val activeAccessibility: Boolean,
+    val geminiAccessibility: Boolean,
+) {
+    val all: List<Boolean>
+        get() = listOf(
+            microphone,
+            notifications,
+            calendar,
+            batteryUnrestricted,
+            defaultAssistant,
+            notificationAccess,
+            activeAccessibility,
+            geminiAccessibility,
+        )
+
+    val grantedCount: Int get() = all.count { it }
+    val missingCount: Int get() = all.size - grantedCount
+}
+
+internal fun readPermissionStatus(context: Context): PermissionStatus = PermissionStatus(
+    microphone = granted(context, Manifest.permission.RECORD_AUDIO),
+    notifications = areNotificationsEnabled(context),
+    calendar = AndroidCalendar.permitted(context),
+    batteryUnrestricted = isBatteryUnrestricted(context),
+    defaultAssistant = JarvisAssistant.isDefault(context),
+    notificationAccess = RoutineListener.hasAccess(context),
+    activeAccessibility = AppWatcher.isEnabled(context),
+    geminiAccessibility = GeminiAccountWatcher.isEnabled(context),
+)
+
+@Composable
+internal fun rememberPermissionStatus(): Pair<PermissionStatus, () -> Unit> {
+    val context = LocalContext.current
+    var tick by remember { mutableLongStateOf(0L) }
+    LifecycleResumeEffect(Unit) {
+        tick++
+        onPauseOrDispose {}
+    }
+    val status = remember(tick) { readPermissionStatus(context) }
+    return status to { tick++ }
+}
+
+@Composable
+internal fun permissionsSummary(): String {
+    val (status, _) = rememberPermissionStatus()
+    val total = status.all.size
+    return if (status.missingCount == 0) "All $total on · mic, alerts, calendar, battery, assistant, accessibility"
+    else "${status.grantedCount} of $total on · mic, notifications, battery, assistant, accessibility"
+}
+
+@Composable
+internal fun PermissionsChip() {
+    val (status, _) = rememberPermissionStatus()
+    Chip(if (status.missingCount == 0) "All on" else "${status.missingCount} off", if (status.missingCount == 0) ChipKind.Ok else ChipKind.Warn)
+}
+
+/** Unified view of every Android permission, special access, and Accessibility service Jarvis uses (`route: "permissions"`). */
+@Composable
+fun PermissionsScreen(vm: JarvisViewModel) {
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
+    val (status, refresh) = rememberPermissionStatus()
+
+    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        refresh()
+        if (!ok && (activity == null || !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.RECORD_AUDIO))) {
+            openAppDetails(context)
+        }
+    }
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        refresh()
+        if (!ok && (activity == null || !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS))) {
+            openNotificationSettings(context)
+        }
+    }
+    val calendarLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        refresh()
+        if (!ok && (activity == null || !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.READ_CALENDAR))) {
+            openAppDetails(context)
+        }
+    }
+
+    Page("Permissions & device access", onBack = { vm.closeScreen() }) {
+        Group("All permissions") {
+            PermissionRow(
+                title = "Microphone",
+                detail = "Lets you talk to Jarvis and use voice wake",
+                on = status.microphone,
+                onClick = {
+                    if (status.microphone) openAppDetails(context)
+                    else micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                },
+            )
+            PermissionRow(
+                title = "Notifications",
+                detail = "Shows alerts when Jarvis reaches out or runs Active mode",
+                on = status.notifications,
+                onClick = {
+                    if (Build.VERSION.SDK_INT >= 33 && !granted(context, Manifest.permission.POST_NOTIFICATIONS)) {
+                        notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        openNotificationSettings(context)
+                    }
+                },
+            )
+            PermissionRow(
+                title = "Calendar",
+                detail = "Read-only on this phone, so Jarvis stays quiet during busy meetings",
+                on = status.calendar,
+                onClick = {
+                    if (status.calendar) openAppDetails(context)
+                    else calendarLauncher.launch(Manifest.permission.READ_CALENDAR)
+                },
+            )
+            PermissionRow(
+                title = "Battery unrestricted",
+                detail = "Keeps Active mode and wake listeners running in the background",
+                on = status.batteryUnrestricted,
+                onClick = { openBatterySettings(context) },
+            )
+            PermissionRow(
+                title = "Default Digital Assistant",
+                detail = "Hold the power button or swipe a bottom corner to wake Jarvis, even locked",
+                on = status.defaultAssistant,
+                onClick = { openAssistantSettings(context) },
+            )
+            PermissionRow(
+                title = "Notification access",
+                detail = "Lets the Hey Google routine notification wake Jarvis",
+                on = status.notificationAccess,
+                onClick = { openNotificationAccess(context) },
+            )
+            PermissionRow(
+                title = "Accessibility — \"Jarvis active mode\"",
+                detail = "Starts background voice talks when you open or switch apps",
+                on = status.activeAccessibility,
+                onClick = { openAccessibilitySettings(context) },
+            )
+            PermissionRow(
+                title = "Accessibility — \"Jarvis Gemini helper\"",
+                detail = "Optional helper that types into Gemini and reads replies back",
+                on = status.geminiAccessibility,
+                last = true,
+                onClick = { openAccessibilitySettings(context) },
+            )
+        }
+        Block("If a toggle is greyed out") {
+            Hint("Android blocks Notification access and Accessibility toggles for apps installed outside the Play Store until you tap App info, ⋮, Allow restricted settings.")
+            AppButton("App info", ButtonKind.Open) { openAppDetails(context) }
+        }
+    }
+}
+
+@Composable
+private fun PermissionRow(title: String, detail: String, on: Boolean, last: Boolean = false, onClick: () -> Unit) {
+    PrefRow(title, detail, onClick = onClick, last = last) {
+        Chip(if (on) "On" else "Off", if (on) ChipKind.Ok else ChipKind.Warn)
+    }
+}

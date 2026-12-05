@@ -18,6 +18,7 @@ class SetupGuideTest {
         val s = Memory(jarvis, FakeGraph(), FakeChat(), ).settings
         s.connectionMode = ConnectionMode.PASSWORD
         s.neo4jUrl = ""; s.neo4jPassword = ""
+        s.googleEmail = "me@x.io"
         s.geminiSkipped = false; s.geminiTested = false; s.connectorAdded = false; s.skillAdded = false; s.geminiTestToken = null
         s.convertDone = false; s.convertSkipped = false
         s.configure()
@@ -86,6 +87,7 @@ class SetupGuideTest {
         assertEquals(1 to 6, SetupGuide.progress(SetupGuide.steps(settings(), true)))
         assertEquals(3 to 6, SetupGuide.progress(SetupGuide.steps(settings { databaseReady() }, true)))
         assertEquals(0 to 6, SetupGuide.progress(SetupGuide.steps(settings(), false)))
+        assertEquals(StepState.CURRENT, SetupGuide.steps(settings { googleEmail = "" }, true).first().state, "Google email is required")
     }
 
     @Test fun anotherAddressForgetsWhatWasCheckedIncludingTheLayout() {

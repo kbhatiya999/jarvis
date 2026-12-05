@@ -63,6 +63,7 @@ fun SettingsScreen(vm: JarvisViewModel) {
         }
 
         Group("You and this phone") {
+            PrefRow("Permissions & device access", permissionsSummary(), onClick = { vm.open("permissions", "settings") }) { PermissionsChip() }
             PrefRow("Privacy & data", "Talk recordings, chats kept on this phone, export your memory", onClick = { vm.open("privacy", "settings") })
             PrefRow("Languages", languageSummary(vm), onClick = { vm.open("languages", "settings") })
             PrefRow("Appearance", themeSummary(), onClick = { vm.open("appearance", "settings") }, last = true)
@@ -134,7 +135,7 @@ internal fun accountsSummary(settings: MemorySettings): String {
 }
 
 @Composable
-private fun modelsSummary(settings: MemorySettings): String {
+internal fun modelsSummary(settings: MemorySettings): String {
     settings.live()
     val working = Provider.entries.count { settings.keyUsable(it) }
     // An optional provider counts only once it has a key.

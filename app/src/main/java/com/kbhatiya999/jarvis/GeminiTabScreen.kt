@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.runtime.Composable
@@ -65,6 +67,12 @@ fun GeminiTabScreen(vm: JarvisViewModel) {
     var reading by remember { mutableStateOf(false) }
     var handing by remember { mutableStateOf(false) }
     var help by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    var helperOn by remember { mutableStateOf(GeminiAccountWatcher.isEnabled(context)) }
+    LifecycleResumeEffect(Unit) {
+        helperOn = GeminiAccountWatcher.isEnabled(context)
+        onPauseOrDispose {}
+    }
     val scope = rememberCoroutineScope()
     // 38/1.1 the "?" at the top: what waits, what Queue does, what Hand over does
     if (help) AlertDialog(
@@ -144,6 +152,7 @@ fun GeminiTabScreen(vm: JarvisViewModel) {
             Hint("Types ${SkillUpdate.RECONNECT_REQUEST} into Gemini on the web as ${settings.webEmail() ?: "your Google account"} and sends it. Needs \"Jarvis Gemini helper\" on in Accessibility; stay on that page.")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppButton("Reconnect Jarvis memory", ButtonKind.Primary) { note = memory.reconnectJarvisMemory() }
+                AppButton(if (helperOn) "Manage Gemini helper" else "Turn on Gemini helper", ButtonKind.Open) { openAccessibilitySettings(context) }
                 AppButton(if (reading) "Reading..." else "Read memory again", ButtonKind.Text) {
                     if (!reading) {
                         reading = true
@@ -171,7 +180,7 @@ fun GeminiTabScreen(vm: JarvisViewModel) {
                 }
             }
             Hint("Gemini account: " + (settings.webEmail() ?: "not set, the email you use with Gemini"))
-            AppButton("Gemini account", ButtonKind.Open, compact = true) { vm.open("accounts", "gemini") }
+            AppButton("Gemini account", ButtonKind.Open, compact = true) { vm.open("google-account", "gemini") }
         }
     }
 }

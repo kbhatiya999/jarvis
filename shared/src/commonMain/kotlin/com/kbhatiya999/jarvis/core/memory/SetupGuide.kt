@@ -29,7 +29,7 @@ object SetupGuide {
         val tested = s.geminiTested
         // (id, title, complete)
         val plan = listOf(
-            Triple(SetupStepId.KEY, "Gemini key", hasKey),
+            Triple(SetupStepId.KEY, "Gemini key & Google email", hasKey && s.webEmail() != null),
             Triple(SetupStepId.SIGN_IN, "Sign in to memory", s.neo4jConfigured && s.graphConnected),
             Triple(SetupStepId.DATABASE, "Prepare the database", s.memoryState == MemoryState.READY),
             Triple(SetupStepId.CONNECTOR, "Add the connector in Gemini", s.connectorAdded || tested || skipped),

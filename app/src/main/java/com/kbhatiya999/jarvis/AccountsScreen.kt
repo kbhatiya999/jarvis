@@ -11,13 +11,12 @@ import androidx.compose.runtime.Composable
 fun AccountsScreen(vm: JarvisViewModel) {
     val settings = vm.jarvis.memory.settings.live()
     Page("Accounts & free tiers", onBack = { vm.closeScreen() }) {
-        // 37/2.7 where Jarvis signs in, in blocks: Google (the users, then the Gemini helper), the model keys with their free tiers, the memory login, your Jarvis. Keys stay on this phone, encrypted.
+        // Strictly accounts, keys, free tiers, and model ranking.
         GoogleUsersBlock(vm)
-        GeminiAppStatusRows(vm)
         KeysTab(vm)
-        Group("Free tiers and memory") {
+        Group("Free tiers and models") {
             PrefRow("Free tiers", "What each free model has left on each account, now and today", onClick = { vm.open("free-tiers", "accounts") })
-            PrefRow("Connection (Neo4j Aura)", memorySummary(settings), onClick = { vm.open("memory-login", "accounts") }, last = true) { MemoryChip(settings) }
+            PrefRow("Models and ranking", modelsSummary(settings), onClick = { vm.open("models", "accounts") }, last = true)
         }
     }
 }

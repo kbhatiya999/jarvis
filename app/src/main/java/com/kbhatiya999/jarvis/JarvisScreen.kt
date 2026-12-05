@@ -1,7 +1,5 @@
 package com.kbhatiya999.jarvis
 
-import android.content.Intent
-import android.provider.Settings as AndroidSettings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,7 +63,7 @@ fun SpeakUpScreen(vm: JarvisViewModel) {
             SettingRow("reach-me", vm)
             GroupNote("Out loud needs Active mode (the icon in the chat bar, or Talking & voice). With it off this reads Notification: Jarvis still looks around and plans, and a notification lets you answer.")
             GroupActions { QuietMenu(memory, clock::describe) }
-            PrefRow("Next look around", memory.nextWake.observe()?.let { clock.describe(it.at) } ?: if (settings.proactive) "Not armed yet" else "Jarvis waits until you ask", onClick = { vm.open("today", "jarvis") }, last = true) {
+            PrefRow("Next look around", memory.nextWake.observe()?.let { clock.describe(it.at) } ?: if (settings.proactive) "Not armed yet" else "Jarvis waits until you ask", onClick = { vm.open("now", "jarvis") }, last = true) {
                 AppButton("Test now", ButtonKind.Text) { ActiveModeService.test(context) }
             }
         }
@@ -207,7 +205,12 @@ fun TalkingScreen(vm: JarvisViewModel) {
     vm.jarvis.memory.settings.live()
     var minBattery by remember { mutableStateOf(active.wakeMinBattery) }
     var watcherOn by remember { mutableStateOf(AppWatcher.isEnabled(context)) }
-    LifecycleResumeEffect(Unit) { watcherOn = AppWatcher.isEnabled(context); onPauseOrDispose {} }
+    var assistantOn by remember { mutableStateOf(JarvisAssistant.isDefault(context)) }
+    LifecycleResumeEffect(Unit) {
+        watcherOn = AppWatcher.isEnabled(context)
+        assistantOn = JarvisAssistant.isDefault(context)
+        onPauseOrDispose {}
+    }
 
     Page("Talking & voice", onBack = { vm.closeScreen() }) {
         Group("Listening mode") {
@@ -234,7 +237,14 @@ fun TalkingScreen(vm: JarvisViewModel) {
                 Text("Rest below this battery")
                 PrefChoice(listOf(0, 15, 20, 30, 50).map { it to if (it == 0) "Never" else "$it%" }, listOf(0, 15, 20, 30, 50).minBy { kotlin.math.abs(it - minBattery) }) { minBattery = it; active.wakeMinBattery = it; ActiveModeService.refreshWake(context) }
             }
-            PrefRow("Start talks from the background", if (watcherOn) "App watcher is allowed" else "Needs the App watcher permission", onClick = { context.startActivity(Intent(AndroidSettings.ACTION_ACCESSIBILITY_SETTINGS)) }) {
+            PrefRow(
+                "Default Digital Assistant",
+                if (assistantOn) "On: holding the power button or swiping a bottom corner wakes Jarvis" else "Choose Jarvis as Digital assistant app for power-button or corner-swipe wake",
+                onClick = { openAssistantSettings(context) },
+            ) {
+                Chip(if (assistantOn) "On" else "Off", if (assistantOn) ChipKind.Ok else ChipKind.Warn)
+            }
+            PrefRow("Start talks from the background", if (watcherOn) "App watcher is allowed" else "Needs the App watcher permission", onClick = { openAccessibilitySettings(context) }) {
                 Chip(if (watcherOn) "Allowed" else "Allow", if (watcherOn) ChipKind.Ok else ChipKind.Warn)
             }
             PrefRow("Speech model", if (vm.wakeModelReady) "Downloaded (40 MB, once)" else "Needed for the word “Jarvis”", last = true) {

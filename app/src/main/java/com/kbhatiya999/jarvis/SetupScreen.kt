@@ -164,12 +164,17 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
     val auraSite: @Composable () -> Unit = { WebButton(WebSite.NEO4J_AURA, "Open Aura", AURA_CONSOLE_URL, primary = true, note = "Opens console.neo4j.io in your browser") }
     return when (id) {
         SetupStepId.KEY -> listOf(
-            Step("Google account (optional)", "Your Gemini key is saved. Add your Google email so Gemini links open in the right account.", more = "Optional providers (Groq, OpenRouter, NVIDIA) can be added anytime under Settings, Accounts & free tiers.") {
+            Step("Google account", "Add your Google email so AI Studio, Connectors, and Skills open in the right account.",
+                ready = { settings.webEmail() != null }, checks = { listOf("Google email saved" to (settings.webEmail() != null)) },
+                more = "Optional providers (Groq, OpenRouter, NVIDIA) can be added anytime under Settings, Accounts & free tiers.") {
                 var email by remember { mutableStateOf(settings.googleEmail) }
+                val valid = email.isBlank() || com.kbhatiya999.jarvis.core.memory.GeminiLinks.isEmail(email)
                 OutlinedTextField(
-                    email, { email = it; if (com.kbhatiya999.jarvis.core.memory.GeminiLinks.isEmail(it)) settings.googleEmail = it }, label = { Text("Your Google email") }, placeholder = { Text("you@gmail.com") }, singleLine = true,
+                    email, { email = it; if (com.kbhatiya999.jarvis.core.memory.GeminiLinks.isEmail(it)) settings.googleEmail = it }, label = { Text("Google email") }, placeholder = { Text("you@gmail.com") }, singleLine = true,
+                    isError = !valid,
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email), modifier = Modifier.fillMaxWidth(),
                 )
+                if (!valid) Hint("Enter a valid email address.", Ui.Bad)
                 Hint(dev.freellm.Provider.entries.joinToString("   ") { p -> (if (settings.keyUsable(p)) "✓ " else "• ") + p.label + if (settings.key(p) == null && p.optional) " (optional)" else "" })
             },
         )

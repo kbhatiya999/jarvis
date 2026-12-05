@@ -8,6 +8,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.kbhatiya999.jarvis.core.memory.GeminiSkill
 import com.kbhatiya999.jarvis.core.memory.SkillText
 
@@ -18,11 +20,17 @@ import com.kbhatiya999.jarvis.core.memory.SkillText
  */
 @Composable
 fun GeminiAppScreen(vm: JarvisViewModel) {
+    val context = LocalContext.current
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
     memory.workingSet.observe()
     val gemini = memory.currentWorkingSet()?.geminiSkillVersion
     val older = gemini != null && gemini != SkillText.SKILL_VERSION
+    var helperOn by remember { mutableStateOf(GeminiAccountWatcher.isEnabled(context)) }
+    LifecycleResumeEffect(Unit) {
+        helperOn = GeminiAccountWatcher.isEnabled(context)
+        onPauseOrDispose {}
+    }
     Page("Memory & Gemini", onBack = { vm.closeScreen() }) {
         Group("Your memory") {
             PrefRow("Connection", memorySummary(settings), onClick = { vm.open("memory", "gemini-app") }) { MemoryChip(settings) }
@@ -36,6 +44,13 @@ fun GeminiAppScreen(vm: JarvisViewModel) {
             SettingRow("gemini-basics-morning", vm, last = true)
         }
         Group("Typing into Gemini for me (experimental)") {
+            PrefRow(
+                "Gemini helper",
+                if (helperOn) "On: types into Gemini (the app, or Chrome on the Gemini page only), switches to Task, starts Live, checks the account and reads the answer"
+                else "Off: turn it on in Accessibility settings to let Jarvis type in Gemini",
+            ) {
+                AppButton(if (helperOn) "Manage" else "Turn on", ButtonKind.Open) { openAccessibilitySettings(context) }
+            }
             GroupNote("Typing into Gemini and reading its answer are experimental: Jarvis taps and reads the page, a Gemini update can break it, and it says what it did.")
             SettingRow("gemini-fill", vm)
             SettingRow("gemini-read-reply", vm)
@@ -46,28 +61,8 @@ fun GeminiAppScreen(vm: JarvisViewModel) {
         Group("Set up in Gemini") {
             PrefRow("Gemini connector", if (settings.connectorAdded) "${GeminiSkill.CONNECTOR_NAME}, added" else "Not added yet", onClick = { vm.open("gemini-connector", "gemini-app") }) { Chip(if (settings.connectorAdded) "Added" else "To do", if (settings.connectorAdded) ChipKind.Ok else ChipKind.Warn) }
             PrefRow("Gemini skill", when { !settings.skillAdded -> "Not added yet"; older -> "Older than this app's"; settings.geminiTested -> "Added, version ${SkillText.SKILL_VERSION}, tested"; else -> "Added, version ${SkillText.SKILL_VERSION}" }, onClick = { vm.open("gemini-skill", "gemini-app") }) { Chip(if (!settings.skillAdded) "To do" else if (older) "Older" else "Current", if (!settings.skillAdded || older) ChipKind.Warn else ChipKind.Ok) }
-            PrefRow("Gemini account", settings.webEmail() ?: "Not set: the email you use with Gemini", onClick = { vm.open("accounts", "gemini-app") }, last = true)
+            PrefRow("Gemini account", settings.webEmail() ?: "Not set: the email you use with Gemini", onClick = { vm.open("google-account", "gemini-app") }, last = true)
         }
         Block("Good to know") { GeminiOwnMemoryNote() }
-    }
-}
-
-/** 11/2.2: the Gemini app's account rows (the Google user, the account check, the connector, the skill, the last test), now a section of Accounts. */
-@Composable
-internal fun GeminiAppStatusRows(vm: JarvisViewModel) {
-    val memory = vm.jarvis.memory
-    val settings = memory.settings.live()
-    memory.workingSet.observe()
-    val gemini = memory.currentWorkingSet()?.geminiSkillVersion
-    val older = gemini != null && gemini != SkillText.SKILL_VERSION
-    Group {
-        PrefRow("Gemini helper", if (GeminiAccountWatcher.isEnabled(androidx.compose.ui.platform.LocalContext.current)) "On: types into Gemini (the app, or Chrome on the Gemini page only), switches to Task, starts Live, checks the account and reads the answer" else "Off: turn it on in Accessibility settings to let Jarvis type in Gemini") {
-            val context = androidx.compose.ui.platform.LocalContext.current
-            AppButton(if (GeminiAccountWatcher.isEnabled(context)) "Manage" else "Turn on", ButtonKind.Open) { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        }
-        // 24/4.4 The connector, the skill and the test are on Memory & Gemini only: one link here instead of three copies of their rows.
-        PrefRow("Gemini connector and skill", if (settings.connectorAdded && settings.skillAdded) { if (older) "Added; the skill is older than this app's" else "Both added" + if (settings.geminiTested) ", tested" else ", not tested" } else "Not both added yet: set them up in Memory & Gemini", onClick = { vm.open("gemini-app", "accounts") }, last = true) {
-            Chip(if (!settings.connectorAdded || !settings.skillAdded) "To do" else if (older) "Older" else "Added", if (!settings.connectorAdded || !settings.skillAdded || older) ChipKind.Warn else ChipKind.Ok)
-        }
     }
 }

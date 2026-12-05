@@ -119,6 +119,7 @@ class MainActivity : ComponentActivity() {
                         vm.screen == "jarvis" || vm.screen == "active" -> SpeakUpScreen(vm)
                         vm.screen == "talking" -> TalkingScreen(vm)
                         vm.screen == "privacy" -> PrivacyScreen(vm)
+                        vm.screen == "permissions" -> PermissionsScreen(vm)
                         vm.screen == "routine" -> RoutineScreen(vm)
                         vm.screen == "appearance" -> AppearanceScreen(vm)
                         vm.screen == "models" -> ModelsScreen(vm)
@@ -215,29 +216,35 @@ private fun KeyScreen(vm: JarvisViewModel) {
     ) {
         Text("J.A.R.V.I.S.", color = Ui.Accent, fontSize = 30.sp, fontWeight = FontWeight.Bold)
         if (needGemini) run {
-        // Which Google user Gemini's website opens as: its email, asked here once (optional), because the key belongs to that account.
+        // Which Google user Gemini and AI Studio open as: required here once so Gemini Connectors, Skills, and API key links open in the right account.
         var email by remember { mutableStateOf(keySettings.googleEmail) }
+        val emailValid = com.kbhatiya999.jarvis.core.memory.GeminiLinks.isEmail(email)
         KeyPlaybook(
-            dev.freellm.Provider.GEMINI, key = "first-gemini", saveLabel = "Save", canSave = key.isNotBlank(),
+            dev.freellm.Provider.GEMINI, key = "first-gemini", saveLabel = "Save", canSave = key.isNotBlank() && emailValid,
             title = if (current == null) "Gemini API key (free)" else "Replace the Gemini API key",
-            note = if (!vm.editingKey) "Paste one free Gemini key to start. Optional providers (Groq, OpenRouter, NVIDIA) can be added later in Settings." else null,
+            note = if (!vm.editingKey) "Enter your Google email and paste one free Gemini key to start. Optional providers (Groq, OpenRouter, NVIDIA) can be added later in Settings." else null,
             onCancel = if (current != null) ({ vm.editingKey = false }) else null,
             onSave = {
-                if (com.kbhatiya999.jarvis.core.memory.GeminiLinks.isEmail(email)) keySettings.googleEmail = email
+                keySettings.googleEmail = email.trim()
                 vm.saveKey(key)
                 vm.jarvis.memory.keySaved(dev.freellm.Provider.GEMINI)
             },
             first = {
-                OutlinedTextField(
-                    value = email, onValueChange = { email = it }, label = { Text("Google email (optional)") }, placeholder = { Text("you@gmail.com") }, singleLine = true,
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email), modifier = Modifier.fillMaxWidth(),
-                )
-                Text("Used only so Google AI Studio and Gemini links open in the right account.", fontSize = 12.sp, color = Ui.Muted)
-                com.kbhatiya999.jarvis.core.memory.GeminiLinks.studioKeys(email.trim().takeIf { com.kbhatiya999.jarvis.core.memory.GeminiLinks.isEmail(it) })
+                com.kbhatiya999.jarvis.core.memory.GeminiLinks.studioKeys(email.trim().takeIf { emailValid })
                     .let { WebButton(WebSite.AI_STUDIO, "Create an API key", it) }
             },
             paste = {
-                com.kbhatiya999.jarvis.core.memory.GeminiLinks.studioKeys(email.trim().takeIf { com.kbhatiya999.jarvis.core.memory.GeminiLinks.isEmail(it) })
+                OutlinedTextField(
+                    value = email, onValueChange = { email = it }, label = { Text("Google email") }, placeholder = { Text("you@gmail.com") }, singleLine = true,
+                    isError = email.isNotBlank() && !emailValid,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email), modifier = Modifier.fillMaxWidth(),
+                )
+                if (email.isNotBlank() && !emailValid) {
+                    Text("Enter a valid Google email so Gemini links open in the right account.", fontSize = 12.sp, color = Ui.Bad)
+                } else {
+                    Text("Required so AI Studio, Gemini Skills, and Connectors open in your Google account.", fontSize = 12.sp, color = Ui.Muted)
+                }
+                com.kbhatiya999.jarvis.core.memory.GeminiLinks.studioKeys(email.trim().takeIf { emailValid })
                     .let { WebButton(WebSite.AI_STUDIO, "Get free Gemini key", it) }
                 OutlinedTextField(
                     value = key, onValueChange = { key = it }, label = { Text("API key") }, placeholder = { Text("AIza... or AQ....") }, singleLine = true,
