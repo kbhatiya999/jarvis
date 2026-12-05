@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import com.kbhatiya999.jarvis.core.ListenMode
 import com.kbhatiya999.jarvis.core.ActiveMode
 import com.kbhatiya999.jarvis.core.TalkAudio
+import com.kbhatiya999.jarvis.core.memory.Preflight
 
 /**
  * A setting that can be shown in more than one place. Most settings live on one page; the few used every day also show under "Every day" at the top of Settings (24/3.1), a list of the person's own choosing.
@@ -39,7 +40,15 @@ internal class SettingEntry(
 
 /** A row with a title, a line under it, and a choice of a few under that: the shape of a setting with several values. */
 @Composable
-internal fun <T> ChoiceRow(title: String, hint: String?, options: List<Pair<T, String>>, selected: T, last: Boolean = false, onSelect: (T) -> Unit) {
+internal fun <T> ChoiceRow(
+    title: String,
+    hint: String?,
+    options: List<Pair<T, String>>,
+    selected: T,
+    last: Boolean = false,
+    below: (@Composable () -> Unit)? = null,
+    onSelect: (T) -> Unit,
+) {
     Column {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Column {
@@ -48,6 +57,7 @@ internal fun <T> ChoiceRow(title: String, hint: String?, options: List<Pair<T, S
             }
             PrefChoice(options, selected, onSelect = onSelect)
         }
+        below?.invoke()
         if (!last) HorizontalDivider(color = Ui.Line)
     }
 }
@@ -80,31 +90,37 @@ internal object SettingCatalog {
         // ---- Jarvis
         SettingEntry("active-mode", "Proactive", "Active mode", "the icon in the chat bar") { vm, last ->
             val sw = rememberActiveSwitch(vm)
+            val gate = rememberPreflightGate(vm)
             ChoiceRow(
                 "Active mode", "Active: Jarvis can speak up and listen, and wakes by voice after you start it. Hyper: the phone listens for \"Jarvis\" all the time, even locked, with no Google routine (uses more battery).",
-                listOf(ListenMode.OFF to "Off", ListenMode.ACTIVE to "Active", ListenMode.HYPER to "Hyper"), sw.mode, last,
+                listOf(ListenMode.OFF to "Off", ListenMode.ACTIVE to "Active", ListenMode.HYPER to "Hyper"),
+                sw.mode,
+                last,
+                below = if (sw.enabled) ({ PreflightInlineWarning(if (sw.hyper) Preflight.Target.HYPER_MODE else Preflight.Target.ACTIVE_MODE, gate) }) else null,
             ) { sw.choose(it) }
         },
         SettingEntry("reach-me", "Proactive", "How Jarvis reaches you", SPEECH) { vm, last ->
-            val context = LocalContext.current
             val memory = vm.jarvis.memory
             val settings = memory.settings.live()
             val sw = rememberActiveSwitch(vm)
-            val notificationPermission = androidx.activity.compose.rememberLauncherForActivityResult(
-                androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
-            ) {}
+            val gate = rememberPreflightGate(vm)
             val how = when { !settings.proactive -> "wait"; sw.enabled -> "loud"; else -> "notify" }
-            ChoiceRow("When Jarvis has something to say", "Out loud needs Active mode. With it off, a notification lets you answer.", listOf("loud" to "Out loud", "notify" to "Notification", "wait" to "Wait for me"), how, last) { choice ->
+            val activeTarget = when (how) {
+                "loud" -> Preflight.Target.REACH_OUT_LOUD
+                "notify" -> Preflight.Target.REACH_NOTIFICATION
+                else -> null
+            }
+            ChoiceRow(
+                "When Jarvis has something to say",
+                "Out loud needs Active mode. With it off, a notification lets you answer.",
+                listOf("loud" to "Out loud", "notify" to "Notification", "wait" to "Wait for me"),
+                how,
+                last,
+                below = activeTarget?.let { target -> ({ PreflightInlineWarning(target, gate) }) },
+            ) { choice ->
                 when (choice) {
-                    "loud" -> { settings.proactive = true; memory.planNextWake(); sw.set(true) }
-                    "notify" -> {
-                        settings.proactive = true
-                        sw.set(false)
-                        memory.planNextWake()
-                        if (android.os.Build.VERSION.SDK_INT >= 33 && !granted(context, android.Manifest.permission.POST_NOTIFICATIONS)) {
-                            notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                    }
+                    "loud" -> gate.checkAndApply(Preflight.Target.REACH_OUT_LOUD) { settings.proactive = true; memory.planNextWake(); sw.set(true) }
+                    "notify" -> gate.checkAndApply(Preflight.Target.REACH_NOTIFICATION) { settings.proactive = true; sw.set(false); memory.planNextWake() }
                     else -> { settings.proactive = false; memory.planNextWake() }
                 }
             }
@@ -273,18 +289,39 @@ internal object SettingCatalog {
         },
         SettingEntry("speak-calls", "Proactive", "Speak during calls", SPEECH) { vm, last ->
             val active = vm.jarvis.active
+            val gate = rememberPreflightGate(vm)
             var on by remember { mutableStateOf(active.speakOnCalls) }
-            PrefSwitch("Speak during calls", if (on) "On: it may speak up on a call" else "Off: it waits until the call ends", on, last) { on = it; active.speakOnCalls = it }
+            PrefSwitch(
+                "Speak during calls",
+                if (on) "On: it may speak up on a call" else "Off: it waits until the call ends",
+                on,
+                last,
+                below = if (on) ({ PreflightInlineWarning(Preflight.Target.PROACTIVE_SUBSETTING, gate) }) else null,
+            ) { on = it; active.speakOnCalls = it }
         },
         SettingEntry("speak-locked", "Proactive", "Speak while the phone is locked", SPEECH) { vm, last ->
             val active = vm.jarvis.active
+            val gate = rememberPreflightGate(vm)
             var on by remember { mutableStateOf(active.speakWhenLocked) }
-            PrefSwitch("Speak while the phone is locked", if (on) "On" else "Off: a notification instead", on, last) { on = it; active.speakWhenLocked = it }
+            PrefSwitch(
+                "Speak while the phone is locked",
+                if (on) "On" else "Off: a notification instead",
+                on,
+                last,
+                below = if (on) ({ PreflightInlineWarning(Preflight.Target.PROACTIVE_SUBSETTING, gate) }) else null,
+            ) { on = it; active.speakWhenLocked = it }
         },
         SettingEntry("speak-no-headphones", "Proactive", "Out loud without headphones", SPEECH) { vm, last ->
             val active = vm.jarvis.active
+            val gate = rememberPreflightGate(vm)
             var on by remember { mutableStateOf(active.speakWithoutHeadphones) }
-            PrefSwitch("Out loud without headphones", if (on) "On: the speaker is fine" else "Off: a notification unless headphones are on", on, last) { on = it; active.speakWithoutHeadphones = it }
+            PrefSwitch(
+                "Out loud without headphones",
+                if (on) "On: the speaker is fine" else "Off: a notification unless headphones are on",
+                on,
+                last,
+                below = if (on) ({ PreflightInlineWarning(Preflight.Target.PROACTIVE_SUBSETTING, gate) }) else null,
+            ) { on = it; active.speakWithoutHeadphones = it }
         },
         // ---- Talking
         SettingEntry("listen-seconds", "Voice", "How long it waits for your answer", TALK) { vm, last ->
@@ -333,7 +370,26 @@ internal object SettingCatalog {
             }
         },
         SettingEntry("wake-mode", "Voice", "The phone listens for “Jarvis”", TALK) { vm, last ->
-            ChoiceRow("The phone listens for “Jarvis”", "Offline, on the phone; nothing leaves it", listOf(ActiveMode.WAKE_CONVERSATION to "Only while talking", ActiveMode.WAKE_ALWAYS to "Always", ActiveMode.WAKE_OFF to "Never"), vm.wakeMode, last) { vm.chooseWakeMode(it) }
+            val gate = rememberPreflightGate(vm)
+            val target = when (vm.wakeMode) {
+                ActiveMode.WAKE_CONVERSATION -> Preflight.Target.WAKE_CONVERSATION
+                ActiveMode.WAKE_ALWAYS -> Preflight.Target.WAKE_ALWAYS
+                else -> null
+            }
+            ChoiceRow(
+                "The phone listens for “Jarvis”",
+                "Offline, on the phone; nothing leaves it",
+                listOf(ActiveMode.WAKE_CONVERSATION to "Only while talking", ActiveMode.WAKE_ALWAYS to "Always", ActiveMode.WAKE_OFF to "Never"),
+                vm.wakeMode,
+                last,
+                below = target?.let { t -> ({ PreflightInlineWarning(t, gate) }) },
+            ) { mode ->
+                when (mode) {
+                    ActiveMode.WAKE_CONVERSATION -> gate.checkAndApply(Preflight.Target.WAKE_CONVERSATION) { vm.chooseWakeMode(mode) }
+                    ActiveMode.WAKE_ALWAYS -> gate.checkAndApply(Preflight.Target.WAKE_ALWAYS) { vm.chooseWakeMode(mode) }
+                    else -> vm.chooseWakeMode(mode)
+                }
+            }
         },
         // 16/5.1: the names from memory given to the voice's transcription.
         SettingEntry("voice-vocabulary", "Voice", "Listen for my names", TALK) { vm, last ->
@@ -360,11 +416,17 @@ internal object SettingCatalog {
         },
         SettingEntry("changes-ready", "Gemini", "Tell me when changes are ready", GEMINI) { vm, last ->
             val settings = vm.jarvis.memory.settings.live()
+            val gate = rememberPreflightGate(vm)
             PrefSwitch(
                 "Tell me when changes are ready",
                 if (settings.changesReadyNotice) "On: after a talk, a notification says how many changes wait; tap it to open the Gemini tab" else "Off: no notification; Gemini still finds your talks when you open it",
-                settings.changesReadyNotice, last,
-            ) { settings.changesReadyNotice = it }
+                settings.changesReadyNotice,
+                last,
+                below = if (settings.changesReadyNotice) ({ PreflightInlineWarning(Preflight.Target.CHANGES_READY_NOTICE, gate) }) else null,
+            ) { want ->
+                if (!want) settings.changesReadyNotice = false
+                else gate.checkAndApply(Preflight.Target.CHANGES_READY_NOTICE) { settings.changesReadyNotice = true }
+            }
         },
         SettingEntry("offload-first", "Gemini", "Offload to Gemini first", GEMINI) { vm, last ->
             val settings = vm.jarvis.memory.settings.live()
@@ -427,42 +489,74 @@ internal object SettingCatalog {
         },
         SettingEntry("gemini-fill", "Gemini", "Fill Gemini for me", GEMINI) { vm, last ->
             val settings = vm.jarvis.memory.settings.live()
+            val gate = rememberPreflightGate(vm)
             ChoiceRow(
-                "Fill Gemini for me", "Experimental. After Jarvis opens Gemini (in Chrome, or the Gemini app): type what you handed over into the chat, and press send if you choose. Needs \"Jarvis Gemini helper\" in Accessibility settings.",
-                listOf("off" to "Paste myself", "type" to "Type it, I send", "send" to "Type and send"), settings.geminiFillMode, last,
-            ) { settings.geminiFillMode = it }
+                "Fill Gemini for me",
+                "Experimental (Gemini app & Chrome). After Jarvis opens Gemini: type what you handed over into the chat, and press send if you choose.",
+                listOf("off" to "Paste myself", "type" to "Type it, I send", "send" to "Type and send"),
+                settings.geminiFillMode,
+                last,
+                below = if (settings.geminiFillMode != "off") ({ PreflightInlineWarning(Preflight.Target.GEMINI_FILL, gate) }) else null,
+            ) { mode ->
+                if (mode == "off") settings.geminiFillMode = mode
+                else gate.checkAndApply(Preflight.Target.GEMINI_FILL) { settings.geminiFillMode = mode }
+            }
         },
         SettingEntry("gemini-read-reply", "Gemini", "Bring Gemini's answer back", GEMINI) { vm, last ->
             val settings = vm.jarvis.memory.settings.live()
+            val gate = rememberPreflightGate(vm)
             PrefSwitch(
                 "Bring Gemini's answer back",
-                if (settings.geminiReadReply) "On: after it types into Gemini (web or app), Jarvis waits and shows Gemini's answer here. Not saved." else "Off: you read the answer in Gemini",
-                settings.geminiReadReply, last,
-            ) { settings.geminiReadReply = it }
+                if (settings.geminiReadReply) "On (Gemini app & Chrome): waits and shows Gemini's answer here when typing is enabled. Not saved." else "Off: you read the answer in Gemini",
+                settings.geminiReadReply,
+                last,
+                below = if (settings.geminiReadReply) ({ PreflightInlineWarning(Preflight.Target.GEMINI_READ_REPLY, gate) }) else null,
+            ) { want ->
+                if (!want) settings.geminiReadReply = false
+                else gate.checkAndApply(Preflight.Target.GEMINI_READ_REPLY) { settings.geminiReadReply = true }
+            }
         },
         SettingEntry("gemini-switch-account", "Gemini", "Switch the Gemini app's account", GEMINI) { vm, last ->
             val settings = vm.jarvis.memory.settings.live()
+            val gate = rememberPreflightGate(vm)
             PrefSwitch(
                 "Switch the Gemini app's account",
-                if (settings.geminiSwitchAccount) "On: if the Gemini app is on another account, Jarvis picks ${settings.googleEmail.ifBlank { "your email" }} in its account list, then checks again" else "Off: on another account, Jarvis stops and tells you",
-                settings.geminiSwitchAccount, last,
-            ) { settings.geminiSwitchAccount = it }
+                if (settings.geminiSwitchAccount) "Gemini app only. Picks ${settings.googleEmail.ifBlank { "your email" }} in the Gemini app account list" else "Gemini app only. Off: on another account, Jarvis stops and tells you",
+                settings.geminiSwitchAccount,
+                last,
+                below = if (settings.geminiSwitchAccount) ({ PreflightInlineWarning(Preflight.Target.GEMINI_SWITCH_ACCOUNT, gate) }) else null,
+            ) { want ->
+                if (!want) settings.geminiSwitchAccount = false
+                else gate.checkAndApply(Preflight.Target.GEMINI_SWITCH_ACCOUNT) { settings.geminiSwitchAccount = true }
+            }
         },
         SettingEntry("gemini-speak-for-me", "Gemini", "Speak for me in Gemini Live", GEMINI) { vm, last ->
             val settings = vm.jarvis.memory.settings.live()
+            val gate = rememberPreflightGate(vm)
             PrefSwitch(
                 "Speak for me in Gemini Live",
-                if (settings.geminiSpeakForMe) "On: a hand-off to the Gemini app starts Gemini Live and Jarvis says your request aloud instead of typing it" else "Off: Jarvis types it (if typing is on)",
-                settings.geminiSpeakForMe, last,
-            ) { settings.geminiSpeakForMe = it }
+                if (settings.geminiSpeakForMe) "Gemini app only. Starts Gemini Live in the app and speaks your request aloud" else "Gemini app only. Off: Jarvis types instead (if typing is on)",
+                settings.geminiSpeakForMe,
+                last,
+                below = if (settings.geminiSpeakForMe) ({ PreflightInlineWarning(Preflight.Target.GEMINI_SPEAK_FOR_ME, gate) }) else null,
+            ) { want ->
+                if (!want) settings.geminiSpeakForMe = false
+                else gate.checkAndApply(Preflight.Target.GEMINI_SPEAK_FOR_ME) { settings.geminiSpeakForMe = true }
+            }
         },
         SettingEntry("gemini-send-unreadable", "Gemini", "Send even if I cannot read the account", GEMINI) { vm, last ->
             val settings = vm.jarvis.memory.settings.live()
+            val gate = rememberPreflightGate(vm)
             PrefSwitch(
                 "Send even if I cannot read the account",
-                if (settings.geminiSendUnreadable) "On: when Jarvis cannot tell which Google account the Gemini app is on, it still presses send" else "Off: when it cannot tell which account the Gemini app is on, it types the request and leaves send to you; a wrong account it can read stops everything and brings you back here",
-                settings.geminiSendUnreadable, last,
-            ) { settings.geminiSendUnreadable = it }
+                if (settings.geminiSendUnreadable) "Gemini app only. Presses send even when Android hides the Gemini app account" else "Gemini app only. Off: types only and lets you tap send if the account is hidden",
+                settings.geminiSendUnreadable,
+                last,
+                below = if (settings.geminiSendUnreadable) ({ PreflightInlineWarning(Preflight.Target.GEMINI_SEND_UNREADABLE, gate) }) else null,
+            ) { want ->
+                if (!want) settings.geminiSendUnreadable = false
+                else gate.checkAndApply(Preflight.Target.GEMINI_SEND_UNREADABLE) { settings.geminiSendUnreadable = true }
+            }
         },
         SettingEntry("gemini-basics-morning", "Gemini", "Refresh the basics every morning", GEMINI) { vm, last ->
             val settings = vm.jarvis.memory.settings.live()
@@ -491,11 +585,17 @@ internal object SettingCatalog {
         },
         SettingEntry("gemini-in-browser", "Gemini", "Open Gemini in the browser", GEMINI) { vm, last ->
             val settings = vm.jarvis.memory.settings.live()
+            val gate = rememberPreflightGate(vm)
             PrefSwitch(
                 "Open Gemini in the browser",
                 if (settings.handOffInBrowser) "On: a hand-off opens Gemini on the web as ${settings.googleEmail.ifBlank { "your browser's account" }}" else "Off: a hand-off opens the Gemini app, which uses the account signed in inside it",
-                settings.handOffInBrowser, last,
-            ) { settings.handOffInBrowser = it }
+                settings.handOffInBrowser,
+                last,
+                below = if (!settings.handOffInBrowser) ({ PreflightInlineWarning(Preflight.Target.GEMINI_IN_APP, gate) }) else null,
+            ) { want ->
+                if (want) settings.handOffInBrowser = true
+                else gate.checkAndApply(Preflight.Target.GEMINI_IN_APP) { settings.handOffInBrowser = false }
+            }
         },
     )
 

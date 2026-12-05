@@ -417,7 +417,15 @@ fun PrefRow(title: String, subtitle: String? = null, onClick: (() -> Unit)? = nu
 
 /** A switch row: a title, one line saying what the current state means, the switch. The whole row is tappable. */
 @Composable
-fun PrefSwitch(title: String, state: String, checked: Boolean, last: Boolean = false, locked: Boolean = false, onChange: (Boolean) -> Unit) {
+fun PrefSwitch(
+    title: String,
+    state: String,
+    checked: Boolean,
+    last: Boolean = false,
+    locked: Boolean = false,
+    below: (@Composable () -> Unit)? = null,
+    onChange: (Boolean) -> Unit,
+) {
     Column {
         Row(
             Modifier.fillMaxWidth().clickable { onChange(!checked) }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
@@ -430,6 +438,7 @@ fun PrefSwitch(title: String, state: String, checked: Boolean, last: Boolean = f
             // Locked: greyed out; a tap on the row asks for the code instead.
             Switch(checked = checked, onCheckedChange = onChange, enabled = !locked)
         }
+        below?.invoke()
         if (!last) HorizontalDivider(color = Ui.Line)
     }
 }

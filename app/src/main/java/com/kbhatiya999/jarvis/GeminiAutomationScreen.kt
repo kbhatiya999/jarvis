@@ -38,11 +38,14 @@ fun GeminiAutomationScreen(vm: JarvisViewModel) {
             ) {
                 AppButton(if (helperOn) "Manage" else "Turn on", ButtonKind.Open) { openAccessibilitySettings(context) }
             }
-            GroupNote("Typing into Gemini and reading its answer are experimental: Jarvis taps and reads the page, a Gemini update can break it, and it says what it did.")
+            GroupNote("Works in both the Gemini Android app and Chrome web. A Gemini UI update can change selectors.")
             SettingRow("gemini-fill", vm)
-            SettingRow("gemini-read-reply", vm)
-            SettingRow("gemini-speak-for-me", vm)
+            SettingRow("gemini-read-reply", vm, last = true)
+        }
+        Group("Gemini app only (experimental)") {
+            GroupNote("Gemini app only: requires \"Open Gemini in the browser\" Off and the Gemini Android app installed.")
             SettingRow("gemini-switch-account", vm)
+            SettingRow("gemini-speak-for-me", vm)
             SettingRow("gemini-send-unreadable", vm, last = true)
         }
         Block("Good to know") { GeminiOwnMemoryNote() }

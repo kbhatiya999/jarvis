@@ -91,7 +91,29 @@ class AccountsGuardTest {
         assertTrue("vm.open(\"now\", \"jarvis\")" in talking && "vm.open(\"today\", \"jarvis\")" !in talking, "Next look around opens now instead of legacy today")
         val controls = code("SettingControls.kt")
         val reachMe = controls.substringAfter("SettingEntry(\"reach-me\"").substringBefore("SettingEntry(\"wait-between-talks\"")
-        assertTrue("POST_NOTIFICATIONS" in reachMe, "reach-me prompts for POST_NOTIFICATIONS when Notification is chosen")
+        assertTrue("Preflight.Target.REACH_NOTIFICATION" in reachMe, "reach-me gates Notification through Preflight")
+        assertTrue("POST_NOTIFICATIONS" in code("PreflightUi.kt"), "PreflightUi prompts for POST_NOTIFICATIONS")
+    }
+
+    @Test fun automationAndVoiceTogglesUsePreflightGatesAndAppOnlyLabels() {
+        val controls = code("SettingControls.kt")
+        for (target in listOf(
+            "Target.HYPER_MODE",
+            "Target.WAKE_ALWAYS",
+            "Target.GEMINI_FILL",
+            "Target.GEMINI_READ_REPLY",
+            "Target.GEMINI_SWITCH_ACCOUNT",
+            "Target.GEMINI_SPEAK_FOR_ME",
+            "Target.GEMINI_SEND_UNREADABLE",
+        )) assertTrue(target in controls, "SettingControls wires $target pre-flight gate")
+        for (id in listOf("gemini-switch-account", "gemini-speak-for-me", "gemini-send-unreadable")) {
+            val block = controls.substringAfter("SettingEntry(\"$id\"")
+            assertTrue("Gemini app only" in block, "$id clearly states Gemini app only")
+        }
+        val auto = code("GeminiAutomationScreen.kt")
+        assertTrue("Gemini app only" in auto, "GeminiAutomationScreen groups app-only toggles under Gemini app only")
+        val activeSwitch = code("ActiveSwitch.kt")
+        assertTrue("Preflight.Target.HYPER_MODE" in activeSwitch && "Preflight.Target.ACTIVE_MODE" in activeSwitch, "ActiveSwitch gates Active and Hyper")
     }
 
 }

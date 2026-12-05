@@ -49,6 +49,7 @@ fun SpeakUpScreen(vm: JarvisViewModel) {
     val settings = memory.settings.live()
     val active = vm.jarvis.active
     val activeSwitch = rememberActiveSwitch(vm)
+    val gate = rememberPreflightGate(vm)
     val clock = vm.jarvis.agent.clock
     var quietOn by remember { mutableStateOf(active.quietHours) }
     var quietRanges by remember { mutableStateOf(active.quietRanges) }
@@ -95,8 +96,19 @@ fun SpeakUpScreen(vm: JarvisViewModel) {
         }
 
         Group("Looking around") {
-            PrefSwitch("Morning brief", if (morning) "The first time you unlock the phone after quiet hours, Jarvis gives the day: routines, what is urgent, what passed, what was kept aside" else "Off: no brief when you unlock", morning) { morning = it; active.morningPlan = it }
-            PrefSwitch("Evening look-back", if (evening) "At ${"%02d:%02d".format(active.eveningHour, active.eveningMinute)}, how the day went" else "Off", evening, last = false) { evening = it; active.eveningLookBack = it; memory.planNextWake() }
+            PrefSwitch(
+                "Morning brief",
+                if (morning) "The first time you unlock the phone after quiet hours, Jarvis gives the day: routines, what is urgent, what passed, what was kept aside" else "Off: no brief when you unlock",
+                morning,
+                below = if (morning) ({ PreflightInlineWarning(com.kbhatiya999.jarvis.core.memory.Preflight.Target.PROACTIVE_SUBSETTING, gate) }) else null,
+            ) { morning = it; active.morningPlan = it }
+            PrefSwitch(
+                "Evening look-back",
+                if (evening) "At ${"%02d:%02d".format(active.eveningHour, active.eveningMinute)}, how the day went" else "Off",
+                evening,
+                last = false,
+                below = if (evening) ({ PreflightInlineWarning(com.kbhatiya999.jarvis.core.memory.Preflight.Target.PROACTIVE_SUBSETTING, gate) }) else null,
+            ) { evening = it; active.eveningLookBack = it; memory.planNextWake() }
             SettingRow("sort-time", vm)
             SettingRow("meeting-signal", vm)
             GroupDetail {
