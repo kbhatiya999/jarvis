@@ -99,7 +99,11 @@ class MainActivity : ComponentActivity() {
                     // Any text on any screen can be selected and copied (long-press); the chat list scopes it per message (see ChatScreen).
                     // Jarvis opens once it has a key for every required provider (Gemini; Groq, OpenRouter, and NVIDIA are optional): this screen asks for each missing one, with the page that makes it.
                     val keyScreen = vm.jarvis.apiKey.observe().isNullOrBlank() || vm.editingKey || vm.jarvis.memory.settings.live().missingKeys().isNotEmpty()
-                    androidx.compose.runtime.CompositionLocalProvider(LocalManageAccounts provides (if (keyScreen) null else ({ vm.open("google-account", vm.screen) }))) {
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        LocalManageAccounts provides (if (keyScreen) null else ({ vm.open("google-account", vm.screen) })),
+                        LocalPageScrollKey provides vm.screen,
+                        LocalPageScrollStore provides vm.pageScrollOffsets,
+                    ) {
                     SelectionContainer {
                     val topLevel = !keyScreen && (vm.screen == null || vm.screen == "now" || vm.screen == "today" || vm.screen == "mind" || vm.screen == "review" || vm.screen == "plan" || vm.screen == "para")
                     val imeUp = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0

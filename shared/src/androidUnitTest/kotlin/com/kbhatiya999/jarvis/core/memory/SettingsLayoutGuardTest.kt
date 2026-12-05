@@ -112,4 +112,13 @@ class SettingsLayoutGuardTest {
         val privacy = body(code("SettingsScreen.kt"), "PrivacyScreen")
         assertTrue("keep-recordings" in privacy && "delete-recordings" in privacy && "Clear all Jarvis chats" in privacy, "24/4.3")
     }
+
+    @Test fun settingsHasBackNavigationAndScrollPersistence() {
+        val settings = body(code("SettingsScreen.kt"), "SettingsScreen")
+        assertTrue("Page(\"Settings\", onBack = { vm.closeScreen() })" in settings, "Settings has a back arrow and system BackHandler")
+        val kit = code("UiKit.kt")
+        assertTrue("LocalPageScrollKey" in kit && "LocalPageScrollStore" in kit && "ScrollState(initialScroll)" in kit, "Page preserves scroll offsets per route on Back navigation")
+        val vm = code("JarvisViewModel.kt")
+        assertTrue("pageScrollOffsets" in vm, "JarvisViewModel tracks per-page scroll offsets")
+    }
 }

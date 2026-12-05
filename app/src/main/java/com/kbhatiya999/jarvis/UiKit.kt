@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -498,10 +499,23 @@ fun TopBarFrame(bar: @Composable ColumnScope.() -> Unit, body: @Composable Colum
     }
 }
 
+internal val LocalPageScrollKey = androidx.compose.runtime.compositionLocalOf<String?> { null }
+internal val LocalPageScrollStore = androidx.compose.runtime.compositionLocalOf<MutableMap<String, Int>?> { null }
+
 /** A page: the band with a back arrow, a title and an optional [action] at the right, then [content], which scrolls, then an optional [bottom] that stays put under it (a message bar). */
 @Composable
 fun Page(title: String, onBack: (() -> Unit)?, action: (@Composable () -> Unit)? = null, bottom: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     if (onBack != null) BackHandler(onBack = onBack)
+    val route = LocalPageScrollKey.current
+    val store = LocalPageScrollStore.current
+    val scrollKey = route?.let { "$it:$title" }
+    val initialScroll = remember(scrollKey) { if (scrollKey != null && store != null) store[scrollKey] ?: 0 else 0 }
+    val scrollState = remember(scrollKey) { ScrollState(initialScroll) }
+    if (scrollKey != null && store != null) {
+        androidx.compose.runtime.DisposableEffect(scrollKey, scrollState) {
+            onDispose { store[scrollKey] = scrollState.value }
+        }
+    }
     TopBarFrame(bar = {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) Box(Modifier.size(48.dp).clickable(onClick = onBack), contentAlignment = Alignment.Center) { Text("←", fontSize = 22.sp) } else Spacer(Modifier.size(16.dp))
@@ -509,7 +523,7 @@ fun Page(title: String, onBack: (() -> Unit)?, action: (@Composable () -> Unit)?
             action?.invoke()
         }
     }) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+        Column(Modifier.weight(1f).verticalScroll(scrollState).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
         bottom?.invoke()
     }
 }

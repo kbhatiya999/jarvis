@@ -33,8 +33,12 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     /** The screens Back returns through, last first: a page opened from a page opened from Settings goes back page by page. */
     private val back = ArrayDeque<String?>()
 
+    /** Saved scroll offsets keyed by route:title so returning via Back restores the caller's scroll position. */
+    internal val pageScrollOffsets = mutableMapOf<String, Int>()
+
     /** Opens [next] over the screen showing (or over [from], when given); Back returns there. */
     fun open(next: String, from: String? = null) {
+        pageScrollOffsets.keys.removeAll { it == next || it.startsWith("$next:") }
         back.addLast(from ?: screen)
         screen = next
     }
@@ -55,6 +59,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     /** Goes to a top-level place from the bottom bar: Chat (null), Today or Settings. Nothing to go back through. */
     fun go(tab: String?) {
         back.clear()
+        pageScrollOffsets.clear()
         screen = tab
     }
     var status by mutableStateOf("")

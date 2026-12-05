@@ -39,7 +39,7 @@ fun SettingsScreen(vm: JarvisViewModel) {
     val ws = vm.jarvis.memory.workingSet.observe()?.takeIf { vm.jarvis.memory.currentWorkingSet() != null }
     val steps = rememberSetupSteps(vm)
     val (done, total) = SetupGuide.progress(steps)
-    Page("Settings", null) {
+    Page("Settings", onBack = { vm.closeScreen() }) {
         if (!SetupGuide.complete(steps)) {
             Block(tone = CardTone.Highlight) {
                 Text("Finish setting up", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
