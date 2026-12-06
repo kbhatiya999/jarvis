@@ -61,7 +61,8 @@ object SpeakPolicy {
         /** 40/6.3 The deadline sentinel ([ReadyChecks.before] and [ReadyChecks.after]): a warning ahead of a hard deadline with no step, or a guilt-free renegotiation after a miss; fixed words, the phone queues the answer. */
         SENTINEL(Kind.ITEM, strikes = true, spends = true),
         LOOK(Kind.LOOK, spends = true),
-        RHYTHM(Kind.RHYTHM, spends = true),
+        /** 42/1.2 A rhythm event the person switched on (morning check-in, evening wrap, follow-up): exempt from item budget spend and cooldown/quota holds. */
+        RHYTHM(Kind.RHYTHM, spends = false),
         RETRY(Kind.RETRY, strikes = true, spends = true),
         TIMER(Kind.PERSON),
         ANSWER_READY(Kind.REPLY),
@@ -169,6 +170,8 @@ object SpeakPolicy {
         kind == Kind.NOTICE -> null
         !l.enabled -> "speaking up on its own is off"
         l.dailyCap > 0 && l.spokenToday >= l.dailyCap -> "today's ${l.dailyCap} talks are done"
+        // 42/1.2 User-enabled rhythm events (morning/evening/follow-up) still obey quiet hours/quietUntil/enabled/dailyCap, but are exempt from gapMs cooldown and free-model quota holds.
+        kind == Kind.RHYTHM -> null
         l.lastSpokeAt > 0 && now - l.lastSpokeAt < l.gapMs -> "it spoke up ${(now - l.lastSpokeAt) / 60_000} min ago" + if (l.ignoredInARow >= 2) " and the last talks were ignored" else ""
         now < l.quotaUntilMs -> "the free model limit is used up for now"
         else -> null
@@ -292,8 +295,8 @@ object SpeakPolicy {
                 if (kind == Kind.ITEM && c.urgency >= Urgency.MAX) outsideAsks = true else return Decision.Drop(why)
             }
         }
-        // 6. one budget for talks and notifications together
-        if (budget.perDay > 0) {
+        // 6. one budget for talks and notifications together (42/1.2: user-enabled rhythm beats are exempt)
+        if (budget.perDay > 0 && kind != Kind.RHYTHM) {
             val limit = budget.perDay + if (c.urgency >= Urgency.MAX) budget.urgentReserve else 0
             val spent = ledger.spent(state.dayStartMs)
             if (spent >= limit) return Decision.Digest("today's budget of $limit is spent ($spent so far)")

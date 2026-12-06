@@ -50,8 +50,9 @@ class Tools internal constructor(private val jarvis: Jarvis) {
             behavior = "NON_BLOCKING"),
         fn(READ_BACK, "Summarize proposed memory changes from a long talk for confirmation before ending (skip for short captures or direct actions).",
             behavior = "NON_BLOCKING"),
-        fn(HAND_TO_GEMINI, "Hand a deep topic to the Gemini app (\"take this to Gemini\"). A long talk by itself is not a reason to hand over. Pass the topic in their words.",
-            "topic" to "What they want to discuss, in their words."),
+        fn(HAND_TO_GEMINI, "Hand a deep topic to the Gemini app (\"take this to Gemini\"). A long talk by itself is not a reason to hand over. Ask the user aloud first and pass confirmed=\"true\" ONLY after they explicitly say yes (or explicitly ask to open Gemini).",
+            "topic" to "What they want to discuss, in their words.",
+            "confirmed" to "Set \"true\" ONLY after you asked the user aloud and they explicitly said yes, or they explicitly asked you to open Gemini. Set \"false\" / omit until confirmed."),
         fn(GO_QUIET, "Stop proactive voice interruptions until a future local time.",
             "until" to "Local time YYYY-MM-DDTHH:MM.",
             "reason" to "Short reason."),
@@ -154,8 +155,13 @@ class Tools internal constructor(private val jarvis: Jarvis) {
                 if (jarvis.memory.enabled) jarvis.memory.consultFromVoice(args.str("about"), args.str("kind"), talk, reply)
                 else reply(error("Memory is not switched on in this app."))
             HAND_TO_GEMINI ->
-                if (jarvis.memory.enabled) jarvis.memory.handToGeminiFromVoice(args.str("topic"), talk, reply)
-                else reply(error("Memory is not switched on in this app."))
+                if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
+                else jarvis.memory.handToGeminiFromVoice(
+                    args.str("topic"),
+                    talk,
+                    confirmed = args.str("confirmed").trim().equals("true", ignoreCase = true),
+                    reply = reply,
+                )
             GO_QUIET -> {
                 val until = if (jarvis.memory.enabled) jarvis.memory.quietUntilLocal(args.str("until")) else null
                 reply(

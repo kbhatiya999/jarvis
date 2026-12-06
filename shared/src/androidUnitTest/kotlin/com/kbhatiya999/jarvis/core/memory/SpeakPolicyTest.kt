@@ -134,4 +134,17 @@ class SpeakPolicyTest {
         val b = decide(step("w-y", 2), ledger = Ledger((1..6).map { n -> raised(step("o$n", 2, due = now - n * 60_000L), at = now - n * 600_000L).copy(batch = n.toLong()) }))
         assertTrue("budget of 6" in b.reason, b.reason)
     }
+
+    /** 42/1.2 Rhythm beats (morning/evening) are exempt from gapMs cooldown, quotaUntilMs, and item budget, while still obeying quietUntil, quietHours, enabled, and dailyCap. */
+    @Test fun rhythmBeatsAreExemptFromCooldownQuotaAndBudgetButObeyQuietAndCap() {
+        val morning = Candidate("look:morning", Origin.RHYTHM, title = "the first look of the day")
+        val spentSix = Ledger((1..6).map { n -> raised(step("other$n", 2, due = now - n * 60_000L), at = now - n * 600_000L).copy(batch = n.toLong()) })
+        val cooldownAndQuota = state.copy(limits = SpeakPolicy.Limits(gapMs = 3_600_000L, lastSpokeAt = now - 60_000L, quotaUntilMs = now + 3_600_000L))
+        assertIs<Decision.Speak>(decide(morning, cooldownAndQuota, spentSix), "exempt from gapMs, quotaUntilMs, and budget.perDay")
+        assertEquals(null, SpeakPolicy.hold(cooldownAndQuota.limits, now, SpeakPolicy.Kind.RHYTHM) { "at $it" })
+        assertIs<Decision.Drop>(decide(morning, state.copy(limits = SpeakPolicy.Limits(quietHoursNow = true))))
+        assertIs<Decision.Drop>(decide(morning, state.copy(limits = SpeakPolicy.Limits(quietUntilMs = now + 1))))
+        assertIs<Decision.Drop>(decide(morning, state.copy(limits = SpeakPolicy.Limits(enabled = false))))
+        assertIs<Decision.Drop>(decide(morning, state.copy(limits = SpeakPolicy.Limits(dailyCap = 4, spokenToday = 4))))
+    }
 }

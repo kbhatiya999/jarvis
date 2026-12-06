@@ -1,11 +1,16 @@
 package com.kbhatiya999.jarvis
 
+import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.kbhatiya999.jarvis.core.JarvisLog
@@ -39,6 +44,29 @@ class GeminiHandOff(
     /** 30/3.1 Every notification this posts asks the speak policy gate first ([com.kbhatiya999.jarvis.core.memory.Memory.admit]); the default admits all (tests, and a host with no memory). */
     private val admit: (com.kbhatiya999.jarvis.core.memory.SpeakPolicy.Origin, String) -> Boolean = { _, _ -> true },
 ) : HandOffHost {
+    /** 42/1.3 True when unlocked, interactive, not in DND, not in an active phone call, and foreground or BAL-exempt. */
+    override fun canAutoLaunch(): Boolean {
+        val pm = context.getSystemService(PowerManager::class.java)
+        if (pm?.isInteractive != true) return false
+        val km = context.getSystemService(KeyguardManager::class.java)
+        if (km?.isKeyguardLocked == true) return false
+        val nm = context.getSystemService(NotificationManager::class.java)
+        if ((nm?.currentInterruptionFilter ?: NotificationManager.INTERRUPTION_FILTER_ALL) > NotificationManager.INTERRUPTION_FILTER_ALL) return false
+        val audio = context.getSystemService(AudioManager::class.java)
+        if (audio != null && (audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_RINGTONE)) return false
+        return MainActivity.inForeground || AppWatcher.isEnabled(context) || GeminiAccountWatcher.isEnabled(context) || JarvisAssistant.isDefault(context)
+    }
+
+    /** 42/1.3 Releases active voice mic & wake listener on the main thread right before launching Gemini. */
+    override fun prepareForLaunch() {
+        val release = Runnable {
+            ActiveModeService.releaseAudioForHandoff()
+            OneJarvis.chat?.stopMic()
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) release.run()
+        else Handler(Looper.getMainLooper()).post(release)
+    }
+
     override fun handOff(prompt: String, interactive: Boolean, target: GeminiTarget): String = handOffImpl(prompt, interactive, target, forceSend = false)
 
     /** 34/1.4 The Gemini tab's Reconnect button: the web, the app in front, and the helper types and sends whatever the setting says. */
@@ -52,12 +80,13 @@ class GeminiHandOff(
         val open = target(target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (interactive) {
             return try {
+                prepareForLaunch()
                 context.startActivity(open)
                 val helper = armGemini(target, prompt, forceSend)
                 if (forceSend) "Opening Gemini on the web." + appAccountNote(target) + helper else HandOff.INSTRUCTION + appAccountNote(target) + helper
             } catch (e: Exception) {
-                JarvisLog.w("HandOff", "could not open Gemini", e)
-                "Copied, but Gemini would not open (${e.message}). Open it yourself, start a Task chat and paste."
+                JarvisLog.w("HandOff", "could not open Gemini, falling back to notification", e)
+                offerTab(0)
             }
         }
         return offerTab(0) // 36/3.1 not in front: the Gemini tab is offered, never Gemini itself

@@ -84,7 +84,8 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
         // 30/4.1 the free signals about the person, all read on the phone, none sent anywhere
         val now = System.currentTimeMillis()
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-        val offSince = ActiveModeService.screenOffSince
+        // 42/1.1 Only trust screenOffSince while ActiveModeService is actually running and watching screen broadcasts.
+        val offSince = if (ActiveModeService.running && !screenOn) ActiveModeService.screenOffSince else null
         val asleep = !screenOn && Presence.asleep(offSince?.let { now - it }, charging, hour)
         val percent = battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
         val carUi = context.getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_CAR
@@ -101,7 +102,7 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
     override fun snapshot() = com.kbhatiya999.jarvis.core.memory.local.SenseSnapshot(
         call = CallPath.otherCall(context.getSystemService(AudioManager::class.java)),
         doNotDisturb = context.getSystemService(NotificationManager::class.java).currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL,
-        screenOffSince = if (context.getSystemService(PowerManager::class.java)?.isInteractive == true) null else ActiveModeService.screenOffSince,
+        screenOffSince = if (!ActiveModeService.running || context.getSystemService(PowerManager::class.java)?.isInteractive == true) null else ActiveModeService.screenOffSince,
         hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY),
     )
 
@@ -141,7 +142,11 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
     private fun notify(id: Int, title: String, text: String, actions: List<NotificationCompat.Action>, tap: PendingIntent? = null) {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Jarvis speaking up", NotificationManager.IMPORTANCE_HIGH))
-        val open = tap ?: PendingIntent.getActivity(context, REQ_OPEN, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val open = tap ?: PendingIntent.getActivity(
+            context, REQ_OPEN,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
         val b = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
@@ -203,7 +208,7 @@ class WakeWorker(context: Context, params: WorkerParameters) : Worker(context, p
     override fun doWork(): Result {
         val id = inputData.getString(KEY_ID) ?: return Result.success()
         runBlocking(kotlinx.coroutines.Dispatchers.Main) {
-            val job = AndroidPlatform.jarvis(applicationContext).agent.onAlarm(id)
+            val job = AgentAndroid.onWakeAlarm(applicationContext, id)
             job?.join()
         }
         return Result.success()

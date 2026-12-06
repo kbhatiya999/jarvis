@@ -18,6 +18,7 @@ object Prompts {
         append("When the user wants you to stop or is done (\"stop\", \"that's enough\", \"never mind\", ")
         append("\"goodbye\"), reply with a very short acknowledgement in character, in different words each time, and call ")
         append("end_conversation.\n")
+        append("GEMINI HANDOVER: Never call hand_to_gemini with confirmed=\"true\" unless you asked the user aloud first and they explicitly said yes, or they explicitly asked you to open Gemini. When hand_to_gemini opens Gemini, say only a few short words (\"Opening Gemini now.\") and call end_conversation.\n")
         append(languageRules(languages)).append('\n')
         append(addressedRules).append('\n')
         append(thinkingAloud)
@@ -89,6 +90,11 @@ object Prompts {
             "words (kind note), once per decision, and keep talking; use its note when it comes. Never decide, promise a time or record anything yourself. If they are busy or say not " +
             "now, say a few words, pass that to consult_mind too, then call end_conversation with reason not_now and stop. If they say nothing, that is fine." +
             (if (extra.isEmpty()) "" else " $extra")
+
+    /** 42/1.2 Extra voice guidance when opening the Morning Check-in: protect routines & WOOP hurdles, or suggest 1–3 focus items on an unplanned morning. */
+    const val MORNING_TALK_RULE =
+        "MORNING CHECK-IN: Protect open essential routines (mention any blocking hurdle and its way through if given). " +
+            "If today is unplanned, suggest 1–3 focus picks, ask what 1–3 things would make today a win, or offer to open Gemini to plan together (only call hand_to_gemini(confirmed=\"true\") after they explicitly say yes)."
 
     /**
      * Added to the voice prompt when the person starts a talk from the Journal screen (09/3.3): listen, keep their own words with `save_journal`, give no advice unless asked.

@@ -1009,10 +1009,15 @@ class MemorySettings(
         get() = store.get("meeting_signal") == "true"
         set(v) { store.set("meeting_signal", v.toString()); bump() }
 
-    /** 30/5.1 The local day (`2026-12-02`) the morning brief already ran on: the first unlock after the quiet window starts it, a second unlock the same day does not. */
+    /** 30/5.1 The local day (`2026-12-02`) the morning brief was delivered on: marked only on actual delivery, never on unlock attempt. */
     var morningDay: String
         get() = store.get("morning_day").orEmpty()
         set(v) { store.set("morning_day", v); bump() }
+
+    /** 42/1.1 Short pending window while an unlocked MORNING wake is about to fire (epoch ms), debouncing rapid unlocks without burning [morningDay]. */
+    var morningPendingUntil: Long
+        get() = store.get("morning_pending_until")?.toLongOrNull() ?: 0L
+        set(v) { store.set("morning_pending_until", if (v > 0L) v.toString() else null); bump() }
 
     /** 30/4.3 The local day the one quiet notification about what waits for Gemini was already posted (or refused) on: at most one a day. */
     var dailyNoticeDay: String
@@ -1124,7 +1129,7 @@ class MemorySettings(
         val o = store.get("wake_log")?.let { Json.parseToJsonElement(it) as? JsonObject } ?: return WakeLog()
         fun l(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L
         fun s(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-        WakeLog(s("day").orEmpty(), l("spoken").toInt(), l("last_spoke"), l("last_wake"), l("ignored").toInt(), l("follow_up"), l("retry"), s("talk_move"), s("talk_about"), s("evening_day").orEmpty(), l("wait_tries").toInt(), s("pending_talk"), l("pending_talk_at"), s("raised_about"), l("raised_at"))
+        WakeLog(s("day").orEmpty(), l("spoken").toInt(), l("last_spoke"), l("last_wake"), l("ignored").toInt(), l("follow_up"), l("retry"), s("talk_move"), s("talk_about"), s("evening_day").orEmpty(), l("wait_tries").toInt(), s("pending_talk"), l("pending_talk_at"), s("raised_about"), l("raised_at"), s("talk_tag"))
     } catch (e: Exception) {
         WakeLog()
     }
@@ -1132,7 +1137,7 @@ class MemorySettings(
     fun saveWakeLog(w: WakeLog) {
         store.set("wake_log", buildJsonObject {
             put("day", w.day); put("spoken", w.spokenToday); put("last_spoke", w.lastSpokeAt); put("last_wake", w.lastWakeAt); put("ignored", w.ignoredInARow)
-            put("follow_up", w.followUpAt); put("retry", w.retryAt); put("talk_move", w.pendingTalkMove.orEmpty()); put("talk_about", w.pendingTalkAbout.orEmpty()); put("evening_day", w.eveningDay); put("wait_tries", w.waitTries); put("pending_talk", w.pendingTalk.orEmpty()); put("pending_talk_at", w.pendingTalkAt); put("raised_about", w.raisedAbout.orEmpty()); put("raised_at", w.raisedAt)
+            put("follow_up", w.followUpAt); put("retry", w.retryAt); put("talk_move", w.pendingTalkMove.orEmpty()); put("talk_about", w.pendingTalkAbout.orEmpty()); put("evening_day", w.eveningDay); put("wait_tries", w.waitTries); put("pending_talk", w.pendingTalk.orEmpty()); put("pending_talk_at", w.pendingTalkAt); put("raised_about", w.raisedAbout.orEmpty()); put("raised_at", w.raisedAt); put("talk_tag", w.pendingTalkTag.orEmpty())
         }.toString())
         bump()
     }

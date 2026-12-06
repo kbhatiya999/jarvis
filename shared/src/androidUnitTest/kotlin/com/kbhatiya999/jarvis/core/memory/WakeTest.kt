@@ -60,8 +60,33 @@ class WakeTest {
         val plan = WakePlanner.next(at("22:30"), ws(Intention("w", "Pay", at("23:30"))), rules, WakeLog(lastWakeAt = at("22:00")), 0, 0, clock)!!
         assertEquals(at("07:00", "2027-01-16"), plan.at, "a talk planned in quiet hours moves to the morning")
         assertEquals(WakeReason.PLANNED, plan.reason, "and stays the planned talk")
-        val floor = WakePlanner.next(at("22:30"), ws(), rules, WakeLog(lastWakeAt = at("22:00")), 0, 0, clock)!!
-        assertEquals(WakeReason.MORNING, floor.reason); assertEquals(at("07:00", "2027-01-16"), floor.at)
+        val overnightFloor = WakePlanner.next(at("22:30"), ws(), rules, WakeLog(lastWakeAt = at("22:00")), 0, 0, clock, morningDay = "2027-01-16")!!
+        assertEquals(WakeReason.FLOOR, overnightFloor.reason, "overnight FLOOR pushed to firstAwake stays FLOOR when tomorrow's morning is already done")
+        assertEquals(at("07:00", "2027-01-16"), overnightFloor.at)
+        val morning = WakePlanner.next(at("22:30"), ws(), rules, WakeLog(lastWakeAt = at("22:00")), 0, 0, clock, morningDay = "2027-01-15")!!
+        assertEquals(WakeReason.MORNING, morning.reason); assertEquals(at("07:00", "2027-01-16"), morning.at)
+    }
+
+    @Test fun morningBandSchedulesWindowChecksAndFallbackCheckpoint() {
+        val day = "2027-01-15"
+        // Before band with quiet hours (23..7): schedules at firstAwake(06:00) = 07:00
+        val preQuiet = WakePlanner.next(at("05:00", day), ws(), rules, WakeLog(), 0, 0, clock, morningDay = "")!!
+        assertEquals(WakeReason.MORNING, preQuiet.reason); assertEquals(at("07:00", day), preQuiet.at)
+        // Before band with quiet hours off: schedules at START_HOUR (06:00)
+        val preOpen = WakePlanner.next(at("05:00", day), ws(), noLimits, WakeLog(), 0, 0, clock, morningDay = "")!!
+        assertEquals(WakeReason.MORNING, preOpen.reason); assertEquals(at("06:00", day), preOpen.at)
+        // Locked check at 07:00 steps forward by WINDOW_STEP_MS (20 min)
+        val step = WakePlanner.next(at("07:00", day), ws(), rules, WakeLog(lastWakeAt = at("07:00", day)), 0, 0, clock, morningDay = "")!!
+        assertEquals(WakeReason.MORNING, step.reason); assertEquals(at("07:20", day), step.at)
+        // Near fallback (10:20): capped at 10:30 fallback
+        val capped = WakePlanner.next(at("10:20", day), ws(), rules, WakeLog(lastWakeAt = at("10:20", day)), 0, 0, clock, morningDay = "")!!
+        assertEquals(WakeReason.MORNING, capped.reason); assertEquals(at("10:30", day), capped.at)
+        // Past 10:30 before 12:00 when fallback hasn't fired yet: fires promptly
+        val pastFallback = WakePlanner.next(at("10:40", day), ws(), rules, WakeLog(lastWakeAt = at("10:20", day)), 0, 0, clock, morningDay = "")!!
+        assertEquals(WakeReason.MORNING, pastFallback.reason); assertEquals(at("10:40", day) + 30_000, pastFallback.at)
+        // Past END_HOUR (12:00): morning band is closed for today, schedules tomorrow
+        val afternoon = WakePlanner.next(at("12:05", day), ws(), rules.copy(floorMs = 24 * 3_600_000L), WakeLog(lastWakeAt = at("12:00", day)), 0, 0, clock, morningDay = "")!!
+        assertEquals(WakeReason.MORNING, afternoon.reason); assertEquals(at("07:00", "2027-01-16"), afternoon.at)
     }
 
     @Test fun severalQuietRangesAreAllKept() {
@@ -208,7 +233,7 @@ class WakeTest {
         m.settings.apply {
             connectionMode = ConnectionMode.PASSWORD; neo4jUrl = "neo4j+s://one.databases.neo4j.io"; neo4jPassword = "pw"; graphReady = true
             powerful = false; proactive = true; resetChosen(TaskClass.LIGHT); resetChosen(TaskClass.HEAVY); geminiQuotaUntil = 0L; quietUntil = 0L
-            saveWakeLog(WakeLog()); saveLedger(Ledger.EMPTY); saveIdleLook(null); morningDay = ""; dailyNoticeDay = ""; clearChangesReady()
+            saveWakeLog(WakeLog()); saveLedger(Ledger.EMPTY); saveIdleLook(null); morningDay = ""; morningPendingUntil = 0L; dailyNoticeDay = ""; clearChangesReady()
             // 30/3.1 these tests are about what a wake does once it may speak: every urgency earns a voice (the gate's own rules have SpeakPolicyTest)
             voiceFromUrgency = 0; speakBudget = 0
             // 31/6.4 the fake clock stands on a Sunday: a review would add a digest row to every count here (the reviews have ReviewsTest)
@@ -852,7 +877,7 @@ class WakeTest {
 
     // ---- 30/5.1 the morning is an event
 
-    /** 30/5.1 The first unlock after the quiet window arms the morning once; a second unlock does not; an unlock in the quiet window does not use the day up. */
+    /** 30/5.1 + 42/1.1 The first unlock in the morning band schedules MORNING with a pending debounce without burning morningDay before delivery. */
     @Test fun theFirstUnlockOfTheDayIsTheMorningAndASecondIsNot() = runBlocking<Unit> {
         val m = memory(FakeChat(), rowOf(emptyList()))
         jarvis.active.quietHours = true
@@ -862,28 +887,125 @@ class WakeTest {
         assertEquals("", m.settings.morningDay, "and it does not use the day up")
         platform.now = day
         assertTrue(m.onUnlocked()); assertEquals(WakeReason.MORNING, m.nextWake.value?.reason)
-        assertFalse(m.onUnlocked(), "a second unlock the same day gets no second brief")
+        assertEquals("", m.settings.morningDay, "42/1.1 onUnlocked must NOT burn morningDay before delivery")
+        assertTrue(m.settings.morningPendingUntil > day)
+        assertFalse(m.onUnlocked(), "a duplicate unlock while pending is debounced")
+        // Once pending expires without delivery, another unlock can try again; once delivered, the rest of the day is done.
+        platform.now = day + Memory.MORNING_PENDING_MS + 1_000L
+        assertTrue(m.onUnlocked(), "pending expired without delivery: unlock may retry")
+        m.markMorningDelivered()
+        assertEquals(clock.localDate(day), m.settings.morningDay)
+        assertFalse(m.onUnlocked(), "after delivery a second unlock the same day gets no second brief")
         platform.now = day + 86_400_000L
         assertTrue(m.onUnlocked(), "the next day it works again")
         platform.now = day; jarvis.active.quietHours = false
     }
 
-    /** 30/5.1 The morning wake carries the brief; a hard deadline that passed unanswered is asked once; the second morning has nothing and is silent with no model. */
-    @Test fun theMorningBriefAsksAboutAPassedDeadlineOnceAndThenHasNothingToSay() = runBlocking<Unit> {
+    /** 30/5.1 + 42/1.2 A passed hard deadline is asked once in the morning brief; after delivery today is quiet, and tomorrow delivers an unplanned morning without repeating the deadline. */
+    @Test fun theMorningBriefAsksAboutAPassedDeadlineOnceAndStillDeliversUnplannedMorning() = runBlocking<Unit> {
         val now = platform.now
         val passedDue = now - 3_600_000L
-        val chat = FakeChat(call("speak", "text" to "The milestone deadline passed. Did it get done?"))
+        val chat = FakeChat(
+            call("speak", "text" to "The milestone deadline passed. Did it get done?"),
+            call("speak", "text" to "Good morning. What 1–3 things matter today?"),
+        )
         val m = memory(chat, rowOf(emptyList(), listOf(hardDeadline("w-hard", "Milestone", passedDue))))
         val o = m.wake(WakePlan(now, WakeReason.MORNING))
         assertIs<Outcome.Speak>(o)
+        assertEquals(Memory.WAKE_SOURCE, o.source)
+        assertEquals(Memory.MORNING_TAG, o.tag)
         val system = (chat.seen.single().first() as ChatMessage.System).text
         assertTrue("morning brief" in system && "never heard how it went" in system && "w-hard" in system, system)
         assertEquals(setOf("w-hard"), m.settings.overdueAsked())
-        // the next morning: it was asked once (a ledger row says so), so there is nothing to say and no model is asked
+        // Once delivered, a duplicate MORNING wake the same day stays silent without calling a model
+        m.markMorningDelivered()
+        val sameDay = m.wake(WakePlan(now + 60_000L, WakeReason.MORNING))
+        assertIs<Outcome.Silent>(sameDay)
+        assertEquals(1, chat.models.size, "no second model run on the same day after delivery")
+        // Next day: w-hard is not repeated, and unplanned morning still delivers
+        val day = platform.now
+        platform.now = day + 86_400_000L
+        val o2 = m.wake(WakePlan(platform.now, WakeReason.MORNING))
+        assertIs<Outcome.Speak>(o2)
+        val sys2 = (chat.seen.last().first() as ChatMessage.System).text
+        assertTrue("never heard how it went" !in sys2 && "Nothing is scheduled for today yet" in sys2, sys2)
+        platform.now = day
+    }
+
+    /** 42/1.1 Before 10:30 when locked, MORNING waits quietly without burning morningDay; at 10:30 fallback it notifies and marks morningDay. */
+    @Test fun lockedMorningWaitsUntilFallbackThenNotifiesAndMarksDelivered() = runBlocking<Unit> {
+        val saved = platform.now
+        val date = clock.localDate(saved)
+        platform.now = at("08:00", date)
+        val host = Host(Senses(canSpeak = true, inUse = false))
+        val m = memory(FakeChat(call("speak", "text" to "Good morning.")), rowOf(emptyList()), host)
+        val early = m.wake(WakePlan(platform.now, WakeReason.MORNING))
+        assertIs<Outcome.Silent>(early)
+        assertTrue("waiting for unlock" in early.why, early.why)
+        assertEquals("", m.settings.morningDay, "locked wait must not burn morningDay")
+        assertEquals(at("08:20", date), m.nextWake.value?.at, "next window check scheduled +20 min")
+
+        platform.now = at("10:30", date)
+        val fallback = m.wake(WakePlan(platform.now, WakeReason.MORNING))
+        assertIs<Outcome.Silent>(fallback)
+        assertTrue("raised quietly" in fallback.why, fallback.why)
+        assertTrue(host.offered.isNotEmpty(), "10:30 fallback posts notification")
+        assertEquals(date, m.settings.morningDay, "notification delivery marks morningDay")
+        platform.now = saved
+    }
+
+    /** 42/1.1 + 42/1.2 Two-stage morningDay delivery through Agent.onProactiveDelivered, plus offline/429 deterministic MorningBrief fallback with WOOP hurdles. */
+    @Test fun morningDeliversDeterministicallyOfflineAndOnQuotaAndMarksDayOnlyOnDelivery() = runBlocking<Unit> {
+        val saved = platform.now
+        val date = clock.localDate(saved)
+        platform.now = at("08:30", date)
+        val row = rowOf(emptyList()) + mapOf(
+            "routines" to json(listOf(mapOf("id" to "r-gym", "title" to "Morning workout", "essential" to true, "today" to false, "win_start" to 7 * 60, "win_end" to 10 * 60, "vis" to "normal", "days" to listOf(1, 2, 3, 4, 5, 6, 7)))),
+            "hurdles" to json(listOf(mapOf("id" to "h1", "hurdle" to "Snooze trap", "want" to "Morning workout", "want_id" to "r-gym", "ways" to listOf("Shoes by bed"), "vis" to "normal"))),
+        )
+        val host = Host(Senses(canSpeak = true, headphones = true, inUse = true))
+        val m = memory(FakeChat(), row, host)
+        // Simulate 429 quota pause + cooldown active: SpeakPolicy exempts RHYTHM and fallbackText speaks deterministically!
+        m.settings.geminiQuotaUntil = platform.now + 3_600_000L
+        m.settings.saveWakeLog(WakeLog(day = date, lastSpokeAt = platform.now - 60_000L))
+        jarvis.active.cooldownSeconds = 3_600
+        // Test real Agent.deliver -> onProactiveDelivered end-to-end without Dispatchers.Main
+        val testAgent = com.kbhatiya999.jarvis.core.agent.Agent(jarvis.platform, CoroutineScope(Dispatchers.Unconfined))
+        testAgent.clock = jarvis.agent.clock
+        testAgent.register(WakeFeature(m))
+        testAgent.onProactiveDelivered = jarvis.agent.onProactiveDelivered
+        testAgent.onProactiveUndelivered = jarvis.agent.onProactiveUndelivered
+        val spoken = mutableListOf<Outcome.Speak>()
+        testAgent.output = com.kbhatiya999.jarvis.core.agent.Output { o -> spoken += o; true }
+        testAgent.schedule(WakeFeature.TIMER, platform.now, WakePlan(platform.now, WakeReason.MORNING).payload())
+        testAgent.onAlarm(WakeFeature.TIMER)
+        jarvis.active.cooldownSeconds = 0
+
+        assertEquals(1, spoken.size, "429 quota pause still delivers Morning Check-in deterministically")
+        assertEquals(Memory.MORNING_TAG, spoken.single().tag)
+        assertTrue("Morning workout" in spoken.single().fallbackText && "Shoes by bed" in spoken.single().fallbackText, spoken.single().fallbackText)
+        assertEquals(date, m.settings.morningDay, "Agent.onProactiveDelivered marked morningDay")
+
+        // CANNOT_WAIT undelivered must NOT burn morningDay until RETRY actually delivers
+        m.settings.morningDay = ""
         m.settings.saveWakeLog(WakeLog())
-        val o2 = m.wake(WakePlan(now, WakeReason.MORNING))
-        assertIs<Outcome.Silent>(o2); assertTrue("nothing for the morning brief" in o2.why || "nothing to raise" in o2.why, o2.why)
-        assertEquals(1, chat.models.size, "no second model run")
+        jarvis.active.ifCannotSpeak = ActiveMode.CANNOT_WAIT
+        try {
+            val deferred = m.wake(WakePlan(platform.now, WakeReason.MORNING))
+            assertIs<Outcome.Speak>(deferred)
+            jarvis.agent.onProactiveUndelivered!!.invoke(deferred)
+            assertEquals("", m.settings.morningDay, "CANNOT_WAIT does not burn morningDay before delivery")
+            assertEquals(Memory.MORNING_TAG, m.settings.wakeLog().pendingTalkTag)
+            platform.now = m.settings.wakeLog().retryAt
+            val retried = m.wake(WakePlan(platform.now, WakeReason.RETRY))
+            assertIs<Outcome.Speak>(retried)
+            assertEquals(Memory.MORNING_TAG, retried.tag)
+            jarvis.agent.onProactiveDelivered!!.invoke(retried)
+            assertEquals(date, m.settings.morningDay, "RETRY delivery marks morningDay")
+        } finally {
+            jarvis.active.ifCannotSpeak = ActiveMode.CANNOT_NOTIFY
+            platform.now = saved
+        }
     }
 
     /** 30/5.2 A Home routine's "Hey Jarvis" opens with the brief the first time a day, marks what it mentions answered, and a second one opens with nothing. */

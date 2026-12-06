@@ -60,7 +60,8 @@
 - **Deadline Sentinels:**
   - Before due (`!planned || squeezed`): warns at `7, 3, 1` days for `Project` and `3, 1` days for `Task`/`Routine`.
   - After due: waits `AFTER_DELAY_MS = 60` min before a single guilt-free renegotiation, up to `AFTER_DAYS = 3` days.
-- **Voice Gate (`SpeakPolicy.decide`):** Enforces active `AskWindow` ranges/per-day caps, quiet hours, neglect backoff, and digest cooldowns before waking the user aloud.
+- **Voice Gate (`SpeakPolicy.decide`):** Enforces active `AskWindow` ranges/per-day caps, quiet hours, neglect backoff, and digest cooldowns before waking the user aloud. User-enabled `Origin.RHYTHM` beats (Morning/Evening) are exempt from `gapMs` cooldown, free-tier `quotaUntilMs` pause, and `budget.perDay` spend.
+- **Morning Check-in (`Morning` + `MorningBrief` + `WakePlanner`):** Decoupled from overnight `FLOOR` rollover. Triggers once per day after actual delivery (`speak` start, notification `offerTalk`, or `routineOpening`) inside the approximate morning band (`Morning.START_HOUR = 6` to `Morning.END_HOUR = 12`), via unlock/interactive hooks (`ActiveModeService`, `AppWatcher`, `MainActivity.onResume`, and `WakeWorker` window alarms) with a `10:30` fallback notification if no unlock occurred. Surfaces open essentials + linked WOOP `hurdles`/`ways` (matched by `want_id` / title), offers 1–3 candidate picks on unplanned mornings, and falls back to deterministic offline text if unreachable or quota-limited.
 
 ---
 
@@ -70,7 +71,7 @@
 - **Unified Memory Tools (`Tools.kt` when `memory.enabled`):**
   - **Capture & Mutate:** `quick_capture`, `mark` (`done|skipped|partial|missed|working_on_it`, optional `what: reminder|task`), `remind`, `postpone`, `cancel_reminder`, `block_item`, `waiting_for`, `future_log`.
   - **Read & Coach:** `next_actions` (optional `@context`), `day_ripple` (local anchor what-if), `readiness_check`, `consult_mind` (`NON_BLOCKING`), `read_back` (`NON_BLOCKING`).
-  - **Session / App:** `hand_to_gemini`, `go_quiet`, `save_journal` (**defaults `visibility` to `"private"` without blocking to ask**; supports `private|normal|vault`), `show_screen` (`chat|now|review|structure|journal|settings`), `send_message`, `set_listen_mode`, `set_gemini_target`, `stay_silent`, `end_conversation`.
+  - **Session / App:** `hand_to_gemini` (requires `confirmed = "true"` after asking aloud; flushes `PhoneChange`s + `Capture`, releases mic/audio focus, and opens Gemini directly when unlocked/non-DND/launch-exempt, falling back to notification only when locked/DND/blocked), `go_quiet`, `save_journal` (**defaults `visibility` to `"private"` without blocking to ask**; supports `private|normal|vault`), `show_screen` (`chat|now|review|structure|journal|settings`), `send_message`, `set_listen_mode`, `set_gemini_target`, `stay_silent`, `end_conversation`.
 - **Single Reminder Pipeline:** Both Voice (`remind`/`postpone`/`cancel_reminder`) and UI act on unified `:Want.next_nudge_at` via `Memory.kt` -> `PhoneChange`; `TimedReminders.armForStep` only schedules local OS alarms for already-planned reminders. Standalone split-brain voice reminder tools (`set_timed_reminder`, `move_timed_reminder`, `cancel_timed_reminder`, `list_timed_reminders`) are removed.
 
 ---

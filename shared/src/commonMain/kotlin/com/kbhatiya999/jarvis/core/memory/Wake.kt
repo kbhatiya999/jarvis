@@ -70,6 +70,8 @@ data class WakeLog(
     /** 14/4.1 The item Jarvis last raised and when: kept after the talk ended (unlike [pendingTalkAbout]), so a bare "done" or "later" a little after it means that item. */
     val raisedAbout: String? = null,
     val raisedAt: Long = 0,
+    /** 42/1.1 Optional tag (e.g. `"morning"`) preserved across [WakeReason.RETRY] so deferred morning talks mark `morningDay` on delivery. */
+    val pendingTalkTag: String? = null,
 )
 
 /** When Jarvis next looks around, and whether it may speak now. Pure: everything it needs is passed in. */
@@ -114,9 +116,42 @@ object WakePlanner {
     /** The gap the phone keeps after speaking: longer after each talk that was ignored (two or more in a row), up to eight times. */
     fun gap(rules: WakeRules, log: WakeLog): Long = if (rules.minGapMs <= 0L) 0L else if (log.ignoredInARow < 2) rules.minGapMs else rules.minGapMs * (1L shl (log.ignoredInARow - 1).coerceAtMost(3))
 
+    private fun two(n: Int) = n.toString().padStart(2, '0')
+
     /**
-     * The next wake: the earliest planned talk (overdue ones at once), a follow-up or retry, the regular look around, or the morning; then moved out of
-     * quiet hours, past a requested quiet and a used-up quota, never closer than [MIN_SPACING_MS] to the last wake, and to tomorrow once today's cap of
+     * 42/1.1 The next morning-band checkpoint during [[Morning.START_HOUR], [Morning.END_HOUR]): `firstAwake(max(now, start))` on the first day not yet marked in [morningDay], or periodic
+     * [Morning.WINDOW_STEP_MS] checks capped at the `10:30` fallback when earlier checks saw the phone locked, or after `10:30` before `12:00` if still undelivered.
+     */
+    private fun nextMorning(
+        now: Long, rules: WakeRules, log: WakeLog, quietUntil: Long, morningPendingUntil: Long, clock: AgentClock, morningDay: String,
+    ): WakePlan? {
+        if (!rules.morning) return null
+        val rhythmEarliest = maxOf(now + 30_000, log.lastWakeAt + WAKE_LOOP_GUARD_MS, quietUntil, morningPendingUntil)
+        for (d in 0..1) {
+            val date = clock.localDate(now + d * 86_400_000L)
+            if (morningDay == date) continue
+            val start = clock.parseLocal("${date}T${two(Morning.START_HOUR)}:00") ?: continue
+            val end = clock.parseLocal("${date}T${two(Morning.END_HOUR)}:00") ?: continue
+            val fallback = clock.parseLocal("${date}T${two(Morning.FALLBACK_HOUR)}:${two(Morning.FALLBACK_MINUTE)}") ?: end
+            if (now >= end) continue
+            val raw = if (d == 0 && log.lastWakeAt >= start && clock.localDate(log.lastWakeAt) == date) {
+                when {
+                    now < fallback -> maxOf(rhythmEarliest, minOf(log.lastWakeAt + Morning.WINDOW_STEP_MS, fallback))
+                    log.lastWakeAt < fallback -> maxOf(rhythmEarliest, fallback)
+                    else -> maxOf(rhythmEarliest, log.lastWakeAt + Morning.WINDOW_STEP_MS)
+                }
+            } else {
+                maxOf(rhythmEarliest, start)
+            }
+            val at = firstAwake(raw, rules, clock)
+            if (clock.localDate(at) == date && at < end) return WakePlan(at, WakeReason.MORNING)
+        }
+        return null
+    }
+
+    /**
+     * The next wake: the earliest planned talk (overdue ones at once), a follow-up or retry, the morning-band checkpoint (when [morningDay] is supplied), the regular look around, or the evening; then moved out of
+     * quiet hours, past a requested quiet and a used-up quota, never closer than [WAKE_LOOP_GUARD_MS] to the last wake, and to tomorrow once today's cap of
      * spoken talks is reached. Null when speaking up is off.
      *
      * 30/2.4 A planned step is left to an exact timer when it shares the timer's Move id ([exactMoveIds]) or is the same reminder by item and minute ([exactTimers], [ReminderIdentity]): the Move id changes
@@ -131,6 +166,10 @@ object WakePlanner {
         asks: AskWindows.Windows = AskWindows.Windows.EMPTY,
         /** 40/6.2 and 40/6.3 The phone's own derived raises about the day (readiness checks, the deadline sentinel): planned for like routine slots. */
         derived: List<Intention> = emptyList(),
+        /** 42/1.1 The local day (`YYYY-MM-DD`) the morning check-in was already delivered on (`""` if not yet today; null omits morning-band scheduling). */
+        morningDay: String? = null,
+        /** 42/1.1 Short pending window after an unlock while the `+3 s` morning timer is about to fire. */
+        morningPendingUntil: Long = 0L,
     ): WakePlan? {
         if (!rules.enabled) return null
         val afterTalk = if (log.lastSpokeAt > 0) log.lastSpokeAt + gap(rules, log) else 0L
@@ -140,18 +179,16 @@ object WakePlanner {
         WakeCandidates.steps(ws, slots, now, talkedAbout, exactMoveIds, exactTimers, ledger, derived).forEach { c += WakePlan(maxOf(WakeCandidates.effectiveMs(it, ledger), earliest), WakeReason.PLANNED, it.aboutId, it.moveId) }
         if (log.followUpAt > 0) c += WakePlan(maxOf(log.followUpAt, earliest), WakeReason.FOLLOW_UP)
         if (log.retryAt > 0) c += WakePlan(maxOf(log.retryAt, earliest), WakeReason.RETRY, log.pendingTalkAbout)
+        // 42/1.1 Decoupled morning band (exempt from gapMs/quotaUntil); added before FLOOR so ties at morning start pick MORNING.
+        if (morningDay != null) nextMorning(now, rules, log, quietUntil, morningPendingUntil, clock, morningDay)?.let { c += it }
         // The regular look comes a floor interval after the last one (or from now, the first time), so it never pushes ahead of a planned talk.
         // 30/3.4 With quiet hours off there is still no regular look in the night window ([HourRange.NIGHT]): it waits for the morning.
         var floorAt = maxOf((if (log.lastWakeAt == 0L) now else log.lastWakeAt) + rules.floorMs, earliest)
         if (!rules.quietHours) floorAt = outOfNight(floorAt, clock)
         c += WakePlan(floorAt, WakeReason.FLOOR)
         rules.eveningHour?.let { h -> nextEvening(now, h, log, clock, rules.eveningMinute) }?.takeIf { !rules.isQuiet(clock.hour(it)) }?.let { c += WakePlan(maxOf(it, earliest), WakeReason.EVENING) }
-        var plan = c.minBy { it.at }
-        val morning = if (rules.morning) WakeReason.MORNING else WakeReason.FLOOR
-        if (rules.isQuiet(clock.hour(plan.at))) {
-            val awake = firstAwake(plan.at, rules, clock)
-            plan = plan.copy(at = awake, reason = if (plan.reason == WakeReason.FLOOR) morning else plan.reason)
-        }
+        // 42/1.1 Resolve quiet-hour shifts before selecting the earliest candidate so a midnight FLOOR pushed to 07:00 cannot beat a 07:00 MORNING checkpoint.
+        var plan = c.map { if (rules.isQuiet(clock.hour(it.at))) it.copy(at = firstAwake(it.at, rules, clock)) else it }.minBy { it.at }
         // 40/4.1 a planned talk or a regular look waits for an ask window that is open and not used up, outside quiet hours; the quiet rules above still hold at that moment
         if (!asks.isEmpty && (plan.reason == WakeReason.PLANNED || plan.reason == WakeReason.FLOOR)) {
             val aboutTitle = ws?.intentions?.firstOrNull { it.aboutId == plan.aboutId }?.about.orEmpty()
@@ -160,7 +197,11 @@ object WakePlanner {
         }
         val day = clock.localDate(plan.at)
         val spoken = if (log.day == day) log.spokenToday else 0
-        if (rules.dailyCap > 0 && spoken >= rules.dailyCap) plan = plan.copy(at = nextDayAwake(plan.at, rules, clock), reason = morning, aboutId = null, moveId = null)
+        if (rules.dailyCap > 0 && spoken >= rules.dailyCap) {
+            val nextDayAt = nextDayAwake(plan.at, rules, clock)
+            val nextReason = if (rules.morning && morningDay != null && morningDay != clock.localDate(nextDayAt)) WakeReason.MORNING else WakeReason.FLOOR
+            plan = plan.copy(at = nextDayAt, reason = nextReason, aboutId = null, moveId = null)
+        }
         return plan
     }
 

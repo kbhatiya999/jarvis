@@ -21,6 +21,9 @@ import java.util.Locale
 /** Android side of the agent framework (core/agent): exact alarms, the phone's time zone, speaking via active mode. */
 object AgentAndroid {
     private var armed = false
+    private var deferRearm = false
+
+    internal val isArmed get() = armed
 
     /** Plugs Android in; on the first call in this process also re-arms timers (a force-stop clears alarms). */
     fun attach(context: Context, agent: Agent) {
@@ -28,9 +31,31 @@ object AgentAndroid {
         agent.clock = PhoneClock
         agent.scheduler = AlarmScheduler(app)
         agent.output = Output { outcome -> ActiveModeService.speak(outcome) || (outcome.proactive && startTalkFromBackground(app, outcome)) }
-        if (!armed) {
+        if (!armed && !deferRearm) {
             armed = true
             agent.rearm()
+        }
+    }
+
+    /**
+     * 42/1.1 Runs a wake alarm from [WakeWorker] on a cold or warm start without letting [attach]'s initial
+     * [Agent.rearm] consume the due wake timer and drop its coroutine [kotlinx.coroutines.Job] before [WakeWorker] can join it.
+     */
+    internal fun onWakeAlarm(context: Context, id: String): kotlinx.coroutines.Job? {
+        val needRearm = !armed
+        if (needRearm) deferRearm = true
+        val agent = try {
+            AndroidPlatform.jarvis(context).agent
+        } finally {
+            deferRearm = false
+        }
+        return try {
+            agent.onAlarm(id)
+        } finally {
+            if (needRearm && !armed) {
+                armed = true
+                agent.rearm()
+            }
         }
     }
 }
@@ -130,6 +155,8 @@ class AgentAlarmReceiver : BroadcastReceiver() {
 class AgentRearmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         JarvisLog.i("Agent", "re-arming after ${intent.action?.substringAfterLast('.')}")
-        AndroidPlatform.jarvis(context).agent.rearm()
+        val wasArmed = AgentAndroid.isArmed
+        val agent = AndroidPlatform.jarvis(context).agent
+        if (wasArmed) agent.rearm()
     }
 }

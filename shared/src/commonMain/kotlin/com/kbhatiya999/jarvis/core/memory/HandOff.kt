@@ -37,6 +37,12 @@ interface HandOffHost {
 
     /** Opens Gemini with nothing copied (the "Ask Gemini" button): a new chat, as the chosen Google user. Returns one line to tell the user. */
     fun openGemini(interactive: Boolean, target: GeminiTarget = GeminiTarget.DEFAULT): String = "This device cannot open Gemini."
+
+    /** 42/1.3 True when the device can auto-launch Gemini right now (unlocked, not in DND, and foreground or BAL-exempt). */
+    fun canAutoLaunch(): Boolean = false
+
+    /** 42/1.3 Releases mic, wake listener, and audio focus cleanly right before auto-launching Gemini. */
+    fun prepareForLaunch() {}
 }
 
 /**

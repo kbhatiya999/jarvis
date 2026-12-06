@@ -41,3 +41,11 @@
 - **Decision:** Move 40+ historical `handover/`, `v2/`, `v3/`, and research docs to `docs/archive/2026-12-05/` and maintain **4 concise living documents** in `docs/`: `ARCHITECTURE.md`, `SCHEMA.md` (guard-tested against `MemorySchema.kt` & `Contract.kt`), `BEHAVIOR_SPEC.md`, and `DECISIONS.md`.
 - **Why:** Eliminates doc sprawl and prevents stale pre-Path-A docs from misleading future coding/adviser sessions. Future doc cleanups archive into `docs/archive/<YYYY-MM-DD>/`.
 - **Retired:** Top-level sprawl of stale design/handover pages in `docs/`.
+
+---
+
+### ADR-006 · Voice-Confirmed Automatic Gemini Handover
+- **Date:** 2026-12-06
+- **Decision:** Evolve `36/4.1` so that **voice-confirmed** `Tools.HAND_TO_GEMINI(confirmed = "true")` flushes pending `PhoneChange`s and `Capture`s, releases Jarvis's mic/wake listener/audio focus, and automatically opens Gemini (`interactive = true`) with **zero notification** when `HandOffHost.canAutoLaunch()` is true (`!locked && !dnd && !inCall && (MainActivity.inForeground || AppWatcher/GeminiAccountWatcher/JarvisAssistant BAL exemption)`). When `canAutoLaunch()` is false or `startActivity` throws, it falls back silently to `offerTab()` notification. Passive/unconfirmed paths (`offload`, `handOffTalk`, `startReview`, `dailyNotice`, `changesReady`) remain queue-and-notification only.
+- **Why:** Asking aloud, hearing an explicit yes, and landing directly in Gemini (~80% unlocked case) eliminates friction while preserving strict user consent, fresh Neo4j state, mic handoff safety, and a clean lockscreen/DND fallback (~20%).
+- **Retired:** Unconfirmed automatic Gemini launches and notification-only dead-ends after explicit voice confirmation on an unlocked phone.

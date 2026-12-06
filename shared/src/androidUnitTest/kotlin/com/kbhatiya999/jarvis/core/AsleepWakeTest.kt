@@ -50,4 +50,27 @@ class AsleepWakeTest {
         val start = service.substringAfter("fun start(context: Context): Boolean").substringBefore("fun lastStartFailedAt")
         assertTrue("catch (e: Exception)" in start, "a refused startForegroundService is caught, not a crash")
     }
+
+    @Test fun morningUnlockAndNotificationFallbackWorkWithoutActiveMode() { // 42/1.1
+        val watcher = src("AppWatcher.kt")
+        assertTrue("isKeyguardLocked" in watcher && "isInteractive" in watcher && "memory.onUnlocked()" in watcher,
+            "AppWatcher checks unlocked interactive state and calls memory.onUnlocked()")
+        val main = src("MainActivity.kt")
+        assertTrue("memory.onAppOpened()" in main && "memory.onUnlocked()" in main,
+            "MainActivity.onResume triggers morning check-in alongside onAppOpened()")
+        assertTrue("EXTRA_TALK" in main && "talkNow()" in main, "MainActivity handles EXTRA_TALK into Live Voice")
+        val proactive = src("AndroidProactive.kt")
+        assertTrue("ActiveModeService.running && !screenOn" in proactive,
+            "senses() ignores stale screenOffSince when ActiveModeService is off")
+        assertTrue("TalkActivity::class.java" in proactive && "TalkActivity.EXTRA_CONTEXT" in proactive && "replyAction()" in proactive,
+            "offerTalk offers Talk into TalkActivity with context and inline Reply")
+        assertTrue("AgentAndroid.onWakeAlarm(applicationContext, id)" in proactive,
+            "WakeWorker runs wake alarms via AgentAndroid.onWakeAlarm so cold-start jobs are joined")
+        val agentAndroid = src("AgentAndroid.kt")
+        assertTrue("deferRearm" in agentAndroid && "fun onWakeAlarm(" in agentAndroid && "class AgentRearmReceiver" in agentAndroid,
+            "AgentAndroid preserves the WakeWorker job on cold start and re-arms on boot/time changes")
+        val service = src("ActiveModeService.kt")
+        val destroy = service.substringAfter("override fun onDestroy()").substringBefore("super.onDestroy()")
+        assertTrue("screenOffSince = null" in destroy, "stopping ActiveModeService clears screenOffSince")
+    }
 }

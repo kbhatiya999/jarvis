@@ -108,6 +108,7 @@ class ActiveModeService : Service() {
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> { screenOffAt = now; screenOffSince = now; JarvisLog.i(TAG, "screen off") }
                 Intent.ACTION_USER_PRESENT -> {
+                    screenOffSince = null
                     if (now - unlockedAt < UNLOCK_DEDUPE_MS) return
                     unlockedAt = now
                     val idle = if (screenOffAt > 0) now - screenOffAt else 0L
@@ -127,6 +128,8 @@ class ActiveModeService : Service() {
     private var wake: WakeListener? = null
     /** 13/6.3 Jarvis is saying a request into Gemini Live: its own "Jarvis" listener is off meanwhile, so it does not wake itself (the request may contain the name). */
     private var heldForSpeech = false
+    /** 42/1.3 Jarvis is handing over to Gemini: hold the wake listener & stop mic capture until the session ends cleanly. */
+    private var heldForLaunch = false
     // "That's enough": end once Jarvis's goodbye has played instead of listening again.
     private var endAfterTurn = false
     // Why voice commands are resting to save battery (night, low battery, Battery Saver), or null.
@@ -159,7 +162,9 @@ class ActiveModeService : Service() {
         }
         state(this).edit().remove(KEY_START_FAILED).apply() // 27/1.3: it runs now
         instance = this
+        screenOffSince = null
         jarvis.onMessageArrived = { messageArrived() }
+        jarvis.memory.onPrepareGeminiLaunch = { releaseAudioForHandoff() }
         jarvis.relay.acquireStream()
         streaming = true
         val filter = android.content.IntentFilter().apply {
@@ -194,7 +199,7 @@ class ActiveModeService : Service() {
         if (always) main.postDelayed(recheckWake, WAKE_RECHECK_MS)
         // Listening all the time, or (also while "always" rests to save battery) only during a conversation, so
         // "Jarvis power down" and "Jarvis" to cut it off still work. startSession() and end() look again.
-        val want = !heldForSpeech && ready && ((always && wakePaused == null) || session != null)
+        val want = !heldForSpeech && !heldForLaunch && ready && ((always && wakePaused == null) || session != null)
         if (want && wake == null) {
             wake = WakeListener(
                 this,
@@ -426,7 +431,9 @@ class ActiveModeService : Service() {
         streaming = false
         if (instance === this) {
             instance = null
+            screenOffSince = null
             jarvis.onMessageArrived = null
+            jarvis.memory.onPrepareGeminiLaunch = null
         }
         super.onDestroy()
     }
@@ -542,6 +549,7 @@ class ActiveModeService : Service() {
         val t = Any().also { token = it }
         micOn = false
         endAfterTurn = false
+        heldForLaunch = false
         requestFocus()
         update("Speaking")
         session = jarvis.createSession(jarvis.systemPrompt(prompt), Callbacks(t), interruptible = jarvis.active.interruptible).also {
@@ -749,6 +757,7 @@ class ActiveModeService : Service() {
         micOn = false
         writer?.closeTurn()
         endAfterTurn = false
+        heldForLaunch = false
         abandonFocus()
         if (instance === this) refreshWake()
         sessionSource = ""
@@ -864,6 +873,23 @@ class ActiveModeService : Service() {
             if (s.heldForSpeech == hold) return
             s.heldForSpeech = hold
             s.refreshWake()
+        }
+
+        /** 42/1.3 Releases mic capture and wake listener right before auto-launching Gemini, then closes session & abandons audio focus after the brief goodbye plays (or fallback timeout). Main thread. */
+        fun releaseAudioForHandoff() {
+            val s = instance ?: return
+            s.main.removeCallbacks(s.startListening)
+            s.main.removeCallbacks(s.listenTimeout)
+            s.heldForLaunch = true
+            s.session?.stopMic()
+            s.micOn = false
+            s.endAfterTurn = true
+            s.refreshWake()
+            if (s.session != null) {
+                val wait = (s.session?.playbackRemainingMs() ?: 0L).coerceAtLeast(0L)
+                s.main.removeCallbacks(s.endAfterGoodbye)
+                s.main.postDelayed(s.endAfterGoodbye, wait + 2_500L)
+            }
         }
 
         /** The chat screen is starting its conversation: end active mode's, so only one Jarvis talks. Main thread. */

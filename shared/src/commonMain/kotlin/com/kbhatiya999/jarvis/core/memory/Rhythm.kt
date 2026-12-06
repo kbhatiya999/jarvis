@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
 
 /**
@@ -87,23 +88,91 @@ object GeminiBacklog {
 }
 
 object Morning {
-    /** After this hour the first unlock is no longer "the morning": the evening wrap takes over the day. */
-    const val UNTIL_HOUR = 17
+    /** 42/1.1 Approximate morning band: 06:00 to 12:00. */
+    const val START_HOUR = 6
+    const val END_HOUR = 12
+    /** 42/1.1 Fallback checkpoint (10:30) if no unlock happened earlier in the morning band. */
+    const val FALLBACK_HOUR = 10
+    const val FALLBACK_MINUTE = 30
+    /** 42/1.1 Periodic window check cadence while waiting for an unlock inside the morning band. */
+    const val WINDOW_STEP_MS = 20 * 60_000L
+
+    /** Whether [hour] falls inside the morning band [[START_HOUR], [END_HOUR]). */
+    fun inBand(hour: Int): Boolean = hour in START_HOUR until END_HOUR
+
+    /** Whether local [hour]:[minute] is at or after the fallback checkpoint (10:30). */
+    fun pastFallback(hour: Int, minute: Int): Boolean =
+        hour > FALLBACK_HOUR || (hour == FALLBACK_HOUR && minute >= FALLBACK_MINUTE)
 
     /**
-     * The first unlock after the quiet window, once a day: not while quiet hours hold ([quietNow]), not after [UNTIL_HOUR], not when the morning brief is off ([on]) and not when [lastDay] is already [today]
-     * (a second unlock, a routine wake that opened with the brief). An unlock inside the quiet window is not the morning and does not use up the day.
+     * An unlock inside the morning band ([inBand]), outside quiet hours, once a day: not while quiet hours hold ([quietNow]), not outside [START_HOUR]..[END_HOUR), not when the morning brief is off ([on])
+     * and not when [lastDay] is already [today].
      */
     fun due(hour: Int, quietNow: Boolean, today: String, lastDay: String?, on: Boolean): Boolean =
-        on && !quietNow && hour < UNTIL_HOUR && lastDay != today
+        on && !quietNow && inBand(hour) && lastDay != today
 }
 
 object MorningBrief {
+    private val CANDIDATE_EXCLUDED_KINDS = setOf("Goal", "Area", "Resource", "Person", "Routine")
+
     /** The routine slots still open today, as one line (private routines are left out: a brief is spoken). Null when none. */
     fun slotsLine(slots: List<RoutineSchedule.Slot>, describe: (Long) -> String): String? {
-        val open = slots.filter { it.open && it.visibility == "normal" }.sortedWith(compareBy({ it.endMs ?: Long.MAX_VALUE }, { it.title }))
+        val open = openNormalSlots(slots)
         if (open.isEmpty()) return null
         return "Today's routines: " + open.take(5).joinToString("; ") { s -> s.title + (s.endMs?.let { " by ${describe(it)}" } ?: "") + if (s.essential) " (essential)" else "" } + if (open.size > 5) " and ${open.size - 5} more" else ""
+    }
+
+    private fun openNormalSlots(slots: List<RoutineSchedule.Slot>): List<RoutineSchedule.Slot> =
+        slots.filter { it.open && it.visibility == "normal" }.sortedWith(compareByDescending<RoutineSchedule.Slot> { it.essential }.thenBy { it.endMs ?: Long.MAX_VALUE }.thenBy { it.title })
+
+    /**
+     * 42/1.2 Picks top 1–3 active normal-visibility candidate tasks/projects from [catalogue] for an unplanned morning, preferring `today`, `week`, higher criticality/essentiality, and nearer due dates.
+     */
+    fun candidates(catalogue: List<CatalogueEntry>, excludingIds: Set<String> = emptySet(), limit: Int = 3): List<CatalogueEntry> =
+        catalogue.asSequence()
+            .filter { !it.archived && it.visibility == "normal" && it.id !in excludingIds }
+            .filter { it.status == null || it.status == "active" }
+            .filter { it.horizon != "future" }
+            .filter { it.kinds.none { k -> k in CANDIDATE_EXCLUDED_KINDS } && ("Task" in it.kinds || "Project" in it.kinds || it.kinds.isEmpty()) }
+            .sortedWith(
+                compareByDescending<CatalogueEntry> { it.horizon == "today" }
+                    .thenByDescending { it.horizon == "week" }
+                    .thenByDescending { it.criticality }
+                    .thenByDescending { it.essential }
+                    .thenBy { it.dueMs ?: Long.MAX_VALUE }
+                    .thenByDescending { "Project" in it.kinds }
+                    .thenBy { it.title.lowercase() },
+            )
+            .take(limit)
+            .toList()
+
+    /**
+     * 42/1.2 Matches WOOP [hurdles] onto open normal-visibility routines, [passed] deadline, and [urgent] items via [WorkingSet.Hurdle.matches]. Returns null when none match.
+     */
+    fun hurdlesLine(
+        slots: List<RoutineSchedule.Slot>,
+        passed: WorkingSet.Deadline?,
+        hurdles: List<WorkingSet.Hurdle>,
+        urgent: List<SpeakPolicy.Candidate> = emptyList(),
+    ): String? {
+        val visible = hurdles.filter { it.visibility == "normal" }
+        if (visible.isEmpty()) return null
+        val targets = buildList {
+            openNormalSlots(slots).forEach { add(it.routineId to it.title) }
+            passed?.takeIf { it.visibility == "normal" }?.let { add(it.id to it.title) }
+            urgent.forEach { add(it.id to it.title) }
+        }
+        val notes = ArrayList<String>()
+        val seen = HashSet<String>()
+        for ((id, title) in targets) {
+            val h = visible.firstOrNull { it.matches(id, title) } ?: continue
+            val key = "${h.id ?: h.title}|$title"
+            if (!seen.add(key)) continue
+            val way = h.ways.firstOrNull()?.takeIf { it.isNotBlank() }?.let { " — $it" }.orEmpty()
+            notes += "Watch out for ${h.title} blocking $title$way"
+            if (notes.size >= 3) break
+        }
+        return if (notes.isEmpty()) null else notes.joinToString(". ") + "."
     }
 
     /** The one question about a hard deadline that passed with no answer. */
@@ -111,13 +180,71 @@ object MorningBrief {
         "A hard deadline passed and you never heard how it went: \"${d.title}\" (id ${d.id}), it was due ${d.dueMs?.let(describe) ?: "earlier"}. Ask once whether it got done; this is the only time it is asked."
 
     /**
-     * What a morning brief adds to a wake's situation, in plain words, or null when there is nothing to say: the day's routines, the deadline that passed, what was kept for the digest (named only when it
-     * is few) and the instruction that it is all one short talk of [maxItems] things at most.
+     * 42/1.2 What a morning brief adds to a wake's situation, in plain words: the day's routines (plus matching WOOP hurdles/ways), the deadline that passed, what was kept for the digest, or — when today has no
+     * pre-scheduled items — an unplanned-morning prompt picking 1–3 candidates from [candidates] or offering to plan the day. Never returns null.
      */
-    fun describe(slots: List<RoutineSchedule.Slot>, passed: WorkingSet.Deadline?, digest: List<Digest.Item>, describe: (Long) -> String, maxItems: Int): String? {
+    fun describe(
+        slots: List<RoutineSchedule.Slot>,
+        passed: WorkingSet.Deadline?,
+        digest: List<Digest.Item>,
+        describe: (Long) -> String,
+        maxItems: Int,
+        hurdles: List<WorkingSet.Hurdle> = emptyList(),
+        candidates: List<CatalogueEntry> = emptyList(),
+    ): String {
         val tail = Digest.line(digest, nameThem = digest.size <= 3)?.let { "Kept aside, not urgent: $it. Say it in one sentence and that Now shows them." }
-        val parts = listOfNotNull(slotsLine(slots, describe), passed?.let { passedLine(it, describe) }, tail)
-        if (parts.isEmpty()) return null
+        val parts = listOfNotNull(
+            slotsLine(slots, describe),
+            hurdlesLine(slots, passed, hurdles),
+            passed?.let { passedLine(it, describe) },
+            tail,
+        ).toMutableList()
+        if (parts.isEmpty()) {
+            parts += if (candidates.isNotEmpty()) {
+                val picks = candidates.take(3).joinToString("; ") { "\"${it.title}\"" }
+                "Nothing is scheduled for today yet. Top candidates from your week and active projects: $picks. Offer to pick 1–3 focus items for today or plan the day together (or in Gemini)."
+            } else {
+                "Nothing is scheduled for today yet. Ask warmly what 1–3 things matter most today, and offer to plan the day together or in Gemini."
+            }
+        }
         return "This is the morning brief: one short talk of at most $maxItems things, the most urgent first. " + parts.joinToString(" ")
+    }
+
+    /**
+     * 42/1.2 Deterministic phone-side Morning Check-in copy used when offline, at LLM 429 quota, or for quiet fallback notifications. Never blank.
+     */
+    fun fallbackText(
+        slots: List<RoutineSchedule.Slot>,
+        passed: WorkingSet.Deadline?,
+        urgent: List<SpeakPolicy.Candidate> = emptyList(),
+        digest: List<Digest.Item> = emptyList(),
+        describe: (Long) -> String = { it.toString() },
+        hurdles: List<WorkingSet.Hurdle> = emptyList(),
+        candidates: List<CatalogueEntry> = emptyList(),
+    ): String {
+        val parts = ArrayList<String>()
+        passed?.takeIf { it.visibility == "normal" }?.let {
+            parts += "\"${it.title}\" was due ${it.dueMs?.let(describe) ?: "earlier"} — did it get done?"
+        }
+        if (urgent.isNotEmpty()) {
+            parts += "Urgent today: ${urgent.take(3).joinToString(", ") { it.title }}."
+        }
+        val open = openNormalSlots(slots)
+        if (open.isNotEmpty()) {
+            parts += "Today's routines: ${open.take(3).joinToString(", ") { s -> s.title + (s.endMs?.let { " by ${describe(it)}" } ?: "") }}."
+        }
+        hurdlesLine(slots, passed, hurdles, urgent)?.let { parts += it }
+        if (digest.isNotEmpty()) {
+            parts += "${Digest.title(digest.size)} on Today."
+        }
+        if (parts.isEmpty()) {
+            return if (candidates.isNotEmpty()) {
+                val picks = candidates.take(3).joinToString(", ") { "\"${it.title}\"" }
+                "Good morning. Today is open — want to pick 1–3 focus items like $picks, or plan your day?"
+            } else {
+                "Good morning. Nothing is scheduled for today yet — what 1–3 things would make today a win?"
+            }
+        }
+        return parts.joinToString(" ")
     }
 }

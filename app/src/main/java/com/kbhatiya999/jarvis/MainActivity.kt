@@ -165,26 +165,34 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         if (intent.getBooleanExtra(EXTRA_TALK, false)) talkOnResume = true
         intent.getStringExtra(EXTRA_OPEN)?.let { openOnResume = it }
     }
 
     override fun onStart() {
         super.onStart()
+        inForeground = true
         // Messages from other Jarvises arrive live while the app is open.
         AndroidPlatform.jarvis(this).relay.acquireStream()
     }
 
     override fun onStop() {
+        inForeground = false
         AndroidPlatform.jarvis(this).relay.releaseStream()
         super.onStop()
     }
 
     override fun onResume() {
         super.onResume()
-        AndroidPlatform.jarvis(this).relay.pollAsync()
+        val jarvis = AndroidPlatform.jarvis(this)
+        jarvis.relay.pollAsync()
         // v3: run what was waiting, and see what the Gemini app wrote since a hand-off.
-        AndroidPlatform.jarvis(this).memory.onAppOpened()
+        jarvis.memory.onAppOpened()
+        // 42/1.1 Opening Jarvis while unlocked triggers the morning check-in if it hasn't fired yet.
+        val km = getSystemService(android.app.KeyguardManager::class.java)
+        val pm = getSystemService(android.os.PowerManager::class.java)
+        if (km?.isKeyguardLocked != true && pm?.isInteractive != false) jarvis.memory.onUnlocked()
         // Active mode can only (re)start while the app is in front, e.g. after a reboot.
         val settings = Settings(this)
         val mic = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -199,6 +207,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_TALK = "talk"
         const val EXTRA_OPEN = "open"
+        @Volatile var inForeground: Boolean = false
+            private set
     }
 }
 

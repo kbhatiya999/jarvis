@@ -32,6 +32,11 @@ class Agent internal constructor(private val platform: Platform, internal val sc
      */
     var onProactiveUndelivered: ((Outcome.Speak) -> Unit)? = null
 
+    /**
+     * 42/1.1 Called when a proactive [Outcome.Speak] was actually delivered (spoken via [output], or fell back to [platform.notify]).
+     */
+    var onProactiveDelivered: ((Outcome.Speak) -> Unit)? = null
+
     /** Shows a decision to the user (Jarvis: a line in the chat), for transparency. Main thread. */
     var onDecision: ((String) -> Unit)? = null
 
@@ -139,6 +144,7 @@ class Agent internal constructor(private val platform: Platform, internal val sc
                 if (spoke) {
                     journal("${trigger.key}: spoke (${outcome.why})")
                     onDecision?.invoke("Spoke up (${outcome.source}): ${outcome.why}")
+                    if (outcome.proactive) onProactiveDelivered?.invoke(outcome)
                 } else if (outcome.proactive && onProactiveUndelivered != null) {
                     onProactiveUndelivered?.invoke(outcome)
                     journal("${trigger.key}: couldn't speak, offered as a notification (${outcome.why})")
@@ -147,6 +153,7 @@ class Agent internal constructor(private val platform: Platform, internal val sc
                     platform.notify(outcome.fallbackTitle, outcome.fallbackText)
                     journal("${trigger.key}: couldn't speak, notified instead (${outcome.why})")
                     onDecision?.invoke("Couldn't speak (call, Do Not Disturb or active mode off), so sent a notification: ${outcome.fallbackText}")
+                    if (outcome.proactive) onProactiveDelivered?.invoke(outcome)
                 }
             }
         }
@@ -223,6 +230,9 @@ sealed interface Outcome {
         val voiceOk: Boolean = true,
         /** What a notification shows instead of [fallbackText] (null: the same); the Talk button still carries the real text. */
         val notifyText: String? = null,
+        /** 42/1.2 Optional item id and tag (e.g. `"morning"`) so delivery callbacks and notification taps know what the talk is about. */
+        val aboutId: String? = null,
+        val tag: String? = null,
     ) : Outcome
 }
 

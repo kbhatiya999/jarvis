@@ -6,9 +6,10 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * 36/4.1 The Gemini tab is the one place that opens Gemini or hands work to it. No other screen, the view model, the activity or a notification has a hand-off entry point: no button, menu item, card,
- * link or call that copies for Gemini, opens it, sends what waits or asks it something. A notification (or a spoken request, or a talk) only queues and opens the Gemini tab. The files that are the
- * mechanism itself (GeminiHandOff, GeminiAccountWatcher, the tab, the kit's link definition) are the only ones allowed to name these.
+ * 36/4.1 evolved by ADR-006 (42/1.3): The Gemini tab is the primary UI place that opens Gemini or hands work to it.
+ * No other non-planning screen, the view model, or a passive notification has a hand-off entry point.
+ * Passive/unconfirmed background paths (`offload`, `handOffTalk`, `startReview`, `dailyNotice`) only queue and offer the tab.
+ * Voice handover (`Tools.HAND_TO_GEMINI` -> `Memory.handToGeminiFromVoice`) MUST enforce `confirmed` and `host.canAutoLaunch()` before opening Gemini directly, falling back to `offerTab` when locked, DND, or BAL-blocked.
  */
 class HandOffOnlyInGeminiTabGuardTest {
     private val dir = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
@@ -94,6 +95,19 @@ class HandOffOnlyInGeminiTabGuardTest {
         assertTrue("if (!interactive) return host.offerTab(settings.waiting().size)" in memory, "a request that is not from the tab queues and offers the tab")
         assertTrue("host.offerTab(settings.waiting().size)" in memory.substringAfter("private fun handOffTalk("), "a talk waits in the tray and offers the tab")
         assertFalse("host.handOff(prompt, interactive = false)" in memory, "nothing hands off from a talk by itself")
+        assertTrue("if (source == Source.TEXT || source == Source.NOTIFICATION) return Answer.HandOffCard(" in memory.substringAfter("private fun offload(") &&
+            "copyWaiting(interactive = false)" in memory.substringAfter("private fun offload("), "passive offload only queues or offers the tab")
+
+        // ADR-006 (42/1.3): voice-confirmed auto-launch contract
+        val tools = code(java.io.File(memoryDir.parentFile, "Tools.kt"))
+        assertTrue("\"confirmed\"" in tools.substringAfter("fn(HAND_TO_GEMINI,").substringBefore("fn(GO_QUIET,"), "Tools.HAND_TO_GEMINI declares required confirmed arg")
+        assertTrue("confirmed =" in tools.substringAfter("HAND_TO_GEMINI ->").substringBefore("GO_QUIET ->"), "Tools.HAND_TO_GEMINI passes confirmed flag")
+        val fromVoice = memory.substringAfter("fun handToGeminiFromVoice(").substringBefore("fun nowState(")
+        assertTrue("if (!confirmed) return reply(error(" in fromVoice, "Memory.handToGeminiFromVoice rejects unconfirmed calls")
+        assertTrue("sendPhoneChanges(); flushQueue()" in fromVoice, "Memory.handToGeminiFromVoice flushes PhoneChanges and Capture queue first")
+        assertTrue("host.canAutoLaunch()" in fromVoice && "copyWaiting(interactive = true)" in fromVoice && "copyWaiting(interactive = false)" in fromVoice, "Memory.handToGeminiFromVoice checks canAutoLaunch before interactive launch and falls back to offerTab")
+        assertTrue("override fun canAutoLaunch()" in hand && "isKeyguardLocked" in hand && "currentInterruptionFilter" in hand && "MainActivity.inForeground" in hand, "GeminiHandOff.canAutoLaunch checks lock, DND, and BAL/foreground")
+        assertTrue("offerTab(0)" in hand.substringAfter("override fun handOff(").substringBefore("override fun offerTab("), "GeminiHandOff.handOffImpl falls back to offerTab if startActivity throws")
     }
 
     @Test fun requestsFromOtherScreensOnlyQueue() {

@@ -88,7 +88,19 @@ data class WorkingSet(
     fun list(name: String): List<JsonObject> = (sections[name] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
 
     /** What is in the way of an active want, for a screen to list (the app has no JSON of its own). [ways] are WOOP if-then Protocols that RESOLVES it. */
-    data class Hurdle(val title: String, val want: String, val dueMs: Long?, val id: String? = null, val ways: List<String> = emptyList())
+    data class Hurdle(
+        val title: String,
+        val want: String,
+        val dueMs: Long?,
+        val id: String? = null,
+        val ways: List<String> = emptyList(),
+        val wantId: String? = null,
+        val visibility: String = "normal",
+    ) {
+        /** 42/1.2 Matches a want by [wantId] first, falling back to case-insensitive title match. */
+        fun matches(id: String?, title: String): Boolean =
+            (wantId != null && id != null && wantId == id) || want.equals(title, ignoreCase = true)
+    }
 
     val hurdles: List<Hurdle> get() = list("hurdles").mapNotNull { o ->
         Hurdle(
@@ -97,6 +109,8 @@ data class WorkingSet(
             o.long("due_ms"),
             o.str("id"),
             (o["ways"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList(),
+            o.str("want_id"),
+            o.str("vis") ?: "normal",
         )
     }
 
@@ -234,7 +248,7 @@ CALL { MATCH (n:Want) WHERE (n:Project OR n:Task) AND ${Pause.active("n")} AND n
     steps: CASE WHEN n.next_nudge_at IS :: ZONED DATETIME THEN [{action: coalesce(n.nudge_action, 'remind'), due_ms: n.next_nudge_at.epochMillis, at_ms: ${ms("n.updated_at")}}] ELSE [] END, upd_ms: ${ms("n.updated_at")}, vis: coalesce(n.visibility, 'normal')})[..20] AS deadlines }
 CALL { MATCH (o:Obstacle)-[:BLOCKS]->(w:Want) WHERE ${Pause.active("w")} AND NOT (o)-[:IN]->(:Archive) AND coalesce(o.visibility, 'normal') <> 'vault'
   WITH o, w ORDER BY w.due_at IS NULL, w.due_at, coalesce(w.criticality, 0) DESC, o.id
-  RETURN collect({id: o.id, hurdle: o.title, want: w.title, due_ms: ${ms("w.due_at")}, ways: [(r:Note {kind: 'protocol'})-[:RESOLVES]->(o) | r.title][..2], vis: coalesce(o.visibility, 'normal')})[..10] AS hurdles }
+  RETURN collect({id: o.id, hurdle: o.title, want: w.title, want_id: w.id, due_ms: ${ms("w.due_at")}, ways: [(r:Note {kind: 'protocol'})-[:RESOLVES]->(o) | r.title][..2], vis: coalesce(o.visibility, 'normal')})[..10] AS hurdles }
 CALL { MATCH (e:Event)-[:ABOUT]->(w) WHERE e.type IN ['done', 'partial', 'missed', 'skipped', 'unsure'] AND e.at >= datetime() - duration('P2D')
   WITH e, w ORDER BY e.at DESC, e.id
   RETURN collect({type: e.type, about: w.title, at_ms: ${ms("e.at")}, vis: coalesce(e.visibility, 'normal')})[..15] AS outcomes }

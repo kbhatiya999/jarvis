@@ -4,6 +4,8 @@ import com.kbhatiya999.jarvis.core.agent.UtcClock
 import com.kbhatiya999.jarvis.core.memory.SpeakPolicy.Candidate
 import com.kbhatiya999.jarvis.core.memory.SpeakPolicy.Channel
 import com.kbhatiya999.jarvis.core.memory.SpeakPolicy.Origin
+import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
+import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSetReader
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -52,13 +54,17 @@ class RhythmTest {
 
     // ---- the morning
 
-    @Test fun theMorningIsTheFirstUnlockAfterTheQuietWindowOnceADay() {
+    @Test fun theMorningIsTheFirstUnlockInsideTheMorningBandOnceADay() {
+        assertEquals(6, Morning.START_HOUR); assertEquals(12, Morning.END_HOUR)
+        assertEquals(10, Morning.FALLBACK_HOUR); assertEquals(30, Morning.FALLBACK_MINUTE)
+        assertTrue(Morning.inBand(6)); assertTrue(Morning.inBand(11)); assertFalse(Morning.inBand(5)); assertFalse(Morning.inBand(12))
+        assertFalse(Morning.pastFallback(10, 29)); assertTrue(Morning.pastFallback(10, 30)); assertTrue(Morning.pastFallback(11, 0))
         assertTrue(Morning.due(hour = 8, quietNow = false, today = "2026-12-03", lastDay = "2026-12-02", on = true))
         assertFalse(Morning.due(8, false, "2026-12-03", "2026-12-03", true), "a second unlock the same day gets no second brief")
         assertFalse(Morning.due(5, true, "2026-12-03", "2026-12-02", true), "an unlock inside the quiet window is not the morning")
         assertFalse(Morning.due(8, false, "2026-12-03", "2026-12-02", false), "the brief is switched off")
-        assertFalse(Morning.due(17, false, "2026-12-03", "2026-12-02", true), "after ${Morning.UNTIL_HOUR}:00 the evening wrap takes over the day")
-        assertTrue(Morning.due(13, false, "2026-12-03", null, true), "a late riser's first unlock still is the morning")
+        assertFalse(Morning.due(12, false, "2026-12-03", "2026-12-02", true), "at or after ${Morning.END_HOUR}:00 the morning band is closed")
+        assertTrue(Morning.due(11, false, "2026-12-03", null, true), "an unlock at 11:00 inside the morning band still counts")
     }
 
     @Test fun aWeekOfUnlocksGivesOneMorningADayAndNoneInTheNight() {
@@ -76,7 +82,7 @@ class RhythmTest {
         assertTrue(mornings.all { clock.hour(it) == 7 }, "each is the first unlock after 07:00: " + mornings.map { clock.describe(it) })
     }
 
-    @Test fun theBriefHasTheDaysRoutinesThePassedDeadlineAndTheDigestAndNothingWhenThereIsNothing() {
+    @Test fun theBriefHasRoutinesHurdlesDeadlinesDigestAndUnplannedMorningFallback() {
         val slots = listOf(
             RoutineSchedule.Slot("r1", "Medication", "2026-12-02", null, now + 2 * hour, essential = true, tied = false, reported = null),
             RoutineSchedule.Slot("r2", "Gym", "2026-12-02", null, now + 5 * hour, essential = false, tied = false, reported = null),
@@ -87,11 +93,43 @@ class RhythmTest {
         assertTrue(line.startsWith("Today's routines: Medication by at 7200000 (essential); Gym by"), line)
         assertTrue("Stretch" !in line && "Therapy" !in line, "a done routine is not on the list and a private one is not spoken: $line")
         assertNull(MorningBrief.slotsLine(emptyList()) { it.toString() })
-        val ws = WorkingSetReader.fromRow(mapOf("ready" to json(1), "deadlines" to json(listOf(mapOf("id" to "tax", "title" to "Pay the tax", "due_ms" to now - hour, "hard" to true, "crit" to 0, "lead_days" to 3, "steps" to emptyList<Any>(), "vis" to "normal")))), now, "c", "UTC")
-        val text = MorningBrief.describe(slots, ws.deadlines.single(), listOf(Digest.Item("x", "A thing", "kept", now, 1, null)), { "earlier" }, maxItems = 3)!!
+        val ws = WorkingSetReader.fromRow(
+            mapOf(
+                "ready" to json(1),
+                "deadlines" to json(listOf(mapOf("id" to "tax", "title" to "Pay the tax", "due_ms" to now - hour, "hard" to true, "crit" to 0, "lead_days" to 3, "steps" to emptyList<Any>(), "vis" to "normal"))),
+                "hurdles" to json(listOf(
+                    mapOf("id" to "h1", "hurdle" to "Afternoon slump", "want" to "Gym routine", "want_id" to "r2", "ways" to listOf("Pack shoes at lunch"), "vis" to "normal"),
+                    mapOf("id" to "h2", "hurdle" to "Private hurdle", "want" to "Therapy", "want_id" to "r4", "ways" to listOf("Secret"), "vis" to "private"),
+                )),
+            ),
+            now, "c", "UTC",
+        )
+        assertEquals("r2", ws.hurdles.first().wantId)
+        assertTrue(ws.hurdles.first().matches("r2", "Gym"))
+        assertFalse(ws.hurdles.first().matches("other", "Unrelated"))
+        val text = MorningBrief.describe(slots, ws.deadlines.single(), listOf(Digest.Item("x", "A thing", "kept", now, 1, null)), { "earlier" }, maxItems = 3, hurdles = ws.hurdles)
         assertTrue("at most 3 things" in text && "Medication" in text && "\"Pay the tax\" (id tax)" in text && "only time it is asked" in text && "1 thing kept for later: \"A thing\"" in text, text)
-        assertNull(MorningBrief.describe(emptyList(), null, emptyList(), { it.toString() }, 3), "nothing to say: no brief")
-        val many = MorningBrief.describe(emptyList(), null, (1..5).map { Digest.Item("d$it", "T$it", "", now, 0, null) }, { it.toString() }, 3)!!
+        assertTrue("Watch out for Afternoon slump blocking Gym — Pack shoes at lunch" in text && "Private hurdle" !in text, text)
+
+        val emptyDay = MorningBrief.describe(emptyList(), null, emptyList(), { it.toString() }, 3)
+        assertTrue("Nothing is scheduled for today yet" in emptyDay && "1–3 things" in emptyDay, emptyDay)
+
+        val cat = listOf(
+            CatalogueEntry("t1", listOf("Task"), "Draft Q4 budget", null, "active", horizon = "week", criticality = 2),
+            CatalogueEntry("p1", listOf("Project"), "Launch app", null, "active", horizon = "month", criticality = 3),
+            CatalogueEntry("t-priv", listOf("Task"), "Secret task", null, "active", visibility = "private", horizon = "week"),
+            CatalogueEntry("t-fut", listOf("Task"), "Someday", null, "active", horizon = "future"),
+        )
+        val picks = MorningBrief.candidates(cat)
+        assertEquals(listOf("t1", "p1"), picks.map { it.id }, "week/active normal items ranked cleanly; private & future excluded")
+        val unplannedWithPicks = MorningBrief.describe(emptyList(), null, emptyList(), { it.toString() }, 3, candidates = picks)
+        assertTrue("Draft Q4 budget" in unplannedWithPicks && "Launch app" in unplannedWithPicks, unplannedWithPicks)
+        val fallbackUnplanned = MorningBrief.fallbackText(emptyList(), null, candidates = picks)
+        assertTrue("Draft Q4 budget" in fallbackUnplanned && "Launch app" in fallbackUnplanned, fallbackUnplanned)
+        val fallbackScheduled = MorningBrief.fallbackText(slots, ws.deadlines.single(), hurdles = ws.hurdles, describe = { "9 am" })
+        assertTrue("Pay the tax" in fallbackScheduled && "Medication" in fallbackScheduled && "Pack shoes at lunch" in fallbackScheduled, fallbackScheduled)
+
+        val many = MorningBrief.describe(emptyList(), null, (1..5).map { Digest.Item("d$it", "T$it", "", now, 0, null) }, { it.toString() }, 3)
         assertTrue("5 things kept for later" in many && "\"T1\"" !in many, "a long digest is counted, not read out: $many")
     }
 
