@@ -21,7 +21,7 @@ object Templates {
     /** A statement ready for the graph, its parameters (the ids and time included), and the ids it carries. */
     data class Bound(val statement: String, val params: JsonObject, val ids: List<String>)
 
-    private val STARTS = listOf("MATCH ", "CALL db", "CREATE (", "MERGE (")
+    private val STARTS = listOf("MATCH ", "CALL db", "CREATE (", "MERGE (", "UNWIND ")
     private val PARAM = Regex("""\$([A-Za-z_][A-Za-z0-9_]*)""")
     private val GENERATED = Regex("""id\d+|atMs""")
 

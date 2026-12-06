@@ -95,15 +95,19 @@ object Contract {
     const val F_GTD_WAITING = "gtd_waiting"
     /** 42/2.3 (skill 19): approximate `time_anchor` on `:Want`, durable `Person.anchors`, and `set_horizon` phone reorg apply script. */
     const val F_DAY_PLAN = "day_plan"
-    val FEATURES = listOf(F_PLAN_RECORD, F_APPLY_SCRIPT, F_SPOKE, F_LAPSED, F_ROUTINE_FIELDS, F_OUTCOME_RULE, F_ROUTINE_RHYTHMS, F_RESULT_FOR_DATE, F_REORG, F_PAUSE, F_UNDO, F_GOALS, F_REVIEWS, F_ASK_WINDOWS, F_NEGLECT, F_HEAVY, F_BUJO, F_PARA_SHAPES, F_GTD_WAITING, F_DAY_PLAN)
+    /** Skill 20: batched Neo4j `UNWIND` filing & 100-item phone change / capture limits. */
+    const val F_BATCH_UNWIND = "batch_unwind"
+    val FEATURES = listOf(F_PLAN_RECORD, F_APPLY_SCRIPT, F_SPOKE, F_LAPSED, F_ROUTINE_FIELDS, F_OUTCOME_RULE, F_ROUTINE_RHYTHMS, F_RESULT_FOR_DATE, F_REORG, F_PAUSE, F_UNDO, F_GOALS, F_REVIEWS, F_ASK_WINDOWS, F_NEGLECT, F_HEAVY, F_BUJO, F_PARA_SHAPES, F_GTD_WAITING, F_DAY_PLAN, F_BATCH_UNWIND)
 
     /** The first skill version that has each feature. A feature stays off on the phone while the handshake says an older skill (or none) wrote the graph. */
     private val SKILL_13 = setOf(F_ROUTINE_RHYTHMS, F_RESULT_FOR_DATE, F_REORG, F_PAUSE, F_UNDO, F_GOALS, F_REVIEWS)
     private val SKILL_15 = setOf(F_ASK_WINDOWS, F_NEGLECT, F_HEAVY, F_BUJO)
     private val SKILL_16 = setOf(F_PARA_SHAPES, F_GTD_WAITING)
     private val SKILL_19 = setOf(F_DAY_PLAN)
+    private val SKILL_20 = setOf(F_BATCH_UNWIND)
     val FEATURE_SINCE: Map<String, Int> = FEATURES.associateWith {
         when (it) {
+            in SKILL_20 -> 20
             in SKILL_19 -> 19
             in SKILL_16 -> 16
             in SKILL_15 -> 15

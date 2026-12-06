@@ -1247,7 +1247,7 @@ class MemorySettings(
     }
 
     private fun writeWaiting(items: List<TrayItem>) {
-        writeObjects("tray", items.takeLast(40)) { obj("i" to it.id, "r" to it.text, "t" to it.at, "s" to it.source.name, "w" to it.why, "v" to stringListJson(it.saved), "c" to (it.captured ?: "")) }
+        writeObjects("tray", items.takeLast(120)) { obj("i" to it.id, "r" to it.text, "t" to it.at, "s" to it.source.name, "w" to it.why, "v" to stringListJson(it.saved), "c" to (it.captured ?: "")) }
         bump()
     }
 

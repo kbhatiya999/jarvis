@@ -112,6 +112,6 @@ class LoopRefreshTest {
         assertTrue("plan a step for a phone entry" in g)
         assertTrue("WHERE p.status IN ['new', 'needs-asking'] MATCH (w:Want {id: \$want})" in g, "only writes while the entry is unsettled")
         assertTrue("working_on_it with end a reminder or check-in, then plan a step for a phone entry" in g)
-        assertTrue("WHERE p.status IN ['new', 'needs-asking'] WITH p ORDER BY p.status = 'needs-asking', p.at LIMIT 25" in g, "an entry waiting on the user comes back")
+        assertTrue("WHERE p.status IN ['new', 'needs-asking'] WITH p ORDER BY p.status = 'needs-asking', p.at LIMIT 100" in g, "an entry waiting on the user comes back")
     }
 }

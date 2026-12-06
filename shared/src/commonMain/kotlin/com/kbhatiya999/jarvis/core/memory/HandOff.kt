@@ -68,19 +68,28 @@ object HandOff {
         return buildString {
             append("@jarvis several things from my phone, in the order I said them. Do each one in turn, and say what you did for each.\n")
             taken.forEachIndexed { i, it ->
-                append("\n${i + 1}. ${withoutName(it.text)}\n   (captured=${it.captured ?: "none"}, source=${it.source.name.lowercase()}, why handed off: ${it.why}" +
-                    (if (it.saved.isEmpty()) "" else ", already saved on the phone: ${it.saved.joinToString("; ")}") + ")")
+                append("\n${i + 1}. ${withoutName(it.text)}\n   (${compactMeta(it)})")
             }
             append("\n(context: now=$nowLocal, source=bundle, items=${taken.size}" + (if (talk == null) "" else ", talk=$talk") + ")")
         }
     }
 
+    /** Compact per-item metadata line for multi-item bundles, omitting absent fields and verbose prose. */
+    private fun compactMeta(it: TrayItem): String = buildList {
+        it.captured?.let { add("capture=$it") }
+        add("src=${it.source.name.lowercase()}")
+        val why = it.why.trim().take(80)
+        if (why.isNotEmpty()) add("why=$why")
+        if (it.saved.isNotEmpty()) add("saved=${it.saved.joinToString("; ")}")
+    }.joinToString(", ")
+
     /** The items [bundle] carries: as many from the front as fit. */
     fun bundled(items: List<TrayItem>, nowLocal: String): List<TrayItem> {
-        var size = 200
+        var size = 180
         val out = ArrayList<TrayItem>()
         for (it in items) {
-            val cost = it.text.length + it.why.length + it.saved.sumOf { s -> s.length + 2 } + 140
+            val metaCost = compactMeta(it).length
+            val cost = it.text.length + metaCost + 24
             if (out.size >= Offload.BUNDLE_MAX_ITEMS || (out.isNotEmpty() && size + cost > Offload.BUNDLE_MAX_CHARS)) break
             out += it; size += cost
         }

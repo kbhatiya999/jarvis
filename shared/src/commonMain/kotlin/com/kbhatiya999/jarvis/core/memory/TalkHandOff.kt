@@ -14,7 +14,7 @@ object TalkHandOff {
     const val MAX_ASKS = 5
 
     /** The mind's notes as they go into the hand-off, at most. */
-    const val MAX_NOTES_CHARS = 2_000
+    const val MAX_NOTES_CHARS = 240
 
     /** [list] with [ask] added, once per words, at most [MAX_ASKS]. */
     fun add(list: List<Ask>, ask: Ask): List<Ask> =
@@ -37,7 +37,7 @@ object TalkHandOff {
         val notesLine = notes?.lines()?.map { if (MemoryConvert.secretShaped(it)) MemoryConvert.REDACTED else it.trim() }?.filter { it.isNotEmpty() }
             ?.joinToString(" / ")?.take(MAX_NOTES_CHARS)?.takeIf { it.isNotEmpty() }
         val saved = listOfNotNull(
-            capture?.let { "the whole talk is in the inbox as capture=$it (answer first, then offer to file it)" },
+            capture?.let { "capture=$it (read Capture in Neo4j; answer first, then offer to file)" },
             notesLine?.let { "the mind's notes on the talk: $it" },
         )
         return Triple(request, why, saved)

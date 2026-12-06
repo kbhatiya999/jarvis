@@ -37,5 +37,9 @@ class SkillPartsTest {
             at = i + p.text.length
         }
         assertTrue(SkillParts.SHAPE_APPLY_REORG_HORIZON in SkillParts.SHAPES)
+        assertTrue(SkillParts.SHAPE_BATCH_SAID in SkillParts.SHAPES)
+        assertTrue(SkillParts.SHAPE_BATCH_TASKS in SkillParts.SHAPES)
+        assertTrue(SkillParts.SHAPE_BATCH_NOTES in SkillParts.SHAPES)
+        assertTrue(SkillParts.SHAPE_SETTLE_CAPTURES in SkillParts.SHAPES)
     }
 }

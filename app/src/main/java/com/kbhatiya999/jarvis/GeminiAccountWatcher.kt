@@ -43,6 +43,7 @@ class GeminiAccountWatcher : AccessibilityService() {
         var filledAt = 0L
         var pageAt = 0L
         var pastedAt = 0L
+        var nativePastedAt = 0L
         var keyboardHiddenAt = 0L
         var sentAt = 0L
         var sendTries = 0
@@ -89,7 +90,7 @@ class GeminiAccountWatcher : AccessibilityService() {
             Step.NEW_CHAT -> newChatStep(root, r, now)
             Step.SPEAK -> speakStep(r, now)
             Step.SWITCH_TASK -> switchToTask(root)
-            Step.FILL -> if (r.web) { if (now - r.pageAt < FILL_DELAY_MS) null else webFill(root, r, now) } else fill(root, r.prompt.orEmpty())
+            Step.FILL -> if (r.web) { if (now - r.pageAt < FILL_DELAY_MS) null else webFill(root, r, now) } else fill(root, r, now)
             Step.SEND -> webSend(root, r, now)
             Step.LIVE -> live(root)
             Step.MIC -> micStep(root, r, now)
@@ -249,7 +250,9 @@ class GeminiAccountWatcher : AccessibilityService() {
         field.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
         if (r.pastedAt == 0L) { r.pastedAt = now; field.performAction(AccessibilityNodeInfo.ACTION_PASTE); return null }
         if (now - r.pastedAt < 1_000) return null
-        val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, r.prompt.orEmpty()) }
+        val prompt = r.prompt.orEmpty()
+        if (prompt.length > MAX_SET_TEXT_CHARS) return Result(Step.FILL, false, "prompt too large to set directly; copied on clipboard")
+        val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, prompt) }
         field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
         return null // checked on the next look; a page still loading refuses the text, so this repeats until the step's time is up
     }
@@ -372,12 +375,30 @@ class GeminiAccountWatcher : AccessibilityService() {
         return null
     }
 
-    /** Types [prompt] into the chat box (after what is already there, so a draft is never lost). Null: no field yet. */
-    private fun fill(root: AccessibilityNodeInfo, prompt: String): Result? {
+    /** Pastes [Run.prompt] from clipboard into the chat box (avoiding Binder Bundle size limits on large prompts), falling back to ACTION_SET_TEXT only for <= 4,000 chars. Null: no field yet or waiting for paste. */
+    private fun fill(root: AccessibilityNodeInfo, r: Run, now: Long): Result? {
         val field = inputField(root) ?: return null
+        val prompt = r.prompt.orEmpty()
         val existing = if (field.isShowingHintText) "" else field.text?.toString().orEmpty()
-        val text = if (existing.isBlank()) prompt else existing + "\n" + prompt
+        val key = prompt.trim().take(20)
+        if (key.isNotEmpty() && key in existing) return Result(Step.FILL, true, if (r.nativePastedAt > 0L) "pasted" else "")
+        if (prompt.isEmpty()) return Result(Step.FILL, true)
         field.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        if (r.nativePastedAt == 0L) {
+            r.nativePastedAt = now
+            if (existing.isNotEmpty()) {
+                val sel = Bundle().apply {
+                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, existing.length)
+                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, existing.length)
+                }
+                field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, sel)
+            }
+            field.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+            return null
+        }
+        if (now - r.nativePastedAt < 1_000L) return null
+        val text = if (existing.isBlank()) prompt else existing + "\n" + prompt
+        if (text.length > MAX_SET_TEXT_CHARS) return Result(Step.FILL, false, "prompt too large to set directly; copied on clipboard")
         val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
         val ok = field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
         return Result(Step.FILL, ok, if (ok) "" else "the field did not take the text")
@@ -542,6 +563,7 @@ class GeminiAccountWatcher : AccessibilityService() {
         private const val URL_BAR_ID = "com.android.chrome:id/url_bar"
         private const val PAGE_MS = 20_000L
         private const val FILL_DELAY_MS = 1_000L
+        private const val MAX_SET_TEXT_CHARS = 4_000
         private const val SEND_DELAY_MS = 1_200L
         private const val KEYBOARD_MS = 700L
         private const val SEND_RETRY_MS = 2_500L

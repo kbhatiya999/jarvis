@@ -1203,6 +1203,7 @@ class Memory internal constructor(
         handOffStarted() // 30/4.3 every caller is the person's own (a tap, a spoken request, a talk): what it brings is posted
         // 36/3.1 Nothing opens Gemini unless the person is in front of the Gemini tab and taps its button: a spoken request, a talk or a notification only queues and offers the tab.
         if (!interactive) return host.offerTab(settings.waiting().size)
+        val totalBefore = settings.waiting().size
         val items = HandOff.bundled(settings.waiting(), jarvis.agent.clock.nowForPrompt())
         if (items.isEmpty()) return host.openGemini(interactive, target)
         // 14/8.3 the conversation so far is written first, so Gemini can read it (talk=<id> in the context line).
@@ -1211,11 +1212,16 @@ class Memory internal constructor(
         if (note.startsWith("Queued.")) return note
         items.forEach { settings.addPendingHandOff(PendingHandOff(it.text, now)) }
         settings.removeWaiting(items)
-        val left = settings.waiting().size
-        jarvis.chats.note(Message.ROUTE, "copied for Gemini · ${items.size} request${if (items.size == 1) "" else "s"} · carry on there; I will look at memory when you are back" + if (left > 0) " · $left more waiting" else "")
-        scheduleFollowUp()
         val rest = settings.waiting()
-        return note + if (left > 0) " $left more ${if (left == 1) "is" else "are"} still waiting: ${rest.take(3).joinToString("; ") { it.text.take(40) }}${if (left > 3) "..." else ""}." else "" // 38/2.3
+        val left = rest.size
+        val splitNotice = if (left > 0) "Sent ${items.size} of $totalBefore — $left still queued (${rest.take(3).joinToString("; ") { it.text.take(40) }}${if (left > 3) "..." else ""})." else null
+        jarvis.chats.note(
+            Message.ROUTE,
+            "copied for Gemini · ${items.size} request${if (items.size == 1) "" else "s"} · carry on there; I will look at memory when you are back" +
+                if (splitNotice != null) " · $splitNotice" else "",
+        )
+        scheduleFollowUp()
+        return if (splitNotice != null) "$note $splitNotice" else note // 38/2.3
     }
 
     /** The "Gemini" button next to Send, and the pinned bar: the typed words go to Gemini at once, with everything else that waits. */

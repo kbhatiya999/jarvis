@@ -22,7 +22,7 @@ class Skill13GuardTest {
             val q = statement(p)
             assertTrue(p.geminiOnly && p.text.take(40) in gemini, "${p.id} is for Gemini alone")
             assertTrue(q.startsWith("MATCH (p:PhoneChange {status: 'new', kind: 'reorg'})"), "${p.id} reads only waiting reorg entries")
-            assertTrue("ORDER BY p.at LIMIT 25" in q, "${p.id}: the oldest 25")
+            assertTrue("ORDER BY p.at LIMIT 50" in q, "${p.id}: the oldest 50")
             assertTrue("<= p.at" in q || "g IS NOT NULL" in q, "${p.id}: unchanged since the entry's at (or an applied group)")
             assertTrue("p.status = 'applied'" in q && "p.settled_by = {{BY}}" in q, "${p.id} settles")
             assertTrue(q.trimEnd().endsWith("AS applied, collect(CASE WHEN ok THEN null ELSE p.id END) AS left"), "${p.id} returns the ids applied and left")

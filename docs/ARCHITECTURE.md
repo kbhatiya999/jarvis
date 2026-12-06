@@ -1,6 +1,6 @@
 # Jarvis Architecture (System Map & Boundaries)
 
-**Last verified:** 2026-12-06 (`SCHEMA_VERSION = 5`, `SKILL_VERSION = "19"`)  
+**Last verified:** 2026-12-06 (`SCHEMA_VERSION = 5`, `SKILL_VERSION = "20"`)  
 **Historical specs & handover pages:** [docs/archive/2026-12-05/](archive/2026-12-05/)
 
 Jarvis is a **zero-server**, offline-first personal assistant built on **Kotlin Multiplatform** (`shared/commonMain`) + **Android Jetpack Compose** (`app/`), backed directly by **Neo4j AuraDB** and **Gemini** (Gemini Live voice + Gemini Web skill).
@@ -30,8 +30,8 @@ Jarvis is a **zero-server**, offline-first personal assistant built on **Kotlin 
    - **Never** directly edits PARA containers (`Area`, `Project`, `Resource`, `Archive`). `Structure` is strictly view-only on mobile.
    - `TimedReminders` handles OS alarm scheduling only for synced `:Want.next_nudge_at` reminders (no separate client reminder database).
 
-2. **Gemini Web Skill (`SKILL_VERSION = "19"`):**
-   - Clarifies `Capture` inbox items into PARA / GTD / BuJo nodes via strict Cypher templates (`SkillParts.kt`).
+2. **Gemini Web Skill (`SKILL_VERSION = "20"`):**
+   - Clarifies `Capture` inbox items into PARA / GTD / BuJo nodes via strict Cypher templates (`SkillParts.kt`), including `UNWIND` batch shapes (`shape.batchSaid`, `shape.batchTasks`, `shape.batchNotes`, `shape.settleCaptures`) across up to 50 `Capture`s / 100 `PhoneChange`s per turn.
    - Settles `PhoneChange` rows (`applied` / `rejected` / `needs-asking`, including `set_horizon` via `SHAPE_APPLY_REORG_HORIZON`) and bumps `PhoneSync.version` so the phone refreshes cleanly.
    - Rebuilds the `Basics` summary payload (`anchors` preserving `Person {id: 'me'}.anchors`, `migrate_check`, deadlines, overdue/top items).
    - Writes `Contract`, `AskWindow`, `Project` containers, `Obstacle` / `Protocol` / `Lesson` / `Dynamic` derivations, and `Event {type: 'observation'}` mood readings.

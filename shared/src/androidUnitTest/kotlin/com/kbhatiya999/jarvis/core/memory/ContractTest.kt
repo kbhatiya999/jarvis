@@ -119,7 +119,7 @@ class ContractTest {
     /** 42/2.3 Skill v19 adds `F_DAY_PLAN`, `SHAPE_APPLY_REORG_HORIZON`, `:Want.time_anchor`, and durable `Person.anchors` preservation without bumping `SCHEMA_VERSION`. */
     @Test fun dayPlanContractAndSkill19Shapes() {
         assertEquals(5, Contract.SCHEMA_VERSION)
-        assertEquals(19, Contract.EXPECTED_SKILL_VERSION)
+        assertEquals(20, Contract.EXPECTED_SKILL_VERSION)
         assertEquals("day_plan", Contract.F_DAY_PLAN)
         assertTrue(Contract.F_DAY_PLAN in Contract.FEATURES)
         assertEquals(19, Contract.FEATURE_SINCE[Contract.F_DAY_PLAN])
@@ -135,5 +135,27 @@ class ContractTest {
         assertTrue("apply reorg horizon" in SkillParts.FILING_PHONE_CHANGES.text)
         assertTrue("p.anchors AS anchors" in SkillText.PROFILE_QUERY)
         assertTrue("p.anchors" in SkillParts.SHAPE_BASICS.text && "Person {id:'me'}.anchors" in SkillParts.ASK_BASICS.text)
+    }
+
+    /** Skill v20 adds `F_BATCH_UNWIND`, 100-item phone change / 50-item reorg & capture batching, and 4 `UNWIND` filing shapes without bumping `SCHEMA_VERSION`. */
+    @Test fun batchUnwindContractAndSkill20Shapes() {
+        assertEquals(5, Contract.SCHEMA_VERSION)
+        assertEquals(20, Contract.EXPECTED_SKILL_VERSION)
+        assertEquals("batch_unwind", Contract.F_BATCH_UNWIND)
+        assertTrue(Contract.F_BATCH_UNWIND in Contract.FEATURES)
+        assertEquals(20, Contract.FEATURE_SINCE[Contract.F_BATCH_UNWIND])
+        assertFalse(Contract.supports(Contract.Handshake(19, 5, Contract.FEATURES.toSet(), null), Contract.F_BATCH_UNWIND))
+        assertFalse(Contract.supports(Contract.Handshake(20, 5, Contract.FEATURES.toSet() - Contract.F_BATCH_UNWIND, null), Contract.F_BATCH_UNWIND))
+        assertTrue(Contract.supports(Contract.Handshake(20, 5, Contract.FEATURES.toSet(), null), Contract.F_BATCH_UNWIND))
+
+        val batchShapes = listOf(SkillParts.SHAPE_BATCH_SAID, SkillParts.SHAPE_BATCH_TASKS, SkillParts.SHAPE_BATCH_NOTES, SkillParts.SHAPE_SETTLE_CAPTURES)
+        for (shape in batchShapes) {
+            assertTrue(shape in SkillParts.SHAPES, shape.id)
+            assertTrue(shape.geminiOnly, shape.id)
+            assertEquals(setOf("items"), Templates.parameters(shape), shape.id)
+        }
+        assertTrue("LIMIT 50" in SkillParts.Q_CAPTURES.text && "left(coalesce(c.transcript, ''), 1200) AS transcript" in SkillParts.Q_CAPTURES.text)
+        assertTrue("LIMIT 100" in SkillParts.Q_PHONE_CHANGES.text)
+        assertTrue("at most 15 tool calls" in SkillParts.TOOLS_GEMINI)
     }
 }

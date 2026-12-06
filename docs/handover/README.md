@@ -7,6 +7,7 @@ This folder holds numbered plans currently in progress under `AGENTS.md`. Histor
 | File | What it gives you |
 |---|---|
 | [42-active-coaching-and-day-planning.md](42-active-coaching-and-day-planning.md) | The 6-round architecture and 3-phase numbered plan (`42/1.1` to `42/3.5`) for guaranteed Morning Check-in, Voice-Confirmed Automatic Gemini Handover, approximate day bands, instant `SET_HORIZON` / `Basics.Anchor` planning, `DayPlanScreen`, upgraded `ReviewScreen`, and Band-End / Evening Wrap cadence; includes exact per-phase subagent file ownership. |
+| [43-voice-stability-and-batch-handoff.md](43-voice-stability-and-batch-handoff.md) | Active voice turn hold & `stay_silent` cutoff fixes (`43/1.1`), 100-item handover bundling + native `ACTION_PASTE` (`43/2.1`), and Skill v20 Cypher `UNWIND` batching (`43/2.2`). |
 
 ## Path prefixes used in Plan 42
 

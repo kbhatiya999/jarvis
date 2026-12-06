@@ -137,11 +137,11 @@ class HandOverEverythingTest {
 
     @Test fun whatDoesNotFitStaysInTheTrayAndIsSaid() = runBlocking<Unit> {
         val r = rig(raw = 3, journal = 1, basicsAtMs = t0 - 60_000L)
-        repeat(9) { r.m.settings.addWaiting(TrayItem("t$it", "ask number $it", t0 + it, Source.TEXT, "deep", emptyList(), null)) }
+        repeat(105) { r.m.settings.addWaiting(TrayItem("t$it", "ask number $it", t0 + it, Source.TEXT, "deep", emptyList(), null)) }
         val note = r.m.handOffBacklog()
         val left = r.m.settings.waiting()
-        assertEquals(9 + 2 - Offload.BUNDLE_MAX_ITEMS, left.size, "the sort and the journal go first, the person's requests wait their turn")
-        assertTrue("${left.size} more" in note && "ask number" in note, note)
+        assertEquals(105 + 2 - Offload.BUNDLE_MAX_ITEMS, left.size, "the sort and the journal go first, the person's requests wait their turn")
+        assertTrue("Sent ${Offload.BUNDLE_MAX_ITEMS} of 107 — ${left.size} still queued" in note && "ask number" in note, note)
     }
 
     // ---- 38/1.1, 1.2 the screen
@@ -170,13 +170,21 @@ class HandOverEverythingTest {
 
     @Test fun skill14FilesSeveralTalksANamedOnesFirstAndSaysHowManyAreLeft() {
         val skill = SkillText.gemini()
-        assertEquals("19", SkillText.SKILL_VERSION)
+        assertEquals("20", SkillText.SKILL_VERSION)
         assertFalse("File one Capture per turn" in skill || "one Capture per turn" in skill, "the one-per-turn rule is gone")
-        assertTrue("File several Captures in one request" in skill && "the capture=<id> ids the request names first" in skill && "File up to 5" in skill, "named first, then oldest, up to five")
+        assertTrue("File several Captures in one request" in skill && "the capture=<id> ids the request names first" in skill && "File up to 50" in skill, "named first, then oldest, up to fifty")
         assertTrue("filed N, M left" in skill && "offer to go on" in skill, "it says how many are left")
         assertTrue("do every one in turn, never only the first" in skill, "a bundle is not stopped after its first item")
-        assertTrue("CASE WHEN c.id IN \$ids THEN" in skill && "LIMIT 5" in skill, "CAPTURES orders the named ids first")
+        assertTrue("CASE WHEN c.id IN \$ids THEN" in skill && "LIMIT 50" in skill, "CAPTURES orders the named ids first")
         assertTrue("one batch per turn" in skill, "the phone's changes are applied as before")
+    }
+
+    @Test fun nativeFillUsesPasteFirstAndGuardsBinderSize() {
+        val watcher = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis/GeminiAccountWatcher.kt").readText()
+        val fillFn = watcher.substringAfter("private fun fill(").substringBefore("private fun micStep(")
+        assertTrue("nativePastedAt" in fillFn && "ACTION_PASTE" in fillFn, "native fill pastes from clipboard first")
+        assertTrue(fillFn.indexOf("ACTION_PASTE") < fillFn.indexOf("ACTION_SET_TEXT"), "ACTION_PASTE precedes ACTION_SET_TEXT fallback")
+        assertTrue("text.length > MAX_SET_TEXT_CHARS" in fillFn && "MAX_SET_TEXT_CHARS = 4_000" in watcher, "large prompts never pass over Accessibility Binder Bundle")
     }
 }
 

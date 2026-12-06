@@ -58,7 +58,7 @@ class SpokeTest {
         val scripts = listOf(SkillParts.SHAPE_APPLY_RESULT, SkillParts.SHAPE_APPLY_POSTPONE, SkillParts.SHAPE_APPLY_ACK, SkillParts.SHAPE_APPLY_RAISED, SkillParts.SHAPE_APPLY_SPOKE, SkillParts.SHAPE_APPLY_LAPSED, SkillParts.SHAPE_APPLY_WITHDRAW)
         for (s in scripts) {
             val q = Templates.cypher(s)
-            assertTrue("UNWIND ps AS p" in q && "LIMIT 25" in q && "status: 'new'" in q, s.id)
+            assertTrue("UNWIND ps AS p" in q && "LIMIT 100" in q && "status: 'new'" in q, s.id)
             assertTrue("AS applied" in q, "${s.id} returns the ids applied")
             assertTrue(s.id == "shape.applyWithdraw" || "AS left" in q, "${s.id} returns the ids left")
             assertFalse("DELETE" in q, "${s.id} never deletes")

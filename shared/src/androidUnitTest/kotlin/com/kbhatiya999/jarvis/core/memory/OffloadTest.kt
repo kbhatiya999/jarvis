@@ -58,19 +58,38 @@ class OffloadTest {
         assertEquals("", HandOff.bundle(emptyList(), now))
         val b = HandOff.bundle(listOf(item(1), item(2, saved = listOf("a task"))), now)
         assertTrue(b.startsWith("@jarvis several things from my phone"), b)
-        assertTrue("\n1. request 1\n" in b && "\n2. request 2\n" in b && "captured=ev2" in b && "already saved on the phone: a task" in b, b)
+        assertTrue("\n1. request 1\n" in b && "\n2. request 2\n" in b && "capture=ev2" in b && "src=text" in b && "why=why 2" in b && "saved=a task" in b, b)
         assertTrue(b.trimEnd().endsWith("(context: now=$now, source=bundle, items=2)"), b)
         assertEquals(1, b.split("@jarvis").size - 1, "one tag for all of them")
     }
 
     @Test fun aBundleIsCappedAndTheRestWaitForTheNextCopy() {
-        val many = (1..20).map { item(it) }
+        val many = (1..110).map { item(it) }
         assertEquals(Offload.BUNDLE_MAX_ITEMS, HandOff.bundled(many, now).size)
         assertEquals((1..Offload.BUNDLE_MAX_ITEMS).map { "t$it" }, HandOff.bundled(many, now).map { it.id }, "the oldest first")
-        val long = (1..5).map { item(it, "x".repeat(4000)) }
+        val long = (1..5).map { item(it, "x".repeat(25_000)) }
         val taken = HandOff.bundled(long, now)
         assertTrue(taken.size in 1..3 && HandOff.bundle(taken, now).length <= Offload.BUNDLE_MAX_CHARS + 600, "${taken.size} ${HandOff.bundle(taken, now).length}")
-        assertEquals(1, HandOff.bundled(listOf(item(1, "y".repeat(20_000))), now).size, "one huge request still goes, alone")
+        assertEquals(1, HandOff.bundled(listOf(item(1, "y".repeat(90_000))), now).size, "one huge request still goes, alone")
+    }
+
+    @Test fun oneHundredCompactItemsFitUnderLimitAndSplitNoticeReportsExactCounts() = runBlocking<Unit> {
+        val many = (1..100).map { item(it, "follow up on project item $it and review notes") }
+        val taken = HandOff.bundled(many, now)
+        assertEquals(100, taken.size)
+        val prompt = HandOff.bundle(taken, now)
+        assertTrue(prompt.length < Offload.BUNDLE_MAX_CHARS, "100 compact items fit comfortably (${prompt.length} chars)")
+
+        val (m, host) = memory(FakeChat())
+        repeat(105) { i ->
+            m.settings.addWaiting(TrayItem("t$i", "queued item $i", i.toLong(), Source.TEXT, "deep reason $i", emptyList(), "cap-$i"))
+        }
+        assertEquals(105, m.settings.waiting().size, "MemorySettings retains at least 120 waiting items")
+        val note = m.copyWaiting(interactive = true)
+        assertEquals(1, host!!.prompts.size)
+        assertEquals(5, m.settings.waiting().size)
+        assertTrue("Sent 100 of 105 — 5 still queued (queued item 100; queued item 101; queued item 102...)." in note, note)
+        assertTrue(captions().any { "Sent 100 of 105 — 5 still queued" in it }, captions().toString())
     }
 
     // ---- the whole way through

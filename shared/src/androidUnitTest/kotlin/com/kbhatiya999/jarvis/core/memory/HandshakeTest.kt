@@ -16,7 +16,7 @@ class HandshakeTest {
         val text = SkillParts.SHAPE_CONTRACT.text
         assertTrue("MERGE (c:Contract {id: 'contract'})" in text && "c.skill_version = ${Contract.EXPECTED_SKILL_VERSION}" in text && "c.schema_version = ${Contract.SCHEMA_VERSION}" in text, text)
         for (f in Contract.FEATURES) assertTrue("'$f'" in text, f)
-        assertEquals("19", SkillText.SKILL_VERSION); assertEquals(19, Contract.EXPECTED_SKILL_VERSION)
+        assertEquals("20", SkillText.SKILL_VERSION); assertEquals(20, Contract.EXPECTED_SKILL_VERSION)
         assertTrue(SkillParts.SHAPE_CONTRACT.geminiOnly && SkillParts.ASK_CONTRACT.geminiOnly && SkillParts.Q_CONTRACT_AGE.geminiOnly)
         assertTrue("first write" in SkillParts.ASK_CONTRACT.text && "CONTRACT AGE" in SkillParts.ASK_CONTRACT.text)
     }
@@ -31,8 +31,8 @@ class HandshakeTest {
 
     /** 30/7.1 Today says which version the skill is, and nothing when it is the expected one. */
     @Test fun todaySaysWhichVersion() {
-        assertEquals("Your Gemini skill is version 8, the app expects 19: paste it again.", Contract.versionLine(Contract.Handshake(8, 1, emptySet(), null)))
-        assertNull(Contract.versionLine(Contract.Handshake(19, 5, Contract.FEATURES.toSet(), null)))
+        assertEquals("Your Gemini skill is version 8, the app expects 20: paste it again.", Contract.versionLine(Contract.Handshake(8, 1, emptySet(), null)))
+        assertNull(Contract.versionLine(Contract.Handshake(20, 5, Contract.FEATURES.toSet(), null)))
         assertTrue(Contract.versionLine(null)!!.contains("paste it again"))
     }
 

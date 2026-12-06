@@ -37,6 +37,10 @@ class TemplatesTest {
             "shape.deleteJournal" to setOf("id"),
             "shape.linkCapture" to setOf("event", "capture"),
             "shape.settleCapture" to setOf("capture", "status", "asking"),
+            "shape.batchSaid" to setOf("items"),
+            "shape.batchTasks" to setOf("items"),
+            "shape.batchNotes" to setOf("items"),
+            "shape.settleCaptures" to setOf("items"),
             "shape.planPhoneStep" to setOf("change", "want", "action", "what", "fit"), // 33/5.2
             "shape.settlePhoneChange" to setOf("change", "status", "note"),
             "shape.phoneSynced" to emptySet(),
