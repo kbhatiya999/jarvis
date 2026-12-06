@@ -60,4 +60,52 @@ object SpeechHold {
 
     /** 16/2.5: the first transcript of a window gives at least [replyWaitMs], but never shortens what is left of a longer window. */
     fun waitAfterFirstText(replyWaitMs: Long, windowLeftMs: Long): Long = maxOf(replyWaitMs, windowLeftMs)
+
+    /**
+     * True when user speech has been observed: either transcribed text ([userSpokeText]),
+     * raw mic speech recorded after the mic opened (`lastVoiceAt > 0 && lastVoiceAt >= micOpenedAt`),
+     * or more than [baseVoiceChunks] loud chunks.
+     */
+    fun hasUserSpeech(
+        userSpokeText: Boolean,
+        lastVoiceAt: Long,
+        micOpenedAt: Long,
+        voiceChunks: Int,
+        baseVoiceChunks: Int = 0,
+    ): Boolean =
+        userSpokeText || (lastVoiceAt > 0 && lastVoiceAt >= micOpenedAt) || voiceChunks > baseVoiceChunks
+
+    /**
+     * True when a Jarvis-opened talk should expire after [maxWaitMs] with no user response since
+     * [micOpenedAt]. Returns false while opening speech is still playing (`micOpenedAt <= 0L`),
+     * while tools are pending, or whenever [hasUserSpeech] is true.
+     */
+    fun openedTalkExpired(
+        nowMs: Long,
+        micOpenedAt: Long,
+        maxWaitMs: Long,
+        userSpokeText: Boolean,
+        lastVoiceAt: Long,
+        voiceChunks: Int,
+        toolsPending: Int,
+    ): Boolean {
+        if (micOpenedAt <= 0L) return false
+        if (toolsPending > 0) return false
+        if (hasUserSpeech(userSpokeText, lastVoiceAt, micOpenedAt, voiceChunks)) return false
+        return nowMs - micOpenedAt >= maxWaitMs
+    }
+
+    /**
+     * Extends the active reply wait on every user speech/text event without shortening a longer
+     * window that already runs until [windowEndsAt].
+     */
+    fun extendedReplyWaitMs(nowMs: Long, windowEndsAt: Long, replyWaitMs: Long): Long =
+        maxOf(replyWaitMs, windowEndsAt - nowMs)
+
+    /**
+     * Keeps at least [listenMs] open when Gemini calls `stay_silent` (`heardUser && !addressed`)
+     * so an older listen timeout does not cut off the talk mid-thought right after `turnComplete`.
+     */
+    fun staySilentExtendMs(nowMs: Long, windowEndsAt: Long, listenMs: Long): Long =
+        maxOf(listenMs, windowEndsAt - nowMs)
 }

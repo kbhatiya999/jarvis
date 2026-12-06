@@ -79,16 +79,36 @@ class ActiveModeService : Service() {
     private var userSpokeThisTalk = false
     // 30/3.2 An addressed turn: the person spoke and Jarvis treated it as meant for it (LiveSession.lastTurnReplied). This, not any transcript (a TV), is what "answered" means for the ledger and the back-off.
     private var addressedThisTalk = false
-    // 30/3.5 A talk Jarvis opened ends after SpeakPolicy.OPENED_TALK_MAX_MS unless the person speaks.
-    private val openedTalkLimit = Runnable {
-        if (session != null && sessionSource == com.kbhatiya999.jarvis.core.memory.Memory.WAKE_SOURCE && !userSpokeThisTalk) end(reason = "the talk Jarvis opened got no word in ${com.kbhatiya999.jarvis.core.memory.SpeakPolicy.OPENED_TALK_MAX_MS / 1000} s")
+    private var micOpenedInTalkAt = 0L
+    // 30/3.5 A talk Jarvis opened ends after SpeakPolicy.OPENED_TALK_MAX_MS after the mic opens unless the person speaks.
+    private val openedTalkLimit: Runnable = Runnable {
+        val s = session ?: return@Runnable
+        if (sessionSource != com.kbhatiya999.jarvis.core.memory.Memory.WAKE_SOURCE) return@Runnable
+        val now = System.currentTimeMillis()
+        if (!SpeechHold.openedTalkExpired(
+                nowMs = now,
+                micOpenedAt = micOpenedInTalkAt,
+                maxWaitMs = com.kbhatiya999.jarvis.core.memory.SpeakPolicy.OPENED_TALK_MAX_MS,
+                userSpokeText = userSpokeThisTalk,
+                lastVoiceAt = s.lastVoiceAt,
+                voiceChunks = s.voiceChunks,
+                toolsPending = s.toolsPending,
+            )
+        ) {
+            if (micOpenedInTalkAt > 0L && (s.lastVoiceAt >= micOpenedInTalkAt || s.voiceChunks > 0)) {
+                userSpokeThisTalk = true
+            } else if (micOpenedInTalkAt <= 0L || s.toolsPending > 0 || now - micOpenedInTalkAt < com.kbhatiya999.jarvis.core.memory.SpeakPolicy.OPENED_TALK_MAX_MS) {
+                main.postDelayed(openedTalkLimit, SpeechHold.RECHECK_MS)
+            }
+            return@Runnable
+        }
+        end(reason = "the talk Jarvis opened got no word in ${com.kbhatiya999.jarvis.core.memory.SpeakPolicy.OPENED_TALK_MAX_MS / 1000} s")
     }
     // Logs Google's audio during a conversation (is Gemini still talking after waking Jarvis?).
     private val otherAudio by lazy { OtherAudioLog(getSystemService(AudioManager::class.java)) }
-    // The user spoke this turn / Jarvis answered this turn / the 10 s wait for an answer was already used in this window.
+    // The user spoke this turn / Jarvis answered this turn.
     private var userTurnOpen = false
     private var jarvisSpoke = false
-    private var replyWaitUsed = false
     // 16/2.5: the answer window: when it opened, when it ends and the talk's voice chunk count then (a window's own count is the difference).
     private var windowStartedAt = 0L
 
@@ -538,9 +558,9 @@ class ActiveModeService : Service() {
         sessionSource = source
         userSpokeThisTalk = false
         addressedThisTalk = false
+        micOpenedInTalkAt = 0L
         userTurnOpen = false
         jarvisSpoke = false
-        replyWaitUsed = false
         toolsPendingSince = 0L // 16/2.6
         waitLogged = false
         if (countsForCooldown) jarvis.active.markSpoke()
@@ -565,9 +585,8 @@ class ActiveModeService : Service() {
             if (cue != null) it.sendText(cue)
         }
         main.postDelayed(endSession, MAX_SESSION_MS)
-        // 30/3.5 a talk Jarvis opened is short: no word from the person in 45 s and it ends.
+        // 30/3.5 Clear any prior limit; startListening arms openedTalkLimit once opening speech ends and the mic opens.
         main.removeCallbacks(openedTalkLimit)
-        if (source == com.kbhatiya999.jarvis.core.memory.Memory.WAKE_SOURCE) main.postDelayed(openedTalkLimit, com.kbhatiya999.jarvis.core.memory.SpeakPolicy.OPENED_TALK_MAX_MS)
         otherAudio.start()
         refreshWake() // "only during conversations": start listening for "Jarvis power down"
     }
@@ -597,16 +616,15 @@ class ActiveModeService : Service() {
             if (!live()) return
             writer?.userDelta(delta)
             userSpokeThisTalk = true
-            // They're talking: keep the session, but don't hang forever if Jarvis never answers. This wait is
-            // given once per answer window: more speech afterwards (someone else's chat nearby) doesn't keep the
-            // session alive, so it still ends when nothing is said to Jarvis.
+            main.removeCallbacks(openedTalkLimit)
+            // They're talking: push the answer window forward on every delta so long pauses or
+            // multi-turn speech never run into a stale one-shot timeout before Gemini replies.
             userTurnOpen = true
-            if (!replyWaitUsed) {
-                replyWaitUsed = true
-                main.removeCallbacks(listenTimeout)
-                // 16/2.5: the first words never shorten a longer window that is still running.
-                main.postDelayed(listenTimeout, SpeechHold.waitAfterFirstText(REPLY_WAIT_MS, windowEndsAt - System.currentTimeMillis()))
-            }
+            val now = System.currentTimeMillis()
+            val wait = SpeechHold.extendedReplyWaitMs(now, windowEndsAt, REPLY_WAIT_MS)
+            windowEndsAt = maxOf(windowEndsAt, now + wait)
+            main.removeCallbacks(listenTimeout)
+            main.postDelayed(listenTimeout, wait)
             update("Listening")
         }
 
@@ -635,9 +653,16 @@ class ActiveModeService : Service() {
                 return
             }
             if (heardUser && !addressed) {
-                // Speech that wasn't for Jarvis (Gemini stayed quiet): no fresh answer window for it. The one that
-                // is running ends the session if nobody speaks to Jarvis.
-                JarvisLog.i(TAG, "heard speech not meant for Jarvis: answer window not extended")
+                // Speech that wasn't for Jarvis (or user paused mid-thought so Gemini stayed quiet):
+                // keep at least listenMs open while the mic is active so an older listenTimeout doesn't cut off mid-thought.
+                JarvisLog.i(TAG, "heard speech not meant for Jarvis: keeping listen window open")
+                if (micOn && !endAfterTurn) {
+                    val now = System.currentTimeMillis()
+                    val ext = SpeechHold.staySilentExtendMs(now, windowEndsAt, listenMs)
+                    windowEndsAt = maxOf(windowEndsAt, now + ext)
+                    main.removeCallbacks(listenTimeout)
+                    main.postDelayed(listenTimeout, ext)
+                }
                 return
             }
             // Once Jarvis has finished speaking, open the mic and give the user time to answer.
@@ -697,9 +722,18 @@ class ActiveModeService : Service() {
             s.startMic()
             micOn = true
         }
+        val now = System.currentTimeMillis()
+        if (micOpenedInTalkAt == 0L) {
+            micOpenedInTalkAt = now
+            if (sessionSource == com.kbhatiya999.jarvis.core.memory.Memory.WAKE_SOURCE &&
+                !SpeechHold.hasUserSpeech(userSpokeThisTalk, s.lastVoiceAt, micOpenedInTalkAt, s.voiceChunks)
+            ) {
+                main.removeCallbacks(openedTalkLimit)
+                main.postDelayed(openedTalkLimit, com.kbhatiya999.jarvis.core.memory.SpeakPolicy.OPENED_TALK_MAX_MS)
+            }
+        }
         update("Listening")
-        replyWaitUsed = false
-        windowStartedAt = System.currentTimeMillis()
+        windowStartedAt = now
         windowEndsAt = windowStartedAt + listenMs
         windowVoiceBase = s.voiceChunks
         main.removeCallbacks(listenTimeout)
@@ -755,6 +789,7 @@ class ActiveModeService : Service() {
         session?.close()
         session = null
         micOn = false
+        micOpenedInTalkAt = 0L
         writer?.closeTurn()
         endAfterTurn = false
         heldForLaunch = false
