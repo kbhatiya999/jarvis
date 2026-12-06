@@ -38,13 +38,21 @@ object ReorgRequest {
         /** 31/5.2 Drop an Area into another (every note in it and every project that serves it moves, then it is archived), bring a paused item back now, and undo an earlier reorganisation (31/5.4). */
         MERGE_AREA("merge_area", "Merge", Proposals.Action.DROP, hides = true),
         RESUME("resume", "Resume", Proposals.Action.RESCHEDULE),
-        UNDO("undo", "Undo", Proposals.Action.EDIT);
+        UNDO("undo", "Undo", Proposals.Action.EDIT),
+
+        /** 42/2.2 Move a task or project between BuJo horizons (`today`, `week`, `month`, `future`) with optional time band (`morning`, `afternoon`, `evening`, `night`). */
+        SET_HORIZON("set_horizon", "Set horizon", Proposals.Action.RESCHEDULE);
 
         /** True when the skill has an apply script for the op (31/5.2): a rename is only an edit of a title, which Gemini does with `edit an item`, so it goes as words. */
         val scripted: Boolean get() = this != RENAME
 
         /** The feature the handshake must list before the phone sends the op as a `reorg` change instead of words. */
-        val feature: String get() = when (this) { PAUSE, RESUME -> Contract.F_PAUSE; UNDO -> Contract.F_UNDO; else -> Contract.F_REORG }
+        val feature: String get() = when (this) {
+            PAUSE, RESUME -> Contract.F_PAUSE
+            UNDO -> Contract.F_UNDO
+            SET_HORIZON -> Contract.F_DAY_PLAN
+            else -> Contract.F_REORG
+        }
 
         companion object { fun parse(wire: String?): Op? = entries.firstOrNull { it.wire == wire } }
     }
@@ -59,6 +67,8 @@ object ReorgRequest {
         val days: Set<Int>? = null, val winStart: Long? = null, val winEnd: Long? = null, val stepId: String? = null, val stepTitle: String? = null,
         /** 31/5.4 The id of the `reorg` entry an undo takes back. */
         val group: String? = null,
+        /** 42/2.2 Target horizon (`today`, `week`, `month`, `future`) and optional approximate time band (`morning`, `afternoon`, `evening`, `night`). */
+        val horizon: String? = null, val band: String? = null,
     )
 
     /** The request, ready to show and to send. [touches] and [notChanged] are lines for the sheet; [limits] is [LIMITS]; [values] go on the PhoneChange; [ids] are the exact ids named. */
@@ -232,6 +242,17 @@ object ReorgRequest {
                 values[PhoneChange.GROUP] = group
                 "Undo the earlier change $group about $what: restore what its records say it was (labels, status, home, due time, rhythm), for the item and everything that change moved with it. Change nothing else."
             }
+            Op.SET_HORIZON -> {
+                val toHorizon = requireNotNull((arg.horizon ?: arg.toKind)?.trim()?.lowercase()?.takeIf { it in setOf("today", "week", "month", "future") }) { "which horizon" }
+                val band = arg.band?.trim()?.lowercase()?.takeIf { it in setOf("morning", "afternoon", "evening", "night") }
+                touches += "moves ${q(target.title)} to $toHorizon" + (band?.let { " ($it)" } ?: "")
+                notChanged += "everything else about it"
+                values[PhoneChange.TO] = toHorizon
+                band?.let { values["band"] = it }
+                arg.atMs?.let { values[PhoneChange.UNTIL] = it.toString(); when_ = describe(it) }
+                arg.winEnd?.let { values["win_end"] = it.toString() }
+                "Set the horizon of $what to '$toHorizon'" + (band?.let { " with time_anchor '$it'" } ?: "") + ". Update its horizon" + (if (band != null) " and time_anchor" else "") + " only; delete nothing."
+            }
         }
         return finish(op, target, request, touches, notChanged, values, when_)
     }
@@ -244,4 +265,21 @@ object ReorgRequest {
 
     fun change(p: Preview, now: Long, id: String, visibility: String = "normal"): PhoneChange =
         PhoneChange(id, now, ChangeKind.REORG, ChangeTarget(p.target.id, p.target.kind, p.target.title, visibility), p.values, p.title.take(300), "para")
+
+    /** 42/2.2 Builds a [Preview] for [Op.SET_HORIZON] on [target] with optional [band] and resolved step window. */
+    fun horizonPreview(
+        target: Target,
+        horizon: String,
+        band: String? = null,
+        atMs: Long? = null,
+        winEnd: Long? = null,
+        catalogue: List<CatalogueEntry> = emptyList(),
+        describe: (Long) -> String = { it.toString() },
+    ): Preview = preview(
+        Op.SET_HORIZON,
+        target,
+        catalogue,
+        Arg(horizon = horizon, band = band, atMs = atMs, winEnd = winEnd),
+        describe,
+    )
 }

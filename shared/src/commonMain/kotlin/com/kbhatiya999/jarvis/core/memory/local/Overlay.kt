@@ -1,8 +1,11 @@
 package com.kbhatiya999.jarvis.core.memory.local
 
+import com.kbhatiya999.jarvis.core.memory.LivingDay
 import com.kbhatiya999.jarvis.core.memory.ReminderIdentity
 import com.kbhatiya999.jarvis.core.memory.ReorgRequest
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -30,7 +33,8 @@ object Overlay {
     /** A raised step that is due no later than this after the entry was made is the step that was raised (a later one is a newer plan). */
     const val RAISED_GRACE_MS = 10 * 60_000L
 
-    fun view(base: WorkingSet, log: List<PhoneChange>, now: Long): WorkingSet = apply(base, log, now).view
+    fun view(base: WorkingSet, log: List<PhoneChange>, now: Long, catalogue: List<CatalogueEntry> = emptyList()): WorkingSet =
+        apply(base, log, now, catalogue = catalogue).view
 
     /** The ids of everything the base names. */
     fun itemIds(base: WorkingSet): Set<String> = buildSet {
@@ -42,7 +46,13 @@ object Overlay {
      * [localDate] gives the local day ("2026-12-02") of an instant: with it a result carries the day it is FOR (31/4.2) and a report for another day does not close today's slot. Without it every result is
      * taken as today's, as before.
      */
-    fun apply(base: WorkingSet, log: List<PhoneChange>, now: Long, localDate: ((Long) -> String)? = null): Result {
+    fun apply(base: WorkingSet, log: List<PhoneChange>, now: Long, localDate: ((Long) -> String)? = null): Result =
+        apply(base, log, now, emptyList(), localDate)
+
+    /**
+     * Overload carrying [catalogue] so `SET_HORIZON` can synthesize a `deadlines` row immediately for undated catalogue items promoted to `today` and guard against stale concurrent writes.
+     */
+    fun apply(base: WorkingSet, log: List<PhoneChange>, now: Long, catalogue: List<CatalogueEntry>, localDate: ((Long) -> String)? = null): Result {
         val withdrawn = log.filter { it.kind == ChangeKind.WITHDRAW }.flatMap { it.values[PhoneChange.IDS].orEmpty().split(',') }.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         // 33/4.2 needs-asking is Gemini's answer (a question), not a change still on its way: it is no longer laid over the base
         val entries = log.filter { !it.settled && it.status != ChangeStatus.NEEDS_ASKING && it.kind != ChangeKind.WITHDRAW && !it.bookkeeping && it.id !in withdrawn }.sortedBy { it.at }
@@ -66,6 +76,72 @@ object Overlay {
             routines = routines.filterNot { it.str("id") == id }; deadlines = deadlines.filterNot { it.str("id") == id }
             appointments = appointments.filterNot { it.str("id") == id }; hurdles = hurdles.filterNot { it.str("id") == id }
         }
+        fun step(c: PhoneChange, id: String, action: String, atMs: Long, reason: String, windowEndMs: Long? = null, fit: String = "", title: String = c.target.title, visibility: String = c.target.visibility) {
+            intentions = (intentions.filterNot { it.aboutId == id } + Intention(id, title, atMs, action, reason, "phone:${c.id}", visibility, "phone", c.at, windowEndMs, fit)).sortedBy { it.dueMs }
+        }
+        fun applySetHorizon(c: PhoneChange, id: String) {
+            val toHorizon = c.values[PhoneChange.TO]?.trim()?.lowercase() ?: return
+            val band = c.values["band"]?.trim()?.lowercase()?.takeIf { LivingDay.TimeBand.parse(it) != null }
+            val existing = deadlines.firstOrNull { it.str("id") == id }
+            val cat = catalogue.firstOrNull { it.id == id }
+            when (toHorizon) {
+                "future" -> {
+                    deadlines = deadlines.filterNot { it.str("id") == id }
+                    without(id)
+                }
+                "week", "month" -> {
+                    if (existing != null) {
+                        if (existing.long("due_ms") == null) {
+                            deadlines = deadlines.filterNot { it.str("id") == id }
+                            without(id)
+                        } else {
+                            deadlines = deadlines.map { o -> if (o.str("id") == id) JsonObject(o + ("horizon" to JsonPrimitive(toHorizon))) else o }
+                        }
+                    }
+                }
+                "today" -> {
+                    if (existing != null) {
+                        deadlines = deadlines.map { o ->
+                            if (o.str("id") != id) o
+                            else JsonObject(o + buildMap {
+                                put("horizon", JsonPrimitive("today"))
+                                if (band != null) put("time_anchor", JsonPrimitive(band))
+                            })
+                        }
+                    } else {
+                        val rowMap = linkedMapOf<String, JsonElement>(
+                            "id" to JsonPrimitive(id),
+                            "title" to JsonPrimitive(cat?.title ?: c.values[PhoneChange.TEXT] ?: c.target.title),
+                            "due_ms" to ((cat?.dueMs ?: c.long("due_ms"))?.let { JsonPrimitive(it) } ?: JsonNull),
+                            "hard" to JsonPrimitive(cat?.dueKind == "hard" || c.values["hard"] == "true"),
+                            "crit" to JsonPrimitive(cat?.criticality ?: c.long("crit")?.toInt() ?: 0),
+                            "essential" to JsonPrimitive(cat?.essential ?: false),
+                            "horizon" to JsonPrimitive("today"),
+                            "vis" to JsonPrimitive(cat?.visibility ?: c.target.visibility),
+                            "upd_ms" to JsonPrimitive(c.at),
+                        )
+                        cat?.leadDays?.let { rowMap["lead_days"] = JsonPrimitive(it) }
+                        (cat?.fit ?: c.values["fit"])?.let { rowMap["fit"] = JsonPrimitive(it) }
+                        band?.let { rowMap["time_anchor"] = JsonPrimitive(it) }
+                        deadlines = deadlines + JsonObject(rowMap)
+                    }
+                }
+            }
+            val stepAt = c.untilMs ?: c.long("win_end")
+            if (band != null && stepAt != null && toHorizon != "future") {
+                step(
+                    c = c,
+                    id = id,
+                    action = "check-in",
+                    atMs = stepAt,
+                    reason = c.why.ifBlank { band },
+                    windowEndMs = c.long("win_end"),
+                    fit = cat?.fit ?: c.values["fit"] ?: "",
+                    title = cat?.title ?: c.target.title,
+                    visibility = cat?.visibility ?: c.target.visibility,
+                )
+            }
+        }
         fun reorgEffect(c: PhoneChange, id: String?) {
             val op = ReorgRequest.Op.parse(c.values[PhoneChange.OP])
             if (op == null || id == null) return
@@ -83,18 +159,17 @@ object Overlay {
                     ))
                 }
                 op == ReorgRequest.Op.MOVE_STEP -> to?.let { t -> intentions = intentions.map { if (it.aboutId == id && (c.values["step"] == null || it.moveId == c.values["step"])) it.copy(dueMs = t) else it }.sortedBy { it.dueMs } }
+                op == ReorgRequest.Op.SET_HORIZON -> applySetHorizon(c, id)
                 op.hides -> hideItem(id)
             }
-        }
-        fun step(c: PhoneChange, id: String, action: String, atMs: Long, reason: String) {
-            intentions = (intentions.filterNot { it.aboutId == id } + Intention(id, c.target.title, atMs, action, reason, "phone:${c.id}", c.target.visibility, "phone", c.at)).sortedBy { it.dueMs }
         }
 
         for (c in entries) {
             val id = c.target.id
             val needsItem = c.kind !in setOf(ChangeKind.REMIND, ChangeKind.JOURNAL, ChangeKind.NOTE, ChangeKind.TIMED_REMINDER, ChangeKind.REORG)
             if (needsItem && id != null && id !in known) { if (c.transport != Transport.LOCAL) orphans += c.id; continue }
-            if (id != null && c.transport != Transport.LOCAL && conflicted(c, base)) conflicts += c.id
+            val isConflict = id != null && c.transport != Transport.LOCAL && conflicted(c, base, catalogue)
+            if (isConflict) conflicts += c.id
             when (c.kind) {
                 ChangeKind.DONE, ChangeKind.SKIPPED, ChangeKind.PARTIAL, ChangeKind.MISSED -> {
                     val outcome = c.kind.wire
@@ -131,7 +206,8 @@ object Overlay {
                     reorgEffect(c, id)
                 }
                 // 31/5.1 the same effects for the one change kind: the person's own tap, applied by Gemini's script
-                ChangeKind.REORG -> reorgEffect(c, id)
+                // 42/2.2 skip stale REORG mutations when conflicted so Gemini's newer Neo4j write wins cleanly.
+                ChangeKind.REORG -> if (!isConflict) reorgEffect(c, id)
                 ChangeKind.TIMED_REMINDER -> {}
                 ChangeKind.HIDE -> id?.let { h ->
                     without(h)
@@ -140,7 +216,9 @@ object Overlay {
                 }
                 ChangeKind.WITHDRAW, ChangeKind.SPOKE, ChangeKind.LAPSED -> {}
             }
-            if (c.kind != ChangeKind.HIDE && c.kind != ChangeKind.RAISED && c.transport != Transport.LOCAL) (id ?: if (c.kind == ChangeKind.REMIND) "${ChangeTarget.PHONE_PREFIX}${c.id}" else null)?.let { changed += it }
+            if (c.kind != ChangeKind.HIDE && c.kind != ChangeKind.RAISED && c.transport != Transport.LOCAL && !(c.kind == ChangeKind.REORG && isConflict)) {
+                (id ?: if (c.kind == ChangeKind.REMIND) "${ChangeTarget.PHONE_PREFIX}${c.id}" else null)?.let { changed += it }
+            }
         }
         val sections = JsonObject(base.sections + mapOf(
             "routines" to JsonArray(routines), "deadlines" to JsonArray(deadlines), "appointments" to JsonArray(appointments), "hurdles" to JsonArray(hurdles),
@@ -156,12 +234,47 @@ object Overlay {
      * 30/2.2 "Exactly what the entry says" is a step at the minute the entry asked for ([ReminderIdentity.minute]): whoever wrote it, stamped or not. Before, only a step stamped `gemini*` could be the
      * same, and no step in the graph carries a stamp, so every step Gemini applied was flagged as a conflict.
      */
-    private fun conflicted(c: PhoneChange, base: WorkingSet): Boolean {
+    private fun conflicted(c: PhoneChange, base: WorkingSet, catalogue: List<CatalogueEntry> = emptyList()): Boolean {
         val id = c.target.id ?: return false
         val step = base.intentions.firstOrNull { it.aboutId == id }
         if (step?.createdMs != null && step.createdMs > c.at && c.kind in STEP_KINDS && !doesWhatTheEntrySays(c, step)) return true
         val deadline = base.list("deadlines").firstOrNull { it.str("id") == id }
         if (deadline != null && (deadline.long("upd_ms") ?: 0L) > c.at && c.kind in OUTCOME_KINDS) return true
+        if (c.kind == ChangeKind.REORG) {
+            val op = ReorgRequest.Op.parse(c.values[PhoneChange.OP]) ?: return false
+            val cat = catalogue.firstOrNull { it.id == id }
+            val remoteUpd = maxOf(deadline?.long("upd_ms") ?: 0L, cat?.updatedMs ?: 0L)
+            when {
+                op == ReorgRequest.Op.SET_HORIZON -> {
+                    val toHorizon = c.values[PhoneChange.TO]?.trim()?.lowercase()
+                    val toBand = c.values["band"]?.trim()?.lowercase()
+                    if (deadline != null && (deadline.long("upd_ms") ?: 0L) > c.at) {
+                        val horizonMatches = toHorizon == null || deadline.str("horizon")?.lowercase() == toHorizon
+                        val bandMatches = toBand == null || deadline.str("time_anchor")?.lowercase() == toBand
+                        if (!(horizonMatches && bandMatches)) return true
+                    } else if (cat != null && cat.updatedMs > c.at) {
+                        if (toHorizon != null && cat.horizon?.lowercase() != toHorizon) return true
+                    }
+                }
+                op == ReorgRequest.Op.MOVE_DATE && remoteUpd > c.at -> {
+                    val toMs = c.long(PhoneChange.TO)
+                    val baseDue = deadline?.long("due_ms") ?: cat?.dueMs
+                    if (toMs == null || baseDue == null || ReminderIdentity.minute(baseDue) != ReminderIdentity.minute(toMs)) return true
+                }
+                op == ReorgRequest.Op.MOVE_STEP -> {
+                    val toMs = c.long(PhoneChange.TO)
+                    val targetStep = c.values["step"]?.let { s -> base.intentions.firstOrNull { it.aboutId == id && it.moveId == s } } ?: step
+                    val stepNewer = targetStep?.createdMs != null && targetStep.createdMs > c.at
+                    if ((stepNewer || remoteUpd > c.at) && (targetStep == null || toMs == null || ReminderIdentity.minute(targetStep.dueMs) != ReminderIdentity.minute(toMs))) return true
+                }
+                op == ReorgRequest.Op.ONLY_REMINDER && remoteUpd > c.at -> if (deadline != null) return true
+                op == ReorgRequest.Op.PAUSE && remoteUpd > c.at -> if (cat?.status != "waiting" && (deadline != null || cat != null)) return true
+                op.hides && remoteUpd > c.at -> {
+                    val gone = cat != null && (cat.archived || cat.status == "dropped")
+                    if (!gone && (deadline != null || step != null || cat != null)) return true
+                }
+            }
+        }
         return false
     }
 

@@ -44,6 +44,12 @@ class Tools internal constructor(private val jarvis: Jarvis) {
             "late_by" to "Optional minutes late.",
             "to" to "Optional new start time HH:MM.", optional = setOf("late_by", "to")),
         fn(READINESS_CHECK, "Check next anchor, free window, open prerequisites (DEPENDS_ON), and remaining routines right now."),
+        fn(PLANNING_CANDIDATES, "Read today's free slots, resolved time bands (morning/afternoon/evening/night), open routines with any hurdles/ways, current today picks, week candidates, active project next tasks, and stalled projects.",
+            "filter" to "Optional: today, week, stalled, or all (default).", optional = setOf("filter")),
+        fn(SET_HORIZON, "Move a task or project to a horizon (today, week, month, or future) and optional approximate time band (morning, afternoon, evening, or night). Updates the phone immediately and syncs to memory.",
+            "item" to "Title or id of the item.",
+            "horizon" to "today, week, month, or future.",
+            "band" to "Optional approximate time band: morning, afternoon, evening, or night.", optional = setOf("band")),
         fn(CONSULT_MIND, "Ask the deeper background mind for memory queries or multi-item plan changes that are not covered by the direct tools above. You keep talking while it thinks: never wait in silence (say a few words such as \"let me check\"). Nothing is saved during a talk unless the direct tools or Gemini file it, so never say something was saved unless its note says so.",
             "about" to "What they asked or said, in their words.",
             "kind" to "question (they asked and wait for the answer) or note (they told or decided something).",
@@ -118,6 +124,12 @@ class Tools internal constructor(private val jarvis: Jarvis) {
             READINESS_CHECK ->
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
                 else reply(ok(jarvis.memory.voiceReadiness()))
+            PLANNING_CANDIDATES ->
+                if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
+                else reply(ok(jarvis.memory.planningCandidates(args.str("filter").ifBlank { null })))
+            SET_HORIZON ->
+                if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
+                else jarvis.memory.voiceSetHorizon(args.str("item"), args.str("horizon"), args.str("band").ifBlank { null }) { reply(ok(it)) }
             SET_LISTEN_MODE -> {
                 val mode = ListenMode.parse(args.str("mode"))
                 val host = jarvis.listenModeHost
@@ -257,6 +269,8 @@ class Tools internal constructor(private val jarvis: Jarvis) {
         const val FUTURE_LOG = "future_log"
         const val DAY_RIPPLE = "day_ripple"
         const val READINESS_CHECK = "readiness_check"
+        const val PLANNING_CANDIDATES = "planning_candidates"
+        const val SET_HORIZON = "set_horizon"
     }
 
     private fun ok(result: String) = JsonObject(mapOf("result" to JsonPrimitive(result)))

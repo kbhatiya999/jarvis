@@ -93,13 +93,24 @@ object Contract {
     /** 41 (skill 16): strict PARA Project/Resource shapes (SERVES Area, never IN/Note), GTD Waiting For (`shape.waitFor`), Eisenhower & WOOP coaching. */
     const val F_PARA_SHAPES = "para_shapes"
     const val F_GTD_WAITING = "gtd_waiting"
-    val FEATURES = listOf(F_PLAN_RECORD, F_APPLY_SCRIPT, F_SPOKE, F_LAPSED, F_ROUTINE_FIELDS, F_OUTCOME_RULE, F_ROUTINE_RHYTHMS, F_RESULT_FOR_DATE, F_REORG, F_PAUSE, F_UNDO, F_GOALS, F_REVIEWS, F_ASK_WINDOWS, F_NEGLECT, F_HEAVY, F_BUJO, F_PARA_SHAPES, F_GTD_WAITING)
+    /** 42/2.3 (skill 19): approximate `time_anchor` on `:Want`, durable `Person.anchors`, and `set_horizon` phone reorg apply script. */
+    const val F_DAY_PLAN = "day_plan"
+    val FEATURES = listOf(F_PLAN_RECORD, F_APPLY_SCRIPT, F_SPOKE, F_LAPSED, F_ROUTINE_FIELDS, F_OUTCOME_RULE, F_ROUTINE_RHYTHMS, F_RESULT_FOR_DATE, F_REORG, F_PAUSE, F_UNDO, F_GOALS, F_REVIEWS, F_ASK_WINDOWS, F_NEGLECT, F_HEAVY, F_BUJO, F_PARA_SHAPES, F_GTD_WAITING, F_DAY_PLAN)
 
     /** The first skill version that has each feature. A feature stays off on the phone while the handshake says an older skill (or none) wrote the graph. */
     private val SKILL_13 = setOf(F_ROUTINE_RHYTHMS, F_RESULT_FOR_DATE, F_REORG, F_PAUSE, F_UNDO, F_GOALS, F_REVIEWS)
     private val SKILL_15 = setOf(F_ASK_WINDOWS, F_NEGLECT, F_HEAVY, F_BUJO)
     private val SKILL_16 = setOf(F_PARA_SHAPES, F_GTD_WAITING)
-    val FEATURE_SINCE: Map<String, Int> = FEATURES.associateWith { if (it in SKILL_16) 16 else if (it in SKILL_15) 15 else if (it in SKILL_13) 13 else 12 }
+    private val SKILL_19 = setOf(F_DAY_PLAN)
+    val FEATURE_SINCE: Map<String, Int> = FEATURES.associateWith {
+        when (it) {
+            in SKILL_19 -> 19
+            in SKILL_16 -> 16
+            in SKILL_15 -> 15
+            in SKILL_13 -> 13
+            else -> 12
+        }
+    }
 
     /** The skill version this app was built for (the one in [SkillText]). */
     val EXPECTED_SKILL_VERSION: Int get() = SkillText.SKILL_VERSION.toInt()

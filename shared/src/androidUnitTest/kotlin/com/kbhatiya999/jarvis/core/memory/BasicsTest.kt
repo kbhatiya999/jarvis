@@ -73,4 +73,47 @@ class BasicsTest {
         assertFalse("Refresh the basics (they ask" in brief || "BASICS AGE" in brief, "not the Gemini-only rule and query")
         for (id in listOf("graph.basics", "shape.basics", "ask.basics", "query.basicsAge")) assertTrue(SkillParts.ALL.single { it.id == id }.geminiOnly, id)
     }
+
+    @Test fun anchorsRoundTripJsonAndMergeWithPhoneFirstPrecedence() {
+        val list = listOf(
+            Basics.Anchor("Wake", 7 * 60 + 30, "wake"),
+            Basics.Anchor("Cooking", 20 * 60, "meal", readyByMin = 19 * 60 + 15, days = setOf(1, 3, 5)),
+            Basics.Anchor("Sleep by", 0 * 60 + 30, "sleep"),
+        )
+        val encoded = Basics.anchorsToJson(list)
+        assertEquals(list, Basics.parseAnchorsJson(encoded))
+        assertEquals(emptyList(), Basics.parseAnchorsJson(null))
+        assertEquals(emptyList(), Basics.parseAnchorsJson("not json"))
+
+        val graph = listOf(
+            Basics.Anchor("wake", 8 * 60 + 30, "wake"),
+            Basics.Anchor("Office", 10 * 60 + 30, "start"),
+            Basics.Anchor("Sleep", 23 * 60 + 30, "sleep"),
+        )
+        val remote = listOf(
+            Basics.Anchor("Wake", 8 * 60, "wake"),
+            Basics.Anchor("Lunch", 13 * 60, "meal"),
+        )
+        val phone = listOf(
+            Basics.Anchor("wake", 7 * 60 + 15, "wake"),
+        )
+        val merged = Basics.mergeAnchors(phone, remote, graph)
+        assertEquals(4, merged.size)
+        assertEquals(7 * 60 + 15, merged.first { it.kind == "wake" }.atMin, "phone overrides remote and graph")
+        assertEquals(10 * 60 + 30, merged.first { it.kind == "start" }.atMin, "graph anchor not overridden stays")
+        assertEquals(13 * 60, merged.first { it.kind == "meal" }.atMin, "remote anchor unioned")
+        assertEquals(23 * 60 + 30, merged.first { it.kind == "sleep" }.atMin)
+    }
+
+    @Test fun memorySettingsPersistsPhoneAnchorsAcrossReads() {
+        val settings = MemorySettings(FakePlatform(), { null })
+        assertTrue(settings.phoneAnchors().isEmpty())
+        val anchors = listOf(Basics.Anchor("Wake", 7 * 60, "wake"), Basics.Anchor("Sleep", 23 * 60, "sleep"))
+        settings.savePhoneAnchors(anchors)
+        assertEquals(anchors, settings.phoneAnchors())
+        assertTrue(!settings.phoneAnchorsJson.isNullOrBlank())
+        settings.savePhoneAnchors(emptyList())
+        assertNull(settings.phoneAnchorsJson)
+        assertTrue(settings.phoneAnchors().isEmpty())
+    }
 }

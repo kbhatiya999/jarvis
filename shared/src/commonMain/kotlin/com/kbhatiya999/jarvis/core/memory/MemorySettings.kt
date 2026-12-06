@@ -965,6 +965,17 @@ class MemorySettings(
         get() = store.get("free_from_hour")?.toIntOrNull()?.coerceIn(0, 23) ?: 0
         set(v) { store.set("free_from_hour", v.coerceIn(0, 23).toString()); bump() }
 
+    /** 42/2.1 Phone-first editable daily anchors JSON (key `"phone_anchors"`), merged over `Basics.payload` and synced to `Person {id: 'me'}.anchors`. */
+    var phoneAnchorsJson: String?
+        get() = store.get("phone_anchors")?.takeIf { it.isNotBlank() }
+        set(v) { store.set("phone_anchors", v?.takeIf { it.isNotBlank() }); bump() }
+
+    fun phoneAnchors(): List<Basics.Anchor> = Basics.parseAnchorsJson(phoneAnchorsJson)
+
+    fun savePhoneAnchors(anchors: List<Basics.Anchor>) {
+        phoneAnchorsJson = if (anchors.isEmpty()) null else Basics.anchorsToJson(anchors)
+    }
+
     /** 40/6.2 The readiness checks answered "ready" on this phone: key ([ReadyChecks.ackKey]) to when. Local and today-level; entries older than two days go. */
     fun readyAcks(now: Long): Set<String> = (store.get("ready_acks") ?: "").lines().mapNotNull { l -> l.split('\t').takeIf { it.size == 2 }?.let { it[0] to (it[1].toLongOrNull() ?: 0L) } }
         .filter { now - it.second < 2 * 86_400_000L }.map { it.first }.toSet()

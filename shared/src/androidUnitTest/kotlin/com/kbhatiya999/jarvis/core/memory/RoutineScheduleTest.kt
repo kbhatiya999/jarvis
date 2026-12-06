@@ -129,4 +129,35 @@ class RoutineScheduleTest {
         val after = WakePlanner.next(at("20:30"), ws.copy(intentions = emptyList()), rules, WakeLog(lastWakeAt = at("20:29")), 0, 0, clock, slots = listOf(s), talkedAbout = listOf("gym" to at("20:30")))!!
         assertEquals(WakeReason.FLOOR, after.reason, "raised once")
     }
+
+    @Test fun anchorRangeResolvesBandWordsFromAnchorsWhileAnchorMinuteKeepsDefaults() {
+        assertEquals(8 * 60, RoutineSchedule.anchorMinute("morning"))
+        assertEquals(15 * 60, RoutineSchedule.anchorMinute("afternoon"))
+        assertEquals(18 * 60, RoutineSchedule.anchorMinute("evening"))
+        assertEquals(21 * 60, RoutineSchedule.anchorMinute("night"))
+
+        val anchors = listOf(
+            Basics.Anchor("Wake", 7 * 60 + 30, "wake"),
+            Basics.Anchor("Lunch", 13 * 60, "meal"),
+            Basics.Anchor("Sleep", 23 * 60 + 30, "sleep"),
+        )
+        assertEquals(7 * 60 + 30 to 13 * 60, RoutineSchedule.anchorRange("morning", anchors, isoDay = 3))
+        assertEquals(13 * 60 to 18 * 60, RoutineSchedule.anchorRange("afternoon", anchors, isoDay = 3, freeFromHour = 18))
+        assertEquals(18 * 60 to 22 * 60, RoutineSchedule.anchorRange("evening", anchors, isoDay = 3, freeFromHour = 18))
+        assertEquals(22 * 60 to 23 * 60 + 30, RoutineSchedule.anchorRange("night", anchors, isoDay = 3, freeFromHour = 18))
+        assertEquals(7 * 60 + 30 to 7 * 60 + 30, RoutineSchedule.anchorRange("07:30", anchors, isoDay = 3))
+        assertNull(RoutineSchedule.anchorRange("after the news", anchors, isoDay = 3))
+
+        val row = mapOf(
+            "ready" to json(1),
+            "person_anchors" to json(Basics.anchorsToJson(anchors)),
+            "routines" to json(listOf(
+                mapOf("id" to "walk", "title" to "Evening walk", "essential" to false, "today" to true, "days" to listOf(3), "time_anchor" to "evening", "vis" to "normal"),
+            )),
+        )
+        val ws = WorkingSetReader.fromRow(row, at("12:00"), "c", "UTC")
+        val slot = RoutineSchedule.slots(ws, "2026-12-02", dayStart, clock::localDate, freeFromHour = 18).single()
+        assertEquals(at("18:00") to at("22:00"), slot.startMs to slot.endMs)
+        assertTrue((slot.endMs!! - slot.startMs!!) / 60_000L > LivingDay.SLOT_BLOCK_MAX_MIN)
+    }
 }

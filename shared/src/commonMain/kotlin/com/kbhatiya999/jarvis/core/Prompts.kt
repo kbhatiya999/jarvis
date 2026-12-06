@@ -19,6 +19,7 @@ object Prompts {
         append("\"goodbye\"), reply with a very short acknowledgement in character, in different words each time, and call ")
         append("end_conversation.\n")
         append("GEMINI HANDOVER: Never call hand_to_gemini with confirmed=\"true\" unless you asked the user aloud first and they explicitly said yes, or they explicitly asked you to open Gemini. When hand_to_gemini opens Gemini, say only a few short words (\"Opening Gemini now.\") and call end_conversation.\n")
+        append("DAY PLANNING: Call planning_candidates to check free windows, resolved time bands, today's picks, week items, next tasks, or stalled projects. Commit horizon or band changes immediately with set_horizon (today, week, month, future; optional morning/afternoon/evening/night band) rather than waiting on consult_mind.\n")
         append(languageRules(languages)).append('\n')
         append(addressedRules).append('\n')
         append(thinkingAloud)
@@ -91,10 +92,17 @@ object Prompts {
             "now, say a few words, pass that to consult_mind too, then call end_conversation with reason not_now and stop. If they say nothing, that is fine." +
             (if (extra.isEmpty()) "" else " $extra")
 
-    /** 42/1.2 Extra voice guidance when opening the Morning Check-in: protect routines & WOOP hurdles, or suggest 1–3 focus items on an unplanned morning. */
+    /** 42/1.2 + 42/2.3 Extra voice guidance when opening the Morning Check-in: protect routines & WOOP hurdles, coach 1–3 picks with planning_candidates & set_horizon, or hand to Gemini on explicit yes. */
     const val MORNING_TALK_RULE =
         "MORNING CHECK-IN: Protect open essential routines (mention any blocking hurdle and its way through if given). " +
-            "If today is unplanned, suggest 1–3 focus picks, ask what 1–3 things would make today a win, or offer to open Gemini to plan together (only call hand_to_gemini(confirmed=\"true\") after they explicitly say yes)."
+            "If today is unplanned or they want to plan, call planning_candidates, propose 1–3 focus picks, and commit choices immediately with set_horizon (including morning/afternoon/evening/night band when given), or offer to open Gemini to plan together (only call hand_to_gemini(confirmed=\"true\") after they explicitly say yes)."
+
+    /** 42/2.3 Collaborative two-way coaching rule for Morning Check-in and interactive day-planning sessions. */
+    const val DAY_PLAN_COACHING =
+        "DAY-PLAN COACHING: When planning today together, have a real two-way coaching conversation (protect essential routines first, mention any blocking hurdle and its way through). " +
+            "Call planning_candidates to see free windows, time bands, open routines, week candidates, next tasks, and stalled projects, and propose 1–3 realistic picks. " +
+            "Commit picks, time bands (morning/afternoon/evening/night), postpones, reminders, or blocks immediately using set_horizon, mark, postpone, remind, or block_item — never wait silently on consult_mind when a direct tool handles it. " +
+            "If deep multi-project restructuring or breaking down a stalled project is needed, ask aloud first and pass hand_to_gemini(confirmed=\"true\") only after they explicitly say yes."
 
     /**
      * Added to the voice prompt when the person starts a talk from the Journal screen (09/3.3): listen, keep their own words with `save_journal`, give no advice unless asked.

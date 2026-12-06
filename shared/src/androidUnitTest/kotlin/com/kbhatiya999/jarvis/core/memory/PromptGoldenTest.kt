@@ -40,18 +40,18 @@ class PromptGoldenTest {
     )
 
     /** The version the Gemini text below is pinned at. When the Gemini skill's hash changes, raise [SkillText.SKILL_VERSION] and this together: Gemini's copy has to be pasted again. */
-    private val geminiVersion = "18"
+    private val geminiVersion = "19"
 
     private val golden = mapOf(
-        "phone quick" to (29074 to "beaccfe540e610356ec27a268581e7bfa4307c3e2c224e02038e3d661e7fea34"),
-        "phone quick, third party" to (29444 to "2c57e02fab131580f2b207f93186cd0cd3d1ce8c123d1851fd726a0ca3727d0d"),
-        "phone quick, voice, no profile" to (29091 to "6c0328b946281223a932d6ccd0dfa55e84a811c6ca8f3f65ab9359ab60a3b4d9"),
-        "phone deep" to (28643 to "5086c35195ab678011c5b81b81baaf21337cdd7eab83e8a47b5fbcd9d577796e"),
-        "phone wake" to (18363 to "731dc2f28389645f961275328c618ac76b2b062e059dae4d2dcb53cb80ad1955"),
-        "phone brief" to (29174 to "9c358e963a6dc5f8abce02cb6bcb77949ea18ca7b255aa044fb13ca61aa8852f"),
-        "phone read" to (15598 to "a7cad1e3122a5e9d7fe1cb34e85fd9c4012b180f137edc8b227714b9710e4a57"),
-        "gemini skill" to (108806 to "c275d8b42ea76cda66bd6957126f9086cd43552fe914fd153c75b1d5ff793421"),
-        "gemini convert instructions" to (122240 to "e4aeb914175fa53d2cf5f2aac6ea7dfb4f949d6fcf5740d8e55c13c15ddc72b8"),
+        "phone quick" to (29278 to "487d7b8a4a032364c628edd2f75fd92bac7c2caab199e131effaab07f4225f88"),
+        "phone quick, third party" to (29648 to "bab77a5b3b8e30716a357b73b8985a518b37fec6ea114a67091ff6d15b40ddf6"),
+        "phone quick, voice, no profile" to (29295 to "597a26da09c9b113edff3ef7941ba00e996c8f53915def0719d21a140ecc24f5"),
+        "phone deep" to (28847 to "90a349815adda44e18f71f826033790b34fde99aa1036a1c62d04f7adf04299d"),
+        "phone wake" to (18418 to "b471eba50ef701230255e1793646942bce0c9ab3c1b504707fbbb9aebfbbf184"),
+        "phone brief" to (29680 to "fcb086aaf2ff4a6601ee456aea1bb79edc42d2acff545ea2e35bbaaa8385609e"),
+        "phone read" to (15688 to "a5ffa3dc8bdb5f7e74108e07d3c60fc255bf4830030a437de42ba6b3e4bf5ac8"),
+        "gemini skill" to (111895 to "1ee378ff1bb3f69d2b2d6bf173d1f99c0a8a116a29b86f133a5eaf08309c1923"),
+        "gemini convert instructions" to (125329 to "42c29d3f63b7bec7ecd11db96a84e71f6c4f2131b88952309331ce5dfa6e861a"),
         "digest" to (691 to "868d200b47bd4bdce2970f02effeb74162331914762e4c837a9f8885c9e59e58"),
         "wake rules" to (2705 to "f9d9fa913a0f1e0e6d10e62f2ba4c498898687853bd043af5a7b84ece083554f"),
         "wake talk" to (950 to "0dd086a5c4d31f09a05982fb2d7c2fa03d5fb459818191a4a2d1b03f82d42443"),

@@ -85,6 +85,6 @@ class PlanAheadGuardTest {
     @Test fun structureHasOnlyPureFourBucketsAndSkillIsVersion17() {
         val para = app("ParaScreen.kt")
         assertTrue("ParaOutline.top(tree)" in para && "ParaOutline.extras(" !in para && "Group(\"Health\")" !in para)
-        assertEquals("18", SkillText.SKILL_VERSION)
+        assertEquals("19", SkillText.SKILL_VERSION)
     }
 }

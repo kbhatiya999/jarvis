@@ -521,7 +521,7 @@ class Memory internal constructor(
     /** 21/2.2 The view again, after the base was replaced or the log changed. Nothing without a base (a test that set the view by hand keeps it). */
     internal fun recomputeView() {
         val b = baseSet ?: return
-        val r = com.kbhatiya999.jarvis.core.memory.local.Overlay.apply(b, changes.all(), now, jarvis.agent.clock::localDate)
+        val r = com.kbhatiya999.jarvis.core.memory.local.Overlay.apply(b, changes.all(), now, catalogueItems(), jarvis.agent.clock::localDate)
         // 30/4.4 steps nobody raised in time lapse on the phone's copy and are shown nowhere; a hard deadline's step stays and goes to the climb (30/4.2)
         val (view, reduced) = PlanReducer.apply(r.view, now)
         lapsedHard = reduced.forClimb
@@ -1942,7 +1942,79 @@ class Memory internal constructor(
         val clock = jarvis.agent.clock
         val today = clock.localDate(now)
         val start = clock.parseLocal("${today}T00:00") ?: return emptyList()
-        return RoutineSchedule.slots(ws, today, start, clock::localDate)
+        return RoutineSchedule.slots(ws, today, start, clock::localDate, effectiveAnchors(), settings.freeFromHour, settings.sleepHours)
+    }
+
+    /** 42/2.1 Effective daily anchors: local phone edits merged over `Person.anchors` and `Basics.payload.anchors`. */
+    fun effectiveAnchors(): List<Basics.Anchor> {
+        val ws = currentWorkingSet()
+        return Basics.mergeAnchors(settings.phoneAnchors(), ws?.anchors.orEmpty(), ws?.personAnchors.orEmpty())
+    }
+
+    /** 42/2.1 Today's resolved approximate time bands from [effectiveAnchors], `sleepHours`, and `freeFromHour`. */
+    fun resolvedBands(): List<LivingDay.BandWindow> {
+        val isoDow = RoutineSchedule.Day.parse(jarvis.agent.clock.localDate(now))?.isoDow ?: 1
+        return LivingDay.bands(
+            effectiveAnchors(),
+            isoDow,
+            settings.sleepHours.takeIf { it > 0 },
+            settings.freeFromHour.takeIf { it > 0 },
+        )
+    }
+
+    /**
+     * 42/2.1 Persists phone-edited daily [anchors] locally, refreshes wake timers, and syncs to Neo4j respecting the inbox wall:
+     * behind the wall it records a `NOTE` + `Capture` for Gemini to set `Person {id: 'me'}.anchors`; when the wall is off it writes `Person {id: 'me'}.anchors` directly.
+     */
+    fun savePhoneAnchors(anchors: List<Basics.Anchor>): String {
+        settings.savePhoneAnchors(anchors)
+        planNextWake()
+        if (!enabled || !settings.neo4jConfigured || !settings.graphReady) {
+            return "Saved ${anchors.size} daily anchor(s) on this phone."
+        }
+        val json = if (anchors.isEmpty()) "[]" else Basics.anchorsToJson(anchors)
+        if (!wall) {
+            val cypher = "MERGE (p:Person {id: 'me'}) SET p.anchors = \$anchors, p.updated_at = datetime({epochMillis: \$at}) RETURN p.id AS id"
+            val params = kotlinx.serialization.json.buildJsonObject {
+                put("anchors", JsonPrimitive(json))
+                put("at", JsonPrimitive(now))
+            }
+            scope.launch {
+                try {
+                    graph.run(cypher, params, write = true)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    queue.add(com.kbhatiya999.jarvis.core.memory.local.QueuedWrite("person-anchors", "person-anchors", cypher, params, now))
+                }
+            }
+            return "Saved ${anchors.size} daily anchor(s) and updated memory."
+        }
+        val msg = "Set daily anchors on Person {id: 'me'}.anchors to $json (preserve in Basics.payload.anchors)."
+        val proposal = Proposals.Proposal(
+            Proposals.Action.EDIT,
+            "Update daily anchors",
+            "Person: me",
+            null,
+            null,
+            msg,
+            sure = true,
+            why = "daily anchors edited on phone",
+            confirmed = msg,
+        )
+        val talk = com.kbhatiya999.jarvis.core.Talk(now).apply {
+            where = "day plan"
+            proposals = listOf(proposal)
+            endTurn(now, msg, "")
+        }
+        recordCapture(talk, ChangeKind.NOTE, "day_plan", ChangeTarget("me", "Person", "Daily anchors"), msg, mapOf("anchors" to json))
+        val endedAt = now
+        scope.launch {
+            val c = Inbox.of(talk, endedAt) ?: return@launch
+            captures.add(c)
+            changesReady(ChangesReady.of(c, Questions.mark(talk.proposals), endedAt))
+        }
+        return "Saved ${anchors.size} daily anchor(s) on this phone; queued to sync to Gemini."
     }
 
     // ---- 40/6.1 to 40/6.3 the living day: worked out backwards from the anchors, readiness checks, the deadline sentinel (all local, nothing is written to the graph)
@@ -1982,7 +2054,7 @@ class Memory internal constructor(
             blocks += LivingDay.Block(i.aboutId, i.about, min(i.dueMs), min(i.dueMs) + LivingDay.STEP_BLOCK_MIN, LivingDay.BlockKind.STEP)
         }
         return LivingDay.Input(
-            ws.anchors, day.isoDow, blocks, min(now), settings.sleepHours.takeIf { it > 0 }, settings.freeFromHour.takeIf { it > 0 }?.let { it * 60 }, needsLookup(),
+            effectiveAnchors(), day.isoDow, blocks, min(now), settings.sleepHours.takeIf { it > 0 }, settings.freeFromHour.takeIf { it > 0 }?.let { it * 60 }, needsLookup(),
         )
     }
 
@@ -2427,7 +2499,7 @@ class Memory internal constructor(
         val clock = jarvis.agent.clock
         val day = clock.localDate(now)
         val start = clock.parseLocal("${day}T00:00") ?: (now - 86_400_000L)
-        val todaySlotIds = RoutineSchedule.slots(ws, day, start, clock::localDate).map { it.routineId }.toSet()
+        val todaySlotIds = RoutineSchedule.slots(ws, day, start, clock::localDate, effectiveAnchors(), settings.freeFromHour, settings.sleepHours).map { it.routineId }.toSet()
         val routinesToday = ws.routines + ws.ruleRoutines.filter { it.id in todaySlotIds && ws.routines.none { r -> r.id == it.id } }
         return DayClose.build(ws, routinesToday, now, start)
     }
@@ -2908,7 +2980,7 @@ class Memory internal constructor(
             val extraRule = when {
                 heavyTalk -> HeavyAsk.VOICE_RULE
                 readyEntry != null -> ReadyChecks.voiceRule(readyEntry.intention?.moveId, readyEntry.candidate.title)
-                isMorning -> com.kbhatiya999.jarvis.core.Prompts.MORNING_TALK_RULE
+                isMorning -> "${com.kbhatiya999.jarvis.core.Prompts.MORNING_TALK_RULE} ${com.kbhatiya999.jarvis.core.Prompts.DAY_PLAN_COACHING}"
                 else -> ""
             }
             val talk = com.kbhatiya999.jarvis.core.agent.Outcome.Speak(
@@ -3723,7 +3795,7 @@ class Memory internal constructor(
         val clock = jarvis.agent.clock
         val dayStr = clock.localDate(now)
         val startOfDayMs = clock.parseLocal("${dayStr}T00:00") ?: 0L
-        val slotIds = ws?.let { RoutineSchedule.slots(it, dayStr, startOfDayMs, clock::localDate).map { s -> s.routineId }.toSet() }.orEmpty()
+        val slotIds = ws?.let { RoutineSchedule.slots(it, dayStr, startOfDayMs, clock::localDate, effectiveAnchors(), settings.freeFromHour, settings.sleepHours).map { s -> s.routineId }.toSet() }.orEmpty()
         val routines = ws?.let { (it.routines + it.ruleRoutines.filter { r -> r.id in slotIds }).distinctBy { r -> r.id } }.orEmpty()
         val input = dayInput()
         val plan = input?.let { LivingDay.build(it) }
@@ -3911,6 +3983,259 @@ class Memory internal constructor(
         val p = state.anchors.prereq?.label?.let { " Open prerequisite: $it." }.orEmpty()
         val r = if (state.routines.openCount > 0) " ${state.routines.openCount} routine(s) left today." else ""
         return state.anchors.line + p + r
+    }
+
+    private fun resolvePlanningCandidate(query: String): Candidate? {
+        val q = query.trim()
+        if (q.isEmpty()) return null
+        val vc = voiceCandidates()
+        vc.firstOrNull { it.id == q }?.let { return it }
+        vc.firstOrNull { it.title.equals(q, ignoreCase = true) }?.let { return it }
+        val ws = currentWorkingSet()
+        ws?.deadlines.orEmpty().firstOrNull { it.id == q }?.let { return Candidate(it.id, "deadline", it.title, it.dueMs, it.visibility) }
+        ws?.deadlines.orEmpty().firstOrNull { it.title.equals(q, ignoreCase = true) }?.let { return Candidate(it.id, "deadline", it.title, it.dueMs, it.visibility) }
+        val cat = catalogueItems().filter { !it.archived }
+        cat.firstOrNull { it.id == q }?.let { return Candidate(it.id, ParaTree.kindOf(it).lowercase(), it.title, it.dueMs, it.visibility) }
+        cat.firstOrNull { it.title.equals(q, ignoreCase = true) }?.let { return Candidate(it.id, ParaTree.kindOf(it).lowercase(), it.title, it.dueMs, it.visibility) }
+        vc.firstOrNull { it.title.contains(q, ignoreCase = true) }?.let { return it }
+        ws?.deadlines.orEmpty().firstOrNull { it.title.contains(q, ignoreCase = true) }?.let { return Candidate(it.id, "deadline", it.title, it.dueMs, it.visibility) }
+        cat.firstOrNull { it.title.contains(q, ignoreCase = true) }?.let { return Candidate(it.id, ParaTree.kindOf(it).lowercase(), it.title, it.dueMs, it.visibility) }
+        return null
+    }
+
+    /**
+     * 42/2.2 Moves [itemQueryOrId] to [horizon] (`today | week | month | future`) and optional approximate time [band] (`morning | afternoon | evening | night`).
+     * Uses `ChangeKind.REORG` (`op = "set_horizon"`) on Skill v19+ (`Contract.F_DAY_PLAN`), and downgrades gracefully on Skill v18 to `ChangeKind.NOTE` + `Capture` so `Overlay` still updates immediately.
+     */
+    suspend fun setHorizon(itemQueryOrId: String, horizon: String, band: String? = null, source: Source = Source.TEXT): EditNowResult = runLock.withLock {
+        val toHorizon = horizon.trim().lowercase()
+        if (toHorizon !in setOf("today", "week", "month", "future")) {
+            return@withLock EditNowResult(false, "Horizon must be today, week, month, or future.")
+        }
+        val rawBand = band?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        val parsedBand = if (rawBand != null) {
+            LivingDay.TimeBand.parse(rawBand) ?: return@withLock EditNowResult(false, "Time band must be morning, afternoon, evening, or night.")
+        } else null
+        val effectiveBand = if (toHorizon == "future") null else parsedBand
+        val candidate = resolvePlanningCandidate(itemQueryOrId)
+            ?: return@withLock EditNowResult(false, "I could not find “$itemQueryOrId” in memory.")
+        if (!wall && (!settings.neo4jConfigured || !settings.graphReady)) {
+            return@withLock EditNowResult(false, "Your memory is not connected, so nothing was changed.")
+        }
+        val ws = currentWorkingSet()
+        val catEntry = catalogueItems().firstOrNull { it.id == candidate.id }
+        val dlEntry = ws?.deadlines.orEmpty().firstOrNull { it.id == candidate.id }
+        val dayStartMs = dayStart()
+        val isoDow = RoutineSchedule.Day.parse(jarvis.agent.clock.localDate(now))?.isoDow ?: 1
+        val bandWindow = if (effectiveBand != null && dayStartMs != null) {
+            LivingDay.band(
+                effectiveBand,
+                effectiveAnchors(),
+                isoDow,
+                settings.sleepHours.takeIf { it > 0 },
+                settings.freeFromHour.takeIf { it > 0 },
+            )
+        } else null
+        val bandStartMs = if (bandWindow != null && dayStartMs != null) dayStartMs + bandWindow.startMin * 60_000L else null
+        val bandEndMs = if (bandWindow != null && dayStartMs != null) dayStartMs + bandWindow.endMin * 60_000L else null
+        val atMs = when {
+            bandStartMs == null || bandEndMs == null -> null
+            bandEndMs <= now -> bandStartMs
+            else -> maxOf(bandStartMs, now + 60_000L).coerceAtMost(bandEndMs)
+        }
+        val kindLabel = catEntry?.let { ParaTree.kindOf(it) } ?: candidate.kind.replaceFirstChar { it.uppercase() }
+        val vis = catEntry?.visibility ?: dlEntry?.visibility ?: candidate.visibility
+        val target = ChangeTarget(candidate.id, kindLabel, candidate.title, vis)
+        val reorgTarget = ReorgRequest.Target(candidate.id, candidate.title, kindLabel)
+        val preview = ReorgRequest.horizonPreview(
+            reorgTarget,
+            toHorizon,
+            effectiveBand?.wire,
+            atMs,
+            bandEndMs,
+            catalogueItems(),
+            jarvis.agent.clock::describe,
+        )
+        val values = LinkedHashMap(preview.values).apply {
+            put(PhoneChange.TEXT, candidate.title)
+            (catEntry?.fit ?: dlEntry?.fit)?.takeIf { it.isNotBlank() }?.let { put("fit", it) }
+            val crit = catEntry?.criticality ?: dlEntry?.criticality ?: 0
+            if (crit > 0) put("crit", crit.toString())
+            val hard = (catEntry?.dueKind == "hard") || (dlEntry?.hard == true)
+            if (hard) put("hard", "true")
+            (catEntry?.dueMs ?: dlEntry?.dueMs ?: candidate.whenMs)?.let { put("due_ms", it.toString()) }
+        }
+        val sourceLabel = when (source) {
+            Source.VOICE -> "voice"
+            Source.WAKE -> "wake"
+            Source.NOTIFICATION -> "notification"
+            Source.TEXT -> "day_plan"
+        }
+        val changeId = "reorg:${SaidWords.newId()}"
+        val why = "horizon -> $toHorizon" + (effectiveBand?.let { " (${it.wire})" } ?: "")
+
+        if (!wall) {
+            val sets = buildList {
+                add("w.horizon = \$to")
+                if (effectiveBand != null) add("w.time_anchor = \$band")
+                if (atMs != null && atMs > now) {
+                    add("w.next_nudge_at = datetime({epochMillis: \$atMs})")
+                    if (bandEndMs != null) add("w.window_end = datetime({epochMillis: \$winEnd})")
+                }
+                add("w.updated_at = datetime({epochMillis: \$now})")
+            }.joinToString(", ")
+            val cypher = "MATCH (w:Want {id: \$id}) SET $sets RETURN w.id AS id"
+            val params = kotlinx.serialization.json.buildJsonObject {
+                put("id", JsonPrimitive(candidate.id))
+                put("to", JsonPrimitive(toHorizon))
+                effectiveBand?.let { put("band", JsonPrimitive(it.wire)) }
+                if (atMs != null && atMs > now) {
+                    put("atMs", JsonPrimitive(atMs))
+                    bandEndMs?.let { put("winEnd", JsonPrimitive(it)) }
+                }
+                put("now", JsonPrimitive(now))
+            }
+            try {
+                graph.run(cypher, params, write = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                queue.add(com.kbhatiya999.jarvis.core.memory.local.QueuedWrite("horizon:${candidate.id}", "horizon", cypher, params, now))
+            }
+            val synth = PhoneChange(changeId, now, ChangeKind.REORG, target, values, why, sourceLabel)
+            patchWs { cur ->
+                com.kbhatiya999.jarvis.core.memory.local.Overlay.apply(cur, listOf(synth), now, catalogueItems(), jarvis.agent.clock::localDate).view
+            }
+        } else if (Contract.supports(ws?.handshake, Contract.F_DAY_PLAN)) {
+            changes.add(PhoneChange(changeId, now, ChangeKind.REORG, target, values, why, sourceLabel))
+        } else {
+            val captureSentence = preview.request
+            val talk = com.kbhatiya999.jarvis.core.Talk(now).apply {
+                where = sourceLabel
+                proposals = listOf(preview.proposal)
+                endTurn(now, captureSentence, "")
+            }
+            recordCapture(talk, ChangeKind.NOTE, sourceLabel, target, captureSentence, values)
+            capture(captureSentence, source, idWhenQueued = true)
+            val c = Inbox.of(talk, now)
+            if (c != null) {
+                if (settings.neo4jConfigured && settings.graphReady) captures.add(c)
+                addToTray(captureSentence, source, why, listOf("horizon change for Gemini v18"), c.id)
+            }
+        }
+
+        if (toHorizon == "future") {
+            jarvis.agent.timedReminders.cancelForAbout(candidate.id)
+        } else if (atMs != null && atMs > now) {
+            jarvis.agent.timedReminders.armForStep("${candidate.title} (${effectiveBand?.wire ?: toHorizon})", atMs, "phone:$changeId", candidate.id)
+        }
+        recomputeView()
+        planNextWake()
+        schedulePhoneSend()
+        val bandNote = effectiveBand?.let { " (${it.label})" } ?: ""
+        return@withLock EditNowResult(true, "Moved “${candidate.title}” to $toHorizon$bandNote.")
+    }
+
+    /** 42/2.3 Voice wrapper for [setHorizon] called by `Tools.SET_HORIZON`. */
+    fun voiceSetHorizon(itemQueryOrId: String, horizon: String, band: String? = null, done: (String) -> Unit) {
+        scope.launch {
+            val res = setHorizon(itemQueryOrId, horizon, band, Source.VOICE)
+            done(res.text)
+        }
+    }
+
+    /**
+     * 42/2.3 Reads `dayPlan()` free slots, resolved `LivingDay.bands(...)`, open today routines (plus matching hurdles/ways),
+     * current `today` focus picks, `week` candidates, active Projects' `nextTask`, and stalled Projects (`openTasks == 0`).
+     */
+    fun planningCandidates(filter: String? = null): String {
+        val f = filter?.trim()?.lowercase()?.ifEmpty { null } ?: "all"
+        val ws = currentWorkingSet()
+        val cat = catalogueItems().filter { !it.archived && (it.status == null || it.status == "active") }
+        if (ws == null && cat.isEmpty()) return "Memory has not been read yet, so no planning candidates are cached."
+
+        val plan = dayPlan()
+        val bands = resolvedBands()
+        val slots = todaySlots(ws)
+        val openRoutines = slots.filter { it.open }
+        val hurdles = ws?.hurdles.orEmpty()
+        val todayPicks = ws?.deadlines.orEmpty().filter { it.horizon == "today" }
+        val otherDeadlines = ws?.deadlines.orEmpty().filter { it.horizon != "today" && it.horizon != "future" }
+        val todayIds = todayPicks.map { it.id }.toSet()
+
+        val weekItems = cat.filter { it.horizon == "week" && "Goal" !in it.kinds && it.id !in todayIds }
+            .sortedWith(
+                compareByDescending<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> { it.criticality }
+                    .thenByDescending { it.essential }
+                    .thenBy { it.dueMs ?: Long.MAX_VALUE }
+                    .thenBy { it.title.lowercase() },
+            )
+        val weekIds = weekItems.map { it.id }.toSet()
+        val projectNextTasks = cat.filter { "Project" in it.kinds && it.status == "active" && !it.nextTask.isNullOrBlank() && it.id !in todayIds && it.id !in weekIds }
+        val stalledProjects = cat.filter { "Project" in it.kinds && it.status == "active" && it.openTasks == 0 }
+
+        val parts = ArrayList<String>()
+        if (f == "all" || f == "today") {
+            val bandsLine = "Bands: " + bands.joinToString(", ") { "${it.band.label} ${LivingDay.hhmm(it.startMin)}–${LivingDay.hhmm(it.endMin)}" }
+            val freeLine = when {
+                plan != null && plan.free.isNotEmpty() -> "Free slots: " + plan.free.joinToString(", ") { LivingDay.freeLine(it) }
+                plan?.freeNote != null -> "Free slots: ${plan.freeNote}"
+                else -> "Free slots: none open"
+            }
+            parts += "$bandsLine. $freeLine."
+            if (openRoutines.isNotEmpty()) {
+                val rText = openRoutines.take(6).joinToString("; ") { s ->
+                    val ess = if (s.essential) " (essential)" else ""
+                    val win = if (s.startMs != null && s.endMs != null) " ${hhmmOf(s.startMs)}–${hhmmOf(s.endMs)}" else ""
+                    val h = hurdles.firstOrNull { it.matches(s.routineId, s.title) }?.let { hurdle ->
+                        val way = hurdle.ways.firstOrNull()?.takeIf { it.isNotBlank() }?.let { "; way: $it" } ?: ""
+                        " [hurdle: ${hurdle.title}$way]"
+                    }.orEmpty()
+                    "${s.title}$ess$win$h"
+                }
+                parts += "Open today routines: $rText."
+            }
+            if (todayPicks.isNotEmpty()) {
+                val tText = todayPicks.take(6).joinToString("; ") { d ->
+                    val meta = listOfNotNull(d.timeAnchor?.let { "band $it" }, d.fit?.let { "@$it" }).joinToString(", ")
+                    val h = hurdles.firstOrNull { it.matches(d.id, d.title) }?.let { hurdle ->
+                        val way = hurdle.ways.firstOrNull()?.takeIf { it.isNotBlank() }?.let { "; way: $it" } ?: ""
+                        " [hurdle: ${hurdle.title}$way]"
+                    }.orEmpty()
+                    "${d.title} (id ${d.id}${if (meta.isNotEmpty()) ", $meta" else ""})$h"
+                }
+                parts += "Today focus picks: $tText."
+            }
+            if (otherDeadlines.isNotEmpty()) {
+                val dText = otherDeadlines.take(4).joinToString("; ") { d ->
+                    val due = d.dueMs?.let { ", due ${jarvis.agent.clock.describe(it)}" }.orEmpty()
+                    "${d.title} (id ${d.id}$due)"
+                }
+                parts += "Due soon: $dText."
+            }
+        }
+        if (f == "all" || f == "week") {
+            if (weekItems.isNotEmpty()) {
+                val wText = weekItems.take(8).joinToString("; ") { e ->
+                    val meta = listOfNotNull(e.fit?.let { "@$it" }, e.nextTask?.let { "next: $it" }).joinToString(", ")
+                    "${e.title} (id ${e.id}${if (meta.isNotEmpty()) ", $meta" else ""})"
+                }
+                parts += "Week candidates: $wText."
+            }
+            if (projectNextTasks.isNotEmpty()) {
+                val pText = projectNextTasks.take(6).joinToString("; ") { p -> "${p.title} (id ${p.id}, next task: ${p.nextTask})" }
+                parts += "Active projects' next tasks: $pText."
+            }
+        }
+        if (f == "all" || f == "stalled") {
+            if (stalledProjects.isNotEmpty()) {
+                val sText = stalledProjects.take(8).joinToString("; ") { p -> "${p.title} (id ${p.id}, 0 open tasks)" }
+                parts += "Stalled projects: $sText."
+            } else if (f == "stalled") {
+                parts += "No stalled projects."
+            }
+        }
+        return parts.joinToString(" ").ifBlank { "No planning candidates found." }
     }
 
     private fun result(text: String) = JsonObject(mapOf("result" to JsonPrimitive(text)))

@@ -36,7 +36,7 @@ class CaptureFilingTest {
         for (p in inboxParts) { assertTrue(p.geminiOnly, p.id); assertTrue(p in SkillParts.ALL, p.id) }
         assertTrue("THE INBOX OF TALKS" in gemini)
         for (lane in Lane.entries) assertFalse("THE INBOX OF TALKS" in SkillKit.compose(lane, "UTC", "", "now", 8, thirdParty = false), "$lane")
-        assertEquals("18", SkillText.SKILL_VERSION)
+        assertEquals("19", SkillText.SKILL_VERSION)
     }
 
     @Test fun theNewShapesOnlyEndOrChangeAndNeverDelete() {

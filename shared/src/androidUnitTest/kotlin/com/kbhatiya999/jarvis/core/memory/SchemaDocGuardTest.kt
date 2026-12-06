@@ -47,6 +47,8 @@ class SchemaDocGuardTest {
                 assertTrue(token in text, "docs/SCHEMA.md must list Contract vocabulary value '$token'")
             }
         }
+        assertTrue("`Person`** `{id, title, visibility, anchors}`" in text, "docs/SCHEMA.md must document Person.anchors")
+        assertTrue("`time_anchor`" in text, "docs/SCHEMA.md must document :Want.time_anchor")
     }
 
     @Test fun initCypherMatchesMemorySchema() {

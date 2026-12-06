@@ -121,6 +121,8 @@ object NowPicker {
         .filter { gtdFilter.matches(it.fit) }
         .sortedWith(
             compareByDescending<WorkingSet.Deadline> { it.slipping(nowMs) }
+                .thenByDescending { it.urgency(nowMs) >= Urgency.MAX }
+                .thenByDescending { it.horizon == "today" }
                 .thenByDescending { it.urgency(nowMs) }
                 .thenByDescending { it.hard }
                 .thenByDescending { it.criticality }
@@ -128,7 +130,7 @@ object NowPicker {
                 .thenBy { it.title.lowercase() },
         )
         .map { d ->
-            val hurdle = hurdles.firstOrNull { it.want.equals(d.title, ignoreCase = true) }
+            val hurdle = hurdles.firstOrNull { it.matches(d.id, d.title) }
             val tip = when {
                 hurdle != null -> {
                     val way = hurdle.ways.firstOrNull()?.let { " — $it" }.orEmpty()

@@ -102,10 +102,14 @@ object Basics {
         return if (h in 0..23 && m in 0..59) h * 60 + m else null
     }
 
+    private fun formatMinutes(min: Int): String {
+        val m = min.mod(1440)
+        return "${(m / 60).toString().padStart(2, '0')}:${(m % 60).toString().padStart(2, '0')}"
+    }
+
     private fun payloadObject(payload: String?): JsonObject? = try { Json.parseToJsonElement(payload ?: return null) as? JsonObject } catch (e: Exception) { null }
 
-    /** The anchors of [payload] (empty when there are none or the payload is not JSON). Kinds the phone does not know are kept as `fixed`. */
-    fun anchors(payload: String?): List<Anchor> = (payloadObject(payload)?.get("anchors") as? JsonArray).orEmpty().mapNotNull { e ->
+    private fun parseAnchorArray(arr: JsonArray?): List<Anchor> = arr.orEmpty().mapNotNull { e ->
         val o = e as? JsonObject ?: return@mapNotNull null
         fun text(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull
         val at = minutesOf(text("at")) ?: return@mapNotNull null
@@ -114,6 +118,47 @@ object Basics {
             label = text("label").orEmpty(), atMin = at, kind = kind, readyByMin = minutesOf(text("ready_by")),
             days = (o["days"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.intOrNull }.filter { it in 1..7 }.toSet(),
         )
+    }
+
+    /** The anchors of [payload] (empty when there are none or the payload is not JSON). Kinds the phone does not know are kept as `fixed`. */
+    fun anchors(payload: String?): List<Anchor> = parseAnchorArray(payloadObject(payload)?.get("anchors") as? JsonArray)
+
+    /** 42/2.1 Serializes [anchors] to a JSON array string (`Person.anchors` / local `phone_anchors`). */
+    fun anchorsToJson(anchors: List<Anchor>): String = JsonArray(anchors.map { a ->
+        val kind = a.kind.lowercase().takeIf { it in ANCHOR_KINDS } ?: "fixed"
+        val map = linkedMapOf<String, kotlinx.serialization.json.JsonElement>(
+            "label" to JsonPrimitive(a.label.trim()),
+            "at" to JsonPrimitive(formatMinutes(a.atMin)),
+            "kind" to JsonPrimitive(kind),
+        )
+        a.readyByMin?.let { map["ready_by"] = JsonPrimitive(formatMinutes(it)) }
+        val days = a.days.filter { it in 1..7 }.sorted()
+        if (days.isNotEmpty()) map["days"] = JsonArray(days.map { JsonPrimitive(it) })
+        JsonObject(map)
+    }).toString()
+
+    /** 42/2.1 Parses a JSON array (or object with `"anchors"`) of [Anchor] entries; returns empty on null or invalid JSON. */
+    fun parseAnchorsJson(json: String?): List<Anchor> {
+        val text = json?.trim()?.takeIf { it.isNotEmpty() } ?: return emptyList()
+        val el = try { Json.parseToJsonElement(text) } catch (e: Exception) { return emptyList() }
+        return when (el) {
+            is JsonArray -> parseAnchorArray(el)
+            is JsonObject -> parseAnchorArray(el["anchors"] as? JsonArray)
+            else -> emptyList()
+        }
+    }
+
+    /**
+     * 42/2.1 Merges phone-edited anchors ([phone]), synced `Person.anchors` ([remote]), and `Basics.payload.anchors` ([graphAnchors]) by `(kind, label.lowercase())`.
+     * Precedence: [phone] > [remote] > [graphAnchors].
+     */
+    fun mergeAnchors(phone: List<Anchor>, remote: List<Anchor>, graphAnchors: List<Anchor> = emptyList()): List<Anchor> {
+        val merged = LinkedHashMap<Pair<String, String>, Anchor>()
+        fun key(a: Anchor) = (a.kind.lowercase().takeIf { it in ANCHOR_KINDS } ?: "fixed") to a.label.trim().lowercase()
+        for (a in graphAnchors) merged[key(a)] = a
+        for (a in remote) merged[key(a)] = a
+        for (a in phone) merged[key(a)] = a
+        return merged.values.toList()
     }
 
     val ANCHOR_KINDS = setOf("wake", "start", "meal", "fixed", "sleep")

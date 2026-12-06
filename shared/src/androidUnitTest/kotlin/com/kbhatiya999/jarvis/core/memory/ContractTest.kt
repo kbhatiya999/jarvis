@@ -115,4 +115,25 @@ class ContractTest {
         assertTrue("(c:Contract {id: 'contract'})" in q && "e:Event OR e:Move" !in q, "30/7.1 no scan of by")
         assertNotNull(Contract.GEMINI_BY_PREFIX)
     }
+
+    /** 42/2.3 Skill v19 adds `F_DAY_PLAN`, `SHAPE_APPLY_REORG_HORIZON`, `:Want.time_anchor`, and durable `Person.anchors` preservation without bumping `SCHEMA_VERSION`. */
+    @Test fun dayPlanContractAndSkill19Shapes() {
+        assertEquals(5, Contract.SCHEMA_VERSION)
+        assertEquals(19, Contract.EXPECTED_SKILL_VERSION)
+        assertEquals("day_plan", Contract.F_DAY_PLAN)
+        assertTrue(Contract.F_DAY_PLAN in Contract.FEATURES)
+        assertEquals(19, Contract.FEATURE_SINCE[Contract.F_DAY_PLAN])
+        assertFalse(Contract.supports(Contract.Handshake(18, 5, Contract.FEATURES.toSet(), null), Contract.F_DAY_PLAN))
+        assertFalse(Contract.supports(Contract.Handshake(19, 5, Contract.FEATURES.toSet() - Contract.F_DAY_PLAN, null), Contract.F_DAY_PLAN))
+        assertTrue(Contract.supports(Contract.Handshake(19, 5, Contract.FEATURES.toSet(), null), Contract.F_DAY_PLAN))
+
+        assertTrue(SkillParts.SHAPE_APPLY_REORG_HORIZON in SkillParts.SHAPES)
+        assertTrue(SkillParts.SHAPE_APPLY_REORG_HORIZON.geminiOnly)
+        val horizonCypher = SkillParts.SHAPE_APPLY_REORG_HORIZON.text
+        assertTrue("v.op IN ['set_horizon']" in horizonCypher && "w.horizon = v.to" in horizonCypher && "w.time_anchor" in horizonCypher && "w.phone_applied_at = now" in horizonCypher)
+        assertTrue(".horizon" in SkillParts.SHAPE_REORG_SNAPSHOT.text && ".time_anchor" in SkillParts.SHAPE_REORG_SNAPSHOT.text)
+        assertTrue("apply reorg horizon" in SkillParts.FILING_PHONE_CHANGES.text)
+        assertTrue("p.anchors AS anchors" in SkillText.PROFILE_QUERY)
+        assertTrue("p.anchors" in SkillParts.SHAPE_BASICS.text && "Person {id:'me'}.anchors" in SkillParts.ASK_BASICS.text)
+    }
 }

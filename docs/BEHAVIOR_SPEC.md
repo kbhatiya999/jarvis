@@ -20,11 +20,13 @@
 - **Inputs & Filters:** Reads live `WorkingSet.deadlines`, excludes `horizon == "future"` and `hiddenIds` (items marked `Done`/`Later`/`Blocked` this session), and filters by selected `@context` chip (`All`, `@desk`, `@home`, `@calls`, `@anywhere`; `fit == null` or `"anywhere"` matches all contexts).
 - **Deterministic Ranking Order:**
   1. `slipping(nowMs)` descending
-  2. `urgency(nowMs)` descending
-  3. `hard` deadline descending
-  4. `criticality` descending
-  5. `dueMs` ascending (`null` treated as `Long.MAX_VALUE`)
-  6. `title.lowercase()` ascending
+  2. `urgency(nowMs) >= 3` descending
+  3. `horizon == "today"` descending (explicit focus picks)
+  4. remaining `urgency(nowMs)` descending
+  5. `hard` deadline descending
+  6. `criticality` descending
+  7. `dueMs` ascending (`null` treated as `Long.MAX_VALUE`)
+  8. `title.lowercase()` ascending
 - **Visible Slice:** Returns up to **3** items:
   - **#1 (Primary Card):** Displayed with title, 1-line tip (`Hurdle: <obstacle> — <protocol>` if matched, else `dependLine`, else `Plain.dueRow`), and `[Done]`, `[Later]`, `[Blocked]`.
   - **`[Blocked]` Behavior:** Opens a 1-line `"What's blocking it?"` dialog; submitting calls `Memory.blockItem(...)` (records `Obstacle` + `BLOCKS` edge in queue) and hides the item so `#2` swaps in immediately.
@@ -69,14 +71,14 @@
 
 - **Persona (`Prompts.PERSONA`):** Calm executive assistant; never announces systems are up, never invents status filler.
 - **Unified Memory Tools (`Tools.kt` when `memory.enabled`):**
-  - **Capture & Mutate:** `quick_capture`, `mark` (`done|skipped|partial|missed|working_on_it`, optional `what: reminder|task`), `remind`, `postpone`, `cancel_reminder`, `block_item`, `waiting_for`, `future_log`.
-  - **Read & Coach:** `next_actions` (optional `@context`), `day_ripple` (local anchor what-if), `readiness_check`, `consult_mind` (`NON_BLOCKING`), `read_back` (`NON_BLOCKING`).
+  - **Read & Coach:** `next_actions` (optional `@context`), `planning_candidates` (`today|week|stalled|all`), `day_ripple` (local anchor what-if), `readiness_check`, `consult_mind` (`NON_BLOCKING`), `read_back` (`NON_BLOCKING`).
+  - **Capture & Mutate:** `quick_capture`, `mark` (`done|skipped|partial|missed|working_on_it`, optional `what: reminder|task`), `remind`, `postpone`, `cancel_reminder`, `set_horizon` (`today|week|month|future`, optional `band: morning|afternoon|evening|night`), `block_item`, `waiting_for`, `future_log`.
   - **Session / App:** `hand_to_gemini` (requires `confirmed = "true"` after asking aloud; flushes `PhoneChange`s + `Capture`, releases mic/audio focus, and opens Gemini directly when unlocked/non-DND/launch-exempt, falling back to notification only when locked/DND/blocked), `go_quiet`, `save_journal` (**defaults `visibility` to `"private"` without blocking to ask**; supports `private|normal|vault`), `show_screen` (`chat|now|review|structure|journal|settings`), `send_message`, `set_listen_mode`, `set_gemini_target`, `stay_silent`, `end_conversation`.
 - **Single Reminder Pipeline:** Both Voice (`remind`/`postpone`/`cancel_reminder`) and UI act on unified `:Want.next_nudge_at` via `Memory.kt` -> `PhoneChange`; `TimedReminders.armForStep` only schedules local OS alarms for already-planned reminders. Standalone split-brain voice reminder tools (`set_timed_reminder`, `move_timed_reminder`, `cancel_timed_reminder`, `list_timed_reminders`) are removed.
 
 ---
 
-## 5. Standalone Gemini Web Skill Mode (`SkillParts.kt` / `SKILL_VERSION = "18"`)
+## 5. Standalone Gemini Web Skill Mode (`SkillParts.kt` / `SKILL_VERSION = "19"`)
 
 When a user runs `user:jarvis` in Gemini Web with Neo4j AuraDB **without** the Android app (`PhoneSync {id: 'phone'}` does not exist):
 - **Fresh DB Bootstrap (`SETUP` or `docs/init.cypher`):** Empty DBs can be initialized in one paste via `docs/init.cypher` (generated from `MemorySchema.ddl` + `SEED_ONE`, guarded by `SchemaDocGuardTest`) or across turns via `SETUP`.

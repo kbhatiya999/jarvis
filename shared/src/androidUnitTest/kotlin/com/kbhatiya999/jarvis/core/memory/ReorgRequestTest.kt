@@ -41,7 +41,7 @@ class ReorgRequestTest {
     @Test fun everyOpUsesOneOfTheThreeProposalKindsTheSkillAlreadyKnows() {
         assertEquals(setOf(Proposals.Action.DROP, Proposals.Action.EDIT, Proposals.Action.RESCHEDULE), ReorgRequest.Op.entries.map { it.action }.toSet())
         assertEquals(
-            listOf("terminate", "retire", "pause", "convert", "move", "rename", "drop", "only_reminder", "move_date", "reschedule", "move_step", "merge_area", "resume", "undo"), ReorgRequest.Op.entries.map { it.wire },
+            listOf("terminate", "retire", "pause", "convert", "move", "rename", "drop", "only_reminder", "move_date", "reschedule", "move_step", "merge_area", "resume", "undo", "set_horizon"), ReorgRequest.Op.entries.map { it.wire },
         )
     }
 

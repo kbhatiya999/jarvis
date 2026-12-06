@@ -24,6 +24,9 @@ object LivingDay {
     /** A routine slot with a window of at most this long is a block; a wider one is flexible. */
     const val SLOT_BLOCK_MAX_MIN = 60
 
+    /** 42/2.1 Minimum duration of a resolved approximate time band, strictly wider than [SLOT_BLOCK_MAX_MIN] so band routines stay flexible. */
+    const val MIN_BAND_MIN = SLOT_BLOCK_MAX_MIN + 30
+
     /** A free slot is at least this long. */
     const val MIN_FREE_MIN = 30
 
@@ -31,6 +34,23 @@ object LivingDay {
     const val PREREQ_WORK_MIN = 30
 
     enum class BlockKind { APPOINTMENT, SLOT, STEP }
+
+    /** 42/2.1 Canonical approximate time bands of the day. */
+    enum class TimeBand(val wire: String, val label: String) {
+        MORNING("morning", "Morning"),
+        AFTERNOON("afternoon", "Afternoon"),
+        EVENING("evening", "Evening"),
+        NIGHT("night", "Night");
+
+        companion object {
+            fun parse(word: String?): TimeBand? = entries.firstOrNull { it.wire == word?.trim()?.lowercase() }
+        }
+    }
+
+    /** 42/2.1 Resolved half-open window `[startMin, endMin)` (minutes after local midnight) for a [TimeBand]. */
+    data class BandWindow(val band: TimeBand, val startMin: Int, val endMin: Int) {
+        val durationMin: Int get() = endMin - startMin
+    }
 
     /** One thing today with a time: [flexible] ones are only shown, they do not take time from the free slots. */
     data class Block(val id: String?, val title: String, val startMin: Int, val endMin: Int, val kind: BlockKind, val flexible: Boolean = false)
@@ -77,18 +97,93 @@ object LivingDay {
 
     private fun label(a: Basics.Anchor) = a.label.ifBlank { a.kind }
 
-    /** The plan of today for [i]. */
-    fun build(i: Input): Plan {
-        val today = i.anchors.filter { it.on(i.isoDay) }
-        val nextIso = if (i.isoDay == 7) 1 else i.isoDay + 1
-        val tomorrow = i.anchors.filter { it.on(nextIso) }
+    private data class DayFrame(
+        val today: List<Basics.Anchor>,
+        val wakeToday: Int?,
+        val placed: List<Pair<Basics.Anchor, Int>>,
+        val wakeBy: Int?,
+        val explicitSleep: Int?,
+        val sleepBy: Int?,
+    )
+
+    private fun frame(anchors: List<Basics.Anchor>, isoDay: Int, sleepHours: Int?): DayFrame {
+        val today = anchors.filter { it.on(isoDay) }
+        val nextIso = if (isoDay == 7) 1 else isoDay + 1
+        val tomorrow = anchors.filter { it.on(nextIso) }
         val wakeToday = today.filter { it.kind == "wake" }.minOfOrNull { it.atMin }
         val placed = today.map { it to place(it, wakeToday) }.sortedBy { it.second }
         val nextWake = tomorrow.filter { it.kind == "wake" }.minOfOrNull { it.atMin } ?: tomorrow.filter { it.kind == "start" }.sortedBy { it.atMin }.firstOrNull()?.readyByMin
         val wakeBy = nextWake?.plus(DAY_MIN)
         val explicitSleep = placed.filter { it.first.kind == "sleep" }.map { it.second }.maxOrNull()
-        val derivedSleep = if (wakeBy != null && i.sleepHours != null && i.sleepHours > 0) wakeBy - i.sleepHours * 60 else null
-        val sleepBy = explicitSleep ?: derivedSleep
+        val derivedSleep = if (wakeBy != null && sleepHours != null && sleepHours > 0) wakeBy - sleepHours * 60 else null
+        return DayFrame(today, wakeToday, placed, wakeBy, explicitSleep, explicitSleep ?: derivedSleep)
+    }
+
+    /**
+     * 42/2.1 Resolves the 4 approximate time bands (`morning`, `afternoon`, `evening`, `night`) from today's anchors, [sleepHours], and [freeFromHour].
+     * Every returned window is guaranteed wider than [SLOT_BLOCK_MAX_MIN] (`>= MIN_BAND_MIN`) so band-placed items stay flexible and do not consume free slots.
+     */
+    fun bands(
+        anchors: List<Basics.Anchor>,
+        isoDay: Int,
+        sleepHours: Int? = null,
+        freeFromHour: Int? = null,
+    ): List<BandWindow> {
+        val f = frame(anchors, isoDay, sleepHours?.takeIf { it > 0 })
+        val lunchMin = f.today
+            .filter { it.kind == "meal" && (hasWord(it.label, "lunch") || it.atMin in (11 * 60)..(15 * 60)) }
+            .minByOrNull { it.atMin }?.atMin
+        val rawMorningEnd = lunchMin ?: (12 * 60 + 30)
+        val morningStart = minOf(maxOf(f.wakeToday ?: (7 * 60), 6 * 60), rawMorningEnd - MIN_BAND_MIN).coerceAtLeast(6 * 60)
+        val morningEnd = maxOf(rawMorningEnd, morningStart + MIN_BAND_MIN)
+
+        val workEndAnchorMin = f.today.firstOrNull {
+            (hasWord(it.label, "office") || hasWord(it.label, "work")) &&
+                (hasWord(it.label, "end") || hasWord(it.label, "off") || hasWord(it.label, "leave")) &&
+                it.atMin in (15 * 60)..(21 * 60)
+        }?.atMin
+        val rawAfternoonEnd = workEndAnchorMin
+            ?: freeFromHour?.takeIf { it in 16..20 }?.let { it * 60 }
+            ?: (17 * 60 + 30)
+        val afternoonStart = morningEnd
+        val afternoonEnd = maxOf(rawAfternoonEnd, afternoonStart + MIN_BAND_MIN)
+
+        val nightEndTarget = f.sleepBy ?: (23 * 60)
+        val rawEveningEnd = f.sleepBy?.let { minOf(it - 60, 22 * 60) } ?: (21 * 60 + 30)
+        val eveningStart = afternoonEnd
+        val eveningEnd = maxOf(eveningStart + MIN_BAND_MIN, minOf(rawEveningEnd, nightEndTarget - MIN_BAND_MIN))
+        val nightStart = eveningEnd
+        val nightEnd = maxOf(nightEndTarget, nightStart + MIN_BAND_MIN)
+
+        return listOf(
+            BandWindow(TimeBand.MORNING, morningStart, morningEnd),
+            BandWindow(TimeBand.AFTERNOON, afternoonStart, afternoonEnd),
+            BandWindow(TimeBand.EVENING, eveningStart, eveningEnd),
+            BandWindow(TimeBand.NIGHT, nightStart, nightEnd),
+        )
+    }
+
+    /** 42/2.1 Resolves a single [TimeBand] window for [isoDay]. */
+    fun band(
+        band: TimeBand,
+        anchors: List<Basics.Anchor>,
+        isoDay: Int,
+        sleepHours: Int? = null,
+        freeFromHour: Int? = null,
+    ): BandWindow = bands(anchors, isoDay, sleepHours, freeFromHour).first { it.band == band }
+
+    /** 42/2.1 Returns the [TimeBand] containing [minute], or null if outside all resolved bands. */
+    fun bandForMinute(minute: Int, windows: List<BandWindow>): TimeBand? =
+        windows.firstOrNull { minute in it.startMin until it.endMin }?.band
+
+    /** The plan of today for [i]. */
+    fun build(i: Input): Plan {
+        val f = frame(i.anchors, i.isoDay, i.sleepHours)
+        val wakeToday = f.wakeToday
+        val placed = f.placed
+        val wakeBy = f.wakeBy
+        val explicitSleep = f.explicitSleep
+        val sleepBy = f.sleepBy
         val anchors = placed.map { (a, m) -> Mark(m, label(a), a.kind) }
         val marks = buildList {
             placed.filter { it.second >= i.nowMin && it.first.kind != "sleep" }.forEach { (a, m) -> add(Mark(m, label(a), a.kind)) }

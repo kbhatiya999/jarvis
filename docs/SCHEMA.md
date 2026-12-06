@@ -19,13 +19,13 @@
 - **`Routine`** (also `:Want:Note`) — recurring essential (`essential`, `time_anchor`, `win_start`, `win_end`, `days [1..7]`, `rrule`, `next_due_at`, `target_per_period`, `period`, `days_allowed`, `every_days`, `every_from`, `on_miss`, `pause_until`, `ends_on`).
 - **`Appointment`** (also `:Want:Note`) — time-anchored fixed event (`starts_at`, `ends_at`).
 - **`Obstacle`** (also `:Note`) — recurring blocker or friction (`BLOCKS` -> `:Want`; solved by `Note {kind: 'protocol'}` `RESOLVES` `Obstacle`).
-- **`Person`** `{id, title, visibility}` — world entity (`id: 'me'` is the user profile singleton).
+- **`Person`** `{id, title, visibility, anchors}` — world entity (`id: 'me'` is the user profile singleton; `anchors` holds durable JSON of daily `Basics.Anchor` constraints synced with `Basics.payload.anchors`).
 - **`Event`** `{id, at, type, action, origin, reason, title, key, visibility, sorted_at, mood, source, count}` — immutable log (`key = '<want>|<YYYY-MM-DD>'` for daily routine results).
 - **`State`** `{id, slot, value, expires_at}` — **exactly 7 singletons** (`activity`, `location`, `energy`, `day_mode`, `window`, `focus`, `company`). Any non-null `value` must have `expires_at`.
 
 ### Mixin Label `:Want`
 Carried by `Project`, `Task`, `Routine`, `Appointment`. Shared fields:
-`status`, `criticality` (`0..3`), `due_at`, `due_kind`, `lead_days`, `next_nudge_at`, `window_end`, `nudge_action`, `nudge_reason`, `waiting_on`, `wake_at`, `fit` (`desk|home|calls|anywhere`), `horizon` (`today|week|month|future`), `migration_count`, `last_migrated_at`, `repeat_every_min`, `repeat_left`, `heavy`, `declined_reason`, `declined_at`, `done_at`.
+`status`, `criticality` (`0..3`), `due_at`, `due_kind`, `lead_days`, `next_nudge_at`, `window_end`, `nudge_action`, `nudge_reason`, `waiting_on`, `wake_at`, `fit` (`desk|home|calls|anywhere`), `horizon` (`today|week|month|future`), `time_anchor` (`'morning' | 'afternoon' | 'evening' | 'night'`), `migration_count`, `last_migrated_at`, `repeat_every_min`, `repeat_left`, `heavy`, `declined_reason`, `declined_at`, `done_at`.
 
 ### Runtime & Sync Bus Labels (`MemorySchema.upgrades`)
 - **`Basics`** `{id: 'basics', as_of, by, scope, payload, visibility}` — compacted JSON snapshot (`max 8000` chars).
@@ -34,7 +34,7 @@ Carried by `Project`, `Task`, `Routine`, `Appointment`. Shared fields:
 - **`PhoneChange`** `{id, status, by: 'phone', kind, target, target_title, target_kind, values, why, source, capture, at, visibility, note, settled_at, settled_by}` — phone outbox mutation.
 - **`PhoneSync`** `{id: 'phone', version, at, by}` — monotonic sync counter bumped by Gemini when applying a batch.
 - **`AskWindow`** `{id, title, days, ranges, per_go, per_day, topic, status, visibility}` — proactive voice schedule constraints (`(AskWindow)-[:GOVERNS]->(want)`).
-- **`Contract`** `{id: 'contract', skill_version, schema_version, features, as_of, by}` — handshake node checked on phone sync (`EXPECTED_SKILL_VERSION = 18`, `SCHEMA_VERSION = 5`).
+- **`Contract`** `{id: 'contract', skill_version, schema_version, features, as_of, by}` — handshake node checked on phone sync (`EXPECTED_SKILL_VERSION = 19`, `SCHEMA_VERSION = 5`).
 
 ---
 

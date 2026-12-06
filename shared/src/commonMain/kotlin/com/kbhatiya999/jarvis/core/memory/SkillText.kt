@@ -18,7 +18,7 @@ object SkillText {
      * The version of these instructions. Every write carries it in `by` ('gemini:<version>' from the Gemini app), so the phone can tell which version
      * Gemini is running and ask the person to paste the new one. Raise it whenever the text changes in a way Gemini should have.
      */
-    const val SKILL_VERSION = "18"
+    const val SKILL_VERSION = "19"
 
     /**
      * The system prompt for one run on the phone, composed for its lane ([SkillKit]): a deep run, a wake, or the quick side. [profile] is the profile text, or empty if there is none yet. [known]: what the app already
@@ -111,6 +111,6 @@ $transcript
 """.trim()
 
     /** The profile read the runtime makes before the model runs, so the model does not spend a call on it. */
-    const val PROFILE_QUERY = "OPTIONAL MATCH (a:Archive {id:'archive'}) WITH count(a) AS ready OPTIONAL MATCH (p:Person {id:'me'}) RETURN ready, p.name AS name, p.pronoun_subject AS pronoun_subject, p.pronoun_object AS pronoun_object, p.pronoun_possessive AS pronoun_possessive, p.timezone AS timezone, p.language AS language"
+    const val PROFILE_QUERY = "OPTIONAL MATCH (a:Archive {id:'archive'}) WITH count(a) AS ready OPTIONAL MATCH (p:Person {id:'me'}) RETURN ready, p.name AS name, p.pronoun_subject AS pronoun_subject, p.pronoun_object AS pronoun_object, p.pronoun_possessive AS pronoun_possessive, p.timezone AS timezone, p.language AS language, p.anchors AS anchors"
 
 }

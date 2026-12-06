@@ -85,6 +85,25 @@ object RoutineSchedule {
         return if (h in 0..23 && mi in 0..59) h * 60 + mi else null
     }
 
+    /**
+     * 42/2.1 Resolves a routine or task `time_anchor` (`morning`, `afternoon`, `evening`, `night`, or `"HH:MM"` / `"noon"`) into a `[startMin, endMin]` range in minutes after local midnight.
+     * Band words resolve via [LivingDay.band] (always wider than [LivingDay.SLOT_BLOCK_MAX_MIN]); point times resolve to `m to m`.
+     */
+    fun anchorRange(
+        anchor: String?,
+        anchors: List<Basics.Anchor> = emptyList(),
+        isoDay: Int = 1,
+        freeFromHour: Int = 0,
+        sleepHours: Int = 0,
+    ): Pair<Int, Int>? {
+        val band = LivingDay.TimeBand.parse(anchor)
+        if (band != null) {
+            val w = LivingDay.band(band, anchors, isoDay, sleepHours.takeIf { it > 0 }, freeFromHour.takeIf { it > 0 })
+            return w.startMin to w.endMin
+        }
+        return anchorMinute(anchor)?.let { it to it }
+    }
+
     private val DOW = mapOf("MO" to 1, "TU" to 2, "WE" to 3, "TH" to 4, "FR" to 5, "SA" to 6, "SU" to 7)
 
     /**
@@ -190,10 +209,20 @@ object RoutineSchedule {
         return day.isoDow in r.days || (nextDueDay != null && nextDueDay == day) || (r.rrule?.let { ruleMatches(it, day, nextDueDay) } == true)
     }
 
-    private fun slotOf(r: WorkingSet.Routine, day: Day, dayStartMs: Long, today: Day? = null, nextDueDay: Day? = null): Slot {
-        val anchor = anchorMinute(r.timeAnchor)
-        val start = r.winStart ?: anchor?.toLong()
-        val end = r.winEnd ?: anchor?.toLong()
+    private fun slotOf(
+        r: WorkingSet.Routine,
+        day: Day,
+        dayStartMs: Long,
+        today: Day? = null,
+        nextDueDay: Day? = null,
+        bandAnchors: List<Basics.Anchor>? = null,
+        freeFromHour: Int = 0,
+        sleepHours: Int = 0,
+    ): Slot {
+        val range = if (bandAnchors != null) anchorRange(r.timeAnchor, bandAnchors, day.isoDow, freeFromHour, sleepHours)
+        else anchorMinute(r.timeAnchor)?.let { it to it }
+        val start = r.winStart ?: range?.first?.toLong()
+        val end = r.winEnd ?: range?.second?.toLong()
         var remaining: Int? = null; var daysLeft: Int? = null; var overdue: Int? = null; var must = true
         var fallback: Long? = null
         if (r.rhythm.isPerPeriod) {
@@ -227,14 +256,22 @@ object RoutineSchedule {
      * today (its `days` and `next_due_at` test, in the person's zone) are today's without a second test; those read only for their `rrule` are tested here. Empty when the working set was read on another
      * day: its reports would be yesterday's, and a stale slot must never be raised.
      */
-    fun slots(ws: WorkingSet, today: String, dayStartMs: Long, dayOf: (Long) -> String): List<Slot> {
+    fun slots(
+        ws: WorkingSet,
+        today: String,
+        dayStartMs: Long,
+        dayOf: (Long) -> String,
+        anchors: List<Basics.Anchor> = ws.anchors,
+        freeFromHour: Int = 0,
+        sleepHours: Int = 0,
+    ): List<Slot> {
         if (dayOf(ws.readAt) != today) return emptyList()
         val day = Day.parse(today) ?: return emptyList()
         val chosen = ws.routines.filter { inForce(it, day) }
         val ids = chosen.map { it.id }.toSet()
         fun due(r: WorkingSet.Routine) = r.nextDueMs?.let { ms -> Day.parse(dayOf(ms)) }
         val byRule = ws.ruleRoutines.filter { it.id !in ids && appliesOn(it, day, due(it), day) }
-        return ordered((chosen + byRule).map { slotOf(it, day, dayStartMs, day, due(it)) })
+        return ordered((chosen + byRule).map { slotOf(it, day, dayStartMs, day, due(it), anchors, freeFromHour, sleepHours) })
     }
 
     /** The slots that may be raised: open, essential or tied, with a window, not already talked about since the window ended ([talkedAbout]: item id and when it came up), and not long past. */

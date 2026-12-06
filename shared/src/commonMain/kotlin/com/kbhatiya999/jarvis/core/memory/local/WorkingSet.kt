@@ -72,12 +72,31 @@ data class WorkingSet(
     val askWindows: AskWindows.Windows = AskWindows.Windows.EMPTY,
     /** 40/4.3 The ids of the items the graph marks `heavy` (written only by the skill): they are asked about first ([HeavyAsk]). The phone never marks one. */
     val heavyIds: Set<String> = emptySet(),
+    /** 42/2.1 Phone-editable durable anchors JSON stored on `Person {id: 'me'}.anchors` (merged over [basicsPayload] anchors). */
+    val personAnchorsJson: String? = null,
 ) {
     /** 30/6.3 One closed step of the graph's history: what Jarvis planned ([action]), who it was about, when it was due and made, and what the person did ([outcome]: acted, ignored, snoozed, dismissed). No words. */
     data class History(val action: String, val outcome: String, val aboutId: String, val dueMs: Long?, val atMs: Long?)
 
-    /** 40/4.5 The day's hard constraints the Basics payload holds (`anchors`), read-only: wake, office, meals, sleep, each with minutes after midnight ([com.kbhatiya999.jarvis.core.memory.Basics.Anchor]). Empty when the Basics have none. */
-    val anchors: List<com.kbhatiya999.jarvis.core.memory.Basics.Anchor> get() = com.kbhatiya999.jarvis.core.memory.Basics.anchors(basicsPayload)
+    /** 42/2.1 Durable anchors read from `Person {id: 'me'}.anchors`. */
+    val personAnchors: List<com.kbhatiya999.jarvis.core.memory.Basics.Anchor>
+        get() = com.kbhatiya999.jarvis.core.memory.Basics.parseAnchorsJson(personAnchorsJson)
+
+    /** 40/4.5 + 42/2.1 The day's hard constraints (`personAnchors` merged over `Basics.payload.anchors`). Empty when neither has any. */
+    val anchors: List<com.kbhatiya999.jarvis.core.memory.Basics.Anchor>
+        get() = com.kbhatiya999.jarvis.core.memory.Basics.mergeAnchors(
+            emptyList(),
+            personAnchors,
+            com.kbhatiya999.jarvis.core.memory.Basics.anchors(basicsPayload),
+        )
+
+    /** 42/2.1 Combines local phone-edited anchors ([phoneAnchors]) over `Person.anchors` and `Basics.payload.anchors`. */
+    fun mergedAnchors(phoneAnchors: List<com.kbhatiya999.jarvis.core.memory.Basics.Anchor>): List<com.kbhatiya999.jarvis.core.memory.Basics.Anchor> =
+        com.kbhatiya999.jarvis.core.memory.Basics.mergeAnchors(
+            phoneAnchors,
+            personAnchors,
+            com.kbhatiya999.jarvis.core.memory.Basics.anchors(basicsPayload),
+        )
 
     /** 40/4.5 The items pushed back three times or more, as the skill counted them (the Basics payload's `migrate_check`), read-only. */
     val migrateCheck: List<com.kbhatiya999.jarvis.core.memory.Basics.Migrating> get() = com.kbhatiya999.jarvis.core.memory.Basics.migrateCheck(basicsPayload)
@@ -155,6 +174,8 @@ data class WorkingSet(
         val leadDays: Int? = null, val criticality: Int = 0, val essential: Boolean = false, val nextNudgeMs: Long? = null, val steps: List<Slipping.Step> = emptyList(),
         /** 41/2.2 GTD context (`desk`, `home`, `calls`, `anywhere`) and BuJo horizon (`today`, `week`, `month`, `future`). */
         val fit: String? = null, val horizon: String? = null,
+        /** 42/2.2 Optional time-of-day band (`morning`, `afternoon`, `evening`, `night`) or clock anchor on `:Want`. */
+        val timeAnchor: String? = null,
     ) {
         val due: Urgency.Due get() = Urgency.Due(dueMs, hard, leadDays, criticality, essential)
         val plan: Slipping.Plan get() = Slipping.Plan(nextNudgeMs, steps)
@@ -173,7 +194,7 @@ internal fun deadlineOf(o: JsonObject): WorkingSet.Deadline? = WorkingSet.Deadli
     o.str("id") ?: return null, o.str("title").orEmpty(), o.long("due_ms"), o.bool("hard") == true, o.str("vis") ?: "normal",
     o.long("lead_days")?.toInt(), o.long("crit")?.toInt() ?: 0, o.bool("essential") == true, o.long("nudge_ms"),
     (o["steps"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.mapNotNull { st -> Slipping.Step(st.str("action") ?: return@mapNotNull null, st.long("due_ms"), st.long("at_ms") ?: return@mapNotNull null) } ?: emptyList(),
-    fit = o.str("fit"), horizon = o.str("horizon"),
+    fit = o.str("fit"), horizon = o.str("horizon"), timeAnchor = o.str("time_anchor"),
 )
 
 /**
@@ -242,10 +263,10 @@ CALL { MATCH (n:Routine) WHERE ${Pause.active("n")} AND NOT (n)-[:IN]->(:Archive
     reports: [(r:Event)-[:ABOUT]->(n) WHERE r.key IS NOT NULL AND r.type IN ['done', 'skipped', 'missed', 'partial', 'unsure'] AND r.at >= datetime() - duration('P40D') | {d: right(r.key, 10), t: r.type, c: coalesce(r.count, 1)}][..45],
     tied: EXISTS { MATCH (d:Want)-[:DEPENDS_ON]->(n) WHERE d.status = 'active' AND d.due_kind = 'hard' } OR EXISTS { MATCH (n)-[:IN]->(pr:Project) WHERE pr.status = 'active' AND pr.due_kind = 'hard' },
     vis: coalesce(n.visibility, 'normal')})[..30] AS routines }
-CALL { MATCH (n:Want) WHERE (n:Project OR n:Task) AND ${Pause.active("n")} AND n.due_at >= datetime() - duration({days: $DEADLINE_OVERDUE_DAYS}) AND n.due_at <= datetime() + duration({days: CASE WHEN coalesce(n.lead_days, $DEADLINE_DEFAULT_LEAD_DAYS) < 1 THEN 1 ELSE coalesce(n.lead_days, $DEADLINE_DEFAULT_LEAD_DAYS) END}) AND NOT (n)-[:IN]->(:Archive) AND coalesce(n.visibility, 'normal') <> 'vault'
-  WITH n ORDER BY coalesce(n.due_kind = 'hard', false) DESC, coalesce(n.criticality, 0) DESC, n.due_at, n.id
-  RETURN collect({id: n.id, title: n.title, due_ms: ${ms("n.due_at")}, hard: coalesce(n.due_kind = 'hard', false), crit: coalesce(n.criticality, 0), lead_days: n.lead_days, essential: coalesce(n.essential, false), nudge_ms: ${ms("n.next_nudge_at")}, fit: n.fit, horizon: n.horizon,
-    steps: CASE WHEN n.next_nudge_at IS :: ZONED DATETIME THEN [{action: coalesce(n.nudge_action, 'remind'), due_ms: n.next_nudge_at.epochMillis, at_ms: ${ms("n.updated_at")}}] ELSE [] END, upd_ms: ${ms("n.updated_at")}, vis: coalesce(n.visibility, 'normal')})[..20] AS deadlines }
+CALL { MATCH (n:Want) WHERE (n:Project OR n:Task) AND ${Pause.active("n")} AND ((n.due_at >= datetime() - duration({days: $DEADLINE_OVERDUE_DAYS}) AND n.due_at <= datetime() + duration({days: CASE WHEN coalesce(n.lead_days, $DEADLINE_DEFAULT_LEAD_DAYS) < 1 THEN 1 ELSE coalesce(n.lead_days, $DEADLINE_DEFAULT_LEAD_DAYS) END})) OR coalesce(n.horizon, '') = 'today') AND NOT (n)-[:IN]->(:Archive) AND coalesce(n.visibility, 'normal') <> 'vault'
+  WITH n ORDER BY coalesce(n.horizon = 'today', false) DESC, coalesce(n.due_kind = 'hard', false) DESC, coalesce(n.criticality, 0) DESC, n.due_at IS NULL, n.due_at, n.id
+  RETURN collect({id: n.id, title: n.title, due_ms: ${ms("n.due_at")}, hard: coalesce(n.due_kind = 'hard', false), crit: coalesce(n.criticality, 0), lead_days: n.lead_days, essential: coalesce(n.essential, false), nudge_ms: ${ms("n.next_nudge_at")}, fit: n.fit, horizon: n.horizon, time_anchor: n.time_anchor,
+    steps: CASE WHEN n.next_nudge_at IS :: ZONED DATETIME THEN [{action: coalesce(n.nudge_action, 'remind'), due_ms: n.next_nudge_at.epochMillis, at_ms: ${ms("n.updated_at")}}] ELSE [] END, upd_ms: ${ms("n.updated_at")}, vis: coalesce(n.visibility, 'normal')})[..30] AS deadlines }
 CALL { MATCH (o:Obstacle)-[:BLOCKS]->(w:Want) WHERE ${Pause.active("w")} AND NOT (o)-[:IN]->(:Archive) AND coalesce(o.visibility, 'normal') <> 'vault'
   WITH o, w ORDER BY w.due_at IS NULL, w.due_at, coalesce(w.criticality, 0) DESC, o.id
   RETURN collect({id: o.id, hurdle: o.title, want: w.title, want_id: w.id, due_ms: ${ms("w.due_at")}, ways: [(r:Note {kind: 'protocol'})-[:RESOLVES]->(o) | r.title][..2], vis: coalesce(o.visibility, 'normal')})[..10] AS hurdles }
@@ -290,7 +311,7 @@ CALL { MATCH (w:Want) WHERE w.status = 'waiting' AND coalesce(w.waiting_on, '') 
   WITH w, wp ORDER BY w.wake_at IS NULL, w.wake_at, w.id
   RETURN collect({id: w.id, title: w.title, waiting_on: coalesce(w.waiting_on, ''), person: wp.title, wake_ms: ${ms("w.wake_at")}, vis: coalesce(w.visibility, 'normal')})[..25] AS waiting_for }
 ${ContractCheck.countCalls()}
-RETURN ready, p.name AS name, p.pronoun_subject AS pronoun_subject, p.pronoun_object AS pronoun_object, p.pronoun_possessive AS pronoun_possessive, p.timezone AS timezone, p.language AS language, moves, nudges, appointments, routines, deadlines, hurdles, waiting_for, outcomes, talks, fresh, unsorted_raw, oldest_ms, unsorted_inbox, unsorted_journal, last_journal_ms, state, recent_talks, gemini_by, contract_skill, contract_schema, contract_features, contract_ms, history, ask_windows, heavy_ids, basics_ms, basics_by, basics_payload, sync_version, settled, captures, captures_waiting, captures_oldest_ms, ${ContractCheck.columns()}
+RETURN ready, p.name AS name, p.pronoun_subject AS pronoun_subject, p.pronoun_object AS pronoun_object, p.pronoun_possessive AS pronoun_possessive, p.timezone AS timezone, p.language AS language, p.anchors AS person_anchors, moves, nudges, appointments, routines, deadlines, hurdles, waiting_for, outcomes, talks, fresh, unsorted_raw, oldest_ms, unsorted_inbox, unsorted_journal, last_journal_ms, state, recent_talks, gemini_by, contract_skill, contract_schema, contract_features, contract_ms, history, ask_windows, heavy_ids, basics_ms, basics_by, basics_payload, sync_version, settled, captures, captures_waiting, captures_oldest_ms, ${ContractCheck.columns()}
 """.trim()
 
     /** 30/2.1 The deadline window: a deadline with no `lead_days` is read from this many days before it is due, and one overdue by more than [DEADLINE_OVERDUE_DAYS] days no longer fills the list. */
@@ -340,7 +361,7 @@ RETURN ready, p.name AS name, p.pronoun_subject AS pronoun_subject, p.pronoun_ob
                     // 30/2.3 the routines the graph's own day test chose, and (apart) those read only for their rrule.
                     "routines" to JsonArray(objs("routines").filter { it.bool("today") != false }),
                     "routine_rules" to JsonArray(objs("routines").filter { it.bool("today") == false }),
-                    // 30/2.1 most urgent first (the read keeps the 20 that matter; this orders them with the full rule).
+                    // 30/2.1 + 42/2.2 most urgent first (the read keeps the 30 that matter; this orders them with the full rule).
                     "deadlines" to JsonArray(Urgency.order(objs("deadlines"), now, { o -> deadlineOf(o)?.due ?: Urgency.Due(null, false) }, { it.str("title").orEmpty() })),
                 ),
             ),
@@ -359,6 +380,7 @@ RETURN ready, p.name AS name, p.pronoun_subject AS pronoun_subject, p.pronoun_ob
             askWindows = AskWindows.fromRows(objs("ask_windows")),
             heavyIds = (row["heavy_ids"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p !is JsonNull }?.contentOrNull }?.toSet().orEmpty(),
             history = objs("history").mapNotNull { o -> WorkingSet.History(o.str("a") ?: return@mapNotNull null, o.str("o") ?: return@mapNotNull null, o.str("i") ?: return@mapNotNull null, o.long("d"), o.long("t")) },
+            personAnchorsJson = text("person_anchors") ?: (row["person_anchors"] as? JsonArray)?.toString(),
         )
     }
 
@@ -392,7 +414,10 @@ RETURN ready, p.name AS name, p.pronoun_subject AS pronoun_subject, p.pronoun_ob
             }
         }
         ws.list("deadlines").filter(::ok).takeIf { it.isNotEmpty() }?.let { l ->
-            lines += "Deadlines close: " + l.joinToString("; ") { "${quote(it.str("title"))} due ${it.long("due_ms")?.let(describe) ?: "?"}" + (if (it.bool("hard") == true) " (hard)" else "") + " (id ${it.str("id")})" }
+            lines += "Deadlines close: " + l.joinToString("; ") {
+                val whenPart = it.long("due_ms")?.let { ms -> "due ${describe(ms)}" } ?: if (it.str("horizon") == "today") "for today" else "due ?"
+                "${quote(it.str("title"))} $whenPart" + (if (it.bool("hard") == true) " (hard)" else "") + " (id ${it.str("id")})"
+            }
         }
         ws.list("waiting_for").filter(::ok).takeIf { it.isNotEmpty() }?.let { l ->
             lines += "Waiting for: " + l.joinToString("; ") { o ->

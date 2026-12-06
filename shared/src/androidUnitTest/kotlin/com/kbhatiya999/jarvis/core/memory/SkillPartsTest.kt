@@ -36,5 +36,6 @@ class SkillPartsTest {
             assertTrue(i >= at, "${p.id} is out of order or missing")
             at = i + p.text.length
         }
+        assertTrue(SkillParts.SHAPE_APPLY_REORG_HORIZON in SkillParts.SHAPES)
     }
 }

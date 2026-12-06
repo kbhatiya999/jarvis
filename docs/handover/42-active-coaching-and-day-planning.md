@@ -60,26 +60,20 @@ Done (`WakeTest.kt`, `RhythmTest.kt`, `SpeakPolicyTest.kt`, `AsleepWakeTest.kt`,
 ## Step 2: Phase 2 — Time Bands, Durable Anchors, Instant `SET_HORIZON` Overlay & Skill v19
 
 ### 2.1 Approximate time bands & phone-first durable `Basics.Anchor` storage (`memory/`)
-> IN PROGRESS
-- Extend `Basics.kt` / `MemorySettings.kt` / `WorkingSetReader.QUERY` (`Person.anchors`) so editable phone-side `Basics.Anchor` entries persist locally, merge cleanly over `Basics.payload`, sync to Neo4j `Person {id: 'me'}`, and survive Gemini `Basics` refreshes.
-- Resolve `time_anchor` (`morning | afternoon | evening | night`) dynamically from `Basics.anchors`, `sleepHours`, and `freeFromHour` in `RoutineSchedule.kt` / `LivingDay.kt` with wide flexible windows (`> LivingDay.SLOT_BLOCK_MAX_MIN`).
+Done (`Basics.kt`, `MemorySettings.kt`, `WorkingSet.kt`, `LivingDay.kt`, `RoutineSchedule.kt`, `Memory.kt`, `BasicsTest.kt`, `LivingDayTest.kt`, `RoutineScheduleTest.kt`).
+- Added phone-first anchor persistence (`MemorySettings.phoneAnchorsJson`, `Basics.anchorsToJson` / `parseAnchorsJson` / `mergeAnchors`), `p.anchors AS person_anchors` in `WorkingSetReader.QUERY`, and `Memory.effectiveAnchors()` / `Memory.savePhoneAnchors(...)` (wall/offline safe sync).
+- Added dynamic anchor-relative band windows (`LivingDay.TimeBand`, `LivingDay.bands`, `RoutineSchedule.anchorRange`, `Memory.resolvedBands()`) strictly wider than `LivingDay.SLOT_BLOCK_MAX_MIN` (`MIN_BAND_MIN = 90`).
 
 ### 2.2 `WorkingSet` `today` filter, `SET_HORIZON` `ReorgRequest` & instant `Overlay` (`memory/`, `local/`)
-> IN PROGRESS
-- Update `WorkingSetReader.QUERY` (`deadlines`) to add `OR n.horizon = 'today'`.
-- Add `ReorgRequest.Op.SET_HORIZON` (`to` = `today | week | month | future`, optional `band` / resolved window) under `ChangeKind.REORG`.
-- Update `Overlay.apply` to synthesize `deadlines` + `Intention` rows immediately for undated `Catalogue` items promoted to `today`, hide items moved to `future`, and extend `Overlay.conflicted(c, base)` + `SHAPE_APPLY_REORG_*` timestamp guards to include `REORG` ops safely against concurrent Gemini edits.
-- Boost `horizon == "today"` focus picks in `NowPicker.pickActions`.
+Done (`WorkingSet.kt`, `ReorgRequest.kt`, `Overlay.kt`, `NowPicker.kt`, `Memory.kt`, `WorkingSetTest.kt`, `ReorgOverlayTest.kt`, `ReorgRequestTest.kt`).
+- Updated `WorkingSetReader.QUERY` (`deadlines`) to include `OR coalesce(n.horizon, '') = 'today'` and `time_anchor: n.time_anchor`.
+- Added `ReorgRequest.Op.SET_HORIZON` + `horizonPreview(...)`, updated `Overlay.apply` to synthesize `deadlines` + `Intention` rows for undated `Catalogue` promotions and hide `future` items immediately, and extended `Overlay.conflicted` to check `ChangeKind.REORG` against remote `upd_ms`/`createdMs`/`catalogue.updatedMs` so newer Gemini writes win cleanly on return.
+- Updated `NowPicker.pickActions` ranking to boost explicit `horizon == "today"` focus picks right behind `slipping` / `urgency >= 3`.
 
 ### 2.3 Interactive Coaching Voice Prompt, Tools & `SKILL_VERSION = 19` (`core/`, `memory/`, `docs/`)
-> IN PROGRESS
-- Replace the 45-second single-question `Prompts.wakeTalk` straitjacket during explicit `PLAN_DAY` / Morning / Evening sessions; add `planning_candidates` reader and `plan_today` / `set_horizon` tools to `Tools.kt` & `Memory.kt`.
-- Bump `SkillText.SKILL_VERSION` to `"19"`, add `Contract.F_DAY_PLAN` (`"day_plan"`), `SHAPE_APPLY_REORG_HORIZON`, and `Person.anchors` preservation in `SHAPE_BASICS` (`SkillParts.kt`), keeping graceful fallback to `ChangeKind.NOTE` / `Capture` on Skill v18.
-- Update `SCHEMA.md` (purely additive `:Want.time_anchor` & `Person.anchors` while keeping `SCHEMA_VERSION = 5`), `ContractTest.kt`, `SchemaDocGuardTest.kt`, `ReorgOverlayTest.kt`, `NowPickerTest` (`TodayActionsTest.kt`), `WorkingSetTest.kt`, `PlanAheadGuardTest.kt`.
-- **Phase 2 Subagent File Ownership Matrix (non-overlapping):**
-  - **Subagent 2A (Data/Overlay):** `Basics.kt`, `LivingDay.kt`, `RoutineSchedule.kt`, `WorkingSet.kt`, `ReorgRequest.kt`, `Overlay.kt`, `NowPicker.kt`, `MemorySettings.kt`, plus `ReorgOverlayTest.kt`, `LivingDayTest.kt`, `WorkingSetTest.kt`.
-  - **Subagent 2B (Tools/Prompts/Wiring):** `Tools.kt`, `Prompts.kt`, `Memory.kt`, `ToolResultsTest.kt`, `TodayActionsTest.kt`.
-  - **Subagent 2C (Contract & Skill v19):** `Contract.kt`, `SkillParts.kt`, `SkillText.kt`, `SCHEMA.md`, `ContractTest.kt`, `SchemaDocGuardTest.kt`, `SkillPartsTest.kt`.
+Done (`Tools.kt`, `Prompts.kt`, `Memory.kt`, `Contract.kt`, `SkillParts.kt`, `SkillText.kt`, `SCHEMA.md`, `BEHAVIOR_SPEC.md`, `ContractTest.kt`, `SchemaDocGuardTest.kt`, `SkillKitTest.kt`, `SkillPartsTest.kt`, `PromptGoldenTest.kt`, `PlanAheadGuardTest.kt`, `HandshakeTest.kt`, `MethodologyTest.kt`, `Skill13GuardTest.kt`, `CaptureFilingTest.kt`, `DayPlanningPhase2Test.kt`).
+- Added `Tools.PLANNING_CANDIDATES`, `Tools.SET_HORIZON`, and `Prompts.DAY_PLAN_COACHING`, wired `Memory.planningCandidates(...)` and `Memory.setHorizon(...)` with v18 `ChangeKind.NOTE` + `Capture` graceful downgrade when `Contract.F_DAY_PLAN` is absent.
+- Bumped `SkillText.SKILL_VERSION` to `"19"` (keeping `SCHEMA_VERSION = 5`), added `Contract.F_DAY_PLAN`, `SHAPE_APPLY_REORG_HORIZON`, `was.props` `.horizon` in `SHAPE_REORG_SNAPSHOT`, and `Person.anchors` preservation in `SHAPE_BASICS` / `ASK_BASICS`.
 
 ---
 

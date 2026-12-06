@@ -150,4 +150,35 @@ class WorkingSetTest {
         for (not in listOf("Deadlines close:", "Appointments:", "Routines due today:", "Hurdles:", "Said lately:", "Unsorted:")) assertFalse(not in text, "how things stand is not given to the voice model: $not")
     }
 
+    @Test fun todayHorizonAndPersonAnchorsAreReadAndMergedOverBasics() {
+        assertTrue("OR coalesce(n.horizon, '') = 'today'" in WorkingSetReader.QUERY)
+        assertTrue("time_anchor: n.time_anchor" in WorkingSetReader.QUERY)
+        assertTrue("p.anchors AS person_anchors" in WorkingSetReader.QUERY)
+        assertTrue("[..30] AS deadlines" in WorkingSetReader.QUERY)
+
+        val payload = """{"anchors":[{"label":"wake","at":"08:30","kind":"wake"},{"label":"office","at":"10:30","kind":"start"}]}"""
+        val personAnchors = Basics.anchorsToJson(listOf(Basics.Anchor("Wake", 7 * 60 + 45, "wake")))
+        val ws = WorkingSetReader.fromRow(
+            row() + mapOf(
+                "basics_payload" to json(payload),
+                "person_anchors" to json(personAnchors),
+                "deadlines" to json(listOf(
+                    mapOf("id" to "w-today", "title" to "Write spec", "due_ms" to null, "hard" to false, "crit" to 1, "horizon" to "today", "time_anchor" to "morning", "vis" to "normal"),
+                )),
+            ),
+            t0, "api:x", "UTC",
+        )
+        assertEquals(1, ws.personAnchors.size)
+        assertEquals(7 * 60 + 45, ws.anchors.first { it.kind == "wake" }.atMin, "person_anchors overrides Basics.payload")
+        assertEquals(10 * 60 + 30, ws.anchors.first { it.kind == "start" }.atMin)
+        val mergedWithPhone = ws.mergedAnchors(listOf(Basics.Anchor("wake", 7 * 60, "wake")))
+        assertEquals(7 * 60, mergedWithPhone.first { it.kind == "wake" }.atMin, "phone anchor overrides remote person_anchors")
+
+        val d = ws.deadlines.single()
+        assertEquals("today", d.horizon)
+        assertEquals("morning", d.timeAnchor)
+        val rendered = WorkingSetReader.render(ws, { "t" }, privateAllowed = true)
+        assertTrue("\"Write spec\" for today" in rendered, rendered)
+    }
+
 }

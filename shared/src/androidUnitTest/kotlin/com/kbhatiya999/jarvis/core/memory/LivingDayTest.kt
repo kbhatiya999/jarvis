@@ -269,4 +269,36 @@ class LivingDayTest {
         val i = Intention("t1", "Tax return", 0L, "sentinel", "w", ReadyChecks.AFTER_PREFIX + "t1@1", "normal", "phone")
         assertEquals(ReadyChecks.URGENCY, WakeCandidates.urgencyOf(i, null, 0L))
     }
+
+    // ---- 42/2.1 approximate time bands
+
+    @Test fun approximateTimeBandsResolveFromAnchorsAndStayWiderThanSlotBlockMax() {
+        val defaults = LivingDay.bands(emptyList(), isoDay = 5)
+        assertEquals(
+            listOf(
+                LivingDay.BandWindow(LivingDay.TimeBand.MORNING, 7 * 60, 12 * 60 + 30),
+                LivingDay.BandWindow(LivingDay.TimeBand.AFTERNOON, 12 * 60 + 30, 17 * 60 + 30),
+                LivingDay.BandWindow(LivingDay.TimeBand.EVENING, 17 * 60 + 30, 21 * 60 + 30),
+                LivingDay.BandWindow(LivingDay.TimeBand.NIGHT, 21 * 60 + 30, 23 * 60),
+            ),
+            defaults,
+        )
+        assertTrue(defaults.all { it.durationMin > LivingDay.SLOT_BLOCK_MAX_MIN })
+
+        val customAnchors = anchors + Basics.Anchor("Lunch", min("13:15"), "meal")
+        val custom = LivingDay.bands(customAnchors, isoDay = 5, sleepHours = 8, freeFromHour = 18)
+        assertEquals(min("08:30") to min("13:15"), custom[0].startMin to custom[0].endMin, "morning: wake to lunch")
+        assertEquals(min("13:15") to min("18:00"), custom[1].startMin to custom[1].endMin, "afternoon: lunch to freeFromHour")
+        assertEquals(min("18:00") to min("22:00"), custom[2].startMin to custom[2].endMin, "evening: freeFromHour to 22:00 (sleep 00:30 - 60 > 22:00)")
+        assertEquals(min("22:00") to min("00:30") + 1440, custom[3].startMin to custom[3].endMin, "night: 22:00 to 00:30")
+        assertTrue(custom.all { it.durationMin > LivingDay.SLOT_BLOCK_MAX_MIN })
+        assertEquals(LivingDay.TimeBand.EVENING, LivingDay.bandForMinute(min("19:30"), custom))
+
+        // Extreme late wake + early sleep still guarantees duration > SLOT_BLOCK_MAX_MIN (60)
+        val tight = LivingDay.bands(
+            listOf(Basics.Anchor("wake", min("12:00"), "wake"), Basics.Anchor("sleep", min("22:00"), "sleep")),
+            isoDay = 5,
+        )
+        assertTrue(tight.all { it.durationMin > LivingDay.SLOT_BLOCK_MAX_MIN }, "all bands wider than 60m: $tight")
+    }
 }
