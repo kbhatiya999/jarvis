@@ -13,6 +13,8 @@ if [ -n "$(git rev-list origin/main..main)" ]; then echo "Pushing main"; git pus
 
 args=()
 if [ "$kind" = release ]; then
+  scripts/tilt-confirm.sh consume release-ci "Use the Release on GitHub confirmation button (or pass --yes to mise run tilt:release-ci)."
+  trap 'rm -f .tilt-inputs/version .tilt-inputs/log-level .tilt-inputs/confirm-release-ci' EXIT INT TERM
   V="$(cat .tilt-inputs/version 2>/dev/null || true)"
   args=(-f "version=$V" -f "log_level=$(cat .tilt-inputs/log-level 2>/dev/null || true)")
   rm -f .tilt-inputs/version .tilt-inputs/log-level
