@@ -80,29 +80,21 @@ Done (`Tools.kt`, `Prompts.kt`, `Memory.kt`, `Contract.kt`, `SkillParts.kt`, `Sk
 ## Step 3: Phase 3 — `DayPlanScreen`, Upgraded `ReviewScreen`, Cadence & 1-Tap Gemini Plan Bridge
 
 ### 3.1 `DayPlanScreen` & `NowScreen` Entry Point (`app/`, `core/`)
-> IN PROGRESS
-- Create nested `"day-plan"` route (new DayPlanScreen file in `app/` + `MainActivity.kt` route) strictly composed with `UiKit.kt` (`Page`, `Block`, `Group`, `AppButton`, `PrefRow`, `ChoiceChip`) showing:
-  1. Editable daily anchors (Wake, Work/Office, Meals, Sleep) & live `LivingDay` free windows;
-  2. Today by approximate band (`Morning` / `Afternoon` / `Evening`) with routines, fixed appointments, `1–3` focus picks, plain Lookahead warnings (zero numeric point-load bars), and inline WOOP `hurdles`/`ways`;
-  3. Selectable candidates from `week` horizon & active/stalled `Projects`;
-  4. Coaching footer (`"Talk it through"` voice session + 1-tap `handOffPlan` `"Plan in Gemini"` `ButtonKind.Open`).
-- Add `Plan day` / `Revise day` entry point on `NowScreen.kt` header / anchor strip without altering `NowScreen`'s 3-block GTD Engage layout or `BottomBar`.
+Done (`Screens.kt`, `JarvisViewModel.kt`, `MainActivity.kt`, `AndroidProactive.kt`, `NowScreen.kt`, `DayPlanScreen.kt`).
+- Added nested `"day-plan"` route (`Screens.DAY_PLAN`) in `MainActivity.kt` and created `DayPlanScreen.kt` strictly using `UiKit.kt` primitives (`Page`, `Block`, `AppButton`, `ChoiceChip`, `TickBox`, `Hint`, `BlockDivider`), with editable daily anchors (`Memory.savePhoneAnchors`), live `LivingDay` free windows & `resolvedBands`, `Morning`/`Afternoon`/`Evening` band items with inline WOOP hurdles and plain warnings (zero point bars), `week` & Project candidates (`+ Morning`/`+ Afternoon`/`+ Evening`), `"Talk it through"` (`JarvisViewModel.startDayPlanTalk`), and 1-tap `handOffPlan("day")` `"Plan in Gemini"` (`ButtonKind.Open`).
+- Added compact `Plan day` / `Revise day` entry in `NowScreen.kt` Block 1 (keeping `NowScreen`'s 3-block GTD Engage layout and `BottomBar` intact) and deep-linked Morning Check-in notification taps to `"day-plan"` while keeping `"Talk"` for `TalkActivity`.
 
-### 3.2 Upgrade `ReviewScreen` for Week Planning & Revision (`app/`)
-> IN PROGRESS
-- Add `"Plan week"` flow (accessible anytime) combining guided triage, Lookahead flags (`OVERLOAD`, `CONFLICT`, `SQUEEZE`, `IDLE`), Stalled Projects (`openTasks == 0` locally from `Catalogue`), and 1-tap `handOffPlan` (`"Plan week in Gemini"`).
-- Upgrade `ReviewScreen.kt` `Agenda` tab to display `STEP` (`next_nudge_at`), essential `SLOT`s, and Lookahead warnings (no point bars), and upgrade `Future` tab with `+ Today` / `-> Week` (`SET_HORIZON`) actions.
+### 3.2 Upgrade `ReviewScreen` for Week Planning & Revision (`app/`, `memory/`)
+Done (`ReviewScreen.kt`, `Memory.kt`).
+- Added anytime `"Plan week"` button & sheet combining `Memory.weeklyReviewSteps()`, plain `Memory.lookaheadWarnings(14)`, local `Memory.stalledProjects()` (`openTasks == 0`), `"Start review"` (`Memory.startPlanWeek`), and 1-tap `Memory.handOffPlan("week")` `"Plan week in Gemini"`.
+- Upgraded `ReviewScreen.kt` `Agenda` tab to include `STEP`, key `SLOT`, plain Lookahead warnings, and `Stalled projects` (`In Structure` / `+ Today`), and upgraded `Future` tab with 1-tap `+ Today` and `→ Week` actions (`Memory.setHorizon`).
 
-### 3.3 Band-End Check-in & `DayClose` Evening Wrap (`memory/`, `Wake.kt`)
-> IN PROGRESS
-- Collapse open essential routines and unclosed morning/afternoon focus items into 1 gentle Band-End batch check-in (zero interruption if already closed).
-- Feed `DayClose.build` (`routinesDone`, `doneToday`, `slipped`, `dueFollowUps`) + unclosed `today` picks into `WakeReason.EVENING` with deterministic offline/429 fallback and guilt-free `-> Tomorrow` / `-> Week` / `-> Future` triage.
+### 3.3 Band-End Check-in & `DayClose` Evening Wrap (`memory/`, `Wake.kt`, `Rhythm.kt`)
+Done (`Rhythm.kt`, `Methodology.kt`, `Wake.kt`, `WakeCandidates.kt`, `MemorySettings.kt`, `Memory.kt`, `Phase3CadenceTest.kt`).
+- Added `BandEnd` (`LEAD_MIN = 30`), `WakeReason.BAND_END`, and `MemorySettings.bandEndKey` to collapse open essential routines and unclosed band focus picks into 1 gentle batch check-in at Morning/Afternoon band-end (staying silent when already closed, with deterministic offline/429 fallback).
+- Extended `DayClose.Summary` with `openTodayPicks`, added `DayClose.promptLine` / `DayClose.fallbackText`, and wired `WakeReason.EVENING` so evening wraps summarize wins, open picks, slipped deadlines, and guilt-free `Tomorrow` / `Week` / `Future` closure even offline or quota-paused.
 
 ### 3.4 1-Tap `handOffPlan` Helper, Guard Tests & Living Docs (`memory/`, `app/`, `tests/`, `docs/`)
-> IN PROGRESS
-- Implement `Memory.handOffPlan(...)` flushing `PhoneChange`s + bundling planning context before launching Gemini directly from foreground `"day-plan"` / `"review"` taps (`ButtonKind.Open`).
-- Update `PlanAheadGuardTest.kt`, `HandOffOnlyInGeminiTabGuardTest.kt`, `StructureScreenGuardTest.kt`, `HelpGuide.kt`, `BEHAVIOR_SPEC.md`, `ARCHITECTURE.md`, and `DECISIONS.md`; keep `ParaScreen.kt` untouched read-only.
-- **Phase 3 Subagent File Ownership Matrix (non-overlapping):**
-  - **Subagent 3A (DayPlan UI):** new DayPlanScreen in `app/`, `NowScreen.kt`, `MainActivity.kt` route wiring, `Screens` (`core/`).
-  - **Subagent 3B (Review & Cadence):** `ReviewScreen.kt`, Band-End / `DayClose` Evening Wrap updates in `Wake.kt` / `Memory.kt` / `Methodology.kt`.
-  - **Subagent 3C (Bridge, Guards & Docs):** `Memory.handOffPlan`, `GeminiHandOff.kt`, `PlanAheadGuardTest.kt`, `HandOffOnlyInGeminiTabGuardTest.kt`, `StructureScreenGuardTest.kt`, `ARCHITECTURE.md`, `BEHAVIOR_SPEC.md`, `DECISIONS.md`.
+Done (`Memory.kt`, `HelpGuide.kt`, `HandOffOnlyInGeminiTabGuardTest.kt`, `PlanAheadGuardTest.kt`, `BlockGuardTest.kt`, `StructureScreenGuardTest.kt`, `AsleepWakeTest.kt`, `ARCHITECTURE.md`, `BEHAVIOR_SPEC.md`, `DECISIONS.md`).
+- Implemented `Memory.handOffPlan(mode, target)` flushing `PhoneChange`s + `Capture`s, queueing a focused day/week planning prompt via `queueOnce`, and calling `handOffBacklog(..., interactive = true)` strictly from `DayPlanScreen.kt` and `ReviewScreen.kt` `ButtonKind.Open` buttons.
+- Updated `HandOffOnlyInGeminiTabGuardTest.kt` (`planBridgeScreens` carve-out for `handOffPlan`), `PlanAheadGuardTest.kt`, `BlockGuardTest.kt`, `StructureScreenGuardTest.kt` (verifying `ParaScreen.kt` remains pure read-only), `AsleepWakeTest.kt`, `HelpGuide.kt`, `ARCHITECTURE.md`, `BEHAVIOR_SPEC.md`, and `DECISIONS.md`.

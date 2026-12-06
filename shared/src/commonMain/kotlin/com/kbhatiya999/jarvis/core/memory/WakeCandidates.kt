@@ -46,6 +46,7 @@ object WakeCandidates {
     /** The look or rhythm event a reason stands for, as a candidate with no item (null for a planned step, a retry, the night sort). */
     private fun rhythmOf(reason: WakeReason): Candidate? = when (reason) {
         WakeReason.MORNING -> Candidate(SpeakPolicy.LOOK_PREFIX + "morning", Origin.RHYTHM, title = "the first look of the day")
+        WakeReason.BAND_END -> Candidate(SpeakPolicy.LOOK_PREFIX + "band-end", Origin.RHYTHM, title = "the end-of-band check-in")
         WakeReason.EVENING -> Candidate(SpeakPolicy.LOOK_PREFIX + "evening", Origin.RHYTHM, title = "the evening look back")
         WakeReason.FOLLOW_UP -> Candidate(SpeakPolicy.LOOK_PREFIX + "follow-up", Origin.RHYTHM, title = "the follow-up on what went to Gemini")
         else -> null

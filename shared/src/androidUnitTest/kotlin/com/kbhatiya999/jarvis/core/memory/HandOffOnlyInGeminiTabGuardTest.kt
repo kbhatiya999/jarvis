@@ -6,7 +6,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * 36/4.1 evolved by ADR-006 (42/1.3): The Gemini tab is the primary UI place that opens Gemini or hands work to it.
+ * 36/4.1 evolved by ADR-006 (42/1.3) and ADR-007 (42/3.4): The Gemini tab is the primary UI place that opens Gemini or hands work to it.
+ * `handOffPlan` is strictly carved out for `"day-plan"` (`DayPlanScreen.kt`) and `"review"` (`ReviewScreen.kt`) behind `ButtonKind.Open`.
  * No other non-planning screen, the view model, or a passive notification has a hand-off entry point.
  * Passive/unconfirmed background paths (`offload`, `handOffTalk`, `startReview`, `dailyNotice`) only queue and offer the tab.
  * Voice handover (`Tools.HAND_TO_GEMINI` -> `Memory.handToGeminiFromVoice`) MUST enforce `confirmed` and `host.canAutoLaunch()` before opening Gemini directly, falling back to `offerTab` when locked, DND, or BAL-blocked.
@@ -19,6 +20,8 @@ class HandOffOnlyInGeminiTabGuardTest {
     private val allowed = setOf("GeminiTabScreen.kt", "GeminiHandOff.kt", "GeminiAccountWatcher.kt")
     /** Dedicated setup screens may open Gemini Skills/Connectors directly so copying does not bounce back to GeminiTabScreen. */
     private val skillSetupScreens = setOf("GeminiSetupScreens.kt", "SetupScreen.kt", "GeminiSteps.kt")
+    /** 42/3.4 Planning surfaces permitted to call `memory.handOffPlan(...)` from explicit 1-tap `ButtonKind.Open` controls. */
+    private val planBridgeScreens = setOf("DayPlanScreen.kt", "ReviewScreen.kt")
 
     /** The code of a file: comments dropped (a doc may say what moved). */
     private fun code(f: java.io.File) = f.readLines().filterNot { val t = it.trim(); t.startsWith("*") || t.startsWith("//") || t.startsWith("/*") }
@@ -27,7 +30,7 @@ class HandOffOnlyInGeminiTabGuardTest {
     private fun screens() = dir.listFiles { f -> f.name.endsWith(".kt") }!!.sortedBy { it.name }
 
     private val callTokens = listOf(
-        "copyWaiting", "handOffBacklog", "handOffReady", "openGemini", "openGeminiNow", "askGeminiNow", "askGeminiNowAsync", "talkInGemini", "micInGemini", "sendOnWeb", "reconnectJarvisMemory",
+        "copyWaiting", "handOffBacklog", "handOffPlan", "handOffReady", "openGemini", "openGeminiNow", "askGeminiNow", "askGeminiNowAsync", "talkInGemini", "micInGemini", "sendOnWeb", "reconnectJarvisMemory",
         "handToGemini", "refreshBasicsFromGemini", "sortInGemini", "sortJournalInGemini", "checkWhatThePhoneDid", "startGeminiTest", "GeminiLink(", "GeminiPage.", "GeminiTargetIconButton",
         "GeminiMicIconButton", "gemini.google", "GeminiCopyActivity", "EXTRA_CHANGES_READY",
     )
@@ -48,11 +51,17 @@ class HandOffOnlyInGeminiTabGuardTest {
             val tokens = when (f.name) {
                 "UiKit.kt" -> callTokens - setOf("GeminiLink(", "GeminiPage.", "gemini.google")
                 in skillSetupScreens -> callTokens - setOf("GeminiLink(", "GeminiPage.")
+                in planBridgeScreens -> callTokens - setOf("handOffPlan")
                 else -> callTokens
             }
             for (t in tokens) if (t in text) hits += "${f.name}: $t"
         }
         assertEquals(emptyList(), hits, "36/1.1 a hand-off entry point outside the Gemini tab: move it there")
+        assertTrue("handOffPlan(\"day\"" in code("DayPlanScreen.kt") && "ButtonKind.Open" in code("DayPlanScreen.kt"))
+        assertTrue("handOffPlan(\"week\"" in code("ReviewScreen.kt") && "ButtonKind.Open" in code("ReviewScreen.kt"))
+        val mem = code(java.io.File(memoryDir, "Memory.kt"))
+        val planFn = mem.substringAfter("suspend fun handOffPlan(").substringBefore("\n    private fun result(")
+        assertTrue("queueOnce(" in planFn && "handOffBacklog(target, interactive = true)" in planFn, "handOffPlan flushes via queueOnce + handOffBacklog")
     }
 
     @Test fun noScreenButTheTabHasAHandOffLabel() {
@@ -87,7 +96,7 @@ class HandOffOnlyInGeminiTabGuardTest {
         assertTrue(hand.count { it == '\n' } > 0 && "tabIntent()" in hand.substringAfter("override fun changesReady("), "N changes ready opens the tab")
         assertFalse("setContentTitle(\"Open Gemini\")" in hand || "\"File with Gemini\"" in hand || "\"Copy for Gemini\"" in hand, "no notification opens or copies Gemini")
         val main = code("MainActivity.kt")
-        assertTrue("it == \"gemini\") vm.go(\"gemini\")" in main, "EXTRA_OPEN gemini routes to the tab")
+        assertTrue("\"gemini\" -> vm.go(\"gemini\")" in main && "\"day-plan\" -> vm.open(\"day-plan\", \"now\")" in main, "EXTRA_OPEN routes gemini and day-plan")
         val proactive = code("AndroidProactive.kt")
         assertTrue("putExtra(MainActivity.EXTRA_OPEN, \"gemini\")" in proactive && "GeminiCopyActivity" !in proactive, "the wake's hand-off notification opens the tab")
         assertFalse("GeminiCopyActivity" in java.io.File("../app/src/main/AndroidManifest.xml").readText(), "no copy-and-open activity")

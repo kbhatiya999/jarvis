@@ -1,9 +1,14 @@
 package com.kbhatiya999.jarvis
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -13,63 +18,126 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kbhatiya999.jarvis.core.memory.Candidate
 import com.kbhatiya999.jarvis.core.memory.Decide
+import com.kbhatiya999.jarvis.core.memory.Lookahead
 import com.kbhatiya999.jarvis.core.memory.Reviews
 import com.kbhatiya999.jarvis.core.memory.Stuck
 import kotlinx.coroutines.launch
 
 /**
- * Step 8.3 Dedicated `Review` surface (Daily/Weekly Triage, Waiting For, Chronological Agenda, Future Log):
- * keeps BuJo migration, GTD Waiting For, weekly review checklists, and Someday/Maybe out of `NowScreen`.
+ * Step 8.3 + 42/3.2 Dedicated `Review` surface (Daily/Weekly Triage, Waiting For, Chronological Agenda, Future Log):
+ * keeps BuJo migration, GTD Waiting For, weekly review checklists, Lookahead flags, Stalled Projects, and Someday/Maybe
+ * out of `NowScreen`.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReviewScreen(vm: JarvisViewModel) {
     val memory = vm.jarvis.memory
     val clock = vm.jarvis.agent.clock
     val scope = rememberCoroutineScope()
     val ws = memory.workingSet.observe()
-    memory.catalogue.observe()
-    memory.horizon.observe()
-    memory.changes.entries.observe()
+    val cat = memory.catalogue.observe()
+    val hz = memory.horizon.observe()
+    val ch = memory.changes.entries.observe()
 
     var section by rememberSaveable { mutableStateOf("triage") }
     var note by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableStateOf(0) }
+    var showPlanWeek by remember { mutableStateOf(false) }
     var weeklyReviewDialog by remember { mutableStateOf<Reviews.Due?>(null) }
 
-    weeklyReviewDialog?.let { review ->
-        val steps = remember(tick, ws) { memory.weeklyReviewSteps() }
+    val decideCards = remember(tick, ws, cat, ch) { memory.decideCards() }
+    val waitingFor = ws?.waitingFor.orEmpty()
+    val futureItems = remember(tick, cat, ch) { memory.futureLog() }
+    val plan = remember(tick, ws, cat, hz, ch) { memory.lookaheadPlan(14) }
+    val warnings = remember(tick, ws, cat, hz, ch) { memory.lookaheadWarnings(14) }
+    val stalledProjects = remember(tick, cat, ch) { memory.stalledProjects() }
+    val essentialRoutineIds = remember(hz, ws) {
+        buildSet {
+            hz.routines.filter { it.routine.essential }.forEach { add(it.routine.id) }
+            ws?.routines.orEmpty().filter { it.essential }.forEach { add(it.id) }
+            ws?.ruleRoutines.orEmpty().filter { it.essential }.forEach { add(it.id) }
+        }
+    }
+
+    if (showPlanWeek || weeklyReviewDialog != null) {
+        val review = weeklyReviewDialog
+        val steps = remember(tick, ws, cat, hz, ch) { memory.weeklyReviewSteps() }
+        val topWarnings = warnings.take(6)
         AlertDialog(
-            onDismissRequest = { weeklyReviewDialog = null },
-            title = { Text("Weekly review checklist") },
+            onDismissRequest = {
+                showPlanWeek = false
+                weeklyReviewDialog = null
+            },
+            title = { Text(if (review != null) "Weekly review checklist" else "Plan week") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     steps.forEach { step ->
-                        Text(step.title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text("${step.summary} — ${step.detail}", fontSize = 12.sp, color = Ui.Muted)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(step.title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("${step.summary} — ${step.detail}", fontSize = 12.sp, color = Ui.Muted)
+                        }
+                    }
+                    if (topWarnings.isNotEmpty()) {
+                        BlockDivider()
+                        Text("Horizon warnings", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        topWarnings.forEach { (d, f) ->
+                            Text("${memory.dayName(d)}: ${f.kind.noun} — ${f.text}", fontSize = 12.sp, color = Ui.Muted)
+                        }
+                    }
+                    if (stalledProjects.isNotEmpty()) {
+                        BlockDivider()
+                        Text("Stalled projects (${stalledProjects.size})", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        stalledProjects.take(6).forEach { p ->
+                            Text("${p.title} — 0 open tasks — needs next step", fontSize = 12.sp, color = Ui.Muted)
+                        }
                     }
                 }
             },
             confirmButton = {
-                AppButton("Start review", ButtonKind.Done, compact = true) {
-                    memory.startReview(review) { note = it }
-                    tick++
-                    weeklyReviewDialog = null
-                    note = "Review queued for Gemini."
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AppButton("Plan week in Gemini", ButtonKind.Open, compact = true) {
+                        showPlanWeek = false
+                        weeklyReviewDialog = null
+                        note = "Opening Gemini…"
+                        scope.launch {
+                            note = memory.handOffPlan("week")
+                            tick++
+                        }
+                    }
+                    AppButton("Start review", ButtonKind.Done, compact = true) {
+                        if (review != null) {
+                            memory.startReview(review) { note = it }
+                        } else {
+                            memory.startPlanWeek { note = it }
+                        }
+                        tick++
+                        showPlanWeek = false
+                        weeklyReviewDialog = null
+                        note = "Review queued for Gemini."
+                    }
                 }
             },
-            dismissButton = { AppButton("Close", ButtonKind.Text, compact = true) { weeklyReviewDialog = null } },
+            dismissButton = {
+                AppButton("Close", ButtonKind.Text, compact = true) {
+                    showPlanWeek = false
+                    weeklyReviewDialog = null
+                }
+            },
         )
     }
-
-    val decideCards = remember(tick, ws) { memory.decideCards() }
-    val waitingFor = ws?.waitingFor.orEmpty()
-    val futureItems = remember(tick, memory.catalogue.observe()) { memory.futureLog() }
 
     Page(
         "Review",
@@ -98,6 +166,23 @@ fun ReviewScreen(vm: JarvisViewModel) {
                 ),
                 section,
             ) { section = it }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val statusParts = buildList {
+                    if (warnings.isNotEmpty()) add("${warnings.size} warning${if (warnings.size == 1) "" else "s"}")
+                    if (stalledProjects.isNotEmpty()) add("${stalledProjects.size} stalled")
+                }
+                Box(Modifier.weight(1f)) {
+                    Hint(
+                        if (statusParts.isEmpty()) "Weekly review & 14-day lookahead"
+                        else statusParts.joinToString(" · "),
+                    )
+                }
+                AppButton("Plan week", ButtonKind.Primary, compact = true) { showPlanWeek = true }
+            }
             note?.let { Hint(it) }
         }
 
@@ -149,7 +234,6 @@ fun ReviewScreen(vm: JarvisViewModel) {
                 }
             }
             "agenda" -> {
-                val plan = memory.lookaheadPlan(14)
                 val appts = ws?.appointments.orEmpty()
                 if (appts.isNotEmpty()) {
                     Group("Upcoming Appointments") {
@@ -162,18 +246,54 @@ fun ReviewScreen(vm: JarvisViewModel) {
                     Block("Agenda") { Hint("Tap Read above to load upcoming dates.") }
                 } else {
                     Group("Next 14 Days") {
-                        val datedDays = plan.days.filter { d ->
-                            d.items.any { it.kind == com.kbhatiya999.jarvis.core.memory.Lookahead.ItemKind.APPOINTMENT || it.kind == com.kbhatiya999.jarvis.core.memory.Lookahead.ItemKind.DEADLINE || it.kind == com.kbhatiya999.jarvis.core.memory.Lookahead.ItemKind.OVERDUE }
+                        val dayRows = plan.days.mapNotNull { d ->
+                            val items = agendaItemsForDay(d, essentialRoutineIds)
+                            if (items.isEmpty()) null else d.day to items
                         }
-                        if (datedDays.isEmpty()) {
-                            GroupNote("No upcoming appointments or hard deadlines in the next 14 days.")
+                        if (dayRows.isEmpty()) {
+                            GroupNote("No upcoming appointments, deadlines, steps, or key routines in the next 14 days.")
                         } else {
-                            datedDays.forEachIndexed { i, d ->
-                                val lines = d.items
-                                    .filter { it.kind == com.kbhatiya999.jarvis.core.memory.Lookahead.ItemKind.APPOINTMENT || it.kind == com.kbhatiya999.jarvis.core.memory.Lookahead.ItemKind.DEADLINE || it.kind == com.kbhatiya999.jarvis.core.memory.Lookahead.ItemKind.OVERDUE }
-                                    .joinToString("; ") { it.title }
-                                PrefRow(memory.dayName(d.day), lines, last = i == datedDays.lastIndex)
+                            dayRows.forEachIndexed { i, (day, items) ->
+                                val lines = items.joinToString("\n") { formatAgendaItem(it) }
+                                PrefRow(memory.dayName(day), lines, last = i == dayRows.lastIndex)
                             }
+                        }
+                    }
+                    Group("Horizon warnings") {
+                        if (warnings.isEmpty()) {
+                            GroupNote("No overload, overlap, tight deadline, or idle stretch in the next 14 days.")
+                        } else {
+                            warnings.forEachIndexed { i, (day, flag) ->
+                                PrefRow(
+                                    "${memory.dayName(day)} · ${flag.kind.noun}",
+                                    flag.text,
+                                    last = i == warnings.lastIndex,
+                                )
+                            }
+                        }
+                    }
+                }
+                Group("Stalled projects") {
+                    if (stalledProjects.isEmpty()) {
+                        GroupNote("Every active project has at least one open task.")
+                    } else {
+                        stalledProjects.forEachIndexed { i, p ->
+                            PrefRow(
+                                p.title,
+                                "0 open tasks — needs next step",
+                                last = i == stalledProjects.lastIndex,
+                                under = {
+                                    AppButton("In Structure", ButtonKind.Open, compact = true) {
+                                        vm.openPara(p.id)
+                                    }
+                                    AppButton("+ Today", ButtonKind.Secondary, compact = true) {
+                                        scope.launch {
+                                            note = memory.setHorizon(p.id, "today").text
+                                            tick++
+                                        }
+                                    }
+                                },
+                            )
                         }
                     }
                 }
@@ -184,13 +304,63 @@ fun ReviewScreen(vm: JarvisViewModel) {
                         GroupNote("No Someday/Maybe items yet. Tell Jarvis “put X in my Future log” to park ideas without fake dates.")
                     } else {
                         futureItems.forEachIndexed { i, e ->
-                            PrefRow(e.title, null, last = i == futureItems.lastIndex)
+                            PrefRow(
+                                e.title,
+                                e.home,
+                                last = i == futureItems.lastIndex,
+                                under = {
+                                    AppButton("+ Today", ButtonKind.Secondary, compact = true) {
+                                        scope.launch {
+                                            note = memory.setHorizon(e.id, "today").text
+                                            tick++
+                                        }
+                                    }
+                                    AppButton("→ Week", ButtonKind.Secondary, compact = true) {
+                                        scope.launch {
+                                            note = memory.setHorizon(e.id, "week").text
+                                            tick++
+                                        }
+                                    }
+                                },
+                            )
                         }
                     }
                 }
             }
         }
     }
+}
+
+private fun agendaRank(kind: Lookahead.ItemKind): Int = when (kind) {
+    Lookahead.ItemKind.OVERDUE -> 0
+    Lookahead.ItemKind.APPOINTMENT -> 1
+    Lookahead.ItemKind.DEADLINE -> 2
+    Lookahead.ItemKind.STEP -> 3
+    Lookahead.ItemKind.SLOT -> 4
+    else -> 5
+}
+
+private fun agendaItemsForDay(d: Lookahead.DayPlan, essentialIds: Set<String>): List<Lookahead.Item> {
+    val primary = d.items.filter {
+        it.kind == Lookahead.ItemKind.APPOINTMENT ||
+            it.kind == Lookahead.ItemKind.DEADLINE ||
+            it.kind == Lookahead.ItemKind.OVERDUE ||
+            it.kind == Lookahead.ItemKind.STEP
+    }
+    val allSlots = d.items.filter { it.kind == Lookahead.ItemKind.SLOT }
+    val keySlots = allSlots.filter { it.aboutId in essentialIds }.ifEmpty { allSlots.take(2) }
+    return (primary + keySlots).sortedWith(
+        compareBy({ agendaRank(it.kind) }, { it.startMs ?: Long.MAX_VALUE }, { it.title.lowercase() }),
+    )
+}
+
+private fun formatAgendaItem(item: Lookahead.Item): String = when (item.kind) {
+    Lookahead.ItemKind.OVERDUE -> "Overdue: ${item.title}"
+    Lookahead.ItemKind.APPOINTMENT -> "Appt: ${item.title}"
+    Lookahead.ItemKind.DEADLINE -> "Due: ${item.title}"
+    Lookahead.ItemKind.STEP -> "Step: ${item.title}"
+    Lookahead.ItemKind.SLOT -> "Routine: ${item.title}"
+    else -> item.title
 }
 
 @Composable

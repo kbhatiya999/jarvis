@@ -124,7 +124,19 @@ fun NowScreen(vm: JarvisViewModel) {
     ) {
         // ---- Block 1: Time & Anchor Strip (max 2 lines + 0–1 inline prerequisite pill)
         Block {
-            Text(state.anchors.line, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            val hasTodayPlan = remember(tick, memory.currentWorkingSet(), memory.settings.live()) {
+                memory.currentWorkingSet()?.deadlines?.any { it.horizon == "today" } == true || memory.effectiveAnchors().isNotEmpty()
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(state.anchors.line, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                AppButton(if (hasTodayPlan) "Revise day" else "Plan day", ButtonKind.Open, compact = true) {
+                    vm.open("day-plan", "now")
+                }
+            }
             state.anchors.prereq?.let { p ->
                 Row(
                     Modifier.fillMaxWidth().padding(top = 6.dp),

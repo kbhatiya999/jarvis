@@ -20,7 +20,7 @@ object HelpGuide {
         Word("Next look around", "When Jarvis will next check your memory on its own: a talk it planned, its first look of the day, or a regular check. It speaks only if something is worth it."),
         Word("Look around now", "Makes Jarvis do that check in a few seconds, to try it or to hear its take."),
         Word("Quiet (Zzz)", "Jarvis does not speak up on its own for an hour, the evening or until morning. You can still talk to it."),
-        Word("Now | Review", "Switch between your calm 3-block Now screen (do this next) and Review (triage, waiting for, agenda, and Future log)."),
+        Word("Now | Review", "Switch between Now (do this next + Plan day), and Review (triage, waiting for, agenda, Future log, and Plan week)."),
         Word("Blocked", "When something stops a task, tap Blocked to note what is in the way and advance to the next item."),
         Word("Clear until", "Nothing fits the current window or everything for now is done."),
         Word("Next actions", "Concrete GTD tasks for right now, filterable by context (@desk, @home, @calls, @anywhere)."),
@@ -58,7 +58,7 @@ object HelpGuide {
             listOf(
                 Step("Wake Jarvis", "Tap Wake, the round button in the middle, or say “Hey Google, hey Jarvis” near a Google speaker.", "The Google Home way needs a routine made once: Settings, Talking & voice, Google Home wake."),
                 Step("Ask for the day", "Say “brief me” or “what is on today”.", "Jarvis reads your memory and tells you what is due, the routines of the day and anything stuck."),
-                Step("Look at Now", "Open Now to see your next anchor, any open prerequisite, and your single best next action.", "Tick Done, defer with Later, or tap Blocked if something is in the way."),
+                Step("Look at Now or Plan day", "Open Now for your next action, or tap Plan day to set anchors and pick 1–3 items.", "Morning notifications open Day plan directly; tick Done, Later, or Blocked on Now."),
             ),
         ),
         Scenario(
@@ -104,7 +104,7 @@ object HelpGuide {
         Scenario(
             "sunday", "Sunday evening: plan the week", "A review card shows in Review",
             listOf(
-                Step("Start the review", "Open Review to go through your 5-step checklist, settle stalled items, and queue it for Gemini.", "The weekly review comes on Sunday evening, the monthly from the first Sunday."),
+                Step("Start Plan week", "Open Review and tap Plan week anytime to review overloaded days, stalled projects, and queues.", "The scheduled Sunday checklist also runs there."),
                 Step("Check Waiting For & Agenda", "Look at Waiting For, chronological upcoming dates, and Future log in Review.", "Move anything stalled cleanly without cluttering Now."),
                 Step("Hand over", "Under Settings → Memory & Gemini, tap Hand over to review and plan the week with Gemini.", "Gemini reads your projects, areas, waiting-for list, and routines and plans with you."),
             ),

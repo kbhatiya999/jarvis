@@ -49,3 +49,11 @@
 - **Decision:** Evolve `36/4.1` so that **voice-confirmed** `Tools.HAND_TO_GEMINI(confirmed = "true")` flushes pending `PhoneChange`s and `Capture`s, releases Jarvis's mic/wake listener/audio focus, and automatically opens Gemini (`interactive = true`) with **zero notification** when `HandOffHost.canAutoLaunch()` is true (`!locked && !dnd && !inCall && (MainActivity.inForeground || AppWatcher/GeminiAccountWatcher/JarvisAssistant BAL exemption)`). When `canAutoLaunch()` is false or `startActivity` throws, it falls back silently to `offerTab()` notification. Passive/unconfirmed paths (`offload`, `handOffTalk`, `startReview`, `dailyNotice`, `changesReady`) remain queue-and-notification only.
 - **Why:** Asking aloud, hearing an explicit yes, and landing directly in Gemini (~80% unlocked case) eliminates friction while preserving strict user consent, fresh Neo4j state, mic handoff safety, and a clean lockscreen/DND fallback (~20%).
 - **Retired:** Unconfirmed automatic Gemini launches and notification-only dead-ends after explicit voice confirmation on an unlocked phone.
+
+---
+
+### ADR-007 · Phone Day Planner, Anytime Week Plan, Band-End & Evening Cadence
+- **Date:** 2026-12-06
+- **Decision:** Keep the 5-slot `BottomBar` and read-only `ParaScreen.kt` intact while adding a nested `"day-plan"` route (`DayPlanScreen.kt`, opened from `NowScreen` Block 1 and Morning Check-in notification taps), upgrading `ReviewScreen.kt` (`Plan week`, `Agenda` steps/routines/warnings/Stalled Projects, `Future` `+ Today`/`→ Week`), adding `WakeReason.BAND_END` (`BandEnd`) and `DayClose` Evening Wrap deterministic fallbacks, and carving out explicit 1-tap `Memory.handOffPlan(...)` (`ButtonKind.Open`) strictly for `DayPlanScreen.kt` and `ReviewScreen.kt` in `HandOffOnlyInGeminiTabGuardTest.kt`.
+- **Why:** Users need an explicit phone-native surface to set daily anchors and 1–3 focus picks across dynamic `Morning`/`Afternoon`/`Evening` bands, anytime weekly rebalancing, low-nag batch band wrap-ups, and zero-friction deep-planning escalation to Gemini without re-introducing legacy `TodayScreen`/`PlanScreen` bloat or point-load bars.
+- **Retired:** Silent unplanned evenings without `DayClose` picks, Sunday-only review lockouts, and forcing planning taps through settings submenus.

@@ -1030,6 +1030,11 @@ class MemorySettings(
         get() = store.get("morning_pending_until")?.toLongOrNull() ?: 0L
         set(v) { store.set("morning_pending_until", if (v > 0L) v.toString() else null); bump() }
 
+    /** 42/3.3 Last delivered band-end check-in key (`"$day:${band.wire}"`), so each band's check-in fires at most once per day. */
+    var bandEndKey: String
+        get() = store.get("band_end_key").orEmpty()
+        set(v) { store.set("band_end_key", v.ifEmpty { null }); bump() }
+
     /** 30/4.3 The local day the one quiet notification about what waits for Gemini was already posted (or refused) on: at most one a day. */
     var dailyNoticeDay: String
         get() = store.get("daily_notice_day").orEmpty()

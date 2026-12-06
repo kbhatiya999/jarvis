@@ -50,13 +50,18 @@ object DayClose {
         val doneToday: List<String>,
         val slipped: List<WorkingSet.Deadline>,
         val dueFollowUps: List<WorkingSet.WaitingFor>,
+        val openTodayPicks: List<WorkingSet.Deadline> = emptyList(),
     ) {
-        val hasContent get() = routinesTotal > 0 || doneToday.isNotEmpty() || slipped.isNotEmpty() || dueFollowUps.isNotEmpty()
+        val hasContent get() = routinesTotal > 0 || doneToday.isNotEmpty() || slipped.isNotEmpty() || openTodayPicks.isNotEmpty() || dueFollowUps.isNotEmpty()
         fun headline(): String = buildString {
             if (routinesTotal > 0) append("Routines: $routinesDone of $routinesTotal done")
             if (doneToday.isNotEmpty()) {
                 if (isNotEmpty()) append(" · ")
                 append("${doneToday.size} completed today")
+            }
+            if (openTodayPicks.isNotEmpty()) {
+                if (isNotEmpty()) append(" · ")
+                append("${openTodayPicks.size} open today")
             }
             if (slipped.isNotEmpty()) {
                 if (isNotEmpty()) append(" · ")
@@ -73,8 +78,83 @@ object DayClose {
             .mapNotNull { it.strOrNull("about") }
             .distinct()
         val slipped = ws.deadlines.filter { it.hard && it.dueMs != null && it.dueMs < now }
+        val slippedIds = slipped.mapTo(HashSet()) { it.id }
+        val openTodayPicks = ws.deadlines.filter { it.horizon == "today" && it.title !in doneToday && it.id !in slippedIds }
         val dueFollowUps = ws.waitingFor.filter { it.wakeMs != null && it.wakeMs <= now }
-        return Summary(routinesDone, routinesToday.size, doneToday, slipped, dueFollowUps)
+        return Summary(routinesDone, routinesToday.size, doneToday, slipped, dueFollowUps, openTodayPicks)
+    }
+
+    /**
+     * 42/3.3 Concise EVENING wrap prompt context listing today's wins, unclosed `today` focus picks, slipped deadlines, due follow-ups,
+     * and guilt-free transition instructions (`Tomorrow`, `Week`, or `Future` via `set_horizon` / `postpone`).
+     * Returns null when there is neither day-close content nor a [reviewLine].
+     */
+    fun promptLine(summary: Summary?, reviewLine: String? = null): String? {
+        if (summary?.hasContent != true && reviewLine.isNullOrBlank()) return null
+        val parts = ArrayList<String>()
+        if (summary != null) {
+            if (summary.routinesTotal > 0) parts += "Routines today: ${summary.routinesDone} of ${summary.routinesTotal} done."
+            if (summary.doneToday.isNotEmpty()) {
+                parts += "Completed today: ${summary.doneToday.take(5).joinToString("; ") { "\"$it\"" }}."
+            }
+            val openVisible = summary.openTodayPicks.filter { it.visibility == "normal" }
+            if (openVisible.isNotEmpty()) {
+                parts += "Still open from today's picks: ${openVisible.take(5).joinToString("; ") { "\"${it.title}\" (id ${it.id})" }}."
+            } else if (summary.openTodayPicks.isNotEmpty()) {
+                parts += "${summary.openTodayPicks.size} private focus item(s) still open today."
+            }
+            val slippedVisible = summary.slipped.filter { it.visibility == "normal" }
+            if (slippedVisible.isNotEmpty()) {
+                parts += "Slipped deadlines: ${slippedVisible.take(5).joinToString("; ") { "\"${it.title}\" (id ${it.id})" }}."
+            } else if (summary.slipped.isNotEmpty()) {
+                parts += "${summary.slipped.size} private deadline(s) slipped."
+            }
+            val followVisible = summary.dueFollowUps.filter { it.visibility == "normal" }
+            if (followVisible.isNotEmpty()) {
+                parts += "Follow-ups due: ${followVisible.take(4).joinToString("; ") { "\"${it.title}\"" }}."
+            }
+            if (summary.openTodayPicks.isNotEmpty() || summary.slipped.isNotEmpty()) {
+                parts += "Offer guilt-free closure: celebrate wins first, then ask if they want to move unfinished items to Tomorrow, Week, or Future log (use set_horizon or postpone)."
+            } else if (summary.hasContent) {
+                parts += "Celebrate today's progress warmly and close the day without pressure."
+            }
+        }
+        if (!reviewLine.isNullOrBlank()) parts += reviewLine.trim()
+        return parts.joinToString(" ").ifBlank { null }
+    }
+
+    /**
+     * 42/3.3 Deterministic offline/429 EVENING wrap copy (warm win summary, remaining/slipped items with guilt-free Tomorrow/Week/Future offer,
+     * and optional [reviewLine]), or null when there is nothing to wrap up.
+     */
+    fun fallbackText(summary: Summary?, reviewLine: String? = null): String? {
+        if (summary?.hasContent != true && reviewLine.isNullOrBlank()) return null
+        val parts = ArrayList<String>()
+        if (summary != null) {
+            val wins = buildList {
+                if (summary.routinesTotal > 0) add("${summary.routinesDone} of ${summary.routinesTotal} routines done")
+                if (summary.doneToday.isNotEmpty()) {
+                    val label = if (summary.doneToday.size == 1) "1 task completed" else "${summary.doneToday.size} tasks completed"
+                    add("$label (${summary.doneToday.take(3).joinToString(", ")})")
+                }
+            }
+            if (wins.isNotEmpty()) parts += "Nice work today: ${wins.joinToString(", ")}."
+            val openVisible = summary.openTodayPicks.filter { it.visibility == "normal" }
+            val slippedVisible = summary.slipped.filter { it.visibility == "normal" }
+            val remaining = (openVisible + slippedVisible).distinctBy { it.id }
+            if (remaining.isNotEmpty()) {
+                val listed = remaining.take(3).joinToString(", ") { "\"${it.title}\"" } + if (remaining.size > 3) " (+${remaining.size - 3} more)" else ""
+                parts += "Still open: $listed. No guilt — want to move any to Tomorrow, Week, or Future?"
+            } else if (summary.openTodayPicks.isNotEmpty() || summary.slipped.isNotEmpty()) {
+                parts += "A few private items are still open. No guilt — want to move any to Tomorrow, Week, or Future?"
+            }
+            val followVisible = summary.dueFollowUps.filter { it.visibility == "normal" }
+            if (followVisible.isNotEmpty()) {
+                parts += "Follow-ups due: ${followVisible.take(2).joinToString(", ") { "\"${it.title}\"" }}."
+            }
+        }
+        if (!reviewLine.isNullOrBlank()) parts += reviewLine.trim()
+        return parts.joinToString(" ").ifBlank { null }
     }
 
     private fun kotlinx.serialization.json.JsonObject.strOrNull(k: String): String? =

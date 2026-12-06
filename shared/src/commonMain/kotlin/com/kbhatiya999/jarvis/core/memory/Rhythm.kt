@@ -248,3 +248,119 @@ object MorningBrief {
         return parts.joinToString(" ")
     }
 }
+
+/**
+ * 42/3.3 End-of-band check-in for [LivingDay.TimeBand.MORNING] and [LivingDay.TimeBand.AFTERNOON]:
+ * collapses open essential routines and unclosed `today` focus picks for the band into one gentle batch check-in
+ * in the last [LEAD_MIN] minutes of that band, and stays silent when everything is closed.
+ */
+object BandEnd {
+    const val LEAD_MIN = 30
+
+    data class CheckIn(
+        val band: LivingDay.TimeBand,
+        val windowEndMs: Long,
+        val openEssentials: List<RoutineSchedule.Slot>,
+        val openFocusPicks: List<WorkingSet.Deadline>,
+    )
+
+    private fun isCheckedBand(band: LivingDay.TimeBand): Boolean =
+        band == LivingDay.TimeBand.MORNING || band == LivingDay.TimeBand.AFTERNOON
+
+    private fun slotMatchesBand(slot: RoutineSchedule.Slot, band: LivingDay.BandWindow, startOfDayMs: Long): Boolean {
+        if (!slot.open || !slot.essential || slot.visibility != "normal") return false
+        val endMin = slot.endMs?.let { ((it - startOfDayMs) / 60_000L).toInt() }
+        val startMin = slot.startMs?.let { ((it - startOfDayMs) / 60_000L).toInt() }
+        return when {
+            endMin != null -> endMin <= band.endMin
+            startMin != null -> startMin < band.endMin
+            else -> false
+        }
+    }
+
+    private fun deadlineMatchesBand(d: WorkingSet.Deadline, band: LivingDay.BandWindow): Boolean {
+        if (d.visibility != "normal" || d.horizon != "today") return false
+        val parsed = LivingDay.TimeBand.parse(d.timeAnchor)
+        if (parsed != null) return parsed == band.band
+        if (d.timeAnchor.isNullOrBlank()) return band.band == LivingDay.TimeBand.MORNING
+        return RoutineSchedule.anchorMinute(d.timeAnchor)?.let { it in band.startMin until band.endMin } == true
+    }
+
+    private fun openForBand(
+        band: LivingDay.BandWindow,
+        slots: List<RoutineSchedule.Slot>,
+        deadlines: List<WorkingSet.Deadline>,
+        startOfDayMs: Long,
+    ): Pair<List<RoutineSchedule.Slot>, List<WorkingSet.Deadline>> {
+        val openEssentials = slots.filter { slotMatchesBand(it, band, startOfDayMs) }
+        val openFocusPicks = deadlines.filter { deadlineMatchesBand(it, band) }
+        return openEssentials to openFocusPicks
+    }
+
+    /** Returns a [CheckIn] if [nowMin] is within the last [LEAD_MIN] minutes of Morning or Afternoon with open essentials or focus picks. */
+    fun detect(
+        bands: List<LivingDay.BandWindow>,
+        slots: List<RoutineSchedule.Slot>,
+        deadlines: List<WorkingSet.Deadline>,
+        startOfDayMs: Long,
+        nowMin: Int,
+        completedKey: String?,
+        day: String,
+    ): CheckIn? {
+        for (band in bands.filter { isCheckedBand(it.band) }.sortedBy { it.endMin }) {
+            if (completedKey == "$day:${band.band.wire}") continue
+            if (nowMin !in (band.endMin - LEAD_MIN)..band.endMin) continue
+            val (openEssentials, openFocusPicks) = openForBand(band, slots, deadlines, startOfDayMs)
+            if (openEssentials.isEmpty() && openFocusPicks.isEmpty()) continue
+            return CheckIn(
+                band = band.band,
+                windowEndMs = startOfDayMs + band.endMin * 60_000L,
+                openEssentials = openEssentials,
+                openFocusPicks = openFocusPicks,
+            )
+        }
+        return null
+    }
+
+    /** Finds the next upcoming Morning/Afternoon band-end check time (`endMin - LEAD_MIN`, clamped to `>= nowMin` inside the active window). */
+    fun scheduledAt(
+        bands: List<LivingDay.BandWindow>,
+        slots: List<RoutineSchedule.Slot>,
+        deadlines: List<WorkingSet.Deadline>,
+        startOfDayMs: Long,
+        nowMin: Int,
+        completedKey: String?,
+        day: String,
+    ): Pair<LivingDay.TimeBand, Long>? {
+        for (band in bands.filter { isCheckedBand(it.band) }.sortedBy { it.endMin }) {
+            if (completedKey == "$day:${band.band.wire}") continue
+            if (nowMin > band.endMin) continue
+            val (openEssentials, openFocusPicks) = openForBand(band, slots, deadlines, startOfDayMs)
+            if (openEssentials.isEmpty() && openFocusPicks.isEmpty()) continue
+            val atMin = maxOf(band.endMin - LEAD_MIN, nowMin)
+            return band.band to (startOfDayMs + atMin * 60_000L)
+        }
+        return null
+    }
+
+    /** Model prompt line collapsing all open essentials and focus picks for [check] into one gentle batch check-in. */
+    fun promptLine(check: CheckIn, describe: (Long) -> String): String = buildString {
+        append("The ").append(check.band.label.lowercase()).append(" band wraps up around ").append(describe(check.windowEndMs)).append(". ")
+        val parts = ArrayList<String>()
+        if (check.openEssentials.isNotEmpty()) {
+            parts += "Open essential routines: ${check.openEssentials.joinToString("; ") { "\"${it.title}\" (id ${it.routineId})" }}"
+        }
+        if (check.openFocusPicks.isNotEmpty()) {
+            parts += "Unclosed focus picks: ${check.openFocusPicks.joinToString("; ") { "\"${it.title}\" (id ${it.id})" }}"
+        }
+        append(parts.joinToString(". ")).append(". ")
+        append("Ask in ONE gentle batch check-in what got done and offer to shift anything unfinished to later today, tomorrow, or the week.")
+    }
+
+    /** Deterministic offline/429 copy collapsing all open essentials and focus picks for [check] into one gentle check-in. */
+    fun fallbackText(check: CheckIn, describe: (Long) -> String): String {
+        val titles = check.openEssentials.map { it.title } + check.openFocusPicks.map { it.title }
+        val listed = titles.take(4).joinToString(", ") { "\"$it\"" } + if (titles.size > 4) " (+${titles.size - 4} more)" else ""
+        return "Before ${check.band.label.lowercase()} wraps up (${describe(check.windowEndMs)}), quick check-in on $listed — want to mark any done or shift them?"
+    }
+}

@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity() {
                     when {
                         keyScreen -> KeyScreen(vm)
                         vm.screen == "now" || vm.screen == "today" || vm.screen == "mind" -> NowScreen(vm)
+                        vm.screen == "day-plan" -> DayPlanScreen(vm)
                         vm.screen == "review" || vm.screen == "plan" -> ReviewScreen(vm)
                         vm.screen == "para" -> ParaScreen(vm)
                         vm.screen == "gemini" -> GeminiTabScreen(vm)
@@ -199,8 +200,15 @@ class MainActivity : ComponentActivity() {
         if (settings.activeEnabled && mic && !ActiveModeService.running) ActiveModeService.start(this)
         if (talkOnResume && mic) ViewModelProvider(this)[JarvisViewModel::class.java].talkNow()
         talkOnResume = false
-        // 36/3.1 every notification about work waiting for Gemini opens the Gemini tab ("gemini"); nothing is handed off until the person taps the tab's button
-        openOnResume?.let { val vm = ViewModelProvider(this)[JarvisViewModel::class.java]; if (it == "gemini") vm.go("gemini") else vm.open(it, "settings") }
+        // 36/3.1 + 42/3.1 "gemini" -> Gemini tab, "day-plan" -> nested DayPlanScreen from Morning notification tap, others -> requested screen
+        openOnResume?.let {
+            val vm = ViewModelProvider(this)[JarvisViewModel::class.java]
+            when (it) {
+                "gemini" -> vm.go("gemini")
+                "day-plan" -> vm.open("day-plan", "now")
+                else -> vm.open(it, "settings")
+            }
+        }
         openOnResume = null
     }
 

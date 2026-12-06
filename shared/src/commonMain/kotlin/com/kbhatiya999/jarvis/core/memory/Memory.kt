@@ -2671,7 +2671,7 @@ class Memory internal constructor(
         return true
     }
 
-    /** 42/1.1 Marks today's Morning Check-in as delivered once speech starts or its fallback notification is posted. */
+    /** 42/1.1 + 42/3.3 Marks today's Morning Check-in as delivered once speech starts or its fallback notification is posted. */
     fun markMorningDelivered() {
         val today = jarvis.agent.clock.localDate(now)
         if (settings.morningDay != today) settings.morningDay = today
@@ -2679,11 +2679,42 @@ class Memory internal constructor(
         planNextWake()
     }
 
+    /** 42/3.3 Marks a Morning or Afternoon Band-End check-in as delivered for today. */
+    private fun markBandEndDelivered(tag: String?) {
+        val band = tag?.removePrefix(BAND_END_TAG_PREFIX)?.takeIf { it.isNotEmpty() } ?: return
+        val key = "${jarvis.agent.clock.localDate(now)}:$band"
+        if (settings.bandEndKey != key) settings.bandEndKey = key
+    }
+
     private fun isMorningTalk(o: com.kbhatiya999.jarvis.core.agent.Outcome.Speak): Boolean =
         o.tag == MORNING_TAG || o.why == "woke: ${WakeReason.MORNING.name.lowercase()}"
 
     private fun onProactiveDelivered(o: com.kbhatiya999.jarvis.core.agent.Outcome.Speak) {
         if (isMorningTalk(o)) markMorningDelivered()
+        markBandEndDelivered(o.tag)
+    }
+
+    /** 42/3.3 Upcoming or active Band-End check-in (null when open essentials and band focus picks are closed or already checked in). */
+    private fun bandEndCheckIn(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?): BandEnd.CheckIn? {
+        val ws0 = ws ?: return null
+        val clock = jarvis.agent.clock
+        val day = clock.localDate(now)
+        val start = clock.parseLocal("${day}T00:00") ?: return null
+        val nowMin = ((now - start) / 60_000L).toInt().coerceIn(0, 1439)
+        return BandEnd.detect(resolvedBands(), todaySlots(ws0), ws0.deadlines, start, nowMin, settings.bandEndKey, day)
+    }
+
+    /** 42/3.3 Schedules the next Band-End checkpoint only when open essential routines or open band picks remain. */
+    private fun nextBandEndPlan(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?, rules: WakeRules, log: WakeLog): WakePlan? {
+        if (!rules.enabled || ws == null) return null
+        val clock = jarvis.agent.clock
+        val day = clock.localDate(now)
+        val start = clock.parseLocal("${day}T00:00") ?: return null
+        val nowMin = ((now - start) / 60_000L).toInt().coerceIn(0, 1439)
+        val scheduled = BandEnd.scheduledAt(resolvedBands(), todaySlots(ws), ws.deadlines, start, nowMin, settings.bandEndKey, day) ?: return null
+        val at = maxOf(scheduled.second, now + 30_000L, log.lastWakeAt + WakePlanner.WAKE_LOOP_GUARD_MS)
+        if (clock.localDate(at) != day) return null
+        return WakePlan(at, WakeReason.BAND_END, aboutId = scheduled.first.wire)
     }
 
     private fun morningCandidates(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> {
@@ -2744,10 +2775,13 @@ class Memory internal constructor(
             return
         }
         val ws = currentWorkingSet()
+        val rules = wakeRules()
+        val log = settings.wakeLog()
         var plan = WakePlanner.next(
-            now, ws, wakeRules(), settings.wakeLog(), settings.quietUntil, settings.geminiQuotaUntil, jarvis.agent.clock, jarvis.agent.timedReminders.exactMoveIds(),
+            now, ws, rules, log, settings.quietUntil, settings.geminiQuotaUntil, jarvis.agent.clock, jarvis.agent.timedReminders.exactMoveIds(),
             exactTimers = jarvis.agent.timedReminders.exactTimers(), slots = todaySlots(ws), talkedAbout = settings.talkAbout(), ledger = settings.ledger(), asks = effectiveAsks(), derived = derivedRaises(ws),
             morningDay = settings.morningDay, morningPendingUntil = pendingUntil,
+            bandEnd = nextBandEndPlan(ws, rules, log),
         )
         nightSortAt(ws)?.let { night -> if (plan != null && night < plan.at) plan = WakePlan(night, WakeReason.NIGHT_SORT) }
         if (plan == null) {
@@ -2805,7 +2839,7 @@ class Memory internal constructor(
             val state = speakState(senses, log)
             val budget = settings.budget()
             val wakeKind = when (plan.reason) {
-                WakeReason.MORNING, WakeReason.EVENING, WakeReason.FOLLOW_UP -> SpeakPolicy.Kind.RHYTHM
+                WakeReason.MORNING, WakeReason.BAND_END, WakeReason.EVENING, WakeReason.FOLLOW_UP -> SpeakPolicy.Kind.RHYTHM
                 WakeReason.RETRY -> if (log.pendingTalkTag == MORNING_TAG) SpeakPolicy.Kind.RHYTHM else SpeakPolicy.Kind.RETRY
                 WakeReason.FLOOR -> SpeakPolicy.Kind.LOOK
                 WakeReason.PLANNED, WakeReason.NIGHT_SORT -> SpeakPolicy.Kind.ITEM
@@ -2820,6 +2854,10 @@ class Memory internal constructor(
                     return@withLock com.kbhatiya999.jarvis.core.agent.Outcome.Silent("waiting for unlock in morning band")
                 }
             }
+            // 42/3.3 Collapsed Band-End check-in fires only while open essentials or unclosed band picks remain.
+            val bandCheck = if (plan.reason == WakeReason.BAND_END) {
+                bandEndCheckIn(ws) ?: return@withLock com.kbhatiya999.jarvis.core.agent.Outcome.Silent("band-end essentials and focus picks already closed")
+            } else null
             // 30/3.4 a regular look never runs in the night window (the planner does not plan one there; a late timer or a restart can still deliver one).
             if (plan.reason == WakeReason.FLOOR && state.night) return@withLock com.kbhatiya999.jarvis.core.agent.Outcome.Silent("woke (floor) but stayed quiet: night: no looks around")
             // 30/3.3 what is due within the window, or found by this one wake, is decided one by one and becomes one talk.
@@ -2902,6 +2940,11 @@ class Memory internal constructor(
             val neglectStore = settings.neglect()
             val history = spokenEntries.mapNotNull { e -> Neglect.sentenceFor(neglectStore, e.candidate.id, settings.neglectThreshold, now, clock::localDate)?.let { e.candidate.id to it } }.toMap()
             val isMorning = morning || (replay != null && log.pendingTalkTag == MORNING_TAG)
+            val isEvening = plan.reason == WakeReason.EVENING
+            val eveningReview = if (isEvening) reviewWrapLine() else null
+            val eveningClose = if (isEvening) dayClose() else null
+            val eveningPrompt = if (isEvening) DayClose.promptLine(eveningClose, eveningReview) else null
+            val bandPrompt = bandCheck?.let { BandEnd.promptLine(it, clock::describe) }
             val deterministicMorning = if (morning && replay == null && fixedText == null) {
                 MorningBrief.fallbackText(
                     slots = slots,
@@ -2913,17 +2956,22 @@ class Memory internal constructor(
                     candidates = candidates,
                 )
             } else null
+            val deterministicBand = if (bandCheck != null && replay == null && fixedText == null) BandEnd.fallbackText(bandCheck, clock::describe) else null
+            val deterministicEvening = if (isEvening && replay == null && fixedText == null) DayClose.fallbackText(eveningClose, eveningReview) else null
+            val deterministicFallback = deterministicMorning ?: deterministicBand ?: deterministicEvening
             val quotaPaused = now < state.limits.quotaUntilMs
-            val result = if (morning && quotaPaused) null else if (replay != null || fixedText != null) null else runWake(
+            val result = if (deterministicFallback != null && quotaPaused) null else if (replay != null || fixedText != null) null else runWake(
                 WakeSituation.describe(
                     plan, ws, now, clock, senses, settings.pendingHandOffs(), log, first?.let { facts[it.candidate.id] }, first?.slot, spokenEntries, offeredEntries,
                     ledger0.raisedToday(state.dayStartMs, clock::describe), gateRules().maxSpoken, briefText,
                     // 31/6.4 the evening wrap says in one line that a review waits on Today
-                    if (plan.reason == WakeReason.EVENING) reviewWrapLine() else null,
+                    eveningReview,
                     history,
+                    dayCloseLine = eveningPrompt,
+                    bandEndLine = bandPrompt,
                 ),
                 deep = false,
-            ) ?: if (morning) null else return@withLock com.kbhatiya999.jarvis.core.agent.Outcome.Silent("no model could think it through now")
+            ) ?: if (deterministicFallback != null) null else return@withLock com.kbhatiya999.jarvis.core.agent.Outcome.Silent("no model could think it through now")
             if (result?.wrote == true) refreshWorkingSet()
             // 14/6.2 something too big for a look around waits in the Gemini tray, silently.
             result?.offloaded?.forEach { (request, why) ->
@@ -2933,7 +2981,7 @@ class Memory internal constructor(
                 }
             }
             result?.quietUntil?.let { setQuietUntil(it) }
-            val spoken = (replay ?: fixedText ?: result?.spoken ?: if (result?.quiet == null) deterministicMorning else null)?.trim()?.takeIf { it.isNotEmpty() }
+            val spoken = (replay ?: fixedText ?: result?.spoken ?: if (result?.quiet == null) deterministicFallback else null)?.trim()?.takeIf { it.isNotEmpty() }
             val heavyTalk = heavyText != null || (replay != null && log.pendingTalkAbout?.let { HeavyAsk.isHeavy(it, heavyIds) } == true)
             if (spoken == null) {
                 JarvisLog.i("Wake", "stayed quiet: ${result?.quiet}")
@@ -2977,10 +3025,16 @@ class Memory internal constructor(
                 com.kbhatiya999.jarvis.core.ActiveMode.PRIVATE_HEADPHONES -> senses?.headphones == true
                 else -> true
             }
+            val talkTag = when {
+                isMorning -> MORNING_TAG
+                bandCheck != null -> BAND_END_TAG_PREFIX + bandCheck.band.wire
+                else -> null
+            }
             val extraRule = when {
                 heavyTalk -> HeavyAsk.VOICE_RULE
                 readyEntry != null -> ReadyChecks.voiceRule(readyEntry.intention?.moveId, readyEntry.candidate.title)
                 isMorning -> "${com.kbhatiya999.jarvis.core.Prompts.MORNING_TALK_RULE} ${com.kbhatiya999.jarvis.core.Prompts.DAY_PLAN_COACHING}"
+                bandCheck != null || isEvening -> com.kbhatiya999.jarvis.core.Prompts.DAY_PLAN_COACHING
                 else -> ""
             }
             val talk = com.kbhatiya999.jarvis.core.agent.Outcome.Speak(
@@ -2989,8 +3043,8 @@ class Memory internal constructor(
                 fallbackTitle = "Jarvis", fallbackText = spoken, source = WAKE_SOURCE,
                 why = "woke: ${plan.reason.name.lowercase()}", proactive = true,
                 voiceOk = voiceOk, notifyText = if (isPrivate && !voiceOk) "Something private for you. Tap Talk to hear it." else null,
-                aboutId = about ?: if (isMorning) MORNING_TAG else null,
-                tag = if (isMorning) MORNING_TAG else null,
+                aboutId = about ?: talkTag,
+                tag = talkTag,
             )
             // 30/3.1 the gate chose a quiet notification (the phone cannot speak now, or the thing is below a voice): it goes the way an undelivered talk goes (the person's own setting says whether it waits, drops or notifies).
             if (assembly.channel == SpeakPolicy.Channel.NOTIFY) {
@@ -3184,13 +3238,16 @@ class Memory internal constructor(
             // Drop it: it is not shown and not tried again.
             com.kbhatiya999.jarvis.core.ActiveMode.CANNOT_DROP -> {
                 if (isMorningTalk(o)) { settings.morningDay = jarvis.agent.clock.localDate(now); settings.morningPendingUntil = 0L }
+                markBandEndDelivered(o.tag)
                 settings.saveWakeLog(log.copy(spokenToday = (log.spokenToday - 1).coerceAtLeast(0), pendingTalkMove = null, retryAt = 0, pendingTalkTag = null))
             }
             // A notification it can be answered from, and one more try later.
             else -> {
                 jarvis.chats.note(Message.JARVIS, o.fallbackText)
-                proactiveHost?.offerTalk(o.fallbackText, o.notifyText ?: o.fallbackText) ?: jarvis.platform.notify(o.fallbackTitle, o.notifyText ?: o.fallbackText)
+                val openScreen = if (isMorningTalk(o)) com.kbhatiya999.jarvis.core.Screens.DAY_PLAN else null
+                proactiveHost?.offerTalk(o.fallbackText, o.notifyText ?: o.fallbackText, openScreen) ?: jarvis.platform.notify(o.fallbackTitle, o.notifyText ?: o.fallbackText)
                 if (isMorningTalk(o)) { settings.morningDay = jarvis.agent.clock.localDate(now); settings.morningPendingUntil = 0L }
+                markBandEndDelivered(o.tag)
                 // One more try later, with the same words; a retry that cannot speak either does not ask for another (the notification stays).
                 settings.saveWakeLog(log.copy(
                     spokenToday = (log.spokenToday - 1).coerceAtLeast(0),
@@ -4238,6 +4295,76 @@ class Memory internal constructor(
         return parts.joinToString(" ").ifBlank { "No planning candidates found." }
     }
 
+    /** 42/3.2 Active Projects with zero open tasks detected locally from cached Catalogue. */
+    fun stalledProjects(): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> = catalogueItems()
+        .filter { !it.archived && it.status == "active" && "Project" in it.kinds && it.openTasks == 0 }
+        .sortedWith(compareByDescending<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> { it.criticality }.thenBy { it.dueMs ?: Long.MAX_VALUE }.thenBy { it.title.lowercase() })
+
+    /** 42/3.1 Active `week`-horizon Tasks/Projects not already scheduled as `today`. */
+    fun weekPlanCandidates(): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> {
+        val todayIds = currentWorkingSet()?.deadlines.orEmpty().filter { it.horizon == "today" }.map { it.id }.toSet()
+        return catalogueItems()
+            .filter { !it.archived && (it.status == null || it.status == "active") && it.horizon == "week" && "Goal" !in it.kinds && it.id !in todayIds }
+            .sortedWith(compareByDescending<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> { it.criticality }.thenByDescending { it.essential }.thenBy { it.dueMs ?: Long.MAX_VALUE }.thenBy { it.title.lowercase() })
+    }
+
+    /** 42/3.1 Active Projects whose `nextTask` is ready to pick for Today. */
+    fun projectNextTaskCandidates(): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> {
+        val todayIds = currentWorkingSet()?.deadlines.orEmpty().filter { it.horizon == "today" }.map { it.id }.toSet()
+        val weekIds = weekPlanCandidates().map { it.id }.toSet()
+        return catalogueItems()
+            .filter { !it.archived && "Project" in it.kinds && it.status == "active" && !it.nextTask.isNullOrBlank() && it.id !in todayIds && it.id !in weekIds }
+            .sortedWith(compareByDescending<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> { it.criticality }.thenBy { it.dueMs ?: Long.MAX_VALUE }.thenBy { it.title.lowercase() })
+    }
+
+    /** 42/3.1 + 42/3.2 Plain Lookahead warning rows over [days] (overload, squeeze, conflict, idle — no point bars). */
+    fun lookaheadWarnings(days: Int = 14): List<Pair<RoutineSchedule.Day, Lookahead.Flag>> =
+        lookaheadPlan(days)?.flags.orEmpty()
+
+    /** 42/3.2 Anytime Weekly Review queueing (outside Sunday evening too), bundling steps, warnings, and stalled projects for Gemini. */
+    fun startPlanWeek(done: (String) -> Unit = {}) {
+        val due = reviewsVisible().firstOrNull { it.kind == Reviews.Kind.WEEK }
+        if (due != null) { startReview(due, done); return }
+        val recordable = Contract.supports(currentWorkingSet()?.handshake, Contract.F_REVIEWS)
+        val synthetic = Reviews.Due(
+            key = "week:manual:${jarvis.agent.clock.localDate(now)}",
+            kind = Reviews.Kind.WEEK,
+            title = "Plan the week",
+            why = "Weekly review & week planning",
+        )
+        askGeminiNowAsync(Reviews.request(synthetic, reviewPack(synthetic), recordable), null, open = false, done = done)
+    }
+
+    /**
+     * 42/3.4 1-tap Gemini planning bridge from `"day-plan"` (`mode = "day"`) or `"review"` (`mode = "week"`):
+     * flushes pending `PhoneChange`s / `Capture`s, appends a concise live planning prompt bundle, and launches Gemini directly in foreground.
+     */
+    suspend fun handOffPlan(mode: String, target: GeminiTarget = GeminiTarget.DEFAULT): String {
+        val normalized = if (mode.trim().lowercase() == "week") "week" else "day"
+        if (handOffHost == null) return "This device cannot open Gemini."
+        val summary = buildString {
+            if (normalized == "day") {
+                append("Help me plan my day (${jarvis.agent.clock.localDate(now)}). ")
+                val bands = resolvedBands().joinToString(", ") { "${it.band.label} ${LivingDay.hhmm(it.startMin)}-${LivingDay.hhmm(it.endMin)}" }
+                append("Time bands: $bands. ")
+                append(planningCandidates("all"))
+            } else {
+                append("Help me plan my week (${jarvis.agent.clock.localDate(now)}): ")
+                val steps = weeklyReviewSteps().joinToString("; ") { "${it.title}: ${it.summary}" }
+                append("Review snapshot: $steps. ")
+                val warnings = lookaheadWarnings(14).take(6).joinToString("; ") { "${dayName(it.first)}: ${it.second.text}" }
+                if (warnings.isNotEmpty()) append("Warnings: $warnings. ")
+                val stalled = stalledProjects().take(6).joinToString(", ") { it.title }
+                if (stalled.isNotEmpty()) append("Stalled projects (0 open tasks): $stalled. ")
+                reviewsVisible().firstOrNull { it.kind == Reviews.Kind.WEEK }?.let { due ->
+                    settings.markReviewHandled(due.key, now)
+                }
+            }
+        }
+        queueOnce(summary, "plan: $normalized planning session")
+        return handOffBacklog(target, interactive = true)
+    }
+
     private fun result(text: String) = JsonObject(mapOf("result" to JsonPrimitive(text)))
     private fun error(text: String) = JsonObject(mapOf("error" to JsonPrimitive(text)))
 
@@ -4824,6 +4951,8 @@ class Memory internal constructor(
         const val MORNING_PENDING_MS = 2 * 60_000L
         /** 42/1.2 Tag on Morning Check-in [Outcome.Speak] and [WakeLog] retries. */
         const val MORNING_TAG = "morning"
+        /** 42/3.3 Tag prefix on Band-End Check-in [Outcome.Speak] delivery callbacks. */
+        private const val BAND_END_TAG_PREFIX = "band_end:"
     }
 }
 

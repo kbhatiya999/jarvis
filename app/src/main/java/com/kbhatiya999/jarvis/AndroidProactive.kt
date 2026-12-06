@@ -106,13 +106,20 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
         hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY),
     )
 
-    override fun offerTalk(text: String, shown: String) {
+    override fun offerTalk(text: String, shown: String, openScreen: String?) {
         val talk = PendingIntent.getActivity(
             context, REQ_TALK,
             Intent(context, TalkActivity::class.java).putExtra(TalkActivity.EXTRA_CONTEXT, text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        notify(NOTE_TALK, "Jarvis", shown, listOf(NotificationCompat.Action.Builder(0, "Talk", talk).build(), replyAction()))
+        val tap = openScreen?.let { screen ->
+            PendingIntent.getActivity(
+                context, REQ_OPEN_SCREEN,
+                Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN, screen).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+        }
+        notify(NOTE_TALK, "Jarvis", shown, listOf(NotificationCompat.Action.Builder(0, "Talk", talk).build(), replyAction()), tap)
     }
 
     override fun offerHandOff(prompt: String) {
@@ -166,7 +173,7 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
         const val CHANNEL = "speaking_up"
         const val KEY_REPLY = "reply"
         const val NOTE_TALK = 4201
-        private const val REQ_TALK = 41; private const val REQ_REPLY = 42; private const val REQ_COPY = 43; private const val REQ_OPEN = 44
+        private const val REQ_TALK = 41; private const val REQ_REPLY = 42; private const val REQ_COPY = 43; private const val REQ_OPEN = 44; private const val REQ_OPEN_SCREEN = 45
     }
 }
 

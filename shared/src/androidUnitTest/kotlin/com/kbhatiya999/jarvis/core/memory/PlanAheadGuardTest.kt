@@ -32,22 +32,26 @@ class PlanAheadGuardTest {
     @Test fun reviewAndNowUseOnlyTheKitAndKeepPointMathOut() {
         val main = app("MainActivity.kt")
         assertTrue("vm.screen == \"now\" || vm.screen == \"today\" || vm.screen == \"mind\" -> NowScreen(vm)" in main)
+        assertTrue("vm.screen == \"day-plan\" -> DayPlanScreen(vm)" in main)
         assertTrue("vm.screen == \"review\" || vm.screen == \"plan\" -> ReviewScreen(vm)" in main)
         val review = app("ReviewScreen.kt")
         val nowSrc = app("NowScreen.kt")
+        val dayPlan = app("DayPlanScreen.kt")
         val speakUp = app("JarvisScreen.kt")
         val controls = app("SettingControls.kt")
         for (kit in listOf("Group(", "PrefRow(", "AppButton(", "Block(", "PrefChoice(")) assertTrue(kit in review, kit)
+        for (kit in listOf("Page(", "\"Day plan\"", "Block(", "AppButton(", "ChoiceChip(")) assertTrue(kit in dayPlan, "DayPlanScreen uses $kit")
         assertTrue("\"suggest-rules\"" in speakUp && "\"review-rituals\"" in speakUp, "Suggestion & review switches live in CoachingLimitsScreen (JarvisScreen.kt)")
         assertTrue("PrefSwitch(" in controls && "ChoiceRow(" in controls, "Switch and choice controls render via SettingControls")
-        for (s in listOf(review, nowSrc, app("SuggestionCards.kt"))) {
+        for (s in listOf(review, nowSrc, dayPlan, app("SuggestionCards.kt"))) {
             assertFalse(Regex("""(?<![A-Za-z])(Button|TextButton|OutlinedButton|IconButton)\(""").containsMatchIn(s), "no Material button")
             assertFalse("notify(" in s || "startForeground(" in s, "posts nothing")
+            assertFalse("1/2/3-pt" in s, "zero arbitrary point-load bars")
         }
     }
 
     @Test fun reviewNowAndSuggestionCardsHaveNoStructuralDecideButtons() {
-        for (name in listOf("NowScreen.kt", "ReviewScreen.kt", "SuggestionCards.kt")) {
+        for (name in listOf("NowScreen.kt", "DayPlanScreen.kt", "ReviewScreen.kt", "SuggestionCards.kt")) {
             val src = app(name)
             for (bad in listOf("queueReorg", "suggestionPreview", "askGeminiToReorganise", "sendReorg", "sendWhatIf", "memory.whatIf(", "stuckExit(c, e, at", "reorgPreview", "ReorgRequest", "dateChoices", "askGemini", "sendToGemini", "openGemini"))
                 assertFalse(bad in src, "$name has $bad")

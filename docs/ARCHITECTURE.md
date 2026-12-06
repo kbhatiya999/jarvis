@@ -1,6 +1,6 @@
 # Jarvis Architecture (System Map & Boundaries)
 
-**Last verified:** 2026-12-05 (`SCHEMA_VERSION = 5`, `SKILL_VERSION = "18"`)  
+**Last verified:** 2026-12-06 (`SCHEMA_VERSION = 5`, `SKILL_VERSION = "19"`)  
 **Historical specs & handover pages:** [docs/archive/2026-12-05/](archive/2026-12-05/)
 
 Jarvis is a **zero-server**, offline-first personal assistant built on **Kotlin Multiplatform** (`shared/commonMain`) + **Android Jetpack Compose** (`app/`), backed directly by **Neo4j AuraDB** and **Gemini** (Gemini Live voice + Gemini Web skill).
@@ -30,10 +30,10 @@ Jarvis is a **zero-server**, offline-first personal assistant built on **Kotlin 
    - **Never** directly edits PARA containers (`Area`, `Project`, `Resource`, `Archive`). `Structure` is strictly view-only on mobile.
    - `TimedReminders` handles OS alarm scheduling only for synced `:Want.next_nudge_at` reminders (no separate client reminder database).
 
-2. **Gemini Web Skill (`SKILL_VERSION = "18"`):**
+2. **Gemini Web Skill (`SKILL_VERSION = "19"`):**
    - Clarifies `Capture` inbox items into PARA / GTD / BuJo nodes via strict Cypher templates (`SkillParts.kt`).
-   - Settles `PhoneChange` rows (`applied` / `rejected` / `needs-asking`) and bumps `PhoneSync.version` so the phone refreshes cleanly.
-   - Rebuilds the `Basics` summary payload (`anchors`, `migrate_check`, deadlines, overdue/top items).
+   - Settles `PhoneChange` rows (`applied` / `rejected` / `needs-asking`, including `set_horizon` via `SHAPE_APPLY_REORG_HORIZON`) and bumps `PhoneSync.version` so the phone refreshes cleanly.
+   - Rebuilds the `Basics` summary payload (`anchors` preserving `Person {id: 'me'}.anchors`, `migrate_check`, deadlines, overdue/top items).
    - Writes `Contract`, `AskWindow`, `Project` containers, `Obstacle` / `Protocol` / `Lesson` / `Dynamic` derivations, and `Event {type: 'observation'}` mood readings.
 
 ---
@@ -48,9 +48,10 @@ TopBar:     [Action controls]  +  [Settings Gear ⚙]
 | Surface | Route (`Screens.kt`) | Purpose & Scope |
 | --- | --- | --- |
 | **Chat** | `chat` (`ChatScreen.kt`) | Two tabs only: `Jarvis` (active conversation + quick capture) and `Chats` (thread history). No telemetry banners or activity feeds. |
-| **Now** | `now` (`NowScreen.kt`) | GTD **Engage** + BuJo Daily Log in **3 blocks**: (1) Anchor & Readiness Strip, (2) 1 `"Do This Next"` card (`@context` chips, 1-line hurdle tip, `Done`/`Later`/`Blocked`, collapsed alternates & routines), (3) Rapid Capture bar. |
+| **Now** | `now` (`NowScreen.kt`) | GTD **Engage** + BuJo Daily Log in **3 blocks**: (1) Anchor & Readiness Strip (with compact `Plan day` / `Revise day` entry to nested `day-plan`), (2) 1 `"Do This Next"` card (`@context` chips, 1-line hurdle tip, `Done`/`Later`/`Blocked`, collapsed alternates & routines), (3) Rapid Capture bar. |
+| **Day plan** *(nested)* | `day-plan` (`DayPlanScreen.kt`) | Nested daily planning surface (no 5th bottom tab): editable daily anchors (`Person.anchors`), resolved approximate bands (`Morning`/`Afternoon`/`Evening`) & live `LivingDay` free windows, grouped band focus items with inline WOOP hurdles & plain warnings, `week`/Project candidates (`+ Morning`/`+ Afternoon`/`+ Evening`), `"Talk it through"` voice session, and 1-tap `handOffPlan` (`"Plan in Gemini"`). |
 | **Wake** | Voice Live button | Starts/stops a Gemini Live voice session with unified memory tools (`Tools.kt`). |
-| **Review** | `review` (`ReviewScreen.kt`) | Dedicated **4-tab** GTD + BuJo review: `Triage` (`Decide` stack) \| `Waiting` (`waiting_on`) \| `Agenda` (fixed events/horizon) \| `Future` (`Someday / Maybe`, non-dated). |
+| **Review** | `review` (`ReviewScreen.kt`) | Dedicated **4-tab** GTD + BuJo review plus anytime **`Plan week`** flow (steps, plain `Lookahead` warnings, Stalled Projects `openTasks == 0`, 1-tap `handOffPlan` `"Plan week in Gemini"`): `Triage` (`Decide` stack) \| `Waiting` (`waiting_on`) \| `Agenda` (Appointments, `STEP`, key `SLOT`, plain warnings & Stalled Projects — no point bars) \| `Future` (`Someday / Maybe` with `+ Today` / `→ Week`). |
 | **Structure** | `para` (`ParaScreen.kt`) | Strictly view-only **4 PARA buckets**: `Projects`, `Areas`, `Resources`, `Archive`. |
 | **Settings** | `settings` (`SettingsScreen.kt`) | Reached via top-bar `⚙` on any tab. Organized into single-job screens across `Gemini` (`Sync` `gemini`, `Connector` `gemini-connector`, `Skill` `gemini-skill`, `Automation` `gemini-automation`, `Memory` `memory`), `Coaching` (`Voice` `talking`, `Proactive` `jarvis`, `Limits` `coaching-limits`), `Accounts` (`Google accounts` `google-account`, `API keys` `accounts`, `Models` `models`, `Usage` `calls`), and `Phone` (`Permissions` `permissions`, `Privacy` `privacy`, `Languages` `languages`, `Appearance` `appearance`, `Diagnostics` `advanced`, `Help` `help`), plus `Journal` (`journal`). |
 

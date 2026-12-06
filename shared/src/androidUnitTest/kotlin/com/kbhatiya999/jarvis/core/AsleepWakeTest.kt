@@ -62,8 +62,8 @@ class AsleepWakeTest {
         val proactive = src("AndroidProactive.kt")
         assertTrue("ActiveModeService.running && !screenOn" in proactive,
             "senses() ignores stale screenOffSince when ActiveModeService is off")
-        assertTrue("TalkActivity::class.java" in proactive && "TalkActivity.EXTRA_CONTEXT" in proactive && "replyAction()" in proactive,
-            "offerTalk offers Talk into TalkActivity with context and inline Reply")
+        assertTrue("TalkActivity::class.java" in proactive && "TalkActivity.EXTRA_CONTEXT" in proactive && "replyAction()" in proactive && "MainActivity.EXTRA_OPEN" in proactive,
+            "offerTalk offers Talk into TalkActivity, inline Reply, and optional openScreen deep-link")
         assertTrue("AgentAndroid.onWakeAlarm(applicationContext, id)" in proactive,
             "WakeWorker runs wake alarms via AgentAndroid.onWakeAlarm so cold-start jobs are joined")
         val agentAndroid = src("AgentAndroid.kt")

@@ -17,6 +17,9 @@ object Screens {
     /** 31/2.4 The structure (Projects, Areas, Resources, Archive): a tab of the bottom bar, shown as "Structure". */
     const val PARA = "para"
 
+    /** 42/3.1 Nested Day Planner route reached from Now or Morning notification tap (not a bottom-bar/ALL tab). */
+    const val DAY_PLAN = "day-plan"
+
     /** The screens a request may name, in the order the bottom bar shows them (Wake sits between Now and Review and is not a screen). */
     val ALL = listOf(CHAT, NOW, REVIEW, PARA, JOURNAL, SETTINGS, HELP)
 
@@ -47,6 +50,7 @@ object Screens {
         JOURNAL -> "the journal"
         SETTINGS -> "Settings"
         HELP -> "Help"
+        DAY_PLAN -> "Day plan"
         else -> screen
     }
 

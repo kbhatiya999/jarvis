@@ -13,7 +13,8 @@
   - `wakeBy`: tomorrow's earliest `wake` anchor, or the `ready_by` of tomorrow's earliest `start` anchor (`+1440` min).
   - `sleepBy`: today's latest `sleep` anchor (if earlier than `wake` / noon, treated as past midnight `+1440` min), else `wakeBy - sleepHours * 60`.
   - Free slots: calculated around blocking anchors and fixed blocks (`MIN_FREE_MIN = 30`, `STEP_BLOCK_MIN = 30`). Flexible routine slots (`window > SLOT_BLOCK_MAX_MIN = 60`) do not consume free time.
-- **Anchor display:** Shows `"Free <duration> until <nextAnchor> · Sleep <hh:mm>"`, `"Next <hh:mm> <nextAnchor>"`, or `"No fixed anchors set yet."`
+- **Anchor display:** Shows `"Free <duration> until <nextAnchor> · Sleep <hh:mm>"`, `"Next <hh:mm> <nextAnchor>"`, or `"No fixed anchors set yet."` Includes a compact `Plan day` / `Revise day` (`ButtonKind.Open`) entry point to the nested `day-plan` screen.
+- **Day Plan (`DayPlanScreen` at nested `"day-plan"` route):** Edits daily anchors locally (`Memory.savePhoneAnchors` -> `Person {id: 'me'}.anchors`), shows resolved `LivingDay` free windows & `Morning`/`Afternoon`/`Evening` approximate bands, groups focus picks/routines/appointments with inline WOOP hurdles and plain `Lookahead` warnings (no numeric point bars), adds `week` & Project candidates via `setHorizon`, starts `"Talk it through"` (`Prompts.DAY_PLAN_COACHING`), and offers 1-tap `handOffPlan("day")` (`"Plan in Gemini"`).
 - **Inline Prerequisite Pill (0–1 item):** If an active `ReadyChecks.Source` or `plan.nextNeed(nowMin)` exists before the next anchor, renders `"Before <time> (<owner>): <first prereq/blocker>"` with one `[Done]` action.
 
 ### Block 2: `"Do This Next"` (`NowPicker.pickActions`)
@@ -51,8 +52,9 @@
    - `4 — SUGGESTION` (non-stuck `Suggest` rules)
    - `5 — KEPT` (`Digest` items waiting for a good moment)
 2. **`Waiting`:** Active GTD Waiting For (`status == 'waiting'`, `waiting_on != 'paused'`), follow-up status, and `wake_at`.
-3. **`Agenda`:** Upcoming horizon & fixed `Appointment`s without daily point bars.
-4. **`Future`:** Non-dated `horizon in ["future", "month"]` items (BuJo Future Log / GTD Someday-Maybe).
+3. **`Agenda`:** Upcoming `Appointment`s, `STEP`s (`next_nudge_at`), key `SLOT`s, plain `Lookahead` warnings (`OVERLOAD`, `CONFLICT`, `SQUEEZE`, `IDLE` without numeric point bars), and local Stalled Projects (`openTasks == 0`).
+4. **`Future`:** Non-dated `horizon in ["future", "month"]` items (BuJo Future Log / GTD Someday-Maybe) with 1-tap `+ Today` and `→ Week` actions (`Memory.setHorizon`).
+5. **Anytime `"Plan week"`:** Top-level action combining `WeeklyReviewPack` steps, plain `Lookahead` warnings, local Stalled Projects, `"Start review"` queueing (`Memory.startPlanWeek`), and 1-tap `handOffPlan("week")` (`"Plan week in Gemini"`).
 
 ---
 
@@ -63,7 +65,10 @@
   - Before due (`!planned || squeezed`): warns at `7, 3, 1` days for `Project` and `3, 1` days for `Task`/`Routine`.
   - After due: waits `AFTER_DELAY_MS = 60` min before a single guilt-free renegotiation, up to `AFTER_DAYS = 3` days.
 - **Voice Gate (`SpeakPolicy.decide`):** Enforces active `AskWindow` ranges/per-day caps, quiet hours, neglect backoff, and digest cooldowns before waking the user aloud. User-enabled `Origin.RHYTHM` beats (Morning/Evening) are exempt from `gapMs` cooldown, free-tier `quotaUntilMs` pause, and `budget.perDay` spend.
-- **Morning Check-in (`Morning` + `MorningBrief` + `WakePlanner`):** Decoupled from overnight `FLOOR` rollover. Triggers once per day after actual delivery (`speak` start, notification `offerTalk`, or `routineOpening`) inside the approximate morning band (`Morning.START_HOUR = 6` to `Morning.END_HOUR = 12`), via unlock/interactive hooks (`ActiveModeService`, `AppWatcher`, `MainActivity.onResume`, and `WakeWorker` window alarms) with a `10:30` fallback notification if no unlock occurred. Surfaces open essentials + linked WOOP `hurdles`/`ways` (matched by `want_id` / title), offers 1–3 candidate picks on unplanned mornings, and falls back to deterministic offline text if unreachable or quota-limited.
+- **Morning Check-in (`Morning` + `MorningBrief` + `WakePlanner`):** Decoupled from overnight `FLOOR` rollover. Triggers once per day after actual delivery (`speak` start, notification `offerTalk`, or `routineOpening`) inside the approximate morning band (`Morning.START_HOUR = 6` to `Morning.END_HOUR = 12`), via unlock/interactive hooks (`ActiveModeService`, `AppWatcher`, `MainActivity.onResume`, and `WakeWorker` window alarms) with a `10:30` fallback notification if no unlock occurred. Surfaces open essentials + linked WOOP `hurdles`/`ways` (matched by `want_id` / title), offers 1–3 candidate picks on unplanned mornings, and falls back to deterministic offline text if unreachable or quota-limited. Notification tap opens nested `"day-plan"` (`Screens.DAY_PLAN`) while the `"Talk"` notification action launches Live Voice (`TalkActivity`).
+- **Band-End & Evening Wrap (`BandEnd` + `DayClose`):**
+  - `BandEnd` triggers at most once per `(day, band)` within `BandEnd.LEAD_MIN = 30` min of Morning/Afternoon end **only** when open essential routines or unclosed band focus picks remain (staying silent when closed), collapsing them into 1 gentle batch check-in (`WakeReason.BAND_END`, deterministic fallback on offline/429).
+  - `WakeReason.EVENING` feeds `DayClose.build` (`routinesDone/Total`, `doneToday`, `openTodayPicks`, `slipped`, `dueFollowUps`) + `reviewWrapLine` into evening coaching (`DayClose.promptLine`) with guilt-free Tomorrow/Week/Future closure and deterministic `DayClose.fallbackText` when offline/quota-paused.
 
 ---
 

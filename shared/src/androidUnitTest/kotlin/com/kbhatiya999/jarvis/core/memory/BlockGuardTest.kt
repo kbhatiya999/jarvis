@@ -81,7 +81,7 @@ class BlockGuardTest {
     }
 
     @Test fun theLongScreensUseBlocks() {
-        for (name in listOf("SettingsScreen.kt", "NowScreen.kt", "ParaScreen.kt", "ReviewScreen.kt", "JournalScreen.kt", "GeminiTabScreen.kt", "GeminiAutomationScreen.kt", "PermissionsScreen.kt", "ModelsScreen.kt", "AccountsScreen.kt",
+        for (name in listOf("SettingsScreen.kt", "NowScreen.kt", "DayPlanScreen.kt", "ParaScreen.kt", "ReviewScreen.kt", "JournalScreen.kt", "GeminiTabScreen.kt", "GeminiAutomationScreen.kt", "PermissionsScreen.kt", "ModelsScreen.kt", "AccountsScreen.kt",
             "CallsScreen.kt", "RoutineScreen.kt", "CheckScreen.kt", "LogsScreen.kt", "LanguagesScreen.kt", "AppearanceScreen.kt", "FreeTiersScreen.kt", "JarvisScreen.kt", "MemoryPageScreen.kt", "GeminiSetupScreens.kt")) {
             val s = java.io.File(dir, name).readText()
             assertTrue(Regex("""\b(Block|Group)\(""").containsMatchIn(s) || "GoogleUsersBlock(" in s || "KeysTab(" in s, "37/2.x: $name is made of blocks")

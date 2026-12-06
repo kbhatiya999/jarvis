@@ -11,7 +11,7 @@ import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
  * Why Jarvis woke: a talk it planned (in the graph, by the phone or by Gemini), its regular look around, the first look of the day, a retry of a
  * talk it could not deliver, a follow-up after handing something to Gemini, or (with powerful models on) a quiet night to sort.
  */
-enum class WakeReason { PLANNED, FLOOR, MORNING, RETRY, FOLLOW_UP, NIGHT_SORT, EVENING }
+enum class WakeReason { PLANNED, FLOOR, MORNING, BAND_END, RETRY, FOLLOW_UP, NIGHT_SORT, EVENING }
 
 /** One planned wake: when, why, and for a planned talk which want (and Move) it is about. Carried in the timer's payload. */
 data class WakePlan(val at: Long, val reason: WakeReason, val aboutId: String? = null, val moveId: String? = null) {
@@ -170,6 +170,8 @@ object WakePlanner {
         morningDay: String? = null,
         /** 42/1.1 Short pending window after an unlock while the `+3 s` morning timer is about to fire. */
         morningPendingUntil: Long = 0L,
+        /** 42/3.3 Optional band-end check-in candidate ([BandEnd.scheduledAt]). */
+        bandEnd: WakePlan? = null,
     ): WakePlan? {
         if (!rules.enabled) return null
         val afterTalk = if (log.lastSpokeAt > 0) log.lastSpokeAt + gap(rules, log) else 0L
@@ -181,6 +183,8 @@ object WakePlanner {
         if (log.retryAt > 0) c += WakePlan(maxOf(log.retryAt, earliest), WakeReason.RETRY, log.pendingTalkAbout)
         // 42/1.1 Decoupled morning band (exempt from gapMs/quotaUntil); added before FLOOR so ties at morning start pick MORNING.
         if (morningDay != null) nextMorning(now, rules, log, quietUntil, morningPendingUntil, clock, morningDay)?.let { c += it }
+        // 42/3.3 Optional band-end check-in candidate, added before FLOOR so ties prefer BAND_END.
+        if (bandEnd != null) c += bandEnd.copy(at = maxOf(bandEnd.at, earliest))
         // The regular look comes a floor interval after the last one (or from now, the first time), so it never pushes ahead of a planned talk.
         // 30/3.4 With quiet hours off there is still no regular look in the night window ([HourRange.NIGHT]): it waits for the morning.
         var floorAt = maxOf((if (log.lastWakeAt == 0L) now else log.lastWakeAt) + rules.floorMs, earliest)
@@ -190,7 +194,7 @@ object WakePlanner {
         // 42/1.1 Resolve quiet-hour shifts before selecting the earliest candidate so a midnight FLOOR pushed to 07:00 cannot beat a 07:00 MORNING checkpoint.
         var plan = c.map { if (rules.isQuiet(clock.hour(it.at))) it.copy(at = firstAwake(it.at, rules, clock)) else it }.minBy { it.at }
         // 40/4.1 a planned talk or a regular look waits for an ask window that is open and not used up, outside quiet hours; the quiet rules above still hold at that moment
-        if (!asks.isEmpty && (plan.reason == WakeReason.PLANNED || plan.reason == WakeReason.FLOOR)) {
+        if (!asks.isEmpty && (plan.reason == WakeReason.PLANNED || plan.reason == WakeReason.FLOOR || plan.reason == WakeReason.BAND_END)) {
             val aboutTitle = ws?.intentions?.firstOrNull { it.aboutId == plan.aboutId }?.about.orEmpty()
             val urgent = plan.reason == WakeReason.PLANNED && (ws?.deadlines?.firstOrNull { it.id == plan.aboutId }?.urgency(plan.at) ?: 0) >= Urgency.MAX
             if (!urgent) AskWindows.nextOpen(plan.at, asks, clock, ledger, plan.aboutId.orEmpty(), aboutTitle) { !rules.isQuiet(clock.hour(it)) }?.takeIf { it > plan.at }?.let { plan = plan.copy(at = it) }
@@ -243,7 +247,10 @@ interface ProactiveHost {
     fun snapshot(): com.kbhatiya999.jarvis.core.memory.local.SenseSnapshot
 
     /** Jarvis wanted to talk but could not: a notification showing [shown], a Talk button that starts the talk with [text], and an inline reply. */
-    fun offerTalk(text: String, shown: String = text)
+    fun offerTalk(text: String, shown: String = text) { offerTalk(text, shown, null) }
+
+    /** 42/3.1 Same as [offerTalk], optionally deep-linking notification tap to [openScreen] (e.g. [com.kbhatiya999.jarvis.core.Screens.DAY_PLAN]). */
+    fun offerTalk(text: String, shown: String = text, openScreen: String?) { offerTalk(text, shown) }
 
     /** A reply from a notification needs the Gemini app: a notification that copies [prompt] for it. */
     fun offerHandOff(prompt: String)
@@ -263,6 +270,10 @@ object WakeSituation {
         reviewLine: String? = null,
         /** 40/4.2 For an item at the neglect threshold: its id and the sentence that says the history in plain words ([Neglect.sentence]). */
         history: Map<String, String> = emptyMap(),
+        /** 42/3.3 What [DayClose.promptLine] adds to the evening wrap; null when none or for any other wake. */
+        dayCloseLine: String? = null,
+        /** 42/3.3 What [BandEnd.promptLine] adds to a band-end check-in; null when none or for any other wake. */
+        bandEndLine: String? = null,
     ): String = buildString {
         append("It is ").append(clock.describe(now)).append(". ")
         val several = spoken.size > 1 || offered.isNotEmpty()
@@ -289,11 +300,15 @@ object WakeSituation {
                 facts?.talk?.let { append("The last talk about it: \"").append(it).append("\". ") }
             }
             WakeReason.MORNING -> append("This is your first look of the day: the person has just unlocked the phone. ").also { if (brief != null) append(brief).append(' ') }
+            WakeReason.BAND_END -> append("This is a gentle end-of-band check-in: a time band is wrapping up and some essentials or focus picks are still open. ").also { if (!bandEndLine.isNullOrBlank()) append(bandEndLine).append(' ') }
             WakeReason.FLOOR -> append(if (spoken.isNotEmpty()) "This is your regular look around; nothing was planned for now, but these are urgent. Raise only these, nothing else. " else "This is your regular look around; nothing was planned for now. ")
             WakeReason.RETRY -> append("A moment ago you wanted to raise something but could not reach them (busy or away); see if it still matters. ")
             WakeReason.FOLLOW_UP -> append("Earlier you handed something to the Gemini app; see whether the plan changed and say so. ")
             WakeReason.NIGHT_SORT -> append("It is night and the phone is charging: sort what is unsorted (you are the deep side for this). ")
-            WakeReason.EVENING -> append("It is evening, your look back at the day: what got done, what slipped, what tomorrow needs. Raise one thing if it matters, otherwise stay quiet. ").also { if (reviewLine != null) append(reviewLine).append(' ') }
+            WakeReason.EVENING -> append("It is evening, your look back at the day: what got done, what slipped, what tomorrow needs. Raise one thing if it matters, otherwise stay quiet. ").also {
+                if (!dayCloseLine.isNullOrBlank()) append(dayCloseLine).append(' ')
+                if (reviewLine != null) append(reviewLine).append(' ')
+            }
         }
         // 30/3.3 the look, the morning, the evening and the follow-up are given what is urgent, in order, as the planned talk is.
         if (plan.reason != WakeReason.PLANNED && plan.reason != WakeReason.RETRY && (spoken.isNotEmpty() || offered.isNotEmpty())) {

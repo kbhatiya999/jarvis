@@ -313,6 +313,9 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     /** Whether the next voice session starts in journal mode (set by [startJournalTalk], used once when the session is made). */
     private var journalPrompt = false
 
+    /** 42/3.1 Whether the next voice session starts in Day Plan coaching mode (set by [startDayPlanTalk], used once). */
+    private var dayPlanPrompt = false
+
     /**
      * Talk from the Journal screen (09/3.3): the ordinary voice talk, with one more paragraph in its prompt (listen, one gentle question at most, keep their own words with `save_journal`). While
      * a talk is going this stops it; if a session is already open (the mic was paused) the same paragraph goes in as a context turn.
@@ -323,6 +326,15 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         journalPrompt = fresh
         toggleVoice()
         if (!fresh) session?.sendText(Prompts.JOURNAL_NUDGE)
+    }
+
+    /** 42/3.1 Talk it through from Day Plan: opens Live Voice with [Prompts.DAY_PLAN_COACHING]. */
+    fun startDayPlanTalk() {
+        if (listening) return toggleVoice()
+        val fresh = session == null
+        dayPlanPrompt = fresh
+        toggleVoice()
+        if (!fresh) session?.sendText("(${Prompts.DAY_PLAN_COACHING})")
     }
 
     fun endSession() {
@@ -352,13 +364,23 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         endAfterTurn = false
         val token = Any().also { currentToken = it }
         val journal = journalPrompt
-        val extra = if (journal) Prompts.JOURNAL_MODE else null
+        val dayPlan = dayPlanPrompt
+        val extra = when {
+            journal -> Prompts.JOURNAL_MODE
+            dayPlan -> Prompts.DAY_PLAN_COACHING
+            else -> null
+        }
         journalPrompt = false
+        dayPlanPrompt = false
         viewing = null // 22/5: the talk's own thread is what the screen shows now
         return jarvis.createSession(jarvis.systemPrompt(extra), Callbacks(token)).also {
             session = it
             OneJarvis.chat = it
-            it.talk.where = if (journal) "chat screen, journal" else "chat screen" // 16/3.1; 22/3.1 the thread's origin
+            it.talk.where = when {
+                journal -> "chat screen, journal"
+                dayPlan -> "day plan"
+                else -> "chat screen"
+            } // 16/3.1; 22/3.1 the thread's origin
             writer = jarvis.chats.writerFor(it.talk) // 22/3.1
             it.connect()
         }
