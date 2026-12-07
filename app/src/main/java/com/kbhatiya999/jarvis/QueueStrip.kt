@@ -38,12 +38,16 @@ fun QueueStrip(vm: JarvisViewModel) {
     memory.settings.live()
     memory.changes.entries.observe()
     memory.workingSet.observe()
+    memory.queue.failed.observe()
     val view = memory.queueView()
     var open by rememberSaveable { mutableStateOf(false) }
-    if (!view.any) return
+    if (!view.any && view.failedWrites == 0 && view.splitNotice == null) return
+    val summary = view.title() + if (view.failedWrites > 0) " · ${view.failedWrites} failed" else ""
     Column(Modifier.well(0.dp)) {
         HorizontalDivider(color = Ui.Line)
         if (open) {
+            view.splitNotice?.let { Text(it, fontSize = 12.sp, color = Ui.Warn, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
+            if (view.failedWrites > 0) Text("${view.failedWrites} failed local write${if (view.failedWrites == 1) "" else "s"} — open Sync to retry or dismiss", fontSize = 12.sp, color = Ui.Warn, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             val cap = (LocalConfiguration.current.screenHeightDp * 0.4f).dp
             Column(Modifier.heightIn(max = cap).verticalScroll(rememberScrollState())) {
                 view.entries.forEach { e ->
@@ -64,7 +68,7 @@ fun QueueStrip(vm: JarvisViewModel) {
             Modifier.fillMaxWidth().clickable(onClickLabel = if (open) "Hide the queue" else "Show the queue", role = Role.Button) { open = !open }.heightIn(min = 40.dp).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(view.title(), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(summary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             Text(if (open) "▾" else "▴", color = Ui.Muted, fontSize = 16.sp)
         }
     }

@@ -22,6 +22,7 @@ import androidx.compose.material3.AlertDialog
 import com.kbhatiya999.jarvis.core.memory.HandOverHelp
 import com.kbhatiya999.jarvis.core.memory.Basics
 import com.kbhatiya999.jarvis.core.memory.Memory
+import com.kbhatiya999.jarvis.core.memory.Offload
 import com.kbhatiya999.jarvis.core.memory.SkillUpdate
 import kotlinx.coroutines.launch
 
@@ -62,6 +63,7 @@ fun GeminiTabScreen(vm: JarvisViewModel) {
     val clock = vm.jarvis.agent.clock
     val (status, _) = skillStatus(vm)
     val ws = memory.workingSet.observe()?.takeIf { memory.currentWorkingSet() != null }
+    val failedCount = memory.queue.failed.observe()
     var note by remember { mutableStateOf<String?>(null) }
     var reading by remember { mutableStateOf(false) }
     var handing by remember { mutableStateOf(false) }
@@ -89,6 +91,10 @@ fun GeminiTabScreen(vm: JarvisViewModel) {
                 Hint(backlog.title(clock.now()).removePrefix("Waiting for Gemini: "))
                 settings.geminiCardNotes().forEach { Hint(it) }
             } else Hint(if (settings.pendingHandOffs().isNotEmpty()) "Handed over: Jarvis tells you what changed." else "Nothing is waiting.")
+            settings.lastSplitNotice?.let { Hint(it, Ui.Warn) }
+            if (settings.handoverBatchSize != Offload.BATCH_100) {
+                Hint("Batch limit: ${Offload.batchLabel(settings.handoverBatchSize)} items per handover (change in Automation).")
+            }
             tray.forEach { item ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(item.text.take(90), fontSize = 14.sp, modifier = Modifier.weight(1f))
@@ -111,6 +117,28 @@ fun GeminiTabScreen(vm: JarvisViewModel) {
                 }
             }
             note?.let { Hint(it) }
+        }
+        if (failedCount > 0) Block("Failed local writes") {
+            val kinds = memory.queue.setAside().map { it.kind }.distinct().joinToString(", ")
+            Hint(
+                "$failedCount local write${if (failedCount == 1) "" else "s"} failed after 8 attempts and were set aside" +
+                    (if (kinds.isNotEmpty()) " ($kinds)." else "."),
+                Ui.Warn,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppButton("Retry", ButtonKind.Primary, compact = true) {
+                    scope.launch {
+                        val retried = memory.retryFailedWrites()
+                        note = if (retried > 0) "Retried $retried failed local write${if (retried == 1) "" else "s"}." else null
+                    }
+                }
+                AppButton("Dismiss", ButtonKind.Text, compact = true) {
+                    scope.launch {
+                        val dismissed = memory.dismissFailedWrites()
+                        note = if (dismissed > 0) "Dismissed $dismissed failed local write${if (dismissed == 1) "" else "s"}." else null
+                    }
+                }
+            }
         }
         // 14/3.3 The Basics: a snapshot with its age, never the truth
         val basicsNow = System.currentTimeMillis()

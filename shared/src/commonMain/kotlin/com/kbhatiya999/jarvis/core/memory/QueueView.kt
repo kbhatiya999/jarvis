@@ -19,7 +19,11 @@ object QueueView {
     /** One line. [id] is the change id (UNDO), the tray id (DROP) or the Capture id (talk). [n] is how many items the line stands for (the graph's other talks are one line). */
     data class Entry(val kind: Kind, val id: String, val text: String, val at: Long, val action: Action, val n: Int = 1)
 
-    data class View(val entries: List<Entry>) {
+    data class View(
+        val entries: List<Entry>,
+        val splitNotice: String? = null,
+        val failedWrites: Int = 0,
+    ) {
         /** The number the strip shows: the card's talks + the phone's changes + requests. */
         val count: Int get() = entries.sumOf { it.n }
         val any: Boolean get() = count > 0
@@ -31,17 +35,36 @@ object QueueView {
      * Entries are oldest first. [describe] words a time ("today 14:00") for a phone change.
      */
     fun of(
-        ready: List<ChangesReady.Ready>, changes: List<PhoneChange>, tray: List<TrayItem>, graphWaiting: Int = 0, graphOldestMs: Long? = null, describe: (Long) -> String = { it.toString() },
+        ready: List<ChangesReady.Ready>,
+        changes: List<PhoneChange>,
+        tray: List<TrayItem>,
+        graphWaiting: Int = 0,
+        graphOldestMs: Long? = null,
+        describe: (Long) -> String = { it.toString() },
+        handedOverReady: List<ChangesReady.Ready> = emptyList(),
+        splitNotice: String? = null,
+        failedWrites: Int = 0,
     ): View {
         val talks = ready.map { Entry(Kind.TALK, it.capture, talkText(it), it.at, Action.NONE) }
-        val unnamed = graphWaiting - ready.size
+        val readyIds = ready.mapTo(HashSet()) { it.capture }
+        val preservedLimit = (graphWaiting - ready.size).coerceAtLeast(0)
+        val preserved = if (preservedLimit > 0 && handedOverReady.isNotEmpty()) {
+            handedOverReady.filterNot { it.capture in readyIds }
+                .distinctBy { it.capture }
+                .sortedBy { it.at }
+                .take(preservedLimit)
+                .map { Entry(Kind.TALK, it.capture, talkText(it), it.at, Action.NONE) }
+        } else {
+            emptyList()
+        }
+        val unnamed = (graphWaiting - ready.size - preserved.size).coerceAtLeast(0)
         val more = if (unnamed > 0) listOf(Entry(Kind.TALK, "graph", "$unnamed more in your memory's inbox", graphOldestMs ?: 0L, Action.NONE, unnamed)) else emptyList()
         val phone = changes.filter { it.forGemini }.map {
             Entry(Kind.CHANGE, it.id, PhoneChangeText.describe(it, describe).replaceFirstChar { c -> c.uppercase() }, it.at, if (undoable(it)) Action.UNDO else Action.NONE)
         }
         val requests = tray.filterNot { it.text.startsWith(ChangesReady.REQUEST) || it.text.startsWith(Memory.PHONE_REQUEST) }
             .map { Entry(Kind.REQUEST, it.id, it.text.replace('\n', ' ').take(90), it.at, Action.DROP) }
-        return View((talks + more + phone + requests).sortedBy { it.at })
+        return View((talks + preserved + more + phone + requests).sortedBy { it.at }, splitNotice = splitNotice, failedWrites = failedWrites)
     }
 
     /** The same rule as Today's Undo: still unsent, travels as a PhoneChange and not in the outbox. */

@@ -35,10 +35,39 @@ class WriteQueue(private val platform: Platform) {
     /** How many writes are waiting: the screens show it. */
     val pending = Watchable(load(FILE).size)
 
+    /** How many writes were set aside after [MAX_ATTEMPTS] refusals: the screens show it. */
+    val failed = Watchable(load(FAILED).size)
+
     fun items(): List<QueuedWrite> = load(FILE)
 
     /** Writes the graph refused [MAX_ATTEMPTS] times, kept for a person to look at. */
     fun setAside(): List<QueuedWrite> = load(FAILED)
+
+    /** Moves set-aside writes back into the active outbox with reset attempt counts. Returns how many were moved. */
+    suspend fun retrySetAside(): Int = lock.withLock {
+        val setAsideList = load(FAILED)
+        if (setAsideList.isEmpty()) {
+            failed.value = 0
+            return@withLock 0
+        }
+        val active = load(FILE)
+        val activeIds = active.mapTo(HashSet()) { it.id }
+        val toMove = setAsideList.filterNot { it.id in activeIds }.distinctBy { it.id }.map { it.copy(attempts = 0) }
+        val merged = active + toMove
+        save(FILE, merged)
+        save(FAILED, emptyList())
+        pending.value = merged.size
+        failed.value = 0
+        toMove.size
+    }
+
+    /** Discards all set-aside writes. Returns how many were discarded. */
+    suspend fun dismissSetAside(): Int = lock.withLock {
+        val n = load(FAILED).size
+        if (n > 0) save(FAILED, emptyList())
+        failed.value = 0
+        n
+    }
 
     fun add(w: QueuedWrite) {
         val list = load(FILE).filterNot { it.id == w.id } + w
@@ -94,7 +123,9 @@ class WriteQueue(private val platform: Platform) {
         // Items refused too often are set aside, not lost.
         val (alive, dead) = keep.partition { it.attempts < MAX_ATTEMPTS }
         if (dead.isNotEmpty()) {
-            save(FAILED, load(FAILED) + dead)
+            val failedList = load(FAILED).filterNot { f -> dead.any { d -> d.id == f.id } } + dead
+            save(FAILED, failedList)
+            failed.value = failedList.size
             JarvisLog.w(TAG, "${dead.size} write(s) set aside after $MAX_ATTEMPTS refusals: ${dead.joinToString { it.kind }}")
         }
         list = alive

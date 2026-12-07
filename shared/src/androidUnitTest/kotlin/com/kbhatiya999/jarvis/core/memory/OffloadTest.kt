@@ -28,7 +28,8 @@ class OffloadTest {
             neo4jUrl = "neo4j+s://test.databases.neo4j.io"; neo4jUser = "neo4j"; neo4jPassword = "pw"
             powerful = false; skillAdded = false; offloadFirst = true
             resetChosen(TaskClass.LIGHT); resetChosen(TaskClass.HEAVY)
-            clearWaiting(); clearPendingHandOffs(); setDeferred(emptyList()); geminiQuotaUntil = 0L
+            clearWaiting(); clearPendingHandOffs(); clearHandedOverReady(); setDeferred(emptyList()); geminiQuotaUntil = 0L
+            handoverBatchSize = Offload.BATCH_100; lastSplitNotice = null
             ModelCatalog.listed().forEach { clearModelStats(it.ref) }
         }
         jarvis.saveApiKey("gemini-test-key")
@@ -92,6 +93,87 @@ class OffloadTest {
         assertTrue(captions().any { "Sent 100 of 105 — 5 still queued" in it }, captions().toString())
     }
 
+    @Test fun writeWaitingRetainsMoreThan120ItemsWithZeroSilentEviction() {
+        val (m, _) = memory(FakeChat())
+        repeat(135) { i ->
+            m.settings.addWaiting(item(i + 1, "waiting item ${i + 1}"))
+        }
+        val stored = m.settings.waiting()
+        assertEquals(135, stored.size)
+        assertEquals("t1", stored.first().id)
+        assertEquals("t135", stored.last().id)
+    }
+
+    @Test fun handoverBatchSizeSupports50_100DefaultAndAllWhileEnforcingCharLimit() = runBlocking<Unit> {
+        val (m, host) = memory(FakeChat())
+        assertEquals(Offload.BATCH_100, m.settings.handoverBatchSize)
+
+        // BATCH_50 sends 50 of 110 and leaves 60
+        m.settings.handoverBatchSize = Offload.BATCH_50
+        assertEquals(Offload.BATCH_50, m.settings.handoverBatchSize)
+        repeat(110) { i -> m.settings.addWaiting(item(i + 1, "compact item $i")) }
+        m.copyWaiting(interactive = true)
+        assertEquals(60, m.settings.waiting().size)
+
+        // BATCH_100 (default) sends 100 of 110 and leaves 10
+        m.settings.clearWaiting()
+        m.settings.handoverBatchSize = Offload.BATCH_100
+        assertEquals(Offload.BATCH_100, m.settings.handoverBatchSize)
+        repeat(110) { i -> m.settings.addWaiting(item(i + 1, "compact item $i")) }
+        m.copyWaiting(interactive = true)
+        assertEquals(10, m.settings.waiting().size)
+
+        // BATCH_ALL (0) sends all 135 compact items in one go
+        m.settings.clearWaiting()
+        m.settings.handoverBatchSize = Offload.BATCH_ALL
+        assertEquals(Offload.BATCH_ALL, m.settings.handoverBatchSize)
+        repeat(135) { i -> m.settings.addWaiting(item(i + 1, "compact item $i")) }
+        m.copyWaiting(interactive = true)
+        assertTrue(m.settings.waiting().isEmpty())
+
+        // Even under BATCH_ALL (0), a huge bundle still enforces Offload.BUNDLE_MAX_CHARS (80_000) cleanly
+        val long = (1..5).map { item(it, "x".repeat(25_000)) }
+        val taken = HandOff.bundled(long, now, Offload.maxItemsFor(Offload.BATCH_ALL))
+        assertTrue(taken.size in 1..3, "expected 1..3 items under 80k limit, got ${taken.size}")
+        assertTrue(HandOff.bundle(taken, now, maxItems = Offload.maxItemsFor(Offload.BATCH_ALL)).length <= Offload.BUNDLE_MAX_CHARS + 600)
+
+        long.forEach { m.settings.addWaiting(it) }
+        val beforePrompts = host!!.prompts.size
+        m.copyWaiting(interactive = true)
+        assertEquals(beforePrompts + 1, host.prompts.size)
+        assertTrue(host.prompts.last().first.length <= Offload.BUNDLE_MAX_CHARS + 600)
+        assertTrue(m.settings.waiting().isNotEmpty(), "remaining huge items wait in the tray")
+        assertTrue(m.settings.lastSplitNotice != null)
+    }
+
+    @Test fun copyWaitingPersistsSplitNoticePreservesBasicsPendingHandOffAndClearsWhenDoneOrCleared() = runBlocking<Unit> {
+        val (m, _) = memory(FakeChat())
+        m.settings.handoverBatchSize = Offload.BATCH_100
+        m.settings.addWaiting(TrayItem("b0", Basics.REQUEST, 0L, Source.NOTIFICATION, "basics refresh"))
+        repeat(104) { i ->
+            m.settings.addWaiting(item(i + 1, "queued item ${i + 1}"))
+        }
+        val firstNote = m.copyWaiting(interactive = true)
+        val expectedSplit = "Sent 100 of 105 — 5 still queued (queued item 100; queued item 101; queued item 102...)."
+        assertEquals(expectedSplit, m.settings.lastSplitNotice)
+        assertTrue(expectedSplit in firstNote, firstNote)
+        val pending = m.settings.pendingHandOffs()
+        assertTrue(pending.size in 1..2, "records at most 1-2 batch PendingHandOff entries: $pending")
+        assertTrue(pending.any { it.request == Basics.REQUEST }, "preserves Basics.REQUEST alongside 100+ items: $pending")
+
+        // Remaining items finish sending -> clears lastSplitNotice
+        m.copyWaiting(interactive = true)
+        assertTrue(m.settings.waiting().isEmpty())
+        assertNull(m.settings.lastSplitNotice)
+
+        // Clearing the tray while splitNotice is persisted -> also clears lastSplitNotice
+        repeat(105) { i -> m.settings.addWaiting(item(i + 1, "queued item ${i + 1}")) }
+        m.copyWaiting(interactive = true)
+        assertTrue(m.settings.lastSplitNotice != null)
+        m.settings.clearWaiting()
+        assertNull(m.settings.lastSplitNotice)
+    }
+
     // ---- the whole way through
 
     @Test fun aRequestWaitsInTheTrayAndTheChatGetsACardWithNothingCopiedYet() = runBlocking<Unit> {
@@ -116,7 +198,9 @@ class OffloadTest {
         assertEquals("Copied (fake).", note)
         assertEquals(1, host!!.prompts.size); assertEquals(last.prompt to true, host.prompts.single())
         assertTrue(m.settings.waiting().isEmpty(), "what was copied no longer waits")
-        assertEquals(listOf("one", "two"), m.settings.pendingHandOffs().map { it.request }, "it is sent, and Jarvis looks at memory when the person is back")
+        val pending = m.settings.pendingHandOffs().map { it.request }
+        assertEquals(1, pending.size, "one batch pending record per handover: $pending")
+        assertTrue("2 requests" in pending.single() && "one" in pending.single(), "it is sent, and Jarvis looks at memory when the person is back: $pending")
         assertTrue(captions().any { it.startsWith("copied for Gemini · 2 requests · carry on there") }, captions().toString())
         // a card whose request already left copies its own prompt again
         m.openGemini(last.prompt)

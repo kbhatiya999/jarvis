@@ -485,6 +485,7 @@ class Memory internal constructor(
         handOffStarted() // 30/4.3
         val prompt = ChangesReady.prompt(list, jarvis.agent.clock.nowForPrompt())
         val note = host.handOff(prompt, interactive, target)
+        settings.addHandedOverReady(list)
         settings.addPendingHandOff(PendingHandOff(HandOff.requestOf(prompt), now))
         settings.clearChangesReady()
         host.clearChangesReady()
@@ -637,6 +638,8 @@ class Memory internal constructor(
             val st = c.capture?.let { info.captures[it] }?.let(::map) ?: continue
             if (c.transport == Transport.CAPTURE) changes.settle(c.id, st, if (st == ChangeStatus.REJECTED) "Gemini found nothing to keep" else c.note)
         }
+        val settledCaptures = info.captures.filterValues { map(it) in setOf(ChangeStatus.APPLIED, ChangeStatus.REJECTED) }.keys
+        settings.settleHandedOverReady(settledCaptures, clearAll = info.capturesWaiting == 0)
         changes.prune(now)
         val newlySettled = changes.all().filter { was[it.id]?.let { w -> w != it.status } == true && (it.settled || it.status == ChangeStatus.NEEDS_ASKING) }
         if (newlySettled.isNotEmpty()) lastSettledAt = now // 33/4.4 an answer to a hand-off, even with no new Event
@@ -767,7 +770,7 @@ class Memory internal constructor(
         if (!settings.neo4jConfigured || !settings.graphReady) return null
         val tz = currentWorkingSet()?.tz ?: jarvis.agent.clock.zoneName()
         return try {
-            val tracked = changes.all().mapNotNull { it.capture }.distinct().takeLast(40)
+            val tracked = (changes.all().mapNotNull { it.capture } + settings.changesReady().map { it.capture } + settings.handedOverReady().map { it.capture }).distinct().takeLast(200)
             // 33/4.1 the entries sent and not seen settled are asked for by id, whatever their age
             val sentIds = changes.all().filter { it.transport == Transport.PHONE_CHANGE && (it.status == ChangeStatus.SENT || it.status == ChangeStatus.NEEDS_ASKING) }.sortedBy { it.at }.map { it.id }.takeLast(100)
             val row = com.kbhatiya999.jarvis.core.memory.local.WorkingSetReader.readRow(graph, tz, tracked, sentIds) ?: return null
@@ -1204,17 +1207,24 @@ class Memory internal constructor(
         // 36/3.1 Nothing opens Gemini unless the person is in front of the Gemini tab and taps its button: a spoken request, a talk or a notification only queues and offers the tab.
         if (!interactive) return host.offerTab(settings.waiting().size)
         val totalBefore = settings.waiting().size
-        val items = HandOff.bundled(settings.waiting(), jarvis.agent.clock.nowForPrompt())
-        if (items.isEmpty()) return host.openGemini(interactive, target)
+        val maxItems = Offload.maxItemsFor(settings.handoverBatchSize)
+        val items = HandOff.bundled(settings.waiting(), jarvis.agent.clock.nowForPrompt(), maxItems)
+        if (items.isEmpty()) {
+            settings.lastSplitNotice = null
+            return host.openGemini(interactive, target)
+        }
         // 14/8.3 the conversation so far is written first, so Gemini can read it (talk=<id> in the context line).
         captureTypedThreads(force = true) // 22/3.6: the typed chats so far reach the inbox before Gemini is asked
-        val note = host.handOff(HandOff.bundle(items, jarvis.agent.clock.nowForPrompt(), recordTalks(force = true)), interactive, target)
+        val note = host.handOff(HandOff.bundle(items, jarvis.agent.clock.nowForPrompt(), recordTalks(force = true), maxItems), interactive, target)
         if (note.startsWith("Queued.")) return note
-        items.forEach { settings.addPendingHandOff(PendingHandOff(it.text, now)) }
+        val batchSummary = if (items.size == 1) items.single().text else "${items.size} requests (e.g. ${items.first().text.take(40)})"
+        settings.addPendingHandOff(PendingHandOff(batchSummary, now))
+        if (items.size > 1 && items.any { it.text == Basics.REQUEST }) settings.addPendingHandOff(PendingHandOff(Basics.REQUEST, now))
         settings.removeWaiting(items)
         val rest = settings.waiting()
         val left = rest.size
         val splitNotice = if (left > 0) "Sent ${items.size} of $totalBefore — $left still queued (${rest.take(3).joinToString("; ") { it.text.take(40) }}${if (left > 3) "..." else ""})." else null
+        settings.lastSplitNotice = splitNotice
         jarvis.chats.note(
             Message.ROUTE,
             "copied for Gemini · ${items.size} request${if (items.size == 1) "" else "s"} · carry on there; I will look at memory when you are back" +
@@ -2566,8 +2576,20 @@ class Memory internal constructor(
     /** 40/3.1 What waits for Gemini, line by line: the same sources as [backlog] (so its count matches the card and what Hand over sends). The queue strip draws it. */
     fun queueView(): QueueView.View {
         val sync = currentWorkingSet()?.sync
-        return QueueView.of(settings.changesReady(), changes.all(), settings.waiting(), sync?.capturesWaiting ?: 0, sync?.capturesOldestMs, jarvis.agent.clock::describe)
+        return QueueView.of(
+            settings.changesReady(), changes.all(), settings.waiting(),
+            sync?.capturesWaiting ?: 0, sync?.capturesOldestMs, jarvis.agent.clock::describe,
+            handedOverReady = settings.handedOverReady(),
+            splitNotice = settings.lastSplitNotice,
+            failedWrites = queue.failed.value,
+        )
     }
+
+    /** Retries local writes set aside in [WriteQueue.FAILED] by moving them back to the outbox and flushing. */
+    suspend fun retryFailedWrites(): Int = queue.retrySetAside().also { if (it > 0) flushQueue() }
+
+    /** Discards local writes set aside in [WriteQueue.FAILED]. */
+    suspend fun dismissFailedWrites(): Int = queue.dismissSetAside()
 
     /** 38/2.2 The Basics are older than [Basics.STALE_MS] (or missing) in the copy the phone holds, and a refresh was not asked for within [Basics.REPEAT_GUARD_MS]. Unknown (memory not read yet): not due. */
     private fun basicsDue(): Boolean {
@@ -2633,6 +2655,7 @@ class Memory internal constructor(
         val mine = settings.waiting().filter { t -> t.text !in derivedTexts && !t.text.startsWith(ChangesReady.REQUEST) && !t.text.startsWith(PHONE_REQUEST) && !t.text.startsWith(Neglect.REQUEST) }
         settings.clearWaiting()
         (derived + mine).forEach { settings.addWaiting(it) }
+        if (ready.isNotEmpty()) settings.addHandedOverReady(ready)
         settings.clearChangesReady(); host.clearChangesReady()
         val note = copyWaiting(interactive, target)
         return listOfNotNull(note, unsentNote).joinToString(" ")
@@ -3835,9 +3858,13 @@ class Memory internal constructor(
                     copyWaiting(interactive = false)
                     false
                 }
+                val split = settings.lastSplitNotice?.takeIf { launched }
                 reply(
-                    if (launched) result("Opened Gemini and copied your request. Say a brief goodbye like 'Opening Gemini now' and call end_conversation.")
-                    else result("Phone is locked or busy, so I queued it in a notification. Tell them briefly they can tap the notification to open Gemini, then call end_conversation."),
+                    when {
+                        launched && split != null -> result("Opened Gemini and copied your request. Note: $split Tell the user briefly that remaining items stay queued for next time, say goodbye, and call end_conversation.")
+                        launched -> result("Opened Gemini and copied your request. Say a brief goodbye like 'Opening Gemini now' and call end_conversation.")
+                        else -> result("Phone is locked or busy, so I queued it in a notification. Tell them briefly they can tap the notification to open Gemini, then call end_conversation.")
+                    },
                 )
             } catch (e: CancellationException) {
                 throw e

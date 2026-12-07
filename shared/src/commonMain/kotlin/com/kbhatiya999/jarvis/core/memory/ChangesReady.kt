@@ -11,7 +11,7 @@ object ChangesReady {
     data class Ready(val capture: String, val changes: Int, val needYes: Int, val at: Long)
 
     /** At most this many talks are remembered (the oldest dropped); Gemini finds the rest itself. */
-    const val MAX_KEPT = 100
+    const val MAX_KEPT = 200
 
     /** The request the hand-off sends, in the words the skill's `ask.inbox` listens for. */
     const val REQUEST = "file my talks"

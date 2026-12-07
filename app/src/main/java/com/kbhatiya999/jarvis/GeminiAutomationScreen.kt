@@ -28,7 +28,8 @@ fun GeminiAutomationScreen(vm: JarvisViewModel) {
             SettingRow("offload-first", vm)
             SettingRow("gemini-in-browser", vm)
             SettingRow("changes-ready", vm)
-            SettingRow("gemini-basics-morning", vm, last = true)
+            SettingRow("gemini-basics-morning", vm)
+            SettingRow("handover-batch-size", vm, last = true)
         }
         Group("Typing into Gemini for me (experimental)") {
             PrefRow(

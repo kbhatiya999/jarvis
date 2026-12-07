@@ -40,7 +40,8 @@ class TalkHandOffTest {
         var list = TalkHandOff.add(emptyList(), TalkHandOff.Ask("Plan it", "x"))
         list = TalkHandOff.add(list, TalkHandOff.Ask("plan it.", "y"))
         assertEquals(1, list.size, "once per words")
-        repeat(10) { list = TalkHandOff.add(list, TalkHandOff.Ask("q$it", "x")) }
+        assertEquals(20, TalkHandOff.MAX_ASKS)
+        repeat(TalkHandOff.MAX_ASKS + 5) { list = TalkHandOff.add(list, TalkHandOff.Ask("q$it", "x")) }
         assertEquals(TalkHandOff.MAX_ASKS, list.size)
     }
 

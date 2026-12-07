@@ -1233,6 +1233,54 @@ class MemorySettings(
     fun clearChangesReady() = writeChangesReady(emptyList())
     private fun writeChangesReady(list: List<ChangesReady.Ready>) { writeObjects("changes_ready", list) { obj("c" to it.capture, "n" to it.changes, "y" to it.needYes, "t" to it.at) }; bump() }
 
+    /** The captured talks handed over to Gemini whose open metadata is kept until the graph settles them. */
+    fun handedOverReady(): List<ChangesReady.Ready> = readObjects("handed_over_ready") {
+        ChangesReady.Ready(it.str("c"), it.long("n").toInt(), it.long("y").toInt(), it.long("t"))
+    }
+    fun addHandedOverReady(items: Collection<ChangesReady.Ready>) {
+        if (items.isEmpty()) return
+        val byCapture = LinkedHashMap<String, ChangesReady.Ready>()
+        for (existing in handedOverReady()) byCapture[existing.capture] = existing
+        for (item in items) {
+            byCapture.remove(item.capture)
+            byCapture[item.capture] = item
+        }
+        val merged = byCapture.values.toList().takeLast(ChangesReady.MAX_KEPT)
+        writeObjects("handed_over_ready", merged) { obj("c" to it.capture, "n" to it.changes, "y" to it.needYes, "t" to it.at) }
+        bump()
+    }
+    fun settleHandedOverReady(settledCaptureIds: Set<String>, clearAll: Boolean = false) {
+        if (clearAll) {
+            clearHandedOverReady()
+            return
+        }
+        if (settledCaptureIds.isEmpty()) return
+        val before = handedOverReady()
+        val kept = before.filterNot { it.capture in settledCaptureIds }
+        if (kept.size == before.size) return
+        writeObjects("handed_over_ready", kept) { obj("c" to it.capture, "n" to it.changes, "y" to it.needYes, "t" to it.at) }
+        bump()
+    }
+    fun clearHandedOverReady() {
+        store.set("handed_over_ready", null)
+        bump()
+    }
+
+    var handoverBatchSize: Int
+        get() = store.get("handover_batch_size")?.toIntOrNull()?.takeIf { it in Offload.BATCH_OPTIONS } ?: Offload.BATCH_100
+        set(v) {
+            val normalized = if (v in Offload.BATCH_OPTIONS) v else Offload.BATCH_100
+            store.set("handover_batch_size", normalized.toString())
+            bump()
+        }
+
+    var lastSplitNotice: String?
+        get() = store.get("last_split_notice")?.takeIf { it.isNotEmpty() }
+        set(v) {
+            store.set("last_split_notice", v?.takeIf { it.isNotEmpty() })
+            bump()
+        }
+
     var offloadFirst: Boolean
         get() = store.get("offload_first") != "false"
         set(v) { store.set("offload_first", v.toString()); bump() }
@@ -1247,7 +1295,8 @@ class MemorySettings(
     }
 
     private fun writeWaiting(items: List<TrayItem>) {
-        writeObjects("tray", items.takeLast(120)) { obj("i" to it.id, "r" to it.text, "t" to it.at, "s" to it.source.name, "w" to it.why, "v" to stringListJson(it.saved), "c" to (it.captured ?: "")) }
+        writeObjects("tray", items) { obj("i" to it.id, "r" to it.text, "t" to it.at, "s" to it.source.name, "w" to it.why, "v" to stringListJson(it.saved), "c" to (it.captured ?: "")) }
+        if (items.isEmpty()) store.set("last_split_notice", null)
         bump()
     }
 
@@ -1259,7 +1308,7 @@ class MemorySettings(
 
     // ---- queues
     fun pendingHandOffs(): List<PendingHandOff> = readObjects("pending") { PendingHandOff(it.str("r"), it.long("t")) }
-    fun addPendingHandOff(h: PendingHandOff) = writeObjects("pending", (pendingHandOffs() + h).takeLast(5)) { obj("r" to it.request, "t" to it.at) }
+    fun addPendingHandOff(h: PendingHandOff) = writeObjects("pending", (pendingHandOffs() + h).takeLast(20)) { obj("r" to it.request, "t" to it.at) }
     fun clearPendingHandOffs() { store.set("pending", null) }
 
     fun deferred(): List<DeferredRequest> = readObjects("deferred") {

@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import com.kbhatiya999.jarvis.core.ListenMode
 import com.kbhatiya999.jarvis.core.ActiveMode
 import com.kbhatiya999.jarvis.core.TalkAudio
+import com.kbhatiya999.jarvis.core.memory.Offload
 import com.kbhatiya999.jarvis.core.memory.Preflight
 
 /**
@@ -565,6 +566,16 @@ internal object SettingCatalog {
                 if (settings.geminiBasicsMorning) "On: the first look of the day queues a refresh of the Basics (what is overdue, the real priorities) when they were not written today" else "Off: refresh them yourself from Today",
                 settings.geminiBasicsMorning, last,
             ) { settings.geminiBasicsMorning = it }
+        },
+        SettingEntry("handover-batch-size", "Gemini", "Items per handover", GEMINI) { vm, last ->
+            val settings = vm.jarvis.memory.settings.live()
+            ChoiceRow(
+                "Items per handover",
+                "50 or 100 items go per handover bundle (100 by default), or All up to 80,000 characters.",
+                Offload.BATCH_OPTIONS.map { it to Offload.batchLabel(it) },
+                settings.handoverBatchSize,
+                last,
+            ) { settings.handoverBatchSize = it }
         },
         SettingEntry("brief-cooldown-today", "Limits", "How often the today brief may run", COACHING) { vm, last -> BriefCooldownRow(vm, com.kbhatiya999.jarvis.core.memory.Briefs.Kind.TODAY, last) },
         SettingEntry("brief-cooldown-checkin", "Limits", "How often the check-in may run", COACHING) { vm, last -> BriefCooldownRow(vm, com.kbhatiya999.jarvis.core.memory.Briefs.Kind.CHECKIN, last) },

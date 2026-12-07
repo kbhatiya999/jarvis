@@ -2,6 +2,7 @@ package com.kbhatiya999.jarvis.core.memory
 
 import com.kbhatiya999.jarvis.core.FakePlatform
 import com.kbhatiya999.jarvis.core.Jarvis
+import com.kbhatiya999.jarvis.core.Talk
 import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
 import com.kbhatiya999.jarvis.core.memory.local.ChangeStatus
 import com.kbhatiya999.jarvis.core.memory.local.ChangeTarget
@@ -43,7 +44,8 @@ class HandOverEverythingTest {
         m.handOffHost = host
         m.scope = CoroutineScope(Dispatchers.Unconfined)
         m.settings.apply {
-            inboxWall = true; clearChangesReady(); clearPendingHandOffs(); clearWaiting(); saveLedger(Ledger.EMPTY); saveWakeLog(WakeLog()); quietUntil = 0L
+            inboxWall = true; clearChangesReady(); clearHandedOverReady(); clearPendingHandOffs(); clearWaiting(); saveLedger(Ledger.EMPTY); saveWakeLog(WakeLog()); quietUntil = 0L
+            handoverBatchSize = Offload.BATCH_100; lastSplitNotice = null
             connectionMode = ConnectionMode.PASSWORD
             neo4jUrl = "neo4j+s://test.databases.neo4j.io"; neo4jUser = "neo4j"; neo4jPassword = "pw"; graphReady = true; skillAdded = true
         }
@@ -142,6 +144,38 @@ class HandOverEverythingTest {
         val left = r.m.settings.waiting()
         assertEquals(105 + 2 - Offload.BUNDLE_MAX_ITEMS, left.size, "the sort and the journal go first, the person's requests wait their turn")
         assertTrue("Sent ${Offload.BUNDLE_MAX_ITEMS} of 107 — ${left.size} still queued" in note && "ask number" in note, note)
+    }
+
+    @Test fun handToGeminiFromVoiceReturnsSplitNoticeInToolResultWhenAutoLaunchSplitsTray() = runBlocking<Unit> {
+        var prepared = 0
+        val autoHost = object : HandOffHost {
+            val prompts = mutableListOf<Pair<String, Boolean>>()
+            override fun canAutoLaunch() = true
+            override fun prepareForLaunch() { prepared++ }
+            override fun handOff(prompt: String, interactive: Boolean, target: GeminiTarget): String {
+                prompts += prompt to interactive
+                return "Copied (fake)."
+            }
+        }
+        val r = rig()
+        r.m.handOffHost = autoHost
+        r.m.settings.handoverBatchSize = Offload.BATCH_50
+        repeat(52) { i ->
+            r.m.settings.addWaiting(TrayItem("t$i", "queued item $i", t0 + i, Source.TEXT, "deep", emptyList(), null))
+        }
+        val talk = Talk(0).apply { notes = "User wants a deep dive on heat pumps" }
+        var out: JsonObject? = null
+        r.m.handToGeminiFromVoice("deep research on heat pumps", talk, confirmed = true) { out = it }
+
+        val res = out!!["result"]!!.jsonPrimitive.content
+        val split = r.m.settings.lastSplitNotice
+        assertTrue(split != null && "Sent 50 of 53 — 3 still queued" in split, "expected split notice: $split")
+        assertTrue("Opened Gemini and copied your request. Note: $split" in res, res)
+        assertTrue("remaining items stay queued" in res && "end_conversation" in res, res)
+        assertEquals(1, prepared)
+        assertEquals(1, autoHost.prompts.size)
+        assertTrue(autoHost.prompts.single().second)
+        assertEquals(3, r.m.settings.waiting().size)
     }
 
     // ---- 38/1.1, 1.2 the screen

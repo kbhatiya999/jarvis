@@ -43,6 +43,8 @@ class QueueStripGuardTest {
         assertTrue("vm.open(\"gemini\", vm.screen)" in s && "ButtonKind.Open" in s && "\"Open Gemini sync\"" in s, "the one way on is the Gemini screen under Settings")
         assertTrue("memory.dropWaiting(e.id)" in s && "memory.undoChange(e.id)" in s, "Drop for a tray request, Undo for a phone change")
         assertTrue("memory.queueView()" in s, "the model is QueueView")
+        assertTrue("memory.queue.failed.observe()" in s, "observes failed local writes")
+        assertTrue("view.splitNotice" in s && "view.failedWrites" in s, "shows split notice and failed writes")
         assertTrue("0.4f" in s, "the list is at most 40% of the screen")
         assertFalse(Regex("""AppButton\([^\n]*(fillMaxWidth|fillMaxSize)""").containsMatchIn(s), "no full-width button")
         assertFalse(Regex("""Color\(|Color\.[A-Z]""").containsMatchIn(s), "colours come from Ui")
@@ -76,5 +78,15 @@ class QueueStripGuardTest {
         assertEquals(listOf(QueueView.Action.UNDO, QueueView.Action.DROP), view.entries.map { it.action }.filter { it != QueueView.Action.NONE })
         m.dropWaiting("t1")
         assertEquals(5, m.queueView().count, "Drop takes the request off the strip")
+
+        // After handover clears changesReady, handedOverReady keeps talk titles while graph capturesWaiting > 0, and splitNotice/failedWrites flow through
+        m.settings.addHandedOverReady(listOf(ChangesReady.Ready("talk-1", 2, 0, t0 - 500L)))
+        m.settings.clearChangesReady()
+        m.settings.lastSplitNotice = "Sent 50 of 51 — 1 still queued."
+        val afterHandOver = m.queueView()
+        assertEquals(5, afterHandOver.count)
+        assertEquals("Sent 50 of 51 — 1 still queued.", afterHandOver.splitNotice)
+        assertTrue(afterHandOver.entries.any { it.id == "talk-1" && it.text == "A talk, 2 changes drafted" })
+        assertTrue(afterHandOver.entries.any { it.id == "graph" && it.n == 3 })
     }
 }

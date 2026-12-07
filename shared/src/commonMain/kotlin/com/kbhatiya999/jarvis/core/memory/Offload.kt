@@ -24,6 +24,13 @@ object Offload {
     /** The most requests one bundle carries (the clipboard and Gemini's box take only so much); the rest stay waiting and the next copy takes them. */
     const val BUNDLE_MAX_ITEMS = 100
     const val BUNDLE_MAX_CHARS = 80_000
+    const val BATCH_50 = 50
+    const val BATCH_100 = 100
+    const val BATCH_ALL = 0
+    val BATCH_OPTIONS = listOf(BATCH_50, BATCH_100, BATCH_ALL)
+
+    fun maxItemsFor(batchSize: Int): Int = if (batchSize <= 0) Int.MAX_VALUE else batchSize
+    fun batchLabel(batchSize: Int): String = if (batchSize <= 0) "All" else batchSize.toString()
 
     /** Whether a request from [source] goes through the edit lane and, when it is deep work, to Gemini first. A wake never does: nobody is there to paste, and looking around on its own is the phone's job. */
     fun applies(offloadFirst: Boolean, source: Source, canHandOff: Boolean): Boolean = offloadFirst && source != Source.WAKE && canHandOff

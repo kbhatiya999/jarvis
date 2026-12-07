@@ -66,4 +66,48 @@ class QueueViewTest {
         assertFalse(v.any)
         assertEquals(0, v.count)
     }
+
+    @Test fun preservedHandedOverReadyReducesUnnamedOverflowAndKeepsCountAndNotices() {
+        val ready = listOf(ChangesReady.Ready("c1", 1, 0, 10))
+        val handedOver = listOf(
+            ChangesReady.Ready("c1", 1, 0, 10), // duplicate of ready: ignored
+            ChangesReady.Ready("c2", 2, 1, 20),
+            ChangesReady.Ready("c3", 0, 0, 30),
+        )
+        val changes = listOf(change("a", 5), change("b", 6, status = ChangeStatus.APPLIED))
+        val trayItems = listOf(tray("t1", "plan my week", 40))
+
+        // Partial preservation: graphWaiting=5, ready=1, preserved=2 -> unnamed=2
+        val partial = QueueView.of(
+            ready = ready,
+            changes = changes,
+            tray = trayItems,
+            graphWaiting = 5,
+            graphOldestMs = 2,
+            handedOverReady = handedOver,
+            splitNotice = "Sent 50 of 53 — 3 still queued.",
+            failedWrites = 2,
+        )
+        assertEquals("Sent 50 of 53 — 3 still queued.", partial.splitNotice)
+        assertEquals(2, partial.failedWrites)
+        assertEquals(maxOf(ready.size, 5) + 1 + 1, partial.count)
+        assertEquals(listOf("graph", "a", "c1", "c2", "c3", "t1"), partial.entries.map { it.id })
+        assertEquals("2 more in your memory's inbox", partial.entries.first().text)
+        assertEquals(2, partial.entries.first().n)
+        assertEquals("A talk, 2 changes drafted", partial.entries.first { it.id == "c2" }.text)
+        assertEquals("A talk to file", partial.entries.first { it.id == "c3" }.text)
+
+        // Full preservation: graphWaiting=3, ready=1, preserved=2 -> unnamed=0 (no "more in your memory's inbox" line)
+        val full = QueueView.of(
+            ready = ready,
+            changes = changes,
+            tray = trayItems,
+            graphWaiting = 3,
+            graphOldestMs = 2,
+            handedOverReady = handedOver,
+        )
+        assertEquals(maxOf(ready.size, 3) + 1 + 1, full.count)
+        assertFalse(full.entries.any { it.id == "graph" })
+        assertEquals(listOf("a", "c1", "c2", "c3", "t1"), full.entries.map { it.id })
+    }
 }

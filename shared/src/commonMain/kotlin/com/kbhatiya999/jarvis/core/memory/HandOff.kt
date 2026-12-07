@@ -61,10 +61,10 @@ object HandOff {
      * with its own context (what the phone captured and saved), under one `@jarvis` tag, and a context line for the whole. At most [Offload.BUNDLE_MAX_ITEMS] items and
      * [Offload.BUNDLE_MAX_CHARS] characters: [bundledCount] says how many made it, the rest wait for the next copy.
      */
-    fun bundle(items: List<TrayItem>, nowLocal: String, talk: String? = null): String {
+    fun bundle(items: List<TrayItem>, nowLocal: String, talk: String? = null, maxItems: Int = Offload.BUNDLE_MAX_ITEMS): String {
         if (items.isEmpty()) return ""
         if (items.size == 1) items.single().let { return prompt(it.text, nowLocal, it.source, it.why, it.saved, it.captured, talk) }
-        val taken = bundled(items, nowLocal)
+        val taken = bundled(items, nowLocal, maxItems)
         return buildString {
             append("@jarvis several things from my phone, in the order I said them. Do each one in turn, and say what you did for each.\n")
             taken.forEachIndexed { i, it ->
@@ -84,13 +84,13 @@ object HandOff {
     }.joinToString(", ")
 
     /** The items [bundle] carries: as many from the front as fit. */
-    fun bundled(items: List<TrayItem>, nowLocal: String): List<TrayItem> {
+    fun bundled(items: List<TrayItem>, nowLocal: String, maxItems: Int = Offload.BUNDLE_MAX_ITEMS): List<TrayItem> {
         var size = 180
         val out = ArrayList<TrayItem>()
         for (it in items) {
             val metaCost = compactMeta(it).length
             val cost = it.text.length + metaCost + 24
-            if (out.size >= Offload.BUNDLE_MAX_ITEMS || (out.isNotEmpty() && size + cost > Offload.BUNDLE_MAX_CHARS)) break
+            if (out.size >= maxItems || (out.isNotEmpty() && size + cost > Offload.BUNDLE_MAX_CHARS)) break
             out += it; size += cost
         }
         return out

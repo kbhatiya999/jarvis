@@ -10,11 +10,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** 16/6.2: "N changes ready" after a talk, and a tap hands off to Gemini already asked to file the talks. */
 class ChangesReadyTest {
-    private val jarvis = Jarvis.setUp(FakePlatform())
+    private val jarvis = Jarvis.fresh(FakePlatform())
 
     private fun p(action: Action, sure: Boolean = true) = Proposals.Proposal(action, "x", if (action == Action.DROP) "w1: X" else null, null, "Friday", "q", sure, null)
 
@@ -32,14 +33,17 @@ class ChangesReadyTest {
         assertEquals(ChangesReady.Ready("c9", 3, 2, 5), ChangesReady.of(c, listOf(p(Action.ADD), p(Action.DROP), p(Action.ADD, sure = false)), 5), "a drop and an unsure one need a yes")
     }
 
-    private fun memory(host: FakeHost) = Memory(jarvis, FakeGraph(), FakeChat()).also { m ->
-        jarvis.active.quietHours = false // another test class may leave quiet hours on in the shared singleton: the gate (30/3.1) holds a notice in them
-        m.handOffHost = host
-        m.scope = CoroutineScope(Dispatchers.Unconfined)
-        m.settings.apply {
-            inboxWall = true; changesReadyNotice = true; clearChangesReady(); clearPendingHandOffs(); saveLedger(Ledger.EMPTY); saveWakeLog(WakeLog()); quietUntil = 0L
-            connectionMode = ConnectionMode.PASSWORD
-            neo4jUrl = "neo4j+s://test.databases.neo4j.io"; neo4jUser = "neo4j"; neo4jPassword = "pw"; graphReady = true; skillAdded = true
+    private fun memory(host: FakeHost): Memory {
+        (jarvis.platform as FakePlatform).files.clear()
+        return Memory(jarvis, FakeGraph(), FakeChat()).also { m ->
+            jarvis.active.quietHours = false // another test class may leave quiet hours on in the shared singleton: the gate (30/3.1) holds a notice in them
+            m.handOffHost = host
+            m.scope = CoroutineScope(Dispatchers.Unconfined)
+            m.settings.apply {
+                inboxWall = true; changesReadyNotice = true; clearChangesReady(); clearHandedOverReady(); clearPendingHandOffs(); clearWaiting(); saveLedger(Ledger.EMPTY); saveWakeLog(WakeLog()); quietUntil = 0L
+                connectionMode = ConnectionMode.PASSWORD
+                neo4jUrl = "neo4j+s://test.databases.neo4j.io"; neo4jUser = "neo4j"; neo4jPassword = "pw"; graphReady = true; skillAdded = true
+            }
         }
     }
 
@@ -102,6 +106,7 @@ class ChangesReadyTest {
         assertEquals(emptyList(), host.ready)
         assertEquals(listOf("c1"), m.settings.changesReady().map { it.capture }, "a later tap or card still hands them off")
         m.settings.changesReadyNotice = true
+        assertEquals(200, ChangesReady.MAX_KEPT)
         repeat(ChangesReady.MAX_KEPT + 3) { m.settings.addChangesReady(ChangesReady.Ready("k$it", 1, 0, it.toLong())) }
         assertEquals(ChangesReady.MAX_KEPT, m.settings.changesReady().size)
         m.settings.clearChangesReady()
@@ -118,5 +123,70 @@ class ChangesReadyTest {
         m.captureTalk(Talk(0).apply { endTurn(1, "another", "") })
         assertEquals(1, m.settings.changesReady().size)
         m.settings.inboxWall = true; m.settings.clearChangesReady()
+    }
+
+    @Test fun handOffReadyAndBacklogPreserveHandedOverReadyUntilRefreshSettlesOrReportsZeroWaiting() = runBlocking<Unit> {
+        val host = FakeHost()
+        var capturesRow: List<Map<String, Any?>> = emptyList()
+        var capturesWaiting = 0
+        val trackedSeen = mutableListOf<List<String>>()
+        val graph = FakeGraph { s, p, _ ->
+            if ("captures_waiting" in s) {
+                trackedSeen += (p["tracked"] as? kotlinx.serialization.json.JsonArray)?.map { it.toString().trim('"') }.orEmpty()
+                qr(
+                    listOf("ready", "timezone", "captures", "captures_waiting"),
+                    listOf(1, "Asia/Kolkata", capturesRow, capturesWaiting),
+                )
+            } else {
+                qr(emptyList())
+            }
+        }
+        (jarvis.platform as FakePlatform).files.clear()
+        val m = Memory(jarvis, graph, FakeChat()).also {
+            jarvis.active.quietHours = false
+            it.handOffHost = host
+            it.scope = CoroutineScope(Dispatchers.Unconfined)
+            it.settings.apply {
+                inboxWall = true; changesReadyNotice = true
+                clearChangesReady(); clearHandedOverReady(); clearPendingHandOffs(); clearWaiting()
+                saveLedger(Ledger.EMPTY); saveWakeLog(WakeLog()); quietUntil = 0L
+                connectionMode = ConnectionMode.PASSWORD
+                neo4jUrl = "neo4j+s://test.databases.neo4j.io"; neo4jUser = "neo4j"; neo4jPassword = "pw"; graphReady = true; skillAdded = true
+            }
+        }
+
+        // 1) handOffReady clears changesReady (backlog().any == false) while keeping handedOverReady until settled or capturesWaiting == 0
+        val r1 = ChangesReady.Ready("c1", 2, 1, 100L)
+        val r2 = ChangesReady.Ready("c2", 1, 0, 200L)
+        m.changesReady(r1)
+        m.changesReady(r2)
+        m.handOffReady()
+        assertTrue(m.settings.changesReady().isEmpty())
+        assertFalse(m.backlog().any)
+        assertEquals(listOf(r1, r2), m.settings.handedOverReady())
+
+        capturesRow = listOf(mapOf("id" to "c1", "status" to "filed"), mapOf("id" to "c2", "status" to "new"))
+        capturesWaiting = 1
+        m.refreshWorkingSet()
+        assertTrue("c1" in trackedSeen.last() && "c2" in trackedSeen.last())
+        assertEquals(listOf(r2), m.settings.handedOverReady(), "c1 settled, c2 still waiting")
+
+        capturesRow = listOf(mapOf("id" to "c2", "status" to "new"))
+        capturesWaiting = 0
+        m.refreshWorkingSet()
+        assertTrue(m.settings.handedOverReady().isEmpty(), "capturesWaiting == 0 clears remaining handedOverReady")
+
+        // 2) handOffBacklog clears changesReady (backlog().any == false) while keeping handedOverReady until settled
+        val r3 = ChangesReady.Ready("c3", 3, 1, 300L)
+        m.changesReady(r3)
+        m.handOffBacklog()
+        assertTrue(m.settings.changesReady().isEmpty())
+        assertFalse(m.backlog().any)
+        assertEquals(listOf(r3), m.settings.handedOverReady())
+
+        capturesRow = listOf(mapOf("id" to "c3", "status" to "filed"))
+        capturesWaiting = 0
+        m.refreshWorkingSet()
+        assertTrue(m.settings.handedOverReady().isEmpty())
     }
 }

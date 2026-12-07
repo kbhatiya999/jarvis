@@ -304,7 +304,7 @@ CALL { OPTIONAL MATCH (s:PhoneSync {id: 'phone'}) RETURN s.version AS sync_versi
 CALL { MATCH (p:PhoneChange) WHERE p.status IN ['applied', 'rejected', 'needs-asking'] AND (p.id IN ${'$'}sent OR coalesce(p.settled_at, p.at) >= datetime() - duration('P30D'))
   WITH p ORDER BY p.id IN ${'$'}sent DESC, coalesce(p.settled_at, p.at) DESC, p.id
   RETURN collect({id: p.id, status: p.status, note: left(p.note, 200)})[..150] AS settled }
-CALL { MATCH (c:Capture) WHERE c.id IN ${'$'}tracked WITH c ORDER BY c.id RETURN collect({id: c.id, status: c.status})[..60] AS captures }
+CALL { MATCH (c:Capture) WHERE c.id IN ${'$'}tracked WITH c ORDER BY c.id RETURN collect({id: c.id, status: c.status})[..200] AS captures }
 CALL { MATCH (c:Capture) WHERE c.status IN ['new', 'needs-asking'] RETURN count(c) AS captures_waiting, min(${ms("coalesce(c.ended_at, c.started_at)")}) AS captures_oldest_ms }
 CALL { MATCH (w:Want) WHERE w.status = 'waiting' AND coalesce(w.waiting_on, '') <> 'paused' AND NOT (w)-[:IN]->(:Archive) AND coalesce(w.visibility, 'normal') <> 'vault'
   OPTIONAL MATCH (w)-[:INVOLVES {role: 'waiting_on'}]->(wp:Person)

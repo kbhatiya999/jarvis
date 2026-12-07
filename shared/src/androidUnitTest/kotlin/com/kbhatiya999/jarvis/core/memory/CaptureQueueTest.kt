@@ -11,6 +11,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import dev.freellm.ChatClient
@@ -152,5 +153,82 @@ class CaptureQueueTest {
         val graph = ok()
         memory(FakeChat(say("ok")), graph) { graphReady = false }.ask("hello", Source.TEXT)
         assertTrue(captured(graph).isEmpty(), "a database that is not set up for this layout is never written to")
+    }
+
+    @Test fun writeQueueFailedWatchableRetrySetAsideAndDismissSetAsideWorkEndToEnd() = runBlocking<Unit> {
+        platform.files.remove(WriteQueue.FILE); platform.files.remove(WriteQueue.FAILED)
+        val q = WriteQueue(platform)
+        assertEquals(0, q.failed.value)
+        assertEquals(0, q.retrySetAside())
+        assertEquals(0, q.dismissSetAside())
+
+        q.add(SaidWords.said("bad-1", "first bad", 1L, "text"))
+        q.add(SaidWords.said("bad-2", "second bad", 2L, "text"))
+        val refusing = FakeGraph { _, _, _ -> throw GraphException("syntax error") }
+        repeat(WriteQueue.MAX_ATTEMPTS) { q.flush(refusing) }
+
+        assertTrue(q.items().isEmpty())
+        assertEquals(0, q.pending.value)
+        assertEquals(2, q.failed.value)
+        assertEquals(listOf("bad-1", "bad-2"), q.setAside().map { it.id })
+        assertTrue(q.setAside().all { it.attempts == WriteQueue.MAX_ATTEMPTS })
+
+        // retrySetAside moves entries out of FAILED back to FILE with attempts = 0 and resets failed.value to 0
+        val moved = q.retrySetAside()
+        assertEquals(2, moved)
+        assertEquals(0, q.failed.value)
+        assertTrue(q.setAside().isEmpty())
+        assertFalse(platform.files.containsKey(WriteQueue.FAILED))
+        assertEquals(2, q.pending.value)
+        assertEquals(listOf("bad-1", "bad-2"), q.items().map { it.id })
+        assertTrue(q.items().all { it.attempts == 0 })
+
+        // Flushing against a healthy graph now delivers the retried entries
+        val accepting = ok()
+        val flushed = q.flush(accepting)
+        assertEquals(2, flushed.sent)
+        assertEquals(0, flushed.left)
+        assertEquals(0, q.pending.value)
+        assertEquals(0, q.failed.value)
+
+        // Set aside again and dismissSetAside discards them cleanly without moving back to FILE
+        q.add(SaidWords.said("bad-3", "third bad", 3L, "text"))
+        repeat(WriteQueue.MAX_ATTEMPTS) { q.flush(refusing) }
+        assertEquals(1, q.failed.value)
+        assertEquals(1, q.dismissSetAside())
+        assertEquals(0, q.failed.value)
+        assertTrue(q.setAside().isEmpty())
+        assertFalse(platform.files.containsKey(WriteQueue.FAILED))
+        assertTrue(q.items().isEmpty())
+        assertEquals(0, q.pending.value)
+        assertEquals(0, q.dismissSetAside())
+    }
+
+    @Test fun memoryRetryAndDismissFailedWritesDelegateToWriteQueue() = runBlocking<Unit> {
+        var refuse = true
+        val graph = FakeGraph { s, p, _ ->
+            if (refuse && s.startsWith("MERGE (e:Event {id: \$id})")) throw GraphException("bad syntax")
+            if (s.startsWith("MERGE (e:Event {id: \$id})")) qr(listOf("id"), listOf((p["id"] as JsonPrimitive).content))
+            else qr(emptyList())
+        }
+        val m = memory(FakeChat(), graph)
+        m.queue.add(SaidWords.said("m-bad", "retry me", 10L, "text"))
+        repeat(WriteQueue.MAX_ATTEMPTS) { m.flushQueue() }
+        assertEquals(1, m.queue.failed.value)
+        assertEquals(1, m.queueView().failedWrites)
+
+        refuse = false
+        assertEquals(1, m.retryFailedWrites())
+        assertEquals(0, m.queue.failed.value)
+        assertEquals(0, m.queue.pending.value)
+        assertEquals(0, m.queueView().failedWrites)
+
+        refuse = true
+        m.queue.add(SaidWords.said("m-dismiss", "dismiss me", 20L, "text"))
+        repeat(WriteQueue.MAX_ATTEMPTS) { m.flushQueue() }
+        assertEquals(1, m.queue.failed.value)
+        assertEquals(1, m.dismissFailedWrites())
+        assertEquals(0, m.queue.failed.value)
+        assertTrue(m.queue.items().isEmpty())
     }
 }

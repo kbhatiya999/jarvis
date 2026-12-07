@@ -11,7 +11,7 @@ object TalkHandOff {
     data class Ask(val words: String, val why: String)
 
     /** At most this many asks are kept from one talk. */
-    const val MAX_ASKS = 5
+    const val MAX_ASKS = 20
 
     /** The mind's notes as they go into the hand-off, at most. */
     const val MAX_NOTES_CHARS = 240
