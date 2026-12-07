@@ -5,6 +5,7 @@ load('ext://uibutton', 'cmd_button', 'text_input')
 # Pipelines (top-down 00-run-* -> 01-..09-):
 #   verify           Skill verification, Android lint, shared unit tests, iOS KMP check, signed APK
 #   android-dev      Shared tests, signed APK build, phone connect, in-place Pixel install, logs
+#   android-emu      Shared tests, signed APK build, emulator boot, isolated emulator install, logs
 #   android-release  Release preflight, lint, tests, iOS KMP check, signed APK, Android GitHub release
 #   ios-release      Gated iOS release flow (on hold per AGENTS.md)
 #
@@ -78,6 +79,7 @@ def confirm_button(name, resource, icon_name, text, token, with_version=False):
 # ---- pipeline orchestrators (00-run-* at top of each pipeline tab + in 'pipelines')
 pipeline('verify', 'dev', ['01-skill-verify', '02-lint', '03-test', '04-ios-kmp-compile', '05-android-build'])
 pipeline('android-dev', 'dev', ['03-test', '05-android-build', '06-phone-connect', '07-phone-install'])
+pipeline('android-emu', 'dev', ['03-test', '05-android-build', '06-emu-boot', '07-emu-install'])
 pipeline('android-release', 'release', ['01-release-check', '02-lint', '03-test', '04-ios-kmp-compile', '05-android-build', '09-android-publish'], token='android-release')
 pipeline('ios-release', 'release', ['01-release-check', '03-test', '04-ios-kmp-compile', '05-ios-ipa', '09-ios-publish'], token='ios-release')
 
@@ -85,16 +87,19 @@ pipeline('ios-release', 'release', ['01-release-check', '03-test', '04-ios-kmp-c
 task_step('01-skill-verify', 'skill:verify', ['verify'])
 task_step('01-release-check', 'release:check', ['android-release', 'ios-release'])
 task_step('02-lint', 'lint', ['verify', 'android-release'], deps=['app/src', 'shared/src', 'freellm/src'])
-task_step('03-test', 'test', ['verify', 'android-dev', 'android-release', 'ios-release'], deps=['shared/src', 'freellm/src'])
+task_step('03-test', 'test', ['verify', 'android-dev', 'android-emu', 'android-release', 'ios-release'], deps=['shared/src', 'freellm/src'])
 task_step('04-ios-kmp-compile', 'ios:kmp', ['verify', 'android-release', 'ios-release'], deps=['shared/src'])
-task_step('05-android-build', 'build', ['verify', 'android-dev', 'android-release'])
+task_step('05-android-build', 'build', ['verify', 'android-dev', 'android-emu', 'android-release'])
 
 # ---- platform-specific build, device & gated publish steps
 task_step('05-ios-ipa', 'ios:build', ['ios-release'])
 task_step('05-ios-sim', 'ios:sim', ['ios'])
 task_step('06-phone-connect', 'phone:connect', ['android-dev', 'phone'])
+task_step('06-emu-boot', 'emu:boot', ['android-emu'])
 task_step('07-phone-install', 'install:apk', ['android-dev', 'phone'])
+task_step('07-emu-install', 'emu:install', ['android-emu'])
 task_step('08-phone-logs', 'phone:logs', ['android-dev', 'phone'])
+task_step('08-emu-logs', 'emu:logs', ['android-emu'])
 
 task_step(
     '09-android-publish', 'release:publish-android', ['android-release'],

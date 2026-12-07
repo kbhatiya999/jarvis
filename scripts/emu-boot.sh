@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Step: ensure an Android emulator (emulator-*) is running and booted (sys.boot_completed=1).
+# Reuses a running emulator-* if present; otherwise starts the configured or first available AVD.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+: "${ANDROID_HOME:?run via mise}"
+ADB="$ANDROID_HOME/platform-tools/adb"
+EMULATOR="$ANDROID_HOME/emulator/emulator"
+
+find_emu() {
+  "$ADB" devices | awk 'NR>1 && $1 ~ /^emulator-/ && $2=="device" {print $1; exit}'
+}
+
+is_booted() {
+  [ "$("$ADB" -s "$1" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]
+}
+
+serial="$(find_emu || true)"
+if [ -z "$serial" ]; then
+  avd="${1:-$(cat .tilt-inputs/emu-avd 2>/dev/null || true)}"
+  [ -n "$avd" ] || avd="$("$EMULATOR" -list-avds | head -1 || true)"
+  [ -n "$avd" ] || { echo "No AVD found. Create one first (e.g. via avdmanager or Android Studio)." >&2; exit 1; }
+  echo "Booting AVD: $avd"
+  mkdir -p .tilt-inputs/logs
+  nohup "$EMULATOR" -avd "$avd" -no-snapshot-save </dev/null >.tilt-inputs/logs/emulator-proc.log 2>&1 &
+  disown 2>/dev/null || true
+fi
+
+deadline=$((SECONDS + 180))
+while [ $SECONDS -lt $deadline ]; do
+  serial="$(find_emu || true)"
+  if [ -n "$serial" ] && is_booted "$serial"; then
+    echo "Emulator ready: $serial ($("$ADB" -s "$serial" shell getprop ro.product.model 2>/dev/null | tr -d '\r'))"
+    exit 0
+  fi
+  sleep 2
+done
+
+echo "Timed out waiting for emulator to finish booting. See .tilt-inputs/logs/emulator-proc.log" >&2
+exit 1

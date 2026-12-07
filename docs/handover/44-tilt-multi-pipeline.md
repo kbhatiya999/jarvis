@@ -1,13 +1,14 @@
 # Plan 44: Multi-Pipeline `Tiltfile`, Safeguard Scripts & `mise` Tasks
 
-Organized the developer and release workflow in [Tiltfile](../../Tiltfile), [mise.toml](../../mise.toml), and `scripts/` into four labeled top-down pipelines (`verify`, `android-dev`, `android-release`, `ios-release`) with shared multi-label steps and explicit publish/secret safeguards.
+Organized the developer and release workflow in [Tiltfile](../../Tiltfile), [mise.toml](../../mise.toml), and `scripts/` into five labeled top-down pipelines (`verify`, `android-dev`, `android-emu`, `android-release`, `ios-release`) with shared multi-label steps and explicit publish/secret safeguards.
 
 ---
 
 ### 44/1.1 Multi-Pipeline `Tiltfile` Layout & `00-`..`09-` Stage Prefixes
-- **Four pipelines (`00-run-*` in `[pipeline, 'pipelines']`):**
+- **Five pipelines (`00-run-*` in `[pipeline, 'pipelines']`):**
   - `00-run-verify` (`verify`): `01-skill-verify` -> `02-lint` -> `03-test` -> `04-ios-kmp-compile` -> `05-android-build`
   - `00-run-android-dev` (`android-dev`): `03-test` -> `05-android-build` -> `06-phone-connect` -> `07-phone-install`
+  - `00-run-android-emu` (`android-emu`): `03-test` -> `05-android-build` -> `06-emu-boot` -> `07-emu-install` (`08-emu-logs` standalone in tab; scripts pin `emulator-*` via `ANDROID_SERIAL` and never fall back to a physical Pixel)
   - `00-run-android-release` (`android-release`): `01-release-check` -> `02-lint` -> `03-test` -> `04-ios-kmp-compile` -> `05-android-build` -> `09-android-publish`
   - `00-run-ios-release` (`ios-release`, on-hold/gated separately per `AGENTS.md`): `01-release-check` -> `03-test` -> `04-ios-kmp-compile` -> `05-ios-ipa` -> `09-ios-publish`
 - **Shared multi-`labels=[...]` resources:** `01-release-check`, `02-lint`, `03-test`, `04-ios-kmp-compile`, `05-android-build`, `06-phone-connect`, `07-phone-install`, and `08-phone-logs` run once and appear in every linked tab in consistent top-down stage order.

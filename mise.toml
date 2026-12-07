@@ -57,6 +57,10 @@ run = "scripts/tilt-run.sh 00-run-verify"
 description = "Run android-dev pipeline: unit tests -> signed APK -> phone connect -> install on phone"
 run = "scripts/tilt-run.sh 00-run-android-dev"
 
+[tasks."tilt:android-emu"]
+description = "Run android-emu pipeline: unit tests -> signed APK -> boot emulator -> install on emulator"
+run = "scripts/tilt-run.sh 00-run-android-emu"
+
 [tasks."tilt:release"]
 description = "Android release pipeline: check -> lint -> tests -> iOS KMP -> signed APK -> GitHub publish"
 usage = '''
@@ -169,6 +173,22 @@ arg "[filter]" help="Only lines containing this, e.g. Agent"
 arg "[lines]" help="How many lines (default 200)"
 '''
 run = 'scripts/tilt-input.sh logs-filter "${usage_filter:-}" && scripts/tilt-input.sh logs-lines "${usage_lines:-}" && scripts/tilt-run.sh 08-phone-logs'
+
+[tasks."tilt:emu-boot"]
+description = "Ensure an Android emulator is running and finished booting"
+run = "scripts/tilt-run.sh 06-emu-boot"
+
+[tasks."tilt:emu-install"]
+description = "Install the latest built signed APK onto the running emulator"
+run = "scripts/tilt-run.sh 07-emu-install"
+
+[tasks."tilt:emu-logs"]
+description = "Jarvis's own log from the running emulator (dev builds): mise run tilt:emu-logs [filter] [lines]"
+usage = '''
+arg "[filter]" help="Only lines containing this, e.g. Agent"
+arg "[lines]" help="How many lines (default 200)"
+'''
+run = 'scripts/tilt-input.sh logs-filter "${usage_filter:-}" && scripts/tilt-input.sh logs-lines "${usage_lines:-}" && scripts/tilt-run.sh 08-emu-logs'
 
 [tasks."tilt:eval"]
 description = "Run the mind eval on a real model (keys from fnox): mise run tilt:eval [provider:model]"
@@ -336,6 +356,24 @@ description = "Install the latest built signed APK on the connected phone"
 hide = true
 depends = ["setup"]
 run = "scripts/install-apk.sh"
+
+[tasks."emu:boot"]
+description = "Ensure an Android emulator is running and booted"
+hide = true
+depends = ["setup"]
+run = "scripts/emu-boot.sh"
+
+[tasks."emu:install"]
+description = "Install the latest built signed APK onto a running emulator"
+hide = true
+depends = ["setup"]
+run = "scripts/emu-install.sh"
+
+[tasks."emu:logs"]
+description = "Show Jarvis's log from a running emulator"
+hide = true
+depends = ["setup"]
+run = 'scripts/emu-logs.sh "$(cat .tilt-inputs/logs-filter 2>/dev/null || true)" "$(cat .tilt-inputs/logs-lines 2>/dev/null || echo 200)"'
 
 [tasks."release:check"]
 hide = true
