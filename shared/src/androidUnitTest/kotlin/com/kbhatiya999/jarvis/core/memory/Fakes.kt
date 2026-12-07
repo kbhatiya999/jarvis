@@ -72,8 +72,10 @@ fun call(name: String, vararg args: Pair<String, String>, id: String = "c1") =
 class FakeHost : HandOffHost {
     val prompts = mutableListOf<Pair<String, Boolean>>()
     val targets = mutableListOf<GeminiTarget>()
+    val copiedOnly = mutableListOf<String>()
     override fun handOff(prompt: String, interactive: Boolean, target: GeminiTarget): String { prompts += prompt to interactive; targets += target; return "Copied (fake)." }
     override fun openGemini(interactive: Boolean, target: GeminiTarget): String { targets += target; return "Opened (fake)." }
+    override fun copyOnly(prompt: String): String { copiedOnly += prompt; return "Copied only (fake)." }
     /** 16/6.2: the "N changes ready" notifications shown (title to text), and how many times it was taken away. */
     val ready = mutableListOf<Pair<String, String>>()
     var readyCleared = 0

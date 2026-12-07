@@ -22,6 +22,8 @@ class HandOffOnlyInGeminiTabGuardTest {
     private val skillSetupScreens = setOf("GeminiSetupScreens.kt", "SetupScreen.kt", "GeminiSteps.kt")
     /** 42/3.4 Planning surfaces permitted to call `memory.handOffPlan(...)` from explicit 1-tap `ButtonKind.Open` controls. */
     private val planBridgeScreens = setOf("DayPlanScreen.kt", "ReviewScreen.kt")
+    /** 46/1.2 QueueStrip may invoke explicit user-tap `handOffBacklog` actions (`Open App`, `Open Web`, `Copy`), while still blocking passive/background helpers. */
+    private val queueStripScreens = setOf("QueueStrip.kt")
 
     /** The code of a file: comments dropped (a doc may say what moved). */
     private fun code(f: java.io.File) = f.readLines().filterNot { val t = it.trim(); t.startsWith("*") || t.startsWith("//") || t.startsWith("/*") }
@@ -52,6 +54,7 @@ class HandOffOnlyInGeminiTabGuardTest {
                 "UiKit.kt" -> callTokens - setOf("GeminiLink(", "GeminiPage.", "gemini.google")
                 in skillSetupScreens -> callTokens - setOf("GeminiLink(", "GeminiPage.")
                 in planBridgeScreens -> callTokens - setOf("handOffPlan")
+                in queueStripScreens -> callTokens - setOf("handOffBacklog")
                 else -> callTokens
             }
             for (t in tokens) if (t in text) hits += "${f.name}: $t"
@@ -84,7 +87,7 @@ class HandOffOnlyInGeminiTabGuardTest {
 
     @Test fun theTabHoldsTheHandOffAndTest() {
         val tab = code("GeminiTabScreen.kt")
-        for (need in listOf("memory.handOffBacklog()", "memory.reconnectJarvisMemory()", "memory.startGeminiTest()", "memory.dropWaiting(", "GeminiLink(GeminiPage.CHAT", "fun geminiTabBadge("))
+        for (need in listOf("memory.handOffBacklog(", "memory.reconnectJarvisMemory()", "memory.startGeminiTest()", "memory.dropWaiting(", "GeminiLink(GeminiPage.CHAT", "fun geminiTabBadge("))
             assertTrue(need in tab, "the Sync tab has $need")
         assertFalse("fillMaxWidth" in tab, "no full-width button on the tab")
         assertTrue("geminiBadge = geminiTabBadge(vm)" in code("MainActivity.kt"), "the bar's dot also says something waits")

@@ -192,12 +192,53 @@ class HandOverEverythingTest {
     }
 
     @Test fun theTabReadsTopToBottomListQueueThenHandOverAndQueueIsGreenAndShowsQueued() {
-        val waiting = tab.substringAfter("Block(\"Waiting\")").substringBefore("Block(\"Basics\")")
-        assertTrue(waiting.indexOf("QueueButton(\"file") in 1 until waiting.indexOf("\"Hand over\""), "Queue comes before Hand over")
+        val waiting = tab.substringAfter("Block(\"Waiting\")").substringBefore("if (failedCount > 0)")
+        assertTrue(waiting.indexOf("QueueButton(\"file") in 1 until waiting.indexOf("\"Open App\""), "Queue comes before handover buttons")
+        assertTrue("\"Open Web\"" in waiting && "\"Copy\"" in waiting, "Sync tab exposes App, Web, and Copy handover buttons")
         assertTrue("tray.forEach" in waiting.substringBefore("QueueButton("), "the list is first")
         assertTrue("ButtonKind.Done, enabled = !queued" in tab && "\"Queued: \$what\"" in tab, "green, and a second tap is not possible: it shows as queued")
-        assertTrue(Regex("""memory\.isQueued\(Memory\.SORT_REQUEST\)""").containsMatchIn(tab) && "memory.toHandOver()" in tab)
+        assertTrue(Regex("""memory\.isQueued\(Memory\.SORT_REQUEST\)""").containsMatchIn(tab) && "memory.handOffBacklog(" in tab)
         assertFalse("fillMaxWidth" in tab)
+    }
+
+    @Test fun copyOnlyCopiesBundleWithoutLaunchingAndSyncDrainClearsSentQueue() = runBlocking<Unit> {
+        val r = rig(talksWaiting = 1, basicsAtMs = t0 - 60_000L)
+        r.m.changesReady(ChangesReady.Ready("talk-1", 1, 0, t0 - 5000L))
+        r.m.changes.add(entry("ch1"))
+        val copyNote = r.m.handOffBacklog(copyOnly = true)
+        assertTrue("Copied only (fake)." in copyNote, copyNote)
+        assertEquals(0, r.host.prompts.size, "copyOnly does not launch Gemini")
+        assertEquals(1, r.host.copiedOnly.size)
+        assertTrue("src=sync" in r.host.copiedOnly.single() && "Jarvis Memory (Neo4j)" in r.host.copiedOnly.single(), r.host.copiedOnly.single())
+        assertEquals(ChangeStatus.SENT, r.m.changes.all().single { it.id == "ch1" }.status)
+        assertEquals(1, r.m.settings.handedOverReady().size)
+        assertEquals(1, r.m.settings.pendingHandOffs().size)
+
+        // When Neo4j reports captures_waiting = 0 and unsettled_changes = 0, refreshWorkingSet empties QueueStrip & Sync to 0.
+        val m2 = Memory(Jarvis.fresh(FakePlatform()), FakeGraph { s, _, w ->
+            if (!w && "captures_waiting" in s) qr(
+                listOf("ready", "captures_waiting", "unsettled_changes", "sync_version"),
+                listOf("1", 0, 0, 9),
+            ) else qr(emptyList())
+        }, FakeChat()).also {
+            it.handOffHost = FakeHost()
+            it.scope = CoroutineScope(Dispatchers.Unconfined)
+            it.settings.apply {
+                connectionMode = ConnectionMode.PASSWORD
+                neo4jUrl = "neo4j+s://test.databases.neo4j.io"; neo4jUser = "neo4j"; neo4jPassword = "pw"; graphReady = true; skillAdded = true
+                lastSplitNotice = "Sent 50 of 51 — 1 still queued."
+            }
+            it.changes.add(PhoneChange("ch1", t0, ChangeKind.ACK_STEP, ChangeTarget("w2", "planned", "Device"), emptyMap(), "w", "today", status = ChangeStatus.SENT))
+            it.settings.addHandedOverReady(listOf(ChangesReady.Ready("talk-1", 1, 0, t0)))
+            it.settings.addPendingHandOff(PendingHandOff("file my talks", t0))
+        }
+        m2.refreshWorkingSet()
+        assertEquals(0, m2.queueView().count)
+        assertFalse(m2.backlog().any)
+        assertEquals(null, m2.settings.lastSplitNotice)
+        assertTrue(m2.settings.handedOverReady().isEmpty())
+        assertTrue(m2.settings.pendingHandOffs().isEmpty())
+        assertEquals(ChangeStatus.APPLIED, m2.changes.all().single { it.id == "ch1" }.status)
     }
 
     // ---- 38/3.1 skill 14

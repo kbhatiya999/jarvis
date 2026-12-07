@@ -49,13 +49,14 @@ object GeminiDrive {
     fun planMicWeb(): List<Step> = listOf(Step.WAIT_PAGE, Step.MIC)
 
     /**
-     * 13/3.1 The steps for a hand-off on **Gemini web** in Chrome, in order: wait for the Gemini page, read which account it is on, put the prompt in the composer, press send when chosen, then (when the person asked
-     * for the answer back) wait for the answer and read it. Nothing to do (no prompt, or typing is off) is an empty list: the page just opens. Web has no Task to switch to.
+     * 13/3.1 + 46/1.1 The steps for a hand-off on **Gemini web** in Chrome, in order: wait for the Gemini page, read which account it is on, switch to Task mode, put the prompt in the composer,
+     * press send when chosen, then (when the person asked for the answer back) wait for the answer and read it. Nothing to do (no prompt, or typing is off) is an empty list: the page just opens.
      */
     fun planWeb(mode: Mode, hasPrompt: Boolean, checkAccount: Boolean, readReply: Boolean): List<Step> = buildList {
         if (!hasPrompt || mode == Mode.OFF) return@buildList
         add(Step.WAIT_PAGE)
         if (checkAccount) add(Step.CHECK_ACCOUNT)
+        add(Step.SWITCH_TASK)
         add(Step.FILL)
         if (mode == Mode.SEND) add(Step.SEND)
         if (readReply) { add(Step.WAIT_REPLY); add(Step.READ_REPLY) }

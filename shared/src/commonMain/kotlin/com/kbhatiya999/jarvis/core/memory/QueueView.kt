@@ -23,6 +23,8 @@ object QueueView {
         val entries: List<Entry>,
         val splitNotice: String? = null,
         val failedWrites: Int = 0,
+        val skillWarning: String? = null,
+        val memoryWarning: String? = null,
     ) {
         /** The number the strip shows: the card's talks + the phone's changes + requests. */
         val count: Int get() = entries.sumOf { it.n }
@@ -44,6 +46,8 @@ object QueueView {
         handedOverReady: List<ChangesReady.Ready> = emptyList(),
         splitNotice: String? = null,
         failedWrites: Int = 0,
+        skillWarning: String? = null,
+        memoryWarning: String? = null,
     ): View {
         val talks = ready.map { Entry(Kind.TALK, it.capture, talkText(it), it.at, Action.NONE) }
         val readyIds = ready.mapTo(HashSet()) { it.capture }
@@ -64,7 +68,13 @@ object QueueView {
         }
         val requests = tray.filterNot { it.text.startsWith(ChangesReady.REQUEST) || it.text.startsWith(Memory.PHONE_REQUEST) }
             .map { Entry(Kind.REQUEST, it.id, it.text.replace('\n', ' ').take(90), it.at, Action.DROP) }
-        return View((talks + preserved + more + phone + requests).sortedBy { it.at }, splitNotice = splitNotice, failedWrites = failedWrites)
+        return View(
+            (talks + preserved + more + phone + requests).sortedBy { it.at },
+            splitNotice = splitNotice,
+            failedWrites = failedWrites,
+            skillWarning = skillWarning,
+            memoryWarning = memoryWarning,
+        )
     }
 
     /** The same rule as Today's Undo: still unsent, travels as a PhoneChange and not in the outbox. */

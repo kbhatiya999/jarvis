@@ -10,6 +10,7 @@ This folder holds numbered plans currently in progress under `AGENTS.md`. Histor
 | [43-voice-stability-and-batch-handoff.md](43-voice-stability-and-batch-handoff.md) | Active voice turn hold & `stay_silent` cutoff fixes (`43/1.1`), 100-item handover bundling + native `ACTION_PASTE` (`43/2.1`), and Skill v20 Cypher `UNWIND` batching (`43/2.2`). |
 | [44-tilt-multi-pipeline.md](44-tilt-multi-pipeline.md) | Multi-pipeline `Tiltfile` (`verify`, `android-dev`, `android-emu`, `android-release`, `ios-release`) with `00-`..`09-` top-down ordering, multi-label shared steps, confirmation safeguards, `.tilt-inputs/version` cleanup, and lockstep `mise.toml` tasks. |
 | [45-queue-visibility-and-batch-limits.md](45-queue-visibility-and-batch-limits.md) | Phone-side adjustable handover batch size (`50` / `100` / `All`), zero silent queue evictions, `handedOverReady` title preservation, `WriteQueue` retry/dismiss UI, and persisted split notice across `Sync`, `QueueStrip`, and Live Voice (`45/1.1`–`45/1.4`). |
+| [46-web-task-handoff-and-sync-warnings.md](46-web-task-handoff-and-sync-warnings.md) | Web `Task` toggle switch (`SWITCH_TASK`), `Source.SYNC` / Jarvis Memory bundle wording, reconciled `SkillUpdate` & Aura auth warnings on `Sync` and `QueueStrip`, direct `Open App` / `Open Web` / `Copy` strip actions, and `unsettledChanges` drain on return (`46/1.1`–`46/1.4`). |
 
 ## Path prefixes used in Plan 42
 

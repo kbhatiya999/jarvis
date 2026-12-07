@@ -362,7 +362,7 @@ private fun FormStep(vm: JarvisViewModel, memory: Memory, status: ConvertStatus?
     Note("Copy it, then in your jarvis skill in Gemini replace ALL of the instructions with it and save.")
     AccountPicker(settings)
     ToGeminiTab(vm)
-    Note("Then in a Gemini Task chat send this, and keep replying until nothing is left:")
+    Note("Then open Gemini in Task mode (type @jar and pick jarvis if needed) and send this, and keep replying until nothing is left:")
     CopyBlock("Message", "@jarvis convert")
     AppButton("Count what is left", ButtonKind.Text, compact = true) { refresh() }
 }

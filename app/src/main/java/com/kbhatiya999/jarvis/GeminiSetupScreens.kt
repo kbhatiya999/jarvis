@@ -14,7 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.kbhatiya999.jarvis.core.memory.GeminiSkill
-import com.kbhatiya999.jarvis.core.memory.SkillText
+import com.kbhatiya999.jarvis.core.memory.SkillUpdate
 
 /**
  * Connector (screen `gemini-connector`) and Skill (screen `gemini-skill`): standalone single-screen Gemini setup pages.
@@ -55,9 +55,9 @@ fun GeminiConnectorScreen(vm: JarvisViewModel) {
 fun GeminiSkillScreen(vm: JarvisViewModel) {
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
-    memory.workingSet.observe()
-    val gemini = memory.currentWorkingSet()?.geminiSkillVersion
-    val older = gemini != null && gemini != SkillText.SKILL_VERSION
+    val ws = memory.workingSet.observe()?.takeIf { memory.currentWorkingSet() != null }
+    val display = SkillUpdate.describe(ws?.handshake, known = ws != null && ws.ready, skillAdded = settings.skillAdded, tested = settings.geminiTested)
+    val older = display.needsPaste && settings.skillAdded
     val instructions = remember { GeminiSkill.instructions() }
     var note by remember { mutableStateOf<String?>(null) }
     var showSteps by remember { mutableStateOf(false) }
@@ -65,13 +65,13 @@ fun GeminiSkillScreen(vm: JarvisViewModel) {
     Page("Skill", onBack = { vm.closeScreen() }) {
         Block("Gemini skill") {
             Text(
-                when { !settings.skillAdded -> "Skill not added yet"; older -> "Gemini has version $gemini, this app ${SkillText.SKILL_VERSION}"; else -> "Skill added, version ${SkillText.SKILL_VERSION}" + if (settings.geminiTested) ", tested" else "" },
-                color = if (!settings.skillAdded || older) Ui.Warn else Ui.Ok, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                display.skillHeadline,
+                color = if (display.warn) Ui.Warn else Ui.Ok, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                GeminiLink(GeminiPage.SKILLS, settings, primary = !settings.skillAdded || older)
+                GeminiLink(GeminiPage.SKILLS, settings, primary = display.needsPaste)
                 AppButton("With pictures", ButtonKind.Open, compact = true) { vm.open("setup", "gemini-skill") }
-                if (settings.skillAdded && !older) AppButton("Mark not added", ButtonKind.Text, compact = true) { settings.skillAdded = false }
+                if (settings.skillAdded && !display.needsPaste) AppButton("Mark not added", ButtonKind.Text, compact = true) { settings.skillAdded = false }
             }
             note?.let { Hint(it, Ui.Bad) }
         }

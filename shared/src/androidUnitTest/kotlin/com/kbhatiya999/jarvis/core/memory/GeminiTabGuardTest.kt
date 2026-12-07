@@ -23,6 +23,9 @@ class GeminiTabGuardTest {
     @Test fun theBadgeAndTheStatusComeFromTheSharedDecisionAndTheScreenUsesTheKitAndNoAutoOpen() {
         val tab = code("GeminiTabScreen.kt")
         assertTrue("SkillUpdate.status(" in tab && "SkillUpdate.updateWaiting(" in tab)
+        assertTrue("SkillUpdate.describe(" in tab && "SkillUpdate.line(" in tab && "SkillUpdate.steps(" in tab, "46/1.2 Sync renders the Skill warning and steps")
+        assertTrue("\"Update skill\"" in tab && "\"Sign in to memory\"" in tab, "46/1.2 Sync has direct Update skill and Sign in buttons")
+        assertTrue("SkillUpdate.describe(" in code("SettingsScreen.kt") && "SkillUpdate.describe(" in code("GeminiSetupScreens.kt"), "Settings and Skill screens share SkillUpdate.describe")
         val setup = code("GeminiSetupScreens.kt")
         assertTrue("GeminiLink(GeminiPage.SKILLS" in setup && "GeminiLink(GeminiPage.CONNECTORS" in setup, "Connector and Skill screens hold their direct Gemini links")
         for (bad in listOf("openInBrowser", "Intent(", "OutlinedButton(", " Button(")) assertFalse(bad in tab, "no $bad: links open on a tap through the kit, buttons are AppButton")

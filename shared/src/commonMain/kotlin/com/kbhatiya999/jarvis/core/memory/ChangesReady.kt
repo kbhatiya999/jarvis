@@ -53,5 +53,5 @@ object ChangesReady {
     fun waitingRequest(n: Int): String = "$REQUEST: $n talk${if (n == 1) "" else "s"} still waiting in the inbox"
 
     /** The hand-off prompt: the request with the count and the Capture ids (oldest first), and the usual context line. */
-    fun prompt(list: List<Ready>, nowLocal: String): String = HandOff.prompt(request(list), nowLocal, Source.NOTIFICATION, WHY)
+    fun prompt(list: List<Ready>, nowLocal: String): String = HandOff.prompt(request(list), nowLocal, Source.SYNC, WHY)
 }

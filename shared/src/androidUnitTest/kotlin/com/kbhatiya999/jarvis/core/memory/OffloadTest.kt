@@ -45,7 +45,7 @@ class OffloadTest {
     // ---- the pure parts
 
     @Test fun onlyAWakeOrASwitchedOffOrAHostlessPhoneKeepsARequestOutOfTheEditLane() {
-        for (s in listOf(Source.TEXT, Source.VOICE, Source.NOTIFICATION)) assertTrue(Offload.applies(true, s, true), "$s")
+        for (s in listOf(Source.TEXT, Source.VOICE, Source.NOTIFICATION, Source.SYNC)) assertTrue(Offload.applies(true, s, true), "$s")
         assertFalse(Offload.applies(true, Source.WAKE, true), "a wake: nobody is there to paste, and looking around is the phone's job")
         assertFalse(Offload.applies(false, Source.TEXT, true), "the switch is off")
         assertFalse(Offload.applies(true, Source.TEXT, false), "nothing can open Gemini here")
@@ -58,7 +58,7 @@ class OffloadTest {
         assertEquals(HandOff.prompt("pay rent by Friday", now, Source.TEXT, "why 1", emptyList(), "ev1"), HandOff.bundle(listOf(one), now))
         assertEquals("", HandOff.bundle(emptyList(), now))
         val b = HandOff.bundle(listOf(item(1), item(2, saved = listOf("a task"))), now)
-        assertTrue(b.startsWith("@jarvis several things from my phone"), b)
+        assertTrue(b.startsWith("@jarvis sync my Jarvis Memory (Neo4j)"), b)
         assertTrue("\n1. request 1\n" in b && "\n2. request 2\n" in b && "capture=ev2" in b && "src=text" in b && "why=why 2" in b && "saved=a task" in b, b)
         assertTrue(b.trimEnd().endsWith("(context: now=$now, source=bundle, items=2)"), b)
         assertEquals(1, b.split("@jarvis").size - 1, "one tag for all of them")

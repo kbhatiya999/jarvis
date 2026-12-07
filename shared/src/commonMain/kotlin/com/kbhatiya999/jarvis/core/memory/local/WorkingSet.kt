@@ -205,18 +205,22 @@ data class PhoneSyncInfo(
     val version: Long?, val settled: List<Settled>, val captures: Map<String, String>,
     /** 33/4.3 Captures in the graph still waiting for Gemini (status new or needs-asking), whoever wrote them, and the oldest one's end (epoch ms). */
     val capturesWaiting: Int = 0, val capturesOldestMs: Long? = null,
+    /** 46/1.3 PhoneChanges in Neo4j still status new or needs-asking (null when synthetic/omitted by tests). */
+    val unsettledChanges: Int? = null,
 ) {
     data class Settled(val id: String, val status: String, val note: String?)
 
     companion object {
         fun fromRow(row: Map<String, JsonElement>): PhoneSyncInfo {
             fun objs(k: String) = (row[k] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
+            fun num(k: String) = (row[k] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.let { it.longOrNull ?: it.contentOrNull?.toDoubleOrNull()?.toLong() }?.toInt()
             return PhoneSyncInfo(
                 version = (row["sync_version"] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.let { it.longOrNull ?: it.contentOrNull?.toDoubleOrNull()?.toLong() },
                 settled = objs("settled").mapNotNull { o -> Settled(o.str("id") ?: return@mapNotNull null, o.str("status") ?: return@mapNotNull null, o.str("note")) },
                 captures = objs("captures").mapNotNull { o -> (o.str("id") ?: return@mapNotNull null) to (o.str("status") ?: return@mapNotNull null) }.toMap(),
-                capturesWaiting = (row["captures_waiting"] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.let { it.longOrNull ?: it.contentOrNull?.toDoubleOrNull()?.toLong() }?.toInt() ?: 0,
+                capturesWaiting = num("captures_waiting") ?: 0,
                 capturesOldestMs = (row["captures_oldest_ms"] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.let { it.longOrNull ?: it.contentOrNull?.toDoubleOrNull()?.toLong() },
+                unsettledChanges = num("unsettled_changes"),
             )
         }
     }
@@ -306,12 +310,13 @@ CALL { MATCH (p:PhoneChange) WHERE p.status IN ['applied', 'rejected', 'needs-as
   RETURN collect({id: p.id, status: p.status, note: left(p.note, 200)})[..150] AS settled }
 CALL { MATCH (c:Capture) WHERE c.id IN ${'$'}tracked WITH c ORDER BY c.id RETURN collect({id: c.id, status: c.status})[..200] AS captures }
 CALL { MATCH (c:Capture) WHERE c.status IN ['new', 'needs-asking'] RETURN count(c) AS captures_waiting, min(${ms("coalesce(c.ended_at, c.started_at)")}) AS captures_oldest_ms }
+CALL { MATCH (p:PhoneChange) WHERE p.status IN ['new', 'needs-asking'] RETURN count(p) AS unsettled_changes }
 CALL { MATCH (w:Want) WHERE w.status = 'waiting' AND coalesce(w.waiting_on, '') <> 'paused' AND NOT (w)-[:IN]->(:Archive) AND coalesce(w.visibility, 'normal') <> 'vault'
   OPTIONAL MATCH (w)-[:INVOLVES {role: 'waiting_on'}]->(wp:Person)
   WITH w, wp ORDER BY w.wake_at IS NULL, w.wake_at, w.id
   RETURN collect({id: w.id, title: w.title, waiting_on: coalesce(w.waiting_on, ''), person: wp.title, wake_ms: ${ms("w.wake_at")}, vis: coalesce(w.visibility, 'normal')})[..25] AS waiting_for }
 ${ContractCheck.countCalls()}
-RETURN ready, p.name AS name, p.pronoun_subject AS pronoun_subject, p.pronoun_object AS pronoun_object, p.pronoun_possessive AS pronoun_possessive, p.timezone AS timezone, p.language AS language, p.anchors AS person_anchors, moves, nudges, appointments, routines, deadlines, hurdles, waiting_for, outcomes, talks, fresh, unsorted_raw, oldest_ms, unsorted_inbox, unsorted_journal, last_journal_ms, state, recent_talks, gemini_by, contract_skill, contract_schema, contract_features, contract_ms, history, ask_windows, heavy_ids, basics_ms, basics_by, basics_payload, sync_version, settled, captures, captures_waiting, captures_oldest_ms, ${ContractCheck.columns()}
+RETURN ready, p.name AS name, p.pronoun_subject AS pronoun_subject, p.pronoun_object AS pronoun_object, p.pronoun_possessive AS pronoun_possessive, p.timezone AS timezone, p.language AS language, p.anchors AS person_anchors, moves, nudges, appointments, routines, deadlines, hurdles, waiting_for, outcomes, talks, fresh, unsorted_raw, oldest_ms, unsorted_inbox, unsorted_journal, last_journal_ms, state, recent_talks, gemini_by, contract_skill, contract_schema, contract_features, contract_ms, history, ask_windows, heavy_ids, basics_ms, basics_by, basics_payload, sync_version, settled, captures, captures_waiting, captures_oldest_ms, unsettled_changes, ${ContractCheck.columns()}
 """.trim()
 
     /** 30/2.1 The deadline window: a deadline with no `lead_days` is read from this many days before it is due, and one overdue by more than [DEADLINE_OVERDUE_DAYS] days no longer fills the list. */

@@ -19,31 +19,35 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.AlertDialog
+import com.kbhatiya999.jarvis.core.memory.GeminiTarget
 import com.kbhatiya999.jarvis.core.memory.HandOverHelp
 import com.kbhatiya999.jarvis.core.memory.Basics
 import com.kbhatiya999.jarvis.core.memory.Memory
+import com.kbhatiya999.jarvis.core.memory.MemoryState
 import com.kbhatiya999.jarvis.core.memory.Offload
 import com.kbhatiya999.jarvis.core.memory.SkillUpdate
 import kotlinx.coroutines.launch
 
-/** What the handshake says, for the bar's badge and this screen (34/1.1). Reads the phone's copy only: no request. */
+/** What the handshake says, for the bar's badge and this screen (34/1.1 + 46/1.2). Reads the phone's copy only: no request. */
 @Composable
-private fun skillStatus(vm: JarvisViewModel): Pair<SkillUpdate.Status, com.kbhatiya999.jarvis.core.memory.Contract.Handshake?> {
+private fun skillDisplay(vm: JarvisViewModel): Pair<SkillUpdate.Display, com.kbhatiya999.jarvis.core.memory.Contract.Handshake?> {
     val memory = vm.jarvis.memory
+    val settings = memory.settings.live()
     val ws = memory.workingSet.observe()?.takeIf { memory.currentWorkingSet() != null }
-    return SkillUpdate.status(ws?.handshake, known = ws != null && ws.ready) to ws?.handshake
+    val status = SkillUpdate.status(ws?.handshake, known = ws != null && ws.ready)
+    return SkillUpdate.describe(ws?.handshake, known = ws != null && ws.ready, skillAdded = settings.skillAdded, tested = settings.geminiTested).copy(status = status) to ws?.handshake
 }
 
 /** 34/1.2 True while a newer Gemini skill is waiting: the dot on the Gemini tab. */
 @Composable
-fun geminiUpdateWaiting(vm: JarvisViewModel): Boolean = SkillUpdate.updateWaiting(skillStatus(vm).first)
+fun geminiUpdateWaiting(vm: JarvisViewModel): Boolean = SkillUpdate.updateWaiting(skillDisplay(vm).first.status)
 
 /** 36/1.2 The dot on the Gemini tab: a newer skill is waiting, or something waits to be handed over (the only trace of Gemini on the other screens). */
 @Composable
 fun geminiTabBadge(vm: JarvisViewModel): Boolean {
     val memory = vm.jarvis.memory
     memory.settings.live()
-    return geminiUpdateWaiting(vm) || memory.backlog().any
+    return geminiUpdateWaiting(vm) || memory.backlog().any || memory.settings.memoryState == MemoryState.NO_LOGIN
 }
 
 /** 38/4.1 A Queue button (green, the yes): once its request is in the tray it shows as queued and cannot be pressed again. */
@@ -61,7 +65,8 @@ fun GeminiTabScreen(vm: JarvisViewModel) {
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
     val clock = vm.jarvis.agent.clock
-    val (status, _) = skillStatus(vm)
+    val (skillDisplay, handshake) = skillDisplay(vm)
+    val status = skillDisplay.status
     val ws = memory.workingSet.observe()?.takeIf { memory.currentWorkingSet() != null }
     val failedCount = memory.queue.failed.observe()
     var note by remember { mutableStateOf<String?>(null) }
@@ -83,7 +88,22 @@ fun GeminiTabScreen(vm: JarvisViewModel) {
         confirmButton = { AppButton("OK", ButtonKind.Text) { help = false } },
     )
     Page("Sync", onBack = { vm.closeScreen() }, action = { HelpIconButton { help = true } }) {
-        // ---- what waits, and the one hand-over
+        // ---- 46/1.2 prominent Neo4j auth & Skill sync warnings before handing over
+        if (settings.memoryState == MemoryState.NO_LOGIN || settings.memoryState == MemoryState.NOT_SET_UP) Block("Memory connection") {
+            Hint(
+                if (settings.memoryState == MemoryState.NO_LOGIN) "Not signed in to Neo4j Aura — phone changes stay on this phone and memory status may be out of date."
+                else "Neo4j database is not set up yet — open Memory to check or prepare it.",
+                Ui.Warn,
+            )
+            AppButton(if (settings.memoryState == MemoryState.NO_LOGIN) "Sign in to memory" else "Check memory", ButtonKind.Open, compact = true) { vm.open("memory", "gemini") }
+        }
+        if (skillDisplay.needsPaste) Block("Gemini skill") {
+            Hint(SkillUpdate.line(status, handshake), Ui.Warn)
+            SkillUpdate.steps(firstTime = !settings.skillAdded || status == SkillUpdate.Status.NOT_INSTALLED)
+                .forEachIndexed { idx, stepText -> Hint("${idx + 1}. $stepText") }
+            AppButton("Update skill", ButtonKind.Open, compact = true) { vm.open("gemini-skill", "gemini") }
+        }
+        // ---- what waits, and explicit App / Web / Copy handover actions
         val backlog = memory.backlog()
         val tray = settings.waiting()
         Block("Waiting") {
@@ -101,7 +121,7 @@ fun GeminiTabScreen(vm: JarvisViewModel) {
                     AppButton("Drop", ButtonKind.Text, compact = true) { memory.dropWaiting(item.id) }
                 }
             }
-            // 38/1.2 top to bottom: what waits, Queue (adds one request, once), Hand over (sends it all; no Queue needed)
+            // 38/1.2 top to bottom: what waits, Queue (adds one request, once), Hand over actions (Open App, Open Web, Copy)
             val raw = (ws?.unsortedRaw ?: 0) + (ws?.unsortedInbox ?: 0)
             val journal = ws?.unsortedJournal ?: 0
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -109,12 +129,23 @@ fun GeminiTabScreen(vm: JarvisViewModel) {
                 if (journal > 0) QueueButton("sort the journal", memory.isQueued(Memory.JOURNAL_SORT_REQUEST)) { note = memory.sortJournalInGemini(open = false) }
                 QueueButton("refresh the basics", memory.isQueued(Basics.REQUEST)) { note = memory.refreshBasicsFromGemini(open = false) }
             }
-            AppButton(if (handing) "Handing over..." else if (memory.toHandOver()) "Hand over" else "Open Gemini", ButtonKind.Primary, enabled = !handing) {
+            val launch = { target: GeminiTarget, copyOnly: Boolean ->
                 handing = true
                 scope.launch {
-                    note = try { memory.handOffBacklog() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { "Could not hand over: ${e.message ?: "something went wrong"}." }
+                    note = try {
+                        memory.handOffBacklog(target, copyOnly = copyOnly)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        "Could not hand over: ${e.message ?: "something went wrong"}."
+                    }
                     handing = false
                 }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                AppButton(if (handing) "Handing over..." else "Open App", ButtonKind.Open, compact = true, enabled = !handing) { launch(GeminiTarget.APP, false) }
+                AppButton(if (handing) "Handing over..." else "Open Web", ButtonKind.Primary, compact = true, enabled = !handing) { launch(GeminiTarget.WEB, false) }
+                AppButton("Copy", ButtonKind.Secondary, compact = true, enabled = !handing) { launch(GeminiTarget.DEFAULT, true) }
             }
             note?.let { Hint(it) }
         }
@@ -171,7 +202,7 @@ fun GeminiTabScreen(vm: JarvisViewModel) {
         Block("Test connection") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppButton(if (settings.geminiTestToken != null) "Send the test again" else "Send a test", ButtonKind.Secondary) {
-                    note = if (memory.startGeminiTest()) "The test message is copied; send it in a Task chat." else "This device cannot open Gemini."
+                    note = if (memory.startGeminiTest()) "The test message is copied; open Task mode in Gemini, type @jar and pick jarvis, paste and send." else "This device cannot open Gemini."
                 }
                 if (settings.geminiTestToken != null) {
                     AppButton("Check the test", ButtonKind.Text) {

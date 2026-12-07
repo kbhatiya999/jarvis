@@ -640,6 +640,17 @@ class Memory internal constructor(
         }
         val settledCaptures = info.captures.filterValues { map(it) in setOf(ChangeStatus.APPLIED, ChangeStatus.REJECTED) }.keys
         settings.settleHandedOverReady(settledCaptures, clearAll = info.capturesWaiting == 0)
+        // 46/1.3 If Neo4j reports zero unsettled :PhoneChange nodes, settle any local SENT changes no longer waiting in the graph.
+        if (info.unsettledChanges == 0) {
+            for (c in changes.all()) {
+                if (c.status == ChangeStatus.SENT) changes.settle(c.id, ChangeStatus.APPLIED, c.note)
+            }
+        }
+        if (info.capturesWaiting == 0 && info.unsettledChanges == 0 && settings.waiting().isEmpty()) {
+            settings.clearHandedOverReady()
+            settings.lastSplitNotice = null
+            settings.clearPendingHandOffs()
+        }
         changes.prune(now)
         val newlySettled = changes.all().filter { was[it.id]?.let { w -> w != it.status } == true && (it.settled || it.status == ChangeStatus.NEEDS_ASKING) }
         if (newlySettled.isNotEmpty()) lastSettledAt = now // 33/4.4 an answer to a hand-off, even with no new Event
@@ -1201,7 +1212,7 @@ class Memory internal constructor(
      * Copies everything waiting for Gemini as one bundle and opens Gemini ([interactive]: the app is in front; else a notification carries the tap). What was copied is now sent, not
      * waiting: it is remembered so memory is read afterwards ([checkHandOffs]). With nothing waiting, it just opens Gemini. Returns one line to tell the person.
      */
-    fun copyWaiting(interactive: Boolean, target: GeminiTarget = GeminiTarget.DEFAULT): String {
+    fun copyWaiting(interactive: Boolean, target: GeminiTarget = GeminiTarget.DEFAULT, copyOnly: Boolean = false): String {
         val host = handOffHost ?: return "This device cannot open Gemini."
         handOffStarted() // 30/4.3 every caller is the person's own (a tap, a spoken request, a talk): what it brings is posted
         // 36/3.1 Nothing opens Gemini unless the person is in front of the Gemini tab and taps its button: a spoken request, a talk or a notification only queues and offers the tab.
@@ -1211,11 +1222,12 @@ class Memory internal constructor(
         val items = HandOff.bundled(settings.waiting(), jarvis.agent.clock.nowForPrompt(), maxItems)
         if (items.isEmpty()) {
             settings.lastSplitNotice = null
-            return host.openGemini(interactive, target)
+            return if (copyOnly) "Nothing is waiting to copy." else host.openGemini(interactive, target)
         }
         // 14/8.3 the conversation so far is written first, so Gemini can read it (talk=<id> in the context line).
         captureTypedThreads(force = true) // 22/3.6: the typed chats so far reach the inbox before Gemini is asked
-        val note = host.handOff(HandOff.bundle(items, jarvis.agent.clock.nowForPrompt(), recordTalks(force = true), maxItems), interactive, target)
+        val bundle = HandOff.bundle(items, jarvis.agent.clock.nowForPrompt(), recordTalks(force = true), maxItems)
+        val note = if (copyOnly) host.copyOnly(bundle) else host.handOff(bundle, interactive, target)
         if (note.startsWith("Queued.")) return note
         val batchSummary = if (items.size == 1) items.single().text else "${items.size} requests (e.g. ${items.first().text.take(40)})"
         settings.addPendingHandOff(PendingHandOff(batchSummary, now))
@@ -1848,8 +1860,8 @@ class Memory internal constructor(
             try {
                 captureTypedThreads() // 22/3.6: a typed chat the app was closed on
                 flushQueue()
-                // 33/4.4 back from a hand-off: read now whatever the copy's age, so what Gemini applied shows at once
-                if (settings.pendingHandOffs().isNotEmpty()) refreshWorkingSet() else refreshIfStale(5 * 60_000L)
+                // 33/4.4 + 46/1.3 back from a hand-off or with queued sync work: read now whatever the copy's age, so what Gemini applied shows at once
+                if (settings.pendingHandOffs().isNotEmpty() || settings.handedOverReady().isNotEmpty() || backlog().any) refreshWorkingSet() else refreshIfStale(5 * 60_000L)
                 planNextWake()
                 retestResting()
                 retryDeferred()
@@ -2575,13 +2587,22 @@ class Memory internal constructor(
 
     /** 40/3.1 What waits for Gemini, line by line: the same sources as [backlog] (so its count matches the card and what Hand over sends). The queue strip draws it. */
     fun queueView(): QueueView.View {
-        val sync = currentWorkingSet()?.sync
+        val ws = currentWorkingSet()
+        val sync = ws?.sync
+        val skillDisplay = SkillUpdate.describe(ws?.handshake, known = ws != null && ws.ready, skillAdded = settings.skillAdded, tested = settings.geminiTested)
+        val memoryWarning = when (settings.memoryState) {
+            MemoryState.NO_LOGIN -> "Neo4j Aura is signed out — open Sync to sign in."
+            MemoryState.NOT_SET_UP -> "Neo4j database is not set up — open Sync to check."
+            else -> null
+        }
         return QueueView.of(
             settings.changesReady(), changes.all(), settings.waiting(),
             sync?.capturesWaiting ?: 0, sync?.capturesOldestMs, jarvis.agent.clock::describe,
             handedOverReady = settings.handedOverReady(),
             splitNotice = settings.lastSplitNotice,
             failedWrites = queue.failed.value,
+            skillWarning = skillDisplay.queueWarning,
+            memoryWarning = memoryWarning,
         )
     }
 
@@ -2613,7 +2634,7 @@ class Memory internal constructor(
      * tray come after. They go out as one bundle ([copyWaiting]); what does not fit ([Offload.BUNDLE_MAX_ITEMS]) stays in the tray and the line names it. Not interactive: only queued and the tab is offered
      * (36/3.1). The person started it, so what it brings (Open Gemini, the helper's notices) is posted. Returns one line to tell them.
      */
-    suspend fun handOffBacklog(target: GeminiTarget = GeminiTarget.DEFAULT, interactive: Boolean = true): String {
+    suspend fun handOffBacklog(target: GeminiTarget = GeminiTarget.DEFAULT, interactive: Boolean = true, copyOnly: Boolean = false): String {
         val host = handOffHost ?: return "This device cannot open Gemini."
         // 1. the phone's changes reach the graph first: Gemini reads the graph the moment it starts
         var unsentNote: String? = null
@@ -2625,7 +2646,7 @@ class Memory internal constructor(
         val inGraph = changes.all().count { it.forGemini && it.status == ChangeStatus.SENT }
         // 2. everything that waits, as the requests the skill listens for. They are rebuilt now (counts and ids move) and go first; the person's own requests follow.
         val derived = ArrayList<TrayItem>()
-        fun derive(text: String, why: String) { derived += TrayItem("t$now-${derived.size}", text, now, Source.NOTIFICATION, why, emptyList(), null) }
+        fun derive(text: String, why: String) { derived += TrayItem("t$now-${derived.size}", text, now, Source.SYNC, why, emptyList(), null) }
         val ready = settings.changesReady()
         val ws = currentWorkingSet()
         val graphTalks = ws?.sync?.capturesWaiting ?: 0
@@ -2657,7 +2678,7 @@ class Memory internal constructor(
         (derived + mine).forEach { settings.addWaiting(it) }
         if (ready.isNotEmpty()) settings.addHandedOverReady(ready)
         settings.clearChangesReady(); host.clearChangesReady()
-        val note = copyWaiting(interactive, target)
+        val note = copyWaiting(interactive, target, copyOnly = copyOnly)
         return listOfNotNull(note, unsentNote).joinToString(" ")
     }
 
@@ -4159,6 +4180,7 @@ class Memory internal constructor(
             Source.VOICE -> "voice"
             Source.WAKE -> "wake"
             Source.NOTIFICATION -> "notification"
+            Source.SYNC -> "sync"
             Source.TEXT -> "day_plan"
         }
         val changeId = "reorg:${SaidWords.newId()}"

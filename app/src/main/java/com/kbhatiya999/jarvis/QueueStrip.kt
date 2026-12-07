@@ -3,6 +3,8 @@ package com.kbhatiya999.jarvis
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -14,6 +16,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -24,14 +28,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kbhatiya999.jarvis.core.memory.GeminiTarget
 import com.kbhatiya999.jarvis.core.memory.QueueView
+import kotlinx.coroutines.launch
 
 /**
- * 40/3.1 The queue strip: one slim row just above the bottom bar on every top-level screen but the Gemini tab (which lists the same things), shown while something is queued for Gemini.
- * Collapsed: "Queued for Gemini: N" and a triangle. Tapped, it grows upward (it sits in the column above the bar, so it pushes the screen up and never covers it) into a scrolling list, at most
- * 40% of the screen high: one line per entry (its kind and words), with Drop on a tray request and Undo on a phone change that has not gone out (the same Undo as Today). The one button opens the
- * Gemini tab. **The strip never hands anything over:** Hand over is the Gemini tab's button (36/1.1). The model is [QueueView], the same sources as the Waiting card.
+ * 40/3.1 + 46/1.2 The queue strip above the bottom bar on every top-level screen except Sync: hidden at 0 (unless failed writes or split notice remain).
+ * Expanded, shows any auth/skill/split/failed warnings, every queued item with Drop/Undo, and explicit user-tap handover buttons:
+ * Open App, Open Web, Copy (clipboard only), and Open Gemini sync.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QueueStrip(vm: JarvisViewModel) {
     val memory = vm.jarvis.memory
@@ -41,11 +47,29 @@ fun QueueStrip(vm: JarvisViewModel) {
     memory.queue.failed.observe()
     val view = memory.queueView()
     var open by rememberSaveable { mutableStateOf(false) }
+    var handing by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     if (!view.any && view.failedWrites == 0 && view.splitNotice == null) return
     val summary = view.title() + if (view.failedWrites > 0) " · ${view.failedWrites} failed" else ""
+    val launch = { target: GeminiTarget, copyOnly: Boolean ->
+        handing = true
+        scope.launch {
+            note = try {
+                memory.handOffBacklog(target, copyOnly = copyOnly)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                "Could not hand over: ${e.message ?: "something went wrong"}."
+            }
+            handing = false
+        }
+    }
     Column(Modifier.well(0.dp)) {
         HorizontalDivider(color = Ui.Line)
         if (open) {
+            view.memoryWarning?.let { Text(it, fontSize = 12.sp, color = Ui.Warn, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+            view.skillWarning?.let { Text(it, fontSize = 12.sp, color = Ui.Warn, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
             view.splitNotice?.let { Text(it, fontSize = 12.sp, color = Ui.Warn, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
             if (view.failedWrites > 0) Text("${view.failedWrites} failed local write${if (view.failedWrites == 1) "" else "s"} — open Sync to retry or dismiss", fontSize = 12.sp, color = Ui.Warn, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             val cap = (LocalConfiguration.current.screenHeightDp * 0.4f).dp
@@ -61,7 +85,13 @@ fun QueueStrip(vm: JarvisViewModel) {
                     }
                 }
             }
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { AppButton("Open Gemini sync", ButtonKind.Open, compact = true) { vm.open("gemini", vm.screen) } }
+            FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                AppButton(if (handing) "Opening..." else "Open App", ButtonKind.Open, compact = true, enabled = !handing) { launch(GeminiTarget.APP, false) }
+                AppButton(if (handing) "Opening..." else "Open Web", ButtonKind.Primary, compact = true, enabled = !handing) { launch(GeminiTarget.WEB, false) }
+                AppButton("Copy", ButtonKind.Secondary, compact = true, enabled = !handing) { launch(GeminiTarget.DEFAULT, true) }
+                AppButton("Open Gemini sync", ButtonKind.Open, compact = true) { vm.open("gemini", vm.screen) }
+            }
+            note?.let { Text(it, fontSize = 12.sp, color = Ui.Muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
             HorizontalDivider(color = Ui.Line)
         }
         Row(

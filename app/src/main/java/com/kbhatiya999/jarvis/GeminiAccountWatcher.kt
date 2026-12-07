@@ -49,6 +49,7 @@ class GeminiAccountWatcher : AccessibilityService() {
         var sendTries = 0
         val watch = GeminiDrive.ReplyWatch()
         var newChatTapped = 0L
+        var taskTappedAt = 0L
         var panelLogged = false
         /** 13/6.2: the account panel is open and the list was expanded to pick [expected] (0: not switching); [switched]: tried once already. */
         var expandedAt = 0L
@@ -89,7 +90,7 @@ class GeminiAccountWatcher : AccessibilityService() {
         var result = when (next) {
             Step.NEW_CHAT -> newChatStep(root, r, now)
             Step.SPEAK -> speakStep(r, now)
-            Step.SWITCH_TASK -> switchToTask(root)
+            Step.SWITCH_TASK -> if (r.web) webSwitchToTask(root, r, now) else switchToTask(root)
             Step.FILL -> if (r.web) { if (now - r.pageAt < FILL_DELAY_MS) null else webFill(root, r, now) } else fill(root, r, now)
             Step.SEND -> webSend(root, r, now)
             Step.LIVE -> live(root)
@@ -99,7 +100,7 @@ class GeminiAccountWatcher : AccessibilityService() {
             Step.WAIT_REPLY -> waitReply(root, r, now)
             Step.READ_REPLY -> readReply(r)
         }
-        val limit = when (next) { Step.WAIT_PAGE -> PAGE_MS; Step.WAIT_REPLY -> REPLY_WAIT_MS; Step.CHECK_ACCOUNT -> ACCOUNT_MS; Step.SPEAK -> SPEAK_MS; else -> STEP_MS }
+        val limit = when (next) { Step.WAIT_PAGE -> PAGE_MS; Step.WAIT_REPLY -> REPLY_WAIT_MS; Step.CHECK_ACCOUNT -> ACCOUNT_MS; Step.SPEAK -> SPEAK_MS; Step.SWITCH_TASK -> if (r.web) TASK_SWITCH_MS else STEP_MS; else -> STEP_MS }
         if (result == null && now - r.stepSince > limit) result = Result(next, false, if (next == Step.WAIT_REPLY) "no finished answer" else "timed out")
         if (result == null) return
         r.results += result
@@ -190,6 +191,39 @@ class GeminiAccountWatcher : AccessibilityService() {
         if (!newChat(root)) return Result(Step.SWITCH_TASK, true, "A chat was already open, so it went into that one.")
         val task = byLabel(root) { it == "Task" } ?: return null // a walk: the framework's text search missed the Compose chip (13/7.2)
         return Result(Step.SWITCH_TASK, tap(task))
+    }
+
+    /**
+     * 46/1.1 Switches Gemini on the web to Task mode before pasting so the Jarvis Skill/Connector run in Task mode.
+     * Finds Chrome WebView's `ToggleButton` labelled "Task", avoids toggling off if already checked/selected, taps once via
+     * [Run.taskTappedAt], and returns through timeout cleanly without aborting FILL/SEND if unavailable.
+     */
+    private fun webSwitchToTask(root: AccessibilityNodeInfo, r: Run, now: Long): Result? {
+        val task = findWebToggle(root, "Task")
+        if (r.taskTappedAt == 0L) {
+            if (task == null) return null
+            if (task.isChecked || task.isSelected) return Result(Step.SWITCH_TASK, true, "already in Task")
+            r.taskTappedAt = now
+            press(task)
+            return null
+        }
+        if (task != null && (task.isChecked || task.isSelected)) return Result(Step.SWITCH_TASK, true)
+        if (now - r.taskTappedAt < TASK_SETTLE_MS) return null
+        return Result(Step.SWITCH_TASK, true)
+    }
+
+    private fun findWebToggle(root: AccessibilityNodeInfo, label: String): AccessibilityNodeInfo? {
+        fun walk(n: AccessibilityNodeInfo?, depth: Int): AccessibilityNodeInfo? {
+            if (n == null || depth > 60) return null
+            val cls = n.className?.toString().orEmpty()
+            if (cls.endsWith("ToggleButton")) {
+                val t = listOfNotNull(n.text, n.contentDescription).firstOrNull()?.toString()?.trim()
+                if (t == label) return n
+            }
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)?.let { return it }
+            return null
+        }
+        return walk(root, 0)
     }
 
     private fun inputField(root: AccessibilityNodeInfo): AccessibilityNodeInfo? =
@@ -562,6 +596,8 @@ class GeminiAccountWatcher : AccessibilityService() {
         private val WEB_PACKAGES = setOf("com.android.chrome")
         private const val URL_BAR_ID = "com.android.chrome:id/url_bar"
         private const val PAGE_MS = 20_000L
+        private const val TASK_SWITCH_MS = 4_000L
+        private const val TASK_SETTLE_MS = 700L
         private const val FILL_DELAY_MS = 1_000L
         private const val MAX_SET_TEXT_CHARS = 4_000
         private const val SEND_DELAY_MS = 1_200L

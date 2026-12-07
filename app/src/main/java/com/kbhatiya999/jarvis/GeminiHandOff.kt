@@ -72,6 +72,13 @@ class GeminiHandOff(
     /** 34/1.4 The Gemini tab's Reconnect button: the web, the app in front, and the helper types and sends whatever the setting says. */
     override fun sendOnWeb(prompt: String): String = handOffImpl(prompt, interactive = true, GeminiTarget.WEB, forceSend = true)
 
+    /** 46/1.2 Copies [prompt] to clipboard only without launching Gemini app or browser. */
+    override fun copyOnly(prompt: String): String {
+        copyText(context, prompt, sensitive = true)
+        JarvisLog.i("HandOff", "prompt copied only (${prompt.length} chars)")
+        return "Copied to clipboard (${prompt.length} chars). Switch to Gemini, use Task mode, pick @jarvis if needed, paste and send."
+    }
+
     private fun handOffImpl(prompt: String, interactive: Boolean, target: GeminiTarget, forceSend: Boolean): String {
         if (target == GeminiTarget.APP && !installed(context)) return APP_MISSING
         copyText(context, prompt, sensitive = true) // 23/5.1: the person's own words: hidden from the clipboard preview, not shared to other devices

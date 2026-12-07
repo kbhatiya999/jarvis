@@ -38,6 +38,9 @@ interface HandOffHost {
     /** Opens Gemini with nothing copied (the "Ask Gemini" button): a new chat, as the chosen Google user. Returns one line to tell the user. */
     fun openGemini(interactive: Boolean, target: GeminiTarget = GeminiTarget.DEFAULT): String = "This device cannot open Gemini."
 
+    /** 46/1.2 Copies [prompt] to the clipboard without launching Gemini so the user can switch and paste manually. */
+    fun copyOnly(prompt: String): String = "Copied to clipboard. Switch to Gemini, switch to Task mode, paste and send."
+
     /** 42/1.3 True when the device can auto-launch Gemini right now (unlocked, not in DND, and foreground or BAL-exempt). */
     fun canAutoLaunch(): Boolean = false
 
@@ -66,7 +69,7 @@ object HandOff {
         if (items.size == 1) items.single().let { return prompt(it.text, nowLocal, it.source, it.why, it.saved, it.captured, talk) }
         val taken = bundled(items, nowLocal, maxItems)
         return buildString {
-            append("@jarvis several things from my phone, in the order I said them. Do each one in turn, and say what you did for each.\n")
+            append("@jarvis sync my Jarvis Memory (Neo4j) via the Jarvis Memory connector (:Capture, :PhoneChange, :Event, :Note), in the order listed. Do each one in turn, and say what you did for each.\n")
             taken.forEachIndexed { i, it ->
                 append("\n${i + 1}. ${withoutName(it.text)}\n   (${compactMeta(it)})")
             }
@@ -109,7 +112,7 @@ object HandOff {
     fun whyOf(prompt: String): String? = Regex("why handed off: (.*?)(, already saved on the phone: .*)?\\)\\s*$", RegexOption.DOT_MATCHES_ALL).find(prompt)?.groupValues?.get(1)?.trim()
 
     /** What to tell the user after the prompt is copied. */
-    const val INSTRUCTION = "Copied. In Gemini, start a Task chat (not Chat), paste and send, then carry on the conversation there. I will keep track of it here and tell you what changed."
+    const val INSTRUCTION = "Copied. In Gemini, switch to Task mode, pick @jarvis from the @ menu if needed, paste and send, then carry on there. I will keep track of it here and tell you what changed."
 }
 
 /** 38/1.1 The words of the "?" at the top of the Gemini tab: short, three lines. */

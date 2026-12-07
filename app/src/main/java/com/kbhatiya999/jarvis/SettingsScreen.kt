@@ -55,7 +55,7 @@ fun SettingsScreen(vm: JarvisViewModel) {
         Group("Gemini") {
             PrefRow("Sync", "Waiting queue, Basics snapshot, Reconnect, and Test", onClick = { vm.open("gemini", "settings") }) { if (geminiTabBadge(vm)) Chip("Waiting", ChipKind.Warn) }
             PrefRow("Connector", if (settings.connectorAdded) "${com.kbhatiya999.jarvis.core.memory.GeminiSkill.CONNECTOR_NAME}, added" else "Not added yet in Gemini", onClick = { vm.open("gemini-connector", "settings") }) { Chip(if (settings.connectorAdded) "Added" else "To do", if (settings.connectorAdded) ChipKind.Ok else ChipKind.Warn) }
-            PrefRow("Skill", skillSummary(settings, ws?.geminiSkillVersion), onClick = { vm.open("gemini-skill", "settings") }) { SkillChip(settings, ws?.geminiSkillVersion) }
+            PrefRow("Skill", skillSummary(settings, ws), onClick = { vm.open("gemini-skill", "settings") }) { SkillChip(settings, ws) }
             PrefRow("Automation", "Gemini helper, hand-off routing, and auto-fill", onClick = { vm.open("gemini-automation", "settings") })
             PrefRow("Memory", memorySummary(settings), onClick = { vm.open("memory", "settings") }, last = true) { MemoryChip(settings) }
         }
@@ -166,28 +166,22 @@ internal fun memorySummary(settings: MemorySettings): String = when (settings.li
     MemoryState.READY -> "Signed in · database ready"
 }
 
-/** One-line summary of the Gemini skill state for Settings. */
+/** One-line summary of the Gemini skill state for Settings (46/1.2 unified with Sync & Skill screen). */
 @Composable
-internal fun skillSummary(settings: MemorySettings, remoteVersion: String?): String {
+internal fun skillSummary(settings: MemorySettings, ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?): String {
     settings.live()
-    val current = com.kbhatiya999.jarvis.core.memory.SkillText.SKILL_VERSION
-    val older = remoteVersion != null && remoteVersion != current
-    return when {
-        !settings.skillAdded -> "Not added yet"
-        older -> "Older than this app ($current)"
-        settings.geminiTested -> "Version $current, tested"
-        else -> "Version $current"
-    }
+    return com.kbhatiya999.jarvis.core.memory.SkillUpdate.describe(
+        ws?.handshake, known = ws != null && ws.ready, skillAdded = settings.skillAdded, tested = settings.geminiTested,
+    ).settingsSummary
 }
 
 @Composable
-internal fun SkillChip(settings: MemorySettings, remoteVersion: String?) {
+internal fun SkillChip(settings: MemorySettings, ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?) {
     settings.live()
-    val older = remoteVersion != null && remoteVersion != com.kbhatiya999.jarvis.core.memory.SkillText.SKILL_VERSION
-    Chip(
-        if (!settings.skillAdded) "To do" else if (older) "Older" else "Current",
-        if (!settings.skillAdded || older) ChipKind.Warn else ChipKind.Ok,
+    val d = com.kbhatiya999.jarvis.core.memory.SkillUpdate.describe(
+        ws?.handshake, known = ws != null && ws.ready, skillAdded = settings.skillAdded, tested = settings.geminiTested,
     )
+    Chip(d.chipLabel, if (d.warn) ChipKind.Warn else ChipKind.Ok)
 }
 
 @Composable

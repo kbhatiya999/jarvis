@@ -28,7 +28,7 @@ class ChangesReadyTest {
         assertEquals("1 change ready", ChangesReady.title(listOf(one.copy(changes = 1))))
         val prompt = ChangesReady.prompt(listOf(two, one), "Monday 18:00")
         assertTrue(prompt.startsWith("@jarvis file my talks: 3 changes ready in the inbox (capture=c1, capture=c2)"), "the skill's ask.inbox words, oldest first: $prompt")
-        assertTrue("source=notification" in prompt && "why handed off: ${ChangesReady.WHY}" in prompt, prompt)
+        assertTrue("source=sync" in prompt && "why handed off: ${ChangesReady.WHY}" in prompt, prompt)
         val c = Inbox.Capture("c9", 0, 1, "User: hi", "phone", null, "[]", null, 0, 0, 0)
         assertEquals(ChangesReady.Ready("c9", 3, 2, 5), ChangesReady.of(c, listOf(p(Action.ADD), p(Action.DROP), p(Action.ADD, sure = false)), 5), "a drop and an unsure one need a yes")
     }

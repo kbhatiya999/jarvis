@@ -3,8 +3,8 @@ package com.kbhatiya999.jarvis.core.memory
 import dev.freellm.ModelRef
 import dev.freellm.Provider
 
-/** Where a request came from. A wake (Jarvis looking around on its own) has nobody there to paste into the Gemini app. */
-enum class Source { VOICE, TEXT, WAKE, NOTIFICATION }
+/** Where a request came from. A wake (Jarvis looking around on its own) has nobody there to paste into the Gemini app; SYNC is a derived memory-sync item. */
+enum class Source { VOICE, TEXT, WAKE, NOTIFICATION, SYNC }
 
 /** The depth of a run: LIGHT is the quick side (every request starts there), HEAVY the deep side (after the quick side escalates). */
 enum class TaskClass { LIGHT, HEAVY }

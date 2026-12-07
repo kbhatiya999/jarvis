@@ -56,4 +56,76 @@ object SkillUpdate {
 
     /** 34/1.4 The text the reconnect button types into Gemini on the web and sends. */
     const val RECONNECT_REQUEST = "@jarvis brief"
+
+    /** 46/1.2 Unified display state shared by Sync, Settings, Skill setup, and QueueStrip. */
+    data class Display(
+        val status: Status,
+        val settingsSummary: String,
+        val skillHeadline: String,
+        val chipLabel: String,
+        val warn: Boolean,
+        val needsPaste: Boolean,
+        val queueWarning: String?,
+    )
+
+    fun describe(
+        h: Contract.Handshake?,
+        known: Boolean,
+        skillAdded: Boolean,
+        tested: Boolean = false,
+        expected: Int = Contract.EXPECTED_SKILL_VERSION,
+    ): Display {
+        val status = status(h, known, expected)
+        val waiting = updateWaiting(status)
+        val needsPaste = !skillAdded || waiting
+        val v = h?.skillVersion
+        return when {
+            !skillAdded -> Display(
+                status = status,
+                settingsSummary = "Not added yet",
+                skillHeadline = "Skill not added yet",
+                chipLabel = "To do",
+                warn = true,
+                needsPaste = true,
+                queueWarning = if (status == Status.UPDATE_WAITING && v != null) "Skill v$v in memory, app needs v$expected — update in Sync."
+                else "Gemini skill not set up yet — open Sync to add v$expected.",
+            )
+            status == Status.UPDATE_WAITING && v != null -> Display(
+                status = status,
+                settingsSummary = "Gemini v$v · update to v$expected",
+                skillHeadline = "Gemini has version $v, this app $expected",
+                chipLabel = "Older",
+                warn = true,
+                needsPaste = true,
+                queueWarning = "Gemini skill is v$v, app needs v$expected — open Sync to update.",
+            )
+            status == Status.NOT_INSTALLED -> Display(
+                status = status,
+                settingsSummary = "Not detected in memory (app v$expected)",
+                skillHeadline = "Skill not detected in memory (app has $expected)",
+                chipLabel = "Check",
+                warn = true,
+                needsPaste = true,
+                queueWarning = "Gemini skill v$expected not detected in memory — open Sync to paste or reconnect.",
+            )
+            status == Status.NEWER && v != null -> Display(
+                status = status,
+                settingsSummary = "Version $v (newer than app v$expected)",
+                skillHeadline = "Gemini has version $v (newer than this app $expected)",
+                chipLabel = "Newer",
+                warn = false,
+                needsPaste = false,
+                queueWarning = null,
+            )
+            else -> Display(
+                status = status,
+                settingsSummary = "Version $expected" + if (tested) ", tested" else "",
+                skillHeadline = "Skill added, version $expected" + if (tested) ", tested" else "",
+                chipLabel = "Current",
+                warn = false,
+                needsPaste = false,
+                queueWarning = null,
+            )
+        }
+    }
 }

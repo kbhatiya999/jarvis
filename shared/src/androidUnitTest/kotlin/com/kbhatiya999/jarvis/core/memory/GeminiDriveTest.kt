@@ -62,18 +62,18 @@ class GeminiDriveTest {
 
     // ---- 13/3: Gemini web
 
-    @Test fun theWebStepsGoPageAccountTypeSendThenWaitAndReadTheAnswer() {
+    @Test fun theWebStepsGoPageAccountTaskTypeSendThenWaitAndReadTheAnswer() {
         assertEquals(emptyList(), D.planWeb(D.Mode.OFF, hasPrompt = true, checkAccount = true, readReply = true), "typing off: the page just opens")
         assertEquals(emptyList(), D.planWeb(D.Mode.SEND, hasPrompt = false, checkAccount = true, readReply = true), "nothing to type")
-        assertEquals(listOf(D.Step.WAIT_PAGE, D.Step.CHECK_ACCOUNT, D.Step.FILL), D.planWeb(D.Mode.TYPE, true, true, false))
-        assertEquals(listOf(D.Step.WAIT_PAGE, D.Step.FILL, D.Step.SEND), D.planWeb(D.Mode.SEND, true, false, false))
+        assertEquals(listOf(D.Step.WAIT_PAGE, D.Step.CHECK_ACCOUNT, D.Step.SWITCH_TASK, D.Step.FILL), D.planWeb(D.Mode.TYPE, true, true, false))
+        assertEquals(listOf(D.Step.WAIT_PAGE, D.Step.SWITCH_TASK, D.Step.FILL, D.Step.SEND), D.planWeb(D.Mode.SEND, true, false, false))
         assertEquals(
-            listOf(D.Step.WAIT_PAGE, D.Step.CHECK_ACCOUNT, D.Step.FILL, D.Step.SEND, D.Step.WAIT_REPLY, D.Step.READ_REPLY),
+            listOf(D.Step.WAIT_PAGE, D.Step.CHECK_ACCOUNT, D.Step.SWITCH_TASK, D.Step.FILL, D.Step.SEND, D.Step.WAIT_REPLY, D.Step.READ_REPLY),
             D.planWeb(D.Mode.SEND, true, true, true),
         )
-        assertEquals(listOf(D.Step.WAIT_PAGE, D.Step.FILL, D.Step.WAIT_REPLY, D.Step.READ_REPLY), D.planWeb(D.Mode.TYPE, true, false, true), "the person taps send; Jarvis still waits for the answer")
+        assertEquals(listOf(D.Step.WAIT_PAGE, D.Step.SWITCH_TASK, D.Step.FILL, D.Step.WAIT_REPLY, D.Step.READ_REPLY), D.planWeb(D.Mode.TYPE, true, false, true), "the person taps send; Jarvis still waits for the answer")
         val p = D.planWeb(D.Mode.SEND, true, true, true)
-        assertTrue(p.indexOf(D.Step.CHECK_ACCOUNT) < p.indexOf(D.Step.FILL) && p.indexOf(D.Step.WAIT_PAGE) < p.indexOf(D.Step.CHECK_ACCOUNT), "nothing is typed before the page and the account were looked at")
+        assertTrue(p.indexOf(D.Step.CHECK_ACCOUNT) < p.indexOf(D.Step.SWITCH_TASK) && p.indexOf(D.Step.SWITCH_TASK) < p.indexOf(D.Step.FILL) && p.indexOf(D.Step.WAIT_PAGE) < p.indexOf(D.Step.CHECK_ACCOUNT), "page, then account, then Task, then type")
     }
 
     @Test fun aWrongAccountStopsAndAnUnreadableOneStopsOnlyWhereItIsStrictAndSends() {

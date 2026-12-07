@@ -34,17 +34,19 @@ class QueueStripGuardTest {
         assertFalse("QueueStrip(" in main.lines().take(strip).joinToString("\n"), "drawn once")
     }
 
-    @Test fun theStripNeverHandsOverAndOnlyOpensTheTab() {
+    @Test fun theStripAllowsExplicitHandoverButtonsAndNeverAutoOpens() {
         val s = code("QueueStrip.kt")
         for (t in listOf(
-            "copyWaiting", "handOffBacklog", "handOffReady", "openGemini", "askGeminiNow", "talkInGemini", "micInGemini", "sendOnWeb", "handToGemini", "refreshBasicsFromGemini", "sortInGemini", "sortJournalInGemini",
-            "checkWhatThePhoneDid", "startGeminiTest", "GeminiLink(", "GeminiPage.", "gemini.google", "open = true", "handOff",
-        )) assertFalse(t in s, "the strip never hands over: $t")
-        assertTrue("vm.open(\"gemini\", vm.screen)" in s && "ButtonKind.Open" in s && "\"Open Gemini sync\"" in s, "the one way on is the Gemini screen under Settings")
+            "copyWaiting", "handOffReady", "openGemini", "askGeminiNow", "talkInGemini", "micInGemini", "sendOnWeb", "handToGemini", "refreshBasicsFromGemini", "sortInGemini", "sortJournalInGemini",
+            "checkWhatThePhoneDid", "startGeminiTest", "GeminiLink(", "GeminiPage.", "gemini.google", "open = true", "handOff(",
+        )) assertFalse(t in s, "the strip never runs unconfirmed/passive handoffs: $t")
+        assertTrue("GeminiTarget.APP" in s && "GeminiTarget.WEB" in s && "copyOnly = copyOnly" in s && "launch(GeminiTarget.DEFAULT, true)" in s, "explicit App, Web, and Copy handover buttons")
+        assertTrue("\"Open App\"" in s && "\"Open Web\"" in s && "\"Copy\"" in s, "labels for explicit handover actions")
+        assertTrue("vm.open(\"gemini\", vm.screen)" in s && "ButtonKind.Open" in s && "\"Open Gemini sync\"" in s, "opens Sync screen under Settings")
         assertTrue("memory.dropWaiting(e.id)" in s && "memory.undoChange(e.id)" in s, "Drop for a tray request, Undo for a phone change")
         assertTrue("memory.queueView()" in s, "the model is QueueView")
         assertTrue("memory.queue.failed.observe()" in s, "observes failed local writes")
-        assertTrue("view.splitNotice" in s && "view.failedWrites" in s, "shows split notice and failed writes")
+        assertTrue("view.splitNotice" in s && "view.failedWrites" in s && "view.skillWarning" in s && "view.memoryWarning" in s, "shows split, failed, skill, and memory warnings")
         assertTrue("0.4f" in s, "the list is at most 40% of the screen")
         assertFalse(Regex("""AppButton\([^\n]*(fillMaxWidth|fillMaxSize)""").containsMatchIn(s), "no full-width button")
         assertFalse(Regex("""Color\(|Color\.[A-Z]""").containsMatchIn(s), "colours come from Ui")
@@ -88,5 +90,6 @@ class QueueStripGuardTest {
         assertEquals("Sent 50 of 51 — 1 still queued.", afterHandOver.splitNotice)
         assertTrue(afterHandOver.entries.any { it.id == "talk-1" && it.text == "A talk, 2 changes drafted" })
         assertTrue(afterHandOver.entries.any { it.id == "graph" && it.n == 3 })
+        assertTrue(afterHandOver.skillWarning != null && "v${SkillText.SKILL_VERSION}" in afterHandOver.skillWarning!!, "missing Contract surfaces skill warning")
     }
 }
