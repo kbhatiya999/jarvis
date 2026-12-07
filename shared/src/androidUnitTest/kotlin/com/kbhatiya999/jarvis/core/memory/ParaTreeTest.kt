@@ -130,4 +130,47 @@ class ParaTreeTest {
         val src = java.io.File("src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/ParaTree.kt").readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("/*") || it.trim().startsWith("//") }.joinToString("\n")
         for (w in listOf("freellm", "FreeLlm", "Router", "LlmProvider", "GraphStore", "Gemini", "HandOff", "kotlinx.coroutines")) assertFalse(w in src, "ParaTree is pure: no `$w`")
     }
+
+    @Test fun rowsAndProjectsCarryGtdDateTimeFieldsFromCatalogue() {
+        val cat = listOf(
+            CatalogueEntry("a-1", listOf("Area"), "Work", null, "active"),
+            CatalogueEntry(
+                "p-1", listOf("Project"), "Launch", null, "active", servesId = "a-1",
+                dueMs = NOW + DAY, dueKind = "hard", nudgeMs = NOW + 1000L, stepMs = NOW + 2000L,
+            ),
+            CatalogueEntry(
+                "p-2", listOf("Project"), "FallbackStep", null, "active", servesId = "a-1",
+                nudgeMs = null, stepMs = NOW + 3000L,
+            ),
+            CatalogueEntry(
+                "r-1", listOf("Routine"), "Standup", "Work", "active", homeId = "a-1", homeKind = "Area",
+                winStart = 540L, winEnd = 570L, timeAnchor = "morning", nudgeMs = NOW + 500L,
+            ),
+            CatalogueEntry(
+                "ap-1", listOf("Appointment"), "Dentist", "Work", "active", homeId = "a-1", homeKind = "Area",
+                startsMs = NOW + 4000L, endsMs = NOW + 7600L,
+            ),
+            CatalogueEntry(
+                "t-1", listOf("Task"), "Send email", "Work", "active", homeId = "a-1", homeKind = "Area",
+                dueMs = NOW + 2 * DAY, dueKind = "hard", nudgeMs = NOW + 900L, timeAnchor = "afternoon",
+            ),
+        )
+        val t = ParaTree.build(cat, null, NOW)
+        assertEquals(NOW + 1000L, t.project("p-1")!!.nudgeMs)
+        assertEquals(NOW + 3000L, t.project("p-2")!!.nudgeMs)
+        val area = t.area("a-1")!!
+        val routineRow = area.routines.single().row
+        assertEquals(540L, routineRow.winStart)
+        assertEquals(570L, routineRow.winEnd)
+        assertEquals("morning", routineRow.timeAnchor)
+        assertEquals(NOW + 500L, routineRow.nudgeMs)
+        val apptRow = area.members.first { it.id == "ap-1" }
+        assertEquals(NOW + 4000L, apptRow.startsMs)
+        assertEquals(NOW + 7600L, apptRow.endsMs)
+        val taskRow = area.members.first { it.id == "t-1" }
+        assertEquals(NOW + 2 * DAY, taskRow.dueMs)
+        assertTrue(taskRow.hard)
+        assertEquals(NOW + 900L, taskRow.nudgeMs)
+        assertEquals("afternoon", taskRow.timeAnchor)
+    }
 }

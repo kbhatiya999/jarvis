@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.kbhatiya999.jarvis.core.memory.Candidate
 import com.kbhatiya999.jarvis.core.memory.Decide
 import com.kbhatiya999.jarvis.core.memory.Lookahead
+import com.kbhatiya999.jarvis.core.memory.Memory
 import com.kbhatiya999.jarvis.core.memory.Reviews
 import com.kbhatiya999.jarvis.core.memory.Stuck
 import kotlinx.coroutines.launch
@@ -98,7 +99,10 @@ fun ReviewScreen(vm: JarvisViewModel) {
                         BlockDivider()
                         Text("Stalled projects (${stalledProjects.size})", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         stalledProjects.take(6).forEach { p ->
-                            Text("${p.title} — 0 open tasks — needs next step", fontSize = 12.sp, color = Ui.Muted)
+                            val duePrefix = p.dueMs?.let {
+                                (if (p.dueKind == "hard") "Due ${clock.describe(it)} (firm)" else "Target ${clock.describe(it)}") + " · "
+                            }.orEmpty()
+                            Text("${p.title} — ${duePrefix}0 open tasks — needs next step", fontSize = 12.sp, color = Ui.Muted)
                         }
                     }
                 }
@@ -238,7 +242,10 @@ fun ReviewScreen(vm: JarvisViewModel) {
                 if (appts.isNotEmpty()) {
                     Group("Upcoming Appointments") {
                         appts.forEachIndexed { i, a ->
-                            PrefRow(a.title, a.atMs?.let(clock::describe), last = i == appts.lastIndex)
+                            val whenText = a.atMs?.let {
+                                clock.describe(it) + (a.endMs?.takeIf { e -> e > it }?.let { e -> "–${memory.hhmmOf(e)}" } ?: "")
+                            }
+                            PrefRow(a.title, whenText, last = i == appts.lastIndex)
                         }
                     }
                 }
@@ -254,7 +261,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
                             GroupNote("No upcoming appointments, deadlines, steps, or key routines in the next 14 days.")
                         } else {
                             dayRows.forEachIndexed { i, (day, items) ->
-                                val lines = items.joinToString("\n") { formatAgendaItem(it) }
+                                val lines = items.joinToString("\n") { formatAgendaItem(it, memory, clock::describe) }
                                 PrefRow(memory.dayName(day), lines, last = i == dayRows.lastIndex)
                             }
                         }
@@ -278,9 +285,12 @@ fun ReviewScreen(vm: JarvisViewModel) {
                         GroupNote("Every active project has at least one open task.")
                     } else {
                         stalledProjects.forEachIndexed { i, p ->
+                            val stalledSub = p.dueMs?.let {
+                                (if (p.dueKind == "hard") "Due ${clock.describe(it)} (firm)" else "Target ${clock.describe(it)}") + " · "
+                            }.orEmpty() + "0 open tasks — needs next step"
                             PrefRow(
                                 p.title,
-                                "0 open tasks — needs next step",
+                                stalledSub,
                                 last = i == stalledProjects.lastIndex,
                                 under = {
                                     AppButton("In Structure", ButtonKind.Open, compact = true) {
@@ -354,12 +364,12 @@ private fun agendaItemsForDay(d: Lookahead.DayPlan, essentialIds: Set<String>): 
     )
 }
 
-private fun formatAgendaItem(item: Lookahead.Item): String = when (item.kind) {
-    Lookahead.ItemKind.OVERDUE -> "Overdue: ${item.title}"
-    Lookahead.ItemKind.APPOINTMENT -> "Appt: ${item.title}"
-    Lookahead.ItemKind.DEADLINE -> "Due: ${item.title}"
-    Lookahead.ItemKind.STEP -> "Step: ${item.title}"
-    Lookahead.ItemKind.SLOT -> "Routine: ${item.title}"
+private fun formatAgendaItem(item: Lookahead.Item, memory: Memory, describe: (Long) -> String): String = when (item.kind) {
+    Lookahead.ItemKind.OVERDUE -> "Overdue: ${item.title}" + (item.startMs?.let { " (${describe(it)}${if (item.hard) ", firm" else ""})" } ?: "")
+    Lookahead.ItemKind.APPOINTMENT -> "Appt: ${item.title}" + (item.startMs?.let { s -> " (${memory.hhmmOf(s)}${item.endMs?.takeIf { e -> e > s }?.let { e -> "–${memory.hhmmOf(e)}" } ?: ""})" } ?: "")
+    Lookahead.ItemKind.DEADLINE -> "${if (item.hard) "Due (firm)" else "Target"}: ${item.title}" + (item.startMs?.let { " (${describe(it)})" } ?: "")
+    Lookahead.ItemKind.STEP -> "Nudge: ${item.title}" + (item.startMs?.let { " (${memory.hhmmOf(it)})" } ?: "")
+    Lookahead.ItemKind.SLOT -> "Routine: ${item.title}" + (item.startMs?.let { s -> " (${memory.hhmmOf(s)}${item.endMs?.takeIf { e -> e > s }?.let { e -> "–${memory.hhmmOf(e)}" } ?: ""})" } ?: "")
     else -> item.title
 }
 

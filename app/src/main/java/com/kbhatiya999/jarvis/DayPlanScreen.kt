@@ -382,7 +382,10 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                         renderedAny = true
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(appt.title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                            val sub = appt.atMs?.let { "Appointment · ${clock.describe(it)}" } ?: "Appointment"
+                            val sub = appt.atMs?.let { start ->
+                                val end = appt.endMs?.takeIf { it > start }?.let { "–${memory.hhmmOf(it)}" }.orEmpty()
+                                "Appointment · ${clock.describe(start)}$end"
+                            } ?: "Appointment"
                             Text(sub, fontSize = 13.sp, color = Ui.Muted)
                             val h = hurdles.firstOrNull { it.matches(appt.id, appt.title) }
                             if (h != null) HurdleHint(h)
@@ -441,8 +444,8 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                                     Text(d.title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                                     val sub = listOfNotNull(
                                         d.fit?.takeIf { it.isNotBlank() }?.let { "@${it.lowercase()}" },
-                                        d.dueMs?.let { "due ${clock.describe(it)}" },
-                                        if (d.hard) "hard" else null,
+                                        d.dueMs?.let { if (d.hard) "Due ${clock.describe(it)} (firm)" else "Target ${clock.describe(it)}" },
+                                        d.nextNudgeMs?.let { "Nudge: ${clock.describe(it)}" },
                                     ).joinToString(" · ")
                                     if (sub.isNotEmpty()) Text(sub, fontSize = 13.sp, color = Ui.Muted)
                                 }
@@ -494,7 +497,8 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                         subtitle = listOfNotNull(
                             "This week",
                             entry.fit?.takeIf { it.isNotBlank() }?.let { "@${it.lowercase()}" },
-                            entry.dueMs?.let { "due ${clock.describe(it)}" },
+                            entry.dueMs?.let { if (entry.dueKind == "hard") "Due ${clock.describe(it)} (firm)" else "Target ${clock.describe(it)}" },
+                            entry.nudgeMs?.let { "Nudge: ${clock.describe(it)}" },
                         ).joinToString(" · "),
                         onPickBand = { bandWire ->
                             scope.launch {
@@ -512,6 +516,7 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                         subtitle = listOfNotNull(
                             entry.nextTask?.let { "Next: $it" },
                             entry.fit?.takeIf { it.isNotBlank() }?.let { "@${it.lowercase()}" },
+                            entry.dueMs?.let { if (entry.dueKind == "hard") "Due ${clock.describe(it)} (firm)" else "Target ${clock.describe(it)}" },
                         ).joinToString(" · "),
                         onPickBand = { bandWire ->
                             scope.launch {

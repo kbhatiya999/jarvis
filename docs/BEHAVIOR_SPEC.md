@@ -14,7 +14,7 @@
   - `sleepBy`: today's latest `sleep` anchor (if earlier than `wake` / noon, treated as past midnight `+1440` min), else `wakeBy - sleepHours * 60`.
   - Free slots: calculated around blocking anchors and fixed blocks (`MIN_FREE_MIN = 30`, `STEP_BLOCK_MIN = 30`). Flexible routine slots (`window > SLOT_BLOCK_MAX_MIN = 60`) do not consume free time.
 - **Anchor display:** Shows `"Free <duration> until <nextAnchor> · Sleep <hh:mm>"`, `"Next <hh:mm> <nextAnchor>"`, or `"No fixed anchors set yet."` Includes a compact `Plan day` / `Revise day` (`ButtonKind.Open`) entry point to the nested `day-plan` screen.
-- **Day Plan (`DayPlanScreen` at nested `"day-plan"` route):** Edits daily anchors locally (`Memory.savePhoneAnchors` -> `Person {id: 'me'}.anchors`), shows resolved `LivingDay` free windows & `Morning`/`Afternoon`/`Evening` approximate bands, groups focus picks/routines/appointments with inline WOOP hurdles and plain `Lookahead` warnings (no numeric point bars), adds `week` & Project candidates via `setHorizon`, starts `"Talk it through"` (`Prompts.DAY_PLAN_COACHING`), and offers 1-tap `handOffPlan("day")` (`"Plan in Gemini"`).
+- **Day Plan (`DayPlanScreen` at nested `"day-plan"` route):** Edits daily anchors locally (`Memory.savePhoneAnchors` -> `Person {id: 'me'}.anchors`), shows resolved `LivingDay` free windows & `Morning`/`Afternoon`/`Evening` approximate bands, renders full `Appointment` `starts_at–ends_at` ranges, separates explicit `Nudge:` timestamps from `Due ... (firm)` / `Target ...` focus picks, shows plain `Lookahead` warnings (no numeric point bars), adds `week` & Project candidates (with due/firmness) via `setHorizon`, starts `"Talk it through"` (`Prompts.DAY_PLAN_COACHING`), and offers 1-tap `handOffPlan("day")` (`"Plan in Gemini"`).
 - **Inline Prerequisite Pill (0–1 item):** If an active `ReadyChecks.Source` or `plan.nextNeed(nowMin)` exists before the next anchor, renders `"Before <time> (<owner>): <first prereq/blocker>"` with one `[Done]` action.
 
 ### Block 2: `"Do This Next"` (`NowPicker.pickActions`)
@@ -29,7 +29,7 @@
   7. `dueMs` ascending (`null` treated as `Long.MAX_VALUE`)
   8. `title.lowercase()` ascending
 - **Visible Slice:** Returns up to **3** items:
-  - **#1 (Primary Card):** Displayed with title, 1-line tip (`Hurdle: <obstacle> — <protocol>` if matched, else `dependLine`, else `Plain.dueRow`), and `[Done]`, `[Later]`, `[Blocked]`.
+  - **#1 (Primary Card):** Displayed with title, 1-line tip (`Hurdle: <obstacle> — <protocol>` if matched, else `dependLine`, else `Plain.dueRow`), unmasked due line (`Due <date> (firm)` / `Target <date>` whenever `dueMs != null`, never hidden behind a hurdle/dependency), optional `Nudge: <time>` hint, and `[Done]`, `[Later]`, `[Blocked]`.
   - **`[Blocked]` Behavior:** Opens a 1-line `"What's blocking it?"` dialog; submitting calls `Memory.blockItem(...)` (records `Obstacle` + `BLOCKS` edge in queue) and hides the item so `#2` swaps in immediately.
   - **#2–#3 (Alternates):** Collapsed behind `"N more fit right now"`.
   - **Routines:** Open routines today (`reported` not in `CLOSING_RESULTS`) collapsed behind `"N routines left today"`.
@@ -52,7 +52,7 @@
    - `4 — SUGGESTION` (non-stuck `Suggest` rules)
    - `5 — KEPT` (`Digest` items waiting for a good moment)
 2. **`Waiting`:** Active GTD Waiting For (`status == 'waiting'`, `waiting_on != 'paused'`), follow-up status, and `wake_at`.
-3. **`Agenda`:** Upcoming `Appointment`s, `STEP`s (`next_nudge_at`), key `SLOT`s, plain `Lookahead` warnings (`OVERLOAD`, `CONFLICT`, `SQUEEZE`, `IDLE` without numeric point bars), and local Stalled Projects (`openTasks == 0`).
+3. **`Agenda`:** Upcoming `Appointment`s (`starts_at–ends_at`), `STEP`s (`Nudge:` with clock time), `Due (firm)` / `Target` deadlines with dates, routine `SLOT`s (`win_start–win_end`), plain `Lookahead` warnings (`OVERLOAD`, `CONFLICT`, `SQUEEZE`, `IDLE` without numeric point bars), and local Stalled Projects (`openTasks == 0`, with due date/firmness when set).
 4. **`Future`:** Non-dated `horizon in ["future", "month"]` items (BuJo Future Log / GTD Someday-Maybe) with 1-tap `+ Today` and `→ Week` actions (`Memory.setHorizon`).
 5. **Anytime `"Plan week"`:** Top-level action combining `WeeklyReviewPack` steps, plain `Lookahead` warnings, local Stalled Projects, `"Start review"` queueing (`Memory.startPlanWeek`), and 1-tap `handOffPlan("week")` (`"Plan week in Gemini"`).
 

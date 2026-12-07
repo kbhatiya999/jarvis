@@ -30,6 +30,9 @@ data class CatalogueEntry(
     val homeCount: Int? = null,
     /** 41/1.2 GTD context (`desk`, `home`, `calls`, `anywhere`) and whether an undated Project is open-ended on purpose (`open_ended`). */
     val fit: String? = null, val openEnded: Boolean = false,
+    /** 47/1.1 GTD date/time fields on Appointment, Routine, Project, and Want. */
+    val startsMs: Long? = null, val endsMs: Long? = null, val winStart: Long? = null, val winEnd: Long? = null,
+    val timeAnchor: String? = null, val outcome: String? = null, val waitingOn: String? = null, val wakeAtMs: Long? = null, val heavy: Boolean = false,
 )
 
 /**
@@ -72,7 +75,13 @@ RETURN n.id AS id,
   CASE WHEN n:Area THEN n.review_every_days END AS review_every_days, home_count,
   n.fit AS fit, coalesce(n.open_ended, false) AS open_ended,
   [(n)-[:DEPENDS_ON]->(d:Want) WHERE d.status IN ['active', 'waiting'] AND coalesce(d.visibility, 'normal') <> 'vault' | d.title][..3] AS needs,
-  [(o:Obstacle)-[:BLOCKS]->(n) WHERE NOT coalesce(o.status, 'active') IN ['resolved', 'dropped', 'done'] AND coalesce(o.visibility, 'normal') <> 'vault' | o.title][..3] AS blocked_by
+  [(o:Obstacle)-[:BLOCKS]->(n) WHERE NOT coalesce(o.status, 'active') IN ['resolved', 'dropped', 'done'] AND coalesce(o.visibility, 'normal') <> 'vault' | o.title][..3] AS blocked_by,
+  CASE WHEN n.starts_at IS :: ZONED DATETIME THEN n.starts_at.epochMillis END AS starts_ms,
+  CASE WHEN n.ends_at IS :: ZONED DATETIME THEN n.ends_at.epochMillis END AS ends_ms,
+  n.win_start AS win_start, n.win_end AS win_end, n.time_anchor AS time_anchor,
+  n.outcome AS outcome, n.waiting_on AS waiting_on,
+  CASE WHEN n.wake_at IS :: ZONED DATETIME THEN n.wake_at.epochMillis END AS wake_at_ms,
+  coalesce(n.heavy, false) AS heavy
 LIMIT 5000
 """.trim()
 
@@ -97,6 +106,9 @@ LIMIT 5000
         advancesIds = (o["advances_ids"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList(), reviewedMs = o.long("reviewed_ms"), reviewEveryDays = o.long("review_every_days")?.toInt(), homeCount = o.long("home_count")?.toInt(),
         fit = o.str("fit"), openEnded = o.bool("open_ended") == true,
         needs = (o["needs"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList(), blockedBy = (o["blocked_by"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList(),
+        startsMs = o.long("starts_ms"), endsMs = o.long("ends_ms"), winStart = o.long("win_start"), winEnd = o.long("win_end"),
+        timeAnchor = o.str("time_anchor"), outcome = o.str("outcome"), waitingOn = o.str("waiting_on"), wakeAtMs = o.long("wake_at_ms"),
+        heavy = o.bool("heavy") == true,
     )
 
     fun save(platform: Platform, entries: List<CatalogueEntry>, readAt: Long, connection: String) {
@@ -115,6 +127,8 @@ LIMIT 5000
                     "principle_kind" to JsonPrimitive(e.principleKind), "horizon" to JsonPrimitive(e.horizon), "target_ms" to JsonPrimitive(e.targetMs), "measure" to JsonPrimitive(e.measure), "unit" to JsonPrimitive(e.unit),
                     "target_value" to JsonPrimitive(e.targetValue), "current_value" to JsonPrimitive(e.currentValue), "advances_ids" to JsonArray(e.advancesIds.map(::JsonPrimitive)), "reviewed_ms" to JsonPrimitive(e.reviewedMs),
                     "review_every_days" to JsonPrimitive(e.reviewEveryDays), "home_count" to JsonPrimitive(e.homeCount), "fit" to JsonPrimitive(e.fit), "open_ended" to JsonPrimitive(e.openEnded), "needs" to JsonArray(e.needs.map(::JsonPrimitive)), "blocked_by" to JsonArray(e.blockedBy.map(::JsonPrimitive)),
+                    "starts_ms" to JsonPrimitive(e.startsMs), "ends_ms" to JsonPrimitive(e.endsMs), "win_start" to JsonPrimitive(e.winStart), "win_end" to JsonPrimitive(e.winEnd),
+                    "time_anchor" to JsonPrimitive(e.timeAnchor), "outcome" to JsonPrimitive(e.outcome), "waiting_on" to JsonPrimitive(e.waitingOn), "wake_at_ms" to JsonPrimitive(e.wakeAtMs), "heavy" to JsonPrimitive(e.heavy),
                 ))
             }),
         )).toString())

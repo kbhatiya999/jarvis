@@ -11,9 +11,12 @@ object Plain {
         return "Due ${describe(dueMs)}" + if (noStep) ", and nothing is planned to move it forward before then" else ""
     }
 
-    /** The line of a deadline row on Today: [due] and, for a firm deadline, "a firm deadline". */
-    fun dueRow(dueMs: Long?, hard: Boolean, noStep: Boolean, describe: (Long) -> String): String =
-        listOfNotNull(due(dueMs, noStep, describe), "a firm deadline".takeIf { hard }).joinToString(" · ")
+    /** The line of a deadline row on Today / Now: firm dates read "Due <date> (firm)"; soft dates read "Target <date>". */
+    fun dueRow(dueMs: Long?, hard: Boolean, noStep: Boolean, describe: (Long) -> String): String {
+        if (dueMs == null) return if (noStep) "Has no date, and nothing is planned to move it forward" else "Has no date"
+        val head = if (hard) "Due ${describe(dueMs)} (firm)" else "Target ${describe(dueMs)}"
+        return head + if (noStep) ", and nothing is planned to move it forward before then" else ""
+    }
 
     /** A project with nothing to do next: "Nothing to do next: no open task and no step planned, due Fri 6 Dec" (or "and no date"). */
     fun noStepProject(dueMs: Long?, describe: (Long) -> String): String =

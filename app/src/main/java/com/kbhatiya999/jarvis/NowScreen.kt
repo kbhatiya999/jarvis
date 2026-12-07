@@ -258,6 +258,8 @@ private fun NowActionCard(
         val ctxPrefix = pick.fit?.takeIf { it.isNotBlank() }?.let { "@${it.lowercase()} · " }.orEmpty()
         Text(ctxPrefix + pick.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         pick.tip?.let { Hint(it) }
+        pick.dueLine?.takeIf { it != pick.tip }?.let { Hint(it) }
+        pick.nextNudgeMs?.let { Hint("Nudge: ${vm.jarvis.agent.clock.describe(it)}") }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             AppButton("Done", ButtonKind.Done, compact = true, onClick = onDone)
             Box {

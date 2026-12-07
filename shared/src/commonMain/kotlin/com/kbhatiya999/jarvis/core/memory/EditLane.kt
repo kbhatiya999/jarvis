@@ -8,6 +8,7 @@ import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
 import com.kbhatiya999.jarvis.core.memory.local.WriteQueue
 import com.kbhatiya999.jarvis.core.memory.local.SaidWords
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import dev.freellm.ChatClient
 import dev.freellm.ChatMessage
@@ -189,7 +190,16 @@ object PlanAnswer {
 }
 
 /** One thing the user may mean: an id the phone can write to, what it is, what it is called, and when (a planned time or a due time). */
-data class Candidate(val id: String, val kind: String, val title: String, val whenMs: Long?, val visibility: String = "normal")
+data class Candidate(
+    val id: String,
+    val kind: String,
+    val title: String,
+    val whenMs: Long?,
+    val visibility: String = "normal",
+    val dueMs: Long? = null,
+    val dueKind: String? = null,
+    val nudgeMs: Long? = null,
+)
 
 /** The candidates for a request, found on the phone for free: what is planned, due or routine now, and what the phone's word search finds for the request. */
 object EditCandidates {
@@ -200,8 +210,25 @@ object EditCandidates {
     fun build(ws: WorkingSet?, hits: List<Hit>, privateAllowed: Boolean, justRaised: String? = null): List<Candidate> {
         val out = LinkedHashMap<String, Candidate>()
         fun add(c: Candidate) { if (c.title.isNotBlank() && (privateAllowed || c.visibility == "normal")) if (c.id !in out) out[c.id] = c }
-        ws?.intentions?.forEach { add(Candidate(it.aboutId, "planned", it.about, it.dueMs, it.visibility)) }
-        ws?.list("deadlines")?.forEach { o -> o.str("id")?.let { id -> add(Candidate(id, "deadline", o.str("title").orEmpty(), o.long("due_ms"), o.str("vis") ?: "normal")) } }
+        ws?.intentions?.forEach { add(Candidate(it.aboutId, "planned", it.about, it.dueMs, it.visibility, nudgeMs = it.dueMs)) }
+        ws?.list("deadlines")?.forEach { o ->
+            val id = o.str("id") ?: return@forEach
+            val vis = o.str("vis") ?: "normal"
+            if (!privateAllowed && vis != "normal") return@forEach
+            val dueMs = o.long("due_ms")
+            val dueKind = if (o.bool("hard") == true) "hard" else if (dueMs != null) "soft" else null
+            val nudgeMs = o.long("nudge_ms")
+            val existing = out[id]
+            if (existing != null) {
+                out[id] = existing.copy(
+                    dueMs = existing.dueMs ?: dueMs,
+                    dueKind = existing.dueKind ?: dueKind,
+                    nudgeMs = existing.nudgeMs ?: nudgeMs,
+                )
+            } else {
+                add(Candidate(id, "deadline", o.str("title").orEmpty(), dueMs, vis, dueMs = dueMs, dueKind = dueKind, nudgeMs = nudgeMs))
+            }
+        }
         ws?.list("routines")?.forEach { o -> o.str("id")?.let { id -> add(Candidate(id, "routine", o.str("title").orEmpty(), null, o.str("vis") ?: "normal")) } }
         for (h in hits) {
             val d = h.doc
@@ -210,14 +237,28 @@ object EditCandidates {
             add(Candidate(id, if (d.kind == "said") "said" else d.kind, d.title.ifBlank { d.text }.take(90), d.time.takeIf { it > 0 }, d.visibility))
         }
         val first = justRaised?.let { id ->
-            val c = out.remove(id) ?: ws?.intentions?.firstOrNull { it.aboutId == id }?.let { Candidate(id, "just raised", it.about, it.dueMs, it.visibility) }?.takeIf { privateAllowed || it.visibility == "normal" }
+            val c = out.remove(id) ?: ws?.intentions?.firstOrNull { it.aboutId == id }?.let {
+                Candidate(id, "just raised", it.about, it.dueMs, it.visibility, nudgeMs = it.dueMs)
+            }?.takeIf { privateAllowed || it.visibility == "normal" }
             c?.copy(kind = "just raised")
         }
         return (listOfNotNull(first) + out.values).take(MAX)
     }
 
     fun render(list: List<Candidate>, describe: (Long) -> String): String =
-        list.joinToString("\n") { c -> "${c.id} | ${c.kind} | ${c.title.replace('\n', ' ').take(90)} | ${c.whenMs?.let(describe) ?: "-"}" }
+        list.joinToString("\n") { c ->
+            val timing = when {
+                c.nudgeMs != null && c.dueMs != null ->
+                    "nudge ${describe(c.nudgeMs)}, ${if (c.dueKind == "hard") "due (firm)" else "target"} ${describe(c.dueMs)}"
+                c.nudgeMs != null ->
+                    "nudge ${describe(c.nudgeMs)}"
+                c.dueMs != null ->
+                    "${if (c.dueKind == "hard") "due (firm)" else if (c.dueKind == "soft") "target" else "due"} ${describe(c.dueMs)}"
+                else ->
+                    c.whenMs?.let(describe) ?: "-"
+            }
+            "${c.id} | ${c.kind} | ${c.title.replace('\n', ' ').take(90)} | $timing"
+        }
 }
 
 /** One request, one model call, one decision. The model reads the words into tool calls; it never sees the graph and never writes Cypher. */
@@ -472,3 +513,4 @@ class EditWrites(
 
 private fun kotlinx.serialization.json.JsonObject.str(k: String): String? = (this[k] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.content
 private fun kotlinx.serialization.json.JsonObject.long(k: String): Long? = (this[k] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.content?.toDoubleOrNull()?.toLong()
+private fun kotlinx.serialization.json.JsonObject.bool(k: String): Boolean? = (this[k] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.booleanOrNull

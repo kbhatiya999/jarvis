@@ -65,3 +65,14 @@
 - **Decision:** Evolve `36/4.1` (`HandOffOnlyInGeminiTabGuardTest`) to allow explicit user-tapped **Open App**, **Open Web**, and **Copy** (`HandOffHost.copyOnly`) buttons inside the expanded `QueueStrip.kt` alongside `GeminiTabScreen.kt` (still blocking passive/unconfirmed background handoffs outside `Sync`), add `Step.SWITCH_TASK` to `GeminiDrive.planWeb`, switch derived sync prompts from `Source.NOTIFICATION` to `Source.SYNC` naming Jarvis Memory (Neo4j), reconcile `SkillUpdate.describe` + Aura signed-out warnings across `Sync`/`Settings`/`Skill`/`QueueStrip`, and add `unsettledChanges` to `PhoneSyncInfo` so returning to Jarvis cleanly settles local `SENT` entries to `0`.
 - **Why:** Triage of live Pixel sync failures showed Gemini Web landing in plain `Chat` (`Gemini Hydrogen`) with `src=notification` phrasing and zero visible Skill-v20/Aura warnings on `Sync`, plus friction opening `Sync` for manual Copy/App/Web switching and stale `SENT` counts keeping the strip non-zero.
 - **Retired:** Hiding Skill mismatch behind `Settings -> Skill`, `Source.NOTIFICATION` tags on internal backlog sync prompts, and the outdated `"Web has no Task to switch to"` assumption in `GeminiDrive.planWeb`.
+
+---
+
+### ADR-009 · GTD Date Clarity, `<KIND>-<num>` `:Counter` Codes & Dedicated `"item"` Inspector Route
+- **Date:** 2026-12-07
+- **Decision:** Keep `Contract.SCHEMA_VERSION = 5` while:
+  1. Separating hard landscape (`Appointment` `starts_at–ends_at`, `hard` `Due ... (firm)`) from `soft` `Target`s, dateless horizon work, and `Nudge:` planned steps (`NowPicker`, `DayPlan`, `Review` Agenda, `EditCandidates`, plus `nudge_planned` / `transition` `:Event` logging).
+  2. Assigning permanent `<KIND>-<num>` execution codes (`PROJECT-`, `TASK-`, `ROUTINE-`, `APPOINTMENT-`) via a singleton Neo4j `:Counter {id: 'codes', ...}` (`alt_codes` preserved across conversions, `Pending sync` before sync, `Area`/`Resource` left uncoded).
+  3. Placing item history inspection and everyday GTD controls (`Horizon`, `Band`, `@fit`, `Due`/`Target`/`Appointment` times, `Nudge`, `Wait for`, `Pause`, `Done`, Project `outcome` + `+ Add Next Action`) inside a lean nested `"item"` route (`ItemDetailScreen`, outside `Screens.ALL`), while keeping rare structural PARA surgery (`Move home`, `Convert`, `Archive`) in Gemini and leaving `NowScreen`, `DayPlanScreen`, `ReviewScreen`, and `ParaScreen` calm and guard-test clean.
+- **Why:** Prevents nudge timestamps from masquerading as due dates, eliminates voice/UI ambiguity on similarly named items without race-prone client counters, and gives full GTD/PARA inspection and editing without regressing main-screen minimalism.
+- **Retired:** Single generic `Candidate.whenMs` mixing due and nudge times, masking `due_at` behind hurdle tips in `NowPicker`, and forcing item metadata/history edits exclusively through Gemini chat.

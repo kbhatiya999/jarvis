@@ -176,6 +176,8 @@ data class WorkingSet(
         val fit: String? = null, val horizon: String? = null,
         /** 42/2.2 Optional time-of-day band (`morning`, `afternoon`, `evening`, `night`) or clock anchor on `:Want`. */
         val timeAnchor: String? = null,
+        /** 47/1.1 Optional end of the current nudge window (`window_end` on `:Want`). */
+        val nudgeWindowMs: Long? = null,
     ) {
         val due: Urgency.Due get() = Urgency.Due(dueMs, hard, leadDays, criticality, essential)
         val plan: Slipping.Plan get() = Slipping.Plan(nextNudgeMs, steps)
@@ -186,15 +188,15 @@ data class WorkingSet(
     val deadlines: List<Deadline> get() = list("deadlines").mapNotNull(::deadlineOf)
 
     /** A fixed block of time, for Today to show. Read-only on Today (moving one means changing its start, which no template does yet); 21/2.1 it has an id so the phone's copy can name it. */
-    data class Appointment(val title: String, val atMs: Long?, val visibility: String, val id: String? = null)
-    val appointments: List<Appointment> get() = list("appointments").mapNotNull { o -> Appointment(o.str("title") ?: return@mapNotNull null, o.long("at_ms"), o.str("vis") ?: "normal", o.str("id")) }
+    data class Appointment(val title: String, val atMs: Long?, val visibility: String, val id: String? = null, val endMs: Long? = null)
+    val appointments: List<Appointment> get() = list("appointments").mapNotNull { o -> Appointment(o.str("title") ?: return@mapNotNull null, o.long("at_ms"), o.str("vis") ?: "normal", o.str("id"), o.long("end_ms")) }
 }
 
 internal fun deadlineOf(o: JsonObject): WorkingSet.Deadline? = WorkingSet.Deadline(
     o.str("id") ?: return null, o.str("title").orEmpty(), o.long("due_ms"), o.bool("hard") == true, o.str("vis") ?: "normal",
     o.long("lead_days")?.toInt(), o.long("crit")?.toInt() ?: 0, o.bool("essential") == true, o.long("nudge_ms"),
     (o["steps"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.mapNotNull { st -> Slipping.Step(st.str("action") ?: return@mapNotNull null, st.long("due_ms"), st.long("at_ms") ?: return@mapNotNull null) } ?: emptyList(),
-    fit = o.str("fit"), horizon = o.str("horizon"), timeAnchor = o.str("time_anchor"),
+    fit = o.str("fit"), horizon = o.str("horizon"), timeAnchor = o.str("time_anchor"), nudgeWindowMs = o.long("win_ms"),
 )
 
 /**
@@ -258,7 +260,7 @@ CALL { MATCH (w:Want) WHERE ${Pause.active("w")} AND w.next_nudge_at >= datetime
 CALL { RETURN [] AS nudges }
 CALL { MATCH (n:Appointment) WHERE ${Pause.active("n")} AND n.starts_at >= datetime() - duration('PT12H') AND n.starts_at <= datetime() + duration('P2D') AND NOT (n)-[:IN]->(:Archive) AND coalesce(n.visibility, 'normal') <> 'vault'
   WITH n ORDER BY n.starts_at, n.id
-  RETURN collect({id: n.id, title: n.title, at_ms: ${ms("n.starts_at")}, vis: coalesce(n.visibility, 'normal')})[..20] AS appointments }
+  RETURN collect({id: n.id, title: n.title, at_ms: ${ms("n.starts_at")}, end_ms: ${ms("n.ends_at")}, vis: coalesce(n.visibility, 'normal')})[..20] AS appointments }
 CALL { MATCH (n:Routine) WHERE ${Pause.active("n")} AND NOT (n)-[:IN]->(:Archive) AND coalesce(n.visibility, 'normal') <> 'vault' AND (date({timezone: ${'$'}tz}).dayOfWeek IN coalesce(n.days, []) OR date(n.next_due_at) = date({timezone: ${'$'}tz}) OR n.rrule IS NOT NULL OR n.target_per_period IS NOT NULL OR n.every_days IS NOT NULL)
   OPTIONAL MATCH (e:Event {key: n.id + '|' + toString(date({timezone: ${'$'}tz}))})
   WITH n, e, coalesce((date({timezone: ${'$'}tz}).dayOfWeek IN coalesce(n.days, []) OR date(n.next_due_at) = date({timezone: ${'$'}tz})) AND n.target_per_period IS NULL AND n.every_days IS NULL, false) AS today ORDER BY coalesce(n.essential, false) DESC, n.win_start, n.id
@@ -269,7 +271,7 @@ CALL { MATCH (n:Routine) WHERE ${Pause.active("n")} AND NOT (n)-[:IN]->(:Archive
     vis: coalesce(n.visibility, 'normal')})[..30] AS routines }
 CALL { MATCH (n:Want) WHERE (n:Project OR n:Task) AND ${Pause.active("n")} AND ((n.due_at >= datetime() - duration({days: $DEADLINE_OVERDUE_DAYS}) AND n.due_at <= datetime() + duration({days: CASE WHEN coalesce(n.lead_days, $DEADLINE_DEFAULT_LEAD_DAYS) < 1 THEN 1 ELSE coalesce(n.lead_days, $DEADLINE_DEFAULT_LEAD_DAYS) END})) OR coalesce(n.horizon, '') = 'today') AND NOT (n)-[:IN]->(:Archive) AND coalesce(n.visibility, 'normal') <> 'vault'
   WITH n ORDER BY coalesce(n.horizon = 'today', false) DESC, coalesce(n.due_kind = 'hard', false) DESC, coalesce(n.criticality, 0) DESC, n.due_at IS NULL, n.due_at, n.id
-  RETURN collect({id: n.id, title: n.title, due_ms: ${ms("n.due_at")}, hard: coalesce(n.due_kind = 'hard', false), crit: coalesce(n.criticality, 0), lead_days: n.lead_days, essential: coalesce(n.essential, false), nudge_ms: ${ms("n.next_nudge_at")}, fit: n.fit, horizon: n.horizon, time_anchor: n.time_anchor,
+  RETURN collect({id: n.id, title: n.title, due_ms: ${ms("n.due_at")}, hard: coalesce(n.due_kind = 'hard', false), crit: coalesce(n.criticality, 0), lead_days: n.lead_days, essential: coalesce(n.essential, false), nudge_ms: ${ms("n.next_nudge_at")}, win_ms: ${ms("n.window_end")}, fit: n.fit, horizon: n.horizon, time_anchor: n.time_anchor,
     steps: CASE WHEN n.next_nudge_at IS :: ZONED DATETIME THEN [{action: coalesce(n.nudge_action, 'remind'), due_ms: n.next_nudge_at.epochMillis, at_ms: ${ms("n.updated_at")}}] ELSE [] END, upd_ms: ${ms("n.updated_at")}, vis: coalesce(n.visibility, 'normal')})[..30] AS deadlines }
 CALL { MATCH (o:Obstacle)-[:BLOCKS]->(w:Want) WHERE ${Pause.active("w")} AND NOT (o)-[:IN]->(:Archive) AND coalesce(o.visibility, 'normal') <> 'vault'
   WITH o, w ORDER BY w.due_at IS NULL, w.due_at, coalesce(w.criticality, 0) DESC, o.id

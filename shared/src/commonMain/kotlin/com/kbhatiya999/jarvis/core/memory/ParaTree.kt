@@ -26,7 +26,22 @@ object ParaTree {
     }
 
     /** One item as the tree names it. [kind] is its main kind (Project, Area, Routine, Task, Principle ... or "Note" when it has none). */
-    data class Row(val id: String, val title: String, val kind: String, val status: String?, val visibility: String = "normal", val badges: List<Badge> = emptyList())
+    data class Row(
+        val id: String,
+        val title: String,
+        val kind: String,
+        val status: String?,
+        val visibility: String = "normal",
+        val badges: List<Badge> = emptyList(),
+        val dueMs: Long? = null,
+        val hard: Boolean = false,
+        val nudgeMs: Long? = null,
+        val startsMs: Long? = null,
+        val endsMs: Long? = null,
+        val winStart: Long? = null,
+        val winEnd: Long? = null,
+        val timeAnchor: String? = null,
+    )
 
     /** Where a Project stands: its own `progress`, else done over done plus open. [fraction] is null with neither (no measure: the row says so, never a number). */
     data class Progress(val done: Int?, val open: Int?, val fraction: Double?) {
@@ -43,6 +58,7 @@ object ParaTree {
     data class Project(
         val id: String, val title: String, val areaId: String?, val areaTitle: String?, val status: String?, val dueMs: Long?, val hard: Boolean, val urgency: Int,
         val next: NextStep?, val progress: Progress, val badges: List<Badge>, val visibility: String = "normal", val paused: Boolean = false,
+        val nudgeMs: Long? = null,
     ) {
         /** What the screen says under the title: "due Fri 6 Dec, hard · urgency 2 · next: check · 3 of 5 steps" in pieces (the caller writes the time). */
         val hasDate get() = dueMs != null
@@ -133,7 +149,22 @@ object ParaTree {
             if (e.archived && e.status == "active" && kind in setOf("Task", "Project", "Routine")) add(Badge.ARCHIVED_STILL_ACTIVE)
         }
 
-        fun row(e: CatalogueEntry) = Row(e.id, e.title, kindOf(e), e.status, e.visibility, badges(e))
+        fun row(e: CatalogueEntry) = Row(
+            id = e.id,
+            title = e.title,
+            kind = kindOf(e),
+            status = e.status,
+            visibility = e.visibility,
+            badges = badges(e),
+            dueMs = e.dueMs,
+            hard = e.dueKind == "hard",
+            nudgeMs = e.nudgeMs,
+            startsMs = e.startsMs,
+            endsMs = e.endsMs,
+            winStart = e.winStart,
+            winEnd = e.winEnd,
+            timeAnchor = e.timeAnchor,
+        )
 
         fun project(e: CatalogueEntry): Project {
             val due = Urgency.Due(e.dueMs, e.dueKind == "hard", e.leadDays, e.criticality, e.essential)
@@ -144,7 +175,7 @@ object ParaTree {
             val done = e.doneTasks
             val fraction = e.progress?.coerceIn(0.0, 1.0) ?: if (open != null && done != null && open + done > 0) done.toDouble() / (open + done) else null
             val area = e.servesId?.let(byId::get)
-            return Project(e.id, e.title, e.servesId, area?.title, e.status, e.dueMs, e.dueKind == "hard", Urgency.of(due, now), next, Progress(done, open, fraction), badges(e), e.visibility, paused = e.status == "waiting")
+            return Project(e.id, e.title, e.servesId, area?.title, e.status, e.dueMs, e.dueKind == "hard", Urgency.of(due, now), next, Progress(done, open, fraction), badges(e), e.visibility, paused = e.status == "waiting", nudgeMs = e.nudgeMs ?: e.stepMs)
         }
 
         fun hiddenByPending(e: CatalogueEntry) = pending[e.id] in LEAVES

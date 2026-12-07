@@ -181,4 +181,22 @@ class WorkingSetTest {
         assertTrue("\"Write spec\" for today" in rendered, rendered)
     }
 
+    @Test fun appointmentEndMsAndDeadlineNudgeWindowMsAreReadAndParsed() {
+        assertTrue("end_ms: CASE WHEN n.ends_at IS :: ZONED DATETIME THEN n.ends_at.epochMillis END" in WorkingSetReader.QUERY)
+        assertTrue("win_ms: CASE WHEN n.window_end IS :: ZONED DATETIME THEN n.window_end.epochMillis END" in WorkingSetReader.QUERY)
+        val ws = WorkingSetReader.fromRow(
+            row() + mapOf(
+                "appointments" to json(listOf(
+                    mapOf("id" to "a1", "title" to "Dentist", "at_ms" to t0 + 3_600_000, "end_ms" to t0 + 5_400_000, "vis" to "normal"),
+                )),
+                "deadlines" to json(listOf(
+                    mapOf("id" to "w1", "title" to "Submit", "due_ms" to t0 + 7_200_000, "hard" to true, "win_ms" to t0 + 4_200_000, "vis" to "normal"),
+                )),
+            ),
+            t0, "api:x", "UTC",
+        )
+        assertEquals(t0 + 5_400_000, ws.appointments.single().endMs)
+        assertEquals(t0 + 4_200_000, ws.deadlines.single().nudgeWindowMs)
+    }
+
 }

@@ -11,6 +11,7 @@ This folder holds numbered plans currently in progress under `AGENTS.md`. Histor
 | [44-tilt-multi-pipeline.md](44-tilt-multi-pipeline.md) | Multi-pipeline `Tiltfile` (`verify`, `android-dev`, `android-emu`, `android-release`, `ios-release`) with `00-`..`09-` top-down ordering, multi-label shared steps, confirmation safeguards, `.tilt-inputs/version` cleanup, and lockstep `mise.toml` tasks. |
 | [45-queue-visibility-and-batch-limits.md](45-queue-visibility-and-batch-limits.md) | Phone-side adjustable handover batch size (`50` / `100` / `All`), zero silent queue evictions, `handedOverReady` title preservation, `WriteQueue` retry/dismiss UI, and persisted split notice across `Sync`, `QueueStrip`, and Live Voice (`45/1.1`–`45/1.4`). |
 | [46-web-task-handoff-and-sync-warnings.md](46-web-task-handoff-and-sync-warnings.md) | Web `Task` toggle switch (`SWITCH_TASK`), `Source.SYNC` / Jarvis Memory bundle wording, reconciled `SkillUpdate` & Aura auth warnings on `Sync` and `QueueStrip`, direct `Open App` / `Open Web` / `Copy` strip actions, and `unsettledChanges` drain on return (`46/1.1`–`46/1.4`). |
+| [47-gtd-dates-item-codes-and-inspector.md](47-gtd-dates-item-codes-and-inspector.md) | Phone-side GTD date/time clarity (`47/1.x`), atomic `:Event` history + PARA Cypher fixes + `<KIND>-<num>` item codes via Neo4j `:Counter` & Skill v21 (`47/2.x`), and lean nested `ItemDetailScreen` (`"item"` route) with history + everyday GTD controls (`47/3.x`). |
 
 ## Path prefixes used in Plan 42
 

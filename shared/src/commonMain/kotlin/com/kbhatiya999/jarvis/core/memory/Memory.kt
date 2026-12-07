@@ -3972,7 +3972,7 @@ class Memory internal constructor(
             ?: all.firstOrNull { it.title.contains(q, ignoreCase = true) }
             ?: run {
                 val cat = catalogueItems().firstOrNull { !it.archived && (it.id == q || it.title.contains(q, ignoreCase = true)) } ?: return null
-                Candidate(cat.id, ParaTree.kindOf(cat).lowercase(), cat.title, cat.dueMs, cat.visibility)
+                Candidate(cat.id, ParaTree.kindOf(cat).lowercase(), cat.title, cat.dueMs, cat.visibility, dueMs = cat.dueMs, dueKind = cat.dueKind, nudgeMs = cat.nudgeMs)
             }
     }
 
@@ -4103,14 +4103,14 @@ class Memory internal constructor(
         vc.firstOrNull { it.id == q }?.let { return it }
         vc.firstOrNull { it.title.equals(q, ignoreCase = true) }?.let { return it }
         val ws = currentWorkingSet()
-        ws?.deadlines.orEmpty().firstOrNull { it.id == q }?.let { return Candidate(it.id, "deadline", it.title, it.dueMs, it.visibility) }
-        ws?.deadlines.orEmpty().firstOrNull { it.title.equals(q, ignoreCase = true) }?.let { return Candidate(it.id, "deadline", it.title, it.dueMs, it.visibility) }
+        ws?.deadlines.orEmpty().firstOrNull { it.id == q }?.let { return Candidate(it.id, "deadline", it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = if (it.hard) "hard" else if (it.dueMs != null) "soft" else null, nudgeMs = it.nextNudgeMs) }
+        ws?.deadlines.orEmpty().firstOrNull { it.title.equals(q, ignoreCase = true) }?.let { return Candidate(it.id, "deadline", it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = if (it.hard) "hard" else if (it.dueMs != null) "soft" else null, nudgeMs = it.nextNudgeMs) }
         val cat = catalogueItems().filter { !it.archived }
-        cat.firstOrNull { it.id == q }?.let { return Candidate(it.id, ParaTree.kindOf(it).lowercase(), it.title, it.dueMs, it.visibility) }
-        cat.firstOrNull { it.title.equals(q, ignoreCase = true) }?.let { return Candidate(it.id, ParaTree.kindOf(it).lowercase(), it.title, it.dueMs, it.visibility) }
+        cat.firstOrNull { it.id == q }?.let { return Candidate(it.id, ParaTree.kindOf(it).lowercase(), it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = it.dueKind, nudgeMs = it.nudgeMs) }
+        cat.firstOrNull { it.title.equals(q, ignoreCase = true) }?.let { return Candidate(it.id, ParaTree.kindOf(it).lowercase(), it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = it.dueKind, nudgeMs = it.nudgeMs) }
         vc.firstOrNull { it.title.contains(q, ignoreCase = true) }?.let { return it }
-        ws?.deadlines.orEmpty().firstOrNull { it.title.contains(q, ignoreCase = true) }?.let { return Candidate(it.id, "deadline", it.title, it.dueMs, it.visibility) }
-        cat.firstOrNull { it.title.contains(q, ignoreCase = true) }?.let { return Candidate(it.id, ParaTree.kindOf(it).lowercase(), it.title, it.dueMs, it.visibility) }
+        ws?.deadlines.orEmpty().firstOrNull { it.title.contains(q, ignoreCase = true) }?.let { return Candidate(it.id, "deadline", it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = if (it.hard) "hard" else if (it.dueMs != null) "soft" else null, nudgeMs = it.nextNudgeMs) }
+        cat.firstOrNull { it.title.contains(q, ignoreCase = true) }?.let { return Candidate(it.id, ParaTree.kindOf(it).lowercase(), it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = it.dueKind, nudgeMs = it.nudgeMs) }
         return null
     }
 

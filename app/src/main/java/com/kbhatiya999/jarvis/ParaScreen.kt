@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import com.kbhatiya999.jarvis.core.memory.LivingDay
 import com.kbhatiya999.jarvis.core.memory.ParaOutline
 import com.kbhatiya999.jarvis.core.memory.ParaTree
 
@@ -98,20 +99,28 @@ fun ParaScreen(vm: JarvisViewModel) {
                             when (g) {
                                 ParaOutline.AreaGroup.PROJECTS -> a.projects.forEach { p -> item(p.title, projectLine(p, clock::describe), "Project", ParaOutline.statusLabel(p.status, p.paused), p.id, 3) }
                                 ParaOutline.AreaGroup.ROUTINES -> a.routines.forEach { r ->
+                                    val line = r.slots.firstOrNull()?.let { s ->
+                                        val start = s.startMs
+                                        if (start != null) {
+                                            "today ${clock.describe(start)}" + (s.endMs?.takeIf { e -> e > start }?.let { "–${memory.hhmmOf(it)}" } ?: "")
+                                        } else {
+                                            "today, any time"
+                                        }
+                                    } ?: rowLine(r.row, clock::describe, memory::hhmmOf)
                                     item(
                                         r.row.title,
-                                        r.slots.firstOrNull()?.let { s -> if (s.startMs != null) "today ${clock.describe(s.startMs!!)}" else "today, any time" },
+                                        line,
                                         r.row.kind, ParaOutline.statusLabel(r.row.status), r.row.id, 3,
                                     )
                                 }
-                                else -> ParaOutline.areaRows(a, g).forEach { r -> item(r.title, null, r.kind, ParaOutline.statusLabel(r.status), r.id, 3) }
+                                else -> ParaOutline.areaRows(a, g).forEach { r -> item(r.title, rowLine(r, clock::describe, memory::hhmmOf), r.kind, ParaOutline.statusLabel(r.status), r.id, 3) }
                             }
                         }
                     }
                 }
                 ParaOutline.RESOURCES -> {
                     if (tree.resources.isEmpty()) none("Nothing here: every interest is an Area.", 1)
-                    tree.resources.forEach { r -> item(r.title, null, r.kind, ParaOutline.statusLabel(r.status), r.id, 1) }
+                    tree.resources.forEach { r -> item(r.title, rowLine(r, clock::describe, memory::hhmmOf), r.kind, ParaOutline.statusLabel(r.status), r.id, 1) }
                 }
                 ParaOutline.ARCHIVE -> {
                     if (tree.archive.total == 0) none("Nothing archived.", 1)
@@ -119,7 +128,7 @@ fun ParaScreen(vm: JarvisViewModel) {
                         head(g, 1)
                         if (ParaOutline.isOpen(open, g.key)) {
                             val all = ParaOutline.archiveRows(tree.archive, g.title)
-                            all.take(ARCHIVE_ROWS).forEach { r -> item(r.title, null, r.kind, ParaOutline.statusLabel(r.status), null, 2) }
+                            all.take(ARCHIVE_ROWS).forEach { r -> item(r.title, rowLine(r, clock::describe, memory::hhmmOf), r.kind, ParaOutline.statusLabel(r.status), null, 2) }
                             if (all.size > ARCHIVE_ROWS) none("and ${all.size - ARCHIVE_ROWS} more", 2)
                         }
                     }
@@ -162,10 +171,33 @@ private fun IndentedNote(text: String, level: Int, color: Color = Ui.Muted) = Bo
 
 private fun projectLine(p: ParaTree.Project, describe: (Long) -> String): String? = listOfNotNull(
     p.areaTitle,
-    p.dueMs?.let { "due ${describe(it)}" },
+    p.dueMs?.let { if (p.hard) "Due ${describe(it)} (firm)" else "Target ${describe(it)}" },
+    p.nudgeMs?.let { "Nudge: ${describe(it)}" },
     p.next?.title?.let { "next: $it" },
     "paused".takeIf { p.paused },
 ).joinToString(" · ").ifBlank { null }
+
+private fun rowLine(
+    r: ParaTree.Row,
+    describe: (Long) -> String,
+    hhmm: (Long) -> String,
+): String? = when (r.kind) {
+    "Appointment" -> r.startsMs?.let { s ->
+        describe(s) + (r.endsMs?.takeIf { e -> e > s }?.let { e -> "–${hhmm(e)}" } ?: "")
+    }
+    "Routine" -> listOfNotNull(
+        r.winStart?.let { ws ->
+            r.winEnd?.takeIf { we -> we > ws }?.let { we ->
+                "${LivingDay.hhmm(ws.toInt())}–${LivingDay.hhmm(we.toInt())}"
+            } ?: LivingDay.hhmm(ws.toInt())
+        } ?: r.timeAnchor,
+        r.nudgeMs?.let { "Nudge: ${describe(it)}" },
+    ).joinToString(" · ").ifBlank { null }
+    else -> listOfNotNull(
+        r.dueMs?.let { if (r.hard) "Due ${describe(it)} (firm)" else "Target ${describe(it)}" },
+        r.nudgeMs?.let { "Nudge: ${describe(it)}" },
+    ).joinToString(" · ").ifBlank { null }
+}
 
 private fun kotlinx.coroutines.CoroutineScope.launchQuiet(block: suspend () -> Unit) {
     launch { try { block() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { /* the screen shows what it has */ } }

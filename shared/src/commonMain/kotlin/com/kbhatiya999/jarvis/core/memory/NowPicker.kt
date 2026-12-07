@@ -23,6 +23,8 @@ object NowPicker {
         val visibility: String,
         val urgency: Int,
         val tip: String?,
+        val dueLine: String? = null,
+        val nextNudgeMs: Long? = null,
     )
 
     data class RoutinesLeft(val openCount: Int, val routines: List<WorkingSet.Routine>)
@@ -138,6 +140,7 @@ object NowPicker {
                 }
                 else -> dependLine(d.id)
             }
+            val dueLine = if (d.dueMs != null) Plain.dueRow(d.dueMs, d.hard, d.slipping(nowMs), describe) else null
             ActionPick(
                 id = d.id,
                 title = d.title,
@@ -147,6 +150,8 @@ object NowPicker {
                 visibility = d.visibility,
                 urgency = d.urgency(nowMs),
                 tip = tip ?: Plain.dueRow(d.dueMs, d.hard, d.slipping(nowMs), describe),
+                dueLine = dueLine,
+                nextNudgeMs = d.nextNudgeMs,
             )
         }
         .take(3)

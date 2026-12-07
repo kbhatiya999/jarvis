@@ -331,7 +331,10 @@ class EditLaneTest {
             readAt = 1L, connection = "c", tz = "UTC", ready = true, profile = emptyMap(),
             intentions = listOf(Intention("w1", "Device purchase", 5_000L), Intention("w2", "Private thing", 6_000L, visibility = "private")),
             sections = JsonObject(mapOf(
-                "deadlines" to JsonArray(listOf(JsonObject(mapOf("id" to JsonPrimitive("w1"), "title" to JsonPrimitive("Device purchase"), "due_ms" to JsonPrimitive(9_000L))), JsonObject(mapOf("id" to JsonPrimitive("d2"), "title" to JsonPrimitive("Tax"), "due_ms" to JsonPrimitive(9_500L))))),
+                "deadlines" to JsonArray(listOf(
+                    JsonObject(mapOf("id" to JsonPrimitive("w1"), "title" to JsonPrimitive("Device purchase"), "due_ms" to JsonPrimitive(9_000L), "hard" to JsonPrimitive(true))),
+                    JsonObject(mapOf("id" to JsonPrimitive("d2"), "title" to JsonPrimitive("Tax"), "due_ms" to JsonPrimitive(9_500L), "hard" to JsonPrimitive(false))),
+                )),
                 "routines" to JsonArray(listOf(JsonObject(mapOf("id" to JsonPrimitive("r1"), "title" to JsonPrimitive("Gym"))))),
             )),
             unsortedRaw = 0, unsortedInbox = 0, oldestUnsortedMs = null, geminiBy = null,
@@ -339,9 +342,56 @@ class EditLaneTest {
         val all = EditCandidates.build(ws, emptyList(), privateAllowed = true)
         assertEquals(listOf("w1", "w2", "d2", "r1"), all.map { it.id }, "one line per id, the planned kind first")
         assertEquals("planned", all.first().kind)
+        // Deduplication merges dueMs & dueKind from deadlines into the planned candidate
+        assertEquals(5_000L, all.first().nudgeMs)
+        assertEquals(9_000L, all.first().dueMs)
+        assertEquals("hard", all.first().dueKind)
         assertEquals(listOf("w1", "d2", "r1"), EditCandidates.build(ws, emptyList(), privateAllowed = false).map { it.id }, "a third party never sees private items")
-        val line = EditCandidates.render(all.take(1)) { "Sat 6 pm" }
-        assertEquals("w1 | planned | Device purchase | Sat 6 pm", line)
+
+        val fmt: (Long) -> String = { ms ->
+            when (ms) {
+                5_000L -> "Sat 6 pm"
+                6_000L -> "Sat 7 pm"
+                9_000L -> "Sun 9 am"
+                9_500L -> "Mon 5 pm"
+                else -> "t$ms"
+            }
+        }
+        assertEquals(
+            "w1 | planned | Device purchase | nudge Sat 6 pm, due (firm) Sun 9 am",
+            EditCandidates.render(all.take(1), fmt),
+        )
+        assertEquals(
+            listOf(
+                "w1 | planned | Device purchase | nudge Sat 6 pm, due (firm) Sun 9 am",
+                "w2 | planned | Private thing | nudge Sat 7 pm",
+                "d2 | deadline | Tax | target Mon 5 pm",
+                "r1 | routine | Gym | -",
+            ).joinToString("\n"),
+            EditCandidates.render(all, fmt),
+        )
+        // justRaised preserves merged dueMs, dueKind, and nudgeMs
+        val raised = EditCandidates.build(ws, emptyList(), privateAllowed = true, justRaised = "w1")
+        assertEquals("just raised", raised.first().kind)
+        assertEquals(5_000L, raised.first().nudgeMs)
+        assertEquals(9_000L, raised.first().dueMs)
+        assertEquals("hard", raised.first().dueKind)
+        // soft due + nudge and standalone due without dueKind
+        val extra = listOf(
+            Candidate("x1", "planned", "Soft item", 5_000L, dueMs = 9_500L, dueKind = "soft", nudgeMs = 5_000L),
+            Candidate("x2", "deadline", "Firm item", 9_000L, dueMs = 9_000L, dueKind = "hard"),
+            Candidate("x3", "deadline", "Plain due", 9_000L, dueMs = 9_000L, dueKind = null),
+            Candidate("x4", "said", "Note fallback", 5_000L),
+        )
+        assertEquals(
+            listOf(
+                "x1 | planned | Soft item | nudge Sat 6 pm, target Mon 5 pm",
+                "x2 | deadline | Firm item | due (firm) Sun 9 am",
+                "x3 | deadline | Plain due | due Sun 9 am",
+                "x4 | said | Note fallback | Sat 6 pm",
+            ).joinToString("\n"),
+            EditCandidates.render(extra, fmt),
+        )
         assertNull(EditCandidates.build(null, emptyList(), true).firstOrNull())
         assertNotNull(EditLane.profileText(mapOf("name" to "kb", "timezone" to "UTC")).takeIf { "name kb" in it && "timezone UTC" in it })
     }
