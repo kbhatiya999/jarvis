@@ -66,8 +66,9 @@ class Tools internal constructor(private val jarvis: Jarvis) {
             "text" to "What to keep, in their own words.",
             "mood" to "Optional comma-separated mood words.",
             "visibility" to "private (default), normal, or vault.", optional = setOf("mood", "visibility")),
-        fn(SHOW_SCREEN, "Open a screen of the app (\"show now\", \"open review\", \"show structure\", \"open journal\", \"go to settings\", \"back to chat\").",
-            "screen" to "chat, now, review, structure, journal or settings."),
+        fn(SHOW_SCREEN, "Open a screen of the app or inspect a specific item (\"show now\", \"open review\", \"open TASK-12\").",
+            "screen" to "chat, now, review, structure, journal, settings, or item.",
+            "item" to "Optional item title or code (e.g. TASK-12) when opening an item.", optional = setOf("item")),
     )
 
     private fun functions(): List<JsonObject> =
@@ -193,11 +194,22 @@ class Tools internal constructor(private val jarvis: Jarvis) {
                     }
                 }
             SHOW_SCREEN -> {
-                val screen = Screens.parse(args.str("screen"))
-                reply(
-                    if (screen != null && jarvis.memory.enabled && jarvis.memory.showScreen(screen)) ok("Asked the app to open ${Screens.label(screen)}. It is there when they look at the app.")
-                    else error("I do not have that screen. They are: chat, now, review, structure, journal and settings."),
-                )
+                val screenArg = args.str("screen")
+                val itemArg = args.str("item")
+                val wantsItem = itemArg.isNotBlank() || Screens.parse(screenArg) == Screens.ITEM || com.kbhatiya999.jarvis.core.memory.WantCode.parse(screenArg) != null
+                if (wantsItem) {
+                    val q = itemArg.ifBlank { screenArg }
+                    reply(
+                        if (q.isNotBlank() && jarvis.memory.enabled && jarvis.memory.showItem(q)) ok("Asked the app to open that item. It is there when they look at the app.")
+                        else error("I could not find an item matching \"$q\"."),
+                    )
+                } else {
+                    val screen = Screens.parse(screenArg)
+                    reply(
+                        if (screen != null && jarvis.memory.enabled && jarvis.memory.showScreen(screen)) ok("Asked the app to open ${Screens.label(screen)}. It is there when they look at the app.")
+                        else error("I do not have that screen. They are: chat, now, review, structure, journal and settings."),
+                    )
+                }
             }
             else -> reply(error("Unknown function $name"))
         }

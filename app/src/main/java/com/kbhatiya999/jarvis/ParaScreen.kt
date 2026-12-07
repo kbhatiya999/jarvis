@@ -76,8 +76,20 @@ fun ParaScreen(vm: JarvisViewModel) {
             fun head(x: ParaOutline.Heading, level: Int, anchorId: String? = null) {
                 rows += { last -> HeadingRow(x, ParaOutline.isOpen(open, x.key), level, last, anchorId?.let { anchor(it) }) { toggle(x.key) } }
             }
-            fun item(title: String, line: String?, kind: String?, status: String?, id: String?, level: Int) {
-                rows += { last -> ItemRow(title, line, kind, status, null, level, last, id?.let { anchor(it) }) }
+            fun item(title: String, line: String?, kind: String?, status: String?, id: String?, level: Int, itemId: String? = id) {
+                rows += { last ->
+                    ItemRow(
+                        title,
+                        line,
+                        kind,
+                        status,
+                        null,
+                        level,
+                        last,
+                        id?.let { anchor(it) },
+                        onClick = itemId?.takeIf { it.isNotBlank() }?.let { target -> { vm.openItem(target, "para") } },
+                    )
+                }
             }
             fun none(text: String, level: Int) { rows += { _ -> IndentedNote(text, level) } }
             head(h, 0, if (h.key == ParaOutline.ARCHIVE) ParaOutline.ARCHIVE else null)
@@ -133,7 +145,7 @@ fun ParaScreen(vm: JarvisViewModel) {
                         head(g, 1)
                         if (ParaOutline.isOpen(open, g.key)) {
                             val all = ParaOutline.archiveRows(tree.archive, g.title)
-                            all.take(ARCHIVE_ROWS).forEach { r -> item(r.title, rowLine(r, clock::describe, memory::hhmmOf), r.kind, ParaOutline.statusLabel(r.status), null, 2) }
+                            all.take(ARCHIVE_ROWS).forEach { r -> item(r.title, rowLine(r, clock::describe, memory::hhmmOf), r.kind, ParaOutline.statusLabel(r.status), null, 2, itemId = r.id) }
                             if (all.size > ARCHIVE_ROWS) none("and ${all.size - ARCHIVE_ROWS} more", 2)
                         }
                     }
@@ -160,9 +172,9 @@ private fun HeadingRow(h: ParaOutline.Heading, open: Boolean, level: Int, last: 
 /** 40/1.2 An item: its title and line, its kind as a chip, and its status (paused, forming, dropped). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ItemRow(title: String, line: String?, kind: String?, status: String?, pendingOp: String?, level: Int, last: Boolean, anchor: BringIntoViewRequester?) {
+private fun ItemRow(title: String, line: String?, kind: String?, status: String?, pendingOp: String?, level: Int, last: Boolean, anchor: BringIntoViewRequester?, onClick: (() -> Unit)? = null) {
     Box(Modifier.padding(start = (level * 16).dp).let { if (anchor != null) it.bringIntoViewRequester(anchor) else it }) {
-        PrefRow(title, line, last = last, trailing = {
+        PrefRow(title, line, onClick = onClick, last = last, trailing = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 kind?.let { Chip(it, ChipKind.Neutral) }
                 status?.let { Chip(it, ChipKind.Warn) }

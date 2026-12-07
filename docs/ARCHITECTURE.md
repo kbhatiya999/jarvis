@@ -1,6 +1,6 @@
 # Jarvis Architecture (System Map & Boundaries)
 
-**Last verified:** 2026-12-06 (`SCHEMA_VERSION = 5`, `SKILL_VERSION = "20"`)  
+**Last verified:** 2026-12-07 (`SCHEMA_VERSION = 5`, `SKILL_VERSION = "21"`)  
 **Historical specs & handover pages:** [docs/archive/2026-12-05/](archive/2026-12-05/)
 
 Jarvis is a **zero-server**, offline-first personal assistant built on **Kotlin Multiplatform** (`shared/commonMain`) + **Android Jetpack Compose** (`app/`), backed directly by **Neo4j AuraDB** and **Gemini** (Gemini Live voice + Gemini Web skill).
@@ -30,9 +30,10 @@ Jarvis is a **zero-server**, offline-first personal assistant built on **Kotlin 
    - **Never** directly edits PARA containers (`Area`, `Project`, `Resource`, `Archive`). `Structure` is strictly view-only on mobile.
    - `TimedReminders` handles OS alarm scheduling only for synced `:Want.next_nudge_at` reminders (no separate client reminder database).
 
-2. **Gemini Web Skill (`SKILL_VERSION = "20"`):**
-   - Clarifies `Capture` inbox items into PARA / GTD / BuJo nodes via strict Cypher templates (`SkillParts.kt`), including `UNWIND` batch shapes (`shape.batchSaid`, `shape.batchTasks`, `shape.batchNotes`, `shape.settleCaptures`) across up to 50 `Capture`s / 100 `PhoneChange`s per turn.
-   - Settles `PhoneChange` rows (`applied` / `rejected` / `needs-asking`, including `set_horizon` via `SHAPE_APPLY_REORG_HORIZON`) and bumps `PhoneSync.version` so the phone refreshes cleanly.
+2. **Gemini Web Skill (`SKILL_VERSION = "21"`):**
+   - Clarifies `Capture` inbox items into PARA / GTD / BuJo nodes via strict Cypher templates (`SkillParts.kt`), including `UNWIND` batch shapes (`shape.batchSaid`, `shape.batchTasks`, `shape.batchNotes`, `shape.settleCaptures`) across up to 50 `Capture`s / 100 `PhoneChange`s per turn, and allocates monotonic `<KIND>-<num>` execution codes via `:Counter {id: 'codes'}`.
+   - Settles `PhoneChange` rows (`applied` / `rejected` / `needs-asking`, including `set_horizon`, `set_fit`, `wait_for`, `add_task`, and extended `move_date`) and bumps `PhoneSync.version` so the phone refreshes cleanly.
+   - Records `transition` and `nudge_planned` `:Event` history on state/time/step mutations (`was IS NULL` filters out rollback snapshots in timeline reads).
    - Rebuilds the `Basics` summary payload (`anchors` preserving `Person {id: 'me'}.anchors`, `migrate_check`, deadlines, overdue/top items).
    - Writes `Contract`, `AskWindow`, `Project` containers, `Obstacle` / `Protocol` / `Lesson` / `Dynamic` derivations, and `Event {type: 'observation'}` mood readings.
 
@@ -50,6 +51,7 @@ TopBar:     [Action controls]  +  [Settings Gear ⚙]
 | **Chat** | `chat` (`ChatScreen.kt`) | Two tabs only: `Jarvis` (active conversation + quick capture) and `Chats` (thread history). No telemetry banners or activity feeds. |
 | **Now** | `now` (`NowScreen.kt`) | GTD **Engage** + BuJo Daily Log in **3 blocks**: (1) Anchor & Readiness Strip (with compact `Plan day` / `Revise day` entry to nested `day-plan`), (2) 1 `"Do This Next"` card (`@context` chips, 1-line hurdle tip, `Done`/`Later`/`Blocked`, collapsed alternates & routines), (3) Rapid Capture bar. |
 | **Day plan** *(nested)* | `day-plan` (`DayPlanScreen.kt`) | Nested daily planning surface (no 5th bottom tab): editable daily anchors (`Person.anchors`), resolved approximate bands (`Morning`/`Afternoon`/`Evening`) & live `LivingDay` free windows, grouped band focus items with inline WOOP hurdles & plain warnings, `week`/Project candidates (`+ Morning`/`+ Afternoon`/`+ Evening`), `"Talk it through"` voice session, and 1-tap `handOffPlan` (`"Plan in Gemini"`). |
+| **Item** *(nested)* | `item` (`ItemDetailScreen.kt`) | Nested GTD item inspector (reached by row taps from `Now`, `Day plan`, `Review`, `Structure`, or voice `show_screen` / `TASK-N`): displays `<KIND>-<num>` badge, parent home, due/target/appointment bounds, hurdles, merged Neo4j `:Event` + local pending `ItemHistory` timeline, Project `outcome` / child Next Actions / `+ Add Next Action`, and everyday GTD edits (`Horizon`, `Band`, `@fit`, `Deadline`, `Nudge`, `Wait for`, `Pause`/`Resume`, `Done`), keeping rare PARA surgery (`Move home`, `Convert`, `Archive`) in Gemini. |
 | **Wake** | Voice Live button | Starts/stops a Gemini Live voice session with unified memory tools (`Tools.kt`). |
 | **Review** | `review` (`ReviewScreen.kt`) | Dedicated **4-tab** GTD + BuJo review plus anytime **`Plan week`** flow (steps, plain `Lookahead` warnings, Stalled Projects `openTasks == 0`, 1-tap `handOffPlan` `"Plan week in Gemini"`): `Triage` (`Decide` stack) \| `Waiting` (`waiting_on`) \| `Agenda` (Appointments, `STEP`, key `SLOT`, plain warnings & Stalled Projects — no point bars) \| `Future` (`Someday / Maybe` with `+ Today` / `→ Week`). |
 | **Structure** | `para` (`ParaScreen.kt`) | Strictly view-only **4 PARA buckets**: `Projects`, `Areas`, `Resources`, `Archive`. |

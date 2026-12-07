@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -227,6 +228,7 @@ fun NowScreen(vm: JarvisViewModel) {
                         PrefRow(
                             r.title,
                             if (r.essential) "Essential" else null,
+                            onClick = { vm.openItem(r.id, "now") },
                             last = idx == state.routines.routines.lastIndex,
                             leading = {
                                 TickBox(r.reported == "done", "Mark ${r.title} done") {
@@ -255,11 +257,16 @@ private fun NowActionCard(
     var laterMenu by remember { mutableStateOf(false) }
     val choices = LaterChoices.choices(vm.jarvis.agent.clock)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val ctxPrefix = pick.fit?.takeIf { it.isNotBlank() }?.let { "@${it.lowercase()} · " }.orEmpty()
-        Text(ctxPrefix + pick.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        pick.tip?.let { Hint(it) }
-        pick.dueLine?.takeIf { it != pick.tip }?.let { Hint(it) }
-        pick.nextNudgeMs?.let { Hint("Nudge: ${vm.jarvis.agent.clock.describe(it)}") }
+        Column(
+            modifier = Modifier.fillMaxWidth().clickable { vm.openItem(pick.id, "now") },
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val ctxPrefix = pick.fit?.takeIf { it.isNotBlank() }?.let { "@${it.lowercase()} · " }.orEmpty()
+            Text(ctxPrefix + pick.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            pick.tip?.let { Hint(it) }
+            pick.dueLine?.takeIf { it != pick.tip }?.let { Hint(it) }
+            pick.nextNudgeMs?.let { Hint("Nudge: ${vm.jarvis.agent.clock.describe(it)}") }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             AppButton("Done", ButtonKind.Done, compact = true, onClick = onDone)
             Box {

@@ -33,14 +33,31 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     /** The screens Back returns through, last first: a page opened from a page opened from Settings goes back page by page. */
     private val back = ArrayDeque<String?>()
 
+    /** The inspected item ids paired 1:1 with [back], so nested Item -> Item -> Back restores each item cleanly. */
+    private val backItems = ArrayDeque<String?>()
+
     /** Saved scroll offsets keyed by route:title so returning via Back restores the caller's scroll position. */
     internal val pageScrollOffsets = mutableMapOf<String, Int>()
+
+    /** 47/3.3 Currently inspected item id for the `"item"` detail route. */
+    var inspectedItemId by mutableStateOf<String?>(null)
+        private set
 
     /** Opens [next] over the screen showing (or over [from], when given); Back returns there. */
     fun open(next: String, from: String? = null) {
         pageScrollOffsets.keys.removeAll { it == next || it.startsWith("$next:") }
         back.addLast(from ?: screen)
+        backItems.addLast(inspectedItemId)
         screen = next
+    }
+
+    /** 47/3.3 Opens the `"item"` detail screen for [id] over the current screen (or [from]); Back restores nested items cleanly. */
+    fun openItem(id: String, from: String? = null) {
+        pageScrollOffsets.keys.removeAll { it == "item" || it.startsWith("item:") }
+        back.addLast(from ?: screen)
+        backItems.addLast(inspectedItemId)
+        inspectedItemId = id
+        screen = "item"
     }
 
     /** 31/2.4 The row of the Structure tab to scroll to once it is open (the id of a Project, Area or Routine, or "archive"); the screen clears it when it has gone there. */
@@ -54,12 +71,15 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
 
     fun closeScreen() {
         screen = back.removeLastOrNull()
+        inspectedItemId = backItems.removeLastOrNull()
     }
 
     /** Goes to a top-level place from the bottom bar: Chat (null), Today or Settings. Nothing to go back through. */
     fun go(tab: String?) {
         back.clear()
+        backItems.clear()
         pageScrollOffsets.clear()
+        inspectedItemId = null
         screen = tab
     }
     var status by mutableStateOf("")
@@ -132,7 +152,11 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     /** Follows the screen a request asked for ("open the journal" by voice or typing, 09/3.5): goes there, then says it has. Cancelled in [onCleared]. */
     private val screenRequests: Subscription = jarvis.memory.screenRequest.watch { request ->
         if (request != null) {
-            go(Screens.route(request.screen))
+            if (request.screen == Screens.ITEM && request.itemId != null) {
+                openItem(request.itemId!!)
+            } else {
+                go(Screens.route(request.screen))
+            }
             jarvis.memory.screenRequestHandled(request)
         }
     }

@@ -115,6 +115,7 @@ class MainActivity : ComponentActivity() {
                         keyScreen -> KeyScreen(vm)
                         vm.screen == "now" || vm.screen == "today" || vm.screen == "mind" -> NowScreen(vm)
                         vm.screen == "day-plan" -> DayPlanScreen(vm)
+                        vm.screen == "item" -> ItemDetailScreen(vm)
                         vm.screen == "review" || vm.screen == "plan" -> ReviewScreen(vm)
                         vm.screen == "para" -> ParaScreen(vm)
                         vm.screen == "gemini" -> GeminiTabScreen(vm)

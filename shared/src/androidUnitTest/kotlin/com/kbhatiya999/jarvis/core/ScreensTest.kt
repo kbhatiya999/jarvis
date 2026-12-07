@@ -3,6 +3,7 @@ package com.kbhatiya999.jarvis.core
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** 09/2.3: the names a model may pass for a screen, and what each means. */
 class ScreensTest {
@@ -26,6 +27,12 @@ class ScreensTest {
         assertEquals("journal", Screens.route(Screens.JOURNAL))
         assertEquals(listOf("chat", "now", "review", "para", "journal", "settings", "help"), Screens.ALL)
         assertEquals("the journal", Screens.label(Screens.JOURNAL))
+        assertEquals("item", Screens.ITEM)
+        assertEquals("item", Screens.route(Screens.ITEM))
+        assertEquals("Item", Screens.label(Screens.ITEM))
+        assertTrue(Screens.ITEM !in Screens.ALL)
+        assertEquals(Screens.ITEM, Screens.parse("open item"))
+        assertEquals("t1", ScreenRequest(Screens.ITEM, 1L, "t1").itemId)
     }
 
     @Test fun everyScreenHasANameAndALabel() {

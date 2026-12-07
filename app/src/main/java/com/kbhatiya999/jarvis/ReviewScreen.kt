@@ -228,6 +228,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
                             PrefRow(
                                 w.title,
                                 sub,
+                                onClick = { vm.openItem(w.id, "review") },
                                 last = i == waitingFor.lastIndex,
                                 leading = {
                                     TickBox(false, "Mark ${w.title} received") {
@@ -248,7 +249,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
                                 clock.describe(it) + (a.endMs?.takeIf { e -> e > it }?.let { e -> "–${memory.hhmmOf(e)}" } ?: "")
                             }
                             val sub = listOfNotNull(codeTag(a.code, a.id), whenText).joinToString(" · ").ifBlank { null }
-                            PrefRow(a.title, sub, last = i == appts.lastIndex)
+                            PrefRow(a.title, sub, onClick = a.id?.let { id -> { vm.openItem(id, "review") } }, last = i == appts.lastIndex)
                         }
                     }
                 }
@@ -296,6 +297,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
                             PrefRow(
                                 p.title,
                                 stalledSub,
+                                onClick = { vm.openItem(p.id, "review") },
                                 last = i == stalledProjects.lastIndex,
                                 under = {
                                     AppButton("In Structure", ButtonKind.Open, compact = true) {
@@ -322,6 +324,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
                             PrefRow(
                                 e.title,
                                 listOfNotNull(codeTag(e.code, e.id), e.home?.takeIf { it.isNotBlank() }).joinToString(" · ").ifBlank { null },
+                                onClick = { vm.openItem(e.id, "review") },
                                 last = i == futureItems.lastIndex,
                                 under = {
                                     AppButton("+ Today", ButtonKind.Secondary, compact = true) {

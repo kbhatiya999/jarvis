@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -385,7 +386,10 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                     bandAppts.forEach { appt ->
                         if (renderedAny) BlockDivider()
                         renderedAny = true
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(
+                            modifier = appt.id?.let { id -> Modifier.fillMaxWidth().clickable { vm.openItem(id, "day-plan") } } ?: Modifier,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
                             Text(appt.title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                             val timePart = appt.atMs?.let { start ->
                                 val end = appt.endMs?.takeIf { it > start }?.let { "–${memory.hhmmOf(it)}" }.orEmpty()
@@ -415,7 +419,7 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                                         tick++
                                     }
                                 }
-                                Column(Modifier.weight(1f)) {
+                                Column(Modifier.weight(1f).clickable { vm.openItem(r.id, "day-plan") }) {
                                     Text(r.title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                                     val meta = listOfNotNull(
                                         codeTag(r.code, r.id),
@@ -447,7 +451,7 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                                         tick++
                                     }
                                 }
-                                Column(Modifier.weight(1f)) {
+                                Column(Modifier.weight(1f).clickable { vm.openItem(d.id, "day-plan") }) {
                                     Text(d.title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                                     val sub = listOfNotNull(
                                         codeTag(d.code, d.id),
@@ -509,6 +513,7 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                             entry.dueMs?.let { if (entry.dueKind == "hard") "Due ${clock.describe(it)} (firm)" else "Target ${clock.describe(it)}" },
                             entry.nudgeMs?.let { "Nudge: ${clock.describe(it)}" },
                         ).joinToString(" · "),
+                        onOpen = { vm.openItem(entry.id, "day-plan") },
                         onPickBand = { bandWire ->
                             scope.launch {
                                 note = memory.setHorizon(entry.id, "today", bandWire).text
@@ -528,6 +533,7 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                             entry.fit?.takeIf { it.isNotBlank() }?.let { "@${it.lowercase()}" },
                             entry.dueMs?.let { if (entry.dueKind == "hard") "Due ${clock.describe(it)} (firm)" else "Target ${clock.describe(it)}" },
                         ).joinToString(" · "),
+                        onOpen = { vm.openItem(entry.id, "day-plan") },
                         onPickBand = { bandWire ->
                             scope.launch {
                                 note = memory.setHorizon(entry.id, "today", bandWire).text
@@ -539,7 +545,10 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                 stalled.forEach { project ->
                     if (shown > 0) BlockDivider()
                     shown++
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().clickable { vm.openItem(project.id, "day-plan") },
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
                         Text(project.title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                         Hint(listOfNotNull(codeTag(project.code, project.id), "Stalled · 0 open tasks").joinToString(" · "))
                     }
@@ -581,11 +590,17 @@ private fun HurdleHint(h: WorkingSet.Hurdle) {
 private fun CandidatePickRow(
     title: String,
     subtitle: String,
+    onOpen: () -> Unit,
     onPickBand: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-        if (subtitle.isNotBlank()) Text(subtitle, fontSize = 13.sp, color = Ui.Muted)
+        Column(
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            if (subtitle.isNotBlank()) Text(subtitle, fontSize = 13.sp, color = Ui.Muted)
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             PLAN_BANDS.forEach { b ->
                 AppButton("+ ${b.label}", ButtonKind.Secondary, compact = true) {

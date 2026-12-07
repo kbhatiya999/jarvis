@@ -79,7 +79,8 @@ class SettingsLayoutGuardTest {
     @Test fun everyScreenCanBeReachedAndEveryLinkLeadsToAScreen() {
         val main = code("MainActivity.kt")
         val routes = Regex("""vm\.screen == "([a-z-]+)"""").findAll(main.substringAfter("keyScreen -> KeyScreen(vm)").substringBefore("else -> ChatScreen(vm)")).map { it.groupValues[1] }.toSet()
-        val opened = Regex("""vm\.open\("([a-z-]+)"""").findAll(allCode).map { it.groupValues[1] }.toSet()
+        val opened = Regex("""vm\.open\("([a-z-]+)"""").findAll(allCode).map { it.groupValues[1] }.toSet() +
+            (if ("vm.openItem(" in allCode) setOf("item") else emptySet())
         val tabs = setOf("now", "review", "para")
         val aliases = setOf("active", "mind", "today", "plan")
         assertEquals(emptySet(), opened - routes, "a link opens a screen that is not routed")

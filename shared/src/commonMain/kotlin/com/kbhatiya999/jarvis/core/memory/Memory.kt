@@ -588,6 +588,13 @@ class Memory internal constructor(
         baseSet = baseSet?.let(f)
     }
 
+    /** 47/3.2 Patches cached Catalogue entries in place (used after direct !wall mutations). */
+    private fun patchCatalogue(f: (List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry>) -> List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry>) {
+        catalogue.value.takeIf { it.connection == connectionKey() }?.let { cur ->
+            catalogue.value = cur.copy(items = f(cur.items))
+        }
+    }
+
 
     // ---- 21: the phone's copy, its change log, and the way the log reaches Gemini and the copy is replaced
 
@@ -1693,7 +1700,9 @@ class Memory internal constructor(
                 }
                 EditTools.SHOW_SCREEN -> {
                     val name = PhoneTools.arg(call, "screen")
-                    lines += if (showScreen(name)) "Opened ${Screens.label(Screens.parse(name)!!)}." else "I do not have a screen called “$name”."
+                    val opened = showScreen(name)
+                    val label = Screens.parse(name)?.let(Screens::label) ?: "that item"
+                    lines += if (opened) "Opened $label." else "I do not have a screen called “$name”."
                     continue
                 }
                 EditTools.REORGANISE -> {
@@ -2340,6 +2349,11 @@ class Memory internal constructor(
 
     private fun catalogueItems() = catalogue.value.takeIf { it.connection == connectionKey() }?.items.orEmpty()
 
+    /** 47/3.2 Cached Catalogue with unsettled local [PhoneChange] mutations projected on top when [wall] is on. */
+    private fun projectedCatalogue() =
+        if (!wall) catalogueItems()
+        else com.kbhatiya999.jarvis.core.memory.local.Overlay.projectCatalogue(catalogueItems(), changes.all(), now)
+
     /** The minute of the local day, from the clock (the review's slot is a minute of Sunday). */
     private fun minuteOfDay(): Int = jarvis.agent.clock.let { c -> c.parseLocal("${c.localDate(now)}T00:00")?.let { ((now - it) / 60_000L).toInt().coerceIn(0, 1439) } ?: (c.hour(now) * 60) }
 
@@ -2404,7 +2418,7 @@ class Memory internal constructor(
         val clock = jarvis.agent.clock
         val today = clock.localDate(now)
         val slots = ws?.let { RoutineSchedule.slots(it, today, clock.parseLocal("${today}T00:00") ?: 0L, clock::localDate) }.orEmpty()
-        val tree = ParaTree.build(cat?.items.orEmpty(), ws, now, slots, changes.all(), Stuck.ids(ws, settings.ledger(), now), privateAllowed)
+        val tree = ParaTree.build(projectedCatalogue(), ws, now, slots, changes.all(), Stuck.ids(ws, settings.ledger(), now), privateAllowed)
         if (cat != null && paraLoggedAt != cat.readAt) { paraLoggedAt = cat.readAt; JarvisLog.i("Para", tree.counts.line()) }
         return tree
     }
@@ -2413,11 +2427,13 @@ class Memory internal constructor(
     /** 31/2.4 Where an item lives in the structure (Today links its rows there), or null when the catalogue copy does not know it. */
     fun paraPath(id: String): ParaTree.Path? = paraLookup().path(id)
 
-    private var lookupKey: Long = -1L
+    private var lookupKey: Pair<Long, Int> = -1L to 0
     private var lookupCache: ParaTree.Lookup? = null
     fun paraLookup(): ParaTree.Lookup {
         val cat = catalogue.value
-        return lookupCache?.takeIf { lookupKey == cat.readAt } ?: ParaTree.lookup(cat.takeIf { it.connection == connectionKey() }?.items.orEmpty()).also { lookupCache = it; lookupKey = cat.readAt }
+        val items = projectedCatalogue()
+        val key = cat.readAt to (if (wall) changes.all().hashCode() else items.size)
+        return lookupCache?.takeIf { lookupKey == key } ?: ParaTree.lookup(items).also { lookupCache = it; lookupKey = key }
     }
 
     /** 31/2.3 The preview of a menu action on [target] from the phone's copy: what it would touch, and the exact words it sends. */
@@ -3571,10 +3587,28 @@ class Memory internal constructor(
     val screenRequest = com.kbhatiya999.jarvis.core.Watchable<ScreenRequest?>(null)
     private var screenRequestId = 0L
 
-    /** Asks the app to show [name] (chat, today, journal, settings, or a way of saying one). False when it is not a screen the app has. */
-    fun showScreen(name: String): Boolean {
-        val screen = Screens.parse(name) ?: return false
+    /** Asks the app to show [name] (chat, today, journal, settings, an item code, or "item"). False when unknown. */
+    fun showScreen(name: String, item: String? = null): Boolean {
+        if (!item.isNullOrBlank()) return showItem(item)
+        val trimmed = name.trim()
+        if (WantCode.parse(trimmed) != null) return showItem(trimmed)
+        val screen = Screens.parse(trimmed) ?: return false
         screenRequest.value = ScreenRequest(screen, ++screenRequestId)
+        return true
+    }
+
+    /** 47/3.1 Resolves [queryOrId] via voice/planning code + title lookup and opens the nested Item detail screen. */
+    fun showItem(queryOrId: String): Boolean {
+        val q = queryOrId.trim()
+        if (q.isEmpty()) return false
+        val id = resolvePlanningCandidate(q)?.id
+            ?: resolveVoiceCandidate(q)?.id
+            ?: projectedCatalogue().firstOrNull {
+                val parsed = WantCode.parse(q)
+                it.id == q || (parsed != null && (it.code.equals(parsed, true) || it.altCodes.any { a -> a.equals(parsed, true) }))
+            }?.id
+            ?: return false
+        screenRequest.value = ScreenRequest(Screens.ITEM, ++screenRequestId, itemId = id)
         return true
     }
 
@@ -3968,7 +4002,7 @@ class Memory internal constructor(
         if (q.isEmpty()) return null
         val all = voiceCandidates()
         val parsedCode = WantCode.parse(q)
-        val cat = catalogueItems().filter { !it.archived }
+        val cat = projectedCatalogue().filter { !it.archived }
         if (parsedCode != null) {
             fun matchesCode(code: String?, alts: List<String>) =
                 code.equals(parsedCode, ignoreCase = true) || alts.any { it.equals(parsedCode, ignoreCase = true) }
@@ -4127,7 +4161,7 @@ class Memory internal constructor(
         if (q.isEmpty()) return null
         val vc = voiceCandidates()
         val ws = currentWorkingSet()
-        val cat = catalogueItems().filter { !it.archived }
+        val cat = projectedCatalogue().filter { !it.archived }
         val parsedCode = WantCode.parse(q)
         if (parsedCode != null) {
             fun matchesCode(code: String?, alts: List<String>) =
@@ -4262,6 +4296,9 @@ class Memory internal constructor(
             val synth = PhoneChange(changeId, now, ChangeKind.REORG, target, values, why, sourceLabel)
             patchWs { cur ->
                 com.kbhatiya999.jarvis.core.memory.local.Overlay.apply(cur, listOf(synth), now, catalogueItems(), jarvis.agent.clock::localDate).view
+            }
+            patchCatalogue { cur ->
+                com.kbhatiya999.jarvis.core.memory.local.Overlay.projectCatalogue(cur, listOf(synth), now)
             }
         } else if (Contract.supports(ws?.handshake, Contract.F_DAY_PLAN)) {
             changes.add(PhoneChange(changeId, now, ChangeKind.REORG, target, values, why, sourceLabel))
@@ -4410,14 +4447,14 @@ class Memory internal constructor(
     }
 
     /** 42/3.2 Active Projects with zero open tasks detected locally from cached Catalogue. */
-    fun stalledProjects(): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> = catalogueItems()
+    fun stalledProjects(): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> = projectedCatalogue()
         .filter { !it.archived && it.status == "active" && "Project" in it.kinds && it.openTasks == 0 }
         .sortedWith(compareByDescending<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> { it.criticality }.thenBy { it.dueMs ?: Long.MAX_VALUE }.thenBy { it.title.lowercase() })
 
     /** 42/3.1 Active `week`-horizon Tasks/Projects not already scheduled as `today`. */
     fun weekPlanCandidates(): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> {
         val todayIds = currentWorkingSet()?.deadlines.orEmpty().filter { it.horizon == "today" }.map { it.id }.toSet()
-        return catalogueItems()
+        return projectedCatalogue()
             .filter { !it.archived && (it.status == null || it.status == "active") && it.horizon == "week" && "Goal" !in it.kinds && it.id !in todayIds }
             .sortedWith(compareByDescending<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> { it.criticality }.thenByDescending { it.essential }.thenBy { it.dueMs ?: Long.MAX_VALUE }.thenBy { it.title.lowercase() })
     }
@@ -4426,7 +4463,7 @@ class Memory internal constructor(
     fun projectNextTaskCandidates(): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> {
         val todayIds = currentWorkingSet()?.deadlines.orEmpty().filter { it.horizon == "today" }.map { it.id }.toSet()
         val weekIds = weekPlanCandidates().map { it.id }.toSet()
-        return catalogueItems()
+        return projectedCatalogue()
             .filter { !it.archived && "Project" in it.kinds && it.status == "active" && !it.nextTask.isNullOrBlank() && it.id !in todayIds && it.id !in weekIds }
             .sortedWith(compareByDescending<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> { it.criticality }.thenBy { it.dueMs ?: Long.MAX_VALUE }.thenBy { it.title.lowercase() })
     }
@@ -4990,6 +5027,423 @@ class Memory internal constructor(
         }
     }
 
+    // ---- 47/3.1 & 47/3.2 Item Detail Inspector, History Timeline & Everyday GTD Controls
+
+    /** Builds a live view of one item (from projected Catalogue + WorkingSet overlay) for [ItemDetailScreen]. */
+    fun itemDetail(id: String): ItemDetail? {
+        val cleanId = id.trim()
+        if (cleanId.isEmpty()) return null
+        val ws = currentWorkingSet()
+        val catList = projectedCatalogue()
+        val cat = catList.firstOrNull { it.id == cleanId }
+        val dl = ws?.deadlines.orEmpty().firstOrNull { it.id == cleanId }
+        val rt = ws?.routines.orEmpty().firstOrNull { it.id == cleanId }
+        val ap = ws?.appointments.orEmpty().firstOrNull { it.id == cleanId }
+        val wf = ws?.waitingFor.orEmpty().firstOrNull { it.id == cleanId }
+        val step = ws?.intentions.orEmpty().firstOrNull { it.aboutId == cleanId }
+        val pendingRemind = changes.all().firstOrNull {
+            !it.settled && it.kind == ChangeKind.REMIND && "${ChangeTarget.PHONE_PREFIX}${it.id}" == cleanId
+        }
+        if (cat == null && dl == null && rt == null && ap == null && wf == null && step == null && pendingRemind == null) {
+            return null
+        }
+        val kind = cat?.let { ParaTree.kindOf(it) }
+            ?: when {
+                ap != null -> "Appointment"
+                rt != null -> "Routine"
+                else -> pendingRemind?.target?.kind?.takeIf { it.isNotBlank() } ?: "Task"
+            }
+        val title = cat?.title
+            ?: dl?.title
+            ?: rt?.title
+            ?: ap?.title
+            ?: wf?.title
+            ?: step?.about
+            ?: pendingRemind?.values?.get(PhoneChange.TEXT)?.takeIf { it.isNotBlank() }
+            ?: pendingRemind?.target?.title
+            ?: cleanId
+        val code = cat?.code ?: dl?.code ?: rt?.code ?: ap?.code ?: wf?.code ?: step?.code
+        val altCodes = (cat?.altCodes.orEmpty() + dl?.altCodes.orEmpty() + step?.altCodes.orEmpty()).distinct()
+        val pendingSync = cleanId.startsWith(ChangeTarget.PHONE_PREFIX) ||
+            changes.all().any {
+                !it.settled && !it.bookkeeping && it.kind != ChangeKind.WITHDRAW &&
+                    (it.target.id == cleanId || "${ChangeTarget.PHONE_PREFIX}${it.id}" == cleanId)
+            }
+        val status = cat?.status ?: if (wf != null) "waiting" else "active"
+        val paused = cat?.waitingOn == "paused" && status == "waiting"
+        val horizon = dl?.horizon ?: cat?.horizon
+        val band = dl?.timeAnchor ?: rt?.timeAnchor ?: cat?.timeAnchor
+        val fit = dl?.fit ?: step?.fit?.takeIf { it.isNotBlank() } ?: cat?.fit
+        val dueMs = dl?.dueMs ?: cat?.dueMs
+        val dueKind = cat?.dueKind ?: if (dl?.hard == true) "hard" else if (dl?.dueMs != null) "soft" else "none"
+        val startsMs = ap?.atMs ?: cat?.startsMs
+        val endsMs = ap?.endMs ?: cat?.endsMs
+        val nudgeMs = step?.dueMs ?: dl?.nextNudgeMs ?: cat?.nudgeMs
+        val heavy = (cat?.heavy == true) || (ws?.heavyIds?.contains(cleanId) == true)
+        val homeId = cat?.homeId ?: cat?.servesId
+        val homeTitle = cat?.home ?: homeId?.let { hid -> catList.firstOrNull { it.id == hid }?.title }
+        val paraAnchor = runCatching { paraPath(cat?.servesId ?: cleanId)?.anchor }.getOrNull()
+            ?: if (kind in setOf("Project", "Area", "Resource")) cleanId else cat?.homeId
+
+        val matchingHurdles = ws?.hurdles.orEmpty().filter { it.matches(cleanId, title) }
+        val hurdles = (matchingHurdles.map { it.title } + cat?.blockedBy.orEmpty()).distinct()
+        val protocols = matchingHurdles.flatMap { it.ways }.filter { it.isNotBlank() }.distinct()
+        val dependsOn = cat?.needs.orEmpty()
+
+        val childTasks = if (kind == "Project") {
+            catList.filter { it.homeId == cleanId && !it.archived && "Task" in it.kinds && it.status != "dropped" }
+                .sortedWith(compareBy<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> { it.status == "done" }.thenBy { it.dueMs ?: Long.MAX_VALUE }.thenBy { it.title.lowercase() })
+                .map { child ->
+                    val childDl = ws?.deadlines.orEmpty().firstOrNull { it.id == child.id }
+                    ItemChildTask(
+                        id = child.id,
+                        title = child.title,
+                        code = child.code,
+                        status = child.status,
+                        horizon = childDl?.horizon ?: child.horizon,
+                        fit = childDl?.fit ?: child.fit,
+                        dueMs = childDl?.dueMs ?: child.dueMs,
+                        dueKind = child.dueKind,
+                        pendingSync = child.id.startsWith(ChangeTarget.PHONE_PREFIX) || ws?.changedOnPhone?.contains(child.id) == true,
+                    )
+                }
+        } else emptyList()
+
+        val openTasks = if (kind == "Project") {
+            childTasks.count { it.status == null || it.status == "active" }.takeIf { childTasks.isNotEmpty() || cat?.openTasks == null }
+                ?: cat?.openTasks
+        } else null
+        val doneTasks = if (kind == "Project") cat?.doneTasks else null
+
+        return ItemDetail(
+            id = cleanId,
+            title = title,
+            kind = kind,
+            code = code,
+            altCodes = altCodes,
+            pendingSync = pendingSync,
+            status = status,
+            paused = paused,
+            archived = cat?.archived == true,
+            visibility = cat?.visibility ?: dl?.visibility ?: rt?.visibility ?: ap?.visibility ?: wf?.visibility ?: step?.visibility ?: "normal",
+            homeId = homeId,
+            homeTitle = homeTitle,
+            servesId = cat?.servesId,
+            paraAnchor = paraAnchor,
+            horizon = horizon,
+            band = band,
+            fit = fit,
+            dueMs = dueMs,
+            dueKind = dueKind,
+            startsMs = startsMs,
+            endsMs = endsMs,
+            nudgeMs = nudgeMs,
+            winStart = rt?.winStart ?: cat?.winStart,
+            winEnd = rt?.winEnd ?: cat?.winEnd,
+            waitingOn = wf?.waitingOn?.takeIf { it.isNotBlank() } ?: cat?.waitingOn,
+            wakeAtMs = wf?.wakeMs ?: cat?.wakeAtMs,
+            heavy = heavy,
+            outcome = cat?.outcome,
+            openTasks = openTasks,
+            doneTasks = doneTasks,
+            childTasks = childTasks,
+            hurdles = hurdles,
+            protocols = protocols,
+            dependsOn = dependsOn,
+        )
+    }
+
+    /** 47/3.1 Loads merged Neo4j `:Event` history (without raw `was` blobs) + local unsettled [PhoneChange]/[QueuedWrite] timeline. */
+    suspend fun loadItemHistory(id: String): List<ItemHistory.Entry> {
+        val cleanId = id.trim()
+        if (cleanId.isEmpty()) return emptyList()
+        val local = ItemHistory.fromLocalChanges(cleanId, changes.all(), queue.items(), copyReport.value.conflicts, now)
+        if (cleanId.startsWith(ChangeTarget.PHONE_PREFIX) || !settings.neo4jConfigured || !settings.graphReady) {
+            return local
+        }
+        val graphEntries = try {
+            val stmt = ItemHistory.timelineStatement(cleanId, privateAllowed = true)
+            ItemHistory.fromGraphRows(reader.read(stmt.text, stmt.json))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+        return ItemHistory.merge(graphEntries, local)
+    }
+
+    /** Convenience wrapper for `setHorizon` used by [ItemDetailScreen]. */
+    suspend fun setItemHorizon(id: String, horizon: String, band: String? = null): EditNowResult =
+        setHorizon(id, horizon, band, Source.TEXT)
+
+    /** 47/3.2 Updates planned reminder/nudge (`atMs == null` clears it) for item [id]. */
+    suspend fun setItemNudge(id: String, atMs: Long?): EditNowResult {
+        val detail = itemDetail(id) ?: return EditNowResult(false, "Item not found in memory.")
+        val cand = Candidate(detail.id, detail.kind.lowercase(), detail.title, detail.dueMs, detail.visibility, code = detail.code, altCodes = detail.altCodes)
+        return if (atMs == null) cancelReminder(cand) else later(cand, atMs)
+    }
+
+    /** 47/3.2 Sets GTD context (`desk | home | calls | anywhere`) on item [id]. */
+    suspend fun setItemFit(id: String, fit: String): EditNowResult {
+        val cleanFit = fit.trim().lowercase()
+        if (cleanFit !in setOf("desk", "home", "calls", "anywhere")) {
+            return EditNowResult(false, "Context must be desk, home, calls, or anywhere.")
+        }
+        return runItemMutation(
+            id = id,
+            op = ReorgRequest.Op.SET_FIT,
+            arg = ReorgRequest.Arg(fit = cleanFit),
+            why = "context @$cleanFit",
+            fallbackFeature = Contract.F_ITEM_CODES,
+            queueKind = "set_fit",
+            directCypher = "MATCH (w:Want {id: \$id}) SET w.fit = \$to, w.updated_at = datetime({epochMillis: \$now}) " +
+                "CREATE (ev:Event {id: randomUUID(), type: 'transition', title: \$why, at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) " +
+                "CREATE (ev)-[:ABOUT]->(w) RETURN w.id AS id",
+            directParams = kotlinx.serialization.json.buildJsonObject {
+                put("id", JsonPrimitive(id))
+                put("to", JsonPrimitive(cleanFit))
+                put("why", JsonPrimitive("context @$cleanFit"))
+                put("now", JsonPrimitive(now))
+            },
+            replyText = "Updated context of “%s” to @$cleanFit.",
+        )
+    }
+
+    /** 47/3.2 Updates due date/firmness (`due_kind = hard|soft|none`) or Appointment `starts_at`/`ends_at`. */
+    suspend fun setItemDue(id: String, dueMs: Long?, dueKind: String, endMs: Long? = null): EditNowResult {
+        val cleanKind = dueKind.trim().lowercase()
+        if (cleanKind !in setOf("hard", "soft", "none")) {
+            return EditNowResult(false, "Due kind must be hard, soft, or none.")
+        }
+        val detail = itemDetail(id) ?: return EditNowResult(false, "Item not found in memory.")
+        if (detail.kind != "Appointment" && cleanKind != "none" && dueMs == null) {
+            return EditNowResult(false, "Pick a date/time for a $cleanKind deadline.")
+        }
+        val why = when {
+            detail.kind == "Appointment" && dueMs != null -> "appointment -> ${jarvis.agent.clock.describe(dueMs)}"
+            cleanKind == "none" && dueMs == null -> "cleared deadline"
+            else -> "due ${dueMs?.let(jarvis.agent.clock::describe).orEmpty()} ($cleanKind)".trim()
+        }
+        val directCypher = if (detail.kind == "Appointment") {
+            val sets = buildList {
+                if (dueMs != null) add("w.starts_at = datetime({epochMillis: \$to})")
+                if (endMs != null) add("w.ends_at = datetime({epochMillis: \$endMs})")
+                add("w.updated_at = datetime({epochMillis: \$now})")
+            }.joinToString(", ")
+            "MATCH (w:Appointment {id: \$id}) SET $sets " +
+                "CREATE (ev:Event {id: randomUUID(), type: 'transition', title: \$why, at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) " +
+                "CREATE (ev)-[:ABOUT]->(w) RETURN w.id AS id"
+        } else {
+            "MATCH (w:Want {id: \$id}) SET w.due_at = CASE WHEN \$dueKind = 'none' AND \$to IS NULL THEN null WHEN \$to IS NOT NULL THEN datetime({epochMillis: \$to}) ELSE w.due_at END, w.due_kind = \$dueKind, w.updated_at = datetime({epochMillis: \$now}) " +
+                "CREATE (ev:Event {id: randomUUID(), type: 'transition', title: \$why, at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) " +
+                "CREATE (ev)-[:ABOUT]->(w) RETURN w.id AS id"
+        }
+        val directParams = kotlinx.serialization.json.buildJsonObject {
+            put("id", JsonPrimitive(id))
+            put("to", dueMs?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull)
+            put("endMs", endMs?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull)
+            put("dueKind", JsonPrimitive(cleanKind))
+            put("why", JsonPrimitive(why))
+            put("now", JsonPrimitive(now))
+        }
+        val reply = if (cleanKind == "none" && dueMs == null) "Cleared deadline on “%s”." else "Updated timing for “%s”."
+        return runItemMutation(
+            id = id,
+            op = ReorgRequest.Op.MOVE_DATE,
+            arg = ReorgRequest.Arg(atMs = dueMs, dueKind = cleanKind, endMs = endMs),
+            why = why,
+            fallbackFeature = Contract.F_REORG,
+            queueKind = "move_date",
+            directCypher = directCypher,
+            directParams = directParams,
+            replyText = reply,
+        )
+    }
+
+    /** 47/3.2 Marks [id] as GTD Waiting For (`waiting_on` + optional `wake_at` follow-up). */
+    suspend fun waitForItem(id: String, waitingOn: String, wakeMs: Long? = null): EditNowResult {
+        val who = waitingOn.trim()
+        if (who.isEmpty()) return EditNowResult(false, "Say who or what it is waiting on.")
+        val directCypher = "MATCH (w:Want {id: \$id}) SET w.status = 'waiting', w.waiting_on = \$to, w.wake_at = CASE WHEN \$wake IS NOT NULL THEN datetime({epochMillis: \$wake}) ELSE null END, w.next_nudge_at = null, w.window_end = null, w.updated_at = datetime({epochMillis: \$now}) " +
+            "CREATE (ev:Event {id: randomUUID(), type: 'transition', title: \$why, at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) " +
+            "CREATE (ev)-[:ABOUT]->(w) RETURN w.id AS id"
+        val directParams = kotlinx.serialization.json.buildJsonObject {
+            put("id", JsonPrimitive(id))
+            put("to", JsonPrimitive(who))
+            put("wake", wakeMs?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull)
+            put("why", JsonPrimitive("waiting on $who"))
+            put("now", JsonPrimitive(now))
+        }
+        return runItemMutation(
+            id = id,
+            op = ReorgRequest.Op.WAIT_FOR,
+            arg = ReorgRequest.Arg(waitingOn = who, atMs = wakeMs),
+            why = "waiting on $who",
+            fallbackFeature = Contract.F_ITEM_CODES,
+            queueKind = "wait_for",
+            directCypher = directCypher,
+            directParams = directParams,
+            replyText = "Marked “%s” as waiting on $who.",
+        )
+    }
+
+    /** 47/3.2 Pauses [id] until [wakeMs]. */
+    suspend fun pauseItem(id: String, wakeMs: Long): EditNowResult {
+        val directCypher = "MATCH (w:Want {id: \$id}) SET w.status = 'waiting', w.waiting_on = 'paused', w.wake_at = datetime({epochMillis: \$wake}), w.next_nudge_at = null, w.window_end = null, w.updated_at = datetime({epochMillis: \$now}) " +
+            "CREATE (ev:Event {id: randomUUID(), type: 'transition', title: \$why, at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) " +
+            "CREATE (ev)-[:ABOUT]->(w) RETURN w.id AS id"
+        val directParams = kotlinx.serialization.json.buildJsonObject {
+            put("id", JsonPrimitive(id))
+            put("wake", JsonPrimitive(wakeMs))
+            put("why", JsonPrimitive("paused until ${jarvis.agent.clock.describe(wakeMs)}"))
+            put("now", JsonPrimitive(now))
+        }
+        return runItemMutation(
+            id = id,
+            op = ReorgRequest.Op.PAUSE,
+            arg = ReorgRequest.Arg(atMs = wakeMs),
+            why = "paused until ${jarvis.agent.clock.describe(wakeMs)}",
+            fallbackFeature = Contract.F_PAUSE,
+            queueKind = "pause",
+            directCypher = directCypher,
+            directParams = directParams,
+            replyText = "Paused “%s” until ${jarvis.agent.clock.describe(wakeMs)}.",
+        )
+    }
+
+    /** 47/3.2 Resumes a paused/waiting item back to active. */
+    suspend fun resumeItem(id: String): EditNowResult {
+        val directCypher = "MATCH (w:Want {id: \$id}) SET w.status = 'active', w.waiting_on = null, w.wake_at = null, w.updated_at = datetime({epochMillis: \$now}) " +
+            "CREATE (ev:Event {id: randomUUID(), type: 'transition', title: 'resumed', at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) " +
+            "CREATE (ev)-[:ABOUT]->(w) RETURN w.id AS id"
+        val directParams = kotlinx.serialization.json.buildJsonObject {
+            put("id", JsonPrimitive(id))
+            put("now", JsonPrimitive(now))
+        }
+        return runItemMutation(
+            id = id,
+            op = ReorgRequest.Op.RESUME,
+            arg = ReorgRequest.Arg(),
+            why = "resumed",
+            fallbackFeature = Contract.F_PAUSE,
+            queueKind = "resume",
+            directCypher = directCypher,
+            directParams = directParams,
+            replyText = "Resumed “%s”.",
+        )
+    }
+
+    /** 47/3.2 Adds a child next-action Task under [projectId] with immediate local projection and atomic `:Counter` allocation when `!wall`. */
+    suspend fun addProjectNextAction(
+        projectId: String,
+        title: String,
+        band: String? = null,
+        fit: String? = null,
+    ): EditNowResult {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty()) return EditNowResult(false, "Enter a next action title.")
+        val cleanBand = band?.trim()?.lowercase()?.takeIf { LivingDay.TimeBand.parse(it) != null }
+        val cleanFit = fit?.trim()?.lowercase()?.takeIf { it in setOf("desk", "home", "calls", "anywhere") } ?: "anywhere"
+        val taskId = SaidWords.newId()
+        val directCypher = "MATCH (pr:Project {id: \$id}) MERGE (ctr:Counter {id: 'codes'}) ON CREATE SET ctr.project = 0, ctr.task = 0, ctr.routine = 0, ctr.appointment = 0 SET ctr.task = coalesce(ctr.task, 0) + 1 " +
+            "WITH pr, ctr.task AS seq " +
+            "CREATE (se:Event {id: \$saidId, type: 'said', title: \$title, at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(pr.visibility, 'normal')}) " +
+            "CREATE (t:Task:Want:Note {id: \$taskId, code: 'TASK-' + toString(seq), title: \$title, status: 'active', due_kind: 'none', horizon: 'today', time_anchor: \$band, fit: \$fit, created_at: datetime({epochMillis: \$now}), updated_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(pr.default_visibility, pr.visibility, 'normal')}) " +
+            "CREATE (t)-[:IN]->(pr) CREATE (t)-[:FROM]->(se) " +
+            "CREATE (ev:Event {id: randomUUID(), type: 'transition', title: \$why, at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(pr.visibility, 'normal')}) " +
+            "CREATE (ev)-[:ABOUT]->(pr) RETURN t.id AS id"
+        val directParams = kotlinx.serialization.json.buildJsonObject {
+            put("id", JsonPrimitive(projectId))
+            put("taskId", JsonPrimitive(taskId))
+            put("saidId", JsonPrimitive("said:$taskId"))
+            put("title", JsonPrimitive(cleanTitle))
+            put("band", cleanBand?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull)
+            put("fit", JsonPrimitive(cleanFit))
+            put("why", JsonPrimitive("added next action: $cleanTitle"))
+            put("now", JsonPrimitive(now))
+        }
+        return runItemMutation(
+            id = projectId,
+            op = ReorgRequest.Op.ADD_TASK,
+            arg = ReorgRequest.Arg(title = cleanTitle, horizon = "today", band = cleanBand, fit = cleanFit),
+            why = "added next action: $cleanTitle",
+            fallbackFeature = Contract.F_ITEM_CODES,
+            queueKind = "add_task",
+            directCypher = directCypher,
+            directParams = directParams,
+            replyText = "Added “$cleanTitle” to “%s”.",
+        )
+    }
+
+    /** Shared execution pipeline for everyday GTD item mutations (`!wall` Neo4j+Event vs `wall` REORG/Capture + Overlay). */
+    private suspend fun runItemMutation(
+        id: String,
+        op: ReorgRequest.Op,
+        arg: ReorgRequest.Arg,
+        why: String,
+        fallbackFeature: String,
+        queueKind: String,
+        directCypher: String,
+        directParams: JsonObject,
+        replyText: String,
+    ): EditNowResult = runLock.withLock {
+        val detail = itemDetail(id) ?: return@withLock EditNowResult(false, "I could not find that item in memory.")
+        if (!wall && (!settings.neo4jConfigured || !settings.graphReady)) {
+            return@withLock EditNowResult(false, "Your memory is not connected, so nothing was changed.")
+        }
+        val catSnapshot = catalogueItems()
+        val target = ChangeTarget(detail.id, detail.kind, detail.title, detail.visibility)
+        val preview = ReorgRequest.preview(
+            op,
+            ReorgRequest.Target(detail.id, detail.title, detail.kind),
+            catSnapshot,
+            arg,
+            jarvis.agent.clock::describe,
+        )
+        val changeId = "reorg:${SaidWords.newId()}"
+        val synth = PhoneChange(changeId, now, ChangeKind.REORG, target, preview.values, why, "item")
+
+        if (!wall) {
+            try {
+                graph.run(directCypher, directParams, write = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                queue.add(com.kbhatiya999.jarvis.core.memory.local.QueuedWrite("$queueKind:${detail.id}:$now", queueKind, directCypher, directParams, now))
+            }
+            patchWs { cur ->
+                com.kbhatiya999.jarvis.core.memory.local.Overlay.apply(cur, listOf(synth), now, catSnapshot, jarvis.agent.clock::localDate).view
+            }
+            patchCatalogue { cur ->
+                com.kbhatiya999.jarvis.core.memory.local.Overlay.projectCatalogue(cur, listOf(synth), now)
+            }
+        } else if (Contract.supports(currentWorkingSet()?.handshake, fallbackFeature)) {
+            changes.add(synth)
+        } else {
+            val captureSentence = preview.request
+            val talk = com.kbhatiya999.jarvis.core.Talk(now).apply {
+                where = "item"
+                proposals = listOf(preview.proposal)
+                endTurn(now, captureSentence, "")
+            }
+            recordCapture(talk, ChangeKind.NOTE, "item", target, captureSentence, preview.values)
+            capture(captureSentence, Source.TEXT, idWhenQueued = true)
+            val c = Inbox.of(talk, now)
+            if (c != null) {
+                if (settings.neo4jConfigured && settings.graphReady) captures.add(c)
+                addToTray(captureSentence, Source.TEXT, why, listOf("item update for Gemini"), c.id)
+            }
+        }
+
+        if (op == ReorgRequest.Op.PAUSE || op == ReorgRequest.Op.WAIT_FOR) {
+            jarvis.agent.timedReminders.cancelForAbout(detail.id)
+        }
+        recomputeView()
+        planNextWake()
+        schedulePhoneSend()
+        return@withLock EditNowResult(true, replyText.replace("%s", detail.title))
+    }
+
     // ---- helpers
 
     /** The last few exchanges, so "done" after "check" makes sense. */
@@ -5075,3 +5529,54 @@ data class JournalAsk(val text: String, val mood: List<String>, val source: Stri
 
 /** 10/6.2: what the person answers to "journal entry?". */
 enum class JournalChoice { PRIVATE, NORMAL, NOT_A_JOURNAL }
+
+/** 47/3.2 Active child next action listed under a Project in [ItemDetail]. */
+data class ItemChildTask(
+    val id: String,
+    val title: String,
+    val code: String?,
+    val status: String?,
+    val horizon: String?,
+    val fit: String?,
+    val dueMs: Long?,
+    val dueKind: String?,
+    val pendingSync: Boolean,
+)
+
+/** 47/3.2 Consolidated read-model for [com.kbhatiya999.jarvis.ItemDetailScreen]. */
+data class ItemDetail(
+    val id: String,
+    val title: String,
+    val kind: String,
+    val code: String?,
+    val altCodes: List<String>,
+    val pendingSync: Boolean,
+    val status: String?,
+    val paused: Boolean,
+    val archived: Boolean,
+    val visibility: String,
+    val homeId: String?,
+    val homeTitle: String?,
+    val servesId: String?,
+    val paraAnchor: String?,
+    val horizon: String?,
+    val band: String?,
+    val fit: String?,
+    val dueMs: Long?,
+    val dueKind: String?,
+    val startsMs: Long?,
+    val endsMs: Long?,
+    val nudgeMs: Long?,
+    val winStart: Long?,
+    val winEnd: Long?,
+    val waitingOn: String?,
+    val wakeAtMs: Long?,
+    val heavy: Boolean,
+    val outcome: String?,
+    val openTasks: Int?,
+    val doneTasks: Int?,
+    val childTasks: List<ItemChildTask>,
+    val hurdles: List<String>,
+    val protocols: List<String>,
+    val dependsOn: List<String>,
+)

@@ -20,6 +20,9 @@ object Screens {
     /** 42/3.1 Nested Day Planner route reached from Now or Morning notification tap (not a bottom-bar/ALL tab). */
     const val DAY_PLAN = "day-plan"
 
+    /** 47/3.1 Item detail / inspector route reached from taps across Now, Review, Structure, or Chat (not a bottom-bar/ALL tab). */
+    const val ITEM = "item"
+
     /** The screens a request may name, in the order the bottom bar shows them (Wake sits between Now and Review and is not a screen). */
     val ALL = listOf(CHAT, NOW, REVIEW, PARA, JOURNAL, SETTINGS, HELP)
 
@@ -31,6 +34,7 @@ object Screens {
         "journal" to JOURNAL, "diary" to JOURNAL,
         "settings" to SETTINGS, "setting" to SETTINGS, "preferences" to SETTINGS,
         "help" to HELP, "guide" to HELP,
+        "item" to ITEM, "inspector" to ITEM,
     )
 
     /** The screen a name means ("the Journal tab" gives `journal`), or null when it is none of ours. */
@@ -51,6 +55,7 @@ object Screens {
         SETTINGS -> "Settings"
         HELP -> "Help"
         DAY_PLAN -> "Day plan"
+        ITEM -> "Item"
         else -> screen
     }
 
@@ -59,4 +64,4 @@ object Screens {
 }
 
 /** A request to show [screen]; [id] is new every time, so asking for the same screen twice is seen twice. */
-data class ScreenRequest(val screen: String, val id: Long)
+data class ScreenRequest(val screen: String, val id: Long, val itemId: String? = null)

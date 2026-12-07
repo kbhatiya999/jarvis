@@ -33,7 +33,7 @@ class VoiceJournalTest {
         }
         on()
         val tools = jarvis.tools.declarations.toString()
-        assertTrue("save_journal" in tools && "show_screen" in tools && "chat, now, review, structure, journal or settings" in tools, tools)
+        assertTrue("save_journal" in tools && "show_screen" in tools && "chat, now, review, structure, journal, settings, or item" in tools, tools)
         assertTrue("their own words" in tools, "the model is told to keep their words, not a summary")
     }
 

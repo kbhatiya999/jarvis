@@ -62,7 +62,7 @@ object FastReads {
     )
 
     fun timeline(id: String, privateAllowed: Boolean) = Statement(
-        "MATCH (n {id: \$id}) WHERE ${vis("n", privateAllowed)} OPTIONAL MATCH (x)-[:ABOUT]->(n) WHERE (x:Event OR x:Move) AND ${vis("x", privateAllowed)} " +
+        "MATCH (n {id: \$id}) WHERE ${vis("n", privateAllowed)} OPTIONAL MATCH (x)-[:ABOUT]->(n) WHERE (x:Event OR x:Move) AND ${vis("x", privateAllowed)} AND x.was IS NULL " +
             "WITH n, x ORDER BY coalesce(x.at, x.due_at) DESC LIMIT 20 " +
             "RETURN coalesce(n.title, n.name) AS item, n.status AS status, labels(x)[0] AS kind, coalesce(x.type, x.action) AS what, left(coalesce(x.title, x.reason), 200) AS words, " +
             "toString(coalesce(x.at, x.due_at)) AS at, x.outcome AS outcome",
