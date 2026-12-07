@@ -25,7 +25,7 @@
 
 ### Mixin Label `:Want`
 Carried by `Project`, `Task`, `Routine`, `Appointment`. Shared fields:
-`status`, `criticality` (`0..3`), `due_at`, `due_kind`, `lead_days`, `next_nudge_at`, `window_end`, `nudge_action`, `nudge_reason`, `waiting_on`, `wake_at`, `fit` (`desk|home|calls|anywhere`), `horizon` (`today|week|month|future`), `time_anchor` (`'morning' | 'afternoon' | 'evening' | 'night'`), `migration_count`, `last_migrated_at`, `repeat_every_min`, `repeat_left`, `heavy`, `declined_reason`, `declined_at`, `done_at`.
+`code` (`PROJECT-N` / `TASK-N` / `ROUTINE-N` / `APPOINTMENT-N`), `alt_codes` (prior codes preserved across conversions), `status`, `criticality` (`0..3`), `due_at`, `due_kind`, `lead_days`, `next_nudge_at`, `window_end`, `nudge_action`, `nudge_reason`, `waiting_on`, `wake_at`, `fit` (`desk|home|calls|anywhere`), `horizon` (`today|week|month|future`), `time_anchor` (`'morning' | 'afternoon' | 'evening' | 'night'`), `migration_count`, `last_migrated_at`, `repeat_every_min`, `repeat_left`, `heavy`, `declined_reason`, `declined_at`, `done_at`.
 
 ### Runtime & Sync Bus Labels (`MemorySchema.upgrades`)
 - **`Basics`** `{id: 'basics', as_of, by, scope, payload, visibility}` — compacted JSON snapshot (`max 8000` chars).
@@ -34,7 +34,8 @@ Carried by `Project`, `Task`, `Routine`, `Appointment`. Shared fields:
 - **`PhoneChange`** `{id, status, by: 'phone', kind, target, target_title, target_kind, values, why, source, capture, at, visibility, note, settled_at, settled_by}` — phone outbox mutation.
 - **`PhoneSync`** `{id: 'phone', version, at, by}` — monotonic sync counter bumped by Gemini when applying a batch.
 - **`AskWindow`** `{id, title, days, ranges, per_go, per_day, topic, status, visibility}` — proactive voice schedule constraints (`(AskWindow)-[:GOVERNS]->(want)`).
-- **`Contract`** `{id: 'contract', skill_version, schema_version, features, as_of, by}` — handshake node checked on phone sync (`EXPECTED_SKILL_VERSION = 20`, `SCHEMA_VERSION = 5`).
+- **`Counter`** `{id: 'codes', project, task, routine, appointment}` — atomic monotonic `:Want` execution code counters (`PROJECT-`, `TASK-`, `ROUTINE-`, `APPOINTMENT-`).
+- **`Contract`** `{id: 'contract', skill_version, schema_version, features, as_of, by}` — handshake node checked on phone sync (`EXPECTED_SKILL_VERSION = 21`, `SCHEMA_VERSION = 5`).
 
 ---
 
@@ -50,7 +51,7 @@ Carried by `Project`, `Task`, `Routine`, `Appointment`. Shared fields:
 | --- | --- |
 | `Want.status` | `forming`, `active`, `waiting`, `done`, `dropped`, `declined`, `lapsed` |
 | `Want.due_kind` | `hard`, `soft`, `none` |
-| `Event.type` | `said`, `happened`, `transition`, `done`, `partial`, `missed`, `skipped`, `unsure`, `observation`, `decline`, `refiled`, `review`, `nudge_acted`, `nudge_snoozed`, `nudge_ignored`, `nudge_dismissed`, `nudge_hold` |
+| `Event.type` | `said`, `happened`, `transition`, `done`, `partial`, `missed`, `skipped`, `unsure`, `observation`, `decline`, `refiled`, `review`, `nudge_acted`, `nudge_snoozed`, `nudge_ignored`, `nudge_dismissed`, `nudge_hold`, `nudge_planned` |
 | `CLOSING_RESULTS` | `done`, `skipped`, `missed` (`partial`/`unsure` leave routine slots open) |
 | `MOVE_ACTIONS` | `remind`, `coach-toward`, `check-in`, `encourage`, `seek-context`, `rescue`, `connect-people`, `just-talk`, `hold` |
 | `MOVE_ORIGINS` | `prompted`, `noticed` |

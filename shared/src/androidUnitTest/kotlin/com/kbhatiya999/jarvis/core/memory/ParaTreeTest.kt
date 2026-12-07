@@ -173,4 +173,34 @@ class ParaTreeTest {
         assertEquals(NOW + 900L, taskRow.nudgeMs)
         assertEquals("afternoon", taskRow.timeAnchor)
     }
+
+    @Test fun rowsAndProjectsCarryCodesOnlyForTheFourWantKinds() {
+        val cat = listOf(
+            CatalogueEntry("a-1", listOf("Area"), "Work", null, "active", code = "AREA-1", altCodes = listOf("AREA-0")),
+            CatalogueEntry("res-1", listOf("Resource"), "Docs", null, "active", code = "RES-1"),
+            CatalogueEntry("obs-1", listOf("Obstacle"), "Blocker", "Work", "active", homeId = "a-1", homeKind = "Area", code = "OBS-1"),
+            CatalogueEntry("n-1", listOf("Note"), "Scratch", "Work", "active", homeId = "a-1", homeKind = "Area", code = "NOTE-1"),
+            CatalogueEntry("p-1", listOf("Project"), "Launch", null, "active", servesId = "a-1", code = "PROJECT-4", altCodes = listOf("PROJECT-1")),
+            CatalogueEntry("r-1", listOf("Routine"), "Standup", "Work", "active", homeId = "a-1", homeKind = "Area", code = "ROUTINE-9", altCodes = listOf("ROUTINE-2")),
+            CatalogueEntry("ap-1", listOf("Appointment"), "Dentist", "Work", "active", homeId = "a-1", homeKind = "Area", code = "APPOINTMENT-3"),
+            CatalogueEntry("t-1", listOf("Task"), "Send email", "Work", "active", homeId = "a-1", homeKind = "Area", code = "TASK-12", altCodes = listOf("TASK-5")),
+        )
+        val t = ParaTree.build(cat, null, NOW)
+        assertEquals("PROJECT-4", t.project("p-1")!!.code)
+        val area = t.area("a-1")!!
+        assertEquals("ROUTINE-9", area.routines.single().row.code)
+        assertEquals(listOf("ROUTINE-2"), area.routines.single().row.altCodes)
+        assertEquals("APPOINTMENT-3", area.members.first { it.id == "ap-1" }.code)
+        val task = area.members.first { it.id == "t-1" }
+        assertEquals("TASK-12", task.code)
+        assertEquals(listOf("TASK-5"), task.altCodes)
+        for (uncodedId in listOf("obs-1", "n-1")) {
+            val row = area.members.first { it.id == uncodedId }
+            assertNull(row.code, uncodedId)
+            assertEquals(emptyList(), row.altCodes, uncodedId)
+        }
+        val resRow = t.resources.single()
+        assertNull(resRow.code)
+        assertEquals(emptyList(), resRow.altCodes)
+    }
 }

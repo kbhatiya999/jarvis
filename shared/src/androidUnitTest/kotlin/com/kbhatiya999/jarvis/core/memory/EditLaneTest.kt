@@ -396,6 +396,48 @@ class EditLaneTest {
         assertNotNull(EditLane.profileText(mapOf("name" to "kb", "timezone" to "UTC")).takeIf { "name kb" in it && "timezone UTC" in it })
     }
 
+    /** 47/2.4 Execution codes and alt_codes are extracted from deadlines/routines, merged into planned & just raised candidates, and rendered as `[CODE]` when present. */
+    @Test fun candidatesCarryAndRenderExecutionCodes() {
+        val ws = WorkingSet(
+            readAt = 1L, connection = "c", tz = "UTC", ready = true, profile = emptyMap(),
+            intentions = listOf(Intention("w1", "Device purchase", 5_000L), Intention("r1", "Gym", 6_000L)),
+            sections = JsonObject(mapOf(
+                "deadlines" to JsonArray(listOf(
+                    JsonObject(mapOf(
+                        "id" to JsonPrimitive("w1"), "title" to JsonPrimitive("Device purchase"),
+                        "due_ms" to JsonPrimitive(9_000L), "hard" to JsonPrimitive(true),
+                        "code" to JsonPrimitive("TASK-12"),
+                        "alt_codes" to JsonArray(listOf(JsonPrimitive("PROJECT-2"))),
+                    )),
+                    JsonObject(mapOf("id" to JsonPrimitive("d2"), "title" to JsonPrimitive("Tax"), "due_ms" to JsonPrimitive(9_500L), "hard" to JsonPrimitive(false), "code" to JsonPrimitive("TASK-15"))),
+                )),
+                "routines" to JsonArray(listOf(
+                    JsonObject(mapOf("id" to JsonPrimitive("r1"), "title" to JsonPrimitive("Gym"), "code" to JsonPrimitive("ROUTINE-3"))),
+                    JsonObject(mapOf("id" to JsonPrimitive("r2"), "title" to JsonPrimitive("Walk"), "code" to JsonPrimitive("ROUTINE-4"), "alt_codes" to JsonArray(listOf(JsonPrimitive("TASK-1"))))),
+                )),
+            )),
+            unsortedRaw = 0, unsortedInbox = 0, oldestUnsortedMs = null, geminiBy = null,
+        )
+        val built = EditCandidates.build(ws, emptyList(), privateAllowed = true, justRaised = "w1")
+        assertEquals("TASK-12", built[0].code)
+        assertEquals(listOf("PROJECT-2"), built[0].altCodes)
+        assertEquals("ROUTINE-3", built[1].code)
+        assertEquals("TASK-15", built[2].code)
+        assertEquals("ROUTINE-4", built[3].code)
+        assertEquals(listOf("TASK-1"), built[3].altCodes)
+
+        val fmt: (Long) -> String = { ms -> "t$ms" }
+        assertEquals(
+            listOf(
+                "w1 | [TASK-12] | just raised | Device purchase | nudge t5000, due (firm) t9000",
+                "r1 | [ROUTINE-3] | planned | Gym | nudge t6000",
+                "d2 | [TASK-15] | deadline | Tax | target t9500",
+                "r2 | [ROUTINE-4] | routine | Walk | -",
+            ).joinToString("\n"),
+            EditCandidates.render(built, fmt),
+        )
+    }
+
     // ---- 14/2 the plan is not the truth
 
     @Test fun howThingsStandIsReadFromTheGraphNotAnsweredFromThePlan() = runBlocking<Unit> {

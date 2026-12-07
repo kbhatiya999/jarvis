@@ -95,6 +95,8 @@ data class PhoneChange(
         const val FOR_DATE = "for_date"; const val CASCADE = "cascade"; const val GROUP = "group"
         /** 31/5.1 How many items the person saw in the preview (a reorg's script applies only while the live count is no more than this). */
         const val COUNT = "count"
+        /** 47/2.4 Optional fields for `move_date` (`due_kind`, Appointment `end`), `set_fit` / `add_task` (`fit`). */
+        const val DUE_KIND = "due_kind"; const val END = "end"; const val FIT = "fit"
     }
 }
 

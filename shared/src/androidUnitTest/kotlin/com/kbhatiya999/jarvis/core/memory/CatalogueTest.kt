@@ -22,6 +22,8 @@ class CatalogueTest {
             "n.waiting_on AS waiting_on",
             "n.wake_at.epochMillis END AS wake_at_ms",
             "coalesce(n.heavy, false) AS heavy",
+            "n.code AS code",
+            "coalesce(n.alt_codes, []) AS alt_codes",
         )) {
             assertTrue(fragment in q, "missing in Catalogue.QUERY before LIMIT 5000: $fragment")
         }
@@ -45,6 +47,8 @@ class CatalogueTest {
             waitingOn = "Alice",
             wakeAtMs = 3_000L,
             heavy = true,
+            code = "TASK-12",
+            altCodes = listOf("TASK-3", "TASK-7"),
         )
         Catalogue.save(platform, listOf(entry, CatalogueEntry("e2", listOf("Note"), "Plain", null, null)), 99L, "db")
         val loaded = Catalogue.load(platform).items
@@ -59,8 +63,12 @@ class CatalogueTest {
         assertEquals("Alice", first.waitingOn)
         assertEquals(3_000L, first.wakeAtMs)
         assertTrue(first.heavy)
+        assertEquals("TASK-12", first.code)
+        assertEquals(listOf("TASK-3", "TASK-7"), first.altCodes)
 
         val second = loaded[1]
         assertFalse(second.heavy)
+        assertEquals(null, second.code)
+        assertEquals(emptyList(), second.altCodes)
     }
 }

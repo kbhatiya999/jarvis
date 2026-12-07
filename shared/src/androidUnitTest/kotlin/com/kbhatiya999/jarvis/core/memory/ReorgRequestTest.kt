@@ -41,7 +41,8 @@ class ReorgRequestTest {
     @Test fun everyOpUsesOneOfTheThreeProposalKindsTheSkillAlreadyKnows() {
         assertEquals(setOf(Proposals.Action.DROP, Proposals.Action.EDIT, Proposals.Action.RESCHEDULE), ReorgRequest.Op.entries.map { it.action }.toSet())
         assertEquals(
-            listOf("terminate", "retire", "pause", "convert", "move", "rename", "drop", "only_reminder", "move_date", "reschedule", "move_step", "merge_area", "resume", "undo", "set_horizon"), ReorgRequest.Op.entries.map { it.wire },
+            listOf("terminate", "retire", "pause", "convert", "move", "rename", "drop", "only_reminder", "move_date", "reschedule", "move_step", "merge_area", "resume", "undo", "set_horizon", "set_fit", "wait_for", "add_task"),
+            ReorgRequest.Op.entries.map { it.wire },
         )
     }
 
@@ -84,5 +85,69 @@ class ReorgRequestTest {
         val choices = ReorgRequest.dateChoices(clock, ReorgRequest.STUCK_DAYS)
         assertEquals(ReorgRequest.STUCK_DAYS.map { it.second }, choices.map { it.label })
         assertTrue(choices.all { it.atMs > clock.now() } && choices.zipWithNext().all { (a, b) -> a.atMs < b.atMs })
+    }
+
+    /** 47/2.4 Extended `move_date` supports optional `dueKind` (`hard`/`soft`/`none`), clearing `due_at` when `none` without `atMs`, and Appointment `endMs`. */
+    @Test fun moveDateSupportsDueKindAndAppointmentEnd() {
+        val plain = ReorgRequest.preview(ReorgRequest.Op.MOVE_DATE, project, cat, ReorgRequest.Arg(atMs = NOW + DAY), describe)
+        assertEquals((NOW + DAY).toString(), plain.values[PhoneChange.TO])
+        assertEquals(null, plain.values[PhoneChange.DUE_KIND])
+        assertEquals(null, plain.values[PhoneChange.END])
+        assertEquals(Contract.F_REORG, plain.feature)
+
+        val firm = ReorgRequest.preview(ReorgRequest.Op.MOVE_DATE, project, cat, ReorgRequest.Arg(atMs = NOW + DAY, dueKind = "hard"), describe)
+        assertEquals((NOW + DAY).toString(), firm.values[PhoneChange.TO])
+        assertEquals("hard", firm.values[PhoneChange.DUE_KIND])
+        assertTrue("due_kind to 'hard'" in firm.request, firm.request)
+
+        val cleared = ReorgRequest.preview(ReorgRequest.Op.MOVE_DATE, project, cat, ReorgRequest.Arg(dueKind = "none"), describe)
+        assertEquals(null, cleared.values[PhoneChange.TO])
+        assertEquals("none", cleared.values[PhoneChange.DUE_KIND])
+        assertTrue("due_kind to 'none'" in cleared.request, cleared.request)
+
+        val appt = ReorgRequest.preview(
+            ReorgRequest.Op.MOVE_DATE,
+            ReorgRequest.Target("ap1", "Dentist", "Appointment"),
+            cat,
+            ReorgRequest.Arg(atMs = NOW + DAY, endMs = NOW + DAY + 3_600_000L),
+            describe,
+        )
+        assertEquals((NOW + DAY).toString(), appt.values[PhoneChange.TO])
+        assertEquals((NOW + DAY + 3_600_000L).toString(), appt.values[PhoneChange.END])
+        assertTrue("ends_at to Fri 6 Dec" in appt.request, appt.request)
+
+        assertFailsWith<IllegalArgumentException> { ReorgRequest.preview(ReorgRequest.Op.MOVE_DATE, project, cat, ReorgRequest.Arg(dueKind = "hard")) }
+    }
+
+    /** 47/2.4 `set_fit`, `wait_for`, and `add_task` validate args, populate `PhoneChange.values`, and gate on `Contract.F_ITEM_CODES`. */
+    @Test fun gtdOpsValidateArgsAndGateOnItemCodes() {
+        val task = ReorgRequest.Target("t1", "Call bank", "Task")
+        assertFailsWith<IllegalArgumentException> { ReorgRequest.preview(ReorgRequest.Op.SET_FIT, task, cat, ReorgRequest.Arg(fit = "office")) }
+        val fit = ReorgRequest.preview(ReorgRequest.Op.SET_FIT, task, cat, ReorgRequest.Arg(fit = "Calls"))
+        assertEquals("calls", fit.values[PhoneChange.TO])
+        assertEquals(Contract.F_ITEM_CODES, fit.feature)
+        assertEquals(Proposals.Action.EDIT, fit.proposal.action)
+
+        assertFailsWith<IllegalArgumentException> { ReorgRequest.preview(ReorgRequest.Op.WAIT_FOR, task, cat, ReorgRequest.Arg(waitingOn = "  ")) }
+        val wait = ReorgRequest.preview(ReorgRequest.Op.WAIT_FOR, task, cat, ReorgRequest.Arg(waitingOn = "Alex", atMs = NOW + 2 * DAY), describe)
+        assertEquals("Alex", wait.values[PhoneChange.TO])
+        assertEquals((NOW + 2 * DAY).toString(), wait.values[PhoneChange.UNTIL])
+        assertEquals("Fri 6 Dec", wait.proposal.whenText)
+        assertEquals(Contract.F_ITEM_CODES, wait.feature)
+
+        assertFailsWith<IllegalArgumentException> { ReorgRequest.preview(ReorgRequest.Op.ADD_TASK, project, cat, ReorgRequest.Arg(title = " ")) }
+        val add = ReorgRequest.preview(
+            ReorgRequest.Op.ADD_TASK,
+            project,
+            cat,
+            ReorgRequest.Arg(title = "Draft spec", fit = "desk", horizon = "today", band = "morning"),
+        )
+        assertEquals("Draft spec", add.values[PhoneChange.TEXT])
+        assertEquals("Draft spec", add.values[PhoneChange.TO])
+        assertEquals("desk", add.values[PhoneChange.FIT])
+        assertEquals("today", add.values["horizon"])
+        assertEquals("morning", add.values["band"])
+        assertEquals(Contract.F_ITEM_CODES, add.feature)
+        assertEquals(Proposals.Action.EDIT, add.proposal.action)
     }
 }

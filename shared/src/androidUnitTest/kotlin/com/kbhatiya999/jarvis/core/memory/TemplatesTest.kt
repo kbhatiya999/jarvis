@@ -67,6 +67,9 @@ class TemplatesTest {
             "shape.applyReorgTime" to emptySet(),
             "shape.applyReorgRoutine" to emptySet(),
             "shape.applyReorgHorizon" to emptySet(),
+            "shape.applyReorgFit" to emptySet(),
+            "shape.applyReorgWaitFor" to emptySet(),
+            "shape.applyReorgAddTask" to emptySet(),
             "shape.applyReorgUndo" to emptySet(),
             "shape.review" to setOf("period", "title", "body", "focus", "covered"), // 31/6.4
             "shape.applyResult" to setOf("kind"),

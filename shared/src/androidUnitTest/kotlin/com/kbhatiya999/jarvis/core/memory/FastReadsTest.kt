@@ -34,6 +34,10 @@ class FastReadsTest {
         assertTrue("coalesce(t.visibility, 'private') = 'normal'" in FastReads.said("x", false).text, "talks are private by default")
         assertEquals("gym~ plan~", FastReads.lucene("gym, plan! a"))
         assertEquals(60, FastReads.due(400, true).params["days"], "a sane range")
+        assertTrue("n.id AS id, n.code AS code," in FastReads.find("gym", true).text)
+        val dueBranches = FastReads.due(7, true).text.split("UNION ALL")
+        assertEquals(2, dueBranches.size)
+        assertTrue(dueBranches.all { "n.id AS id, n.code AS code," in it })
     }
 
     @Test fun aReadOnlyRunIsOfferedTheFastReadsAndRunsThemThroughTheReader() = runBlocking<Unit> {

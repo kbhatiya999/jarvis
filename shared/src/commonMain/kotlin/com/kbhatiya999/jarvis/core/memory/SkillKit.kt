@@ -55,11 +55,11 @@ object SkillKit {
     )
 
     val specs: Map<Lane, Spec> = listOf(
-        Spec(Lane.ANSWER, null, { SkillParts.HOST_PHONE }, 29_200),
-        Spec(Lane.READ, read, { SkillParts.HOST_PHONE_READ }, 15_000, tools = { SkillParts.TOOLS_PHONE_READ }),
-        Spec(Lane.DEEP, null, { SkillParts.HOST_PHONE_DEEP }, 28_700),
+        Spec(Lane.ANSWER, null, { SkillParts.HOST_PHONE }, 30_000), // 47/2: Counter allocation, code fields, and Event history in shared write shapes
+        Spec(Lane.READ, read, { SkillParts.HOST_PHONE_READ }, 15_200, tools = { SkillParts.TOOLS_PHONE_READ }),
+        Spec(Lane.DEEP, null, { SkillParts.HOST_PHONE_DEEP }, 29_500),
         Spec(Lane.WAKE, wake, { SkillParts.HOST_PHONE_WAKE }, 16_500),
-        Spec(Lane.BRIEF, null, { SkillParts.HOST_PHONE_BRIEF }, 29_400, extra = setOf("graph.basics", "shape.basics")),
+        Spec(Lane.BRIEF, null, { SkillParts.HOST_PHONE_BRIEF }, 30_500, extra = setOf("graph.basics", "shape.basics")),
         Spec(Lane.EDIT, edit, { SkillParts.HOST_EDIT }, 7_000, tools = { SkillParts.TOOLS_EDIT }, clock = { SkillParts.CLOCK_EDIT }), // 40/4.1 6,900 to 7,000: the edit lane routes a rule about when to ask to `note`
     ).associateBy { it.lane }
 

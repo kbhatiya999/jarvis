@@ -7,6 +7,8 @@ import com.kbhatiya999.jarvis.core.memory.local.QueuedWrite
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
 import com.kbhatiya999.jarvis.core.memory.local.WriteQueue
 import com.kbhatiya999.jarvis.core.memory.local.SaidWords
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
@@ -199,6 +201,8 @@ data class Candidate(
     val dueMs: Long? = null,
     val dueKind: String? = null,
     val nudgeMs: Long? = null,
+    val code: String? = null,
+    val altCodes: List<String> = emptyList(),
 )
 
 /** The candidates for a request, found on the phone for free: what is planned, due or routine now, and what the phone's word search finds for the request. */
@@ -218,18 +222,37 @@ object EditCandidates {
             val dueMs = o.long("due_ms")
             val dueKind = if (o.bool("hard") == true) "hard" else if (dueMs != null) "soft" else null
             val nudgeMs = o.long("nudge_ms")
+            val code = o.str("code")?.takeIf { it.isNotBlank() }
+            val altCodes = o.strList("alt_codes")
             val existing = out[id]
             if (existing != null) {
                 out[id] = existing.copy(
                     dueMs = existing.dueMs ?: dueMs,
                     dueKind = existing.dueKind ?: dueKind,
                     nudgeMs = existing.nudgeMs ?: nudgeMs,
+                    code = existing.code ?: code,
+                    altCodes = existing.altCodes.ifEmpty { altCodes },
                 )
             } else {
-                add(Candidate(id, "deadline", o.str("title").orEmpty(), dueMs, vis, dueMs = dueMs, dueKind = dueKind, nudgeMs = nudgeMs))
+                add(Candidate(id, "deadline", o.str("title").orEmpty(), dueMs, vis, dueMs = dueMs, dueKind = dueKind, nudgeMs = nudgeMs, code = code, altCodes = altCodes))
             }
         }
-        ws?.list("routines")?.forEach { o -> o.str("id")?.let { id -> add(Candidate(id, "routine", o.str("title").orEmpty(), null, o.str("vis") ?: "normal")) } }
+        ws?.list("routines")?.forEach { o ->
+            val id = o.str("id") ?: return@forEach
+            val vis = o.str("vis") ?: "normal"
+            if (!privateAllowed && vis != "normal") return@forEach
+            val code = o.str("code")?.takeIf { it.isNotBlank() }
+            val altCodes = o.strList("alt_codes")
+            val existing = out[id]
+            if (existing != null) {
+                out[id] = existing.copy(
+                    code = existing.code ?: code,
+                    altCodes = existing.altCodes.ifEmpty { altCodes },
+                )
+            } else {
+                add(Candidate(id, "routine", o.str("title").orEmpty(), null, vis, code = code, altCodes = altCodes))
+            }
+        }
         for (h in hits) {
             val d = h.doc
             val id = d.id ?: continue
@@ -257,7 +280,8 @@ object EditCandidates {
                 else ->
                     c.whenMs?.let(describe) ?: "-"
             }
-            "${c.id} | ${c.kind} | ${c.title.replace('\n', ' ').take(90)} | $timing"
+            val codePart = c.code?.takeIf { it.isNotBlank() }?.let { " [$it] |" } ?: ""
+            "${c.id} |$codePart ${c.kind} | ${c.title.replace('\n', ' ').take(90)} | $timing"
         }
 }
 
@@ -514,3 +538,4 @@ class EditWrites(
 private fun kotlinx.serialization.json.JsonObject.str(k: String): String? = (this[k] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.content
 private fun kotlinx.serialization.json.JsonObject.long(k: String): Long? = (this[k] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.content?.toDoubleOrNull()?.toLong()
 private fun kotlinx.serialization.json.JsonObject.bool(k: String): Boolean? = (this[k] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.booleanOrNull
+private fun kotlinx.serialization.json.JsonObject.strList(k: String): List<String> = (this[k] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p !is JsonNull }?.contentOrNull?.takeIf { s -> s.isNotBlank() } }.orEmpty()

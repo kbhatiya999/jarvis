@@ -110,14 +110,14 @@ class MethodologyTest {
 
     @Test fun schemaIntegrityChecksAndSkill18ContractsArePresent() {
         assertEquals(5, Contract.SCHEMA_VERSION)
-        assertEquals(20, Contract.EXPECTED_SKILL_VERSION)
+        assertEquals(21, Contract.EXPECTED_SKILL_VERSION)
         assertTrue("MERGE (a:Area {id:" in SkillParts.SHAPE_FILE_AREA.text)
         assertTrue("has_phone" in SkillParts.Q_BASICS_AGE.text && "has_phone is true" in SkillParts.ASK_BASICS.text)
         assertTrue("Standalone Mode" in SkillParts.HOST_GEMINI && "Starter Areas" !in SkillParts.ASK_JOURNAL.text)
         assertTrue("default visibility to 'private'" in SkillParts.ASK_JOURNAL.text.lowercase())
         assertEquals(16, Contract.FEATURE_SINCE[Contract.F_PARA_SHAPES])
         assertEquals(16, Contract.FEATURE_SINCE[Contract.F_GTD_WAITING])
-        assertEquals(7, MemorySchema.VERSION)
+        assertEquals(8, MemorySchema.VERSION)
         assertTrue("note_kind" in MemorySchema.ddl.joinToString("\n"))
         val checkNames = IntegrityChecks.all.map { it.name }.toSet()
         for (req in listOf("Project is not a Note", "AskWindow has valid status and is not a Note")) {

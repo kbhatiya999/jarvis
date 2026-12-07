@@ -56,6 +56,6 @@ class SkillPlanRecordTest {
         val ids = listOf("graph.contract", "shape.contract", "shape.routine", "charter.plan", "charter.routines", "ask.contract", "query.contractAge", "query.stepLoad") + SkillParts.SHAPES.map { it.id }.filter { it.startsWith("shape.apply") }
         for (id in ids) assertTrue(SkillParts.ALL.single { it.id == id }.geminiOnly, id)
         for (lane in Lane.entries) { val t = SkillKit.compose(lane, "UTC", "", "now", 8, false); assertFalse("THE PLAN RECORD" in t || "Contract {id" in t, "$lane") }
-        assertEquals("20", SkillText.SKILL_VERSION)
+        assertEquals("21", SkillText.SKILL_VERSION)
     }
 }

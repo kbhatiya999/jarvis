@@ -160,7 +160,7 @@ class SkillTextTest {
         val labels = Regex("\\(\\w*:([A-Z][A-Za-z]+)").findAll(text).map { it.groupValues[1] }.toSet()
         val allowed = setOf("Area", "Project", "Resource", "Archive", "Note", "Task", "Routine", "Appointment", "Obstacle", "Protocol", "Principle",
             "Dynamic", "Lesson", "Transaction", "Event", "State", "Move", "Person", "Thing", "Quote", "Want",
-            "Talk", "Step", "Basics", "Legacy") // 14: talks, their steps and the basics record; the conversion's staging copy: read only to leave it out of the inbox
+            "Talk", "Step", "Basics", "Legacy", "Counter") // 14: talks, their steps and the basics record; the conversion's staging copy: read only to leave it out of the inbox; 47/2: monotonic code Counter
 
         assertTrue(allowed.containsAll(labels), "unknown labels in the skill text: ${labels - allowed}")
         val edges = Regex("\\[\\w*:([A-Z_]+)").findAll(text).map { it.groupValues[1] }.toSet()

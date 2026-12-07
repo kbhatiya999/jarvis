@@ -87,7 +87,12 @@ private data class BandRoutineRow(
     val visibility: String,
     val timeText: String?,
     val band: LivingDay.TimeBand,
+    val code: String? = null,
 )
+
+/** 47/2.4 Formats an execution code or pending-sync marker for subtle item metadata lines. */
+internal fun codeTag(code: String?, id: String?): String? =
+    code?.takeIf { it.isNotBlank() } ?: if (id?.startsWith("phone:") == true) "Pending sync" else null
 
 /**
  * 42/3.1 Nested `"day-plan"` route for editing daily anchors, reviewing today's routines/appointments/focus picks
@@ -231,7 +236,7 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                 val timeText = if (sStart != null && sEnd != null && sEnd > sStart) {
                     "${memory.hhmmOf(sStart)}–${memory.hhmmOf(sEnd)}"
                 } else sStart?.let { memory.hhmmOf(it) }
-                BandRoutineRow(s.routineId, s.title, s.essential, s.reported, s.visibility, timeText, band)
+                BandRoutineRow(s.routineId, s.title, s.essential, s.reported, s.visibility, timeText, band, raw?.code)
             }
         } else {
             nowState.routines.routines.map { r ->
@@ -243,7 +248,7 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                 val timeText = if (wStart != null && wEnd != null && wEnd > wStart) {
                     "${LivingDay.hhmm(wStart.toInt())}–${LivingDay.hhmm(wEnd.toInt())}"
                 } else wStart?.let { LivingDay.hhmm(it.toInt()) }
-                BandRoutineRow(r.id, r.title, r.essential, r.reported, r.visibility, timeText, band)
+                BandRoutineRow(r.id, r.title, r.essential, r.reported, r.visibility, timeText, band, r.code)
             }
         }
     }
@@ -382,10 +387,11 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                         renderedAny = true
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(appt.title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                            val sub = appt.atMs?.let { start ->
+                            val timePart = appt.atMs?.let { start ->
                                 val end = appt.endMs?.takeIf { it > start }?.let { "–${memory.hhmmOf(it)}" }.orEmpty()
-                                "Appointment · ${clock.describe(start)}$end"
-                            } ?: "Appointment"
+                                "${clock.describe(start)}$end"
+                            }
+                            val sub = listOfNotNull(codeTag(appt.code, appt.id), "Appointment", timePart).joinToString(" · ")
                             Text(sub, fontSize = 13.sp, color = Ui.Muted)
                             val h = hurdles.firstOrNull { it.matches(appt.id, appt.title) }
                             if (h != null) HurdleHint(h)
@@ -412,6 +418,7 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                                 Column(Modifier.weight(1f)) {
                                     Text(r.title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                                     val meta = listOfNotNull(
+                                        codeTag(r.code, r.id),
                                         "Routine",
                                         if (r.essential) "Essential" else null,
                                         r.timeText,
@@ -443,6 +450,7 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                                 Column(Modifier.weight(1f)) {
                                     Text(d.title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                                     val sub = listOfNotNull(
+                                        codeTag(d.code, d.id),
                                         d.fit?.takeIf { it.isNotBlank() }?.let { "@${it.lowercase()}" },
                                         d.dueMs?.let { if (d.hard) "Due ${clock.describe(it)} (firm)" else "Target ${clock.describe(it)}" },
                                         d.nextNudgeMs?.let { "Nudge: ${clock.describe(it)}" },
@@ -495,6 +503,7 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                     CandidatePickRow(
                         title = entry.title,
                         subtitle = listOfNotNull(
+                            codeTag(entry.code, entry.id),
                             "This week",
                             entry.fit?.takeIf { it.isNotBlank() }?.let { "@${it.lowercase()}" },
                             entry.dueMs?.let { if (entry.dueKind == "hard") "Due ${clock.describe(it)} (firm)" else "Target ${clock.describe(it)}" },
@@ -514,6 +523,7 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                     CandidatePickRow(
                         title = entry.title,
                         subtitle = listOfNotNull(
+                            codeTag(entry.code, entry.id),
                             entry.nextTask?.let { "Next: $it" },
                             entry.fit?.takeIf { it.isNotBlank() }?.let { "@${it.lowercase()}" },
                             entry.dueMs?.let { if (entry.dueKind == "hard") "Due ${clock.describe(it)} (firm)" else "Target ${clock.describe(it)}" },
@@ -531,7 +541,7 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                     shown++
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(project.title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                        Hint("Stalled · 0 open tasks")
+                        Hint(listOfNotNull(codeTag(project.code, project.id), "Stalled · 0 open tasks").joinToString(" · "))
                     }
                 }
             }

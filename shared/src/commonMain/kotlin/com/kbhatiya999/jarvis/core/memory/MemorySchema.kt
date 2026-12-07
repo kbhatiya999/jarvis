@@ -61,6 +61,11 @@ object MemorySchema {
             "CREATE INDEX note_kind IF NOT EXISTS FOR (n:Note) ON (n.kind)",
             "CREATE INDEX event_type_at IF NOT EXISTS FOR (n:Event) ON (n.type, n.at)",
         ),
+        // 47/2.1: Singleton Counter and unique short Want codes (PROJECT-N, TASK-N, ROUTINE-N, APPOINTMENT-N).
+        8 to listOf(
+            "CREATE CONSTRAINT counter_id IF NOT EXISTS FOR (n:Counter) REQUIRE n.id IS UNIQUE",
+            "CREATE CONSTRAINT want_code IF NOT EXISTS FOR (n:Want) REQUIRE n.code IS UNIQUE",
+        ),
     )
 
     /** The version a database has once [apply] or [upgrade] has run on it. */
@@ -69,7 +74,9 @@ object MemorySchema {
     val seed: List<String> = listOf("MERGE (a:Archive {id: 'archive'}) ON CREATE SET a.title = 'Archive', a.visibility = 'normal'") +
         slots.map {
             "MERGE (s:State {slot: '$it'}) ON CREATE SET s.id = 'state:$it', s.created_at = datetime(), s.visibility = 'normal'"
-        } + "MERGE (p:Person {id: 'me'}) ON CREATE SET p.title = 'me', p.created_at = datetime(), p.visibility = 'normal'"
+        } +
+        "MERGE (p:Person {id: 'me'}) ON CREATE SET p.title = 'me', p.created_at = datetime(), p.visibility = 'normal'" +
+        "MERGE (c:Counter {id: 'codes'}) ON CREATE SET c.project = 0, c.task = 0, c.routine = 0, c.appointment = 0, c.created_at = datetime(), c.visibility = 'normal'"
 
     /**
      * 17/1.1 The seed as one statement, for the Gemini skill (one statement per tool call there): the same nodes as [seed], created only when missing.
@@ -80,6 +87,7 @@ object MemorySchema {
         "MERGE (s:State {slot: slot}) ON CREATE SET s.id = 'state:' + slot, s.created_at = datetime(), s.visibility = 'normal' " +
         "WITH a, count(s) AS slots " +
         "MERGE (p:Person {id: 'me'}) ON CREATE SET p.title = 'me', p.created_at = datetime(), p.visibility = 'normal' " +
+        "MERGE (c:Counter {id: 'codes'}) ON CREATE SET c.project = 0, c.task = 0, c.routine = 0, c.appointment = 0, c.created_at = datetime(), c.visibility = 'normal' " +
         "RETURN a.id AS archive, slots, p.id AS profile"
 
     /** 17/1.1 The name of every constraint and index [ddl] creates (a constraint's backing index has its name, so SHOW INDEXES lists them all). */

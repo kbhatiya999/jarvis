@@ -99,10 +99,12 @@ fun ReviewScreen(vm: JarvisViewModel) {
                         BlockDivider()
                         Text("Stalled projects (${stalledProjects.size})", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         stalledProjects.take(6).forEach { p ->
-                            val duePrefix = p.dueMs?.let {
-                                (if (p.dueKind == "hard") "Due ${clock.describe(it)} (firm)" else "Target ${clock.describe(it)}") + " · "
-                            }.orEmpty()
-                            Text("${p.title} — ${duePrefix}0 open tasks — needs next step", fontSize = 12.sp, color = Ui.Muted)
+                            val sub = listOfNotNull(
+                                codeTag(p.code, p.id),
+                                p.dueMs?.let { if (p.dueKind == "hard") "Due ${clock.describe(it)} (firm)" else "Target ${clock.describe(it)}" },
+                                "0 open tasks — needs next step",
+                            ).joinToString(" · ")
+                            Text("${p.title} — $sub", fontSize = 12.sp, color = Ui.Muted)
                         }
                     }
                 }
@@ -222,7 +224,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
                         waitingFor.forEachIndexed { i, w ->
                             val who = w.person?.let { "waiting on $it" } ?: w.waitingOn.takeIf { it.isNotBlank() }
                             val wake = w.wakeMs?.let { "follow up ${clock.describe(it)}" }
-                            val sub = listOfNotNull(who, wake).joinToString(" · ").ifBlank { "Waiting for reply" }
+                            val sub = listOfNotNull(codeTag(w.code, w.id), who, wake).joinToString(" · ").ifBlank { "Waiting for reply" }
                             PrefRow(
                                 w.title,
                                 sub,
@@ -245,7 +247,8 @@ fun ReviewScreen(vm: JarvisViewModel) {
                             val whenText = a.atMs?.let {
                                 clock.describe(it) + (a.endMs?.takeIf { e -> e > it }?.let { e -> "–${memory.hhmmOf(e)}" } ?: "")
                             }
-                            PrefRow(a.title, whenText, last = i == appts.lastIndex)
+                            val sub = listOfNotNull(codeTag(a.code, a.id), whenText).joinToString(" · ").ifBlank { null }
+                            PrefRow(a.title, sub, last = i == appts.lastIndex)
                         }
                     }
                 }
@@ -285,9 +288,11 @@ fun ReviewScreen(vm: JarvisViewModel) {
                         GroupNote("Every active project has at least one open task.")
                     } else {
                         stalledProjects.forEachIndexed { i, p ->
-                            val stalledSub = p.dueMs?.let {
-                                (if (p.dueKind == "hard") "Due ${clock.describe(it)} (firm)" else "Target ${clock.describe(it)}") + " · "
-                            }.orEmpty() + "0 open tasks — needs next step"
+                            val stalledSub = listOfNotNull(
+                                codeTag(p.code, p.id),
+                                p.dueMs?.let { if (p.dueKind == "hard") "Due ${clock.describe(it)} (firm)" else "Target ${clock.describe(it)}" },
+                                "0 open tasks — needs next step",
+                            ).joinToString(" · ")
                             PrefRow(
                                 p.title,
                                 stalledSub,
@@ -316,7 +321,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
                         futureItems.forEachIndexed { i, e ->
                             PrefRow(
                                 e.title,
-                                e.home,
+                                listOfNotNull(codeTag(e.code, e.id), e.home?.takeIf { it.isNotBlank() }).joinToString(" · ").ifBlank { null },
                                 last = i == futureItems.lastIndex,
                                 under = {
                                     AppButton("+ Today", ButtonKind.Secondary, compact = true) {

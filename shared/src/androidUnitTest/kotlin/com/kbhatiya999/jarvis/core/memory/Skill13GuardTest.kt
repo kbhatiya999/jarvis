@@ -13,7 +13,8 @@ class Skill13GuardTest {
     private val gemini = SkillText.gemini()
     private val applies = listOf(
         SkillParts.SHAPE_APPLY_REORG_END, SkillParts.SHAPE_APPLY_REORG_PAUSE, SkillParts.SHAPE_APPLY_REORG_CONVERT, SkillParts.SHAPE_APPLY_REORG_MOVE,
-        SkillParts.SHAPE_APPLY_REORG_AREA, SkillParts.SHAPE_APPLY_REORG_TIME, SkillParts.SHAPE_APPLY_REORG_ROUTINE, SkillParts.SHAPE_APPLY_REORG_HORIZON, SkillParts.SHAPE_APPLY_REORG_UNDO,
+        SkillParts.SHAPE_APPLY_REORG_AREA, SkillParts.SHAPE_APPLY_REORG_TIME, SkillParts.SHAPE_APPLY_REORG_ROUTINE, SkillParts.SHAPE_APPLY_REORG_HORIZON,
+        SkillParts.SHAPE_APPLY_REORG_FIT, SkillParts.SHAPE_APPLY_REORG_WAIT_FOR, SkillParts.SHAPE_APPLY_REORG_ADD_TASK, SkillParts.SHAPE_APPLY_REORG_UNDO,
     )
     private fun statement(p: SkillPart) = p.text.substring(p.text.indexOf("MATCH (p:PhoneChange")).substringBefore("   (ids applied")
 
@@ -39,7 +40,9 @@ class Skill13GuardTest {
         val ops = mapOf(
             SkillParts.SHAPE_APPLY_REORG_END to listOf("terminate", "retire", "drop"), SkillParts.SHAPE_APPLY_REORG_PAUSE to listOf("pause", "resume"),
             SkillParts.SHAPE_APPLY_REORG_CONVERT to listOf("convert", "only_reminder"), SkillParts.SHAPE_APPLY_REORG_MOVE to listOf("move"), SkillParts.SHAPE_APPLY_REORG_AREA to listOf("merge_area"),
-            SkillParts.SHAPE_APPLY_REORG_TIME to listOf("move_date", "move_step"), SkillParts.SHAPE_APPLY_REORG_ROUTINE to listOf("reschedule"), SkillParts.SHAPE_APPLY_REORG_HORIZON to listOf("set_horizon"), SkillParts.SHAPE_APPLY_REORG_UNDO to listOf("undo"),
+            SkillParts.SHAPE_APPLY_REORG_TIME to listOf("move_date", "move_step"), SkillParts.SHAPE_APPLY_REORG_ROUTINE to listOf("reschedule"), SkillParts.SHAPE_APPLY_REORG_HORIZON to listOf("set_horizon"),
+            SkillParts.SHAPE_APPLY_REORG_FIT to listOf("set_fit"), SkillParts.SHAPE_APPLY_REORG_WAIT_FOR to listOf("wait_for"), SkillParts.SHAPE_APPLY_REORG_ADD_TASK to listOf("add_task"),
+            SkillParts.SHAPE_APPLY_REORG_UNDO to listOf("undo"),
         )
         for ((p, list) in ops) assertTrue(list.all { "'$it'" in statement(p) }, p.id)
         val all = ReorgRequest.Op.entries.filter { it.scripted && it.feature != Contract.F_GOALS }.map { it.wire }.toSet()

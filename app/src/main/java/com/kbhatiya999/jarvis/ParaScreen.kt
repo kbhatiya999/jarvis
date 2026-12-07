@@ -99,14 +99,19 @@ fun ParaScreen(vm: JarvisViewModel) {
                             when (g) {
                                 ParaOutline.AreaGroup.PROJECTS -> a.projects.forEach { p -> item(p.title, projectLine(p, clock::describe), "Project", ParaOutline.statusLabel(p.status, p.paused), p.id, 3) }
                                 ParaOutline.AreaGroup.ROUTINES -> a.routines.forEach { r ->
-                                    val line = r.slots.firstOrNull()?.let { s ->
+                                    val slotLine = r.slots.firstOrNull()?.let { s ->
                                         val start = s.startMs
                                         if (start != null) {
                                             "today ${clock.describe(start)}" + (s.endMs?.takeIf { e -> e > start }?.let { "–${memory.hhmmOf(it)}" } ?: "")
                                         } else {
                                             "today, any time"
                                         }
-                                    } ?: rowLine(r.row, clock::describe, memory::hhmmOf)
+                                    }
+                                    val line = if (slotLine != null) {
+                                        listOfNotNull(codeTag(r.row.code, r.row.id), slotLine).joinToString(" · ")
+                                    } else {
+                                        rowLine(r.row, clock::describe, memory::hhmmOf)
+                                    }
                                     item(
                                         r.row.title,
                                         line,
@@ -170,6 +175,7 @@ private fun ItemRow(title: String, line: String?, kind: String?, status: String?
 private fun IndentedNote(text: String, level: Int, color: Color = Ui.Muted) = Box(Modifier.padding(start = (level * 16).dp)) { GroupNote(text, color) }
 
 private fun projectLine(p: ParaTree.Project, describe: (Long) -> String): String? = listOfNotNull(
+    codeTag(p.code, p.id),
     p.areaTitle,
     p.dueMs?.let { if (p.hard) "Due ${describe(it)} (firm)" else "Target ${describe(it)}" },
     p.nudgeMs?.let { "Nudge: ${describe(it)}" },
@@ -181,22 +187,30 @@ private fun rowLine(
     r: ParaTree.Row,
     describe: (Long) -> String,
     hhmm: (Long) -> String,
-): String? = when (r.kind) {
-    "Appointment" -> r.startsMs?.let { s ->
-        describe(s) + (r.endsMs?.takeIf { e -> e > s }?.let { e -> "–${hhmm(e)}" } ?: "")
+): String? {
+    val code = codeTag(r.code, r.id)
+    return when (r.kind) {
+        "Appointment" -> listOfNotNull(
+            code,
+            r.startsMs?.let { s ->
+                describe(s) + (r.endsMs?.takeIf { e -> e > s }?.let { e -> "–${hhmm(e)}" } ?: "")
+            },
+        ).joinToString(" · ").ifBlank { null }
+        "Routine" -> listOfNotNull(
+            code,
+            r.winStart?.let { ws ->
+                r.winEnd?.takeIf { we -> we > ws }?.let { we ->
+                    "${LivingDay.hhmm(ws.toInt())}–${LivingDay.hhmm(we.toInt())}"
+                } ?: LivingDay.hhmm(ws.toInt())
+            } ?: r.timeAnchor,
+            r.nudgeMs?.let { "Nudge: ${describe(it)}" },
+        ).joinToString(" · ").ifBlank { null }
+        else -> listOfNotNull(
+            code,
+            r.dueMs?.let { if (r.hard) "Due ${describe(it)} (firm)" else "Target ${describe(it)}" },
+            r.nudgeMs?.let { "Nudge: ${describe(it)}" },
+        ).joinToString(" · ").ifBlank { null }
     }
-    "Routine" -> listOfNotNull(
-        r.winStart?.let { ws ->
-            r.winEnd?.takeIf { we -> we > ws }?.let { we ->
-                "${LivingDay.hhmm(ws.toInt())}–${LivingDay.hhmm(we.toInt())}"
-            } ?: LivingDay.hhmm(ws.toInt())
-        } ?: r.timeAnchor,
-        r.nudgeMs?.let { "Nudge: ${describe(it)}" },
-    ).joinToString(" · ").ifBlank { null }
-    else -> listOfNotNull(
-        r.dueMs?.let { if (r.hard) "Due ${describe(it)} (firm)" else "Target ${describe(it)}" },
-        r.nudgeMs?.let { "Nudge: ${describe(it)}" },
-    ).joinToString(" · ").ifBlank { null }
 }
 
 private fun kotlinx.coroutines.CoroutineScope.launchQuiet(block: suspend () -> Unit) {

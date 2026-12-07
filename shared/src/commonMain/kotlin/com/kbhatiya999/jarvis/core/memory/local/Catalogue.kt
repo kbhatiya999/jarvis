@@ -33,6 +33,8 @@ data class CatalogueEntry(
     /** 47/1.1 GTD date/time fields on Appointment, Routine, Project, and Want. */
     val startsMs: Long? = null, val endsMs: Long? = null, val winStart: Long? = null, val winEnd: Long? = null,
     val timeAnchor: String? = null, val outcome: String? = null, val waitingOn: String? = null, val wakeAtMs: Long? = null, val heavy: Boolean = false,
+    /** 47/2.1 Short human-friendly Want code (e.g. `TASK-12`) and any superseded alias codes (`alt_codes`). */
+    val code: String? = null, val altCodes: List<String> = emptyList(),
 )
 
 /**
@@ -81,7 +83,8 @@ RETURN n.id AS id,
   n.win_start AS win_start, n.win_end AS win_end, n.time_anchor AS time_anchor,
   n.outcome AS outcome, n.waiting_on AS waiting_on,
   CASE WHEN n.wake_at IS :: ZONED DATETIME THEN n.wake_at.epochMillis END AS wake_at_ms,
-  coalesce(n.heavy, false) AS heavy
+  coalesce(n.heavy, false) AS heavy,
+  n.code AS code, coalesce(n.alt_codes, []) AS alt_codes
 LIMIT 5000
 """.trim()
 
@@ -109,6 +112,8 @@ LIMIT 5000
         startsMs = o.long("starts_ms"), endsMs = o.long("ends_ms"), winStart = o.long("win_start"), winEnd = o.long("win_end"),
         timeAnchor = o.str("time_anchor"), outcome = o.str("outcome"), waitingOn = o.str("waiting_on"), wakeAtMs = o.long("wake_at_ms"),
         heavy = o.bool("heavy") == true,
+        code = o.str("code"),
+        altCodes = (o["alt_codes"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList(),
     )
 
     fun save(platform: Platform, entries: List<CatalogueEntry>, readAt: Long, connection: String) {
@@ -129,6 +134,7 @@ LIMIT 5000
                     "review_every_days" to JsonPrimitive(e.reviewEveryDays), "home_count" to JsonPrimitive(e.homeCount), "fit" to JsonPrimitive(e.fit), "open_ended" to JsonPrimitive(e.openEnded), "needs" to JsonArray(e.needs.map(::JsonPrimitive)), "blocked_by" to JsonArray(e.blockedBy.map(::JsonPrimitive)),
                     "starts_ms" to JsonPrimitive(e.startsMs), "ends_ms" to JsonPrimitive(e.endsMs), "win_start" to JsonPrimitive(e.winStart), "win_end" to JsonPrimitive(e.winEnd),
                     "time_anchor" to JsonPrimitive(e.timeAnchor), "outcome" to JsonPrimitive(e.outcome), "waiting_on" to JsonPrimitive(e.waitingOn), "wake_at_ms" to JsonPrimitive(e.wakeAtMs), "heavy" to JsonPrimitive(e.heavy),
+                    "code" to JsonPrimitive(e.code), "alt_codes" to JsonArray(e.altCodes.map(::JsonPrimitive)),
                 ))
             }),
         )).toString())

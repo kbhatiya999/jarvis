@@ -35,5 +35,7 @@ CREATE INDEX want_horizon IF NOT EXISTS FOR (n:Want) ON (n.horizon);
 CREATE INDEX want_waiting IF NOT EXISTS FOR (n:Want) ON (n.status, n.wake_at);
 CREATE INDEX note_kind IF NOT EXISTS FOR (n:Note) ON (n.kind);
 CREATE INDEX event_type_at IF NOT EXISTS FOR (n:Event) ON (n.type, n.at);
-MERGE (a:Archive {id: 'archive'}) ON CREATE SET a.title = 'Archive', a.visibility = 'normal' WITH a UNWIND ['activity', 'location', 'energy', 'day_mode', 'window', 'focus', 'company'] AS slot MERGE (s:State {slot: slot}) ON CREATE SET s.id = 'state:' + slot, s.created_at = datetime(), s.visibility = 'normal' WITH a, count(s) AS slots MERGE (p:Person {id: 'me'}) ON CREATE SET p.title = 'me', p.created_at = datetime(), p.visibility = 'normal' RETURN a.id AS archive, slots, p.id AS profile;
+CREATE CONSTRAINT counter_id IF NOT EXISTS FOR (n:Counter) REQUIRE n.id IS UNIQUE;
+CREATE CONSTRAINT want_code IF NOT EXISTS FOR (n:Want) REQUIRE n.code IS UNIQUE;
+MERGE (a:Archive {id: 'archive'}) ON CREATE SET a.title = 'Archive', a.visibility = 'normal' WITH a UNWIND ['activity', 'location', 'energy', 'day_mode', 'window', 'focus', 'company'] AS slot MERGE (s:State {slot: slot}) ON CREATE SET s.id = 'state:' + slot, s.created_at = datetime(), s.visibility = 'normal' WITH a, count(s) AS slots MERGE (p:Person {id: 'me'}) ON CREATE SET p.title = 'me', p.created_at = datetime(), p.visibility = 'normal' MERGE (c:Counter {id: 'codes'}) ON CREATE SET c.project = 0, c.task = 0, c.routine = 0, c.appointment = 0, c.created_at = datetime(), c.visibility = 'normal' RETURN a.id AS archive, slots, p.id AS profile;
 CALL db.awaitIndexes(60);

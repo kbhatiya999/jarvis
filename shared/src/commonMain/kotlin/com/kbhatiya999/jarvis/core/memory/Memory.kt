@@ -3923,7 +3923,7 @@ class Memory internal constructor(
             if (!wall && settings.neo4jConfigured && settings.graphReady) {
                 try {
                     graph.run(
-                        "MATCH (w:Want {id: \$id}) CREATE (o:Obstacle {id: randomUUID(), title: \$what, status: 'active', created_at: datetime({timezone: \$tz}), updated_at: datetime({timezone: \$tz}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) CREATE (o)-[:BLOCKS]->(w) RETURN o.id AS id",
+                        "MATCH (w:Want {id: \$id}) CREATE (o:Obstacle {id: randomUUID(), title: \$what, status: 'active', created_at: datetime({timezone: \$tz}), updated_at: datetime({timezone: \$tz}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) CREATE (o)-[:BLOCKS]->(w) CREATE (ev:Event {id: randomUUID(), type: 'transition', title: 'blocked by: ' + \$what, at: datetime({timezone: \$tz}), created_at: datetime({timezone: \$tz}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) CREATE (ev)-[:ABOUT]->(w) RETURN o.id AS id",
                         kotlinx.serialization.json.buildJsonObject {
                             put("id", JsonPrimitive(id))
                             put("what", JsonPrimitive(what))
@@ -3963,16 +3963,42 @@ class Memory internal constructor(
         return EditCandidates.build(ws, emptyList(), privateAllowed = true, justRaised = settings.wakeLog().raisedAbout)
     }
 
-    private fun resolveVoiceCandidate(query: String): Candidate? {
+    internal fun resolveVoiceCandidate(query: String): Candidate? {
         val q = query.trim()
         if (q.isEmpty()) return null
         val all = voiceCandidates()
+        val parsedCode = WantCode.parse(q)
+        val cat = catalogueItems().filter { !it.archived }
+        if (parsedCode != null) {
+            fun matchesCode(code: String?, alts: List<String>) =
+                code.equals(parsedCode, ignoreCase = true) || alts.any { it.equals(parsedCode, ignoreCase = true) }
+            all.firstOrNull { matchesCode(it.code, it.altCodes) }?.let { return it }
+            val ws = currentWorkingSet()
+            ws?.deadlines.orEmpty().firstOrNull { matchesCode(it.code, it.altCodes) }?.let {
+                return Candidate(it.id, "deadline", it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = if (it.hard) "hard" else if (it.dueMs != null) "soft" else null, nudgeMs = it.nextNudgeMs, code = it.code, altCodes = it.altCodes)
+            }
+            ws?.routines.orEmpty().firstOrNull { matchesCode(it.code, it.altCodes) }?.let {
+                return Candidate(it.id, "routine", it.title, null, it.visibility, code = it.code, altCodes = it.altCodes)
+            }
+            ws?.appointments.orEmpty().firstOrNull { it.id != null && matchesCode(it.code, it.altCodes) }?.let {
+                return Candidate(it.id!!, "appointment", it.title, it.atMs, it.visibility, dueMs = it.atMs, dueKind = "hard", code = it.code, altCodes = it.altCodes)
+            }
+            ws?.waitingFor.orEmpty().firstOrNull { matchesCode(it.code, it.altCodes) }?.let {
+                return Candidate(it.id, "waiting", it.title, it.wakeMs, it.visibility, code = it.code, altCodes = it.altCodes)
+            }
+            cat.firstOrNull { matchesCode(it.code, it.altCodes) }?.let {
+                return Candidate(it.id, ParaTree.kindOf(it).lowercase(), it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = it.dueKind, nudgeMs = it.nudgeMs, code = it.code, altCodes = it.altCodes)
+            }
+        }
         return all.firstOrNull { it.id == q }
             ?: all.firstOrNull { it.title.equals(q, ignoreCase = true) }
             ?: all.firstOrNull { it.title.contains(q, ignoreCase = true) }
             ?: run {
-                val cat = catalogueItems().firstOrNull { !it.archived && (it.id == q || it.title.contains(q, ignoreCase = true)) } ?: return null
-                Candidate(cat.id, ParaTree.kindOf(cat).lowercase(), cat.title, cat.dueMs, cat.visibility, dueMs = cat.dueMs, dueKind = cat.dueKind, nudgeMs = cat.nudgeMs)
+                val entry = cat.firstOrNull { it.id == q }
+                    ?: cat.firstOrNull { it.title.equals(q, ignoreCase = true) }
+                    ?: cat.firstOrNull { it.title.contains(q, ignoreCase = true) }
+                    ?: return null
+                Candidate(entry.id, ParaTree.kindOf(entry).lowercase(), entry.title, entry.dueMs, entry.visibility, dueMs = entry.dueMs, dueKind = entry.dueKind, nudgeMs = entry.nudgeMs, code = entry.code, altCodes = entry.altCodes)
             }
     }
 
@@ -4100,17 +4126,32 @@ class Memory internal constructor(
         val q = query.trim()
         if (q.isEmpty()) return null
         val vc = voiceCandidates()
+        val ws = currentWorkingSet()
+        val cat = catalogueItems().filter { !it.archived }
+        val parsedCode = WantCode.parse(q)
+        if (parsedCode != null) {
+            fun matchesCode(code: String?, alts: List<String>) =
+                code.equals(parsedCode, ignoreCase = true) || alts.any { it.equals(parsedCode, ignoreCase = true) }
+            vc.firstOrNull { matchesCode(it.code, it.altCodes) }?.let { return it }
+            ws?.deadlines.orEmpty().firstOrNull { matchesCode(it.code, it.altCodes) }?.let {
+                return Candidate(it.id, "deadline", it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = if (it.hard) "hard" else if (it.dueMs != null) "soft" else null, nudgeMs = it.nextNudgeMs, code = it.code, altCodes = it.altCodes)
+            }
+            ws?.routines.orEmpty().firstOrNull { matchesCode(it.code, it.altCodes) }?.let {
+                return Candidate(it.id, "routine", it.title, null, it.visibility, code = it.code, altCodes = it.altCodes)
+            }
+            cat.firstOrNull { matchesCode(it.code, it.altCodes) }?.let {
+                return Candidate(it.id, ParaTree.kindOf(it).lowercase(), it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = it.dueKind, nudgeMs = it.nudgeMs, code = it.code, altCodes = it.altCodes)
+            }
+        }
         vc.firstOrNull { it.id == q }?.let { return it }
         vc.firstOrNull { it.title.equals(q, ignoreCase = true) }?.let { return it }
-        val ws = currentWorkingSet()
-        ws?.deadlines.orEmpty().firstOrNull { it.id == q }?.let { return Candidate(it.id, "deadline", it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = if (it.hard) "hard" else if (it.dueMs != null) "soft" else null, nudgeMs = it.nextNudgeMs) }
-        ws?.deadlines.orEmpty().firstOrNull { it.title.equals(q, ignoreCase = true) }?.let { return Candidate(it.id, "deadline", it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = if (it.hard) "hard" else if (it.dueMs != null) "soft" else null, nudgeMs = it.nextNudgeMs) }
-        val cat = catalogueItems().filter { !it.archived }
-        cat.firstOrNull { it.id == q }?.let { return Candidate(it.id, ParaTree.kindOf(it).lowercase(), it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = it.dueKind, nudgeMs = it.nudgeMs) }
-        cat.firstOrNull { it.title.equals(q, ignoreCase = true) }?.let { return Candidate(it.id, ParaTree.kindOf(it).lowercase(), it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = it.dueKind, nudgeMs = it.nudgeMs) }
+        ws?.deadlines.orEmpty().firstOrNull { it.id == q }?.let { return Candidate(it.id, "deadline", it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = if (it.hard) "hard" else if (it.dueMs != null) "soft" else null, nudgeMs = it.nextNudgeMs, code = it.code, altCodes = it.altCodes) }
+        ws?.deadlines.orEmpty().firstOrNull { it.title.equals(q, ignoreCase = true) }?.let { return Candidate(it.id, "deadline", it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = if (it.hard) "hard" else if (it.dueMs != null) "soft" else null, nudgeMs = it.nextNudgeMs, code = it.code, altCodes = it.altCodes) }
+        cat.firstOrNull { it.id == q }?.let { return Candidate(it.id, ParaTree.kindOf(it).lowercase(), it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = it.dueKind, nudgeMs = it.nudgeMs, code = it.code, altCodes = it.altCodes) }
+        cat.firstOrNull { it.title.equals(q, ignoreCase = true) }?.let { return Candidate(it.id, ParaTree.kindOf(it).lowercase(), it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = it.dueKind, nudgeMs = it.nudgeMs, code = it.code, altCodes = it.altCodes) }
         vc.firstOrNull { it.title.contains(q, ignoreCase = true) }?.let { return it }
-        ws?.deadlines.orEmpty().firstOrNull { it.title.contains(q, ignoreCase = true) }?.let { return Candidate(it.id, "deadline", it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = if (it.hard) "hard" else if (it.dueMs != null) "soft" else null, nudgeMs = it.nextNudgeMs) }
-        cat.firstOrNull { it.title.contains(q, ignoreCase = true) }?.let { return Candidate(it.id, ParaTree.kindOf(it).lowercase(), it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = it.dueKind, nudgeMs = it.nudgeMs) }
+        ws?.deadlines.orEmpty().firstOrNull { it.title.contains(q, ignoreCase = true) }?.let { return Candidate(it.id, "deadline", it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = if (it.hard) "hard" else if (it.dueMs != null) "soft" else null, nudgeMs = it.nextNudgeMs, code = it.code, altCodes = it.altCodes) }
+        cat.firstOrNull { it.title.contains(q, ignoreCase = true) }?.let { return Candidate(it.id, ParaTree.kindOf(it).lowercase(), it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = it.dueKind, nudgeMs = it.nudgeMs, code = it.code, altCodes = it.altCodes) }
         return null
     }
 
@@ -4196,10 +4237,14 @@ class Memory internal constructor(
                 }
                 add("w.updated_at = datetime({epochMillis: \$now})")
             }.joinToString(", ")
-            val cypher = "MATCH (w:Want {id: \$id}) SET $sets RETURN w.id AS id"
+            val nudgeClause = if (atMs != null && atMs > now) {
+                " CREATE (ne:Event {id: randomUUID(), type: 'nudge_planned', action: coalesce(w.nudge_action, 'check-in'), title: coalesce(\$band, \$to), due_at: datetime({epochMillis: \$atMs}), at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) CREATE (ne)-[:ABOUT]->(w)"
+            } else ""
+            val cypher = "MATCH (w:Want {id: \$id}) SET $sets CREATE (ev:Event {id: randomUUID(), type: 'transition', title: \$why, at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) CREATE (ev)-[:ABOUT]->(w)$nudgeClause RETURN w.id AS id"
             val params = kotlinx.serialization.json.buildJsonObject {
                 put("id", JsonPrimitive(candidate.id))
                 put("to", JsonPrimitive(toHorizon))
+                put("why", JsonPrimitive(why))
                 effectiveBand?.let { put("band", JsonPrimitive(it.wire)) }
                 if (atMs != null && atMs > now) {
                     put("atMs", JsonPrimitive(atMs))
@@ -4254,6 +4299,20 @@ class Memory internal constructor(
             val res = setHorizon(itemQueryOrId, horizon, band, Source.VOICE)
             done(res.text)
         }
+    }
+
+    /** 47/2.1 Runs the idempotent `<KIND>-<num>` backfill across all existing `:Want` nodes when Neo4j is ready; returns total items newly assigned. */
+    suspend fun backfillWantCodes(): Int {
+        if (!settings.neo4jConfigured || !settings.graphReady) return 0
+        val tz = currentWorkingSet()?.tz ?: jarvis.agent.clock.zoneName()
+        var total = 0
+        val params = buildJsonObject { put("tz", JsonPrimitive(tz)) }
+        for (q in WantCode.backfillQueries()) {
+            val r = graph.run(q, params, write = true)
+            val n = r.rows.firstOrNull()?.let { row -> r.fields.zip(row).toMap()["assigned"] as? JsonPrimitive }?.contentOrNull?.toIntOrNull() ?: 0
+            total += n
+        }
+        return total
     }
 
     /**

@@ -119,7 +119,7 @@ class ContractTest {
     /** 42/2.3 Skill v19 adds `F_DAY_PLAN`, `SHAPE_APPLY_REORG_HORIZON`, `:Want.time_anchor`, and durable `Person.anchors` preservation without bumping `SCHEMA_VERSION`. */
     @Test fun dayPlanContractAndSkill19Shapes() {
         assertEquals(5, Contract.SCHEMA_VERSION)
-        assertEquals(20, Contract.EXPECTED_SKILL_VERSION)
+        assertEquals(21, Contract.EXPECTED_SKILL_VERSION)
         assertEquals("day_plan", Contract.F_DAY_PLAN)
         assertTrue(Contract.F_DAY_PLAN in Contract.FEATURES)
         assertEquals(19, Contract.FEATURE_SINCE[Contract.F_DAY_PLAN])
@@ -140,7 +140,7 @@ class ContractTest {
     /** Skill v20 adds `F_BATCH_UNWIND`, 100-item phone change / 50-item reorg & capture batching, and 4 `UNWIND` filing shapes without bumping `SCHEMA_VERSION`. */
     @Test fun batchUnwindContractAndSkill20Shapes() {
         assertEquals(5, Contract.SCHEMA_VERSION)
-        assertEquals(20, Contract.EXPECTED_SKILL_VERSION)
+        assertEquals(21, Contract.EXPECTED_SKILL_VERSION)
         assertEquals("batch_unwind", Contract.F_BATCH_UNWIND)
         assertTrue(Contract.F_BATCH_UNWIND in Contract.FEATURES)
         assertEquals(20, Contract.FEATURE_SINCE[Contract.F_BATCH_UNWIND])
@@ -157,5 +157,24 @@ class ContractTest {
         assertTrue("LIMIT 50" in SkillParts.Q_CAPTURES.text && "left(coalesce(c.transcript, ''), 1200) AS transcript" in SkillParts.Q_CAPTURES.text)
         assertTrue("LIMIT 100" in SkillParts.Q_PHONE_CHANGES.text)
         assertTrue("at most 15 tool calls" in SkillParts.TOOLS_GEMINI)
+    }
+
+    /** 47/2.x Skill v21 adds `F_ITEM_CODES`, `nudge_planned`, `:Counter` allocation, PARA `t2p`/`p2t`/`MOVE` fixes, and `set_fit`/`wait_for`/`add_task`. */
+    @Test fun itemCodesContractAndSkill21Shapes() {
+        assertEquals(5, Contract.SCHEMA_VERSION)
+        assertEquals(21, Contract.EXPECTED_SKILL_VERSION)
+        assertEquals("item_codes", Contract.F_ITEM_CODES)
+        assertTrue(Contract.F_ITEM_CODES in Contract.FEATURES)
+        assertEquals(21, Contract.FEATURE_SINCE[Contract.F_ITEM_CODES])
+        assertTrue("nudge_planned" in Contract.EVENT_TYPES)
+        assertFalse(Contract.supports(Contract.Handshake(20, 5, Contract.FEATURES.toSet(), null), Contract.F_ITEM_CODES))
+        assertTrue(Contract.supports(Contract.Handshake(21, 5, Contract.FEATURES.toSet(), null), Contract.F_ITEM_CODES))
+        for (shape in listOf(SkillParts.SHAPE_APPLY_REORG_FIT, SkillParts.SHAPE_APPLY_REORG_WAIT_FOR, SkillParts.SHAPE_APPLY_REORG_ADD_TASK)) {
+            assertTrue(shape in SkillParts.SHAPES && shape.geminiOnly, shape.id)
+            assertEquals(emptySet(), Templates.parameters(shape), shape.id)
+        }
+        assertTrue("REMOVE w:Task:Note SET w:Project" in SkillParts.SHAPE_APPLY_REORG_CONVERT.text)
+        assertTrue("REMOVE w:Project SET w:Task:Note" in SkillParts.SHAPE_APPLY_REORG_CONVERT.text)
+        assertTrue("SERVES" in SkillParts.SHAPE_APPLY_REORG_MOVE.text)
     }
 }

@@ -48,16 +48,16 @@ object FastReads {
     fun find(words: String, privateAllowed: Boolean) = Statement(
         "CALL db.index.fulltext.queryNodes('content_text', \$q) YIELD node AS n, score WHERE ${vis("n", privateAllowed)} AND NOT n:Legacy " +
             "OPTIONAL MATCH (n)-[:IN]->(h) WITH n, score, head(collect(h)) AS h " +
-            "RETURN n.id AS id, $KINDS AS kinds, coalesce(n.title, n.name) AS title, n.status AS status, toString(n.due_at) AS due, toString(n.starts_at) AS starts, " +
+            "RETURN n.id AS id, n.code AS code, $KINDS AS kinds, coalesce(n.title, n.name) AS title, n.status AS status, toString(n.due_at) AS due, toString(n.starts_at) AS starts, " +
             "CASE WHEN h:Archive THEN 'archived' ELSE h.title END AS home ORDER BY score DESC LIMIT 10",
         mapOf("q" to lucene(words)),
     )
 
     fun due(days: Int, privateAllowed: Boolean) = Statement(
         "MATCH (n) WHERE (n:Task OR n:Project) AND n.status = 'active' AND n.due_at <= datetime() + duration({days: \$days}) AND NOT (n)-[:IN]->(:Archive) AND ${vis("n", privateAllowed)} " +
-            "RETURN n.id AS id, $KINDS AS kinds, n.title AS title, toString(n.due_at) AS at, n.due_kind AS due_kind ORDER BY n.due_at LIMIT 25 " +
+            "RETURN n.id AS id, n.code AS code, $KINDS AS kinds, n.title AS title, toString(n.due_at) AS at, n.due_kind AS due_kind ORDER BY n.due_at LIMIT 25 " +
             "UNION ALL MATCH (n:Appointment) WHERE n.status = 'active' AND n.starts_at >= datetime() - duration('PT2H') AND n.starts_at <= datetime() + duration({days: \$days}) AND ${vis("n", privateAllowed)} " +
-            "RETURN n.id AS id, $KINDS AS kinds, n.title AS title, toString(n.starts_at) AS at, 'appointment' AS due_kind ORDER BY n.starts_at LIMIT 15",
+            "RETURN n.id AS id, n.code AS code, $KINDS AS kinds, n.title AS title, toString(n.starts_at) AS at, 'appointment' AS due_kind ORDER BY n.starts_at LIMIT 15",
         mapOf("days" to days.coerceIn(0, 60)),
     )
 

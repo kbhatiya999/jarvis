@@ -41,7 +41,12 @@ object ReorgRequest {
         UNDO("undo", "Undo", Proposals.Action.EDIT),
 
         /** 42/2.2 Move a task or project between BuJo horizons (`today`, `week`, `month`, `future`) with optional time band (`morning`, `afternoon`, `evening`, `night`). */
-        SET_HORIZON("set_horizon", "Set horizon", Proposals.Action.RESCHEDULE);
+        SET_HORIZON("set_horizon", "Set horizon", Proposals.Action.RESCHEDULE),
+
+        /** 47/2.4 Everyday GTD reorgs: update context `fit`, mark `waiting` on someone/something, or add a child next-action `Task` under a `Project`. */
+        SET_FIT("set_fit", "Set context", Proposals.Action.EDIT),
+        WAIT_FOR("wait_for", "Wait for", Proposals.Action.RESCHEDULE),
+        ADD_TASK("add_task", "Add next action", Proposals.Action.EDIT);
 
         /** True when the skill has an apply script for the op (31/5.2): a rename is only an edit of a title, which Gemini does with `edit an item`, so it goes as words. */
         val scripted: Boolean get() = this != RENAME
@@ -51,6 +56,7 @@ object ReorgRequest {
             PAUSE, RESUME -> Contract.F_PAUSE
             UNDO -> Contract.F_UNDO
             SET_HORIZON -> Contract.F_DAY_PLAN
+            SET_FIT, WAIT_FOR, ADD_TASK -> Contract.F_ITEM_CODES
             else -> Contract.F_REORG
         }
 
@@ -69,6 +75,8 @@ object ReorgRequest {
         val group: String? = null,
         /** 42/2.2 Target horizon (`today`, `week`, `month`, `future`) and optional approximate time band (`morning`, `afternoon`, `evening`, `night`). */
         val horizon: String? = null, val band: String? = null,
+        /** 47/2.4 Optional GTD date/appointment/context/waiting fields (`due_kind`, `end`, `fit`, `waiting_on`). */
+        val dueKind: String? = null, val endMs: Long? = null, val fit: String? = null, val waitingOn: String? = null,
     )
 
     /** The request, ready to show and to send. [touches] and [notChanged] are lines for the sheet; [limits] is [LIMITS]; [values] go on the PhoneChange; [ids] are the exact ids named. */
@@ -197,11 +205,28 @@ object ReorgRequest {
                 "${q(target.title)} (id ${target.id}) was only a reminder, never a deadline. Clear its due_at and set its due_kind to none so it is no longer a hard deadline, dismiss its pending steps that are past, and keep it as an open task. Do not make it a routine. $ended"
             }
             Op.MOVE_DATE -> {
-                val at = requireNotNull(arg.atMs) { "move to when" }
-                touches += "moves the deadline of ${q(target.title)} to ${describe(at)}"
-                values[PhoneChange.TO] = at.toString()
-                when_ = describe(at)
-                "Move the deadline of $what to ${describe(at)} (epoch milliseconds $at): set its due_at to that time and keep its due_kind. Move its next step to match and dismiss the steps that are past. Do not change anything else."
+                val dueKind = arg.dueKind?.trim()?.lowercase()?.takeIf { it in setOf("hard", "soft", "none") }
+                val at = if (dueKind == "none") arg.atMs else requireNotNull(arg.atMs) { "move to when" }
+                dueKind?.let { values[PhoneChange.DUE_KIND] = it }
+                arg.endMs?.let { values[PhoneChange.END] = it.toString() }
+                if (at == null) {
+                    touches += "clears the deadline of ${q(target.title)} (due_kind none)"
+                    "Clear the deadline of $what: clear its due_at and set its due_kind to 'none'. Dismiss the steps that are past. Do not change anything else."
+                } else {
+                    values[PhoneChange.TO] = at.toString()
+                    when_ = describe(at)
+                    if (dueKind == null && arg.endMs == null) {
+                        touches += "moves the deadline of ${q(target.title)} to ${describe(at)}"
+                        "Move the deadline of $what to ${describe(at)} (epoch milliseconds $at): set its due_at to that time and keep its due_kind. Move its next step to match and dismiss the steps that are past. Do not change anything else."
+                    } else {
+                        val endPart = arg.endMs?.let { "–${describe(it)}" }.orEmpty()
+                        val kindPart = dueKind?.let { " ($it)" }.orEmpty()
+                        touches += "moves ${q(target.title)} to ${describe(at)}$endPart$kindPart"
+                        val endClause = arg.endMs?.let { " and ends_at to ${describe(it)} (epoch milliseconds $it)" }.orEmpty()
+                        val kindClause = dueKind?.let { "set its due_kind to '$it'" } ?: "keep its due_kind"
+                        "Move the date of $what to ${describe(at)} (epoch milliseconds $at)$endClause: set its date to that time and $kindClause. Move its next step to match and dismiss the steps that are past. Do not change anything else."
+                    }
+                }
             }
             Op.RESCHEDULE -> {
                 val days = requireNotNull(arg.days?.takeIf { it.isNotEmpty() }) { "which days" }.sorted()
@@ -252,6 +277,42 @@ object ReorgRequest {
                 arg.atMs?.let { values[PhoneChange.UNTIL] = it.toString(); when_ = describe(it) }
                 arg.winEnd?.let { values["win_end"] = it.toString() }
                 "Set the horizon of $what to '$toHorizon'" + (band?.let { " with time_anchor '$it'" } ?: "") + ". Update its horizon" + (if (band != null) " and time_anchor" else "") + " only; delete nothing."
+            }
+            Op.SET_FIT -> {
+                val fit = requireNotNull(arg.fit?.trim()?.lowercase()?.takeIf { it in setOf("desk", "home", "calls", "anywhere") }) { "which fit" }
+                touches += "sets the context of ${q(target.title)} to $fit"
+                notChanged += "everything else about it"
+                values[PhoneChange.TO] = fit
+                "Set the context (fit) of $what to '$fit'. Update its fit only; delete nothing."
+            }
+            Op.WAIT_FOR -> {
+                val waitingOn = requireNotNull(arg.waitingOn?.trim()?.takeIf { it.isNotEmpty() }) { "waiting on who or what" }
+                touches += "marks ${q(target.title)} as waiting for ${q(waitingOn)}" + (arg.atMs?.let { " until ${describe(it)}" } ?: "")
+                notChanged += "nothing is deleted"
+                values[PhoneChange.TO] = waitingOn
+                arg.atMs?.let { values[PhoneChange.UNTIL] = it.toString(); when_ = describe(it) }
+                "Mark $what as waiting for ${q(waitingOn)}: set its status to 'waiting', waiting_on to ${q(waitingOn)}" +
+                    (arg.atMs?.let { ", and wake_at to ${describe(it)} (epoch milliseconds $it)" } ?: "") +
+                    ". Do not delete anything."
+            }
+            Op.ADD_TASK -> {
+                val taskTitle = requireNotNull(arg.title?.trim()?.takeIf { it.isNotEmpty() }) { "task title" }
+                val fit = arg.fit?.trim()?.lowercase()?.takeIf { it in setOf("desk", "home", "calls", "anywhere") }
+                val horizon = arg.horizon?.trim()?.lowercase()?.takeIf { it in setOf("today", "week", "month", "future") }
+                val band = arg.band?.trim()?.lowercase()?.takeIf { it in setOf("morning", "afternoon", "evening", "night") }
+                touches += "adds next action ${q(taskTitle)} under ${q(target.title)}"
+                notChanged += "existing tasks in ${q(target.title)}"
+                values[PhoneChange.TEXT] = taskTitle
+                values[PhoneChange.TO] = taskTitle
+                fit?.let { values[PhoneChange.FIT] = it }
+                horizon?.let { values["horizon"] = it }
+                band?.let { values["band"] = it }
+                val opts = listOfNotNull(
+                    fit?.let { "fit '$it'" },
+                    horizon?.let { "horizon '$it'" },
+                    band?.let { "time_anchor '$it'" },
+                ).takeIf { it.isNotEmpty() }?.joinToString(", ", " with ", "").orEmpty()
+                "Add a new next-action Task ${q(taskTitle)} under $what$opts. Link it IN $what; delete nothing."
             }
         }
         return finish(op, target, request, touches, notChanged, values, when_)

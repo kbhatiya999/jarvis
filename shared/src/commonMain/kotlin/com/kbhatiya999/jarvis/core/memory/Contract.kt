@@ -16,7 +16,7 @@ object Contract {
     val CRITICALITY = 0..3
 
     /** `Event.type` the skill writes (plus `journal`, and Path A nudge outcome events). */
-    val EVENT_TYPES = listOf("said", "happened", "transition", "done", "partial", "missed", "skipped", "unsure", "observation", "decline", "refiled", "review", "nudge_acted", "nudge_snoozed", "nudge_ignored", "nudge_dismissed", "nudge_hold")
+    val EVENT_TYPES = listOf("said", "happened", "transition", "done", "partial", "missed", "skipped", "unsure", "observation", "decline", "refiled", "review", "nudge_acted", "nudge_snoozed", "nudge_ignored", "nudge_dismissed", "nudge_hold", "nudge_planned")
 
     /** The result events of a routine day (a report closes the day's slot): `done`, `skipped`, `missed` close it, `partial` and `unsure` leave it open (the skill's TODAY 2). */
     val CLOSING_RESULTS = setOf("done", "skipped", "missed")
@@ -97,7 +97,9 @@ object Contract {
     const val F_DAY_PLAN = "day_plan"
     /** Skill 20: batched Neo4j `UNWIND` filing & 100-item phone change / capture limits. */
     const val F_BATCH_UNWIND = "batch_unwind"
-    val FEATURES = listOf(F_PLAN_RECORD, F_APPLY_SCRIPT, F_SPOKE, F_LAPSED, F_ROUTINE_FIELDS, F_OUTCOME_RULE, F_ROUTINE_RHYTHMS, F_RESULT_FOR_DATE, F_REORG, F_PAUSE, F_UNDO, F_GOALS, F_REVIEWS, F_ASK_WINDOWS, F_NEGLECT, F_HEAVY, F_BUJO, F_PARA_SHAPES, F_GTD_WAITING, F_DAY_PLAN, F_BATCH_UNWIND)
+    /** Skill 21: atomic `:Want` execution item codes (`PROJECT-`, `TASK-`, `ROUTINE-`, `APPOINTMENT-`), `nudge_planned`, and everyday GTD reorg ops (`set_fit`, `wait_for`, `add_task`, extended `move_date`). */
+    const val F_ITEM_CODES = "item_codes"
+    val FEATURES = listOf(F_PLAN_RECORD, F_APPLY_SCRIPT, F_SPOKE, F_LAPSED, F_ROUTINE_FIELDS, F_OUTCOME_RULE, F_ROUTINE_RHYTHMS, F_RESULT_FOR_DATE, F_REORG, F_PAUSE, F_UNDO, F_GOALS, F_REVIEWS, F_ASK_WINDOWS, F_NEGLECT, F_HEAVY, F_BUJO, F_PARA_SHAPES, F_GTD_WAITING, F_DAY_PLAN, F_BATCH_UNWIND, F_ITEM_CODES)
 
     /** The first skill version that has each feature. A feature stays off on the phone while the handshake says an older skill (or none) wrote the graph. */
     private val SKILL_13 = setOf(F_ROUTINE_RHYTHMS, F_RESULT_FOR_DATE, F_REORG, F_PAUSE, F_UNDO, F_GOALS, F_REVIEWS)
@@ -105,8 +107,10 @@ object Contract {
     private val SKILL_16 = setOf(F_PARA_SHAPES, F_GTD_WAITING)
     private val SKILL_19 = setOf(F_DAY_PLAN)
     private val SKILL_20 = setOf(F_BATCH_UNWIND)
+    private val SKILL_21 = setOf(F_ITEM_CODES)
     val FEATURE_SINCE: Map<String, Int> = FEATURES.associateWith {
         when (it) {
+            in SKILL_21 -> 21
             in SKILL_20 -> 20
             in SKILL_19 -> 19
             in SKILL_16 -> 16
