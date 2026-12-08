@@ -532,7 +532,7 @@ class GeminiAccountWatcher : AccessibilityService() {
     }
 
     private fun nodeText(n: AccessibilityNodeInfo): String =
-        (n.text ?: n.contentDescription)?.toString()?.trim().orEmpty()
+        n.text?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: n.contentDescription?.toString()?.trim().orEmpty()
 
     private fun findButtonByLabel(root: AccessibilityNodeInfo, label: String): AccessibilityNodeInfo? {
         fun walk(n: AccessibilityNodeInfo?, depth: Int): AccessibilityNodeInfo? {
@@ -545,7 +545,27 @@ class GeminiAccountWatcher : AccessibilityService() {
         return walk(root, 0)
     }
 
-    private fun findCreateButton(root: AccessibilityNodeInfo): AccessibilityNodeInfo? = findButtonByLabel(root, "Create")
+    private fun findCreateButton(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        findButtonByLabel(root, "Create")?.let { return it }
+        // Pixel Chrome can leave the top-right "+" create button unlabelled directly beside "Search".
+        val search = findButtonByLabel(root, "Search") ?: return null
+        val sr = Rect().also { search.getBoundsInScreen(it) }
+        val buttons = ArrayList<AccessibilityNodeInfo>()
+        fun collect(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || depth > 60) return
+            if (n.className?.toString()?.endsWith("Button") == true && n.isClickable) buttons += n
+            for (i in 0 until n.childCount) collect(n.getChild(i), depth + 1)
+        }
+        collect(root, 0)
+        return buttons.firstOrNull { b ->
+            val br = Rect().also { b.getBoundsInScreen(it) }
+            val t = nodeText(b)
+            (t.isEmpty() || t == "Create") &&
+                br.width() > 0 && br.height() > 0 &&
+                kotlin.math.abs(br.centerY() - sr.centerY()) <= 60 &&
+                br.left >= sr.right - 20 && br.left <= sr.right + 140
+        }
+    }
 
     private fun isSkillFormOpen(root: AccessibilityNodeInfo): Boolean =
         byLabel(root) { it == "Save skill" || it == "Back to Skills" } != null && webEditTexts(root).size >= 3
@@ -607,10 +627,12 @@ class GeminiAccountWatcher : AccessibilityService() {
         return findButtonByLabel(dialog, "Delete")
     }
 
-    private fun webScroll(root: AccessibilityNodeInfo, forward: Boolean): Boolean {
+    private fun webScroll(root: AccessibilityNodeInfo, forward: Boolean, skipEditable: Boolean = false): Boolean {
         fun walk(n: AccessibilityNodeInfo?, depth: Int): Boolean {
             if (n == null || depth > 25) return false
-            if (n.isScrollable && n.performAction(if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)) return true
+            if (n.isScrollable && (!skipEditable || !n.isEditable) &&
+                n.performAction(if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+            ) return true
             for (i in 0 until n.childCount) if (walk(n.getChild(i), depth + 1)) return true
             return false
         }
@@ -634,8 +656,8 @@ class GeminiAccountWatcher : AccessibilityService() {
     }
 
     private fun scrollUpWebView(root: AccessibilityNodeInfo, r: Run, now: Long) {
-        if (now - r.skillNudgeAt < 1_000L) return
-        if (webScroll(root, forward = false)) {
+        if (now - r.skillNudgeAt < 650L) return
+        if (webScroll(root, forward = false, skipEditable = true)) {
             r.skillNudgeAt = now
             JarvisLog.i("GeminiStep", "scrolled WebView up for Save skill")
             return
@@ -645,8 +667,8 @@ class GeminiAccountWatcher : AccessibilityService() {
         if (rect.width() <= 0 || rect.height() <= 300) return
         r.skillNudgeAt = now
         val x = rect.exactCenterX()
-        val startY = rect.top + rect.height() * 0.35f
-        val endY = rect.top + rect.height() * 0.85f
+        val startY = rect.top + rect.height() * 0.28f
+        val endY = rect.top + rect.height() * 0.88f
         val stroke = GestureDescription.StrokeDescription(Path().apply { moveTo(x, startY); lineTo(x, endY) }, 0, 180)
         val builder = GestureDescription.Builder().addStroke(stroke)
         if (android.os.Build.VERSION.SDK_INT >= 30) wv.window?.displayId?.let { builder.setDisplayId(it) }
@@ -659,7 +681,8 @@ class GeminiAccountWatcher : AccessibilityService() {
         val wvRect = Rect().also { (wv ?: root).getBoundsInScreen(it) }
         val r = Rect().also { node.getBoundsInScreen(it) }
         if (r.width() <= 0 || r.height() <= 0) return false
-        val topMin = maxOf(wvRect.top, 210)
+        val headerBottom = byLabel(root) { it == "Main menu" }?.let { Rect().also { hr -> it.getBoundsInScreen(hr) }.bottom } ?: 0
+        val topMin = maxOf(wvRect.top, headerBottom, 210)
         val botMax = if (wvRect.bottom > topMin) wvRect.bottom else 2200
         return r.top >= topMin + 4 && r.bottom <= botMax - 4
     }
@@ -830,6 +853,14 @@ class GeminiAccountWatcher : AccessibilityService() {
                 continue
             }
             if (r.skillFieldClipAt == 0L) {
+                val rect = Rect().also { field.getBoundsInScreen(it) }
+                if (rect.height() <= 8 || !isVisibleInWebView(root, field)) {
+                    field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
+                    if (now - r.skillNudgeAt >= 1_000L) {
+                        if (!webScroll(root, forward = true)) nudgeWebView(root, r, now) else r.skillNudgeAt = now
+                    }
+                    return null
+                }
                 copyText(this, want, sensitive = false)
                 field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
                 press(field)
@@ -885,26 +916,30 @@ class GeminiAccountWatcher : AccessibilityService() {
                 AndroidPlatform.jarvis(this).memory.settings.skillAdded = true
                 return Result(Step.SAVE_SKILL, true)
             }
-            if (now - r.skillSaveTappedAt > 4_000L && r.skillSaveTries < 2 && saveBtn != null && isVisibleInWebView(root, saveBtn) && saveBtn.isEnabled) {
-                r.skillSaveTries++
-                r.skillSaveTappedAt = now
-                JarvisLog.i("GeminiStep", "retrying Save skill tap (${r.skillSaveTries})")
-                press(saveBtn)
-            } else if (now - r.skillSaveTappedAt > 1_500L) {
-                nudgeWebView(root, r, now)
+            if (now - r.skillSaveTappedAt > 4_000L && r.skillSaveTries < 2 && saveBtn != null && saveBtn.isEnabled) {
+                if (!isVisibleInWebView(root, saveBtn)) {
+                    scrollUpWebView(root, r, now)
+                } else {
+                    r.skillSaveTries++
+                    r.skillSaveTappedAt = now
+                    JarvisLog.i("GeminiStep", "retrying Save skill tap (${r.skillSaveTries})")
+                    press(saveBtn)
+                }
             }
             return null
         }
         if (now - r.stepSince < 700L) return null
         if (saveBtn == null || !isVisibleInWebView(root, saveBtn)) {
+            findButtonByLabel(root, "Back to Skills")?.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
             saveBtn?.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
             scrollUpWebView(root, r, now)
             return null
         }
         if (!saveBtn.isEnabled) return null
+        val saveRect = Rect().also { saveBtn.getBoundsInScreen(it) }
         r.skillSaveTappedAt = now
         r.skillSaveTries = 1
-        JarvisLog.i("GeminiStep", "tapping Save skill")
+        JarvisLog.i("GeminiStep", "tapping Save skill at ${saveRect.centerX()},${saveRect.centerY()}")
         press(saveBtn)
         return null
     }
