@@ -11,12 +11,16 @@ import android.os.PowerManager
 import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -79,8 +83,7 @@ internal data class PermissionStatus(
     val batteryUnrestricted: Boolean,
     val defaultAssistant: Boolean,
     val notificationAccess: Boolean,
-    val activeAccessibility: Boolean,
-    val geminiAccessibility: Boolean,
+    val accessibility: Boolean,
 ) {
     val all: List<Boolean>
         get() = listOf(
@@ -90,8 +93,7 @@ internal data class PermissionStatus(
             batteryUnrestricted,
             defaultAssistant,
             notificationAccess,
-            activeAccessibility,
-            geminiAccessibility,
+            accessibility,
         )
 
     val grantedCount: Int get() = all.count { it }
@@ -105,8 +107,7 @@ internal fun readPermissionStatus(context: Context): PermissionStatus = Permissi
     batteryUnrestricted = isBatteryUnrestricted(context),
     defaultAssistant = JarvisAssistant.isDefault(context),
     notificationAccess = RoutineListener.hasAccess(context),
-    activeAccessibility = AppWatcher.isEnabled(context),
-    geminiAccessibility = GeminiAccountWatcher.isEnabled(context),
+    accessibility = GeminiAccountWatcher.isEnabled(context),
 )
 
 @Composable
@@ -136,6 +137,7 @@ internal fun PermissionsChip() {
 }
 
 /** Unified view of every Android permission, special access, and Accessibility service Jarvis uses (`route: "permissions"`). */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PermissionsScreen(vm: JarvisViewModel) {
     val context = LocalContext.current
@@ -212,18 +214,24 @@ fun PermissionsScreen(vm: JarvisViewModel) {
                 onClick = { openNotificationAccess(context) },
             )
             PermissionRow(
-                title = "Accessibility — \"Jarvis active mode\"",
-                detail = "Starts background voice talks when you open or switch apps",
-                on = status.activeAccessibility,
-                onClick = { openAccessibilitySettings(context) },
-            )
-            PermissionRow(
-                title = "Accessibility — \"Jarvis Gemini helper\"",
-                detail = "Optional helper that types into Gemini and reads replies back",
-                on = status.geminiAccessibility,
+                title = "Accessibility — Jarvis",
+                detail = "Active mode app wake, Gemini helper, and status indicator",
+                on = status.accessibility,
                 last = true,
                 onClick = { openAccessibilitySettings(context) },
             )
+        }
+        Block("Payment apps & quick toggle") {
+            Hint("When Jarvis accessibility is on, a standing status-bar icon is shown. Turn on the \"Jarvis\" Accessibility shortcut or add the \"Jarvis accessibility\" Quick Settings tile to toggle it off fast before banking or payment apps.")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppButton(if (status.accessibility) "Manage in Accessibility" else "Turn on in Accessibility", ButtonKind.Open) { openAccessibilitySettings(context) }
+                if (status.accessibility) {
+                    AppButton("Turn off now", ButtonKind.Secondary) {
+                        GeminiAccountWatcher.disable(context)
+                        refresh()
+                    }
+                }
+            }
         }
         Block("If a toggle is greyed out") {
             Hint("Android blocks Notification access and Accessibility toggles for apps installed outside the Play Store until you tap App info, ⋮, Allow restricted settings.")

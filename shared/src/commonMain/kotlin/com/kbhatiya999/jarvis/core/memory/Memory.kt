@@ -794,8 +794,9 @@ class Memory internal constructor(
             val row = com.kbhatiya999.jarvis.core.memory.local.WorkingSetReader.readRow(graph, tz, tracked, sentIds) ?: return null
             // 21/2.2 the base is replaced whole by what the real records say; the phone's changes are laid over it again.
             val fresh = com.kbhatiya999.jarvis.core.memory.local.WorkingSetReader.fromRow(row, now, connectionKey(), tz)
-            val copy = com.kbhatiya999.jarvis.core.memory.local.PhoneCopy(row, fresh.readAt, fresh.connection, fresh.tz, fresh.sync?.version)
+            val copy = com.kbhatiya999.jarvis.core.memory.local.PhoneCopy(row, fresh.readAt, fresh.connection, fresh.tz, fresh.sync?.version, fresh.maxUpdatedMs)
             val before = base?.syncVersion
+            val beforeMaxUpd = base?.maxUpdatedMs ?: baseSet?.maxUpdatedMs
             copyStore.save(copy)
             base = copy
             baseSet = fresh
@@ -803,12 +804,16 @@ class Memory internal constructor(
             if (fresh.history.isNotEmpty()) settings.ledger().let { l -> l.withHistory(fresh.history).let { m -> if (m !== l) settings.saveLedger(m) } }
             settleFromSync(fresh.sync, before)
             recomputeView()
+            val syncBumped = fresh.sync?.version != null && fresh.sync.version != before
+            val maxUpdChanged = fresh.maxUpdatedMs != null && fresh.maxUpdatedMs != beforeMaxUpd
+            val forceGraph = syncBumped || maxUpdChanged
+            refreshCatalogueIfStale(force = forceGraph)
+            refreshHorizonIfStale(force = forceGraph)
+            if (forceGraph) recomputeView()
             val ws = workingSet.value ?: fresh
             confirmBasics(ws)
             fillTimezone(ws)
             onWorkingSet?.invoke(ws)
-            refreshCatalogueIfStale()
-            refreshHorizonIfStale()
             admitSuggestions()
             admitReviews()
             ws
@@ -1290,6 +1295,13 @@ class Memory internal constructor(
         jarvis.chats.note(Message.ROUTE, "reconnect · asked Gemini on the web: ${SkillUpdate.RECONNECT_REQUEST} · I will read memory again when you are back")
         scheduleFollowUp()
         return note
+    }
+
+    /** 54/1.1 Opens Gemini Skills on the web and runs the Accessibility helper to delete (if installed) and recreate the skill with current Name, Description, and Instructions. */
+    fun recreateGeminiSkill(): String {
+        val host = handOffHost ?: return "This device cannot open Gemini."
+        val instructions = if (settings.convertStage == "FORMING" || settings.convertStage == "CHECKING") GeminiSkill.convertInstructions() else GeminiSkill.instructions()
+        return host.recreateSkillOnWeb(GeminiSkill.NAME, GeminiSkill.DESCRIPTION, instructions)
     }
 
     /** "Ask Gemini" with nothing pending: opens a new Gemini chat. */
@@ -2082,10 +2094,10 @@ class Memory internal constructor(
         fun min(ms: Long) = ((ms - start) / 60_000L).toInt()
         val dayMs = 86_400_000L
         val blocks = ArrayList<LivingDay.Block>()
-        ws.appointments.forEach { a -> val at = a.atMs ?: return@forEach; if (at in start until start + dayMs) blocks += LivingDay.Block(a.id, a.title, min(at), min(at + Lookahead.APPOINTMENT_DEFAULT_MS), LivingDay.BlockKind.APPOINTMENT) }
+        ws.appointments.forEach { a -> val at = a.atMs ?: return@forEach; if (at in start until start + dayMs) blocks += LivingDay.Block(a.id, a.title, min(at), min(at + Lookahead.APPOINTMENT_DEFAULT_MS), LivingDay.BlockKind.APPOINTMENT, prepLeadMin = a.prepLeadMin) }
         todaySlots(ws).filter { it.open && it.startMs != null && it.startMs >= start }.forEach { s ->
             val from = min(s.startMs!!); val to = s.endMs?.let { min(it) } ?: from
-            blocks += LivingDay.Block(s.routineId, s.title, from, maxOf(to, from), LivingDay.BlockKind.SLOT, flexible = to - from > LivingDay.SLOT_BLOCK_MAX_MIN)
+            blocks += LivingDay.Block(s.routineId, s.title, from, maxOf(to, from), LivingDay.BlockKind.SLOT, flexible = to - from > LivingDay.SLOT_BLOCK_MAX_MIN, prepLeadMin = s.prepLeadMin)
         }
         ws.intentions.filter { it.dueMs in start until start + dayMs && it.action != "remind" && it.moveId?.startsWith(RoutineSchedule.SLOT_PREFIX) != true && !ReadyChecks.isDerived(it.moveId) }.forEach { i ->
             blocks += LivingDay.Block(i.aboutId, i.about, min(i.dueMs), min(i.dueMs) + LivingDay.STEP_BLOCK_MIN, LivingDay.BlockKind.STEP)
@@ -2122,17 +2134,14 @@ class Memory internal constructor(
         }
         val fromBlocks = input.blocks.filter { it.kind != LivingDay.BlockKind.STEP && it.id != null }.map { b ->
             val n = needsOf(b.id, b.title)
-            ReadyChecks.Source(b.id!!, b.title, ms(b.startMin), null, n.needs, n.blockedBy, vis[b.id] ?: "normal")
+            ReadyChecks.Source(b.id!!, b.title, ms(b.startMin), null, n.needs, n.blockedBy, vis[b.id] ?: "normal", prepLeadMin = b.prepLeadMin)
         }
         return fromAnchors + fromBlocks
     }
 
     /** 40/6.2 The readiness checks Today shows: the check's time has come (the lead before the prerequisites are due), it has not started and was not answered "ready". */
-    fun readyCards(): List<ReadyChecks.Source> {
-        val lead = settings.readyLeadMin * 60_000L
-        val acked = settings.readyAcks(now)
-        return readySources().filter { it.open && it.atMs > now && it.deadlineMs - lead <= now && ReadyChecks.ackKey(it.id, it.atMs) !in acked }.sortedBy { it.deadlineMs }
-    }
+    fun readyCards(): List<ReadyChecks.Source> =
+        ReadyChecks.dueCards(readySources(), now, settings.readyLeadMin * 60_000L, settings.readyAcks(now))
 
     /** 40/6.2 "Ready": the person's own answer, kept on this phone for today. Changes nothing in the graph. */
     fun ackReady(s: ReadyChecks.Source) = settings.ackReady(ReadyChecks.ackKey(s.id, s.atMs), now)
@@ -3940,8 +3949,15 @@ class Memory internal constructor(
         val clock = jarvis.agent.clock
         val dayStr = clock.localDate(now)
         val startOfDayMs = clock.parseLocal("${dayStr}T00:00") ?: 0L
-        val slotIds = ws?.let { RoutineSchedule.slots(it, dayStr, startOfDayMs, clock::localDate, effectiveAnchors(), settings.freeFromHour, settings.sleepHours).map { s -> s.routineId }.toSet() }.orEmpty()
-        val routines = ws?.let { (it.routines + it.ruleRoutines.filter { r -> r.id in slotIds }).distinctBy { r -> r.id } }.orEmpty()
+        val slots = ws?.let { RoutineSchedule.slots(it, dayStr, startOfDayMs, clock::localDate, effectiveAnchors(), settings.freeFromHour, settings.sleepHours) }.orEmpty()
+        val slotById = slots.associateBy { it.routineId }
+        val sameDay = ws != null && clock.localDate(ws.readAt) == dayStr
+        val routines = ws?.let {
+            (it.routines + it.ruleRoutines)
+                .distinctBy { r -> r.id }
+                .filter { r -> r.id in slotById.keys }
+                .map { r -> if (sameDay) r else r.copy(reported = slotById[r.id]?.reported) }
+        }.orEmpty()
         val input = dayInput()
         val plan = input?.let { LivingDay.build(it) }
         val nowMin = input?.nowMin ?: ((now - startOfDayMs) / 60_000L).toInt().coerceIn(0, 1439)
@@ -3957,7 +3973,7 @@ class Memory internal constructor(
             if (!wall && settings.neo4jConfigured && settings.graphReady) {
                 try {
                     graph.run(
-                        "MATCH (w:Want {id: \$id}) CREATE (o:Obstacle {id: randomUUID(), title: \$what, status: 'active', created_at: datetime({timezone: \$tz}), updated_at: datetime({timezone: \$tz}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) CREATE (o)-[:BLOCKS]->(w) CREATE (ev:Event {id: randomUUID(), type: 'transition', title: 'blocked by: ' + \$what, at: datetime({timezone: \$tz}), created_at: datetime({timezone: \$tz}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) CREATE (ev)-[:ABOUT]->(w) RETURN o.id AS id",
+                        "MATCH (w:Want {id: \$id}) CREATE (o:Obstacle:Note {id: randomUUID(), title: \$what, status: 'active', created_at: datetime({timezone: \$tz}), updated_at: datetime({timezone: \$tz}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) CREATE (o)-[:BLOCKS]->(w) CREATE (ev:Event {id: randomUUID(), type: 'transition', title: 'blocked by: ' + \$what, at: datetime({timezone: \$tz}), created_at: datetime({timezone: \$tz}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) CREATE (ev)-[:ABOUT]->(w) RETURN o.id AS id",
                         kotlinx.serialization.json.buildJsonObject {
                             put("id", JsonPrimitive(id))
                             put("what", JsonPrimitive(what))
@@ -4584,7 +4600,7 @@ class Memory internal constructor(
         if (address.isBlank()) return done(null, "Enter the MCP address first.")
         jarvis.scope.launch {
             try {
-                done(oauth.beginSignIn(address), null)
+                done(oauth.beginSignIn(address, loginHint = settings.webEmail()), null)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: OAuthException) {
@@ -5197,6 +5213,7 @@ class Memory internal constructor(
             nudgeMs = nudgeMs,
             winStart = rt?.winStart ?: cat?.winStart,
             winEnd = rt?.winEnd ?: cat?.winEnd,
+            prepLeadMin = rt?.prepLeadMin ?: ap?.prepLeadMin ?: cat?.prepLeadMin,
             waitingOn = wf?.waitingOn?.takeIf { it.isNotBlank() } ?: cat?.waitingOn,
             wakeAtMs = wf?.wakeMs ?: cat?.wakeAtMs,
             heavy = heavy,
@@ -5626,6 +5643,7 @@ data class ItemDetail(
     val nudgeMs: Long?,
     val winStart: Long?,
     val winEnd: Long?,
+    val prepLeadMin: Int? = null,
     val waitingOn: String?,
     val wakeAtMs: Long?,
     val heavy: Boolean,

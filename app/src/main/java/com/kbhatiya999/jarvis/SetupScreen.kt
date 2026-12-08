@@ -210,7 +210,7 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppButton(if (settings.oauthSignedIn) "Sign in again" else "Sign in with Aura", if (settings.oauthSignedIn) ButtonKind.Secondary else ButtonKind.Done, enabled = !busy && settings.mcpUrl.isNotBlank(), compact = true) {
                         busy = true; status = "Opening Aura's sign-in…"; SignInStatus.message = null; SignInStatus.origin = "setup"; SetupState.part = SetupStepId.SIGN_IN
-                        memory.startSignIn { page, error -> busy = false; if (page != null) { status = "Finish in the browser: it brings you back."; openPage(context, page) } else { status = null; SignInStatus.message = "Failed: $error" } }
+                        memory.startSignIn { page, error -> busy = false; if (page != null) status = GeminiHandOff.launchAuraSignIn(context, settings.webEmail(), page) else { status = null; SignInStatus.message = "Failed: $error" } }
                     }
                     if (settings.oauthSignedIn && !settings.graphConnected) {
                         AppButton(if (checking) "Checking…" else "Check database", ButtonKind.Secondary, enabled = !checking, compact = true) {

@@ -41,7 +41,7 @@ class SkillPlanRecordTest {
     @Test fun routinesAreSchedulesNotMoves() {
         val q = Templates.cypher(SkillParts.SHAPE_ROUTINE)
         for (f in listOf("r.days", "r.rrule", "r.win_start", "r.win_end", "r.time_anchor", "r.essential")) assertTrue(f in q, f)
-        assertEquals(setOf("routine", "days", "rrule", "win_start", "win_end", "time_anchor", "essential", "target", "period", "days_allowed", "every_days", "every_from", "on_miss", "pause_until", "ends_on"), Templates.parameters(SkillParts.SHAPE_ROUTINE))
+        assertEquals(setOf("routine", "days", "rrule", "win_start", "win_end", "prep_lead_min", "time_anchor", "essential", "target", "period", "days_allowed", "every_days", "every_from", "on_miss", "pause_until", "ends_on"), Templates.parameters(SkillParts.SHAPE_ROUTINE))
         assertTrue("A routine is one node" in SkillParts.CHARTER_ROUTINES.text && "Never plan a separate nudge node for a routine-day" in SkillParts.CHARTER_ROUTINES.text)
         assertFalse(Regex("\\banchor\\b").containsMatchIn(gemini.replace("time_anchor", "")), "anchor is gone")
         assertFalse("offset_min" in gemini)
@@ -56,6 +56,6 @@ class SkillPlanRecordTest {
         val ids = listOf("graph.contract", "shape.contract", "shape.routine", "charter.plan", "charter.routines", "ask.contract", "query.contractAge", "query.stepLoad") + SkillParts.SHAPES.map { it.id }.filter { it.startsWith("shape.apply") }
         for (id in ids) assertTrue(SkillParts.ALL.single { it.id == id }.geminiOnly, id)
         for (lane in Lane.entries) { val t = SkillKit.compose(lane, "UTC", "", "now", 8, false); assertFalse("THE PLAN RECORD" in t || "Contract {id" in t, "$lane") }
-        assertEquals("21", SkillText.SKILL_VERSION)
+        assertEquals("22", SkillText.SKILL_VERSION)
     }
 }

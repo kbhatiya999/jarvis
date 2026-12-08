@@ -73,7 +73,10 @@ class Jarvis private constructor(val platform: Platform) {
             append("\nAnswer only what is planned next from this, and say it is the plan, not everything. How things stand (what is on, due, overdue, how something is going) and anything that should change their memory or plans goes to consult_mind.")
         }
         // 16/2.3: a long talk is not a reason to hand over; the owner wants to stay in it.
-        if (memory.enabled) append("\nIf they say to take this to Gemini, or want something only Gemini can do (deep research, long documents), call hand_to_gemini with the topic in their words, then follow its result: never say Gemini is open or that something is handed over before the result says so. A long talk by itself is no reason to hand over: stay in it.")
+        if (memory.enabled) {
+            append("\nIf they say to take this to Gemini, or want something only Gemini can do (deep research, long documents), call hand_to_gemini with the topic in their words, then follow its result: never say Gemini is open or that something is handed over before the result says so. A long talk by itself is no reason to hand over: stay in it.")
+            append("\nIf they ask you to make a note or save a question/topic for Gemini, call quick_capture (or consult_mind(kind=\"note\")) in that same turn—never claim you made a note or saved it for Gemini without calling a capture/note tool.")
+        }
         if (extra != null) append("\n\n").append(extra)
         // 22/4.2: not the whole chat: the end of the typed thread this talk continues, or the titles of the last few chats.
         val earlier = chats.voiceContext()

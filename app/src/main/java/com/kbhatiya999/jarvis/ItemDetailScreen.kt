@@ -267,6 +267,9 @@ fun ItemDetailScreen(vm: JarvisViewModel) {
                         Text(dueLine, fontSize = 14.sp)
                     }
                 }
+                detail.prepLeadMin?.takeIf { it > 0 }?.let { lead ->
+                    Text("Prep lead: ${lead}m before", fontSize = 14.sp, color = Ui.Muted)
+                }
                 detail.nudgeMs?.let {
                     Text("Nudge: ${clock.describe(it)}", fontSize = 14.sp, color = Ui.Accent)
                 }

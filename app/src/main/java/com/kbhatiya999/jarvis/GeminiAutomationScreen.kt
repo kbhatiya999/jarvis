@@ -33,11 +33,24 @@ fun GeminiAutomationScreen(vm: JarvisViewModel) {
         }
         Group("Typing into Gemini for me (experimental)") {
             PrefRow(
-                "Gemini helper",
-                if (helperOn) "On: types into Gemini (the app, or Chrome on the Gemini page only), switches to Task, starts Live, checks the account and reads the answer"
-                else "Off: turn it on in Accessibility settings to let Jarvis type in Gemini",
+                "Jarvis accessibility",
+                if (helperOn) "On: active mode app wake, types into Gemini (app or Chrome Gemini page), reads answers, and shows a status-bar indicator"
+                else "Off: turn it on in Accessibility settings for Active mode app wake and Gemini automation",
+                last = !helperOn,
             ) {
-                AppButton(if (helperOn) "Manage" else "Turn on", ButtonKind.Open) { openAccessibilitySettings(context) }
+                AppButton(if (helperOn) "Manage" else "Turn on", ButtonKind.Open, compact = helperOn) { openAccessibilitySettings(context) }
+            }
+            if (helperOn) {
+                PrefRow(
+                    "Turn off accessibility fast",
+                    "Pause Jarvis accessibility before opening banking or payment apps",
+                    last = true,
+                ) {
+                    AppButton("Turn off", ButtonKind.Secondary, compact = true) {
+                        GeminiAccountWatcher.disable(context)
+                        helperOn = false
+                    }
+                }
             }
             GroupNote("Works in both the Gemini Android app and Chrome web. A Gemini UI update can change selectors.")
             SettingRow("gemini-fill", vm)

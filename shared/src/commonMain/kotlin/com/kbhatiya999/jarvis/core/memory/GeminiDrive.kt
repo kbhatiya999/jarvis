@@ -10,7 +10,7 @@ object GeminiDrive {
         companion object { fun of(s: String?): Mode = entries.firstOrNull { it.name.equals(s, ignoreCase = true) } ?: OFF }
     }
 
-    enum class Step { SWITCH_TASK, FILL, SEND, LIVE, CHECK_ACCOUNT, WAIT_PAGE, WAIT_REPLY, READ_REPLY, NEW_CHAT, SPEAK, MIC }
+    enum class Step { SWITCH_TASK, FILL, SEND, LIVE, CHECK_ACCOUNT, WAIT_PAGE, WAIT_REPLY, READ_REPLY, NEW_CHAT, SPEAK, MIC, WAIT_SKILLS_PAGE, DELETE_SKILL, OPEN_CREATE_SKILL, FILL_SKILL, SAVE_SKILL, WAIT_AURA_PAGE, AURA_SIGN_IN }
 
     /**
      * The steps for an open of the Gemini app, in order. [hasPrompt]: something would be typed (none for "just open" or "talk"); [live] starts Gemini Live instead of typing; [checkAccount] reads which account it is on.
@@ -62,6 +62,22 @@ object GeminiDrive {
         if (readReply) { add(Step.WAIT_REPLY); add(Step.READ_REPLY) }
     }
 
+    /**
+     * 54/1.1 The steps for recreating the Jarvis skill on **Gemini Skills** in Chrome: wait for the Skills page, check account when readable, delete the existing skill if installed,
+     * open Create manually, fill Name, Description, and Instructions, then tap Create / Save and wait for completion.
+     */
+    fun planRecreateSkillWeb(checkAccount: Boolean): List<Step> = buildList {
+        add(Step.WAIT_SKILLS_PAGE)
+        if (checkAccount) add(Step.CHECK_ACCOUNT)
+        add(Step.DELETE_SKILL)
+        add(Step.OPEN_CREATE_SKILL)
+        add(Step.FILL_SKILL)
+        add(Step.SAVE_SKILL)
+    }
+
+    /** 55/1.1 The steps for signing into Aura Memory in Chrome via Google using the saved email. */
+    fun planAuraLoginWeb(): List<Step> = listOf(Step.WAIT_AURA_PAGE, Step.AURA_SIGN_IN)
+
     /** What to do after the account was read. [sends]: the next steps press send (or speak), which cannot be taken back. [strict]: an unreadable account stops those (the app); on the web it does not, the address asked Google for the account. */
     sealed interface Next {
         data class Continue(val note: String? = null) : Next
@@ -111,6 +127,19 @@ object GeminiDrive {
         by[Step.MIC]?.let { parts += if (it.ok) "Tapped the microphone: talk now." else "I could not tap the microphone (${it.note.ifBlank { "button not found" }}): tap it yourself." }
         by[Step.LIVE]?.let { parts += if (it.ok) "Started Gemini Live." else "I could not start Gemini Live (${it.note.ifBlank { "button not found" }}): tap it yourself." }
         by[Step.SPEAK]?.let { parts += if (it.ok) "Said your request into it (${it.note.ifBlank { "done" }})." else "I could not say it into Gemini Live (${it.note.ifBlank { "no voice" }}): say it yourself, it is copied." }
+        by[Step.WAIT_SKILLS_PAGE]?.takeIf { !it.ok }?.let { parts += "I could not reach the Gemini Skills page (${it.note.ifBlank { "it did not show up" }})." }
+        by[Step.DELETE_SKILL]?.let { parts += if (it.ok) { if (it.note.isNotBlank()) "The old skill was not installed (${it.note})." else "Deleted the old skill." } else "I could not delete the old skill (${it.note.ifBlank { "button not found" }})." }
+        by[Step.OPEN_CREATE_SKILL]?.takeIf { !it.ok }?.let { parts += "I could not open Create manually (${it.note.ifBlank { "menu not found" }})." }
+        by[Step.FILL_SKILL]?.let { r ->
+            parts += when {
+                !r.ok -> "I could not fill the skill fields (${r.note.ifBlank { "fields not found" }}): instructions are copied to paste yourself."
+                by[Step.SAVE_SKILL]?.ok == true -> "Filled Name, Description, and Instructions and saved the recreated skill."
+                by[Step.SAVE_SKILL] != null -> "Filled Name, Description, and Instructions, but could not save (${by.getValue(Step.SAVE_SKILL).note.ifBlank { "Save button did not finish" }}): tap Create or Save yourself."
+                else -> "Filled Name, Description, and Instructions: review and tap Create or Save."
+            }
+        }
+        by[Step.WAIT_AURA_PAGE]?.takeIf { !it.ok }?.let { parts += "I could not reach Aura's sign-in page (${it.note.ifBlank { "it did not show up" }})." }
+        by[Step.AURA_SIGN_IN]?.let { parts += if (it.ok) "Finished Aura sign-in in Chrome." else "Could not finish Aura sign-in automatically (${it.note.ifBlank { "finish in Chrome" }})." }
         accountLine?.let { parts += it }
         return parts.joinToString(" ")
     }
@@ -127,6 +156,18 @@ object GeminiDrive {
         if (u.isNullOrEmpty()) return hasComposer
         val host = u.substringBefore('/').substringBefore('?').substringBefore('#').substringBefore(':')
         return host == "gemini.google.com" // the whole host: "gemini.google.com.evil.com" is not it
+    }
+
+    /**
+     * 55/1.1 Host guard for Aura Memory OAuth automation in Chrome: allows only Aura's Auth0 host (`*.auth0.com`), Neo4j Aura login (`login.neo4j.com` / `auth.neo4j.com`),
+     * or Google Sign-In (`accounts.google.com`). Any other host is ignored.
+     */
+    fun isAuraLoginPage(urlBarText: String?, hasAuraUi: Boolean = false): Boolean {
+        val u = urlBarText?.trim()?.lowercase()?.removePrefix("https://")?.removePrefix("http://")?.removePrefix("www.")
+        if (u.isNullOrEmpty()) return hasAuraUi
+        val host = u.substringBefore('/').substringBefore('?').substringBefore('#').substringBefore(':')
+        return host == "login.neo4j.com" || host == "auth.neo4j.com" || host == "accounts.google.com" ||
+            (host.endsWith(".auth0.com") && host.length > ".auth0.com".length)
     }
 
     /**

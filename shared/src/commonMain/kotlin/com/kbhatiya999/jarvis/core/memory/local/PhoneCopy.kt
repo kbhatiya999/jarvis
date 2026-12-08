@@ -13,7 +13,14 @@ import kotlinx.serialization.json.longOrNull
  * `PhoneSync.version` Gemini had last written then ([syncVersion], null before Gemini ever synced). Graph-owned: replaced whole by every read, never edited by the phone. What the phone
  * changed since is in the change log ([PhoneChangeLog]); the view the screens use is [Overlay.apply] of the two.
  */
-data class PhoneCopy(val row: Map<String, JsonElement>, val readAt: Long, val connection: String, val tz: String, val syncVersion: Long? = null) {
+data class PhoneCopy(
+    val row: Map<String, JsonElement>,
+    val readAt: Long,
+    val connection: String,
+    val tz: String,
+    val syncVersion: Long? = null,
+    val maxUpdatedMs: Long? = null,
+) {
     /** The working set this base holds (without the phone's changes). */
     fun toWorkingSet(): WorkingSet = WorkingSetReader.fromRow(row, readAt, connection, tz)
 }
@@ -24,7 +31,7 @@ class PhoneCopyStore(private val platform: Platform) {
 
     private fun loadOwn(): PhoneCopy? = try {
         val o = Json.parseToJsonElement(platform.readFile(FILE) ?: return null) as? JsonObject ?: return null
-        PhoneCopy((o["row"] as? JsonObject) ?: return null, o.long("readAt") ?: 0L, o.str("connection").orEmpty(), o.str("tz") ?: "UTC", o.long("syncVersion"))
+        PhoneCopy((o["row"] as? JsonObject) ?: return null, o.long("readAt") ?: 0L, o.str("connection").orEmpty(), o.str("tz") ?: "UTC", o.long("syncVersion"), o.long("maxUpdatedMs"))
     } catch (e: Exception) {
         null
     }
@@ -47,7 +54,9 @@ class PhoneCopyStore(private val platform: Platform) {
     fun save(c: PhoneCopy) {
         platform.writeFile(FILE, JsonObject(mapOf(
             "readAt" to JsonPrimitive(c.readAt), "connection" to JsonPrimitive(c.connection), "tz" to JsonPrimitive(c.tz),
-            "syncVersion" to (c.syncVersion?.let { JsonPrimitive(it) } ?: JsonNull), "row" to JsonObject(c.row),
+            "syncVersion" to (c.syncVersion?.let { JsonPrimitive(it) } ?: JsonNull),
+            "maxUpdatedMs" to (c.maxUpdatedMs?.let { JsonPrimitive(it) } ?: JsonNull),
+            "row" to JsonObject(c.row),
         )).toString())
     }
 

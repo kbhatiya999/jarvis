@@ -30,6 +30,18 @@ class QuietJarvisTest {
         assertTrue("remind" in tools && "quick_capture" in tools, "unified voice memory tools are exposed")
     }
 
+    @Test fun quickCaptureCoversMidConversationGeminiNotesAndPromptForbidsHallucinatedNotes() {
+        jarvis.memory.settings.skillAdded = true
+        val quickCapture = jarvis.tools.memoryFunctions(enabled = true)
+            .single { it.toString().contains("\"${Tools.QUICK_CAPTURE}\"") }
+            .toString()
+        assertFalse("without discussing it" in quickCapture, "quick_capture is not limited to skipping discussion")
+        assertTrue("mid-conversation" in quickCapture && "make a note" in quickCapture && "Gemini" in quickCapture, quickCapture)
+        val prompt = jarvis.systemPrompt()
+        assertTrue("NOTE TAKING & GEMINI FOLLOW-UPS:" in prompt && Tools.QUICK_CAPTURE in prompt, prompt)
+        assertTrue("NEVER say \"I'm making a note\"" in prompt && "without calling a capture/note tool" in prompt, prompt)
+    }
+
     @Test fun nothingSpokenIsCanned() {
         // No spoken wake, already-awake or power-down lines remain to be recorded or played.
         val source = java.io.File("src/commonMain/kotlin/com/kbhatiya999/jarvis/core/ActiveMode.kt").readText()

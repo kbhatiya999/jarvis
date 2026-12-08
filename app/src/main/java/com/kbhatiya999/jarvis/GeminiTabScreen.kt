@@ -198,10 +198,17 @@ fun GeminiTabScreen(vm: JarvisViewModel) {
 
         // ---- reconnect
         Block("Reconnect") {
-            Hint("Types ${SkillUpdate.RECONNECT_REQUEST} into Gemini on the web as ${settings.webEmail() ?: "your Google account"} and sends it. Needs \"Jarvis Gemini helper\" on in Accessibility; stay on that page.")
+            Hint("Types ${SkillUpdate.RECONNECT_REQUEST} into Gemini on the web as ${settings.webEmail() ?: "your Google account"} and sends it. Needs \"Jarvis\" on in Accessibility; stay on that page.")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppButton("Reconnect Jarvis memory", ButtonKind.Primary) { note = memory.reconnectJarvisMemory() }
-                AppButton(if (helperOn) "Manage Gemini helper" else "Turn on Gemini helper", ButtonKind.Open) { openAccessibilitySettings(context) }
+                AppButton(if (helperOn) "Manage accessibility" else "Turn on accessibility", ButtonKind.Open) { openAccessibilitySettings(context) }
+                if (helperOn) {
+                    AppButton("Turn off accessibility", ButtonKind.Secondary) {
+                        GeminiAccountWatcher.disable(context)
+                        helperOn = false
+                        note = "Jarvis accessibility turned off."
+                    }
+                }
                 AppButton(if (reading) "Reading..." else "Read memory again", ButtonKind.Text) {
                     if (!reading) {
                         reading = true

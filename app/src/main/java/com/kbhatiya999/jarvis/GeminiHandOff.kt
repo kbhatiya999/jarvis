@@ -72,6 +72,23 @@ class GeminiHandOff(
     /** 34/1.4 The Gemini tab's Reconnect button: the web, the app in front, and the helper types and sends whatever the setting says. */
     override fun sendOnWeb(prompt: String): String = handOffImpl(prompt, interactive = true, GeminiTarget.WEB, forceSend = true)
 
+    /** 54/1.2 Opens Gemini Skills in Chrome for the chosen account and runs Accessibility automation to delete (if present) and recreate [name]. */
+    override fun recreateSkillOnWeb(name: String, description: String, instructions: String): String {
+        copyText(context, instructions, sensitive = false)
+        return try {
+            prepareForLaunch()
+            openInBrowser(context, GeminiLinks.skills(email()))
+            if (GeminiAccountWatcher.startSkillRecreate(context, email(), name, description, instructions)) {
+                "Opening Gemini Skills in Chrome to delete and recreate $name; stay on that page."
+            } else {
+                "Opened Gemini Skills and copied the instructions. Turn on \"Jarvis\" in Accessibility settings to automate deleting and recreating it."
+            }
+        } catch (e: Exception) {
+            JarvisLog.w("HandOff", "could not open Gemini Skills", e)
+            "Gemini Skills would not open (${e.message}). Instructions are copied to paste yourself."
+        }
+    }
+
     /** 46/1.2 Copies [prompt] to clipboard only without launching Gemini app or browser. */
     override fun copyOnly(prompt: String): String {
         copyText(context, prompt, sensitive = true)
@@ -140,7 +157,7 @@ class GeminiHandOff(
         val speak = speakForMe() && prompt != null
         val steps = GeminiDrive.plan(mode, hasPrompt = prompt != null, live = false, checkAccount = true, readReply = readReply(), speak = speak)
         if (GeminiAccountWatcher.start(context, steps, prompt, email(), switchAccount = switchAccount(), sendUnreadable = sendUnreadable())) return if (speak) " I will start Gemini Live and say it for you." else ""
-        return if ((mode != GeminiDrive.Mode.OFF || speak) && prompt != null) " To have it done for you, turn on \"Jarvis Gemini helper\" in Accessibility settings." else ""
+        return if ((mode != GeminiDrive.Mode.OFF || speak) && prompt != null) " To have it done for you, turn on \"Jarvis\" in Accessibility settings." else ""
     }
 
     /**
@@ -152,7 +169,7 @@ class GeminiHandOff(
         val steps = GeminiDrive.planWeb(mode, hasPrompt = prompt != null, checkAccount = true, readReply = readReply())
         if (steps.isEmpty()) return ""
         if (GeminiAccountWatcher.start(context, steps, prompt, email(), web = true)) return " I will type it into Gemini" + (if (mode == GeminiDrive.Mode.SEND) " and press send" else "") + "; stay on that page."
-        return " To have it typed for you, turn on \"Jarvis Gemini helper\" in Accessibility settings."
+        return " To have it typed for you, turn on \"Jarvis\" in Accessibility settings."
     }
 
     /** 14/9.1 Gemini opens (the app or Chrome, as [target] says) and the helper taps the microphone in its composer: dictation, not Gemini Live. */
@@ -163,7 +180,7 @@ class GeminiHandOff(
             context.startActivity(target(target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             val steps = if (web) GeminiDrive.planMicWeb() else GeminiDrive.plan(GeminiDrive.Mode.OFF, hasPrompt = false, live = false, checkAccount = false, mic = true)
             if (GeminiAccountWatcher.start(context, steps, null, email(), web = web)) "Opening Gemini with the microphone."
-            else "Gemini is open. Turn on \"Jarvis Gemini helper\" in Accessibility settings so I can tap the microphone, or tap it yourself."
+            else "Gemini is open. Turn on \"Jarvis\" in Accessibility settings so I can tap the microphone, or tap it yourself."
         } catch (e: Exception) {
             JarvisLog.w("HandOff", "could not open Gemini", e)
             "Gemini would not open (${e.message})."
@@ -176,7 +193,7 @@ class GeminiHandOff(
         return try {
             context.startActivity(appIntent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             if (GeminiAccountWatcher.start(context, GeminiDrive.plan(GeminiDrive.Mode.OFF, hasPrompt = false, live = true, checkAccount = false), null, email())) "Opening Gemini Live."
-            else "Gemini is open. Turn on \"Jarvis Gemini helper\" in Accessibility settings so I can start Gemini Live, or tap it yourself."
+            else "Gemini is open. Turn on \"Jarvis\" in Accessibility settings so I can start Gemini Live, or tap it yourself."
         } catch (e: Exception) {
             JarvisLog.w("HandOff", "could not open Gemini", e)
             "Gemini would not open (${e.message})."
@@ -263,6 +280,17 @@ class GeminiHandOff(
             } catch (e: Exception) {
                 JarvisLog.w("HandOff", "no browser for the selector intent, using a plain view", e)
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+
+        /** 55/1.2 Opens Neo4j Aura's OAuth [authorizeUrl] in Chrome and arms Accessibility automation to sign in via Continue with Google using [email]. */
+        fun launchAuraSignIn(context: Context, email: String?, authorizeUrl: String): String {
+            openInBrowser(context, authorizeUrl)
+            val automated = !email.isNullOrBlank() && GeminiAccountWatcher.startAuraSignIn(context, email)
+            return when {
+                automated -> "Opening Aura sign-in in Chrome using $email (Continue with Google)…"
+                !email.isNullOrBlank() -> "Finish signing in as $email in the browser (tap Continue with Google). Turn on \"Jarvis\" in Accessibility settings to automate this."
+                else -> "Finish signing in in the browser. Add your Google email in Settings → Google accounts to pre-fill it."
             }
         }
 

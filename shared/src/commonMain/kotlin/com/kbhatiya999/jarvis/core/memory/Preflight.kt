@@ -10,8 +10,7 @@ object Preflight {
         MIC("Microphone"),
         NOTIFICATIONS("Notifications"),
         BATTERY("Battery unrestricted"),
-        APP_WATCHER("Accessibility — Jarvis active mode"),
-        GEMINI_HELPER("Accessibility — Jarvis Gemini helper"),
+        ACCESSIBILITY("Accessibility — Jarvis"),
         ASSISTANT("Default Digital Assistant"),
         SPEECH_MODEL("Offline speech model (40 MB)"),
         ACTIVE_MODE("Active mode service"),
@@ -36,8 +35,7 @@ object Preflight {
         val micGranted: Boolean,
         val notificationsEnabled: Boolean,
         val batteryUnrestricted: Boolean,
-        val appWatcherEnabled: Boolean,
-        val geminiHelperEnabled: Boolean,
+        val accessibilityEnabled: Boolean,
         val assistantDefault: Boolean,
         val wakeModelReady: Boolean,
         val activeRunning: Boolean,
@@ -74,8 +72,8 @@ object Preflight {
                 if (!s.micGranted) add(Item(Fix.MIC, hard = true, "Needed so Jarvis can listen to your voice."))
                 if (!s.notificationsEnabled) add(Item(Fix.NOTIFICATIONS, hard = true, "Needed to keep Active mode running as a foreground service."))
                 if (!s.batteryUnrestricted) add(Item(Fix.BATTERY, hard = false, "Recommended so Android doesn't kill Active mode in the background."))
-                if (!s.appWatcherEnabled && !s.assistantDefault) {
-                    add(Item(Fix.APP_WATCHER, hard = false, "Recommended (or set Default Assistant) to restart voice talks from the background."))
+                if (!s.accessibilityEnabled && !s.assistantDefault) {
+                    add(Item(Fix.ACCESSIBILITY, hard = false, "Recommended (or set Default Assistant) to restart voice talks from the background."))
                 }
             }
 
@@ -84,8 +82,8 @@ object Preflight {
                 if (!s.notificationsEnabled) add(Item(Fix.NOTIFICATIONS, hard = true, "Needed to keep Hyper listening alive in the background."))
                 if (!s.wakeModelReady) add(Item(Fix.SPEECH_MODEL, hard = true, "Hyper listening requires downloading the 40 MB offline speech model."))
                 if (!s.batteryUnrestricted) add(Item(Fix.BATTERY, hard = false, "Recommended so always-on wake listening isn't stopped by battery optimization."))
-                if (!s.appWatcherEnabled && !s.assistantDefault) {
-                    add(Item(Fix.APP_WATCHER, hard = false, "Recommended (or set Default Assistant) for background wake reliability."))
+                if (!s.accessibilityEnabled && !s.assistantDefault) {
+                    add(Item(Fix.ACCESSIBILITY, hard = false, "Recommended (or set Default Assistant) for background wake reliability."))
                 }
             }
 
@@ -100,8 +98,8 @@ object Preflight {
                 if (!s.wakeModelReady) add(Item(Fix.SPEECH_MODEL, hard = true, "Offline \"Jarvis\" wake word requires the 40 MB speech model."))
                 if (!s.activeRunning) add(Item(Fix.ACTIVE_MODE, hard = true, "Active mode must be ON for always-on \"Jarvis\" wake listening."))
                 if (!s.batteryUnrestricted) add(Item(Fix.BATTERY, hard = false, "Recommended so Android doesn't pause wake listening."))
-                if (!s.appWatcherEnabled && !s.assistantDefault) {
-                    add(Item(Fix.APP_WATCHER, hard = false, "Recommended (or set Default Assistant) to recover if Android stops the service."))
+                if (!s.accessibilityEnabled && !s.assistantDefault) {
+                    add(Item(Fix.ACCESSIBILITY, hard = false, "Recommended (or set Default Assistant) to recover if Android stops the service."))
                 }
             }
 
@@ -109,8 +107,8 @@ object Preflight {
                 if (!s.micGranted) add(Item(Fix.MIC, hard = true, "Needed for spoken conversations."))
                 if (!s.notificationsEnabled) add(Item(Fix.NOTIFICATIONS, hard = true, "Needed for Active mode and fallback notifications."))
                 if (!s.batteryUnrestricted) add(Item(Fix.BATTERY, hard = false, "Recommended so Android keeps Active mode alive."))
-                if (!s.appWatcherEnabled && !s.assistantDefault) {
-                    add(Item(Fix.APP_WATCHER, hard = false, "Recommended (or set Default Assistant) so Jarvis can speak up from the background."))
+                if (!s.accessibilityEnabled && !s.assistantDefault) {
+                    add(Item(Fix.ACCESSIBILITY, hard = false, "Recommended (or set Default Assistant) so Jarvis can speak up from the background."))
                 }
             }
 
@@ -128,12 +126,12 @@ object Preflight {
             }
 
             Target.GEMINI_FILL -> {
-                if (!s.geminiHelperEnabled) add(Item(Fix.GEMINI_HELPER, hard = true, "Turn on \"Jarvis Gemini helper\" in Accessibility to fill Gemini automatically."))
+                if (!s.accessibilityEnabled) add(Item(Fix.ACCESSIBILITY, hard = true, "Turn on \"Jarvis\" in Accessibility to fill Gemini automatically."))
                 addGeminiSetupRecommendations(s)
             }
 
             Target.GEMINI_READ_REPLY -> {
-                if (!s.geminiHelperEnabled) add(Item(Fix.GEMINI_HELPER, hard = true, "Turn on \"Jarvis Gemini helper\" in Accessibility to read replies back."))
+                if (!s.accessibilityEnabled) add(Item(Fix.ACCESSIBILITY, hard = true, "Turn on \"Jarvis\" in Accessibility to read replies back."))
                 if (s.fillMode == "off") add(Item(Fix.ENABLE_TYPING, hard = true, "Set \"Fill Gemini for me\" to Type or Type & send so a message is filled first."))
                 if (!s.handOffInBrowser && s.speakForMe) add(Item(Fix.DISABLE_SPEAK_FOR_ME, hard = true, "Turn off \"Speak for me in Gemini Live\" (Gemini Live voice doesn't return text answers)."))
                 if (!s.notificationsEnabled) add(Item(Fix.NOTIFICATIONS, hard = true, "Allow notifications so Jarvis can notify you when Gemini's answer arrives."))
@@ -141,7 +139,7 @@ object Preflight {
             }
 
             Target.GEMINI_SWITCH_ACCOUNT -> {
-                if (!s.geminiHelperEnabled) add(Item(Fix.GEMINI_HELPER, hard = true, "Turn on \"Jarvis Gemini helper\" in Accessibility."))
+                if (!s.accessibilityEnabled) add(Item(Fix.ACCESSIBILITY, hard = true, "Turn on \"Jarvis\" in Accessibility."))
                 if (s.handOffInBrowser) add(Item(Fix.USE_GEMINI_APP, hard = true, "Gemini app only: turn off \"Open Gemini in the browser\" to target the Gemini app."))
                 if (!s.geminiAppInstalled) add(Item(Fix.GEMINI_APP_INSTALL, hard = true, "Gemini Android app is not installed on this phone."))
                 if (!s.hasGoogleEmail) add(Item(Fix.GOOGLE_EMAIL, hard = true, "Set your Google email so Jarvis knows which account to switch to."))
@@ -150,14 +148,14 @@ object Preflight {
             }
 
             Target.GEMINI_SPEAK_FOR_ME -> {
-                if (!s.geminiHelperEnabled) add(Item(Fix.GEMINI_HELPER, hard = true, "Turn on \"Jarvis Gemini helper\" in Accessibility."))
+                if (!s.accessibilityEnabled) add(Item(Fix.ACCESSIBILITY, hard = true, "Turn on \"Jarvis\" in Accessibility."))
                 if (s.handOffInBrowser) add(Item(Fix.USE_GEMINI_APP, hard = true, "Gemini app only: turn off \"Open Gemini in the browser\" to start Gemini Live in the app."))
                 if (!s.geminiAppInstalled) add(Item(Fix.GEMINI_APP_INSTALL, hard = true, "Gemini Android app is not installed on this phone."))
                 addGeminiSetupRecommendations(s)
             }
 
             Target.GEMINI_SEND_UNREADABLE -> {
-                if (!s.geminiHelperEnabled) add(Item(Fix.GEMINI_HELPER, hard = true, "Turn on \"Jarvis Gemini helper\" in Accessibility."))
+                if (!s.accessibilityEnabled) add(Item(Fix.ACCESSIBILITY, hard = true, "Turn on \"Jarvis\" in Accessibility."))
                 if (s.handOffInBrowser) add(Item(Fix.USE_GEMINI_APP, hard = true, "Gemini app only: turn off \"Open Gemini in the browser\" to apply this to the Gemini app."))
                 if (!s.geminiAppInstalled) add(Item(Fix.GEMINI_APP_INSTALL, hard = true, "Gemini Android app is not installed on this phone."))
                 if (s.fillMode != "send" && !s.speakForMe) {

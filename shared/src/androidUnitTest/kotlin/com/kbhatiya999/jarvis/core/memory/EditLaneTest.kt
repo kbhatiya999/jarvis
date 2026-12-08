@@ -317,6 +317,10 @@ class EditLaneTest {
     @Test fun theNoteToolIsOfferedAndMarkIsLimitedToHowSomethingWent() {
         assertTrue(EditTools.all.any { it.name == EditTools.NOTE })
         assertTrue("call note" in SkillParts.HOST_EDIT && "mark only when" in SkillParts.HOST_EDIT && "hurdle" !in SkillParts.HOST_EDIT.lowercase() && "hurdle" !in EditTools.note.description.lowercase())
+        assertTrue("what they told you in the past" in SkillParts.HOST_EDIT && "call truth to read memory" in SkillParts.HOST_EDIT, SkillParts.HOST_EDIT)
+        assertTrue("save a question/topic for Gemini" in SkillParts.HOST_EDIT, SkillParts.HOST_EDIT)
+        assertTrue("earlier conversations/notes" in EditTools.truth.description && "missing context" in EditTools.truth.description, EditTools.truth.description)
+        assertTrue("queued for Gemini" in EditTools.note.description && "make a note" in EditTools.note.description, EditTools.note.description)
     }
 
     @Test fun everyModelFailingOffloadsInsteadOfLosingTheRequest() = runBlocking<Unit> {

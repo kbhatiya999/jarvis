@@ -148,6 +148,11 @@ class McpOAuthTest {
         assertNull(p["audience"], "Aura's Auth0 refuses an audience parameter (\"Service not found\"): only resource is sent")
         assertTrue("offline_access" in p["scope"]!!.split(" "), "a refresh token needs offline_access")
         assertTrue(p["state"]!!.length >= 16)
+        assertNull(p["login_hint"])
+
+        val withHint = Url(oauth(aura).beginSignIn(MCP, loginHint = "  Me@Example.COM ")).parameters
+        assertEquals("Me@Example.COM", withHint["login_hint"])
+        assertNull(Url(oauth(aura).beginSignIn(MCP, loginHint = "not-an-email")).parameters["login_hint"])
     }
 
     @Test fun theCodeIsTradedWithTheVerifierThatMatchesTheChallenge() = runBlocking {

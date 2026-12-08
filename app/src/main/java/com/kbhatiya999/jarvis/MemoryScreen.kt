@@ -263,6 +263,11 @@ private fun OAuthFields(vm: JarvisViewModel) {
     } else {
         Note("Only a sign-in token Aura can revoke is kept here. The same address goes in Gemini's connector.")
     }
+    val googleEmail = settings.webEmail()
+    Note(
+        if (googleEmail != null) "Google sign-in email: $googleEmail (Continue with Google)"
+        else "Google sign-in email: Not set — add it in Google accounts to pre-fill Aura sign-in.",
+    )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (dirty && normalizedInput.isNotBlank()) {
             AppButton("Save MCP", ButtonKind.Done, enabled = !busy, compact = true) {
@@ -304,14 +309,14 @@ private fun OAuthFields(vm: JarvisViewModel) {
             memory.startSignIn { page, error ->
                 busy = false
                 if (page != null) {
-                    result = "Finish signing in in the browser. It brings you back here."
-                    openPage(context, page)
+                    result = GeminiHandOff.launchAuraSignIn(context, settings.webEmail(), page)
                 } else {
                     resultOk = false
                     result = "Failed: $error"
                 }
             }
         }
+        AppButton("Google account", ButtonKind.Open, enabled = !busy, compact = true) { vm.open("google-account", "memory-login") }
         if (signedIn) {
             AppButton("Sign out", ButtonKind.Secondary, enabled = !busy, compact = true) {
                 memory.signOut()

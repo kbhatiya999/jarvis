@@ -143,6 +143,7 @@ class MainActivity : ComponentActivity() {
                         vm.screen == "google-account" -> GoogleAccountScreen(vm)
                         vm.screen == "advanced" -> AdvancedScreen(vm)
                         vm.screen == "help" -> HelpScreen(vm)
+                        vm.screen == "glossary" -> GlossaryScreen(vm)
                         vm.screen == "languages" -> LanguagesScreen(vm)
                         vm.screen == "check" -> CheckScreen(vm)
                         vm.screen == "logs" -> LogsScreen(vm)
@@ -186,6 +187,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        GeminiAccountWatcher.syncIndicator(this)
         val jarvis = AndroidPlatform.jarvis(this)
         jarvis.relay.pollAsync()
         // v3: run what was waiting, and see what the Gemini app wrote since a hand-off.

@@ -226,9 +226,16 @@ fun NowScreen(vm: JarvisViewModel) {
                 ) { showRoutines = !showRoutines }
                 if (showRoutines) {
                     state.routines.routines.forEachIndexed { idx, r ->
+                        val windowSub = r.winStart?.let { wsMin ->
+                            val we = r.winEnd?.takeIf { it > wsMin }?.let { "–${com.kbhatiya999.jarvis.core.memory.LivingDay.hhmm(it.toInt())}" }.orEmpty()
+                            "${com.kbhatiya999.jarvis.core.memory.LivingDay.hhmm(wsMin.toInt())}$we"
+                        } ?: r.timeAnchor?.takeIf { it.isNotBlank() }
+                        val sub = listOfNotNull(windowSub, if (r.essential) "Essential" else null)
+                            .joinToString(" · ")
+                            .ifEmpty { null }
                         PrefRow(
                             r.title,
-                            if (r.essential) "Essential" else null,
+                            sub,
                             onClick = { vm.openItem(r.id, "now") },
                             last = idx == state.routines.routines.lastIndex,
                             leading = {

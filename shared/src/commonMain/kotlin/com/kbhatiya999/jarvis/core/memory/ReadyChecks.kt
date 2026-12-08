@@ -48,12 +48,21 @@ object ReadyChecks {
         else -> null
     }
 
-    /** What an item with a time needs before it starts. [readyByMs] is when the prerequisites must be done (an anchor's `ready_by`), else [atMs]. */
+    /** What an item with a time needs before it starts. [readyByMs] is when the prerequisites must be done (an anchor's `ready_by`), else [atMs]. [prepLeadMin] optionally enables & sizes advance prep nudges per item. */
     data class Source(
-        val id: String, val title: String, val atMs: Long, val readyByMs: Long?, val needs: List<String>, val blockedBy: List<String>, val visibility: String = "normal",
+        val id: String,
+        val title: String,
+        val atMs: Long,
+        val readyByMs: Long?,
+        val needs: List<String>,
+        val blockedBy: List<String>,
+        val visibility: String = "normal",
+        val prepLeadMin: Int? = null,
     ) {
+        val hasPrepLead get() = (prepLeadMin ?: 0) > 0
         val deadlineMs get() = readyByMs?.takeIf { it < atMs } ?: atMs
-        val open get() = needs.isNotEmpty() || blockedBy.isNotEmpty()
+        val open get() = needs.isNotEmpty() || blockedBy.isNotEmpty() || hasPrepLead
+        fun effectiveLeadMs(defaultLeadMs: Long): Long = prepLeadMin?.takeIf { it > 0 }?.let { it * 60_000L } ?: defaultLeadMs
     }
 
     private fun joinNames(names: List<String>): String = when (names.size) { 0 -> ""; 1 -> names[0]; else -> names.dropLast(1).joinToString(", ") + " and " + names.last() }
@@ -66,7 +75,8 @@ object ReadyChecks {
         return when {
             s.needs.isNotEmpty() && s.blockedBy.isEmpty() -> "$who at $at: are ${joinNames(s.needs)} ready?"
             s.needs.isNotEmpty() -> "$who at $at: are ${joinNames(s.needs)} ready, and is ${joinNames(s.blockedBy)} out of the way?"
-            else -> "$who at $at: is ${joinNames(s.blockedBy)} out of the way?"
+            s.blockedBy.isNotEmpty() -> "$who at $at: is ${joinNames(s.blockedBy)} out of the way?"
+            else -> "Prep for $who at $at."
         }
     }
 
@@ -83,8 +93,16 @@ object ReadyChecks {
      */
     fun readiness(sources: List<Source>, now: Long, leadMs: Long, acked: Set<String>, time: (Long) -> String): List<Intention> =
         sources.filter { it.open && it.atMs > now && ackKey(it.id, it.atMs) !in acked }.map { s ->
-            Intention(s.id, s.title, s.deadlineMs - leadMs, ACTION_READY, readyWords(s, time), READY_PREFIX + ackKey(s.id, s.atMs), s.visibility, "phone")
+            Intention(s.id, s.title, s.deadlineMs - s.effectiveLeadMs(leadMs), ACTION_READY, readyWords(s, time), READY_PREFIX + ackKey(s.id, s.atMs), s.visibility, "phone")
         }.sortedBy { it.dueMs }
+
+    /** Sources whose prep/readiness window has arrived and have not yet started or been acked. */
+    fun dueCards(sources: List<Source>, now: Long, defaultLeadMs: Long, acked: Set<String>): List<Source> =
+        sources.filter {
+            it.open && it.atMs > now &&
+                it.deadlineMs - it.effectiveLeadMs(defaultLeadMs) <= now &&
+                ackKey(it.id, it.atMs) !in acked
+        }.sortedBy { it.deadlineMs }
 
     /** A hard deadline as the sentinel sees it. [planned] is true when a step is planned for it; [squeezed] when the lookahead says there is little room before it. */
     data class Deadline(

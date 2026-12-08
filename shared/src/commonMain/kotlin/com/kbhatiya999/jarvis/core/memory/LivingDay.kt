@@ -53,7 +53,7 @@ object LivingDay {
     }
 
     /** One thing today with a time: [flexible] ones are only shown, they do not take time from the free slots. */
-    data class Block(val id: String?, val title: String, val startMin: Int, val endMin: Int, val kind: BlockKind, val flexible: Boolean = false)
+    data class Block(val id: String?, val title: String, val startMin: Int, val endMin: Int, val kind: BlockKind, val flexible: Boolean = false, val prepLeadMin: Int? = null)
 
     /** What an item needs first and what is in its way, by title (from the catalogue's `needs` and `blocked_by`). */
     data class Needs(val needs: List<String> = emptyList(), val blockedBy: List<String> = emptyList()) {

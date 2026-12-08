@@ -26,11 +26,11 @@ interface HandOffHost {
     /** 16/6.2: takes the "N changes ready" notification away (the talks were handed off). */
     fun clearChangesReady() {}
 
-    /**
-     * 34/1.4 Opens Gemini on the web as the chosen account and has the helper type [prompt] and press send, whatever the "Type and send" setting says (the person tapped a button that says so). Chrome, the Gemini page only,
-     * the same helper and steps as [handOff] on the web. Returns one line to tell the person.
-     */
+    /** 34/1.4 Opens Gemini on the web as the chosen account and has the helper type [prompt] and press send, whatever the "Type and send" setting says (the person tapped a button that says so). Chrome, the Gemini page only, the same helper and steps as [handOff] on the web. Returns one line to tell the person. */
     fun sendOnWeb(prompt: String): String = "This device cannot open Gemini."
+
+    /** 54/1.1 Opens Gemini Skills on the web as the chosen account and runs Accessibility automation to delete (if installed) and recreate the skill with [name], [description], and [instructions]. */
+    fun recreateSkillOnWeb(name: String, description: String, instructions: String): String = "This device cannot open Gemini."
 
     /** 36/3.1 Offers the Gemini tab instead of opening Gemini (a notification whose tap opens the tab, where the one hand-off action is); [waiting] is how many requests wait. Returns one line to tell the person. */
     fun offerTab(waiting: Int): String = "This device cannot open Gemini."

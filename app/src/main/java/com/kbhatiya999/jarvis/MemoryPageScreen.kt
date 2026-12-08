@@ -72,14 +72,18 @@ fun MemoryScreen(vm: JarvisViewModel) {
             }
             if (state == MemoryState.NO_LOGIN) {
                 if (settings.connectionMode == ConnectionMode.OAUTH && settings.mcpUrl.isNotBlank()) {
+                    val googleEmail = settings.webEmail()
+                    Note(
+                        if (googleEmail != null) "Uses Google account: $googleEmail (Continue with Google)"
+                        else "Set your Google email in Google accounts to pre-fill Continue with Google.",
+                    )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         AppButton(if (busy) "Opening…" else "Sign in with Aura", ButtonKind.Done, enabled = !busy, compact = true) {
                             busy = true; resultOk = null; result = "Opening Aura's sign-in…"; SignInStatus.message = null; SignInStatus.origin = "memory"
                             memory.startSignIn { page, error ->
                                 busy = false
                                 if (page != null) {
-                                    result = "Finish signing in in the browser. It brings you back here."
-                                    openPage(context, page)
+                                    result = GeminiHandOff.launchAuraSignIn(context, settings.webEmail(), page)
                                 } else {
                                     resultOk = false
                                     result = "Failed: $error"
@@ -94,6 +98,7 @@ fun MemoryScreen(vm: JarvisViewModel) {
                                 result = ok ?: "Failed: ${error ?: "could not verify MCP."}"
                             }
                         }
+                        AppButton("Google account", ButtonKind.Open, enabled = !busy, compact = true) { vm.open("google-account", "memory") }
                         AppButton("Edit MCP & login", ButtonKind.Open, enabled = !busy, compact = true) { login() }
                     }
                 } else {

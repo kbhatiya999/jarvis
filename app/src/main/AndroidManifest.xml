@@ -144,17 +144,19 @@
             android:permission="android.permission.BIND_VOICE_INTERACTION" />
 
         <service
-            android:name=".AppWatcher"
-            android:exported="false"
-            android:label="@string/app_watcher_label"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            android:name=".AccessibilityTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_a11y_status"
+            android:label="@string/a11y_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/app_watcher" />
         </service>
+
+        <receiver
+            android:name=".AccessibilityDisableReceiver"
+            android:exported="false" />
         <activity
             android:name=".ShareReceiverActivity"
             android:exported="true"

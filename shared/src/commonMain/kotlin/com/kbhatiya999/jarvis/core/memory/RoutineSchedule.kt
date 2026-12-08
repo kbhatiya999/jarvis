@@ -59,6 +59,7 @@ object RoutineSchedule {
          * [fallbackRaiseMs] when to raise a slot with no window (the evening, 18:00), null for the plain rhythms, which never had one.
          */
         val remaining: Int? = null, val daysLeft: Int? = null, val overdueDays: Int? = null, val mustRaise: Boolean = true, val fallbackRaiseMs: Long? = null,
+        val prepLeadMin: Int? = null,
     ) {
         /** One slot a day per routine: `<routine id>|<day>`, the same key as the report Event. */
         val key get() = "$routineId|$day"
@@ -236,7 +237,7 @@ object RoutineSchedule {
             must = overdue > 0 && overdue * 2 >= (r.rhythm.everyDays ?: 1)
             fallback = dayStartMs + EVENING_MINUTE * 60_000L
         }
-        return Slot(r.id, r.title, day.toString(), start?.let { dayStartMs + it * 60_000L }, end?.let { dayStartMs + it * 60_000L }, r.essential, r.tied, r.reported, r.visibility, remaining, daysLeft, overdue, must, fallback)
+        return Slot(r.id, r.title, day.toString(), start?.let { dayStartMs + it * 60_000L }, end?.let { dayStartMs + it * 60_000L }, r.essential, r.tied, r.reported, r.visibility, remaining, daysLeft, overdue, must, fallback, r.prepLeadMin)
     }
 
     /** The minute of the day (18:00) a windowless floating slot is raised at, when it is essential and must be raised. */
@@ -252,9 +253,9 @@ object RoutineSchedule {
         ordered(routines.filter { appliesOn(it, day, nextDueDay(it), today) }.map { slotOf(it, day, dayStartMs, today, nextDueDay(it)) })
 
     /**
-     * The slots of a working set for the local day [today] ("2026-12-02", the clock's `localDate`) that starts at [dayStartMs]; [dayOf] gives the local day of an instant. The routines the graph chose for
-     * today (its `days` and `next_due_at` test, in the person's zone) are today's without a second test; those read only for their `rrule` are tested here. Empty when the working set was read on another
-     * day: its reports would be yesterday's, and a stale slot must never be raised.
+     * The slots of a working set for the local day [today] ("2026-12-02", the clock's `localDate`) that starts at [dayStartMs]; [dayOf] gives the local day of an instant. When [ws.readAt] is from today,
+     * the routines the graph chose (`ws.routines`) plus applicable `ws.ruleRoutines` are included; when [ws.readAt] is from an earlier day (midnight rollover), yesterday's `reported` scalar is ignored
+     * (using only ISO-dated `r.reports`) and both `ws.routines` and `ws.ruleRoutines` are evaluated against [today].
      */
     fun slots(
         ws: WorkingSet,
@@ -265,13 +266,21 @@ object RoutineSchedule {
         freeFromHour: Int = 0,
         sleepHours: Int = 0,
     ): List<Slot> {
-        if (dayOf(ws.readAt) != today) return emptyList()
         val day = Day.parse(today) ?: return emptyList()
-        val chosen = ws.routines.filter { inForce(it, day) }
-        val ids = chosen.map { it.id }.toSet()
+        val sameDay = dayOf(ws.readAt) == today
         fun due(r: WorkingSet.Routine) = r.nextDueMs?.let { ms -> Day.parse(dayOf(ms)) }
-        val byRule = ws.ruleRoutines.filter { it.id !in ids && appliesOn(it, day, due(it), day) }
-        return ordered((chosen + byRule).map { slotOf(it, day, dayStartMs, day, due(it), anchors, freeFromHour, sleepHours) })
+        val active = if (sameDay) {
+            val chosen = ws.routines.filter { inForce(it, day) }
+            val ids = chosen.map { it.id }.toSet()
+            val byRule = ws.ruleRoutines.filter { it.id !in ids && appliesOn(it, day, due(it), day) }
+            chosen + byRule
+        } else {
+            (ws.routines + ws.ruleRoutines)
+                .distinctBy { it.id }
+                .map { it.copy(reported = typeOn(it.reports, day)) }
+                .filter { appliesOn(it, day, due(it), day) }
+        }
+        return ordered(active.map { slotOf(it, day, dayStartMs, day, due(it), anchors, freeFromHour, sleepHours) })
     }
 
     /** The slots that may be raised: open, essential or tied, with a window, not already talked about since the window ended ([talkedAbout]: item id and when it came up), and not long past. */
@@ -283,10 +292,19 @@ object RoutineSchedule {
             Intention(s.routineId, s.title, at, "check-in", "the window of this routine ends", SLOT_PREFIX + s.key, s.visibility, "phone")
         }
 
-    /** The planned steps left once those the schedule covers are dropped: a step about a routine that has a slot today, written by anyone but the phone, is one of the skill's per-day Moves. */
+    /**
+     * The planned steps left once those the schedule covers are dropped: phone-created steps and slot raises stay, distinct Gemini-planned pre-`win_end` nudges survive on routine days,
+     * while redundant phone-skill / unstamped / at-or-after-`win_end` steps for routines covered by a slot are suppressed.
+     */
     fun withoutCovered(intentions: List<Intention>, slots: List<Slot>): List<Intention> {
-        val covered = slots.map { it.routineId }.toSet()
-        return if (covered.isEmpty()) intentions else intentions.filterNot { it.aboutId in covered && it.by != "phone" && it.moveId?.startsWith(SLOT_PREFIX) != true }
+        if (slots.isEmpty()) return intentions
+        val byRoutine = slots.associateBy { it.routineId }
+        return intentions.filterNot { intention ->
+            val slot = byRoutine[intention.aboutId] ?: return@filterNot false
+            val isPhone = intention.by == "phone" || intention.moveId?.startsWith(SLOT_PREFIX) == true
+            val isGeminiPreEnd = Contract.isGeminiBy(intention.by) && slot.endMs != null && intention.dueMs < slot.endMs
+            !isPhone && !isGeminiPreEnd
+        }
     }
 
     /** The slot a raise's "move" names (`slot:<routine id>|<day>`) in [slots], or null (not a slot, or no longer there). */

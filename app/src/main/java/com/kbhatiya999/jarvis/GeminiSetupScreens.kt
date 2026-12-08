@@ -1,9 +1,12 @@
 package com.kbhatiya999.jarvis
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -13,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.kbhatiya999.jarvis.core.memory.GeminiSkill
 import com.kbhatiya999.jarvis.core.memory.SkillUpdate
 
@@ -51,10 +55,17 @@ fun GeminiConnectorScreen(vm: JarvisViewModel) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GeminiSkillScreen(vm: JarvisViewModel) {
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
+    val context = LocalContext.current
+    var helperOn by remember { mutableStateOf(GeminiAccountWatcher.isEnabled(context)) }
+    LifecycleResumeEffect(Unit) {
+        helperOn = GeminiAccountWatcher.isEnabled(context)
+        onPauseOrDispose {}
+    }
     val ws = memory.workingSet.observe()?.takeIf { memory.currentWorkingSet() != null }
     val display = SkillUpdate.describe(ws?.handshake, known = ws != null && ws.ready, skillAdded = settings.skillAdded, tested = settings.geminiTested)
     val older = display.needsPaste && settings.skillAdded
@@ -68,12 +79,20 @@ fun GeminiSkillScreen(vm: JarvisViewModel) {
                 display.skillHeadline,
                 color = if (display.warn) Ui.Warn else Ui.Ok, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 GeminiLink(GeminiPage.SKILLS, settings, primary = display.needsPaste)
+                AppButton("Recreate skill", ButtonKind.Secondary, compact = true) { note = memory.recreateGeminiSkill() }
                 AppButton("With pictures", ButtonKind.Open, compact = true) { vm.open("setup", "gemini-skill") }
                 if (settings.skillAdded && !display.needsPaste) AppButton("Mark not added", ButtonKind.Text, compact = true) { settings.skillAdded = false }
             }
-            note?.let { Hint(it, Ui.Bad) }
+            Hint("Recreate skill opens Gemini Skills in Chrome, deletes the existing jarvis skill if present, and creates it again. Needs \"Jarvis\" on in Accessibility.")
+            note?.let { msg ->
+                val needsA11y = "Accessibility" in msg
+                Hint(msg, if (needsA11y || "could not" in msg.lowercase() || "would not" in msg.lowercase()) Ui.Warn else Ui.Muted)
+                if (needsA11y && !helperOn) {
+                    AppButton("Turn on accessibility", ButtonKind.Open, compact = true) { openAccessibilitySettings(context) }
+                }
+            }
         }
         Block("Skill fields") {
             CopyBlock("Name", GeminiSkill.NAME, number = 1)

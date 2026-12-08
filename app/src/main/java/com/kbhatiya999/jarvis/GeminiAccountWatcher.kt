@@ -1,9 +1,11 @@
 package com.kbhatiya999.jarvis
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.GestureDescription
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Intent
 import android.content.Context
@@ -12,7 +14,9 @@ import android.graphics.Rect
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings as AndroidSettings
 import android.provider.Settings.Secure
+import android.service.quicksettings.TileService
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.app.NotificationCompat
@@ -30,7 +34,10 @@ import com.kbhatiya999.jarvis.core.memory.GeminiDrive.Step
  * says what it did: a step that could not be done is reported as such, never as done. The screen positions and ids come from one dump of the Gemini screen; **not seen working on a phone yet**.
  */
 class GeminiAccountWatcher : AccessibilityService() {
-    private class Run(val steps: ArrayDeque<Step>, val prompt: String?, val expected: String?, var until: Long, val web: Boolean = false, val switchAccount: Boolean = false, val sendUnreadable: Boolean = true) {
+    /** 54/1.2 Payload for automating Gemini Skills creation/recreation on the web. */
+    data class SkillSpec(val name: String, val description: String, val instructions: String)
+
+    private class Run(val steps: ArrayDeque<Step>, val prompt: String?, val expected: String?, var until: Long, val web: Boolean = false, val switchAccount: Boolean = false, val sendUnreadable: Boolean = true, val skill: SkillSpec? = null, val auraLogin: Boolean = false) {
         val results = ArrayList<Result>()
         var stepSince = 0L
         var tapped = 0L
@@ -58,6 +65,26 @@ class GeminiAccountWatcher : AccessibilityService() {
         /** 13/6.3: null until the phone's voice is asked to speak; then the result once it finished. */
         var spoke: Result? = null
         var speaking = false
+        /** 54/1.2 Skill delete/recreate sub-step state. */
+        var skillMoreTappedAt = 0L
+        var skillDeleteMenuTappedAt = 0L
+        var skillDeleteConfirmTappedAt = 0L
+        var skillCreateTappedAt = 0L
+        var skillCreateManualTappedAt = 0L
+        var skillFieldIdx = 0
+        var skillFieldClipAt = 0L
+        var skillFieldPasteAt = 0L
+        var skillFieldRetries = 0
+        var skillSaveTappedAt = 0L
+        var skillSaveTries = 0
+        var skillScrollTries = 0
+        var skillNudgeAt = 0L
+        /** 55/1.2 Aura Google OAuth sign-in sub-step state. */
+        var auraNeoTappedAt = 0L
+        var auraGoogleTappedAt = 0L
+        var auraAccountTappedAt = 0L
+        var auraConsentTappedAt = 0L
+        var auraSubmittedAt = 0L
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -65,10 +92,58 @@ class GeminiAccountWatcher : AccessibilityService() {
         override fun run() { step(); if (run != null) handler.postDelayed(this, TICK_MS) }
     }
 
-    override fun onServiceConnected() { instance = this }
-    override fun onUnbind(intent: android.content.Intent?): Boolean { if (instance === this) instance = null; handler.removeCallbacks(tick); return super.onUnbind(intent) }
-    override fun onAccessibilityEvent(event: AccessibilityEvent) { if (run != null) step() }
+    override fun onServiceConnected() {
+        instance = this
+        if (run != null) setActiveServiceInfo() else setIdleServiceInfo()
+        showActiveNotification(this)
+        refreshTile(this)
+        if (run != null) kick()
+    }
+
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        if (instance === this) instance = null
+        handler.removeCallbacks(tick)
+        cancelActiveNotification(this)
+        refreshTile(this)
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        if (instance === this) instance = null
+        handler.removeCallbacks(tick)
+        cancelActiveNotification(this)
+        refreshTile(this)
+        super.onDestroy()
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            AppWatcher.onWindowStateChanged(this, event)
+        }
+        if (run != null) step()
+    }
+
     override fun onInterrupt() {}
+
+    private fun setIdleServiceInfo() {
+        val info = serviceInfo ?: return
+        info.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        info.flags = 0
+        info.packageNames = null
+        serviceInfo = info
+    }
+
+    private fun setActiveServiceInfo() {
+        val info = serviceInfo ?: return
+        info.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
+            AccessibilityEvent.TYPE_WINDOWS_CHANGED
+        info.flags = AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
+            AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS or
+            AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        info.packageNames = null
+        serviceInfo = info
+    }
 
     private fun kick() { handler.removeCallbacks(tick); handler.post(tick) }
 
@@ -78,9 +153,19 @@ class GeminiAccountWatcher : AccessibilityService() {
         if (now > r.until) { finish(r, timedOut = true); return }
         val root = rootInActiveWindow ?: return
         val pkg = root.packageName?.toString()
+        if (r.auraLogin && r.auraSubmittedAt != 0L && pkg == packageName && now - r.auraSubmittedAt >= 400L) {
+            r.results += Result(Step.AURA_SIGN_IN, true)
+            finish(r, timedOut = false, silent = true)
+            return
+        }
         if (pkg !in (if (r.web) WEB_PACKAGES else APP_PACKAGES)) { skip(r, "window is $pkg"); return }
-        // 13/4.1 In a browser the helper acts only while the page is Gemini; any other page is left alone and nothing on it is read.
-        if (r.web && !GeminiDrive.isGeminiPage(urlBar(root), webComposer(root) != null)) { skip(r, "not the Gemini page"); return }
+        // 13/4.1 In a browser the helper acts only while the page is Gemini (or Aura OAuth host during an explicit Aura login); any other page is left alone and nothing on it is read.
+        val onExpectedPage = if (r.auraLogin) {
+            GeminiDrive.isAuraLoginPage(urlBar(root), hasAuraLoginUi(root))
+        } else {
+            GeminiDrive.isGeminiPage(urlBar(root), webComposer(root) != null || (r.skill != null && isSkillsUi(root)))
+        }
+        if (r.web && !onExpectedPage) { skip(r, if (r.auraLogin) "not an Aura sign-in page" else "not the Gemini page"); return }
         r.skipLogged = false
         val next = r.steps.firstOrNull() ?: run { finish(r, false); return }
         if (r.stepSince == 0L) {
@@ -99,19 +184,39 @@ class GeminiAccountWatcher : AccessibilityService() {
             Step.WAIT_PAGE -> if (webComposer(root) != null) Result(Step.WAIT_PAGE, true) else null
             Step.WAIT_REPLY -> waitReply(root, r, now)
             Step.READ_REPLY -> readReply(r)
+            Step.WAIT_SKILLS_PAGE -> waitSkillsPage(root, r, now)
+            Step.DELETE_SKILL -> deleteSkillStep(root, r, now)
+            Step.OPEN_CREATE_SKILL -> openCreateSkillStep(root, r, now)
+            Step.FILL_SKILL -> fillSkillStep(root, r, now)
+            Step.SAVE_SKILL -> saveSkillStep(root, r, now)
+            Step.WAIT_AURA_PAGE -> waitAuraPageStep(root, r, now)
+            Step.AURA_SIGN_IN -> auraSignInStep(root, r, now)
         }
-        val limit = when (next) { Step.WAIT_PAGE -> PAGE_MS; Step.WAIT_REPLY -> REPLY_WAIT_MS; Step.CHECK_ACCOUNT -> ACCOUNT_MS; Step.SPEAK -> SPEAK_MS; Step.SWITCH_TASK -> if (r.web) TASK_SWITCH_MS else STEP_MS; else -> STEP_MS }
+        val limit = when (next) {
+            Step.WAIT_PAGE, Step.WAIT_SKILLS_PAGE, Step.WAIT_AURA_PAGE -> PAGE_MS
+            Step.WAIT_REPLY -> REPLY_WAIT_MS
+            Step.CHECK_ACCOUNT -> ACCOUNT_MS
+            Step.SPEAK -> SPEAK_MS
+            Step.SWITCH_TASK -> if (r.web) TASK_SWITCH_MS else STEP_MS
+            Step.DELETE_SKILL, Step.OPEN_CREATE_SKILL, Step.SAVE_SKILL -> SKILL_STEP_MS
+            Step.FILL_SKILL -> SKILL_FILL_MS
+            Step.AURA_SIGN_IN -> AURA_LOGIN_STEP_MS
+            else -> STEP_MS
+        }
         if (result == null && now - r.stepSince > limit) result = Result(next, false, if (next == Step.WAIT_REPLY) "no finished answer" else "timed out")
         if (result == null) return
         r.results += result
         if (next == Step.FILL && result.ok) r.filledAt = now
-        if (next == Step.WAIT_PAGE && result.ok) r.pageAt = now
+        if ((next == Step.WAIT_PAGE || next == Step.WAIT_AURA_PAGE) && result.ok) r.pageAt = now
         if (next == Step.LIVE && result.ok) r.liveAt = now
         JarvisLog.i("GeminiStep", "$next ok=${result.ok}${if (result.note.isNotEmpty()) " note=" + result.note.take(60) else ""}${result.text?.let { " chars=" + it.length } ?: ""}")
         r.steps.removeFirst()
         r.stepSince = 0
         if (next == Step.FILL && !result.ok) r.steps.remove(Step.SEND) // never press send on a chat that did not take the text
-        if (next == Step.WAIT_PAGE && !result.ok) r.steps.clear() // no Gemini page: nothing to type into
+        if ((next == Step.WAIT_PAGE || next == Step.WAIT_SKILLS_PAGE || next == Step.WAIT_AURA_PAGE) && !result.ok) r.steps.clear() // no target page: nothing to type or click
+        if (next == Step.DELETE_SKILL && !result.ok) r.steps.removeAll(setOf(Step.OPEN_CREATE_SKILL, Step.FILL_SKILL, Step.SAVE_SKILL))
+        if (next == Step.OPEN_CREATE_SKILL && !result.ok) r.steps.removeAll(setOf(Step.FILL_SKILL, Step.SAVE_SKILL))
+        if (next == Step.FILL_SKILL && !result.ok) r.steps.remove(Step.SAVE_SKILL)
         if (next == Step.WAIT_REPLY && !result.ok) r.steps.remove(Step.READ_REPLY)
         if (next == Step.LIVE && !result.ok) r.steps.remove(Step.SPEAK) // Live did not start: nothing to speak into
         // 13/7.2 In a Task chat the toolbar has "Task progress", not "New chat", so no new chat can be opened and the avatar is not there: skip the account check (it would only time out)
@@ -409,6 +514,519 @@ class GeminiAccountWatcher : AccessibilityService() {
         return null
     }
 
+    // ---- 54/1.2 Chrome Skills page automation (gemini.google.com/skills -> /customize/skills)
+
+    private fun isSkillsUi(root: AccessibilityNodeInfo): Boolean =
+        byLabel(root) { it == "Back to Skills" || it == "Save skill" || it == "Create manually" || it == "Skills" } != null
+
+    private fun webEditTexts(root: AccessibilityNodeInfo): List<AccessibilityNodeInfo> {
+        val out = ArrayList<AccessibilityNodeInfo>()
+        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || depth > 60) return
+            val id = n.viewIdResourceName.orEmpty()
+            if (id != URL_BAR_ID && !id.endsWith(":id/search_box_text") && n.isEditable) out += n
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+        }
+        walk(root, 0)
+        return out.sortedBy { n -> Rect().also { n.getBoundsInScreen(it) }.top }
+    }
+
+    private fun nodeText(n: AccessibilityNodeInfo): String =
+        (n.text ?: n.contentDescription)?.toString()?.trim().orEmpty()
+
+    private fun findButtonByLabel(root: AccessibilityNodeInfo, label: String): AccessibilityNodeInfo? {
+        fun walk(n: AccessibilityNodeInfo?, depth: Int): AccessibilityNodeInfo? {
+            if (n == null || depth > 60) return null
+            val cls = n.className?.toString().orEmpty()
+            if ((cls.endsWith("Button") || n.isClickable) && nodeText(n) == label) return n
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)?.let { return it }
+            return null
+        }
+        return walk(root, 0)
+    }
+
+    private fun findCreateButton(root: AccessibilityNodeInfo): AccessibilityNodeInfo? = findButtonByLabel(root, "Create")
+
+    private fun isSkillFormOpen(root: AccessibilityNodeInfo): Boolean =
+        byLabel(root) { it == "Save skill" || it == "Back to Skills" } != null && webEditTexts(root).size >= 3
+
+    private fun findInstalledSkillRow(root: AccessibilityNodeInfo, skillName: String): AccessibilityNodeInfo? =
+        byLabel(root) { it == skillName || (it.startsWith("$skillName,") && !it.startsWith("Add ")) }
+
+    /** Finds the `More options` button on the same row container as [skillName]. */
+    private fun findInstalledMoreOptions(root: AccessibilityNodeInfo, skillName: String): AccessibilityNodeInfo? {
+        var rowLabel: AccessibilityNodeInfo? = null
+        fun findRow(n: AccessibilityNodeInfo?, depth: Int): AccessibilityNodeInfo? {
+            if (n == null || depth > 60) return null
+            val t = nodeText(n)
+            if (t == skillName || (t.startsWith("$skillName,") && !t.startsWith("Add "))) return n
+            for (i in 0 until n.childCount) findRow(n.getChild(i), depth + 1)?.let { return it }
+            return null
+        }
+        rowLabel = findRow(root, 0) ?: return null
+        var cur: AccessibilityNodeInfo? = rowLabel.parent
+        var up = 0
+        while (cur != null && up < 3) {
+            byLabel(cur) { it == "More options" }?.let { return it }
+            cur = cur.parent
+            up++
+        }
+        // Fallback: vertically aligned More options button
+        val rRect = Rect().also { rowLabel.getBoundsInScreen(it) }
+        val candidates = ArrayList<AccessibilityNodeInfo>()
+        fun collectMore(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || depth > 60) return
+            if (nodeText(n) == "More options") candidates += n
+            for (i in 0 until n.childCount) collectMore(n.getChild(i), depth + 1)
+        }
+        collectMore(root, 0)
+        return candidates.minByOrNull { c ->
+            val cr = Rect().also { c.getBoundsInScreen(it) }
+            kotlin.math.abs(cr.centerY() - rRect.centerY())
+        }?.takeIf { c ->
+            val cr = Rect().also { c.getBoundsInScreen(it) }
+            kotlin.math.abs(cr.centerY() - rRect.centerY()) <= 180
+        }
+    }
+
+    private fun findDeleteMenuItem(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        val menuOpen = byLabel(root) { it == "Edit manually" || it == "Uninstall" } != null
+        if (!menuOpen) return null
+        return byLabel(root) { it == "Delete" }
+    }
+
+    /** Finds the confirmation `Delete` button inside the `"Delete skill?"` modal dialog. */
+    private fun findDeleteDialogButton(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        fun walk(n: AccessibilityNodeInfo?, depth: Int): AccessibilityNodeInfo? {
+            if (n == null || depth > 60) return null
+            if (n.className?.toString()?.endsWith("Dialog") == true && nodeText(n).startsWith("Delete skill")) return n
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)?.let { return it }
+            return null
+        }
+        val dialog = walk(root, 0) ?: byLabel(root) { it.startsWith("Delete skill") }?.parent ?: return null
+        return findButtonByLabel(dialog, "Delete")
+    }
+
+    private fun webScroll(root: AccessibilityNodeInfo, forward: Boolean): Boolean {
+        fun walk(n: AccessibilityNodeInfo?, depth: Int): Boolean {
+            if (n == null || depth > 25) return false
+            if (n.isScrollable && n.performAction(if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)) return true
+            for (i in 0 until n.childCount) if (walk(n.getChild(i), depth + 1)) return true
+            return false
+        }
+        return walk(root, 0)
+    }
+
+    /** Small vertical drag inside Chrome's WebView to force Chromium AX tree refresh after an SPA view swap. */
+    private fun nudgeWebView(root: AccessibilityNodeInfo, r: Run, now: Long) {
+        if (now - r.skillNudgeAt < 1_500L) return
+        val wv = findWebView(root) ?: root
+        val rect = Rect().also { wv.getBoundsInScreen(it) }
+        if (rect.width() <= 0 || rect.height() <= 200) return
+        r.skillNudgeAt = now
+        val x = rect.exactCenterX()
+        val y = rect.bottom - rect.height() * 0.25f
+        val stroke = GestureDescription.StrokeDescription(Path().apply { moveTo(x, y); lineTo(x, y - 50f) }, 0, 90)
+        val builder = GestureDescription.Builder().addStroke(stroke)
+        if (android.os.Build.VERSION.SDK_INT >= 30) wv.window?.displayId?.let { builder.setDisplayId(it) }
+        dispatchGesture(builder.build(), null, null)
+        JarvisLog.i("GeminiStep", "nudged WebView for AX refresh")
+    }
+
+    private fun scrollUpWebView(root: AccessibilityNodeInfo, r: Run, now: Long) {
+        if (now - r.skillNudgeAt < 1_000L) return
+        if (webScroll(root, forward = false)) {
+            r.skillNudgeAt = now
+            JarvisLog.i("GeminiStep", "scrolled WebView up for Save skill")
+            return
+        }
+        val wv = findWebView(root) ?: root
+        val rect = Rect().also { wv.getBoundsInScreen(it) }
+        if (rect.width() <= 0 || rect.height() <= 300) return
+        r.skillNudgeAt = now
+        val x = rect.exactCenterX()
+        val startY = rect.top + rect.height() * 0.35f
+        val endY = rect.top + rect.height() * 0.85f
+        val stroke = GestureDescription.StrokeDescription(Path().apply { moveTo(x, startY); lineTo(x, endY) }, 0, 180)
+        val builder = GestureDescription.Builder().addStroke(stroke)
+        if (android.os.Build.VERSION.SDK_INT >= 30) wv.window?.displayId?.let { builder.setDisplayId(it) }
+        dispatchGesture(builder.build(), null, null)
+        JarvisLog.i("GeminiStep", "swiped WebView up for Save skill")
+    }
+
+    private fun isVisibleInWebView(root: AccessibilityNodeInfo, node: AccessibilityNodeInfo): Boolean {
+        val wv = findWebView(root)
+        val wvRect = Rect().also { (wv ?: root).getBoundsInScreen(it) }
+        val r = Rect().also { node.getBoundsInScreen(it) }
+        if (r.width() <= 0 || r.height() <= 0) return false
+        val topMin = maxOf(wvRect.top, 210)
+        val botMax = if (wvRect.bottom > topMin) wvRect.bottom else 2200
+        return r.top >= topMin + 4 && r.bottom <= botMax - 4
+    }
+
+    private fun findWebView(n: AccessibilityNodeInfo?, depth: Int = 0): AccessibilityNodeInfo? {
+        if (n == null || depth > 20) return null
+        if (n.className?.toString()?.endsWith("WebView") == true) return n
+        for (i in 0 until n.childCount) findWebView(n.getChild(i), depth + 1)?.let { return it }
+        return null
+    }
+
+    private fun waitSkillsPage(root: AccessibilityNodeInfo, r: Run, now: Long): Result? {
+        val url = urlBar(root)?.lowercase()
+        if (url != null && "skills" !in url) return null
+        if (isSkillFormOpen(root)) {
+            if (now - r.stepSince > 1_000L) byLabel(root) { it == "Back to Skills" }?.let { press(it) }
+            return null
+        }
+        // Require the list sections ("Installed (" or "All (") so we never inspect before skills data loads.
+        val listLoaded = byLabel(root) { it.startsWith("All (") || it.startsWith("Installed (") } != null
+        if (findCreateButton(root) != null && listLoaded) {
+            return Result(Step.WAIT_SKILLS_PAGE, true)
+        }
+        if (now - r.stepSince > 2_000L) nudgeWebView(root, r, now)
+        return null
+    }
+
+    private fun deleteSkillStep(root: AccessibilityNodeInfo, r: Run, now: Long): Result? {
+        val spec = r.skill ?: return Result(Step.DELETE_SKILL, false, "no skill spec")
+        if (r.skillDeleteConfirmTappedAt != 0L) {
+            if (now - r.skillDeleteConfirmTappedAt < 600L) return null
+            val dialogGone = byLabel(root) { it.startsWith("Delete skill") } == null
+            val gone = findInstalledSkillRow(root, spec.name) == null && dialogGone && findCreateButton(root) != null
+            if (gone) return Result(Step.DELETE_SKILL, true)
+            if (dialogGone && now - r.skillDeleteConfirmTappedAt > 4_000L && findInstalledMoreOptions(root, spec.name) != null) {
+                r.skillDeleteConfirmTappedAt = 0L
+                r.skillDeleteMenuTappedAt = 0L
+                r.skillMoreTappedAt = 0L
+                return null
+            }
+            if (now - r.skillDeleteConfirmTappedAt > 3_000L) nudgeWebView(root, r, now)
+            return null
+        }
+        findDeleteDialogButton(root)?.let { confirmBtn ->
+            // Wait for modal open animation to settle before pressing Delete.
+            if (r.skillDeleteMenuTappedAt != 0L && now - r.skillDeleteMenuTappedAt < 700L) return null
+            if (!isVisibleInWebView(root, confirmBtn)) return null
+            val rect = Rect().also { confirmBtn.getBoundsInScreen(it) }
+            r.skillDeleteConfirmTappedAt = now
+            JarvisLog.i("GeminiStep", "confirming skill delete at ${rect.centerX()},${rect.centerY()}")
+            press(confirmBtn)
+            return null
+        }
+        // Do not touch screen or fall back while waiting for Delete confirmation modal after tapping menu item.
+        if (r.skillDeleteMenuTappedAt != 0L) {
+            if (now - r.skillDeleteMenuTappedAt < 3_000L) return null
+            r.skillDeleteMenuTappedAt = 0L
+            r.skillMoreTappedAt = 0L
+            return null
+        }
+        findDeleteMenuItem(root)?.let { delItem ->
+            r.skillDeleteMenuTappedAt = now
+            JarvisLog.i("GeminiStep", "tapping Delete menu item")
+            press(delItem)
+            return null
+        }
+        // Wait cleanly for More options popup menu instead of nudging (which dismisses popup menus).
+        if (r.skillMoreTappedAt != 0L) {
+            if (now - r.skillMoreTappedAt < 2_500L) return null
+            r.skillMoreTappedAt = 0L
+            return null
+        }
+        findInstalledMoreOptions(root, spec.name)?.let { more ->
+            r.skillMoreTappedAt = now
+            more.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
+            JarvisLog.i("GeminiStep", "tapping More options for ${spec.name}")
+            press(more)
+            return null
+        }
+        // Only treat as absent when we are cleanly on the Skills list (not mid-menu/dialog).
+        if (findCreateButton(root) != null) {
+            val hasInstalledHeader = byLabel(root) { it.startsWith("Installed (") } != null
+            val hasAllHeader = byLabel(root) { it.startsWith("All (") } != null
+            if (hasInstalledHeader && !hasAllHeader && r.skillScrollTries < 2) {
+                r.skillScrollTries++
+                webScroll(root, forward = true)
+                return null
+            }
+            return Result(Step.DELETE_SKILL, true, note = "not installed")
+        }
+        return null
+    }
+
+    private fun openCreateSkillStep(root: AccessibilityNodeInfo, r: Run, now: Long): Result? {
+        if (isSkillFormOpen(root)) return Result(Step.OPEN_CREATE_SKILL, true)
+        byLabel(root) { it.equals("Create manually", ignoreCase = true) }?.let { item ->
+            if (r.skillCreateManualTappedAt == 0L || now - r.skillCreateManualTappedAt > 2_500L) {
+                r.skillCreateManualTappedAt = now
+                if (r.keyboardHiddenAt == 0L) {
+                    r.keyboardHiddenAt = now
+                    softKeyboardController.showMode = SHOW_MODE_HIDDEN
+                }
+                JarvisLog.i("GeminiStep", "tapping Create manually")
+                press(item)
+            }
+            return null
+        }
+        if (r.skillCreateManualTappedAt != 0L && now - r.skillCreateManualTappedAt < 2_500L) {
+            if (now - r.skillCreateManualTappedAt > 1_200L) nudgeWebView(root, r, now)
+            return null
+        }
+        findCreateButton(root)?.let { create ->
+            if (r.skillCreateTappedAt == 0L || now - r.skillCreateTappedAt > 2_500L) {
+                r.skillCreateTappedAt = now
+                JarvisLog.i("GeminiStep", "tapping Create button")
+                press(create)
+            }
+            return null
+        }
+        if (now - r.stepSince > 1_500L) nudgeWebView(root, r, now)
+        return null
+    }
+
+    private fun skillPlaceholder(idx: Int, text: String): Boolean {
+        val t = text.trim()
+        if (t.isEmpty()) return true
+        return when (idx) {
+            0 -> t.startsWith("Name your skill", ignoreCase = true)
+            1 -> t.startsWith("Describe what your skill", ignoreCase = true)
+            else -> t.startsWith("Describe what you want Gemini", ignoreCase = true)
+        }
+    }
+
+    private fun skillFieldMatches(field: AccessibilityNodeInfo, want: String, idx: Int): Boolean {
+        val current = field.text?.toString()?.trim().orEmpty()
+        if (skillPlaceholder(idx, current)) return false
+        val w = want.trim()
+        return when (idx) {
+            0 -> current == w
+            1 -> w.take(24) in current && current.length >= minOf(w.length, 40)
+            else -> {
+                val head = w.take(24)
+                head in current && current.length >= minOf(w.length - 500, 20_000)
+            }
+        }
+    }
+
+    private fun fillSkillStep(root: AccessibilityNodeInfo, r: Run, now: Long): Result? {
+        val spec = r.skill ?: return Result(Step.FILL_SKILL, false, "no skill spec")
+        if (r.keyboardHiddenAt == 0L) {
+            r.keyboardHiddenAt = now
+            softKeyboardController.showMode = SHOW_MODE_HIDDEN
+            return null
+        }
+        if (now - r.keyboardHiddenAt < 400L) return null
+        val fields = webEditTexts(root)
+        if (fields.size < 3) return null
+        val targets = listOf(spec.name, spec.description, spec.instructions)
+        while (r.skillFieldIdx < 3) {
+            val idx = r.skillFieldIdx
+            val field = fields[idx]
+            val want = targets[idx]
+            if (skillFieldMatches(field, want, idx)) {
+                r.skillFieldIdx++
+                r.skillFieldClipAt = 0L
+                r.skillFieldPasteAt = 0L
+                r.skillFieldRetries = 0
+                continue
+            }
+            if (r.skillFieldClipAt == 0L) {
+                copyText(this, want, sensitive = false)
+                field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
+                press(field)
+                field.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                r.skillFieldClipAt = now
+                return null
+            }
+            if (now - r.skillFieldClipAt < 500L) return null
+            if (r.skillFieldPasteAt == 0L) {
+                val existing = field.text?.toString().orEmpty()
+                if (existing.isNotEmpty() && !skillPlaceholder(idx, existing)) {
+                    val sel = Bundle().apply {
+                        putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0)
+                        putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, existing.length)
+                    }
+                    field.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, sel)
+                }
+                field.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                field.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+                r.skillFieldPasteAt = now
+                return null
+            }
+            if (now - r.skillFieldPasteAt < 1_200L) return null
+            if (want.length <= MAX_SET_TEXT_CHARS && r.skillFieldRetries == 0) {
+                r.skillFieldRetries++
+                val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, want) }
+                field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+                r.skillFieldPasteAt = now
+                return null
+            }
+            if (r.skillFieldRetries < 2) {
+                r.skillFieldRetries++
+                r.skillFieldClipAt = 0L
+                r.skillFieldPasteAt = 0L
+                return null
+            }
+            val label = listOf("Name", "Description", "Instructions")[idx]
+            return Result(Step.FILL_SKILL, false, "could not fill $label")
+        }
+        return Result(Step.FILL_SKILL, true)
+    }
+
+    private fun saveSkillStep(root: AccessibilityNodeInfo, r: Run, now: Long): Result? {
+        val spec = r.skill ?: return Result(Step.SAVE_SKILL, false, "no skill spec")
+        val saveBtn = findButtonByLabel(root, "Save skill")
+        if (r.skillSaveTappedAt != 0L) {
+            if (now - r.skillSaveTappedAt < 800L) return null
+            val backOnList = byLabel(root) { it == "Back to Skills" } == null &&
+                findCreateButton(root) != null &&
+                findInstalledSkillRow(root, spec.name) != null
+            val savedInPlace = saveBtn != null && isVisibleInWebView(root, saveBtn) && !saveBtn.isEnabled && now - r.skillSaveTappedAt >= 1_500L
+            if (backOnList || savedInPlace) {
+                AndroidPlatform.jarvis(this).memory.settings.skillAdded = true
+                return Result(Step.SAVE_SKILL, true)
+            }
+            if (now - r.skillSaveTappedAt > 4_000L && r.skillSaveTries < 2 && saveBtn != null && isVisibleInWebView(root, saveBtn) && saveBtn.isEnabled) {
+                r.skillSaveTries++
+                r.skillSaveTappedAt = now
+                JarvisLog.i("GeminiStep", "retrying Save skill tap (${r.skillSaveTries})")
+                press(saveBtn)
+            } else if (now - r.skillSaveTappedAt > 1_500L) {
+                nudgeWebView(root, r, now)
+            }
+            return null
+        }
+        if (now - r.stepSince < 700L) return null
+        if (saveBtn == null || !isVisibleInWebView(root, saveBtn)) {
+            saveBtn?.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
+            scrollUpWebView(root, r, now)
+            return null
+        }
+        if (!saveBtn.isEnabled) return null
+        r.skillSaveTappedAt = now
+        r.skillSaveTries = 1
+        JarvisLog.i("GeminiStep", "tapping Save skill")
+        press(saveBtn)
+        return null
+    }
+
+    // ---- 55/1.2 Chrome Aura Memory OAuth automation (Auth0 -> Continue with Neo4j Aura -> Continue with Google -> Google account -> Accept)
+
+    private fun hasAuraLoginUi(root: AccessibilityNodeInfo): Boolean =
+        byLabel(root) {
+            "Continue with Neo4j Aura" in it ||
+                it == "Continue with Google" ||
+                it == "Authorize App" ||
+                it == "Choose an account" ||
+                (it == "Accept" && byLabel(root) { d -> d == "Decline" } != null) ||
+                "Log in to aura-mcp" in it
+        } != null
+
+    /** Small nudge in upper-middle WebView (avoids Neo4j's bottom cookie banner). */
+    private fun nudgeTopWebView(root: AccessibilityNodeInfo, r: Run, now: Long) {
+        if (now - r.skillNudgeAt < 1_500L) return
+        val wv = findWebView(root) ?: root
+        val rect = Rect().also { wv.getBoundsInScreen(it) }
+        if (rect.width() <= 0 || rect.height() <= 300) return
+        r.skillNudgeAt = now
+        val x = rect.exactCenterX()
+        val y = rect.top + rect.height() * 0.30f
+        val stroke = GestureDescription.StrokeDescription(Path().apply { moveTo(x, y); lineTo(x, y - 40f) }, 0, 80)
+        val builder = GestureDescription.Builder().addStroke(stroke)
+        if (android.os.Build.VERSION.SDK_INT >= 30) wv.window?.displayId?.let { builder.setDisplayId(it) }
+        dispatchGesture(builder.build(), null, null)
+        JarvisLog.i("GeminiStep", "nudged Aura WebView for AX refresh")
+    }
+
+    private fun findClickableEmailNode(root: AccessibilityNodeInfo, emailLower: String): AccessibilityNodeInfo? {
+        fun walk(n: AccessibilityNodeInfo?, depth: Int): AccessibilityNodeInfo? {
+            if (n == null || depth > 60) return null
+            val t = nodeText(n).lowercase()
+            if (emailLower in t && "use another account" !in t && "remove" !in t) return n
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)?.let { return it }
+            return null
+        }
+        return walk(root, 0)
+    }
+
+    private fun waitAuraPageStep(root: AccessibilityNodeInfo, r: Run, now: Long): Result? {
+        if (!GeminiDrive.isAuraLoginPage(urlBar(root), hasAuraLoginUi(root))) return null
+        if (hasAuraLoginUi(root)) return Result(Step.WAIT_AURA_PAGE, true)
+        if (now - r.stepSince > 1_500L) nudgeTopWebView(root, r, now)
+        return null
+    }
+
+    private fun auraSignInStep(root: AccessibilityNodeInfo, r: Run, now: Long): Result? {
+        val url = urlBar(root)?.lowercase()
+        // Never attempt passwords, 2FA, or CAPTCHA: hand back cleanly to the user.
+        if (byLabel(root) { "Enter your password" in it || "2-Step Verification" in it || "Verify it's you" in it || "Enter password" in it } != null) {
+            return Result(Step.AURA_SIGN_IN, false, "Google asked to verify your account; finish in Chrome")
+        }
+        // 1) Auth0 Consent: Authorize App -> Accept
+        if (url?.contains("/consent") == true || byLabel(root) { it == "Authorize App" || it == "Decline" } != null) {
+            val accept = findButtonByLabel(root, "Accept") ?: return null
+            if (!isVisibleInWebView(root, accept)) return null
+            if (r.auraConsentTappedAt == 0L || now - r.auraConsentTappedAt > 4_000L) {
+                r.auraConsentTappedAt = now
+                r.auraSubmittedAt = now
+                JarvisLog.i("GeminiStep", "tapping Aura Accept consent")
+                press(accept)
+            }
+            return null
+        }
+        // 2) Google Sign-In account chooser / Continue
+        if (url?.contains("accounts.google.com") == true) {
+            val want = r.expected?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+            if (want != null && byLabel(root) { want in it.lowercase() } != null) {
+                val cont = findButtonByLabel(root, "Continue") ?: findButtonByLabel(root, "Allow")
+                if (cont != null && isVisibleInWebView(root, cont)) {
+                    if (r.auraAccountTappedAt == 0L || now - r.auraAccountTappedAt > 4_000L) {
+                        r.auraAccountTappedAt = now
+                        r.auraSubmittedAt = now
+                        JarvisLog.i("GeminiStep", "tapping Google Continue for saved email")
+                        press(cont)
+                    }
+                    return null
+                }
+                val row = findClickableEmailNode(root, want)
+                if (row != null && isVisibleInWebView(root, row)) {
+                    if (r.auraAccountTappedAt == 0L || now - r.auraAccountTappedAt > 3_500L) {
+                        r.auraAccountTappedAt = now
+                        r.auraSubmittedAt = now
+                        JarvisLog.i("GeminiStep", "picking saved Google email in chooser")
+                        press(row)
+                    }
+                    return null
+                }
+            }
+            if (byLabel(root) { it == "Choose an account" } != null) {
+                return Result(Step.AURA_SIGN_IN, false, "pick your Google account in Chrome")
+            }
+        }
+        // 3) Neo4j login: Continue with Google
+        findButtonByLabel(root, "Continue with Google")?.let { googleBtn ->
+            if (!isVisibleInWebView(root, googleBtn)) return null
+            if (r.auraGoogleTappedAt == 0L || now - r.auraGoogleTappedAt > 3_500L) {
+                r.auraGoogleTappedAt = now
+                r.auraSubmittedAt = now
+                JarvisLog.i("GeminiStep", "tapping Continue with Google on Neo4j login")
+                press(googleBtn)
+            }
+            return null
+        }
+        // 4) Auth0 initial federation screen: Continue with Neo4j Aura
+        byLabel(root) { "Continue with Neo4j Aura" in it }?.let { neoBtn ->
+            if (!isVisibleInWebView(root, neoBtn)) return null
+            if (r.auraNeoTappedAt == 0L || now - r.auraNeoTappedAt > 3_500L) {
+                r.auraNeoTappedAt = now
+                JarvisLog.i("GeminiStep", "tapping Continue with Neo4j Aura")
+                press(neoBtn)
+            }
+            return null
+        }
+        if (now - r.stepSince > 1_500L) nudgeTopWebView(root, r, now)
+        return null
+    }
+
     /** Pastes [Run.prompt] from clipboard into the chat box (avoiding Binder Bundle size limits on large prompts), falling back to ACTION_SET_TEXT only for <= 4,000 chars. Null: no field yet or waiting for paste. */
     private fun fill(root: AccessibilityNodeInfo, r: Run, now: Long): Result? {
         val field = inputField(root) ?: return null
@@ -571,21 +1189,23 @@ class GeminiAccountWatcher : AccessibilityService() {
         return dispatchGesture(builder.build(), null, null)
     }
 
-    private fun finish(r: Run, timedOut: Boolean) {
+    private fun finish(r: Run, timedOut: Boolean, silent: Boolean = false) {
         if (r.keyboardHiddenAt != 0L) softKeyboardController.showMode = SHOW_MODE_AUTO
         JarvisLog.i("GeminiStep", "finish timedOut=$timedOut results=${r.results.size} stop=${r.stop != null}")
         if (run === r) run = null
         handler.removeCallbacks(tick)
+        if (run == null) setIdleServiceInfo()
+        if (silent) return
         val said = (GeminiDrive.summary(r.results, r.accountLine) + (r.stop?.let { " $it" } ?: "")).trim()
         val memory = AndroidPlatform.jarvis(this).memory
         r.reply?.takeIf { it.isNotBlank() }?.let { memory.geminiAnswered(it, web = r.web) }
         val line = when {
             said.isNotBlank() && !timedOut -> said
             said.isNotBlank() -> "$said I stopped waiting for the rest."
-            timedOut -> "I could not reach the Gemini screen, so I did nothing."
+            timedOut -> if (r.auraLogin) "Could not reach Aura's sign-in screen in Chrome." else "I could not reach the Gemini screen, so I did nothing."
             else -> return
         }
-        memory.geminiHelperSaid(line)
+        if (!r.auraLogin) memory.geminiHelperSaid(line)
         say(this, line)
         if (r.stop != null) comeBack() // 14/10.2 a wrong account sends nothing and brings the person back to Jarvis
     }
@@ -621,10 +1241,16 @@ class GeminiAccountWatcher : AccessibilityService() {
         private const val ACCOUNT_ROW_EMAIL_ID = "com.google.android.googlequicksearchbox:id/og_secondary_account_information"
         private const val STREAMING_ID = "com.google.android.googlequicksearchbox:id/assistant_robin_response_streaming_status_a11y"
         private const val TICK_MS = 500L
+        private const val SKILL_STEP_MS = 25_000L
+        private const val SKILL_FILL_MS = 35_000L
+        private const val SKILL_WINDOW_MS = 120_000L
+        private const val AURA_LOGIN_STEP_MS = 45_000L
         /** 14/10.2 What sends or speaks for the person, and what only follows a send. */
         private val SENDING = setOf(Step.SEND, Step.WAIT_REPLY, Step.READ_REPLY, Step.SPEAK, Step.LIVE)
         private const val COPIED = "Your request is still copied: paste it where it belongs."
         private const val CHANNEL = "gemini-account"
+        private const val A11Y_CHANNEL = "a11y-status"
+        private const val A11Y_NOTIFICATION_ID = 11
         @Volatile private var run: Run? = null
         @Volatile private var instance: GeminiAccountWatcher? = null
 
@@ -632,6 +1258,65 @@ class GeminiAccountWatcher : AccessibilityService() {
             val me = ComponentName(context, GeminiAccountWatcher::class.java).flattenToString()
             val enabled = Secure.getString(context.contentResolver, Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
             return enabled.split(':').any { it.equals(me, ignoreCase = true) }
+        }
+
+        /** Turns off the unified Accessibility service immediately (for payment apps, etc.) and clears status indicators. */
+        fun disable(context: Context): Boolean {
+            val inst = instance
+            run = null
+            inst?.handler?.removeCallbacks(inst.tick)
+            inst?.disableSelf()
+            cancelActiveNotification(context)
+            refreshTile(context)
+            return inst != null
+        }
+
+        /** Reconciles the standing status-bar notification and Quick Settings tile with live OS Accessibility state. */
+        fun syncIndicator(context: Context) {
+            if (isEnabled(context)) showActiveNotification(context) else cancelActiveNotification(context)
+            refreshTile(context)
+        }
+
+        internal fun showActiveNotification(context: Context) {
+            if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+            val nm = context.getSystemService(NotificationManager::class.java) ?: return
+            nm.createNotificationChannel(
+                NotificationChannel(A11Y_CHANNEL, "Accessibility status", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) },
+            )
+            val openSettings = PendingIntent.getActivity(
+                context, 11,
+                Intent(AndroidSettings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val turnOff = PendingIntent.getBroadcast(
+                context, 12,
+                Intent(context, AccessibilityDisableReceiver::class.java),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            nm.notify(
+                A11Y_NOTIFICATION_ID,
+                NotificationCompat.Builder(context, A11Y_CHANNEL)
+                    .setSmallIcon(R.drawable.ic_a11y_status)
+                    .setContentTitle("Jarvis accessibility is on")
+                    .setContentText("Tap Turn off before opening payment apps")
+                    .setOngoing(true)
+                    .setSilent(true)
+                    .setOnlyAlertOnce(true)
+                    .setContentIntent(openSettings)
+                    .addAction(0, "Turn off", turnOff)
+                    .build(),
+            )
+        }
+
+        internal fun cancelActiveNotification(context: Context) {
+            context.getSystemService(NotificationManager::class.java)?.cancel(A11Y_NOTIFICATION_ID)
+        }
+
+        private fun refreshTile(context: Context) {
+            try {
+                TileService.requestListeningState(context, ComponentName(context, AccessibilityTileService::class.java))
+            } catch (_: Exception) {
+            }
         }
 
         /**
@@ -642,7 +1327,50 @@ class GeminiAccountWatcher : AccessibilityService() {
             if (steps.isEmpty() || !isEnabled(context)) return false
             JarvisLog.i("GeminiStep", "start web=$web steps=$steps prompt=${prompt != null}")
             run = Run(ArrayDeque(steps), prompt, email, System.currentTimeMillis() + GeminiAccountCheck.WINDOW_MS, web, switchAccount, sendUnreadable)
-            instance?.kick()
+            instance?.let {
+                it.setActiveServiceInfo()
+                it.kick()
+            }
+            return true
+        }
+
+        /** 54/1.2 Starts the Chrome Accessibility run to delete (if present) and recreate [name] in Gemini Skills. */
+        fun startSkillRecreate(context: Context, email: String?, name: String, description: String, instructions: String): Boolean {
+            val steps = GeminiDrive.planRecreateSkillWeb(checkAccount = true)
+            if (steps.isEmpty() || !isEnabled(context)) return false
+            JarvisLog.i("GeminiStep", "start skillRecreate steps=$steps")
+            run = Run(
+                steps = ArrayDeque(steps),
+                prompt = null,
+                expected = email,
+                until = System.currentTimeMillis() + SKILL_WINDOW_MS,
+                web = true,
+                skill = SkillSpec(name, description, instructions),
+            )
+            instance?.let {
+                it.setActiveServiceInfo()
+                it.kick()
+            }
+            return true
+        }
+
+        /** 55/1.2 Starts Chrome Accessibility automation for Neo4j Aura sign-in via Continue with Google using [email]. */
+        fun startAuraSignIn(context: Context, email: String?): Boolean {
+            val steps = GeminiDrive.planAuraLoginWeb()
+            if (steps.isEmpty() || !isEnabled(context)) return false
+            JarvisLog.i("GeminiStep", "start auraLogin steps=$steps")
+            run = Run(
+                steps = ArrayDeque(steps),
+                prompt = null,
+                expected = email,
+                until = System.currentTimeMillis() + SKILL_WINDOW_MS,
+                web = true,
+                auraLogin = true,
+            )
+            instance?.let {
+                it.setActiveServiceInfo()
+                it.kick()
+            }
             return true
         }
 

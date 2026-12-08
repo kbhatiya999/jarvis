@@ -88,7 +88,7 @@ object EditTools {
     /** 14/2.2: how things stand is read from the graph, never answered from the planned list. */
     val truth = ToolDef(
         TRUTH,
-        "They ask how things stand or what to do: what is on today, what is due or overdue, how something is going, what they should do next, what they have forgotten. Never answer this yourself from CANDIDATES: the phone reads the graph for it. Call it alone.",
+        "They ask how things stand, what to do, or what they told you/decided in the past: what is on today, what is due or overdue, how something is going, what they should do next, what they have forgotten, or anything from earlier conversations/notes not in CANDIDATES. Never answer this from CANDIDATES or missing context: the phone reads memory for it (including past kept words). Call it alone.",
         toolSchema(Triple("question", "Their question, in their words.", true)),
     )
     /** 14/7.1 A look at how things stand, run on the phone by kind (each with its own cooldown). */
@@ -120,7 +120,7 @@ object EditTools {
 
     val note = ToolDef(
         NOTE,
-        "The user is telling you something new that is worth keeping: it is not a change to an item in CANDIDATES, not a question and not small talk. Their words are kept and the deep side files them, whatever kind of thing it is. Never use mark for it. Call it alone.",
+        "The user is telling you something new worth keeping, or asks to make a note or save a question/topic for Gemini (\"make a note\", \"note this\", \"save this for Gemini\"): it is not a change to an item in CANDIDATES and not small talk. Their words are kept and queued for Gemini to file or answer. Never use mark for it. Call it alone.",
         toolSchema(Triple("why", "One line, in your own words: what they want kept.", true)),
     )
 

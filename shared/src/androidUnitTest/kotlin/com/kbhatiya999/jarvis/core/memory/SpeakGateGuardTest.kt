@@ -54,7 +54,7 @@ class SpeakGateGuardTest {
             "AndroidPlatform.kt" to "delivery: Platform.notify, called only by gated paths and by the person's own timers and contacts",
             "AndroidProactive.kt" to "delivery: offerTalk and offerHandOff are what a gated talk becomes when it cannot be spoken",
             "GeminiHandOff.kt" to "gated: offer() asks; changesReady is called only after Memory.changesReady asked",
-            "GeminiAccountWatcher.kt" to "gated: say() asks",
+            "GeminiAccountWatcher.kt" to "gated: say() asks; own: standing Accessibility status notification",
             "SelfCheck.kt" to "own: the test-notification button",
             "VoiceChatService.kt" to "own: the foreground notification of a chat the person started",
         )

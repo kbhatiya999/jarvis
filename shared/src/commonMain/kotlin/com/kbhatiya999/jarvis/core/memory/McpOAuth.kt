@@ -86,7 +86,7 @@ class McpOAuth(private val http: HttpClient, private val platform: Platform) {
     // ---- sign-in
 
     /** Discovers and registers if needed, then returns the sign-in page for the browser. Remembers what [completeSignIn] needs. */
-    suspend fun beginSignIn(mcpUrl: String): String {
+    suspend fun beginSignIn(mcpUrl: String, loginHint: String? = null): String {
         val url = normalize(mcpUrl)
         val server = discover(url)
         val client = registration(server)
@@ -108,6 +108,8 @@ class McpOAuth(private val http: HttpClient, private val platform: Platform) {
             parameters.append("state", state)
             parameters.append("resource", server.resource)           // RFC 8707, required by the MCP spec
             if (scope.isNotEmpty()) parameters.append("scope", scope)
+            // 55/1.1 Standard OIDC hint when the user saved a Google email so sign-in pre-fills or highlights that account.
+            loginHint?.trim()?.takeIf { GeminiLinks.isEmail(it) }?.let { parameters.append("login_hint", it) }
             // Not `audience`: Aura's Auth0 answers "Service not found: <address>" to it (seen 2026-11-28, checked against the live
             // authorize endpoint). `resource` alone is accepted and is what the MCP spec asks for.
         }.buildString()

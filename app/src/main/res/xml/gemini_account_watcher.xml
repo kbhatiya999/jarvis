@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 10/2.3, 11/3: reads and acts on the Gemini app, only for about a minute after Jarvis opens it: switch to Task, type the hand-off (and press send only when chosen), start Gemini Live, check which Google account it is on. Limited to the Google app (the Gemini app's home), the Gemini launcher package and, for Gemini on the web (13/4.1), Chrome, where it acts only while the page is gemini.google.com. typeWindowsChanged (13/7.2): without it the service never saw the Gemini app's account panel, a window of its own. -->
+<!-- 50/1.1 Unified Jarvis Accessibility service: notices app switches for Active mode and, only during an active Gemini hand-off run, acts in the Gemini app or Chrome (com.android.chrome) on gemini.google.com. Runtime serviceInfo keeps eventTypes minimal (typeWindowStateChanged only) while idle. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeWindowsChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:canRetrieveWindowContent="true"
     android:canPerformGestures="true"
     android:accessibilityFlags="flagReportViewIds|flagIncludeNotImportantViews|flagRetrieveInteractiveWindows"
-    android:packageNames="com.google.android.googlequicksearchbox,com.google.android.apps.bard,com.android.chrome"
     android:description="@string/gemini_watcher_description"
-    android:notificationTimeout="400" />
+    android:notificationTimeout="300" />

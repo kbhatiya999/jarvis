@@ -53,6 +53,7 @@ class GeminiTabGuardTest {
         assertTrue("CopyBlock(\"Description\", GeminiSkill.DESCRIPTION" in skill, "Description field has a Copy button")
         assertTrue("instructions, number = 3, long = true" in skill, "Instructions field has a Copy button")
         assertTrue("GeminiLink(GeminiPage.SKILLS" in skill && "ToGeminiTab(" !in skill, "opens Gemini Skills directly instead of bouncing back")
+        assertTrue("\"Recreate skill\"" in skill && "memory.recreateGeminiSkill()" in skill, "54/1.2 Skill screen offers Recreate skill automation")
         assertTrue("Playbook(" !in skill && "First time? Show setup steps" in skill, "single-screen layout with collapsed tutorial toggle")
     }
 

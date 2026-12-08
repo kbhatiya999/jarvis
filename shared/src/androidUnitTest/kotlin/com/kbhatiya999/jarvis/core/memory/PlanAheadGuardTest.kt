@@ -77,7 +77,7 @@ class PlanAheadGuardTest {
         assertTrue("SpeakPolicy.decide(" in admit && "SpeakPolicy.Origin.SUGGESTION" in admit && "urgency = 0" in admit)
         assertFalse("notify(" in admit || "handOffHost" in admit || "runWake(" in admit || "speak(" in admit)
         val refresh = memory.substringAfter("suspend fun refreshWorkingSet(").substringBefore("\n    }\n")
-        assertTrue("refreshHorizonIfStale()" in refresh && "admitSuggestions()" in refresh)
+        assertTrue("refreshHorizonIfStale(" in refresh && "admitSuggestions()" in refresh)
         val gate = shared("SpeakPolicy.kt")
         assertTrue("if (kind == Kind.SUGGESTION) return Decision.Digest(" in gate)
         assertTrue(gate.indexOf("Kind.SUGGESTION) return Decision.Digest(") < gate.indexOf("hold(state.limits"))
@@ -89,6 +89,9 @@ class PlanAheadGuardTest {
     @Test fun structureHasOnlyPureFourBucketsAndSkillIsVersion17() {
         val para = app("ParaScreen.kt")
         assertTrue("ParaOutline.top(tree)" in para && "ParaOutline.extras(" !in para && "Group(\"Health\")" !in para)
-        assertEquals("21", SkillText.SKILL_VERSION)
+        assertEquals("22", SkillText.SKILL_VERSION)
+        val wsQuery = shared("local/WorkingSet.kt").substringAfter("val QUERY =").substringBefore("const val DEADLINE_DEFAULT_LEAD_DAYS")
+        assertTrue("NOT coalesce(o.status, 'active') IN ['resolved', 'dropped', 'done']" in wsQuery)
+        assertTrue("prep_lead_min: n.prep_lead_min" in wsQuery && "upd_ms:" in wsQuery && "max_upd_ms" in wsQuery)
     }
 }

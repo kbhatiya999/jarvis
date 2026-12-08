@@ -92,20 +92,31 @@ class RoutineScheduleTest {
     }
 
     @Test fun theSkillsPerDayMovesAboutARoutineWithASlotAreIgnoredButThePersonsOwnAreKept() {
-        val s = RoutineSchedule.Slot("x", "X", "2026-12-02", null, null, false, false, null)
+        val s = RoutineSchedule.Slot("x", "X", "2026-12-02", at("09:00"), at("10:00"), false, false, null)
         val skill = Intention("x", "X", at("09:00"), moveId = "m1", by = "phone-skill")
         val unstamped = Intention("x", "X", at("09:00"), moveId = "m2")
+        val geminiPre = Intention("x", "X", at("08:30"), action = "coach-toward", moveId = "g1", by = "gemini:22")
+        val geminiAtEnd = Intention("x", "X", at("10:00"), action = "remind", moveId = "g2", by = "gemini:22")
         val mine = Intention("x", "X", at("10:00"), "check-in", "later", "phone:c1", "normal", "phone")
         val other = Intention("y", "Y", at("09:00"), moveId = "m3")
-        assertEquals(listOf(mine, other), RoutineSchedule.withoutCovered(listOf(skill, unstamped, mine, other), listOf(s)))
+        assertEquals(
+            listOf(geminiPre, mine, other),
+            RoutineSchedule.withoutCovered(listOf(skill, unstamped, geminiPre, geminiAtEnd, mine, other), listOf(s)),
+        )
         assertEquals(listOf(skill, other), RoutineSchedule.withoutCovered(listOf(skill, other), emptyList()))
     }
 
-    @Test fun theWorkingSetsSlotsAreTodaysAndNeverYesterdays() {
+    @Test fun theWorkingSetsSlotsExpandAcrossMidnightWithoutStaleYesterdaysReported() {
         val row = mapOf(
             "ready" to json(1),
             "routines" to json(listOf(
-                mapOf("id" to "gym", "title" to "Gym", "essential" to true, "win_start" to 1080, "win_end" to 1200, "today" to true, "days" to listOf(3), "vis" to "normal"),
+                mapOf(
+                    "id" to "gym", "title" to "Gym", "essential" to true,
+                    "win_start" to 1080, "win_end" to 1200, "today" to true,
+                    "days" to listOf(3, 4), "reported" to "done",
+                    "reports" to listOf(mapOf("d" to "2026-12-02", "t" to "done", "c" to 1)),
+                    "vis" to "normal",
+                ),
                 mapOf("id" to "rule", "title" to "Rule", "today" to false, "rrule" to "FREQ=WEEKLY;BYDAY=WE", "vis" to "normal"),
                 mapOf("id" to "other", "title" to "Other", "today" to false, "rrule" to "FREQ=WEEKLY;BYDAY=MO", "vis" to "normal"),
             )),
@@ -113,9 +124,19 @@ class RoutineScheduleTest {
         val ws = WorkingSetReader.fromRow(row, at("12:00"), "c", "UTC")
         assertEquals(listOf("gym"), ws.routines.map { it.id }, "what Today and the prompt list is what the graph chose")
         assertEquals(setOf("rule", "other"), ws.ruleRoutines.map { it.id }.toSet())
-        val slots = RoutineSchedule.slots(ws, "2026-12-02", dayStart, clock::localDate)
-        assertEquals(setOf("gym", "rule"), slots.map { it.routineId }.toSet())
-        assertEquals(emptyList(), RoutineSchedule.slots(ws, "2026-12-03", dayStart + 86_400_000L, clock::localDate), "read yesterday: no slots")
+        val slotsWed = RoutineSchedule.slots(ws, "2026-12-02", dayStart, clock::localDate)
+        assertEquals(setOf("gym", "rule"), slotsWed.map { it.routineId }.toSet())
+        assertEquals("done", slotsWed.first { it.routineId == "gym" }.reported)
+
+        // Midnight rollover to Thursday 2026-12-03: Wed-only rrule drops off, Thu-matching `gym` stays open (yesterday's `reported='done'` ignored).
+        val slotsThu = RoutineSchedule.slots(ws, "2026-12-03", dayStart + 86_400_000L, clock::localDate)
+        assertEquals(listOf("gym"), slotsThu.map { it.routineId })
+        assertEquals(null, slotsThu.single().reported, "yesterday's reported must not close today's slot")
+
+        // Monday 2026-12-07: cached `ruleRoutines` still expand across days even before a Neo4j refresh.
+        val monStart = clock.parseLocal("2026-12-07T00:00")!!
+        val slotsMon = RoutineSchedule.slots(ws, "2026-12-07", monStart, clock::localDate)
+        assertEquals(listOf("other"), slotsMon.map { it.routineId })
     }
 
     @Test fun theWakePlannerRaisesAnEssentialSlotAtTheEndOfItsWindowAndIgnoresTheSkillsMove() {

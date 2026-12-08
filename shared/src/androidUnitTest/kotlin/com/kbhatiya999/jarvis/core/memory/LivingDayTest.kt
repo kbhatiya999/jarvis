@@ -162,6 +162,16 @@ class LivingDayTest {
         assertTrue(ReadyChecks.readiness(listOf(cookingSource), ms("19:00"), lead, emptySet(), ::time).single().dueMs < ms("19:00"))
     }
 
+    @Test fun prepLeadMinEnablesStandaloneRoutineReadinessAndOverridesDefaultLead() {
+        val leave = ReadyChecks.Source("r-leave", "Leave for office", ms("09:40"), null, emptyList(), emptyList(), prepLeadMin = 25)
+        assertTrue(leave.open)
+        val intention = ReadyChecks.readiness(listOf(leave), ms("09:00"), 45 * 60_000L, emptySet(), ::time).single()
+        assertEquals(ms("09:15"), intention.dueMs)
+        assertEquals("Prep for Leave for office at 09:40.", intention.reason)
+        assertTrue(ReadyChecks.dueCards(listOf(leave), ms("09:10"), 45 * 60_000L, emptySet()).isEmpty(), "not yet inside 25m window")
+        assertEquals(listOf(leave), ReadyChecks.dueCards(listOf(leave), ms("09:20"), 45 * 60_000L, emptySet()), "inside 25m window")
+    }
+
     @Test fun theWordsOfAReadinessCheckAreShortAndPrivateOnesAreNotNamed() {
         assertEquals("Cooking at 20:00: are the dishes and the kitchen cloths ready, and is a sore wrist out of the way?", ReadyChecks.readyWords(cookingSource.copy(blockedBy = listOf("a sore wrist")), ::time))
         assertEquals("Cooking at 20:00: is a sore wrist out of the way?", ReadyChecks.readyWords(cookingSource.copy(needs = emptyList(), blockedBy = listOf("a sore wrist")), ::time))

@@ -18,6 +18,10 @@ class GeminiWebGuardTest {
         assertTrue("com.android.chrome" in xml && "firefox" !in xml && "brave" !in xml, "the service config names Chrome and no other browser")
         val strings = java.io.File("../app/src/main/res/values/strings.xml").readText()
         assertTrue("Chrome on the Gemini page" in strings, "the Accessibility description says plainly where it works")
+        val manifest = java.io.File("../app/src/main/AndroidManifest.xml").readText()
+        assertTrue(manifest.split("BIND_ACCESSIBILITY_SERVICE").size - 1 == 1, "exactly one AccessibilityService is declared")
+        assertTrue("android:name=\".AppWatcher\"" !in manifest, "AppWatcher is merged into GeminiAccountWatcher")
+        assertTrue("android:name=\".AccessibilityTileService\"" in manifest, "AccessibilityTileService is declared")
     }
 
     @Test fun theHandOffArmsTheWebSequence() {

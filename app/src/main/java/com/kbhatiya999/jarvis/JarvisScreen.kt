@@ -225,10 +225,10 @@ fun TalkingScreen(vm: JarvisViewModel) {
     val active = vm.jarvis.active
     vm.jarvis.memory.settings.live()
     var minBattery by remember { mutableStateOf(active.wakeMinBattery) }
-    var watcherOn by remember { mutableStateOf(AppWatcher.isEnabled(context)) }
+    var watcherOn by remember { mutableStateOf(GeminiAccountWatcher.isEnabled(context)) }
     var assistantOn by remember { mutableStateOf(JarvisAssistant.isDefault(context)) }
     LifecycleResumeEffect(Unit) {
-        watcherOn = AppWatcher.isEnabled(context)
+        watcherOn = GeminiAccountWatcher.isEnabled(context)
         assistantOn = JarvisAssistant.isDefault(context)
         onPauseOrDispose {}
     }
@@ -265,7 +265,7 @@ fun TalkingScreen(vm: JarvisViewModel) {
             ) {
                 Chip(if (assistantOn) "On" else "Off", if (assistantOn) ChipKind.Ok else ChipKind.Warn)
             }
-            PrefRow("Start talks from the background", if (watcherOn) "App watcher is allowed" else "Needs the App watcher permission", onClick = { openAccessibilitySettings(context) }) {
+            PrefRow("Start talks from the background", if (watcherOn) "Jarvis accessibility is allowed" else "Needs Jarvis accessibility permission", onClick = { openAccessibilitySettings(context) }) {
                 Chip(if (watcherOn) "Allowed" else "Allow", if (watcherOn) ChipKind.Ok else ChipKind.Warn)
             }
             PrefRow("Speech model", if (vm.wakeModelReady) "Downloaded (40 MB, once)" else "Needed for the word “Jarvis”", last = true) {

@@ -183,4 +183,54 @@ class GeminiDriveTest {
         assertFalse(jarvis.memory.settings.geminiSendUnreadable, "off by default")
     }
 
+    // ---- 54/1.1 recreate skill plan & summary
+
+    @Test fun theSkillRecreatePlanWaitsChecksDeletesOpensFillsAndSaves() {
+        assertEquals(
+            listOf(D.Step.WAIT_SKILLS_PAGE, D.Step.CHECK_ACCOUNT, D.Step.DELETE_SKILL, D.Step.OPEN_CREATE_SKILL, D.Step.FILL_SKILL, D.Step.SAVE_SKILL),
+            D.planRecreateSkillWeb(checkAccount = true),
+        )
+        assertEquals(
+            listOf(D.Step.WAIT_SKILLS_PAGE, D.Step.DELETE_SKILL, D.Step.OPEN_CREATE_SKILL, D.Step.FILL_SKILL, D.Step.SAVE_SKILL),
+            D.planRecreateSkillWeb(checkAccount = false),
+        )
+        val saved = D.summary(
+            listOf(
+                D.Result(D.Step.WAIT_SKILLS_PAGE, true),
+                D.Result(D.Step.DELETE_SKILL, true),
+                D.Result(D.Step.OPEN_CREATE_SKILL, true),
+                D.Result(D.Step.FILL_SKILL, true),
+                D.Result(D.Step.SAVE_SKILL, true),
+            ),
+            null,
+        )
+        assertTrue("Deleted the old skill." in saved && "saved the recreated skill" in saved, saved)
+
+        val saveFailed = D.summary(
+            listOf(
+                D.Result(D.Step.DELETE_SKILL, true, "not installed"),
+                D.Result(D.Step.FILL_SKILL, true),
+                D.Result(D.Step.SAVE_SKILL, false, "timed out"),
+            ),
+            null,
+        )
+        assertTrue("not installed" in saveFailed && "could not save" in saveFailed && "saved the recreated skill" !in saveFailed, saveFailed)
+    }
+
+    // ---- 55/1.1 Aura Google login guard & plan
+
+    @Test fun theAuraLoginHelperStaysStrictlyOnAuraAndGoogleAuthHosts() {
+        assertEquals(listOf(D.Step.WAIT_AURA_PAGE, D.Step.AURA_SIGN_IN), D.planAuraLoginWeb())
+        assertTrue(D.isAuraLoginPage("aura-mcp.eu.auth0.com/u/login?state=abc"))
+        assertTrue(D.isAuraLoginPage("https://login.neo4j.com/u/login/identifier?state=xyz"))
+        assertTrue(D.isAuraLoginPage("https://accounts.google.com/o/oauth2/v2/auth"))
+        assertFalse(D.isAuraLoginPage("bank.example.com/login"))
+        assertFalse(D.isAuraLoginPage("login.neo4j.com.evil.com"))
+        assertFalse(D.isAuraLoginPage("gemini.google.com/app"))
+        assertFalse(D.isAuraLoginPage(null, hasAuraUi = false))
+        assertTrue(D.isAuraLoginPage(null, hasAuraUi = true))
+        val done = D.summary(listOf(D.Result(D.Step.WAIT_AURA_PAGE, true), D.Result(D.Step.AURA_SIGN_IN, true)), null)
+        assertEquals("Finished Aura sign-in in Chrome.", done)
+    }
+
 }

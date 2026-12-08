@@ -16,8 +16,8 @@
 
 ### Execution & Jarvis Coach Edge (`MemorySchema.labels`)
 - **`Task`** (also `:Want:Note`) — single actionable next step (`fit`, `waiting_on`, `wake_at`, `horizon`, `migration_count`, `last_migrated_at`).
-- **`Routine`** (also `:Want:Note`) — recurring essential (`essential`, `time_anchor`, `win_start`, `win_end`, `days [1..7]`, `rrule`, `next_due_at`, `target_per_period`, `period`, `days_allowed`, `every_days`, `every_from`, `on_miss`, `pause_until`, `ends_on`).
-- **`Appointment`** (also `:Want:Note`) — time-anchored fixed event (`starts_at`, `ends_at`).
+- **`Routine`** (also `:Want:Note`) — recurring essential (`essential`, `time_anchor`, `win_start`, `win_end`, `prep_lead_min`, `days [1..7]`, `rrule`, `next_due_at`, `target_per_period`, `period`, `days_allowed`, `every_days`, `every_from`, `on_miss`, `pause_until`, `ends_on`).
+- **`Appointment`** (also `:Want:Note`) — time-anchored fixed event (`starts_at`, `ends_at`, `prep_lead_min`).
 - **`Obstacle`** (also `:Note`) — recurring blocker or friction (`BLOCKS` -> `:Want`; solved by `Note {kind: 'protocol'}` `RESOLVES` `Obstacle`).
 - **`Person`** `{id, title, visibility, anchors}` — world entity (`id: 'me'` is the user profile singleton; `anchors` holds durable JSON of daily `Basics.Anchor` constraints synced with `Basics.payload.anchors`).
 - **`Event`** `{id, at, type, action, origin, reason, title, key, visibility, sorted_at, mood, source, count}` — immutable log (`key = '<want>|<YYYY-MM-DD>'` for daily routine results).
@@ -35,7 +35,7 @@ Carried by `Project`, `Task`, `Routine`, `Appointment`. Shared fields:
 - **`PhoneSync`** `{id: 'phone', version, at, by}` — monotonic sync counter bumped by Gemini when applying a batch.
 - **`AskWindow`** `{id, title, days, ranges, per_go, per_day, topic, status, visibility}` — proactive voice schedule constraints (`(AskWindow)-[:GOVERNS]->(want)`).
 - **`Counter`** `{id: 'codes', project, task, routine, appointment}` — atomic monotonic `:Want` execution code counters (`PROJECT-`, `TASK-`, `ROUTINE-`, `APPOINTMENT-`).
-- **`Contract`** `{id: 'contract', skill_version, schema_version, features, as_of, by}` — handshake node checked on phone sync (`EXPECTED_SKILL_VERSION = 21`, `SCHEMA_VERSION = 5`).
+- **`Contract`** `{id: 'contract', skill_version, schema_version, features, as_of, by}` — handshake node checked on phone sync (`EXPECTED_SKILL_VERSION = 22`, `SCHEMA_VERSION = 5`).
 
 ---
 

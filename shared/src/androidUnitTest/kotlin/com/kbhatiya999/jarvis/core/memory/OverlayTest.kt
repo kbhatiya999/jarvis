@@ -143,4 +143,31 @@ class OverlayTest {
         assertNotNull(once.intentions.singleOrNull { it.aboutId == "w2" })
         assertFalse(once.intentions.any { it.aboutId == "w3" })
     }
+
+    @Test fun ruleRoutinesPatchOnOutcomesRescheduleConflictAndSelectiveConflictSkip() {
+        val ruleWs = WorkingSet(
+            readAt = t0, connection = "api:x", tz = "UTC", ready = true, profile = emptyMap(),
+            intentions = listOf(Intention("w2", "Device purchase", t0 + 60_000, "remind", "buy it", "m1", "normal", "gemini:22", t0 + 500)),
+            sections = JsonObject(mapOf(
+                "routine_rules" to JsonArray(listOf(
+                    row("id" to "rr1", "title" to "Leave by 9:40", "today" to false, "rrule" to "FREQ=WEEKLY;BYDAY=TU,WE,TH", "win_start" to 580, "win_end" to 590, "upd_ms" to t0 + 500, "vis" to "normal"),
+                )),
+                "deadlines" to JsonArray(listOf(row("id" to "w1", "title" to "Submit the form", "due_ms" to t0 + 3_600_000, "hard" to true, "upd_ms" to t0 + 500, "vis" to "normal"))),
+            )),
+            unsortedRaw = 0, unsortedInbox = 1, oldestUnsortedMs = null, geminiBy = null,
+        )
+        // Done report on a ruleRoutine patches ruleRoutines even when upd_ms is newer; stale LATER nudge is skipped.
+        val doneRule = change(ChangeKind.DONE, "rr1", PhoneChange.FOR_DATE to "2026-12-08", at = t0)
+        val staleResched = change(ChangeKind.REORG, "rr1", PhoneChange.OP to "reschedule", PhoneChange.TO to "1,3,5", at = t0)
+        val staleLater = change(ChangeKind.LATER, "w2", PhoneChange.UNTIL to (t0 + 9_000_000).toString(), at = t0)
+        val staleOutcomeOnDeadline = change(ChangeKind.DONE, "w1", at = t0)
+
+        val res = Overlay.apply(ruleWs, listOf(doneRule, staleResched, staleLater, staleOutcomeOnDeadline), t0) { "2026-12-08" }
+        assertTrue(staleResched.id in res.conflicts, "RESCHEDULE conflicts against newer Gemini rrule routine")
+        assertTrue(staleLater.id in res.conflicts, "LATER conflicts against newer Gemini Intention")
+        assertTrue(staleOutcomeOnDeadline.id in res.conflicts)
+        assertEquals("done", res.view.ruleRoutines.single().reported, "ruleRoutine reflects local DONE outcome")
+        assertEquals(t0 + 60_000, res.view.intentions.single { it.aboutId == "w2" }.dueMs, "conflicted LATER skipped cleanly")
+        assertTrue(res.view.deadlines.isEmpty(), "explicit outcome DONE still preserved locally despite conflict flag")
+    }
 }

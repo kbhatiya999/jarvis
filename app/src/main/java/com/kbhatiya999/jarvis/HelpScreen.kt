@@ -19,6 +19,14 @@ fun HelpScreen(vm: JarvisViewModel) {
     Page("Help", onBack = { vm.closeScreen() }) {
         Block("How Jarvis works") { Hint(HelpGuide.IDEA) }
         if (scenario == null) {
+            Group("Reference") {
+                PrefRow(
+                    "Coaching & PARA glossary",
+                    "Shared terms for coaching modes, PARA + GTD + WOOP, and Skill contract",
+                    onClick = { vm.open("glossary", "help") },
+                    last = true,
+                )
+            }
             Group("Moments of a day") {
                 HelpGuide.SCENARIOS.forEachIndexed { i, s -> PrefRow(s.title, s.moment, onClick = { open = s.id }, last = i == HelpGuide.SCENARIOS.lastIndex) }
             }

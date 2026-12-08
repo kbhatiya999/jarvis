@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /**
  * 21/3.2 The phone's copy as its change log leaves it: pure, nothing is read or written. [apply] takes the base (what the real records said at the last read) and the log, and returns the
@@ -39,7 +40,7 @@ object Overlay {
     /** The ids of everything the base names. */
     fun itemIds(base: WorkingSet): Set<String> = buildSet {
         base.intentions.forEach { add(it.aboutId) }
-        for (k in listOf("routines", "deadlines", "appointments", "hurdles")) base.list(k).forEach { o -> o.str("id")?.let(::add) }
+        for (k in listOf("routines", "routine_rules", "deadlines", "appointments", "hurdles", "waiting_for")) base.list(k).forEach { o -> o.str("id")?.let(::add) }
     }
 
     /**
@@ -60,6 +61,7 @@ object Overlay {
         val known = itemIds(base) + entries.filter { it.kind == ChangeKind.REMIND }.mapNotNull { it.target.id }
         var intentions = base.intentions
         var routines = base.list("routines")
+        var ruleRoutines = base.list("routine_rules")
         var deadlines = base.list("deadlines")
         var appointments = base.list("appointments")
         var hurdles = base.list("hurdles")
@@ -71,10 +73,16 @@ object Overlay {
         val conflicts = HashSet<String>()
         val orphans = HashSet<String>()
 
+        fun mapRoutines(transform: (JsonObject) -> JsonObject) {
+            routines = routines.map(transform)
+            ruleRoutines = ruleRoutines.map(transform)
+        }
         fun without(id: String, upTo: Long? = null) { intentions = intentions.filterNot { it.aboutId == id && (upTo == null || it.dueMs <= upTo) } }
         fun hideItem(id: String) {
             without(id)
-            routines = routines.filterNot { it.str("id") == id }; deadlines = deadlines.filterNot { it.str("id") == id }
+            routines = routines.filterNot { it.str("id") == id }
+            ruleRoutines = ruleRoutines.filterNot { it.str("id") == id }
+            deadlines = deadlines.filterNot { it.str("id") == id }
             appointments = appointments.filterNot { it.str("id") == id }; hurdles = hurdles.filterNot { it.str("id") == id }
         }
         fun step(c: PhoneChange, id: String, action: String, atMs: Long, reason: String, windowEndMs: Long? = null, fit: String = "", title: String = c.target.title, visibility: String = c.target.visibility) {
@@ -246,7 +254,7 @@ object Overlay {
                     hideItem(id)
                     waitingFor = waitingFor.filterNot { it.str("id") == id }
                 }
-                op == ReorgRequest.Op.RESCHEDULE -> routines = routines.map { o ->
+                op == ReorgRequest.Op.RESCHEDULE -> mapRoutines { o ->
                     if (o.str("id") != id) o else JsonObject(o + mapOf(
                         "days" to JsonArray((c.values[PhoneChange.TO] ?: "").split(',').mapNotNull { it.trim().toIntOrNull() }.map { JsonPrimitive(it) }),
                         "win_start" to (c.long("win_start")?.let { JsonPrimitive(it) } ?: JsonPrimitive(null as String?)), "win_end" to (c.long("win_end")?.let { JsonPrimitive(it) } ?: JsonPrimitive(null as String?)),
@@ -276,7 +284,7 @@ object Overlay {
                         val today = localDate?.invoke(now)
                         val forToday = forDate == null || today == null || forDate == today
                         val day = forDate ?: today
-                        routines = routines.map { o ->
+                        mapRoutines { o ->
                             if (o.str("id") != id) o else {
                                 var n = o
                                 if (forToday) n = JsonObject(n + ("reported" to JsonPrimitive(outcome)))
@@ -291,10 +299,10 @@ object Overlay {
                         if (c.kind == ChangeKind.DONE || c.kind == ChangeKind.SKIPPED) without(id)
                     }
                 }
-                ChangeKind.ACK_STEP, ChangeKind.CANCEL_STEP -> id?.let { without(it) }
-                ChangeKind.LATER -> if (id != null && c.untilMs != null) step(c, id, intentions.firstOrNull { it.aboutId == id }?.action ?: c.values[PhoneChange.ACTION] ?: "check-in", c.untilMs!!, c.why)
-                ChangeKind.WORKING_ON_IT -> if (id != null && c.untilMs != null) step(c, id, "check-in", c.untilMs!!, c.why)
-                ChangeKind.REMIND, ChangeKind.FOLLOW_UP -> {
+                ChangeKind.ACK_STEP, ChangeKind.CANCEL_STEP -> if (!isConflict) id?.let { without(it) }
+                ChangeKind.LATER -> if (!isConflict && id != null && c.untilMs != null) step(c, id, intentions.firstOrNull { it.aboutId == id }?.action ?: c.values[PhoneChange.ACTION] ?: "check-in", c.untilMs!!, c.why)
+                ChangeKind.WORKING_ON_IT -> if (!isConflict && id != null && c.untilMs != null) step(c, id, "check-in", c.untilMs!!, c.why)
+                ChangeKind.REMIND, ChangeKind.FOLLOW_UP -> if (!isConflict) {
                     val on = id ?: "${ChangeTarget.PHONE_PREFIX}${c.id}"
                     val at = c.long(PhoneChange.AT) ?: c.untilMs
                     if (at != null) step(c, on, "remind", at, c.values[PhoneChange.TEXT] ?: c.why.ifBlank { c.target.title })
@@ -304,25 +312,23 @@ object Overlay {
                 ChangeKind.NOTE -> {
                     unsortedInbox++
                     // 31/2.3 a reorganise request in words: what it asks is shown at once (the item leaves the lists, a deadline moves or stops being one); Gemini applies it later.
-                    reorgEffect(c, id)
+                    if (!isConflict) reorgEffect(c, id)
                 }
                 // 31/5.1 the same effects for the one change kind: the person's own tap, applied by Gemini's script
                 // 42/2.2 skip stale REORG mutations when conflicted so Gemini's newer Neo4j write wins cleanly.
                 ChangeKind.REORG -> if (!isConflict) reorgEffect(c, id)
                 ChangeKind.TIMED_REMINDER -> {}
-                ChangeKind.HIDE -> id?.let { h ->
-                    without(h)
-                    routines = routines.filterNot { it.str("id") == h }; deadlines = deadlines.filterNot { it.str("id") == h }
-                    appointments = appointments.filterNot { it.str("id") == h }; hurdles = hurdles.filterNot { it.str("id") == h }
-                }
+                ChangeKind.HIDE -> if (!isConflict) id?.let { hideItem(it) }
                 ChangeKind.WITHDRAW, ChangeKind.SPOKE, ChangeKind.LAPSED -> {}
             }
-            if (c.kind != ChangeKind.HIDE && c.kind != ChangeKind.RAISED && c.transport != Transport.LOCAL && !(c.kind == ChangeKind.REORG && isConflict)) {
+            val skippedConflicted = isConflict && c.kind !in OUTCOME_KINDS
+            if (c.kind != ChangeKind.HIDE && c.kind != ChangeKind.RAISED && c.transport != Transport.LOCAL && !skippedConflicted) {
                 (id ?: if (c.kind == ChangeKind.REMIND) "${ChangeTarget.PHONE_PREFIX}${c.id}" else null)?.let { changed += it }
             }
         }
         val sections = JsonObject(base.sections + mapOf(
             "routines" to JsonArray(routines),
+            "routine_rules" to JsonArray(ruleRoutines),
             "deadlines" to JsonArray(deadlines),
             "appointments" to JsonArray(appointments),
             "hurdles" to JsonArray(hurdles),
@@ -344,11 +350,12 @@ object Overlay {
         val step = base.intentions.firstOrNull { it.aboutId == id }
         if (step?.createdMs != null && step.createdMs > c.at && c.kind in STEP_KINDS && !doesWhatTheEntrySays(c, step)) return true
         val deadline = base.list("deadlines").firstOrNull { it.str("id") == id }
+        val baseRoutine = base.list("routines").firstOrNull { it.str("id") == id } ?: base.list("routine_rules").firstOrNull { it.str("id") == id }
         if (deadline != null && (deadline.long("upd_ms") ?: 0L) > c.at && c.kind in OUTCOME_KINDS) return true
         if (c.kind == ChangeKind.REORG) {
             val op = ReorgRequest.Op.parse(c.values[PhoneChange.OP]) ?: return false
             val cat = catalogue.firstOrNull { it.id == id }
-            val remoteUpd = maxOf(deadline?.long("upd_ms") ?: 0L, cat?.updatedMs ?: 0L)
+            val remoteUpd = maxOf(deadline?.long("upd_ms") ?: 0L, baseRoutine?.long("upd_ms") ?: 0L, cat?.updatedMs ?: 0L)
             when {
                 op == ReorgRequest.Op.SET_HORIZON -> {
                     val toHorizon = c.values[PhoneChange.TO]?.trim()?.lowercase()
@@ -385,10 +392,21 @@ object Overlay {
                     if ((stepNewer || remoteUpd > c.at) && (targetStep == null || toMs == null || ReminderIdentity.minute(targetStep.dueMs) != ReminderIdentity.minute(toMs))) return true
                 }
                 op == ReorgRequest.Op.ONLY_REMINDER && remoteUpd > c.at -> if (deadline != null) return true
-                op == ReorgRequest.Op.PAUSE && remoteUpd > c.at -> if (cat?.status != "waiting" && (deadline != null || cat != null)) return true
+                op == ReorgRequest.Op.RESCHEDULE && remoteUpd > c.at -> {
+                    val toDays = (c.values[PhoneChange.TO] ?: "").split(',').mapNotNull { it.trim().toIntOrNull() }.toSet()
+                    val toWinStart = c.long("win_start")
+                    val toWinEnd = c.long("win_end")
+                    val baseDays = ((baseRoutine?.get("days") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toInt() } ?: emptyList()).toSet()
+                    val remoteHasRrule = baseRoutine?.str("rrule") != null
+                    val daysMatch = !remoteHasRrule && baseRoutine != null && baseDays == toDays
+                    val startMatch = toWinStart == null || baseRoutine?.long("win_start") == toWinStart
+                    val endMatch = toWinEnd == null || baseRoutine?.long("win_end") == toWinEnd
+                    if (!(daysMatch && startMatch && endMatch)) return true
+                }
+                op == ReorgRequest.Op.PAUSE && remoteUpd > c.at -> if (cat?.status != "waiting" && (deadline != null || baseRoutine != null || cat != null)) return true
                 op.hides && remoteUpd > c.at -> {
                     val gone = cat != null && (cat.archived || cat.status == "dropped")
-                    if (!gone && (deadline != null || step != null || cat != null)) return true
+                    if (!gone && (deadline != null || baseRoutine != null || step != null || cat != null)) return true
                 }
             }
         }

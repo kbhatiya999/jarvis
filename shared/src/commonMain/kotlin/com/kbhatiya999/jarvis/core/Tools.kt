@@ -13,7 +13,7 @@ class Tools internal constructor(private val jarvis: Jarvis) {
         get() = JsonArray(listOf(JsonObject(mapOf("functionDeclarations" to JsonArray(functions() + memoryFunctions())))))
 
     internal fun memoryFunctions(enabled: Boolean = jarvis.memory.enabled): List<JsonObject> = if (!enabled) emptyList() else listOf(
-        fn(QUICK_CAPTURE, "Capture a task, thought, note, or idea immediately in the user's words (<1s inbox dump). Prefer this when they just want to save something quickly without discussing it.",
+        fn(QUICK_CAPTURE, "Save a task, thought, note, follow-up, or question for Gemini immediately in the user's words (<1s inbox queue)—including mid-conversation whenever they say \"make a note\", \"note this\", \"save this for Gemini\", or \"I'll ask Gemini about this\".",
             "text" to "What to capture, in the user's own words."),
         fn(MARK, "Mark an active task, routine, or prerequisite done, skipped, partial, missed, or working_on_it.",
             "item" to "Title or id of the item.",

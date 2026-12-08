@@ -93,7 +93,7 @@ object NowPicker {
         val ready = readySources.firstOrNull()
         val prereq = when {
             ready != null -> {
-                val label = (ready.blockedBy + ready.needs).firstOrNull()?.let { "Before ${ready.title}: $it" } ?: ready.title
+                val label = (ready.blockedBy + ready.needs).firstOrNull()?.let { "Before ${ready.title}: $it" } ?: "Prep: ${ready.title}"
                 Prereq(ready.title, nowMin, label, ready)
             }
             plan != null -> {

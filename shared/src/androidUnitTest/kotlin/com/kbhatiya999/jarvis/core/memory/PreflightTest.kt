@@ -9,8 +9,7 @@ class PreflightTest {
         micGranted = true,
         notificationsEnabled = true,
         batteryUnrestricted = true,
-        appWatcherEnabled = true,
-        geminiHelperEnabled = true,
+        accessibilityEnabled = true,
         assistantDefault = true,
         wakeModelReady = true,
         activeRunning = true,
@@ -39,16 +38,16 @@ class PreflightTest {
         assertEquals(emptyList(), Preflight.evaluate(Preflight.Target.WAKE_ALWAYS, base()))
     }
 
-    @Test fun automationRequiresGeminiHelperAndAppOnlyFlagsRequireApp() {
-        val off = base().copy(geminiHelperEnabled = false, handOffInBrowser = true, geminiAppInstalled = false, fillMode = "off", hasGoogleEmail = false)
-        assertEquals(listOf(Preflight.Fix.GEMINI_HELPER), Preflight.hardMissing(Preflight.Target.GEMINI_FILL, off).map { it.fix })
+    @Test fun automationRequiresAccessibilityAndAppOnlyFlagsRequireApp() {
+        val off = base().copy(accessibilityEnabled = false, handOffInBrowser = true, geminiAppInstalled = false, fillMode = "off", hasGoogleEmail = false)
+        assertEquals(listOf(Preflight.Fix.ACCESSIBILITY), Preflight.hardMissing(Preflight.Target.GEMINI_FILL, off).map { it.fix })
         assertEquals(
-            listOf(Preflight.Fix.GEMINI_HELPER, Preflight.Fix.ENABLE_TYPING),
+            listOf(Preflight.Fix.ACCESSIBILITY, Preflight.Fix.ENABLE_TYPING),
             Preflight.hardMissing(Preflight.Target.GEMINI_READ_REPLY, off).map { it.fix },
         )
         assertEquals(
             listOf(
-                Preflight.Fix.GEMINI_HELPER,
+                Preflight.Fix.ACCESSIBILITY,
                 Preflight.Fix.USE_GEMINI_APP,
                 Preflight.Fix.GEMINI_APP_INSTALL,
                 Preflight.Fix.GOOGLE_EMAIL,
@@ -57,12 +56,12 @@ class PreflightTest {
             Preflight.hardMissing(Preflight.Target.GEMINI_SWITCH_ACCOUNT, off).map { it.fix },
         )
         assertEquals(
-            listOf(Preflight.Fix.GEMINI_HELPER, Preflight.Fix.USE_GEMINI_APP, Preflight.Fix.GEMINI_APP_INSTALL),
+            listOf(Preflight.Fix.ACCESSIBILITY, Preflight.Fix.USE_GEMINI_APP, Preflight.Fix.GEMINI_APP_INSTALL),
             Preflight.hardMissing(Preflight.Target.GEMINI_SPEAK_FOR_ME, off).map { it.fix },
         )
         assertEquals(
             listOf(
-                Preflight.Fix.GEMINI_HELPER,
+                Preflight.Fix.ACCESSIBILITY,
                 Preflight.Fix.USE_GEMINI_APP,
                 Preflight.Fix.GEMINI_APP_INSTALL,
                 Preflight.Fix.ENABLE_SEND_OR_SPEAK,
@@ -79,10 +78,11 @@ class PreflightTest {
     }
 
     @Test fun softWarningsSurfaceConnectorSkillAndBatteryWithoutBlocking() {
-        val partial = base().copy(batteryUnrestricted = false, connectorAdded = false, skillAdded = false, appWatcherEnabled = false, assistantDefault = false)
-        assertEquals(emptyList(), Preflight.hardMissing(Preflight.Target.ACTIVE_MODE, partial))
-        assertEquals(listOf(Preflight.Fix.BATTERY, Preflight.Fix.APP_WATCHER), Preflight.softMissing(Preflight.Target.ACTIVE_MODE, partial).map { it.fix })
-        assertEquals(emptyList(), Preflight.hardMissing(Preflight.Target.GEMINI_FILL, partial))
-        assertEquals(listOf(Preflight.Fix.GEMINI_CONNECTOR, Preflight.Fix.GEMINI_SKILL), Preflight.softMissing(Preflight.Target.GEMINI_FILL, partial).map { it.fix })
+        val partialActive = base().copy(batteryUnrestricted = false, accessibilityEnabled = false, assistantDefault = false)
+        assertEquals(emptyList(), Preflight.hardMissing(Preflight.Target.ACTIVE_MODE, partialActive))
+        assertEquals(listOf(Preflight.Fix.BATTERY, Preflight.Fix.ACCESSIBILITY), Preflight.softMissing(Preflight.Target.ACTIVE_MODE, partialActive).map { it.fix })
+        val partialGemini = base().copy(connectorAdded = false, skillAdded = false)
+        assertEquals(emptyList(), Preflight.hardMissing(Preflight.Target.GEMINI_FILL, partialGemini))
+        assertEquals(listOf(Preflight.Fix.GEMINI_CONNECTOR, Preflight.Fix.GEMINI_SKILL), Preflight.softMissing(Preflight.Target.GEMINI_FILL, partialGemini).map { it.fix })
     }
 }

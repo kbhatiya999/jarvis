@@ -74,7 +74,7 @@ class AccountsGuardTest {
         assertTrue("canSave = key.isNotBlank() && emailValid" in main, "KeyScreen requires valid Google email to Save")
     }
 
-    @Test fun permissionsScreenSurfacesAllEightAndGapsAreFixed() {
+    @Test fun permissionsScreenSurfacesAllAndGapsAreFixed() {
         val perms = code("PermissionsScreen.kt")
         for (title in listOf(
             "\"Microphone\"",
@@ -83,9 +83,9 @@ class AccountsGuardTest {
             "\"Battery unrestricted\"",
             "\"Default Digital Assistant\"",
             "\"Notification access\"",
-            "\"Accessibility — \\\"Jarvis active mode\\\"\"",
-            "\"Accessibility — \\\"Jarvis Gemini helper\\\"\"",
+            "\"Accessibility — Jarvis\"",
         )) assertTrue(title in perms, "PermissionsScreen lists $title")
+        assertTrue("\"Turn off now\"" in perms, "PermissionsScreen includes Turn off now for payment apps")
         val talking = code("JarvisScreen.kt")
         assertTrue("\"Default Digital Assistant\"" in talking, "Default Digital Assistant is surfaced in Talking & voice")
         assertTrue("vm.open(\"now\", \"jarvis\")" in talking && "vm.open(\"today\", \"jarvis\")" !in talking, "Next look around opens now instead of legacy today")
