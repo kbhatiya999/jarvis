@@ -110,7 +110,8 @@ fun NowScreen(vm: JarvisViewModel) {
                 }
             }
             QuietIconButton(memory, clock::describe)
-            SettingsGearButton(geminiTabBadge(vm)) { vm.open("settings", "now") }
+            SkillTopBarPill(vm)
+            SettingsGearButton(settingsGearBadge(vm)) { vm.open("settings", "now") }
         },
         bottom = {
             Column {

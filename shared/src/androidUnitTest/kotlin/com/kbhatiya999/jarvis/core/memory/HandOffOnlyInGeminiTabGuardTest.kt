@@ -87,10 +87,10 @@ class HandOffOnlyInGeminiTabGuardTest {
 
     @Test fun theTabHoldsTheHandOffAndTest() {
         val tab = code("GeminiTabScreen.kt")
-        for (need in listOf("memory.handOffBacklog(", "memory.reconnectJarvisMemory()", "memory.startGeminiTest()", "memory.dropWaiting(", "GeminiLink(GeminiPage.CHAT", "fun geminiTabBadge("))
+        for (need in listOf("memory.handOffBacklog(", "memory.reconnectJarvisMemory()", "memory.startGeminiTest()", "memory.dropWaiting(", "GeminiLink(GeminiPage.CHAT", "fun geminiTabBadge(", "fun SkillTopBarPill(", "fun settingsGearBadge("))
             assertTrue(need in tab, "the Sync tab has $need")
         assertFalse("fillMaxWidth" in tab, "no full-width button on the tab")
-        assertTrue("geminiBadge = geminiTabBadge(vm)" in code("MainActivity.kt"), "the bar's dot also says something waits")
+        assertTrue("SkillTopBarPill(vm)" in code("NowScreen.kt") && "SkillTopBarPill(vm)" in code("ChatScreen.kt"), "top bars carry the skill pill")
     }
 
     @Test fun aNotificationOrASpokenRequestOnlyQueuesAndOffersTheTab() {

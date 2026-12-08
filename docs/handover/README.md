@@ -12,6 +12,8 @@ This folder holds numbered plans currently in progress under `AGENTS.md`. Histor
 | [45-queue-visibility-and-batch-limits.md](45-queue-visibility-and-batch-limits.md) | Phone-side adjustable handover batch size (`50` / `100` / `All`), zero silent queue evictions, `handedOverReady` title preservation, `WriteQueue` retry/dismiss UI, and persisted split notice across `Sync`, `QueueStrip`, and Live Voice (`45/1.1`–`45/1.4`). |
 | [46-web-task-handoff-and-sync-warnings.md](46-web-task-handoff-and-sync-warnings.md) | Web `Task` toggle switch (`SWITCH_TASK`), `Source.SYNC` / Jarvis Memory bundle wording, reconciled `SkillUpdate` & Aura auth warnings on `Sync` and `QueueStrip`, direct `Open App` / `Open Web` / `Copy` strip actions, and `unsettledChanges` drain on return (`46/1.1`–`46/1.4`). |
 | [47-gtd-dates-item-codes-and-inspector.md](47-gtd-dates-item-codes-and-inspector.md) | Phone-side GTD date/time clarity (`47/1.x`), atomic `:Event` history + PARA Cypher fixes + `<KIND>-<num>` item codes via Neo4j `:Counter` & Skill v21 (`47/2.x`), and lean nested `ItemDetailScreen` (`"item"` route) with history + everyday GTD controls (`47/3.x`). |
+| [48-top-bar-skill-pill-and-loop-health.md](48-top-bar-skill-pill-and-loop-health.md) | Top-bar `SkillWarnPill` next to `SettingsGearButton`, removal of leftover `Review` bottom-tab badge, clickable `QueueStrip` skill warning to `"gemini-skill"`, and `LoopHealth` outdated `skill_version` detection (`48/1.1`–`48/1.3`). |
+| [49-memory-mcp-ux-and-release.md](49-memory-mcp-ux-and-release.md) | Dedicated view/copy, edit/save, non-destructive `Memory.verifyMcp`, sign-in/out, and separated setup flows across `MemoryScreen` and `MemoryLoginScreen` (`49/1.1`–`49/1.3`). |
 
 ## Path prefixes used in Plan 42
 

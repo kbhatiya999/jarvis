@@ -553,8 +553,8 @@ fun Page(title: String, onBack: (() -> Unit)?, action: (@Composable () -> Unit)?
     TopBarFrame(bar = {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) Box(Modifier.size(48.dp).clickable(onClick = onBack), contentAlignment = Alignment.Center) { Text("←", fontSize = 22.sp) } else Spacer(Modifier.size(16.dp))
-            Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            action?.invoke()
+            Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            action?.let { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { it() } }
         }
     }) {
         Column(Modifier.weight(1f).verticalScroll(scrollState).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
@@ -747,6 +747,30 @@ fun QuietIconButton(memory: com.kbhatiya999.jarvis.core.memory.Memory, describe:
     }
 }
 
+/** Compact single-line top-bar warning pill for an outdated or missing Gemini skill. */
+@Composable
+fun SkillWarnPill(label: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Box(
+        Modifier
+            .heightIn(min = 32.dp)
+            .clip(shape)
+            .background(Ui.WarnBg, shape)
+            .clickable(role = Role.Button, onClickLabel = "Open Skill setup", onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = Ui.Warn,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
 @Composable
 fun SettingsGearButton(badge: Boolean, onClick: () -> Unit) {
     Box {
@@ -760,30 +784,27 @@ fun SettingsGearButton(badge: Boolean, onClick: () -> Unit) {
  * Settings sits in the top bar ([SettingsGearButton]).
  */
 @Composable
-fun BottomBar(selected: String, awake: Boolean, onSelect: (String) -> Unit, onWake: () -> Unit, geminiBadge: Boolean = false) {
+fun BottomBar(selected: String, awake: Boolean, onSelect: (String) -> Unit, onWake: () -> Unit) {
     Column {
         HorizontalDivider(color = Ui.Line)
         Row(Modifier.fillMaxWidth().background(Ui.Surface).navigationBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
             BarTab("chat", "Chat", ChatIcon, selected, onSelect)
             BarTab("now", "Now", TodayIcon, selected, onSelect)
             WakeButton(awake, onWake)
-            BarTab("review", "Review", JournalIcon, selected, onSelect, badge = geminiBadge)
+            BarTab("review", "Review", JournalIcon, selected, onSelect)
             BarTab("para", "Structure", ParaIcon, selected, onSelect)
         }
     }
 }
 
 @Composable
-private fun RowScope.BarTab(id: String, label: String, icon: ImageVector, selected: String, onSelect: (String) -> Unit, badge: Boolean = false) {
+private fun RowScope.BarTab(id: String, label: String, icon: ImageVector, selected: String, onSelect: (String) -> Unit) {
     val on = id == selected
     Column(
-        Modifier.weight(1f).heightIn(min = 60.dp).clickable(onClickLabel = if (badge) "$label, something is waiting" else null) { onSelect(id) }.padding(vertical = 6.dp),
+        Modifier.weight(1f).heightIn(min = 60.dp).clickable { onSelect(id) }.padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Box {
-            Icon(icon, contentDescription = null, tint = if (on) Ui.Accent else Ui.Muted)
-            if (badge) Box(Modifier.size(9.dp).align(Alignment.TopEnd).background(Ui.Warn, CircleShape))
-        }
+        Icon(icon, contentDescription = null, tint = if (on) Ui.Accent else Ui.Muted)
         Text(label, color = if (on) Ui.Accent else Ui.Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
     }
 }

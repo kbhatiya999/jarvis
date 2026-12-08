@@ -59,21 +59,36 @@ class SkillUpdateTest {
     }
 
     @Test fun unifiedDescribeAlignsSyncSettingsAndSkillScreens() {
+        val unadded = SkillUpdate.describe(null, known = false, skillAdded = false, tested = false, expected = 20)
+        assertTrue(unadded.warn && unadded.needsPaste && unadded.chipLabel == "To do")
+        assertEquals("Add skill", unadded.pillLabel)
+
+        val unaddedOlder = SkillUpdate.describe(hs(19), known = true, skillAdded = false, tested = false, expected = 20)
+        assertEquals("Skill v19→20", unaddedOlder.pillLabel)
+
         val older = SkillUpdate.describe(hs(19), known = true, skillAdded = true, tested = true, expected = 20)
         assertTrue(older.warn && older.needsPaste && older.chipLabel == "Older")
         assertTrue("v19" in older.queueWarning!! && "v20" in older.queueWarning!!)
+        assertEquals("Skill v19→20", older.pillLabel)
 
         val missing = SkillUpdate.describe(null, known = true, skillAdded = true, tested = false, expected = 20)
         assertTrue(missing.warn && missing.needsPaste && missing.chipLabel == "Check")
         assertTrue(missing.queueWarning != null && "v20" in missing.queueWarning!!)
+        assertEquals("Skill v20", missing.pillLabel)
 
         val current = SkillUpdate.describe(hs(20), known = true, skillAdded = true, tested = true, expected = 20)
         assertFalse(current.warn || current.needsPaste)
         assertEquals("Current", current.chipLabel)
         assertEquals(null, current.queueWarning)
+        assertEquals(null, current.pillLabel)
 
         val newer = SkillUpdate.describe(hs(21), known = true, skillAdded = true, tested = false, expected = 20)
         assertFalse(newer.warn || newer.needsPaste)
         assertEquals("Newer", newer.chipLabel)
+        assertEquals(null, newer.pillLabel)
+
+        val unknownAdded = SkillUpdate.describe(null, known = false, skillAdded = true, tested = false, expected = 20)
+        assertFalse(unknownAdded.warn || unknownAdded.needsPaste)
+        assertEquals(null, unknownAdded.pillLabel)
     }
 }

@@ -233,6 +233,35 @@ class McpOAuthTest {
         o.signOut()
         assertNull(platform.secrets.get("mcp_oauth_session"))
     }
+
+    @Test fun verifyMcpProbesNonDestructivelyAndRejectsInvalidUrls() = runBlocking {
+        val jarvis = com.kbhatiya999.jarvis.core.Jarvis.setUp(FakePlatform())
+        val m = Memory(jarvis, FakeGraph { _, _, _ -> qr(listOf("n"), listOf(1L)) }, FakeChat())
+        m.settings.connectionMode = ConnectionMode.OAUTH
+        m.settings.mcpUrl = MCP
+        m.settings.oauthSignedIn = true
+
+        val (badOk, badErr) = m.verifyMcpNow("not-a-url", oauth(FakeAura()))
+        assertNull(badOk)
+        assertTrue("https://" in badErr!!, badErr)
+        assertTrue(m.settings.oauthSignedIn && m.settings.mcpUrl == MCP, "invalid probe must not wipe saved settings")
+
+        val aura = FakeAura()
+        // Probing a different valid MCP endpoint (MCP) while another URL is saved must not wipe saved settings.
+        m.settings.mcpUrl = "https://other.mcp-instances.neo4j.io"
+        m.settings.oauthSignedIn = true
+        val (otherOk, otherErr) = m.verifyMcpNow("$MCP/", oauth(aura))
+        assertNull(otherErr)
+        assertTrue("reachable and Aura OAuth ready" in otherOk!!, otherOk)
+        assertTrue(m.settings.oauthSignedIn && m.settings.mcpUrl == "https://other.mcp-instances.neo4j.io", "probing another MCP URL must not wipe saved login")
+
+        // Probing the currently saved & signed-in MCP endpoint verifies both OAuth discovery and live database access.
+        m.settings.mcpUrl = MCP
+        m.settings.oauthSignedIn = true
+        val (sameOk, sameErr) = m.verifyMcpNow(MCP, oauth(aura))
+        assertNull(sameErr)
+        assertTrue("MCP & database verified" in sameOk!!, sameOk)
+    }
 }
 
 class McpGraphTest {

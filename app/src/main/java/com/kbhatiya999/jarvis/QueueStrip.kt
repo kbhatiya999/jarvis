@@ -69,7 +69,17 @@ fun QueueStrip(vm: JarvisViewModel) {
         HorizontalDivider(color = Ui.Line)
         if (open) {
             view.memoryWarning?.let { Text(it, fontSize = 12.sp, color = Ui.Warn, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
-            view.skillWarning?.let { Text(it, fontSize = 12.sp, color = Ui.Warn, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+            view.skillWarning?.let {
+                Text(
+                    it,
+                    fontSize = 12.sp,
+                    color = Ui.Warn,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(role = Role.Button, onClickLabel = "Open Skill setup") { vm.open("gemini-skill", vm.screen) }
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                )
+            }
             view.splitNotice?.let { Text(it, fontSize = 12.sp, color = Ui.Warn, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
             if (view.failedWrites > 0) Text("${view.failedWrites} failed local write${if (view.failedWrites == 1) "" else "s"} — open Sync to retry or dismiss", fontSize = 12.sp, color = Ui.Warn, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             val cap = (LocalConfiguration.current.screenHeightDp * 0.4f).dp

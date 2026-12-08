@@ -296,7 +296,8 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                     tick++
                 }
             }
-            SettingsGearButton(geminiTabBadge(vm)) { vm.open("settings", "day-plan") }
+            SkillTopBarPill(vm)
+            SettingsGearButton(settingsGearBadge(vm)) { vm.open("settings", "day-plan") }
         },
     ) {
         // ---- 1. Anchors & free windows

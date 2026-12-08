@@ -159,7 +159,8 @@ fun ReviewScreen(vm: JarvisViewModel) {
                     tick++
                 }
             }
-            SettingsGearButton(geminiTabBadge(vm)) { vm.open("settings", "review") }
+            SkillTopBarPill(vm)
+            SettingsGearButton(settingsGearBadge(vm)) { vm.open("settings", "review") }
         },
     ) {
         Block {

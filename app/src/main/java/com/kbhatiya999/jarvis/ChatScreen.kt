@@ -125,11 +125,11 @@ fun ChatScreen(vm: JarvisViewModel) {
     val clock = vm.jarvis.agent.clock
     TopBarFrame(bar = {
         Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.fillMaxWidth().padding(start = 12.dp, top = 8.dp, end = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Jarvis", color = Ui.Accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Jarvis", color = Ui.Accent, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 // What is happening right now, and for how long: a request that waits on a model is never a silent "Working on it".
                 val step = memory.working.observe()
                 var waited by remember { mutableIntStateOf(0) }
@@ -141,11 +141,12 @@ fun ChatScreen(vm: JarvisViewModel) {
                 )
             }
             if (vm.asking) AppButton("Stop", ButtonKind.Danger) { vm.stopAsking() }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (tab == TAB_JARVIS || tab == TAB_CHATS) SearchIconButton(searching) { searching = !searching; query = "" }
                 ActiveIconButton(activeSwitch.mode) { activeSwitch.cycle() }
                 QuietIconButton(memory, clock::describe)
-                SettingsGearButton(geminiTabBadge(vm)) { vm.open("settings") }
+                SkillTopBarPill(vm)
+                SettingsGearButton(settingsGearBadge(vm)) { vm.open("settings") }
             }
             OverflowMenu { close ->
                 if (tab == TAB_JARVIS && !vm.showChats && shown != null && chats.isKept(shown)) MenuItem("Delete this chat") { close(); confirmDelete = shown }

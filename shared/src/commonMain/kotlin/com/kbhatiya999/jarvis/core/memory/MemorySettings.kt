@@ -70,11 +70,15 @@ class MemorySettings(
     var mcpUrl: String
         get() = store.get("mcp_url").orEmpty()
         set(v) {
-            val changed = v.trim() != store.get("mcp_url").orEmpty()
-            store.set("mcp_url", v.trim().ifEmpty { null })
+            val normalized = McpOAuth.normalize(v)
+            val changed = normalized != McpOAuth.normalize(store.get("mcp_url").orEmpty())
+            store.set("mcp_url", normalized.ifEmpty { null })
             // A sign-in belongs to one address: a different one starts again.
-            if (changed) store.set("oauth_signed_in", "false")
-            forgetGraphChecks(); bump()
+            if (changed) {
+                store.set("oauth_signed_in", "false")
+                forgetGraphChecks()
+            }
+            bump()
         }
 
     /** The user finished signing in to [mcpUrl]; the token itself is a secret kept by [McpOAuth]. */

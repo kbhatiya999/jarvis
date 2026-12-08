@@ -43,6 +43,7 @@ class QueueStripGuardTest {
         assertTrue("GeminiTarget.APP" in s && "GeminiTarget.WEB" in s && "copyOnly = copyOnly" in s && "launch(GeminiTarget.DEFAULT, true)" in s, "explicit App, Web, and Copy handover buttons")
         assertTrue("\"Open App\"" in s && "\"Open Web\"" in s && "\"Copy\"" in s, "labels for explicit handover actions")
         assertTrue("vm.open(\"gemini\", vm.screen)" in s && "ButtonKind.Open" in s && "\"Open Gemini sync\"" in s, "opens Sync screen under Settings")
+        assertTrue("vm.open(\"gemini-skill\", vm.screen)" in s, "48/1.2 tapping skillWarning opens Skill setup directly")
         assertTrue("memory.dropWaiting(e.id)" in s && "memory.undoChange(e.id)" in s, "Drop for a tray request, Undo for a phone change")
         assertTrue("memory.queueView()" in s, "the model is QueueView")
         assertTrue("memory.queue.failed.observe()" in s, "observes failed local writes")

@@ -2,6 +2,8 @@ package com.kbhatiya999.jarvis
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
@@ -15,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kbhatiya999.jarvis.core.memory.ConnectionMode
 import com.kbhatiya999.jarvis.core.memory.MemoryState
 
 /**
@@ -22,6 +25,7 @@ import com.kbhatiya999.jarvis.core.memory.MemoryState
  * count of what waits to be filed (36/2.3). What is rarely needed (check the connection, sign in again, another database, a password login,
  * export, convert an earlier memory, Aura's console, the setup steps) is in the three dots.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MemoryScreen(vm: JarvisViewModel) {
     val context = LocalContext.current
@@ -29,13 +33,18 @@ fun MemoryScreen(vm: JarvisViewModel) {
     val settings = memory.settings.live()
     val ws = memory.workingSet.observe()?.takeIf { memory.currentWorkingSet() != null }
     var result by remember { mutableStateOf<String?>(null) }
+    var resultOk by remember { mutableStateOf<Boolean?>(null) }
     var busy by remember { mutableStateOf(false) }
     val state = settings.memoryState
     val converting = settings.convertStage in listOf("INTERRUPTED", "FORMING", "CHECKING")
 
     fun check() {
-        busy = true; result = "Checking…"
-        memory.checkGraph { _, error -> busy = false; result = error?.let { "Failed: $it" } ?: "Connected." }
+        busy = true; resultOk = null; result = "Checking…"
+        memory.checkGraph { _, error ->
+            busy = false
+            resultOk = error == null
+            result = error?.let { "Failed: $it" } ?: "Connected."
+        }
     }
     fun login() = vm.open("memory-login", "memory")
 
@@ -56,14 +65,46 @@ fun MemoryScreen(vm: JarvisViewModel) {
                 }
                 Chip(if (state == MemoryState.READY) "Ready" else if (state == MemoryState.NO_LOGIN) "Sign in" else "Check", if (state == MemoryState.READY) ChipKind.Ok else ChipKind.Warn)
             }
+            if (settings.connectionMode == ConnectionMode.OAUTH && settings.mcpUrl.isNotBlank()) {
+                CopyBlock("MCP address", settings.mcpUrl)
+            } else if (settings.connectionMode == ConnectionMode.PASSWORD && settings.neo4jUrl.isNotBlank()) {
+                CopyBlock("Database address", settings.neo4jUrl)
+            }
             if (state == MemoryState.NO_LOGIN) {
-                AppButton("Sign in", ButtonKind.Done) { login() }
+                if (settings.connectionMode == ConnectionMode.OAUTH && settings.mcpUrl.isNotBlank()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        AppButton(if (busy) "Opening…" else "Sign in with Aura", ButtonKind.Done, enabled = !busy, compact = true) {
+                            busy = true; resultOk = null; result = "Opening Aura's sign-in…"; SignInStatus.message = null; SignInStatus.origin = "memory"
+                            memory.startSignIn { page, error ->
+                                busy = false
+                                if (page != null) {
+                                    result = "Finish signing in in the browser. It brings you back here."
+                                    openPage(context, page)
+                                } else {
+                                    resultOk = false
+                                    result = "Failed: $error"
+                                }
+                            }
+                        }
+                        AppButton("Verify MCP", ButtonKind.Secondary, enabled = !busy, compact = true) {
+                            busy = true; resultOk = null; result = "Verifying MCP…"
+                            memory.verifyMcp(settings.mcpUrl) { ok, error ->
+                                busy = false
+                                resultOk = ok != null
+                                result = ok ?: "Failed: ${error ?: "could not verify MCP."}"
+                            }
+                        }
+                        AppButton("Edit MCP & login", ButtonKind.Open, enabled = !busy, compact = true) { login() }
+                    }
+                } else {
+                    AppButton("Set up / Sign in", ButtonKind.Done) { login() }
+                }
             } else {
                 when (settings.graphLayout) {
                     "EMPTY" -> {
                         Hint("The database is empty. Setting it up adds Jarvis's labels, indexes and your profile; none of your data.")
                         AppButton(if (busy) "Setting up…" else "Set up the database", ButtonKind.Done, enabled = !busy) {
-                            busy = true; result = "Setting up…"; memory.setUpGraph { result = it; busy = false }
+                            busy = true; resultOk = null; result = "Setting up…"; memory.setUpGraph { result = it; resultOk = !it.startsWith("Setup stopped") && !it.startsWith("Failed"); busy = false }
                         }
                     }
                     "OLD" -> {
@@ -82,7 +123,16 @@ fun MemoryScreen(vm: JarvisViewModel) {
                 Hint("A conversion of your earlier memory is not finished.", Ui.Warn)
                 AppButton("Open the conversion", ButtonKind.Open) { vm.open("memory-convert", "memory") }
             }
-            result?.let { Hint(it, if (it.startsWith("Failed") || it.startsWith("Setup stopped")) Ui.Bad else Ui.Muted) }
+            (SignInStatus.message ?: result)?.let { msg ->
+                Hint(
+                    msg,
+                    when {
+                        msg.startsWith("Failed") || msg.startsWith("Sign-in failed") || msg.startsWith("Setup stopped") || resultOk == false -> Ui.Bad
+                        resultOk == true || msg.startsWith("Signed in to Aura") -> Ui.Ok
+                        else -> Ui.Muted
+                    },
+                )
+            }
             // 36/2.3 What waits to be filed is only counted here; queuing it and handing it over is the Gemini tab's.
             val raw = ws?.unsortedRaw ?: 0
             val inbox = ws?.unsortedInbox ?: 0
@@ -94,7 +144,11 @@ fun MemoryScreen(vm: JarvisViewModel) {
             if (state != MemoryState.NO_LOGIN) {
                 PrefRow("Check connection", if (busy) "Checking…" else "Verify Aura reachability and schema state", onClick = { if (!busy) check() })
             }
-            PrefRow(if (state == MemoryState.NO_LOGIN) "Sign in to Neo4j Aura" else "Switch database or sign in again", "Configure Aura OAuth or database password credentials", onClick = { login() })
+            PrefRow(
+                if (state == MemoryState.NO_LOGIN) "Set up or edit MCP & login" else "View, copy, edit MCP & sign-in",
+                if (settings.connectionMode == ConnectionMode.OAUTH) "Inspect, copy, edit, or verify your MCP address and Aura sign-in" else "Edit database login or switch to Aura OAuth",
+                onClick = { login() },
+            )
             PrefRow("Export memory", "Write your whole graph to a JSON file in Downloads", onClick = { vm.open("memory-export", "memory") })
             PrefRow(
                 "Convert earlier memory",

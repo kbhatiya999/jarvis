@@ -57,7 +57,7 @@ object SkillUpdate {
     /** 34/1.4 The text the reconnect button types into Gemini on the web and sends. */
     const val RECONNECT_REQUEST = "@jarvis brief"
 
-    /** 46/1.2 Unified display state shared by Sync, Settings, Skill setup, and QueueStrip. */
+    /** 46/1.2 + 48/1.1 Unified display state shared by Sync, Settings, Skill setup, QueueStrip, and top-bar skill pill. */
     data class Display(
         val status: Status,
         val settingsSummary: String,
@@ -66,6 +66,7 @@ object SkillUpdate {
         val warn: Boolean,
         val needsPaste: Boolean,
         val queueWarning: String?,
+        val pillLabel: String? = null,
     )
 
     fun describe(
@@ -89,6 +90,7 @@ object SkillUpdate {
                 needsPaste = true,
                 queueWarning = if (status == Status.UPDATE_WAITING && v != null) "Skill v$v in memory, app needs v$expected — update in Sync."
                 else "Gemini skill not set up yet — open Sync to add v$expected.",
+                pillLabel = if (status == Status.UPDATE_WAITING && v != null) "Skill v$v→$expected" else "Add skill",
             )
             status == Status.UPDATE_WAITING && v != null -> Display(
                 status = status,
@@ -98,6 +100,7 @@ object SkillUpdate {
                 warn = true,
                 needsPaste = true,
                 queueWarning = "Gemini skill is v$v, app needs v$expected — open Sync to update.",
+                pillLabel = "Skill v$v→$expected",
             )
             status == Status.NOT_INSTALLED -> Display(
                 status = status,
@@ -107,6 +110,7 @@ object SkillUpdate {
                 warn = true,
                 needsPaste = true,
                 queueWarning = "Gemini skill v$expected not detected in memory — open Sync to paste or reconnect.",
+                pillLabel = "Skill v$expected",
             )
             status == Status.NEWER && v != null -> Display(
                 status = status,
@@ -116,6 +120,7 @@ object SkillUpdate {
                 warn = false,
                 needsPaste = false,
                 queueWarning = null,
+                pillLabel = null,
             )
             else -> Display(
                 status = status,
@@ -125,6 +130,7 @@ object SkillUpdate {
                 warn = false,
                 needsPaste = false,
                 queueWarning = null,
+                pillLabel = null,
             )
         }
     }

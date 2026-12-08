@@ -38,6 +38,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kbhatiya999.jarvis.core.memory.ConnectionMode
+import com.kbhatiya999.jarvis.core.memory.McpOAuth
 import com.kbhatiya999.jarvis.core.memory.Memory
 import com.kbhatiya999.jarvis.core.memory.MemorySettings
 import com.kbhatiya999.jarvis.core.memory.ModelCatalog
@@ -81,7 +82,7 @@ internal fun DetailPage(vm: JarvisViewModel, title: String, intro: String, conte
 @Composable
 fun MemoryLoginScreen(vm: JarvisViewModel) = DetailPage(
     vm, "Memory login",
-    "Jarvis remembers in a Neo4j database. Sign in to it, test the connection, then set the database up once.",
+    "View, copy, edit, or verify your Neo4j connection, and sign in.",
 ) { intro -> NeoSection(vm, intro) }
 
 /** Settings, Export memory: the whole graph to a file in Downloads, read-only. */
@@ -190,48 +191,154 @@ internal fun AuraGuide(oauth: Boolean = true, startOpen: Boolean = true) {
 private fun NeoSection(vm: JarvisViewModel, intro: String) {
     val settings = vm.jarvis.memory.settings.live()
     val oauth = settings.connectionMode == ConnectionMode.OAUTH
-    AuraGuide(oauth, startOpen = false)
+    val hasConfig = settings.mcpUrl.isNotBlank() || settings.neo4jUrl.isNotBlank()
+    if (!hasConfig) AuraGuide(oauth, startOpen = true)
     Block("How Jarvis reaches your memory") {
         Hint(intro)
         PrefChoice(listOf(true to "Sign in with Aura", false to "Database password"), oauth) { settings.connectionMode = if (it) ConnectionMode.OAUTH else ConnectionMode.PASSWORD }
-        if (oauth) OAuthBlock(vm) else PasswordBlock(vm)
+        if (oauth) OAuthFields(vm) else PasswordBlock(vm)
     }
+    if (oauth) {
+        Block("Database check & setup") {
+            if (settings.graphReady) Text("Database is set up ✓", fontSize = 13.sp, color = Ui.Ok, fontWeight = FontWeight.SemiBold)
+            CheckAndSetUp(vm, canRun = settings.oauthSignedIn)
+        }
+    }
+    if (hasConfig) AuraGuide(oauth, startOpen = false)
 }
 
-/** Signing in to Aura's MCP server in the browser (OAuth): no database password on this phone. */
+/** Viewing, copying, editing, verifying, and signing in to Aura's MCP server (OAuth). */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun OAuthBlock(vm: JarvisViewModel) {
+private fun OAuthFields(vm: JarvisViewModel) {
     val context = LocalContext.current
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
-    var url by remember { mutableStateOf(settings.mcpUrl) }
+    val savedUrl = settings.mcpUrl
+    var url by remember(savedUrl) { mutableStateOf(savedUrl) }
+    val normalizedInput = McpOAuth.normalize(url)
+    val normalizedSaved = McpOAuth.normalize(savedUrl)
+    val dirty = normalizedInput != normalizedSaved
     var result by remember { mutableStateOf<String?>(null) }
+    var resultOk by remember { mutableStateOf<Boolean?>(null) }
     var busy by remember { mutableStateOf(false) }
     val signedIn = settings.oauthSignedIn
-    Note("Only a sign-in token Aura can revoke is kept here. The same address goes in Gemini's connector.")
+
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            when {
+                dirty -> "Unsaved MCP change"
+                signedIn && settings.graphReady -> "Signed in · Database ready"
+                signedIn -> "Signed in with Aura"
+                savedUrl.isNotBlank() -> "MCP saved · Not signed in"
+                else -> "Not set up yet"
+            },
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = when {
+                dirty -> Ui.Warn
+                signedIn -> Ui.Ok
+                savedUrl.isNotBlank() -> Ui.Warn
+                else -> Ui.Muted
+            },
+            modifier = Modifier.weight(1f),
+        )
+        Chip(if (signedIn) "Signed in" else "Signed out", if (signedIn) ChipKind.Ok else ChipKind.Warn)
+    }
+    CopyBlock("Saved MCP address", savedUrl.ifBlank { "Not set yet" }, enabled = savedUrl.isNotBlank())
     OutlinedTextField(
-        url, { url = it }, label = { Text("MCP address") }, placeholder = { Text("https://xxxx.mcp-instances.neo4j.io") },
-        singleLine = true, modifier = Modifier.fillMaxWidth(),
+        url,
+        { url = it; result = null; resultOk = null },
+        label = { Text("Edit MCP address") },
+        placeholder = { Text("https://xxxx.mcp-instances.neo4j.io") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        AppButton(if (signedIn) "Sign in again" else "Sign in with Aura", ButtonKind.Done, enabled = !busy && url.isNotBlank()) {
-            settings.mcpUrl = url
-            busy = true; result = "Opening Aura's sign-in…"; SignInStatus.message = null
+    if (dirty) {
+        Note(
+            if (signedIn) "Saving a new MCP address clears the previous sign-in so you can sign in to the new address."
+            else "Tap Save MCP to keep this address, or Verify MCP to test it without saving first.",
+            Ui.Warn,
+        )
+    } else {
+        Note("Only a sign-in token Aura can revoke is kept here. The same address goes in Gemini's connector.")
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (dirty && normalizedInput.isNotBlank()) {
+            AppButton("Save MCP", ButtonKind.Done, enabled = !busy, compact = true) {
+                val hadLogin = signedIn
+                settings.mcpUrl = normalizedInput
+                SignInStatus.message = null
+                resultOk = true
+                result = if (hadLogin) "Saved new MCP address — tap Sign in with Aura to connect." else "Saved MCP address."
+            }
+        }
+        AppButton(if (busy) "Working…" else "Verify MCP", ButtonKind.Secondary, enabled = !busy && normalizedInput.isNotBlank(), compact = true) {
+            busy = true
+            resultOk = null
+            result = "Verifying MCP…"
+            SignInStatus.message = null
+            memory.verifyMcp(normalizedInput) { ok, err ->
+                busy = false
+                if (ok != null) {
+                    resultOk = true
+                    result = ok
+                } else {
+                    resultOk = false
+                    result = "Failed: ${err ?: "could not verify MCP."}"
+                }
+            }
+        }
+        AppButton(
+            if (signedIn && !dirty) "Sign in again" else "Sign in with Aura",
+            if (!signedIn || dirty) ButtonKind.Primary else ButtonKind.Secondary,
+            enabled = !busy && normalizedInput.isNotBlank(),
+            compact = true,
+        ) {
+            if (dirty) settings.mcpUrl = normalizedInput
+            busy = true
+            resultOk = null
+            result = "Opening Aura's sign-in…"
+            SignInStatus.message = null
+            SignInStatus.origin = "memory-login"
             memory.startSignIn { page, error ->
                 busy = false
                 if (page != null) {
                     result = "Finish signing in in the browser. It brings you back here."
                     openPage(context, page)
                 } else {
+                    resultOk = false
                     result = "Failed: $error"
                 }
             }
         }
-        if (signedIn) AppButton("Sign out", ButtonKind.Secondary) { memory.signOut(); result = "Signed out."; SignInStatus.message = null }
+        if (signedIn) {
+            AppButton("Sign out", ButtonKind.Secondary, enabled = !busy, compact = true) {
+                memory.signOut()
+                resultOk = null
+                result = "Signed out."
+                SignInStatus.message = null
+            }
+        }
+        if (dirty) {
+            AppButton("Reset", ButtonKind.Text, enabled = !busy, compact = true) {
+                url = savedUrl
+                result = null
+                resultOk = null
+            }
+        }
     }
-    Text(if (signedIn) "Signed in." else "Not signed in.", fontSize = 13.sp, color = if (signedIn) Ui.Ok else Ui.Muted)
-    (SignInStatus.message ?: result)?.let { Text(it, fontSize = 13.sp, color = if (it.startsWith("Failed") || it.startsWith("Sign-in failed")) Ui.Bad else Ui.Muted) }
-    CheckAndSetUp(vm, canRun = signedIn && !busy)
+    (SignInStatus.message ?: result)?.let { msg ->
+        Text(
+            msg,
+            fontSize = 13.sp,
+            color = when {
+                msg.startsWith("Failed") || msg.startsWith("Sign-in failed") || resultOk == false -> Ui.Bad
+                resultOk == true || msg.startsWith("Signed in to Aura") -> Ui.Ok
+                else -> Ui.Muted
+            },
+        )
+    }
 }
 
 /** The database's own user and password, over the Query API. The password is kept encrypted on this phone. */

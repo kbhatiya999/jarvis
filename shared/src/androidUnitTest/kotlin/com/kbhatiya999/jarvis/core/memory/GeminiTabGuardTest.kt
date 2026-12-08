@@ -12,11 +12,18 @@ class GeminiTabGuardTest {
     private val dir = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
     private fun code(name: String) = java.io.File(dir, name).readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") }.joinToString("\n")
 
-    @Test fun theTopBarsCarryTheGeminiBadgeAndSettingsAndQueueOpenGeminiScreen() {
+    @Test fun theTopBarsCarryTheSkillPillAndSettingsAndQueueOpenGeminiScreen() {
         val kit = code("UiKit.kt")
-        assertTrue("fun SettingsGearButton(" in kit && "BottomBar(" in kit)
+        assertTrue("fun SkillWarnPill(" in kit && "fun SettingsGearButton(" in kit && "BottomBar(" in kit)
+        val bar = kit.substringAfter("fun BottomBar(").substringBefore("private fun RowScope.BarTab")
+        assertFalse("badge" in bar, "48/1.1 Review bottom tab no longer carries a leftover geminiBadge dot")
         val main = code("MainActivity.kt")
-        assertTrue("vm.screen == \"gemini\" -> GeminiTabScreen(vm)" in main && "geminiBadge = geminiTabBadge(vm)" in main)
+        assertTrue("vm.screen == \"gemini\" -> GeminiTabScreen(vm)" in main && "vm.screen == \"gemini-skill\" -> GeminiSkillScreen(vm)" in main)
+        assertFalse("geminiBadge" in main, "48/1.1 BottomBar no longer receives geminiBadge")
+        for (screen in listOf("ChatScreen.kt", "NowScreen.kt", "ReviewScreen.kt", "ParaScreen.kt", "DayPlanScreen.kt")) {
+            val src = code(screen)
+            assertTrue("SkillTopBarPill(vm)" in src && "SettingsGearButton(settingsGearBadge(vm))" in src, "$screen carries SkillTopBarPill and non-redundant settingsGearBadge")
+        }
         assertTrue("vm.open(\"gemini\", \"settings\")" in code("SettingsScreen.kt") && "vm.open(\"gemini\", vm.screen)" in code("QueueStrip.kt"))
     }
 

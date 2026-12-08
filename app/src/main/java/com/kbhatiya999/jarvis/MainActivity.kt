@@ -155,7 +155,6 @@ class MainActivity : ComponentActivity() {
                         if (topLevel && !imeUp) BottomBar(
                             selected = when (vm.screen) { null -> "chat"; "now", "today", "mind" -> "now"; "review", "plan" -> "review"; "para" -> "para"; else -> "chat" },
                             awake = wake.awake, onSelect = { vm.go(if (it == "chat") null else it) }, onWake = wake.onTap,
-                            geminiBadge = geminiTabBadge(vm),
                         )
                     }
                     }

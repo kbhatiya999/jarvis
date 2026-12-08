@@ -4521,6 +4521,63 @@ class Memory internal constructor(
 
     // ---- signing in to Aura (the screen opens the browser; the redirect comes back through finishSignIn)
 
+    /** Probes [rawUrl] non-destructively (OAuth discovery, plus live graph check when already signed in on that exact URL). */
+    suspend fun verifyMcpNow(rawUrl: String, oauthClient: McpOAuth = oauth): Pair<String?, String?> {
+        val normalized = McpOAuth.normalize(rawUrl)
+        if (normalized.isEmpty()) return null to "Enter an MCP address first."
+        if (!normalized.startsWith("https://") && !normalized.startsWith("http://")) {
+            return null to "Enter a full https:// MCP address (for example https://xxxx.mcp-instances.neo4j.io)."
+        }
+        val parsed = try { io.ktor.http.Url(normalized) } catch (_: Exception) { null }
+        if (parsed == null || parsed.host.isBlank()) {
+            return null to "Enter a full https:// MCP address (for example https://xxxx.mcp-instances.neo4j.io)."
+        }
+        val server = try {
+            oauthClient.discover(normalized)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: OAuthException) {
+            return null to (e.message ?: "MCP verification failed.")
+        } catch (e: Exception) {
+            return null to (e.message ?: e::class.simpleName)
+        }
+        val matchesSaved = normalized == McpOAuth.normalize(settings.mcpUrl)
+        if (matchesSaved && settings.connectionMode == ConnectionMode.OAUTH && settings.oauthSignedIn) {
+            return try {
+                val state = MemorySchema.state(rawGraph)
+                settings.graphConnected = true
+                settings.graphReady = state.ready
+                settings.graphLayout = state.layout.name
+                val statusText = when {
+                    state.ready -> "ready (${state.nodes} nodes)"
+                    state.foreign -> "another layout (${state.nodes} nodes)"
+                    else -> "empty — tap Set up memory"
+                }
+                "MCP & database verified: $statusText." to null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: GraphException) {
+                if (e.signedOut) {
+                    noteGraphError(e)
+                    null to "MCP reachable & OAuth ready (${server.issuer}), but your sign-in expired — tap Sign in."
+                } else {
+                    null to "MCP reachable & OAuth ready, but database check failed: ${e.message ?: e::class.simpleName}"
+                }
+            } catch (e: Exception) {
+                null to "MCP reachable & OAuth ready, but database check failed: ${e.message ?: e::class.simpleName}"
+            }
+        }
+        return "MCP verified: reachable and Aura OAuth ready (${server.issuer})." to null
+    }
+
+    /** Non-destructive MCP endpoint check; [done] receives `(okMessage, errorMessage)` on the caller's scope. */
+    fun verifyMcp(rawUrl: String, done: (ok: String?, error: String?) -> Unit) {
+        jarvis.scope.launch {
+            val (ok, err) = verifyMcpNow(rawUrl)
+            done(ok, err)
+        }
+    }
+
     /** Finds out how to sign in at the MCP address and returns the page to open in a browser, or an error to show. */
     fun startSignIn(done: (url: String?, error: String?) -> Unit) {
         val address = settings.mcpUrl

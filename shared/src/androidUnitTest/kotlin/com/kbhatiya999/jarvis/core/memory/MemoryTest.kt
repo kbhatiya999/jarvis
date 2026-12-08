@@ -470,8 +470,12 @@ class ConnectionModeTest {
         val s = Memory(jarvis, FakeGraph(), FakeChat()).settings
         s.connectionMode = ConnectionMode.OAUTH; s.mcpUrl = "https://abc.mcp-instances.neo4j.io"; s.oauthSignedIn = true
         s.graphConnected = true; s.graphReady = true
+        // Re-saving the same URL with a trailing slash or whitespace normalizes without wiping sign-in or checks.
+        s.mcpUrl = " https://abc.mcp-instances.neo4j.io/ "
+        assertEquals("https://abc.mcp-instances.neo4j.io", s.mcpUrl)
+        assertTrue(s.oauthSignedIn && s.graphConnected && s.graphReady)
         s.mcpUrl = "https://other.mcp-instances.neo4j.io"
-        assertFalse(s.graphConnected || s.graphReady)
+        assertFalse(s.graphConnected || s.graphReady || s.oauthSignedIn)
         s.graphConnected = true; s.oauthSignedIn = false
         assertFalse(s.graphConnected)
     }

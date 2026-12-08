@@ -42,12 +42,29 @@ private fun skillDisplay(vm: JarvisViewModel): Pair<SkillUpdate.Display, com.kbh
 @Composable
 fun geminiUpdateWaiting(vm: JarvisViewModel): Boolean = SkillUpdate.updateWaiting(skillDisplay(vm).first.status)
 
-/** 36/1.2 The dot on the Gemini tab: a newer skill is waiting, or something waits to be handed over (the only trace of Gemini on the other screens). */
+/** 36/1.2 The dot on Sync in Settings: a newer skill is waiting, something waits to be handed over, or Aura is signed out. */
 @Composable
 fun geminiTabBadge(vm: JarvisViewModel): Boolean {
     val memory = vm.jarvis.memory
     memory.settings.live()
     return geminiUpdateWaiting(vm) || memory.backlog().any || memory.settings.memoryState == MemoryState.NO_LOGIN
+}
+
+/** 48/1.1 Compact top-bar warning pill shown next to the Settings gear when the Gemini skill needs setup or updating. */
+@Composable
+fun SkillTopBarPill(vm: JarvisViewModel) {
+    skillDisplay(vm).first.pillLabel?.let { label ->
+        SkillWarnPill(label) { vm.open("gemini-skill", vm.screen) }
+    }
+}
+
+/** 48/1.1 Dot on top-bar Settings gear: non-skill sync warnings only while the top-bar skill pill is already shown. */
+@Composable
+fun settingsGearBadge(vm: JarvisViewModel): Boolean {
+    val memory = vm.jarvis.memory
+    memory.settings.live()
+    val skillPillHidden = skillDisplay(vm).first.pillLabel == null
+    return (geminiUpdateWaiting(vm) && skillPillHidden) || memory.backlog().any || memory.settings.memoryState == MemoryState.NO_LOGIN
 }
 
 /** 38/4.1 A Queue button (green, the yes): once its request is in the tray it shows as queued and cannot be pressed again. */
@@ -176,7 +193,7 @@ fun GeminiTabScreen(vm: JarvisViewModel) {
         val basics = com.kbhatiya999.jarvis.core.memory.Basics.state(ws?.basicsAtMs, basicsNow)
         Block("Basics") {
             Hint(com.kbhatiya999.jarvis.core.memory.Basics.line(ws?.basicsAtMs, ws?.basicsBy, basicsNow, clock::describe), if (basics == com.kbhatiya999.jarvis.core.memory.Basics.State.FRESH) Ui.Muted else Ui.Warn)
-            memory.loopHealth().problems.filterNot { it.startsWith("The Gemini skill is not installed") }.forEach { Hint(it, Ui.Warn) }
+            memory.loopHealth().problems.filterNot { it.startsWith("The Gemini skill is not installed") || it.startsWith("The Gemini skill is outdated") }.forEach { Hint(it, Ui.Warn) }
         }
 
         // ---- reconnect

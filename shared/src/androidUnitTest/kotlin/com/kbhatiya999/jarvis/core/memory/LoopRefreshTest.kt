@@ -79,7 +79,11 @@ class LoopRefreshTest {
             listOf(entry("s", now - 4 * day, ChangeStatus.SENT)), 0, now, describe)
         assertEquals(false, broken.ok)
         assertEquals(4, broken.problems.size, broken.problems.joinToString("\n"))
-        val fine = LoopHealth.of(true, Contract.Handshake(13, 1, emptySet(), now), PhoneSyncInfo(4, emptyList(), emptyMap()), emptyList(), now - 3_600_000L, now, describe)
+        val outdated = LoopHealth.of(true, Contract.Handshake(Contract.EXPECTED_SKILL_VERSION - 1, 1, emptySet(), now), PhoneSyncInfo(4, emptyList(), emptyMap()), emptyList(), now - 3_600_000L, now, describe)
+        assertEquals(false, outdated.ok)
+        assertEquals(1, outdated.problems.size)
+        assertTrue("outdated" in outdated.problems.single())
+        val fine = LoopHealth.of(true, Contract.Handshake(Contract.EXPECTED_SKILL_VERSION, 1, emptySet(), now), PhoneSyncInfo(4, emptyList(), emptyMap()), emptyList(), now - 3_600_000L, now, describe)
         assertEquals(true, fine.ok)
         assertTrue(fine.detail.startsWith("The loop closes."))
     }

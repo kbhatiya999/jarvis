@@ -61,7 +61,8 @@ fun ParaScreen(vm: JarvisViewModel) {
 
     Page("Structure", null, action = {
         AppButton("Read", ButtonKind.Text) { note = "Reading…"; scope.launchQuiet { memory.refreshCatalogueIfStale(force = true); memory.refreshWorkingSet(); note = "Updated." } }
-        SettingsGearButton(geminiTabBadge(vm)) { vm.open("settings", "para") }
+        SkillTopBarPill(vm)
+        SettingsGearButton(settingsGearBadge(vm)) { vm.open("settings", "para") }
     }) {
         // 41/5.2 Keep PARA folders right at the top; only show Memory card at top for read status or empty state.
         if (note != null || tree.isEmpty) Block("Structure") {
