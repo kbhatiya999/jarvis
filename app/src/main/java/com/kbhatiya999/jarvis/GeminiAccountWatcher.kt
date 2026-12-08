@@ -1290,9 +1290,16 @@ class GeminiAccountWatcher : AccessibilityService() {
         @Volatile private var instance: GeminiAccountWatcher? = null
 
         fun isEnabled(context: Context): Boolean {
-            val me = ComponentName(context, GeminiAccountWatcher::class.java).flattenToString()
+            val component = ComponentName(context, GeminiAccountWatcher::class.java)
+            val full = component.flattenToString()
+            val short = component.flattenToShortString()
             val enabled = Secure.getString(context.contentResolver, Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
-            return enabled.split(':').any { it.equals(me, ignoreCase = true) }
+            return enabled.split(':').any { raw ->
+                val s = raw.trim()
+                s.equals(full, ignoreCase = true) ||
+                    s.equals(short, ignoreCase = true) ||
+                    ComponentName.unflattenFromString(s) == component
+            }
         }
 
         /** Turns off the unified Accessibility service immediately (for payment apps, etc.) and clears status indicators. */
