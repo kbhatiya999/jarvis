@@ -119,7 +119,7 @@ class ContractTest {
     /** 42/2.3 Skill v19 adds `F_DAY_PLAN`, `SHAPE_APPLY_REORG_HORIZON`, `:Want.time_anchor`, and durable `Person.anchors` preservation without bumping `SCHEMA_VERSION`. */
     @Test fun dayPlanContractAndSkill19Shapes() {
         assertEquals(5, Contract.SCHEMA_VERSION)
-        assertEquals(22, Contract.EXPECTED_SKILL_VERSION)
+        assertEquals(23, Contract.EXPECTED_SKILL_VERSION)
         assertEquals("day_plan", Contract.F_DAY_PLAN)
         assertTrue(Contract.F_DAY_PLAN in Contract.FEATURES)
         assertEquals(19, Contract.FEATURE_SINCE[Contract.F_DAY_PLAN])
@@ -140,7 +140,7 @@ class ContractTest {
     /** Skill v20 adds `F_BATCH_UNWIND`, 100-item phone change / 50-item reorg & capture batching, and 4 `UNWIND` filing shapes without bumping `SCHEMA_VERSION`. */
     @Test fun batchUnwindContractAndSkill20Shapes() {
         assertEquals(5, Contract.SCHEMA_VERSION)
-        assertEquals(22, Contract.EXPECTED_SKILL_VERSION)
+        assertEquals(23, Contract.EXPECTED_SKILL_VERSION)
         assertEquals("batch_unwind", Contract.F_BATCH_UNWIND)
         assertTrue(Contract.F_BATCH_UNWIND in Contract.FEATURES)
         assertEquals(20, Contract.FEATURE_SINCE[Contract.F_BATCH_UNWIND])
@@ -162,7 +162,7 @@ class ContractTest {
     /** 47/2.x Skill v21 adds `F_ITEM_CODES`, `nudge_planned`, `:Counter` allocation, PARA `t2p`/`p2t`/`MOVE` fixes, and `set_fit`/`wait_for`/`add_task`. */
     @Test fun itemCodesContractAndSkill21Shapes() {
         assertEquals(5, Contract.SCHEMA_VERSION)
-        assertEquals(22, Contract.EXPECTED_SKILL_VERSION)
+        assertEquals(23, Contract.EXPECTED_SKILL_VERSION)
         assertEquals("item_codes", Contract.F_ITEM_CODES)
         assertTrue(Contract.F_ITEM_CODES in Contract.FEATURES)
         assertEquals(21, Contract.FEATURE_SINCE[Contract.F_ITEM_CODES])
@@ -181,7 +181,7 @@ class ContractTest {
     /** 52/1.1 + 52/3.x Skill v22 adds `F_PREP_LEAD`, holistic PARA read/audit queries, Routine/Appointment/Obstacle creation shapes, Note-to-Routine conversion, and direct moveHome. */
     @Test fun prepLeadContractAndSkill22Shapes() {
         assertEquals(5, Contract.SCHEMA_VERSION)
-        assertEquals(22, Contract.EXPECTED_SKILL_VERSION)
+        assertEquals(23, Contract.EXPECTED_SKILL_VERSION)
         assertEquals("prep_lead", Contract.F_PREP_LEAD)
         assertTrue(Contract.F_PREP_LEAD in Contract.FEATURES)
         assertEquals(22, Contract.FEATURE_SINCE[Contract.F_PREP_LEAD])
@@ -205,5 +205,37 @@ class ContractTest {
         assertTrue("EVERY Neo4j write session" in SkillParts.SHAPE_PHONE_SYNCED.text)
         assertTrue("Q_PARA_ALL" in SkillParts.CHARTER_CLEANSE.text && "Q_AUDIT" in SkillParts.CHARTER_CLEANSE.text)
         assertTrue(":Routine:Want:Note" in SkillParts.CHARTER_KINDS.text && "GOVERNS" in SkillParts.CHARTER_KINDS.text)
+    }
+
+    /** 56/1.1 + 56/3.x Skill v23 adds `F_AUDIT`, `@jarvis audit`, GTD+PARA `Q_AUDIT`, enriched `Q_PARA_ALL`, and direct Collapse/Expand/Mark shapes. */
+    @Test fun auditContractAndSkill23Shapes() {
+        assertEquals(5, Contract.SCHEMA_VERSION)
+        assertEquals(23, Contract.EXPECTED_SKILL_VERSION)
+        assertEquals("audit_toolkit", Contract.F_AUDIT)
+        assertTrue(Contract.F_AUDIT in Contract.FEATURES)
+        assertEquals(23, Contract.FEATURE_SINCE[Contract.F_AUDIT])
+        assertFalse(Contract.supports(Contract.Handshake(22, 5, Contract.FEATURES.toSet(), null), Contract.F_AUDIT))
+        assertTrue(Contract.supports(Contract.Handshake(23, 5, Contract.FEATURES.toSet(), null), Contract.F_AUDIT))
+
+        assertTrue(SkillParts.ASK_AUDIT in SkillParts.ASK && SkillParts.ASK_AUDIT.geminiOnly)
+        for (p in listOf(
+            SkillParts.SHAPE_MARK_AUDIT,
+            SkillParts.SHAPE_CLEAR_AUDIT,
+            SkillParts.SHAPE_MERGE_NODES,
+            SkillParts.SHAPE_CONVERT_WANT,
+            SkillParts.SHAPE_PAUSE_RESUME,
+            SkillParts.SHAPE_END_AND_ARCHIVE,
+        )) {
+            assertTrue(p in SkillParts.SHAPES && p.geminiOnly, p.id)
+        }
+        for (field in listOf("last_event_at:", "audit_mark:", "audit_reason:", "audit_at:", "open_ended:")) {
+            assertTrue(field in SkillParts.Q_PARA_ALL.text, "Q_PARA_ALL missing $field")
+        }
+        for (bucket in listOf("stale_inbox_notes", "project_no_serves", "stalled_projects", "project_no_date", "zombie_deadlines", "dead_routines", "stale_waiting", "obstacles_without_protocol", "marked_for_audit")) {
+            assertTrue(bucket in SkillParts.Q_AUDIT.text, "Q_AUDIT missing $bucket")
+        }
+        assertTrue("(t:Task OR t:Routine) AND t.status IN ['active', 'waiting']" in ContractCheck.specs.first { it.key == ContractCheck.PROJECT_NO_TASK }.match)
+        assertTrue("n.target_per_period IS NULL AND n.every_days IS NULL" in ContractCheck.specs.first { it.key == ContractCheck.FORMING_NO_SCHEDULE }.match)
+        assertTrue("n.target_per_period IS NULL AND n.every_days IS NULL" in ContractCheck.specs.first { it.key == ContractCheck.ROUTINES_NO_WINDOW }.match)
     }
 }

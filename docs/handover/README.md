@@ -20,6 +20,7 @@ This folder holds numbered plans currently in progress under `AGENTS.md`. Histor
 | [53-coaching-glossary-help.md](53-coaching-glossary-help.md) | Adds shared `CoachingGlossary` (3 groups, 12 terms) in `:shared` and read-only `GlossaryScreen` with 1-tap copy under Settings → Help (`53/1.1`–`53/1.3`). |
 | [54-recreate-skill-automation.md](54-recreate-skill-automation.md) | Adds `"Recreate skill"` button on `GeminiSkillScreen` and Chrome Accessibility automation to delete and recreate `jarvis` in Gemini Skills (`54/1.1`–`54/1.3`). |
 | [55-aura-google-login-automation.md](55-aura-google-login-automation.md) | Passes saved Google email `login_hint` to Aura MCP OAuth, links Google account setup on Memory sign-in screens, and automates Neo4j Aura `"Continue with Google"` flow in Chrome (`55/1.1`–`55/1.3`). |
+| [56-jarvis-audit-subcommand-and-hygiene.md](56-jarvis-audit-subcommand-and-hygiene.md) | Adds `@jarvis audit` Skill v23 workflow, additive `audit_mark`/`audit_reason`/`audit_at` markers, enriched `Q_PARA_ALL` & PARA+GTD `Q_AUDIT`, direct Collapse/Expand/Revise shapes (`0` phone-lane chars), phone-vs-audit parity, and calm `ReviewScreen` / `ItemDetailScreen` hooks (`56/1.1`–`56/3.3`). |
 
 ## Path prefixes used in Plan 42
 

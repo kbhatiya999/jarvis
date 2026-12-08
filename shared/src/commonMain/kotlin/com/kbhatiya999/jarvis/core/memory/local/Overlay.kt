@@ -456,8 +456,9 @@ object Overlay {
                     if (projectId != null) {
                         updateItem(projectId) { p ->
                             val open = p.openTasks?.let { (it - 1).coerceAtLeast(0) }
+                            val actions = p.nextActions?.let { (it - 1).coerceAtLeast(0) }
                             val done = p.doneTasks?.plus(1)
-                            p.copy(openTasks = open, doneTasks = done)
+                            p.copy(openTasks = open, nextActions = actions, doneTasks = done)
                         }
                     }
                 }
@@ -561,6 +562,7 @@ object Overlay {
                                     updateItem(id) { p ->
                                         p.copy(
                                             openTasks = (p.openTasks ?: 0) + 1,
+                                            nextActions = p.nextActions?.plus(1),
                                             nextTask = p.nextTask ?: taskTitle,
                                         )
                                     }

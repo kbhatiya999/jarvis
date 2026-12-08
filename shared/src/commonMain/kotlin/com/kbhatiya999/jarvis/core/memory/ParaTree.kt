@@ -145,8 +145,8 @@ object ParaTree {
             if (kind == "Routine" && e.status == "forming" && e.hasSchedule == false) add(Badge.FORMING_NO_SCHEDULE)
             if ((kind == "Task" || kind == "Protocol") && !e.archived && (e.homeKind == "Task" || e.homeId == null)) add(Badge.KIND_HOME_WRONG)
             if (kind == "Project" && e.status == "active" && !e.archived) {
-                if (e.openTasks == 0) add(Badge.PROJECT_NO_TASK)
-                if (e.dueMs == null) add(Badge.PROJECT_NO_DATE)
+                if ((e.nextActions ?: e.openTasks) == 0) add(Badge.PROJECT_NO_TASK)
+                if (e.dueMs == null && !e.openEnded) add(Badge.PROJECT_NO_DATE)
             }
             if (e.id in stuck) add(Badge.STUCK_HARD)
             if (e.archived && e.status == "active" && kind in setOf("Task", "Project", "Routine")) add(Badge.ARCHIVED_STILL_ACTIVE)

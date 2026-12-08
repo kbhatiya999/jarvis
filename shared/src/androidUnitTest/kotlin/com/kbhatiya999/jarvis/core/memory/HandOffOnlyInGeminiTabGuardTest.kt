@@ -62,6 +62,7 @@ class HandOffOnlyInGeminiTabGuardTest {
         assertEquals(emptyList(), hits, "36/1.1 a hand-off entry point outside the Gemini tab: move it there")
         assertTrue("handOffPlan(\"day\"" in code("DayPlanScreen.kt") && "ButtonKind.Open" in code("DayPlanScreen.kt"))
         assertTrue("handOffPlan(\"week\"" in code("ReviewScreen.kt") && "ButtonKind.Open" in code("ReviewScreen.kt"))
+        assertTrue("handOffPlan(\"audit\"" in code("ReviewScreen.kt") && "ButtonKind.Open" in code("ReviewScreen.kt"))
         val mem = code(java.io.File(memoryDir, "Memory.kt"))
         val planFn = mem.substringAfter("suspend fun handOffPlan(").substringBefore("\n    private fun result(")
         assertTrue("queueOnce(" in planFn && "handOffBacklog(target, interactive = true)" in planFn, "handOffPlan flushes via queueOnce + handOffBacklog")

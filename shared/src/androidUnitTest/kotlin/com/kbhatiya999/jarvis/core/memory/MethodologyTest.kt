@@ -110,7 +110,7 @@ class MethodologyTest {
 
     @Test fun schemaIntegrityChecksAndSkill18ContractsArePresent() {
         assertEquals(5, Contract.SCHEMA_VERSION)
-        assertEquals(22, Contract.EXPECTED_SKILL_VERSION)
+        assertEquals(23, Contract.EXPECTED_SKILL_VERSION)
         assertTrue("MERGE (a:Area {id:" in SkillParts.SHAPE_FILE_AREA.text)
         assertTrue("has_phone" in SkillParts.Q_BASICS_AGE.text && "has_phone is true" in SkillParts.ASK_BASICS.text)
         assertTrue("Standalone Mode" in SkillParts.HOST_GEMINI && "Starter Areas" !in SkillParts.ASK_JOURNAL.text)

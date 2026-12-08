@@ -8,11 +8,11 @@
 ## 1. Active Neo4j Node Labels
 
 ### PARA Storage & Notes (`MemorySchema.labels`)
-- **`Area`** `{id, slug, title, standard, charter, default_visibility, reviewed_at}` — ongoing responsibility with a standard (`PART_OF` Area nesting max 2 levels).
+- **`Area`** `{id, slug, title, standard, charter, default_visibility, reviewed_at, audit_mark, audit_reason, audit_at}` — ongoing responsibility with a standard (`PART_OF` Area nesting max 2 levels).
 - **`Project`** (also `:Want`) `{id, title, outcome, status, due_at, due_kind, open_ended, lead_days, criticality, progress, horizon}` — finite effort with an outcome and finish line. Linked via `SERVES` -> `Area`. **Never `:Note`, never `IN` an `Area`.**
-- **`Resource`** `{id, title, topic, status, last_used_at}` — top-level interest/reference container with no standard. **Never `:Note`, no `IN` edge.**
+- **`Resource`** `{id, title, topic, status, last_used_at, audit_mark, audit_reason, audit_at}` — top-level interest/reference container with no standard. **Never `:Note`, no `IN` edge.**
 - **`Archive`** `{id: 'archive', title: 'Archive'}` — singleton holding retired/completed/on-hold items (`IN {at, from}`).
-- **`Note`** `{id, title, body, visibility, created_at, updated_at, kind, principle_kind}` — single unified note label. Optional `kind`: `'note' | 'principle' | 'protocol' | 'lesson' | 'dynamic' | 'price'` (principles carry `principle_kind`: `'value' | 'boundary' | 'preference'`).
+- **`Note`** `{id, title, body, visibility, created_at, updated_at, kind, principle_kind, audit_mark, audit_reason, audit_at}` — single unified note label. Optional `kind`: `'note' | 'principle' | 'protocol' | 'lesson' | 'dynamic' | 'price'` (principles carry `principle_kind`: `'value' | 'boundary' | 'preference'`). Optional additive audit markers (`audit_mark`: `'review' | 'revise' | 'collapse' | 'expand' | 'rehome' | 'drop'`, `audit_reason`, `audit_at`) apply cleanly across `:Want`, `:Note`, `:Area`, and `:Resource` without changing `SCHEMA_VERSION`.
 
 ### Execution & Jarvis Coach Edge (`MemorySchema.labels`)
 - **`Task`** (also `:Want:Note`) — single actionable next step (`fit`, `waiting_on`, `wake_at`, `horizon`, `migration_count`, `last_migrated_at`).
@@ -25,7 +25,7 @@
 
 ### Mixin Label `:Want`
 Carried by `Project`, `Task`, `Routine`, `Appointment`. Shared fields:
-`code` (`PROJECT-N` / `TASK-N` / `ROUTINE-N` / `APPOINTMENT-N`), `alt_codes` (prior codes preserved across conversions), `status`, `criticality` (`0..3`), `due_at`, `due_kind`, `lead_days`, `next_nudge_at`, `window_end`, `nudge_action`, `nudge_reason`, `waiting_on`, `wake_at`, `fit` (`desk|home|calls|anywhere`), `horizon` (`today|week|month|future`), `time_anchor` (`'morning' | 'afternoon' | 'evening' | 'night'`), `migration_count`, `last_migrated_at`, `repeat_every_min`, `repeat_left`, `heavy`, `declined_reason`, `declined_at`, `done_at`.
+`code` (`PROJECT-N` / `TASK-N` / `ROUTINE-N` / `APPOINTMENT-N`), `alt_codes` (prior codes preserved across conversions), `status`, `criticality` (`0..3`), `due_at`, `due_kind`, `lead_days`, `next_nudge_at`, `window_end`, `nudge_action`, `nudge_reason`, `waiting_on`, `wake_at`, `fit` (`desk|home|calls|anywhere`), `horizon` (`today|week|month|future`), `time_anchor` (`'morning' | 'afternoon' | 'evening' | 'night'`), `migration_count`, `last_migrated_at`, `repeat_every_min`, `repeat_left`, `heavy`, `declined_reason`, `declined_at`, `done_at`, `audit_mark`, `audit_reason`, `audit_at`.
 
 ### Runtime & Sync Bus Labels (`MemorySchema.upgrades`)
 - **`Basics`** `{id: 'basics', as_of, by, scope, payload, visibility}` — compacted JSON snapshot (`max 8000` chars).
@@ -35,7 +35,7 @@ Carried by `Project`, `Task`, `Routine`, `Appointment`. Shared fields:
 - **`PhoneSync`** `{id: 'phone', version, at, by}` — monotonic sync counter bumped by Gemini when applying a batch.
 - **`AskWindow`** `{id, title, days, ranges, per_go, per_day, topic, status, visibility}` — proactive voice schedule constraints (`(AskWindow)-[:GOVERNS]->(want)`).
 - **`Counter`** `{id: 'codes', project, task, routine, appointment}` — atomic monotonic `:Want` execution code counters (`PROJECT-`, `TASK-`, `ROUTINE-`, `APPOINTMENT-`).
-- **`Contract`** `{id: 'contract', skill_version, schema_version, features, as_of, by}` — handshake node checked on phone sync (`EXPECTED_SKILL_VERSION = 22`, `SCHEMA_VERSION = 5`).
+- **`Contract`** `{id: 'contract', skill_version, schema_version, features, as_of, by}` — handshake node checked on phone sync (`EXPECTED_SKILL_VERSION = 23`, `SCHEMA_VERSION = 5`, including `audit_toolkit`).
 
 ---
 

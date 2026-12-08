@@ -40,7 +40,7 @@ class PromptGoldenTest {
     )
 
     /** The version the Gemini text below is pinned at. When the Gemini skill's hash changes, raise [SkillText.SKILL_VERSION] and this together: Gemini's copy has to be pasted again. */
-    private val geminiVersion = "22"
+    private val geminiVersion = "23"
 
     private val golden = mapOf(
         "phone quick" to (30527 to "164839fd396e8947196956eeb52455037047cd28ebe83080adfc301d14535641"),
@@ -50,8 +50,8 @@ class PromptGoldenTest {
         "phone wake" to (18926 to "45d3311b750aa6afacbf507d6551e591385225a354fca3e72e1caa438371e258"),
         "phone brief" to (30929 to "e6d00cc1cec7301aac3be59da5b522dd71d8e0cabbf1fb8563011116900feb0c"),
         "phone read" to (15884 to "e961e033ec822e2b3a12c3cdf0a15c95c3adf5cb6312001ea641700ff356b43e"),
-        "gemini skill" to (139248 to "4d86b0209a6f2b124e21660a851f144217a9b8dcf574a86a631022713455696d"),
-        "gemini convert instructions" to (152682 to "3af63344deab95710db396aab0b9ed4983dd41e8128b7266ca39b93fad29a253"),
+        "gemini skill" to (159589 to "03776938bbaa803fc30d94bd6ca2c25b8f04133166317054dc4503e07227dfd2"),
+        "gemini convert instructions" to (173023 to "38107d716424e084a10a5043473173e797ba94df54b300c9113291cd0145339c"),
         "digest" to (691 to "868d200b47bd4bdce2970f02effeb74162331914762e4c837a9f8885c9e59e58"),
         "wake rules" to (2705 to "f9d9fa913a0f1e0e6d10e62f2ba4c498898687853bd043af5a7b84ece083554f"),
         "wake talk" to (950 to "0dd086a5c4d31f09a05982fb2d7c2fa03d5fb459818191a4a2d1b03f82d42443"),

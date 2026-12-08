@@ -113,8 +113,8 @@ object ContractCheck {
             Slipping.cypherMatch(),
         ),
         Spec(
-            ROUTINES_NO_WINDOW, "an active routine has no window", "routines with no window",
-            "MATCH (n:Routine) WHERE n.status = 'active' AND NOT (n)-[:IN]->(:Archive) AND (n.win_start IS NULL OR n.win_end IS NULL)",
+            ROUTINES_NO_WINDOW, "an active routine has no window or schedule", "routines with no window",
+            "MATCH (n:Routine) WHERE n.status = 'active' AND NOT (n)-[:IN]->(:Archive) AND n.win_start IS NULL AND n.win_end IS NULL AND n.time_anchor IS NULL AND n.days IS NULL AND n.rrule IS NULL AND n.target_per_period IS NULL AND n.every_days IS NULL AND n.next_due_at IS NULL",
         ),
         // ---- 31/1.1 the kind checks.
         Spec(
@@ -124,15 +124,15 @@ object ContractCheck {
         ),
         Spec(
             FORMING_NO_SCHEDULE, "a forming routine has nothing to schedule (an aim, not a rhythm)", "forming routines with no schedule",
-            "MATCH (n:Routine) WHERE n.status = 'forming' AND NOT (n)-[:IN]->(:Archive) AND n.days IS NULL AND n.rrule IS NULL AND n.win_start IS NULL AND n.time_anchor IS NULL AND n.next_due_at IS NULL",
+            "MATCH (n:Routine) WHERE n.status = 'forming' AND NOT (n)-[:IN]->(:Archive) AND n.days IS NULL AND n.rrule IS NULL AND n.win_start IS NULL AND n.time_anchor IS NULL AND n.next_due_at IS NULL AND n.target_per_period IS NULL AND n.every_days IS NULL",
         ),
         Spec(
             KIND_HOME_WRONG, "a Task or Protocol is in a Task, or has no Area, Project, Resource or Archive as home", "tasks or protocols with a home that is not PARA",
             "MATCH (n) WHERE (n:Task OR (n:Note AND n.kind = 'protocol')) AND NOT n:Legacy AND (EXISTS { MATCH (n)-[:IN]->(:Task) } OR NOT EXISTS { MATCH (n)-[:IN]->(h) WHERE h:Area OR h:Project OR h:Resource OR h:Archive })",
         ),
         Spec(
-            PROJECT_NO_TASK, "an active project has no open task", "projects with no open task",
-            "MATCH (n:Project) WHERE n.status = 'active' AND NOT (n)-[:IN]->(:Archive) AND NOT EXISTS { MATCH (t:Task)-[:IN]->(n) WHERE t.status = 'active' }",
+            PROJECT_NO_TASK, "an active project has no active next action", "projects with no open task",
+            "MATCH (n:Project) WHERE n.status = 'active' AND NOT (n)-[:IN]->(:Archive) AND NOT EXISTS { MATCH (t)-[:IN]->(n) WHERE (t:Task OR t:Routine) AND t.status IN ['active', 'waiting'] }",
         ),
         Spec(
             // `open_ended` is the field a later skill writes for "a Project that is open on purpose".

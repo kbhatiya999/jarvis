@@ -59,6 +59,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
     val plan = remember(tick, ws, cat, hz, ch) { memory.lookaheadPlan(14) }
     val warnings = remember(tick, ws, cat, hz, ch) { memory.lookaheadWarnings(14) }
     val stalledProjects = remember(tick, cat, ch) { memory.stalledProjects() }
+    val markedForAudit = remember(tick, cat, ch) { memory.auditMarkedItems() }
     val essentialRoutineIds = remember(hz, ws) {
         buildSet {
             hz.routines.filter { it.routine.essential }.forEach { add(it.routine.id) }
@@ -188,7 +189,19 @@ fun ReviewScreen(vm: JarvisViewModel) {
                         else statusParts.joinToString(" · "),
                     )
                 }
-                AppButton("Plan week", ButtonKind.Primary, compact = true) { showPlanWeek = true }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    AppButton("Audit graph", ButtonKind.Open, compact = true) {
+                        note = "Opening Gemini…"
+                        scope.launch {
+                            note = memory.handOffPlan("audit")
+                            tick++
+                        }
+                    }
+                    AppButton("Plan week", ButtonKind.Primary, compact = true) { showPlanWeek = true }
+                }
             }
             note?.let { Hint(it) }
         }
@@ -201,6 +214,20 @@ fun ReviewScreen(vm: JarvisViewModel) {
                     Block("Inbox & Journal") {
                         Hint("$raw captures and $journal journal entries waiting to be sorted by Gemini.")
                         AppButton("Open sync & hand over", ButtonKind.Open, compact = true) { vm.open("gemini", "review") }
+                    }
+                }
+                if (markedForAudit.isNotEmpty()) {
+                    Group("Marked for audit (${markedForAudit.size})") {
+                        markedForAudit.forEachIndexed { i, m ->
+                            val sub = listOfNotNull(codeTag(m.code, m.id), m.auditReason?.takeIf { it.isNotBlank() }).joinToString(" · ").ifBlank { null }
+                            PrefRow(
+                                m.title,
+                                sub,
+                                onClick = { vm.openItem(m.id, "review") },
+                                last = i == markedForAudit.lastIndex,
+                                trailing = { m.auditMark?.let { Chip(it, ChipKind.Warn) } },
+                            )
+                        }
                     }
                 }
                 if (decideCards.isEmpty()) {

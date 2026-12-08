@@ -53,9 +53,9 @@
    - `4 — SUGGESTION` (non-stuck `Suggest` rules)
    - `5 — KEPT` (`Digest` items waiting for a good moment)
 2. **`Waiting`:** Active GTD Waiting For (`status == 'waiting'`, `waiting_on != 'paused'`), follow-up status, and `wake_at`.
-3. **`Agenda`:** Upcoming `Appointment`s (`starts_at–ends_at`), `STEP`s (`Nudge:` with clock time), `Due (firm)` / `Target` deadlines with dates, routine `SLOT`s (`win_start–win_end`), plain `Lookahead` warnings (`OVERLOAD`, `CONFLICT`, `SQUEEZE`, `IDLE` without numeric point bars), and local Stalled Projects (`openTasks == 0`, with due date/firmness when set).
+3. **`Agenda`:** Upcoming `Appointment`s (`starts_at–ends_at`), `STEP`s (`Nudge:` with clock time), `Due (firm)` / `Target` deadlines with dates, routine `SLOT`s (`win_start–win_end`), plain `Lookahead` warnings (`OVERLOAD`, `CONFLICT`, `SQUEEZE`, `IDLE` without numeric point bars), and local Stalled Projects (`(nextActions ?: openTasks) == 0`, with due date/firmness when set).
 4. **`Future`:** Non-dated `horizon in ["future", "month"]` items (BuJo Future Log / GTD Someday-Maybe) with 1-tap `+ Today` and `→ Week` actions (`Memory.setHorizon`).
-5. **Anytime `"Plan week"`:** Top-level action combining `WeeklyReviewPack` steps, plain `Lookahead` warnings, local Stalled Projects, `"Start review"` queueing (`Memory.startPlanWeek`), and 1-tap `handOffPlan("week")` (`"Plan week in Gemini"`).
+5. **Anytime `"Plan week"` & `"Audit graph"`:** Top-level `"Plan week"` action combining `WeeklyReviewPack` steps, plain `Lookahead` warnings, local Stalled Projects, `"Start review"` queueing (`Memory.startPlanWeek`), and 1-tap `handOffPlan("week")` (`"Plan week in Gemini"`), alongside 1-tap `handOffPlan("audit")` (`"Audit graph"`). In `Triage`, items carrying `audit_mark` render calmly in `"Marked for audit (N)"` and `ItemDetailScreen` displays an `Audit:` chip/note.
 
 ---
 
@@ -87,12 +87,13 @@
 
 ---
 
-## 5. Standalone Gemini Web Skill Mode (`SkillParts.kt` / `SKILL_VERSION = "22"`)
+## 5. Standalone Gemini Web Skill Mode (`SkillParts.kt` / `SKILL_VERSION = "23"`)
 
 When a user runs `user:jarvis` in Gemini Web with Neo4j AuraDB **without** the Android app (`PhoneSync {id: 'phone'}` does not exist):
 - **Fresh DB Bootstrap (`SETUP` or `docs/init.cypher`):** Empty DBs can be initialized in one paste via `docs/init.cypher` (generated from `MemorySchema.ddl` + `SEED_ONE`, guarded by `SchemaDocGuardTest`) or across turns via `SETUP`.
 - **Starter Areas (`shape.fileArea`):** When `0` active `Area`s exist, Gemini offers starter PARA Areas (`Work`, `Health`, `Home`, `Money`, `Relationships`, `Self`, or custom) and creates chosen ones via `SHAPE_FILE_AREA`.
-- **Holistic Redesign & Direct Filing (`SKILL_VERSION = "22"`):** `Q_PARA_ALL` reads the active non-vault graph once without truncation; `SHAPE_FILE_ROUTINE` (`prep_lead_min`), `SHAPE_FILE_APPOINTMENT` (`prep_lead_min`), `SHAPE_FILE_OBSTACLE` (with optional `Note {kind:'protocol'}`), `SHAPE_CONVERT_NOTE_TO_ROUTINE`, and `SHAPE_MOVE_HOME` keep `:Note`, `:Want`, `Counter` codes, and single-home `IN`/`SERVES` invariants intact, verified by `Q_AUDIT` and `PhoneSync.version` bump (`0s` phone sync propagation). Actionable recurring cutoffs use `:Routine:Want:Note`, reserving `Note {kind:'principle'}` + `GOVERNS` for compound policies.
+- **Holistic Redesign & Direct Filing (`SKILL_VERSION = "22"`+):** `Q_PARA_ALL` reads the active non-vault graph once without truncation; `SHAPE_FILE_ROUTINE` (`prep_lead_min`), `SHAPE_FILE_APPOINTMENT` (`prep_lead_min`), `SHAPE_FILE_OBSTACLE` (with optional `Note {kind:'protocol'}`), `SHAPE_CONVERT_NOTE_TO_ROUTINE`, and `SHAPE_MOVE_HOME` keep `:Note`, `:Want`, `Counter` codes, and single-home `IN`/`SERVES` invariants intact, verified by `Q_AUDIT` and `PhoneSync.version` bump (`0s` phone sync propagation). Actionable recurring cutoffs use `:Routine:Want:Note`, reserving `Note {kind:'principle'}` + `GOVERNS` for compound policies.
+- **`@jarvis audit` Hygiene Loop (`SKILL_VERSION = "23"`):** `ASK_AUDIT` triggers on `"audit"` / `"audit my graph"` / `"scan PARA/GTD"` / `"review marked items"` or the phone's `Audit graph` handoff. It runs `Q_AUDIT` (multi-`CALL` PARA + GTD checks: cap 8, `multi_home`, `wrong_home`, `orphan_items` exempting `Appointment`, `stale_inbox_notes > 7d`, `project_no_serves`, `project_is_note`, missing labels/codes, `archived_still_active`, `stalled_projects`, `project_no_date`, `zombie_deadlines > 7d`, `dead_routines > 21d/40d`, `stale_waiting`, `obstacles_without_protocol`, `marked_for_audit`) + enriched `Q_PARA_ALL` (`created_at`, `updated_at`, `waiting_on`, `wake_at`, `migration_count`, `last_event_at`, `audit_*`), spots semantic duplicates and Knowledge–Execution Cliffs over `Q_PARA_ALL`, presents one grouped **Revise / Collapse / Expand / Mark** confirmation list, applies direct shapes (`SHAPE_MERGE_NODES`, `SHAPE_CONVERT_WANT` `p2t`/`t2p`/`r2t`, `SHAPE_PAUSE_RESUME`, `SHAPE_END_AND_ARCHIVE`, `SHAPE_MARK_AUDIT`, `SHAPE_CLEAR_AUDIT`), bumps `PhoneSync.version`, and re-verifies `Q_AUDIT`.
 - **`PhoneSync`-Gated Behavior (`Q_BASICS_AGE` -> `has_phone`):**
   - `ASK_BASICS`: Skips the automatic 10-call `Basics` refresh when `has_phone` is false (runs only on explicit user request).
   - `HOST_GEMINI`: Keeps `"never schedule in Gemini"` when `PhoneSync` exists (Android handles alarms); in Standalone Mode, skips phone-change chatter and notes that `next_nudge_at` reminders are passive check-in targets unless Gemini's own scheduled actions are used.

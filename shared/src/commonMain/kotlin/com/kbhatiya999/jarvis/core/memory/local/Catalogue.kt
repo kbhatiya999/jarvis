@@ -37,6 +37,10 @@ data class CatalogueEntry(
     val code: String? = null, val altCodes: List<String> = emptyList(),
     /** 52/2.1 Optional advance prep lead minutes on `:Routine` / `:Appointment`. */
     val prepLeadMin: Int? = null,
+    /** 56/1.1 Count of active/waiting `:Task` or `:Routine` children on a `:Project`, plus additive `@jarvis audit` markers (`audit_mark`, `audit_reason`). */
+    val nextActions: Int? = null,
+    val auditMark: String? = null,
+    val auditReason: String? = null,
 )
 
 /**
@@ -64,12 +68,13 @@ RETURN n.id AS id,
   CASE WHEN n.next_nudge_at IS :: ZONED DATETIME THEN n.next_nudge_at.epochMillis END AS nudge_ms, n.progress AS progress,
   CASE WHEN n:Project THEN COUNT { MATCH (t:Task)-[:IN]->(n) WHERE t.status = 'active' } END AS open_tasks,
   CASE WHEN n:Project THEN COUNT { MATCH (t:Task)-[:IN]->(n) WHERE t.status = 'done' } END AS done_tasks,
+  CASE WHEN n:Project THEN COUNT { MATCH (t)-[:IN]->(n) WHERE (t:Task OR t:Routine) AND t.status IN ['active', 'waiting'] } END AS next_actions,
   CASE WHEN n:Project THEN head([(t:Task)-[:IN]->(n) WHERE t.status = 'active' | t.title]) END AS next_task,
   CASE WHEN n:Project THEN coalesce(
     head([(t:Task)-[:IN]->(n) WHERE t.status = 'active' AND t.next_nudge_at IS :: ZONED DATETIME | t.next_nudge_at.epochMillis]),
     CASE WHEN n.next_nudge_at IS :: ZONED DATETIME THEN n.next_nudge_at.epochMillis END
   ) END AS step_ms,
-  CASE WHEN n:Routine THEN n.days IS NOT NULL OR n.rrule IS NOT NULL OR n.win_start IS NOT NULL OR n.time_anchor IS NOT NULL OR n.next_due_at IS NOT NULL END AS has_schedule,
+  CASE WHEN n:Routine THEN n.days IS NOT NULL OR n.rrule IS NOT NULL OR n.win_start IS NOT NULL OR n.time_anchor IS NOT NULL OR n.next_due_at IS NOT NULL OR n.target_per_period IS NOT NULL OR n.every_days IS NOT NULL END AS has_schedule,
   CASE WHEN n:Note AND n.kind = 'principle' THEN coalesce(n.principle_kind, 'value') END AS principle_kind,
   CASE WHEN n:Want THEN n.horizon END AS horizon,
   null AS target_ms,
@@ -87,7 +92,8 @@ RETURN n.id AS id,
   CASE WHEN n.wake_at IS :: ZONED DATETIME THEN n.wake_at.epochMillis END AS wake_at_ms,
   coalesce(n.heavy, false) AS heavy,
   n.code AS code, coalesce(n.alt_codes, []) AS alt_codes,
-  n.prep_lead_min AS prep_lead_min
+  n.prep_lead_min AS prep_lead_min,
+  n.audit_mark AS audit_mark, n.audit_reason AS audit_reason
 LIMIT 5000
 """.trim()
 
@@ -118,6 +124,9 @@ LIMIT 5000
         code = o.str("code"),
         altCodes = (o["alt_codes"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList(),
         prepLeadMin = o.long("prep_lead_min")?.toInt(),
+        nextActions = o.long("next_actions")?.toInt(),
+        auditMark = o.str("audit_mark"),
+        auditReason = o.str("audit_reason"),
     )
 
     fun save(platform: Platform, entries: List<CatalogueEntry>, readAt: Long, connection: String) {
@@ -139,6 +148,7 @@ LIMIT 5000
                     "starts_ms" to JsonPrimitive(e.startsMs), "ends_ms" to JsonPrimitive(e.endsMs), "win_start" to JsonPrimitive(e.winStart), "win_end" to JsonPrimitive(e.winEnd),
                     "time_anchor" to JsonPrimitive(e.timeAnchor), "outcome" to JsonPrimitive(e.outcome), "waiting_on" to JsonPrimitive(e.waitingOn), "wake_at_ms" to JsonPrimitive(e.wakeAtMs), "heavy" to JsonPrimitive(e.heavy),
                     "code" to JsonPrimitive(e.code), "alt_codes" to JsonArray(e.altCodes.map(::JsonPrimitive)), "prep_lead_min" to JsonPrimitive(e.prepLeadMin),
+                    "next_actions" to JsonPrimitive(e.nextActions), "audit_mark" to JsonPrimitive(e.auditMark), "audit_reason" to JsonPrimitive(e.auditReason),
                 ))
             }),
         )).toString())

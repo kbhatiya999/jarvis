@@ -232,6 +232,7 @@ fun ItemDetailScreen(vm: JarvisViewModel) {
                     }
                     Chip(statusLabel, if (detail.paused || detail.status == "waiting") ChipKind.Warn else ChipKind.Neutral)
                     if (detail.heavy) Chip("Heavy", ChipKind.Warn)
+                    detail.auditMark?.takeIf { it.isNotBlank() }?.let { Chip("Audit: $it", ChipKind.Warn) }
                 }
                 if (detail.altCodes.isNotEmpty()) {
                     Hint("Previously: ${detail.altCodes.joinToString(", ")}")
@@ -288,6 +289,9 @@ fun ItemDetailScreen(vm: JarvisViewModel) {
                 }
                 if (detail.dependsOn.isNotEmpty()) {
                     Text("Needs first: ${detail.dependsOn.joinToString(", ")}", fontSize = 13.sp, color = Ui.Muted)
+                }
+                detail.auditReason?.takeIf { it.isNotBlank() }?.let { reason ->
+                    Text("Audit note: $reason", fontSize = 13.sp, color = Ui.Warn)
                 }
 
                 if (!detail.archived) {

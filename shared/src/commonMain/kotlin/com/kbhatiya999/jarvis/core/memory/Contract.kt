@@ -101,7 +101,9 @@ object Contract {
     const val F_ITEM_CODES = "item_codes"
     /** 52/1.1 (skill 22): additive per-item `prep_lead_min` on `:Routine` / `:Appointment` and holistic PARA/Routine shapes & queries. */
     const val F_PREP_LEAD = "prep_lead"
-    val FEATURES = listOf(F_PLAN_RECORD, F_APPLY_SCRIPT, F_SPOKE, F_LAPSED, F_ROUTINE_FIELDS, F_OUTCOME_RULE, F_ROUTINE_RHYTHMS, F_RESULT_FOR_DATE, F_REORG, F_PAUSE, F_UNDO, F_GOALS, F_REVIEWS, F_ASK_WINDOWS, F_NEGLECT, F_HEAVY, F_BUJO, F_PARA_SHAPES, F_GTD_WAITING, F_DAY_PLAN, F_BATCH_UNWIND, F_ITEM_CODES, F_PREP_LEAD)
+    /** 56/1.1 (skill 23): `@jarvis audit` PARA+GTD multi-CALL audit, additive `audit_mark`/`audit_reason`/`audit_at` markers, and direct Collapse/Expand/Revise shapes. */
+    const val F_AUDIT = "audit_toolkit"
+    val FEATURES = listOf(F_PLAN_RECORD, F_APPLY_SCRIPT, F_SPOKE, F_LAPSED, F_ROUTINE_FIELDS, F_OUTCOME_RULE, F_ROUTINE_RHYTHMS, F_RESULT_FOR_DATE, F_REORG, F_PAUSE, F_UNDO, F_GOALS, F_REVIEWS, F_ASK_WINDOWS, F_NEGLECT, F_HEAVY, F_BUJO, F_PARA_SHAPES, F_GTD_WAITING, F_DAY_PLAN, F_BATCH_UNWIND, F_ITEM_CODES, F_PREP_LEAD, F_AUDIT)
 
     /** The first skill version that has each feature. A feature stays off on the phone while the handshake says an older skill (or none) wrote the graph. */
     private val SKILL_13 = setOf(F_ROUTINE_RHYTHMS, F_RESULT_FOR_DATE, F_REORG, F_PAUSE, F_UNDO, F_GOALS, F_REVIEWS)
@@ -111,8 +113,10 @@ object Contract {
     private val SKILL_20 = setOf(F_BATCH_UNWIND)
     private val SKILL_21 = setOf(F_ITEM_CODES)
     private val SKILL_22 = setOf(F_PREP_LEAD)
+    private val SKILL_23 = setOf(F_AUDIT)
     val FEATURE_SINCE: Map<String, Int> = FEATURES.associateWith {
         when (it) {
+            in SKILL_23 -> 23
             in SKILL_22 -> 22
             in SKILL_21 -> 21
             in SKILL_20 -> 20

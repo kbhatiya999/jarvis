@@ -203,4 +203,16 @@ class ParaTreeTest {
         assertNull(resRow.code)
         assertEquals(emptyList(), resRow.altCodes)
     }
+
+    @Test fun projectBadgesRespectOpenEndedAndNextActionsParity() {
+        val cat = listOf(
+            CatalogueEntry("a-1", listOf("Area"), "Work", null, "active"),
+            CatalogueEntry("p-open", listOf("Project"), "Ongoing Ops", null, "active", servesId = "a-1", openEnded = true, openTasks = 0, nextActions = 1),
+            CatalogueEntry("p-stalled", listOf("Project"), "Launch", null, "active", servesId = "a-1", openEnded = false, openTasks = 0, nextActions = 0),
+        )
+        val t = ParaTree.build(cat, null, NOW)
+        assertTrue(t.project("p-open")!!.badges.isEmpty(), "open_ended + Routine nextAction clears both PROJECT_NO_DATE and PROJECT_NO_TASK")
+        val stalled = t.project("p-stalled")!!.badges
+        assertTrue(ParaTree.Badge.PROJECT_NO_TASK in stalled && ParaTree.Badge.PROJECT_NO_DATE in stalled)
+    }
 }

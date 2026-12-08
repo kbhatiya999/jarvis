@@ -445,6 +445,33 @@ class MemoryTest {
         assertNull(m.working.value)
         assertTrue(captions().last().startsWith("stopped by you"))
     }
+
+    @Test fun catalogueAuditFieldsStalledParityAndAuditHandOffWork() = runBlocking {
+        val host = FakeHost()
+        val m = memory(host = host) { neo4jUrl = "neo4j+s://test.databases.neo4j.io"; graphConnected = true; graphReady = true }
+        val entries = listOf(
+            com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry("a1", listOf("Area"), "Work", null, "active"),
+            com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry("p1", listOf("Project"), "Ops", null, "active", servesId = "a1", openTasks = 0, nextActions = 1),
+            com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry("p2", listOf("Project"), "Stalled", null, "active", servesId = "a1", openTasks = 0, nextActions = 0, auditMark = "expand", auditReason = "Needs next action"),
+            com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry("n1", listOf("Note"), "Old note", "Work", "active", homeId = "a1", archived = true, auditMark = "collapse", auditReason = "Archived should stay hidden"),
+        )
+        val conn = "api:neo4j+s://test.databases.neo4j.io/" + m.settings.neo4jDatabase
+        com.kbhatiya999.jarvis.core.memory.local.Catalogue.save(jarvis.platform, entries, jarvis.platform.nowMillis(), conn)
+        val reloaded = com.kbhatiya999.jarvis.core.memory.local.Catalogue.load(jarvis.platform).items
+        assertEquals("expand", reloaded.first { it.id == "p2" }.auditMark)
+        assertEquals("Needs next action", reloaded.first { it.id == "p2" }.auditReason)
+        assertEquals(1, reloaded.first { it.id == "p1" }.nextActions)
+
+        m.catalogue.value = com.kbhatiya999.jarvis.core.memory.local.Catalogue.Saved(entries, jarvis.platform.nowMillis(), conn)
+        assertEquals(listOf("p2"), m.auditMarkedItems().map { it.id })
+        assertEquals(listOf("p2"), m.stalledProjects().map { it.id })
+        assertEquals("expand", m.itemDetail("p2")?.auditMark)
+        assertEquals("Needs next action", m.itemDetail("p2")?.auditReason)
+
+        m.handOffPlan("audit")
+        val prompt = host.prompts.single().first
+        assertTrue("Run a full PARA + GTD audit (audit) on my graph" in prompt && "1 marked for audit" in prompt && "1 stalled projects" in prompt, prompt)
+    }
 }
 
 class ConnectionModeTest {

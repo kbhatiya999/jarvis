@@ -4462,10 +4462,15 @@ class Memory internal constructor(
         return parts.joinToString(" ").ifBlank { "No planning candidates found." }
     }
 
-    /** 42/3.2 Active Projects with zero open tasks detected locally from cached Catalogue. */
+    /** 42/3.2 + 56/1.2 Active Projects with zero active/waiting Task or Routine next actions from cached Catalogue. */
     fun stalledProjects(): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> = projectedCatalogue()
-        .filter { !it.archived && it.status == "active" && "Project" in it.kinds && it.openTasks == 0 }
+        .filter { !it.archived && it.status == "active" && "Project" in it.kinds && (it.nextActions ?: it.openTasks) == 0 }
         .sortedWith(compareByDescending<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> { it.criticality }.thenBy { it.dueMs ?: Long.MAX_VALUE }.thenBy { it.title.lowercase() })
+
+    /** 56/1.2 Non-archived items flagged with `audit_mark` in Neo4j for calm visibility on Review & Item Detail. */
+    fun auditMarkedItems(privateAllowed: Boolean = true): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> = projectedCatalogue()
+        .filter { !it.archived && !it.auditMark.isNullOrBlank() && (privateAllowed || it.visibility == "normal") }
+        .sortedBy { it.title.lowercase() }
 
     /** 42/3.1 Active `week`-horizon Tasks/Projects not already scheduled as `today`. */
     fun weekPlanCandidates(): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> {
@@ -4503,32 +4508,46 @@ class Memory internal constructor(
     }
 
     /**
-     * 42/3.4 1-tap Gemini planning bridge from `"day-plan"` (`mode = "day"`) or `"review"` (`mode = "week"`):
-     * flushes pending `PhoneChange`s / `Capture`s, appends a concise live planning prompt bundle, and launches Gemini directly in foreground.
+     * 42/3.4 + 56/1.2 1-tap Gemini planning/audit bridge from `"day-plan"` (`mode = "day"`) or `"review"` (`mode = "week"` | `"audit"`):
+     * flushes pending `PhoneChange`s / `Capture`s, appends a concise live prompt bundle, and launches Gemini directly in foreground.
      */
     suspend fun handOffPlan(mode: String, target: GeminiTarget = GeminiTarget.DEFAULT): String {
-        val normalized = if (mode.trim().lowercase() == "week") "week" else "day"
+        val normalized = when (mode.trim().lowercase()) {
+            "week" -> "week"
+            "audit" -> "audit"
+            else -> "day"
+        }
         if (handOffHost == null) return "This device cannot open Gemini."
         val summary = buildString {
-            if (normalized == "day") {
-                append("Help me plan my day (${jarvis.agent.clock.localDate(now)}). ")
-                val bands = resolvedBands().joinToString(", ") { "${it.band.label} ${LivingDay.hhmm(it.startMin)}-${LivingDay.hhmm(it.endMin)}" }
-                append("Time bands: $bands. ")
-                append(planningCandidates("all"))
-            } else {
-                append("Help me plan my week (${jarvis.agent.clock.localDate(now)}): ")
-                val steps = weeklyReviewSteps().joinToString("; ") { "${it.title}: ${it.summary}" }
-                append("Review snapshot: $steps. ")
-                val warnings = lookaheadWarnings(14).take(6).joinToString("; ") { "${dayName(it.first)}: ${it.second.text}" }
-                if (warnings.isNotEmpty()) append("Warnings: $warnings. ")
-                val stalled = stalledProjects().take(6).joinToString(", ") { it.title }
-                if (stalled.isNotEmpty()) append("Stalled projects (0 open tasks): $stalled. ")
-                reviewsVisible().firstOrNull { it.kind == Reviews.Kind.WEEK }?.let { due ->
-                    settings.markReviewHandled(due.key, now)
+            when (normalized) {
+                "day" -> {
+                    append("Help me plan my day (${jarvis.agent.clock.localDate(now)}). ")
+                    val bands = resolvedBands().joinToString(", ") { "${it.band.label} ${LivingDay.hhmm(it.startMin)}-${LivingDay.hhmm(it.endMin)}" }
+                    append("Time bands: $bands. ")
+                    append(planningCandidates("all"))
+                }
+                "audit" -> {
+                    val marked = auditMarkedItems()
+                    val stalled = stalledProjects()
+                    val health = paraTree().health
+                    append("Run a full PARA + GTD audit (audit) on my graph (${jarvis.agent.clock.localDate(now)}). ")
+                    append("Phone snapshot: ${marked.size} marked for audit, ${health.activeProjects}/${ParaHealth.ACTIVE_PROJECT_CAP} active projects, ${stalled.size} stalled projects, ${health.noHome.size} unhomed, ${health.twoHomes.size} multi-home.")
+                }
+                else -> {
+                    append("Help me plan my week (${jarvis.agent.clock.localDate(now)}): ")
+                    val steps = weeklyReviewSteps().joinToString("; ") { "${it.title}: ${it.summary}" }
+                    append("Review snapshot: $steps. ")
+                    val warnings = lookaheadWarnings(14).take(6).joinToString("; ") { "${dayName(it.first)}: ${it.second.text}" }
+                    if (warnings.isNotEmpty()) append("Warnings: $warnings. ")
+                    val stalled = stalledProjects().take(6).joinToString(", ") { it.title }
+                    if (stalled.isNotEmpty()) append("Stalled projects (0 open tasks): $stalled. ")
+                    reviewsVisible().firstOrNull { it.kind == Reviews.Kind.WEEK }?.let { due ->
+                        settings.markReviewHandled(due.key, now)
+                    }
                 }
             }
         }
-        queueOnce(summary, "plan: $normalized planning session")
+        queueOnce(summary, if (normalized == "audit") "audit: full PARA + GTD graph audit" else "plan: $normalized planning session")
         return handOffBacklog(target, interactive = true)
     }
 
@@ -5224,6 +5243,8 @@ class Memory internal constructor(
             hurdles = hurdles,
             protocols = protocols,
             dependsOn = dependsOn,
+            auditMark = cat?.auditMark,
+            auditReason = cat?.auditReason,
         )
     }
 
@@ -5654,4 +5675,6 @@ data class ItemDetail(
     val hurdles: List<String>,
     val protocols: List<String>,
     val dependsOn: List<String>,
+    val auditMark: String? = null,
+    val auditReason: String? = null,
 )

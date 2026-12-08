@@ -51,6 +51,12 @@ class TemplatesTest {
             "shape.phoneSynced" to emptySet(),
             "shape.talkOutcome" to setOf("about", "outcome"),
             "shape.endWant" to setOf("want", "why"),
+            "shape.markAudit" to setOf("ids", "mark", "reason"),
+            "shape.clearAudit" to setOf("ids", "note"),
+            "shape.mergeNodes" to setOf("survivor", "dup", "body", "why"),
+            "shape.convertWant" to setOf("want", "to", "outcome", "why"),
+            "shape.pauseResume" to setOf("want", "op", "until", "why"),
+            "shape.endAndArchive" to setOf("ids", "outcome", "why"),
             "shape.moveTime" to setOf("want", "why"),
             "shape.editItem" to setOf("id", "title", "body", "why"),
             // 30/7.1 to 7.4: the handshake, a routine's own fields and the apply scripts (the batch is read from the graph, so only the kind is a parameter)
@@ -143,5 +149,25 @@ class TemplatesTest {
             val statement = Templates.cypher(p).replace("{{TZ}}", "\$tz").replace("{{BY}}", "'gemini:${SkillText.SKILL_VERSION}'")
             assertTrue(statement in gemini, "${p.id}: the Gemini skill must hold the exact statement the phone runs")
         }
+    }
+
+    @Test fun auditShapesBindCleanlyWithValidParameters() {
+        val mark = Templates.bind(SkillParts.SHAPE_MARK_AUDIT, tz, "gemini:23", mapOf("ids" to listOf("t1"), "mark" to "collapse", "reason" to "duplicate"))
+        assertTrue("n.audit_mark =" in mark.statement && mark.ids.size == 1)
+
+        val clear = Templates.bind(SkillParts.SHAPE_CLEAR_AUDIT, tz, "gemini:23", mapOf("ids" to listOf("t1"), "note" to "merged"))
+        assertTrue("n.audit_mark = null" in clear.statement && clear.ids.size == 1)
+
+        val merge = Templates.bind(SkillParts.SHAPE_MERGE_NODES, tz, "gemini:23", mapOf("survivor" to "s1", "dup" to "d1", "body" to null, "why" to "same task"))
+        assertTrue("MERGE (s)-[:SUPERSEDES]->(d)" in merge.statement)
+
+        val convert = Templates.bind(SkillParts.SHAPE_CONVERT_WANT, tz, "gemini:23", mapOf("want" to "p1", "to" to "task", "outcome" to null, "why" to "single step"))
+        assertTrue("how = 'p2t'" in convert.statement)
+
+        val pause = Templates.bind(SkillParts.SHAPE_PAUSE_RESUME, tz, "gemini:23", mapOf("want" to "w1", "op" to "resume", "until" to null, "why" to "back on"))
+        assertTrue("waiting_on = 'paused'" in pause.statement)
+
+        val end = Templates.bind(SkillParts.SHAPE_END_AND_ARCHIVE, tz, "gemini:23", mapOf("ids" to listOf("p1"), "outcome" to "dropped", "why" to "obsolete"))
+        assertTrue("Archive" in end.statement)
     }
 }
