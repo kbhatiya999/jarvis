@@ -70,8 +70,9 @@ fun GeminiSkillScreen(vm: JarvisViewModel) {
     val ws = memory.workingSet.observe()?.takeIf { memory.currentWorkingSet() != null }
     val display = SkillUpdate.describe(ws?.handshake, known = ws != null && ws.ready, skillAdded = settings.skillAdded, tested = settings.geminiTested)
     val older = display.needsPaste && settings.skillAdded
-    val instructions = remember { GeminiSkill.instructions() }
     val registry = remember { GeminiSkill.registry() }
+    val coreInstructions = remember { GeminiSkill.coreKernelInstructions() }
+    val legacyInstructions = remember { GeminiSkill.instructions() }
     var expandedId by remember { mutableStateOf<String?>(GeminiSkill.NAME) }
     var note by remember { mutableStateOf<String?>(null) }
     var showSteps by remember { mutableStateOf(false) }
@@ -94,7 +95,7 @@ fun GeminiSkillScreen(vm: JarvisViewModel) {
                 GeminiLink(GeminiPage.SKILLS, settings, primary = display.needsPaste && !pendingVerify)
                 AppButton("With pictures", ButtonKind.Open, compact = true) { vm.open("setup", "gemini-skill") }
             }
-            Hint("Skills are split cleanly between Neo4j memory writing (jarvis) and plain-language capture/prompt helpers (jarvis-usage). Recreate opens Gemini Skills in Chrome and swaps only the selected skill.")
+            Hint("Modular decomposition (${registry.size} skills): lean jarvis Core Kernel (${"%,d".format(coreInstructions.length)} chars) + focused domain skills (jarvis-coach, jarvis-audit, jarvis-ledger, jarvis-usage). Recreate swaps only the selected skill in Chrome.")
             note?.let { msg ->
                 val needsA11y = "Accessibility" in msg
                 Hint(msg, if (needsA11y || "could not" in msg.lowercase() || "would not" in msg.lowercase()) Ui.Warn else Ui.Muted)
@@ -105,7 +106,7 @@ fun GeminiSkillScreen(vm: JarvisViewModel) {
         }
         registry.forEach { spec ->
             val isPrimary = spec.name == GeminiSkill.NAME
-            val specInstructions = remember(spec.id) { if (isPrimary) instructions else spec.instructions() }
+            val specInstructions = remember(spec.id) { spec.instructions() }
             val localVer = settings.skillLocalVersion(spec.name)
             val expanded = expandedId == spec.id
             Block(spec.name) {
@@ -139,6 +140,7 @@ fun GeminiSkillScreen(vm: JarvisViewModel) {
                 }
                 if (expanded) {
                     if (isPrimary) {
+                        val instructions = specInstructions
                         CopyBlock("Name", GeminiSkill.NAME, number = 1)
                         CopyBlock("Description", GeminiSkill.DESCRIPTION, number = 2)
                         CopyBlock(if (older) "New instructions" else "Instructions", instructions, number = 3, long = true)
@@ -146,6 +148,10 @@ fun GeminiSkillScreen(vm: JarvisViewModel) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             AppButton(if (settings.skillAdded && !older) "Added ✓" else "I added it", ButtonKind.Done, compact = true) { settings.skillAdded = true }
                             if (settings.skillAdded && !display.needsPaste) AppButton("Mark not added", ButtonKind.Text, compact = true) { settings.skillAdded = false }
+                            AppButton("Copy full monolith", ButtonKind.Text, compact = true) {
+                                copyText(context, legacyInstructions, sensitive = false)
+                                note = "Copied full monolith (${"%,d".format(legacyInstructions.length)} chars)."
+                            }
                         }
                     } else {
                         CopyBlock("Name", spec.name, number = 1)

@@ -106,4 +106,17 @@ class GeminiSkillTest {
         }
         assertTrue("never from Gemini's own memory of the user" in GeminiSkill.convertInstructions())
     }
+
+    @Test fun theModularRegistrySplitsCoreKernelAndDomainSkillsCleanly() {
+        val reg = GeminiSkill.registry()
+        assertEquals(listOf("jarvis", "jarvis-coach", "jarvis-audit", "jarvis-ledger", "jarvis-usage"), reg.map { it.name })
+        for (spec in reg) {
+            val text = spec.instructions()
+            println("MODULAR_SKILL ${spec.name} v${spec.version} chars=${text.length}")
+            assertTrue(text.isNotBlank(), "${spec.name} is empty")
+            assertFalse("{{" in text || "§" in text, "${spec.name} leaves unresolved placeholders")
+        }
+        val coreChars = GeminiSkill.coreKernelInstructions().length
+        assertTrue(coreChars in 30_000..35_500, "jarvis Core Kernel should stay ~30-35k chars, was $coreChars")
+    }
 }

@@ -19,6 +19,18 @@ object GeminiSkill {
     const val USAGE_VERSION = 5
     const val USAGE_DESCRIPTION = "Translates plain-language notes, links, questions, and coaching nuance into invariant-safe @jarvis instructions before calling @jarvis."
 
+    const val COACH_NAME = "jarvis-coach"
+    const val COACH_VERSION = 1
+    const val COACH_DESCRIPTION = "Specialized Jarvis coaching skill for Boundary Overrun Cascades, WOOP obstacles & protocols, fractal Day-to-Year alignment, and progressive nudge_reason drill-downs."
+
+    const val AUDIT_NAME = "jarvis-audit"
+    const val AUDIT_VERSION = 1
+    const val AUDIT_DESCRIPTION = "Specialized Jarvis graph hygiene skill for PARA+GTD Q_AUDIT sweeps, STT SUPERSEDES/Archive merges, <=8 project cap trimming, and stale >7d auto-archiving."
+
+    const val LEDGER_NAME = "jarvis-ledger"
+    const val LEDGER_VERSION = 1
+    const val LEDGER_DESCRIPTION = "Specialized Jarvis reference ledger skill for canonical living household inventory maps, topic/catch-all saved link Resources, grocery unit prices, and credit-card T&C / IOU rules."
+
     data class SkillSpec(
         val id: String,
         val name: String,
@@ -36,8 +48,35 @@ object GeminiSkill {
             description = DESCRIPTION,
             version = SkillText.SKILL_VERSION.toIntOrNull() ?: Contract.EXPECTED_SKILL_VERSION,
             requiresContractSync = true,
-            roleLabel = "Core memory & Neo4j writer",
-            instructions = ::instructions,
+            roleLabel = "Core Kernel · graph invariants, TieredWall & routing",
+            instructions = ::coreKernelInstructions,
+        ),
+        SkillSpec(
+            id = COACH_NAME,
+            name = COACH_NAME,
+            description = COACH_DESCRIPTION,
+            version = COACH_VERSION,
+            requiresContractSync = false,
+            roleLabel = "Boundary Overruns, WOOP & Fractal Alignment",
+            instructions = ::coachInstructions,
+        ),
+        SkillSpec(
+            id = AUDIT_NAME,
+            name = AUDIT_NAME,
+            description = AUDIT_DESCRIPTION,
+            version = AUDIT_VERSION,
+            requiresContractSync = false,
+            roleLabel = "Graph hygiene, STT merges & cap <= 8",
+            instructions = ::auditInstructions,
+        ),
+        SkillSpec(
+            id = LEDGER_NAME,
+            name = LEDGER_NAME,
+            description = LEDGER_DESCRIPTION,
+            version = LEDGER_VERSION,
+            requiresContractSync = false,
+            roleLabel = "Inventory maps, links, prices & IOUs",
+            instructions = ::ledgerInstructions,
         ),
         SkillSpec(
             id = USAGE_NAME,
@@ -51,6 +90,104 @@ object GeminiSkill {
     )
 
     fun find(nameOrId: String): SkillSpec? = registry().firstOrNull { it.id == nameOrId || it.name == nameOrId }
+
+    private val CORE_KERNEL_PART_IDS = setOf(
+        "persona",
+        "graph.header", "graph.para", "graph.notes", "graph.want", "graph.acting", "graph.talk",
+        "graph.capture", "graph.phoneChange", "graph.contract", "graph.edges", "graph.active", "graph.visibility",
+        "filing.captures", "filing.phoneChanges",
+        "shapes.header", "shape.capture", "shape.fileTask", "shape.fileProject", "shape.fileResource",
+        "shape.fileArea", "shape.fileRoutine", "shape.moveHome",
+        "shape.editItem", "shape.appendNote",
+        "shape.linkCapture", "shape.settleCaptures", "shape.settlePhoneChange",
+        "shape.phoneSynced", "shape.geminiSession", "shape.contract",
+        "charter.header", "charter.a1",
+        "ask.header", "ask.contract", "ask.inbox", "ask.phone",
+        "queries.header", "query.today1", "query.captures",
+        "query.phoneChanges", "query.contractAge",
+    )
+
+    private val COACH_PART_IDS = setOf(
+        "persona",
+        "graph.header", "graph.para", "graph.notes", "graph.want", "graph.rhythm", "graph.acting", "graph.ask", "graph.edges", "graph.active",
+        "shapes.header", "shape.fileObstacle", "shape.fileRoutine", "shape.fileTask", "shape.planStep", "shape.result", "shape.postpone",
+        "shape.editItem", "shape.routine", "shape.applyReorgHorizon", "shape.phoneSynced",
+        "charter.header", "charter.plan", "charter.routines", "charter.cleanse",
+        "ask.header", "ask.today", "ask.planned", "ask.standing",
+        "queries.header", "query.slipping", "query.missed", "query.checkin", "query.planned", "query.stepLoad",
+    )
+
+    private val AUDIT_PART_IDS = setOf(
+        "persona",
+        "graph.header", "graph.para", "graph.notes", "graph.want", "graph.ask", "graph.edges", "graph.active",
+        "filing.consolidation",
+        "shapes.header", "shape.markAudit", "shape.clearAudit", "shape.mergeNodes", "shape.convertWant",
+        "shape.convertNoteToRoutine", "shape.pauseResume", "shape.endAndArchive", "shape.moveHome", "shape.appendNote",
+        "shape.settleCaptures", "shape.settlePhoneChange", "shape.phoneSynced",
+        "charter.header", "charter.reorg", "charter.cleanse",
+        "ask.header", "ask.audit", "ask.inbox",
+        "queries.header", "query.audit", "query.paraAll", "query.waiting", "query.flexRoutines",
+    )
+
+    private val LEDGER_PART_IDS = setOf(
+        "persona",
+        "graph.header", "graph.para", "graph.notes", "graph.edges", "graph.visibility",
+        "filing.consolidation",
+        "shapes.header", "shape.fileResource", "shape.fileArea", "shape.fileTask", "shape.editItem", "shape.appendNote", "shape.phoneSynced",
+        "ask.header", "ask.recall", "ask.stored",
+        "queries.header", "query.recall", "query.same", "query.paraAll",
+    )
+
+    /** Lean ~30-35k char Core Kernel for `jarvis`: fast everyday PARA/GTD writes, TieredWall awareness, and domain-skill routing. */
+    fun coreKernelInstructions(): String = SkillText.geminiParts(
+        partIds = CORE_KERNEL_PART_IDS,
+        addendum = """
+MODULAR JARVIS KERNEL (v${SkillText.SKILL_VERSION}) & TIERED INBOX WALL:
+- TieredWall (`status: 'applied'`): Any `:PhoneChange {status: 'applied', settled_by: 'phone'}` nodes were already committed directly on Neo4j by the Android app under Tier A (never revert, duplicate, or re-apply them unless asked; settle remaining `status = 'new'` entries and end with `SHAPE_PHONE_SYNCED` so the phone updates in 0s).
+- Domain-Skill Routing Pointers (invoke `@jarvis-coach`, `@jarvis-audit`, `@jarvis-ledger`, `@jarvis-usage` for deep dedicated workflows, or handle inline concisely when explicitly instructed in a single handover prompt):
+  * **Coaching / WOOP / Boundary Overrun / Fractal Alignment / Nuance Drill-Down (`@jarvis-coach`):** Evening shutdown overruns (3-step salvage + tomorrow sleep/DayMode buffer + `>= 2`/7d escalation), hard-deadline `>= 2x` Rescue (`:Obstacle` + `:Protocol`), parent-outcome vs. flexible-tactic splits, and `nudge_action = 'clarify'` progressive `nudge_reason` write-backs.
+  * **Graph Hygiene / STT Merges / Cap Trimming (`@jarvis-audit`):** `@jarvis audit` (`Q_AUDIT`), keeping active `:Project <= 8`, single-home `[:IN]` repair, STT `SUPERSEDES` + `Archive` (`status = 'dropped'`) merges, and auto-archiving unlinked `> 7d` `review`/`ungrounded` captures.
+  * **Living Reference & Price Ledger (`@jarvis-ledger`):** Living Area household inventory notes (`Item | Details | Exact Location`), topic/catch-all URL Resources (`URL — 1-line topic/why`), personal health/dietary profile notes + cross-container lookup, grocery unit-price notes, and credit-card T&C / IOU rules.
+  * **Plain-Language Translator & Rant Extraction (`@jarvis-usage`):** Converting informal notes/links/rants into invariant-safe PARA writes cleanly.
+""".trim(),
+        compactSetup = true,
+    )
+
+    fun coachInstructions(): String = SkillText.geminiParts(
+        partIds = COACH_PART_IDS,
+        addendum = """
+DOMAIN SKILL: @jarvis-coach (v$COACH_VERSION) — Specialized Deep Coaching, Boundary Overruns, WOOP & Fractal Alignment
+1. **Boundary Overrun Cascade (`ROUTINE-28` / Shutdown Checkpoints):** Never log a passive `missed` Event alone when late work overruns an evening boundary. Run the 3-step recovery atomically before `SHAPE_PHONE_SYNCED`:
+   - (a) Tonight salvage: record `:Event {type: 'boundary_overrun'}`, set hard tonight stop-time check-in (`next_nudge_at`), adapt passed evening essentials (low-friction fallback meal, morning backup commute for missed cab cutoff), and skip non-essential late chores.
+   - (b) Tomorrow/week protection: protect 7-8h sleep against tomorrow's earliest hard deadline and recommend `DayMode` (`WFH` if flexible) or deferring morning non-essentials.
+   - (c) Chronic drift (`>= 2` `boundary_overrun` Events in 7 days): create/update WOOP `(:Obstacle:Note)-[:BLOCKS]->(w)` + if-then `(:Note {kind: 'protocol'})-[:RESOLVES]->(o)`.
+2. **Hard-Deadline `>= 2x` Rescue / WOOP:** Never suggest dropping a `hard` deadline pushed 2+ times; surface the concrete obstacle, pair it with an if-then `:Protocol`, and carve out the smallest next unblocking task.
+3. **Fractal Alignment & Parent Standard Split:** Separate interchangeable flexible tactics (`essential = false` + substitution note in `body`) from enduring owning standards (`essential = true`). Ensure active tasks/routines serve an owning `Project`/`Area` and stalled Projects have an active next-action `Task`.
+4. **Autonomous-First + Progressive `nudge_reason` Loop:** Never stall asking questions in Chrome chat. Decide autonomously whenever context supports it (logging a 1-line assumption in `body`), OR if genuinely ambiguous write ONE next concrete detail question to `nudge_reason` (`nudge_action = 'clarify'`, `next_nudge_at` near now) so the phone coach asks it on the next pitch. Finish with `SHAPE_PHONE_SYNCED`.
+""".trim(),
+    )
+
+    fun auditInstructions(): String = SkillText.geminiParts(
+        partIds = AUDIT_PART_IDS,
+        addendum = """
+DOMAIN SKILL: @jarvis-audit (v$AUDIT_VERSION) — Specialized Graph Hygiene, STT Merges & Project Cap Trimming
+1. **PARA + GTD `Q_AUDIT` Loop:** Inspect `Q_AUDIT` + `Q_PARA_ALL`. Keep active `:Project <= 8` by merging overlapping projects, converting ongoing maintenance back to Area `:Routine`s, or pausing/deferring excess projects (`status = 'waiting'`, `waiting_on = 'paused'`).
+2. **Repair Single-Home `[:IN]` & Sprawl:** Fix zero-home orphans and multi-home duplicates; consolidate 1-line micro-inventory `:Note` clusters and single-link `:Resource` sprawl into canonical living `:Note`s via `SHAPE_APPEND_NOTE`.
+3. **STT-Error Merge & Archive:** Whenever a capture was caused by an STT mishearing (e.g., `"rent"` for `"rant"`), copy unique `FROM` quotes/context into any existing canonical node, link `canonical -[:SUPERSEDES]-> corrupted`, clear `nudge_action`/`audit_mark`, and move the corrupted node to `IN -> Archive` (`status = 'dropped'`)—never hard `DETACH DELETE` if unique history exists; fix standalone typos in place with `[STT fix]`.
+4. **Stale Ungrounded (`> 7d`) Auto-Archive:** Auto-archive unlinked `audit_mark: 'review' | 'ungrounded'` captures older than 7 days (`status = 'dropped'`, `IN -> Archive`) rather than leaving them queued for voice `nudge_action = 'clarify'`. Clear `audit_mark` after resolving and finish with ONE trailing `SHAPE_PHONE_SYNCED` bump.
+""".trim(),
+    )
+
+    fun ledgerInstructions(): String = SkillText.geminiParts(
+        partIds = LEDGER_PART_IDS,
+        addendum = """
+DOMAIN SKILL: @jarvis-ledger (v$LEDGER_VERSION) — Reference Inventory Maps, Saved Links, Unit Prices & Financial Ledgers
+1. **Living Area Inventory Maps:** Store physical item locations, household gear, appliance serials, and utility IDs in a single canonical living reference `:Note` under their owning `:Area` (e.g., `Home Inventory & Storage Map` in `Area: Home`), appending `Item | Details | Exact Location` via `SHAPE_APPEND_NOTE` instead of creating 1-line notes.
+2. **Ad-Hoc URLs, Shorts & Bookmarks:** Match existing topic `:Resource`s first (Recipes in `Recipes`); otherwise append to `Saved Links & Watchlist` (`URL — 1-line topic/why`, or `[context pending]` if zero context, replacing in place once clarified). Never mint single-link `:Resource` nodes.
+3. **Personal Profile Notes & Cross-Container Recall:** Store enduring health, digestion, and dietary baselines in a living `:Note` inside their owning `:Area` (`Area: Health`) and read full `n.body` across owning `:Area` + `:Resource` containers when answering queries without duplicating facts.
+4. **Grocery Unit-Price & Financial Reference Ledger:** Track store/pack unit prices using `:Note {kind: 'price'}` (`₹/unit · brand · pack · store · date`) inside the owning shopping/Home container, and track credit-card T&Cs, billing-cycle cutoffs, and IOUs in canonical living `:Note`s under `Area: Money` (`lent`/`owed`, amount, counterparty, date, settled status). Finish writes with `SHAPE_PHONE_SYNCED`.
+""".trim(),
+    )
 
     fun usageInstructions(): String = """
 # @jarvis Usage Translator (v$USAGE_VERSION)

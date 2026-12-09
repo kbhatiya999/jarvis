@@ -60,6 +60,45 @@ object SkillText {
         .trim() + "\n\n" + geminiSetup()
 
     /**
+     * Large Win #3: Composes a modular subset of canonical [SkillParts] for the Gemini Web Core Kernel (`jarvis`)
+     * or domain-focused sub-skills (`jarvis-coach`, `jarvis-audit`, `jarvis-ledger`), reusing exact connector,
+     * clock, profile, timezone, and `by: 'gemini:<v>'` substitutions with zero duplicated Cypher templates.
+     */
+    private val COMPACT_GEMINI_TOOLS = """
+TOOLS: Jarvis Memory connector (Get Neo4j Schema, Read Cypher, Write Cypher). Max 6 tool calls per turn (combine reads cleanly). Pass parameters (§name with params JSON), never inline user text. End writes with RETURN ids touched; wrap datetimes in toString(). Never use Gemini's personal Saved Info / past chats instead of the graph.
+""".trimIndent().replace('§', '$')
+
+    private val COMPACT_GEMINI_CLOCK = """
+THE USER & CLOCK: Start turns reading {{PROFILE}}. Address user by their name & pronouns in their language. Pass p.timezone as tz parameter where §tz appears (datetime({timezone: §tz}), date({timezone: §tz})). If ready = 0, run SETUP checks. Handle (context: now=..., source=..., capture=..., talk=...) metadata without filing metadata lines.
+""".trimIndent().replace('§', '$')
+
+    fun geminiParts(partIds: Set<String>, addendum: String = "", compactSetup: Boolean = false): String {
+        val core = SkillParts.body { it.id in partIds }
+            .replace("{{HOST}}", "MODULAR GEMINI SKILL: operate strictly against Neo4j via Jarvis Memory, never duplicating Tier A `:PhoneChange {status: 'applied'}` writes.")
+            .replace("{{BY}}", "'gemini:$SKILL_VERSION'")
+            .replace("{{TOOLS}}", COMPACT_GEMINI_TOOLS)
+            .replace("{{CLOCK}}", COMPACT_GEMINI_CLOCK)
+            .replace("{{PROFILE}}", PROFILE_QUERY)
+            .replace("{{TZ}}", "\$tz")
+            .replace("{{CALLS}}", "6")
+            .trim()
+        return buildString {
+            append(core)
+            if (addendum.isNotBlank()) append("\n\n").append(addendum.trim())
+            if (compactSetup) {
+                append("\n\n").append(
+                    """
+SETUP (compact check; full DDL in Jarvis Settings if ready = 0):
+- SETUP STATUS: ${MemorySchema.STATE_QUERY}
+- SETUP CHECK: ${MemorySchema.CHECK_QUERY} (${MemorySchema.NAMES.size} constraints/indexes expected)
+- SETUP SEED: ${MemorySchema.SEED_ONE}
+""".trim(),
+                )
+            }
+        }
+    }
+
+    /**
      * 17/1.2 The SETUP section of the Gemini skill: Gemini sets an empty database up by itself, repairs one that is set up (only adds what is missing),
      * and sets up beside other data only when the user forces it. Built from [MemorySchema], so it creates exactly what the app's "Set up memory" does.
      */
