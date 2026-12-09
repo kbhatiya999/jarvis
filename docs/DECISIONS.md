@@ -76,3 +76,16 @@
   3. Placing item history inspection and everyday GTD controls (`Horizon`, `Band`, `@fit`, `Due`/`Target`/`Appointment` times, `Nudge`, `Wait for`, `Pause`, `Done`, Project `outcome` + `+ Add Next Action`) inside a lean nested `"item"` route (`ItemDetailScreen`, outside `Screens.ALL`), while keeping rare structural PARA surgery (`Move home`, `Convert`, `Archive`) in Gemini and leaving `NowScreen`, `DayPlanScreen`, `ReviewScreen`, and `ParaScreen` calm and guard-test clean.
 - **Why:** Prevents nudge timestamps from masquerading as due dates, eliminates voice/UI ambiguity on similarly named items without race-prone client counters, and gives full GTD/PARA inspection and editing without regressing main-screen minimalism.
 - **Retired:** Single generic `Candidate.whenMs` mixing due and nudge times, masking `due_at` behind hurdle tips in `NowPicker`, and forcing item metadata/history edits exclusively through Gemini chat.
+
+---
+
+### ADR-010 · Local Attention Pacing, `inboxWall`-Safe Dispatch & Start-Only Checkpoints (`Plan 59`)
+- **Date:** 2026-12-09
+- **Decision:**
+  1. Persist `AttentionPacer` impressions, `6h`/`24h` ignore cooldowns, `15m` short retries, action-gated conversions, and deadline/`next_nudge_at` fingerprints locally in `MemorySettings` (`"attention_pacer"`) rather than emitting Neo4j writes per voice pitch.
+  2. Respect `inboxWall` strictly by routing deterministic single-field `DirectKnob` / `Tools.SET_ITEM_FIELD` updates through `GeminiPromptComposer` → `hand_to_gemini` (purging legacy direct `"knob"` writes via `WriteQueue.dropKind`) rather than attempting disallowed direct client Cypher mutations.
+  3. Gate `GeminiAccountWatcher` `PhoneSync` auto-return (`autoReturn = true`, `120s` poll) strictly to autonomous voice-coach / Readiness / Graph Audit handoffs, leaving manual **Verify in Gemini**, `jarvis` / `jarvis-usage` (`USAGE_VERSION = 2`) skill screens, and web opens undisturbed in Chrome.
+  4. Treat start-only checkpoints (`win_start != null && win_end == null`) as valid in `AttentionDetector`, recover accountability via `CoachingModes` `POST_EVENT` follow-ups (`win_start + 15–35 min`) on `essential = true` checkpoints, and split bundled start/end work routines into separate Morning Launch / Evening Shutdown checkpoints.
+  5. Make `consult_mind` read-only Neo4j (`write = false`) + `LocalGraphContext` first so factual/sibling lookups survive Gemini API HTTP 429 rate limits.
+- **Why:** Avoids Neo4j audit noise, eliminates Chrome stalls on manual verification, respects single-writer Neo4j boundaries, and avoids forcing artificial bounded windows onto point-in-time triggers.
+- **Retired:** Flagging `win_end == null` as `WINDOW_BROKEN`, direct client `knob` Cypher mutations against `inboxWall`, unconditional Chrome auto-return, and marking unactioned timeouts as converted.

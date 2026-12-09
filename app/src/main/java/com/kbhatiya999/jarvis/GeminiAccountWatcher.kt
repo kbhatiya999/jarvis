@@ -26,6 +26,11 @@ import com.kbhatiya999.jarvis.core.memory.GeminiAccountCheck
 import com.kbhatiya999.jarvis.core.memory.GeminiDrive
 import com.kbhatiya999.jarvis.core.memory.GeminiDrive.Result
 import com.kbhatiya999.jarvis.core.memory.GeminiDrive.Step
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * The "Jarvis Gemini helper" (10/2.3, 11/3): after Jarvis opens the Gemini app it can switch to a Task chat, type the hand-off into the chat box (and press send, only when the person chose that), start Gemini
@@ -37,7 +42,7 @@ class GeminiAccountWatcher : AccessibilityService() {
     /** 54/1.2 Payload for automating Gemini Skills creation/recreation on the web. */
     data class SkillSpec(val name: String, val description: String, val instructions: String)
 
-    private class Run(val steps: ArrayDeque<Step>, val prompt: String?, val expected: String?, var until: Long, val web: Boolean = false, val switchAccount: Boolean = false, val sendUnreadable: Boolean = true, val skill: SkillSpec? = null, val auraLogin: Boolean = false) {
+    private class Run(val steps: ArrayDeque<Step>, val prompt: String?, val expected: String?, var until: Long, val web: Boolean = false, val switchAccount: Boolean = false, val sendUnreadable: Boolean = true, val skill: SkillSpec? = null, val auraLogin: Boolean = false, val autoReturn: Boolean = false) {
         val results = ArrayList<Result>()
         var stepSince = 0L
         var tapped = 0L
@@ -88,6 +93,8 @@ class GeminiAccountWatcher : AccessibilityService() {
     }
 
     private val handler = Handler(Looper.getMainLooper())
+    private val watcherScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var syncWatchJob: Job? = null
     private val tick = object : Runnable {
         override fun run() { step(); if (run != null) handler.postDelayed(this, TICK_MS) }
     }
@@ -103,6 +110,7 @@ class GeminiAccountWatcher : AccessibilityService() {
     override fun onUnbind(intent: android.content.Intent?): Boolean {
         if (instance === this) instance = null
         handler.removeCallbacks(tick)
+        syncWatchJob?.cancel()
         cancelActiveNotification(this)
         refreshTile(this)
         return super.onUnbind(intent)
@@ -111,6 +119,7 @@ class GeminiAccountWatcher : AccessibilityService() {
     override fun onDestroy() {
         if (instance === this) instance = null
         handler.removeCallbacks(tick)
+        syncWatchJob?.cancel()
         cancelActiveNotification(this)
         refreshTile(this)
         super.onDestroy()
@@ -210,6 +219,9 @@ class GeminiAccountWatcher : AccessibilityService() {
         if ((next == Step.WAIT_PAGE || next == Step.WAIT_AURA_PAGE) && result.ok) r.pageAt = now
         if (next == Step.LIVE && result.ok) r.liveAt = now
         JarvisLog.i("GeminiStep", "$next ok=${result.ok}${if (result.note.isNotEmpty()) " note=" + result.note.take(60) else ""}${result.text?.let { " chars=" + it.length } ?: ""}")
+        if (next == Step.SEND && result.ok && r.autoReturn && r.web && !r.auraLogin && r.skill == null) {
+            watchPhoneSyncAndReturn()
+        }
         r.steps.removeFirst()
         r.stepSince = 0
         if (next == Step.FILL && !result.ok) r.steps.remove(Step.SEND) // never press send on a chat that did not take the text
@@ -239,6 +251,23 @@ class GeminiAccountWatcher : AccessibilityService() {
     }
 
     /** 14/10.2 A wrong account stopped the run: Jarvis is brought back to the front (the request is still copied), as the notification's tap also does. */
+    private fun watchPhoneSyncAndReturn() {
+        syncWatchJob?.cancel()
+        val appCtx = applicationContext
+        JarvisLog.i("GeminiStep", "send succeeded; polling PhoneSync for auto-return")
+        syncWatchJob = watcherScope.launch {
+            val bumped = try {
+                AndroidPlatform.jarvis(appCtx).memory.awaitSyncBumpAndRefresh(timeoutMs = 120_000L, pollEveryMs = 2_000L)
+            } catch (_: Exception) {
+                false
+            }
+            if (bumped) {
+                JarvisLog.i("GeminiStep", "PhoneSync bumped; returning to Jarvis")
+                handler.post { comeBack() }
+            }
+        }
+    }
+
     private fun comeBack() {
         try {
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP))
@@ -382,12 +411,21 @@ class GeminiAccountWatcher : AccessibilityService() {
     /** Types into the web composer: set the text; when the page refuses, focus it and paste what the hand-off copied. */
     private fun webFill(root: AccessibilityNodeInfo, r: Run, now: Long): Result? {
         val field = webComposer(root) ?: return null
+        val existing = field.text?.toString().orEmpty()
         val key = r.prompt.orEmpty().trim().take(20)
-        if (key.isNotEmpty() && key in field.text?.toString().orEmpty()) return Result(Step.FILL, true, if (r.pastedAt > 0) "pasted" else "")
+        if (r.pastedAt > 0 && key.isNotEmpty() && key in existing) return Result(Step.FILL, true, "pasted")
         // 13/2.1: text set through accessibility showed in the box but Gemini's editor did not take it (send then did nothing). A paste of the clipboard (the hand-off already put the
         // message there) goes through the page's own input handling; setting the text is only the fallback when the paste did not land.
         field.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-        if (r.pastedAt == 0L) { r.pastedAt = now; field.performAction(AccessibilityNodeInfo.ACTION_PASTE); return null }
+        if (r.pastedAt == 0L) {
+            if (existing.isNotEmpty()) {
+                val clearArgs = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "") }
+                field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, clearArgs)
+            }
+            r.pastedAt = now
+            field.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+            return null
+        }
         if (now - r.pastedAt < 1_000) return null
         val prompt = r.prompt.orEmpty()
         if (prompt.length > MAX_SET_TEXT_CHARS) return Result(Step.FILL, false, "prompt too large to set directly; copied on clipboard")
@@ -825,7 +863,7 @@ class GeminiAccountWatcher : AccessibilityService() {
             1 -> w.take(24) in current && current.length >= minOf(w.length, 40)
             else -> {
                 val head = w.take(24)
-                head in current && current.length >= minOf(w.length - 500, 20_000)
+                head in current && current.length >= minOf((w.length - 300).coerceAtLeast((w.length * 7) / 10), 20_000)
             }
         }
     }
@@ -913,7 +951,14 @@ class GeminiAccountWatcher : AccessibilityService() {
                 findInstalledSkillRow(root, spec.name) != null
             val savedInPlace = saveBtn != null && isVisibleInWebView(root, saveBtn) && !saveBtn.isEnabled && now - r.skillSaveTappedAt >= 1_500L
             if (backOnList || savedInPlace) {
-                AndroidPlatform.jarvis(this).memory.settings.skillAdded = true
+                val settings = AndroidPlatform.jarvis(this).memory.settings
+                val entry = com.kbhatiya999.jarvis.core.memory.GeminiSkill.find(spec.name)
+                if (entry == null || entry.requiresContractSync) {
+                    settings.skillAdded = true
+                    settings.skillPendingVerify = true
+                } else {
+                    settings.setSkillLocalVersion(entry.name, entry.version)
+                }
                 return Result(Step.SAVE_SKILL, true)
             }
             if (now - r.skillSaveTappedAt > 4_000L && r.skillSaveTries < 2 && saveBtn != null && saveBtn.isEnabled) {
@@ -1365,10 +1410,11 @@ class GeminiAccountWatcher : AccessibilityService() {
          * Starts a run: [steps] in order for [GeminiAccountCheck.WINDOW_MS], typing [prompt] when a step needs it, comparing the account with [email] when it checks. Returns false when the service is
          * off (the person turns it on in Accessibility settings); nothing is read or done then.
          */
-        fun start(context: Context, steps: List<Step>, prompt: String?, email: String?, web: Boolean = false, switchAccount: Boolean = false, sendUnreadable: Boolean = true): Boolean {
+        fun start(context: Context, steps: List<Step>, prompt: String?, email: String?, web: Boolean = false, switchAccount: Boolean = false, sendUnreadable: Boolean = true, autoReturn: Boolean = false): Boolean {
             if (steps.isEmpty() || !isEnabled(context)) return false
-            JarvisLog.i("GeminiStep", "start web=$web steps=$steps prompt=${prompt != null}")
-            run = Run(ArrayDeque(steps), prompt, email, System.currentTimeMillis() + GeminiAccountCheck.WINDOW_MS, web, switchAccount, sendUnreadable)
+            JarvisLog.i("GeminiStep", "start web=$web autoReturn=$autoReturn steps=$steps prompt=${prompt != null}")
+            instance?.syncWatchJob?.cancel()
+            run = Run(ArrayDeque(steps), prompt, email, System.currentTimeMillis() + GeminiAccountCheck.WINDOW_MS, web, switchAccount, sendUnreadable, autoReturn = autoReturn)
             instance?.let {
                 it.setActiveServiceInfo()
                 it.kick()

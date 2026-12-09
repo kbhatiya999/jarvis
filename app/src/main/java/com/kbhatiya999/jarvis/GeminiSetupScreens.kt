@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.kbhatiya999.jarvis.core.memory.Contract
 import com.kbhatiya999.jarvis.core.memory.GeminiSkill
 import com.kbhatiya999.jarvis.core.memory.SkillUpdate
 
@@ -70,22 +71,30 @@ fun GeminiSkillScreen(vm: JarvisViewModel) {
     val display = SkillUpdate.describe(ws?.handshake, known = ws != null && ws.ready, skillAdded = settings.skillAdded, tested = settings.geminiTested)
     val older = display.needsPaste && settings.skillAdded
     val instructions = remember { GeminiSkill.instructions() }
+    val registry = remember { GeminiSkill.registry() }
+    var expandedId by remember { mutableStateOf<String?>(GeminiSkill.NAME) }
     var note by remember { mutableStateOf<String?>(null) }
     var showSteps by remember { mutableStateOf(false) }
     val conv = convertNote(settings).trim()
+    val pendingVerify = settings.skillPendingVerify && (ws?.handshake?.skillVersion ?: 0) < Contract.EXPECTED_SKILL_VERSION
     Page("Skill", onBack = { vm.closeScreen() }) {
-        Block("Gemini skill") {
+        if (pendingVerify) {
+            Block(tone = CardTone.Highlight) {
+                Text("Recreated in Chrome", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Ui.Warn)
+                Hint("Tap Verify in Gemini (in a fresh chat) to sync Contract v${Contract.EXPECTED_SKILL_VERSION}.")
+                AppButton("Open Sync to Verify", ButtonKind.Primary, compact = true) { vm.open("gemini", "gemini-skill") }
+            }
+        }
+        Block("Gemini skills") {
             Text(
                 display.skillHeadline,
                 color = if (display.warn) Ui.Warn else Ui.Ok, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                GeminiLink(GeminiPage.SKILLS, settings, primary = display.needsPaste)
-                AppButton("Recreate skill", ButtonKind.Secondary, compact = true) { note = memory.recreateGeminiSkill() }
+                GeminiLink(GeminiPage.SKILLS, settings, primary = display.needsPaste && !pendingVerify)
                 AppButton("With pictures", ButtonKind.Open, compact = true) { vm.open("setup", "gemini-skill") }
-                if (settings.skillAdded && !display.needsPaste) AppButton("Mark not added", ButtonKind.Text, compact = true) { settings.skillAdded = false }
             }
-            Hint("Recreate skill opens Gemini Skills in Chrome, deletes the existing jarvis skill if present, and creates it again. Needs \"Jarvis\" on in Accessibility.")
+            Hint("Skills are split cleanly between Neo4j memory writing (jarvis) and plain-language capture/prompt helpers (jarvis-usage). Recreate opens Gemini Skills in Chrome and swaps only the selected skill.")
             note?.let { msg ->
                 val needsA11y = "Accessibility" in msg
                 Hint(msg, if (needsA11y || "could not" in msg.lowercase() || "would not" in msg.lowercase()) Ui.Warn else Ui.Muted)
@@ -94,19 +103,70 @@ fun GeminiSkillScreen(vm: JarvisViewModel) {
                 }
             }
         }
-        Block("Skill fields") {
-            CopyBlock("Name", GeminiSkill.NAME, number = 1)
-            CopyBlock("Description", GeminiSkill.DESCRIPTION, number = 2)
-            CopyBlock(if (older) "New instructions" else "Instructions", instructions, number = 3, long = true)
-            if (conv.isNotEmpty()) Hint(conv)
-            AppButton(if (settings.skillAdded && !older) "Added ✓" else "I added it", ButtonKind.Done, compact = true) { settings.skillAdded = true }
+        registry.forEach { spec ->
+            val isPrimary = spec.name == GeminiSkill.NAME
+            val specInstructions = remember(spec.id) { if (isPrimary) instructions else spec.instructions() }
+            val localVer = settings.skillLocalVersion(spec.name)
+            val expanded = expandedId == spec.id
+            Block(spec.name) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "${spec.roleLabel} · ${"%,d".format(specInstructions.length)} chars · v${spec.version}",
+                        color = Ui.Muted, fontSize = 13.sp, modifier = Modifier.weight(1f),
+                    )
+                    if (spec.requiresContractSync) {
+                        Chip(display.chipLabel, if (display.warn) ChipKind.Warn else ChipKind.Ok)
+                    } else {
+                        val (chipText, chipKind) = when {
+                            localVer >= spec.version -> "Synced v$localVer" to ChipKind.Ok
+                            localVer > 0 -> "Update v$localVer→${spec.version}" to ChipKind.Warn
+                            else -> "Not pushed" to ChipKind.Neutral
+                        }
+                        Chip(chipText, chipKind)
+                    }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    AppButton("Copy instructions", ButtonKind.Secondary, compact = true) {
+                        copyText(context, specInstructions, sensitive = false)
+                        note = "Copied ${spec.name} instructions (${"%,d".format(specInstructions.length)} chars)."
+                    }
+                    AppButton("Recreate skill", ButtonKind.Secondary, compact = true) {
+                        note = if (isPrimary) memory.recreateGeminiSkill() else memory.recreateSkill(spec.name)
+                    }
+                    AppButton(if (expanded) "Hide fields" else "Fields", ButtonKind.Text, compact = true) {
+                        expandedId = if (expanded) null else spec.id
+                    }
+                }
+                if (expanded) {
+                    if (isPrimary) {
+                        CopyBlock("Name", GeminiSkill.NAME, number = 1)
+                        CopyBlock("Description", GeminiSkill.DESCRIPTION, number = 2)
+                        CopyBlock(if (older) "New instructions" else "Instructions", instructions, number = 3, long = true)
+                        if (conv.isNotEmpty()) Hint(conv)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            AppButton(if (settings.skillAdded && !older) "Added ✓" else "I added it", ButtonKind.Done, compact = true) { settings.skillAdded = true }
+                            if (settings.skillAdded && !display.needsPaste) AppButton("Mark not added", ButtonKind.Text, compact = true) { settings.skillAdded = false }
+                        }
+                    } else {
+                        CopyBlock("Name", spec.name, number = 1)
+                        CopyBlock("Description", spec.description, number = 2)
+                        CopyBlock("Instructions", specInstructions, number = 3, long = true)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            AppButton(if (localVer >= spec.version) "Synced v${spec.version} ✓" else "Mark pushed v${spec.version}", ButtonKind.Done, compact = true) {
+                                settings.setSkillLocalVersion(spec.name, spec.version)
+                            }
+                            if (localVer > 0) AppButton("Reset", ButtonKind.Text, compact = true) { settings.setSkillLocalVersion(spec.name, 0) }
+                        }
+                    }
+                }
+            }
         }
         Block("First time? Show setup steps") {
             AppButton(if (showSteps) "Hide setup steps" else "Show setup steps", ButtonKind.Text, compact = true) { showSteps = !showSteps }
             if (showSteps) {
                 Hint("1. Open Gemini Skills above, then tap Create → Create manually (or ⋯ → Edit manually when updating).")
                 Hint("2. Paste Name, Description, and Instructions into their matching fields using Copy above.")
-                Hint("3. Tap Save / Create and wait for “Saved”, then tap “I added it”. Your memories are not touched.")
+                Hint("3. Tap Save / Create and wait for “Saved”, then mark it added (or Verify in Gemini on Sync for jarvis).")
             }
         }
     }

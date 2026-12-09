@@ -23,7 +23,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kbhatiya999.jarvis.core.memory.AttentionItem
+import com.kbhatiya999.jarvis.core.memory.AttentionKind
 import com.kbhatiya999.jarvis.core.memory.Candidate
+import com.kbhatiya999.jarvis.core.memory.DayMode
 import com.kbhatiya999.jarvis.core.memory.Decide
 import com.kbhatiya999.jarvis.core.memory.Lookahead
 import com.kbhatiya999.jarvis.core.memory.Memory
@@ -46,14 +49,19 @@ fun ReviewScreen(vm: JarvisViewModel) {
     val cat = memory.catalogue.observe()
     val hz = memory.horizon.observe()
     val ch = memory.changes.entries.observe()
+    memory.settings.live()
+    val dayMode = memory.currentDayMode()
 
     var section by rememberSaveable { mutableStateOf("triage") }
+    var readinessExpanded by rememberSaveable { mutableStateOf(true) }
+    var readinessShowAll by rememberSaveable { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableStateOf(0) }
     var showPlanWeek by remember { mutableStateOf(false) }
     var weeklyReviewDialog by remember { mutableStateOf<Reviews.Due?>(null) }
 
     val decideCards = remember(tick, ws, cat, ch) { memory.decideCards() }
+    val readinessItems = remember(tick, ws, cat, ch, dayMode) { memory.readinessItems() }
     val waitingFor = ws?.waitingFor.orEmpty()
     val futureItems = remember(tick, cat, ch) { memory.futureLog() }
     val plan = remember(tick, ws, cat, hz, ch) { memory.lookaheadPlan(14) }
@@ -179,6 +187,19 @@ fun ReviewScreen(vm: JarvisViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Text("Day Mode", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Ui.Muted)
+                Box(Modifier.weight(1f)) {
+                    PrefChoice(DayMode.entries.map { it to it.label }, dayMode) { chosen ->
+                        note = memory.setDayMode(chosen)
+                        tick++
+                    }
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 val statusParts = buildList {
                     if (warnings.isNotEmpty()) add("${warnings.size} warning${if (warnings.size == 1) "" else "s"}")
                     if (stalledProjects.isNotEmpty()) add("${stalledProjects.size} stalled")
@@ -193,7 +214,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    AppButton("Audit graph", ButtonKind.Open, compact = true) {
+                    AppButton("Run Graph Audit", ButtonKind.Open, compact = true) {
                         note = "Opening Gemini…"
                         scope.launch {
                             note = memory.handOffPlan("audit")
@@ -208,6 +229,55 @@ fun ReviewScreen(vm: JarvisViewModel) {
 
         when (section) {
             "triage" -> {
+                if (readinessItems.isNotEmpty()) {
+                    Block {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            BlockTitle("Routine & Alignment Readiness (${readinessItems.size})", Modifier.weight(1f))
+                            AppButton(if (readinessExpanded) "Collapse" else "Show", ButtonKind.Text, compact = true) {
+                                readinessExpanded = !readinessExpanded
+                            }
+                        }
+                        if (readinessExpanded) {
+                            val shown = if (readinessShowAll) readinessItems else readinessItems.take(8)
+                            shown.forEachIndexed { idx, item ->
+                                if (idx > 0) BlockDivider()
+                                ReadinessGapRow(
+                                    item = item,
+                                    onOpen = if (item.visibility == "normal") ({ vm.openItem(item.itemId, "review") }) else null,
+                                    onDirectEssential = { essential ->
+                                        note = "Opening Gemini…"
+                                        scope.launch {
+                                            note = memory.dispatchDirectEssential(item, essential)
+                                            tick++
+                                        }
+                                    },
+                                    onFix = { decision ->
+                                        note = memory.dispatchAttentionFix(item, decision)
+                                        tick++
+                                    },
+                                    onVoice = {
+                                        note = memory.pitchAttentionByVoice(item)
+                                        tick++
+                                    },
+                                )
+                            }
+                            if (readinessItems.size > 8) {
+                                BlockDivider()
+                                AppButton(
+                                    if (readinessShowAll) "Show fewer" else "Show all ${readinessItems.size} gaps",
+                                    ButtonKind.Text,
+                                    compact = true,
+                                ) { readinessShowAll = !readinessShowAll }
+                            }
+                        } else {
+                            Hint("${readinessItems.size} open routine/alignment gap(s) — tap Show to quick-fix.")
+                        }
+                    }
+                }
                 val raw = (ws?.unsortedRaw ?: 0) + (ws?.unsortedInbox ?: 0)
                 val journal = ws?.unsortedJournal ?: 0
                 if (raw > 0 || journal > 0) {
@@ -462,6 +532,55 @@ private fun ReviewDecideItem(
         }
         Decide.Kind.KEPT -> card.digestItem?.let { d ->
             PrefRow(d.title, card.why, last = true)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReadinessGapRow(
+    item: AttentionItem,
+    onOpen: (() -> Unit)?,
+    onDirectEssential: (Boolean) -> Unit,
+    onFix: (String) -> Unit,
+    onVoice: () -> Unit,
+) {
+    val (pillLabel, pillKind) = when (item.kind) {
+        AttentionKind.NUANCE_FOLLOWUP -> "Clarify" to ChipKind.Warn
+        AttentionKind.ESSENTIAL_UNSET -> "Essential unset" to ChipKind.Warn
+        AttentionKind.WINDOW_BROKEN -> "Broken window" to ChipKind.Bad
+        AttentionKind.WINDOW_MISSING -> "No window" to ChipKind.Neutral
+        AttentionKind.ALIGNMENT_DRIFT -> "Drift" to ChipKind.Warn
+        AttentionKind.FORMING_STALLED -> "Stalled forming" to ChipKind.Neutral
+        AttentionKind.HARD_DEADLINE_SLIPPING -> (if (item.rescue) "Rescue" else "Slipping") to ChipKind.Bad
+        AttentionKind.POST_EVENT -> (if (item.rescue) "Rescue" else "Post-event") to ChipKind.Warn
+        AttentionKind.TRANSITION -> "Transition" to ChipKind.Ok
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        PrefRow(
+            title = if (item.visibility == "normal") item.title.ifBlank { item.itemId } else "Private item",
+            subtitle = listOfNotNull(codeTag(item.code, item.itemId), item.openingLine).joinToString(" · "),
+            onClick = onOpen,
+            last = true,
+            trailing = { Chip(pillLabel, pillKind) },
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (item.kind == AttentionKind.ESSENTIAL_UNSET) {
+                AppButton("Essential", ButtonKind.Primary, compact = true) {
+                    onDirectEssential(true)
+                }
+                AppButton("Flexible", ButtonKind.Secondary, compact = true) {
+                    onDirectEssential(false)
+                }
+            } else {
+                AppButton("Coach by voice", ButtonKind.Secondary, compact = true) { onVoice() }
+                AppButton("Fix in Gemini", ButtonKind.Open, compact = true) {
+                    onFix("Resolve this ${pillLabel.lowercase()} item cleanly: ${item.openingLine}")
+                }
+            }
         }
     }
 }

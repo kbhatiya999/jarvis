@@ -37,6 +37,8 @@ fun MemoryScreen(vm: JarvisViewModel) {
     var busy by remember { mutableStateOf(false) }
     val state = settings.memoryState
     val converting = settings.convertStage in listOf("INTERRUPTED", "FORMING", "CHECKING")
+    val hasConfig = settings.hasSavedMemoryConfig
+    val oauth = settings.connectionMode == ConnectionMode.OAUTH
 
     fun check() {
         busy = true; resultOk = null; result = "Checking…"
@@ -49,36 +51,39 @@ fun MemoryScreen(vm: JarvisViewModel) {
     fun login() = vm.open("memory-login", "memory")
 
     Page("Memory", onBack = { vm.closeScreen() }) {
-        // Primary database state and action
-        Block("Connection") {
+        // Primary database state and Quick Reconnect fast-path for returning users
+        Block(if (hasConfig && state == MemoryState.NO_LOGIN) "Quick Reconnect" else "Connection", tone = if (hasConfig && state == MemoryState.NO_LOGIN) CardTone.Highlight else CardTone.Plain) {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         when (state) {
-                            MemoryState.NO_LOGIN -> "Not signed in to Neo4j Aura"
+                            MemoryState.NO_LOGIN -> if (hasConfig) "Saved endpoint · Sign in to reconnect" else "Not signed in to Neo4j Aura"
                             MemoryState.NOT_SET_UP -> "Signed in, not set up for Jarvis yet"
                             MemoryState.UNTESTED -> "Signed in, not checked yet"
                             MemoryState.READY -> "Signed in, in Jarvis's layout, ready to use"
                         },
-                        color = Ui.Muted, fontSize = 14.sp,
+                        color = if (state == MemoryState.READY) Ui.Ok else if (hasConfig && state == MemoryState.NO_LOGIN) Ui.Warn else Ui.Muted,
+                        fontSize = 14.sp,
+                        fontWeight = if (hasConfig) FontWeight.SemiBold else FontWeight.Normal,
                     )
                 }
-                Chip(if (state == MemoryState.READY) "Ready" else if (state == MemoryState.NO_LOGIN) "Sign in" else "Check", if (state == MemoryState.READY) ChipKind.Ok else ChipKind.Warn)
+                Chip(if (state == MemoryState.READY) "Ready" else if (state == MemoryState.NO_LOGIN) (if (hasConfig) "Reconnect" else "Sign in") else "Check", if (state == MemoryState.READY) ChipKind.Ok else ChipKind.Warn)
             }
-            if (settings.connectionMode == ConnectionMode.OAUTH && settings.mcpUrl.isNotBlank()) {
-                CopyBlock("MCP address", settings.mcpUrl)
-            } else if (settings.connectionMode == ConnectionMode.PASSWORD && settings.neo4jUrl.isNotBlank()) {
+            if (oauth && settings.mcpUrl.isNotBlank()) {
+                CopyBlock("MCP server URL", settings.mcpUrl)
+            } else if (!oauth && settings.neo4jUrl.isNotBlank()) {
                 CopyBlock("Database address", settings.neo4jUrl)
+                Note("User: ${settings.neo4jUser} · Database: ${settings.neo4jDatabase}")
             }
             if (state == MemoryState.NO_LOGIN) {
-                if (settings.connectionMode == ConnectionMode.OAUTH && settings.mcpUrl.isNotBlank()) {
+                if (oauth && settings.mcpUrl.isNotBlank()) {
                     val googleEmail = settings.webEmail()
                     Note(
                         if (googleEmail != null) "Uses Google account: $googleEmail (Continue with Google)"
                         else "Set your Google email in Google accounts to pre-fill Continue with Google.",
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        AppButton(if (busy) "Opening…" else "Sign in with Aura", ButtonKind.Done, enabled = !busy, compact = true) {
+                        AppButton(if (busy) "Opening…" else "Sign in / Reconnect", ButtonKind.Primary, enabled = !busy, compact = true) {
                             busy = true; resultOk = null; result = "Opening Aura's sign-in…"; SignInStatus.message = null; SignInStatus.origin = "memory"
                             memory.startSignIn { page, error ->
                                 busy = false
@@ -144,6 +149,10 @@ fun MemoryScreen(vm: JarvisViewModel) {
             if (raw + inbox > 0) Hint("$raw things you said and $inbox notes with no home are waiting to be filed.")
         }
 
+        if (!hasConfig) {
+            FirstTimeSetupGuide(startOpen = true) { vm.open("setup", "memory") }
+        }
+
         // Database tools surfaced directly instead of hidden in an overflow menu
         Group("Database tools") {
             if (state != MemoryState.NO_LOGIN) {
@@ -168,6 +177,9 @@ fun MemoryScreen(vm: JarvisViewModel) {
             )
             PrefRow("Open Neo4j Aura", "Open console.neo4j.io in your browser", onClick = { openPage(context, AURA_CONSOLE_URL) })
             PrefRow("Setup steps, with screenshots", "Guided walkthrough for Neo4j Aura and Jarvis", onClick = { vm.open("setup", "memory") }, last = true)
+        }
+        if (hasConfig) {
+            FirstTimeSetupGuide(startOpen = false) { vm.open("setup", "memory") }
         }
     }
 }

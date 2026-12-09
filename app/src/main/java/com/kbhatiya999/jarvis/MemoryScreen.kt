@@ -154,45 +154,136 @@ internal fun openPage(context: android.content.Context, url: String) =
     context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
 
 /**
- * From nothing to a signed-in memory (35/2.3): a [Playbook] of short steps (where the Neo4j database lives, what to switch on in Aura, which address to copy, then sign in), hidden behind "Show steps"
- * once you have done it. [oauth] is the sign-in-with-Aura way (the MCP address); otherwise the database's own address and password.
+ * 10-step onboarding guide tucked behind a collapsible toggle for returning users and expanded by default only when credentials are unconfigured.
  */
 @Composable
-internal fun AuraGuide(oauth: Boolean = true, startOpen: Boolean = true) {
-    var open by remember { mutableStateOf(startOpen) }
-    if (!open) {
-        Block {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Your memory lives in a Neo4j Aura database", fontSize = 13.sp, color = Ui.Muted, modifier = Modifier.weight(1f))
-                AppButton("Show steps", ButtonKind.Text, compact = true) { open = true }
-            }
+internal fun FirstTimeSetupGuide(startOpen: Boolean, onOpenSetup: (() -> Unit)? = null) {
+    var open by remember(startOpen) { mutableStateOf(startOpen) }
+    Block("First-time setup guide (10 steps)") {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                if (open) "Hide the initial Aura + Gemini setup wizard." else "Returning user? Collapsed — expand only when setting up a new database.",
+                fontSize = 13.sp, color = Ui.Muted, modifier = Modifier.weight(1f),
+            )
+            AppButton(if (open) "Hide guide" else "Show guide", ButtonKind.Text, compact = true) { open = !open }
         }
-        return
     }
-    val aura = PlaybookStep("Open Aura", "Sign in. With no instance yet, create a free one.", more = "Jarvis checks what it holds in the next step, and changes nothing before you say so.") {
-        WebButton(WebSite.NEO4J_AURA, "Open Aura", AURA_CONSOLE_URL, primary = true, note = "Opens console.neo4j.io in your browser")
+    if (open) {
+        Playbook(
+            listOf(
+                PlaybookStep("Open Neo4j Aura", "Sign in at console.neo4j.io and create or choose your AuraDB instance.") {
+                    WebButton(WebSite.NEO4J_AURA, "Open Aura", AURA_CONSOLE_URL, primary = true, note = "Opens console.neo4j.io in your browser")
+                },
+                PlaybookStep("Enable tool auth", "In Aura Organization → Security, turn on “Tool authentication with Aura user”."),
+                PlaybookStep("Copy the MCP address", "Copy https://<instance id>.mcp-instances.neo4j.io from your instance details."),
+                PlaybookStep("Set Google email", "Save your Google email under Settings → Google accounts (Continue with Google)."),
+                PlaybookStep("Sign in with Aura", "Paste the MCP URL above/below and tap Sign in / Reconnect."),
+                PlaybookStep("Prepare database", "Tap Test the connection, then Set up memory (safe to run anytime)."),
+                PlaybookStep("Add Gemini connector", "In Gemini Customize → Connectors, add custom connector “Jarvis Memory” with your MCP URL."),
+                PlaybookStep("Authorize connector", "Leave Client ID and secret empty, click Connect, and accept Neo4j Aura OAuth."),
+                PlaybookStep("Allow tools & add skills", "Set Get Neo4j Schema, Read Cypher, and Write Cypher to Always allow; recreate jarvis & jarvis-usage."),
+                PlaybookStep("Verify in Gemini", "Send Verify in Gemini in a fresh Task chat so Contract version syncs back to Jarvis.") {
+                    onOpenSetup?.let { openVisual ->
+                        AppButton("With pictures", ButtonKind.Secondary, compact = true) { openVisual() }
+                    }
+                },
+            ),
+            key = "first-time-10-step-guide",
+            finishLabel = "Hide guide",
+            onFinish = { open = false },
+        )
     }
-    Playbook(
-        if (oauth) listOf(
-            aura,
-            PlaybookStep("Tool authentication", "Organization, Security: turn on “Tool authentication with Aura user”."),
-            PlaybookStep("Copy the MCP address", "It is in the instance's details.", more = "Or build it: https://<instance id>.mcp-instances.neo4j.io, with the id from the Instances list. It is not the connection address and not the query API address."),
-            PlaybookStep("Paste it and sign in", "Below. Aura's sign-in opens in your browser and brings you back.", more = "No database password is kept on this phone."),
-        ) else listOf(
-            aura,
-            PlaybookStep("Keep the password", "Aura shows it once, in a file you can download."),
-            PlaybookStep("Copy the address", "neo4j+s://…databases.neo4j.io, from the instance's page. Paste it below with the user and password, then test."),
-        ),
-        key = "aura-guide-$oauth", finishLabel = "Hide steps", onFinish = { open = false },
-    )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NeoSection(vm: JarvisViewModel, intro: String) {
-    val settings = vm.jarvis.memory.settings.live()
+    val context = LocalContext.current
+    val memory = vm.jarvis.memory
+    val settings = memory.settings.live()
     val oauth = settings.connectionMode == ConnectionMode.OAUTH
-    val hasConfig = settings.mcpUrl.isNotBlank() || settings.neo4jUrl.isNotBlank()
-    if (!hasConfig) AuraGuide(oauth, startOpen = true)
+    val hasConfig = settings.hasSavedMemoryConfig
+    var quickBusy by remember { mutableStateOf(false) }
+    var quickMsg by remember { mutableStateOf<String?>(null) }
+    var quickOk by remember { mutableStateOf<Boolean?>(null) }
+
+    if (hasConfig) {
+        Block("Quick Reconnect", tone = if (!settings.neo4jConfigured) CardTone.Highlight else CardTone.Plain) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    when {
+                        settings.neo4jConfigured && settings.graphReady -> "Saved endpoint · Connected & ready"
+                        settings.neo4jConfigured -> "Saved endpoint · Signed in"
+                        else -> "Saved endpoint · Sign in expired or signed out"
+                    },
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (settings.neo4jConfigured) Ui.Ok else Ui.Warn,
+                    modifier = Modifier.weight(1f),
+                )
+                Chip(if (settings.neo4jConfigured) "Ready" else "Reconnect", if (settings.neo4jConfigured) ChipKind.Ok else ChipKind.Warn)
+            }
+            if (oauth && settings.mcpUrl.isNotBlank()) {
+                CopyBlock("MCP server URL", settings.mcpUrl)
+                val googleEmail = settings.webEmail()
+                Note(
+                    if (googleEmail != null) "Auth: Aura OAuth · Google $googleEmail"
+                    else "Auth: Aura OAuth · set Google email to pre-fill",
+                )
+            } else if (settings.neo4jUrl.isNotBlank()) {
+                CopyBlock("Database address", settings.neo4jUrl)
+                Note("Auth: User ${settings.neo4jUser} · Database ${settings.neo4jDatabase}")
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (oauth && settings.mcpUrl.isNotBlank()) {
+                    AppButton(if (quickBusy) "Opening…" else "Sign in / Reconnect", ButtonKind.Primary, enabled = !quickBusy, compact = true) {
+                        quickBusy = true; quickOk = null; quickMsg = "Opening Aura's sign-in…"; SignInStatus.message = null; SignInStatus.origin = "memory-login"
+                        memory.startSignIn { page, error ->
+                            quickBusy = false
+                            if (page != null) {
+                                quickMsg = GeminiHandOff.launchAuraSignIn(context, settings.webEmail(), page)
+                            } else {
+                                quickOk = false
+                                quickMsg = "Failed: $error"
+                            }
+                        }
+                    }
+                    AppButton("Verify MCP", ButtonKind.Secondary, enabled = !quickBusy, compact = true) {
+                        quickBusy = true; quickOk = null; quickMsg = "Verifying MCP…"
+                        memory.verifyMcp(settings.mcpUrl) { ok, err ->
+                            quickBusy = false
+                            quickOk = ok != null
+                            quickMsg = ok ?: "Failed: ${err ?: "could not verify MCP."}"
+                        }
+                    }
+                } else {
+                    AppButton(if (quickBusy) "Checking…" else "Sign in / Reconnect", ButtonKind.Primary, enabled = !quickBusy && settings.neo4jUrl.isNotBlank(), compact = true) {
+                        quickBusy = true; quickOk = null; quickMsg = "Checking…"
+                        memory.checkGraph { state, error ->
+                            quickBusy = false
+                            quickOk = error == null
+                            quickMsg = error?.let { "Failed: $it" }
+                                ?: if (state?.ready == true) "Connected. Memory is ready." else "Connected."
+                        }
+                    }
+                }
+                AppButton("Google account", ButtonKind.Open, enabled = !quickBusy, compact = true) { vm.open("google-account", "memory-login") }
+            }
+            (SignInStatus.message ?: quickMsg)?.let { msg ->
+                Text(
+                    msg,
+                    fontSize = 13.sp,
+                    color = when {
+                        msg.startsWith("Failed") || msg.startsWith("Sign-in failed") || quickOk == false -> Ui.Bad
+                        quickOk == true || msg.startsWith("Signed in to Aura") -> Ui.Ok
+                        else -> Ui.Muted
+                    },
+                )
+            }
+        }
+    } else {
+        FirstTimeSetupGuide(startOpen = true) { vm.open("setup", "memory-login") }
+    }
     Block("How Jarvis reaches your memory") {
         Hint(intro)
         PrefChoice(listOf(true to "Sign in with Aura", false to "Database password"), oauth) { settings.connectionMode = if (it) ConnectionMode.OAUTH else ConnectionMode.PASSWORD }
@@ -204,7 +295,7 @@ private fun NeoSection(vm: JarvisViewModel, intro: String) {
             CheckAndSetUp(vm, canRun = settings.oauthSignedIn)
         }
     }
-    if (hasConfig) AuraGuide(oauth, startOpen = false)
+    if (hasConfig) FirstTimeSetupGuide(startOpen = false) { vm.open("setup", "memory-login") }
 }
 
 /** Viewing, copying, editing, verifying, and signing in to Aura's MCP server (OAuth). */

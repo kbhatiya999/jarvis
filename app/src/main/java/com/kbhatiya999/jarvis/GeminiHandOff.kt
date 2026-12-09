@@ -67,10 +67,15 @@ class GeminiHandOff(
         else Handler(Looper.getMainLooper()).post(release)
     }
 
-    override fun handOff(prompt: String, interactive: Boolean, target: GeminiTarget): String = handOffImpl(prompt, interactive, target, forceSend = false)
+    override fun handOff(prompt: String, interactive: Boolean, target: GeminiTarget): String = handOffImpl(prompt, interactive, target, forceSend = false, autoReturn = false)
 
     /** 34/1.4 The Gemini tab's Reconnect button: the web, the app in front, and the helper types and sends whatever the setting says. */
-    override fun sendOnWeb(prompt: String): String = handOffImpl(prompt, interactive = true, GeminiTarget.WEB, forceSend = true)
+    override fun sendOnWeb(prompt: String): String = handOffImpl(prompt, interactive = true, GeminiTarget.WEB, forceSend = true, autoReturn = false)
+
+    override fun dispatchOnWeb(prompt: String, autoReturn: Boolean): String = handOffImpl(prompt, interactive = true, GeminiTarget.WEB, forceSend = true, autoReturn = autoReturn)
+
+    override fun dispatchHandOff(prompt: String, interactive: Boolean, target: GeminiTarget, autoReturn: Boolean): String =
+        handOffImpl(prompt, interactive, target, forceSend = false, autoReturn = autoReturn)
 
     /** 54/1.2 Opens Gemini Skills in Chrome for the chosen account and runs Accessibility automation to delete (if present) and recreate [name]. */
     override fun recreateSkillOnWeb(name: String, description: String, instructions: String): String {
@@ -96,7 +101,7 @@ class GeminiHandOff(
         return "Copied to clipboard (${prompt.length} chars). Switch to Gemini, use Task mode, pick @jarvis if needed, paste and send."
     }
 
-    private fun handOffImpl(prompt: String, interactive: Boolean, target: GeminiTarget, forceSend: Boolean): String {
+    private fun handOffImpl(prompt: String, interactive: Boolean, target: GeminiTarget, forceSend: Boolean, autoReturn: Boolean = false): String {
         if (target == GeminiTarget.APP && !installed(context)) return APP_MISSING
         copyText(context, prompt, sensitive = true) // 23/5.1: the person's own words: hidden from the clipboard preview, not shared to other devices
         // Lengths only: the prompt is the user's own words and stays out of the log.
@@ -106,7 +111,7 @@ class GeminiHandOff(
             return try {
                 prepareForLaunch()
                 context.startActivity(open)
-                val helper = armGemini(target, prompt, forceSend)
+                val helper = armGemini(target, prompt, forceSend, autoReturn)
                 if (forceSend) "Opening Gemini on the web." + appAccountNote(target) + helper else HandOff.INSTRUCTION + appAccountNote(target) + helper
             } catch (e: Exception) {
                 JarvisLog.w("HandOff", "could not open Gemini, falling back to notification", e)
@@ -151,12 +156,12 @@ class GeminiHandOff(
      * After the Gemini app was opened (the person is in front of the phone): hand the helper its steps (switch to Task, type [prompt], press send when chosen, check the account). Returns what to add to the
      * line for the person: nothing when the helper runs or has nothing to do, or how to turn it on.
      */
-    private fun armGemini(t: GeminiTarget, prompt: String?, forceSend: Boolean = false): String {
-        if (!usesApp(t)) return armWeb(prompt, forceSend)
+    private fun armGemini(t: GeminiTarget, prompt: String?, forceSend: Boolean = false, autoReturn: Boolean = false): String {
+        if (!usesApp(t)) return if (autoReturn) armWeb(prompt, forceSend, autoReturn = true) else armWeb(prompt, forceSend)
         val mode = GeminiDrive.Mode.of(fillMode())
         val speak = speakForMe() && prompt != null
         val steps = GeminiDrive.plan(mode, hasPrompt = prompt != null, live = false, checkAccount = true, readReply = readReply(), speak = speak)
-        if (GeminiAccountWatcher.start(context, steps, prompt, email(), switchAccount = switchAccount(), sendUnreadable = sendUnreadable())) return if (speak) " I will start Gemini Live and say it for you." else ""
+        if (GeminiAccountWatcher.start(context, steps, prompt, email(), switchAccount = switchAccount(), sendUnreadable = sendUnreadable(), autoReturn = autoReturn)) return if (speak) " I will start Gemini Live and say it for you." else ""
         return if ((mode != GeminiDrive.Mode.OFF || speak) && prompt != null) " To have it done for you, turn on \"Jarvis\" in Accessibility settings." else ""
     }
 
@@ -164,11 +169,11 @@ class GeminiHandOff(
      * 13/4.3 Gemini on the web in Chrome: with typing on, wait for the Gemini page, read which account it is on, type what was handed over, press send when chosen, and (if the person asked) read the answer back. The
      * helper acts in Chrome only while the page is gemini.google.com. Returns what to add to the line for the person.
      */
-    private fun armWeb(prompt: String?, forceSend: Boolean = false): String {
+    private fun armWeb(prompt: String?, forceSend: Boolean = false, autoReturn: Boolean = false): String {
         val mode = if (forceSend) GeminiDrive.Mode.SEND else GeminiDrive.Mode.of(fillMode()) // 34/1.4
         val steps = GeminiDrive.planWeb(mode, hasPrompt = prompt != null, checkAccount = true, readReply = readReply())
         if (steps.isEmpty()) return ""
-        if (GeminiAccountWatcher.start(context, steps, prompt, email(), web = true)) return " I will type it into Gemini" + (if (mode == GeminiDrive.Mode.SEND) " and press send" else "") + "; stay on that page."
+        if (GeminiAccountWatcher.start(context, steps, prompt, email(), web = true, autoReturn = autoReturn)) return " I will type it into Gemini" + (if (mode == GeminiDrive.Mode.SEND) " and press send" else "") + "; stay on that page."
         return " To have it typed for you, turn on \"Jarvis\" in Accessibility settings."
     }
 

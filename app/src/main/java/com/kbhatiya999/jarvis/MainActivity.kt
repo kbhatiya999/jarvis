@@ -68,6 +68,8 @@ import dev.freellm.Provider
 class MainActivity : ComponentActivity() {
     /** Opened from the Quick Settings tile: start listening once in front. */
     private var talkOnResume = false
+    private var attentionOnResume = false
+    private var attentionKindOnResume: String? = null
 
     /** A screen to open once in front (the browser sent the user back from Aura's sign-in). */
     private var openOnResume: String? = null
@@ -75,6 +77,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         talkOnResume = intent?.getBooleanExtra(EXTRA_TALK, false) == true
+        attentionOnResume = intent?.getBooleanExtra("test_attention", false) == true
+        attentionKindOnResume = intent?.getStringExtra("test_attention_kind")
         openOnResume = intent?.getStringExtra(EXTRA_OPEN)
         enableEdgeToEdge()
         ThemeStore.init(this) // before the first screen: the colours are chosen before anything is drawn
@@ -169,6 +173,10 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.getBooleanExtra(EXTRA_TALK, false)) talkOnResume = true
+        if (intent.getBooleanExtra("test_attention", false)) {
+            attentionOnResume = true
+            attentionKindOnResume = intent.getStringExtra("test_attention_kind")
+        }
         intent.getStringExtra(EXTRA_OPEN)?.let { openOnResume = it }
     }
 
@@ -202,6 +210,12 @@ class MainActivity : ComponentActivity() {
         if (settings.activeEnabled && mic && !ActiveModeService.running) ActiveModeService.start(this)
         if (talkOnResume && mic) ViewModelProvider(this)[JarvisViewModel::class.java].talkNow()
         talkOnResume = false
+        if (attentionOnResume) {
+            attentionOnResume = false
+            val kindFilter = attentionKindOnResume
+            attentionKindOnResume = null
+            jarvis.memory.triggerAttentionNow(kindFilter)
+        }
         // 36/3.1 + 42/3.1 "gemini" -> Gemini tab, "day-plan" -> nested DayPlanScreen from Morning notification tap, others -> requested screen
         openOnResume?.let {
             val vm = ViewModelProvider(this)[JarvisViewModel::class.java]

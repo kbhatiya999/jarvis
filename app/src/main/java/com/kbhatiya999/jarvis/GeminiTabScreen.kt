@@ -114,6 +114,13 @@ fun GeminiTabScreen(vm: JarvisViewModel) {
             )
             AppButton(if (settings.memoryState == MemoryState.NO_LOGIN) "Sign in to memory" else "Check memory", ButtonKind.Open, compact = true) { vm.open("memory", "gemini") }
         }
+        if (settings.skillPendingVerify && (handshake?.skillVersion ?: 0) < com.kbhatiya999.jarvis.core.memory.Contract.EXPECTED_SKILL_VERSION) Block("Verify recreated skill", tone = CardTone.Highlight) {
+            Hint("Recreated in Chrome — tap Verify in Gemini (in a fresh chat) to sync Contract v${com.kbhatiya999.jarvis.core.memory.Contract.EXPECTED_SKILL_VERSION}.", Ui.Warn)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppButton("Verify in Gemini", ButtonKind.Primary, compact = true) { note = memory.reconnectJarvisMemory() }
+                AppButton("Dismiss", ButtonKind.Text, compact = true) { settings.skillPendingVerify = false }
+            }
+        }
         if (skillDisplay.needsPaste) Block("Gemini skill") {
             Hint(SkillUpdate.line(status, handshake), Ui.Warn)
             SkillUpdate.steps(firstTime = !settings.skillAdded || status == SkillUpdate.Status.NOT_INSTALLED)
