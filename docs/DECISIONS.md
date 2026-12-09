@@ -89,3 +89,11 @@
   5. Make `consult_mind` read-only Neo4j (`write = false`) + `LocalGraphContext` first so factual/sibling lookups survive Gemini API HTTP 429 rate limits.
 - **Why:** Avoids Neo4j audit noise, eliminates Chrome stalls on manual verification, respects single-writer Neo4j boundaries, and avoids forcing artificial bounded windows onto point-in-time triggers.
 - **Retired:** Flagging `win_end == null` as `WINDOW_BROKEN`, direct client `knob` Cypher mutations against `inboxWall`, unconditional Chrome auto-return, and marking unactioned timeouts as converted.
+
+---
+
+### ADR-011 · Tiered `inboxWall` (`Tier A` Bounded Direct Writes + `:PhoneChange` Audit) (`Plan 61`)
+- **Date:** 2026-12-09
+- **Decision:** Keep arbitrary Neo4j writes blocked by `WalledGraph` while allowing two exact, parameter-bound `TieredWall` statements (`DIRECT_NODE_STATEMENT` and `DIRECT_DAY_MODE_STATEMENT`) to execute directly from Kotlin (`Tier A`): mutating only allowlisted scalar properties (`essential`, `win_start`, `win_end`, `prep_lead_min`, `due_at`, `next_nudge_at`, `horizon`, `status` in `done|active|waiting`, `DayMode` `State`), atomically creating `:PhoneChange {status: 'applied', settled_by: 'phone'}` audit nodes, and bumping `PhoneSync.version` (`~300–566 ms`, queued under `TieredWall.KIND` when offline). Keep multi-node edits, node creation, WOOP pairs, `SUPERSEDES` merges, and `NUANCE_FOLLOWUP` reasoning routed through Gemini Web (`Tier B`).
+- **Why:** Eliminates 25–45s Chrome round-trips for unambiguous single-field adjustments while preserving strict `WalledGraph` enforcement against arbitrary client Cypher and keeping Gemini aware of every mutation via `:PhoneChange` audit history (`status = 'applied'` excluded from pending `Q_PHONE_CHANGES`).
+- **Retired:** Sending simple `Essential`/`Flexible` or `DayMode` toggles through Chrome Web automation when Neo4j is reachable.

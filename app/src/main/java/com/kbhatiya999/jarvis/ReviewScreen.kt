@@ -250,7 +250,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
                                     item = item,
                                     onOpen = if (item.visibility == "normal") ({ vm.openItem(item.itemId, "review") }) else null,
                                     onDirectEssential = { essential ->
-                                        note = "Opening Gemini…"
+                                        note = "Saving…"
                                         scope.launch {
                                             note = memory.dispatchDirectEssential(item, essential)
                                             tick++

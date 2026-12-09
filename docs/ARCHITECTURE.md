@@ -1,6 +1,6 @@
 # Jarvis Architecture (System Map & Boundaries)
 
-**Last verified:** 2026-12-07 (`SCHEMA_VERSION = 5`, `SKILL_VERSION = "21"`)  
+**Last verified:** 2026-12-09 (`SCHEMA_VERSION = 5`, `SKILL_VERSION = "24"`)  
 **Historical specs & handover pages:** [docs/archive/2026-12-05/](archive/2026-12-05/)
 
 Jarvis is a **zero-server**, offline-first personal assistant built on **Kotlin Multiplatform** (`shared/commonMain`) + **Android Jetpack Compose** (`app/`), backed directly by **Neo4j AuraDB** and **Gemini** (Gemini Live voice + Gemini Web skill).
@@ -24,7 +24,8 @@ Jarvis is a **zero-server**, offline-first personal assistant built on **Kotlin 
    - Reads Neo4j into a cached local snapshot (`WorkingSet` + `Catalogue`), overlaid with unsettled local mutations (`Overlay`, `WriteQueue`).
    - Writes **only**:
      - `Capture` nodes (voice/chat transcripts and quick inbox captures).
-     - `PhoneChange` nodes (`done`, `skipped`, `partial`, `missed`, `later`, `ack_step`, `cancel_step`, `working_on_it`, `remind`, `follow_up`, `journal`, `note`, `withdraw`, `spoke`, `lapsed`, `reorg`).
+     - `PhoneChange` nodes (`done`, `skipped`, `partial`, `missed`, `later`, `ack_step`, `cancel_step`, `working_on_it`, `remind`, `follow_up`, `journal`, `note`, `withdraw`, `spoke`, `lapsed`, `reorg`, plus `status: 'applied'` Tier A audit entries).
+     - **Tiered `inboxWall` (`TieredWall.kt`):** Two exact allowlisted statements for sub-second `Tier A` single-node scalar updates (`essential`, `win_start`, `win_end`, `prep_lead_min`, `due_at`, `next_nudge_at`, `horizon`, `status` in `done|active|waiting`) on existing `:Want` nodes and singleton `State {slot: 'day_mode'}` (`DayMode`), atomically logging `:PhoneChange {status: 'applied'}` and bumping `PhoneSync.version` (`WalledGraph` continues to refuse all arbitrary writes and routes multi-node reasoning through `Tier B` Gemini Web).
      - `Talk` logs and `Event {type: 'journal'}` entries (`visibility = 'private'` by default).
    - Computes **pure client-side logic** without inventing graph structure (`NowPicker`, `LivingDay`, `ReadyChecks`, `Decide`, `ParaHealth`, `SpeakPolicy`).
    - **Never** directly edits PARA containers (`Area`, `Project`, `Resource`, `Archive`). `Structure` is strictly view-only on mobile.

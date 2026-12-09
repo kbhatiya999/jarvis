@@ -1,0 +1,180 @@
+package com.kbhatiya999.jarvis.core.memory
+
+import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
+import com.kbhatiya999.jarvis.core.memory.local.QueuedWrite
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/**
+ * Large Win #1: Tiered `inboxWall` (`Tier A` vs `Tier B`).
+ *
+ * Allows strict, exact-matched Cypher templates for bounded single-node scalar updates on existing
+ * `Want`/`Task`/`Routine`/`Project`/`Appointment` nodes and singleton `State {slot: 'day_mode'}` — atomically
+ * recording a `:PhoneChange {status: 'applied'}` audit node and bumping `PhoneSync.version` in the same
+ * transaction (`~300–500 ms` with zero Chrome hops). Arbitrary writes and multi-node reasoning remain blocked
+ * by [WalledGraph] and routed through Tier B (`GeminiPromptComposer` -> Chrome).
+ */
+object TieredWall {
+    const val KIND = "tier-a"
+
+    val ALLOWED_HORIZONS = setOf("today", "week", "month", "future")
+    val ALLOWED_STATUSES = setOf("done", "active", "waiting")
+    private val ALLOWED_NODE_KINDS = setOf("Want", "Task", "Routine", "Project", "Appointment")
+
+    /** Exact allowlisted Tier A scalar update + `:PhoneChange` ('applied') + `PhoneSync` bump. */
+    const val DIRECT_NODE_STATEMENT =
+        "MATCH (n:Want {id: \$id}) " +
+            "WHERE (n:Task OR n:Routine OR n:Project OR n:Appointment) AND NOT n:Legacy " +
+            "SET n.essential = CASE WHEN \$set_essential THEN \$essential ELSE n.essential END, " +
+            "n.win_start = CASE WHEN \$set_win_start THEN toInteger(\$win_start) ELSE n.win_start END, " +
+            "n.win_end = CASE WHEN \$clear_win_end THEN null WHEN \$set_win_end THEN toInteger(\$win_end) ELSE n.win_end END, " +
+            "n.prep_lead_min = CASE WHEN \$set_prep_lead THEN toInteger(\$prep_lead_min) ELSE n.prep_lead_min END, " +
+            "n.due_at = CASE WHEN \$set_due THEN datetime({epochMillis: toInteger(\$due_ms)}) ELSE n.due_at END, " +
+            "n.next_nudge_at = CASE WHEN \$clear_nudge THEN null WHEN \$set_nudge THEN datetime({epochMillis: toInteger(\$nudge_ms)}) ELSE n.next_nudge_at END, " +
+            "n.horizon = CASE WHEN \$set_horizon AND \$horizon IN ['today', 'week', 'month', 'future'] THEN \$horizon ELSE n.horizon END, " +
+            "n.status = CASE WHEN \$set_status AND \$status IN ['done', 'active', 'waiting'] THEN \$status ELSE n.status END, " +
+            "n.done_at = CASE WHEN \$set_status AND \$status = 'done' THEN datetime({epochMillis: toInteger(\$now_ms)}) ELSE n.done_at END, " +
+            "n.window_end = CASE WHEN \$clear_window_end THEN null ELSE n.window_end END, " +
+            "n.nudge_action = null, n.nudge_reason = null, " +
+            "n.updated_at = datetime({epochMillis: toInteger(\$now_ms)}), " +
+            "n.phone_applied_at = datetime({epochMillis: toInteger(\$now_ms)}), " +
+            "n.by = 'phone' " +
+            "WITH n " +
+            "MERGE (pch:PhoneChange {id: \$change_id}) ON CREATE SET " +
+            "pch.status = 'applied', pch.by = 'phone', pch.kind = \$change_kind, pch.target = n.id, " +
+            "pch.target_title = left(coalesce(n.title, \$target_title), 200), " +
+            "pch.target_kind = coalesce(\$target_kind, head([l IN labels(n) WHERE l IN ['Routine', 'Task', 'Project', 'Appointment']])), " +
+            "pch.values = \$change_values, pch.why = left(\$change_why, 300), pch.source = \$change_source, " +
+            "pch.capture = null, pch.at = datetime({epochMillis: toInteger(\$now_ms)}), " +
+            "pch.visibility = coalesce(n.visibility, \$visibility, 'normal'), " +
+            "pch.note = left(\$change_note, 200), " +
+            "pch.settled_at = datetime({epochMillis: toInteger(\$now_ms)}), pch.settled_by = 'phone' " +
+            "WITH n " +
+            "MERGE (sync:PhoneSync {id: 'phone'}) " +
+            "SET sync.version = coalesce(sync.version, 0) + 1, sync.at = datetime({epochMillis: toInteger(\$now_ms)}), sync.by = 'phone' " +
+            "RETURN n.id AS id, sync.version AS sync_version"
+
+    /** Exact allowlisted Tier A Day Mode update (`:State {slot: 'day_mode'}`) + `:PhoneChange` ('applied') + `PhoneSync` bump. */
+    const val DIRECT_DAY_MODE_STATEMENT =
+        "MERGE (s:State {slot: 'day_mode'}) " +
+            "ON CREATE SET s.id = 'day_mode' " +
+            "SET s.value = \$mode, s.expires_at = datetime({epochMillis: toInteger(\$expires_ms)}), " +
+            "s.updated_at = datetime({epochMillis: toInteger(\$now_ms)}), s.by = 'phone' " +
+            "WITH s " +
+            "MERGE (pch:PhoneChange {id: \$change_id}) ON CREATE SET " +
+            "pch.status = 'applied', pch.by = 'phone', pch.kind = 'reorg', pch.target = 'day_mode', " +
+            "pch.target_title = 'Day Mode', pch.target_kind = 'State', " +
+            "pch.values = \$change_values, pch.why = left(\$change_why, 300), pch.source = \$change_source, " +
+            "pch.capture = null, pch.at = datetime({epochMillis: toInteger(\$now_ms)}), " +
+            "pch.visibility = 'normal', pch.note = left(\$change_note, 200), " +
+            "pch.settled_at = datetime({epochMillis: toInteger(\$now_ms)}), pch.settled_by = 'phone' " +
+            "WITH s " +
+            "MERGE (sync:PhoneSync {id: 'phone'}) " +
+            "SET sync.version = coalesce(sync.version, 0) + 1, sync.at = datetime({epochMillis: toInteger(\$now_ms)}), sync.by = 'phone' " +
+            "RETURN s.slot AS id, sync.version AS sync_version"
+
+    fun allowed(statement: String): Boolean =
+        statement == DIRECT_NODE_STATEMENT || statement == DIRECT_DAY_MODE_STATEMENT
+
+    fun canApplyDirectNode(itemId: String, spec: DirectKnob.Spec, entry: CatalogueEntry?): Boolean {
+        if (itemId.isBlank() || !spec.hasAny) return false
+        if (entry == null || entry.archived) return false
+        if (entry.kinds.none { it in ALLOWED_NODE_KINDS }) return false
+        if (spec.newHorizon != null && spec.newHorizon !in ALLOWED_HORIZONS) return false
+        if (spec.status != null && spec.status !in ALLOWED_STATUSES) return false
+        return true
+    }
+
+    fun buildDirectNodeWrite(
+        changeId: String,
+        itemId: String,
+        title: String,
+        targetKind: String,
+        visibility: String,
+        source: String,
+        why: String,
+        spec: DirectKnob.Spec,
+        nowMs: Long,
+    ): QueuedWrite {
+        val valuesJson = buildJsonObject {
+            put("op", "tier_a_direct")
+            spec.essential?.let { put("essential", it) }
+            spec.winStartMin?.let { put("win_start", it) }
+            if (spec.clearWindowEnd) put("win_end", JsonNull) else spec.winEndMin?.let { put("win_end", it) }
+            spec.prepLeadMin?.let { put("prep_lead_min", it) }
+            spec.dueAtMs?.let { put("due_at_ms", it) }
+            spec.nextNudgeAtMs?.let { put("next_nudge_at_ms", it) }
+            spec.newHorizon?.let { put("horizon", it) }
+            spec.status?.let { put("status", it) }
+        }.toString()
+        val changeKind = when (spec.status) {
+            "done" -> "done"
+            "waiting" -> "reorg"
+            else -> "reorg"
+        }
+        val params = buildJsonObject {
+            put("id", itemId)
+            put("set_essential", spec.essential != null)
+            put("essential", spec.essential ?: false)
+            put("set_win_start", spec.winStartMin != null)
+            put("win_start", spec.winStartMin ?: 0L)
+            put("clear_win_end", spec.clearWindowEnd)
+            put("set_win_end", spec.winEndMin != null)
+            put("win_end", spec.winEndMin ?: 0L)
+            put("set_prep_lead", spec.prepLeadMin != null)
+            put("prep_lead_min", spec.prepLeadMin ?: 0)
+            put("set_due", spec.dueAtMs != null)
+            put("due_ms", spec.dueAtMs ?: 0L)
+            put("clear_nudge", spec.status == "done" && spec.nextNudgeAtMs == null)
+            put("set_nudge", spec.nextNudgeAtMs != null)
+            put("nudge_ms", spec.nextNudgeAtMs ?: 0L)
+            put("set_horizon", spec.newHorizon != null)
+            put("horizon", spec.newHorizon.orEmpty())
+            put("set_status", spec.status != null)
+            put("status", spec.status.orEmpty())
+            put("clear_window_end", spec.clearWindowEnd)
+            put("now_ms", nowMs)
+            put("change_id", changeId)
+            put("change_kind", changeKind)
+            put("target_title", title.take(200))
+            put("target_kind", targetKind.ifBlank { "Routine" })
+            put("change_values", valuesJson)
+            put("change_why", why.ifBlank { spec.summary }.take(300))
+            put("change_source", source.ifBlank { "app" })
+            put("visibility", visibility.ifBlank { "normal" })
+            put("change_note", "Tier A direct write by phone (${spec.summary})".take(200))
+        }
+        return QueuedWrite(changeId, KIND, DIRECT_NODE_STATEMENT, params, nowMs)
+    }
+
+    fun buildDirectDayModeWrite(
+        changeId: String,
+        mode: DayMode,
+        dateStr: String,
+        source: String,
+        reason: String,
+        nowMs: Long,
+        expiresMs: Long,
+    ): QueuedWrite {
+        val valuesJson = buildJsonObject {
+            put("op", "day_mode")
+            put("mode", mode.id)
+            put("date", dateStr)
+        }.toString()
+        val params = buildJsonObject {
+            put("mode", mode.id)
+            put("expires_ms", expiresMs)
+            put("now_ms", nowMs)
+            put("change_id", changeId)
+            put("change_values", valuesJson)
+            put("change_why", reason.ifBlank { "Day Mode set to ${mode.label}" }.take(300))
+            put("change_source", source.ifBlank { "app" })
+            put("change_note", "Tier A direct State {slot:'day_mode'}=${mode.id} ($dateStr)".take(200))
+        }
+        return QueuedWrite(changeId, KIND, DIRECT_DAY_MODE_STATEMENT, params, nowMs)
+    }
+}

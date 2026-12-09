@@ -50,15 +50,17 @@ class Tools internal constructor(private val jarvis: Jarvis) {
             "item" to "Title or id of the item.",
             "horizon" to "today, week, month, or future.",
             "band" to "Optional approximate time band: morning, afternoon, evening, or night.", optional = setOf("band")),
-        fn(SET_ITEM_FIELD, "Dispatch deterministic single-node fields (`essential`, `win_start`, `win_end`, `prep_lead_min`, clean `due_at`) or switch today's `day_mode` (`office`, `wfh`, `weekend`) safely via Gemini auto-return (respecting inboxWall).",
+        fn(SET_ITEM_FIELD, "Apply deterministic single-node fields (`essential`, `win_start`, `win_end`, `prep_lead_min`, clean `due_at`, `horizon`, `status`) or switch today's `day_mode` (`office`, `wfh`, `weekend`) directly in Neo4j in <1s via Tiered inboxWall (no Chrome needed).",
             "item" to "Title, code, or id of the item (omit when only setting day_mode).",
             "essential" to "Optional: true or false.",
             "win_start" to "Optional routine start time HH:MM (24h).",
             "win_end" to "Optional routine end time HH:MM (24h).",
             "prep_lead_min" to "Optional prep lead minutes integer.",
             "due_at" to "Optional due time YYYY-MM-DDTHH:MM.",
+            "horizon" to "Optional horizon: today, week, month, or future.",
+            "status" to "Optional status: done, active, or waiting.",
             "day_mode" to "Optional today's Day Mode: office, wfh, or weekend.",
-            optional = setOf("item", "essential", "win_start", "win_end", "prep_lead_min", "due_at", "day_mode")),
+            optional = setOf("item", "essential", "win_start", "win_end", "prep_lead_min", "due_at", "horizon", "status", "day_mode")),
         fn(CONSULT_MIND, "Ask the deeper background mind for memory queries or multi-item plan changes that are not covered by the direct tools above. You keep talking while it thinks: never wait in silence (say a few words such as \"let me check\"). Nothing is saved during a talk unless the direct tools or Gemini file it, so never say something was saved unless its note says so.",
             "about" to "What they asked or said, in their words.",
             "kind" to "question (they asked and wait for the answer) or note (they told or decided something).",
@@ -186,6 +188,8 @@ class Tools internal constructor(private val jarvis: Jarvis) {
                             args.str("win_end"),
                             args.str("prep_lead_min"),
                             args.str("due_at"),
+                            args.str("horizon"),
+                            args.str("status"),
                         ) { reply(ok(it)) }
                     }
                 }

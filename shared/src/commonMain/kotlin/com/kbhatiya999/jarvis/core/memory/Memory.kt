@@ -30,6 +30,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import dev.freellm.Account
 import dev.freellm.ChatClient
@@ -944,7 +945,7 @@ class Memory internal constructor(
         if (wall) sendPhoneChanges()
         if (queue.pending.value == 0) return
         // 16/3.3: behind the wall only Captures and (21/4.2) the phone's changes leave the queue; older writes wait (not lost) in case the wall is switched off.
-        val r = queue.flush(graph, only = if (wall) setOf(Inbox.KIND, PhoneSync.KIND) else null)
+        val r = queue.flush(graph, only = if (wall) setOf(Inbox.KIND, PhoneSync.KIND, TieredWall.KIND) else null)
         if (wall) markQueuedSent()
         if (r.stoppedBecause != null) graphDownAt = now
         // Journal entries that waited for the graph have now been sent: the Journal screen stops saying "waiting".
@@ -2016,11 +2017,48 @@ class Memory internal constructor(
 
     fun isDayModeConfirmedToday(): Boolean = settings.dayModeConfirmedFor(jarvis.agent.clock.localDate(now))
 
+    private suspend fun persistDirectDayMode(mode: DayMode, today: String, source: String, reason: String): Long? {
+        if (!settings.neo4jConfigured || !settings.graphReady) return null
+        val t0 = jarvis.platform.nowMillis()
+        val expiresMs = (jarvis.agent.clock.parseLocal("${today}T23:59") ?: t0) + 60_000L
+        val w = TieredWall.buildDirectDayModeWrite(
+            changeId = "tier-a:day_mode:${today}:$t0",
+            mode = mode,
+            dateStr = today,
+            source = source,
+            reason = reason,
+            nowMs = t0,
+            expiresMs = expiresMs,
+        )
+        return try {
+            val res = graph.run(w.statement, w.params, write = true)
+            val dt = (jarvis.platform.nowMillis() - t0).coerceAtLeast(1L)
+            if (res.rows.isNotEmpty()) {
+                val syncVer = (res.rows.firstOrNull()?.getOrNull(1) as? kotlinx.serialization.json.JsonPrimitive)?.longOrNull
+                JarvisLog.i("TieredWall", "Tier A DayMode=${mode.id} saved in ${dt}ms (sync=$syncVer) -> :State + :PhoneChange(applied)")
+                dt
+            } else null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is GraphException && !e.unreachable && e.message == WalledGraph.REFUSAL) null
+            else {
+                queue.add(w)
+                JarvisLog.w("TieredWall", "Tier A DayMode=${mode.id} offline; queued direct write", e)
+                null
+            }
+        }
+    }
+
     fun setDayMode(mode: DayMode): String {
         val today = jarvis.agent.clock.localDate(now)
         settings.setDayMode(mode, today)
         planNextWake()
-        return "Day mode set to ${mode.label}."
+        scope.launch {
+            val dt = persistDirectDayMode(mode, today, "review", "Day Mode switched to ${mode.label} in Review")
+            if (dt != null) jarvis.chats.note(Message.ROUTE, "tier A day mode · ${mode.label} (${dt}ms)")
+        }
+        return "Day mode set to ${mode.label} (syncing directly)."
     }
 
     fun voiceSetDayMode(raw: String, done: ((String) -> Unit)? = null): String {
@@ -2036,23 +2074,10 @@ class Memory internal constructor(
             if (parsed != DayMode.OFFICE) " Office-commute routines are suppressed for today." else ""
         if (done != null) {
             scope.launch {
-                val host = handOffHost
-                val composed = GeminiPromptComposer.composeDayMode(parsed, raw, jarvis.agent.clock.nowForPrompt())
-                if (host != null && host.canAutoLaunch()) {
-                    done("Opening Gemini now to save Day Mode ${parsed.label}. Say briefly \"Got it, opening Gemini now.\" and call end_conversation.")
-                    val t0 = now
-                    val liveSync = kotlinx.coroutines.withTimeoutOrNull(1_500L) { readPhoneSyncVersion() }
-                    if (liveSync != null) lastHandOffSyncVersion = liveSync
-                    val waitLeft = (t0 + 1_500L - now).coerceAtLeast(0L)
-                    if (waitLeft > 0L) kotlinx.coroutines.delay(waitLeft)
-                    onPrepareGeminiLaunch?.invoke()
-                    host.prepareForLaunch()
-                    if (settings.handOffInBrowser) host.dispatchOnWeb(composed, autoReturn = true) else host.dispatchHandOff(composed, interactive = true, target = GeminiTarget.DEFAULT, autoReturn = true)
-                } else {
-                    addToTray(composed, Source.VOICE, "day mode: $parsed", emptyList(), null)
-                    copyWaiting(interactive = false)
-                    done(msg)
-                }
+                val dt = persistDirectDayMode(parsed, today, "voice", raw)
+                val suffix = if (dt != null) " (saved directly in ${dt}ms)" else " (queued for direct sync)"
+                jarvis.chats.note(Message.ROUTE, "tier A day mode · ${parsed.label}$suffix")
+                done("$msg$suffix Confirm briefly aloud to the user and continue.")
             }
         }
         return msg
@@ -3205,7 +3230,7 @@ class Memory internal constructor(
         )
     }
 
-    /** Small Win #7 + Quick Win Patch: Dispatches single-node deterministic knob updates (`set_item_field`) via `GeminiPromptComposer` + `hand_to_gemini(autoReturn = true)`. */
+    /** Large Win #1: Executes allowlisted single-node scalar updates via Tier A direct Cypher (`<1s`, zero Chrome), falling back to Tier B Chrome handover when needed. */
     fun voiceSetItemField(
         itemQuery: String,
         essentialStr: String,
@@ -3213,6 +3238,8 @@ class Memory internal constructor(
         winEndStr: String,
         prepLeadStr: String,
         dueAtStr: String,
+        horizonStr: String = "",
+        statusStr: String = "",
         done: (String) -> Unit,
     ) {
         scope.launch {
@@ -3248,11 +3275,20 @@ class Memory internal constructor(
             val dueMs = if (dueAtStr.isBlank()) null else DirectKnob.parseDueMs(dueAtStr, jarvis.agent.clock, now) ?: run {
                 done("Could not parse due_at \"$dueAtStr\" (use YYYY-MM-DDTHH:MM)."); return@launch
             }
+            val hzNorm = horizonStr.trim().lowercase()
+            val horizonVal = if (hzNorm.isEmpty()) null else hzNorm.takeIf { it in TieredWall.ALLOWED_HORIZONS } ?: run {
+                done("Invalid horizon \"$horizonStr\" (use today, week, month, or future)."); return@launch
+            }
+            val stNorm = statusStr.trim().lowercase()
+            val statusVal = if (stNorm.isEmpty()) null else stNorm.takeIf { it in TieredWall.ALLOWED_STATUSES } ?: run {
+                done("Invalid status \"$statusStr\" (use done, active, or waiting)."); return@launch
+            }
             val (autoNextNudge, clearWinEnd, autoHorizon) = if (dueMs != null) {
                 DirectKnob.dueMoveCleanup(dueMs, jarvis.agent.clock, now)
             } else {
                 Triple(null, false, null)
             }
+            val effectiveHorizon = horizonVal ?: autoHorizon
             val summary = listOfNotNull(
                 ess?.let { "essential=$it" },
                 wsMin?.let { "win_start=${it / 60}:${(it % 60).toString().padStart(2, '0')}" },
@@ -3261,9 +3297,10 @@ class Memory internal constructor(
                 dueMs?.let { "due_at=${jarvis.agent.clock.describe(it)}" },
                 autoNextNudge?.let { "next_nudge_at=${jarvis.agent.clock.describe(it)}" },
                 if (clearWinEnd) "window_end=null" else null,
-                autoHorizon?.let { "horizon=$it" },
+                effectiveHorizon?.let { "horizon=$it" },
+                statusVal?.let { "status=$it" },
             ).joinToString(", ")
-            val spec = DirectKnob.Spec(ess, wsMin, weMin, prep, dueMs, autoNextNudge, clearWinEnd, autoHorizon, summary)
+            val spec = DirectKnob.Spec(ess, wsMin, weMin, prep, dueMs, autoNextNudge, clearWinEnd, effectiveHorizon, statusVal, summary)
             if (!spec.hasAny) {
                 done("No field change supplied; ask for the exact value.")
                 return@launch
@@ -3289,14 +3326,14 @@ class Memory internal constructor(
                 fromVoice = true,
                 onVoiceReady = done,
             )
-            if (res != null && handOffHost == null) done(res)
+            if (handOffHost == null) done(res)
         }
     }
 
     /**
-     * Quick Win Patch: Patches local phone caches immediately (`< 5 ms`), cancels stale alarms on deadline moves,
-     * and dispatches the actual Neo4j write safely through `GeminiPromptComposer` + `autoReturn = true`
-     * (never writing directly to PARA/Routine/Task nodes behind `inboxWall`).
+     * Large Win #1 (Tiered inboxWall): Patches local phone caches immediately (`< 5 ms`), cancels stale alarms on deadline moves,
+     * executes allowlisted scalar writes directly against Neo4j (`Tier A`: node + `:PhoneChange {status:'applied'}` + `PhoneSync` bump in ~300–500 ms),
+     * and falls back to `Tier B` (`GeminiPromptComposer` + Chrome `autoReturn = true`) only when the target is ineligible or not yet in Neo4j.
      */
     private suspend fun applyDirectKnobUpdate(
         itemId: String,
@@ -3308,6 +3345,7 @@ class Memory internal constructor(
         fromVoice: Boolean = false,
         onVoiceReady: ((String) -> Unit)? = null,
     ): String {
+        val catEntry = projectedCatalogue().firstOrNull { it.id == itemId }
         val started = now
         patchCatalogue { cur ->
             cur.map { c ->
@@ -3321,6 +3359,7 @@ class Memory internal constructor(
                     dueMs = spec.dueAtMs ?: c.dueMs,
                     nudgeMs = spec.nextNudgeAtMs ?: c.nudgeMs,
                     horizon = spec.newHorizon ?: c.horizon,
+                    status = spec.status ?: c.status,
                     nudgeAction = null,
                     nudgeReason = null,
                     updatedMs = started,
@@ -3342,6 +3381,7 @@ class Memory internal constructor(
                         put("win_end", kotlinx.serialization.json.JsonNull)
                     }
                     spec.newHorizon?.let { put("horizon", JsonPrimitive(it)) }
+                    spec.status?.let { put("status", JsonPrimitive(it)) }
                     put("nudge_action", kotlinx.serialization.json.JsonNull)
                     put("nudge_reason", kotlinx.serialization.json.JsonNull)
                     put("upd_ms", JsonPrimitive(started))
@@ -3380,6 +3420,78 @@ class Memory internal constructor(
         planNextWake()
 
         val label = title.ifBlank { itemId }
+        val targetKind = catEntry?.let { ParaTree.kindOf(it) } ?: kind.ifBlank { "Routine" }
+        val vis = catEntry?.visibility ?: "normal"
+        if (TieredWall.canApplyDirectNode(itemId, spec, catEntry) && settings.neo4jConfigured && settings.graphReady) {
+            val t0 = jarvis.platform.nowMillis()
+            val w = TieredWall.buildDirectNodeWrite(
+                changeId = "tier-a:${itemId}:$t0",
+                itemId = itemId,
+                title = label,
+                targetKind = targetKind,
+                visibility = vis,
+                source = if (fromVoice) "voice" else "review",
+                why = spec.summary,
+                spec = spec,
+                nowMs = t0,
+            )
+            var fallbackToTierB = false
+            try {
+                val res = graph.run(w.statement, w.params, write = true)
+                val elapsedMs = (jarvis.platform.nowMillis() - t0).coerceAtLeast(1L)
+                if (res.rows.isNotEmpty()) {
+                    val syncVer = (res.rows.firstOrNull()?.getOrNull(1) as? JsonPrimitive)?.longOrNull
+                    JarvisLog.i("TieredWall", "Tier A direct write $itemId (${spec.summary}) in ${elapsedMs}ms (sync=$syncVer) -> :PhoneChange(applied)")
+                    jarvis.chats.note(Message.ROUTE, "tier A direct write · ${code ?: label} · ${spec.summary} (${elapsedMs}ms)")
+                    val okMsg = "Saved ${spec.summary} directly in ${elapsedMs}ms."
+                    if (fromVoice) {
+                        onVoiceReady?.invoke("Updated ${spec.summary} directly in Neo4j (${elapsedMs}ms). Confirm briefly aloud to the user and continue.")
+                    }
+                    return okMsg
+                }
+                fallbackToTierB = true
+                JarvisLog.w("TieredWall", "Tier A target $itemId not found in Neo4j; falling back to Tier B Chrome dispatch")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is GraphException && !e.unreachable && e.message == WalledGraph.REFUSAL) {
+                    fallbackToTierB = true
+                    JarvisLog.w("TieredWall", "Tier A blocked by wall for $itemId; falling back to Tier B")
+                } else {
+                    queue.add(w)
+                    val dt = (jarvis.platform.nowMillis() - t0).coerceAtLeast(1L)
+                    JarvisLog.w("TieredWall", "Tier A offline for $itemId after ${dt}ms; queued direct write", e)
+                    jarvis.chats.note(Message.ROUTE, "tier A queued offline · ${code ?: label} · ${spec.summary}")
+                    val offlineMsg = "Saved locally and queued ${spec.summary} for direct Neo4j sync."
+                    if (fromVoice) {
+                        onVoiceReady?.invoke("Updated ${spec.summary} locally and queued for direct sync (offline). Confirm briefly aloud.")
+                    }
+                    return offlineMsg
+                }
+            }
+            if (!fallbackToTierB) return "Saved ${spec.summary}."
+        } else if (TieredWall.canApplyDirectNode(itemId, spec, catEntry)) {
+            val t0 = jarvis.platform.nowMillis()
+            queue.add(
+                TieredWall.buildDirectNodeWrite(
+                    changeId = "tier-a:${itemId}:$t0",
+                    itemId = itemId,
+                    title = label,
+                    targetKind = targetKind,
+                    visibility = vis,
+                    source = if (fromVoice) "voice" else "review",
+                    why = spec.summary,
+                    spec = spec,
+                    nowMs = t0,
+                ),
+            )
+            JarvisLog.i("TieredWall", "Tier A queued locally (Neo4j unready) for $itemId (${spec.summary})")
+            val queuedLocalMsg = "Saved locally and queued ${spec.summary} for direct Neo4j sync."
+            if (fromVoice) onVoiceReady?.invoke("Updated ${spec.summary} locally for direct sync. Confirm briefly aloud.")
+            return queuedLocalMsg
+        }
+
+        // Tier B fallback: Gemini Web handover (`GeminiPromptComposer` + Chrome `autoReturn = true`)
         val composed = GeminiPromptComposer.compose(
             GeminiPromptComposer.Intent(
                 itemId = itemId,
@@ -3399,9 +3511,9 @@ class Memory internal constructor(
         }
         handOffStarted()
         settings.addPendingHandOff(PendingHandOff(HandOff.requestOf(composed), now))
-        jarvis.chats.note(Message.ROUTE, "dispatched knob update · $label · ${spec.summary}")
+        jarvis.chats.note(Message.ROUTE, "tier B knob dispatch · $label · ${spec.summary}")
         scheduleFollowUp()
-        JarvisLog.i("Attention", "inboxWall-safe knob dispatch on $itemId (${spec.summary}) via GeminiPromptComposer (${composed.length} chars)")
+        JarvisLog.i("Attention", "Tier B knob dispatch on $itemId (${spec.summary}) via GeminiPromptComposer (${composed.length} chars)")
         return if (!fromVoice || host.canAutoLaunch()) {
             if (fromVoice) {
                 onVoiceReady?.invoke("Opening Gemini now (${spec.summary}). Say briefly: \"Got it, opening Gemini now to update that.\" and call end_conversation.")
