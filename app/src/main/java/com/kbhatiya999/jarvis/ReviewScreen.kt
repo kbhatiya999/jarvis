@@ -62,6 +62,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
 
     val decideCards = remember(tick, ws, cat, ch) { memory.decideCards() }
     val readinessItems = remember(tick, ws, cat, ch, dayMode) { memory.readinessItems() }
+    val staleClarify = remember(tick, ws, cat, ch) { memory.staleClarifyItems() }
     val waitingFor = ws?.waitingFor.orEmpty()
     val futureItems = remember(tick, cat, ch) { memory.futureLog() }
     val plan = remember(tick, ws, cat, hz, ch) { memory.lookaheadPlan(14) }
@@ -275,6 +276,30 @@ fun ReviewScreen(vm: JarvisViewModel) {
                             }
                         } else {
                             Hint("${readinessItems.size} open routine/alignment gap(s) — tap Show to quick-fix.")
+                        }
+                    }
+                }
+                if (staleClarify.isNotEmpty()) {
+                    Block("Stale ungrounded items (${staleClarify.size})") {
+                        Hint("Older than 7 days with no Project or link — kept quiet in voice wakes.")
+                        staleClarify.take(5).forEachIndexed { idx, entry ->
+                            if (idx > 0) BlockDivider()
+                            val sub = listOfNotNull(
+                                codeTag(entry.code, entry.id),
+                                entry.originQuote?.trim()?.takeIf { it.isNotEmpty() }?.let { "From: \"$it\"" },
+                                entry.auditReason?.takeIf { it.isNotBlank() },
+                            ).joinToString(" · ").ifBlank { null }
+                            PrefRow(
+                                title = if (entry.visibility == "normal") entry.title.ifBlank { entry.id } else "Private item",
+                                subtitle = sub,
+                                onClick = if (entry.visibility == "normal") ({ vm.openItem(entry.id, "review") }) else null,
+                                last = true,
+                                trailing = { Chip(entry.auditMark ?: "stale", ChipKind.Warn) },
+                            )
+                        }
+                        AppButton("Archive stale", ButtonKind.Open, compact = true) {
+                            note = memory.archiveStaleItems(staleClarify)
+                            tick++
                         }
                     }
                 }
