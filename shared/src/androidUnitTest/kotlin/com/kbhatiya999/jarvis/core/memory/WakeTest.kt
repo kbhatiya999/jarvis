@@ -7,7 +7,10 @@ import com.kbhatiya999.jarvis.core.agent.Outcome
 import com.kbhatiya999.jarvis.core.ActiveMode
 import com.kbhatiya999.jarvis.core.HourRange
 import com.kbhatiya999.jarvis.core.agent.UtcClock
+import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
 import com.kbhatiya999.jarvis.core.memory.local.Intention
+import com.kbhatiya999.jarvis.core.memory.local.PhoneChange
+import com.kbhatiya999.jarvis.core.memory.local.PhoneChangeLog
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSetReader
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSetStore
 import com.kbhatiya999.jarvis.core.memory.local.WriteQueue
@@ -233,7 +236,7 @@ class WakeTest {
         m.settings.apply {
             connectionMode = ConnectionMode.PASSWORD; neo4jUrl = "neo4j+s://one.databases.neo4j.io"; neo4jPassword = "pw"; graphReady = true
             powerful = false; proactive = true; resetChosen(TaskClass.LIGHT); resetChosen(TaskClass.HEAVY); geminiQuotaUntil = 0L; quietUntil = 0L
-            saveWakeLog(WakeLog()); saveLedger(Ledger.EMPTY); saveIdleLook(null); morningDay = ""; morningPendingUntil = 0L; dailyNoticeDay = ""; clearChangesReady()
+            saveWakeLog(WakeLog()); saveLedger(Ledger.EMPTY); saveIdleLook(null); morningDay = ""; morningPendingUntil = 0L; bandEndKey = ""; dailyNoticeDay = ""; clearChangesReady()
             // 30/3.1 these tests are about what a wake does once it may speak: every urgency earns a voice (the gate's own rules have SpeakPolicyTest)
             voiceFromUrgency = 0; speakBudget = 0
             // 31/6.4 the fake clock stands on a Sunday: a review would add a digest row to every count here (the reviews have ReviewsTest)
@@ -1052,5 +1055,149 @@ class WakeTest {
         assertEquals(SpeakPolicy.Origin.DAILY_NOTICE, m.settings.ledger().rows.last().origin)
         assertFalse(m.dailyNotice(), "at most one a day")
         jarvis.active.eveningLookBack = true
+    }
+
+    /** 57/1.2 + 57/1.3 Focus loss during opening WAKE_SOURCE speech routes through undelivered/offerTalk without IGNORED strike or burned WakeLog/RAISED_NOW, contrasting with normal ignored talkEnded(). */
+    @Test fun focusLossDuringOpeningWakeSpeechFallsBackWithoutBurningOrIgnoredStrike() = runBlocking<Unit> {
+        val saved = platform.now
+        val now = at("10:00", clock.localDate(saved))
+        val prevSpoke = now - 3_600_000L
+        platform.now = now
+        platform.files.remove(PhoneChangeLog.FILE)
+        val host = Host(Senses(canSpeak = true, headphones = true, inUse = true))
+        val chat = FakeChat(call("speak", "text" to "Submit the form is due at five."))
+        val m = memory(chat, wsRow(now), host)
+        m.changes.clear()
+        m.settings.clearTalkAbout()
+        ModelCatalog.listed().forEach { m.settings.clearModelStats(it.ref) }
+        m.settings.holdProvider(dev.freellm.Provider.GEMINI, 0L)
+        m.settings.clearFreeLimit()
+        m.settings.activeKey(dev.freellm.Provider.GEMINI)?.let {
+            m.settings.wakeKey(dev.freellm.Provider.GEMINI, it.id)
+            m.settings.noteKeyHealth(dev.freellm.Provider.GEMINI, it.id, true, "ok")
+        }
+        jarvis.active.enabled = true
+        jarvis.active.cooldownSeconds = 0
+        m.settings.inboxWall = true
+        m.settings.saveWakeLog(WakeLog(day = clock.localDate(now), lastSpokeAt = prevSpoke))
+        val o = m.wake(WakePlan(now, WakeReason.PLANNED, "w-form", "m1"))
+        assertTrue(o is Outcome.Speak, "expected Speak, got $o")
+        assertEquals(1, m.settings.wakeLog().spokenToday)
+        assertEquals(now, m.settings.wakeLog().lastSpokeAt)
+        assertTrue(m.changes.all().any { it.kind == ChangeKind.RAISED && it.values[PhoneChange.ANSWER] == PhoneChange.RAISED_NOW })
+
+        // Audio focus interruption before user addressed the opening talk: offerTalk + retryAt, zero IGNORED penalty, unburned lastSpokeAt/RAISED_NOW/talkAbout.
+        m.talkInterrupted(o)
+        val afterInterrupt = m.settings.wakeLog()
+        assertEquals(listOf("Submit the form is due at five."), host.offered)
+        assertEquals(0, afterInterrupt.ignoredInARow)
+        assertEquals(0, afterInterrupt.spokenToday)
+        assertEquals(prevSpoke, afterInterrupt.lastSpokeAt)
+        assertTrue(afterInterrupt.retryAt > now)
+        val notifyRow = m.settings.ledger().rows.single()
+        assertEquals(SpeakPolicy.Channel.NOTIFY, notifyRow.channel)
+        assertEquals(Reaction.PENDING, notifyRow.reaction)
+        assertFalse(m.changes.all().any { it.kind == ChangeKind.RAISED })
+        assertTrue(m.settings.talkAbout().none { it.first == "w-form" && it.second == now })
+
+        // Contrast: a normal unanswered wake talk DOES record IGNORED, increments ignoredInARow, and schedules no retryAt.
+        val t2 = now + 60_000L
+        platform.now = t2
+        val m2 = memory(FakeChat(call("speak", "text" to "Submit the form is due at five.")), wsRow(t2), Host())
+        val o2 = m2.wake(WakePlan(t2, WakeReason.PLANNED, "w-form", "m1"))
+        assertIs<Outcome.Speak>(o2)
+        m2.talkEnded(userSpoke = false)
+        assertEquals(1, m2.settings.wakeLog().ignoredInARow)
+        assertEquals(0L, m2.settings.wakeLog().retryAt)
+        assertEquals(1, m2.settings.ledger().strikes("w-form"))
+        platform.now = saved
+    }
+
+    /** 57/1.2 + 57/1.3 Interrupted MORNING and BAND_END wakes under CANNOT_WAIT revert prematurely burned morningDay and bandEndKey until RETRY delivers. */
+    @Test fun focusLossDuringMorningAndBandEndWithCannotWaitRevertsDeliveredKeys() = runBlocking<Unit> {
+        val saved = platform.now
+        val date = clock.localDate(saved)
+        platform.now = at("08:30", date)
+        val host = Host(Senses(canSpeak = true, headphones = true, inUse = true))
+        val m = memory(FakeChat(call("speak", "text" to "Good morning.")), rowOf(emptyList()), host)
+        jarvis.active.ifCannotSpeak = ActiveMode.CANNOT_WAIT
+        try {
+            val morning = m.wake(WakePlan(platform.now, WakeReason.MORNING))
+            assertIs<Outcome.Speak>(morning)
+            jarvis.agent.onProactiveDelivered!!.invoke(morning)
+            assertEquals(date, m.settings.morningDay)
+
+            m.talkInterrupted(morning)
+            assertEquals("", m.settings.morningDay, "CANNOT_WAIT interruption reverts morningDay")
+            assertEquals(0, m.settings.wakeLog().spokenToday)
+            assertEquals(0, m.settings.wakeLog().ignoredInARow)
+            assertTrue(m.settings.wakeLog().retryAt > platform.now)
+            assertTrue(host.offered.isEmpty())
+
+            // Band-End check-in interrupted before delivery also reverts bandEndKey under CANNOT_WAIT.
+            val start = clock.parseLocal("${date}T00:00")!!
+            platform.now = start + 12 * 3_600_000L + 10 * 60_000L
+            val bandRow = rowOf(emptyList()) + mapOf(
+                "routines" to json(listOf(mapOf("id" to "r-am", "title" to "Walk", "essential" to true, "today" to true, "win_start" to 7 * 60, "win_end" to 12 * 60, "vis" to "normal", "days" to listOf(1, 2, 3, 4, 5, 6, 7)))),
+            )
+            val mBand = memory(FakeChat(call("speak", "text" to "Morning is wrapping up.")), bandRow, host)
+            val band = mBand.wake(WakePlan(platform.now, WakeReason.BAND_END, aboutId = "morning"))
+            assertTrue(band is Outcome.Speak, "expected Speak for BAND_END, got $band")
+            jarvis.agent.onProactiveDelivered!!.invoke(band)
+            assertEquals("$date:morning", mBand.settings.bandEndKey)
+
+            mBand.talkInterrupted(band)
+            assertEquals("", mBand.settings.bandEndKey, "CANNOT_WAIT interruption reverts bandEndKey")
+            assertEquals(0, mBand.settings.wakeLog().ignoredInARow)
+            assertEquals(0, mBand.settings.ledger().strikes("r-am"))
+        } finally {
+            jarvis.active.ifCannotSpeak = ActiveMode.CANNOT_NOTIFY
+            platform.now = saved
+        }
+    }
+
+    /** 57/1.2 + 57/1.3 Interrupted TimedReminders opening speech reverts Status.SAID and Origin.TIMER row, and posts offerTalk or schedules retry. */
+    @Test fun timedReminderInterruptedByFocusRevertsSaidAndFallsBack() = runBlocking<Unit> {
+        val saved = platform.now
+        val now = at("15:00", clock.localDate(saved))
+        platform.now = now
+        val host = Host(Senses(canSpeak = true, headphones = true, inUse = true))
+        val m = memory(FakeChat(), rowOf(emptyList()), host)
+        val dueAt = now + 60_000L
+        val res = jarvis.agent.timedReminders.add("Call the dentist", clock.localDate(dueAt) + "T15:01")
+        val reminder = assertIs<com.kbhatiya999.jarvis.core.agent.TimedReminders.Result.Ok>(res).reminder
+        platform.now = dueAt
+        val timerKey = "reminder:${reminder.id}@$dueAt"
+        val spokenOutcome = jarvis.agent.timedReminders.handle(
+            com.kbhatiya999.jarvis.core.agent.Trigger.Timer(timerKey, "reminder:${reminder.id}", "", dueAt),
+        )
+        assertIs<Outcome.Speak>(spokenOutcome)
+        assertEquals(com.kbhatiya999.jarvis.core.agent.TimedReminders.Status.SAID, jarvis.agent.timedReminders.items.value.first { it.id == reminder.id }.status)
+        assertTrue(m.settings.ledger().rows.any { it.origin == SpeakPolicy.Origin.TIMER && it.item == "timer:${reminder.id}" })
+
+        // CANNOT_NOTIFY: reverts Status.SAID -> PENDING, removes Origin.TIMER row, and posts offerTalk notification.
+        m.talkInterrupted(spokenOutcome)
+        assertEquals(com.kbhatiya999.jarvis.core.agent.TimedReminders.Status.PENDING, jarvis.agent.timedReminders.items.value.first { it.id == reminder.id }.status)
+        assertFalse(m.settings.ledger().rows.any { it.origin == SpeakPolicy.Origin.TIMER && it.item == "timer:${reminder.id}" })
+        assertEquals(listOf("Call the dentist"), host.offered)
+
+        // CANNOT_WAIT: reverts Status.SAID -> PENDING and schedules a retry alarm without notifying.
+        jarvis.active.ifCannotSpeak = ActiveMode.CANNOT_WAIT
+        try {
+            val host2 = Host()
+            m.proactiveHost = host2
+            val again = jarvis.agent.timedReminders.handle(
+                com.kbhatiya999.jarvis.core.agent.Trigger.Timer("$timerKey:retry", "reminder:${reminder.id}", "", dueAt),
+            )
+            assertIs<Outcome.Speak>(again)
+            m.talkInterrupted(again)
+            assertEquals(com.kbhatiya999.jarvis.core.agent.TimedReminders.Status.PENDING, jarvis.agent.timedReminders.items.value.first { it.id == reminder.id }.status)
+            assertTrue(host2.offered.isEmpty())
+            assertTrue(jarvis.agent.pending().any { it.id == "reminder:${reminder.id}" && it.at > dueAt })
+        } finally {
+            jarvis.active.ifCannotSpeak = ActiveMode.CANNOT_NOTIFY
+            jarvis.agent.timedReminders.cancel("Call the dentist")
+            platform.now = saved
+        }
     }
 }

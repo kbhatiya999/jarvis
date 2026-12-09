@@ -18,7 +18,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
-import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
@@ -48,7 +47,9 @@ class ActiveModeService : Service() {
     /** 22/3.1: writes the lines of this service's talk, in the talk's own thread. */
     private var writer: Chats.Writer? = null
     private var micOn = false
-    private var focus: AudioFocusRequest? = null
+    private var focusToken: Any? = null
+    private var pendingOutcome: com.kbhatiya999.jarvis.core.agent.Outcome.Speak? = null
+    private var openingSpeechPending = false
     private val endSession = Runnable { sessionCapReached() }
 
     /** 15/2.1: the 3-minute cap does not cut someone off mid-speech: while they speak it looks again soon (up to [SpeechHold.CEILING_MS] in all). */
@@ -505,13 +506,23 @@ class ActiveModeService : Service() {
             // The same instructions a fresh conversation would get (e.g. ask why if they can't), not just "tell them".
             s.sendText("(${o.prompt})")
             // 22 (follow-up to 21/3.5): a wake told inside a talk that is going makes it a wake talk: end() then calls Memory.talkEnded, and only what the person says from now on counts as the answer.
-            if (s === session && o.source == com.kbhatiya999.jarvis.core.memory.Memory.WAKE_SOURCE) { sessionSource = o.source; userSpokeThisTalk = false; addressedThisTalk = false }
+            if (s === session && isOpeningTrackSource(o.source)) {
+                sessionSource = o.source
+                userSpokeThisTalk = false
+                addressedThisTalk = false
+                pendingOutcome = o
+                openingSpeechPending = true
+            }
             JarvisLog.i(TAG, "${o.source} told inside the ${if (s === session) "active mode" else "chat"} conversation")
             return true
         }
-        startSession(o.prompt, o.cue, countsForCooldown = false, source = o.source)
+        startSession(o.prompt, o.cue, countsForCooldown = false, source = o.source, outcome = o)
         return true
     }
+
+    private fun isOpeningTrackSource(source: String): Boolean =
+        source == com.kbhatiya999.jarvis.core.memory.Memory.WAKE_SOURCE ||
+            source == com.kbhatiya999.jarvis.core.agent.TimedReminders.SOURCE
 
     /** Why Jarvis can't speak up right now, or null if it can. */
     private fun cantSpeak(): String? {
@@ -545,7 +556,13 @@ class ActiveModeService : Service() {
     private fun now() = SimpleDateFormat("h:mm a, EEEE", Locale.getDefault()).format(Date())
 
     /** [cue] makes Jarvis speak first; null when it already answered (a clip) and should just listen. */
-    private fun startSession(prompt: String, cue: String?, countsForCooldown: Boolean = true, source: String) {
+    private fun startSession(
+        prompt: String,
+        cue: String?,
+        countsForCooldown: Boolean = true,
+        source: String,
+        outcome: com.kbhatiya999.jarvis.core.agent.Outcome.Speak? = null,
+    ) {
         if (jarvis.apiKey.value == null) return
         if (OneJarvis.chat != null) {
             JarvisLog.w(TAG, "session start refused ($source): the chat screen holds the conversation")
@@ -558,6 +575,8 @@ class ActiveModeService : Service() {
         sessionSource = source
         userSpokeThisTalk = false
         addressedThisTalk = false
+        pendingOutcome = outcome?.takeIf { isOpeningTrackSource(source) }
+        openingSpeechPending = pendingOutcome != null
         micOpenedInTalkAt = 0L
         userTurnOpen = false
         jarvisSpoke = false
@@ -616,6 +635,7 @@ class ActiveModeService : Service() {
             if (!live()) return
             writer?.userDelta(delta)
             userSpokeThisTalk = true
+            openingSpeechPending = false
             main.removeCallbacks(openedTalkLimit)
             // They're talking: push the answer window forward on every delta so long pauses or
             // multi-turn speech never run into a stale one-shot timeout before Gemini replies.
@@ -641,7 +661,10 @@ class ActiveModeService : Service() {
             writer?.closeTurn()
             val heardUser = userTurnOpen
             val addressed = session?.lastTurnReplied ?: jarvisSpoke // 16/2.5: a turn answered by a tool call was meant for Jarvis too
-            if (heardUser && addressed) addressedThisTalk = true // 30/3.2
+            if (heardUser && addressed) {
+                addressedThisTalk = true // 30/3.2
+                openingSpeechPending = false
+            }
             userTurnOpen = false
             jarvisSpoke = false
             val wait = session?.playbackRemainingMs() ?: 0
@@ -722,6 +745,8 @@ class ActiveModeService : Service() {
             s.startMic()
             micOn = true
         }
+        openingSpeechPending = false
+        pendingOutcome = null
         val now = System.currentTimeMillis()
         if (micOpenedInTalkAt == 0L) {
             micOpenedInTalkAt = now
@@ -771,12 +796,18 @@ class ActiveModeService : Service() {
     }
 
     /** Ends the conversation; [sound] plays the falling "stopped listening" tone (not on power down / shutdown). */
-    private fun end(sound: Boolean = true, reason: String = "ended") {
+    private fun end(
+        sound: Boolean = true,
+        reason: String = "ended",
+        interruptedOutcome: com.kbhatiya999.jarvis.core.agent.Outcome.Speak? = null,
+    ) {
         val endedWakeTalk = session != null && sessionSource == com.kbhatiya999.jarvis.core.memory.Memory.WAKE_SOURCE
         val answered = userSpokeThisTalk
         // 30/3.2 "answered" for the ledger and the back-off is an addressed turn; 30/3.5 "not now" is the voice's end_conversation reason.
         val addressed = addressedThisTalk
         val declined = session?.declinedNow == true
+        pendingOutcome = null
+        openingSpeechPending = false
         main.removeCallbacks(openedTalkLimit)
         if (session != null) JarvisLog.i(TAG, "session end: $reason, after ${(System.currentTimeMillis() - sessionStartedAt) / 1000} s")
         if (sound && session != null && !destroyed) chime(Chime.Kind.SLEEP)
@@ -796,7 +827,8 @@ class ActiveModeService : Service() {
         abandonFocus()
         if (instance === this) refreshWake()
         sessionSource = ""
-        if (endedWakeTalk) jarvis.memory.talkEnded(addressed, declined)
+        if (interruptedOutcome != null) jarvis.memory.talkInterrupted(interruptedOutcome)
+        else if (endedWakeTalk) jarvis.memory.talkEnded(addressed, declined)
         // Whatever was said that never reached memory is kept by a digest a minute later.
         if (answered) jarvis.memory.conversationEnded()
         if (stopWhenTalkEnds) {
@@ -813,21 +845,28 @@ class ActiveModeService : Service() {
     }
 
     private fun requestFocus() {
-        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build()
-            )
-            .build()
-        getSystemService(AudioManager::class.java).requestAudioFocus(req)
-        focus = req
+        val sessionToken = token
+        focusToken = sessionToken
+        AudioFocus.acquire(this, sessionToken) { change ->
+            if (sessionToken === token) handleAudioFocusChange(change)
+        }
+    }
+
+    private fun handleAudioFocusChange(change: Int) {
+        if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK || change == AudioManager.AUDIOFOCUS_GAIN) return
+        if (change != AudioManager.AUDIOFOCUS_LOSS && change != AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) return
+        val outcome = pendingOutcome ?: return
+        val s = session ?: return
+        if (!openingSpeechPending || userSpokeThisTalk || addressedThisTalk) return
+        if (!isOpeningTrackSource(sessionSource)) return
+        JarvisLog.i(TAG, "opening $sessionSource interrupted by audio focus ($change): stopping playback and falling back")
+        s.interrupt()
+        end(sound = false, reason = "interrupted by audio focus", interruptedOutcome = outcome)
     }
 
     private fun abandonFocus() {
-        focus?.let { getSystemService(AudioManager::class.java).abandonAudioFocusRequest(it) }
-        focus = null
+        focusToken?.let { AudioFocus.release(this, it) }
+        focusToken = null
     }
 
     private fun createChannel() {

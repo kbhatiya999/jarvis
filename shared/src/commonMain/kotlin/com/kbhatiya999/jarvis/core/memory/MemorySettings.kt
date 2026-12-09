@@ -805,6 +805,12 @@ class MemorySettings(
         val all = (talkAbout().filterNot { it.first == id && at - it.second < 60_000L } + (id to at)).takeLast(MAX_TALK_ABOUT)
         store.set("talk_about", JsonArray(all.map { buildJsonObject { put("id", it.first); put("at", it.second.toString()) } }).toString()); bump()
     }
+    /** 57/1.2 Removes [talkAbout] entries recorded at [at] for [ids] when an opening wake talk was interrupted before delivery. */
+    fun removeTalkAbout(ids: Set<String>, at: Long) {
+        if (ids.isEmpty()) return
+        val all = talkAbout().filterNot { it.first in ids && it.second == at }
+        store.set("talk_about", JsonArray(all.map { buildJsonObject { put("id", it.first); put("at", it.second.toString()) } }).toString()); bump()
+    }
 
     /** 14/7.3 How long after a run of this kind the next may run (minutes; 0 never blocks): each kind has its own, defaulting to [Briefs.Kind.defaultCooldownMin]. */
     fun briefCooldownMinutes(kind: Briefs.Kind): Int = store.get("brief_cooldown_${kind.id}")?.toIntOrNull()?.coerceIn(0, 7 * 24 * 60) ?: kind.defaultCooldownMin

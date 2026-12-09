@@ -2,7 +2,6 @@ package com.kbhatiya999.jarvis
 
 import android.content.Context
 import android.media.AudioAttributes
-import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
@@ -56,7 +55,7 @@ class AndroidAudio(private val context: Context) : AudioIO {
     /** Streams PCM chunks to the speaker on its own thread. */
     private class Player(private val context: Context) {
         private val queue = LinkedBlockingQueue<ByteArray>()
-        private var focus: AudioFocusRequest? = null
+        private val focusToken = Any()
         /** When everything queued so far will have been heard (elapsed real time, ms): the end of the speech, however the chunks arrive. */
         @Volatile private var speechEndsAt = 0L
         private val enqueuedFrames = AtomicLong(0)
@@ -152,22 +151,15 @@ class AndroidAudio(private val context: Context) : AudioIO {
             queue.offer(pcm)
         }
 
-        /** Other audio goes down while Jarvis speaks (the system lowers it; an app that handles focus itself does as it likes). Asked once per speech. */
+        /** Other audio goes down while Jarvis speaks (the system lowers it; an app that handles focus itself does as it likes). Asked once per speech via shared [AudioFocus]. */
         @Synchronized
         private fun turnOthersDown() {
-            if (focus != null) return
-            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                .setOnAudioFocusChangeListener { }
-                .build()
-            try { context.getSystemService(AudioManager::class.java).requestAudioFocus(request); focus = request } catch (e: RuntimeException) { }
+            AudioFocus.acquire(context, focusToken)
         }
 
         @Synchronized
         private fun giveBackFocus() {
-            val request = focus ?: return
-            focus = null
-            try { context.getSystemService(AudioManager::class.java).abandonAudioFocusRequest(request) } catch (e: RuntimeException) { }
+            AudioFocus.release(context, focusToken)
         }
 
         @Synchronized

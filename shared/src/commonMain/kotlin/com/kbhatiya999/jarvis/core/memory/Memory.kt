@@ -673,7 +673,7 @@ class Memory internal constructor(
     }
 
     /** 21/3.5 Jarvis raised the step about [about] (answered or not): recorded so it is not raised again. [answer] is [PhoneChange.RAISED_NOW] at the moment of speaking (local only) and answered or ignored when the talk ends. */
-    private fun recordRaised(about: String, answer: String, action: String? = null) {
+    private fun recordRaised(about: String, answer: String, action: String? = null): String {
         val last = changes.all().lastOrNull { it.kind == ChangeKind.RAISED && it.target.id == about }
         val inView = currentWorkingSet()?.intentions?.firstOrNull { it.aboutId == about }
         val target = last?.target ?: ChangeTarget(about, "planned", inView?.about.orEmpty(), inView?.visibility ?: "normal")
@@ -684,12 +684,14 @@ class Memory internal constructor(
             (action ?: inView?.action ?: last?.values?.get(PhoneChange.ACTION))?.let { put(PhoneChange.ACTION, it) }
         }
         val local = answer == PhoneChange.RAISED_NOW
+        val id = "raised:$about:$spokeAt" + if (local) ":now" else ""
         changes.add(PhoneChange(
-            "raised:$about:$spokeAt" + if (local) ":now" else "", now, ChangeKind.RAISED, target, values, "Jarvis raised it", "wake",
+            id, now, ChangeKind.RAISED, target, values, "Jarvis raised it", "wake",
             transport = if (local) Transport.LOCAL else Transport.PHONE_CHANGE,
         ))
         recomputeView()
         if (!local) schedulePhoneSend()
+        return id
     }
 
     /**
@@ -2764,8 +2766,26 @@ class Memory internal constructor(
     private fun isMorningTalk(o: com.kbhatiya999.jarvis.core.agent.Outcome.Speak): Boolean =
         o.tag == MORNING_TAG || o.why == "woke: ${WakeReason.MORNING.name.lowercase()}"
 
+    /** 57/1.2 Snapshot of state burned at the end of [wakeNow] / [onProactiveDelivered] so mid-speech audio-focus loss can revert it cleanly. */
+    private data class WakeBurn(
+        val spokeAt: Long,
+        val prevLastSpokeAt: Long,
+        val prevMorningDay: String,
+        val prevBandEndKey: String,
+        val talkAboutIds: Set<String>,
+        val raisedNowIds: Set<String>,
+        val morningBurned: Boolean = false,
+        val bandEndBurned: Boolean = false,
+    )
+
+    @kotlin.concurrent.Volatile
+    private var pendingWakeBurn: WakeBurn? = null
+
     private fun onProactiveDelivered(o: com.kbhatiya999.jarvis.core.agent.Outcome.Speak) {
-        if (isMorningTalk(o)) markMorningDelivered()
+        val morning = isMorningTalk(o)
+        val bandEnd = o.tag?.startsWith(BAND_END_TAG_PREFIX) == true
+        pendingWakeBurn = pendingWakeBurn?.let { it.copy(morningBurned = it.morningBurned || morning, bandEndBurned = it.bandEndBurned || bandEnd) }
+        if (morning) markMorningDelivered()
         markBandEndDelivered(o.tag)
     }
 
@@ -3078,6 +3098,13 @@ class Memory internal constructor(
             settings.saveLedger(settings.ledger().with(rows + passedRows))
             settings.addOverdueAsked(passed.map { it.id })
             digestRows("kept for the digest")
+            val prevLastSpokeAt = log.lastSpokeAt
+            val prevMorningDay = settings.morningDay
+            val prevBandEndKey = settings.bandEndKey
+            val addedTalkAbout = buildSet {
+                spokenEntries.forEach { add(it.candidate.id) }
+                if (replay != null) about?.let { add(it) }
+            }
             spokenEntries.forEach { settings.addTalkAbout(it.candidate.id, now) }
             if (replay != null) about?.let { settings.addTalkAbout(it, now) }
             settings.saveWakeLog(settings.wakeLog().copy(
@@ -3091,7 +3118,15 @@ class Memory internal constructor(
             if (fingerprint != null) settings.saveIdleLook(null) // it spoke: the next regular look starts from what it finds then
             JarvisLog.i("Wake", "speaking up (${spoken.length} chars, ${spokenEntries.size} item(s), ${offeredEntries.size} offered)" + if (replay != null) ", the same talk again" else "")
             // 21/3.5 behind the wall the step is raised once: it leaves the phone's view now (a local entry), so it is not raised again every few minutes, whether or not the talk's end is ever told.
-            if (wall && replay == null) spokenEntries.forEach { e -> if (e.intention != null && !ReadyChecks.isDerived(e.intention.moveId)) recordRaised(e.candidate.id, PhoneChange.RAISED_NOW, e.intention.action) }
+            val raisedNowIds = buildSet {
+                if (wall && replay == null) {
+                    spokenEntries.forEach { e ->
+                        if (e.intention != null && !ReadyChecks.isDerived(e.intention.moveId)) {
+                            add(recordRaised(e.candidate.id, PhoneChange.RAISED_NOW, e.intention.action))
+                        }
+                    }
+                }
+            }
             // A talk about a private thing may be kept off the speaker, and what a notification shows is then not the thing itself.
             val isPrivate = if (replay != null) ws?.intentions?.firstOrNull { it.aboutId == about }?.let { it.visibility != "normal" } == true
             else spokenEntries.any { it.visibility != "normal" }
@@ -3123,9 +3158,18 @@ class Memory internal constructor(
             )
             // 30/3.1 the gate chose a quiet notification (the phone cannot speak now, or the thing is below a voice): it goes the way an undelivered talk goes (the person's own setting says whether it waits, drops or notifies).
             if (assembly.channel == SpeakPolicy.Channel.NOTIFY) {
+                pendingWakeBurn = null
                 undelivered(talk)
                 return@withLock com.kbhatiya999.jarvis.core.agent.Outcome.Silent("raised quietly: ${decided.firstOrNull { it.second is SpeakPolicy.Decision.Notify }?.second?.reason ?: "the phone cannot speak now"}")
             }
+            pendingWakeBurn = WakeBurn(
+                spokeAt = now,
+                prevLastSpokeAt = prevLastSpokeAt,
+                prevMorningDay = prevMorningDay,
+                prevBandEndKey = prevBandEndKey,
+                talkAboutIds = addedTalkAbout,
+                raisedNowIds = raisedNowIds,
+            )
             talk
         } finally {
             planNextWake()
@@ -3266,6 +3310,7 @@ class Memory internal constructor(
      * The outcome goes on the talk's Move, what Jarvis knows is read again, and the next wake is re-planned from it.
      */
     fun talkEnded(userSpoke: Boolean, declined: Boolean = false) {
+        pendingWakeBurn = null
         val log = settings.wakeLog()
         settings.saveWakeLog(log.copy(ignoredInARow = if (userSpoke) 0 else log.ignoredInARow + 1, pendingTalkMove = null, waitTries = 0, pendingTalk = null, pendingTalkAt = 0, pendingTalkTag = null))
         // 30/3.2 the ledger learns how it went: an addressed answer ends the item's back-off; no answer lengthens it; "not now" ([declined]) lengthens it by two steps and the talk ended at their word.
@@ -3296,6 +3341,59 @@ class Memory internal constructor(
                 JarvisLog.w("Wake", "after the talk", e)
             }
         }
+    }
+
+    /**
+     * 57/1.2 Opening speech for a proactive wake ([WAKE_SOURCE]) or a timed reminder ([com.kbhatiya999.jarvis.core.agent.TimedReminders.SOURCE])
+     * was interrupted mid-speech by Android audio focus (`AUDIOFOCUS_LOSS` / `AUDIOFOCUS_LOSS_TRANSIENT`) before the user addressed it.
+     * Avoids recording `Reaction.IGNORED` / incrementing `ignoredInARow`, reverts prematurely burned delivery state, and routes through
+     * [undelivered] / `offerTalk` fallback.
+     */
+    fun talkInterrupted(o: com.kbhatiya999.jarvis.core.agent.Outcome.Speak) {
+        if (o.source == com.kbhatiya999.jarvis.core.agent.TimedReminders.SOURCE) {
+            val timerId = o.tag?.removePrefix(com.kbhatiya999.jarvis.core.agent.TimedReminders.TAG_PREFIX)
+            val reverted = timerId?.let { jarvis.agent.timedReminders.revertInterrupted(it) }
+            if (reverted != null) {
+                val item = reverted.aboutId ?: "timer:${reverted.id}"
+                val key = ReminderIdentity.key(item, reverted.at).toString()
+                val curLedger = settings.ledger()
+                val kept = curLedger.rows.filterNot { it.origin == SpeakPolicy.Origin.TIMER && it.item == item && it.key == key }
+                if (kept.size != curLedger.rows.size) settings.saveLedger(Ledger(kept))
+            }
+            when (jarvis.active.ifCannotSpeak) {
+                com.kbhatiya999.jarvis.core.ActiveMode.CANNOT_WAIT -> if (reverted != null) {
+                    jarvis.agent.schedule(com.kbhatiya999.jarvis.core.agent.TimedReminders.timerId(reverted.id), now + RETRY_MS)
+                }
+                com.kbhatiya999.jarvis.core.ActiveMode.CANNOT_DROP -> {}
+                else -> {
+                    jarvis.chats.note(Message.JARVIS, o.fallbackText)
+                    proactiveHost?.offerTalk(o.fallbackText, o.notifyText ?: o.fallbackText)
+                        ?: jarvis.platform.notify(o.fallbackTitle, o.notifyText ?: o.fallbackText)
+                }
+            }
+            JarvisLog.i("Wake", "timed reminder interrupted by audio focus: reverted SAID and fell back (${jarvis.active.ifCannotSpeak})")
+            return
+        }
+        val burn = pendingWakeBurn
+        pendingWakeBurn = null
+        if (burn != null) {
+            if (burn.morningBurned) {
+                settings.morningDay = burn.prevMorningDay
+                settings.morningPendingUntil = 0L
+            }
+            if (burn.bandEndBurned) settings.bandEndKey = burn.prevBandEndKey
+            if (burn.talkAboutIds.isNotEmpty()) settings.removeTalkAbout(burn.talkAboutIds, burn.spokeAt)
+            if (burn.raisedNowIds.isNotEmpty()) {
+                changes.remove { it.id in burn.raisedNowIds }
+                recomputeView()
+            }
+            val curLog = settings.wakeLog()
+            if (curLog.lastSpokeAt == burn.spokeAt) {
+                settings.saveWakeLog(curLog.copy(lastSpokeAt = burn.prevLastSpokeAt))
+            }
+        }
+        JarvisLog.i("Wake", "wake speech interrupted by audio focus: routing via undelivered (${jarvis.active.ifCannotSpeak})")
+        undelivered(o)
     }
 
     /** Jarvis wanted to talk but could not (busy, locked, active mode off): offered as a notification it can be answered from, and tried once more later. */

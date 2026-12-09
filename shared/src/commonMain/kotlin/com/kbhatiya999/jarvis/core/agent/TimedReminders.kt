@@ -120,9 +120,20 @@ class TimedReminders internal constructor(private val agent: Agent, private val 
             cue = "(The reminder is due now. Say it.)",
             fallbackTitle = "Reminder",
             fallbackText = r.text,
-            source = "timed reminder",
+            source = SOURCE,
             why = "due ${agent.clock.describe(r.at)}" + if (late > 60_000) " (${late / 60_000} min late)" else "",
+            aboutId = r.aboutId,
+            tag = TAG_PREFIX + r.id,
         )
+    }
+
+    /** 57/1.2 Reverts [Status.SAID] to [Status.PENDING] when opening speech was interrupted by audio focus before playing out. */
+    fun revertInterrupted(id: String): Reminder? {
+        val current = items.value.firstOrNull { it.id == id } ?: return null
+        if (current.status != Status.SAID) return null
+        val reverted = current.copy(status = Status.PENDING)
+        save(items.value.map { if (it.id == id) reverted else it })
+        return reverted
     }
 
     override fun missed(id: String, at: Long): Boolean {
@@ -148,7 +159,7 @@ class TimedReminders internal constructor(private val agent: Agent, private val 
 
     private fun notFound(what: String) = Result.Error("No waiting reminder matches \"$what\". Waiting: ${describePending()}.")
 
-    private fun timerId(id: String) = PREFIX + id
+    internal fun timerId(id: String) = Companion.timerId(id)
 
     private fun newId() = agent.now.toString(36) + (0..2).map { "abcdefghijklmnopqrstuvwxyz0123456789".random() }.joinToString("")
 
@@ -180,10 +191,14 @@ class TimedReminders internal constructor(private val agent: Agent, private val 
     }
 
     companion object {
+        const val SOURCE = "timed reminder"
+        const val TAG_PREFIX = "timer:"
         private const val KEY = "items"
         private const val PREFIX = "reminder:"
         const val MAX_PENDING = 30
         const val MAX_TEXT = 300
         private const val KEEP_DONE = 20
+
+        internal fun timerId(id: String) = PREFIX + id
     }
 }
