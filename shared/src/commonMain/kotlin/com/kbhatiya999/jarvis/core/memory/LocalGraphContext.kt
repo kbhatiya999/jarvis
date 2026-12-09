@@ -99,6 +99,8 @@ object LocalGraphContext {
 
         val parts = ArrayList<String>()
         entry?.createdMs?.let { parts += "created ${describe(it)}" }
+        entry?.parkedUntilMs?.let { parts += "parked until ${describe(it)}" }
+        entry?.waitingOn?.takeIf { it.isNotBlank() && !it.equals("paused", ignoreCase = true) }?.let { parts += "waiting on: $it" }
         val parentTitle = entry?.home?.takeIf { it.isNotBlank() }
             ?: entry?.servesId?.let { sid -> catalogue.firstOrNull { it.id == sid }?.title }
         if (!parentTitle.isNullOrBlank()) {
@@ -229,7 +231,7 @@ object LocalGraphContext {
               n.horizon AS horizon,
               left(coalesce(n.body, ''), 260) AS body,
               coalesce(h.title, a.title) AS home_title,
-              [(o:Obstacle)-[:BLOCKS]->(n) WHERE NOT coalesce(o.status, 'active') IN ['resolved', 'dropped', 'done'] | o.title][..3] AS blocks,
+              [(o:Obstacle)-[:BLOCKS]->(n) WHERE NOT coalesce(o.status, 'active') IN ['resolved', 'dropped', 'done'] | o.title + coalesce(' [resolutions: ' + reduce(s='', r IN [(res:Resolution)-[:RESOLVES]->(o) | coalesce(res.status, 'trying') + ': ' + coalesce(res.title, '') + coalesce(' (' + res.outcome_note + ')', '')][..3] | CASE WHEN s='' THEN r ELSE s + '; ' + r END) + ']', '')][..3] AS blocks,
               [(n)-[:DEPENDS_ON]->(d:Want) | coalesce(d.code + ' ', '') + d.title][..4] AS depends_on,
               head([(n)-[:FROM]->(fe:Event) WHERE fe.title IS NOT NULL | left(fe.title, 220)]) AS origin_quote,
               n.audit_mark AS audit_mark,

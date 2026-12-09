@@ -20,16 +20,16 @@ object GeminiSkill {
     const val USAGE_DESCRIPTION = "Translates plain-language notes, links, questions, and coaching nuance into invariant-safe @jarvis instructions before calling @jarvis."
 
     const val COACH_NAME = "jarvis-coach"
-    const val COACH_VERSION = 1
-    const val COACH_DESCRIPTION = "Specialized Jarvis coaching skill for Boundary Overrun Cascades, WOOP obstacles & protocols, fractal Day-to-Year alignment, and progressive nudge_reason drill-downs."
+    const val COACH_VERSION = 2
+    const val COACH_DESCRIPTION = "Specialized Jarvis coaching skill for Boundary Overrun Cascades, WOOP obstacles & stateful Resolutions, parked milestones, fractal alignment, and progressive nudge_reason drill-downs."
 
     const val AUDIT_NAME = "jarvis-audit"
     const val AUDIT_VERSION = 1
     const val AUDIT_DESCRIPTION = "Specialized Jarvis graph hygiene skill for PARA+GTD Q_AUDIT sweeps, STT SUPERSEDES/Archive merges, <=8 project cap trimming, and stale >7d auto-archiving."
 
     const val LEDGER_NAME = "jarvis-ledger"
-    const val LEDGER_VERSION = 1
-    const val LEDGER_DESCRIPTION = "Specialized Jarvis reference ledger skill for canonical living household inventory maps, topic/catch-all saved link Resources, grocery unit prices, and credit-card T&C / IOU rules."
+    const val LEDGER_VERSION = 2
+    const val LEDGER_DESCRIPTION = "Specialized Jarvis reference ledger skill for canonical inventory maps, links, first-class Experience->Conclusion observations, unit prices, and credit-card T&C / IOU rules."
 
     data class SkillSpec(
         val id: String,
@@ -93,7 +93,7 @@ object GeminiSkill {
 
     private val CORE_KERNEL_PART_IDS = setOf(
         "persona",
-        "graph.header", "graph.para", "graph.notes", "graph.want", "graph.acting", "graph.talk",
+        "graph.header", "graph.para", "graph.notes", "graph.v6", "graph.want", "graph.acting", "graph.talk",
         "graph.capture", "graph.phoneChange", "graph.contract", "graph.edges", "graph.active", "graph.visibility",
         "filing.captures", "filing.phoneChanges",
         "shapes.header", "shape.capture", "shape.fileTask", "shape.fileProject", "shape.fileResource",
@@ -109,8 +109,8 @@ object GeminiSkill {
 
     private val COACH_PART_IDS = setOf(
         "persona",
-        "graph.header", "graph.para", "graph.notes", "graph.want", "graph.rhythm", "graph.acting", "graph.ask", "graph.edges", "graph.active",
-        "shapes.header", "shape.fileObstacle", "shape.fileRoutine", "shape.fileTask", "shape.planStep", "shape.result", "shape.postpone",
+        "graph.header", "graph.para", "graph.notes", "graph.v6", "graph.want", "graph.rhythm", "graph.acting", "graph.ask", "graph.edges", "graph.active",
+        "shapes.header", "shape.fileObstacle", "shape.resolution", "shape.fileRoutine", "shape.fileTask", "shape.planStep", "shape.result", "shape.postpone",
         "shape.editItem", "shape.routine", "shape.applyReorgHorizon", "shape.phoneSynced",
         "charter.header", "charter.plan", "charter.routines", "charter.cleanse",
         "ask.header", "ask.today", "ask.planned", "ask.standing",
@@ -131,9 +131,9 @@ object GeminiSkill {
 
     private val LEDGER_PART_IDS = setOf(
         "persona",
-        "graph.header", "graph.para", "graph.notes", "graph.edges", "graph.visibility",
+        "graph.header", "graph.para", "graph.notes", "graph.v6", "graph.edges", "graph.visibility",
         "filing.consolidation",
-        "shapes.header", "shape.fileResource", "shape.fileArea", "shape.fileTask", "shape.editItem", "shape.appendNote", "shape.phoneSynced",
+        "shapes.header", "shape.fileResource", "shape.fileArea", "shape.fileTask", "shape.experience", "shape.conclusion", "shape.editItem", "shape.appendNote", "shape.phoneSynced",
         "ask.header", "ask.recall", "ask.stored",
         "queries.header", "query.recall", "query.same", "query.paraAll",
     )
@@ -142,7 +142,8 @@ object GeminiSkill {
     fun coreKernelInstructions(): String = SkillText.geminiParts(
         partIds = CORE_KERNEL_PART_IDS,
         addendum = """
-MODULAR JARVIS KERNEL (v${SkillText.SKILL_VERSION}) & TIERED INBOX WALL:
+MODULAR JARVIS KERNEL (v${SkillText.SKILL_VERSION}, Schema v${Contract.SCHEMA_VERSION}) & TIERED INBOX WALL:
+- Schema v6 Additions (`PROJECT-10`): Support `parked_until` on `:Task`/`:Want` (open-until-release milestone tickets with zero immediate action stay silent until `parked_until`), first-class `:Experience` (`health_dip` | `purchase_obs` | `life_event`) `-[:SUPPORTS]->(:Conclusion)` nodes, and stateful `:Resolution` (`trying` | `worked` | `failed` | `superseded`) experiments `-[:RESOLVES]->(:Obstacle)`.
 - TieredWall (`status: 'applied'`): Any `:PhoneChange {status: 'applied', settled_by: 'phone'}` nodes were already committed directly on Neo4j by the Android app under Tier A (never revert, duplicate, or re-apply them unless asked; settle remaining `status = 'new'` entries and end with `SHAPE_PHONE_SYNCED` so the phone updates in 0s).
 - Domain-Skill Routing Pointers (invoke `@jarvis-coach`, `@jarvis-audit`, `@jarvis-ledger`, `@jarvis-usage` for deep dedicated workflows, or handle inline concisely when explicitly instructed in a single handover prompt):
   * **Coaching / WOOP / Boundary Overrun / Fractal Alignment / Nuance Drill-Down (`@jarvis-coach`):** Evening shutdown overruns (3-step salvage + tomorrow sleep/DayMode buffer + `>= 2`/7d escalation), hard-deadline `>= 2x` Rescue (`:Obstacle` + `:Protocol`), parent-outcome vs. flexible-tactic splits, and `nudge_action = 'clarify'` progressive `nudge_reason` write-backs.
@@ -161,7 +162,7 @@ DOMAIN SKILL: @jarvis-coach (v$COACH_VERSION) — Specialized Deep Coaching, Bou
    - (a) Tonight salvage: record `:Event {type: 'boundary_overrun'}`, set hard tonight stop-time check-in (`next_nudge_at`), adapt passed evening essentials (low-friction fallback meal, morning backup commute for missed cab cutoff), and skip non-essential late chores.
    - (b) Tomorrow/week protection: protect 7-8h sleep against tomorrow's earliest hard deadline and recommend `DayMode` (`WFH` if flexible) or deferring morning non-essentials.
    - (c) Chronic drift (`>= 2` `boundary_overrun` Events in 7 days): create/update WOOP `(:Obstacle:Note)-[:BLOCKS]->(w)` + if-then `(:Note {kind: 'protocol'})-[:RESOLVES]->(o)`.
-2. **Hard-Deadline `>= 2x` Rescue / WOOP:** Never suggest dropping a `hard` deadline pushed 2+ times; surface the concrete obstacle, pair it with an if-then `:Protocol`, and carve out the smallest next unblocking task.
+2. **Hard-Deadline `>= 2x` Rescue, Parked Milestones (`parked_until`) & Stateful `:Resolution` Lifecycles:** Never suggest dropping a `hard` deadline pushed 2+ times; check existing `(:Resolution)-[:RESOLVES]->(:Obstacle)` history FIRST so failed solutions (`status: 'failed'`) are never re-suggested, record every attempt using `SHAPE_RESOLUTION` (`trying` -> `worked` | `failed` | `superseded` + `outcome_note`), and park open-until-release tickets (`parked_until` + `waiting_on`) so the phone coach stays silent until release.
 3. **Fractal Alignment & Parent Standard Split:** Separate interchangeable flexible tactics (`essential = false` + substitution note in `body`) from enduring owning standards (`essential = true`). Ensure active tasks/routines serve an owning `Project`/`Area` and stalled Projects have an active next-action `Task`.
 4. **Autonomous-First + Progressive `nudge_reason` Loop:** Never stall asking questions in Chrome chat. Decide autonomously whenever context supports it (logging a 1-line assumption in `body`), OR if genuinely ambiguous write ONE next concrete detail question to `nudge_reason` (`nudge_action = 'clarify'`, `next_nudge_at` near now) so the phone coach asks it on the next pitch. Finish with `SHAPE_PHONE_SYNCED`.
 """.trim(),
@@ -185,7 +186,7 @@ DOMAIN SKILL: @jarvis-ledger (v$LEDGER_VERSION) — Reference Inventory Maps, Sa
 1. **Living Area Inventory Maps:** Store physical item locations, household gear, appliance serials, and utility IDs in a single canonical living reference `:Note` under their owning `:Area` (e.g., `Home Inventory & Storage Map` in `Area: Home`), appending `Item | Details | Exact Location` via `SHAPE_APPEND_NOTE` instead of creating 1-line notes.
 2. **Ad-Hoc URLs, Shorts & Bookmarks:** Match existing topic `:Resource`s first (Recipes in `Recipes`); otherwise append to `Saved Links & Watchlist` (`URL — 1-line topic/why`, or `[context pending]` if zero context, replacing in place once clarified). Never mint single-link `:Resource` nodes.
 3. **Personal Profile Notes & Cross-Container Recall:** Store enduring health, digestion, and dietary baselines in a living `:Note` inside their owning `:Area` (`Area: Health`) and read full `n.body` across owning `:Area` + `:Resource` containers when answering queries without duplicating facts.
-4. **Grocery Unit-Price & Financial Reference Ledger:** Track store/pack unit prices using `:Note {kind: 'price'}` (`₹/unit · brand · pack · store · date`) inside the owning shopping/Home container, and track credit-card T&Cs, billing-cycle cutoffs, and IOUs in canonical living `:Note`s under `Area: Money` (`lent`/`owed`, amount, counterparty, date, settled status). Finish writes with `SHAPE_PHONE_SYNCED`.
+4. **First-Class `:Experience` → `:Conclusion` Passive Logging & Price Ledger:** Log health dips (`health_dip`), purchase/grocery unit-price observations (`purchase_obs`: store, price, unit_price), and life events (`life_event`) as `:Experience` nodes (`SHAPE_EXPERIENCE`) instead of requiring a manual diary, synthesize recurring patterns into `:Conclusion` (`SHAPE_CONCLUSION`, linked via `SUPPORTS`), and track credit-card T&Cs / IOUs in canonical living `:Note`s under `Area: Money`. Finish writes with `SHAPE_PHONE_SYNCED`.
 """.trim(),
     )
 

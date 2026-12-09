@@ -139,7 +139,7 @@ data class WorkingSet(
     }
 
     /** 41/2.2 GTD Waiting For: wants blocked on someone else or an external reply (status waiting, waiting_on != paused). */
-    data class WaitingFor(val id: String, val title: String, val waitingOn: String, val person: String?, val wakeMs: Long?, val visibility: String = "normal", val code: String? = null, val altCodes: List<String> = emptyList())
+    data class WaitingFor(val id: String, val title: String, val waitingOn: String, val person: String?, val wakeMs: Long?, val visibility: String = "normal", val code: String? = null, val altCodes: List<String> = emptyList(), val parkedUntilMs: Long? = null)
 
     val waitingFor: List<WaitingFor> get() = list("waiting_for").mapNotNull { o ->
         WaitingFor(
@@ -151,6 +151,7 @@ data class WorkingSet(
             o.str("vis") ?: "normal",
             o.str("code"),
             o.strList("alt_codes"),
+            o.long("parked_until_ms"),
         )
     }
 
@@ -192,6 +193,7 @@ data class WorkingSet(
         val nudgeWindowMs: Long? = null,
         val code: String? = null, val altCodes: List<String> = emptyList(),
         val nudgeAction: String? = null, val nudgeReason: String? = null,
+        val parkedUntilMs: Long? = null, val waitingOn: String? = null,
     ) {
         val due: Urgency.Due get() = Urgency.Due(dueMs, hard, leadDays, criticality, essential)
         val plan: Slipping.Plan get() = Slipping.Plan(nextNudgeMs, steps)
@@ -213,6 +215,7 @@ internal fun deadlineOf(o: JsonObject): WorkingSet.Deadline? = WorkingSet.Deadli
     fit = o.str("fit"), horizon = o.str("horizon"), timeAnchor = o.str("time_anchor"), nudgeWindowMs = o.long("win_ms"),
     code = o.str("code"), altCodes = o.strList("alt_codes"),
     nudgeAction = o.str("nudge_action"), nudgeReason = o.str("nudge_reason"),
+    parkedUntilMs = o.long("parked_until_ms"), waitingOn = o.str("waiting_on"),
 )
 
 /**
@@ -288,7 +291,7 @@ CALL { MATCH (n:Routine) WHERE ${Pause.active("n")} AND NOT (n)-[:IN]->(:Archive
     vis: coalesce(n.visibility, 'normal')})[..30] AS routines }
 CALL { MATCH (n:Want) WHERE (n:Project OR n:Task) AND ${Pause.active("n")} AND ((n.due_at >= datetime() - duration({days: $DEADLINE_OVERDUE_DAYS}) AND n.due_at <= datetime() + duration({days: CASE WHEN coalesce(n.lead_days, $DEADLINE_DEFAULT_LEAD_DAYS) < 1 THEN 1 ELSE coalesce(n.lead_days, $DEADLINE_DEFAULT_LEAD_DAYS) END})) OR coalesce(n.horizon, '') = 'today') AND NOT (n)-[:IN]->(:Archive) AND coalesce(n.visibility, 'normal') <> 'vault'
   WITH n ORDER BY coalesce(n.horizon = 'today', false) DESC, coalesce(n.due_kind = 'hard', false) DESC, coalesce(n.criticality, 0) DESC, n.due_at IS NULL, n.due_at, n.id
-  RETURN collect({id: n.id, code: n.code, alt_codes: coalesce(n.alt_codes, []), title: n.title, due_ms: ${ms("n.due_at")}, hard: coalesce(n.due_kind = 'hard', false), crit: coalesce(n.criticality, 0), lead_days: n.lead_days, essential: coalesce(n.essential, false), nudge_ms: ${ms("n.next_nudge_at")}, win_ms: ${ms("n.window_end")}, fit: n.fit, horizon: n.horizon, time_anchor: n.time_anchor, nudge_action: n.nudge_action, nudge_reason: n.nudge_reason,
+  RETURN collect({id: n.id, code: n.code, alt_codes: coalesce(n.alt_codes, []), title: n.title, due_ms: ${ms("n.due_at")}, hard: coalesce(n.due_kind = 'hard', false), crit: coalesce(n.criticality, 0), lead_days: n.lead_days, essential: coalesce(n.essential, false), nudge_ms: ${ms("n.next_nudge_at")}, win_ms: ${ms("n.window_end")}, fit: n.fit, horizon: n.horizon, time_anchor: n.time_anchor, nudge_action: n.nudge_action, nudge_reason: n.nudge_reason, parked_until_ms: ${ms("n.parked_until")}, waiting_on: n.waiting_on,
     steps: CASE WHEN n.next_nudge_at IS :: ZONED DATETIME THEN [{action: coalesce(n.nudge_action, 'remind'), due_ms: n.next_nudge_at.epochMillis, at_ms: ${ms("n.updated_at")}}] ELSE [] END, upd_ms: ${ms("n.updated_at")}, vis: coalesce(n.visibility, 'normal')})[..30] AS deadlines }
 CALL { MATCH (o:Obstacle)-[:BLOCKS]->(w:Want) WHERE ${Pause.active("w")} AND NOT (w)-[:IN]->(:Archive) AND NOT (o)-[:IN]->(:Archive) AND NOT coalesce(o.status, 'active') IN ['resolved', 'dropped', 'done'] AND coalesce(o.visibility, 'normal') <> 'vault'
   WITH o, w ORDER BY w.due_at IS NULL, w.due_at, coalesce(w.criticality, 0) DESC, o.id
@@ -336,7 +339,7 @@ CALL { MATCH (p:PhoneChange) WHERE p.status IN ['new', 'needs-asking'] RETURN co
 CALL { MATCH (w:Want) WHERE w.status = 'waiting' AND coalesce(w.waiting_on, '') <> 'paused' AND NOT (w)-[:IN]->(:Archive) AND coalesce(w.visibility, 'normal') <> 'vault'
   OPTIONAL MATCH (w)-[:INVOLVES {role: 'waiting_on'}]->(wp:Person)
   WITH w, wp ORDER BY w.wake_at IS NULL, w.wake_at, w.id
-  RETURN collect({id: w.id, code: w.code, alt_codes: coalesce(w.alt_codes, []), title: w.title, waiting_on: coalesce(w.waiting_on, ''), person: wp.title, wake_ms: ${ms("w.wake_at")}, vis: coalesce(w.visibility, 'normal')})[..25] AS waiting_for }
+  RETURN collect({id: w.id, code: w.code, alt_codes: coalesce(w.alt_codes, []), title: w.title, waiting_on: coalesce(w.waiting_on, ''), person: wp.title, wake_ms: ${ms("w.wake_at")}, parked_until_ms: ${ms("w.parked_until")}, vis: coalesce(w.visibility, 'normal')})[..25] AS waiting_for }
 ${ContractCheck.countCalls()}
 RETURN ready, p.name AS name, p.pronoun_subject AS pronoun_subject, p.pronoun_object AS pronoun_object, p.pronoun_possessive AS pronoun_possessive, p.timezone AS timezone, p.language AS language, p.anchors AS person_anchors, moves, nudges, appointments, routines, deadlines, hurdles, waiting_for, outcomes, talks, fresh, unsorted_raw, oldest_ms, unsorted_inbox, unsorted_journal, last_journal_ms, state, recent_talks, gemini_by, contract_skill, contract_schema, contract_features, contract_ms, history, ask_windows, heavy_ids, basics_ms, basics_by, basics_payload, sync_version, settled, captures, captures_waiting, captures_oldest_ms, unsettled_changes, max_upd_ms, ${ContractCheck.columns()}
 """.trim()

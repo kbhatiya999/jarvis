@@ -143,7 +143,7 @@ class WantCodeTest {
 
     @Test
     fun memorySchemaUpgrade8AndSeedsIncludeCounterAndWantCode() {
-        assertEquals(8, MemorySchema.VERSION)
+        assertEquals(9, MemorySchema.VERSION)
         val ddlText = MemorySchema.ddl.joinToString("\n")
         assertTrue("CREATE CONSTRAINT counter_id IF NOT EXISTS FOR (n:Counter) REQUIRE n.id IS UNIQUE" in ddlText)
         assertTrue("CREATE CONSTRAINT want_code IF NOT EXISTS FOR (n:Want) REQUIRE n.code IS UNIQUE" in ddlText)

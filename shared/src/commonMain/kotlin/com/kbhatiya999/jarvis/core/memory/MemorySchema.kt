@@ -8,6 +8,7 @@ package com.kbhatiya999.jarvis.core.memory
 object MemorySchema {
     internal val labels = listOf(
         "Area", "Project", "Resource", "Task", "Routine", "Appointment", "Obstacle", "Note",
+        "Experience", "Conclusion", "Resolution",
         "Person", "Event", "State", "Archive",
     )
     private val slots = listOf("activity", "location", "energy", "day_mode", "window", "focus", "company")
@@ -65,6 +66,13 @@ object MemorySchema {
         8 to listOf(
             "CREATE CONSTRAINT counter_id IF NOT EXISTS FOR (n:Counter) REQUIRE n.id IS UNIQUE",
             "CREATE CONSTRAINT want_code IF NOT EXISTS FOR (n:Want) REQUIRE n.code IS UNIQUE",
+        ),
+        // Schema v6 (PROJECT-10): parked milestones, first-class Experience -> Conclusion observations, and stateful Resolution lifecycles.
+        9 to listOf(
+            "CREATE INDEX want_parked IF NOT EXISTS FOR (n:Want) ON (n.parked_until)",
+            "CREATE INDEX experience_at IF NOT EXISTS FOR (n:Experience) ON (n.at)",
+            "CREATE INDEX experience_kind IF NOT EXISTS FOR (n:Experience) ON (n.kind)",
+            "CREATE INDEX resolution_status IF NOT EXISTS FOR (n:Resolution) ON (n.status)",
         ),
     )
 

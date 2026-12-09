@@ -50,6 +50,8 @@ data class CatalogueEntry(
     val nudgeReason: String? = null,
     /** Quick Win: Original `[:FROM]->(Event)` quote that created this node. */
     val originQuote: String? = null,
+    /** Schema v6 (`PROJECT-10`): Optional future timestamp until which this milestone/task stays silently parked. */
+    val parkedUntilMs: Long? = null,
 )
 
 /**
@@ -106,7 +108,8 @@ RETURN n.id AS id,
   n.essential IS NOT NULL AS essential_set,
   (n:Routine AND (n.target_per_period IS NOT NULL OR n.every_days IS NOT NULL)) AS has_quota,
   n.nudge_action AS nudge_action, n.nudge_reason AS nudge_reason,
-  head([(n)-[:FROM]->(fe:Event) WHERE fe.title IS NOT NULL | left(fe.title, 220)]) AS origin_quote
+  head([(n)-[:FROM]->(fe:Event) WHERE fe.title IS NOT NULL | left(fe.title, 220)]) AS origin_quote,
+  CASE WHEN n.parked_until IS :: ZONED DATETIME THEN n.parked_until.epochMillis END AS parked_until_ms
 LIMIT 5000
 """.trim()
 
@@ -145,6 +148,7 @@ LIMIT 5000
         nudgeAction = o.str("nudge_action"),
         nudgeReason = o.str("nudge_reason"),
         originQuote = o.str("origin_quote"),
+        parkedUntilMs = o.long("parked_until_ms"),
     )
 
     fun save(platform: Platform, entries: List<CatalogueEntry>, readAt: Long, connection: String) {
@@ -170,6 +174,7 @@ LIMIT 5000
                     "essential_set" to JsonPrimitive(e.essentialSet), "has_quota" to JsonPrimitive(e.hasQuota),
                     "nudge_action" to JsonPrimitive(e.nudgeAction), "nudge_reason" to JsonPrimitive(e.nudgeReason),
                     "origin_quote" to JsonPrimitive(e.originQuote),
+                    "parked_until_ms" to JsonPrimitive(e.parkedUntilMs),
                 ))
             }),
         )).toString())

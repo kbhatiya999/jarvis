@@ -36,6 +36,16 @@ object WakeCandidates {
             val nudge = d.nextNudgeMs
             if (nudge != null && nudge > now && (d.dueMs == null || d.dueMs > now)) d.id to nudge else null
         }.toMap()
+        val parkedIds = buildSet {
+            ws?.deadlines.orEmpty().forEach { d ->
+                val blockerCount = ws?.hurdles.orEmpty().count { it.matches(d.id, d.title) }
+                if (CheckInScore.isParkedMilestone(null, d.waitingOn, d.parkedUntilMs, d.nextNudgeMs, d.dueMs, blockerCount, 1, now)) add(d.id)
+            }
+            ws?.waitingFor.orEmpty().forEach { wf ->
+                val blockerCount = ws?.hurdles.orEmpty().count { it.matches(wf.id, wf.title) }
+                if (CheckInScore.isParkedMilestone("waiting", wf.waitingOn, wf.parkedUntilMs, wf.wakeMs, null, blockerCount, 0, now)) add(wf.id)
+            }
+        }
         return (RoutineSchedule.withoutCovered(ws?.intentions.orEmpty(), visibleSlots) + RoutineSchedule.candidates(visibleSlots, now, talkedAbout) + derived)
             .map { i ->
                 val defer = deferredUntil[i.aboutId]
@@ -47,7 +57,7 @@ object WakeCandidates {
                     it.moveId !in exactMoveIds &&
                     !WakePlanner.isCoveredByTimer(exactTimers, it) &&
                     !ledger.handled(ReminderIdentity.key(it.aboutId, it.dueMs).toString()) &&
-                    (isOwn(it) || (it.aboutId !in suppressedIds && !DayMode.shouldSuppress(it.about, dayMode)))
+                    (isOwn(it) || (it.aboutId !in parkedIds && it.aboutId !in suppressedIds && !DayMode.shouldSuppress(it.about, dayMode)))
             }
     }
 
@@ -94,7 +104,9 @@ object WakeCandidates {
             ws?.deadlines.orEmpty().filter { d ->
                 val u = d.urgency(now)
                 val deferredHard = u >= Urgency.MAX && d.nextNudgeMs != null && d.nextNudgeMs > now && (d.dueMs == null || d.dueMs > now)
-                !deferredHard && u >= 1 && out.none { it.candidate.id == d.id }
+                val blockerCount = ws?.hurdles.orEmpty().count { it.matches(d.id, d.title) }
+                val parked = CheckInScore.isParkedMilestone(null, d.waitingOn, d.parkedUntilMs, d.nextNudgeMs, d.dueMs, blockerCount, 1, now)
+                !deferredHard && !parked && u >= 1 && out.none { it.candidate.id == d.id }
             }.forEach { d ->
                 out += Entry(Candidate(d.id, Origin.DEADLINE, d.urgency(now), d.dueMs, d.title), visibility = d.visibility)
             }
@@ -102,5 +114,24 @@ object WakeCandidates {
             if (plan.reason == WakeReason.FLOOR && voiceFrom <= 0 && out.isEmpty()) out += Entry(Candidate(SpeakPolicy.LOOK_PREFIX + "floor", Origin.LOOK, title = "a look around"))
         }
         return out
+    }
+
+    /** Schema v6 (`PROJECT-10`): deterministic check-in score for candidate ranking without breaking urgent priority ordering. */
+    fun score(entry: Entry, ws: WorkingSet?, ledger: Ledger, now: Long): Int {
+        val dl = ws?.deadlines?.firstOrNull { it.id == entry.candidate.id }
+        val blockerCount = ws?.hurdles.orEmpty().count { it.matches(entry.candidate.id, entry.candidate.title) }
+        val parked = dl != null && CheckInScore.isParkedMilestone(null, dl.waitingOn, dl.parkedUntilMs, dl.nextNudgeMs, dl.dueMs, blockerCount, 1, now)
+        if (parked) return 0
+        val cooldownPenalty = if ((ledger.cooldownEnd(entry.candidate.id) ?: 0L) > now) 20 else 0
+        return CheckInScore.score(
+            CheckInScore.Factors(
+                basePriority = entry.candidate.urgency * 20 + if (entry.candidate.own) 15 else 0,
+                criticality = dl?.criticality ?: 0,
+                deadlineProximity = CheckInScore.deadlineProximity(dl?.dueMs ?: entry.candidate.dueMs, now),
+                openBlockers = blockerCount,
+                actionableRemaining = if (entry.slot != null || dl != null) 1 else 0,
+                cooldownPenalty = cooldownPenalty,
+            ),
+        )
     }
 }

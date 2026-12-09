@@ -39,6 +39,12 @@ object Contract {
     /** `PhoneChange.kind`, as written to the graph. */
     val PHONE_CHANGE_KINDS = listOf("done", "skipped", "partial", "missed", "ack_step", "later", "cancel_step", "working_on_it", "remind", "raised", "follow_up", "journal", "note", "timed_reminder", "withdraw", "spoke", "lapsed", "reorg")
 
+    /** Schema v6 (`PROJECT-10`): `Experience.kind` passive log kinds. */
+    val EXPERIENCE_KINDS = listOf("health_dip", "purchase_obs", "life_event")
+
+    /** Schema v6 (`PROJECT-10`): Stateful `Resolution.status` experiment lifecycle values. */
+    val RESOLUTION_STATUSES = listOf("trying", "worked", "failed", "superseded")
+
     /** What the stamp of the Gemini skill starts with: `gemini:<skill version>`. */
     const val GEMINI_BY_PREFIX = "gemini:"
 
@@ -60,8 +66,8 @@ object Contract {
 
     // ---- 30/7.1 the handshake: which skill wrote the graph, read from one node instead of searching every `by`
 
-    /** The version of the graph layout the skill writes (version 5 adds 41/7.2 Path A: single Note label with kind property, retired Move/Step/Goal/Thing/Quote, nudges on :Want + Event). */
-    const val SCHEMA_VERSION = 5
+    /** The version of the graph layout the skill writes (version 6 adds Schema v6 / PROJECT-10: `parked_until`, `:Experience` -> `:Conclusion`, and stateful `:Resolution`). */
+    const val SCHEMA_VERSION = 6
 
     /** The features the skill of [SkillText.SKILL_VERSION] has, in the words it writes into the `Contract` node. */
     const val F_PLAN_RECORD = "plan_record"
@@ -103,7 +109,9 @@ object Contract {
     const val F_PREP_LEAD = "prep_lead"
     /** 56/1.1 (skill 23): `@jarvis audit` PARA+GTD multi-CALL audit, additive `audit_mark`/`audit_reason`/`audit_at` markers, and direct Collapse/Expand/Revise shapes. */
     const val F_AUDIT = "audit_toolkit"
-    val FEATURES = listOf(F_PLAN_RECORD, F_APPLY_SCRIPT, F_SPOKE, F_LAPSED, F_ROUTINE_FIELDS, F_OUTCOME_RULE, F_ROUTINE_RHYTHMS, F_RESULT_FOR_DATE, F_REORG, F_PAUSE, F_UNDO, F_GOALS, F_REVIEWS, F_ASK_WINDOWS, F_NEGLECT, F_HEAVY, F_BUJO, F_PARA_SHAPES, F_GTD_WAITING, F_DAY_PLAN, F_BATCH_UNWIND, F_ITEM_CODES, F_PREP_LEAD, F_AUDIT)
+    /** Large Win #4 (schema 6): `parked_until`, deterministic check-in scoring, `:Experience` -> `:Conclusion`, and stateful `:Resolution`. */
+    const val F_SCHEMA_6 = "schema_v6_redesign"
+    val FEATURES = listOf(F_PLAN_RECORD, F_APPLY_SCRIPT, F_SPOKE, F_LAPSED, F_ROUTINE_FIELDS, F_OUTCOME_RULE, F_ROUTINE_RHYTHMS, F_RESULT_FOR_DATE, F_REORG, F_PAUSE, F_UNDO, F_GOALS, F_REVIEWS, F_ASK_WINDOWS, F_NEGLECT, F_HEAVY, F_BUJO, F_PARA_SHAPES, F_GTD_WAITING, F_DAY_PLAN, F_BATCH_UNWIND, F_ITEM_CODES, F_PREP_LEAD, F_AUDIT, F_SCHEMA_6)
 
     /** The first skill version that has each feature. A feature stays off on the phone while the handshake says an older skill (or none) wrote the graph. */
     private val SKILL_13 = setOf(F_ROUTINE_RHYTHMS, F_RESULT_FOR_DATE, F_REORG, F_PAUSE, F_UNDO, F_GOALS, F_REVIEWS)
@@ -114,8 +122,10 @@ object Contract {
     private val SKILL_21 = setOf(F_ITEM_CODES)
     private val SKILL_22 = setOf(F_PREP_LEAD)
     private val SKILL_23 = setOf(F_AUDIT)
+    private val SKILL_24 = setOf(F_SCHEMA_6)
     val FEATURE_SINCE: Map<String, Int> = FEATURES.associateWith {
         when (it) {
+            in SKILL_24 -> 24
             in SKILL_23 -> 23
             in SKILL_22 -> 22
             in SKILL_21 -> 21

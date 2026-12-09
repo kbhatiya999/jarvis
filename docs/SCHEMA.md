@@ -1,4 +1,4 @@
-# Jarvis Data & Sync Contract (`SCHEMA_VERSION = 5`)
+# Jarvis Data & Sync Contract (`SCHEMA_VERSION = 6`)
 
 **Code-Guarded By:** `SchemaDocGuardTest.kt`, `ContractTest.kt`, `IntegrityChecks.kt`  
 **Source Definitions:** `MemorySchema.kt`, `Contract.kt`, `Basics.kt`, `SkillParts.kt`, `ParaHealth.kt`
@@ -18,14 +18,17 @@
 - **`Task`** (also `:Want:Note`) — single actionable next step (`fit`, `waiting_on`, `wake_at`, `horizon`, `migration_count`, `last_migrated_at`).
 - **`Routine`** (also `:Want:Note`) — recurring essential (`essential`, `time_anchor`, `win_start`, `win_end`, `prep_lead_min`, `days [1..7]`, `rrule`, `next_due_at`, `target_per_period`, `period`, `days_allowed`, `every_days`, `every_from`, `on_miss`, `pause_until`, `ends_on`).
 - **`Appointment`** (also `:Want:Note`) — time-anchored fixed event (`starts_at`, `ends_at`, `prep_lead_min`).
-- **`Obstacle`** (also `:Note`) — recurring blocker or friction (`BLOCKS` -> `:Want`; solved by `Note {kind: 'protocol'}` `RESOLVES` `Obstacle`).
+- **`Obstacle`** (also `:Note`) — recurring blocker or friction (`BLOCKS` -> `:Want`; solved by `Note {kind: 'protocol'}` or `:Resolution` `RESOLVES` `Obstacle`).
+- **`Experience`** `{id, kind, title, at, feeling, intensity, store, price, unit_price, context, visibility, created_at, updated_at, by}` — Schema v6 passive observation (`kind`: `'health_dip' | 'purchase_obs' | 'life_event'`; linked via `SUPPORTS` -> `:Conclusion` and `FROM` -> `:Event`).
+- **`Conclusion`** `{id, title, body, confidence, visibility, created_at, updated_at, by}` — Schema v6 synthesized pattern backed by `(:Experience)-[:SUPPORTS]->(:Conclusion)`.
+- **`Resolution`** `{id, title, status, tried_at, outcome_note, visibility, created_at, updated_at, by}` — Schema v6 stateful WOOP experiment (`status`: `'trying' | 'worked' | 'failed' | 'superseded'`; linked via `RESOLVES` -> `:Obstacle`).
 - **`Person`** `{id, title, visibility, anchors}` — world entity (`id: 'me'` is the user profile singleton; `anchors` holds durable JSON of daily `Basics.Anchor` constraints synced with `Basics.payload.anchors`).
 - **`Event`** `{id, at, type, action, origin, reason, title, key, visibility, sorted_at, mood, source, count}` — immutable log (`key = '<want>|<YYYY-MM-DD>'` for daily routine results).
 - **`State`** `{id, slot, value, expires_at}` — **exactly 7 singletons** (`activity`, `location`, `energy`, `day_mode`, `window`, `focus`, `company`). Any non-null `value` must have `expires_at`.
 
 ### Mixin Label `:Want`
 Carried by `Project`, `Task`, `Routine`, `Appointment`. Shared fields:
-`code` (`PROJECT-N` / `TASK-N` / `ROUTINE-N` / `APPOINTMENT-N`), `alt_codes` (prior codes preserved across conversions), `status`, `criticality` (`0..3`), `due_at`, `due_kind`, `lead_days`, `next_nudge_at`, `window_end`, `nudge_action`, `nudge_reason`, `waiting_on`, `wake_at`, `fit` (`desk|home|calls|anywhere`), `horizon` (`today|week|month|future`), `time_anchor` (`'morning' | 'afternoon' | 'evening' | 'night'`), `migration_count`, `last_migrated_at`, `repeat_every_min`, `repeat_left`, `heavy`, `declined_reason`, `declined_at`, `done_at`, `audit_mark`, `audit_reason`, `audit_at`.
+`code` (`PROJECT-N` / `TASK-N` / `ROUTINE-N` / `APPOINTMENT-N`), `alt_codes` (prior codes preserved across conversions), `status`, `criticality` (`0..3`), `due_at`, `due_kind`, `lead_days`, `next_nudge_at`, `window_end`, `nudge_action`, `nudge_reason`, `waiting_on`, `wake_at`, `parked_until`, `fit` (`desk|home|calls|anywhere`), `horizon` (`today|week|month|future`), `time_anchor` (`'morning' | 'afternoon' | 'evening' | 'night'`), `migration_count`, `last_migrated_at`, `repeat_every_min`, `repeat_left`, `heavy`, `declined_reason`, `declined_at`, `done_at`, `audit_mark`, `audit_reason`, `audit_at`.
 
 ### Runtime & Sync Bus Labels (`MemorySchema.upgrades`)
 - **`Basics`** `{id: 'basics', as_of, by, scope, payload, visibility}` — compacted JSON snapshot (`max 8000` chars).
@@ -35,13 +38,13 @@ Carried by `Project`, `Task`, `Routine`, `Appointment`. Shared fields:
 - **`PhoneSync`** `{id: 'phone', version, at, by}` — monotonic sync counter bumped by Gemini when applying a batch.
 - **`AskWindow`** `{id, title, days, ranges, per_go, per_day, topic, status, visibility}` — proactive voice schedule constraints (`(AskWindow)-[:GOVERNS]->(want)`).
 - **`Counter`** `{id: 'codes', project, task, routine, appointment}` — atomic monotonic `:Want` execution code counters (`PROJECT-`, `TASK-`, `ROUTINE-`, `APPOINTMENT-`).
-- **`Contract`** `{id: 'contract', skill_version, schema_version, features, as_of, by}` — handshake node checked on phone sync (`EXPECTED_SKILL_VERSION = 24`, `SCHEMA_VERSION = 5`, including `audit_toolkit`).
+- **`Contract`** `{id: 'contract', skill_version, schema_version, features, as_of, by}` — handshake node checked on phone sync (`EXPECTED_SKILL_VERSION = 24`, `SCHEMA_VERSION = 6`, including `audit_toolkit` and `schema_v6_redesign`).
 
 ---
 
 ## 2. Allowed Relationships (`SkillParts.GRAPH_EDGES`)
 
-`IN` (item -> **one** `Project`, `Area`, `Resource`, or `Archive`; none = Inbox) · `SERVES` (`Project` -> `Area`) · `PART_OF` (`Area` -> `Area`) · `BLOCKS` (`Obstacle` -> `:Want`) · `RESOLVES` (`Note {kind: 'protocol'}` -> `Obstacle`) · `GUIDES` · `DEPENDS_ON` (`:Want` -> `:Want`) · `GOVERNS` (`Note {kind: 'principle'}` / `AskWindow` -> `:Want`) · `INVOLVES {role}` · `ABOUT` (`Event` / `Talk` -> node) · `FROM` (derived `Note` -> `Event`/`Capture`) · `SUPERSEDES`.
+`IN` (item -> **one** `Project`, `Area`, `Resource`, or `Archive`; none = Inbox) · `SERVES` (`Project` -> `Area`) · `PART_OF` (`Area` -> `Area`) · `BLOCKS` (`Obstacle` -> `:Want`) · `RESOLVES` (`Resolution` / `Note {kind: 'protocol'}` -> `Obstacle`) · `SUPPORTS` (`Experience` -> `Conclusion`) · `GUIDES` · `DEPENDS_ON` (`:Want` -> `:Want`) · `GOVERNS` (`Note {kind: 'principle'}` / `AskWindow` -> `:Want`) · `INVOLVES {role}` · `ABOUT` (`Event` / `Talk` -> node) · `FROM` (derived `Note` / `Experience` -> `Event`/`Capture`) · `SUPERSEDES`.
 
 ---
 
@@ -59,6 +62,8 @@ Carried by `Project`, `Task`, `Routine`, `Appointment`. Shared fields:
 | `Capture.status` | `new`, `filed`, `discarded`, `needs-asking` |
 | `PhoneChange.status` | `new`, `applied`, `rejected`, `needs-asking` |
 | `PhoneChange.kind` | `done`, `skipped`, `partial`, `missed`, `ack_step`, `later`, `cancel_step`, `working_on_it`, `remind`, `raised`, `follow_up`, `journal`, `note`, `timed_reminder`, `withdraw`, `spoke`, `lapsed`, `reorg` |
+| `Experience.kind` | `health_dip`, `purchase_obs`, `life_event` |
+| `Resolution.status` | `trying`, `worked`, `failed`, `superseded` |
 
 ---
 

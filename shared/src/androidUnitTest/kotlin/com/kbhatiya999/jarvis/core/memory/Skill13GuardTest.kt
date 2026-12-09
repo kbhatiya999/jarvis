@@ -97,6 +97,6 @@ class Skill13GuardTest {
             assertTrue(Contract.supports(Contract.Handshake(13, 3, Contract.FEATURES.toSet(), null), f), f)
         }
         assertTrue("c.features = [" in SkillParts.SHAPE_CONTRACT.text && new.all { "'$it'" in SkillParts.SHAPE_CONTRACT.text }, "the handshake statement lists them")
-        assertEquals(5, Contract.SCHEMA_VERSION)
+        assertEquals(6, Contract.SCHEMA_VERSION)
     }
 }

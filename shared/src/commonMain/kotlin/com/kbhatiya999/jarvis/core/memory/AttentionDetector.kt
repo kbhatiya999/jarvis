@@ -84,9 +84,20 @@ object AttentionDetector {
             val q = reason?.trim()?.takeIf { it.isNotEmpty() } ?: return
             clarifyById[id] = ClarifySpec(id, code, title, q, vis, dueMs)
         }
+        val catById = catalogue.associateBy { it.id }
         catalogue.forEach { c ->
             if (!c.archived && c.visibility != "vault" && c.status !in CLOSED_STATUSES && !Pause.paused(c.status, c.wakeAtMs, now)) {
-                addClarify(c.id, c.code, c.title, c.nudgeAction, c.nudgeReason, c.visibility, c.nudgeMs ?: c.dueMs)
+                val parked = CheckInScore.isParkedMilestone(
+                    status = c.status,
+                    waitingOn = c.waitingOn,
+                    parkedUntilMs = c.parkedUntilMs,
+                    wakeAtMs = c.wakeAtMs,
+                    dueMs = c.dueMs,
+                    blockerCount = c.blockedBy.size,
+                    actionableCount = c.nextActions,
+                    now = now,
+                )
+                if (!parked) addClarify(c.id, c.code, c.title, c.nudgeAction, c.nudgeReason, c.visibility, c.nudgeMs ?: c.dueMs)
             }
         }
         ws?.routines.orEmpty().forEach { r -> addClarify(r.id, r.code, r.title, r.nudgeAction, r.nudgeReason, r.visibility, r.nextDueMs) }
@@ -120,12 +131,17 @@ object AttentionDetector {
             )
         }
 
-        // 1. HARD_DEADLINE_SLIPPING: hard deadlines overdue or due within 24h (respecting future next_nudge_at while not yet overdue).
+        // 1. HARD_DEADLINE_SLIPPING: hard deadlines overdue or due within 24h (respecting future next_nudge_at and Schema v6 parked_until).
         ws?.deadlines.orEmpty().forEach { d ->
             val due = d.dueMs ?: return@forEach
             if (!d.hard || due > now + DAY_MS) return@forEach
             val nextNudge = d.nextNudgeMs
             if (nextNudge != null && nextNudge > now && due > now) return@forEach
+            val catEntry = catById[d.id]
+            val blockerCount = hurdlesCount(ws, d.id, d.title, catEntry)
+            if (CheckInScore.isParkedMilestone(catEntry?.status, d.waitingOn ?: catEntry?.waitingOn, d.parkedUntilMs ?: catEntry?.parkedUntilMs, d.nextNudgeMs, due, blockerCount, catEntry?.nextActions ?: 1, now)) {
+                return@forEach
+            }
             val vis = d.visibility
             val shownName = spokenName(d.title, vis)
             val line = if (due < now) {
@@ -237,18 +253,51 @@ object AttentionDetector {
                 visibility = d.visibility,
             )
         }
-        return merged.map { item ->
-            val ctx = LocalGraphContext.forItem(
-                itemId = item.itemId,
-                title = item.title,
-                catalogue = catalogue,
-                ws = ws,
-                describe = describe,
-                includePrivate = item.visibility == "normal",
-            )
-            if (ctx != null) item.copy(contextHint = "${item.contextHint} $ctx") else item
-        }
+        return merged
+            .filterNot { item ->
+                val cat = catById[item.itemId]
+                val dl = ws?.deadlines?.firstOrNull { it.id == item.itemId }
+                CheckInScore.isParkedMilestone(
+                    status = cat?.status,
+                    waitingOn = dl?.waitingOn ?: cat?.waitingOn,
+                    parkedUntilMs = dl?.parkedUntilMs ?: cat?.parkedUntilMs,
+                    wakeAtMs = cat?.wakeAtMs,
+                    dueMs = item.dueMs ?: cat?.dueMs,
+                    blockerCount = hurdlesCount(ws, item.itemId, item.title, cat),
+                    actionableCount = cat?.nextActions ?: if (item.kind == AttentionKind.HARD_DEADLINE_SLIPPING) 1 else 0,
+                    now = now,
+                )
+            }
+            .map { item ->
+                val cat = catById[item.itemId]
+                val dl = ws?.deadlines?.firstOrNull { it.id == item.itemId }
+                val pacerEntry = pacer.get(item.key)
+                val negEntry = neglect.get(item.itemId)
+                val scoredWeight = CheckInScore.score(
+                    CheckInScore.Factors(
+                        basePriority = item.weight,
+                        criticality = cat?.criticality ?: dl?.criticality ?: 0,
+                        deadlineProximity = CheckInScore.deadlineProximity(item.dueMs ?: dl?.dueMs ?: cat?.dueMs, now),
+                        openBlockers = hurdlesCount(ws, item.itemId, item.title, cat),
+                        actionableRemaining = cat?.nextActions ?: if (dl != null) 1 else 0,
+                        cooldownPenalty = ((pacerEntry?.consecutiveIgnores ?: 0) * 12) + ((negEntry?.count ?: 0) * 10),
+                    ),
+                )
+                val ctx = LocalGraphContext.forItem(
+                    itemId = item.itemId,
+                    title = item.title,
+                    catalogue = catalogue,
+                    ws = ws,
+                    describe = describe,
+                    includePrivate = item.visibility == "normal",
+                )
+                val enriched = item.copy(weight = scoredWeight)
+                if (ctx != null) enriched.copy(contextHint = "${enriched.contextHint} $ctx") else enriched
+            }
     }
+
+    private fun hurdlesCount(ws: WorkingSet?, itemId: String, title: String, cat: CatalogueEntry?): Int =
+        maxOf(cat?.blockedBy?.size ?: 0, ws?.hurdles.orEmpty().count { it.matches(itemId, title) })
 
     private fun item(
         itemId: String,

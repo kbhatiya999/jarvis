@@ -97,3 +97,19 @@
 - **Decision:** Keep arbitrary Neo4j writes blocked by `WalledGraph` while allowing two exact, parameter-bound `TieredWall` statements (`DIRECT_NODE_STATEMENT` and `DIRECT_DAY_MODE_STATEMENT`) to execute directly from Kotlin (`Tier A`): mutating only allowlisted scalar properties (`essential`, `win_start`, `win_end`, `prep_lead_min`, `due_at`, `next_nudge_at`, `horizon`, `status` in `done|active|waiting`, `DayMode` `State`), atomically creating `:PhoneChange {status: 'applied', settled_by: 'phone'}` audit nodes, and bumping `PhoneSync.version` (`~300–566 ms`, queued under `TieredWall.KIND` when offline). Keep multi-node edits, node creation, WOOP pairs, `SUPERSEDES` merges, and `NUANCE_FOLLOWUP` reasoning routed through Gemini Web (`Tier B`).
 - **Why:** Eliminates 25–45s Chrome round-trips for unambiguous single-field adjustments while preserving strict `WalledGraph` enforcement against arbitrary client Cypher and keeping Gemini aware of every mutation via `:PhoneChange` audit history (`status = 'applied'` excluded from pending `Q_PHONE_CHANGES`).
 - **Retired:** Sending simple `Essential`/`Flexible` or `DayMode` toggles through Chrome Web automation when Neo4j is reachable.
+
+---
+
+### ADR-012 · Modular Gemini Skill Decomposition & Uninterrupted Rant Mode (`Plans 62–63`)
+- **Date:** 2026-12-10
+- **Decision:** Keep canonical `SkillParts` single-sourced (preserving `SkillText.gemini()` for `@jarvis convert` and phone-lane guard tests) while decomposing the `GeminiSkill.registry()` deployed to Chrome into 5 focused skills (`jarvis` Core Kernel ~`33–34k` chars, `jarvis-coach`, `jarvis-audit`, `jarvis-ledger`, and `jarvis-usage` `v5`), alongside an explicit silent `RantMode` capture state (`[+MM:SS]` stitched verbatim `:Capture` + multi-node extraction).
+- **Why:** Eliminates 164k-char Chrome Web turn latency and cross-rule drift while preserving repo single-source invariants, and prevents short VAD turn-taking from interrupting multi-minute brain dumps.
+- **Retired:** Pushing a single 164k monolith to everyday Chrome skills and cutting off long voice brain-dumps on 2–8s pauses.
+
+---
+
+### ADR-013 · Schema `v6` (`PROJECT-10`: Parked Milestones, `CheckInScore`, `:Experience`→`:Conclusion`, `:Resolution`) (`Plan 64`)
+- **Date:** 2026-12-10
+- **Decision:** Bump `Contract.SCHEMA_VERSION = 6` and `MemorySchema.VERSION = 9` to add `parked_until` on `:Want`, deterministic `CheckInScore` ranking and milestone silencing, first-class `:Experience` → `:Conclusion` observation nodes, and stateful `:Resolution` (`trying|worked|failed|superseded`) experiment lifecycles (keeping all Schema v6 Gemini Cypher shapes/descriptions in `geminiPart`s for `+0` phone-lane byte delta).
+- **Why:** Silences open-until-release tickets without inventing fake dates, prevents nagging against already-failed fixes (`LocalGraphContext` + `jarvis-coach`), and captures health/purchase observations passively without requiring a manual diary.
+- **Retired:** Flat ad-hoc weights for check-in ordering and stateless hurdle tips repeated after prior failures.

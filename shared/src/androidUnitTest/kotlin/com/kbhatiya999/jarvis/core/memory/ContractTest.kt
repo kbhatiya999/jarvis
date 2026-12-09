@@ -118,7 +118,7 @@ class ContractTest {
 
     /** 42/2.3 Skill v19 adds `F_DAY_PLAN`, `SHAPE_APPLY_REORG_HORIZON`, `:Want.time_anchor`, and durable `Person.anchors` preservation without bumping `SCHEMA_VERSION`. */
     @Test fun dayPlanContractAndSkill19Shapes() {
-        assertEquals(5, Contract.SCHEMA_VERSION)
+        assertEquals(6, Contract.SCHEMA_VERSION)
         assertEquals(24, Contract.EXPECTED_SKILL_VERSION)
         assertEquals("day_plan", Contract.F_DAY_PLAN)
         assertTrue(Contract.F_DAY_PLAN in Contract.FEATURES)
@@ -139,7 +139,7 @@ class ContractTest {
 
     /** Skill v20 adds `F_BATCH_UNWIND`, 100-item phone change / 50-item reorg & capture batching, and 4 `UNWIND` filing shapes without bumping `SCHEMA_VERSION`. */
     @Test fun batchUnwindContractAndSkill20Shapes() {
-        assertEquals(5, Contract.SCHEMA_VERSION)
+        assertEquals(6, Contract.SCHEMA_VERSION)
         assertEquals(24, Contract.EXPECTED_SKILL_VERSION)
         assertEquals("batch_unwind", Contract.F_BATCH_UNWIND)
         assertTrue(Contract.F_BATCH_UNWIND in Contract.FEATURES)
@@ -161,7 +161,7 @@ class ContractTest {
 
     /** 47/2.x Skill v21 adds `F_ITEM_CODES`, `nudge_planned`, `:Counter` allocation, PARA `t2p`/`p2t`/`MOVE` fixes, and `set_fit`/`wait_for`/`add_task`. */
     @Test fun itemCodesContractAndSkill21Shapes() {
-        assertEquals(5, Contract.SCHEMA_VERSION)
+        assertEquals(6, Contract.SCHEMA_VERSION)
         assertEquals(24, Contract.EXPECTED_SKILL_VERSION)
         assertEquals("item_codes", Contract.F_ITEM_CODES)
         assertTrue(Contract.F_ITEM_CODES in Contract.FEATURES)
@@ -180,7 +180,7 @@ class ContractTest {
 
     /** 52/1.1 + 52/3.x Skill v22 adds `F_PREP_LEAD`, holistic PARA read/audit queries, Routine/Appointment/Obstacle creation shapes, Note-to-Routine conversion, and direct moveHome. */
     @Test fun prepLeadContractAndSkill22Shapes() {
-        assertEquals(5, Contract.SCHEMA_VERSION)
+        assertEquals(6, Contract.SCHEMA_VERSION)
         assertEquals(24, Contract.EXPECTED_SKILL_VERSION)
         assertEquals("prep_lead", Contract.F_PREP_LEAD)
         assertTrue(Contract.F_PREP_LEAD in Contract.FEATURES)
@@ -209,7 +209,7 @@ class ContractTest {
 
     /** 56/1.1 + 56/3.x Skill v23 adds `F_AUDIT`, `@jarvis audit`, GTD+PARA `Q_AUDIT`, enriched `Q_PARA_ALL`, and direct Collapse/Expand/Mark shapes. */
     @Test fun auditContractAndSkill23Shapes() {
-        assertEquals(5, Contract.SCHEMA_VERSION)
+        assertEquals(6, Contract.SCHEMA_VERSION)
         assertEquals(24, Contract.EXPECTED_SKILL_VERSION)
         assertEquals("audit_toolkit", Contract.F_AUDIT)
         assertTrue(Contract.F_AUDIT in Contract.FEATURES)

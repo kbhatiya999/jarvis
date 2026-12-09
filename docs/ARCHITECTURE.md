@@ -1,6 +1,6 @@
 # Jarvis Architecture (System Map & Boundaries)
 
-**Last verified:** 2026-12-09 (`SCHEMA_VERSION = 5`, `SKILL_VERSION = "24"`)  
+**Last verified:** 2026-12-10 (`SCHEMA_VERSION = 6`, `SKILL_VERSION = "24"`, `MemorySchema.VERSION = 9`)  
 **Historical specs & handover pages:** [docs/archive/2026-12-05/](archive/2026-12-05/)
 
 Jarvis is a **zero-server**, offline-first personal assistant built on **Kotlin Multiplatform** (`shared/commonMain`) + **Android Jetpack Compose** (`app/`), backed directly by **Neo4j AuraDB** and **Gemini** (Gemini Live voice + Gemini Web skill).
@@ -13,7 +13,7 @@ Jarvis is a **zero-server**, offline-first personal assistant built on **Kotlin 
 | --- | --- | --- | --- |
 | **1. Storage & Memory** | Official **PARA** | `Area`, `Project`, `Resource`, `Archive`, unified `Note` (`kind`) | **Gemini Skill + Neo4j** |
 | **2. Execution & Review** | Official **GTD + BuJo** | `Capture` (Inbox), `Task` (`waiting_on`, `fit`, `horizon`, `migration_count`, `last_migrated_at`), `Appointment` | **Hybrid** (App acts/captures; Skill clarifies/files) |
-| **3. AI Coach Edge** | Readiness & Hurdles | `Routine`, `Obstacle` (`BLOCKS`), `Note {kind: 'protocol'}` (`RESOLVES`), `Person`, `State` (7 slots), `Event`, `AskWindow`, `Talk` | **Skill writes**; **App** computes pure day/readiness math |
+| **3. AI Coach Edge** | Readiness & Hurdles | `Routine`, `Obstacle` (`BLOCKS`), `Resolution` (`RESOLVES`), `Note {kind: 'protocol'}` (`RESOLVES`), `Experience` (`SUPPORTS` -> `Conclusion`), `Person`, `State` (7 slots), `Event`, `AskWindow`, `Talk` | **Skill writes**; **App** computes pure day/readiness & `CheckInScore` math |
 | **4. Sync Bus (CQRS)** | Offline-first Outbox | `Basics`, `PhoneChange`, `PhoneSync`, `Contract` | **App writes `PhoneChange`**; **Gemini settles & bumps `PhoneSync`** |
 
 ---
@@ -31,7 +31,7 @@ Jarvis is a **zero-server**, offline-first personal assistant built on **Kotlin 
    - **Never** directly edits PARA containers (`Area`, `Project`, `Resource`, `Archive`). `Structure` is strictly view-only on mobile.
    - `TimedReminders` handles OS alarm scheduling only for synced `:Want.next_nudge_at` reminders (no separate client reminder database).
 
-2. **Gemini Web Skill (`SKILL_VERSION = "21"`):**
+2. **Gemini Web Modular Skills (`jarvis` Core Kernel `v24`, ~34k chars + `jarvis-coach` `v2` + `jarvis-audit` `v1` + `jarvis-ledger` `v2` + `jarvis-usage` `v5`):**
    - Clarifies `Capture` inbox items into PARA / GTD / BuJo nodes via strict Cypher templates (`SkillParts.kt`), including `UNWIND` batch shapes (`shape.batchSaid`, `shape.batchTasks`, `shape.batchNotes`, `shape.settleCaptures`) across up to 50 `Capture`s / 100 `PhoneChange`s per turn, and allocates monotonic `<KIND>-<num>` execution codes via `:Counter {id: 'codes'}`.
    - Settles `PhoneChange` rows (`applied` / `rejected` / `needs-asking`, including `set_horizon`, `set_fit`, `wait_for`, `add_task`, and extended `move_date`) and bumps `PhoneSync.version` so the phone refreshes cleanly.
    - Records `transition` and `nudge_planned` `:Event` history on state/time/step mutations (`was IS NULL` filters out rollback snapshots in timeline reads).
