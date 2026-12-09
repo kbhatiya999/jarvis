@@ -105,6 +105,13 @@ object LocalGraphContext {
             val prefix = entry?.homeKind?.takeIf { it.isNotBlank() } ?: "Home"
             parts += "IN: $prefix $parentTitle"
         }
+        entry?.originQuote?.trim()?.takeIf { it.isNotEmpty() && (includePrivate || entry.visibility == "normal") }?.let {
+            parts += "FROM: \"${it.take(180)}\""
+        }
+        entry?.auditReason?.trim()?.takeIf { it.isNotEmpty() && (includePrivate || entry.visibility == "normal") }?.let { reason ->
+            val mark = entry.auditMark?.takeIf { it.isNotBlank() }?.let { "$it — " } ?: ""
+            parts += "audit: $mark${reason.take(160)}"
+        }
         val hurdleTexts = ws?.hurdles.orEmpty()
             .filter { (includePrivate || it.visibility == "normal") && it.matches(itemId, resolvedTitle) }
             .map { h ->
@@ -223,7 +230,10 @@ object LocalGraphContext {
               left(coalesce(n.body, ''), 260) AS body,
               coalesce(h.title, a.title) AS home_title,
               [(o:Obstacle)-[:BLOCKS]->(n) WHERE NOT coalesce(o.status, 'active') IN ['resolved', 'dropped', 'done'] | o.title][..3] AS blocks,
-              [(n)-[:DEPENDS_ON]->(d:Want) | coalesce(d.code + ' ', '') + d.title][..4] AS depends_on
+              [(n)-[:DEPENDS_ON]->(d:Want) | coalesce(d.code + ' ', '') + d.title][..4] AS depends_on,
+              head([(n)-[:FROM]->(fe:Event) WHERE fe.title IS NOT NULL | left(fe.title, 220)]) AS origin_quote,
+              n.audit_mark AS audit_mark,
+              n.audit_reason AS audit_reason
         """.trimIndent()
         val params = JsonObject(
             mapOf(
@@ -255,8 +265,13 @@ object LocalGraphContext {
                 val home = rowStr(row, "home_title")?.let { "in=$it" }
                 val blocks = rowList(row, "blocks").takeIf { it.isNotEmpty() }?.let { "blocked_by=${it.joinToString(", ")}" }
                 val deps = rowList(row, "depends_on").takeIf { it.isNotEmpty() }?.let { "depends_on=${it.joinToString(", ")}" }
+                val from = rowStr(row, "origin_quote")?.trim()?.takeIf { it.isNotEmpty() }?.let { "from=\"${it.take(180)}\"" }
+                val audit = rowStr(row, "audit_reason")?.trim()?.takeIf { it.isNotEmpty() }?.let { r ->
+                    val mk = rowStr(row, "audit_mark")?.takeIf { it.isNotBlank() }?.let { "$it: " } ?: ""
+                    "audit=\"$mk${r.take(160)}\""
+                }
                 val body = rowStr(row, "body")?.trim()?.takeIf { it.isNotEmpty() }?.let { "notes=\"${it.take(180)}\"" }
-                listOfNotNull(code, "\"$title\"", status?.let { "status=$it" }, created, due, nudge, home, blocks, deps, body)
+                listOfNotNull(code, "\"$title\"", status?.let { "status=$it" }, created, due, nudge, home, from, audit, blocks, deps, body)
                     .joinToString(", ")
             }
         } catch (_: Exception) {

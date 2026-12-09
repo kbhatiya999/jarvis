@@ -36,7 +36,28 @@ data class AttentionItem(
 
 object AttentionDetector {
     private const val DAY_MS = 24 * 3_600_000L
+    const val STALE_CLARIFY_AGE_MS = 7 * 24 * 3_600_000L
     private val CLOSED_STATUSES = setOf("done", "dropped", "declined", "lapsed", "archived")
+
+    fun isStaleClarify(c: CatalogueEntry, ws: WorkingSet?, now: Long): Boolean {
+        if (c.archived || c.visibility == "vault" || c.status in CLOSED_STATUSES) return false
+        if (!c.nudgeAction.equals("clarify", ignoreCase = true)) return false
+        if (!c.auditMark.equals("review", ignoreCase = true) && !c.auditMark.equals("ungrounded", ignoreCase = true)) return false
+        val created = c.createdMs ?: return false
+        if (now - created <= STALE_CLARIFY_AGE_MS) return false
+        if (c.homeKind == "Project" || c.servesId != null) return false
+        if (c.blockedBy.isNotEmpty() || c.needs.isNotEmpty()) return false
+        if (ws?.hurdles.orEmpty().any { it.matches(c.id, c.title) }) return false
+        return true
+    }
+
+    fun staleClarifyItems(
+        catalogue: List<CatalogueEntry>,
+        ws: WorkingSet?,
+        now: Long,
+    ): List<CatalogueEntry> = catalogue
+        .filter { isStaleClarify(it, ws, now) }
+        .sortedBy { it.createdMs ?: Long.MAX_VALUE }
 
     fun scan(
         catalogue: List<CatalogueEntry>,
@@ -52,10 +73,13 @@ object AttentionDetector {
     ): List<AttentionItem> {
         val out = ArrayList<AttentionItem>()
 
-        // 0. Small Win #6: Evolved Gemini nuance follow-ups (`nudge_action == "clarify"` with non-blank `nudge_reason`).
+        // 0. Small Win #6: Evolved Gemini nuance follow-ups (`nudge_action == "clarify"` with non-blank `nudge_reason`),
+        // suppressing >7d unlinked `audit_mark: 'review'|'ungrounded'` items (e.g. old test reminders) out of voice wakes.
+        val suppressedClarifyIds = catalogue.filter { isStaleClarify(it, ws, now) }.map { it.id }.toSet()
         data class ClarifySpec(val id: String, val code: String?, val title: String, val reason: String, val visibility: String, val dueMs: Long?)
         val clarifyById = LinkedHashMap<String, ClarifySpec>()
         fun addClarify(id: String, code: String?, title: String, action: String?, reason: String?, vis: String, dueMs: Long?) {
+            if (id in suppressedClarifyIds) return
             if (!action.equals("clarify", ignoreCase = true)) return
             val q = reason?.trim()?.takeIf { it.isNotEmpty() } ?: return
             clarifyById[id] = ClarifySpec(id, code, title, q, vis, dueMs)
@@ -85,9 +109,11 @@ object AttentionDetector {
                 weight = AttentionKind.NUANCE_FOLLOWUP.weight,
                 openingLine = line,
                 contextHint = "ATTENTION COACH (NUANCE_FOLLOWUP) for $ref: Ask ONLY Gemini's evolved follow-up question verbatim (\"${sp.reason}\"). " +
-                    "Do NOT repeat broad generic routine questions and do NOT stall in consult_mind. " +
-                    "As soon as the user answers, immediately say briefly \"Got it, opening Gemini now to update that.\" " +
-                    "and call hand_to_gemini(topic=\"[NUANCE_FOLLOWUP answer to: ${sp.reason}] -> <exact user answer/values>\", confirmed=\"true\"), then call end_conversation.",
+                    "ANSWER-FIRST & NO-STALL RULE: NEVER say \"I'm checking details\" or \"details will be ready soon\" without calling a tool. " +
+                    "If the user asks a meta-question (\"what is this about?\", \"what should happen to it?\", \"can you explain first?\"), " +
+                    "answer directly first using LOCAL CONTEXT (`created`, `IN`, `FROM` origin quote, `audit`, `Siblings`) or `consult_mind(kind=\"question\")` in that turn—do NOT call `hand_to_gemini` until they state an explicit decision or confirm (offer to archive/drop if an old one-off reminder). " +
+                    "Once they give a concrete answer or decision, say briefly \"Got it, opening Gemini now to update that.\" " +
+                    "and call hand_to_gemini(topic=\"[NUANCE_FOLLOWUP answer to: ${sp.reason}] -> <exact user decision/values>\", confirmed=\"true\"), then call end_conversation.",
                 visibility = sp.visibility,
                 dueMs = sp.dueMs,
                 nextNudgeMs = sp.dueMs,
@@ -192,9 +218,10 @@ object AttentionDetector {
         val escalated = CoachingModes.escalateHardDeadlines(out, pacer, neglect, hurdles)
         val merged = ArrayList<AttentionItem>(escalated.size + 4)
         merged += escalated
+        val codesById = catalogue.associate { it.id to it.code }
         if (slots.isNotEmpty() && day.isNotBlank()) {
             merged += CoachingModes.transitions(slots, now, day, describe, dayMode)
-            merged += CoachingModes.postEvents(slots, now, day, pacer, neglect, hurdles, describe, dayMode)
+            merged += CoachingModes.postEvents(slots, now, day, pacer, neglect, hurdles, describe, dayMode, ws = ws, codesById = codesById)
         }
         // 4. Small Win #4: Fractal Alignment vertical drift candidates.
         FractalAlignment.scan(catalogue, ws, slots, now, startOfDayMs).items.forEach { d ->
@@ -240,6 +267,7 @@ object AttentionDetector {
             if (visibility == "normal" && title.isNotBlank()) append(" (“$title”)")
         }
         val hint = "ATTENTION COACH (${kind.name}): Ask only about $ref to $goal. " +
+            "ANSWER-FIRST & NO-STALL RULE: NEVER claim \"details will be ready soon\" without calling a tool. If the user asks a meta-question (\"what is this about?\", \"what should happen?\") before deciding, answer directly first using LOCAL CONTEXT (`created`, `IN`, `FROM`, `Siblings`) or `consult_mind(kind=\"question\")`, and wait for their explicit confirmation before calling `hand_to_gemini`. " +
             "SINGLE-FIELD PATH: If the user gives a clean single-field value (`essential` true/false, `win_start`/`win_end` HH:MM, `prep_lead_min`, clean `due_at` YYYY-MM-DDTHH:MM, or `day_mode`), call `set_item_field` (dispatches cleanly via Gemini auto-return). " +
             "HEAVY/NUANCED PATH (Chrome): If they state a nuanced, conditional, or parent-level rule (e.g., \"this tactic is flexible, but the parent outcome/standard is essential\" or \"only on certain days/conditions\"), " +
             "do NOT stall calling consult_mind—immediately say briefly \"Got it, opening Gemini now to update that.\" " +

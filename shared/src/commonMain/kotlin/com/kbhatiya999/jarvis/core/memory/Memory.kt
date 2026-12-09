@@ -3139,6 +3139,34 @@ class Memory internal constructor(
             )
     }
 
+    /** Quick Win: Returns >7d unlinked `audit_mark: 'review'|'ungrounded'` clarify items suppressed from voice wakes. */
+    fun staleClarifyItems(): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> =
+        AttentionDetector.staleClarifyItems(projectedCatalogue(), currentWorkingSet(), now)
+
+    /** Quick Win: Dispatches an atomic `@jarvis` archive pass for stale ungrounded items with `autoReturn = true`. */
+    fun archiveStaleItems(items: List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry>): String {
+        if (items.isEmpty()) return "No stale ungrounded items to archive."
+        val host = handOffHost ?: return "This device cannot open Gemini."
+        val targets = items.map { c ->
+            buildString {
+                if (!c.code.isNullOrBlank()) append("${c.code} ")
+                append("id=${c.id}")
+                if (c.visibility == "normal" && c.title.isNotBlank()) append(" (“${c.title}”)")
+            }
+        }
+        val composed = GeminiPromptComposer.composeArchiveStale(targets, jarvis.agent.clock.nowForPrompt())
+        handOffStarted()
+        settings.addPendingHandOff(PendingHandOff(HandOff.requestOf(composed), now))
+        jarvis.chats.note(Message.ROUTE, "archive stale dispatched · ${items.joinToString(", ") { it.code ?: it.id }}")
+        scheduleFollowUp()
+        scope.launch {
+            val liveSync = kotlinx.coroutines.withTimeoutOrNull(1_500L) { readPhoneSyncVersion() }
+            if (liveSync != null) lastHandOffSyncVersion = liveSync
+        }
+        host.prepareForLaunch()
+        return if (settings.handOffInBrowser) host.dispatchOnWeb(composed, autoReturn = true) else host.dispatchHandOff(composed, interactive = true, target = GeminiTarget.DEFAULT, autoReturn = true)
+    }
+
     /** Small Win #5 + #7: Composes a `@jarvis` update for complex/nuanced [item], marks converted, and launches Chrome with `autoReturn = true`. */
     fun dispatchAttentionFix(item: AttentionItem, decision: String): String {
         val host = handOffHost ?: return "This device cannot open Gemini."

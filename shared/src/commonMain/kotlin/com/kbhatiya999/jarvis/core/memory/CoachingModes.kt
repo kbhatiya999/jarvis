@@ -16,7 +16,23 @@ object CoachingModes {
     const val POST_EVENT_WINDOW_MS = 45 * 60_000L
     const val CHECKPOINT_DELAY_MS = 15 * 60_000L
     const val CHECKPOINT_WINDOW_MS = 35 * 60_000L
+    const val BOUNDARY_OVERRUN_WINDOW_MS = 4 * 3_600_000L
     const val RESCUE_IGNORE_THRESHOLD = 2
+
+    private val BOUNDARY_KEYWORDS = listOf(
+        "shutdown",
+        "end office work",
+        "end work",
+        "work cutoff",
+        "stop working",
+    )
+
+    fun isBoundaryShutdown(title: String, code: String? = null): Boolean {
+        if (code.equals("ROUTINE-28", ignoreCase = true)) return true
+        val low = title.trim().lowercase()
+        if (low.isEmpty()) return false
+        return BOUNDARY_KEYWORDS.any { it in low }
+    }
 
     private fun spokenName(title: String, visibility: String): String =
         if (visibility == "normal" && title.isNotBlank()) "“$title”" else "a private item"
@@ -104,16 +120,27 @@ object CoachingModes {
         hurdles: List<WorkingSet.Hurdle>,
         describe: (Long) -> String,
         dayMode: DayMode = DayMode.OFFICE,
+        ws: WorkingSet? = null,
+        codesById: Map<String, String?> = emptyMap(),
     ): List<AttentionItem> {
         val out = ArrayList<AttentionItem>()
+        val openHards = ws?.deadlines.orEmpty()
+            .filter { it.hard && it.visibility == "normal" && (it.dueMs == null || it.dueMs <= now + 36 * 3_600_000L) }
+            .sortedBy { it.dueMs ?: Long.MAX_VALUE }
         slots.forEach { s ->
             if (!s.essential || !s.open || DayMode.shouldSuppress(s.title, dayMode)) return@forEach
             val endMs = s.endMs
             val startMs = s.startMs
             val isStartOnly = endMs == null && startMs != null
             val anchorMs = endMs ?: startMs ?: return@forEach
+            val code = codesById[s.routineId]
+            val isBoundary = isBoundaryShutdown(s.title, code)
             val startAt = anchorMs + if (isStartOnly) CHECKPOINT_DELAY_MS else POST_EVENT_DELAY_MS
-            val untilAt = anchorMs + if (isStartOnly) CHECKPOINT_WINDOW_MS else POST_EVENT_WINDOW_MS
+            val untilAt = anchorMs + when {
+                isStartOnly && isBoundary -> BOUNDARY_OVERRUN_WINDOW_MS
+                isStartOnly -> CHECKPOINT_WINDOW_MS
+                else -> POST_EVENT_WINDOW_MS
+            }
             if (now !in startAt..untilAt) return@forEach
             val key = "${s.routineId}|$day:${AttentionKind.POST_EVENT.name}"
             val ignores = ignoreCountFor(s.routineId, key, pacer, neglect)
@@ -121,32 +148,60 @@ object CoachingModes {
             val vis = s.visibility
             val name = spokenName(s.title, vis)
             val hurdle = if (rescue) matchingHurdle(s.routineId, s.title, hurdles) else null
-            val line = if (rescue) {
-                if (hurdle != null) {
-                    "Let's unblock $name—your essential checkpoint at ${describe(anchorMs)} slipped again. Earlier blocker was “${hurdle.title}”. What blocked you now, and what's one 5-minute step?"
-                } else {
-                    "Let's unblock $name—this essential routine slipped multiple times after ${describe(anchorMs)}. What's the concrete blocker, and what's a 5-minute unblocking step or if-then rule?"
-                }
-            } else if (isStartOnly) {
-                "Quick checkpoint follow-up on $name (started ${describe(anchorMs)}): did you complete it, or did something block it?"
-            } else {
-                "Quick check on essential routine $name (${describe(anchorMs)} window ended): did you finish it, or what got in the way?"
+            val eveningImpacts = if (isBoundary && vis == "normal") {
+                slots.filter {
+                    it.routineId != s.routineId && it.essential && it.open &&
+                        it.visibility == "normal" && !DayMode.shouldSuppress(it.title, dayMode)
+                }.take(2).map { it.title }
+            } else emptyList()
+            val topHard = openHards.firstOrNull()
+            val hardSummary = topHard?.let { d ->
+                d.title + (d.dueMs?.let { " (due ${describe(it)})" } ?: "")
             }
-            val hint = if (rescue) {
-                rescueContextHint(s.routineId, null, s.title, vis, AttentionKind.POST_EVENT.name, ignores)
-            } else {
-                "ATTENTION COACH (POST_EVENT_CHECK): Post-${if (isStartOnly) "checkpoint" else "window"} follow-up for essential routine $name (id=${s.routineId}). " +
-                    "If they completed or partially did it, call mark(item=\"${s.routineId}\", outcome=\"done|partial|skipped\"). " +
-                    "If they name a miss reason, blocker, reschedule, or routine change, say briefly \"Got it, opening Gemini now to update that.\" " +
-                    "and call hand_to_gemini(topic=\"<exact outcome/blocker/fix>\", confirmed=\"true\"), then call end_conversation."
+            val impactClause = buildString {
+                if (eveningImpacts.isNotEmpty()) append("evening essentials still open: ${eveningImpacts.joinToString(", ")}")
+                if (hardSummary != null) {
+                    if (isNotEmpty()) append("; ")
+                    append("protecting sleep before $hardSummary")
+                }
+                if (isEmpty()) append("protecting your sleep floor and tomorrow's schedule")
+            }
+            val line = when {
+                isBoundary -> if (hardSummary != null) {
+                    "Boundary overrun on $name (${describe(anchorMs)} cutoff passed): finishing critical pre-deadline work ($hardSummary) is valid crunch, with $impactClause. What's your hard stop time tonight, and should we switch tomorrow to WFH or defer a morning block?"
+                } else {
+                    "Boundary overrun on $name (${describe(anchorMs)} cutoff passed), with $impactClause. What is your hard stop time tonight so work doesn't cut into sleep?"
+                }
+                rescue && hurdle != null ->
+                    "Let's unblock $name—your essential checkpoint at ${describe(anchorMs)} slipped again. Earlier blocker was “${hurdle.title}”. What blocked you now, and what's one 5-minute step?"
+                rescue ->
+                    "Let's unblock $name—this essential routine slipped multiple times after ${describe(anchorMs)}. What's the concrete blocker, and what's a 5-minute unblocking step or if-then rule?"
+                isStartOnly ->
+                    "Quick checkpoint follow-up on $name (started ${describe(anchorMs)}): did you complete it, or did something block it?"
+                else ->
+                    "Quick check on essential routine $name (${describe(anchorMs)} window ended): did you finish it, or what got in the way?"
+            }
+            val hint = when {
+                isBoundary ->
+                    "BOUNDARY OVERRUN COACH (POST_EVENT_CHECK) for $name (${code ?: "id=${s.routineId}"}): " +
+                        "Never log a passive missed event alone. Validate critical hard-deadline crunch while locking a tonight hard stop time; confirm tonight essential salvage (quick meal fallback, missed cab backup, skip non-essential late chores) and tomorrow protection ($hardSummary, 7-8h sleep floor, optional WFH DayMode). " +
+                        "As soon as the user gives a stop time, reason, or recovery plan, immediately say briefly \"Got it, opening Gemini now to run boundary recovery and protect tomorrow.\" " +
+                        "and call hand_to_gemini(topic=\"Boundary overrun: <their exact stop time, crunch/reason, tonight salvage, and tomorrow DayMode choice>\", confirmed=\"true\"), then call end_conversation."
+                rescue ->
+                    rescueContextHint(s.routineId, code, s.title, vis, AttentionKind.POST_EVENT.name, ignores)
+                else ->
+                    "ATTENTION COACH (POST_EVENT_CHECK): Post-${if (isStartOnly) "checkpoint" else "window"} follow-up for essential routine $name (${code ?: "id=${s.routineId}"}). " +
+                        "If they completed or partially did it, call mark(item=\"${s.routineId}\", outcome=\"done|partial|skipped\"). " +
+                        "If they report still working past a shutdown cutoff, a miss reason, blocker, reschedule, or routine change, say briefly \"Got it, opening Gemini now to update that.\" " +
+                        "and call hand_to_gemini(topic=\"<exact outcome/overrun/blocker/fix>\", confirmed=\"true\"), then call end_conversation."
             }
             out += AttentionItem(
                 key = key,
                 itemId = s.routineId,
-                code = null,
+                code = code,
                 title = s.title,
                 kind = AttentionKind.POST_EVENT,
-                weight = AttentionKind.POST_EVENT.weight + if (rescue) 15 else 0,
+                weight = AttentionKind.POST_EVENT.weight + if (rescue || isBoundary) 15 else 0,
                 openingLine = line,
                 contextHint = hint,
                 visibility = vis,
@@ -241,7 +296,11 @@ object CoachingModes {
             val isStartOnly = endMs == null && startMs != null
             val anchorMs = endMs ?: startMs ?: return@forEach
             val postAt = anchorMs + if (isStartOnly) CHECKPOINT_DELAY_MS else POST_EVENT_DELAY_MS
-            val untilAt = anchorMs + if (isStartOnly) CHECKPOINT_WINDOW_MS else POST_EVENT_WINDOW_MS
+            val untilAt = anchorMs + when {
+                isStartOnly && isBoundaryShutdown(s.title) -> BOUNDARY_OVERRUN_WINDOW_MS
+                isStartOnly -> CHECKPOINT_WINDOW_MS
+                else -> POST_EVENT_WINDOW_MS
+            }
             if (now <= untilAt) {
                 consider(postAt, "${s.routineId}|$day:${AttentionKind.POST_EVENT.name}", s.routineId, AttentionKind.POST_EVENT)
             }

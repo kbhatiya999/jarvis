@@ -48,6 +48,8 @@ data class CatalogueEntry(
     /** Small Win #6: Pending Gemini-evolved follow-up (`n.nudge_action`, `n.nudge_reason`). */
     val nudgeAction: String? = null,
     val nudgeReason: String? = null,
+    /** Quick Win: Original `[:FROM]->(Event)` quote that created this node. */
+    val originQuote: String? = null,
 )
 
 /**
@@ -103,7 +105,8 @@ RETURN n.id AS id,
   n.audit_mark AS audit_mark, n.audit_reason AS audit_reason,
   n.essential IS NOT NULL AS essential_set,
   (n:Routine AND (n.target_per_period IS NOT NULL OR n.every_days IS NOT NULL)) AS has_quota,
-  n.nudge_action AS nudge_action, n.nudge_reason AS nudge_reason
+  n.nudge_action AS nudge_action, n.nudge_reason AS nudge_reason,
+  head([(n)-[:FROM]->(fe:Event) WHERE fe.title IS NOT NULL | left(fe.title, 220)]) AS origin_quote
 LIMIT 5000
 """.trim()
 
@@ -141,6 +144,7 @@ LIMIT 5000
         hasQuota = o.bool("has_quota") == true,
         nudgeAction = o.str("nudge_action"),
         nudgeReason = o.str("nudge_reason"),
+        originQuote = o.str("origin_quote"),
     )
 
     fun save(platform: Platform, entries: List<CatalogueEntry>, readAt: Long, connection: String) {
@@ -165,6 +169,7 @@ LIMIT 5000
                     "next_actions" to JsonPrimitive(e.nextActions), "audit_mark" to JsonPrimitive(e.auditMark), "audit_reason" to JsonPrimitive(e.auditReason),
                     "essential_set" to JsonPrimitive(e.essentialSet), "has_quota" to JsonPrimitive(e.hasQuota),
                     "nudge_action" to JsonPrimitive(e.nudgeAction), "nudge_reason" to JsonPrimitive(e.nudgeReason),
+                    "origin_quote" to JsonPrimitive(e.originQuote),
                 ))
             }),
         )).toString())

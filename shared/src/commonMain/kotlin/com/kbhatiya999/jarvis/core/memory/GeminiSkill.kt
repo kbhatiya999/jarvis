@@ -16,7 +16,7 @@ object GeminiSkill {
         "you can do, wants to look back or plan ahead, or asks you to sort what they have told you."
 
     const val USAGE_NAME = "jarvis-usage"
-    const val USAGE_VERSION = 2
+    const val USAGE_VERSION = 4
     const val USAGE_DESCRIPTION = "Translates plain-language notes, links, questions, and coaching nuance into invariant-safe @jarvis instructions before calling @jarvis."
 
     data class SkillSpec(
@@ -76,6 +76,10 @@ Do not invent schema queries yourself; delegate every Neo4j read/write to `@jarv
 14. **Distinguish bounded routines from point-in-time checkpoints:** Give bounded work/habit blocks both `win_start` and `win_end`, but leave `win_end = null` on `<= 5 min` triggers/cutoffs (`win_start` + `prep_lead_min`, or `due_at`) rather than inventing fake windows.
 15. **Split bundled start/end bookend routines:** Split bundled routines like *"start and end work on time"* into two separate owning-Area checkpoints (Morning Launch and Evening Shutdown) instead of forcing a single rigid 10-hour window.
 16. **Atomic `@jarvis` turn execution:** Bundle all node property updates, link repairs (`DEPENDS_ON` / `IN`), and a single trailing `SHAPE_PHONE_SYNCED` bump in one turn so the phone never syncs a half-applied state.
+17. **Boundary Overrun Cascade:** Whenever an evening shutdown checkpoint is overrun by late work, never translate that into a passive `missed` event alone — instruct `@jarvis` to execute a 3-step recovery before bumping `PhoneSync`: (a) validate crunch vs. chronic drift, record `boundary_overrun`, lock a tonight hard stop-time, salvage passed `essential` evening items (quick meal fallback, morning backup commute for missed cab cutoff), and skip non-essential late chores; (b) protect a 7–8h sleep floor against tomorrow's earliest hard deadline by proposing `DayMode` (`WFH`) or deferring non-essential morning blocks; and (c) check the 7-day `boundary_overrun` count and escalate to a WOOP `:Obstacle` + `:Protocol` if `>= 2`.
+18. **Capture-time specificity & ephemeral timer gate:** Do not promote ungrounded/ambiguous captures (bare nouns or pronouns with no named system, object, or `Project`) or short-fuse `<= 30 min` test timers into permanent `:Task:Want` nodes; file unclarified fragments as `status: 'draft', audit_mark: 'ungrounded'` `:Note`s with `Talk` context or discard obvious STT/mic test noise.
+19. **Stale ungrounded auto-archive:** During `@jarvis audit`, auto-archive unlinked `audit_mark: 'review'` or `'ungrounded'` captures older than `7 days` whose original window/timer has expired instead of setting `nudge_action = 'clarify'` for voice interruption.
+20. **STT-error merge & archive:** When a capture is reported as an STT transcription mistake (for example *"rent"* for *"rant"*), check Neo4j for an existing canonical node first: merge any unique `FROM` origin quotes/notes onto the canonical node, link `canonical -[:SUPERSEDES]-> corrupted`, and move the corrupted node to `IN -> Archive` (`status = 'dropped'`); if standalone with no duplicate, fix `title`/`body` in place with a concise `[STT fix]` note (never hard `DETACH DELETE` if unique context existed).
 """.trimStart()
 
     /** The skill's instructions: paste these into Gemini's "instructions" field. */

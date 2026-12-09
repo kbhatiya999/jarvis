@@ -21,7 +21,18 @@ object GeminiPromptComposer {
             if (intent.title.isNotBlank()) append(" (“").append(intent.title.trim()).append("”)")
         }
         val decision = intent.userDecision.trim()
+        val lowDecision = decision.lowercase()
+        val isBoundaryOverrun = CoachingModes.isBoundaryShutdown(intent.title, intent.code) ||
+            "boundary overrun" in lowDecision ||
+            "still working" in lowDecision ||
+            "overrun" in lowDecision ||
+            "shutdown" in lowDecision
         val actionHint = when {
+            isBoundaryOverrun && (intent.kind.trim().uppercase() == AttentionKind.POST_EVENT.name || "boundary overrun" in lowDecision || "still working" in lowDecision) ->
+                "BOUNDARY OVERRUN CASCADE (never log a passive `missed` event alone): Execute this 3-step Cascade Recovery in one atomic turn before bumping SHAPE_PHONE_SYNCED:\n" +
+                    "  (a) Tonight salvage: record `:Event {type: 'boundary_overrun'}` ABOUT this shutdown checkpoint (`ROUTINE-28`), set a hard tonight stop-time check-in (`next_nudge_at`, using the user's stated stop-time or 22:15-22:30 if unstated), adapt passed evening `essential` items (convert evening meal / `ROUTINE-27` to a 10-min low-friction fallback + note in `body`, flag missed `ROUTINE-24` 8:00 PM cab cutoff for an early-morning backup commute check), and mark non-essential late chores (`ROUTINE-18`) skipped tonight to protect sleep.\n" +
+                    "  (b) Tomorrow / week protection: inspect tomorrow's earliest `hard` deadlines (e.g., `TASK-68` / `TASK-32` at 09:00 AM) and morning office commute (`ROUTINE-25` leave home ready by 9:40 AM), protect a 7-8h sleep window (`ROUTINE-14`), and if bedtime shifts past 10:30 PM or crunch continues, log/recommend switching tomorrow's `DayMode` (`WFH` vs `Office` if flexible) or deferring non-essential morning blocks later in the day.\n" +
+                    "  (c) Chronic drift escalation: count `:Event {type: 'boundary_overrun'}` on `ROUTINE-28` / shutdown checkpoints in the last 7 days; if `>= 2` overruns in 7 days (chronic boundary drift vs. single crunch), create/update a WOOP `(:Obstacle:Note)-[:BLOCKS]->(w)` + concrete if-then `(:Note {kind: 'protocol'})-[:RESOLVES]->(o)` via `file an Obstacle` for habitual late-work spillover."
             intent.rescue ->
                 "RESCUE / WOOP update: File or link a recurring blocker as `(:Obstacle:Note)-[:BLOCKS]->(w)` + concrete if-then `(:Note {kind: 'protocol'})-[:RESOLVES]->(o)` via `file an Obstacle`, and apply any realistic deadline/window/next-step update via SHAPE_EDIT_ITEM or SHAPE_ROUTINE (never casually drop an essential routine or hard deadline)."
             intent.kind.trim().uppercase() == AttentionKind.NUANCE_FOLLOWUP.name ->
@@ -53,7 +64,7 @@ object GeminiPromptComposer {
             append("NEVER ask clarifying questions in the Chrome reply (the user does not reply in Chrome). ")
             append("Autonomous-first: if parent Area/Project/Want links or existing schedule patterns make a reasonable choice clear, commit the write now, append a concise 1-line assumption note in `body` so it is auditable and easy to override later, and clear `nudge_action = null, nudge_reason = null`. ")
             append("Only if genuinely conflicting or too nuanced to guess safely, write ONE refined, progressive detail-level question (targeting the specific missing condition, parent container, or fallback rule—never repeating the broad opener) onto the node's `nudge_reason` with `nudge_action = 'clarify'` (and `next_nudge_at` near now) so the phone coach asks that evolved question next.\n")
-            append("Invariants: use canonical SHAPE_* Cypher writes only; keep a single owning `[:IN]` home; never mint 1-line micro-inventory :Note nodes or 1-note ad-hoc :Resource nodes (append to any owning living :Note via SHAPE_APPEND_NOTE instead). Whenever moving any item's `due_at` to a future date (> today), set `next_nudge_at` to the new check-in time, clear stale `window_end = null`, and move `horizon` off `'today'` so the phone does not re-remind early.\n")
+            append("Invariants: use canonical SHAPE_* Cypher writes only; keep a single owning `[:IN]` home; never mint 1-line micro-inventory :Note nodes or 1-note ad-hoc :Resource nodes (append to any owning living :Note via SHAPE_APPEND_NOTE instead). Whenever moving any item's `due_at` to a future date (> today), set `next_nudge_at` to the new check-in time, clear stale `window_end = null`, and move `horizon` off `'today'` so the phone does not re-remind early. STT error rule: whenever an STT transcription mistake is reported (e.g., \"rent\" vs \"rant\"), check Neo4j for an existing canonical node first—copy unique `FROM` quotes/notes to the canonical node, link `canonical -[:SUPERSEDES]-> corrupted`, clear `nudge_action`/`audit_mark`, and move the corrupted node to `Archive` (`status = 'dropped'`); if standalone with no duplicate, fix `title`/`body` in place with a concise `[STT fix]` note (never leave shadow duplicates active).\n")
             append("Finish by bumping PhoneSync via SHAPE_PHONE_SYNCED so the phone auto-returns in 0s.\n")
             append("(context: now=").append(nowLocal)
             append(", source=").append(if (intent.rescue) "voice_rescue" else "voice_attention")
@@ -89,7 +100,7 @@ object GeminiPromptComposer {
         } else {
             append("3. Seed missing WOOP `(:Obstacle:Note)-[:BLOCKS]->(w)` + concrete if-then `(:Note {kind:'protocol'})-[:RESOLVES]->(o)` pairs on any repeatedly pushed/stalled active items.\n")
         }
-        append("4. Normalize checkpoints & split bookend routines: keep `win_end = null` (with `prep_lead_min` 20-30m) on <=5 min point-in-time triggers/cutoffs (`ROUTINE-24`, `ROUTINE-25`, `ROUTINE-26`), and split bundled 'start/end X' routines (like `ROUTINE-11`: Start/end office work) into two separate Area checkpoints (**Morning Work Launch** `9:30 AM` `win_start=570, win_end=null` and **Evening Work Shutdown** `7:00 PM` `win_start=1140, win_end=null`).\n")
+        append("4. Normalize checkpoints & split bookend routines: keep `win_end = null` (with `prep_lead_min` 20-30m) on <=5 min point-in-time triggers/cutoffs (`ROUTINE-24`, `ROUTINE-25`, `ROUTINE-26`), split bundled 'start/end X' routines (like `ROUTINE-11`: Start/end office work) into two separate Area checkpoints (**Morning Work Launch** `9:30 AM` `win_start=570, win_end=null` and **Evening Work Shutdown** `7:00 PM` `win_start=1140, win_end=null`), auto-archive unlinked `audit_mark: 'review' | 'ungrounded'` captures older than 7 days instead of setting `nudge_action = 'clarify'`, and merge any STT-corrupted duplicate via `SUPERSEDES` + `Archive` (`status = 'dropped'`).\n")
         append("5. Never ask clarifying questions in Chrome; commit safe cleanup autonomously in this turn (log assumptions in `body` or write `nudge_action='clarify'` + `nudge_reason` if genuinely ambiguous) and finish with ONE trailing SHAPE_PHONE_SYNCED bump so Jarvis auto-returns atomically in 0s.")
     }
 
@@ -97,5 +108,11 @@ object GeminiPromptComposer {
     fun composeDayMode(mode: DayMode, reason: String, nowLocal: String): String = buildString {
         append("@jarvis note today's Day Mode is **${mode.label}** (${reason.trim().ifEmpty { mode.id }}, $nowLocal).\n")
         append("Action: Log or update today's State / Day Mode note cleanly (note any office-commute suppression for WFH/Weekend today; never ask clarifying questions in Chrome) and finish with SHAPE_PHONE_SYNCED so the phone auto-returns in 0s.")
+    }
+
+    /** Quick Win: Archives stale unlinked `> 7d` `review`/`ungrounded` captures cleanly (with `SUPERSEDES` duplicate check). */
+    fun composeArchiveStale(targets: List<String>, nowLocal: String): String = buildString {
+        append("@jarvis archive these stale ungrounded items ($nowLocal): ${targets.joinToString("; ")}.\n")
+        append("Action: For each listed node, check if an existing canonical item covers the real topic (if so, copy unique `FROM` quotes/notes onto the canonical item and link `canonical -[:SUPERSEDES]-> stale`). Clear `nudge_action = null, nudge_reason = null, audit_mark = null, audit_reason = null`, set `status = 'dropped'`, move to `IN -> Archive`, never ask clarifying questions in Chrome, and finish with ONE trailing SHAPE_PHONE_SYNCED bump so the phone auto-returns in 0s.")
     }
 }
