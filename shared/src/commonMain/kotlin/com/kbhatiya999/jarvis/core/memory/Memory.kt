@@ -539,6 +539,9 @@ class Memory internal constructor(
             val toSend = Spoke.lapsedToSend(reduced.lapsed, settings.ledger(), sent, ::lapseKey)
             if (toSend.isNotEmpty()) { settings.addLapsedSent(toSend.map(::lapseKey)); lapseSink.lapsed(toSend) }
         }
+        if (settings.skillPendingVerify && (b.handshake?.skillVersion ?: 0) >= Contract.EXPECTED_SKILL_VERSION) {
+            settings.skillPendingVerify = false
+        }
         workingSet.value = view
         copyReport.value = CopyReport(r.conflicts, r.orphans)
     }
@@ -790,6 +793,10 @@ class Memory internal constructor(
         if (!settings.neo4jConfigured || !settings.graphReady) return null
         val tz = currentWorkingSet()?.tz ?: jarvis.agent.clock.zoneName()
         return try {
+            if (queue.items().any { it.kind == "knob" } || queue.setAside().any { it.kind == "knob" }) {
+                val dropped = queue.dropKind("knob")
+                if (dropped > 0) JarvisLog.i("Memory", "cleared $dropped stale inboxWall-blocked knob write(s)")
+            }
             val tracked = (changes.all().mapNotNull { it.capture } + settings.changesReady().map { it.capture } + settings.handedOverReady().map { it.capture }).distinct().takeLast(200)
             // 33/4.1 the entries sent and not seen settled are asked for by id, whatever their age
             val sentIds = changes.all().filter { it.transport == Transport.PHONE_CHANGE && (it.status == ChangeStatus.SENT || it.status == ChangeStatus.NEEDS_ASKING) }.sortedBy { it.at }.map { it.id }.takeLast(100)
@@ -813,6 +820,7 @@ class Memory internal constructor(
             refreshHorizonIfStale(force = forceGraph)
             if (forceGraph) recomputeView()
             val ws = workingSet.value ?: fresh
+            reconcileDeadlineShifts(ws, forcePlan = forceGraph)
             confirmBasics(ws)
             fillTimezone(ws)
             onWorkingSet?.invoke(ws)
@@ -1226,7 +1234,7 @@ class Memory internal constructor(
      * Copies everything waiting for Gemini as one bundle and opens Gemini ([interactive]: the app is in front; else a notification carries the tap). What was copied is now sent, not
      * waiting: it is remembered so memory is read afterwards ([checkHandOffs]). With nothing waiting, it just opens Gemini. Returns one line to tell the person.
      */
-    fun copyWaiting(interactive: Boolean, target: GeminiTarget = GeminiTarget.DEFAULT, copyOnly: Boolean = false): String {
+    fun copyWaiting(interactive: Boolean, target: GeminiTarget = GeminiTarget.DEFAULT, copyOnly: Boolean = false, autoReturn: Boolean = false): String {
         val host = handOffHost ?: return "This device cannot open Gemini."
         handOffStarted() // 30/4.3 every caller is the person's own (a tap, a spoken request, a talk): what it brings is posted
         // 36/3.1 Nothing opens Gemini unless the person is in front of the Gemini tab and taps its button: a spoken request, a talk or a notification only queues and offers the tab.
@@ -1241,7 +1249,11 @@ class Memory internal constructor(
         // 14/8.3 the conversation so far is written first, so Gemini can read it (talk=<id> in the context line).
         captureTypedThreads(force = true) // 22/3.6: the typed chats so far reach the inbox before Gemini is asked
         val bundle = HandOff.bundle(items, jarvis.agent.clock.nowForPrompt(), recordTalks(force = true), maxItems)
-        val note = if (copyOnly) host.copyOnly(bundle) else host.handOff(bundle, interactive, target)
+        val note = when {
+            copyOnly -> host.copyOnly(bundle)
+            autoReturn -> host.dispatchHandOff(bundle, interactive, target, autoReturn = true)
+            else -> host.handOff(bundle, interactive, target)
+        }
         if (note.startsWith("Queued.")) return note
         val batchSummary = if (items.size == 1) items.single().text else "${items.size} requests (e.g. ${items.first().text.take(40)})"
         settings.addPendingHandOff(PendingHandOff(batchSummary, now))
@@ -1300,10 +1312,18 @@ class Memory internal constructor(
     }
 
     /** 54/1.1 Opens Gemini Skills on the web and runs the Accessibility helper to delete (if installed) and recreate the skill with current Name, Description, and Instructions. */
-    fun recreateGeminiSkill(): String {
+    fun recreateGeminiSkill(): String = recreateSkill(GeminiSkill.NAME)
+
+    /** 58A: Recreates any registered [GeminiSkill.SkillSpec] by name/id without touching sibling skills. */
+    fun recreateSkill(nameOrId: String): String {
         val host = handOffHost ?: return "This device cannot open Gemini."
-        val instructions = if (settings.convertStage == "FORMING" || settings.convertStage == "CHECKING") GeminiSkill.convertInstructions() else GeminiSkill.instructions()
-        return host.recreateSkillOnWeb(GeminiSkill.NAME, GeminiSkill.DESCRIPTION, instructions)
+        val spec = GeminiSkill.find(nameOrId) ?: return "Unknown skill: $nameOrId."
+        val instructions = if (spec.name == GeminiSkill.NAME && (settings.convertStage == "FORMING" || settings.convertStage == "CHECKING")) {
+            GeminiSkill.convertInstructions()
+        } else {
+            spec.instructions()
+        }
+        return host.recreateSkillOnWeb(spec.name, spec.description, instructions)
     }
 
     /** "Ask Gemini" with nothing pending: opens a new Gemini chat. */
@@ -1987,6 +2007,57 @@ class Memory internal constructor(
         return null
     }
 
+    /** Small Win #9: Active Day Mode (`Office`, `WFH`, `Weekend`) for today's calendar date. */
+    fun currentDayMode(): DayMode {
+        val today = jarvis.agent.clock.localDate(now)
+        val isoDow = RoutineSchedule.Day.parse(today)?.isoDow ?: 1
+        return settings.dayModeFor(today, isoDow)
+    }
+
+    fun isDayModeConfirmedToday(): Boolean = settings.dayModeConfirmedFor(jarvis.agent.clock.localDate(now))
+
+    fun setDayMode(mode: DayMode): String {
+        val today = jarvis.agent.clock.localDate(now)
+        settings.setDayMode(mode, today)
+        planNextWake()
+        return "Day mode set to ${mode.label}."
+    }
+
+    fun voiceSetDayMode(raw: String, done: ((String) -> Unit)? = null): String {
+        val parsed = DayMode.parse(raw) ?: run {
+            val err = "Could not understand Day Mode \"$raw\". Choose Office, WFH, or Weekend."
+            done?.invoke(err)
+            return err
+        }
+        val today = jarvis.agent.clock.localDate(now)
+        settings.setDayMode(parsed, today)
+        planNextWake()
+        val msg = "Done: today's Day Mode is now ${parsed.label}." +
+            if (parsed != DayMode.OFFICE) " Office-commute routines are suppressed for today." else ""
+        if (done != null) {
+            scope.launch {
+                val host = handOffHost
+                val composed = GeminiPromptComposer.composeDayMode(parsed, raw, jarvis.agent.clock.nowForPrompt())
+                if (host != null && host.canAutoLaunch()) {
+                    done("Opening Gemini now to save Day Mode ${parsed.label}. Say briefly \"Got it, opening Gemini now.\" and call end_conversation.")
+                    val t0 = now
+                    val liveSync = kotlinx.coroutines.withTimeoutOrNull(1_500L) { readPhoneSyncVersion() }
+                    if (liveSync != null) lastHandOffSyncVersion = liveSync
+                    val waitLeft = (t0 + 1_500L - now).coerceAtLeast(0L)
+                    if (waitLeft > 0L) kotlinx.coroutines.delay(waitLeft)
+                    onPrepareGeminiLaunch?.invoke()
+                    host.prepareForLaunch()
+                    if (settings.handOffInBrowser) host.dispatchOnWeb(composed, autoReturn = true) else host.dispatchHandOff(composed, interactive = true, target = GeminiTarget.DEFAULT, autoReturn = true)
+                } else {
+                    addToTray(composed, Source.VOICE, "day mode: $parsed", emptyList(), null)
+                    copyWaiting(interactive = false)
+                    done(msg)
+                }
+            }
+        }
+        return msg
+    }
+
     /** 30/2.3 Today's routine slots for the working set [ws] (empty when it is null or was read on another day): derived on the phone from the routines' schedules, never written to the graph. */
     private fun todaySlots(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?): List<RoutineSchedule.Slot> {
         ws ?: return emptyList()
@@ -2209,8 +2280,47 @@ class Memory internal constructor(
     /** 30/4.3 The person started a hand-off to Gemini lately: its "Open Gemini" and helper notices are what they asked for. */
     private fun handOffUnderWay(): Boolean = now - settings.handOffStartedAt < MemorySettings.HAND_OFF_UNDER_WAY_MS
 
+    @kotlin.concurrent.Volatile
+    var lastHandOffSyncVersion: Long? = null
+        private set
+
+    /** Small Win #3: Reads current `PhoneSync.version` directly from Neo4j without pulling the full WorkingSet. */
+    suspend fun readPhoneSyncVersion(): Long? = if (!settings.neo4jConfigured || !settings.graphReady) null else try {
+        val r = graph.run("OPTIONAL MATCH (s:PhoneSync {id: 'phone'}) RETURN s.version AS v", JsonObject(emptyMap()))
+        val idx = r.fields.indexOf("v").takeIf { it >= 0 } ?: 0
+        val cell = r.rows.firstOrNull()?.getOrNull(idx) as? JsonPrimitive
+        cell?.contentOrNull?.toDoubleOrNull()?.toLong()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
+    /** Small Win #3: Polls `PhoneSync.version` every [pollEveryMs] (up to [timeoutMs]); when bumped above baseline, refreshes memory & returns true. */
+    suspend fun awaitSyncBumpAndRefresh(timeoutMs: Long = 120_000L, pollEveryMs: Long = 2_000L): Boolean {
+        val baseline = lastHandOffSyncVersion ?: currentWorkingSet()?.sync?.version ?: base?.syncVersion ?: return false
+        val deadline = now + timeoutMs
+        while (now < deadline) {
+            kotlinx.coroutines.delay(pollEveryMs)
+            val latest = readPhoneSyncVersion() ?: continue
+            if (latest > baseline) {
+                JarvisLog.i("HandOff", "PhoneSync bumped $baseline -> $latest; refreshing memory for auto-return")
+                refreshWorkingSet()
+                refreshCatalogueIfStale(force = true)
+                lastHandOffSyncVersion = latest
+                return true
+            }
+        }
+        JarvisLog.i("HandOff", "PhoneSync poll timed out after ${timeoutMs / 1_000}s (baseline=$baseline)")
+        return false
+    }
+
     /** 30/4.3 Marks that the person started a hand-off to Gemini now (their own tap or words): the notices it brings are posted, and what had joined the Gemini card is cleared by it. */
-    private fun handOffStarted() { settings.handOffStartedAt = now; settings.clearGeminiCardNotes() }
+    private fun handOffStarted() {
+        lastHandOffSyncVersion = currentWorkingSet()?.sync?.version ?: base?.syncVersion ?: lastHandOffSyncVersion
+        settings.handOffStartedAt = now
+        settings.clearGeminiCardNotes()
+    }
 
     /**
      * 30/3.1 Every unprompted notification that is not a talk asks here before it is posted ("N changes ready", "Open Gemini", a helper notice, an answer that arrived late, a deeper answer): the gate decides,
@@ -2633,15 +2743,41 @@ class Memory internal constructor(
         )
     }
 
+    /** Small Win #9 / Quick Win Patch: Syncs `AttentionPacer` deadline fingerprints, cancels stale pre-nudge alarms, and refreshes wake timers on `PhoneSync` shifts. */
+    private fun reconcileDeadlineShifts(
+        ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet,
+        forcePlan: Boolean = false,
+    ) {
+        val curPacer = settings.attentionPacer()
+        val syncedPacer = AttentionPacer.syncDeadlines(curPacer, ws.deadlines, now)
+        if (syncedPacer !== curPacer) settings.saveAttentionPacer(syncedPacer)
+        var cancelledAny = 0
+        ws.deadlines.forEach { d ->
+            val nudge = d.nextNudgeMs
+            if (nudge != null && nudge > now && (d.dueMs == null || d.dueMs > now)) {
+                JarvisLog.i("Attention", "deferred deadline ${d.code ?: d.id} (${d.title.take(40)}) until ${jarvis.agent.clock.describe(nudge)}")
+                cancelledAny += jarvis.agent.timedReminders.cancelBefore(d.id, nudge)
+            }
+        }
+        if (forcePlan || cancelledAny > 0) {
+            planNextWake()
+        }
+    }
+
     /** Retries local writes set aside in [WriteQueue.FAILED] by moving them back to the outbox and flushing. */
     suspend fun retryFailedWrites(): Int = queue.retrySetAside().also { if (it > 0) flushQueue() }
 
     /** Discards local writes set aside in [WriteQueue.FAILED]. */
     suspend fun dismissFailedWrites(): Int = queue.dismissSetAside()
 
+    /** Small Win #9: Legacy `:Basics` is only consulted when neither `Person {id:'me'}.anchors` nor local phone anchors exist. */
+    private fun legacyBasicsNeeded(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet): Boolean =
+        ws.personAnchors.isEmpty() && settings.phoneAnchors().isEmpty()
+
     /** 38/2.2 The Basics are older than [Basics.STALE_MS] (or missing) in the copy the phone holds, and a refresh was not asked for within [Basics.REPEAT_GUARD_MS]. Unknown (memory not read yet): not due. */
     private fun basicsDue(): Boolean {
         val ws = currentWorkingSet() ?: return false
+        if (!legacyBasicsNeeded(ws)) return false
         return Basics.state(ws.basicsAtMs, now) != Basics.State.FRESH && settings.pendingHandOffs().none { it.request == Basics.REQUEST && now - it.at < Basics.REPEAT_GUARD_MS }
     }
 
@@ -2661,7 +2797,7 @@ class Memory internal constructor(
      * tray come after. They go out as one bundle ([copyWaiting]); what does not fit ([Offload.BUNDLE_MAX_ITEMS]) stays in the tray and the line names it. Not interactive: only queued and the tab is offered
      * (36/3.1). The person started it, so what it brings (Open Gemini, the helper's notices) is posted. Returns one line to tell them.
      */
-    suspend fun handOffBacklog(target: GeminiTarget = GeminiTarget.DEFAULT, interactive: Boolean = true, copyOnly: Boolean = false): String {
+    suspend fun handOffBacklog(target: GeminiTarget = GeminiTarget.DEFAULT, interactive: Boolean = true, copyOnly: Boolean = false, autoReturn: Boolean = false): String {
         val host = handOffHost ?: return "This device cannot open Gemini."
         // 1. the phone's changes reach the graph first: Gemini reads the graph the moment it starts
         var unsentNote: String? = null
@@ -2705,7 +2841,7 @@ class Memory internal constructor(
         (derived + mine).forEach { settings.addWaiting(it) }
         if (ready.isNotEmpty()) settings.addHandedOverReady(ready)
         settings.clearChangesReady(); host.clearChangesReady()
-        val note = copyWaiting(interactive, target, copyOnly = copyOnly)
+        val note = copyWaiting(interactive, target, copyOnly = copyOnly, autoReturn = autoReturn)
         return listOfNotNull(note, unsentNote).joinToString(" ")
     }
 
@@ -2776,10 +2912,27 @@ class Memory internal constructor(
         val raisedNowIds: Set<String>,
         val morningBurned: Boolean = false,
         val bandEndBurned: Boolean = false,
+        val prevAttentionStore: AttentionPacer.Store? = null,
     )
 
     @kotlin.concurrent.Volatile
     private var pendingWakeBurn: WakeBurn? = null
+
+    @kotlin.concurrent.Volatile
+    private var attentionRefreshedAtMs: Long = 0L
+
+    @kotlin.concurrent.Volatile
+    private var activeAttentionItem: AttentionItem? = null
+
+    @kotlin.concurrent.Volatile
+    private var attentionActionTaken: Boolean = false
+
+    /** Quick Fix Patch: Marks that a real write/capture/dispatch tool ran during the active attention pitch. */
+    fun markAttentionAction() {
+        if (activeAttentionItem != null || settings.wakeLog().pendingAttentionKey != null) {
+            attentionActionTaken = true
+        }
+    }
 
     private fun onProactiveDelivered(o: com.kbhatiya999.jarvis.core.agent.Outcome.Speak) {
         val morning = isMorningTalk(o)
@@ -2838,9 +2991,11 @@ class Memory internal constructor(
         val budget = settings.budget()
         val maxItems = settings.batchRules().maxSpoken
         val passed = Climb.passed(ws, ledger, now, settings.overdueAsked()).take(1)
-        val steps = WakeCandidates.steps(ws, todaySlots(ws), now, settings.talkAbout(), jarvis.agent.timedReminders.exactMoveIds(), jarvis.agent.timedReminders.exactTimers(), ledger)
+        val dm = currentDayMode()
+        val slots = todaySlots(ws)
+        val steps = WakeCandidates.forDayMode(WakeCandidates.steps(ws, slots, now, settings.talkAbout(), jarvis.agent.timedReminders.exactMoveIds(), jarvis.agent.timedReminders.exactTimers(), ledger, dayMode = dm), dm)
         val urgent = Batch.order(
-            WakeCandidates.entries(WakePlan(now, WakeReason.MORNING), ws, now, steps, todaySlots(ws), ledger, settings.batchRules(), budget.voiceFromUrgency, null)
+            WakeCandidates.entries(WakePlan(now, WakeReason.MORNING), ws, now, steps, slots.filterNot { DayMode.shouldSuppress(it.title, dm) }, ledger, settings.batchRules(), budget.voiceFromUrgency, null)
                 .map { it.candidate }.filter { it.origin.kind == SpeakPolicy.Kind.ITEM && it.urgency >= budget.voiceFromUrgency },
         ).take((maxItems - passed.size).coerceAtLeast(1))
         val openNormalRoutines = todaySlots(ws).any { it.open && it.visibility == "normal" }
@@ -2872,11 +3027,27 @@ class Memory internal constructor(
         val ws = currentWorkingSet()
         val rules = wakeRules()
         val log = settings.wakeLog()
+        val pacer = settings.attentionPacer()
+        val slots = todaySlots(ws)
+        val todayStr = jarvis.agent.clock.localDate(now)
+        val startOfDayMs = jarvis.agent.clock.parseLocal("${todayStr}T00:00") ?: 0L
+        val dm = currentDayMode()
+        val attentionAt = if (rules.enabled) {
+            val items = AttentionDetector.scan(
+                projectedCatalogue(), ws, now, jarvis.agent.clock::describe,
+                slots = slots, day = todayStr, pacer = pacer, neglect = settings.neglect(), startOfDayMs = startOfDayMs, dayMode = dm,
+            )
+            listOfNotNull(
+                AttentionPacer.nextEligibleAt(items, pacer, now),
+                CoachingModes.nextWakeAt(slots, todayStr, now, pacer, dayMode = dm),
+            ).minOrNull()
+        } else null
         var plan = WakePlanner.next(
             now, ws, rules, log, settings.quietUntil, settings.geminiQuotaUntil, jarvis.agent.clock, jarvis.agent.timedReminders.exactMoveIds(),
-            exactTimers = jarvis.agent.timedReminders.exactTimers(), slots = todaySlots(ws), talkedAbout = settings.talkAbout(), ledger = settings.ledger(), asks = effectiveAsks(), derived = derivedRaises(ws),
+            exactTimers = jarvis.agent.timedReminders.exactTimers(), slots = slots, talkedAbout = settings.talkAbout(), ledger = settings.ledger(), asks = effectiveAsks(), derived = derivedRaises(ws),
             morningDay = settings.morningDay, morningPendingUntil = pendingUntil,
             bandEnd = nextBandEndPlan(ws, rules, log),
+            attentionAt = attentionAt,
         )
         nightSortAt(ws)?.let { night -> if (plan != null && night < plan.at) plan = WakePlan(night, WakeReason.NIGHT_SORT) }
         if (plan == null) {
@@ -2885,6 +3056,389 @@ class Memory internal constructor(
             jarvis.agent.schedule(WakeFeature.TIMER, plan.at, plan.payload())
         }
         nextWake.value = plan
+    }
+
+    /** Plan 59 + Small Win #3/#4: Picks 1 eligible [AttentionItem] (filtered by optional [kindFilter]) while respecting sleep/meeting/[AskWindows]. */
+    private fun selectAttentionPick(
+        ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?,
+        state: SpeakPolicy.State,
+        slots: List<RoutineSchedule.Slot> = todaySlots(ws),
+        kindFilter: String? = null,
+    ): AttentionItem? {
+        if (state.asleep || state.meeting || !state.canSpeak) return null
+        val store = settings.attentionPacer()
+        val todayStr = jarvis.agent.clock.localDate(now)
+        val startOfDayMs = jarvis.agent.clock.parseLocal("${todayStr}T00:00") ?: 0L
+        val items = AttentionDetector.scan(
+            projectedCatalogue(), ws, now, jarvis.agent.clock::describe,
+            slots = slots, day = todayStr, pacer = store, neglect = settings.neglect(), startOfDayMs = startOfDayMs, dayMode = currentDayMode(),
+        )
+        if (items.isEmpty()) return null
+        val base = if (!kindFilter.isNullOrBlank()) items.filter { it.kind.name.equals(kindFilter, ignoreCase = true) } else items
+        val eligible = AttentionPacer.eligible(base, store, now).filter { pick ->
+            if (AttentionPacer.isImminentHard(pick, now) || pick.kind == AttentionKind.TRANSITION || pick.kind == AttentionKind.POST_EVENT || pick.kind == AttentionKind.ALIGNMENT_DRIFT || pick.kind == AttentionKind.NUANCE_FOLLOWUP || pick.rescue || state.asks.isEmpty) true
+            else AskWindows.closed(
+                SpeakPolicy.Candidate(
+                    pick.itemId,
+                    SpeakPolicy.Origin.LOOK,
+                    Urgency.MAX,
+                    pick.dueMs,
+                    if (pick.visibility == "normal") pick.title else "",
+                ),
+                state.asks, state.dayOfWeek, state.minute, settings.ledger(), state.dayStartMs,
+            ) == null
+        }.ifEmpty { if (!kindFilter.isNullOrBlank()) base else emptyList() }
+        return AttentionPacer.pick(eligible, store, now)
+    }
+
+    /** Plan 59: Triggers an immediate `FLOOR` wake through [Agent.fire] for ADB/manual verification of live attention pitches. */
+    fun triggerAttentionNow(kindFilter: String? = null) {
+        val at = now
+        val filter = kindFilter?.trim()?.takeIf { it.isNotEmpty() }?.uppercase()
+        scope.launch {
+            val ws = refreshWorkingSet() ?: currentWorkingSet()
+            refreshCatalogueIfStale(force = true)
+            attentionRefreshedAtMs = now
+            val todayStr = jarvis.agent.clock.localDate(at)
+            val startOfDayMs = jarvis.agent.clock.parseLocal("${todayStr}T00:00") ?: 0L
+            val items = AttentionDetector.scan(
+                projectedCatalogue(), ws, at, jarvis.agent.clock::describe,
+                slots = todaySlots(ws), day = todayStr, pacer = settings.attentionPacer(), neglect = settings.neglect(), startOfDayMs = startOfDayMs, dayMode = currentDayMode(),
+            )
+            val driftCount = items.count { it.kind == AttentionKind.ALIGNMENT_DRIFT }
+            val filtered = if (filter != null) items.filter { it.kind.name == filter } else items
+            val pick = AttentionPacer.pick(filtered, settings.attentionPacer(), at) ?: if (filter != null) filtered.maxByOrNull { it.weight } else null
+            JarvisLog.i("Attention", "manual trigger: ${items.size} candidate(s) (alignment=$driftCount${filter?.let { ", filter=$it" }.orEmpty()}), top=${pick?.key ?: "none"} in ${attentionRefreshedAtMs - at} ms")
+            val moveMarker = if (filter != null) "$ATTENTION_FORCE_MOVE:$filter" else ATTENTION_FORCE_MOVE
+            jarvis.agent.fire(
+                com.kbhatiya999.jarvis.core.agent.Trigger.Timer(
+                    key = "attention:manual:$at",
+                    id = WakeFeature.TIMER,
+                    payload = WakePlan(at, WakeReason.FLOOR, moveId = moveMarker).payload(),
+                    scheduledAt = at,
+                ),
+            )
+        }
+    }
+
+    /** Small Win #5: Returns all non-converted [AttentionItem]s sorted by weight DESC, dueMs ASC, and title ASC for `ReviewScreen`. */
+    fun readinessItems(): List<AttentionItem> {
+        val ws = currentWorkingSet()
+        val pacer = settings.attentionPacer()
+        val todayStr = jarvis.agent.clock.localDate(now)
+        val startOfDayMs = jarvis.agent.clock.parseLocal("${todayStr}T00:00") ?: 0L
+        return AttentionDetector.scan(
+            projectedCatalogue(), ws, now, jarvis.agent.clock::describe,
+            slots = todaySlots(ws), day = todayStr, pacer = pacer, neglect = settings.neglect(), startOfDayMs = startOfDayMs, dayMode = currentDayMode(),
+        )
+            .filter { (pacer.get(it.key)?.convertedAtMs ?: 0L) == 0L }
+            .sortedWith(
+                compareByDescending<AttentionItem> { it.weight }
+                    .thenBy { it.dueMs ?: Long.MAX_VALUE }
+                    .thenBy { it.title.lowercase() },
+            )
+    }
+
+    /** Small Win #5 + #7: Composes a `@jarvis` update for complex/nuanced [item], marks converted, and launches Chrome with `autoReturn = true`. */
+    fun dispatchAttentionFix(item: AttentionItem, decision: String): String {
+        val host = handOffHost ?: return "This device cannot open Gemini."
+        val clean = decision.trim().ifEmpty { item.openingLine }
+        val composed = GeminiPromptComposer.compose(
+            GeminiPromptComposer.Intent(
+                itemId = item.itemId,
+                code = item.code,
+                title = item.title,
+                kind = item.kind.name,
+                userDecision = clean,
+                rescue = item.rescue,
+            ),
+            jarvis.agent.clock.nowForPrompt(),
+        )
+        settings.saveAttentionPacer(AttentionPacer.onConverted(settings.attentionPacer(), item.key, now))
+        handOffStarted()
+        settings.addPendingHandOff(PendingHandOff(HandOff.requestOf(composed), now))
+        jarvis.chats.note(Message.ROUTE, "quick-fix dispatched · ${item.code ?: item.title.ifBlank { item.itemId }} · $clean")
+        scheduleFollowUp()
+        JarvisLog.i("Attention", "quick-fix dispatch ${item.key} (${composed.length} chars)")
+        return if (settings.handOffInBrowser) host.dispatchOnWeb(composed, autoReturn = true) else host.dispatchHandOff(composed, interactive = true, target = GeminiTarget.DEFAULT, autoReturn = true)
+    }
+
+    /** Small Win #7 + Quick Win Patch: Dispatches deterministic `essential` button taps in `ReviewScreen` safely through Gemini (`autoReturn = true`, respecting `inboxWall`). */
+    suspend fun dispatchDirectEssential(item: AttentionItem, essential: Boolean): String {
+        val spec = DirectKnob.Spec(essential = essential, summary = "essential=$essential")
+        return applyDirectKnobUpdate(
+            itemId = item.itemId,
+            title = item.title,
+            code = item.code,
+            kind = item.kind.name,
+            pacerKey = item.key,
+            spec = spec,
+            fromVoice = false,
+        )
+    }
+
+    /** Small Win #7 + Quick Win Patch: Dispatches single-node deterministic knob updates (`set_item_field`) via `GeminiPromptComposer` + `hand_to_gemini(autoReturn = true)`. */
+    fun voiceSetItemField(
+        itemQuery: String,
+        essentialStr: String,
+        winStartStr: String,
+        winEndStr: String,
+        prepLeadStr: String,
+        dueAtStr: String,
+        done: (String) -> Unit,
+    ) {
+        scope.launch {
+            val active = resolveActiveAttention()
+            val q = itemQuery.trim()
+            val cat = projectedCatalogue()
+            val match = if (q.isNotEmpty()) {
+                val upper = q.uppercase()
+                cat.firstOrNull { it.id == q || it.code?.equals(upper, ignoreCase = true) == true }
+                    ?: cat.firstOrNull { it.title.equals(q, ignoreCase = true) }
+                    ?: cat.firstOrNull { it.title.contains(q, ignoreCase = true) }
+            } else null
+            val targetId = match?.id ?: active?.itemId
+            if (targetId.isNullOrBlank()) {
+                done("Could not match item \"$itemQuery\"; ask which item they meant.")
+                return@launch
+            }
+            val ess = when (essentialStr.trim().lowercase()) {
+                "true", "yes", "essential" -> true
+                "false", "no", "flexible" -> false
+                "" -> null
+                else -> { done("Invalid essential value \"$essentialStr\" (use true or false)."); return@launch }
+            }
+            val wsMin = if (winStartStr.isBlank()) null else DirectKnob.parseTimeMin(winStartStr) ?: run {
+                done("Could not parse win_start \"$winStartStr\" (use HH:MM)."); return@launch
+            }
+            val weMin = if (winEndStr.isBlank()) null else DirectKnob.parseTimeMin(winEndStr) ?: run {
+                done("Could not parse win_end \"$winEndStr\" (use HH:MM)."); return@launch
+            }
+            val prep = if (prepLeadStr.isBlank()) null else prepLeadStr.trim().toIntOrNull()?.coerceAtLeast(0) ?: run {
+                done("Invalid prep_lead_min \"$prepLeadStr\"."); return@launch
+            }
+            val dueMs = if (dueAtStr.isBlank()) null else DirectKnob.parseDueMs(dueAtStr, jarvis.agent.clock, now) ?: run {
+                done("Could not parse due_at \"$dueAtStr\" (use YYYY-MM-DDTHH:MM)."); return@launch
+            }
+            val (autoNextNudge, clearWinEnd, autoHorizon) = if (dueMs != null) {
+                DirectKnob.dueMoveCleanup(dueMs, jarvis.agent.clock, now)
+            } else {
+                Triple(null, false, null)
+            }
+            val summary = listOfNotNull(
+                ess?.let { "essential=$it" },
+                wsMin?.let { "win_start=${it / 60}:${(it % 60).toString().padStart(2, '0')}" },
+                weMin?.let { "win_end=${it / 60}:${(it % 60).toString().padStart(2, '0')}" },
+                prep?.let { "prep_lead_min=$it" },
+                dueMs?.let { "due_at=${jarvis.agent.clock.describe(it)}" },
+                autoNextNudge?.let { "next_nudge_at=${jarvis.agent.clock.describe(it)}" },
+                if (clearWinEnd) "window_end=null" else null,
+                autoHorizon?.let { "horizon=$it" },
+            ).joinToString(", ")
+            val spec = DirectKnob.Spec(ess, wsMin, weMin, prep, dueMs, autoNextNudge, clearWinEnd, autoHorizon, summary)
+            if (!spec.hasAny) {
+                done("No field change supplied; ask for the exact value.")
+                return@launch
+            }
+            val pacerKey = if (active != null && active.itemId == targetId) active.key else null
+            val targetCode = match?.code ?: active?.code
+            val targetKind = active?.kind?.name.orEmpty()
+            if (pacerKey != null) {
+                attentionActionTaken = true
+                activeAttentionItem = null
+                val curLog = settings.wakeLog()
+                if (curLog.pendingAttentionKey != null || curLog.pendingAttentionKind != null) {
+                    settings.saveWakeLog(curLog.copy(pendingAttentionKey = null, pendingAttentionKind = null))
+                }
+            }
+            val res = applyDirectKnobUpdate(
+                itemId = targetId,
+                title = match?.title ?: active?.title.orEmpty(),
+                code = targetCode,
+                kind = targetKind,
+                pacerKey = pacerKey,
+                spec = spec,
+                fromVoice = true,
+                onVoiceReady = done,
+            )
+            if (res != null && handOffHost == null) done(res)
+        }
+    }
+
+    /**
+     * Quick Win Patch: Patches local phone caches immediately (`< 5 ms`), cancels stale alarms on deadline moves,
+     * and dispatches the actual Neo4j write safely through `GeminiPromptComposer` + `autoReturn = true`
+     * (never writing directly to PARA/Routine/Task nodes behind `inboxWall`).
+     */
+    private suspend fun applyDirectKnobUpdate(
+        itemId: String,
+        title: String,
+        code: String? = null,
+        kind: String = "",
+        pacerKey: String?,
+        spec: DirectKnob.Spec,
+        fromVoice: Boolean = false,
+        onVoiceReady: ((String) -> Unit)? = null,
+    ): String {
+        val started = now
+        patchCatalogue { cur ->
+            cur.map { c ->
+                if (c.id != itemId) c
+                else c.copy(
+                    essential = spec.essential ?: c.essential,
+                    essentialSet = if (spec.essential != null) true else c.essentialSet,
+                    winStart = spec.winStartMin ?: c.winStart,
+                    winEnd = if (spec.clearWindowEnd) null else (spec.winEndMin ?: c.winEnd),
+                    prepLeadMin = spec.prepLeadMin ?: c.prepLeadMin,
+                    dueMs = spec.dueAtMs ?: c.dueMs,
+                    nudgeMs = spec.nextNudgeAtMs ?: c.nudgeMs,
+                    horizon = spec.newHorizon ?: c.horizon,
+                    nudgeAction = null,
+                    nudgeReason = null,
+                    updatedMs = started,
+                )
+            }
+        }
+        patchWs { cur ->
+            fun patchRow(o: JsonObject): JsonObject {
+                if (o.str("id") != itemId) return o
+                return JsonObject(o + buildMap {
+                    spec.essential?.let { put("essential", JsonPrimitive(it)) }
+                    spec.winStartMin?.let { put("win_start", JsonPrimitive(it)) }
+                    spec.winEndMin?.let { put("win_end", JsonPrimitive(it)) }
+                    spec.prepLeadMin?.let { put("prep_lead_min", JsonPrimitive(it)) }
+                    spec.dueAtMs?.let { put("due_ms", JsonPrimitive(it)) }
+                    spec.nextNudgeAtMs?.let { put("nudge_ms", JsonPrimitive(it)) }
+                    if (spec.clearWindowEnd) {
+                        put("win_ms", kotlinx.serialization.json.JsonNull)
+                        put("win_end", kotlinx.serialization.json.JsonNull)
+                    }
+                    spec.newHorizon?.let { put("horizon", JsonPrimitive(it)) }
+                    put("nudge_action", kotlinx.serialization.json.JsonNull)
+                    put("nudge_reason", kotlinx.serialization.json.JsonNull)
+                    put("upd_ms", JsonPrimitive(started))
+                })
+            }
+            cur.copy(
+                sections = JsonObject(
+                    cur.sections + mapOf(
+                        "routines" to JsonArray(cur.list("routines").map(::patchRow)),
+                        "routine_rules" to JsonArray(cur.list("routine_rules").map(::patchRow)),
+                        "deadlines" to JsonArray(cur.list("deadlines").map(::patchRow)),
+                    ),
+                ),
+            )
+        }
+        if (spec.dueAtMs != null) {
+            val cutoff = spec.nextNudgeAtMs ?: spec.dueAtMs
+            if (cutoff > now) jarvis.agent.timedReminders.cancelBefore(itemId, cutoff)
+            currentWorkingSet()?.let { curWs ->
+                val curPacer = settings.attentionPacer()
+                val synced = AttentionPacer.syncDeadlines(curPacer, curWs.deadlines, now)
+                if (synced !== curPacer) settings.saveAttentionPacer(synced)
+            }
+        }
+        val keyToConvert = pacerKey ?: readinessItems().firstOrNull {
+            it.itemId == itemId && (
+                (spec.essential != null && it.kind == AttentionKind.ESSENTIAL_UNSET) ||
+                    ((spec.winStartMin != null || spec.winEndMin != null) && (it.kind == AttentionKind.WINDOW_BROKEN || it.kind == AttentionKind.WINDOW_MISSING)) ||
+                    it.kind == AttentionKind.NUANCE_FOLLOWUP
+                )
+        }?.key
+        if (keyToConvert != null) {
+            settings.saveAttentionPacer(AttentionPacer.onConverted(settings.attentionPacer(), keyToConvert, now))
+        }
+        recomputeView()
+        planNextWake()
+
+        val label = title.ifBlank { itemId }
+        val composed = GeminiPromptComposer.compose(
+            GeminiPromptComposer.Intent(
+                itemId = itemId,
+                code = code,
+                title = title,
+                kind = kind,
+                userDecision = "Set ${spec.summary}",
+                rescue = false,
+            ),
+            jarvis.agent.clock.nowForPrompt(),
+        )
+        val host = handOffHost
+        if (host == null) {
+            val msg = "This device cannot open Gemini (${spec.summary})."
+            onVoiceReady?.invoke(msg)
+            return msg
+        }
+        handOffStarted()
+        settings.addPendingHandOff(PendingHandOff(HandOff.requestOf(composed), now))
+        jarvis.chats.note(Message.ROUTE, "dispatched knob update · $label · ${spec.summary}")
+        scheduleFollowUp()
+        JarvisLog.i("Attention", "inboxWall-safe knob dispatch on $itemId (${spec.summary}) via GeminiPromptComposer (${composed.length} chars)")
+        return if (!fromVoice || host.canAutoLaunch()) {
+            if (fromVoice) {
+                onVoiceReady?.invoke("Opening Gemini now (${spec.summary}). Say briefly: \"Got it, opening Gemini now to update that.\" and call end_conversation.")
+                val t0 = now
+                val liveSync = kotlinx.coroutines.withTimeoutOrNull(1_500L) { readPhoneSyncVersion() }
+                if (liveSync != null) lastHandOffSyncVersion = liveSync
+                val waitLeft = (t0 + 1_500L - now).coerceAtLeast(0L)
+                if (waitLeft > 0L) kotlinx.coroutines.delay(waitLeft)
+            } else {
+                val liveSync = kotlinx.coroutines.withTimeoutOrNull(1_500L) { readPhoneSyncVersion() }
+                if (liveSync != null) lastHandOffSyncVersion = liveSync
+            }
+            onPrepareGeminiLaunch?.invoke()
+            host.prepareForLaunch()
+            if (settings.handOffInBrowser) host.dispatchOnWeb(composed, autoReturn = true)
+            else host.dispatchHandOff(composed, interactive = true, target = GeminiTarget.DEFAULT, autoReturn = true)
+        } else {
+            addToTray(composed, Source.VOICE, "knob update queued", emptyList(), null)
+            copyWaiting(interactive = false)
+            val queuedMsg = "Phone is locked or busy, so I queued ${spec.summary} for Gemini in a notification."
+            onVoiceReady?.invoke(queuedMsg)
+            queuedMsg
+        }
+    }
+
+    /** Small Win #5: Launches a live voice coaching turn directly on [item] when tapped from `ReviewScreen`. */
+    fun pitchAttentionByVoice(item: AttentionItem): String {
+        val output = jarvis.agent.output ?: return "Active voice mode is off; turn it on or tap Fix in Gemini."
+        val clock = jarvis.agent.clock
+        val day = clock.localDate(now)
+        val curLog = settings.wakeLog().let { if (it.day != day) it.copy(day = day, spokenToday = 0) else it }
+        activeAttentionItem = item
+        attentionActionTaken = false
+        settings.saveAttentionPacer(AttentionPacer.onShown(settings.attentionPacer(), item, now))
+        settings.saveWakeLog(
+            curLog.copy(
+                spokenToday = curLog.spokenToday + 1,
+                lastSpokeAt = now,
+                pendingTalkAbout = item.itemId,
+                raisedAbout = item.itemId,
+                raisedAt = now,
+                pendingTalk = item.openingLine,
+                pendingTalkAt = now,
+                pendingAttentionKey = item.key,
+                pendingAttentionKind = item.kind.name,
+            ),
+        )
+        val talk = com.kbhatiya999.jarvis.core.agent.Outcome.Speak(
+            prompt = com.kbhatiya999.jarvis.core.Prompts.wakeTalk(item.openingLine, clock.nowForPrompt(), item.contextHint),
+            cue = "(You are starting this conversation: say it now.)",
+            fallbackTitle = "Jarvis",
+            fallbackText = item.openingLine,
+            source = WAKE_SOURCE,
+            why = "attention: ${item.kind.name.lowercase()}",
+            proactive = true,
+            voiceOk = item.visibility == "normal" || proactiveHost?.senses()?.headphones == true || jarvis.active.privateAloud == com.kbhatiya999.jarvis.core.ActiveMode.PRIVATE_ALWAYS,
+            aboutId = item.itemId,
+        )
+        return if (output.speak(talk)) {
+            JarvisLog.i("Attention", "voice-coach launched from Review for ${item.key}")
+            "Coaching by voice on “${item.title.ifBlank { item.itemId }}”…"
+        } else {
+            activeAttentionItem = null
+            "Voice is busy or quiet right now; try Fix in Gemini instead."
+        }
     }
 
     /**
@@ -2911,13 +3465,20 @@ class Memory internal constructor(
         settings.saveWakeLog(log)
         if (plan.reason == WakeReason.MORNING && settings.morningPendingUntil > 0L) settings.morningPendingUntil = 0L
         JarvisLog.i("Wake", "woke: ${plan.reason.name.lowercase()}" + (plan.aboutId?.let { " about $it" } ?: ""))
+        val forceAttention = plan.reason == WakeReason.FLOOR && (plan.moveId == ATTENTION_FORCE_MOVE || plan.moveId?.startsWith("$ATTENTION_FORCE_MOVE:") == true)
+        val attentionKindFilter = plan.moveId?.takeIf { it.startsWith("$ATTENTION_FORCE_MOVE:") }?.removePrefix("$ATTENTION_FORCE_MOVE:")?.takeIf { it.isNotBlank() }
         try {
             proactiveHost?.snapshot()?.let { senseChanged(it) }
             flushQueue()
-            val ws = refreshWorkingSet() ?: currentWorkingSet()
+            val ws = if (forceAttention && attentionRefreshedAtMs > 0L && now - attentionRefreshedAtMs < ATTENTION_FRESH_MS) {
+                attentionRefreshedAtMs = 0L
+                currentWorkingSet() ?: refreshWorkingSet()
+            } else {
+                refreshWorkingSet() ?: currentWorkingSet()
+            }
             val senses = proactiveHost?.senses()
-            // 30/5.1 the first unlock of the day also asks Gemini to refresh the Basics (once a day), whether or not the morning brief is spoken: it is housekeeping, not a talk
-            if (plan.reason == WakeReason.MORNING && settings.geminiBasicsMorning && ws != null && !Basics.writtenToday(ws.basicsAtMs, now, clock)) askGeminiForBasics("the first unlock of the day")
+            // 30/5.1 the first unlock of the day only requests legacy Basics when Person {id:'me'} anchors and local anchors are absent.
+            if (plan.reason == WakeReason.MORNING && settings.geminiBasicsMorning && ws != null && legacyBasicsNeeded(ws) && !Basics.writtenToday(ws.basicsAtMs, now, clock)) askGeminiForBasics("the first unlock of the day")
             // 30/4.3 and 30/5.1 the sort time: the one quiet notification about what waits for Gemini (at most one a day); with the evening wrap off that is all this wake does
             if (plan.reason == WakeReason.EVENING) {
                 val posted = dailyNotice()
@@ -2939,7 +3500,8 @@ class Memory internal constructor(
                 WakeReason.FLOOR -> SpeakPolicy.Kind.LOOK
                 WakeReason.PLANNED, WakeReason.NIGHT_SORT -> SpeakPolicy.Kind.ITEM
             }
-            SpeakPolicy.hold(state.limits, now, wakeKind, clock::describe)?.let {
+            val holdLimits = if (forceAttention) state.limits.copy(lastSpokeAt = 0L) else state.limits
+            SpeakPolicy.hold(holdLimits, now, wakeKind, clock::describe)?.let {
                 return@withLock com.kbhatiya999.jarvis.core.agent.Outcome.Silent("woke (${plan.reason.name.lowercase()}) but stayed quiet: $it")
             }
             // 42/1.1 In the morning band before 10:30 fallback, wait quietly if the phone is locked without burning morningDay.
@@ -2956,9 +3518,12 @@ class Memory internal constructor(
             // 30/3.4 a regular look never runs in the night window (the planner does not plan one there; a late timer or a restart can still deliver one).
             if (plan.reason == WakeReason.FLOOR && state.night) return@withLock com.kbhatiya999.jarvis.core.agent.Outcome.Silent("woke (floor) but stayed quiet: night: no looks around")
             // 30/3.3 what is due within the window, or found by this one wake, is decided one by one and becomes one talk.
-            val slots = todaySlots(ws)
+            val dm = currentDayMode()
+            val dmConfirmed = isDayModeConfirmedToday()
+            val allSlots = todaySlots(ws)
+            val slots = if (dm == DayMode.OFFICE) allSlots else allSlots.filterNot { DayMode.shouldSuppress(it.title, dm) }
             val replay = log.pendingTalk?.takeIf { plan.reason == WakeReason.RETRY && now - log.pendingTalkAt < RETRY_TALK_MAX_AGE_MS }
-            val steps = WakeCandidates.steps(ws, slots, now, settings.talkAbout(), jarvis.agent.timedReminders.exactMoveIds(), jarvis.agent.timedReminders.exactTimers(), ledger0, derivedRaises(ws))
+            val steps = WakeCandidates.forDayMode(WakeCandidates.steps(ws, slots, now, settings.talkAbout(), jarvis.agent.timedReminders.exactMoveIds(), jarvis.agent.timedReminders.exactTimers(), ledger0, derivedRaises(ws)), dm)
             val rawEntries = WakeCandidates.entries(plan, ws, now, steps, slots, ledger0, gateRules(), budget.voiceFromUrgency, log.pendingTalkAbout, useFit = Contract.supports(ws?.handshake, Contract.F_PLAN_RECORD))
             val entries = if (plan.reason == WakeReason.RETRY && log.pendingTalkTag == MORNING_TAG) {
                 rawEntries.map { it.copy(candidate = it.candidate.copy(origin = SpeakPolicy.Origin.RHYTHM)) }
@@ -2975,7 +3540,27 @@ class Memory internal constructor(
                 val rows = (assembly.digested + extra).distinctBy { it.key }.map { Ledger.row(it, now, now, SpeakPolicy.Channel.DIGEST, Reaction.NONE, why) }
                 if (rows.isNotEmpty()) settings.saveLedger(settings.ledger().with(rows))
             }
-            if (assembly.channel == null) {
+            val morning = plan.reason == WakeReason.MORNING
+            val isEvening = plan.reason == WakeReason.EVENING
+            val hasRhythmOrReplay = replay != null || morning || bandCheck != null || isEvening
+            val itemEntries = if (assembly.channel != null) {
+                (assembly.spoken + assembly.offered).filter { it.origin.kind == SpeakPolicy.Kind.ITEM }
+            } else emptyList()
+            val attentionCandidate = if (!hasRhythmOrReplay) selectAttentionPick(ws, state, slots, kindFilter = attentionKindFilter) else null
+            val attentionOutranksLowUrgency = attentionCandidate != null &&
+                (attentionCandidate.rescue ||
+                    attentionCandidate.kind == AttentionKind.TRANSITION ||
+                    attentionCandidate.kind == AttentionKind.POST_EVENT ||
+                    AttentionPacer.isImminentHard(attentionCandidate, now)) &&
+                itemEntries.none { it.urgency > 2 }
+            val attentionPick = when {
+                forceAttention -> attentionCandidate
+                hasRhythmOrReplay -> null
+                itemEntries.isEmpty() -> attentionCandidate
+                attentionOutranksLowUrgency -> attentionCandidate
+                else -> null
+            }
+            if (assembly.channel == null && attentionPick == null) {
                 digestRows("kept for the digest")
                 val why = when {
                     entries.isEmpty() && plan.reason == WakeReason.PLANNED && plan.moveId?.startsWith(RoutineSchedule.SLOT_PREFIX) == true -> "the routine slot about ${plan.aboutId} was reported or is not today's any more"
@@ -2985,28 +3570,29 @@ class Memory internal constructor(
                 return@withLock com.kbhatiya999.jarvis.core.agent.Outcome.Silent(why)
             }
             // 30/3.4 a regular look at a state that is the same as the last silent look can find nothing new: no request.
-            val fingerprint = if (plan.reason == WakeReason.FLOOR) IdleLook.fingerprint(ws, assembly.spoken + assembly.offered + listOfNotNull(assembly.rhythm), IdleLook.sensesClass(state.canSpeak, state.headphones, state.asleep, state.inUse, state.meeting, state.car), IdleLook.dayPart(state.hour), ledger0, state.dayStartMs) else null
+            val fingerprint = if (plan.reason == WakeReason.FLOOR && attentionPick == null) IdleLook.fingerprint(ws, assembly.spoken + assembly.offered + listOfNotNull(assembly.rhythm), IdleLook.sensesClass(state.canSpeak, state.headphones, state.asleep, state.inUse, state.meeting, state.car), IdleLook.dayPart(state.hour), ledger0, state.dayStartMs) else null
             if (fingerprint != null) settings.idleLook()?.takeIf { IdleLook.unchanged(it, fingerprint) }?.let { seen ->
                 digestRows("kept for the digest")
                 JarvisLog.i("Wake", "nothing changed since ${clock.describe(seen.at)}: no model asked")
                 return@withLock com.kbhatiya999.jarvis.core.agent.Outcome.Silent("nothing changed since ${clock.describe(seen.at)}")
             }
             // 30/5.1 on the morning the one passed hard deadline nobody answered is asked in the brief (30/4.2), once: it is not also one of the urgent items
-            val morning = plan.reason == WakeReason.MORNING
             val passed = if (morning) Climb.passed(ws, ledger0, now, settings.overdueAsked()).take(1) else emptyList()
             // 14/2.4 a planned talk is a nudge, not a record: the graph says whether the item is still open and still has a step. One that is gone is not spoken, and the next item takes its place.
             val facts = HashMap<String, PlanFacts?>()
             val goneWhy = ArrayList<String>()
             val spokenEntries = ArrayList<WakeCandidates.Entry>()
             val offeredEntries = ArrayList<WakeCandidates.Entry>()
-            for (c in assembly.spoken + assembly.offered) {
-                val e = entryOf(c)
-                if (c.id in passed.map { it.id }) continue
-                if (spokenEntries.size >= (gateRules().maxSpoken - passed.size).coerceAtLeast(1)) { offeredEntries += e; continue }
-                val f = if (e.intention != null && e.slot == null && !ReadyChecks.isDerived(e.intention.moveId)) planFacts(c.id) else null
-                if (f?.gone != null) { goneWhy += "the talk planned about ${c.id} is no longer true in your memory (${f.gone})"; continue }
-                facts[c.id] = f
-                spokenEntries += e
+            if (attentionPick == null) {
+                for (c in assembly.spoken + assembly.offered) {
+                    val e = entryOf(c)
+                    if (c.id in passed.map { it.id }) continue
+                    if (spokenEntries.size >= (gateRules().maxSpoken - passed.size).coerceAtLeast(1)) { offeredEntries += e; continue }
+                    val f = if (e.intention != null && e.slot == null && !ReadyChecks.isDerived(e.intention.moveId)) planFacts(c.id) else null
+                    if (f?.gone != null) { goneWhy += "the talk planned about ${c.id} is no longer true in your memory (${f.gone})"; continue }
+                    facts[c.id] = f
+                    spokenEntries += e
+                }
             }
             // 40/4.3 a heavy item (marked only by the graph) is asked about first, alone: "Is today a good day to talk about X?" The words are fixed and no model is asked.
             val heavyIds = ws?.heavyIds.orEmpty()
@@ -3015,30 +3601,36 @@ class Memory internal constructor(
             // 40/6.2 and 40/6.3 a readiness check or a sentinel raise is also said alone, in its fixed words, with no model
             val readyEntry = if (replay == null && heavyEntry == null) spokenEntries.firstOrNull { ReadyChecks.isDerived(it.intention?.moveId) } else null
             if (readyEntry != null) { spokenEntries.retainAll { it === readyEntry }; offeredEntries.clear() }
-            val rhythm = if (heavyEntry != null || readyEntry != null) null else assembly.rhythm?.let { entryOf(it) }
-            if (spokenEntries.isEmpty() && rhythm == null && replay == null) {
+            val rhythm = if (heavyEntry != null || readyEntry != null || attentionPick != null) null else assembly.rhythm?.let { entryOf(it) }
+            if (spokenEntries.isEmpty() && rhythm == null && replay == null && attentionPick == null) {
                 return@withLock com.kbhatiya999.jarvis.core.agent.Outcome.Silent(goneWhy.firstOrNull() ?: "nothing to raise")
             }
             // 30/5.1 + 42/1.2 the morning brief: routines + WOOP hurdles, passed deadline asked once, digest, or unplanned-morning picks. Never empty.
             val candidates = if (morning && spokenEntries.isEmpty()) morningCandidates(ws) else emptyList()
-            val briefText = if (morning) MorningBrief.describe(
-                slots, passed.firstOrNull(), Digest.items(ledger0, now, cardIds(ledger0, ws)), clock::describe, gateRules().maxSpoken,
-                hurdles = ws?.hurdles.orEmpty(), candidates = candidates,
-            ) else null
+            val startOfDayMs = clock.parseLocal("${day}T00:00") ?: 0L
+            val catalogueNow = projectedCatalogue()
+            val morningBookend = if (morning) CoachingModes.morningBookend(ws, slots, now, clock::describe, catalogue = catalogueNow, startOfDayMs = startOfDayMs, dayMode = dm, dayModeConfirmed = dmConfirmed) else null
+            val briefText = if (morning) listOfNotNull(
+                MorningBrief.describe(
+                    slots, passed.firstOrNull(), Digest.items(ledger0, now, cardIds(ledger0, ws)), clock::describe, gateRules().maxSpoken,
+                    hurdles = ws?.hurdles.orEmpty(), candidates = candidates,
+                ),
+                morningBookend,
+            ).joinToString("\n") else null
             val first = spokenEntries.firstOrNull()
             val started = now
             // A talk that could not be spoken is tried again with the words it already has: asking a model again costs a request every time (on a free plan, a share of the day's few)
             // and may say something else.
             val heavyText = heavyEntry?.let { HeavyAsk.question(it.candidate.title, it.visibility == "normal") }
-            val fixedText = heavyText ?: readyEntry?.intention?.reason?.takeIf { it.isNotBlank() }
+            val fixedText = heavyText ?: readyEntry?.intention?.reason?.takeIf { it.isNotBlank() } ?: attentionPick?.openingLine
             // 40/4.2 an item at the neglect threshold is raised with its history in the phone's own words, and what they answer goes to Gemini through the queue: nothing is dropped or moved here
             val neglectStore = settings.neglect()
             val history = spokenEntries.mapNotNull { e -> Neglect.sentenceFor(neglectStore, e.candidate.id, settings.neglectThreshold, now, clock::localDate)?.let { e.candidate.id to it } }.toMap()
             val isMorning = morning || (replay != null && log.pendingTalkTag == MORNING_TAG)
-            val isEvening = plan.reason == WakeReason.EVENING
             val eveningReview = if (isEvening) reviewWrapLine() else null
             val eveningClose = if (isEvening) dayClose() else null
-            val eveningPrompt = if (isEvening) DayClose.promptLine(eveningClose, eveningReview) else null
+            val eveningBookend = if (isEvening) CoachingModes.eveningBookend(ws, slots, now, clock::describe, catalogue = catalogueNow, startOfDayMs = startOfDayMs, dayMode = dm) else null
+            val eveningPrompt = if (isEvening) listOfNotNull(DayClose.promptLine(eveningClose, eveningReview), eveningBookend).joinToString("\n").ifBlank { null } else null
             val bandPrompt = bandCheck?.let { BandEnd.promptLine(it, clock::describe) }
             val deterministicMorning = if (morning && replay == null && fixedText == null) {
                 MorningBrief.fallbackText(
@@ -3089,18 +3681,24 @@ class Memory internal constructor(
                 }
                 return@withLock com.kbhatiya999.jarvis.core.agent.Outcome.Silent(result?.quiet ?: "nothing worth raising")
             }
-            val about = if (replay != null) log.pendingTalkAbout else first?.candidate?.id ?: plan.aboutId
+            val about = if (replay != null) log.pendingTalkAbout else first?.candidate?.id ?: attentionPick?.itemId ?: plan.aboutId
             // what was raised is written in the ledger: the items spoken (as a voice talk until it is known that it could not be), what was only offered, what the gate kept for the digest
-            val rows = (if (spokenEntries.isEmpty()) listOfNotNull(rhythm ?: entries.firstOrNull()).map { it.candidate } else spokenEntries.map { it.candidate }).map {
+            val rows = if (attentionPick != null) emptyList() else (if (spokenEntries.isEmpty()) listOfNotNull(rhythm ?: entries.firstOrNull()).map { it.candidate } else spokenEntries.map { it.candidate }).map {
                 Ledger.row(it, now, now, SpeakPolicy.Channel.VOICE, Reaction.PENDING, "talk of ${clock.describe(now)}")
             } + offeredEntries.map { Ledger.row(it.candidate, now, now, SpeakPolicy.Channel.DIGEST, Reaction.NONE, "offered in the talk") }
             val passedRows = passed.map { Ledger.row(SpeakPolicy.Candidate(it.id, SpeakPolicy.Origin.DEADLINE, it.urgency(now), it.dueMs, it.title), now, now, SpeakPolicy.Channel.VOICE, Reaction.PENDING, "the passed deadline, asked once in the morning brief") }
-            settings.saveLedger(settings.ledger().with(rows + passedRows))
+            if (rows.isNotEmpty() || passedRows.isNotEmpty()) settings.saveLedger(settings.ledger().with(rows + passedRows))
             settings.addOverdueAsked(passed.map { it.id })
             digestRows("kept for the digest")
             val prevLastSpokeAt = log.lastSpokeAt
             val prevMorningDay = settings.morningDay
             val prevBandEndKey = settings.bandEndKey
+            val prevAttentionStore = if (attentionPick != null) settings.attentionPacer() else null
+            if (attentionPick != null && prevAttentionStore != null) {
+                settings.saveAttentionPacer(AttentionPacer.onShown(prevAttentionStore, attentionPick, now))
+                JarvisLog.i("Attention", "pitching ${attentionPick.key} (weight=${attentionPick.weight}): ${attentionPick.openingLine}")
+            }
+            attentionActionTaken = false
             val addedTalkAbout = buildSet {
                 spokenEntries.forEach { add(it.candidate.id) }
                 if (replay != null) about?.let { add(it) }
@@ -3114,9 +3712,12 @@ class Memory internal constructor(
                 waitTries = if (plan.reason == WakeReason.RETRY) log.waitTries else 0,
                 pendingTalk = spoken, pendingTalkAt = if (replay != null) log.pendingTalkAt else now,
                 pendingTalkTag = if (isMorning) MORNING_TAG else null,
+                pendingAttentionKey = attentionPick?.key,
+                pendingAttentionKind = attentionPick?.kind?.name,
             ))
+            activeAttentionItem = attentionPick
             if (fingerprint != null) settings.saveIdleLook(null) // it spoke: the next regular look starts from what it finds then
-            JarvisLog.i("Wake", "speaking up (${spoken.length} chars, ${spokenEntries.size} item(s), ${offeredEntries.size} offered)" + if (replay != null) ", the same talk again" else "")
+            JarvisLog.i("Wake", "speaking up (${spoken.length} chars, ${spokenEntries.size} item(s), ${offeredEntries.size} offered)" + if (replay != null) ", the same talk again" else if (attentionPick != null) ", attention=${attentionPick.kind.name}" else "")
             // 21/3.5 behind the wall the step is raised once: it leaves the phone's view now (a local entry), so it is not raised again every few minutes, whether or not the talk's end is ever told.
             val raisedNowIds = buildSet {
                 if (wall && replay == null) {
@@ -3129,6 +3730,7 @@ class Memory internal constructor(
             }
             // A talk about a private thing may be kept off the speaker, and what a notification shows is then not the thing itself.
             val isPrivate = if (replay != null) ws?.intentions?.firstOrNull { it.aboutId == about }?.let { it.visibility != "normal" } == true
+            else if (attentionPick != null) attentionPick.visibility != "normal"
             else spokenEntries.any { it.visibility != "normal" }
             val voiceOk = !isPrivate || when (jarvis.active.privateAloud) {
                 com.kbhatiya999.jarvis.core.ActiveMode.PRIVATE_NEVER -> false
@@ -3140,24 +3742,38 @@ class Memory internal constructor(
                 bandCheck != null -> BAND_END_TAG_PREFIX + bandCheck.band.wire
                 else -> null
             }
-            val extraRule = when {
-                heavyTalk -> HeavyAsk.VOICE_RULE
-                readyEntry != null -> ReadyChecks.voiceRule(readyEntry.intention?.moveId, readyEntry.candidate.title)
-                isMorning -> "${com.kbhatiya999.jarvis.core.Prompts.MORNING_TALK_RULE} ${com.kbhatiya999.jarvis.core.Prompts.DAY_PLAN_COACHING}"
-                bandCheck != null || isEvening -> com.kbhatiya999.jarvis.core.Prompts.DAY_PLAN_COACHING
-                else -> ""
-            }
+            val localCtx = if (attentionPick == null && first != null) {
+                LocalGraphContext.forItem(
+                    itemId = first.candidate.id,
+                    title = first.candidate.title,
+                    catalogue = catalogueNow,
+                    ws = ws,
+                    describe = clock::describe,
+                    includePrivate = voiceOk,
+                )
+            } else null
+            val extraRule = listOfNotNull(
+                when {
+                    heavyTalk -> HeavyAsk.VOICE_RULE
+                    readyEntry != null -> ReadyChecks.voiceRule(readyEntry.intention?.moveId, readyEntry.candidate.title)
+                    attentionPick != null -> attentionPick.contextHint
+                    isMorning -> "${com.kbhatiya999.jarvis.core.Prompts.MORNING_TALK_RULE} ${com.kbhatiya999.jarvis.core.Prompts.DAY_PLAN_COACHING}"
+                    bandCheck != null || isEvening -> com.kbhatiya999.jarvis.core.Prompts.DAY_PLAN_COACHING
+                    else -> null
+                },
+                localCtx,
+            ).joinToString(" ")
             val talk = com.kbhatiya999.jarvis.core.agent.Outcome.Speak(
                 prompt = com.kbhatiya999.jarvis.core.Prompts.wakeTalk(spoken, clock.nowForPrompt(), extraRule),
                 cue = "(You are starting this conversation: say it now.)",
                 fallbackTitle = "Jarvis", fallbackText = spoken, source = WAKE_SOURCE,
-                why = "woke: ${plan.reason.name.lowercase()}", proactive = true,
+                why = if (attentionPick != null) "attention: ${attentionPick.kind.name.lowercase()}" else "woke: ${plan.reason.name.lowercase()}", proactive = true,
                 voiceOk = voiceOk, notifyText = if (isPrivate && !voiceOk) "Something private for you. Tap Talk to hear it." else null,
                 aboutId = about ?: talkTag,
                 tag = talkTag,
             )
             // 30/3.1 the gate chose a quiet notification (the phone cannot speak now, or the thing is below a voice): it goes the way an undelivered talk goes (the person's own setting says whether it waits, drops or notifies).
-            if (assembly.channel == SpeakPolicy.Channel.NOTIFY) {
+            if (assembly.channel == SpeakPolicy.Channel.NOTIFY && attentionPick == null) {
                 pendingWakeBurn = null
                 undelivered(talk)
                 return@withLock com.kbhatiya999.jarvis.core.agent.Outcome.Silent("raised quietly: ${decided.firstOrNull { it.second is SpeakPolicy.Decision.Notify }?.second?.reason ?: "the phone cannot speak now"}")
@@ -3169,6 +3785,7 @@ class Memory internal constructor(
                 prevBandEndKey = prevBandEndKey,
                 talkAboutIds = addedTalkAbout,
                 raisedNowIds = raisedNowIds,
+                prevAttentionStore = prevAttentionStore,
             )
             talk
         } finally {
@@ -3311,16 +3928,34 @@ class Memory internal constructor(
      */
     fun talkEnded(userSpoke: Boolean, declined: Boolean = false) {
         pendingWakeBurn = null
+        activeAttentionItem = null
+        val actionTaken = attentionActionTaken
+        attentionActionTaken = false
         val log = settings.wakeLog()
-        settings.saveWakeLog(log.copy(ignoredInARow = if (userSpoke) 0 else log.ignoredInARow + 1, pendingTalkMove = null, waitTries = 0, pendingTalk = null, pendingTalkAt = 0, pendingTalkTag = null))
-        // 30/3.2 the ledger learns how it went: an addressed answer ends the item's back-off; no answer lengthens it; "not now" ([declined]) lengthens it by two steps and the talk ended at their word.
-        settleRaised(if (declined) Reaction.DECLINED else if (userSpoke) Reaction.ANSWERED else Reaction.IGNORED)
-        log.pendingTalkMove?.let { recordTalkOutcome(it, if (userSpoke) "acted" else "ignored") }
-        // 21/3.5 behind the wall the answer is recorded for Gemini (RAISED answered or ignored), and an answered step is never raised again.
-        if (wall) log.pendingTalkAbout?.let { recordRaised(it, if (userSpoke) PhoneChange.ANSWERED else PhoneChange.IGNORED) }
+        val attKey = log.pendingAttentionKey
+        val attKindName = log.pendingAttentionKind
+        settings.saveWakeLog(log.copy(ignoredInARow = if (userSpoke) 0 else log.ignoredInARow + 1, pendingTalkMove = null, waitTries = 0, pendingTalk = null, pendingTalkAt = 0, pendingTalkTag = null, pendingAttentionKey = null, pendingAttentionKind = null))
+        if (attKey != null) {
+            val kind = AttentionKind.entries.firstOrNull { it.name == attKindName } ?: AttentionKind.WINDOW_MISSING
+            val cur = settings.attentionPacer()
+            val updated = when {
+                declined -> AttentionPacer.onIgnored(cur, attKey, kind, now)
+                actionTaken -> AttentionPacer.onConverted(cur, attKey, now)
+                userSpoke -> AttentionPacer.onEngagedWithoutAction(cur, attKey, kind, now)
+                else -> AttentionPacer.onIgnored(cur, attKey, kind, now)
+            }
+            settings.saveAttentionPacer(updated)
+            JarvisLog.i("Attention", "talk ended for $attKey: converted=${!declined && actionTaken}, engagedNoWrite=${userSpoke && !declined && !actionTaken}")
+        } else {
+            // 30/3.2 the ledger learns how it went: an addressed answer ends the item's back-off; no answer lengthens it; "not now" ([declined]) lengthens it by two steps and the talk ended at their word.
+            settleRaised(if (declined) Reaction.DECLINED else if (userSpoke) Reaction.ANSWERED else Reaction.IGNORED)
+            log.pendingTalkMove?.let { recordTalkOutcome(it, if (userSpoke) "acted" else "ignored") }
+            // 21/3.5 behind the wall the answer is recorded for Gemini (RAISED answered or ignored), and an answered step is never raised again.
+            if (wall) log.pendingTalkAbout?.let { recordRaised(it, if (userSpoke) PhoneChange.ANSWERED else PhoneChange.IGNORED) }
+        }
         JarvisLog.i("Wake", "talk ended: " + if (userSpoke) "answered" else "no answer")
         if (queueSpoke() > 0) schedulePhoneSend()
-        if (!userSpoke) log.pendingTalkAbout?.let { about ->
+        if (!userSpoke && attKey == null) log.pendingTalkAbout?.let { about ->
             scope.launch {
                 try {
                     followUpUnanswered(about)
@@ -3376,6 +4011,8 @@ class Memory internal constructor(
         }
         val burn = pendingWakeBurn
         pendingWakeBurn = null
+        activeAttentionItem = null
+        attentionActionTaken = false
         if (burn != null) {
             if (burn.morningBurned) {
                 settings.morningDay = burn.prevMorningDay
@@ -3387,10 +4024,16 @@ class Memory internal constructor(
                 changes.remove { it.id in burn.raisedNowIds }
                 recomputeView()
             }
-            val curLog = settings.wakeLog()
-            if (curLog.lastSpokeAt == burn.spokeAt) {
-                settings.saveWakeLog(curLog.copy(lastSpokeAt = burn.prevLastSpokeAt))
+            if (burn.prevAttentionStore != null) {
+                settings.saveAttentionPacer(burn.prevAttentionStore)
             }
+            val curLog = settings.wakeLog()
+            val updatedLog = curLog.copy(
+                lastSpokeAt = if (curLog.lastSpokeAt == burn.spokeAt) burn.prevLastSpokeAt else curLog.lastSpokeAt,
+                pendingAttentionKey = null,
+                pendingAttentionKind = null,
+            )
+            if (updatedLog != curLog) settings.saveWakeLog(updatedLog)
         }
         JarvisLog.i("Wake", "wake speech interrupted by audio focus: routing via undelivered (${jarvis.active.ifCannotSpeak})")
         undelivered(o)
@@ -3959,7 +4602,10 @@ class Memory internal constructor(
         if (about.isBlank()) return reply(Whisper.error("Nothing to check: carry on the talk.", Whisper.When.SILENT))
         scope.launch {
             val answer = try {
-                ask(Whisper.request(about, kind, talk, wall), Source.VOICE, talk?.let { VoiceAsk(it, about) })
+                val readFirst = if (Whisper.schedulingFor(kind) == Whisper.When.WHEN_IDLE) {
+                    readFirstQuestionAnswer(about, talk)
+                } else null
+                readFirst ?: ask(Whisper.request(about, kind, talk, wall), Source.VOICE, talk?.let { VoiceAsk(it, about) })
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -3969,6 +4615,44 @@ class Memory internal constructor(
             JarvisLog.i("Memory", "whisper (${Whisper.schedulingFor(kind)}): ${answer::class.simpleName}")
             reply(Whisper.of(answer, kind, wall))
         }
+    }
+
+    /** Quick Win Patch: Read-first factual lookup (`Catalogue` + read-only Neo4j `write = false`) before falling back to rate-limited Gemini API. */
+    private suspend fun readFirstQuestionAnswer(about: String, talk: com.kbhatiya999.jarvis.core.Talk?): Answer.Replied? {
+        val started = now
+        val curWs = currentWorkingSet()
+        val cat = projectedCatalogue()
+        val active = resolveActiveAttention()
+        val log = settings.wakeLog()
+        val targetId = active?.itemId ?: log.pendingTalkAbout ?: log.raisedAbout
+        val extraTitle = active?.title ?: talk?.turns?.lastOrNull()?.jarvis
+        val localFacts = LocalGraphContext.searchCatalogue(
+            query = about,
+            targetId = targetId,
+            catalogue = cat,
+            ws = curWs,
+            describe = jarvis.agent.clock::describe,
+            includePrivate = true,
+        )
+        val neo4jFacts = if (settings.neo4jConfigured && settings.graphReady) {
+            kotlinx.coroutines.withTimeoutOrNull(2_000L) {
+                LocalGraphContext.queryReadOnlyNeo4j(
+                    graph = graph,
+                    targetId = targetId,
+                    queryText = about,
+                    extraTitle = extraTitle,
+                    includePrivate = true,
+                    describe = jarvis.agent.clock::describe,
+                )
+            }
+        } else null
+        val combined = listOfNotNull(
+            neo4jFacts?.let { "Graph: $it" },
+            localFacts?.let { "Local index: $it" },
+        ).joinToString(" | ").take(950)
+        if (combined.isBlank()) return null
+        JarvisLog.i("Memory", "consult_mind read-first answered in ${(now - started).coerceAtLeast(1L)} ms (neo4j=${neo4jFacts != null}, local=${localFacts != null})")
+        return Answer.Replied(combined, wrote = false)
     }
 
     /**
@@ -3981,6 +4665,24 @@ class Memory internal constructor(
         val id = capture(words, Source.VOICE, idWhenQueued = true)
         addToTray(words, Source.VOICE, "discussion: handed over by voice", listOf("kept on the phone as said; Gemini carries on the discussion"), id)
         return copyWaiting(interactive = false).also { if (id != null) refreshWorkingSet() }
+    }
+
+    private fun resolveActiveAttention(): AttentionItem? {
+        activeAttentionItem?.let { return it }
+        val log = settings.wakeLog()
+        val key = log.pendingAttentionKey ?: return null
+        val itemId = key.substringBefore(':')
+        val kindName = key.substringAfter(':', log.pendingAttentionKind.orEmpty())
+        val ws = currentWorkingSet()
+        val todayStr = jarvis.agent.clock.localDate(now)
+        val startOfDayMs = jarvis.agent.clock.parseLocal("${todayStr}T00:00") ?: 0L
+        val items = AttentionDetector.scan(
+            projectedCatalogue(), ws, now, jarvis.agent.clock::describe,
+            slots = todaySlots(ws), day = todayStr, pacer = settings.attentionPacer(), neglect = settings.neglect(), startOfDayMs = startOfDayMs, dayMode = currentDayMode(),
+        )
+        return items.firstOrNull { it.key == key }
+            ?: items.firstOrNull { it.itemId == itemId && it.kind.name == kindName }
+            ?: log.pendingTalkAbout?.let { id -> items.firstOrNull { it.itemId == id } }
     }
 
     /** `hand_to_gemini` from a Live session: requires explicit confirmation, flushes pending phone changes, and auto-launches when unlocked/BAL-exempt (42/1.3). */
@@ -3996,6 +4698,72 @@ class Memory internal constructor(
                 }
                 val words = topic.trim()
                 val id = capture(words, Source.VOICE, idWhenQueued = true)
+                val attention = resolveActiveAttention()
+                if (attention != null) {
+                    attentionActionTaken = true
+                    val catItem = projectedCatalogue().firstOrNull { it.id == attention.itemId }
+                    val simpleKnob = DirectKnob.tryParseSimpleVoiceDecision(attention, words, catItem, jarvis.agent.clock, now)
+                    if (simpleKnob != null) {
+                        activeAttentionItem = null
+                        val curLog = settings.wakeLog()
+                        if (curLog.pendingAttentionKey != null || curLog.pendingAttentionKind != null) {
+                            settings.saveWakeLog(curLog.copy(pendingAttentionKey = null, pendingAttentionKind = null))
+                        }
+                        talk?.forGemini = emptyList()
+                        applyDirectKnobUpdate(
+                            itemId = attention.itemId,
+                            title = attention.title,
+                            code = attention.code,
+                            kind = attention.kind.name,
+                            pacerKey = attention.key,
+                            spec = simpleKnob,
+                            fromVoice = true,
+                            onVoiceReady = { msg -> reply(result(msg)) },
+                        )
+                        return@launch
+                    }
+                    val composed = GeminiPromptComposer.compose(
+                        GeminiPromptComposer.Intent(
+                            itemId = attention.itemId,
+                            code = attention.code,
+                            title = attention.title,
+                            kind = attention.kind.name,
+                            userDecision = words,
+                            rescue = attention.rescue,
+                        ),
+                        jarvis.agent.clock.nowForPrompt(),
+                        talkId = id,
+                    )
+                    settings.saveAttentionPacer(AttentionPacer.onConverted(settings.attentionPacer(), attention.key, now))
+                    activeAttentionItem = null
+                    val curLog = settings.wakeLog()
+                    if (curLog.pendingAttentionKey != null || curLog.pendingAttentionKind != null) {
+                        settings.saveWakeLog(curLog.copy(pendingAttentionKey = null, pendingAttentionKind = null))
+                    }
+                    talk?.forGemini = emptyList()
+                    if (id != null) refreshWorkingSet()
+                    handOffStarted()
+                    settings.addPendingHandOff(PendingHandOff(HandOff.requestOf(composed), now))
+                    jarvis.chats.note(Message.ROUTE, "auto-dispatched to Gemini · ${attention.code ?: attention.title.ifBlank { attention.itemId }} · $words")
+                    scheduleFollowUp()
+                    JarvisLog.i("Attention", "auto-dispatching ${attention.key} rescue=${attention.rescue} via GeminiPromptComposer (${composed.length} chars)")
+                    if (host.canAutoLaunch()) {
+                        reply(result("Opening Gemini now. Say aloud briefly: \"Got it, opening Gemini now to update that.\" and call end_conversation."))
+                        val t0 = now
+                        val liveSync = kotlinx.coroutines.withTimeoutOrNull(1_500L) { readPhoneSyncVersion() }
+                        if (liveSync != null) lastHandOffSyncVersion = liveSync
+                        val waitLeft = (t0 + 1_500L - now).coerceAtLeast(0L)
+                        if (waitLeft > 0L) kotlinx.coroutines.delay(waitLeft)
+                        onPrepareGeminiLaunch?.invoke()
+                        host.prepareForLaunch()
+                        if (settings.handOffInBrowser) host.dispatchOnWeb(composed, autoReturn = true) else host.dispatchHandOff(composed, interactive = true, target = GeminiTarget.DEFAULT, autoReturn = true)
+                    } else {
+                        addToTray(composed, Source.VOICE, "attention: auto-dispatch queued", emptyList(), id)
+                        copyWaiting(interactive = false)
+                        reply(result("Phone is locked or busy, so I queued that update for Gemini in a notification. Tell them briefly they can tap the notification to open Gemini, then call end_conversation."))
+                    }
+                    return@launch
+                }
                 val talkNotes = talk?.let { t ->
                     t.notes?.takeIf { it.isNotBlank() } ?: t.turns.takeLast(4).mapNotNull { turn ->
                         val u = turn.user.trim(); val j = turn.jarvis.trim()
@@ -4628,8 +5396,30 @@ class Memory internal constructor(
                     val marked = auditMarkedItems()
                     val stalled = stalledProjects()
                     val health = paraTree().health
-                    append("Run a full PARA + GTD audit (audit) on my graph (${jarvis.agent.clock.localDate(now)}). ")
-                    append("Phone snapshot: ${marked.size} marked for audit, ${health.activeProjects}/${ParaHealth.ACTIVE_PROJECT_CAP} active projects, ${stalled.size} stalled projects, ${health.noHome.size} unhomed, ${health.twoHomes.size} multi-home.")
+                    val pacer = settings.attentionPacer()
+                    val neglect = settings.neglect()
+                    val slipped = buildList {
+                        pacer.records.filter { it.consecutiveIgnores >= CoachingModes.RESCUE_IGNORE_THRESHOLD }.forEach { rec ->
+                            val id = rec.key.substringBefore(':').substringBefore('|')
+                            if (id.isNotBlank()) add(id)
+                        }
+                        neglect.entries.filter { maxOf(it.count, it.postponed) >= CoachingModes.RESCUE_IGNORE_THRESHOLD && it.visibility == "normal" }.forEach {
+                            add(if (it.title.isNotBlank()) "${it.title} (${it.id})" else it.id)
+                        }
+                        stalled.take(4).forEach { add("${it.title} (${it.id})") }
+                    }.distinct()
+                    append(
+                        GeminiPromptComposer.composeGraphAudit(
+                            markedCount = marked.size,
+                            activeProjects = health.activeProjects,
+                            projectCap = ParaHealth.ACTIVE_PROJECT_CAP,
+                            stalledCount = stalled.size,
+                            unhomedCount = health.noHome.size,
+                            twoHomesCount = health.twoHomes.size,
+                            slippedItems = slipped,
+                            nowLocal = jarvis.agent.clock.nowForPrompt(),
+                        ),
+                    )
                 }
                 else -> {
                     append("Help me plan my week (${jarvis.agent.clock.localDate(now)}): ")
@@ -4645,8 +5435,8 @@ class Memory internal constructor(
                 }
             }
         }
-        queueOnce(summary, if (normalized == "audit") "audit: full PARA + GTD graph audit" else "plan: $normalized planning session")
-        return handOffBacklog(target, interactive = true)
+        queueOnce(summary, if (normalized == "audit") "audit: full PARA + GTD graph audit & WOOP seeds" else "plan: $normalized planning session")
+        return if (normalized == "audit") handOffBacklog(target, interactive = true, autoReturn = true) else handOffBacklog(target, interactive = true)
     }
 
     private fun result(text: String) = JsonObject(mapOf("result" to JsonPrimitive(text)))
@@ -5714,6 +6504,9 @@ class Memory internal constructor(
         const val MORNING_TAG = "morning"
         /** 42/3.3 Tag prefix on Band-End Check-in [Outcome.Speak] delivery callbacks. */
         private const val BAND_END_TAG_PREFIX = "band_end:"
+        /** Plan 59: Move marker on `test_attention` wakes so manual verification bypasses lower-priority items and redundant WS refresh. */
+        private const val ATTENTION_FORCE_MOVE = "attention:force"
+        private const val ATTENTION_FRESH_MS = 30_000L
     }
 }
 

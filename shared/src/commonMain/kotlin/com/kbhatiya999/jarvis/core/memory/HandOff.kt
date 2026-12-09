@@ -29,6 +29,13 @@ interface HandOffHost {
     /** 34/1.4 Opens Gemini on the web as the chosen account and has the helper type [prompt] and press send, whatever the "Type and send" setting says (the person tapped a button that says so). Chrome, the Gemini page only, the same helper and steps as [handOff] on the web. Returns one line to tell the person. */
     fun sendOnWeb(prompt: String): String = "This device cannot open Gemini."
 
+    /** Small Win #7: Dispatches a prompt to Gemini web with explicit [autoReturn] gating (`true` only for autonomous coach / Readiness chip handoffs). */
+    fun dispatchOnWeb(prompt: String, autoReturn: Boolean = false): String = sendOnWeb(prompt)
+
+    /** Small Win #7: Dispatches a prompt via the chosen Gemini target with explicit [autoReturn] gating. */
+    fun dispatchHandOff(prompt: String, interactive: Boolean, target: GeminiTarget = GeminiTarget.DEFAULT, autoReturn: Boolean = false): String =
+        handOff(prompt, interactive, target)
+
     /** 54/1.1 Opens Gemini Skills on the web as the chosen account and runs Accessibility automation to delete (if installed) and recreate the skill with [name], [description], and [instructions]. */
     fun recreateSkillOnWeb(name: String, description: String, instructions: String): String = "This device cannot open Gemini."
 

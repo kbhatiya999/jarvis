@@ -15,6 +15,69 @@ object GeminiSkill {
         "their life, plans, wants, hurdles, routines, habits, deadlines or how something went, asks what you know or remember, asks what " +
         "you can do, wants to look back or plan ahead, or asks you to sort what they have told you."
 
+    const val USAGE_NAME = "jarvis-usage"
+    const val USAGE_VERSION = 2
+    const val USAGE_DESCRIPTION = "Translates plain-language notes, links, questions, and coaching nuance into invariant-safe @jarvis instructions before calling @jarvis."
+
+    data class SkillSpec(
+        val id: String,
+        val name: String,
+        val description: String,
+        val version: Int,
+        val requiresContractSync: Boolean,
+        val roleLabel: String,
+        val instructions: () -> String,
+    )
+
+    fun registry(): List<SkillSpec> = listOf(
+        SkillSpec(
+            id = NAME,
+            name = NAME,
+            description = DESCRIPTION,
+            version = SkillText.SKILL_VERSION.toIntOrNull() ?: Contract.EXPECTED_SKILL_VERSION,
+            requiresContractSync = true,
+            roleLabel = "Core memory & Neo4j writer",
+            instructions = ::instructions,
+        ),
+        SkillSpec(
+            id = USAGE_NAME,
+            name = USAGE_NAME,
+            description = USAGE_DESCRIPTION,
+            version = USAGE_VERSION,
+            requiresContractSync = false,
+            roleLabel = "Plain-language → @jarvis translator",
+            instructions = ::usageInstructions,
+        ),
+    )
+
+    fun find(nameOrId: String): SkillSpec? = registry().firstOrNull { it.id == nameOrId || it.name == nameOrId }
+
+    fun usageInstructions(): String = """
+# @jarvis Usage Translator (v$USAGE_VERSION)
+
+Role: Convert the user's plain-language captures, links, questions, and schedule nuance into crisp, invariant-safe instructions for `@jarvis`.
+Do not invent schema queries yourself; delegate every Neo4j read/write to `@jarvis` (or apply the rules below when preparing the `@jarvis` request).
+
+## Translation & Routing Rules
+
+1. **Living Area inventory notes:** Physical item locations, household gear, appliance serials, and utility IDs belong in a single canonical living reference `:Note` under their owning `:Area` (for example `Home Inventory & Storage Map` in `Area: Home`), appending `Item | Details | Exact Location` rather than creating a separate 1-line note per fact.
+2. **Ad-hoc URLs, YouTube Shorts, and bookmarks:** Match an existing topic `:Resource` first; if none fits, append to a single catch-all `:Resource` (`Saved Links & Watchlist`). Always record `URL — 1-line topic/why` (or `[context pending]` when the link's reason is unclear, and replace that line in place rather than duplicating once clarified). Never mint a single-link `:Resource`.
+3. **Area personal profile notes & cross-container lookup:** Store enduring personal baselines (health constraints, digestion sensitivities, dietary/taste preferences) in a canonical living reference `:Note` under their owning `:Area` (such as `Area: Health`). Instruct `@jarvis` to cross-read relevant Area profile notes when answering domain questions rather than duplicating facts.
+4. **Recipe placement:** Keep cooking ideas, recipes, and food links inside the dedicated Recipes `:Resource` rather than scattering standalone notes.
+5. **Hard-deadline Rescue / WOOP triage:** Never suggest dropping a `hard`-deadline item pushed 2+ times. Route it into Rescue/WOOP coaching: identify the concrete obstacle, frame an `:Obstacle` + if-then `:Protocol`, and pick the smallest unblocking next step.
+6. **Answer-only bundled questions:** When a pure Q&A question arrives inside a capture or sync bundle, answer the question only — never file the question itself as a `:Note` or `:Task` and never trigger unrequested writes.
+7. **Parent-outcome vs. flexible-tactic split:** Separate an interchangeable child tactic (`essential = false` with substitution note) from its enduring parent standard/outcome (`essential = true`).
+8. **Conditional / contextual routines:** Encode explicit day or context conditions (`days`, `time_anchor`, `body`, e.g. Office vs. WFH conditions) instead of leaving `essential = null`.
+9. **Autonomous-first execution on handover:** Never stall asking clarifying questions in Chrome chat. Decide autonomously whenever graph context supports a safe call; only if conflicting constraints prevent a safe choice, ask `@jarvis` to write the focused follow-up into `nudge_reason` (`nudge_action = "clarify"`) and bump `PhoneSync`.
+10. **Progressive detail drill-down:** Each `nudge_reason` follow-up must advance to the next concrete edge case (trigger condition, parent link, or fallback rule) rather than repeating the initial broad question.
+11. **Log autonomous assumptions:** Whenever `@jarvis` commits an unconfirmed autonomous decision, instruct it to record a concise assumption line in `body` so it remains auditable and easy to override.
+12. **Clean deadline shifts:** Whenever moving `due_at` to a future day, also set `next_nudge_at` to the new check-in time, clear stale `window_end = null`, and move `horizon` off `'today'` so the phone does not re-remind immediately.
+13. **Link multi-ticket workstreams:** When multiple tasks/tickets belong to the same system or initiative (for example `ECG V2` / `SLIN-` tickets), connect them with `DEPENDS_ON` or a shared active `Project` (within the `<= 8` cap) so related items traverse together.
+14. **Distinguish bounded routines from point-in-time checkpoints:** Give bounded work/habit blocks both `win_start` and `win_end`, but leave `win_end = null` on `<= 5 min` triggers/cutoffs (`win_start` + `prep_lead_min`, or `due_at`) rather than inventing fake windows.
+15. **Split bundled start/end bookend routines:** Split bundled routines like *"start and end work on time"* into two separate owning-Area checkpoints (Morning Launch and Evening Shutdown) instead of forcing a single rigid 10-hour window.
+16. **Atomic `@jarvis` turn execution:** Bundle all node property updates, link repairs (`DEPENDS_ON` / `IN`), and a single trailing `SHAPE_PHONE_SYNCED` bump in one turn so the phone never syncs a half-applied state.
+""".trimStart()
+
     /** The skill's instructions: paste these into Gemini's "instructions" field. */
     fun instructions(): String = SkillText.gemini()
 

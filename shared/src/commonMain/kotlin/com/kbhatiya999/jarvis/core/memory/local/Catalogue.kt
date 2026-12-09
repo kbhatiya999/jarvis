@@ -41,6 +41,13 @@ data class CatalogueEntry(
     val nextActions: Int? = null,
     val auditMark: String? = null,
     val auditReason: String? = null,
+    /** Plan 59: True when `n.essential` is explicitly set (not null) in Neo4j; preserves [essential] fallback. */
+    val essentialSet: Boolean = false,
+    /** Plan 59: True when a Routine uses a period/every-N quota (`target_per_period` or `every_days`). */
+    val hasQuota: Boolean = false,
+    /** Small Win #6: Pending Gemini-evolved follow-up (`n.nudge_action`, `n.nudge_reason`). */
+    val nudgeAction: String? = null,
+    val nudgeReason: String? = null,
 )
 
 /**
@@ -93,7 +100,10 @@ RETURN n.id AS id,
   coalesce(n.heavy, false) AS heavy,
   n.code AS code, coalesce(n.alt_codes, []) AS alt_codes,
   n.prep_lead_min AS prep_lead_min,
-  n.audit_mark AS audit_mark, n.audit_reason AS audit_reason
+  n.audit_mark AS audit_mark, n.audit_reason AS audit_reason,
+  n.essential IS NOT NULL AS essential_set,
+  (n:Routine AND (n.target_per_period IS NOT NULL OR n.every_days IS NOT NULL)) AS has_quota,
+  n.nudge_action AS nudge_action, n.nudge_reason AS nudge_reason
 LIMIT 5000
 """.trim()
 
@@ -127,6 +137,10 @@ LIMIT 5000
         nextActions = o.long("next_actions")?.toInt(),
         auditMark = o.str("audit_mark"),
         auditReason = o.str("audit_reason"),
+        essentialSet = o.bool("essential_set") == true,
+        hasQuota = o.bool("has_quota") == true,
+        nudgeAction = o.str("nudge_action"),
+        nudgeReason = o.str("nudge_reason"),
     )
 
     fun save(platform: Platform, entries: List<CatalogueEntry>, readAt: Long, connection: String) {
@@ -149,6 +163,8 @@ LIMIT 5000
                     "time_anchor" to JsonPrimitive(e.timeAnchor), "outcome" to JsonPrimitive(e.outcome), "waiting_on" to JsonPrimitive(e.waitingOn), "wake_at_ms" to JsonPrimitive(e.wakeAtMs), "heavy" to JsonPrimitive(e.heavy),
                     "code" to JsonPrimitive(e.code), "alt_codes" to JsonArray(e.altCodes.map(::JsonPrimitive)), "prep_lead_min" to JsonPrimitive(e.prepLeadMin),
                     "next_actions" to JsonPrimitive(e.nextActions), "audit_mark" to JsonPrimitive(e.auditMark), "audit_reason" to JsonPrimitive(e.auditReason),
+                    "essential_set" to JsonPrimitive(e.essentialSet), "has_quota" to JsonPrimitive(e.hasQuota),
+                    "nudge_action" to JsonPrimitive(e.nudgeAction), "nudge_reason" to JsonPrimitive(e.nudgeReason),
                 ))
             }),
         )).toString())

@@ -67,6 +67,17 @@ class TimedReminders internal constructor(private val agent: Agent, private val 
         save(items.value.map { if (it.aboutId == aboutId && it.status == Status.PENDING) it.copy(status = Status.CANCELLED) else it })
     }
 
+    /** Quick Win Patch: Cancels stale pending OS alarms for [aboutId] scheduled before a shifted future [minAtMs]. */
+    fun cancelBefore(aboutId: String, minAtMs: Long): Int {
+        val stale = pending().filter { it.aboutId == aboutId && it.at < minAtMs }
+        if (stale.isEmpty()) return 0
+        val staleIds = stale.map { it.id }.toSet()
+        stale.forEach { agent.cancel(timerId(it.id)) }
+        save(items.value.map { if (it.id in staleIds) it.copy(status = Status.CANCELLED) else it })
+        com.kbhatiya999.jarvis.core.JarvisLog.i("Reminder", "cancelled ${stale.size} stale alarm(s) for $aboutId before ${agent.clock.describe(minAtMs)}")
+        return stale.size
+    }
+
     /** The memory steps whose reminder is on an exact timer (waiting, said or missed): the wake planner does not wake for these. */
     fun exactMoveIds(): Set<String> = items.value.filter { it.status != Status.CANCELLED }.mapNotNull { it.moveId }.toSet()
 

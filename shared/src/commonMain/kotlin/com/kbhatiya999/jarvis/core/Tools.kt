@@ -50,15 +50,24 @@ class Tools internal constructor(private val jarvis: Jarvis) {
             "item" to "Title or id of the item.",
             "horizon" to "today, week, month, or future.",
             "band" to "Optional approximate time band: morning, afternoon, evening, or night.", optional = setOf("band")),
+        fn(SET_ITEM_FIELD, "Dispatch deterministic single-node fields (`essential`, `win_start`, `win_end`, `prep_lead_min`, clean `due_at`) or switch today's `day_mode` (`office`, `wfh`, `weekend`) safely via Gemini auto-return (respecting inboxWall).",
+            "item" to "Title, code, or id of the item (omit when only setting day_mode).",
+            "essential" to "Optional: true or false.",
+            "win_start" to "Optional routine start time HH:MM (24h).",
+            "win_end" to "Optional routine end time HH:MM (24h).",
+            "prep_lead_min" to "Optional prep lead minutes integer.",
+            "due_at" to "Optional due time YYYY-MM-DDTHH:MM.",
+            "day_mode" to "Optional today's Day Mode: office, wfh, or weekend.",
+            optional = setOf("item", "essential", "win_start", "win_end", "prep_lead_min", "due_at", "day_mode")),
         fn(CONSULT_MIND, "Ask the deeper background mind for memory queries or multi-item plan changes that are not covered by the direct tools above. You keep talking while it thinks: never wait in silence (say a few words such as \"let me check\"). Nothing is saved during a talk unless the direct tools or Gemini file it, so never say something was saved unless its note says so.",
             "about" to "What they asked or said, in their words.",
             "kind" to "question (they asked and wait for the answer) or note (they told or decided something).",
             behavior = "NON_BLOCKING"),
         fn(READ_BACK, "Summarize proposed memory changes from a long talk for confirmation before ending (skip for short captures or direct actions).",
             behavior = "NON_BLOCKING"),
-        fn(HAND_TO_GEMINI, "Hand a deep topic to the Gemini app (\"take this to Gemini\"). A long talk by itself is not a reason to hand over. Ask the user aloud first and pass confirmed=\"true\" ONLY after they explicitly say yes (or explicitly ask to open Gemini).",
-            "topic" to "What they want to discuss, in their words.",
-            "confirmed" to "Set \"true\" ONLY after you asked the user aloud and they explicitly said yes, or they explicitly asked you to open Gemini. Set \"false\" / omit until confirmed."),
+        fn(HAND_TO_GEMINI, "Hand a deep topic or an ATTENTION COACH concrete fix directly to Gemini (auto-launches and submits). A long talk by itself is not a reason to hand over. During an ATTENTION COACH pitch, when the user gives a concrete fix/schedule decision, pass confirmed=\"true\" with their exact decision immediately. In general conversations, ask aloud first and pass confirmed=\"true\" only after they explicitly say yes or ask to open Gemini.",
+            "topic" to "What they want to discuss or their exact fix/decision values.",
+            "confirmed" to "Set \"true\" when answering an ATTENTION COACH pitch with a concrete decision, or after explicit user consent in general conversations. Set \"false\" / omit otherwise."),
         fn(GO_QUIET, "Stop proactive voice interruptions until a future local time.",
             "until" to "Local time YYYY-MM-DDTHH:MM.",
             "reason" to "Short reason."),
@@ -94,31 +103,58 @@ class Tools internal constructor(private val jarvis: Jarvis) {
             "send_message" -> sendMessage(args.str("contact"), args.str("message"), reply)
             QUICK_CAPTURE ->
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
-                else jarvis.memory.quickCaptureAsync(args.str("text"), Source.VOICE) { reply(ok(it)) }
+                else {
+                    val txt = args.str("text")
+                    if (txt.isNotBlank()) jarvis.memory.markAttentionAction()
+                    jarvis.memory.quickCaptureAsync(txt, Source.VOICE) { reply(ok(it)) }
+                }
             MARK ->
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
-                else jarvis.memory.voiceMark(args.str("item"), args.str("outcome"), args.str("what")) { reply(ok(it)) }
+                else {
+                    jarvis.memory.markAttentionAction()
+                    jarvis.memory.voiceMark(args.str("item"), args.str("outcome"), args.str("what")) { reply(ok(it)) }
+                }
             REMIND ->
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
-                else jarvis.memory.voiceRemind(args.str("text"), args.str("at"), args.str("about").ifBlank { null }) { reply(ok(it)) }
+                else {
+                    jarvis.memory.markAttentionAction()
+                    jarvis.memory.voiceRemind(args.str("text"), args.str("at"), args.str("about").ifBlank { null }) { reply(ok(it)) }
+                }
             POSTPONE ->
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
-                else jarvis.memory.voicePostpone(args.str("item"), args.str("until"), args.str("reason").ifBlank { null }) { reply(ok(it)) }
+                else {
+                    jarvis.memory.markAttentionAction()
+                    jarvis.memory.voicePostpone(args.str("item"), args.str("until"), args.str("reason").ifBlank { null }) { reply(ok(it)) }
+                }
             CANCEL_REMINDER ->
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
-                else jarvis.memory.voiceCancelReminder(args.str("item")) { reply(ok(it)) }
+                else {
+                    jarvis.memory.markAttentionAction()
+                    jarvis.memory.voiceCancelReminder(args.str("item")) { reply(ok(it)) }
+                }
             BLOCK_ITEM ->
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
-                else jarvis.memory.blockItem(args.str("item"), args.str("item"), args.str("blocker")) { reply(ok(it)) }
+                else {
+                    jarvis.memory.markAttentionAction()
+                    jarvis.memory.blockItem(args.str("item"), args.str("item"), args.str("blocker")) { reply(ok(it)) }
+                }
             NEXT_ACTIONS ->
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
                 else reply(ok(jarvis.memory.nextActionsText(args.str("context").ifBlank { null })))
             WAITING_FOR ->
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
-                else jarvis.memory.voiceWaitingFor(args.str("add").ifBlank { null }, args.str("person").ifBlank { null }) { reply(ok(it)) }
+                else {
+                    val add = args.str("add").ifBlank { null }
+                    if (add != null) jarvis.memory.markAttentionAction()
+                    jarvis.memory.voiceWaitingFor(add, args.str("person").ifBlank { null }) { reply(ok(it)) }
+                }
             FUTURE_LOG ->
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
-                else jarvis.memory.voiceFutureLog(args.str("text").ifBlank { null }) { reply(ok(it)) }
+                else {
+                    val txt = args.str("text").ifBlank { null }
+                    if (txt != null) jarvis.memory.markAttentionAction()
+                    jarvis.memory.voiceFutureLog(txt) { reply(ok(it)) }
+                }
             DAY_RIPPLE ->
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
                 else reply(ok(jarvis.memory.dayRipple(args.str("what"), args.str("late_by").toIntOrNull(), args.str("to").ifBlank { null })))
@@ -130,7 +166,29 @@ class Tools internal constructor(private val jarvis: Jarvis) {
                 else reply(ok(jarvis.memory.planningCandidates(args.str("filter").ifBlank { null })))
             SET_HORIZON ->
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
-                else jarvis.memory.voiceSetHorizon(args.str("item"), args.str("horizon"), args.str("band").ifBlank { null }) { reply(ok(it)) }
+                else {
+                    jarvis.memory.markAttentionAction()
+                    jarvis.memory.voiceSetHorizon(args.str("item"), args.str("horizon"), args.str("band").ifBlank { null }) { reply(ok(it)) }
+                }
+            SET_ITEM_FIELD ->
+                if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
+                else {
+                    jarvis.memory.markAttentionAction()
+                    val dm = args.str("day_mode").trim()
+                    if (dm.isNotEmpty() && args.str("item").isBlank()) {
+                        jarvis.memory.voiceSetDayMode(dm) { reply(ok(it)) }
+                    } else {
+                        if (dm.isNotEmpty()) jarvis.memory.voiceSetDayMode(dm)
+                        jarvis.memory.voiceSetItemField(
+                            args.str("item"),
+                            args.str("essential"),
+                            args.str("win_start"),
+                            args.str("win_end"),
+                            args.str("prep_lead_min"),
+                            args.str("due_at"),
+                        ) { reply(ok(it)) }
+                    }
+                }
             SET_LISTEN_MODE -> {
                 val mode = ListenMode.parse(args.str("mode"))
                 val host = jarvis.listenModeHost
@@ -165,8 +223,10 @@ class Tools internal constructor(private val jarvis: Jarvis) {
                 if (jarvis.memory.enabled) jarvis.memory.readBackFromVoice(talk, reply)
                 else reply(error("Memory is not switched on in this app."))
             CONSULT_MIND ->
-                if (jarvis.memory.enabled) jarvis.memory.consultFromVoice(args.str("about"), args.str("kind"), talk, reply)
-                else reply(error("Memory is not switched on in this app."))
+                if (jarvis.memory.enabled) {
+                    if (args.str("kind").trim().equals("note", ignoreCase = true)) jarvis.memory.markAttentionAction()
+                    jarvis.memory.consultFromVoice(args.str("about"), args.str("kind"), talk, reply)
+                } else reply(error("Memory is not switched on in this app."))
             HAND_TO_GEMINI ->
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
                 else jarvis.memory.handToGeminiFromVoice(
@@ -283,6 +343,7 @@ class Tools internal constructor(private val jarvis: Jarvis) {
         const val READINESS_CHECK = "readiness_check"
         const val PLANNING_CANDIDATES = "planning_candidates"
         const val SET_HORIZON = "set_horizon"
+        const val SET_ITEM_FIELD = "set_item_field"
     }
 
     private fun ok(result: String) = JsonObject(mapOf("result" to JsonPrimitive(result)))

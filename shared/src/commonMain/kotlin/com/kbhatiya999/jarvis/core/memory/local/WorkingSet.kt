@@ -163,12 +163,14 @@ data class WorkingSet(
         val rhythm: RoutineRhythm = RoutineRhythm(), val reports: List<DayReport> = emptyList(),
         val code: String? = null, val altCodes: List<String> = emptyList(),
         val prepLeadMin: Int? = null, val updatedMs: Long? = null, val by: String? = null,
+        val nudgeAction: String? = null, val nudgeReason: String? = null,
     )
     private fun routineOf(o: JsonObject): Routine? = Routine(
         o.str("id") ?: return null, o.str("title").orEmpty(), o.bool("essential") == true, o.long("win_start"), o.long("win_end"), o.str("reported"), o.str("vis") ?: "normal",
         ((o["days"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toInt() } ?: emptyList()).toSet(), o.str("rrule"), o.long("next_due_ms"), o.str("time_anchor"), o.bool("tied") == true,
         rhythmOf(o), reportsOf(o), o.str("code"), o.strList("alt_codes"),
         o.long("prep_lead_min")?.toInt(), o.long("upd_ms"), o.str("by"),
+        o.str("nudge_action"), o.str("nudge_reason"),
     )
 
     /** The routines due today by the graph's own day test (`days`, `next_due_at`), for Today and the prompt. */
@@ -189,6 +191,7 @@ data class WorkingSet(
         /** 47/1.1 Optional end of the current nudge window (`window_end` on `:Want`). */
         val nudgeWindowMs: Long? = null,
         val code: String? = null, val altCodes: List<String> = emptyList(),
+        val nudgeAction: String? = null, val nudgeReason: String? = null,
     ) {
         val due: Urgency.Due get() = Urgency.Due(dueMs, hard, leadDays, criticality, essential)
         val plan: Slipping.Plan get() = Slipping.Plan(nextNudgeMs, steps)
@@ -209,6 +212,7 @@ internal fun deadlineOf(o: JsonObject): WorkingSet.Deadline? = WorkingSet.Deadli
     (o["steps"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.mapNotNull { st -> Slipping.Step(st.str("action") ?: return@mapNotNull null, st.long("due_ms"), st.long("at_ms") ?: return@mapNotNull null) } ?: emptyList(),
     fit = o.str("fit"), horizon = o.str("horizon"), timeAnchor = o.str("time_anchor"), nudgeWindowMs = o.long("win_ms"),
     code = o.str("code"), altCodes = o.strList("alt_codes"),
+    nudgeAction = o.str("nudge_action"), nudgeReason = o.str("nudge_reason"),
 )
 
 /**
@@ -280,10 +284,11 @@ CALL { MATCH (n:Routine) WHERE ${Pause.active("n")} AND NOT (n)-[:IN]->(:Archive
     per_period: n.target_per_period, period: n.period, days_allowed: n.days_allowed, every_days: n.every_days, every_from: n.every_from, on_miss: n.on_miss, pause_until: toString(n.pause_until), ends_on: toString(n.ends_on),
     reports: [(r:Event)-[:ABOUT]->(n) WHERE r.key IS NOT NULL AND r.type IN ['done', 'skipped', 'missed', 'partial', 'unsure'] AND r.at >= datetime() - duration('P40D') | {d: right(r.key, 10), t: r.type, c: coalesce(r.count, 1)}][..45],
     tied: EXISTS { MATCH (d:Want)-[:DEPENDS_ON]->(n) WHERE d.status = 'active' AND d.due_kind = 'hard' } OR EXISTS { MATCH (n)-[:IN]->(pr:Project) WHERE pr.status = 'active' AND pr.due_kind = 'hard' },
+    nudge_action: n.nudge_action, nudge_reason: n.nudge_reason,
     vis: coalesce(n.visibility, 'normal')})[..30] AS routines }
 CALL { MATCH (n:Want) WHERE (n:Project OR n:Task) AND ${Pause.active("n")} AND ((n.due_at >= datetime() - duration({days: $DEADLINE_OVERDUE_DAYS}) AND n.due_at <= datetime() + duration({days: CASE WHEN coalesce(n.lead_days, $DEADLINE_DEFAULT_LEAD_DAYS) < 1 THEN 1 ELSE coalesce(n.lead_days, $DEADLINE_DEFAULT_LEAD_DAYS) END})) OR coalesce(n.horizon, '') = 'today') AND NOT (n)-[:IN]->(:Archive) AND coalesce(n.visibility, 'normal') <> 'vault'
   WITH n ORDER BY coalesce(n.horizon = 'today', false) DESC, coalesce(n.due_kind = 'hard', false) DESC, coalesce(n.criticality, 0) DESC, n.due_at IS NULL, n.due_at, n.id
-  RETURN collect({id: n.id, code: n.code, alt_codes: coalesce(n.alt_codes, []), title: n.title, due_ms: ${ms("n.due_at")}, hard: coalesce(n.due_kind = 'hard', false), crit: coalesce(n.criticality, 0), lead_days: n.lead_days, essential: coalesce(n.essential, false), nudge_ms: ${ms("n.next_nudge_at")}, win_ms: ${ms("n.window_end")}, fit: n.fit, horizon: n.horizon, time_anchor: n.time_anchor,
+  RETURN collect({id: n.id, code: n.code, alt_codes: coalesce(n.alt_codes, []), title: n.title, due_ms: ${ms("n.due_at")}, hard: coalesce(n.due_kind = 'hard', false), crit: coalesce(n.criticality, 0), lead_days: n.lead_days, essential: coalesce(n.essential, false), nudge_ms: ${ms("n.next_nudge_at")}, win_ms: ${ms("n.window_end")}, fit: n.fit, horizon: n.horizon, time_anchor: n.time_anchor, nudge_action: n.nudge_action, nudge_reason: n.nudge_reason,
     steps: CASE WHEN n.next_nudge_at IS :: ZONED DATETIME THEN [{action: coalesce(n.nudge_action, 'remind'), due_ms: n.next_nudge_at.epochMillis, at_ms: ${ms("n.updated_at")}}] ELSE [] END, upd_ms: ${ms("n.updated_at")}, vis: coalesce(n.visibility, 'normal')})[..30] AS deadlines }
 CALL { MATCH (o:Obstacle)-[:BLOCKS]->(w:Want) WHERE ${Pause.active("w")} AND NOT (w)-[:IN]->(:Archive) AND NOT (o)-[:IN]->(:Archive) AND NOT coalesce(o.status, 'active') IN ['resolved', 'dropped', 'done'] AND coalesce(o.visibility, 'normal') <> 'vault'
   WITH o, w ORDER BY w.due_at IS NULL, w.due_at, coalesce(w.criticality, 0) DESC, o.id
@@ -317,7 +322,7 @@ CALL { MATCH (e:Event)-[:ABOUT]->(n) WHERE e.at >= datetime() - duration('P14D')
 CALL { MATCH (a:AskWindow) WHERE a.status = 'active' AND coalesce(a.visibility, 'normal') <> 'vault' WITH a ORDER BY a.created_at, a.id
   RETURN collect({id: a.id, days: a.days, ranges: a.ranges, per_go: a.per_go, per_day: a.per_day, topic: a.topic, about: [(a)-[:GOVERNS]->(w:Want) | w.id]})[..30] AS ask_windows }
 CALL { MATCH (w:Want) WHERE w.heavy = true AND ${Pause.active("w")} AND NOT (w)-[:IN]->(:Archive) AND coalesce(w.visibility, 'normal') <> 'vault' WITH w ORDER BY w.id RETURN collect(w.id)[..60] AS heavy_ids }
-CALL { OPTIONAL MATCH (b:Basics {id: 'basics'}) RETURN ${ms("b.as_of")} AS basics_ms, b.by AS basics_by, b.payload AS basics_payload }
+CALL { WITH p OPTIONAL MATCH (b:Basics {id: 'basics'}) WHERE p IS NULL OR p.anchors IS NULL RETURN ${ms("b.as_of")} AS basics_ms, b.by AS basics_by, b.payload AS basics_payload }
 CALL { OPTIONAL MATCH (s:PhoneSync {id: 'phone'}) RETURN s.version AS sync_version }
 CALL { MATCH (n) WHERE (n:Want OR n:Note OR n:Area OR n:Resource OR n:Obstacle OR n:Person) AND coalesce(n.visibility, 'normal') <> 'vault'
   WITH max(CASE WHEN n.updated_at IS :: ZONED DATETIME THEN n.updated_at END) AS mx
@@ -460,7 +465,7 @@ RETURN ready, p.name AS name, p.pronoun_subject AS pronoun_subject, p.pronoun_ob
         if (!planOnly) ws.list("recent_talks").filter(::ok).takeIf { it.isNotEmpty() }?.let { l ->
             lines += "Talks lately (chat and voice, kept as Talk records): " + l.joinToString("; ") { "${it.long("at_ms")?.let(describe) ?: "?"} ${quote(it.str("summary"))}" + (it.str("source")?.let { s -> " ($s)" } ?: "") }
         }
-        if (!planOnly) ws.basicsAtMs?.let { at ->
+        if (!planOnly && ws.personAnchors.isEmpty()) ws.basicsAtMs?.let { at ->
             lines += "Basics (a snapshot " + (com.kbhatiya999.jarvis.core.memory.Basics.writer(ws.basicsBy)?.let { "$it wrote" } ?: "written") + " ${describe(at)}, not the truth): " + (com.kbhatiya999.jarvis.core.memory.Basics.summary(ws.basicsPayload) ?: "nothing in it")
         }
         if (ws.unsortedRaw + ws.unsortedInbox > 0) lines += "Unsorted: ${ws.unsortedRaw} raw, ${ws.unsortedInbox} in the inbox" + (ws.oldestUnsortedMs?.let { ", oldest ${describe(it)}" } ?: "")

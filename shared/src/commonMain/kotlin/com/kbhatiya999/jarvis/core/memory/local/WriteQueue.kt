@@ -69,6 +69,26 @@ class WriteQueue(private val platform: Platform) {
         n
     }
 
+    /** Purges any queued or failed writes matching [kind] (e.g. legacy inbox-wall-blocked `knob` writes). */
+    suspend fun dropKind(kind: String): Int = lock.withLock {
+        var removed = 0
+        val cur = load(FILE)
+        val keptCur = cur.filterNot { it.kind == kind }
+        if (keptCur.size != cur.size) {
+            removed += cur.size - keptCur.size
+            save(FILE, keptCur)
+            pending.value = keptCur.size
+        }
+        val setAside = load(FAILED)
+        val keptFailed = setAside.filterNot { it.kind == kind }
+        if (keptFailed.size != setAside.size) {
+            removed += setAside.size - keptFailed.size
+            save(FAILED, keptFailed)
+            failed.value = keptFailed.size
+        }
+        removed
+    }
+
     fun add(w: QueuedWrite) {
         val list = load(FILE).filterNot { it.id == w.id } + w
         save(FILE, list)

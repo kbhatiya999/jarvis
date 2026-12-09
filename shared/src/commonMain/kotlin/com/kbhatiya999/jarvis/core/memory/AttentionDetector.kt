@@ -1,0 +1,277 @@
+package com.kbhatiya999.jarvis.core.memory
+
+import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
+import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
+
+/**
+ * Plan 59: Scans local [WorkingSet] (`hard` deadlines) and [CatalogueEntry] items (all active + forming routines)
+ * for missing/broken metadata or urgent hard deadlines ready to be pitched one-at-a-time by voice. Pure KMP.
+ */
+enum class AttentionKind(val weight: Int, val burstLimit: Int, val burstSpacingMs: Long) {
+    HARD_DEADLINE_SLIPPING(weight = 100, burstLimit = 3, burstSpacingMs = 30 * 60_000L),
+    POST_EVENT(weight = 90, burstLimit = 2, burstSpacingMs = 20 * 60_000L),
+    TRANSITION(weight = 85, burstLimit = 1, burstSpacingMs = 30 * 60_000L),
+    NUANCE_FOLLOWUP(weight = 85, burstLimit = 3, burstSpacingMs = 2 * 3_600_000L),
+    WINDOW_BROKEN(weight = 70, burstLimit = 3, burstSpacingMs = 2 * 3_600_000L),
+    ALIGNMENT_DRIFT(weight = 65, burstLimit = 2, burstSpacingMs = 4 * 3_600_000L),
+    ESSENTIAL_UNSET(weight = 60, burstLimit = 3, burstSpacingMs = 2 * 3_600_000L),
+    WINDOW_MISSING(weight = 45, burstLimit = 3, burstSpacingMs = 2 * 3_600_000L),
+    FORMING_STALLED(weight = 25, burstLimit = 3, burstSpacingMs = 2 * 3_600_000L),
+}
+
+data class AttentionItem(
+    val key: String,
+    val itemId: String,
+    val code: String?,
+    val title: String,
+    val kind: AttentionKind,
+    val weight: Int,
+    val openingLine: String,
+    val contextHint: String,
+    val visibility: String = "normal",
+    val dueMs: Long? = null,
+    val nextNudgeMs: Long? = null,
+    val rescue: Boolean = false,
+)
+
+object AttentionDetector {
+    private const val DAY_MS = 24 * 3_600_000L
+    private val CLOSED_STATUSES = setOf("done", "dropped", "declined", "lapsed", "archived")
+
+    fun scan(
+        catalogue: List<CatalogueEntry>,
+        ws: WorkingSet?,
+        now: Long,
+        describe: (Long) -> String,
+        slots: List<RoutineSchedule.Slot> = emptyList(),
+        day: String = "",
+        pacer: AttentionPacer.Store = AttentionPacer.Store(),
+        neglect: Neglect.Store = Neglect.Store(),
+        startOfDayMs: Long = 0L,
+        dayMode: DayMode = DayMode.OFFICE,
+    ): List<AttentionItem> {
+        val out = ArrayList<AttentionItem>()
+
+        // 0. Small Win #6: Evolved Gemini nuance follow-ups (`nudge_action == "clarify"` with non-blank `nudge_reason`).
+        data class ClarifySpec(val id: String, val code: String?, val title: String, val reason: String, val visibility: String, val dueMs: Long?)
+        val clarifyById = LinkedHashMap<String, ClarifySpec>()
+        fun addClarify(id: String, code: String?, title: String, action: String?, reason: String?, vis: String, dueMs: Long?) {
+            if (!action.equals("clarify", ignoreCase = true)) return
+            val q = reason?.trim()?.takeIf { it.isNotEmpty() } ?: return
+            clarifyById[id] = ClarifySpec(id, code, title, q, vis, dueMs)
+        }
+        catalogue.forEach { c ->
+            if (!c.archived && c.visibility != "vault" && c.status !in CLOSED_STATUSES && !Pause.paused(c.status, c.wakeAtMs, now)) {
+                addClarify(c.id, c.code, c.title, c.nudgeAction, c.nudgeReason, c.visibility, c.nudgeMs ?: c.dueMs)
+            }
+        }
+        ws?.routines.orEmpty().forEach { r -> addClarify(r.id, r.code, r.title, r.nudgeAction, r.nudgeReason, r.visibility, r.nextDueMs) }
+        ws?.ruleRoutines.orEmpty().forEach { r -> addClarify(r.id, r.code, r.title, r.nudgeAction, r.nudgeReason, r.visibility, r.nextDueMs) }
+        ws?.deadlines.orEmpty().forEach { d -> addClarify(d.id, d.code, d.title, d.nudgeAction, d.nudgeReason, d.visibility, d.nextNudgeMs ?: d.dueMs) }
+        clarifyById.values.forEach { sp ->
+            val ref = buildString {
+                if (!sp.code.isNullOrBlank()) append("${sp.code} ")
+                append("id=${sp.id}")
+                if (sp.visibility == "normal" && sp.title.isNotBlank()) append(" (“${sp.title}”)")
+            }
+            val line = if (sp.visibility == "normal") sp.reason else "A private item needs one detail clarified from earlier—would you like to settle it now?"
+            val key = "${sp.id}:${AttentionKind.NUANCE_FOLLOWUP.name}:${sp.reason.hashCode()}"
+            out += AttentionItem(
+                key = key,
+                itemId = sp.id,
+                code = sp.code,
+                title = sp.title,
+                kind = AttentionKind.NUANCE_FOLLOWUP,
+                weight = AttentionKind.NUANCE_FOLLOWUP.weight,
+                openingLine = line,
+                contextHint = "ATTENTION COACH (NUANCE_FOLLOWUP) for $ref: Ask ONLY Gemini's evolved follow-up question verbatim (\"${sp.reason}\"). " +
+                    "Do NOT repeat broad generic routine questions and do NOT stall in consult_mind. " +
+                    "As soon as the user answers, immediately say briefly \"Got it, opening Gemini now to update that.\" " +
+                    "and call hand_to_gemini(topic=\"[NUANCE_FOLLOWUP answer to: ${sp.reason}] -> <exact user answer/values>\", confirmed=\"true\"), then call end_conversation.",
+                visibility = sp.visibility,
+                dueMs = sp.dueMs,
+                nextNudgeMs = sp.dueMs,
+            )
+        }
+
+        // 1. HARD_DEADLINE_SLIPPING: hard deadlines overdue or due within 24h (respecting future next_nudge_at while not yet overdue).
+        ws?.deadlines.orEmpty().forEach { d ->
+            val due = d.dueMs ?: return@forEach
+            if (!d.hard || due > now + DAY_MS) return@forEach
+            val nextNudge = d.nextNudgeMs
+            if (nextNudge != null && nextNudge > now && due > now) return@forEach
+            val vis = d.visibility
+            val shownName = spokenName(d.title, vis)
+            val line = if (due < now) {
+                "$shownName had a hard deadline ${describe(due)}. Are you still finishing it, or should we move it?"
+            } else {
+                "$shownName has a hard deadline ${describe(due)}. What is your next step to finish it on time?"
+            }
+            out += item(
+                itemId = d.id,
+                code = d.code,
+                title = d.title,
+                kind = AttentionKind.HARD_DEADLINE_SLIPPING,
+                openingLine = line,
+                goal = "confirm whether to finish on time, unblock a hurdle, or reschedule/drop with reason",
+                visibility = vis,
+                dueMs = due,
+                nextNudgeMs = nextNudge,
+            )
+        }
+
+        // 2. Routine & forming-routine metadata gaps from full projected catalogue.
+        catalogue.forEach { c ->
+            if ("Routine" !in c.kinds) return@forEach
+            if (c.archived || c.visibility == "vault" || c.status in CLOSED_STATUSES) return@forEach
+            if (Pause.paused(c.status, c.wakeAtMs, now)) return@forEach
+            if (c.id in clarifyById) return@forEach
+            if (DayMode.shouldSuppress(c.title, dayMode)) return@forEach
+            val vis = c.visibility
+            val shownName = spokenName(c.title, vis)
+
+            if (c.status == "active") {
+                val start = c.winStart
+                val end = c.winEnd
+                val hasStart = start != null
+                val hasEnd = end != null
+                val broken = (hasStart && hasEnd && end!! <= start!!) || (!hasStart && hasEnd)
+                if (broken) {
+                    val line = if (!hasStart) {
+                        "Your routine $shownName ends at ${hhmm(end!!)} but has no start time—when does it usually start?"
+                    } else {
+                        "Your routine $shownName has end time ${hhmm(end!!)} not after start ${hhmm(start!!)}—should we fix the end time or make it start-only?"
+                    }
+                    out += item(
+                        itemId = c.id,
+                        code = c.code,
+                        title = c.title,
+                        kind = AttentionKind.WINDOW_BROKEN,
+                        openingLine = line,
+                        goal = "capture win_start / win_end (HH:MM) or clear win_end for a start-only checkpoint",
+                        visibility = vis,
+                    )
+                }
+                if (!c.essentialSet) {
+                    out += item(
+                        itemId = c.id,
+                        code = c.code,
+                        title = c.title,
+                        kind = AttentionKind.ESSENTIAL_UNSET,
+                        openingLine = "Quick check on $shownName: is it essential every scheduled day, or flexible?",
+                        goal = "capture essential true vs false",
+                        visibility = vis,
+                    )
+                }
+                if (!hasStart && !hasEnd && !c.hasQuota) {
+                    out += item(
+                        itemId = c.id,
+                        code = c.code,
+                        title = c.title,
+                        kind = AttentionKind.WINDOW_MISSING,
+                        openingLine = "$shownName has no time yet—would you like a single checkpoint time (like '9:30 AM checkpoint'), a bounded block (like '7 PM to 8 PM'), or a quota?",
+                        goal = "capture either a single checkpoint time (win_start only with win_end=null), a bounded block (win_start + win_end HH:MM-HH:MM), or a quota",
+                        visibility = vis,
+                    )
+                }
+            } else if (c.status == "forming" && c.hasSchedule == false) {
+                out += item(
+                    itemId = c.id,
+                    code = c.code,
+                    title = c.title,
+                    kind = AttentionKind.FORMING_STALLED,
+                    openingLine = "You started forming $shownName with no schedule yet—want to pick days and a window, or pause it?",
+                    goal = "capture days and window or whether to pause/drop this forming routine",
+                    visibility = vis,
+                )
+            }
+        }
+
+        // 3. Small Win #3 coaching modes (Transition, Post-event, and Rescue / WOOP escalation).
+        val hurdles = ws?.hurdles.orEmpty()
+        val escalated = CoachingModes.escalateHardDeadlines(out, pacer, neglect, hurdles)
+        val merged = ArrayList<AttentionItem>(escalated.size + 4)
+        merged += escalated
+        if (slots.isNotEmpty() && day.isNotBlank()) {
+            merged += CoachingModes.transitions(slots, now, day, describe, dayMode)
+            merged += CoachingModes.postEvents(slots, now, day, pacer, neglect, hurdles, describe, dayMode)
+        }
+        // 4. Small Win #4: Fractal Alignment vertical drift candidates.
+        FractalAlignment.scan(catalogue, ws, slots, now, startOfDayMs).items.forEach { d ->
+            merged += AttentionItem(
+                key = d.key,
+                itemId = d.itemId,
+                code = d.code,
+                title = d.title,
+                kind = AttentionKind.ALIGNMENT_DRIFT,
+                weight = d.weight,
+                openingLine = d.openingLine,
+                contextHint = d.contextHint,
+                visibility = d.visibility,
+            )
+        }
+        return merged.map { item ->
+            val ctx = LocalGraphContext.forItem(
+                itemId = item.itemId,
+                title = item.title,
+                catalogue = catalogue,
+                ws = ws,
+                describe = describe,
+                includePrivate = item.visibility == "normal",
+            )
+            if (ctx != null) item.copy(contextHint = "${item.contextHint} $ctx") else item
+        }
+    }
+
+    private fun item(
+        itemId: String,
+        code: String?,
+        title: String,
+        kind: AttentionKind,
+        openingLine: String,
+        goal: String,
+        visibility: String,
+        dueMs: Long? = null,
+        nextNudgeMs: Long? = null,
+    ): AttentionItem {
+        val ref = buildString {
+            if (!code.isNullOrBlank()) append("$code ")
+            append("id=$itemId")
+            if (visibility == "normal" && title.isNotBlank()) append(" (“$title”)")
+        }
+        val hint = "ATTENTION COACH (${kind.name}): Ask only about $ref to $goal. " +
+            "SINGLE-FIELD PATH: If the user gives a clean single-field value (`essential` true/false, `win_start`/`win_end` HH:MM, `prep_lead_min`, clean `due_at` YYYY-MM-DDTHH:MM, or `day_mode`), call `set_item_field` (dispatches cleanly via Gemini auto-return). " +
+            "HEAVY/NUANCED PATH (Chrome): If they state a nuanced, conditional, or parent-level rule (e.g., \"this tactic is flexible, but the parent outcome/standard is essential\" or \"only on certain days/conditions\"), " +
+            "do NOT stall calling consult_mind—immediately say briefly \"Got it, opening Gemini now to update that.\" " +
+            "and call hand_to_gemini(topic=\"<their exact nuance, condition, parent link, or values>\", confirmed=\"true\"), then call end_conversation. " +
+            "Use quick_capture only if they give an offhand thought with zero change or explicitly ask not to open Gemini."
+        return AttentionItem(
+            key = "$itemId:${kind.name}",
+            itemId = itemId,
+            code = code,
+            title = title,
+            kind = kind,
+            weight = kind.weight,
+            openingLine = openingLine,
+            contextHint = hint,
+            visibility = visibility,
+            dueMs = dueMs,
+            nextNudgeMs = nextNudgeMs,
+        )
+    }
+
+    private fun spokenName(title: String, visibility: String): String =
+        if (visibility == "normal" && title.isNotBlank()) title.trim() else "a private item"
+
+    private fun hhmm(minAfterMidnight: Long): String {
+        val h24 = (minAfterMidnight / 60).toInt().coerceIn(0, 23)
+        val m = (minAfterMidnight % 60).toInt().coerceIn(0, 59)
+        val ampm = if (h24 < 12) "AM" else "PM"
+        val h12 = when {
+            h24 == 0 -> 12
+            h24 > 12 -> h24 - 12
+            else -> h24
+        }
+        return if (m == 0) "$h12 $ampm" else "$h12:${m.toString().padStart(2, '0')} $ampm"
+    }
+}

@@ -72,6 +72,9 @@ data class WakeLog(
     val raisedAt: Long = 0,
     /** 42/1.1 Optional tag (e.g. `"morning"`) preserved across [WakeReason.RETRY] so deferred morning talks mark `morningDay` on delivery. */
     val pendingTalkTag: String? = null,
+    /** Plan 59: Key and kind of the active [AttentionItem] while a voice attention pitch is open. */
+    val pendingAttentionKey: String? = null,
+    val pendingAttentionKind: String? = null,
 )
 
 /** When Jarvis next looks around, and whether it may speak now. Pure: everything it needs is passed in. */
@@ -172,6 +175,8 @@ object WakePlanner {
         morningPendingUntil: Long = 0L,
         /** 42/3.3 Optional band-end check-in candidate ([BandEnd.scheduledAt]). */
         bandEnd: WakePlan? = null,
+        /** Plan 59: Earliest timestamp an [AttentionPacer] candidate becomes eligible to voice-pitch on a `FLOOR` wake. */
+        attentionAt: Long? = null,
     ): WakePlan? {
         if (!rules.enabled) return null
         val afterTalk = if (log.lastSpokeAt > 0) log.lastSpokeAt + gap(rules, log) else 0L
@@ -190,6 +195,11 @@ object WakePlanner {
         var floorAt = maxOf((if (log.lastWakeAt == 0L) now else log.lastWakeAt) + rules.floorMs, earliest)
         if (!rules.quietHours) floorAt = outOfNight(floorAt, clock)
         c += WakePlan(floorAt, WakeReason.FLOOR)
+        if (attentionAt != null) {
+            var attAt = maxOf(attentionAt, earliest)
+            if (!rules.quietHours) attAt = outOfNight(attAt, clock)
+            c += WakePlan(attAt, WakeReason.FLOOR)
+        }
         rules.eveningHour?.let { h -> nextEvening(now, h, log, clock, rules.eveningMinute) }?.takeIf { !rules.isQuiet(clock.hour(it)) }?.let { c += WakePlan(maxOf(it, earliest), WakeReason.EVENING) }
         // 42/1.1 Resolve quiet-hour shifts before selecting the earliest candidate so a midnight FLOOR pushed to 07:00 cannot beat a 07:00 MORNING checkpoint.
         var plan = c.map { if (rules.isQuiet(clock.hour(it.at))) it.copy(at = firstAwake(it.at, rules, clock)) else it }.minBy { it.at }

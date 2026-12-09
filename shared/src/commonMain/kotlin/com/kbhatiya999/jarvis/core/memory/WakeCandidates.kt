@@ -20,13 +20,36 @@ object WakeCandidates {
      * The planned steps that may still be raised: the working set's steps (the skill's per-day Moves about a routine with a slot left out) and the slots that may be raised, not too long past, not left to an
      * exact timer ([exactMoveIds], [exactTimers]: 30/2.4) and not already dealt with in the [ledger] (the same item at the same minute).
      */
+    fun forDayMode(steps: List<Intention>, dayMode: DayMode): List<Intention> =
+        if (dayMode == DayMode.OFFICE) steps
+        else steps.filter { isOwn(it) || !DayMode.shouldSuppress(it.about, dayMode) }
+
     fun steps(
         ws: WorkingSet?, slots: List<RoutineSchedule.Slot>, now: Long, talkedAbout: List<Pair<String, Long>>, exactMoveIds: Set<String>, exactTimers: List<ReminderIdentity.Timer>, ledger: Ledger,
         /** 40/6.2 and 40/6.3 What the phone derived about the day: readiness checks and the deadline sentinel ([ReadyChecks]). They are steps of the phone's own, never in the graph. */
         derived: List<Intention> = emptyList(),
-    ): List<Intention> =
-        (RoutineSchedule.withoutCovered(ws?.intentions.orEmpty(), slots) + RoutineSchedule.candidates(slots, now, talkedAbout) + derived)
-            .filter { it.dueMs >= now - WakePlanner.OVERDUE_GRACE_MS && it.moveId !in exactMoveIds && !WakePlanner.isCoveredByTimer(exactTimers, it) && !ledger.handled(ReminderIdentity.key(it.aboutId, it.dueMs).toString()) }
+        dayMode: DayMode = DayMode.OFFICE,
+    ): List<Intention> {
+        val visibleSlots = if (dayMode == DayMode.OFFICE) slots else slots.filterNot { DayMode.shouldSuppress(it.title, dayMode) }
+        val suppressedIds = if (dayMode == DayMode.OFFICE) emptySet() else slots.filter { DayMode.shouldSuppress(it.title, dayMode) }.map { it.routineId }.toSet()
+        val deferredUntil = ws?.deadlines.orEmpty().mapNotNull { d ->
+            val nudge = d.nextNudgeMs
+            if (nudge != null && nudge > now && (d.dueMs == null || d.dueMs > now)) d.id to nudge else null
+        }.toMap()
+        return (RoutineSchedule.withoutCovered(ws?.intentions.orEmpty(), visibleSlots) + RoutineSchedule.candidates(visibleSlots, now, talkedAbout) + derived)
+            .map { i ->
+                val defer = deferredUntil[i.aboutId]
+                val preDeadlineAction = i.action in setOf("remind", "check-in", "coach-toward") || i.moveId?.startsWith(ReadyChecks.SENTINEL_PREFIX) == true
+                if (!isOwn(i) && defer != null && preDeadlineAction && i.dueMs < defer) i.copy(dueMs = defer) else i
+            }
+            .filter {
+                it.dueMs >= now - WakePlanner.OVERDUE_GRACE_MS &&
+                    it.moveId !in exactMoveIds &&
+                    !WakePlanner.isCoveredByTimer(exactTimers, it) &&
+                    !ledger.handled(ReminderIdentity.key(it.aboutId, it.dueMs).toString()) &&
+                    (isOwn(it) || (it.aboutId !in suppressedIds && !DayMode.shouldSuppress(it.about, dayMode)))
+            }
+    }
 
     /** When a step may be raised: its time, or the end of its item's back-off when it was raised and ignored (30/3.2). */
     fun effectiveMs(i: Intention, ledger: Ledger): Long = maxOf(i.dueMs, ledger.cooldownEnd(i.aboutId) ?: 0L)
@@ -68,7 +91,11 @@ object WakeCandidates {
             out += Entry(Candidate(i.aboutId, origin, urgencyOf(i, ws, now), i.dueMs, i.about, own = isOwn(i), action = i.action, fit = if (useFit) i.fit else ""), i, slot, i.visibility)
         }
         if (plan.reason != WakeReason.PLANNED) {
-            ws?.deadlines.orEmpty().filter { d -> d.urgency(now) >= 1 && out.none { it.candidate.id == d.id } }.forEach { d ->
+            ws?.deadlines.orEmpty().filter { d ->
+                val u = d.urgency(now)
+                val deferredHard = u >= Urgency.MAX && d.nextNudgeMs != null && d.nextNudgeMs > now && (d.dueMs == null || d.dueMs > now)
+                !deferredHard && u >= 1 && out.none { it.candidate.id == d.id }
+            }.forEach { d ->
                 out += Entry(Candidate(d.id, Origin.DEADLINE, d.urgency(now), d.dueMs, d.title), visibility = d.visibility)
             }
             rhythmOf(plan.reason)?.let { out += Entry(it) }

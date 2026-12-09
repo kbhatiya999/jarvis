@@ -175,6 +175,20 @@ class MemorySettings(
         get() = store.get("skill_added") == "true"
         set(v) { store.set("skill_added", v.toString()); bump() }
 
+    /** Set when `jarvis` is recreated in Chrome; cleared once Contract.skill_version matches expected or user finishes Verify. */
+    var skillPendingVerify: Boolean
+        get() = store.get("skill_pending_verify") == "true"
+        set(v) { store.set("skill_pending_verify", if (v) "true" else null); bump() }
+
+    /** Local pushed version for non-Neo4j helper skills (e.g. jarvis-usage) so they never trigger Contract-based SkillWarnPill. */
+    fun skillLocalVersion(name: String): Int =
+        store.get("skill_local_v_$name")?.toIntOrNull() ?: 0
+
+    fun setSkillLocalVersion(name: String, version: Int) {
+        store.set("skill_local_v_$name", if (version <= 0) null else version.toString())
+        bump()
+    }
+
     /** The person says an Aura snapshot of this database was taken (optional: the app cannot see it, and does not require it). */
     var snapshotAttested: Boolean
         get() = store.get("snapshot_attested") == "true"
@@ -220,6 +234,9 @@ class MemorySettings(
         set(v) { store.set("setup_hidden", v.toString()); bump() }
 
     fun connection() = Neo4jConnection(neo4jUrl, neo4jUser, neo4jPassword, neo4jDatabase)
+    /** Returning user already has a saved MCP OAuth URL or Neo4j bolt/http address. */
+    val hasSavedMemoryConfig: Boolean
+        get() = mcpUrl.isNotBlank() || neo4jUrl.isNotBlank()
     /** The phone can reach the database: signed in to the MCP address, or a password login is filled in. */
     val neo4jConfigured: Boolean
         get() = when (connectionMode) {
@@ -1000,6 +1017,27 @@ class MemorySettings(
 
     fun saveNeglect(n: Neglect.Store) { store.set("neglect", n.encode()); bump() }
 
+    /** Plan 59: Local ad-style impression & cooldown state for [AttentionDetector] candidates (zero Neo4j writes). */
+    fun attentionPacer(): AttentionPacer.Store = AttentionPacer.Store.decode(store.get("attention_pacer"))
+
+    fun saveAttentionPacer(s: AttentionPacer.Store) { store.set("attention_pacer", s.encode()); bump() }
+
+    /** Small Win #9: Active Day Mode (`OFFICE`, `WFH`, `WEEKEND`) persisted per local calendar date. */
+    fun dayModeDate(): String? = store.get("day_mode_date")
+
+    fun dayModeConfirmedFor(today: String): Boolean =
+        store.get("day_mode_date") == today && DayMode.parse(store.get("day_mode")) != null
+
+    fun dayModeFor(today: String, isoDow: Int): DayMode =
+        if (store.get("day_mode_date") == today) DayMode.parse(store.get("day_mode")) ?: DayMode.defaultForIsoDow(isoDow)
+        else DayMode.defaultForIsoDow(isoDow)
+
+    fun setDayMode(mode: DayMode, today: String) {
+        store.set("day_mode", mode.id)
+        store.set("day_mode_date", today)
+        bump()
+    }
+
     /** 40/4.2 After how many unanswered raises Jarvis says the history and asks keep, move or drop (default 3, as the Bullet Journal does). */
     var neglectThreshold: Int
         get() = store.get("neglect_threshold")?.toIntOrNull()?.coerceIn(Neglect.MIN_THRESHOLD, Neglect.MAX_THRESHOLD) ?: Neglect.DEFAULT_THRESHOLD
@@ -1155,7 +1193,7 @@ class MemorySettings(
         val o = store.get("wake_log")?.let { Json.parseToJsonElement(it) as? JsonObject } ?: return WakeLog()
         fun l(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L
         fun s(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-        WakeLog(s("day").orEmpty(), l("spoken").toInt(), l("last_spoke"), l("last_wake"), l("ignored").toInt(), l("follow_up"), l("retry"), s("talk_move"), s("talk_about"), s("evening_day").orEmpty(), l("wait_tries").toInt(), s("pending_talk"), l("pending_talk_at"), s("raised_about"), l("raised_at"), s("talk_tag"))
+        WakeLog(s("day").orEmpty(), l("spoken").toInt(), l("last_spoke"), l("last_wake"), l("ignored").toInt(), l("follow_up"), l("retry"), s("talk_move"), s("talk_about"), s("evening_day").orEmpty(), l("wait_tries").toInt(), s("pending_talk"), l("pending_talk_at"), s("raised_about"), l("raised_at"), s("talk_tag"), s("attention_key"), s("attention_kind"))
     } catch (e: Exception) {
         WakeLog()
     }
@@ -1163,7 +1201,7 @@ class MemorySettings(
     fun saveWakeLog(w: WakeLog) {
         store.set("wake_log", buildJsonObject {
             put("day", w.day); put("spoken", w.spokenToday); put("last_spoke", w.lastSpokeAt); put("last_wake", w.lastWakeAt); put("ignored", w.ignoredInARow)
-            put("follow_up", w.followUpAt); put("retry", w.retryAt); put("talk_move", w.pendingTalkMove.orEmpty()); put("talk_about", w.pendingTalkAbout.orEmpty()); put("evening_day", w.eveningDay); put("wait_tries", w.waitTries); put("pending_talk", w.pendingTalk.orEmpty()); put("pending_talk_at", w.pendingTalkAt); put("raised_about", w.raisedAbout.orEmpty()); put("raised_at", w.raisedAt); put("talk_tag", w.pendingTalkTag.orEmpty())
+            put("follow_up", w.followUpAt); put("retry", w.retryAt); put("talk_move", w.pendingTalkMove.orEmpty()); put("talk_about", w.pendingTalkAbout.orEmpty()); put("evening_day", w.eveningDay); put("wait_tries", w.waitTries); put("pending_talk", w.pendingTalk.orEmpty()); put("pending_talk_at", w.pendingTalkAt); put("raised_about", w.raisedAbout.orEmpty()); put("raised_at", w.raisedAt); put("talk_tag", w.pendingTalkTag.orEmpty()); put("attention_key", w.pendingAttentionKey.orEmpty()); put("attention_kind", w.pendingAttentionKind.orEmpty())
         }.toString())
         bump()
     }
