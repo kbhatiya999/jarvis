@@ -20,6 +20,9 @@ object SpeechHold {
     /** 16/2.5: once the person has started talking, a timer may end the talk only after this much quiet (a breath or a pause to think is 1 to 5 s). */
     const val TALK_QUIET_MS = 8_000L
 
+    /** Large Win #2 (TASK-13): quiet patience during explicit Rant Mode (breaths, pacing, structured brain-dumps) up to [CEILING_MS]. */
+    const val RANT_QUIET_MS = 10 * 60_000L
+
     /** 16/2.5: this many loud microphone chunks (about a second of speech) in the window mean the person has started talking, with or without a transcript. */
     const val STARTED_VOICE_CHUNKS = 16
 
@@ -41,8 +44,12 @@ object SpeechHold {
      * After, only [TALK_QUIET_MS] of quiet on the microphone and the transcript lets it end. The ceiling ends it whatever is heard.
      * [voiceChunks] counts the loud chunks since the window opened (0 when the caller has no count).
      */
-    fun mayEnd(nowMs: Long, lastVoiceAt: Long, lastUserTextAt: Long, talkStartedAt: Long, voiceChunks: Int = 0): Boolean {
+    fun mayEnd(nowMs: Long, lastVoiceAt: Long, lastUserTextAt: Long, talkStartedAt: Long, voiceChunks: Int = 0, rantMode: Boolean = false): Boolean {
         if (ceilingReached(nowMs, talkStartedAt)) return true
+        if (rantMode) {
+            val last = maxOf(lastVoiceAt, lastUserTextAt, talkStartedAt)
+            return nowMs - last >= RANT_QUIET_MS
+        }
         if (!started(lastUserTextAt, voiceChunks)) return !speaking(nowMs, lastVoiceAt, lastUserTextAt)
         val last = maxOf(lastVoiceAt, lastUserTextAt)
         return nowMs - last >= TALK_QUIET_MS
@@ -99,8 +106,8 @@ object SpeechHold {
      * Extends the active reply wait on every user speech/text event without shortening a longer
      * window that already runs until [windowEndsAt].
      */
-    fun extendedReplyWaitMs(nowMs: Long, windowEndsAt: Long, replyWaitMs: Long): Long =
-        maxOf(replyWaitMs, windowEndsAt - nowMs)
+    fun extendedReplyWaitMs(nowMs: Long, windowEndsAt: Long, replyWaitMs: Long, rantMode: Boolean = false): Long =
+        maxOf(if (rantMode) RANT_QUIET_MS else replyWaitMs, windowEndsAt - nowMs)
 
     /**
      * Keeps at least [listenMs] open when Gemini calls `stay_silent` (`heardUser && !addressed`)

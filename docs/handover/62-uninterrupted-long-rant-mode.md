@@ -1,0 +1,20 @@
+# Plan 62: Uninterrupted Long-Rant Mode (`TASK-13`)
+
+Adds an explicit silent, uninterrupted brain-dump state across both voice entry/release phrases and a compact active-talk UI chip (`MessageBar`), keeping long multi-minute thoughts buffered verbatim with `[+MM:SS]` timestamps across `LiveSession` pauses and reconnects and dispatching structured `@jarvis` multi-node + `TASK-13` extraction handovers (`jarvis-usage` `v5`, `SCHEMA_VERSION = 5` unchanged).
+
+---
+
+### 62/1.1 Core Rant Buffering, Phrase Detection & Hold Extension (`:shared`)
+- [RantMode.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/RantMode.kt): Added voice entry (`"let me rant"`, `"hold on, listen"`, `"don't interrupt"`, `"long rant"`, `"rant mode"`, `"brain dump"`) and release (`"done, process that"`, `"over to you Jarvis"`, `"that's all"`, `"finish rant"`, `"end rant"`, `"process my rant"`, `"finished ranting"`) matchers, `[+MM:SS]` offset timestamps, and chronological segment stitching.
+- [Talk.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/Talk.kt) & [SpeechHold.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/SpeechHold.kt): Added `rantActive`, `rantUsed`, `rantDispatched`, `rantSegments`, `recordRantSegment(...)`, `fullVerbatimTranscript()`, and `RANT_QUIET_MS` (`10 min` quiet patience up to the `30 min` ceiling in `mayEnd` / `extendedReplyWaitMs`).
+- [LiveSession.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/LiveSession.kt): Added `setRantMode(...)`, `flushPendingRantTail()`, audio/reply suppression while `rantMode == true`, mid-rant `END_CONVERSATION` blocking, `[RANT MODE STILL ACTIVE]` reconnect continuity, `SET_RANT_MODE` tool handling, and automatic phrase entry/release detection in `inputTranscription`.
+- [Tools.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/Tools.kt) & [Prompts.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/Prompts.kt): Declared `Tools.SET_RANT_MODE` (`set_rant_mode`) and added silent `RANT MODE` instructions to `Prompts.context(...)`.
+
+### 62/1.2 Verbatim `:Capture`, Multi-Node Handover & `jarvis-usage` v5 (`:shared`)
+- [Inbox.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/Inbox.kt): Updated `Inbox.of(...)` to stitch chronological `[+MM:SS]` `rantSegments` verbatim (with redaction & `NameFixes`, up to `MAX_TRANSCRIPT_CHARS = 120_000`) and annotate `notes`.
+- [GeminiPromptComposer.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/GeminiPromptComposer.kt) & [GeminiSkill.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/GeminiSkill.kt): Added `composeRantExtraction(...)` for atomic `:Capture` multi-node filing, WOOP `:Obstacle`/`:Protocol` extraction, STT `SUPERSEDES` checks, `TASK-13` progress updates, and trailing `SHAPE_PHONE_SYNCED`; bumped `USAGE_VERSION = 5` with Rule #21.
+- [Memory.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/Memory.kt): Added observable `RantUiState` (`rantState`, `updateRantUi`), `finishRantAndHandOff(...)` (`autoReturn = true`), and duplicate-free `captureTalk(...)` handling.
+
+### 62/1.3 Host Services, Active-Talk UI & Pixel Install (`:app`)
+- [ActiveModeService.kt](../../app/src/main/java/com/kbhatiya999/jarvis/ActiveModeService.kt): Suspended short session/listen timeouts while `rantMode == true`, wired `onRantStateChanged` / `onRantReleaseRequested`, and added `ACTION_TOGGLE_RANT` / `ACTION_FINISH_RANT` with a live `"Finish Rant"` notification action.
+- [JarvisViewModel.kt](../../app/src/main/java/com/kbhatiya999/jarvis/JarvisViewModel.kt), [UiKit.kt](../../app/src/main/java/com/kbhatiya999/jarvis/UiKit.kt), & [MainActivity.kt](../../app/src/main/java/com/kbhatiya999/jarvis/MainActivity.kt): Added `toggleRantMode()`, `finishRant()`, the inline **Rant Mode (No Interrupt)** / **Finish & Process** bar inside `MessageBar`, and `--ez test_rant true` launch hook (`versionCode=3650090` installed on Pixel).

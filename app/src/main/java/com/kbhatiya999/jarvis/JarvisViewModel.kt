@@ -255,12 +255,59 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             session?.stopMic()
             listening = false
             keepAlive(false)
-            status = "Listening paused"
+            status = if (session?.rantMode == true) "Rant Mode paused" else "Listening paused"
         } else {
             ensureSession().startMic()
             listening = true
             keepAlive(true)
-            status = if (connected) "Listening" else "Connecting"
+            status = when {
+                session?.rantMode == true -> "Rant Mode · uninterrupted"
+                connected -> "Listening"
+                else -> "Connecting"
+            }
+        }
+    }
+
+    /** Large Win #2 (`TASK-13`): Toggle silent Uninterrupted Rant Mode on the active talk (or start a fresh one). */
+    fun toggleRantMode() {
+        if (ActiveModeService.awake) {
+            ActiveModeService.toggleRant(getApplication())
+            return
+        }
+        val cur = session
+        if (cur == null) {
+            val s = ensureSession()
+            s.startMic()
+            listening = true
+            keepAlive(true)
+            s.setRantMode(true, "ui_chip")
+            status = "Rant Mode · uninterrupted"
+        } else {
+            if (!listening) {
+                cur.startMic()
+                listening = true
+                keepAlive(true)
+            }
+            val next = !cur.rantMode
+            cur.setRantMode(next, "ui_chip")
+            status = if (next) "Rant Mode · uninterrupted" else if (connected) "Listening" else "Connecting"
+        }
+    }
+
+    /** Large Win #2 (`TASK-13`): Flush stitched verbatim rant segments to `:Capture` and open Gemini (`autoReturn = true`). */
+    fun finishRant() {
+        if (ActiveModeService.awake && (ActiveModeService.isRanting() || session == null)) {
+            ActiveModeService.finishRant(getApplication())
+            return
+        }
+        val s = session ?: return
+        s.flushPendingRantTail()
+        val rantTalk = s.talk
+        s.setRantMode(false, "ui_finish")
+        endSession()
+        status = "Processing rant…"
+        jarvis.memory.finishRantAndHandOff(rantTalk) { msg ->
+            main.post { status = msg }
         }
     }
 
@@ -363,6 +410,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
 
     fun endSession() {
         currentToken = Any()
+        jarvis.memory.updateRantUi(false)
         // A voice talk on the chat screen ended: what was said that never reached memory is kept by a digest a minute later.
         if (session != null) jarvis.memory.conversationEnded()
         session?.close()
@@ -400,6 +448,19 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         return jarvis.createSession(jarvis.systemPrompt(extra), Callbacks(token)).also {
             session = it
             OneJarvis.chat = it
+            it.onRantStateChanged = { active, talkObj ->
+                main.post {
+                    if (currentToken === token) {
+                        jarvis.memory.updateRantUi(active, talkObj)
+                        status = if (active) "Rant Mode · ${talkObj.rantSegments.size} seg (silent)" else if (listening) "Listening" else status
+                    }
+                }
+            }
+            it.onRantReleaseRequested = { _ ->
+                main.post {
+                    if (currentToken === token) finishRant()
+                }
+            }
             it.talk.where = when {
                 journal -> "chat screen, journal"
                 dayPlan -> "day plan"
@@ -415,7 +476,11 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         override fun onReady() {
             if (!live()) return
             connected = true
-            status = if (listening) "Listening" else "Online"
+            status = when {
+                session?.rantMode == true -> "Rant Mode · uninterrupted"
+                listening -> "Listening"
+                else -> "Online"
+            }
         }
         override fun onUserText(delta: String) { if (live()) writer?.userDelta(delta) }
         override fun onJarvisText(delta: String) { if (live()) writer?.jarvisDelta(delta) }
@@ -437,6 +502,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             connected = false
             if (listening) keepAlive(false)
             listening = false
+            jarvis.memory.updateRantUi(false)
             status = reason ?: ""
         }
     }

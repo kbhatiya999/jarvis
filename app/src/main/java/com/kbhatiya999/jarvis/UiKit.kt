@@ -844,25 +844,62 @@ fun MessageBar(
 ) {
     val context = LocalContext.current
     val settings = vm.jarvis.memory.settings.live()
+    val rant = vm.jarvis.memory.rantState.observe()
     var input by remember { mutableStateOf("") }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) vm.toggleVoice() }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
-            value = input,
-            onValueChange = { input = it },
-            placeholder = { Text(placeholder) },
-            modifier = Modifier.weight(1f),
-            maxLines = 4,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { onSend(input); input = "" }),
-        )
-        Spacer(Modifier.padding(4.dp))
-        if (input.isNotBlank()) {
-            AppButton("Send", ButtonKind.Primary) { onSend(input); input = "" }
+    val rantPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) vm.toggleRantMode() }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        if (rant.active || vm.listening || vm.connected || ActiveModeService.awake) {
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (rant.active) {
+                    Text(
+                        "Rant Mode · ${rant.segments} seg · ${rant.chars} ch (silent)",
+                        color = Ui.Accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AppButton("Pause", ButtonKind.Secondary, compact = true) { vm.toggleRantMode() }
+                    AppButton("Finish & Process", ButtonKind.Done, compact = true) { vm.finishRant() }
+                } else {
+                    ChoiceChip("Rant Mode (No Interrupt)", selected = false) {
+                        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                        if (granted || ActiveModeService.awake) vm.toggleRantMode() else rantPermission.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                    rant.statusNote?.let { msg ->
+                        Text(msg, color = Ui.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
         } else {
-            AppButton(if (vm.listening) "Stop" else "Talk", if (vm.listening) ButtonKind.Danger else ButtonKind.Primary) {
-                val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                if (granted || vm.listening) vm.toggleVoice() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+            rant.statusNote?.let { msg ->
+                Text(msg, color = Ui.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 4.dp))
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                placeholder = { Text(placeholder) },
+                modifier = Modifier.weight(1f),
+                maxLines = 4,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { onSend(input); input = "" }),
+            )
+            Spacer(Modifier.padding(4.dp))
+            if (input.isNotBlank()) {
+                AppButton("Send", ButtonKind.Primary) { onSend(input); input = "" }
+            } else {
+                AppButton(if (vm.listening) "Stop" else "Talk", if (vm.listening) ButtonKind.Danger else ButtonKind.Primary) {
+                    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                    if (granted || vm.listening) vm.toggleVoice() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                }
             }
         }
     }

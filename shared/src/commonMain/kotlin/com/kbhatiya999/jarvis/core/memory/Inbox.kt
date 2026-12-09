@@ -46,17 +46,35 @@ object Inbox {
      * something to file). A line of the user's that looks like a secret is withheld, as the skill's rule says.
      */
     fun of(talk: Talk, endedAt: Long, id: String = talk.captureId ?: talk.id, audio: String? = talk.audio): Capture? { // 22/3.6: the talk's own id, which is its chat thread's
-        if (talk.turns.none { it.user.isNotBlank() }) return heardOnly(talk, endedAt, id, audio)
-        val transcript = buildString {
-            for (t in talk.turns) {
-                // 16/5.3: a misheard name reads "Name [heard: original]".
-                if (t.user.isNotEmpty()) append("User: ").append(if (MemoryConvert.secretShaped(t.user)) MemoryConvert.REDACTED else NameFixes.apply(t.user, talk.nameFixes)).append('\n')
-                if (t.jarvis.isNotEmpty()) append("Jarvis: ").append(t.jarvis).append('\n')
-            }
-        }.trimEnd().take(MAX_TRANSCRIPT_CHARS)
+        val hasRant = talk.rantSegments.isNotEmpty()
+        if (!hasRant && talk.turns.none { it.user.isNotBlank() }) return heardOnly(talk, endedAt, id, audio)
+        val cleanUser: (String) -> String = { raw ->
+            if (MemoryConvert.secretShaped(raw)) MemoryConvert.REDACTED else NameFixes.apply(raw, talk.nameFixes)
+        }
+        val transcript = if (hasRant) {
+            buildString {
+                val firstRantAt = talk.rantSegments.first().atMs
+                for (t in talk.turns) {
+                    if (t.at >= firstRantAt) break
+                    if (t.user.isNotEmpty()) append("User: ").append(cleanUser(t.user)).append('\n')
+                    if (t.jarvis.isNotEmpty()) append("Jarvis: ").append(t.jarvis).append('\n')
+                }
+                append(com.kbhatiya999.jarvis.core.RantMode.stitchSegments(talk.startedAt, talk.rantSegments, cleanUser))
+            }.trimEnd().take(MAX_TRANSCRIPT_CHARS)
+        } else {
+            buildString {
+                for (t in talk.turns) {
+                    // 16/5.3: a misheard name reads "Name [heard: original]".
+                    if (t.user.isNotEmpty()) append("User: ").append(cleanUser(t.user)).append('\n')
+                    if (t.jarvis.isNotEmpty()) append("Jarvis: ").append(t.jarvis).append('\n')
+                }
+            }.trimEnd().take(MAX_TRANSCRIPT_CHARS)
+        }
+        val rantNote = if (hasRant) "[Rant Mode verbatim capture: ${talk.rantSegments.size} timestamped segments stitched across ${talk.resumes} reconnect(s)]" else null
+        val notes = listOfNotNull(talk.notes?.trim()?.takeIf { it.isNotEmpty() }, rantNote).joinToString("\n").takeIf { it.isNotEmpty() }
         return Capture(
             id = id, startedAt = talk.startedAt, endedAt = endedAt, transcript = transcript, where = talk.where,
-            notes = talk.notes?.trim()?.takeIf { it.isNotEmpty() },
+            notes = notes,
             proposals = Proposals.toJson(Questions.mark(talk.proposals)) { if (MemoryConvert.secretShaped(it)) MemoryConvert.REDACTED else it }, audio = audio,
             resumes = talk.resumes, cutIns = talk.cutIns.size, audioSeconds = if (audio != null) talk.audioSeconds else 0,
         )

@@ -68,6 +68,7 @@ import dev.freellm.Provider
 class MainActivity : ComponentActivity() {
     /** Opened from the Quick Settings tile: start listening once in front. */
     private var talkOnResume = false
+    private var rantOnResume = false
     private var attentionOnResume = false
     private var attentionKindOnResume: String? = null
 
@@ -77,6 +78,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         talkOnResume = intent?.getBooleanExtra(EXTRA_TALK, false) == true
+        rantOnResume = intent?.getBooleanExtra("test_rant", false) == true
         attentionOnResume = intent?.getBooleanExtra("test_attention", false) == true
         attentionKindOnResume = intent?.getStringExtra("test_attention_kind")
         openOnResume = intent?.getStringExtra(EXTRA_OPEN)
@@ -173,6 +175,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.getBooleanExtra(EXTRA_TALK, false)) talkOnResume = true
+        if (intent.getBooleanExtra("test_rant", false)) rantOnResume = true
         if (intent.getBooleanExtra("test_attention", false)) {
             attentionOnResume = true
             attentionKindOnResume = intent.getStringExtra("test_attention_kind")
@@ -210,6 +213,8 @@ class MainActivity : ComponentActivity() {
         if (settings.activeEnabled && mic && !ActiveModeService.running) ActiveModeService.start(this)
         if (talkOnResume && mic) ViewModelProvider(this)[JarvisViewModel::class.java].talkNow()
         talkOnResume = false
+        if (rantOnResume && mic) ViewModelProvider(this)[JarvisViewModel::class.java].toggleRantMode()
+        rantOnResume = false
         if (attentionOnResume) {
             attentionOnResume = false
             val kindFilter = attentionKindOnResume

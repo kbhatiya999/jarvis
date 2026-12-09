@@ -56,7 +56,7 @@ class ActiveModeService : Service() {
     private fun sessionCapReached() {
         val s = session
         val now = System.currentTimeMillis()
-        if (s != null && !SpeechHold.mayEnd(now, s.lastVoiceAt, s.lastUserTextAt, sessionStartedAt, s.voiceChunks)) {
+        if (s != null && !SpeechHold.mayEnd(now, s.lastVoiceAt, s.lastUserTextAt, sessionStartedAt, s.voiceChunks, rantMode = s.rantMode)) {
             main.postDelayed(endSession, SpeechHold.RECHECK_MS)
         } else {
             // 16/2.5: past the 3 minutes a talk ends only after a real quiet ([SpeechHold.TALK_QUIET_MS]), or at the ceiling.
@@ -85,6 +85,10 @@ class ActiveModeService : Service() {
     private val openedTalkLimit: Runnable = Runnable {
         val s = session ?: return@Runnable
         if (sessionSource != com.kbhatiya999.jarvis.core.memory.Memory.WAKE_SOURCE) return@Runnable
+        if (s.rantMode) {
+            main.postDelayed(openedTalkLimit, SpeechHold.RECHECK_MS)
+            return@Runnable
+        }
         val now = System.currentTimeMillis()
         if (!SpeechHold.openedTalkExpired(
                 nowMs = now,
@@ -433,6 +437,8 @@ class ActiveModeService : Service() {
             ACTION_REFRESH -> refreshWake()
             ACTION_WAKE -> if (intent.getBooleanExtra(EXTRA_ROUTINE, false)) wakeAfterGoogle() else wakePhrase()
             ACTION_SLEEP -> powerDown()
+            ACTION_TOGGLE_RANT -> toggleRantFromService()
+            ACTION_FINISH_RANT -> finishRantFromService()
         }
         // Not sticky: a restart by the system would come from the background, where the mic is not allowed.
         return START_NOT_STICKY
@@ -594,6 +600,8 @@ class ActiveModeService : Service() {
         session = jarvis.createSession(jarvis.systemPrompt(prompt), Callbacks(t), interruptible = jarvis.active.interruptible).also {
             // While a tool call runs (memory can take many seconds) nobody is expected to speak: hold every timer that would end the talk.
             it.onToolsChanged = { n -> main.post { if (t === token) toolsChanged(n) } }
+            it.onRantStateChanged = { active, talkObj -> main.post { if (t === token) onRantChanged(active, talkObj) } }
+            it.onRantReleaseRequested = { talkObj -> main.post { if (t === token) finishRantFromService(talkObj) } }
             val talkThread = it.talk.id
             it.onLateToolResult = { name, text -> main.post { lateToolResult(name, text, talkThread) } }
             // 16/3.1: where the talk happened, kept on its Capture.
@@ -641,11 +649,12 @@ class ActiveModeService : Service() {
             // multi-turn speech never run into a stale one-shot timeout before Gemini replies.
             userTurnOpen = true
             val now = System.currentTimeMillis()
-            val wait = SpeechHold.extendedReplyWaitMs(now, windowEndsAt, REPLY_WAIT_MS)
+            val rantOn = session?.rantMode == true
+            val wait = SpeechHold.extendedReplyWaitMs(now, windowEndsAt, REPLY_WAIT_MS, rantMode = rantOn)
             windowEndsAt = maxOf(windowEndsAt, now + wait)
             main.removeCallbacks(listenTimeout)
             main.postDelayed(listenTimeout, wait)
-            update("Listening")
+            update(if (rantOn) "Rant Mode (${session?.talk?.rantSegments?.size ?: 0} seg)" else "Listening")
         }
 
         override fun onJarvisText(delta: String) {
@@ -681,11 +690,18 @@ class ActiveModeService : Service() {
                 JarvisLog.i(TAG, "heard speech not meant for Jarvis: keeping listen window open")
                 if (micOn && !endAfterTurn) {
                     val now = System.currentTimeMillis()
-                    val ext = SpeechHold.staySilentExtendMs(now, windowEndsAt, listenMs)
+                    val rantOn = session?.rantMode == true
+                    val base = if (rantOn) SpeechHold.RANT_QUIET_MS else listenMs
+                    val ext = SpeechHold.staySilentExtendMs(now, windowEndsAt, base)
                     windowEndsAt = maxOf(windowEndsAt, now + ext)
                     main.removeCallbacks(listenTimeout)
                     main.postDelayed(listenTimeout, ext)
                 }
+                return
+            }
+            if (session?.rantMode == true) {
+                main.removeCallbacks(startListening)
+                main.post(startListening)
                 return
             }
             // Once Jarvis has finished speaking, open the mic and give the user time to answer.
@@ -725,7 +741,7 @@ class ActiveModeService : Service() {
             // 16/2.6: they are quiet because they are waiting for the answer they asked for (startListening re-arms this timer after Jarvis's turn even while a tool runs).
             if (!waitLogged) { waitLogged = true; JarvisLog.i(TAG, "quiet, but waiting for ${s.toolsPending} answer(s): talk kept open") }
             main.postDelayed(listenTimeout, SpeechHold.RECHECK_MS)
-        } else if (s != null && !SpeechHold.mayEnd(now, s.lastVoiceAt, text, sessionStartedAt, s.voiceChunks - windowVoiceBase)) {
+        } else if (s != null && !SpeechHold.mayEnd(now, s.lastVoiceAt, text, sessionStartedAt, s.voiceChunks - windowVoiceBase, rantMode = s.rantMode)) {
             main.postDelayed(listenTimeout, SpeechHold.RECHECK_MS)
         } else {
             if (s != null) logCeiling(now, s)
@@ -825,6 +841,7 @@ class ActiveModeService : Service() {
         endAfterTurn = false
         heldForLaunch = false
         abandonFocus()
+        jarvis.memory.updateRantUi(false)
         if (instance === this) refreshWake()
         sessionSource = ""
         if (interruptedOutcome != null) jarvis.memory.talkInterrupted(interruptedOutcome)
@@ -884,16 +901,57 @@ class ActiveModeService : Service() {
         val talk = PendingIntent.getService(
             this, 2, Intent(this, ActiveModeService::class.java).setAction(ACTION_TALK), PendingIntent.FLAG_IMMUTABLE
         )
+        val finishRantPi = PendingIntent.getService(
+            this, 3, Intent(this, ActiveModeService::class.java).setAction(ACTION_FINISH_RANT), PendingIntent.FLAG_IMMUTABLE
+        )
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Jarvis active")
+            .setContentTitle(if (session?.rantMode == true) "Jarvis · Rant Mode (Silent)" else "Jarvis active")
             .setContentText(text)
             .setOngoing(true)
             .setContentIntent(open)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC) // Talk works from the lock screen
-            .addAction(0, "Talk", talk)
+            .addAction(0, if (session?.rantMode == true) "Finish Rant" else "Talk", if (session?.rantMode == true) finishRantPi else talk)
             .addAction(0, "Turn off", stop)
             .build()
+    }
+
+    private fun onRantChanged(active: Boolean, talkObj: com.kbhatiya999.jarvis.core.Talk) {
+        jarvis.memory.updateRantUi(active, talkObj)
+        if (active) {
+            main.removeCallbacks(openedTalkLimit)
+            val s = session
+            if (s != null && !micOn) {
+                main.removeCallbacks(startListening)
+                main.post(startListening)
+            }
+            val now = System.currentTimeMillis()
+            windowEndsAt = maxOf(windowEndsAt, now + SpeechHold.RANT_QUIET_MS)
+            main.removeCallbacks(listenTimeout)
+            main.postDelayed(listenTimeout, SpeechHold.RANT_QUIET_MS)
+            update("Rant Mode · ${talkObj.rantSegments.size} seg · ${talkObj.rantChars()} ch")
+        } else {
+            update(if (micOn) "Listening" else idleText())
+        }
+    }
+
+    private fun toggleRantFromService() {
+        val s = session
+        if (s == null) {
+            talk()
+            session?.setRantMode(true, "service_toggle")
+            return
+        }
+        s.setRantMode(!s.rantMode, "service_toggle")
+    }
+
+    private fun finishRantFromService(talkOverride: com.kbhatiya999.jarvis.core.Talk? = null) {
+        val s = session
+        val talkObj = talkOverride ?: s?.talk ?: return
+        s?.flushPendingRantTail()
+        s?.setRantMode(false, "service_finish")
+        jarvis.memory.finishRantAndHandOff(talkObj)
+        end(sound = true, reason = "rant finished")
     }
 
     private fun update(text: String) {
@@ -913,6 +971,8 @@ class ActiveModeService : Service() {
         private const val ACTION_REFRESH = "com.kbhatiya999.jarvis.REFRESH_WAKE"
         private const val ACTION_WAKE = "com.kbhatiya999.jarvis.WAKE"
         private const val ACTION_SLEEP = "com.kbhatiya999.jarvis.SLEEP"
+        private const val ACTION_TOGGLE_RANT = "com.kbhatiya999.jarvis.TOGGLE_RANT"
+        private const val ACTION_FINISH_RANT = "com.kbhatiya999.jarvis.FINISH_RANT"
         private const val EXTRA_ROUTINE = "routine"
         private const val EXTRA_CONTEXT = "context"
         private const val ROUTINE_POLL_MS = 250L
@@ -1072,6 +1132,16 @@ class ActiveModeService : Service() {
 
         fun test(context: Context) {
             context.startService(Intent(context, ActiveModeService::class.java).setAction(ACTION_TEST))
+        }
+
+        fun isRanting(): Boolean = instance?.session?.rantMode == true
+
+        fun toggleRant(context: Context) {
+            context.startService(Intent(context, ActiveModeService::class.java).setAction(ACTION_TOGGLE_RANT))
+        }
+
+        fun finishRant(context: Context) {
+            context.startService(Intent(context, ActiveModeService::class.java).setAction(ACTION_FINISH_RANT))
         }
     }
 }

@@ -355,6 +355,15 @@ class LiveSession internal constructor(
     /** Told whenever [toolsPending] changes. Not part of [Listener], so the iPhone's listeners are unaffected. */
     var onToolsChanged: ((Int) -> Unit)? = null
 
+    /** Large Win #2 (TASK-13): Rant Mode state/progress updates and explicit release trigger. */
+    var onRantStateChanged: ((active: Boolean, talk: Talk) -> Unit)? = null
+    var onRantReleaseRequested: ((talk: Talk) -> Unit)? = null
+
+    @kotlin.concurrent.Volatile
+    var rantMode: Boolean = false
+        private set
+    private var rantEntryIdx: Int = 0
+
     /** 16/4.3: told after each turn is added to the [talk], so the mind can follow it. */
     var onTurnLogged: ((Talk) -> Unit)? = null
 
@@ -550,6 +559,10 @@ class LiveSession internal constructor(
                 // 16/2.2: the mind's notes go back to the voice, so the talk goes on from what it knows.
                 heldRecap = talk.recap()
                 flushRecap()
+                if (rantMode) {
+                    silent = true
+                    sendContext("[RANT MODE STILL ACTIVE after reconnect: stay completely silent and keep listening until released.]")
+                }
                 onResumed?.invoke(resumes)
             } else {
                 JarvisLog.i(TAG, "session ready")
@@ -582,10 +595,27 @@ class LiveSession internal constructor(
                     return@forEach
                 }
                 if (name == Tools.END_CONVERSATION) {
+                    if (rantMode) {
+                        sendToolResponse(id, name, JsonObject(mapOf("error" to JsonPrimitive("Rant Mode is active: stay silent and keep listening until released."))))
+                        return@forEach
+                    }
                     // 30/3.5 "not now" to a talk Jarvis started: the phone ends it and lengthens the item's cooldown (Memory.talkEnded declined).
                     if (call.obj("args")?.str("reason") == NOT_NOW) declinedNow = true
                     sendToolResponse(id, name, JsonObject(mapOf("result" to JsonPrimitive("Ending after your goodbye."))))
                     listener.onEndRequested()
+                    return@forEach
+                }
+                if (name == Tools.SET_RANT_MODE) {
+                    val enable = call.obj("args")?.str("active")?.trim()?.equals("true", ignoreCase = true) == true
+                    if (enable) {
+                        setRantMode(true, "voice_tool")
+                        sendToolResponse(id, name, JsonObject(mapOf("result" to JsonPrimitive("Rant Mode is active. Stay completely silent while the user speaks."))))
+                    } else {
+                        flushPendingRantTail()
+                        setRantMode(false, "voice_tool")
+                        sendToolResponse(id, name, JsonObject(mapOf("result" to JsonPrimitive("Rant Mode finished. Processing verbatim transcript now."))))
+                        try { onRantReleaseRequested?.invoke(talk) } catch (e: Exception) { JarvisLog.w(TAG, "rant release error: ${e.message}") }
+                    }
                     return@forEach
                 }
                 replied = true // acting on what the user said counts as answering it (for the log)
@@ -612,25 +642,37 @@ class LiveSession internal constructor(
                 replyGapMs = if (lastUserTextAt > 0) replyStartedAt - lastUserTextAt else -1
             }
             replying = true
-            if (!silent) replied = true
+            if (!silent && !rantMode) replied = true
         }
         content.obj("modelTurn")?.arr("parts")?.forEach { p ->
-            if (dropReply || silent) return@forEach
+            if (dropReply || silent || rantMode) return@forEach
             (p as? JsonObject)?.obj("inlineData")?.str("data")?.takeIf { it.isNotEmpty() }?.let { val pcm = B64.unstd(it); voiceArrived(pcm.size); audio.play(pcm) }
         }
         content.obj("inputTranscription")?.str("text")?.takeIf { it.isNotEmpty() }?.let {
-            silent = false // the user is speaking: Jarvis may answer this
+            silent = rantMode // the user is speaking: Jarvis may answer only outside Rant Mode
             lastUserTextAt = jarvis.platform.nowMillis()
             JarvisLog.d(TAG, "transcript piece: ${it.length} characters at ${lastUserTextAt - micOpenedAt} ms into the mic window, ${(lastUserTextAt - talk.startedAt) / 1000} s into the talk")
             if (firstWordsAt == 0L && micOpenedAt > 0) { firstWordsAt = lastUserTextAt; JarvisLog.i(TAG, "first words from Gemini ${firstWordsAt - micOpenedAt} ms after the mic opened") }
             userTurn.append(it)
             listener.onUserText(it)
+            if (!rantMode && RantMode.matchesEntry(userTurn.toString())) {
+                setRantMode(true, "voice_phrase")
+            } else if (rantMode) {
+                val tail = userTurn.substring(rantEntryIdx.coerceAtMost(userTurn.length))
+                if (RantMode.matchesRelease(tail)) {
+                    flushPendingRantTail()
+                    setRantMode(false, "voice_release")
+                    try { onRantReleaseRequested?.invoke(talk) } catch (e: Exception) { JarvisLog.w(TAG, "rant release error: ${e.message}") }
+                } else {
+                    try { onRantStateChanged?.invoke(true, talk) } catch (_: Exception) {}
+                }
+            }
         }
         content.obj("outputTranscription")?.str("text")?.takeIf { it.isNotEmpty() }?.let {
             jarvisTurn.append(it)
             // Safety net: the model sometimes voices a stage direction instead of staying quiet.
-            if (!silent && isPlaceholder(jarvisTurn.toString())) goSilent("placeholder \"${JarvisLog.snippet(jarvisTurn.toString(), 30)}\"")
-            if (!silent) listener.onJarvisText(it)
+            if (!silent && !rantMode && isPlaceholder(jarvisTurn.toString())) goSilent("placeholder \"${JarvisLog.snippet(jarvisTurn.toString(), 30)}\"")
+            if (!silent && !rantMode) listener.onJarvisText(it)
         }
         if (content.bool("interrupted")) {
             JarvisLog.i(TAG, "turn interrupted at ${(jarvis.platform.nowMillis() - talk.startedAt) / 1000} s into the talk")
@@ -675,24 +717,66 @@ class LiveSession internal constructor(
         audio.flush(); speechEndsAt = 0L
     }
 
+    /** Large Win #2 (TASK-13): Enable or disable uninterrupted silent Rant Mode without closing the talk. */
+    fun setRantMode(active: Boolean, source: String = "manual") {
+        if (rantMode == active && (active == talk.rantActive)) return
+        rantMode = active
+        talk.rantActive = active
+        if (active) {
+            talk.rantUsed = true
+            if (talk.rantStartedAt == 0L) talk.rantStartedAt = jarvis.platform.nowMillis()
+            rantEntryIdx = userTurn.length
+            goSilent("rant mode ($source)")
+            if (ready) {
+                sendContext("[RANT MODE ON: listen completely silently and do NOT interrupt, summarize, or speak aloud until Rant Mode is finished. Never call end_conversation.]")
+            }
+            JarvisLog.i(TAG, "Rant Mode ON ($source)")
+        } else {
+            flushPendingRantTail()
+            rantEntryIdx = 0
+            silent = false
+            JarvisLog.i(TAG, "Rant Mode OFF ($source): ${talk.rantSegments.size} segments, ${talk.rantChars()} chars")
+        }
+        try { onRantStateChanged?.invoke(active, talk) } catch (e: Exception) { JarvisLog.w(TAG, "rant listener error: ${e.message}") }
+    }
+
+    /** Flushes any in-progress userTurn transcript into [Talk.rantSegments] + [Talk.turns] so nothing is lost on finish/reconnect. */
+    fun flushPendingRantTail(): String {
+        val unfinished = userTurn.toString().trim()
+        if (unfinished.isNotEmpty()) {
+            val ts = jarvis.platform.nowMillis()
+            if (rantMode || talk.rantUsed) talk.recordRantSegment(ts, unfinished)
+            talk.endTurn(ts, unfinished, "")
+            userTurn.clear()
+        }
+        return unfinished
+    }
+
     /** One line per turn: the language Gemini heard and whether Jarvis treated it as meant for it (it replied). */
     private fun logTurn() {
         val said = userTurn.toString()
-        lastTurnReplied = replied
+        val nowTs = jarvis.platform.nowMillis()
+        lastTurnReplied = replied && !rantMode
         if (said.isBlank()) {
             JarvisLog.i(TAG, "turn: Jarvis spoke first")
         } else {
             val lang = Language.guess(said)
             val outside = if (jarvis.languages.includesGuess(lang)) "" else " (NOT one of the user's languages)"
-            JarvisLog.i(TAG, "turn: user lang=$lang$outside addressed=$replied")
+            JarvisLog.i(TAG, "turn: user lang=$lang$outside addressed=$replied rantMode=$rantMode")
             JarvisLog.said(TAG, "user", said)
         }
+        if (rantMode && said.isNotBlank()) talk.recordRantSegment(nowTs, said)
         if (jarvisTurn.isNotEmpty()) JarvisLog.said(TAG, "jarvis", jarvisTurn.toString())
-        // 16/2.2: the transcript of record; what Jarvis said while staying silent (a placeholder) is not part of it.
-        talk.endTurn(jarvis.platform.nowMillis(), said, if (silent) "" else jarvisTurn.toString())
+        // 16/2.2: the transcript of record; what Jarvis said while staying silent (or inside Rant Mode) is not part of it.
+        talk.endTurn(nowTs, said, if (silent || rantMode) "" else jarvisTurn.toString())
         userTurn.clear()
         jarvisTurn.clear()
+        rantEntryIdx = 0
         replied = false
+        if (rantMode) {
+            silent = true
+            try { onRantStateChanged?.invoke(true, talk) } catch (_: Exception) {}
+        }
         try { onTurnLogged?.invoke(talk) } catch (e: Exception) { JarvisLog.w(TAG, "the mind could not follow the turn: ${e.message}") }
     }
 
@@ -708,11 +792,15 @@ class LiveSession internal constructor(
         // 15/2.3: what the user said in a turn that never completed is kept as said, once.
         val unfinished = userTurn.toString().trim()
         if (unfinished.isNotEmpty()) {
-            talk.endTurn(jarvis.platform.nowMillis(), unfinished, if (silent) "" else jarvisTurn.toString())
+            val ts = jarvis.platform.nowMillis()
+            if (rantMode || talk.rantUsed) talk.recordRantSegment(ts, unfinished)
+            talk.endTurn(ts, unfinished, if (silent || rantMode) "" else jarvisTurn.toString())
             userTurn.clear()
             JarvisLog.i(TAG, "session closed mid-turn: keeping ${unfinished.length} characters the user said")
             try { onSpeechKept?.invoke(unfinished) } catch (e: Exception) { JarvisLog.w(TAG, "could not keep the words: ${e.message}") }
         }
+        talk.rantActive = false
+        rantMode = false
         closeAudioFile()
         talk.whisper = null
         try { onTalkEnded?.invoke(talk) } catch (e: Exception) { JarvisLog.w(TAG, "could not capture the talk: ${e.message}") }

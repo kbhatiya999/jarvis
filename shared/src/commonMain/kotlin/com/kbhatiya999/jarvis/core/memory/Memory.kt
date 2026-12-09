@@ -444,7 +444,8 @@ class Memory internal constructor(
      */
     fun captureTalk(talk: com.kbhatiya999.jarvis.core.Talk): Boolean {
         if (!enabled || !settings.neo4jConfigured || !settings.graphReady) return false
-        val said = talk.turns.any { it.user.isNotBlank() }
+        if (talk.rantDispatched) return true
+        val said = talk.turns.any { it.user.isNotBlank() } || talk.rantSegments.isNotEmpty()
         if (!said && talk.heardSeconds < com.kbhatiya999.jarvis.core.SpeechHold.HEARD_KEEP_SECONDS) return false // 16/2.5: heard speech with no transcript is still captured
         val endedAt = now
         scope.launch {
@@ -4823,6 +4824,97 @@ class Memory internal constructor(
         return items.firstOrNull { it.key == key }
             ?: items.firstOrNull { it.itemId == itemId && it.kind.name == kindName }
             ?: log.pendingTalkAbout?.let { id -> items.firstOrNull { it.itemId == id } }
+    }
+
+    data class RantUiState(
+        val active: Boolean = false,
+        val segments: Int = 0,
+        val chars: Int = 0,
+        val startedAtMs: Long = 0L,
+        val statusNote: String? = null,
+    )
+
+    /** Large Win #2 (`TASK-13`): Live Rant Mode progress & active flag observed by talk UI and service notification. */
+    val rantState = com.kbhatiya999.jarvis.core.Watchable(RantUiState())
+
+    fun updateRantUi(active: Boolean, talk: com.kbhatiya999.jarvis.core.Talk? = null, note: String? = null) {
+        val segs = talk?.rantSegments?.size ?: if (active) rantState.value.segments else 0
+        val ch = talk?.rantChars() ?: if (active) rantState.value.chars else 0
+        val start = talk?.rantStartedAt?.takeIf { it > 0L } ?: if (active) (rantState.value.startedAtMs.takeIf { it > 0L } ?: now) else 0L
+        rantState.value = RantUiState(
+            active = active,
+            segments = segs,
+            chars = ch,
+            startedAtMs = start,
+            statusNote = note,
+        )
+    }
+
+    /**
+     * Large Win #2 (`TASK-13`): Persists the complete stitched verbatim transcript onto `:Capture` and
+     * dispatches an autonomous `@jarvis` multi-node extraction handover (`autoReturn = true`).
+     */
+    fun finishRantAndHandOff(
+        talk: com.kbhatiya999.jarvis.core.Talk,
+        onStatus: ((String) -> Unit)? = null,
+    ) {
+        val verbatim = talk.fullVerbatimTranscript()
+        if (verbatim.isBlank() && talk.heardSeconds < com.kbhatiya999.jarvis.core.SpeechHold.HEARD_KEEP_SECONDS) {
+            updateRantUi(active = false, note = "No rant speech recorded yet.")
+            onStatus?.invoke("No speech captured in Rant Mode.")
+            return
+        }
+        talk.rantDispatched = true
+        val endedAt = now
+        val segCount = talk.rantSegments.size.coerceAtLeast(talk.turns.count { it.user.isNotBlank() })
+        val durSec = (((endedAt - (talk.rantStartedAt.takeIf { it > 0L } ?: talk.startedAt)).coerceAtLeast(1_000L)) / 1000L).toInt()
+        updateRantUi(active = false, talk = talk, note = "Saving verbatim capture (${verbatim.length} chars)…")
+        val host = handOffHost
+        scope.launch {
+            try {
+                try { sendPhoneChanges(); flushQueue() } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                    JarvisLog.w("Memory", "changes not sent before rant hand-off", e)
+                }
+                val cap = Inbox.of(talk, endedAt)
+                val capId = cap?.id ?: talk.captureId ?: talk.id
+                if (cap != null) {
+                    talk.captureId = cap.id
+                    captures.add(cap)
+                    try { flushQueue() } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+                }
+                val composed = GeminiPromptComposer.composeRantExtraction(
+                    captureId = capId,
+                    verbatimTranscript = cap?.transcript ?: verbatim,
+                    segmentCount = segCount,
+                    durationSec = durSec,
+                    nowLocal = jarvis.agent.clock.nowForPrompt(),
+                )
+                handOffStarted()
+                settings.addPendingHandOff(PendingHandOff(HandOff.requestOf(composed), now))
+                jarvis.chats.note(Message.ROUTE, "rant mode · ${cap?.transcript?.length ?: verbatim.length} chars ($segCount seg) · handing off to Gemini")
+                scheduleFollowUp()
+                JarvisLog.i("RantMode", "saved Capture $capId ($segCount segs, ${(cap?.transcript ?: verbatim).length} chars) -> Gemini")
+                if (host != null && host.canAutoLaunch()) {
+                    onStatus?.invoke("Opening Gemini to process your rant (${(cap?.transcript ?: verbatim).length} chars)…")
+                    updateRantUi(active = false, note = "Processing rant in Gemini…")
+                    val liveSync = kotlinx.coroutines.withTimeoutOrNull(1_500L) { readPhoneSyncVersion() }
+                    if (liveSync != null) lastHandOffSyncVersion = liveSync
+                    onPrepareGeminiLaunch?.invoke()
+                    host.prepareForLaunch()
+                    if (settings.handOffInBrowser) host.dispatchOnWeb(composed, autoReturn = true) else host.dispatchHandOff(composed, interactive = true, target = GeminiTarget.DEFAULT, autoReturn = true)
+                } else {
+                    addToTray(composed, Source.VOICE, "rant mode: verbatim capture ready", listOf("kept verbatim ($segCount segments)"), capId)
+                    copyWaiting(interactive = false)
+                    onStatus?.invoke("Rant saved (${(cap?.transcript ?: verbatim).length} chars); tap notification to open Gemini.")
+                    updateRantUi(active = false, note = "Rant saved (${(cap?.transcript ?: verbatim).length} chars); queued for Gemini.")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                JarvisLog.w("RantMode", "rant finish failed", e)
+                onStatus?.invoke("Rant saved locally; Gemini dispatch failed: ${e.message}")
+            }
+        }
     }
 
     /** `hand_to_gemini` from a Live session: requires explicit confirmation, flushes pending phone changes, and auto-launches when unlocked/BAL-exempt (42/1.3). */

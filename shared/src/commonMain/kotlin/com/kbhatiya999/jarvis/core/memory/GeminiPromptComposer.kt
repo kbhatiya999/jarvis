@@ -115,4 +115,23 @@ object GeminiPromptComposer {
         append("@jarvis archive these stale ungrounded items ($nowLocal): ${targets.joinToString("; ")}.\n")
         append("Action: For each listed node, check if an existing canonical item covers the real topic (if so, copy unique `FROM` quotes/notes onto the canonical item and link `canonical -[:SUPERSEDES]-> stale`). Clear `nudge_action = null, nudge_reason = null, audit_mark = null, audit_reason = null`, set `status = 'dropped'`, move to `IN -> Archive`, never ask clarifying questions in Chrome, and finish with ONE trailing SHAPE_PHONE_SYNCED bump so the phone auto-returns in 0s.")
     }
+
+    /** Large Win #2 (`TASK-13`): Structured `@jarvis` multi-node extraction for uninterrupted verbatim Rant Mode captures. */
+    fun composeRantExtraction(
+        captureId: String,
+        verbatimTranscript: String,
+        segmentCount: Int,
+        durationSec: Int,
+        nowLocal: String,
+    ): String = buildString {
+        append("@jarvis Process uninterrupted Rant Mode brain-dump (`Capture` id=$captureId, $segmentCount segments, ${durationSec}s, $nowLocal).\n")
+        append("Verbatim timestamped transcript (read full `c.transcript` on `Capture` id=$captureId if clipped):\n")
+        append("```\n").append(verbatimTranscript.take(28_000)).append("\n```\n")
+        append("Extraction & PARA Filing Checklist (complete atomically in ONE turn):\n")
+        append("1. Preserve nuance & verbatim `FROM` / `:Event` origin quotes on every extracted node (never compress a multi-part brain dump into one shallow note or mint 1-line micro-inventory :Note / 1-link :Resource sprawl; append to living :Note nodes via SHAPE_APPEND_NOTE).\n")
+        append("2. Split distinct intentions into canonical PARA nodes (`:Task` / `:Project` / `:Routine` / `:Want` / living `:Note`), linking each via single `[:IN]` home and linking related multi-ticket workstreams (`DEPENDS_ON` / shared Project).\n")
+        append("3. Convert concrete blockers/hurdles into WOOP `(:Obstacle:Note)-[:BLOCKS]->(w)` + if-then `(:Note {kind:'protocol'})-[:RESOLVES]->(o)` via `file an Obstacle`.\n")
+        append("4. Handle STT-sensitive terms or mishearings using Rule #20 (`SUPERSEDES` + `IN -> Archive`, never leaving duplicate shadow captures); if feedback touches Jarvis voice/rant UX, log progress on `TASK-13`.\n")
+        append("5. Answer-only questions spoken inside the rant stay read-only unless action was requested; NEVER ask clarifying questions in Chrome (use `nudge_action = 'clarify'` + `nudge_reason` ONLY if genuinely ambiguous), mark `Capture` id=$captureId `status = 'filed'`, and finish with ONE trailing SHAPE_PHONE_SYNCED bump so the phone auto-returns in 0s.")
+    }
 }

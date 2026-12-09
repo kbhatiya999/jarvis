@@ -83,6 +83,41 @@ class Talk internal constructor(val startedAt: Long) {
     var resumes = 0
         internal set
 
+    /** Large Win #2 (TASK-13): true while/after Uninterrupted Rant Mode is engaged in this talk. */
+    var rantActive: Boolean = false
+    var rantUsed: Boolean = false
+    var rantDispatched: Boolean = false
+    var rantStartedAt: Long = 0L
+
+    private val _rantSegments = mutableListOf<RantMode.Segment>()
+    val rantSegments: List<RantMode.Segment> get() = _rantSegments
+
+    fun recordRantSegment(atMs: Long, text: String) {
+        val cleaned = text.trim()
+        if (cleaned.isEmpty()) return
+        if (rantStartedAt == 0L) rantStartedAt = atMs
+        rantUsed = true
+        val prev = _rantSegments.lastOrNull()
+        if (prev != null && prev.text == cleaned && (atMs - prev.atMs) < 1_000L) return
+        _rantSegments.add(RantMode.Segment(atMs, cleaned))
+    }
+
+    fun rantChars(): Int = _rantSegments.sumOf { it.text.length }
+
+    fun fullVerbatimTranscript(): String {
+        if (_rantSegments.isEmpty()) return transcript()
+        return buildString {
+            val firstRantAt = _rantSegments.first().atMs
+            for (t in _turns) {
+                if (t.at >= firstRantAt) break
+                if (t.user.isNotEmpty()) append("User: ").append(t.user).append('\n')
+                if (t.jarvis.isNotEmpty()) append("Jarvis: ").append(t.jarvis).append('\n')
+            }
+            val stitched = RantMode.stitchSegments(startedAt, _rantSegments)
+            if (stitched.isNotEmpty()) append(stitched)
+        }.trimEnd()
+    }
+
     internal fun endTurn(at: Long, user: String, jarvis: String) {
         val u = user.trim()
         val j = jarvis.trim()

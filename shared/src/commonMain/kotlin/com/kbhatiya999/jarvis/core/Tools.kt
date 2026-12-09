@@ -92,6 +92,8 @@ class Tools internal constructor(private val jarvis: Jarvis) {
             fn(SET_GEMINI_TARGET, "Switch Gemini hand-off target between app and web (it does not open Gemini or hand anything over).",
                 "target" to "app or web."),
             fn(STAY_SILENT, "Say nothing when speech was not addressed to Jarvis (TV, other people, background noise)."),
+            fn(SET_RANT_MODE, "Enter or exit Uninterrupted Long-Rant Mode. Pass active=\"true\" when the user says \"let me rant\", \"hold on, listen\", \"don't interrupt\", or \"long rant\"; stay silent and never cut them off until released.",
+                "active" to "\"true\" to listen continuously without interrupting; \"false\" when they say \"done, process that\", \"over to you Jarvis\", or \"that's all\"."),
             fn(END_CONVERSATION, "End this conversation when the user is done.",
                 "reason" to "not_now when they declined a proactive talk; otherwise leave it out.", optional = setOf("reason")),
         )
@@ -315,6 +317,9 @@ class Tools internal constructor(private val jarvis: Jarvis) {
 
         /** Handled by the session itself (it mutes Jarvis until the user speaks again), not by [call]. */
         const val STAY_SILENT = "stay_silent"
+
+        /** Large Win #2 (TASK-13): Handled by the session itself to enter/exit silent uninterrupted Rant Mode. */
+        const val SET_RANT_MODE = "set_rant_mode"
 
         /** Hand a discussion to the Gemini app: saved and queued first, then a notification opens Gemini (10/4.1). */
         const val HAND_TO_GEMINI = "hand_to_gemini"
