@@ -35,7 +35,7 @@ Carried by `Project`, `Task`, `Routine`, `Appointment`. Shared fields:
 - **`PhoneSync`** `{id: 'phone', version, at, by}` — monotonic sync counter bumped by Gemini when applying a batch.
 - **`AskWindow`** `{id, title, days, ranges, per_go, per_day, topic, status, visibility}` — proactive voice schedule constraints (`(AskWindow)-[:GOVERNS]->(want)`).
 - **`Counter`** `{id: 'codes', project, task, routine, appointment}` — atomic monotonic `:Want` execution code counters (`PROJECT-`, `TASK-`, `ROUTINE-`, `APPOINTMENT-`).
-- **`Contract`** `{id: 'contract', skill_version, schema_version, features, as_of, by}` — handshake node checked on phone sync (`EXPECTED_SKILL_VERSION = 23`, `SCHEMA_VERSION = 5`, including `audit_toolkit`).
+- **`Contract`** `{id: 'contract', skill_version, schema_version, features, as_of, by}` — handshake node checked on phone sync (`EXPECTED_SKILL_VERSION = 24`, `SCHEMA_VERSION = 5`, including `audit_toolkit`).
 
 ---
 

@@ -89,7 +89,7 @@ class PlanAheadGuardTest {
     @Test fun structureHasOnlyPureFourBucketsAndSkillIsVersion17() {
         val para = app("ParaScreen.kt")
         assertTrue("ParaOutline.top(tree)" in para && "ParaOutline.extras(" !in para && "Group(\"Health\")" !in para)
-        assertEquals("23", SkillText.SKILL_VERSION)
+        assertEquals("24", SkillText.SKILL_VERSION)
         val wsQuery = shared("local/WorkingSet.kt").substringAfter("val QUERY =").substringBefore("const val DEADLINE_DEFAULT_LEAD_DAYS")
         assertTrue("NOT coalesce(o.status, 'active') IN ['resolved', 'dropped', 'done']" in wsQuery)
         assertTrue("prep_lead_min: n.prep_lead_min" in wsQuery && "upd_ms:" in wsQuery && "max_upd_ms" in wsQuery)

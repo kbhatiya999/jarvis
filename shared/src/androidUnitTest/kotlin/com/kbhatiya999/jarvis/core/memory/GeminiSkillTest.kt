@@ -97,7 +97,7 @@ class GeminiSkillTest {
         assertTrue("CONVERT STATUS:" in all && "CONVERT BATCH:" in all && "CONVERT CHECK:" in all && "CONVERT FOLD:" in all)
         assertTrue("{{" !in all && "§" !in all, "no placeholder is left")
         assertTrue("CONVERT" !in GeminiSkill.instructions(), "the everyday skill carries no convert command, so replacing it back removes it entirely")
-        assertTrue("add-on" !in all.lowercase() && "append" !in all.lowercase(), "nothing tells the model or the person to append")
+        assertTrue("add-on" !in all.lowercase() && "append it" !in all.lowercase() && "append to the skill" !in all.lowercase(), "nothing tells the model or the person to append convert as a skill add-on")
     }
 
     @Test fun theSkillSaysTheMemoryIsTheGraphAndNotGeminisOwn() {

@@ -245,7 +245,7 @@ class HandOverEverythingTest {
 
     @Test fun skill14FilesSeveralTalksANamedOnesFirstAndSaysHowManyAreLeft() {
         val skill = SkillText.gemini()
-        assertEquals("23", SkillText.SKILL_VERSION)
+        assertEquals("24", SkillText.SKILL_VERSION)
         assertFalse("File one Capture per turn" in skill || "one Capture per turn" in skill, "the one-per-turn rule is gone")
         assertTrue("File several Captures in one request" in skill && "the capture=<id> ids the request names first" in skill && "File up to 50" in skill, "named first, then oldest, up to fifty")
         assertTrue("filed N, M left" in skill && "offer to go on" in skill, "it says how many are left")

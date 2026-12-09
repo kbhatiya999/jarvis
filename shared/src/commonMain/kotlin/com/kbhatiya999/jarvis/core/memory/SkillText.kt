@@ -18,7 +18,7 @@ object SkillText {
      * The version of these instructions. Every write carries it in `by` ('gemini:<version>' from the Gemini app), so the phone can tell which version
      * Gemini is running and ask the person to paste the new one. Raise it whenever the text changes in a way Gemini should have.
      */
-    const val SKILL_VERSION = "23"
+    const val SKILL_VERSION = "24"
 
     /**
      * The system prompt for one run on the phone, composed for its lane ([SkillKit]): a deep run, a wake, or the quick side. [profile] is the profile text, or empty if there is none yet. [known]: what the app already

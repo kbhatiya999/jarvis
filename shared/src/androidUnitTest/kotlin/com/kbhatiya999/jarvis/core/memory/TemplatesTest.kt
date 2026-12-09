@@ -59,6 +59,7 @@ class TemplatesTest {
             "shape.endAndArchive" to setOf("ids", "outcome", "why"),
             "shape.moveTime" to setOf("want", "why"),
             "shape.editItem" to setOf("id", "title", "body", "why"),
+            "shape.appendNote" to setOf("id", "entry", "event", "why"),
             // 30/7.1 to 7.4: the handshake, a routine's own fields and the apply scripts (the batch is read from the graph, so only the kind is a parameter)
             "shape.contract" to emptySet(),
             // 40/4.1 to 4.5: an ask window, retiring one, the heavy mark and a push back
@@ -169,5 +170,51 @@ class TemplatesTest {
 
         val end = Templates.bind(SkillParts.SHAPE_END_AND_ARCHIVE, tz, "gemini:23", mapOf("ids" to listOf("p1"), "outcome" to "dropped", "why" to "obsolete"))
         assertTrue("Archive" in end.statement)
+    }
+
+    /** 58/1.3 Verifies `SHAPE_APPEND_NOTE` binding (null and non-null optional params) and all 5 Plan 58 rules in `SkillText.gemini()`. */
+    @Test fun appendNoteAndPlan58RulesAreBoundAndGuarded() {
+        assertEquals(setOf("id", "entry", "event", "why"), Templates.parameters(SkillParts.SHAPE_APPEND_NOTE))
+
+        val minimal = Templates.bind(
+            SkillParts.SHAPE_APPEND_NOTE,
+            tz,
+            "gemini:24",
+            mapOf("id" to "note-inv-1", "entry" to "Mosquito racket | Electric | Drona box, 2nd shelf", "event" to null, "why" to null),
+        )
+        assertTrue("MATCH (n:Note {id: \$id})" in minimal.statement)
+        assertTrue("trim(coalesce(\$why, '')) = ''" in minimal.statement)
+        assertTrue("RETURN n.id AS id, toString(n.updated_at) AS updated_at" in minimal.statement)
+        assertEquals("null", minimal.params["event"].toString())
+        assertEquals("null", minimal.params["why"].toString())
+
+        val linked = Templates.bind(
+            SkillParts.SHAPE_APPEND_NOTE,
+            tz,
+            "gemini:24",
+            mapOf("id" to "note-links-1", "entry" to "https://youtu.be/1273saga2P4 — [context pending]", "event" to "ev-1", "why" to "saved bookmark"),
+        )
+        assertTrue("MERGE (n)-[:FROM]->(e)" in linked.statement)
+        assertEquals("ev-1", linked.params["event"]!!.jsonPrimitive.content)
+        assertEquals("saved bookmark", linked.params["why"]!!.jsonPrimitive.content)
+
+        val gemini = SkillText.gemini()
+        for (phrase in listOf(
+            "CONSOLIDATION, REFERENCE NOTES & CROSS-AREA RECALL",
+            "Home Inventory & Storage Map",
+            "Digestion & Dietary Profile",
+            "append to a living reference Note",
+            "Saved Links & Watchlist",
+            "[context pending]",
+            "replace that line via edit an item",
+            "n.id IN \$ids AND coalesce(n.visibility, 'normal') IN ['normal', 'private']",
+            "Rescue coaching / WOOP",
+            "BUNDLED READ-ONLY QUESTIONS:",
+            "no model is usable on this phone",
+            "sibling micro-inventory :Note clusters",
+            "trivial 1-note ad-hoc :Resource sprawl",
+        )) {
+            assertTrue(phrase in gemini, "Missing Skill v24 rule phrase: $phrase")
+        }
     }
 }
