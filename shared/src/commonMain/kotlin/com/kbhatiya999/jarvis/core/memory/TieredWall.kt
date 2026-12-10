@@ -23,6 +23,7 @@ object TieredWall {
 
     val ALLOWED_HORIZONS = setOf("today", "week", "month", "future")
     val ALLOWED_STATUSES = setOf("done", "active", "waiting")
+    val ALLOWED_FITS = setOf("desk", "home", "calls", "anywhere")
     private val ALLOWED_NODE_KINDS = setOf("Want", "Task", "Routine", "Project", "Appointment")
 
     /** Exact allowlisted Tier A scalar update + `:PhoneChange` ('applied') + `PhoneSync` bump. */
@@ -36,6 +37,7 @@ object TieredWall {
             "n.due_at = CASE WHEN \$set_due THEN datetime({epochMillis: toInteger(\$due_ms)}) ELSE n.due_at END, " +
             "n.next_nudge_at = CASE WHEN \$clear_nudge THEN null WHEN \$set_nudge THEN datetime({epochMillis: toInteger(\$nudge_ms)}) ELSE n.next_nudge_at END, " +
             "n.horizon = CASE WHEN \$set_horizon AND \$horizon IN ['today', 'week', 'month', 'future'] THEN \$horizon ELSE n.horizon END, " +
+            "n.fit = CASE WHEN \$set_fit AND \$fit IN ['desk', 'home', 'calls', 'anywhere'] THEN \$fit ELSE n.fit END, " +
             "n.status = CASE WHEN \$set_status AND \$status IN ['done', 'active', 'waiting'] THEN \$status ELSE n.status END, " +
             "n.done_at = CASE WHEN \$set_status AND \$status = 'done' THEN datetime({epochMillis: toInteger(\$now_ms)}) ELSE n.done_at END, " +
             "n.window_end = CASE WHEN \$clear_window_end THEN null ELSE n.window_end END, " +
@@ -77,8 +79,33 @@ object TieredWall {
             "SET sync.version = coalesce(sync.version, 0) + 1, sync.at = datetime({epochMillis: toInteger(\$now_ms)}), sync.by = 'phone' " +
             "RETURN s.slot AS id, sync.version AS sync_version"
 
+    /** Exact allowlisted Tier A Area review update (`:Area.reviewed_at`) + `:PhoneChange` ('applied') + `PhoneSync` bump. */
+    const val DIRECT_AREA_REVIEWED_STATEMENT =
+        "MATCH (a:Area {id: \$id}) " +
+            "WHERE coalesce(a.archived, false) = false AND NOT a:Legacy " +
+            "SET a.reviewed_at = datetime({epochMillis: toInteger(\$now_ms)}), " +
+            "a.updated_at = datetime({epochMillis: toInteger(\$now_ms)}), " +
+            "a.phone_applied_at = datetime({epochMillis: toInteger(\$now_ms)}), " +
+            "a.by = 'phone' " +
+            "WITH a " +
+            "MERGE (pch:PhoneChange {id: \$change_id}) ON CREATE SET " +
+            "pch.status = 'applied', pch.by = 'phone', pch.kind = 'reorg', pch.target = a.id, " +
+            "pch.target_title = left(coalesce(a.title, \$target_title), 200), " +
+            "pch.target_kind = 'Area', " +
+            "pch.values = \$change_values, pch.why = left(\$change_why, 300), pch.source = \$change_source, " +
+            "pch.capture = null, pch.at = datetime({epochMillis: toInteger(\$now_ms)}), " +
+            "pch.visibility = coalesce(a.visibility, \$visibility, 'normal'), " +
+            "pch.note = left(\$change_note, 200), " +
+            "pch.settled_at = datetime({epochMillis: toInteger(\$now_ms)}), pch.settled_by = 'phone' " +
+            "WITH a " +
+            "MERGE (sync:PhoneSync {id: 'phone'}) " +
+            "SET sync.version = coalesce(sync.version, 0) + 1, sync.at = datetime({epochMillis: toInteger(\$now_ms)}), sync.by = 'phone' " +
+            "RETURN a.id AS id, sync.version AS sync_version"
+
     fun allowed(statement: String): Boolean =
-        statement == DIRECT_NODE_STATEMENT || statement == DIRECT_DAY_MODE_STATEMENT
+        statement == DIRECT_NODE_STATEMENT ||
+            statement == DIRECT_DAY_MODE_STATEMENT ||
+            statement == DIRECT_AREA_REVIEWED_STATEMENT
 
     fun canApplyDirectNode(itemId: String, spec: DirectKnob.Spec, entry: CatalogueEntry?): Boolean {
         if (itemId.isBlank() || !spec.hasAny) return false
@@ -86,8 +113,12 @@ object TieredWall {
         if (entry.kinds.none { it in ALLOWED_NODE_KINDS }) return false
         if (spec.newHorizon != null && spec.newHorizon !in ALLOWED_HORIZONS) return false
         if (spec.status != null && spec.status !in ALLOWED_STATUSES) return false
+        if (spec.fit != null && spec.fit !in ALLOWED_FITS) return false
         return true
     }
+
+    fun canApplyDirectAreaReviewed(areaId: String, entry: CatalogueEntry?): Boolean =
+        areaId.isNotBlank() && entry != null && !entry.archived && "Area" in entry.kinds
 
     fun buildDirectNodeWrite(
         changeId: String,
@@ -109,6 +140,7 @@ object TieredWall {
             spec.dueAtMs?.let { put("due_at_ms", it) }
             spec.nextNudgeAtMs?.let { put("next_nudge_at_ms", it) }
             spec.newHorizon?.let { put("horizon", it) }
+            spec.fit?.let { put("fit", it) }
             spec.status?.let { put("status", it) }
         }.toString()
         val changeKind = when (spec.status) {
@@ -134,6 +166,8 @@ object TieredWall {
             put("nudge_ms", spec.nextNudgeAtMs ?: 0L)
             put("set_horizon", spec.newHorizon != null)
             put("horizon", spec.newHorizon.orEmpty())
+            put("set_fit", spec.fit != null)
+            put("fit", spec.fit.orEmpty())
             put("set_status", spec.status != null)
             put("status", spec.status.orEmpty())
             put("clear_window_end", spec.clearWindowEnd)
@@ -176,5 +210,32 @@ object TieredWall {
             put("change_note", "Tier A direct State {slot:'day_mode'}=${mode.id} ($dateStr)".take(200))
         }
         return QueuedWrite(changeId, KIND, DIRECT_DAY_MODE_STATEMENT, params, nowMs)
+    }
+
+    fun buildDirectAreaReviewedWrite(
+        changeId: String,
+        areaId: String,
+        title: String,
+        visibility: String,
+        source: String,
+        why: String,
+        nowMs: Long,
+    ): QueuedWrite {
+        val valuesJson = buildJsonObject {
+            put("op", "mark_area_reviewed")
+            put("reviewed_at_ms", nowMs)
+        }.toString()
+        val params = buildJsonObject {
+            put("id", areaId)
+            put("now_ms", nowMs)
+            put("change_id", changeId)
+            put("target_title", title.take(200))
+            put("change_values", valuesJson)
+            put("change_why", why.ifBlank { "Marked Area reviewed" }.take(300))
+            put("change_source", source.ifBlank { "review" })
+            put("visibility", visibility.ifBlank { "normal" })
+            put("change_note", "Tier A direct Area.reviewed_at by phone".take(200))
+        }
+        return QueuedWrite(changeId, KIND, DIRECT_AREA_REVIEWED_STATEMENT, params, nowMs)
     }
 }

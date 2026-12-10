@@ -416,10 +416,21 @@ fun ReviewScreen(vm: JarvisViewModel) {
                                 onClick = if (area.visibility == "normal") ({ vm.openItem(area.id, "review") }) else null,
                                 last = idx == areaHealth.areas.lastIndex,
                                 trailing = {
-                                    when {
-                                        area.noActiveProjectsOrChecklists -> Chip("0 Projects · 0 Checklists", ChipKind.Warn)
-                                        area.stalledProjects > 0 -> Chip("${area.stalledProjects} Stalled", ChipKind.Warn)
-                                        area.reviewDue -> Chip("Review due", ChipKind.Neutral)
+                                    Column(
+                                        horizontalAlignment = Alignment.End,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        when {
+                                            area.noActiveProjectsOrChecklists -> Chip("0 Projects · 0 Checklists", ChipKind.Warn)
+                                            area.stalledProjects > 0 -> Chip("${area.stalledProjects} Stalled", ChipKind.Warn)
+                                            area.reviewDue -> Chip("Review due", ChipKind.Neutral)
+                                        }
+                                        Chip("Mark reviewed", if (area.reviewDue) ChipKind.Ok else ChipKind.Neutral) {
+                                            scope.launch {
+                                                note = memory.markAreaReviewed(area.id, "review").text
+                                                tick++
+                                            }
+                                        }
                                     }
                                 },
                             )

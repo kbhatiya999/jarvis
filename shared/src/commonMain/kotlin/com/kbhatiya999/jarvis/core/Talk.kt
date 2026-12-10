@@ -89,6 +89,11 @@ class Talk internal constructor(val startedAt: Long) {
     var rantDispatched: Boolean = false
     var rantStartedAt: Long = 0L
 
+    /** 67/1.1: true when a non-command talk ran while keyguard was locked and external media playback was active. */
+    var passiveLockScreenMedia: Boolean = false
+    /** 67/1.1: true when the user triggered an explicit memory/app tool (beyond stay_silent/end_conversation). */
+    var toolCommandUsed: Boolean = false
+
     private val _rantSegments = mutableListOf<RantMode.Segment>()
     val rantSegments: List<RantMode.Segment> get() = _rantSegments
 
@@ -141,4 +146,27 @@ class Talk internal constructor(val startedAt: Long) {
         const val RECAP_HEADER = "[Context for you, not said by the user: notes on this talk so far. Do not reply to this or read it out; carry on the talk.]\n"
         const val MAX_RECAP_CHARS = 4000
     }
+}
+
+/**
+ * 67/1.1: suppresses passive lock-screen wake-phrase `:Capture` creation when external media playback is active
+ * unless user-directed command intent is present (tool invocation, Rant Mode, mind proposals/asks, or direct command phrasing).
+ */
+object LockMediaGuard {
+    private val COMMAND_INTENT_RE = Regex(
+        """\b(?:(?:hey|ok|yo)\s+)?jarvis\b|\b(?:remind me|mark\b.*\bdone|postpone|reschedule|snooze|set\b.*\b(?:day mode|horizon|window|fit|context|deadline)|add task|make a note|take a note|note that|save (?:this|that) for gemini|hand (?:this|that) over|what(?:'s| is) next|open (?:now|review|chat|structure|app))\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    fun hasUserCommandIntent(talk: Talk): Boolean {
+        if (talk.rantActive || talk.rantUsed || talk.rantSegments.isNotEmpty()) return true
+        if (talk.toolCommandUsed || talk.proposals.isNotEmpty() || talk.forGemini.isNotEmpty()) return true
+        return talk.turns.any { t ->
+            val u = t.user.trim()
+            u.isNotEmpty() && COMMAND_INTENT_RE.containsMatchIn(u)
+        }
+    }
+
+    fun shouldSuppressCapture(talk: Talk): Boolean =
+        talk.passiveLockScreenMedia && !hasUserCommandIntent(talk)
 }

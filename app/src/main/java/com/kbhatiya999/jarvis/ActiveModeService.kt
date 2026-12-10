@@ -211,6 +211,12 @@ class ActiveModeService : Service() {
 
     private fun locked() = getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
+    /** 67/1.1 True when external media playback (music, podcast, video audio) is active on the device. */
+    private fun externalMediaPlaying() = getSystemService(AudioManager::class.java).isMusicActive
+
+    private fun isPassiveLockMediaSource(source: String): Boolean =
+        source == "wake phrase" || source == com.kbhatiya999.jarvis.core.memory.Memory.WAKE_SOURCE
+
     /** Starts or stops listening for "Jarvis ..." to match the setting (and the model being there). */
     private fun refreshWake() {
         if (instance !== this || destroyed) return
@@ -288,6 +294,7 @@ class ActiveModeService : Service() {
         val skip = when {
             VoiceChatService.running -> "voice chat is open"
             (if (wakeForced) phoneCall() else inCall()) -> "in a call"
+            !wakeForced && locked() && externalMediaPlaying() -> "locked while external media is playing"
             jarvis.apiKey.value == null -> "no API key"
             else -> null
         }
@@ -606,6 +613,9 @@ class ActiveModeService : Service() {
             it.onLateToolResult = { name, text -> main.post { lateToolResult(name, text, talkThread) } }
             // 16/3.1: where the talk happened, kept on its Capture.
             it.talk.where = "${if (locked()) "lock screen" else "unlocked"}, $source"
+            if (isPassiveLockMediaSource(source) && locked() && externalMediaPlaying()) {
+                it.talk.passiveLockScreenMedia = true
+            }
             writer = jarvis.chats.writerFor(it.talk) // 22/3.1: the origin of the thread is where the talk began
             it.connect()
             // Cue for Jarvis to start talking. Not stored in memory.
@@ -833,6 +843,12 @@ class ActiveModeService : Service() {
         main.removeCallbacks(listenTimeout)
         main.removeCallbacks(startListening)
         token = Any()
+        val isPassiveMediaContext = isPassiveLockMediaSource(sessionSource) && locked() && externalMediaPlaying()
+        session?.let { s ->
+            if (isPassiveMediaContext) {
+                s.talk.passiveLockScreenMedia = true
+            }
+        }
         session?.close()
         session = null
         micOn = false

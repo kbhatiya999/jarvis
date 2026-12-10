@@ -46,6 +46,7 @@ object Inbox {
      * something to file). A line of the user's that looks like a secret is withheld, as the skill's rule says.
      */
     fun of(talk: Talk, endedAt: Long, id: String = talk.captureId ?: talk.id, audio: String? = talk.audio): Capture? { // 22/3.6: the talk's own id, which is its chat thread's
+        if (com.kbhatiya999.jarvis.core.LockMediaGuard.shouldSuppressCapture(talk)) return null
         val hasRant = talk.rantSegments.isNotEmpty()
         if (!hasRant && talk.turns.none { it.user.isNotBlank() }) return heardOnly(talk, endedAt, id, audio)
         val cleanUser: (String) -> String = { raw ->

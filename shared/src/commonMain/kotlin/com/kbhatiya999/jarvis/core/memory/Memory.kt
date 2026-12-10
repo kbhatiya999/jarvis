@@ -445,6 +445,10 @@ class Memory internal constructor(
     fun captureTalk(talk: com.kbhatiya999.jarvis.core.Talk): Boolean {
         if (!enabled || !settings.neo4jConfigured || !settings.graphReady) return false
         if (talk.rantDispatched) return true
+        if (com.kbhatiya999.jarvis.core.LockMediaGuard.shouldSuppressCapture(talk)) {
+            JarvisLog.i("Memory", "lock-screen media capture suppressed (${talk.id}, ${talk.turns.size} turn(s))")
+            return false
+        }
         val said = talk.turns.any { it.user.isNotBlank() } || talk.rantSegments.isNotEmpty()
         if (!said && talk.heardSeconds < com.kbhatiya999.jarvis.core.SpeechHold.HEARD_KEEP_SECONDS) return false // 16/2.5: heard speech with no transcript is still captured
         val endedAt = now
@@ -3470,6 +3474,7 @@ class Memory internal constructor(
                     dueMs = spec.dueAtMs ?: c.dueMs,
                     nudgeMs = spec.nextNudgeAtMs ?: c.nudgeMs,
                     horizon = spec.newHorizon ?: c.horizon,
+                    fit = spec.fit ?: c.fit,
                     status = spec.status ?: c.status,
                     nudgeAction = null,
                     nudgeReason = null,
@@ -3492,6 +3497,7 @@ class Memory internal constructor(
                         put("win_end", kotlinx.serialization.json.JsonNull)
                     }
                     spec.newHorizon?.let { put("horizon", JsonPrimitive(it)) }
+                    spec.fit?.let { put("fit", JsonPrimitive(it)) }
                     spec.status?.let { put("status", JsonPrimitive(it)) }
                     put("nudge_action", kotlinx.serialization.json.JsonNull)
                     put("nudge_reason", kotlinx.serialization.json.JsonNull)
@@ -6510,11 +6516,78 @@ class Memory internal constructor(
         return if (atMs == null) cancelReminder(cand) else later(cand, atMs)
     }
 
-    /** 47/3.2 Sets GTD context (`desk | home | calls | anywhere`) on item [id]. */
+    private fun patchLocalNodeFit(itemId: String, cleanFit: String, updatedAtMs: Long) {
+        patchCatalogue { cur ->
+            cur.map { c -> if (c.id == itemId) c.copy(fit = cleanFit, updatedMs = updatedAtMs) else c }
+        }
+        patchWs { cur ->
+            fun patchRow(o: JsonObject): JsonObject =
+                if (o.str("id") != itemId) o else JsonObject(o + mapOf("fit" to JsonPrimitive(cleanFit), "upd_ms" to JsonPrimitive(updatedAtMs)))
+            cur.copy(
+                sections = JsonObject(
+                    cur.sections + mapOf(
+                        "routines" to JsonArray(cur.list("routines").map(::patchRow)),
+                        "routine_rules" to JsonArray(cur.list("routine_rules").map(::patchRow)),
+                        "deadlines" to JsonArray(cur.list("deadlines").map(::patchRow)),
+                    ),
+                ),
+            )
+        }
+    }
+
+    /** 47/3.2 + 67/1.2 Sets GTD context (`desk | home | calls | anywhere`) on item [id], using Tier A direct Cypher when eligible behind `inboxWall`. */
     suspend fun setItemFit(id: String, fit: String): EditNowResult {
         val cleanFit = fit.trim().lowercase()
-        if (cleanFit !in setOf("desk", "home", "calls", "anywhere")) {
+        if (cleanFit !in TieredWall.ALLOWED_FITS) {
             return EditNowResult(false, "Context must be desk, home, calls, or anywhere.")
+        }
+        val entry = projectedCatalogue().firstOrNull { it.id == id }
+        val spec = DirectKnob.Spec(summary = "context @$cleanFit", fit = cleanFit)
+        if (wall && TieredWall.canApplyDirectNode(id, spec, entry) && settings.neo4jConfigured && settings.graphReady && entry != null) {
+            val t0 = jarvis.platform.nowMillis()
+            val w = TieredWall.buildDirectNodeWrite(
+                changeId = "tier-a:fit:$id:$t0",
+                itemId = id,
+                title = entry.title,
+                targetKind = ParaTree.kindOf(entry),
+                visibility = entry.visibility,
+                source = "app",
+                why = spec.summary,
+                spec = spec,
+                nowMs = t0,
+            )
+            var fallbackToTierB = false
+            try {
+                val res = graph.run(w.statement, w.params, write = true)
+                val elapsedMs = (jarvis.platform.nowMillis() - t0).coerceAtLeast(1L)
+                if (res.rows.isNotEmpty()) {
+                    patchLocalNodeFit(id, cleanFit, t0)
+                    recomputeView()
+                    planNextWake()
+                    val syncVer = (res.rows.firstOrNull()?.getOrNull(1) as? JsonPrimitive)?.longOrNull
+                    JarvisLog.i("TieredWall", "Tier A set_fit $id -> @$cleanFit in ${elapsedMs}ms (sync=$syncVer) -> :PhoneChange(applied)")
+                    jarvis.chats.note(Message.ROUTE, "tier A direct write · ${entry.code ?: entry.title} · @$cleanFit (${elapsedMs}ms)")
+                    return EditNowResult(true, "Updated context of “${entry.title}” to @$cleanFit (${elapsedMs}ms).")
+                }
+                fallbackToTierB = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is GraphException && !e.unreachable && e.message == WalledGraph.REFUSAL) {
+                    fallbackToTierB = true
+                } else {
+                    patchLocalNodeFit(id, cleanFit, t0)
+                    recomputeView()
+                    planNextWake()
+                    queue.add(w)
+                    JarvisLog.w("TieredWall", "Tier A set_fit offline for $id; queued direct write", e)
+                    jarvis.chats.note(Message.ROUTE, "tier A queued offline · ${entry.code ?: entry.title} · @$cleanFit")
+                    return EditNowResult(true, "Saved @$cleanFit locally and queued direct sync.")
+                }
+            }
+            if (!fallbackToTierB) {
+                return EditNowResult(true, "Updated context of “${entry.title}” to @$cleanFit.")
+            }
         }
         return runItemMutation(
             id = id,
@@ -6534,6 +6607,58 @@ class Memory internal constructor(
             },
             replyText = "Updated context of “%s” to @$cleanFit.",
         )
+    }
+
+    /** 67/1.2 Tier A atomic Area review stamp (`:Area.reviewed_at` + `:PhoneChange {status: 'applied'}` + `PhoneSync` bump). */
+    suspend fun markAreaReviewed(areaId: String, source: String = "review"): EditNowResult {
+        val entry = projectedCatalogue().firstOrNull { it.id == areaId && !it.archived && "Area" in it.kinds }
+            ?: return EditNowResult(false, "Area not found in memory.")
+        val t0 = jarvis.platform.nowMillis()
+        patchCatalogue { cur ->
+            cur.map { c -> if (c.id == areaId) c.copy(reviewedMs = t0, updatedMs = t0) else c }
+        }
+        recomputeView()
+        if (!TieredWall.canApplyDirectAreaReviewed(areaId, entry)) {
+            return EditNowResult(false, "Area cannot be stamped right now.")
+        }
+        val w = TieredWall.buildDirectAreaReviewedWrite(
+            changeId = "tier-a:area-review:$areaId:$t0",
+            areaId = areaId,
+            title = entry.title,
+            visibility = entry.visibility,
+            source = source,
+            why = "Area “${entry.title}” marked reviewed",
+            nowMs = t0,
+        )
+        if (!settings.neo4jConfigured || !settings.graphReady) {
+            queue.add(w)
+            JarvisLog.i("TieredWall", "Tier A mark_area_reviewed queued locally (Neo4j unready) for $areaId")
+            return EditNowResult(true, "Marked “${entry.title}” reviewed locally and queued direct sync.")
+        }
+        return try {
+            val res = graph.run(w.statement, w.params, write = true)
+            val elapsedMs = (jarvis.platform.nowMillis() - t0).coerceAtLeast(1L)
+            if (res.rows.isNotEmpty()) {
+                val syncVer = (res.rows.firstOrNull()?.getOrNull(1) as? JsonPrimitive)?.longOrNull
+                JarvisLog.i("TieredWall", "Tier A mark_area_reviewed $areaId in ${elapsedMs}ms (sync=$syncVer) -> :PhoneChange(applied)")
+                jarvis.chats.note(Message.ROUTE, "tier A area reviewed · ${entry.title} (${elapsedMs}ms)")
+                EditNowResult(true, "Marked “${entry.title}” reviewed (${elapsedMs}ms).")
+            } else {
+                EditNowResult(false, "Area “${entry.title}” was not found in Neo4j.")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is GraphException && !e.unreachable && e.message == WalledGraph.REFUSAL) {
+                JarvisLog.w("TieredWall", "Tier A mark_area_reviewed blocked by wall for $areaId", e)
+                EditNowResult(false, "Could not mark “${entry.title}” reviewed right now.")
+            } else {
+                queue.add(w)
+                JarvisLog.w("TieredWall", "Tier A mark_area_reviewed offline for $areaId; queued direct write", e)
+                jarvis.chats.note(Message.ROUTE, "tier A queued offline · ${entry.title} · mark_area_reviewed")
+                EditNowResult(true, "Marked “${entry.title}” reviewed locally and queued direct sync.")
+            }
+        }
     }
 
     /** 47/3.2 Updates due date/firmness (`due_kind = hard|soft|none`) or Appointment `starts_at`/`ends_at`. */

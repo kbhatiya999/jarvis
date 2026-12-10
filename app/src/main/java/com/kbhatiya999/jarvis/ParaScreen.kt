@@ -4,8 +4,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
@@ -95,10 +97,20 @@ fun ParaScreen(vm: JarvisViewModel) {
                         onClick = if (area.visibility == "normal") ({ vm.openItem(area.id, "para") }) else null,
                         last = idx == areaHealth.areas.lastIndex,
                         trailing = {
-                            when {
-                                area.noActiveProjectsOrChecklists -> Chip("0 Projects · 0 Checklists", ChipKind.Warn)
-                                area.stalledProjects > 0 -> Chip("${area.stalledProjects} Stalled", ChipKind.Warn)
-                                area.reviewDue -> Chip("Review due", ChipKind.Neutral)
+                            Column(
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                when {
+                                    area.noActiveProjectsOrChecklists -> Chip("0 Projects · 0 Checklists", ChipKind.Warn)
+                                    area.stalledProjects > 0 -> Chip("${area.stalledProjects} Stalled", ChipKind.Warn)
+                                    area.reviewDue -> Chip("Review due", ChipKind.Neutral)
+                                }
+                                Chip("Mark reviewed", if (area.reviewDue) ChipKind.Ok else ChipKind.Neutral) {
+                                    scope.launchQuiet {
+                                        note = memory.markAreaReviewed(area.id, "para").text
+                                    }
+                                }
                             }
                         },
                     )

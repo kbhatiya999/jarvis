@@ -241,6 +241,12 @@ fun NowScreen(vm: JarvisViewModel) {
                         }
                     },
                     onBlocked = { blocking = primary },
+                    onSetFit = { fitVal ->
+                        scope.launch {
+                            note = memory.setItemFit(primary.id, fitVal).text
+                            tick++
+                        }
+                    },
                 )
             }
 
@@ -270,6 +276,12 @@ fun NowScreen(vm: JarvisViewModel) {
                                 }
                             },
                             onBlocked = { blocking = alt },
+                            onSetFit = { fitVal ->
+                                scope.launch {
+                                    note = memory.setItemFit(alt.id, fitVal).text
+                                    tick++
+                                }
+                            },
                         )
                     }
                 }
@@ -330,6 +342,7 @@ fun NowScreen(vm: JarvisViewModel) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NowActionCard(
     vm: JarvisViewModel,
@@ -337,6 +350,7 @@ private fun NowActionCard(
     onDone: () -> Unit,
     onLater: (Long) -> Unit,
     onBlocked: () -> Unit,
+    onSetFit: (String) -> Unit,
 ) {
     var laterMenu by remember { mutableStateOf(false) }
     val choices = LaterChoices.choices(vm.jarvis.agent.clock)
@@ -350,6 +364,13 @@ private fun NowActionCard(
             pick.tip?.let { Hint(it) }
             pick.dueLine?.takeIf { it != pick.tip }?.let { Hint(it) }
             pick.nextNudgeMs?.let { Hint("Nudge: ${vm.jarvis.agent.clock.describe(it)}") }
+        }
+        if (pick.fit.isNullOrBlank()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("desk" to "@desk", "home" to "@home", "calls" to "@calls", "anywhere" to "@anywhere").forEach { (fitValue, fitLabel) ->
+                    Chip(fitLabel, ChipKind.Neutral) { onSetFit(fitValue) }
+                }
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             AppButton("Done", ButtonKind.Done, compact = true, onClick = onDone)

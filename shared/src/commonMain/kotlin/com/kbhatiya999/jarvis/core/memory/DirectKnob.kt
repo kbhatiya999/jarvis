@@ -21,8 +21,9 @@ object DirectKnob {
         val newHorizon: String? = null,
         val status: String? = null,
         val summary: String = "",
+        val fit: String? = null,
     ) {
-        val hasAny get() = essential != null || winStartMin != null || winEndMin != null || prepLeadMin != null || dueAtMs != null || nextNudgeAtMs != null || clearWindowEnd || newHorizon != null || status != null
+        val hasAny get() = essential != null || winStartMin != null || winEndMin != null || prepLeadMin != null || dueAtMs != null || nextNudgeAtMs != null || clearWindowEnd || newHorizon != null || status != null || fit != null
     }
 
     private val NUANCE_MARKERS = listOf(

@@ -619,6 +619,7 @@ class LiveSession internal constructor(
                     return@forEach
                 }
                 replied = true // acting on what the user said counts as answering it (for the log)
+                talk.toolCommandUsed = true
                 toolsPending++
                 onToolsChanged?.invoke(toolsPending)
                 jarvis.tools.call(name, call.obj("args") ?: JsonObject(emptyMap()), talk) { result ->
