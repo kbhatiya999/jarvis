@@ -183,6 +183,34 @@ object AskWindows {
         w.perDay?.let { append(", ").append(it).append(if (it == 1) " time a day" else " times a day") }
     }
 
+    enum class StatusState { ACTIVE, QUIET, NONE }
+
+    data class Status(val state: StatusState, val label: String, val detail: String)
+
+    /** Summary of whether proactive AskWindows are currently active, quiet, or unconfigured (65/1.2). */
+    fun status(w: Windows, day: Int, minute: Int, ledger: Ledger, dayStartMs: Long, quietNow: Boolean = false): Status {
+        if (w.isEmpty) {
+            return if (quietNow) {
+                Status(StatusState.QUIET, "AskWindow: Quiet", "Quiet hours or proactive speech paused (no AskWindow set).")
+            } else {
+                Status(StatusState.NONE, "AskWindow: None", "No AskWindow set yet — ask @jarvis to add one or set hours in Settings.")
+            }
+        }
+        val global = w.all.filterNot { it.isTopic }
+        val openNow = if (global.isNotEmpty()) global.any { it.covers(day, minute) } else w.all.any { it.covers(day, minute) }
+        val fullToday = if (global.isNotEmpty()) full(w, day, ledger, dayStartMs) else false
+        return if (!quietNow && openNow && !fullToday) {
+            Status(StatusState.ACTIVE, "AskWindow: Active", "An AskWindow is open right now.")
+        } else {
+            val why = when {
+                quietNow -> "Quiet hours or proactive speech paused."
+                fullToday -> "Today's AskWindow interruption cap is used."
+                else -> "Outside configured AskWindow hours."
+            }
+            Status(StatusState.QUIET, "AskWindow: Quiet", why)
+        }
+    }
+
     /** What the speak-up page says about the windows in force, one line each; empty when there are none. */
     fun lines(w: Windows): List<String> = w.all.map(::describe)
 }

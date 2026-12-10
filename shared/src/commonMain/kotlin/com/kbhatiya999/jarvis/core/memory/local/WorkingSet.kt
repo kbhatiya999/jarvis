@@ -3,6 +3,9 @@ package com.kbhatiya999.jarvis.core.memory.local
 import com.kbhatiya999.jarvis.core.Platform
 import com.kbhatiya999.jarvis.core.memory.AskWindows
 import com.kbhatiya999.jarvis.core.memory.Contract
+import com.kbhatiya999.jarvis.core.memory.DayMode
+import com.kbhatiya999.jarvis.core.memory.NowPicker
+import com.kbhatiya999.jarvis.core.memory.WakeCandidates
 import com.kbhatiya999.jarvis.core.memory.Pause
 import com.kbhatiya999.jarvis.core.memory.DayReport
 import com.kbhatiya999.jarvis.core.memory.RoutineRhythm
@@ -109,6 +112,11 @@ data class WorkingSet(
     /** The version of the skill Gemini last wrote with ("4"), or null if Gemini has not written yet. */
     val geminiSkillVersion: String? get() = geminiBy?.removePrefix("gemini:")?.takeIf { it.isNotBlank() }
 
+    /** 65/1.2 Live non-expired `State {slot: 'day_mode'}` from Neo4j, or null when unset/expired. */
+    fun activeDayMode(now: Long): DayMode? = list("state")
+        .firstOrNull { it.str("slot") == "day_mode" && (it.long("until_ms")?.let { u -> u > now } ?: true) }
+        ?.let { DayMode.parse(it.str("value")) }
+
     fun list(name: String): List<JsonObject> = (sections[name] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
 
     /** What is in the way of an active want, for a screen to list (the app has no JSON of its own). [ways] are WOOP if-then Protocols that RESOLVES it. */
@@ -194,6 +202,7 @@ data class WorkingSet(
         val code: String? = null, val altCodes: List<String> = emptyList(),
         val nudgeAction: String? = null, val nudgeReason: String? = null,
         val parkedUntilMs: Long? = null, val waitingOn: String? = null,
+        val dueKind: String? = null,
     ) {
         val due: Urgency.Due get() = Urgency.Due(dueMs, hard, leadDays, criticality, essential)
         val plan: Slipping.Plan get() = Slipping.Plan(nextNudgeMs, steps)
@@ -216,6 +225,7 @@ internal fun deadlineOf(o: JsonObject): WorkingSet.Deadline? = WorkingSet.Deadli
     code = o.str("code"), altCodes = o.strList("alt_codes"),
     nudgeAction = o.str("nudge_action"), nudgeReason = o.str("nudge_reason"),
     parkedUntilMs = o.long("parked_until_ms"), waitingOn = o.str("waiting_on"),
+    dueKind = o.str("due_kind"),
 )
 
 /**
@@ -291,7 +301,7 @@ CALL { MATCH (n:Routine) WHERE ${Pause.active("n")} AND NOT (n)-[:IN]->(:Archive
     vis: coalesce(n.visibility, 'normal')})[..30] AS routines }
 CALL { MATCH (n:Want) WHERE (n:Project OR n:Task) AND ${Pause.active("n")} AND ((n.due_at >= datetime() - duration({days: $DEADLINE_OVERDUE_DAYS}) AND n.due_at <= datetime() + duration({days: CASE WHEN coalesce(n.lead_days, $DEADLINE_DEFAULT_LEAD_DAYS) < 1 THEN 1 ELSE coalesce(n.lead_days, $DEADLINE_DEFAULT_LEAD_DAYS) END})) OR coalesce(n.horizon, '') = 'today') AND NOT (n)-[:IN]->(:Archive) AND coalesce(n.visibility, 'normal') <> 'vault'
   WITH n ORDER BY coalesce(n.horizon = 'today', false) DESC, coalesce(n.due_kind = 'hard', false) DESC, coalesce(n.criticality, 0) DESC, n.due_at IS NULL, n.due_at, n.id
-  RETURN collect({id: n.id, code: n.code, alt_codes: coalesce(n.alt_codes, []), title: n.title, due_ms: ${ms("n.due_at")}, hard: coalesce(n.due_kind = 'hard', false), crit: coalesce(n.criticality, 0), lead_days: n.lead_days, essential: coalesce(n.essential, false), nudge_ms: ${ms("n.next_nudge_at")}, win_ms: ${ms("n.window_end")}, fit: n.fit, horizon: n.horizon, time_anchor: n.time_anchor, nudge_action: n.nudge_action, nudge_reason: n.nudge_reason, parked_until_ms: ${ms("n.parked_until")}, waiting_on: n.waiting_on,
+  RETURN collect({id: n.id, code: n.code, alt_codes: coalesce(n.alt_codes, []), title: n.title, due_ms: ${ms("n.due_at")}, hard: coalesce(n.due_kind = 'hard', false), due_kind: n.due_kind, crit: coalesce(n.criticality, 0), lead_days: n.lead_days, essential: coalesce(n.essential, false), nudge_ms: ${ms("n.next_nudge_at")}, win_ms: ${ms("n.window_end")}, fit: n.fit, horizon: n.horizon, time_anchor: n.time_anchor, nudge_action: n.nudge_action, nudge_reason: n.nudge_reason, parked_until_ms: ${ms("n.parked_until")}, waiting_on: n.waiting_on,
     steps: CASE WHEN n.next_nudge_at IS :: ZONED DATETIME THEN [{action: coalesce(n.nudge_action, 'remind'), due_ms: n.next_nudge_at.epochMillis, at_ms: ${ms("n.updated_at")}}] ELSE [] END, upd_ms: ${ms("n.updated_at")}, vis: coalesce(n.visibility, 'normal')})[..30] AS deadlines }
 CALL { MATCH (o:Obstacle)-[:BLOCKS]->(w:Want) WHERE ${Pause.active("w")} AND NOT (w)-[:IN]->(:Archive) AND NOT (o)-[:IN]->(:Archive) AND NOT coalesce(o.status, 'active') IN ['resolved', 'dropped', 'done'] AND coalesce(o.visibility, 'normal') <> 'vault'
   WITH o, w ORDER BY w.due_at IS NULL, w.due_at, coalesce(w.criticality, 0) DESC, o.id
@@ -433,7 +443,8 @@ RETURN ready, p.name AS name, p.pronoun_subject AS pronoun_subject, p.pronoun_ob
         fun quote(s: String?) = "\"${s.orEmpty()}\""
         fun mins(m: Long?) = m?.let { "${(it / 60).toString().padStart(2, '0')}:${(it % 60).toString().padStart(2, '0')}" }
         val lines = ArrayList<String>()
-        ws.intentions.filter(::okI).take(8).takeIf { it.isNotEmpty() }?.let { l ->
+        val staleUndatedIds = ws.deadlines.filter { NowPicker.isStaleUndatedNudge(it, ws.readAt) }.mapTo(HashSet()) { it.id }
+        ws.intentions.filter { okI(it) && (WakeCandidates.isOwn(it) || it.aboutId !in staleUndatedIds) }.take(8).takeIf { it.isNotEmpty() }?.let { l ->
             lines += "Talks you planned: " + l.joinToString("; ") { "${describe(it.dueMs)} ${it.action} about ${quote(it.about)} (id ${it.aboutId})" + if (it.reason.isNotBlank()) ": ${it.reason}" else "" }
         }
         if (planOnly) return header(ws, describe) + if (lines.isEmpty()) "No talks planned in this window." else lines.joinToString("\n")
@@ -444,12 +455,13 @@ RETURN ready, p.name AS name, p.pronoun_subject AS pronoun_subject, p.pronoun_ob
                 quote(o.str("title")) + (if (o.bool("essential") == true) " (essential)" else "") + (if (window.isNotEmpty()) " $window" else "") + (o.str("reported")?.let { " reported $it" } ?: " not reported yet")
             }
         }
-        ws.list("deadlines").filter(::ok).takeIf { it.isNotEmpty() }?.let { l ->
+        ws.list("deadlines").filter { ok(it) && it.str("id") !in staleUndatedIds }.takeIf { it.isNotEmpty() }?.let { l ->
             lines += "Deadlines close: " + l.joinToString("; ") {
                 val whenPart = it.long("due_ms")?.let { ms -> "due ${describe(ms)}" } ?: if (it.str("horizon") == "today") "for today" else "due ?"
                 "${quote(it.str("title"))} $whenPart" + (if (it.bool("hard") == true) " (hard)" else "") + " (id ${it.str("id")})"
             }
         }
+        if (staleUndatedIds.isNotEmpty()) lines += "Overdue undated nudges (quiet): ${staleUndatedIds.size}"
         ws.list("waiting_for").filter(::ok).takeIf { it.isNotEmpty() }?.let { l ->
             lines += "Waiting for: " + l.joinToString("; ") { o ->
                 quote(o.str("title")) + (o.str("person")?.let { " ($it)" } ?: "") + (o.long("wake_ms")?.let { " follow up ${describe(it)}" } ?: "") + " (id ${o.str("id")})"

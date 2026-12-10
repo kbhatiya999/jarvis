@@ -26,7 +26,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kbhatiya999.jarvis.core.memory.AskWindows
 import com.kbhatiya999.jarvis.core.memory.Candidate
+import com.kbhatiya999.jarvis.core.memory.DayMode
 import com.kbhatiya999.jarvis.core.memory.GtdContext
 import com.kbhatiya999.jarvis.core.memory.LaterChoices
 import com.kbhatiya999.jarvis.core.memory.NowPicker
@@ -124,10 +126,16 @@ fun NowScreen(vm: JarvisViewModel) {
             }
         },
     ) {
-        // ---- Block 1: Time & Anchor Strip (max 2 lines + 0–1 inline prerequisite pill)
+        // ---- Block 1: Time & Anchor Strip (max 2 lines + AskWindow badge + post-wake DayMode selector + 0–1 inline prerequisite pill)
         Block {
             val hasTodayPlan = remember(tick, memory.currentWorkingSet(), memory.settings.live()) {
                 memory.currentWorkingSet()?.deadlines?.any { it.horizon == "today" } == true || memory.effectiveAnchors().isNotEmpty()
+            }
+            val askStatus = remember(tick, memory.currentWorkingSet(), memory.settings.live()) {
+                memory.askWindowStatus()
+            }
+            val dayModeUnset = remember(tick, memory.currentWorkingSet(), memory.settings.live()) {
+                !memory.isDayModeConfirmedToday() && memory.afterMorningWake()
             }
             Row(
                 Modifier.fillMaxWidth(),
@@ -137,6 +145,37 @@ fun NowScreen(vm: JarvisViewModel) {
                 Text(state.anchors.line, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 AppButton(if (hasTodayPlan) "Revise day" else "Plan day", ButtonKind.Open, compact = true) {
                     vm.open("day-plan", "now")
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Chip(
+                    askStatus.label,
+                    when (askStatus.state) {
+                        AskWindows.StatusState.ACTIVE -> ChipKind.Ok
+                        AskWindows.StatusState.QUIET, AskWindows.StatusState.NONE -> ChipKind.Neutral
+                    },
+                    onClick = { vm.open("coaching-limits", "now") },
+                )
+                if (dayModeUnset) {
+                    Text("Set Day Mode:", fontSize = 12.sp, color = Ui.Muted)
+                }
+            }
+            if (dayModeUnset) {
+                FlowRow(
+                    modifier = Modifier.padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    DayMode.entries.forEach { mode ->
+                        ChoiceChip(mode.label, selected = false) {
+                            note = memory.setDayMode(mode)
+                            tick++
+                        }
+                    }
                 }
             }
             state.anchors.prereq?.let { p ->
@@ -249,6 +288,15 @@ fun NowScreen(vm: JarvisViewModel) {
                         )
                     }
                 }
+            }
+
+            if (state.overdueNudgesCount > 0) {
+                BlockDivider()
+                AppButton(
+                    "Overdue nudges (${state.overdueNudgesCount}) · Review",
+                    ButtonKind.Text,
+                    compact = true,
+                ) { vm.open("review", "now") }
             }
         }
     }

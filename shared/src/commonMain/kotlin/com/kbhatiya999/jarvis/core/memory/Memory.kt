@@ -2013,10 +2013,24 @@ class Memory internal constructor(
     fun currentDayMode(): DayMode {
         val today = jarvis.agent.clock.localDate(now)
         val isoDow = RoutineSchedule.Day.parse(today)?.isoDow ?: 1
-        return settings.dayModeFor(today, isoDow)
+        return if (settings.dayModeConfirmedFor(today)) settings.dayModeFor(today, isoDow)
+        else currentWorkingSet()?.activeDayMode(now) ?: DayMode.defaultForIsoDow(isoDow)
     }
 
-    fun isDayModeConfirmedToday(): Boolean = settings.dayModeConfirmedFor(jarvis.agent.clock.localDate(now))
+    fun isDayModeConfirmedToday(): Boolean =
+        settings.dayModeConfirmedFor(jarvis.agent.clock.localDate(now)) ||
+            currentWorkingSet()?.activeDayMode(now) != null
+
+    /** 65/1.2 True once morning wake time has arrived (or morning check-in already fired today). */
+    fun afterMorningWake(): Boolean {
+        val today = jarvis.agent.clock.localDate(now)
+        if (settings.morningDay == today) return true
+        val startOfDayMs = jarvis.agent.clock.parseLocal("${today}T00:00") ?: return false
+        val nowMin = ((now - startOfDayMs) / 60_000L).toInt().coerceIn(0, 1439)
+        val isoDow = RoutineSchedule.Day.parse(today)?.isoDow ?: 1
+        val wakeMin = effectiveAnchors().filter { it.on(isoDow) && it.kind == "wake" }.minOfOrNull { it.atMin } ?: (Morning.START_HOUR * 60)
+        return nowMin >= wakeMin
+    }
 
     private suspend fun persistDirectDayMode(mode: DayMode, today: String, source: String, reason: String): Long? {
         if (!settings.neo4jConfigured || !settings.graphReady) return null
@@ -2295,6 +2309,17 @@ class Memory internal constructor(
 
     /** 40/4.1 The ask windows in force: the graph's (read-only, written by Gemini from what the person said) when it has any, else the local fallback of the speak-up page, else none. */
     fun effectiveAsks(): AskWindows.Windows = AskWindows.effective(currentWorkingSet()?.askWindows ?: AskWindows.Windows.EMPTY, settings.askFallback())
+
+    /** 65/1.2 Current AskWindow status (`Active` / `Quiet` / `None`) for the `Today` screen badge. */
+    fun askWindowStatus(): AskWindows.Status {
+        val clock = jarvis.agent.clock
+        val day = clock.localDate(now)
+        val dayStartMs = clock.parseLocal("${day}T00:00") ?: 0L
+        val minute = ((now - dayStartMs) / 60_000L).toInt().coerceIn(0, 1439)
+        val rules = wakeRules()
+        val quietNow = !rules.enabled || rules.isQuiet(clock.hour(now)) || settings.quietUntil > now
+        return AskWindows.status(effectiveAsks(), clock.dayOfWeek(now), minute, settings.ledger(), dayStartMs, quietNow)
+    }
 
     /** 40/4.1 The batch rules with the ask windows' "how many in one go" applied: never more than the global window of today allows. */
     private fun gateRules(): Batch.Rules {
@@ -3168,6 +3193,62 @@ class Memory internal constructor(
     /** Quick Win: Returns >7d unlinked `audit_mark: 'review'|'ungrounded'` clarify items suppressed from voice wakes. */
     fun staleClarifyItems(): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> =
         AttentionDetector.staleClarifyItems(projectedCatalogue(), currentWorkingSet(), now)
+
+    /** 65/1.1 Returns active undated (`due_kind = 'none'`) tasks whose `next_nudge_at` is >48h overdue, kept out of `Now`/`Today` and surfaced in `Review`. */
+    fun staleUndatedNudges(): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> {
+        val ws = currentWorkingSet()
+        val out = ArrayList<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry>()
+        val seen = HashSet<String>()
+        projectedCatalogue().forEach { c ->
+            val active = c.status == null || c.status == "active"
+            val isTask = "Task" in c.kinds
+            if (!c.archived && c.visibility != "vault" && active && isTask && c.horizon != "future" && !Pause.paused(c.status, c.wakeAtMs, now)) {
+                val parked = CheckInScore.isParkedMilestone(
+                    status = c.status,
+                    waitingOn = c.waitingOn,
+                    parkedUntilMs = c.parkedUntilMs,
+                    wakeAtMs = c.wakeAtMs,
+                    dueMs = c.dueMs,
+                    blockerCount = c.blockedBy.size,
+                    actionableCount = c.nextActions ?: 1,
+                    now = now,
+                )
+                if (!parked && NowPicker.isStaleUndatedNudge(c.dueMs, c.dueKind == "hard", c.dueKind, c.nudgeMs, now)) {
+                    seen += c.id
+                    out += c
+                }
+            }
+        }
+        ws?.deadlines.orEmpty().forEach { d ->
+            if (d.id !in seen && d.visibility != "vault" && d.horizon != "future" && NowPicker.isStaleUndatedNudge(d, now)) {
+                seen += d.id
+                out += com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry(
+                    id = d.id,
+                    kinds = listOf("Task"),
+                    title = d.title,
+                    home = null,
+                    status = "active",
+                    visibility = d.visibility,
+                    dueMs = d.dueMs,
+                    dueKind = d.dueKind ?: if (d.hard) "hard" else "none",
+                    leadDays = d.leadDays,
+                    criticality = d.criticality,
+                    essential = d.essential,
+                    nudgeMs = d.nextNudgeMs,
+                    fit = d.fit,
+                    horizon = d.horizon,
+                    timeAnchor = d.timeAnchor,
+                    waitingOn = d.waitingOn,
+                    code = d.code,
+                    altCodes = d.altCodes,
+                    nudgeAction = d.nudgeAction,
+                    nudgeReason = d.nudgeReason,
+                    parkedUntilMs = d.parkedUntilMs,
+                )
+            }
+        }
+        return out.sortedBy { it.nudgeMs ?: Long.MAX_VALUE }
+    }
 
     /** Quick Win: Dispatches an atomic `@jarvis` archive pass for stale ungrounded items with `autoReturn = true`. */
     fun archiveStaleItems(items: List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry>): String {
@@ -5059,7 +5140,9 @@ class Memory internal constructor(
         val input = dayInput()
         val plan = input?.let { LivingDay.build(it) }
         val nowMin = input?.nowMin ?: ((now - startOfDayMs) / 60_000L).toInt().coerceIn(0, 1439)
-        return NowPicker.build(plan, nowMin, readyCards(), ws, routines, gtdFilter, blockedNowIds.value, ::itemDepends, now, clock::describe)
+        val built = NowPicker.build(plan, nowMin, readyCards(), ws, routines, gtdFilter, blockedNowIds.value, ::itemDepends, now, clock::describe)
+        val totalOverdue = maxOf(built.overdueNudgesCount, staleUndatedNudges().size)
+        return if (totalOverdue != built.overdueNudgesCount) built.copy(overdueNudgesCount = totalOverdue) else built
     }
 
     /** Logs an Obstacle + BLOCKS edge for [id] and hides it on `Now` so the next unblocked action appears immediately. */
@@ -5481,8 +5564,8 @@ class Memory internal constructor(
         val slots = todaySlots(ws)
         val openRoutines = slots.filter { it.open }
         val hurdles = ws?.hurdles.orEmpty()
-        val todayPicks = ws?.deadlines.orEmpty().filter { it.horizon == "today" }
-        val otherDeadlines = ws?.deadlines.orEmpty().filter { it.horizon != "today" && it.horizon != "future" }
+        val todayPicks = ws?.deadlines.orEmpty().filter { it.horizon == "today" && !NowPicker.isStaleUndatedNudge(it, now) }
+        val otherDeadlines = ws?.deadlines.orEmpty().filter { it.horizon != "today" && it.horizon != "future" && !NowPicker.isStaleUndatedNudge(it, now) }
         val todayIds = todayPicks.map { it.id }.toSet()
 
         val weekItems = cat.filter { it.horizon == "week" && "Goal" !in it.kinds && it.id !in todayIds }

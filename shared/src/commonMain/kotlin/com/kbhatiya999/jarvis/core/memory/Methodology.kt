@@ -79,7 +79,7 @@ object DayClose {
             .distinct()
         val slipped = ws.deadlines.filter { it.hard && it.dueMs != null && it.dueMs < now }
         val slippedIds = slipped.mapTo(HashSet()) { it.id }
-        val openTodayPicks = ws.deadlines.filter { it.horizon == "today" && it.title !in doneToday && it.id !in slippedIds }
+        val openTodayPicks = ws.deadlines.filter { it.horizon == "today" && it.title !in doneToday && it.id !in slippedIds && !NowPicker.isStaleUndatedNudge(it, now) }
         val dueFollowUps = ws.waitingFor.filter { it.wakeMs != null && it.wakeMs <= now }
         return Summary(routinesDone, routinesToday.size, doneToday, slipped, dueFollowUps, openTodayPicks)
     }

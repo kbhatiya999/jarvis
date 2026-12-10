@@ -46,6 +46,9 @@ object WakeCandidates {
                 if (CheckInScore.isParkedMilestone("waiting", wf.waitingOn, wf.parkedUntilMs, wf.wakeMs, null, blockerCount, 0, now)) add(wf.id)
             }
         }
+        val staleUndatedIds = ws?.deadlines.orEmpty()
+            .filter { NowPicker.isStaleUndatedNudge(it, now) }
+            .mapTo(HashSet()) { it.id }
         return (RoutineSchedule.withoutCovered(ws?.intentions.orEmpty(), visibleSlots) + RoutineSchedule.candidates(visibleSlots, now, talkedAbout) + derived)
             .map { i ->
                 val defer = deferredUntil[i.aboutId]
@@ -57,7 +60,7 @@ object WakeCandidates {
                     it.moveId !in exactMoveIds &&
                     !WakePlanner.isCoveredByTimer(exactTimers, it) &&
                     !ledger.handled(ReminderIdentity.key(it.aboutId, it.dueMs).toString()) &&
-                    (isOwn(it) || (it.aboutId !in parkedIds && it.aboutId !in suppressedIds && !DayMode.shouldSuppress(it.about, dayMode)))
+                    (isOwn(it) || (it.aboutId !in parkedIds && it.aboutId !in staleUndatedIds && it.aboutId !in suppressedIds && !DayMode.shouldSuppress(it.about, dayMode)))
             }
     }
 
@@ -106,7 +109,7 @@ object WakeCandidates {
                 val deferredHard = u >= Urgency.MAX && d.nextNudgeMs != null && d.nextNudgeMs > now && (d.dueMs == null || d.dueMs > now)
                 val blockerCount = ws?.hurdles.orEmpty().count { it.matches(d.id, d.title) }
                 val parked = CheckInScore.isParkedMilestone(null, d.waitingOn, d.parkedUntilMs, d.nextNudgeMs, d.dueMs, blockerCount, 1, now)
-                !deferredHard && !parked && u >= 1 && out.none { it.candidate.id == d.id }
+                !deferredHard && !parked && !NowPicker.isStaleUndatedNudge(d, now) && u >= 1 && out.none { it.candidate.id == d.id }
             }.forEach { d ->
                 out += Entry(Candidate(d.id, Origin.DEADLINE, d.urgency(now), d.dueMs, d.title), visibility = d.visibility)
             }

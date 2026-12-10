@@ -35,7 +35,25 @@ object NowPicker {
         val alternates: List<ActionPick>,
         val routines: RoutinesLeft,
         val clearLine: String,
+        val overdueNudgesCount: Int = 0,
     )
+
+    /** 65/1.1 Active undated tasks (`due_kind = 'none'`) with `next_nudge_at` older than 48h decay out of `Today`/`Now`. */
+    const val STALE_UNDATED_NUDGE_MS = 48 * 3_600_000L
+
+    fun isStaleUndatedNudge(
+        dueMs: Long?,
+        hard: Boolean,
+        dueKind: String?,
+        nextNudgeMs: Long?,
+        nowMs: Long,
+    ): Boolean {
+        val undated = dueKind.equals("none", ignoreCase = true) || (!hard && dueMs == null)
+        return undated && nextNudgeMs != null && nowMs - nextNudgeMs > STALE_UNDATED_NUDGE_MS
+    }
+
+    fun isStaleUndatedNudge(d: WorkingSet.Deadline, nowMs: Long): Boolean =
+        isStaleUndatedNudge(d.dueMs, d.hard, d.dueKind, d.nextNudgeMs, nowMs)
 
     fun build(
         dayPlan: LivingDay.Plan?,
@@ -52,7 +70,9 @@ object NowPicker {
     ): State {
         val anchorStrip = anchorStrip(dayPlan, nowMin, readySources, hhmm)
         val hurdles = ws?.hurdles.orEmpty()
-        val picked = pickActions(ws?.deadlines.orEmpty(), hurdles, gtdFilter, hiddenIds, dependLine, nowMs, describe)
+        val deadlines = ws?.deadlines.orEmpty()
+        val picked = pickActions(deadlines, hurdles, gtdFilter, hiddenIds, dependLine, nowMs, describe)
+        val overdueNudgesCount = deadlines.count { it.id !in hiddenIds && it.horizon != "future" && isStaleUndatedNudge(it, nowMs) }
         val openRoutines = routinesToday.filter { it.reported == null || it.reported !in Contract.CLOSING_RESULTS }
         val clearLine = anchorStrip.nextAnchorLabel?.let { "Clear until $it." } ?: "All clear for now."
         return State(
@@ -61,6 +81,7 @@ object NowPicker {
             alternates = picked.drop(1).take(2),
             routines = RoutinesLeft(openRoutines.size, openRoutines),
             clearLine = clearLine,
+            overdueNudgesCount = overdueNudgesCount,
         )
     }
 
@@ -120,6 +141,7 @@ object NowPicker {
         .asSequence()
         .filter { it.id !in hiddenIds }
         .filter { it.horizon != "future" }
+        .filterNot { isStaleUndatedNudge(it, nowMs) }
         .filter { gtdFilter.matches(it.fit) }
         .sortedWith(
             compareByDescending<WorkingSet.Deadline> { it.slipping(nowMs) }

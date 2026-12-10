@@ -55,6 +55,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
     var section by rememberSaveable { mutableStateOf("triage") }
     var readinessExpanded by rememberSaveable { mutableStateOf(true) }
     var readinessShowAll by rememberSaveable { mutableStateOf(false) }
+    var overdueShowAll by rememberSaveable { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableStateOf(0) }
     var showPlanWeek by remember { mutableStateOf(false) }
@@ -63,6 +64,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
     val decideCards = remember(tick, ws, cat, ch) { memory.decideCards() }
     val readinessItems = remember(tick, ws, cat, ch, dayMode) { memory.readinessItems() }
     val staleClarify = remember(tick, ws, cat, ch) { memory.staleClarifyItems() }
+    val overdueNudges = remember(tick, ws, cat, ch) { memory.staleUndatedNudges() }
     val waitingFor = ws?.waitingFor.orEmpty()
     val futureItems = remember(tick, cat, ch) { memory.futureLog() }
     val plan = remember(tick, ws, cat, hz, ch) { memory.lookaheadPlan(14) }
@@ -300,6 +302,53 @@ fun ReviewScreen(vm: JarvisViewModel) {
                         AppButton("Archive stale", ButtonKind.Open, compact = true) {
                             note = memory.archiveStaleItems(staleClarify)
                             tick++
+                        }
+                    }
+                }
+                if (overdueNudges.isNotEmpty()) {
+                    Block("Overdue nudges (${overdueNudges.size})") {
+                        Hint("Undated tasks with nudges >48h overdue — hidden from Now.")
+                        val shownOverdue = if (overdueShowAll) overdueNudges else overdueNudges.take(6)
+                        shownOverdue.forEachIndexed { idx, entry ->
+                            if (idx > 0) BlockDivider()
+                            val nudgeSub = entry.nudgeMs?.let { "Nudge: ${clock.describe(it)}" }
+                            val sub = listOfNotNull(
+                                codeTag(entry.code, entry.id),
+                                nudgeSub,
+                                entry.home?.takeIf { it.isNotBlank() },
+                            ).joinToString(" · ").ifBlank { null }
+                            PrefRow(
+                                title = if (entry.visibility == "normal") entry.title.ifBlank { entry.id } else "Private item",
+                                subtitle = sub,
+                                onClick = if (entry.visibility == "normal") ({ vm.openItem(entry.id, "review") }) else null,
+                                last = true,
+                                trailing = { Chip("Overdue nudge", ChipKind.Warn) },
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                AppButton("→ Week", ButtonKind.Secondary, compact = true) {
+                                    scope.launch {
+                                        note = memory.setHorizon(entry.id, "week").text
+                                        tick++
+                                    }
+                                }
+                                AppButton("→ Future", ButtonKind.Text, compact = true) {
+                                    scope.launch {
+                                        note = memory.setHorizon(entry.id, "future").text
+                                        tick++
+                                    }
+                                }
+                            }
+                        }
+                        if (overdueNudges.size > 6) {
+                            BlockDivider()
+                            AppButton(
+                                if (overdueShowAll) "Show fewer" else "Show all ${overdueNudges.size} overdue nudges",
+                                ButtonKind.Text,
+                                compact = true,
+                            ) { overdueShowAll = !overdueShowAll }
                         }
                     }
                 }
