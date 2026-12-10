@@ -35,9 +35,9 @@ import com.kbhatiya999.jarvis.core.memory.NowPicker
 import kotlinx.coroutines.launch
 
 /**
- * Step 8.3 Calm 3-block `Now` screen (GTD Engage + Jarvis Readiness Coach):
- * 1) Time & Anchor strip (free window until next anchor + Sleep + 0–1 inline prerequisite pill).
- * 2) "Do This Next" (1 primary Next Action + max 2 alternates + Obstacle/Protocol tip + collapsed routines pill, or calm "Clear until ...").
+ * Plan 66 (`66/1.1`): Official GTD Daily Execution View:
+ * 1) Hard Landscape (Calendar): anchors, free window, fixed Appointments & hard cutoffs, AskWindow status, and post-wake DayMode selector.
+ * 2) Next Actions: context-filtered (`@desk`, `@home`, `@calls`, `@anywhere`) primary action + alternates, collapsible Checklists, Waiting For jump, and Overdue nudges counter.
  * 3) Rapid Capture bar (text or voice).
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -126,8 +126,8 @@ fun NowScreen(vm: JarvisViewModel) {
             }
         },
     ) {
-        // ---- Block 1: Time & Anchor Strip (max 2 lines + AskWindow badge + post-wake DayMode selector + 0–1 inline prerequisite pill)
-        Block {
+        // ---- Block 1: Hard Landscape (Calendar)
+        Block("Hard Landscape (Calendar)") {
             val hasTodayPlan = remember(tick, memory.currentWorkingSet(), memory.settings.live()) {
                 memory.currentWorkingSet()?.deadlines?.any { it.horizon == "today" } == true || memory.effectiveAnchors().isNotEmpty()
             }
@@ -143,7 +143,7 @@ fun NowScreen(vm: JarvisViewModel) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(state.anchors.line, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                AppButton(if (hasTodayPlan) "Revise day" else "Plan day", ButtonKind.Open, compact = true) {
+                AppButton(if (hasTodayPlan) "Calendar" else "Set anchors", ButtonKind.Open, compact = true) {
                     vm.open("day-plan", "now")
                 }
             }
@@ -178,6 +178,25 @@ fun NowScreen(vm: JarvisViewModel) {
                     }
                 }
             }
+            if (state.hardLandscape.isNotEmpty()) {
+                BlockDivider()
+                state.hardLandscape.take(3).forEachIndexed { idx, h ->
+                    val timeLabel = h.atMs?.let { at ->
+                        clock.describe(at) + (h.endMs?.takeIf { e -> e > at }?.let { e -> "–${memory.hhmmOf(e)}" } ?: "")
+                    }
+                    val sub = listOfNotNull(
+                        h.code,
+                        if (h.isAppointment) "Appointment" else "Hard cutoff",
+                        timeLabel,
+                    ).joinToString(" · ").ifBlank { null }
+                    PrefRow(
+                        title = if (h.visibility == "normal") h.title else "Private commitment",
+                        subtitle = sub,
+                        onClick = if (h.visibility == "normal" && !h.id.isNullOrBlank()) ({ vm.openItem(h.id!!, "now") }) else null,
+                        last = idx == minOf(state.hardLandscape.size, 3) - 1,
+                    )
+                }
+            }
             state.anchors.prereq?.let { p ->
                 Row(
                     Modifier.fillMaxWidth().padding(top = 6.dp),
@@ -194,8 +213,8 @@ fun NowScreen(vm: JarvisViewModel) {
             }
         }
 
-        // ---- Block 2: Do This Next (1 Primary Card + max 2 Alternates + collapsed Routines pill)
-        Block("Do This Next") {
+        // ---- Block 2: Next Actions by Context + Checklists + Waiting For
+        Block("Next Actions") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 GtdContext.entries.forEach { ctx ->
                     ChoiceChip(ctx.label, gtdFilter == ctx) { gtdFilter = ctx }
@@ -259,7 +278,7 @@ fun NowScreen(vm: JarvisViewModel) {
             if (state.routines.openCount > 0) {
                 BlockDivider()
                 AppButton(
-                    if (showRoutines) "Hide routines" else "${state.routines.openCount} routine${if (state.routines.openCount == 1) "" else "s"} left today",
+                    if (showRoutines) "Hide checklists" else "Checklists (${state.routines.openCount} open)",
                     ButtonKind.Text,
                     compact = true,
                 ) { showRoutines = !showRoutines }
@@ -288,6 +307,15 @@ fun NowScreen(vm: JarvisViewModel) {
                         )
                     }
                 }
+            }
+
+            if (state.waitingForCount > 0) {
+                BlockDivider()
+                AppButton(
+                    "Waiting For (${state.waitingForCount}) · Review",
+                    ButtonKind.Text,
+                    compact = true,
+                ) { vm.open("review", "now") }
             }
 
             if (state.overdueNudgesCount > 0) {

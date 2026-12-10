@@ -29,6 +29,18 @@ object NowPicker {
 
     data class RoutinesLeft(val openCount: Int, val routines: List<WorkingSet.Routine>)
 
+    /** Plan 66: Official GTD Hard Landscape commitment (fixed-time Appointment or hard cutoff). */
+    data class HardItem(
+        val id: String?,
+        val title: String,
+        val atMs: Long?,
+        val endMs: Long? = null,
+        val isAppointment: Boolean,
+        val hard: Boolean,
+        val code: String? = null,
+        val visibility: String = "normal",
+    )
+
     data class State(
         val anchors: AnchorStrip,
         val primary: ActionPick?,
@@ -36,6 +48,8 @@ object NowPicker {
         val routines: RoutinesLeft,
         val clearLine: String,
         val overdueNudgesCount: Int = 0,
+        val hardLandscape: List<HardItem> = emptyList(),
+        val waitingForCount: Int = 0,
     )
 
     /** 65/1.1 Active undated tasks (`due_kind = 'none'`) with `next_nudge_at` older than 48h decay out of `Today`/`Now`. */
@@ -73,6 +87,17 @@ object NowPicker {
         val deadlines = ws?.deadlines.orEmpty()
         val picked = pickActions(deadlines, hurdles, gtdFilter, hiddenIds, dependLine, nowMs, describe)
         val overdueNudgesCount = deadlines.count { it.id !in hiddenIds && it.horizon != "future" && isStaleUndatedNudge(it, nowMs) }
+        val hardLandscape = buildList {
+            ws?.appointments.orEmpty().forEach { a ->
+                add(HardItem(a.id, a.title, a.atMs, a.endMs, isAppointment = true, hard = true, code = a.code, visibility = a.visibility))
+            }
+            deadlines
+                .filter { it.hard && it.id !in hiddenIds && it.horizon != "future" && !isStaleUndatedNudge(it, nowMs) }
+                .forEach { d ->
+                    add(HardItem(d.id, d.title, d.dueMs, endMs = null, isAppointment = false, hard = true, code = d.code, visibility = d.visibility))
+                }
+        }.sortedWith(compareBy<HardItem> { it.atMs ?: Long.MAX_VALUE }.thenByDescending { it.isAppointment }.thenBy { it.title.lowercase() })
+        val waitingForCount = ws?.waitingFor.orEmpty().size
         val openRoutines = routinesToday.filter { it.reported == null || it.reported !in Contract.CLOSING_RESULTS }
         val clearLine = anchorStrip.nextAnchorLabel?.let { "Clear until $it." } ?: "All clear for now."
         return State(
@@ -82,6 +107,8 @@ object NowPicker {
             routines = RoutinesLeft(openRoutines.size, openRoutines),
             clearLine = clearLine,
             overdueNudgesCount = overdueNudgesCount,
+            hardLandscape = hardLandscape,
+            waitingForCount = waitingForCount,
         )
     }
 

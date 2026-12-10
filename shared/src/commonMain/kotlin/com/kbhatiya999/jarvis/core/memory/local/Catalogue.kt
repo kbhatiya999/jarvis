@@ -52,6 +52,8 @@ data class CatalogueEntry(
     val originQuote: String? = null,
     /** Schema v6 (`PROJECT-10`): Optional future timestamp until which this milestone/task stays silently parked. */
     val parkedUntilMs: Long? = null,
+    /** Plan 66: Area `standard` / `charter` surfaced in Horizon 2: Areas of Focus. */
+    val standard: String? = null,
 )
 
 /**
@@ -109,7 +111,8 @@ RETURN n.id AS id,
   (n:Routine AND (n.target_per_period IS NOT NULL OR n.every_days IS NOT NULL)) AS has_quota,
   n.nudge_action AS nudge_action, n.nudge_reason AS nudge_reason,
   head([(n)-[:FROM]->(fe:Event) WHERE fe.title IS NOT NULL | left(fe.title, 220)]) AS origin_quote,
-  CASE WHEN n.parked_until IS :: ZONED DATETIME THEN n.parked_until.epochMillis END AS parked_until_ms
+  CASE WHEN n.parked_until IS :: ZONED DATETIME THEN n.parked_until.epochMillis END AS parked_until_ms,
+  CASE WHEN n:Area THEN coalesce(n.standard, n.charter) END AS standard
 LIMIT 5000
 """.trim()
 
@@ -149,6 +152,7 @@ LIMIT 5000
         nudgeReason = o.str("nudge_reason"),
         originQuote = o.str("origin_quote"),
         parkedUntilMs = o.long("parked_until_ms"),
+        standard = o.str("standard"),
     )
 
     fun save(platform: Platform, entries: List<CatalogueEntry>, readAt: Long, connection: String) {
@@ -175,6 +179,7 @@ LIMIT 5000
                     "nudge_action" to JsonPrimitive(e.nudgeAction), "nudge_reason" to JsonPrimitive(e.nudgeReason),
                     "origin_quote" to JsonPrimitive(e.originQuote),
                     "parked_until_ms" to JsonPrimitive(e.parkedUntilMs),
+                    "standard" to JsonPrimitive(e.standard),
                 ))
             }),
         )).toString())

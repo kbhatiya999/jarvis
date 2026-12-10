@@ -3194,6 +3194,35 @@ class Memory internal constructor(
     fun staleClarifyItems(): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> =
         AttentionDetector.staleClarifyItems(projectedCatalogue(), currentWorkingSet(), now)
 
+    /** Plan 66 (`66/1.2`): Official PARA + Horizon 2 Areas of Focus diagnostic (pure facts, zero synthetic status labels). */
+    fun areaHealth(): AreaHealth.Report =
+        AreaHealth.scan(projectedCatalogue(), currentWorkingSet(), now, jarvis.agent.clock::localDate)
+
+    /** Plan 66 (`66/1.3`): 3-stage GTD Weekly Review summary (Get Clear -> Get Current -> Get Creative). */
+    fun weeklyReviewStages(): WeeklyReviewStages.Report {
+        val ws = currentWorkingSet()
+        val cards = decideCards()
+        val stalled = stalledProjects()
+        val tree = paraTree()
+        val areas = areaHealth()
+        return WeeklyReviewStages.build(
+            capturesWaiting = ws?.sync?.capturesWaiting ?: 0,
+            unsortedRaw = ws?.unsortedRaw ?: 0,
+            unsortedInbox = ws?.unsortedInbox ?: 0,
+            unsortedJournal = ws?.unsortedJournal ?: 0,
+            staleUngroundedCount = staleClarifyItems().size,
+            overdueNudgesCount = staleUndatedNudges().size,
+            stuckCount = cards.count { it.kind == Decide.Kind.STUCK },
+            waitingForCount = ws?.waitingFor?.size ?: 0,
+            activeProjects = tree.health.activeProjects,
+            projectCap = ParaHealth.ACTIVE_PROJECT_CAP,
+            stalledProjectsCount = stalled.size,
+            migrateCount = cards.count { it.kind == Decide.Kind.MIGRATE },
+            somedayMaybeCount = futureLog().size,
+            areaHealth = areas,
+        )
+    }
+
     /** 65/1.1 Returns active undated (`due_kind = 'none'`) tasks whose `next_nudge_at` is >48h overdue, kept out of `Now`/`Today` and surfaced in `Review`. */
     fun staleUndatedNudges(): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> {
         val ws = currentWorkingSet()

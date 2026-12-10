@@ -308,7 +308,7 @@ fun DayPlanScreen(vm: JarvisViewModel) {
             Text(bandsLine, fontSize = 13.sp, color = Ui.Muted)
 
             val freeText = when {
-                dayPlan == null -> "Tap Read above to load today's free windows."
+                dayPlan == null -> "Tap Read above to load free windows."
                 dayPlan.free.isNotEmpty() -> "Free windows: " + dayPlan.free.joinToString(", ") { LivingDay.freeLine(it) }
                 dayPlan.freeNote != null -> dayPlan.freeNote!!
                 else -> "No open free windows left today."
@@ -496,8 +496,8 @@ fun DayPlanScreen(vm: JarvisViewModel) {
             }
         }
 
-        // ---- 3. Add to today
-        Block("Add to today") {
+        // ---- 3. Add active Next Actions
+        Block("Add active Next Actions") {
             if (weekCandidates.isEmpty() && projectCandidates.isEmpty() && stalled.isEmpty()) {
                 Hint("No week candidates or active project tasks waiting.")
             } else {

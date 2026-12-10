@@ -198,7 +198,7 @@ fun GeminiTabScreen(vm: JarvisViewModel) {
         // 14/3.3 The Basics: a snapshot with its age, never the truth
         val basicsNow = System.currentTimeMillis()
         val basics = com.kbhatiya999.jarvis.core.memory.Basics.state(ws?.basicsAtMs, basicsNow)
-        Block("Basics") {
+        Block("Horizon Snapshot") {
             Hint(com.kbhatiya999.jarvis.core.memory.Basics.line(ws?.basicsAtMs, ws?.basicsBy, basicsNow, clock::describe), if (basics == com.kbhatiya999.jarvis.core.memory.Basics.State.FRESH) Ui.Muted else Ui.Warn)
             memory.loopHealth().problems.filterNot { it.startsWith("The Gemini skill is not installed") || it.startsWith("The Gemini skill is outdated") }.forEach { Hint(it, Ui.Warn) }
         }

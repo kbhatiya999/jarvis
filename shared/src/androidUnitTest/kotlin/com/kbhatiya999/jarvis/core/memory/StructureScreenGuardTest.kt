@@ -29,7 +29,7 @@ class StructureScreenGuardTest {
     @Test fun nowScreenHas3CleanBlocksAndStructureHasPure4Buckets() {
         val now = code("NowScreen.kt")
         for (gone in listOf("ContractCheck", "ws?.contract", "Decide (", "PlanScreen", "ParaLink", "1/2/3-pt", "Next look")) assertFalse(gone in now, "Step 8.3 keeps Now calm: no $gone")
-        assertTrue("\"Do This Next\"" in now && "\"Blocked\"" in now && "What's blocking it?" in now && "memory.nowState(" in now && "vm.open(\"day-plan\", \"now\")" in now)
+        assertTrue("\"Next Actions\"" in now && "\"Hard Landscape (Calendar)\"" in now && "\"Blocked\"" in now && "What's blocking it?" in now && "memory.nowState(" in now && "vm.open(\"day-plan\", \"now\")" in now)
         val para = code("ParaScreen.kt")
         for (gone in listOf("ContractCheck", "ParaOutline.extras", "Group(\"Health\")", "Plan ahead", "Change something", "setHorizon", "savePhoneAnchors", "handOffPlan", "Plan day", "Plan week")) assertFalse(gone in para, "Structure remains strictly read-only: no $gone")
     }

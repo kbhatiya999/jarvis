@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import com.kbhatiya999.jarvis.core.memory.LivingDay
+import com.kbhatiya999.jarvis.core.memory.ParaHealth
 import com.kbhatiya999.jarvis.core.memory.ParaOutline
 import com.kbhatiya999.jarvis.core.memory.ParaTree
 
@@ -43,6 +44,7 @@ fun ParaScreen(vm: JarvisViewModel) {
     memory.settings.live()
     val tree = memory.paraTree()
     val ws = memory.currentWorkingSet()
+    val areaHealth = remember(tree, ws) { memory.areaHealth() }
     var note by remember { mutableStateOf<String?>(null) }
     var showDiagnostics by rememberSaveable { mutableStateOf(false) }
     var openKeys by rememberSaveable { mutableStateOf("") }
@@ -70,6 +72,39 @@ fun ParaScreen(vm: JarvisViewModel) {
             if (tree.isEmpty) Hint("Nothing read yet: tap Read above.")
         }
         if (tree.isEmpty) return@Page
+
+        // Plan 66 (66/1.2): Horizon 2 Areas of Focus (strictly official PARA/GTD facts, read-only).
+        if (areaHealth.areas.isNotEmpty()) {
+            Block("Horizon 2 · Areas of Focus") {
+                Hint("${tree.health.activeProjects}/${ParaHealth.ACTIVE_PROJECT_CAP} Active Projects · ${areaHealth.areas.size} Areas (${areaHealth.areasWithoutProjectsOrChecklists} with 0 Projects & 0 Checklists · ${areaHealth.totalStalledProjects} Stalled Projects)")
+                areaHealth.areas.forEachIndexed { idx, area ->
+                    val title = if (area.visibility == "normal") area.title else "Private Area"
+                    val counts = "${area.activeProjects} Active Projects · ${area.activeChecklists} Checklists · ${area.activeNextActions} Next Actions"
+                    val reviewText = area.reviewedMs?.let { "Last reviewed ${clock.describe(it)}" } ?: "Never reviewed"
+                    val sub = listOfNotNull(
+                        area.standard?.takeIf { area.visibility == "normal" },
+                        counts,
+                        "${area.stalledProjects} Stalled".takeIf { area.stalledProjects > 0 },
+                        "${area.checklistMisses14d} Checklist misses (14d)".takeIf { area.checklistMisses14d > 0 },
+                        "${area.overdueHardDeadlines} overdue hard".takeIf { area.overdueHardDeadlines > 0 },
+                        reviewText,
+                    ).joinToString(" · ")
+                    PrefRow(
+                        title = title,
+                        subtitle = sub,
+                        onClick = if (area.visibility == "normal") ({ vm.openItem(area.id, "para") }) else null,
+                        last = idx == areaHealth.areas.lastIndex,
+                        trailing = {
+                            when {
+                                area.noActiveProjectsOrChecklists -> Chip("0 Projects · 0 Checklists", ChipKind.Warn)
+                                area.stalledProjects > 0 -> Chip("${area.stalledProjects} Stalled", ChipKind.Warn)
+                                area.reviewDue -> Chip("Review due", ChipKind.Neutral)
+                            }
+                        },
+                    )
+                }
+            }
+        }
 
         // Step 8.4 Pure 4 PARA buckets only (Projects, Areas, Resources, Archive).
         for (h in ParaOutline.top(tree)) {

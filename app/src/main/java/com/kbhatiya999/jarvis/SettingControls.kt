@@ -559,11 +559,11 @@ internal object SettingCatalog {
                 else gate.checkAndApply(Preflight.Target.GEMINI_SEND_UNREADABLE) { settings.geminiSendUnreadable = true }
             }
         },
-        SettingEntry("gemini-basics-morning", "Gemini", "Refresh the basics every morning", GEMINI) { vm, last ->
+        SettingEntry("gemini-basics-morning", "Gemini", "Refresh horizon snapshot every morning", GEMINI) { vm, last ->
             val settings = vm.jarvis.memory.settings.live()
             PrefSwitch(
-                "Refresh the basics every morning",
-                if (settings.geminiBasicsMorning) "On: the first look of the day queues a refresh of the Basics (what is overdue, the real priorities) when they were not written today" else "Off: refresh them yourself from Today",
+                "Refresh horizon snapshot every morning",
+                if (settings.geminiBasicsMorning) "On: first morning look refreshes the cached Horizon Snapshot (overdue items and priorities) when not written yet" else "Off: refresh it yourself from Sync",
                 settings.geminiBasicsMorning, last,
             ) { settings.geminiBasicsMorning = it }
         },
@@ -577,9 +577,9 @@ internal object SettingCatalog {
                 last,
             ) { settings.handoverBatchSize = it }
         },
-        SettingEntry("brief-cooldown-today", "Limits", "How often the today brief may run", COACHING) { vm, last -> BriefCooldownRow(vm, com.kbhatiya999.jarvis.core.memory.Briefs.Kind.TODAY, last) },
+        SettingEntry("brief-cooldown-today", "Limits", "How often Calendar & Next Actions snapshot may run", COACHING) { vm, last -> BriefCooldownRow(vm, com.kbhatiya999.jarvis.core.memory.Briefs.Kind.TODAY, last) },
         SettingEntry("brief-cooldown-checkin", "Limits", "How often the check-in may run", COACHING) { vm, last -> BriefCooldownRow(vm, com.kbhatiya999.jarvis.core.memory.Briefs.Kind.CHECKIN, last) },
-        SettingEntry("brief-cooldown-brief", "Limits", "How often the full brief may run", COACHING) { vm, last -> BriefCooldownRow(vm, com.kbhatiya999.jarvis.core.memory.Briefs.Kind.BRIEF, last) },
+        SettingEntry("brief-cooldown-brief", "Limits", "How often Full Horizon Snapshot may run", COACHING) { vm, last -> BriefCooldownRow(vm, com.kbhatiya999.jarvis.core.memory.Briefs.Kind.BRIEF, last) },
         SettingEntry("suggest-rules", "Limits", "Suggestions by rule", COACHING) { vm, last ->
             val settings = vm.jarvis.memory.settings.live()
             val off = settings.suggestOff()

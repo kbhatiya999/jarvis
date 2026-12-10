@@ -53,7 +53,7 @@ fun SettingsScreen(vm: JarvisViewModel) {
         PhoneCopyRows(vm)
 
         Group("Gemini") {
-            PrefRow("Sync", "Waiting queue, Basics snapshot, Reconnect, and Test", onClick = { vm.open("gemini", "settings") }) { if (geminiTabBadge(vm)) Chip("Waiting", ChipKind.Warn) }
+            PrefRow("Sync", "Waiting queue, Horizon snapshot, Reconnect, and Test", onClick = { vm.open("gemini", "settings") }) { if (geminiTabBadge(vm)) Chip("Waiting", ChipKind.Warn) }
             PrefRow("Connector", if (settings.connectorAdded) "${com.kbhatiya999.jarvis.core.memory.GeminiSkill.CONNECTOR_NAME}, added" else "Not added yet in Gemini", onClick = { vm.open("gemini-connector", "settings") }) { Chip(if (settings.connectorAdded) "Added" else "To do", if (settings.connectorAdded) ChipKind.Ok else ChipKind.Warn) }
             PrefRow("Skill", skillSummary(settings, ws), onClick = { vm.open("gemini-skill", "settings") }) { SkillChip(settings, ws) }
             PrefRow("Automation", "Gemini helper, hand-off routing, and auto-fill", onClick = { vm.open("gemini-automation", "settings") })
@@ -63,7 +63,7 @@ fun SettingsScreen(vm: JarvisViewModel) {
         Group("Coaching") {
             PrefRow("Voice", talkingSummary(vm), onClick = { vm.open("talking", "settings") })
             PrefRow("Proactive", jarvisSummary(vm), onClick = { vm.open("jarvis", "settings") })
-            PrefRow("Limits", "Last 7 days, talk limits, ask windows, brief cooldowns, reviews", onClick = { vm.open("coaching-limits", "settings") }, last = true)
+            PrefRow("Limits", "Last 7 days, talk limits, ask windows, snapshot cooldowns, reviews", onClick = { vm.open("coaching-limits", "settings") }, last = true)
         }
 
         Group("Accounts") {

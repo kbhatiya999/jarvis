@@ -65,6 +65,8 @@ fun ReviewScreen(vm: JarvisViewModel) {
     val readinessItems = remember(tick, ws, cat, ch, dayMode) { memory.readinessItems() }
     val staleClarify = remember(tick, ws, cat, ch) { memory.staleClarifyItems() }
     val overdueNudges = remember(tick, ws, cat, ch) { memory.staleUndatedNudges() }
+    val areaHealth = remember(tick, ws, cat, ch) { memory.areaHealth() }
+    val weeklyStages = remember(tick, ws, cat, hz, ch) { memory.weeklyReviewStages() }
     val waitingFor = ws?.waitingFor.orEmpty()
     val futureItems = remember(tick, cat, ch) { memory.futureLog() }
     val plan = remember(tick, ws, cat, hz, ch) { memory.lookaheadPlan(14) }
@@ -81,40 +83,42 @@ fun ReviewScreen(vm: JarvisViewModel) {
 
     if (showPlanWeek || weeklyReviewDialog != null) {
         val review = weeklyReviewDialog
-        val steps = remember(tick, ws, cat, hz, ch) { memory.weeklyReviewSteps() }
         val topWarnings = warnings.take(6)
         AlertDialog(
             onDismissRequest = {
                 showPlanWeek = false
                 weeklyReviewDialog = null
             },
-            title = { Text(if (review != null) "Weekly review checklist" else "Plan week") },
+            title = { Text("GTD Weekly Review (3 Stages)") },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    steps.forEach { step ->
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(step.title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("${step.summary} — ${step.detail}", fontSize = 12.sp, color = Ui.Muted)
+                    weeklyStages.stages.forEach { stage ->
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(stage.title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text(stage.summary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            stage.details.forEach { line ->
+                                Text("• $line", fontSize = 12.sp, color = Ui.Muted)
+                            }
                         }
                     }
                     if (topWarnings.isNotEmpty()) {
                         BlockDivider()
-                        Text("Horizon warnings", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("Calendar lookahead warnings", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         topWarnings.forEach { (d, f) ->
                             Text("${memory.dayName(d)}: ${f.kind.noun} — ${f.text}", fontSize = 12.sp, color = Ui.Muted)
                         }
                     }
                     if (stalledProjects.isNotEmpty()) {
                         BlockDivider()
-                        Text("Stalled projects (${stalledProjects.size})", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("Stalled Projects (${stalledProjects.size})", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         stalledProjects.take(6).forEach { p ->
                             val sub = listOfNotNull(
                                 codeTag(p.code, p.id),
                                 p.dueMs?.let { if (p.dueKind == "hard") "Due ${clock.describe(it)} (firm)" else "Target ${clock.describe(it)}" },
-                                "0 open tasks — needs next step",
+                                "0 Next Actions",
                             ).joinToString(" · ")
                             Text("${p.title} — $sub", fontSize = 12.sp, color = Ui.Muted)
                         }
@@ -126,7 +130,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    AppButton("Plan week in Gemini", ButtonKind.Open, compact = true) {
+                    AppButton("Weekly Review in Gemini", ButtonKind.Open, compact = true) {
                         showPlanWeek = false
                         weeklyReviewDialog = null
                         note = "Opening Gemini…"
@@ -180,8 +184,8 @@ fun ReviewScreen(vm: JarvisViewModel) {
                 listOf(
                     "triage" to if (decideCards.isEmpty()) "Triage" else "Triage (${decideCards.size})",
                     "waiting" to if (waitingFor.isEmpty()) "Waiting" else "Waiting (${waitingFor.size})",
-                    "agenda" to "Agenda",
-                    "future" to "Future",
+                    "agenda" to "Calendar",
+                    "future" to "Someday",
                 ),
                 section,
             ) { section = it }
@@ -209,7 +213,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
                 }
                 Box(Modifier.weight(1f)) {
                     Hint(
-                        if (statusParts.isEmpty()) "Weekly review & 14-day lookahead"
+                        if (statusParts.isEmpty()) "GTD Weekly Review & 14-day Calendar"
                         else statusParts.joinToString(" · "),
                     )
                 }
@@ -224,7 +228,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
                             tick++
                         }
                     }
-                    AppButton("Plan week", ButtonKind.Primary, compact = true) { showPlanWeek = true }
+                    AppButton("Weekly Review", ButtonKind.Primary, compact = true) { showPlanWeek = true }
                 }
             }
             note?.let { Hint(it) }
@@ -232,6 +236,12 @@ fun ReviewScreen(vm: JarvisViewModel) {
 
         when (section) {
             "triage" -> {
+                Block("GTD Weekly Review") {
+                    weeklyStages.stages.forEachIndexed { idx, stage ->
+                        if (idx > 0) BlockDivider()
+                        PrefRow(stage.title, stage.summary, last = idx == weeklyStages.stages.lastIndex)
+                    }
+                }
                 if (readinessItems.isNotEmpty()) {
                     Block {
                         Row(
@@ -387,6 +397,37 @@ fun ReviewScreen(vm: JarvisViewModel) {
                         }
                     }
                 }
+                if (areaHealth.areas.isNotEmpty()) {
+                    Block("3. Get Creative · Horizon 2 Areas of Focus") {
+                        areaHealth.areas.forEachIndexed { idx, area ->
+                            val counts = "${area.activeProjects} Active Projects · ${area.activeChecklists} Checklists · ${area.activeNextActions} Next Actions"
+                            val reviewText = area.reviewedMs?.let { "Last reviewed ${clock.describe(it)}" } ?: "Never reviewed"
+                            val sub = listOfNotNull(
+                                area.standard?.takeIf { area.visibility == "normal" },
+                                counts,
+                                "${area.stalledProjects} Stalled".takeIf { area.stalledProjects > 0 },
+                                "${area.checklistMisses14d} Checklist misses (14d)".takeIf { area.checklistMisses14d > 0 },
+                                "${area.overdueHardDeadlines} overdue hard".takeIf { area.overdueHardDeadlines > 0 },
+                                reviewText,
+                            ).joinToString(" · ")
+                            PrefRow(
+                                title = if (area.visibility == "normal") area.title else "Private Area",
+                                subtitle = sub,
+                                onClick = if (area.visibility == "normal") ({ vm.openItem(area.id, "review") }) else null,
+                                last = idx == areaHealth.areas.lastIndex,
+                                trailing = {
+                                    when {
+                                        area.noActiveProjectsOrChecklists -> Chip("0 Projects · 0 Checklists", ChipKind.Warn)
+                                        area.stalledProjects > 0 -> Chip("${area.stalledProjects} Stalled", ChipKind.Warn)
+                                        area.reviewDue -> Chip("Review due", ChipKind.Neutral)
+                                    }
+                                },
+                            )
+                        }
+                        BlockDivider()
+                        AppButton("Open Structure", ButtonKind.Open, compact = true) { vm.open("para", "review") }
+                    }
+                }
             }
             "waiting" -> {
                 Group("Waiting For") {
@@ -475,7 +516,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
                                     AppButton("In Structure", ButtonKind.Open, compact = true) {
                                         vm.openPara(p.id)
                                     }
-                                    AppButton("+ Today", ButtonKind.Secondary, compact = true) {
+                                    AppButton("+ Active", ButtonKind.Secondary, compact = true) {
                                         scope.launch {
                                             note = memory.setHorizon(p.id, "today").text
                                             tick++
@@ -488,9 +529,9 @@ fun ReviewScreen(vm: JarvisViewModel) {
                 }
             }
             "future" -> {
-                Group("Future log (Someday / Maybe)") {
+                Group("Someday / Maybe") {
                     if (futureItems.isEmpty()) {
-                        GroupNote("No Someday/Maybe items yet. Tell Jarvis “put X in my Future log” to park ideas without fake dates.")
+                        GroupNote("No Someday/Maybe items yet. Tell Jarvis “put X in Someday/Maybe” to park ideas without fake dates.")
                     } else {
                         futureItems.forEachIndexed { i, e ->
                             PrefRow(
@@ -499,7 +540,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
                                 onClick = { vm.openItem(e.id, "review") },
                                 last = i == futureItems.lastIndex,
                                 under = {
-                                    AppButton("+ Today", ButtonKind.Secondary, compact = true) {
+                                    AppButton("+ Active", ButtonKind.Secondary, compact = true) {
                                         scope.launch {
                                             note = memory.setHorizon(e.id, "today").text
                                             tick++

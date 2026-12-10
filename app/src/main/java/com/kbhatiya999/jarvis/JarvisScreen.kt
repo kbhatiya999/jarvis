@@ -189,7 +189,7 @@ fun CoachingLimitsScreen(vm: JarvisViewModel) {
             GroupNote("Outside the hours, Jarvis keeps things for the next window. Your own reminders and timers, and the morning and evening you switched on, are not held. A hard deadline due within a day may still reach you as a quiet notification, never aloud.")
         }
 
-        Group("Briefs") {
+        Group("Horizon Snapshots") {
             com.kbhatiya999.jarvis.core.memory.Briefs.Kind.entries.forEach { kind ->
                 val lastRun = settings.briefLast(kind)
                 PrefRow(
