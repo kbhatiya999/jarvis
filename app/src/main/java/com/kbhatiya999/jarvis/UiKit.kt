@@ -13,11 +13,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -28,8 +31,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,10 +43,18 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -536,9 +547,55 @@ fun TopBarFrame(bar: @Composable ColumnScope.() -> Unit, body: @Composable Colum
 internal val LocalPageScrollKey = androidx.compose.runtime.compositionLocalOf<String?> { null }
 internal val LocalPageScrollStore = androidx.compose.runtime.compositionLocalOf<MutableMap<String, Int>?> { null }
 
-/** A page: the band with a back arrow, a title and an optional [action] at the right, then [content], which scrolls, then an optional [bottom] that stays put under it (a message bar). */
+/**
+ * 69/2 Pinned high-attention banner when Jarvis Memory / Neo4j auth is signed out, expired, or disconnected.
+ * Uses error container tint (`Ui.BadBg`) with left accent bar (`Ui.Bad`) and 1-tap `Sign in` to Memory reconnect/sign-in.
+ */
 @Composable
-fun Page(title: String, onBack: (() -> Unit)?, action: (@Composable () -> Unit)? = null, bottom: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+fun MemorySignedOutBanner(vm: JarvisViewModel, originScreen: String?) {
+    val context = LocalContext.current
+    val memory = vm.jarvis.memory
+    val settings = memory.settings.live()
+    var busy by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().background(Ui.BadBg).height(IntrinsicSize.Min)) {
+        Box(Modifier.width(4.dp).fillMaxHeight().background(Ui.Bad))
+        Row(
+            Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                "Memory signed out — changes stay local until you sign in",
+                color = Ui.Text,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f),
+            )
+            AppButton(if (busy) "Opening…" else "Sign in", ButtonKind.Danger, enabled = !busy, compact = true) {
+                if (settings.connectionMode == com.kbhatiya999.jarvis.core.memory.ConnectionMode.OAUTH && settings.mcpUrl.isNotBlank()) {
+                    busy = true
+                    SignInStatus.message = null
+                    SignInStatus.origin = originScreen ?: "chat"
+                    memory.startSignIn { page, _ ->
+                        busy = false
+                        if (page != null) {
+                            GeminiHandOff.launchAuraSignIn(context, settings.webEmail(), page)
+                        } else {
+                            vm.open("memory", originScreen)
+                        }
+                    }
+                } else {
+                    vm.open("memory", originScreen)
+                }
+            }
+        }
+    }
+    HorizontalDivider(color = Ui.Line)
+}
+
+/** A page: the band with a back arrow, a title and an optional [action] at the right, optional pinned [banner], then [content], which scrolls, then an optional [bottom] that stays put under it (a message bar). */
+@Composable
+fun Page(title: String, onBack: (() -> Unit)?, action: (@Composable () -> Unit)? = null, banner: (@Composable () -> Unit)? = null, bottom: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     if (onBack != null) BackHandler(onBack = onBack)
     val route = LocalPageScrollKey.current
     val store = LocalPageScrollStore.current
@@ -557,6 +614,7 @@ fun Page(title: String, onBack: (() -> Unit)?, action: (@Composable () -> Unit)?
             action?.let { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { it() } }
         }
     }) {
+        banner?.invoke()
         Column(Modifier.weight(1f).verticalScroll(scrollState).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
         bottom?.invoke()
     }
@@ -655,6 +713,7 @@ private val GeminiSparkIcon = navIcon("gemini", "M12 3c.6 4.6 3.4 7.4 9 9-5.6 1.
 
 /** A microphone: dictate in Gemini (14/9.1). */
 private val MicIcon = navIcon("mic", "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6")
+private val SendIcon = navIcon("send", "M22 2L11 13M22 2L15 22L11 13L2 9L22 2Z")
 
 /** A globe: Gemini on the web (14/9.2). */
 private val GlobeIcon = navIcon("globe", "M12 3a9 9 0 1 0 0.001 0zM3 12h18M12 3c2.6 2.6 3.9 5.6 3.9 9s-1.3 6.4-3.9 9M12 3C9.4 5.6 8.1 8.6 8.1 12s1.3 6.4 3.9 9")
@@ -882,24 +941,59 @@ fun MessageBar(
                 Text(msg, color = Ui.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 4.dp))
             }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
                 placeholder = { Text(placeholder) },
-                modifier = Modifier.weight(1f),
-                maxLines = 4,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { onSend(input); input = "" }),
+                modifier = Modifier
+                    .weight(1f)
+                    .onPreviewKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown && e.key == Key.Enter && e.isCtrlPressed && input.isNotBlank()) {
+                            onSend(input)
+                            input = ""
+                            true
+                        } else {
+                            false
+                        }
+                    },
+                singleLine = false,
+                maxLines = 5,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                    imeAction = ImeAction.Default,
+                ),
             )
-            Spacer(Modifier.padding(4.dp))
-            if (input.isNotBlank()) {
-                AppButton("Send", ButtonKind.Primary) { onSend(input); input = "" }
-            } else {
-                AppButton(if (vm.listening) "Stop" else "Talk", if (vm.listening) ButtonKind.Danger else ButtonKind.Primary) {
+            IconButton(
+                onClick = {
                     val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                     if (granted || vm.listening) vm.toggleVoice() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                }
+                },
+                modifier = Modifier.size(40.dp).background(if (vm.listening) Ui.BadBg else Ui.Surface2, CircleShape),
+            ) {
+                Icon(
+                    MicIcon,
+                    contentDescription = if (vm.listening) "Stop voice" else "Talk",
+                    tint = if (vm.listening) Ui.Bad else Ui.Muted,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            IconButton(
+                onClick = {
+                    if (input.isNotBlank()) {
+                        onSend(input)
+                        input = ""
+                    }
+                },
+                enabled = input.isNotBlank(),
+                modifier = Modifier.size(40.dp).background(if (input.isNotBlank()) Ui.Accent else Ui.Surface2, CircleShape),
+            ) {
+                Icon(
+                    SendIcon,
+                    contentDescription = "Send",
+                    tint = if (input.isNotBlank()) Ui.OnAccent else Ui.Muted,
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }

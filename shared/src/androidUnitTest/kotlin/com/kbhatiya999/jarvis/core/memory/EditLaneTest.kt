@@ -568,7 +568,7 @@ class EditLaneTest {
         workingSet(m); m.settings.graphReady = true
         m.ask("remind me to call Mom at six", Source.TEXT)
         val rep = graph.calls.single { it.third && "repeat_every_min" in it.first }
-        assertEquals("30", rep.second["every"]!!.jsonPrimitive.content); assertEquals("1", rep.second["left"]!!.jsonPrimitive.content)
+        assertEquals("120", rep.second["every"]!!.jsonPrimitive.content); assertEquals("1", rep.second["left"]!!.jsonPrimitive.content)
         val (m2, graph2, _) = memory(FakeChat(call("remind", "text" to "submit the form", "at" to "2099-01-01T18:00", "repeat_every_minutes" to "20", "repeat_times" to "5")))
         workingSet(m2); m2.settings.graphReady = true
         val a = m2.ask("keep reminding me every 20 minutes to submit the form", Source.TEXT) as Answer.Replied

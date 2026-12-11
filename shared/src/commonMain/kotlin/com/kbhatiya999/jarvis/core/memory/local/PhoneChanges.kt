@@ -77,10 +77,9 @@ data class PhoneChange(
     val bookkeeping get() = kind == ChangeKind.SPOKE || kind == ChangeKind.LAPSED
     val waiting get() = transport != Transport.LOCAL && !bookkeeping && (status == ChangeStatus.UNSENT || status == ChangeStatus.SENT)
     /**
-     * 38/2.1 The one definition of "a change Gemini must apply": a waiting entry that travels as a `PhoneChange` node. A Capture entry (a journal entry, a note) is counted as a talk, not as a change; a
-     * local entry and the phone's bookkeeping are not Gemini's to apply. The Waiting card, the hand-over and its request all count with this.
+     * 38/2.1 + 67/2: "changes Gemini must apply" excludes bookkeeping (`SPOKE`, `LAPSED`) and passive `RAISED` check-in telemetry so QueueView never inflates.
      */
-    val forGemini get() = waiting && transport == Transport.PHONE_CHANGE
+    val forGemini get() = waiting && transport == Transport.PHONE_CHANGE && kind != ChangeKind.RAISED
     /** 33/4.2 Sent more than [PhoneChangeLog.STALE_MS] ago and nobody settled it: shown as "Gemini has not applied this", and dropped at [PhoneChangeLog.UNSETTLED_MAX_AGE_MS]. */
     fun stale(now: Long) = status == ChangeStatus.SENT && transport == Transport.PHONE_CHANGE && now - at > PhoneChangeLog.STALE_MS
 
@@ -95,8 +94,8 @@ data class PhoneChange(
         const val FOR_DATE = "for_date"; const val CASCADE = "cascade"; const val GROUP = "group"
         /** 31/5.1 How many items the person saw in the preview (a reorg's script applies only while the live count is no more than this). */
         const val COUNT = "count"
-        /** 47/2.4 Optional fields for `move_date` (`due_kind`, Appointment `end`), `set_fit` / `add_task` (`fit`). */
-        const val DUE_KIND = "due_kind"; const val END = "end"; const val FIT = "fit"
+        /** 47/2.4 Optional fields for `move_date` (`due_kind`, Appointment `end`), `set_fit` / `add_task` (`fit`), and 70/1 (`window_end`). */
+        const val DUE_KIND = "due_kind"; const val END = "end"; const val FIT = "fit"; const val WINDOW_END = "window_end"
     }
 }
 
@@ -161,7 +160,10 @@ class PhoneChangeLog(private val platform: Platform) {
         val keep = history().map { it.id }.toSet() + entries.value.filter { it.kind == ChangeKind.REORG && it.status == ChangeStatus.APPLIED && now - it.at <= 30 * 86_400_000L }.map { it.id }
         // 33/4.2 an entry sent (or asked about) and never settled leaves the log after two weeks: the graph keeps it, and Gemini still finds it
         remove {
-            (it.settled && it.id !in keep) || (it.transport == Transport.LOCAL && now - it.at > LOCAL_MAX_AGE_MS) || (it.bookkeeping && now - it.at > BOOKKEEPING_MAX_AGE_MS) ||
+            (it.settled && it.id !in keep) ||
+                (it.transport == Transport.LOCAL && now - it.at > LOCAL_MAX_AGE_MS) ||
+                (it.bookkeeping && now - it.at > BOOKKEEPING_MAX_AGE_MS) ||
+                ((it.bookkeeping || it.kind == ChangeKind.RAISED) && it.status == ChangeStatus.UNSENT && now - it.at > BOOKKEEPING_UNSENT_MAX_AGE_MS) ||
                 (it.transport == Transport.PHONE_CHANGE && (it.status == ChangeStatus.SENT || it.status == ChangeStatus.NEEDS_ASKING) && now - it.at > UNSETTLED_MAX_AGE_MS)
         }
     }
@@ -185,6 +187,8 @@ class PhoneChangeLog(private val platform: Platform) {
         const val LOCAL_MAX_AGE_MS = 24 * 3_600_000L
         /** 30/7.3 A `spoke` or `lapsed` entry nobody settled is forgotten after two weeks (the ledger is only kept that long too). */
         const val BOOKKEEPING_MAX_AGE_MS = 14 * 86_400_000L
+        /** 67/2 Stale unsent bookkeeping entries expire after 7 days. */
+        const val BOOKKEEPING_UNSENT_MAX_AGE_MS = 7 * 86_400_000L
         /** 33/4.2 A sent entry with no settlement after this long is shown as stale. */
         const val STALE_MS = 3 * 86_400_000L
         /** 33/4.2 A sent or needs-asking entry with no settlement after this long leaves the log. */

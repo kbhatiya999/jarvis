@@ -92,6 +92,8 @@ object SpeakPolicy {
         val action: String = "",
         /** 30/7.2 Where the step fits (`desk`, `home`, `calls`, `anywhere`; empty = not said). */
         val fit: String = "",
+        /** 70/3 Hard / "ready by" cutoff within 45 min: bypasses multi-hour ledger cooldown & non-essential AskWindow throttle. */
+        val fastLane: Boolean = false,
     ) {
         /** What names this raise in the ledger: the reminder identity (`<item>@<minute>`) when it has a time, else the id. */
         val key: String get() = if (dueMs != null) ReminderIdentity.key(id, dueMs).toString() else id
@@ -250,7 +252,7 @@ object SpeakPolicy {
         if (kind == Kind.SUGGESTION) return Decision.Digest("a suggestion: a card on Today and a line of the digest, never an interruption")
         if (kind == Kind.PERSON || kind == Kind.REPLY) return on(ladder(c, state, budget).first(), if (kind == Kind.PERSON) "the person set it" else "an answer to the person")
         // 2. the holds
-        hold(state.limits, now, kind, describe)?.let { why ->
+        (if (c.fastLane) hold(state.limits.copy(lastSpokeAt = 0L), now, kind, describe) else hold(state.limits, now, kind, describe))?.let { why ->
             // a notice does not come back by itself: it waits in the digest. A talk stays where it is and the planner brings it back when the hold ends.
             return if (kind == Kind.NOTICE) Decision.Digest(why) else Decision.Drop(why)
         }
@@ -267,8 +269,10 @@ object SpeakPolicy {
             // 30/4.2 below urgency 2 an item raised once without an answer is not raised again: it goes to the digest
             val strikes = ledger.strikes(c.id)
             if (kind == Kind.ITEM && Climb.rung(strikes, c.urgency) == Climb.Rung.DIGEST) return Decision.Digest("urgency ${c.urgency}, raised once with no answer: it goes to the digest")
-            ledger.cooldownEnd(c.id)?.takeIf { it > now }?.let { until ->
-                return Decision.Drop("raised and ignored $strikes time(s): not again for ${minutes(until - now)} min")
+            if (!c.fastLane) {
+                ledger.cooldownEnd(c.id)?.takeIf { it > now }?.let { until ->
+                    return Decision.Drop("raised and ignored $strikes time(s): not again for ${minutes(until - now)} min")
+                }
             }
             if (c.origin == Origin.STEP || c.origin == Origin.SLOT || c.origin == Origin.READINESS) {
                 if (ledger.handled(c.key)) return Decision.Drop("this step was already dealt with (${c.key})")
@@ -290,7 +294,7 @@ object SpeakPolicy {
         }
         // 40/4.1 the ask windows: what earns an interruption is raised only inside them. The person's own reminder is not held; a hard deadline at urgency 3 passes, as a quiet notification (never a voice).
         var outsideAsks = false
-        if ((kind == Kind.ITEM || kind == Kind.LOOK) && !c.own) {
+        if ((kind == Kind.ITEM || kind == Kind.LOOK) && !c.own && !c.fastLane) {
             AskWindows.closed(c, state.asks, state.dayOfWeek, state.minute, ledger, state.dayStartMs)?.let { why ->
                 if (kind == Kind.ITEM && c.urgency >= Urgency.MAX) outsideAsks = true else return Decision.Drop(why)
             }

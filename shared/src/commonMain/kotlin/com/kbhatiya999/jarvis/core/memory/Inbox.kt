@@ -49,6 +49,7 @@ object Inbox {
         if (com.kbhatiya999.jarvis.core.LockMediaGuard.shouldSuppressCapture(talk)) return null
         val hasRant = talk.rantSegments.isNotEmpty()
         if (!hasRant && talk.turns.none { it.user.isNotBlank() }) return heardOnly(talk, endedAt, id, audio)
+        if (com.kbhatiya999.jarvis.core.CaptureHygiene.isFillerUserSpeech(talk)) return null
         val cleanUser: (String) -> String = { raw ->
             if (MemoryConvert.secretShaped(raw)) MemoryConvert.REDACTED else NameFixes.apply(raw, talk.nameFixes)
         }

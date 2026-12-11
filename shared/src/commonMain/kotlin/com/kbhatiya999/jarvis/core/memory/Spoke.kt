@@ -21,7 +21,7 @@ object Spoke {
     /** A row Gemini should hear about: a raise of an item that is a node in the graph (a step or a deadline, not a routine slot, a look, a notice or the person's own timer), reacted to. */
     fun eligible(r: LedgerRow): Boolean =
         (r.origin == Origin.STEP || r.origin == Origin.DEADLINE) && (r.channel == Channel.VOICE || r.channel == Channel.NOTIFY) &&
-            (r.reaction == Reaction.ANSWERED || r.reaction == Reaction.IGNORED || r.reaction == Reaction.DECLINED) && ':' !in r.item && r.item.isNotBlank()
+            (r.reaction == Reaction.ANSWERED || r.reaction == Reaction.DECLINED) && ':' !in r.item && r.item.isNotBlank()
 
     /** The eligible rows not sent yet, oldest first. */
     fun pending(ledger: Ledger, sent: Set<String>): List<LedgerRow> = ledger.rows.filter { eligible(it) && id(it) !in sent }.sortedBy { it.at }

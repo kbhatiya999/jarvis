@@ -57,13 +57,14 @@ object EditTools {
     )
     val remind = ToolDef(
         REMIND,
-        "Plan a reminder: the user wants to be reminded of something at a time (\"remind me at 6 to call Mom\"), or something they said should come back at a time. The text must say what it is for (take it from the recent chat when they gave none, or ask). If it is an item in CANDIDATES, pass its id as about; otherwise leave about out and the phone files a task.",
+        "Plan a reminder: the user wants to be reminded of something at a time (\"remind me at 6 to call Mom\", \"I need to be ready by 6:00 PM\"), or something they said should come back at a time. The text must say what it is for (take it from the recent chat when they gave none, or ask). If it is an item in CANDIDATES, pass its id as about; otherwise leave about out and the phone files a task. Use due_kind=\"hard\" for firm deadlines or \"ready by [time]\" cutoffs.",
         toolSchema(
             Triple("text", "What to remind them of, in their words: what it is for, never only a time.", true),
             Triple("at", "When, local time, as YYYY-MM-DDTHH:MM.", true),
             Triple("about", "The id from CANDIDATES this is about, if any.", false),
             Triple("repeat_every_minutes", "Only when they want it to come back until it is done: minutes between reminders (5 or more).", false),
-            Triple("repeat_times", "How many more times it comes back if nobody answers (0 to 8). Leave out for the usual one more time.", false),
+            Triple("repeat_times", "How many more times it comes back if nobody answers (0 to 8). Leave out for the usual urgency-scaled follow-up.", false),
+            Triple("due_kind", "Optional: hard (for firm deadlines or \"ready by\" cutoffs) or soft.", false),
         ),
     )
     val workingOnIt = ToolDef(
@@ -483,12 +484,21 @@ class EditWrites(
             TemplateSender.Sent.QUEUED -> queued = true
             TemplateSender.Sent.OK -> {}
         }
-        // 14/5.4 it comes back if nobody answers: the usual one more time, or what the person asked for ("every 30 minutes until it is done").
-        val (every, left) = ReminderFollowUp.repeatOf(PhoneTools.arg(call, "repeat_every_minutes").ifEmpty { null }, PhoneTools.arg(call, "repeat_times").ifEmpty { null })
+        val cutoffMs = about?.dueMs ?: at
+        val isHard = PhoneTools.arg(call, "due_kind").equals("hard", ignoreCase = true) ||
+            about?.dueKind == "hard" ||
+            ReminderFollowUp.isReadyByText(text)
+        // 70/1 Urgency-scaled cadence from T_remaining = cutoff - now when repeat_* omitted, clamped to cutoff.
+        val (every, left) = ReminderFollowUp.repeatOf(
+            PhoneTools.arg(call, "repeat_every_minutes").ifEmpty { null },
+            PhoneTools.arg(call, "repeat_times").ifEmpty { null },
+            cutoffMs = cutoffMs,
+            nowMs = now(),
+        )
         val rep = Templates.bind(SkillParts.SHAPE_SET_REPEAT, tz, "phone-skill", mapOf("want" to want, "every" to every, "left" to left))
         if (send(rep, "edit") == TemplateSender.Sent.QUEUED) queued = true
-        val again = if (left > 0) " If you do not answer I will come back every $every minutes, up to $left more time${if (left == 1) "" else "s"}." else ""
-        return Applied(later("I will remind you at ${clock.describe(at)}: “${text.take(120)}”.$again", queued), ok = true, queued = queued, planned = Intention(want, shown, at, "remind", text, "want:$want", visibility, "phone-skill"))
+        val again = ReminderFollowUp.confirmationSuffix(every, left, clock.describe(cutoffMs), isHard)
+        return Applied(later("I will remind you at ${clock.describe(at)}: “${text.take(120)}”.$again", queued), ok = true, queued = queued, planned = Intention(want, shown, at, "remind", text, "want:$want", visibility, "phone-skill", windowEndMs = cutoffMs))
     }
 
     /**
@@ -519,7 +529,7 @@ class EditWrites(
      * 14/5.4 A reminder nobody answered is raised again: one more step planned at [atMs] and the item's repeat counter set to [repeatLeft]. Used by the phone itself when a talk ended unanswered
      * (not a model's call); the item and its visibility are given by the caller.
      */
-    suspend fun followUp(want: String, title: String, visibility: String, what: String, atMs: Long, repeatEveryMin: Int, repeatLeft: Int): Applied = try {
+    suspend fun followUp(want: String, title: String, visibility: String, what: String, atMs: Long, repeatEveryMin: Int, repeatLeft: Int, windowEndMs: Long? = null): Applied = try {
         val b = Templates.bind(SkillParts.SHAPE_PLAN_STEP, tz, "phone-skill", mapOf("want" to want, "action" to "remind", "what" to what, "fit" to "anywhere"), atMs = atMs)
         var queued = false
         when (send(b, "edit")) {
@@ -529,7 +539,7 @@ class EditWrites(
         }
         val rep = Templates.bind(SkillParts.SHAPE_SET_REPEAT, tz, "phone-skill", mapOf("want" to want, "every" to repeatEveryMin, "left" to repeatLeft))
         if (send(rep, "edit") == TemplateSender.Sent.QUEUED) queued = true
-        Applied("I will remind you again at ${clock.describe(atMs)}: “${title.take(120)}”.", ok = true, queued = queued, planned = Intention(want, title, atMs, "remind", what, "want:$want", visibility, "phone-skill"))
+        Applied("I will remind you again at ${clock.describe(atMs)}: “${title.take(120)}”.", ok = true, queued = queued, planned = Intention(want, title, atMs, "remind", what, "want:$want", visibility, "phone-skill", windowEndMs = windowEndMs))
     } catch (e: TemplateSender.Refused) {
         Applied("Your memory refused that change (${e.why.take(120)}), so nothing was changed.", ok = false)
     }

@@ -15,7 +15,7 @@ class SpokeTest {
     private fun row(item: String, at: Long, reaction: Reaction, origin: Origin = Origin.STEP, channel: Channel = Channel.VOICE) =
         LedgerRow(item, ReminderIdentity.key(item, at).toString(), at, at, channel, reaction, origin, dueMs = at, action = "remind", reason = "why")
 
-    /** 30/7.3 Only a step or a deadline raised by voice or notification with a known reaction is told; a look, a slot, a digest row, one still waiting or a timer is not. */
+    /** 30/7.3 + 67/2 Only a step or a deadline raised by voice or notification with ANSWERED or DECLINED reaction is told; IGNORED telemetry is suppressed. */
     @Test fun onlyRaisesWithAReactionAreTold() {
         val rows = listOf(
             row("a", 10 * min, Reaction.IGNORED), row("b", 20 * min, Reaction.ANSWERED, Origin.DEADLINE, Channel.NOTIFY), row("c", 30 * min, Reaction.DECLINED),
@@ -23,7 +23,7 @@ class SpokeTest {
             row("phone:g", 70 * min, Reaction.IGNORED), row("h", 80 * min, Reaction.IGNORED, Origin.RHYTHM),
         )
         val pending = Spoke.pending(Ledger.EMPTY.with(rows), emptySet())
-        assertEquals(listOf("a", "b", "c"), pending.map { it.item })
+        assertEquals(listOf("b", "c"), pending.map { it.item })
         assertTrue(Spoke.pending(Ledger.EMPTY.with(rows), pending.map { Spoke.id(it) }.toSet()).isEmpty(), "sent once")
     }
 

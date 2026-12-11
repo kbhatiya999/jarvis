@@ -104,16 +104,30 @@ internal class PhoneEdits(
         if (ReminderFollowUp.subjectless(text)) return EditWrites.Applied("Remind you about what? Tell me what it is for and I will set it.", ok = false)
         val at = timeOf(PhoneTools.arg(call, "at"))
         val about = byId[PhoneTools.arg(call, "about")]?.takeIf { it.kind != "said" }
-        val (every, left) = ReminderFollowUp.repeatOf(PhoneTools.arg(call, "repeat_every_minutes").ifEmpty { null }, PhoneTools.arg(call, "repeat_times").ifEmpty { null })
+        val cutoffMs = about?.dueMs ?: at
+        val isHard = PhoneTools.arg(call, "due_kind").equals("hard", ignoreCase = true) ||
+            about?.dueKind == "hard" ||
+            ReminderFollowUp.isReadyByText(text)
+        val (every, left) = ReminderFollowUp.repeatOf(
+            PhoneTools.arg(call, "repeat_every_minutes").ifEmpty { null },
+            PhoneTools.arg(call, "repeat_times").ifEmpty { null },
+            cutoffMs = cutoffMs,
+            nowMs = now(),
+        )
         val id = SaidWords.newId()
         val t = about?.let(::target) ?: ChangeTarget("${ChangeTarget.PHONE_PREFIX}$id", "reminder", text.take(120))
         val values = buildMap {
             put(PhoneChange.TEXT, text.take(200)); put(PhoneChange.AT, at.toString()); put(PhoneChange.EVERY, every.toString()); put(PhoneChange.LEFT, left.toString())
+            put(PhoneChange.WINDOW_END, cutoffMs.toString())
+            if (isHard) {
+                put(PhoneChange.DUE_KIND, "hard")
+                put(PhoneChange.DUE, cutoffMs.toString())
+            }
             about?.let { put(PhoneChange.ABOUT, it.id) }
         }
         val e = record(ChangeKind.REMIND, t, values, text.take(200), id)
-        val again = if (left > 0) " If you do not answer I will come back every $every minutes, up to $left more time${if (left == 1) "" else "s"}." else ""
-        return EditWrites.Applied(waits("I will remind you at ${clock.describe(at)}: “${text.take(120)}”.$again"), ok = true, planned = Intention(t.id!!, t.title, at, "remind", text, "phone:${e.id}", t.visibility, "phone", e.at))
+        val again = ReminderFollowUp.confirmationSuffix(every, left, clock.describe(cutoffMs), isHard)
+        return EditWrites.Applied(waits("I will remind you at ${clock.describe(at)}: “${text.take(120)}”.$again"), ok = true, planned = Intention(t.id!!, t.title, at, "remind", text, "phone:${e.id}", t.visibility, "phone", e.at, windowEndMs = cutoffMs))
     }
 
     private fun workingOnIt(call: ToolCall, byId: Map<String, Candidate>): EditWrites.Applied {
@@ -127,12 +141,19 @@ internal class PhoneEdits(
         )
     }
 
-    /** 21/3.5 A reminder nobody answered is raised again: recorded as a follow-up entry (the phone's own plan; Gemini writes the step). */
-    fun followUp(want: String, title: String, visibility: String, what: String, atMs: Long, repeatEveryMin: Int, repeatLeft: Int): EditWrites.Applied {
+    /** 21/3.5 + 70/1 A reminder nobody answered is raised again: recorded as a follow-up entry (the phone's own plan; Gemini writes the step). */
+    fun followUp(want: String, title: String, visibility: String, what: String, atMs: Long, repeatEveryMin: Int, repeatLeft: Int, windowEndMs: Long? = null): EditWrites.Applied {
+        val values = buildMap {
+            put(PhoneChange.AT, atMs.toString())
+            put(PhoneChange.EVERY, repeatEveryMin.toString())
+            put(PhoneChange.LEFT, repeatLeft.toString())
+            put(PhoneChange.TEXT, what)
+            if (windowEndMs != null) put(PhoneChange.WINDOW_END, windowEndMs.toString())
+        }
         val e = record(
             ChangeKind.FOLLOW_UP, ChangeTarget(want, "planned", title, visibility),
-            mapOf(PhoneChange.AT to atMs.toString(), PhoneChange.EVERY to repeatEveryMin.toString(), PhoneChange.LEFT to repeatLeft.toString(), PhoneChange.TEXT to what), what,
+            values, what,
         )
-        return EditWrites.Applied("I will remind you again at ${clock.describe(atMs)}: “${title.take(120)}”.", ok = true, planned = Intention(want, title, atMs, "remind", what, "phone:${e.id}", visibility, "phone", e.at))
+        return EditWrites.Applied("I will remind you again at ${clock.describe(atMs)}: “${title.take(120)}”.", ok = true, planned = Intention(want, title, atMs, "remind", what, "phone:${e.id}", visibility, "phone", e.at, windowEndMs = windowEndMs))
     }
 }

@@ -94,7 +94,8 @@ class Jarvis private constructor(val platform: Platform) {
         s.onSpeechKept = { words -> memory.keepSaid(words) }
         // 16/3.1: the whole talk goes into the inbox as one Capture when it ends.
         s.onTalkEnded = { talk ->
-            val taken = memory.captureTalk(talk)
+            val skipQa = com.kbhatiya999.jarvis.core.CaptureHygiene.isReadOnlyGeneralQa(talk) && talk.captureId == null
+            val taken = if (skipQa) false else memory.captureTalk(talk)
             chats.voiceClosed(talk)
             // 22/3.6: a talk captured or queued has its words in the inbox, under the id it has as a Capture: its thread may be pruned.
             if (taken && talk.turns.any { it.user.isNotBlank() }) chats.captured(talk.id, talk.captureId ?: talk.id)

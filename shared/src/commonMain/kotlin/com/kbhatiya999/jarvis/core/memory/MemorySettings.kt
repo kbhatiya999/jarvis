@@ -1279,6 +1279,16 @@ class MemorySettings(
     }
     fun addChangesReady(r: ChangesReady.Ready) = writeChangesReady((changesReady().filter { it.capture != r.capture } + r).takeLast(ChangesReady.MAX_KEPT))
     fun clearChangesReady() = writeChangesReady(emptyList())
+    fun settleChangesReady(settledCaptureIds: Set<String>, clearAll: Boolean = false) {
+        if (clearAll) {
+            if (changesReady().isNotEmpty()) clearChangesReady()
+            return
+        }
+        if (settledCaptureIds.isEmpty()) return
+        val before = changesReady()
+        val kept = before.filterNot { it.capture in settledCaptureIds }
+        if (kept.size != before.size) writeChangesReady(kept)
+    }
     private fun writeChangesReady(list: List<ChangesReady.Ready>) { writeObjects("changes_ready", list) { obj("c" to it.capture, "n" to it.changes, "y" to it.needYes, "t" to it.at) }; bump() }
 
     /** The captured talks handed over to Gemini whose open metadata is kept until the graph settles them. */
@@ -1352,6 +1362,18 @@ class MemorySettings(
     fun dropWaiting(id: String) = writeWaiting(waiting().filter { it.id != id })
     fun dropWaitingByText(text: String) = writeWaiting(waiting().filter { it.text != text })
     fun removeWaiting(items: Collection<TrayItem>) { val ids = items.map { it.id }.toSet(); writeWaiting(waiting().filter { it.id !in ids }) }
+    fun clearResolvedWaiting(settledCaptureIds: Set<String>, clearAll: Boolean = false, bumped: Boolean = false) {
+        val before = waiting()
+        if (before.isEmpty()) return
+        val hadPending = handedOverReady().isNotEmpty() || pendingHandOffs().isNotEmpty()
+        val kept = before.filterNot { item ->
+            item.text.startsWith(ChangesReady.REQUEST) ||
+                item.text.startsWith(Memory.PHONE_REQUEST) ||
+                (item.captured != null && (clearAll || item.captured in settledCaptureIds)) ||
+                (clearAll && (bumped || hadPending || item.source == Source.SYNC))
+        }
+        if (kept.size != before.size) writeWaiting(kept)
+    }
     fun clearWaiting() = writeWaiting(emptyList())
 
     // ---- queues
@@ -1363,6 +1385,11 @@ class MemorySettings(
         DeferredRequest(it.str("r"), Source.entries.firstOrNull { s -> s.name == it.str("s") } ?: Source.TEXT, it.long("t"))
     }
     fun setDeferred(list: List<DeferredRequest>) = writeObjects("deferred", list.takeLast(10)) { obj("r" to it.request, "s" to it.source.name, "t" to it.at) }
+
+    /** Plan 68 (#24): Timestamp of last proactive voice nudge about queued In-Tray items (6h cooldown). */
+    var lastQueueVoiceNudgeMs: Long
+        get() = store.get("last_queue_voice_nudge_ms")?.toLongOrNull() ?: 0L
+        set(v) { store.set("last_queue_voice_nudge_ms", if (v <= 0L) null else v.toString()); bump() }
 
     private fun <T> readObjects(key: String, make: (JsonObject) -> T): List<T> = try {
         (store.get(key)?.let { parseJson(it) } as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(make) } ?: emptyList()

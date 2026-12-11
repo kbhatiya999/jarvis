@@ -300,12 +300,53 @@ object Overlay {
                     }
                 }
                 ChangeKind.ACK_STEP, ChangeKind.CANCEL_STEP -> if (!isConflict) id?.let { without(it) }
-                ChangeKind.LATER -> if (!isConflict && id != null && c.untilMs != null) step(c, id, intentions.firstOrNull { it.aboutId == id }?.action ?: c.values[PhoneChange.ACTION] ?: "check-in", c.untilMs!!, c.why)
-                ChangeKind.WORKING_ON_IT -> if (!isConflict && id != null && c.untilMs != null) step(c, id, "check-in", c.untilMs!!, c.why)
+                ChangeKind.LATER -> if (!isConflict && id != null && c.untilMs != null) {
+                    val fallbackEnd = deadlines.firstOrNull { it.str("id") == id }?.let { if (it.bool("hard") == true) it.long("due_ms") else it.long("win_ms") }
+                    step(c, id, intentions.firstOrNull { it.aboutId == id }?.action ?: c.values[PhoneChange.ACTION] ?: "check-in", c.untilMs!!, c.why, windowEndMs = c.long(PhoneChange.WINDOW_END) ?: fallbackEnd)
+                }
+                ChangeKind.WORKING_ON_IT -> if (!isConflict && id != null && c.untilMs != null) {
+                    val fallbackEnd = deadlines.firstOrNull { it.str("id") == id }?.let { if (it.bool("hard") == true) it.long("due_ms") else it.long("win_ms") }
+                    step(c, id, "check-in", c.untilMs!!, c.why, windowEndMs = c.long(PhoneChange.WINDOW_END) ?: fallbackEnd)
+                }
                 ChangeKind.REMIND, ChangeKind.FOLLOW_UP -> if (!isConflict) {
                     val on = id ?: "${ChangeTarget.PHONE_PREFIX}${c.id}"
                     val at = c.long(PhoneChange.AT) ?: c.untilMs
-                    if (at != null) step(c, on, "remind", at, c.values[PhoneChange.TEXT] ?: c.why.ifBlank { c.target.title })
+                    val isHard = c.values[PhoneChange.DUE_KIND]?.equals("hard", ignoreCase = true) == true
+                    val dueMs = c.long(PhoneChange.DUE) ?: if (isHard) at else null
+                    val winEnd = c.long(PhoneChange.WINDOW_END) ?: dueMs
+                    if (at != null) step(c, on, "remind", at, c.values[PhoneChange.TEXT] ?: c.why.ifBlank { c.target.title }, windowEndMs = winEnd)
+                    if (c.kind == ChangeKind.REMIND && isHard && dueMs != null) {
+                        val cat = catalogue.firstOrNull { it.id == on }
+                        val existing = deadlines.firstOrNull { it.str("id") == on }
+                        if (existing != null) {
+                            deadlines = deadlines.map { o ->
+                                if (o.str("id") != on) o
+                                else JsonObject(o + buildMap {
+                                    put("due_ms", JsonPrimitive(dueMs))
+                                    put("hard", JsonPrimitive(true))
+                                    put("due_kind", JsonPrimitive("hard"))
+                                    if (at != null) put("nudge_ms", JsonPrimitive(at))
+                                    if (winEnd != null) put("win_ms", JsonPrimitive(winEnd))
+                                })
+                            }
+                        } else {
+                            val rowMap = linkedMapOf<String, JsonElement>(
+                                "id" to JsonPrimitive(on),
+                                "title" to JsonPrimitive(cat?.title ?: c.values[PhoneChange.TEXT] ?: c.target.title),
+                                "due_ms" to JsonPrimitive(dueMs),
+                                "hard" to JsonPrimitive(true),
+                                "due_kind" to JsonPrimitive("hard"),
+                                "crit" to JsonPrimitive(cat?.criticality ?: 0),
+                                "essential" to JsonPrimitive(cat?.essential ?: false),
+                                "horizon" to JsonPrimitive(cat?.horizon ?: "today"),
+                                "vis" to JsonPrimitive(cat?.visibility ?: c.target.visibility),
+                                "upd_ms" to JsonPrimitive(c.at),
+                            )
+                            if (at != null) rowMap["nudge_ms"] = JsonPrimitive(at)
+                            if (winEnd != null) rowMap["win_ms"] = JsonPrimitive(winEnd)
+                            deadlines = deadlines + JsonObject(rowMap)
+                        }
+                    }
                 }
                 ChangeKind.RAISED -> id?.let { without(it, c.at + RAISED_GRACE_MS) }
                 ChangeKind.JOURNAL -> if (c.target.visibility != "vault") { unsortedJournal++; lastJournal = maxOf(lastJournal ?: 0L, c.at) }

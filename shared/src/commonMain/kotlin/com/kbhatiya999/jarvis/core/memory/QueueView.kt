@@ -13,6 +13,9 @@ import com.kbhatiya999.jarvis.core.memory.local.Transport
 object QueueView {
     enum class Kind(val label: String) { TALK("Talk"), CHANGE("Change"), REQUEST("Request") }
 
+    /** Plan 68 (#24): 3-tier progressive attention escalation for In-Tray backlog. */
+    enum class AttentionLevel { HIDDEN, CALM, WARM, URGENT }
+
     /** What the person can do to an entry from the strip: nothing, take a phone change back, or drop a tray request. */
     enum class Action { NONE, UNDO, DROP }
 
@@ -25,12 +28,20 @@ object QueueView {
         val failedWrites: Int = 0,
         val skillWarning: String? = null,
         val memoryWarning: String? = null,
+        val canClearSynced: Boolean = false,
+        val oldestAgeMs: Long = 0L,
+        val needsAskingCount: Int = 0,
+        val hasHardDeadline: Boolean = false,
+        val attentionLevel: AttentionLevel = AttentionLevel.HIDDEN,
     ) {
         /** The number the strip shows: the card's talks + the phone's changes + requests. */
         val count: Int get() = entries.sumOf { it.n }
         val any: Boolean get() = count > 0
         fun title(): String = "Queued for Gemini: $count"
     }
+
+    private const val FOUR_HOURS_MS = 4 * 3_600_000L
+    private const val TWELVE_HOURS_MS = 12 * 3_600_000L
 
     /**
      * [graphWaiting] is the graph's count of Captures still waiting ([GeminiBacklog.of]: the talks are the larger of it and the phone's list); the part the phone cannot name is one line.
@@ -48,6 +59,10 @@ object QueueView {
         failedWrites: Int = 0,
         skillWarning: String? = null,
         memoryWarning: String? = null,
+        canClearSynced: Boolean = false,
+        nowMs: Long = 0L,
+        needsAskingCount: Int = 0,
+        hasHardDeadline: Boolean = false,
     ): View {
         val talks = ready.map { Entry(Kind.TALK, it.capture, talkText(it), it.at, Action.NONE) }
         val readyIds = ready.mapTo(HashSet()) { it.capture }
@@ -68,13 +83,48 @@ object QueueView {
         }
         val requests = tray.filterNot { it.text.startsWith(ChangesReady.REQUEST) || it.text.startsWith(Memory.PHONE_REQUEST) }
             .map { Entry(Kind.REQUEST, it.id, it.text.replace('\n', ' ').take(90), it.at, Action.DROP) }
+        val allEntries = (talks + preserved + more + phone + requests).sortedBy { it.at }
+        val totalCount = allEntries.sumOf { it.n }
+        val oldestAt = (
+            ready.map { it.at } +
+                preserved.map { it.at } +
+                listOfNotNull(graphOldestMs.takeIf { unnamed > 0 }) +
+                phone.map { it.at } +
+                requests.map { it.at }
+            ).filter { it > 0L }.minOrNull()
+        val oldestAgeMs = if (totalCount > 0 && nowMs > 0L && oldestAt != null) (nowMs - oldestAt).coerceAtLeast(0L) else 0L
+        val level = when {
+            totalCount == 0 -> AttentionLevel.HIDDEN
+            totalCount >= 6 || oldestAgeMs >= TWELVE_HOURS_MS || hasHardDeadline -> AttentionLevel.URGENT
+            totalCount in 3..5 || oldestAgeMs >= FOUR_HOURS_MS || needsAskingCount >= 1 -> AttentionLevel.WARM
+            else -> AttentionLevel.CALM
+        }
         return View(
-            (talks + preserved + more + phone + requests).sortedBy { it.at },
+            allEntries,
             splitNotice = splitNotice,
             failedWrites = failedWrites,
             skillWarning = skillWarning,
             memoryWarning = memoryWarning,
+            canClearSynced = canClearSynced,
+            oldestAgeMs = oldestAgeMs,
+            needsAskingCount = needsAskingCount,
+            hasHardDeadline = hasHardDeadline,
+            attentionLevel = level,
         )
+    }
+
+    fun subtitle(view: View): String? {
+        if (!view.any) return null
+        val hours = (view.oldestAgeMs / 3_600_000L).toInt()
+        return when (view.attentionLevel) {
+            AttentionLevel.URGENT -> "In-Tray full: ${view.count} item${if (view.count == 1) "" else "s"} · Process now"
+            AttentionLevel.WARM -> when {
+                view.needsAskingCount >= 1 -> "${view.needsAskingCount} waiting on your answer"
+                hours > 0 -> "${view.count} queued · oldest ${hours}h"
+                else -> "${view.count} queued"
+            }
+            AttentionLevel.CALM, AttentionLevel.HIDDEN -> null
+        }
     }
 
     /** The same rule as Today's Undo: still unsent, travels as a PhoneChange and not in the outbox. */

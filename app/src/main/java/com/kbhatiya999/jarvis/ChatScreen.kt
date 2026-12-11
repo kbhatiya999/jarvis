@@ -105,6 +105,7 @@ fun ChatScreen(vm: JarvisViewModel) {
         onDispose { chats.openThread = null }
     }
     val settings = vm.jarvis.memory.settings
+    settings.live()
     settings.changes.observe()
     val activeSwitch = rememberActiveSwitch(vm)
     // 22/5.3: the list follows new lines only while it is at the bottom: scrolling up to read stays where it is.
@@ -183,6 +184,11 @@ fun ChatScreen(vm: JarvisViewModel) {
         if (tab == TAB_CHATS) {
             Box(Modifier.weight(1f)) { ChatsList(vm, threads) { confirmDelete = it } }
             return@TopBarFrame
+        }
+
+        // 69/2 Pinned high-attention banner when Memory / Neo4j auth is signed out, expired, or disconnected.
+        if (memory.isMemorySignedOut()) {
+            MemorySignedOutBanner(vm, originScreen = null)
         }
 
         // A selection that spans a list whose rows scroll away is fragile, so the list is not one selection and each message is its own: long-press a message to copy from it.

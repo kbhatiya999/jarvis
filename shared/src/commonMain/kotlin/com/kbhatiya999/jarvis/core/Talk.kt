@@ -170,3 +170,54 @@ object LockMediaGuard {
     fun shouldSuppressCapture(talk: Talk): Boolean =
         talk.passiveLockScreenMedia && !hasUserCommandIntent(talk)
 }
+
+/**
+ * 67/2: Suppresses 0-word non-rant audio captures, <=2-word filler acknowledgements, and read-only general Q&A talks
+ * before queueing `:Capture` / `changesReady`.
+ */
+object CaptureHygiene {
+    private val FILLER_PHRASES = setOf(
+        "haan", "haan ji", "hanji", "ok", "okay", "hmm", "hm",
+        "yes", "yeah", "yep", "no", "nah", "accha", "achha",
+        "theek hai", "thik hai", "right", "sure", "quiet", "quite",
+    )
+
+    fun normalizedFillerText(raw: String): String = buildString {
+        var prevSpace = true
+        for (ch in raw.lowercase()) {
+            if (ch.isLetterOrDigit() || ch == '\'') {
+                append(ch)
+                prevSpace = false
+            } else if (!prevSpace) {
+                append(' ')
+                prevSpace = true
+            }
+        }
+    }.trim()
+
+    fun isFillerUserSpeech(talk: Talk): Boolean {
+        if (talk.rantActive || talk.rantUsed || talk.rantSegments.isNotEmpty()) return false
+        if (talk.proposals.isNotEmpty() || talk.forGemini.isNotEmpty() || talk.toolCommandUsed) return false
+        val combined = talk.turns.map { normalizedFillerText(it.user) }.filter { it.isNotEmpty() }.joinToString(" ").trim()
+        if (combined.isEmpty()) return talk.turns.any { it.user.isNotBlank() }
+        val words = combined.split(' ').filter { it.isNotEmpty() }
+        if (words.size > 2) return false
+        return combined in FILLER_PHRASES || words.all { it in FILLER_PHRASES }
+    }
+
+    fun isReadOnlyGeneralQa(talk: Talk): Boolean =
+        !talk.rantActive && !talk.rantUsed && talk.rantSegments.isEmpty() &&
+            !talk.toolCommandUsed && talk.proposals.isEmpty() &&
+            talk.forGemini.isEmpty() && talk.readAhead.isEmpty() &&
+            talk.notes.isNullOrBlank()
+}
+
+/** Plan 68 (#24): Spoken In-Tray queue handover triggers. */
+object QueueHandover {
+    private val PHRASE_RE = Regex(
+        """\b(?:process|hand\s*over|file|clear|flush)\s+(?:my|the)\s+(?:queued\s+items|queue|in-?tray|backlog)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    fun matches(text: String): Boolean = text.isNotBlank() && PHRASE_RE.containsMatchIn(text)
+}

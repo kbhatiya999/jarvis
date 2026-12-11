@@ -105,6 +105,7 @@ class LiveSession internal constructor(
     private val userTurn = StringBuilder()
     private val jarvisTurn = StringBuilder()
     private var replied = false
+    private var queueHandoverWhispered = false
     // Jarvis decided what it heard wasn't for it (stay_silent, or it began to voice a placeholder like
     // "<no speech>"): drop everything it says until the user speaks again.
     private var silent = false
@@ -658,6 +659,10 @@ class LiveSession internal constructor(
             listener.onUserText(it)
             if (!rantMode && RantMode.matchesEntry(userTurn.toString())) {
                 setRantMode(true, "voice_phrase")
+            } else if (!rantMode && !queueHandoverWhispered && QueueHandover.matches(userTurn.toString())) {
+                queueHandoverWhispered = true
+                talk.toolCommandUsed = true
+                talk.whisper?.invoke("[User asked to process/hand over the In-Tray queue now: call hand_to_gemini(topic=\"process my queue\", confirmed=\"true\") immediately, confirm aloud briefly, and call end_conversation.]")
             } else if (rantMode) {
                 val tail = userTurn.substring(rantEntryIdx.coerceAtMost(userTurn.length))
                 if (RantMode.matchesRelease(tail)) {

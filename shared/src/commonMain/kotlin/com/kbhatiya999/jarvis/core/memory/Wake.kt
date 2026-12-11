@@ -177,13 +177,19 @@ object WakePlanner {
         bandEnd: WakePlan? = null,
         /** Plan 59: Earliest timestamp an [AttentionPacer] candidate becomes eligible to voice-pitch on a `FLOOR` wake. */
         attentionAt: Long? = null,
+        /** 70/3 True when an active [AttentionPacer] hard cutoff has 0 to 45 min remaining. */
+        attentionImminentHard: Boolean = false,
     ): WakePlan? {
         if (!rules.enabled) return null
         val afterTalk = if (log.lastSpokeAt > 0) log.lastSpokeAt + gap(rules, log) else 0L
-        val earliest = maxOf(now + 30_000, log.lastWakeAt + WAKE_LOOP_GUARD_MS, afterTalk, quietUntil, quotaUntil)
+        val fastEarliest = maxOf(now + 30_000, log.lastWakeAt + WAKE_LOOP_GUARD_MS, quietUntil, quotaUntil)
+        val earliest = maxOf(fastEarliest, afterTalk)
         val c = ArrayList<WakePlan>()
-        // 30/3.2 a step the ledger says was dealt with is not waited for, and one raised and ignored waits for the end of its item's back-off (1 h, 2 h, 4 h ... a day), whatever the wait between talks is.
-        WakeCandidates.steps(ws, slots, now, talkedAbout, exactMoveIds, exactTimers, ledger, derived).forEach { c += WakePlan(maxOf(WakeCandidates.effectiveMs(it, ledger), earliest), WakeReason.PLANNED, it.aboutId, it.moveId) }
+        // 30/3.2 + 70/3 Hard/own cutoffs within 45m bypass ledger cooldown and afterTalk delay.
+        WakeCandidates.steps(ws, slots, now, talkedAbout, exactMoveIds, exactTimers, ledger, derived).forEach {
+            val baseEarliest = if (WakeCandidates.isFastLaneCutoff(it, ws, now)) fastEarliest else earliest
+            c += WakePlan(maxOf(WakeCandidates.effectiveMs(it, ledger, ws, now), baseEarliest), WakeReason.PLANNED, it.aboutId, it.moveId)
+        }
         if (log.followUpAt > 0) c += WakePlan(maxOf(log.followUpAt, earliest), WakeReason.FOLLOW_UP)
         if (log.retryAt > 0) c += WakePlan(maxOf(log.retryAt, earliest), WakeReason.RETRY, log.pendingTalkAbout)
         // 42/1.1 Decoupled morning band (exempt from gapMs/quotaUntil); added before FLOOR so ties at morning start pick MORNING.
@@ -196,17 +202,19 @@ object WakePlanner {
         if (!rules.quietHours) floorAt = outOfNight(floorAt, clock)
         c += WakePlan(floorAt, WakeReason.FLOOR)
         if (attentionAt != null) {
-            var attAt = maxOf(attentionAt, earliest)
+            var attAt = maxOf(attentionAt, if (attentionImminentHard) fastEarliest else earliest)
             if (!rules.quietHours) attAt = outOfNight(attAt, clock)
             c += WakePlan(attAt, WakeReason.FLOOR)
         }
         rules.eveningHour?.let { h -> nextEvening(now, h, log, clock, rules.eveningMinute) }?.takeIf { !rules.isQuiet(clock.hour(it)) }?.let { c += WakePlan(maxOf(it, earliest), WakeReason.EVENING) }
         // 42/1.1 Resolve quiet-hour shifts before selecting the earliest candidate so a midnight FLOOR pushed to 07:00 cannot beat a 07:00 MORNING checkpoint.
         var plan = c.map { if (rules.isQuiet(clock.hour(it.at))) it.copy(at = firstAwake(it.at, rules, clock)) else it }.minBy { it.at }
-        // 40/4.1 a planned talk or a regular look waits for an ask window that is open and not used up, outside quiet hours; the quiet rules above still hold at that moment
+        // 40/4.1 + 70/3 Exempt urgent deadlines and imminent hard cutoffs on PLANNED or FLOOR wakes from non-essential AskWindows throttle.
         if (!asks.isEmpty && (plan.reason == WakeReason.PLANNED || plan.reason == WakeReason.FLOOR || plan.reason == WakeReason.BAND_END)) {
             val aboutTitle = ws?.intentions?.firstOrNull { it.aboutId == plan.aboutId }?.about.orEmpty()
-            val urgent = plan.reason == WakeReason.PLANNED && (ws?.deadlines?.firstOrNull { it.id == plan.aboutId }?.urgency(plan.at) ?: 0) >= Urgency.MAX
+            val plannedFast = plan.reason == WakeReason.PLANNED && ws?.intentions?.firstOrNull { it.aboutId == plan.aboutId }?.let { WakeCandidates.isFastLaneCutoff(it, ws, plan.at) } == true
+            val urgent = plannedFast || (plan.reason == WakeReason.PLANNED && (ws?.deadlines?.firstOrNull { it.id == plan.aboutId }?.urgency(plan.at) ?: 0) >= Urgency.MAX) ||
+                (plan.reason == WakeReason.FLOOR && attentionImminentHard)
             if (!urgent) AskWindows.nextOpen(plan.at, asks, clock, ledger, plan.aboutId.orEmpty(), aboutTitle) { !rules.isQuiet(clock.hour(it)) }?.takeIf { it > plan.at }?.let { plan = plan.copy(at = it) }
         }
         val day = clock.localDate(plan.at)

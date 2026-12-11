@@ -19,10 +19,11 @@ class Tools internal constructor(private val jarvis: Jarvis) {
             "item" to "Title or id of the item.",
             "outcome" to "done, skipped, partial, missed, or working_on_it.",
             "what" to "Optional: reminder (done only with the reminder) or task (default).", optional = setOf("what")),
-        fn(REMIND, "Plan a reminder for something at a specific local time (backed by unified memory + alarm).",
+        fn(REMIND, "Plan a reminder for something at a specific local time (backed by unified memory + alarm). Use due_kind=\"hard\" for firm deadlines or \"ready by [time]\" cutoffs.",
             "text" to "What to remind them about.",
             "at" to "When, local time YYYY-MM-DDTHH:MM.",
-            "about" to "Optional title or id of an existing item.", optional = setOf("about")),
+            "about" to "Optional title or id of an existing item.",
+            "due_kind" to "Optional: hard (firm deadline / ready-by cutoff) or soft.", optional = setOf("about", "due_kind")),
         fn(POSTPONE, "Move a planned reminder, check-in, or task nudge to a later time.",
             "item" to "Title or id of the item.",
             "until" to "New local time YYYY-MM-DDTHH:MM.",
@@ -67,9 +68,9 @@ class Tools internal constructor(private val jarvis: Jarvis) {
             behavior = "NON_BLOCKING"),
         fn(READ_BACK, "Summarize proposed memory changes from a long talk for confirmation before ending (skip for short captures or direct actions).",
             behavior = "NON_BLOCKING"),
-        fn(HAND_TO_GEMINI, "Hand a deep topic or an ATTENTION COACH concrete fix directly to Gemini (auto-launches and submits). A long talk by itself is not a reason to hand over. During an ATTENTION COACH pitch, when the user gives a concrete fix/schedule decision, pass confirmed=\"true\" with their exact decision immediately. In general conversations, ask aloud first and pass confirmed=\"true\" only after they explicitly say yes or ask to open Gemini.",
-            "topic" to "What they want to discuss or their exact fix/decision values.",
-            "confirmed" to "Set \"true\" when answering an ATTENTION COACH pitch with a concrete decision, or after explicit user consent in general conversations. Set \"false\" / omit otherwise."),
+        fn(HAND_TO_GEMINI, "Hand a deep topic, an ATTENTION COACH concrete fix, or a spoken queue-processing request (\"process my queue\", \"hand over the queue\", \"file my queued items\") directly to Gemini (auto-launches and submits). A long talk by itself is not a reason to hand over. During an ATTENTION COACH pitch or explicit queue handover command, pass confirmed=\"true\" immediately. In general conversations, ask aloud first and pass confirmed=\"true\" only after they explicitly say yes or ask to open Gemini.",
+            "topic" to "What they want to discuss, \"process my queue\", or their exact fix/decision values.",
+            "confirmed" to "Set \"true\" when answering an ATTENTION COACH pitch, when they ask to process/hand over their queue, or after explicit user consent in general conversations. Set \"false\" / omit otherwise."),
         fn(GO_QUIET, "Stop proactive voice interruptions until a future local time.",
             "until" to "Local time YYYY-MM-DDTHH:MM.",
             "reason" to "Short reason."),
@@ -122,7 +123,12 @@ class Tools internal constructor(private val jarvis: Jarvis) {
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
                 else {
                     jarvis.memory.markAttentionAction()
-                    jarvis.memory.voiceRemind(args.str("text"), args.str("at"), args.str("about").ifBlank { null }) { reply(ok(it)) }
+                    jarvis.memory.voiceRemind(
+                        args.str("text"),
+                        args.str("at"),
+                        args.str("about").ifBlank { null },
+                        args.str("due_kind").ifBlank { null },
+                    ) { reply(ok(it)) }
                 }
             POSTPONE ->
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))

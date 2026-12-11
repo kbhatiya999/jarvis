@@ -19,6 +19,8 @@ object AttentionPacer {
     const val KEEP_MS = 120 * 86_400_000L
     const val ANTI_REPEAT_PENALTY = 30
     const val IMMINENT_MS = 2 * 3_600_000L
+    /** 70/3 Hard / "ready by" cutoffs with 0–45 min remaining enter the cutoff-proximity fast-lane. */
+    const val FAST_LANE_MS = 45 * 60_000L
     const val COOLDOWN_FIRST_MS = 6 * 3_600_000L
     const val COOLDOWN_NEXT_MS = 24 * 3_600_000L
     const val SHORT_RETRY_MS = 15 * 60_000L
@@ -107,12 +109,28 @@ object AttentionPacer {
             item.dueMs != null &&
             item.dueMs - now < IMMINENT_MS
 
+    /** 70/3 True when an active hard / "ready by" cutoff has 0 to 45 min remaining before cutoff. */
+    fun isFastLaneCutoff(item: AttentionItem, now: Long): Boolean =
+        item.kind == AttentionKind.HARD_DEADLINE_SLIPPING &&
+            item.dueMs != null &&
+            item.dueMs >= now &&
+            item.dueMs - now <= FAST_LANE_MS
+
+    /** Computes dynamic urgency burst spacing (5m or 10m inside 45m fast-lane; else kind default). */
+    fun effectiveSpacingMs(item: AttentionItem, now: Long): Long =
+        if (isFastLaneCutoff(item, now)) ReminderFollowUp.cadenceFor(item.dueMs!!, now).first * 60_000L
+        else item.kind.burstSpacingMs
+
     fun isEligible(item: AttentionItem, record: Record?, now: Long): Boolean {
         if (record == null) return true
         if (record.convertedAtMs > 0L) return false
         if (record.retryAtMs > 0L) return now >= record.retryAtMs
         if (item.kind == AttentionKind.TRANSITION && record.impressions >= 1) return false
-        if (record.lastShownAtMs > 0L && now - record.lastShownAtMs < item.kind.burstSpacingMs) return false
+        val spacingMs = effectiveSpacingMs(item, now)
+        if (isFastLaneCutoff(item, now)) {
+            return record.lastShownAtMs <= 0L || now - record.lastShownAtMs >= spacingMs
+        }
+        if (record.lastShownAtMs > 0L && now - record.lastShownAtMs < spacingMs) return false
         if (isImminentHard(item, now)) return true
         return now >= record.cooldownUntilMs
     }
@@ -130,8 +148,9 @@ object AttentionPacer {
             } else if (rec.retryAtMs > 0L) {
                 maxOf(now, rec.retryAtMs)
             } else {
-                val spacingAt = if (rec.lastShownAtMs > 0L) rec.lastShownAtMs + item.kind.burstSpacingMs else now
-                val cooldownAt = if (isImminentHard(item, now)) 0L else rec.cooldownUntilMs
+                val spacingMs = effectiveSpacingMs(item, now)
+                val spacingAt = if (rec.lastShownAtMs > 0L) rec.lastShownAtMs + spacingMs else now
+                val cooldownAt = if (isFastLaneCutoff(item, now) || isImminentHard(item, now)) 0L else rec.cooldownUntilMs
                 maxOf(now, spacingAt, cooldownAt)
             }
             if (best == null || at < best) best = at

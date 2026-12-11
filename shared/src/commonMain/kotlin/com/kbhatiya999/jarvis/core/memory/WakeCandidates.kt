@@ -64,8 +64,18 @@ object WakeCandidates {
             }
     }
 
-    /** When a step may be raised: its time, or the end of its item's back-off when it was raised and ignored (30/3.2). */
-    fun effectiveMs(i: Intention, ledger: Ledger): Long = maxOf(i.dueMs, ledger.cooldownEnd(i.aboutId) ?: 0L)
+    /** 70/3 True when [i] is a hard deadline or own reminder with 0 to 45 min remaining before its cutoff. */
+    fun isFastLaneCutoff(i: Intention, ws: WorkingSet?, now: Long): Boolean {
+        if (now <= 0L) return false
+        val hardDl = ws?.deadlines?.firstOrNull { it.id == i.aboutId && it.hard }
+        if (!isOwn(i) && hardDl == null) return false
+        val cutoff = hardDl?.dueMs ?: i.windowEndMs ?: i.dueMs
+        return cutoff >= now && cutoff - now <= AttentionPacer.FAST_LANE_MS
+    }
+
+    /** When a step may be raised: its time, or the end of its item's back-off when it was raised and ignored (30/3.2), bypassed in the 45m hard-cutoff fast-lane. */
+    fun effectiveMs(i: Intention, ledger: Ledger, ws: WorkingSet? = null, now: Long = 0L): Long =
+        if (isFastLaneCutoff(i, ws, now)) i.dueMs else maxOf(i.dueMs, ledger.cooldownEnd(i.aboutId) ?: 0L)
 
     /** 30/4.1 A step the person set themselves: a reminder they asked for (made on the phone), not a routine slot and not Gemini's plan. Even asleep it may reach them, quietly. */
     fun isOwn(i: Intention): Boolean = i.action == "remind" && i.by?.startsWith(Contract.PHONE_BY) == true && i.moveId?.startsWith(RoutineSchedule.SLOT_PREFIX) != true
@@ -98,10 +108,10 @@ object WakeCandidates {
         if (plan.reason == WakeReason.RETRY) return listOf(Entry(Candidate(retryAbout ?: "look:retry", Origin.RETRY, title = "the talk that could not be spoken")))
         val out = ArrayList<Entry>()
         val horizon = now + rules.windowMs
-        steps.filter { effectiveMs(it, ledger) <= horizon }.forEach { i ->
+        steps.filter { effectiveMs(it, ledger, ws, now) <= horizon }.forEach { i ->
             val slot = RoutineSchedule.slotFor(i.moveId, slots)
             val origin = ReadyChecks.originOf(i.moveId) ?: if (slot != null) Origin.SLOT else Origin.STEP
-            out += Entry(Candidate(i.aboutId, origin, urgencyOf(i, ws, now), i.dueMs, i.about, own = isOwn(i), action = i.action, fit = if (useFit) i.fit else ""), i, slot, i.visibility)
+            out += Entry(Candidate(i.aboutId, origin, urgencyOf(i, ws, now), i.dueMs, i.about, own = isOwn(i), action = i.action, fit = if (useFit) i.fit else "", fastLane = isFastLaneCutoff(i, ws, now)), i, slot, i.visibility)
         }
         if (plan.reason != WakeReason.PLANNED) {
             ws?.deadlines.orEmpty().filter { d ->
@@ -111,7 +121,8 @@ object WakeCandidates {
                 val parked = CheckInScore.isParkedMilestone(null, d.waitingOn, d.parkedUntilMs, d.nextNudgeMs, d.dueMs, blockerCount, 1, now)
                 !deferredHard && !parked && !NowPicker.isStaleUndatedNudge(d, now) && u >= 1 && out.none { it.candidate.id == d.id }
             }.forEach { d ->
-                out += Entry(Candidate(d.id, Origin.DEADLINE, d.urgency(now), d.dueMs, d.title), visibility = d.visibility)
+                val fast = d.hard && d.dueMs != null && d.dueMs >= now && d.dueMs - now <= AttentionPacer.FAST_LANE_MS
+                out += Entry(Candidate(d.id, Origin.DEADLINE, d.urgency(now), d.dueMs, d.title, fastLane = fast), visibility = d.visibility)
             }
             rhythmOf(plan.reason)?.let { out += Entry(it) }
             if (plan.reason == WakeReason.FLOOR && voiceFrom <= 0 && out.isEmpty()) out += Entry(Candidate(SpeakPolicy.LOOK_PREFIX + "floor", Origin.LOOK, title = "a look around"))

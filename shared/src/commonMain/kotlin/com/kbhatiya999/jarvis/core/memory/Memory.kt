@@ -350,7 +350,8 @@ class Memory internal constructor(
                 val made = changes.all().filter { it.id !in before }.map { it.id }
                 val tid = jarvis.chats.runThread
                 if (tid != null && made.isNotEmpty()) typedMade.getOrPut(tid) { mutableListOf() } += made
-                scheduleTypedCapture()
+                // 67/2: Skip queueing :Capture / changesReady on read-only EditPlan Q&A turns with empty typedMade.
+                if (made.isNotEmpty() || answer !is Answer.Replied) scheduleTypedCapture()
             }
             return answer
         }
@@ -449,7 +450,12 @@ class Memory internal constructor(
             JarvisLog.i("Memory", "lock-screen media capture suppressed (${talk.id}, ${talk.turns.size} turn(s))")
             return false
         }
+        if (com.kbhatiya999.jarvis.core.CaptureHygiene.isFillerUserSpeech(talk)) {
+            JarvisLog.i("Memory", "filler capture suppressed (${talk.id}, ${talk.turns.size} turn(s))")
+            return false
+        }
         val said = talk.turns.any { it.user.isNotBlank() } || talk.rantSegments.isNotEmpty()
+        if (!said && !talk.rantUsed && !talk.rantActive) return false
         if (!said && talk.heardSeconds < com.kbhatiya999.jarvis.core.SpeechHold.HEARD_KEEP_SECONDS) return false // 16/2.5: heard speech with no transcript is still captured
         val endedAt = now
         scope.launch {
@@ -609,6 +615,7 @@ class Memory internal constructor(
 
     private val phoneWriter: PhoneChangeWriter by lazy { PhoneChangeSender(graph, queue) }
     private var phoneSendJob: kotlinx.coroutines.Job? = null
+    private var lastPhoneSendOkAt: Long = 0L
 
     /** 21/4.1 The log changed: the entries go to Gemini about two minutes after the last change (a burst of taps is one write), or at the next [flushQueue]. */
     private fun schedulePhoneSend() {
@@ -627,7 +634,10 @@ class Memory internal constructor(
         val unsent = changes.unsent().filter { !it.queued }
         if (unsent.isEmpty()) return 0
         when (phoneWriter.add(unsent)) {
-            PhoneChangesAdded.WRITTEN -> changes.markSent(unsent.map { it.id })
+            PhoneChangesAdded.WRITTEN -> {
+                lastPhoneSendOkAt = now
+                changes.markSent(unsent.map { it.id })
+            }
             PhoneChangesAdded.QUEUED -> changes.markQueued(unsent.map { it.id })
         }
         return unsent.size
@@ -655,12 +665,20 @@ class Memory internal constructor(
             if (c.transport == Transport.CAPTURE) changes.settle(c.id, st, if (st == ChangeStatus.REJECTED) "Gemini found nothing to keep" else c.note)
         }
         val settledCaptures = info.captures.filterValues { map(it) in setOf(ChangeStatus.APPLIED, ChangeStatus.REJECTED) }.keys
+        val hasSyncEvidence = info.version != null || info.captures.isNotEmpty()
         settings.settleHandedOverReady(settledCaptures, clearAll = info.capturesWaiting == 0)
-        // 46/1.3 If Neo4j reports zero unsettled :PhoneChange nodes, settle any local SENT changes no longer waiting in the graph.
+        settings.settleChangesReady(settledCaptures, clearAll = info.capturesWaiting == 0 && hasSyncEvidence)
+        val bumped = info.version != null && info.version != before
+        // 46/1.3 + 67/2 If Neo4j reports zero unsettled :PhoneChange nodes, settle any local SENT changes (and sent-era UNSENT bookkeeping/raised) no longer waiting in the graph.
         if (info.unsettledChanges == 0) {
             for (c in changes.all()) {
-                if (c.status == ChangeStatus.SENT) changes.settle(c.id, ChangeStatus.APPLIED, c.note)
+                if (c.status == ChangeStatus.SENT || ((c.bookkeeping || c.kind == ChangeKind.RAISED) && c.status == ChangeStatus.UNSENT && lastPhoneSendOkAt > 0L && c.at <= lastPhoneSendOkAt)) {
+                    changes.settle(c.id, ChangeStatus.APPLIED, c.note)
+                }
             }
+        }
+        if (info.capturesWaiting == 0 && info.unsettledChanges == 0 && hasSyncEvidence) {
+            settings.clearResolvedWaiting(settledCaptures, clearAll = true, bumped = bumped)
         }
         if (info.capturesWaiting == 0 && info.unsettledChanges == 0 && settings.waiting().isEmpty()) {
             settings.clearHandedOverReady()
@@ -670,7 +688,6 @@ class Memory internal constructor(
         changes.prune(now)
         val newlySettled = changes.all().filter { was[it.id]?.let { w -> w != it.status } == true && (it.settled || it.status == ChangeStatus.NEEDS_ASKING) }
         if (newlySettled.isNotEmpty()) lastSettledAt = now // 33/4.4 an answer to a hand-off, even with no new Event
-        val bumped = info.version != null && info.version != before
         // 33/5.1 a new settlement with no sync bump (an older skill) still means the records changed: the catalogue, the horizon and the journal are read again
         if (bumped || newlySettled.any { it.settled }) launchQuietly { refreshCatalogueIfStale(force = true); refreshHorizonIfStale(force = true); refreshJournal() }
         if (bumped) {
@@ -692,7 +709,7 @@ class Memory internal constructor(
             (inView?.moveId ?: last?.values?.get(PhoneChange.MOVE))?.let { put(PhoneChange.MOVE, it) }
             (action ?: inView?.action ?: last?.values?.get(PhoneChange.ACTION))?.let { put(PhoneChange.ACTION, it) }
         }
-        val local = answer == PhoneChange.RAISED_NOW
+        val local = answer == PhoneChange.RAISED_NOW || answer == PhoneChange.IGNORED
         val id = "raised:$about:$spokeAt" + if (local) ":now" else ""
         changes.add(PhoneChange(
             id, now, ChangeKind.RAISED, target, values, "Jarvis raised it", "wake",
@@ -931,7 +948,9 @@ class Memory internal constructor(
         val ws = currentWorkingSet() ?: return null
         // 14/2.3 only the planned talks, labelled as a filtered window: how things stand goes to consult_mind, never from this.
         val changed = com.kbhatiya999.jarvis.core.memory.local.PhoneChangeText.line(changes.all(), jarvis.agent.clock::describe, privateAllowed = true)?.let { "\n$it" }.orEmpty()
-        return com.kbhatiya999.jarvis.core.memory.local.WorkingSetReader.render(ws, jarvis.agent.clock::describe, privateAllowed = true, planOnly = true).take(VOICE_CONTEXT_MAX - changed.length.coerceAtMost(VOICE_CONTEXT_MAX / 2)) + changed
+        val queueNote = LocalGraphContext.queueSummary(LocalGraphContext.queueSnapshotOf(queueView()))?.let { "\n$it" }.orEmpty()
+        val extra = (changed + queueNote).take(VOICE_CONTEXT_MAX / 2)
+        return com.kbhatiya999.jarvis.core.memory.local.WorkingSetReader.render(ws, jarvis.agent.clock::describe, privateAllowed = true, planOnly = true).take(VOICE_CONTEXT_MAX - extra.length) + extra
     }
 
     /** The profile and the `ready` guard from a recent working set, so a run does not read them again; null makes the run read them. */
@@ -1583,12 +1602,23 @@ class Memory internal constructor(
         if (facts.gone != null) return
         val every = facts.repeatEveryMin ?: return
         val title = facts.title ?: intention?.about ?: return
-        val next = ReminderFollowUp.afterAnswer(ReminderFollowUp.Reply.UNANSWERED, now, 0L, every * 60_000L, facts.repeatLeft ?: 0) { WakePlanner.firstAwake(it, wakeRules(), clock) }
+        val cutoffMs = ws?.deadlines?.firstOrNull { it.id == aboutId }?.let { if (it.hard) it.dueMs else it.nudgeWindowMs ?: it.dueMs }
+            ?: intention?.windowEndMs
+            ?: changes.all().lastOrNull { it.target.id == aboutId }?.let { it.long(PhoneChange.WINDOW_END) ?: it.long(PhoneChange.DUE) }
+        val next = ReminderFollowUp.afterAnswer(
+            ReminderFollowUp.Reply.UNANSWERED,
+            now,
+            0L,
+            every * 60_000L,
+            facts.repeatLeft ?: 0,
+            shift = { WakePlanner.firstAwake(it, wakeRules(), clock) },
+            cutoffMs = cutoffMs,
+        )
         if (next.planNext) {
             val vis = intention?.visibility ?: "normal"
             val about = "still waiting for your answer about $title"
-            val applied = if (wall) PhoneEdits(changes, clock, { now }, "wake").followUp(aboutId, title, vis, about, next.atMs!!, every, next.repeatLeft)
-            else EditWrites(graph, queue, clock, { now }, ws?.tz ?: clock.zoneName()).followUp(aboutId, title, vis, about, next.atMs!!, every, next.repeatLeft)
+            val applied = if (wall) PhoneEdits(changes, clock, { now }, "wake").followUp(aboutId, title, vis, about, next.atMs!!, every, next.repeatLeft, windowEndMs = cutoffMs)
+            else EditWrites(graph, queue, clock, { now }, ws?.tz ?: clock.zoneName()).followUp(aboutId, title, vis, about, next.atMs!!, every, next.repeatLeft, windowEndMs = cutoffMs)
             if (applied.ok) {
                 if (wall) { recomputeView(); schedulePhoneSend() }
                 applied.planned?.let { if (!wall) patchPlanned(it); armExact(it) }
@@ -1759,7 +1789,12 @@ class Memory internal constructor(
                     continue
                 }
             }
-            val applied = writes.apply(call, byId, currentWorkingSet()?.intentions.orEmpty()) {
+            val effectiveCall = if (call.name == EditTools.REMIND && PhoneTools.arg(call, "due_kind").isBlank() &&
+                (ReminderFollowUp.isReadyByText(text) || ReminderFollowUp.isReadyByText(PhoneTools.arg(call, "text")))
+            ) {
+                call.copy(arguments = JsonObject(call.arguments + ("due_kind" to JsonPrimitive("hard"))))
+            } else call
+            val applied = writes.apply(effectiveCall, byId, currentWorkingSet()?.intentions.orEmpty()) {
                 captured ?: capture(text, source, idWhenQueued = true).also { captured = it }
             }
             lines += applied.text
@@ -2777,16 +2812,28 @@ class Memory internal constructor(
         return GeminiBacklog.of(settings.changesReady(), phone, tray, sync?.capturesWaiting ?: 0, sync?.capturesOldestMs)
     }
 
+    /** 69/2 True when Jarvis Memory / Neo4j auth is signed out, expired, or disconnected. */
+    fun isMemorySignedOut(): Boolean =
+        (enabled || settings.hasSavedMemoryConfig) && (
+            settings.memoryState == MemoryState.NO_LOGIN ||
+                settings.memoryState == MemoryState.NOT_SET_UP ||
+                !settings.neo4jConfigured ||
+                !settings.graphConnected ||
+                (graphDownAt > 0L && now - graphDownAt <= GRAPH_RETRY_MS)
+            )
+
     /** 40/3.1 What waits for Gemini, line by line: the same sources as [backlog] (so its count matches the card and what Hand over sends). The queue strip draws it. */
     fun queueView(): QueueView.View {
         val ws = currentWorkingSet()
         val sync = ws?.sync
         val skillDisplay = SkillUpdate.describe(ws?.handshake, known = ws != null && ws.ready, skillAdded = settings.skillAdded, tested = settings.geminiTested)
-        val memoryWarning = when (settings.memoryState) {
-            MemoryState.NO_LOGIN -> "Neo4j Aura is signed out — open Sync to sign in."
-            MemoryState.NOT_SET_UP -> "Neo4j database is not set up — open Sync to check."
-            else -> null
-        }
+        val canClearSynced = (sync?.capturesWaiting ?: 0) == 0 && (sync?.unsettledChanges ?: 0) == 0 && ws?.ready == true &&
+            (settings.changesReady().isNotEmpty() || settings.waiting().isNotEmpty() || changes.all().any { it.forGemini })
+        val needsAskingCount = changes.all().count { it.status == ChangeStatus.NEEDS_ASKING } +
+            settings.changesReady().count { it.needYes > 0 } +
+            (sync?.captures?.values?.count { it == "needs-asking" } ?: 0)
+        val hardIds = ws?.deadlines.orEmpty().filter { it.hard }.mapTo(HashSet()) { it.id }
+        val hasHardDeadline = hardIds.isNotEmpty() && changes.all().any { (it.forGemini || it.transport == Transport.CAPTURE) && it.waiting && it.target.id in hardIds }
         return QueueView.of(
             settings.changesReady(), changes.all(), settings.waiting(),
             sync?.capturesWaiting ?: 0, sync?.capturesOldestMs, jarvis.agent.clock::describe,
@@ -2794,8 +2841,29 @@ class Memory internal constructor(
             splitNotice = settings.lastSplitNotice,
             failedWrites = queue.failed.value,
             skillWarning = skillDisplay.queueWarning,
-            memoryWarning = memoryWarning,
+            memoryWarning = null,
+            canClearSynced = canClearSynced,
+            nowMs = now,
+            needsAskingCount = needsAskingCount,
+            hasHardDeadline = hasHardDeadline,
         )
+    }
+
+    /** 67/2 One-tap queue hygiene action on `QueueStrip` when local count > 0 while remote unsettled count is 0. */
+    fun clearSyncedQueue() {
+        val ws = currentWorkingSet()
+        val sync = ws?.sync
+        if ((sync?.capturesWaiting ?: 0) > 0 || (sync?.unsettledChanges ?: 0) > 0) return
+        settings.clearChangesReady()
+        settings.clearHandedOverReady()
+        settings.clearWaiting()
+        settings.clearPendingHandOffs()
+        settings.lastSplitNotice = null
+        for (c in changes.all()) {
+            if (!c.settled) changes.settle(c.id, ChangeStatus.APPLIED, c.note)
+        }
+        changes.prune(now)
+        recomputeView()
     }
 
     /** Small Win #9 / Quick Win Patch: Syncs `AttentionPacer` deadline fingerprints, cancels stale pre-nudge alarms, and refreshes wake timers on `PhoneSync` shifts. */
@@ -3087,22 +3155,26 @@ class Memory internal constructor(
         val todayStr = jarvis.agent.clock.localDate(now)
         val startOfDayMs = jarvis.agent.clock.parseLocal("${todayStr}T00:00") ?: 0L
         val dm = currentDayMode()
-        val attentionAt = if (rules.enabled) {
-            val items = AttentionDetector.scan(
+        val attentionItems = if (rules.enabled) {
+            AttentionDetector.scan(
                 projectedCatalogue(), ws, now, jarvis.agent.clock::describe,
                 slots = slots, day = todayStr, pacer = pacer, neglect = settings.neglect(), startOfDayMs = startOfDayMs, dayMode = dm,
             )
+        } else emptyList()
+        val attentionAt = if (rules.enabled) {
             listOfNotNull(
-                AttentionPacer.nextEligibleAt(items, pacer, now),
+                AttentionPacer.nextEligibleAt(attentionItems, pacer, now),
                 CoachingModes.nextWakeAt(slots, todayStr, now, pacer, dayMode = dm),
             ).minOrNull()
         } else null
+        val attentionImminentHard = attentionItems.any { AttentionPacer.isFastLaneCutoff(it, now) }
         var plan = WakePlanner.next(
             now, ws, rules, log, settings.quietUntil, settings.geminiQuotaUntil, jarvis.agent.clock, jarvis.agent.timedReminders.exactMoveIds(),
             exactTimers = jarvis.agent.timedReminders.exactTimers(), slots = slots, talkedAbout = settings.talkAbout(), ledger = settings.ledger(), asks = effectiveAsks(), derived = derivedRaises(ws),
             morningDay = settings.morningDay, morningPendingUntil = pendingUntil,
             bandEnd = nextBandEndPlan(ws, rules, log),
             attentionAt = attentionAt,
+            attentionImminentHard = attentionImminentHard,
         )
         nightSortAt(ws)?.let { night -> if (plan != null && night < plan.at) plan = WakePlan(night, WakeReason.NIGHT_SORT) }
         if (plan == null) {
@@ -3128,10 +3200,19 @@ class Memory internal constructor(
             projectedCatalogue(), ws, now, jarvis.agent.clock::describe,
             slots = slots, day = todayStr, pacer = store, neglect = settings.neglect(), startOfDayMs = startOfDayMs, dayMode = currentDayMode(),
         )
-        if (items.isEmpty()) return null
-        val base = if (!kindFilter.isNullOrBlank()) items.filter { it.kind.name.equals(kindFilter, ignoreCase = true) } else items
+        val queueCandidate = if (state.inUse == true && kindFilter == null) {
+            AttentionDetector.queuePromptItem(queueView(), now, settings.lastQueueVoiceNudgeMs)
+        } else null
+        val allItems = if (queueCandidate != null) items + queueCandidate else items
+        if (allItems.isEmpty()) return null
+        val base = if (!kindFilter.isNullOrBlank()) allItems.filter { it.kind.name.equals(kindFilter, ignoreCase = true) } else allItems
         val eligible = AttentionPacer.eligible(base, store, now).filter { pick ->
-            if (AttentionPacer.isImminentHard(pick, now) || pick.kind == AttentionKind.TRANSITION || pick.kind == AttentionKind.POST_EVENT || pick.kind == AttentionKind.ALIGNMENT_DRIFT || pick.kind == AttentionKind.NUANCE_FOLLOWUP || pick.rescue || state.asks.isEmpty) true
+            if (pick.itemId == AttentionDetector.QUEUE_ITEM_ID) {
+                state.asks.isEmpty || AskWindows.closed(
+                    SpeakPolicy.Candidate(pick.itemId, SpeakPolicy.Origin.LOOK, Urgency.MAX, null, pick.title),
+                    state.asks, state.dayOfWeek, state.minute, settings.ledger(), state.dayStartMs,
+                ) == null
+            } else if (AttentionPacer.isImminentHard(pick, now) || pick.kind == AttentionKind.TRANSITION || pick.kind == AttentionKind.POST_EVENT || pick.kind == AttentionKind.ALIGNMENT_DRIFT || pick.kind == AttentionKind.NUANCE_FOLLOWUP || pick.rescue || state.asks.isEmpty) true
             else AskWindows.closed(
                 SpeakPolicy.Candidate(
                     pick.itemId,
@@ -3757,7 +3838,11 @@ class Memory internal constructor(
                 WakeReason.FLOOR -> SpeakPolicy.Kind.LOOK
                 WakeReason.PLANNED, WakeReason.NIGHT_SORT -> SpeakPolicy.Kind.ITEM
             }
-            val holdLimits = if (forceAttention) state.limits.copy(lastSpokeAt = 0L) else state.limits
+            val hasFastLaneCutoff = (plan.reason == WakeReason.PLANNED || plan.reason == WakeReason.FLOOR) && (
+                ws?.intentions.orEmpty().any { WakeCandidates.isFastLaneCutoff(it, ws, now) } ||
+                    ws?.deadlines.orEmpty().any { it.hard && it.dueMs != null && it.dueMs >= now && it.dueMs - now <= AttentionPacer.FAST_LANE_MS }
+                )
+            val holdLimits = if (forceAttention || hasFastLaneCutoff) state.limits.copy(lastSpokeAt = 0L) else state.limits
             SpeakPolicy.hold(holdLimits, now, wakeKind, clock::describe)?.let {
                 return@withLock com.kbhatiya999.jarvis.core.agent.Outcome.Silent("woke (${plan.reason.name.lowercase()}) but stayed quiet: $it")
             }
@@ -3973,6 +4058,9 @@ class Memory internal constructor(
                 pendingAttentionKind = attentionPick?.kind?.name,
             ))
             activeAttentionItem = attentionPick
+            if (attentionPick?.itemId == AttentionDetector.QUEUE_ITEM_ID) {
+                settings.lastQueueVoiceNudgeMs = now
+            }
             if (fingerprint != null) settings.saveIdleLook(null) // it spoke: the next regular look starts from what it finds then
             JarvisLog.i("Wake", "speaking up (${spoken.length} chars, ${spokenEntries.size} item(s), ${offeredEntries.size} offered)" + if (replay != null) ", the same talk again" else if (attentionPick != null) ", attention=${attentionPick.kind.name}" else "")
             // 21/3.5 behind the wall the step is raised once: it leaves the phone's view now (a local entry), so it is not raised again every few minutes, whether or not the talk's end is ever told.
@@ -5045,6 +5133,18 @@ class Memory internal constructor(
                     JarvisLog.w("Memory", "changes not sent before voice hand-off", e)
                 }
                 val words = topic.trim()
+                if (com.kbhatiya999.jarvis.core.QueueHandover.matches(words)) {
+                    val canLaunch = host.canAutoLaunch()
+                    if (canLaunch) {
+                        onPrepareGeminiLaunch?.invoke()
+                        host.prepareForLaunch()
+                    }
+                    val handOffMsg = handOffBacklog(GeminiTarget.DEFAULT, interactive = canLaunch, autoReturn = canLaunch)
+                    val sayMsg = if (canLaunch) "Opening Gemini now to process your queued items ($handOffMsg). Say briefly you opened Gemini and call end_conversation."
+                    else "Queued items are copied and a notification is ready to open Gemini ($handOffMsg). Tell the user briefly and call end_conversation."
+                    reply(result(sayMsg))
+                    return@launch
+                }
                 val id = capture(words, Source.VOICE, idWhenQueued = true)
                 val attention = resolveActiveAttention()
                 if (attention != null) {
@@ -5290,7 +5390,7 @@ class Memory internal constructor(
     }
 
     /** Unified voice reminder backed by :Want.next_nudge_at / PhoneChange + exact OS alarm delivery. */
-    fun voiceRemind(text: String, atLocal: String, aboutQuery: String? = null, done: (String) -> Unit) {
+    fun voiceRemind(text: String, atLocal: String, aboutQuery: String? = null, dueKind: String? = null, done: (String) -> Unit) {
         val clean = text.trim()
         if (clean.isEmpty()) return done("What should I remind you about?")
         val about = aboutQuery?.let(::resolveVoiceCandidate)
@@ -5298,6 +5398,8 @@ class Memory internal constructor(
             add("text" to clean)
             add("at" to atLocal.trim())
             if (about != null) add("about" to about.id)
+            if (!dueKind.isNullOrBlank()) add("due_kind" to dueKind.trim().lowercase())
+            else if (ReminderFollowUp.isReadyByText(clean)) add("due_kind" to "hard")
         }.toTypedArray()
         scope.launch {
             val made = runLock.withLock {

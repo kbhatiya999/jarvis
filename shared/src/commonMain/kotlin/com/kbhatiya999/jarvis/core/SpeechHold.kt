@@ -29,6 +29,9 @@ object SpeechHold {
     /** 16/2.5: the microphone heard at least this much speech in a talk: its audio is kept and a Capture is written even with no transcript. */
     const val HEARD_KEEP_SECONDS = 3
 
+    /** 67/2: passive lock-screen captures outside Rant Mode cap at 45 seconds. */
+    const val MAX_LOCK_SCREEN_CAPTURE_SECONDS = 45
+
     /** Times are platform-clock milliseconds; 0 means never heard. */
     fun speaking(nowMs: Long, lastVoiceAt: Long, lastUserTextAt: Long): Boolean =
         (lastVoiceAt > 0 && nowMs - lastVoiceAt < VOICE_RECENT_MS) || (lastUserTextAt > 0 && nowMs - lastUserTextAt < TEXT_RECENT_MS)

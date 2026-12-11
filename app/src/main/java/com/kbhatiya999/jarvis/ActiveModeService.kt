@@ -51,6 +51,13 @@ class ActiveModeService : Service() {
     private var pendingOutcome: com.kbhatiya999.jarvis.core.agent.Outcome.Speak? = null
     private var openingSpeechPending = false
     private val endSession = Runnable { sessionCapReached() }
+    private val lockScreenCapTimeout = Runnable {
+        val s = session ?: return@Runnable
+        if (locked() && s.rantMode != true && isPassiveLockMediaSource(sessionSource)) {
+            JarvisLog.i(TAG, "ending passive lock-screen talk at ${com.kbhatiya999.jarvis.core.SpeechHold.MAX_LOCK_SCREEN_CAPTURE_SECONDS}s cap")
+            end(reason = "lock-screen 45s capture cap")
+        }
+    }
 
     /** 15/2.1: the 3-minute cap does not cut someone off mid-speech: while they speak it looks again soon (up to [SpeechHold.CEILING_MS] in all). */
     private fun sessionCapReached() {
@@ -622,6 +629,10 @@ class ActiveModeService : Service() {
             if (cue != null) it.sendText(cue)
         }
         main.postDelayed(endSession, MAX_SESSION_MS)
+        main.removeCallbacks(lockScreenCapTimeout)
+        if (locked() && isPassiveLockMediaSource(source)) {
+            main.postDelayed(lockScreenCapTimeout, com.kbhatiya999.jarvis.core.SpeechHold.MAX_LOCK_SCREEN_CAPTURE_SECONDS * 1_000L)
+        }
         // 30/3.5 Clear any prior limit; startListening arms openedTalkLimit once opening speech ends and the mic opens.
         main.removeCallbacks(openedTalkLimit)
         otherAudio.start()
@@ -840,6 +851,7 @@ class ActiveModeService : Service() {
         otherAudio.stop()
         main.removeCallbacks(endAfterGoodbye)
         main.removeCallbacks(endSession)
+        main.removeCallbacks(lockScreenCapTimeout)
         main.removeCallbacks(listenTimeout)
         main.removeCallbacks(startListening)
         token = Any()

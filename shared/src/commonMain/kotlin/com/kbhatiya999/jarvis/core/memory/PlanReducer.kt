@@ -26,17 +26,23 @@ object PlanReducer {
     /** The seam for 30/7.3: told which steps lapsed, once each. The default does nothing. */
     fun interface Sink { fun lapsed(list: List<Lapse>) }
 
-    /** True when [i] is past its window, or past its time plus [GRACE_MS] with no window. */
-    fun isLapsed(i: Intention, now: Long): Boolean = i.windowEndMs?.let { now > it } ?: (now > i.dueMs + GRACE_MS)
+    /** True when [i] is past its window, past a hard deadline cutoff [hardDueMs], or past its time plus [GRACE_MS] with no window. */
+    fun isLapsed(i: Intention, now: Long, hardDueMs: Long? = null): Boolean = when {
+        i.windowEndMs != null -> now > i.windowEndMs
+        hardDueMs != null -> now > hardDueMs
+        else -> now > i.dueMs + GRACE_MS
+    }
 
     fun reduce(plan: List<Intention>, deadlines: List<WorkingSet.Deadline>, now: Long): Result {
         val hard = deadlines.filter { it.hard }.map { it.id }.toSet()
+        val hardDueById = deadlines.filter { it.hard && it.dueMs != null }.associate { it.id to it.dueMs!! }
         val live = ArrayList<Intention>(); val lapsed = ArrayList<Lapse>(); val climb = LinkedHashSet<String>()
         for (i in plan) {
+            val past = isLapsed(i, now, hardDueById[i.aboutId])
             when {
-                !isLapsed(i, now) -> live += i
-                i.aboutId in hard -> { live += i; climb += i.aboutId }
-                else -> lapsed += Lapse(i.moveId, i.aboutId, i.dueMs, i.windowEndMs)
+                !past -> live += i
+                i.aboutId in hard && i.action != "remind" -> { live += i; climb += i.aboutId }
+                else -> lapsed += Lapse(i.moveId, i.aboutId, i.dueMs, i.windowEndMs ?: hardDueById[i.aboutId])
             }
         }
         return Result(live, lapsed, climb)

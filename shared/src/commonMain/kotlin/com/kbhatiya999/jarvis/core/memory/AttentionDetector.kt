@@ -37,7 +37,33 @@ data class AttentionItem(
 object AttentionDetector {
     private const val DAY_MS = 24 * 3_600_000L
     const val STALE_CLARIFY_AGE_MS = 7 * 24 * 3_600_000L
+    const val QUEUE_COOLDOWN_MS = 6 * 3_600_000L
+    const val QUEUE_ITEM_ID = "__queue_backlog__"
     private val CLOSED_STATUSES = setOf("done", "dropped", "declined", "lapsed", "archived")
+
+    /** Plan 68 (#24): 6h cooldown-gated queue check-in candidate when In-Tray reaches WARM or URGENT. */
+    fun queuePromptItem(queueView: QueueView.View, now: Long, lastQueueVoiceNudgeMs: Long): AttentionItem? {
+        if (queueView.attentionLevel != QueueView.AttentionLevel.WARM && queueView.attentionLevel != QueueView.AttentionLevel.URGENT) return null
+        if (lastQueueVoiceNudgeMs > 0L && now - lastQueueVoiceNudgeMs < QUEUE_COOLDOWN_MS) return null
+        val snap = LocalGraphContext.queueSnapshotOf(queueView)
+        val agePart = if (snap.oldestQueueAgeHours > 0) " (oldest ${snap.oldestQueueAgeHours} hour${if (snap.oldestQueueAgeHours == 1) "" else "s"})" else ""
+        val opening = "You have ${snap.queueCount} item${if (snap.queueCount == 1) "" else "s"} waiting in your In-Tray$agePart—want me to hand them over to Gemini now?"
+        val weight = if (queueView.attentionLevel == QueueView.AttentionLevel.URGENT) 80 else 55
+        val hint = "ATTENTION COACH (QUEUE_BACKLOG): ${LocalGraphContext.queueSummary(snap)}. " +
+            "Ask concisely whether they want to process/hand over their queued In-Tray items to Gemini right now. " +
+            "If they confirm or say \"process my queue\" / \"hand over the queue\" / \"file my queued items\", call hand_to_gemini(topic=\"process my queue\", confirmed=\"true\"), confirm aloud, and call end_conversation."
+        return AttentionItem(
+            key = "$QUEUE_ITEM_ID:${queueView.attentionLevel.name}",
+            itemId = QUEUE_ITEM_ID,
+            code = null,
+            title = "In-Tray Backlog",
+            kind = AttentionKind.TRANSITION,
+            weight = weight,
+            openingLine = opening,
+            contextHint = hint,
+            visibility = "normal",
+        )
+    }
 
     fun isStaleClarify(c: CatalogueEntry, ws: WorkingSet?, now: Long): Boolean {
         if (c.archived || c.visibility == "vault" || c.status in CLOSED_STATUSES) return false

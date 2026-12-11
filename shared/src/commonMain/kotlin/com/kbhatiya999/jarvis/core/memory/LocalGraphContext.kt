@@ -280,4 +280,24 @@ object LocalGraphContext {
             null
         }
     }
+
+    /** Plan 68 (#24): Structured In-Tray backlog metrics surfaced to Live Voice & Attention Coach. */
+    data class QueueSnapshot(
+        val queueCount: Int,
+        val oldestQueueAgeHours: Int,
+        val needsAskingCount: Int,
+        val queueAttentionLevel: QueueView.AttentionLevel,
+    )
+
+    fun queueSnapshotOf(view: QueueView.View): QueueSnapshot = QueueSnapshot(
+        queueCount = view.count,
+        oldestQueueAgeHours = (view.oldestAgeMs / 3_600_000L).toInt().coerceAtLeast(0),
+        needsAskingCount = view.needsAskingCount,
+        queueAttentionLevel = view.attentionLevel,
+    )
+
+    fun queueSummary(snapshot: QueueSnapshot): String? {
+        if (snapshot.queueCount <= 0) return null
+        return "IN-TRAY QUEUE: queueCount=${snapshot.queueCount}, oldestQueueAgeHours=${snapshot.oldestQueueAgeHours}, needsAskingCount=${snapshot.needsAskingCount}, queueAttentionLevel=${snapshot.queueAttentionLevel.name}"
+    }
 }

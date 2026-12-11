@@ -1,0 +1,24 @@
+# Plan 70 · Urgency-Scaled Reminder Cadence & `AttentionPacer` Fast-Lane (`70/1.1`–`70/1.3`)
+
+## 70/1.1 · `UrgencyCadence` Curve, `"ready by"` Hard Cutoffs & Clamped Follow-Ups (`ReminderFollowUp`, `Tools`, `EditLane`, `PhoneEdits`, `Memory`)
+
+- **Dynamic cadence & cutoff clamping (`ReminderFollowUp.kt`):**
+  - Added `ReminderFollowUp.cadenceFor(cutoffMs, nowMs)` (`>4h -> 120m/1`, `2h..4h -> 60m/1`, `45m..2h -> 25m/2`, `15m..45m -> 10m/2`, `0m..15m -> 5m/1`), `isReadyByText`, and `confirmationSuffix` in [ReminderFollowUp.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/ReminderFollowUp.kt).
+  - Extended `repeatOf(everyMinutes, times, cutoffMs, nowMs)` and `afterAnswer(..., cutoffMs)` so omitted repeat settings scale dynamically from `T_remaining = cutoffMs - nowMs` instead of static `(30, 1)`, and retries clamp strictly at or before `cutoffMs` with `repeatLeft = 0` once exceeded.
+- **`"ready by [time]"` hard-cutoff classification (`Tools.kt`, `EditLane.kt`, `PhoneEdits.kt`, `PhoneChanges.kt`, `Memory.kt`):**
+  - Added optional `due_kind` to `Tools.REMIND` ([Tools.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/Tools.kt)) and `EditTools.remind` ([EditLane.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/EditLane.kt)), plus raw-utterance `"ready by"` auto-detection in `Memory.applyCalls` and `Memory.voiceRemind` ([Memory.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/Memory.kt)).
+  - Added `PhoneChange.WINDOW_END` ([PhoneChanges.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/local/PhoneChanges.kt)) and updated `PhoneEdits.remind`/`followUp` ([PhoneEdits.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/PhoneEdits.kt)) and `EditWrites.remind`/`followUp` ([EditLane.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/EditLane.kt)) to propagate `windowEndMs`, mark `due_kind = "hard"`, state the computed urgency interval in confirmations, and clamp `Memory.followUpUnanswered` against graph/local cutoffs.
+
+## 70/1.2 · Cutoff Propagation & Immediate Lapse (`Overlay`, `PlanReducer`)
+
+- **Local view propagation ([Overlay.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/local/Overlay.kt)):**
+  - Passed `windowEndMs` into `Overlay.step` for `REMIND`, `FOLLOW_UP`, `LATER`, and `WORKING_ON_IT`, and synthesized/updated `hard` `deadlines` entries when `ChangeKind.REMIND` carries `due_kind = "hard"`.
+- **Cutoff-strict lapse ([PlanReducer.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/PlanReducer.kt)):**
+  - Extended `PlanReducer.isLapsed(i, now, hardDueMs)` and `PlanReducer.reduce` so steps past `windowEndMs` (or a hard `dueMs` on `"remind"` steps) lapse immediately instead of lingering for `GRACE_MS = 24h`.
+
+## 70/1.3 · Unified `AttentionPacer` Hard-Cutoff Fast-Lane (`AttentionPacer`, `WakeCandidates`, `SpeakPolicy`, `Wake`, `Memory`)
+
+- **45-minute fast-lane in unified gate ([AttentionPacer.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/AttentionPacer.kt), [WakeCandidates.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/WakeCandidates.kt), [SpeakPolicy.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/SpeakPolicy.kt), [Wake.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/Wake.kt), [Memory.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/Memory.kt)):**
+  - Added `AttentionPacer.FAST_LANE_MS` (`45 min`), `isFastLaneCutoff`, and `effectiveSpacingMs` in [AttentionPacer.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/AttentionPacer.kt), checking `isFastLaneCutoff` before `burstSpacingMs` and shrinking spacing to `5m`/`10m` while bypassing `cooldownUntilMs`.
+  - Added `WakeCandidates.isFastLaneCutoff` ([WakeCandidates.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/WakeCandidates.kt)), `SpeakPolicy.Candidate.fastLane` ([SpeakPolicy.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/SpeakPolicy.kt)), and `WakePlanner.next(..., attentionImminentHard)` ([Wake.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/Wake.kt)) wired via `Memory.planNextWake` / `wakeNow` ([Memory.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/Memory.kt)) to bypass multi-hour `Ledger.cooldownEnd`, `afterTalk`, and non-essential `AskWindows` throttles inside `0–45 min` cutoffs while preserving Rant Mode and active phone-call guards.
+- **Verification:** Updated [EditLaneTest.kt](../../shared/src/androidUnitTest/kotlin/com/kbhatiya999/jarvis/core/memory/EditLaneTest.kt) for the `>4h -> 120 min` urgency cadence default.

@@ -50,7 +50,10 @@ fun NowScreen(vm: JarvisViewModel) {
     memory.catalogue.observe()
     memory.changes.entries.observe()
     memory.blockedNowIds.observe()
+    memory.queue.failed.observe()
     memory.settings.live()
+    val queueView = memory.queueView()
+    val showSignedOutBanner = memory.isMemorySignedOut() && queueView.count >= 1
 
     var note by remember { mutableStateOf<String?>(null) }
     var gtdFilter by rememberSaveable { mutableStateOf(GtdContext.ALL) }
@@ -115,6 +118,7 @@ fun NowScreen(vm: JarvisViewModel) {
             SkillTopBarPill(vm)
             SettingsGearButton(settingsGearBadge(vm)) { vm.open("settings", "now") }
         },
+        banner = if (showSignedOutBanner) ({ MemorySignedOutBanner(vm, originScreen = "now") }) else null,
         bottom = {
             Column {
                 note?.let { Hint(it) }
