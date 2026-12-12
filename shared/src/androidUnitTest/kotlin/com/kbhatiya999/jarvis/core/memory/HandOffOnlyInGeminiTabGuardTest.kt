@@ -64,7 +64,7 @@ class HandOffOnlyInGeminiTabGuardTest {
         assertTrue("handOffPlan(\"day\"" in code("DayPlanScreen.kt") && "ButtonKind.Open" in code("DayPlanScreen.kt"))
         assertTrue("handOffPlan(\"week\"" in code("ReviewScreen.kt") && "ButtonKind.Open" in code("ReviewScreen.kt"))
         assertTrue("handOffPlan(\"audit\"" in code("ReviewScreen.kt") && "ButtonKind.Open" in code("ReviewScreen.kt"))
-        val mem = code(java.io.File(memoryDir, "Memory.kt"))
+        val mem = MemorySources.code()
         val planFn = mem.substringAfter("suspend fun handOffPlan(").substringBefore("\n    private fun result(")
         assertTrue("queueOnce(" in planFn && "handOffBacklog(target, interactive = true)" in planFn, "handOffPlan flushes via queueOnce + handOffBacklog")
     }
@@ -105,7 +105,7 @@ class HandOffOnlyInGeminiTabGuardTest {
         val proactive = code("AndroidProactive.kt")
         assertTrue("putExtra(MainActivity.EXTRA_OPEN, \"gemini\")" in proactive && "GeminiCopyActivity" !in proactive, "the wake's hand-off notification opens the tab")
         assertFalse("GeminiCopyActivity" in AppSources.manifest.readText(), "no copy-and-open activity")
-        val memory = code(java.io.File(memoryDir, "Memory.kt"))
+        val memory = MemorySources.code()
         assertTrue("if (!interactive) return host.offerTab(settings.waiting().size)" in memory, "a request that is not from the tab queues and offers the tab")
         assertTrue("host.offerTab(settings.waiting().size)" in memory.substringAfter("private fun handOffTalk("), "a talk waits in the tray and offers the tab")
         assertFalse("host.handOff(prompt, interactive = false)" in memory, "nothing hands off from a talk by itself")
@@ -125,9 +125,9 @@ class HandOffOnlyInGeminiTabGuardTest {
     }
 
     @Test fun requestsFromOtherScreensOnlyQueue() {
-        val memory = code(java.io.File(memoryDir, "Memory.kt"))
+        val memory = MemorySources.code()
         assertTrue("open: Boolean = true" in memory.substringAfter("fun sortInGemini(") .take(60) && "open: Boolean = true" in memory.substringAfter("fun sortJournalInGemini(").take(60), "sorting can be queued without opening")
-        assertTrue("open = false" in memory.substringAfter("fun startReview(").substringBefore("\n    }\n"), "a review is queued, not opened")
+        assertTrue("open = false" in memory.substringAfter("fun Memory.startReviewImpl(").substringBefore("\n}\n"), "a review is queued, not opened")
         val screens = code("NowScreen.kt") + code("ParaScreen.kt") + code("JournalScreen.kt") + code("ReviewScreen.kt") + code("MemoryPageScreen.kt")
         assertFalse(Regex("""memory\.\w*Gemini\w*\(""").containsMatchIn(screens.replace("askGeminiToReorganise", "")), "Now, Structure, Journal, Review and Memory call nothing that opens Gemini")
     }

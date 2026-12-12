@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 class AskWiringGuardTest {
     private val core = java.io.File("src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory")
     private val app = AppSources.kotlinDir
-    private val memory get() = java.io.File(core, "Memory.kt").readText()
+    private val memory get() = MemorySources.code()
 
     @Test fun theGateAndThePlannerAreGivenTheWindows() {
         assertTrue("asks = effectiveAsks()" in memory && "notToday = settings.neglect().notTodayOn(today)" in memory, "the gate's state carries the windows and the not-today set")

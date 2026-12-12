@@ -27,7 +27,7 @@ class SpeakGateGuardTest {
     @Test fun theNoticesThatAreNotTalksAskTheGate() {
         val m = memory()
         // 30/4.3 'N changes ready' is no notification per talk any more: the one quiet notification a day at the sort time asks, and nothing else posts it
-        assertTrue("admit(SpeakPolicy.Origin.DAILY_NOTICE" in body(m, "fun dailyNotice("), "30/4.3 the daily notice asks")
+        assertTrue("admit(SpeakPolicy.Origin.DAILY_NOTICE" in body(m, "fun Memory.dailyNoticeImpl("), "30/4.3 the daily notice asks")
         assertTrue("handOffHost" !in body(m, "fun Memory.changesReadyImpl(") && "admit(" !in body(m, "fun Memory.changesReadyImpl("), "30/4.3 a captured talk posts nothing by itself")
         assertEquals(1, Regex("""handOffHost\?\.changesReady\(""").findAll(m).count(), "30/4.3 only the daily notice posts 'Waiting for Gemini'")
         assertTrue("admit(SpeakPolicy.Origin.ANSWER_READY" in body(m, "fun Memory.followUp("), "30/3.1 the answer that arrived later asks")

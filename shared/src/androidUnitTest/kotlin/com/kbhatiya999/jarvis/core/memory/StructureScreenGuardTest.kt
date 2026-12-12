@@ -69,8 +69,8 @@ class StructureScreenGuardTest {
     }
 
     @Test fun sendingARequestWritesNoModelRequestAndNoGraphWrite() {
-        val src = java.io.File("src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/Memory.kt").readText()
-        val fn = src.substringAfter("fun askGeminiToReorganise(").substringBefore("\n    }\n")
+        val src = MemorySources.code()
+        val fn = src.substringAfter("fun Memory.askGeminiToReorganiseImpl(").substringBefore("\n}\n")
         assertFalse("captureTalk(" in fn || "followTalkNow" in fn || "sweepTalk" in fn || "attempt(" in fn, "the mind is not run for a request that is already exact")
         assertTrue("Inbox.of(talk" in fn && "captures.add(c)" in fn && "changesReady(" in fn)
     }

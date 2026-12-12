@@ -74,7 +74,7 @@ class PlanAheadGuardTest {
     }
 
     @Test fun aSuggestionAsksTheGateAndIsNeverSpokenOrPosted() {
-        val admit = memory.substringAfter("fun admitSuggestions(").substringBefore("\n    }\n")
+        val admit = memory.substringAfter("fun Memory.admitSuggestionsImpl(").substringBefore("\n}\n")
         assertTrue("SpeakPolicy.decide(" in admit && "SpeakPolicy.Origin.SUGGESTION" in admit && "urgency = 0" in admit)
         assertFalse("notify(" in admit || "handOffHost" in admit || "runWake(" in admit || "speak(" in admit)
         val refresh = memory.substringAfter("suspend fun Memory.refreshWorkingSetImpl(").substringBefore("\n}\n")
@@ -84,7 +84,7 @@ class PlanAheadGuardTest {
         assertTrue(gate.indexOf("Kind.SUGGESTION) return Decision.Digest(") < gate.indexOf("hold(state.limits"))
         assertTrue("memory.decideCards()" in app("ReviewScreen.kt") && "SuggestionItem(vm, s" in app("ReviewScreen.kt"))
         assertTrue("SpeakPolicy.Kind.SUGGESTION" in shared("Rhythm.kt"))
-        assertTrue("suggestionCardKeys()" in memory.substringAfter("private fun cardIds(").substringBefore("\n"))
+        assertTrue("suggestionCardKeys()" in memory.substringAfter("fun Memory.cardIds(").substringBefore("\n"))
     }
 
     @Test fun structureHasOnlyPureFourBucketsAndSkillIsVersion17() {

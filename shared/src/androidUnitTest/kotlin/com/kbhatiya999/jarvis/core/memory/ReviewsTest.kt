@@ -115,11 +115,11 @@ class ReviewsTest {
     /** The memory's side of a review: it asks the gate only (urgency 0), posts and speaks nothing, asks no model of its own, and is offered after the working set is read. */
     @Test fun aReviewAsksTheGateAndIsNeverSpokenPostedOrPutToAModel() {
         val memory = MemorySources.code()
-        val admit = memory.substringAfter("fun admitReviews(").substringBefore("\n    }\n")
+        val admit = memory.substringAfter("fun Memory.admitReviewsImpl(").substringBefore("\n}\n")
         assertTrue("SpeakPolicy.decide(" in admit && "SpeakPolicy.Origin.REVIEW" in admit && "urgency = 0" in admit, "a candidate of its own origin, urgency 0")
         for (bad in listOf("notify(", "handOffHost", "runWake(", "speak(", "chat.", "askModel", "FreeLlm")) assertTrue(bad !in admit, "admitReviews does not use $bad")
         assertTrue("admitReviews()" in memory.substringAfter("admitSuggestions()").take(200), "offered right after the suggestions")
-        val start = memory.substringAfter("fun startReview(").substringBefore("\n    }\n")
+        val start = memory.substringAfter("fun Memory.startReviewImpl(").substringBefore("\n}\n")
         assertTrue("askGeminiNowAsync(" in start && "runWake(" !in start && "chat." !in start, "Start is the usual hand-off to Gemini, not a phone model")
         for (bad in listOf("FreeLlm", "Router", "askModel", "GeminiLive", "notify(", "Platform", "graph.run", "settings.", "HttpClient")) assertTrue(bad !in src("Reviews.kt"), "Reviews.kt names $bad")
     }

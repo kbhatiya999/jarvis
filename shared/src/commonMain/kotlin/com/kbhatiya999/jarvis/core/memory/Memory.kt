@@ -1270,905 +1270,267 @@ class Memory internal constructor(
         }
     }
 
-    // ---- speaking up on its own (docs/v3/03-android-thin-client.md, "Jarvis wakes itself")
-
-    /** Set by the platform: what the phone senses, and how a talk reaches the person when it cannot be spoken. Null on iOS (on hold). */
-    var proactiveHost: ProactiveHost? = null
-
-    /** The next look around, as armed now (the screens show it); null when speaking up is off or nothing is armed yet. */
-    val nextWake = com.kbhatiya999.jarvis.core.Watchable<WakePlan?>(null)
-
-    /** The rules for speaking up unasked: the person's settings and active mode's quiet hours. */
-    private fun wakeRules() = WakeRules(
-        enabled = settings.proactive && settings.neo4jConfigured,
-        quietHours = jarvis.active.quietHours,
-        quietRanges = jarvis.active.quietRanges,
-        // 42/1.1 Morning check-in runs inside the morning band (06:00-12:00) via unlock signals and AlarmManager checkpoints.
-        morning = jarvis.active.morningPlan,
-        // 30/5.1 and 30/4.3 the evening wrap and the one daily notice about the Gemini backlog share the sort time (default 20:30); the wake runs for either
-        eveningHour = if (jarvis.active.eveningLookBack || settings.changesReadyNotice) jarvis.active.eveningHour else null,
-        eveningMinute = jarvis.active.eveningMinute,
-        floorMs = settings.floorHours * 3_600_000L,
-        minGapMs = jarvis.active.cooldownSeconds * 1000L,
-        dailyCap = settings.dailyCap,
-    )
-
-    /** With powerful models on, a quiet night with a pile to sort: when (2:30 tonight), or null. */
-    private fun nightSortAt(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?): Long? {
-        if (!settings.powerful || ws == null) return null
-        val pile = ws.unsortedRaw + ws.unsortedInbox
-        val old = ws.oldestUnsortedMs?.let { now - it > 2 * 86_400_000L } ?: false
-        if (pile < NIGHT_SORT_PILE && !old) return null
-        val clock = jarvis.agent.clock
-        var t = now + 60_000
-        repeat(2 * 24 * 4) { if (clock.hour(t) == 2) return t + 30 * 60_000L; t += 15 * 60_000L }
-        return null
-    }
-
     /** Small Win #9: Active Day Mode (`Office`, `WFH`, `Weekend`) for today's calendar date. */
-    fun currentDayMode(): DayMode {
-        val today = jarvis.agent.clock.localDate(now)
-        val isoDow = RoutineSchedule.Day.parse(today)?.isoDow ?: 1
-        return if (settings.dayModeConfirmedFor(today)) settings.dayModeFor(today, isoDow)
-        else currentWorkingSet()?.activeDayMode(now) ?: DayMode.defaultForIsoDow(isoDow)
-    }
+    fun currentDayMode(): DayMode = currentDayModeImpl()
 
-    fun isDayModeConfirmedToday(): Boolean =
-        settings.dayModeConfirmedFor(jarvis.agent.clock.localDate(now)) ||
-            currentWorkingSet()?.activeDayMode(now) != null
+    fun isDayModeConfirmedToday(): Boolean = isDayModeConfirmedTodayImpl()
 
     /** 65/1.2 True once morning wake time has arrived (or morning check-in already fired today). */
-    fun afterMorningWake(): Boolean {
-        val today = jarvis.agent.clock.localDate(now)
-        if (settings.morningDay == today) return true
-        val startOfDayMs = jarvis.agent.clock.parseLocal("${today}T00:00") ?: return false
-        val nowMin = ((now - startOfDayMs) / 60_000L).toInt().coerceIn(0, 1439)
-        val isoDow = RoutineSchedule.Day.parse(today)?.isoDow ?: 1
-        val wakeMin = effectiveAnchors().filter { it.on(isoDow) && it.kind == "wake" }.minOfOrNull { it.atMin } ?: (Morning.START_HOUR * 60)
-        return nowMin >= wakeMin
-    }
+    fun afterMorningWake(): Boolean = afterMorningWakeImpl()
 
-    private suspend fun persistDirectDayMode(mode: DayMode, today: String, source: String, reason: String): Long? {
-        if (!settings.neo4jConfigured || !settings.graphReady) return null
-        val t0 = jarvis.platform.nowMillis()
-        val expiresMs = (jarvis.agent.clock.parseLocal("${today}T23:59") ?: t0) + 60_000L
-        val w = TieredWall.buildDirectDayModeWrite(
-            changeId = "tier-a:day_mode:${today}:$t0",
-            mode = mode,
-            dateStr = today,
-            source = source,
-            reason = reason,
-            nowMs = t0,
-            expiresMs = expiresMs,
-        )
-        return try {
-            val res = graph.run(w.statement, w.params, write = true)
-            val dt = (jarvis.platform.nowMillis() - t0).coerceAtLeast(1L)
-            if (res.rows.isNotEmpty()) {
-                val syncVer = (res.rows.firstOrNull()?.getOrNull(1) as? kotlinx.serialization.json.JsonPrimitive)?.longOrNull
-                JarvisLog.i("TieredWall", "Tier A DayMode=${mode.id} saved in ${dt}ms (sync=$syncVer) -> :State + :PhoneChange(applied)")
-                dt
-            } else null
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (e is GraphException && !e.unreachable && e.message == WalledGraph.REFUSAL) null
-            else {
-                queue.add(w)
-                JarvisLog.w("TieredWall", "Tier A DayMode=${mode.id} offline; queued direct write", e)
-                null
-            }
-        }
-    }
+    fun setDayMode(mode: DayMode): String = setDayModeImpl(mode)
 
-    fun setDayMode(mode: DayMode): String {
-        val today = jarvis.agent.clock.localDate(now)
-        settings.setDayMode(mode, today)
-        planNextWake()
-        scope.launch {
-            val dt = persistDirectDayMode(mode, today, "review", "Day Mode switched to ${mode.label} in Review")
-            if (dt != null) jarvis.chats.note(Message.ROUTE, "tier A day mode · ${mode.label} (${dt}ms)")
-        }
-        return "Day mode set to ${mode.label} (syncing directly)."
-    }
-
-    fun voiceSetDayMode(raw: String, done: ((String) -> Unit)? = null): String {
-        val parsed = DayMode.parse(raw) ?: run {
-            val err = "Could not understand Day Mode \"$raw\". Choose Office, WFH, or Weekend."
-            done?.invoke(err)
-            return err
-        }
-        val today = jarvis.agent.clock.localDate(now)
-        settings.setDayMode(parsed, today)
-        planNextWake()
-        val msg = "Done: today's Day Mode is now ${parsed.label}." +
-            if (parsed != DayMode.OFFICE) " Office-commute routines are suppressed for today." else ""
-        if (done != null) {
-            scope.launch {
-                val dt = persistDirectDayMode(parsed, today, "voice", raw)
-                val suffix = if (dt != null) " (saved directly in ${dt}ms)" else " (queued for direct sync)"
-                jarvis.chats.note(Message.ROUTE, "tier A day mode · ${parsed.label}$suffix")
-                done("$msg$suffix Confirm briefly aloud to the user and continue.")
-            }
-        }
-        return msg
-    }
-
-    /** 30/2.3 Today's routine slots for the working set [ws] (empty when it is null or was read on another day): derived on the phone from the routines' schedules, never written to the graph. */
-    private fun todaySlots(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?): List<RoutineSchedule.Slot> {
-        ws ?: return emptyList()
-        val clock = jarvis.agent.clock
-        val today = clock.localDate(now)
-        val start = clock.parseLocal("${today}T00:00") ?: return emptyList()
-        return RoutineSchedule.slots(ws, today, start, clock::localDate, effectiveAnchors(), settings.freeFromHour, settings.sleepHours)
-    }
+    fun voiceSetDayMode(raw: String, done: ((String) -> Unit)? = null): String = voiceSetDayModeImpl(raw, done)
 
     /** 42/2.1 Effective daily anchors: local phone edits merged over `Person.anchors` and `Basics.payload.anchors`. */
-    fun effectiveAnchors(): List<Basics.Anchor> {
-        val ws = currentWorkingSet()
-        return Basics.mergeAnchors(settings.phoneAnchors(), ws?.anchors.orEmpty(), ws?.personAnchors.orEmpty())
-    }
+    fun effectiveAnchors(): List<Basics.Anchor> = effectiveAnchorsImpl()
 
     /** 42/2.1 Today's resolved approximate time bands from [effectiveAnchors], `sleepHours`, and `freeFromHour`. */
-    fun resolvedBands(): List<LivingDay.BandWindow> {
-        val isoDow = RoutineSchedule.Day.parse(jarvis.agent.clock.localDate(now))?.isoDow ?: 1
-        return LivingDay.bands(
-            effectiveAnchors(),
-            isoDow,
-            settings.sleepHours.takeIf { it > 0 },
-            settings.freeFromHour.takeIf { it > 0 },
-        )
-    }
+    fun resolvedBands(): List<LivingDay.BandWindow> = resolvedBandsImpl()
 
     /**
      * 42/2.1 Persists phone-edited daily [anchors] locally, refreshes wake timers, and syncs to Neo4j respecting the inbox wall:
      * behind the wall it records a `NOTE` + `Capture` for Gemini to set `Person {id: 'me'}.anchors`; when the wall is off it writes `Person {id: 'me'}.anchors` directly.
      */
-    fun savePhoneAnchors(anchors: List<Basics.Anchor>): String {
-        settings.savePhoneAnchors(anchors)
-        planNextWake()
-        if (!enabled || !settings.neo4jConfigured || !settings.graphReady) {
-            return "Saved ${anchors.size} daily anchor(s) on this phone."
-        }
-        val json = if (anchors.isEmpty()) "[]" else Basics.anchorsToJson(anchors)
-        if (!wall) {
-            val cypher = "MERGE (p:Person {id: 'me'}) SET p.anchors = \$anchors, p.updated_at = datetime({epochMillis: \$at}) RETURN p.id AS id"
-            val params = kotlinx.serialization.json.buildJsonObject {
-                put("anchors", JsonPrimitive(json))
-                put("at", JsonPrimitive(now))
-            }
-            scope.launch {
-                try {
-                    graph.run(cypher, params, write = true)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    queue.add(com.kbhatiya999.jarvis.core.memory.local.QueuedWrite("person-anchors", "person-anchors", cypher, params, now))
-                }
-            }
-            return "Saved ${anchors.size} daily anchor(s) and updated memory."
-        }
-        val msg = "Set daily anchors on Person {id: 'me'}.anchors to $json (preserve in Basics.payload.anchors)."
-        val proposal = Proposals.Proposal(
-            Proposals.Action.EDIT,
-            "Update daily anchors",
-            "Person: me",
-            null,
-            null,
-            msg,
-            sure = true,
-            why = "daily anchors edited on phone",
-            confirmed = msg,
-        )
-        val talk = com.kbhatiya999.jarvis.core.Talk(now).apply {
-            where = "day plan"
-            proposals = listOf(proposal)
-            endTurn(now, msg, "")
-        }
-        recordCapture(talk, ChangeKind.NOTE, "day_plan", ChangeTarget("me", "Person", "Daily anchors"), msg, mapOf("anchors" to json))
-        val endedAt = now
-        scope.launch {
-            val c = Inbox.of(talk, endedAt) ?: return@launch
-            captures.add(c)
-            changesReady(ChangesReady.of(c, Questions.mark(talk.proposals), endedAt))
-        }
-        return "Saved ${anchors.size} daily anchor(s) on this phone; queued to sync to Gemini."
-    }
-
-    // ---- 40/6.1 to 40/6.3 the living day: worked out backwards from the anchors, readiness checks, the deadline sentinel (all local, nothing is written to the graph)
-
-    private fun dayStart(): Long? = jarvis.agent.clock.parseLocal("${jarvis.agent.clock.localDate(now)}T00:00")
+    fun savePhoneAnchors(anchors: List<Basics.Anchor>): String = savePhoneAnchorsImpl(anchors)
 
     /** "20:00": the clock time of [ms] on its day (for the words of a readiness check and the day block). */
-    fun hhmmOf(ms: Long): String = LivingDay.hhmm(((ms - (dayStart() ?: 0L)) / 60_000L).toInt())
-
-    /** What an item or an anchor needs first and what is in its way, by id, else by its title (the catalogue copy, 40/2.2). */
-    private fun needsLookup(): (String?, String) -> LivingDay.Needs {
-        val cat = catalogue.value.takeIf { it.connection == connectionKey() }?.items.orEmpty().filter { !it.archived }
-        val byId = cat.associateBy { it.id }
-        return { id, label ->
-            val l = label.trim()
-            val e = id?.let { byId[it] } ?: cat.firstOrNull { it.title.equals(l, ignoreCase = true) }
-                ?: cat.firstOrNull { l.length >= 3 && it.title.length >= 3 && (it.title.contains(l, ignoreCase = true) || l.contains(it.title, ignoreCase = true)) && it.kinds.any { k -> k == "Routine" || k == "Task" || k == "Appointment" } }
-            LivingDay.Needs(e?.needs.orEmpty(), e?.blockedBy.orEmpty())
-        }
-    }
+    fun hhmmOf(ms: Long): String = hhmmOfImpl(ms)
 
     /** 40/6.1 The day's facts: the anchors of the working set, today's appointments, routine slots with a time and planned steps, the clock and the person's sleep length and free-from hour. Null before anything was read. */
-    fun dayInput(): LivingDay.Input? {
-        val ws = currentWorkingSet() ?: return null
-        val start = dayStart() ?: return null
-        val clock = jarvis.agent.clock
-        val day = RoutineSchedule.Day.parse(clock.localDate(now)) ?: return null
-        fun min(ms: Long) = ((ms - start) / 60_000L).toInt()
-        val dayMs = 86_400_000L
-        val blocks = ArrayList<LivingDay.Block>()
-        ws.appointments.forEach { a -> val at = a.atMs ?: return@forEach; if (at in start until start + dayMs) blocks += LivingDay.Block(a.id, a.title, min(at), min(at + Lookahead.APPOINTMENT_DEFAULT_MS), LivingDay.BlockKind.APPOINTMENT, prepLeadMin = a.prepLeadMin) }
-        todaySlots(ws).filter { it.open && it.startMs != null && it.startMs >= start }.forEach { s ->
-            val from = min(s.startMs!!); val to = s.endMs?.let { min(it) } ?: from
-            blocks += LivingDay.Block(s.routineId, s.title, from, maxOf(to, from), LivingDay.BlockKind.SLOT, flexible = to - from > LivingDay.SLOT_BLOCK_MAX_MIN, prepLeadMin = s.prepLeadMin)
-        }
-        ws.intentions.filter { it.dueMs in start until start + dayMs && it.action != "remind" && it.moveId?.startsWith(RoutineSchedule.SLOT_PREFIX) != true && !ReadyChecks.isDerived(it.moveId) }.forEach { i ->
-            blocks += LivingDay.Block(i.aboutId, i.about, min(i.dueMs), min(i.dueMs) + LivingDay.STEP_BLOCK_MIN, LivingDay.BlockKind.STEP)
-        }
-        return LivingDay.Input(
-            effectiveAnchors(), day.isoDow, blocks, min(now), settings.sleepHours.takeIf { it > 0 }, settings.freeFromHour.takeIf { it > 0 }?.let { it * 60 }, needsLookup(),
-        )
-    }
+    fun dayInput(): LivingDay.Input? = dayInputImpl()
 
     /** 40/6.1 Today's plan worked out backwards from the anchors ([LivingDay.build]), or null before anything was read. */
-    fun dayPlan(): LivingDay.Plan? = dayInput()?.let { LivingDay.build(it) }
+    fun dayPlan(): LivingDay.Plan? = dayPlanImpl()
 
     /** 40/6.1 The answer to "what if X runs late / starts at HH:MM?": one plain sentence, today only. Reads nothing, writes nothing, picks no date. [toText] is a 24-hour "HH:MM" or empty; [lateBy] minutes or null. */
-    fun dayRipple(what: String, lateBy: Int?, toText: String?): String {
-        val input = dayInput() ?: return "I have not read your memory yet, so I do not know your day."
-        val to = toText?.trim()?.split(':')?.takeIf { it.size == 2 }?.let { q -> val h = q[0].toIntOrNull(); val m = q[1].toIntOrNull(); if (h != null && m != null && h in 0..23 && m in 0..59) h * 60 + m else null }
-        // a time after midnight ("00:30") belongs to the end of today when it is early and the day is late
-        val at = to?.let { if (it < 6 * 60 && input.nowMin > 12 * 60) it + LivingDay.DAY_MIN else it }
-        return LivingDay.answer(LivingDay.build(input), input, LivingDay.Change(what, lateBy?.takeIf { it > 0 }, at))
-    }
-
-    private fun slug(s: String) = s.lowercase().filter { it.isLetterOrDigit() }.take(40).ifEmpty { "anchor" }
-
-    /** 40/6.2 What has a time today and open prerequisites or blockers: the anchors (ready-by, else their time) and the appointments and slots whose catalogue entry needs something. */
-    private fun readySources(): List<ReadyChecks.Source> {
-        val input = dayInput() ?: return emptyList()
-        val start = dayStart() ?: return emptyList()
-        val needsOf = input.needsOf
-        val vis = catalogue.value.takeIf { it.connection == connectionKey() }?.items.orEmpty().associate { it.id to it.visibility }
-        fun ms(min: Int) = start + min * 60_000L
-        val fromAnchors = input.anchors.filter { it.on(input.isoDay) && it.kind != "wake" && it.kind != "sleep" }.map { a ->
-            val n = needsOf(null, a.label)
-            ReadyChecks.Source("anchor-" + slug(a.label.ifBlank { a.kind }), a.label.ifBlank { a.kind }.replaceFirstChar { it.uppercase() }, ms(a.atMin), a.readyByMin?.let(::ms), n.needs, n.blockedBy)
-        }
-        val fromBlocks = input.blocks.filter { it.kind != LivingDay.BlockKind.STEP && it.id != null }.map { b ->
-            val n = needsOf(b.id, b.title)
-            ReadyChecks.Source(b.id!!, b.title, ms(b.startMin), null, n.needs, n.blockedBy, vis[b.id] ?: "normal", prepLeadMin = b.prepLeadMin)
-        }
-        return fromAnchors + fromBlocks
-    }
+    fun dayRipple(what: String, lateBy: Int?, toText: String?): String = dayRippleImpl(what, lateBy, toText)
 
     /** 40/6.2 The readiness checks Today shows: the check's time has come (the lead before the prerequisites are due), it has not started and was not answered "ready". */
-    fun readyCards(): List<ReadyChecks.Source> =
-        ReadyChecks.dueCards(readySources(), now, settings.readyLeadMin * 60_000L, settings.readyAcks(now))
+    fun readyCards(): List<ReadyChecks.Source> = readyCardsImpl()
 
     /** 40/6.2 "Ready": the person's own answer, kept on this phone for today. Changes nothing in the graph. */
-    fun ackReady(s: ReadyChecks.Source) = settings.ackReady(ReadyChecks.ackKey(s.id, s.atMs), now)
-
-    /** 40/6.3 The hard deadlines the sentinel looks at, with whether a step is planned for them and whether the lookahead says there is little room. */
-    private fun sentinelDeadlines(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet): List<ReadyChecks.Deadline> {
-        val kinds = catalogue.value.takeIf { it.connection == connectionKey() }?.items.orEmpty().associate { it.id to (if ("Project" in it.kinds) "Project" else "Task") }
-        val squeezed = lookaheadPlan(Lookahead.SQUEEZE_DAYS)?.flags.orEmpty().filter { it.second.kind == Lookahead.FlagKind.SQUEEZE }.flatMap { it.second.ids }.toSet()
-        return ws.deadlines.filter { it.hard && it.dueMs != null }.map { d ->
-            val planned = (d.plan.nextNudgeMs ?: 0L) > now || d.steps.any { it.action != "hold" } || ws.intentions.any { it.aboutId == d.id }
-            ReadyChecks.Deadline(d.id, d.title, d.dueMs!!, true, kinds[d.id] ?: "Task", d.visibility, planned, d.id in squeezed)
-        }
-    }
-
-    /** 40/6.2 and 40/6.3 Everything the phone raises on its own about the day: readiness checks, a warning ahead of a hard deadline with no step, a renegotiation after a miss. The planner and the wake both read it. */
-    private fun derivedRaises(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?): List<Intention> {
-        ws ?: return emptyList()
-        val ledger = settings.ledger()
-        val ds = sentinelDeadlines(ws)
-        return ReadyChecks.readiness(readySources(), now, settings.readyLeadMin * 60_000L, settings.readyAcks(now), ::hhmmOf) +
-            ReadyChecks.before(ds, now, ledger, jarvis.agent.clock::describe) + ReadyChecks.after(ds, now, ledger, Stuck.ids(ws, ledger, now), settings.overdueAsked())
-    }
-
-    /**
-     * 30/3.1 What the gate needs to know about the person and the day right now: the clock, the holds (the rules in [wakeRules], a requested quiet, the cap, the wait, the free-model pause) and what the
-     * phone senses. Step 4 fills more of [SpeakPolicy.State] from [Senses] here.
-     */
-    private fun speakState(senses: Senses?, log: WakeLog): SpeakPolicy.State {
-        val clock = jarvis.agent.clock
-        val n = now
-        val today = clock.localDate(n)
-        val hour = clock.hour(n)
-        val rules = wakeRules()
-        val dayStart = clock.parseLocal("${today}T00:00") ?: (n - n.mod(86_400_000L))
-        return SpeakPolicy.State(
-            dayStartMs = dayStart, hour = hour,
-            limits = SpeakPolicy.Limits(
-                enabled = rules.enabled, quietUntilMs = settings.quietUntil, quietHoursNow = rules.isQuiet(hour), dailyCap = rules.dailyCap, spokenToday = if (log.day == today) log.spokenToday else 0,
-                gapMs = WakePlanner.gap(rules, log), lastSpokeAt = log.lastSpokeAt, ignoredInARow = log.ignoredInARow, quotaUntilMs = settings.geminiQuotaUntil,
-            ),
-            canSpeak = senses?.canSpeak ?: true, whyNot = senses?.whyNot, headphones = senses?.headphones == true,
-            // 30/4.1 the free signals about the person: not known (the defaults) when the platform does not say
-            asleep = senses?.asleep == true, nextAlarmMs = senses?.nextAlarmMs, inUse = senses?.inUse, car = senses?.car == true, meeting = senses?.inMeeting == true, batteryLow = senses?.batteryLow == true,
-            handOffUnderWay = handOffUnderWay(),
-            // 30/6.3 what the person did lately, per kind and part of the day
-            tuning = Tuning.from(settings.ledger(), clock::hour),
-            // 40/4.1 the ask windows (the graph's win over the local fallback) and the day and minute they are judged at; 40/4.3 the heavy items that said not today
-            asks = effectiveAsks(), dayOfWeek = clock.dayOfWeek(n), minute = ((n - dayStart) / 60_000L).toInt().coerceIn(0, 1439),
-            notToday = settings.neglect().notTodayOn(today),
-        )
-    }
+    fun ackReady(s: ReadyChecks.Source) = ackReadyImpl(s)
 
     /** 40/4.1 The ask windows in force: the graph's (read-only, written by Gemini from what the person said) when it has any, else the local fallback of the speak-up page, else none. */
-    fun effectiveAsks(): AskWindows.Windows = AskWindows.effective(currentWorkingSet()?.askWindows ?: AskWindows.Windows.EMPTY, settings.askFallback())
+    fun effectiveAsks(): AskWindows.Windows = effectiveAsksImpl()
 
     /** 65/1.2 Current AskWindow status (`Active` / `Quiet` / `None`) for the `Today` screen badge. */
-    fun askWindowStatus(): AskWindows.Status {
-        val clock = jarvis.agent.clock
-        val day = clock.localDate(now)
-        val dayStartMs = clock.parseLocal("${day}T00:00") ?: 0L
-        val minute = ((now - dayStartMs) / 60_000L).toInt().coerceIn(0, 1439)
-        val rules = wakeRules()
-        val quietNow = !rules.enabled || rules.isQuiet(clock.hour(now)) || settings.quietUntil > now
-        return AskWindows.status(effectiveAsks(), clock.dayOfWeek(now), minute, settings.ledger(), dayStartMs, quietNow)
-    }
-
-    /** 40/4.1 The batch rules with the ask windows' "how many in one go" applied: never more than the global window of today allows. */
-    private fun gateRules(): Batch.Rules {
-        val r = settings.batchRules()
-        val go = effectiveAsks().perGo(jarvis.agent.clock.dayOfWeek(now)) ?: return r
-        return r.copy(maxSpoken = minOf(r.maxSpoken, go))
-    }
-
-    /** 30/4.3 The person started a hand-off to Gemini lately: its "Open Gemini" and helper notices are what they asked for. */
-    private fun handOffUnderWay(): Boolean = now - settings.handOffStartedAt < MemorySettings.HAND_OFF_UNDER_WAY_MS
+    fun askWindowStatus(): AskWindows.Status = askWindowStatusImpl()
 
     @kotlin.concurrent.Volatile
     var lastHandOffSyncVersion: Long? = null
-        private set
+        internal set
 
     /** Small Win #3: Reads current `PhoneSync.version` directly from Neo4j without pulling the full WorkingSet. */
-    suspend fun readPhoneSyncVersion(): Long? = if (!settings.neo4jConfigured || !settings.graphReady) null else try {
-        val r = graph.run("OPTIONAL MATCH (s:PhoneSync {id: 'phone'}) RETURN s.version AS v", JsonObject(emptyMap()))
-        val idx = r.fields.indexOf("v").takeIf { it >= 0 } ?: 0
-        val cell = r.rows.firstOrNull()?.getOrNull(idx) as? JsonPrimitive
-        cell?.contentOrNull?.toDoubleOrNull()?.toLong()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        null
-    }
+    suspend fun readPhoneSyncVersion(): Long? = readPhoneSyncVersionImpl()
 
     /** Small Win #3: Polls `PhoneSync.version` every [pollEveryMs] (up to [timeoutMs]); when bumped above baseline, refreshes memory & returns true. */
-    suspend fun awaitSyncBumpAndRefresh(timeoutMs: Long = 120_000L, pollEveryMs: Long = 2_000L): Boolean {
-        val baseline = lastHandOffSyncVersion ?: currentWorkingSet()?.sync?.version ?: base?.syncVersion ?: return false
-        val deadline = now + timeoutMs
-        while (now < deadline) {
-            kotlinx.coroutines.delay(pollEveryMs)
-            val latest = readPhoneSyncVersion() ?: continue
-            if (latest > baseline) {
-                JarvisLog.i("HandOff", "PhoneSync bumped $baseline -> $latest; refreshing memory for auto-return")
-                refreshWorkingSet()
-                refreshCatalogueIfStale(force = true)
-                lastHandOffSyncVersion = latest
-                return true
-            }
-        }
-        JarvisLog.i("HandOff", "PhoneSync poll timed out after ${timeoutMs / 1_000}s (baseline=$baseline)")
-        return false
-    }
+    suspend fun awaitSyncBumpAndRefresh(timeoutMs: Long = 120_000L, pollEveryMs: Long = 2_000L): Boolean = awaitSyncBumpAndRefreshImpl(timeoutMs, pollEveryMs)
 
     /** 30/4.3 Marks that the person started a hand-off to Gemini now (their own tap or words): the notices it brings are posted, and what had joined the Gemini card is cleared by it. */
-    internal fun handOffStarted() {
-        lastHandOffSyncVersion = currentWorkingSet()?.sync?.version ?: base?.syncVersion ?: lastHandOffSyncVersion
-        settings.handOffStartedAt = now
-        settings.clearGeminiCardNotes()
-    }
+    internal fun handOffStarted() = handOffStartedImpl()
 
     /**
      * 30/3.1 Every unprompted notification that is not a talk asks here before it is posted ("N changes ready", "Open Gemini", a helper notice, an answer that arrived late, a deeper answer): the gate decides,
      * the ledger records what was done, and the caller posts only when the decision [SpeakPolicy.Decision.interrupts]. A [SpeakPolicy.Decision.Digest] is kept in the ledger for the digest (Step 4.3 shows it).
      * [title] is the words for the ledger and the log. Notices of the person's own doing ([SpeakPolicy.Kind.REPLY]) are always admitted: the gate only counts them.
      */
-    fun admit(origin: SpeakPolicy.Origin, id: String = origin.name.lowercase().replace('_', '-'), title: String = id): SpeakPolicy.Decision {
-        val clock = jarvis.agent.clock
-        val state = speakState(proactiveHost?.senses(), settings.wakeLog())
-        val ledger = settings.ledger()
-        val c = SpeakPolicy.Candidate(id, origin, title = title)
-        val d = SpeakPolicy.decide(c, state, ledger, settings.budget(), now, clock::describe)
-        if (d.channel != null) settings.saveLedger(ledger.with(listOf(Ledger.row(c, now, now, d.channel!!, Reaction.NONE, d.reason))))
-        // 30/4.3 a helper notice that joins the Gemini card is kept there (the card shows the last few)
-        if (d is SpeakPolicy.Decision.Digest && origin == SpeakPolicy.Origin.HELPER_NOTICE) settings.addGeminiCardNote(title)
-        JarvisLog.i("Wake", "gate: $title -> ${d::class.simpleName?.lowercase()} (${d.reason})")
-        return d
-    }
+    fun admit(origin: SpeakPolicy.Origin, id: String = origin.name.lowercase().replace('_', '-'), title: String = id): SpeakPolicy.Decision = admitImpl(origin, id, title)
 
     /** 30/3.2 The exact timer said its reminder: a ledger row, so the day's list of what was raised is complete and the same step is not raised again by the planner. A timer is the person's own: it is never refused or counted in the budget. */
-    internal fun recordTimerSaid(aboutId: String?, text: String, atMs: Long, timerId: String) {
-        val item = aboutId ?: "timer:$timerId"
-        val c = SpeakPolicy.Candidate(item, SpeakPolicy.Origin.TIMER, dueMs = atMs, title = text.take(80))
-        settings.saveLedger(settings.ledger().with(listOf(Ledger.row(c, now, now, SpeakPolicy.Channel.VOICE, Reaction.NONE, "the timer the person set"))))
-    }
+    internal fun recordTimerSaid(aboutId: String?, text: String, atMs: Long, timerId: String) = recordTimerSaidImpl(aboutId, text, atMs, timerId)
 
     // ---- 30/4 and 30/5: the cards, the Gemini backlog, the morning and the sort time
 
     /** 30/4.2 The items that need the person, for the cards at the top of Today: raised three times with no answer, or a hard deadline whose step lapsed; not the ones put off with "later". */
-    fun todayCards(): List<Climb.Card> = currentWorkingSet().let { ws ->
-        // 31/1.2 a stuck item is shown once, as a Stuck card, not here as well
-        val stuck = Stuck.ids(ws, settings.ledger(), now)
-        Climb.cards(settings.ledger(), ws, now, settings.climbLater(now), lapsedHard).filterNot { it.id in stuck }
-    }
+    fun todayCards(): List<Climb.Card> = todayCardsImpl()
 
     // ---- 31: the Stuck card, the structure and reorganising by asking Gemini in exact words
 
     /** 31/1.2 The stuck deadlines to show on Today now: a deadline that passed for a week, or was raised three times with no real answer, and was not kept. */
-    fun stuckCards(): List<Stuck.Card> = Stuck.cards(currentWorkingSet(), settings.ledger(), settings.stuckKept(now), now)
+    fun stuckCards(): List<Stuck.Card> = stuckCardsImpl()
 
     /**
      * 31/1.2 An exit of the Stuck card. Done is the usual tick (a `done` change Gemini's script applies); Keep silences the card for [Stuck.KEEP_MS] and writes nothing. 40/2.1 Move, Only a reminder and Drop are
      * no longer buttons: the phone does not choose a date or an end, the person says it ([Suggest.stuckPhrases]) and the Gemini Jarvis skill decides at Hand over. Returns what to tell the person.
      */
-    suspend fun stuckExit(card: Stuck.Card, exit: Stuck.Exit): String = when (exit) {
-        Stuck.Exit.DONE -> tick(Candidate(card.id, "deadline", card.title, card.dueMs, "normal")).text
-        Stuck.Exit.KEEP -> { settings.setStuckKept(card.id, now + Stuck.KEEP_MS, now); "Kept. I will not bring “${card.title}” up here for ${Stuck.KEEP_MS / 86_400_000L} days." }
-    }
+    suspend fun stuckExit(card: Stuck.Card, exit: Stuck.Exit): String = stuckExitImpl(card, exit)
 
     // ---- 31/3 plan ahead: the lookahead, the what-if and the suggestions
 
     /** "Thu 5 Dec" for a local day: the screen's and the suggestions' day writer. */
-    fun dayName(d: RoutineSchedule.Day): String {
-        val clock = jarvis.agent.clock
-        val at = clock.parseLocal("$d" + "T12:00") ?: return d.toString()
-        return clock.describe(at).substringBefore(',')
-    }
+    fun dayName(d: RoutineSchedule.Day): String = dayNameImpl(d)
 
     /**
      * 31/3.1 What the lookahead engine projects, from the phone's copies: the horizon read, the catalogue's dated wants and the working set (today's closed slots). Null before the horizon was read. Items waiting
      * to be ended by Gemini leave the plan as they leave the lists; private items are left out when [privateAllowed] is false.
      */
-    fun lookaheadInput(privateAllowed: Boolean = true): Lookahead.Input? {
-        val hz = horizon.value.takeIf { it.connection == connectionKey() && it.readAt > 0 } ?: return null
-        val cat = catalogue.value.takeIf { it.connection == connectionKey() }?.items.orEmpty()
-        val clock = jarvis.agent.clock
-        val ws = currentWorkingSet()
-        val hidden = ParaTree.waitingOps(changes.all()).filterValues { it in ParaTree.LEAVES }.keys
-        val closed = (ws?.routines.orEmpty() + ws?.ruleRoutines.orEmpty()).filter { it.reported != null && it.reported in Contract.CLOSING_RESULTS }.map { it.id }.toSet()
-        fun ok(vis: String) = privateAllowed || vis == "normal"
-        val input = Lookahead.Input(
-            routines = hz.routines.filter { ok(it.routine.visibility) && it.routine.id !in hidden }, dues = Lookahead.duesOf(cat, now, privateAllowed).filter { it.id !in hidden },
-            steps = hz.steps.filter { ok(it.visibility) && it.aboutId !in hidden }, appointments = hz.appointments.filter { ok(it.visibility) }, nowMs = now,
-            dayStartMs = { d -> clock.parseLocal("${d}T00:00") ?: (d.epochDay * 86_400_000L) }, dayOf = { ms -> RoutineSchedule.Day.parse(clock.localDate(ms)) },
-            config = settings.loadConfig(), closedToday = closed,
-        )
-        // 31/5.1 what was sent and not yet applied already shows in the plan
-        return ReorgDraft.pending(changes.all()).let { if (it.isEmpty()) input else Lookahead.apply(input, it) }
-    }
-
-    private fun today(): RoutineSchedule.Day? = RoutineSchedule.Day.parse(jarvis.agent.clock.localDate(now))
+    fun lookaheadInput(privateAllowed: Boolean = true): Lookahead.Input? = lookaheadInputImpl(privateAllowed)
 
     /** 31/3.1 The plan of the next [days] days (null before the horizon was read). */
-    fun lookaheadPlan(days: Int, privateAllowed: Boolean = true): Lookahead.Plan? {
-        val input = lookaheadInput(privateAllowed) ?: return null
-        return Lookahead.project(input, today() ?: return null, days)
-    }
+    fun lookaheadPlan(days: Int, privateAllowed: Boolean = true): Lookahead.Plan? = lookaheadPlanImpl(days, privateAllowed)
 
     /**
      * 40/2.2 The chip of an item ("Project · Work", "Task · Health", "Goal · No home yet"): its PARA kind and its home, from the phone's read-only catalogue copy ([ItemHome]). [fallbackKind] is said when the copy
      * does not hold the item (a copy older than the item). Read-only; the caller observes [catalogue] to redraw when the copy is read again.
      */
-    fun itemChip(id: String, fallbackKind: String = "Item"): String = homeLookup().chip(id, fallbackKind)
+    fun itemChip(id: String, fallbackKind: String = "Item"): String = itemChipImpl(id, fallbackKind)
 
     /** 40/2.2 The plain line under a row for what the item needs first and what is in its way, from the catalogue copy (null when none is known). */
-    fun itemDepends(id: String): String? = homeLookup().dependLine(id)
+    fun itemDepends(id: String): String? = itemDependsImpl(id)
 
     /** 40/2.1 The sentences to say about a deadline that keeps coming back: a small task (a Task) is also offered to lose its date. */
-    fun stuckPhrases(id: String, title: String): List<String> = Suggest.stuckPhrases(title, small = homeLookup().isSmallTask(id))
+    fun stuckPhrases(id: String, title: String): List<String> = stuckPhrasesImpl(id, title)
 
-    private var homeKey: Long = -1L
-    private var homeCache: ItemHome.Lookup? = null
-    private fun homeLookup(): ItemHome.Lookup {
-        val cat = catalogue.value
-        return homeCache?.takeIf { homeKey == cat.readAt } ?: ItemHome.lookup(cat.takeIf { it.connection == connectionKey() }?.items.orEmpty()).also { homeCache = it; homeKey = cat.readAt }
-    }
+    internal var homeKey: Long = -1L
 
-    private fun suggestionAll(privateAllowed: Boolean): List<Suggest.Suggestion> {
-        val cat = catalogue.value.takeIf { it.connection == connectionKey() }?.items.orEmpty()
-        val hz = horizon.value.takeIf { it.connection == connectionKey() } ?: com.kbhatiya999.jarvis.core.memory.local.Horizon()
-        if (cat.isEmpty() && hz.readAt == 0L) return emptyList()
-        return Suggest.all(Suggest.Input(cat, hz, lookaheadPlan(14, privateAllowed), stuckCards(), now, ::dayName, jarvis.agent.clock::describe, privateAllowed))
-    }
+    internal var homeCache: ItemHome.Lookup? = null
 
     /** 31/3.4 Every suggestion the rules find that is not switched off or muted (the Plan ahead screen lists them). */
-    fun suggestionsAll(privateAllowed: Boolean = true): List<Suggest.Suggestion> = Suggest.allowed(suggestionAll(privateAllowed), settings.suggestOff(), settings.suggestMuted(now), now)
+    fun suggestionsAll(privateAllowed: Boolean = true): List<Suggest.Suggestion> = suggestionsAllImpl(privateAllowed)
 
     /** 31/3.4 The suggestions that are cards on Today now: at most [Suggest.MAX_CARDS]. A stuck deadline is not repeated here: it is the Stuck card above. */
-    fun suggestions(privateAllowed: Boolean = true): List<Suggest.Suggestion> =
-        Suggest.visible(suggestionAll(privateAllowed).filter { it.rule != Suggest.Rule.STUCK }, settings.suggestOff(), settings.suggestMuted(now), now)
-
-    /** The ledger ids of the suggestions already on a card (the digest does not repeat them). */
-    private fun suggestionCardKeys(): Set<String> = suggestions(false).map { it.key }.toSet() + suggestionAll(false).filter { it.rule == Suggest.Rule.STUCK }.map { it.key }
+    fun suggestions(privateAllowed: Boolean = true): List<Suggest.Suggestion> = suggestionsImpl(privateAllowed)
 
     /**
      * 31/3.4 Every suggestion asks the gate: a [SpeakPolicy.Candidate] of [SpeakPolicy.Origin.SUGGESTION] with urgency 0, which the gate always answers with the digest, and the ledger keeps one row a day for
      * it so the digest and the morning brief can say it. Nothing here speaks, posts or asks a model. Private items are left out (the digest is spoken in a brief).
      */
-    fun admitSuggestions() {
-        val clock = jarvis.agent.clock
-        val state = speakState(proactiveHost?.senses(), settings.wakeLog())
-        val ledger = settings.ledger()
-        val rows = Suggest.allowed(suggestionAll(false), settings.suggestOff(), settings.suggestMuted(now), now)
-            .filter { s -> ledger.rows.none { it.item == s.key && it.at >= state.dayStartMs } }.take(SUGGESTION_ROWS_PER_READ).mapNotNull { s ->
-                val c = SpeakPolicy.Candidate(s.key, SpeakPolicy.Origin.SUGGESTION, urgency = 0, title = s.title)
-                val d = SpeakPolicy.decide(c, state, ledger, settings.budget(), now, clock::describe)
-                d.channel?.let { Ledger.row(c, now, now, it, Reaction.NONE, d.reason) }
-            }
-        if (rows.isNotEmpty()) { settings.saveLedger(ledger.with(rows)); JarvisLog.i("Memory", "suggestions kept for the digest: ${rows.size}") }
-    }
+    fun admitSuggestions() = admitSuggestionsImpl()
 
     /** 31/3.4 "Not now" on a suggestion: it is muted for 30 days from the second time. Returns what to tell the person. */
-    fun suggestionNotNow(s: Suggest.Suggestion): String =
-        if (settings.noteSuggestNotNow(s.key, now)) "Muted for ${Suggest.MUTE_DAYS} days." else "Not now. I will ask once more."
+    fun suggestionNotNow(s: Suggest.Suggestion): String = suggestionNotNowImpl(s)
 
     // ---- 31/6.4 and 6.5 reviews and the day's goal link
 
-    internal fun catalogueItems() = catalogue.value.takeIf { it.connection == connectionKey() }?.items.orEmpty()
+    internal fun catalogueItems() = catalogueItemsImpl()
 
     /** 47/3.2 Cached Catalogue with unsettled local [PhoneChange] mutations projected on top when [wall] is on. */
-    internal fun projectedCatalogue() =
-        if (!wall) catalogueItems()
-        else com.kbhatiya999.jarvis.core.memory.local.Overlay.projectCatalogue(catalogueItems(), changes.all(), now)
-
-    /** The minute of the local day, from the clock (the review's slot is a minute of Sunday). */
-    private fun minuteOfDay(): Int = jarvis.agent.clock.let { c -> c.parseLocal("${c.localDate(now)}T00:00")?.let { ((now - it) / 60_000L).toInt().coerceIn(0, 1439) } ?: (c.hour(now) * 60) }
+    internal fun projectedCatalogue() = projectedCatalogueImpl()
 
     /** 31/6.4 The reviews open now and not yet handled or hidden today, heaviest first (pure [Reviews.open] and [Reviews.visible] over the copies). */
-    fun reviewsVisible(): List<Reviews.Due> {
-        val day = today() ?: return emptyList()
-        return Reviews.visible(Reviews.open(now, day, minuteOfDay(), settings.reviewConfig()), settings.reviewHandled().keys, settings.reviewNotNow(), day)
-    }
-
-    private fun reviewStartedToday(): Boolean { val start = jarvis.agent.clock.let { c -> c.parseLocal("${c.localDate(now)}T00:00") } ?: return false; return settings.reviewHandled().values.any { it >= start } }
+    fun reviewsVisible(): List<Reviews.Due> = reviewsVisibleImpl()
 
     /** 31/6.4 The one review card Today shows (at most one a day), or null. */
-    fun reviewCard(): Reviews.Due? = Reviews.card(reviewsVisible(), reviewStartedToday())
+    fun reviewCard(): Reviews.Due? = reviewCardImpl()
 
     /** "skipped 3 times: move it or turn it off" for the card's kind, or null. */
-    fun reviewSkipNote(d: Reviews.Due): String? = Reviews.skipNote(d.kind, settings.reviewNotNow())
-
-    private fun reviewKeys(): Set<String> = reviewCard()?.let { setOf(it.key) }.orEmpty()
+    fun reviewSkipNote(d: Reviews.Due): String? = reviewSkipNoteImpl(d)
 
     /** 31/6.4 The evening wrap's one line about the waiting review (null when none). */
-    fun reviewWrapLine(): String? = Reviews.wrapLine(reviewCard())
+    fun reviewWrapLine(): String? = reviewWrapLineImpl()
 
     /**
      * 31/6.4 Every open review asks the gate once a day: a [SpeakPolicy.Candidate] of [SpeakPolicy.Origin.REVIEW] with urgency 0, which the gate always answers with the digest (never a voice or a notification);
      * the ledger row is what the digest and the morning brief can say. Nothing here speaks, posts or asks a model.
      */
-    fun admitReviews() {
-        val clock = jarvis.agent.clock
-        val state = speakState(proactiveHost?.senses(), settings.wakeLog())
-        val ledger = settings.ledger()
-        val rows = reviewsVisible().filter { d -> ledger.rows.none { it.item == d.key && it.at >= state.dayStartMs } }.mapNotNull { d ->
-            val c = SpeakPolicy.Candidate(d.key, SpeakPolicy.Origin.REVIEW, urgency = 0, title = d.title)
-            val dec = SpeakPolicy.decide(c, state, ledger, settings.budget(), now, clock::describe)
-            dec.channel?.let { Ledger.row(c, now, now, it, Reaction.NONE, dec.reason) }
-        }
-        if (rows.isNotEmpty()) { settings.saveLedger(ledger.with(rows)); JarvisLog.i("Memory", "reviews kept for the digest: ${rows.size}") }
-    }
+    fun admitReviews() = admitReviewsImpl()
 
     /** 31/6.4 What the review of [d] is made from: counts and titles of the phone's copies. */
-    fun reviewPack(d: Reviews.Due): List<String> {
-        val cat = catalogueItems()
-        return Reviews.pack(d, Reviews.PackInput(now, jarvis.agent.clock::describe, cat, adherenceLines(), lookaheadPlan(Reviews.WEEK_DAYS), stuckCards().size))
-    }
+    fun reviewPack(d: Reviews.Due): List<String> = reviewPackImpl(d)
 
     /** 31/6.4 "Start" on a review card: the pack goes to Gemini as one request through the usual hand-off (nothing new is asked of a phone model), and the occurrence is marked handed. */
-    fun startReview(d: Reviews.Due, done: (String) -> Unit = {}) {
-        val recordable = Contract.supports(currentWorkingSet()?.handshake, Contract.F_REVIEWS)
-        settings.markReviewHandled(d.key, now)
-        askGeminiNowAsync(Reviews.request(d, reviewPack(d), recordable), null, open = false, done = done) // 36/1.3 queued only: the Gemini tab hands it over
-    }
+    fun startReview(d: Reviews.Due, done: (String) -> Unit = {}) = startReviewImpl(d, done)
 
     /** 31/6.4 "Not now" on a review card. A weekly one rolls to the next Sunday at the second; the others stay and only hide for the day. */
-    fun reviewNotNow(d: Reviews.Due): String {
-        val n = settings.noteReviewNotNow(d.key, jarvis.agent.clock.localDate(now))
-        return if (d.kind == Reviews.Kind.WEEK && n >= Reviews.NOT_NOW_ROLLS) "Skipped. The next one is next Sunday." else "Not now. It stays on Today tomorrow."
-    }
+    fun reviewNotNow(d: Reviews.Due): String = reviewNotNowImpl(d)
 
     /** 31/2.1 The structure from the phone's copies (pure [ParaTree.build]); empty before the catalogue was read. Logs the row counts once per read of the catalogue. */
-    fun paraTree(privateAllowed: Boolean = true): ParaTree.Tree {
-        val cat = catalogue.value.takeIf { it.connection == connectionKey() }
-        val ws = currentWorkingSet()
-        val clock = jarvis.agent.clock
-        val today = clock.localDate(now)
-        val slots = ws?.let { RoutineSchedule.slots(it, today, clock.parseLocal("${today}T00:00") ?: 0L, clock::localDate) }.orEmpty()
-        val tree = ParaTree.build(projectedCatalogue(), ws, now, slots, changes.all(), Stuck.ids(ws, settings.ledger(), now), privateAllowed)
-        if (cat != null && paraLoggedAt != cat.readAt) { paraLoggedAt = cat.readAt; JarvisLog.i("Para", tree.counts.line()) }
-        return tree
-    }
-    private var paraLoggedAt = -1L
+    fun paraTree(privateAllowed: Boolean = true): ParaTree.Tree = paraTreeImpl(privateAllowed)
+
+    internal var paraLoggedAt = -1L
 
     /** 31/2.4 Where an item lives in the structure (Today links its rows there), or null when the catalogue copy does not know it. */
-    fun paraPath(id: String): ParaTree.Path? = paraLookup().path(id)
+    fun paraPath(id: String): ParaTree.Path? = paraPathImpl(id)
 
-    private var lookupKey: Pair<Long, Int> = -1L to 0
-    private var lookupCache: ParaTree.Lookup? = null
-    fun paraLookup(): ParaTree.Lookup {
-        val cat = catalogue.value
-        val items = projectedCatalogue()
-        val key = cat.readAt to (if (wall) changes.all().hashCode() else items.size)
-        return lookupCache?.takeIf { lookupKey == key } ?: ParaTree.lookup(items).also { lookupCache = it; lookupKey = key }
-    }
+    internal var lookupKey: Pair<Long, Int> = -1L to 0
+
+    internal var lookupCache: ParaTree.Lookup? = null
+
+    fun paraLookup(): ParaTree.Lookup = paraLookupImpl()
 
     /** 31/2.3 The preview of a menu action on [target] from the phone's copy: what it would touch, and the exact words it sends. */
-    fun reorgPreview(op: ReorgRequest.Op, target: ReorgRequest.Target, arg: ReorgRequest.Arg = ReorgRequest.Arg()): ReorgRequest.Preview =
-        ReorgRequest.preview(op, target, catalogue.value.takeIf { it.connection == connectionKey() }?.items.orEmpty(), arg, jarvis.agent.clock::describe)
+    fun reorgPreview(op: ReorgRequest.Op, target: ReorgRequest.Target, arg: ReorgRequest.Arg = ReorgRequest.Arg()): ReorgRequest.Preview = reorgPreviewImpl(op, target, arg)
 
     /**
      * 31/2.3 Sends a previewed request: a Capture whose User line is the request and whose proposal carries the exact ids with `confirmed` set to those words ([ReorgRequest.Preview.proposal]), and a `note` entry
      * (op and ids) so the phone's view changes at once. It joins "N changes ready"; the person hands it to Gemini with the Waiting for Gemini card ([handOffBacklog]). Returns what to tell them.
      */
-    fun askGeminiToReorganise(p: ReorgRequest.Preview): String {
-        if (!wall || !enabled || !settings.neo4jConfigured || !settings.graphReady) return "Your memory is not connected yet, so nothing was sent."
-        // 31/5.1 with a skill that has the script (the handshake lists the feature) the request is one `reorg` change; otherwise it is the exact words below
-        if (p.op.scripted && Contract.supports(currentWorkingSet()?.handshake, p.feature)) return sendReorg(p)
-        val talk = com.kbhatiya999.jarvis.core.Talk(now).apply {
-            where = "structure screen"
-            proposals = listOf(p.proposal)
-            endTurn(now, p.request, "")
-        }
-        recordCapture(talk, ChangeKind.NOTE, "para", ChangeTarget(p.target.id, p.target.kind, p.target.title), p.request, p.values)
-        // Not captureTalk: that runs the talk's mind (a model request); this request is already exact, so the Capture is written as it is.
-        val endedAt = now
-        scope.launch {
-            val c = Inbox.of(talk, endedAt) ?: return@launch
-            captures.add(c)
-            JarvisLog.i("Memory", "structure request captured into the inbox: ${p.op.wire}")
-            changesReady(ChangesReady.of(c, Questions.mark(talk.proposals), endedAt))
-        }
-        return "${p.title}: queued. This phone shows it done; it goes out with the next hand-off." // 36/1.3
-    }
+    fun askGeminiToReorganise(p: ReorgRequest.Preview): String = askGeminiToReorganiseImpl(p)
 
     /**
      * 31/5.1 Sends a previewed request as one `reorg` change: appended to the phone's change log (the existing wall statement writes it as a `PhoneChange`, nothing else is added to the wall), applied to the
      * phone's view at once by the overlay and to Gemini's records by the apply script of the skill. It joins "N changes ready" like any phone change. Returns what to tell the person.
      */
-    fun sendReorg(p: ReorgRequest.Preview): String {
-        val vis = catalogue.value.takeIf { it.connection == connectionKey() }?.items?.firstOrNull { it.id == p.target.id }?.visibility ?: "normal"
-        changes.add(ReorgRequest.change(p, now, "reorg:${SaidWords.newId()}", vis))
-        recomputeView()
-        schedulePhoneSend()
-        return "${p.title}: queued. This phone shows it done; it goes out with the next hand-off." // 36/1.3
-    }
+    fun sendReorg(p: ReorgRequest.Preview): String = sendReorgImpl(p)
 
     /** 31/5.4 The reorganisations Gemini applied in the last 30 days that can still be undone, newest first. */
-    fun undoable(): List<ReorgUndo.Offer> = ReorgUndo.offered(changes.all(), now)
+    fun undoable(): List<ReorgUndo.Offer> = undoableImpl()
 
     /** 31/5.4 The preview of undoing [offer] (what it puts back), from the phone's copy. */
-    fun undoPreview(offer: ReorgUndo.Offer): ReorgRequest.Preview = ReorgUndo.preview(offer, catalogue.value.takeIf { it.connection == connectionKey() }?.items.orEmpty(), jarvis.agent.clock::describe)
-
-    private fun cardIds(ledger: Ledger, ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?): Set<String> = Climb.cards(ledger, ws, now, emptyMap(), lapsedHard).map { it.id }.toSet() + suggestionCardKeys() + reviewKeys()
+    fun undoPreview(offer: ReorgUndo.Offer): ReorgRequest.Preview = undoPreviewImpl(offer)
 
     /** 30/4.3 What was kept aside by the gate, for the digest card on Today (the cards' items are not repeated there). */
-    fun digestItems(): List<Digest.Item> = settings.ledger().let { Digest.items(it, now, cardIds(it, currentWorkingSet())) }
+    fun digestItems(): List<Digest.Item> = digestItemsImpl()
 
     /** 41/2.1 & 41/6.1 Unified Decide stack on Today (Needs you, Keeps coming back, BuJo migration, Review, Suggestions, Waiting for a good moment). */
-    fun decideCards(privateAllowed: Boolean = true): List<Decide.Card> {
-        val ws = currentWorkingSet()
-        val th = settings.neglectThreshold
-        val keptIds = settings.stuckKept(now).keys
-        val byId = LinkedHashMap<String, Basics.Migrating>()
-        ws?.migrateCheck.orEmpty().forEach { if (it.id !in keptIds) byId[it.id] = it }
-        settings.neglect().neglected(th).forEach { e ->
-            if (e.id !in keptIds && (privateAllowed || e.visibility == "normal")) {
-                val n = maxOf(e.count, e.postponed)
-                val existing = byId[e.id]
-                if (existing == null || n > existing.count) byId[e.id] = Basics.Migrating(e.id, e.title, n, existing?.lastMigratedAt)
-            }
-        }
-        return Decide.build(
-            needsYou = todayCards(),
-            stuck = stuckCards(),
-            review = reviewCard(),
-            suggestions = suggestions(privateAllowed),
-            kept = digestItems(),
-            stuckPhrases = ::stuckPhrases,
-            reviewSkipNote = ::reviewSkipNote,
-            describe = jarvis.agent.clock::describe,
-            migrating = byId.values.toList(),
-        )
-    }
+    fun decideCards(privateAllowed: Boolean = true): List<Decide.Card> = decideCardsImpl(privateAllowed)
 
     /** 41/6.1 Act on a BuJo migration card on Today: keep (suppress local re-ask), queue Future log horizon, or queue drop. */
-    fun decideMigration(m: Basics.Migrating, choice: Decide.MigrationChoice, done: (String) -> Unit = {}): String {
-        settings.saveNeglect(settings.neglect().answered(listOf(m.id)))
-        settings.setStuckKept(m.id, now + Stuck.KEEP_MS, now)
-        return when (choice) {
-            Decide.MigrationChoice.KEEP -> "Kept “${m.title}”."
-            Decide.MigrationChoice.FUTURE -> {
-                askGeminiNowAsync("BuJo migration: move \"${m.title}\" (id=${m.id}) to my Future log (horizon 'future', increment migration_count by ${m.count}).", null, open = false, done = done)
-                "Queued to move “${m.title}” to Future log."
-            }
-            Decide.MigrationChoice.DROP -> {
-                askGeminiNowAsync("BuJo migration: drop \"${m.title}\" (id=${m.id}) — end or archive it, I no longer want it.", null, open = false, done = done)
-                "Queued to drop “${m.title}”."
-            }
-        }
-    }
+    fun decideMigration(m: Basics.Migrating, choice: Decide.MigrationChoice, done: (String) -> Unit = {}): String = decideMigrationImpl(m, choice, done)
 
     /** 41/6.2 Non-dated active/waiting wants parked in BuJo Future Log / Someday-Maybe horizons (`future` or `month`). */
-    fun futureLog(): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> = catalogueItems()
-        .filter { !it.archived && it.status in listOf("active", "waiting") && "Goal" !in it.kinds && it.horizon in listOf("future", "month") && it.dueMs == null }
-        .sortedBy { it.title.lowercase() }
+    fun futureLog(): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> = futureLogImpl()
 
     /** 41/2.2 BuJo Day Close summary for Today (routines done, tasks finished today, slipped hard deadlines, due follow-ups). */
-    fun dayClose(): DayClose.Summary? {
-        val ws = currentWorkingSet() ?: return null
-        val clock = jarvis.agent.clock
-        val day = clock.localDate(now)
-        val start = clock.parseLocal("${day}T00:00") ?: (now - 86_400_000L)
-        val todaySlotIds = RoutineSchedule.slots(ws, day, start, clock::localDate, effectiveAnchors(), settings.freeFromHour, settings.sleepHours).map { it.routineId }.toSet()
-        val routinesToday = ws.routines + ws.ruleRoutines.filter { it.id in todaySlotIds && ws.routines.none { r -> r.id == it.id } }
-        return DayClose.build(ws, routinesToday, now, start)
-    }
+    fun dayClose(): DayClose.Summary? = dayCloseImpl()
 
     /** 41/2.2 Live counts for the 5-step Guided Weekly Review sheet. */
-    fun weeklyReviewSteps(): List<WeeklyReviewPack.Step> {
-        val ws = currentWorkingSet()
-        val tree = paraTree()
-        val plan = lookaheadPlan(14)
-        val overloaded = plan?.days?.count { it.overloaded } ?: 0
-        val h = tree.health
-        return WeeklyReviewPack.steps(
-            WeeklyReviewPack.Input(
-                capturesWaiting = ws?.sync?.capturesWaiting ?: 0,
-                unsortedRaw = ws?.unsortedRaw ?: 0,
-                unsortedInbox = ws?.unsortedInbox ?: 0,
-                decideOpen = decideCards().size,
-                activeProjects = h.activeProjects,
-                healthIssues = h.noHome.size + h.twoHomes.size + h.empty.size,
-                waitingForCount = ws?.waitingFor?.size ?: 0,
-                overloadedDays = overloaded,
-                migratingCount = ws?.migrateCheck?.size ?: 0,
-            ),
-        )
-    }
+    fun weeklyReviewSteps(): List<WeeklyReviewPack.Step> = weeklyReviewStepsImpl()
 
     /** 30/6.2 The last 7 days of talks, notifications, digests, answers, silent looks and model runs, and what the tuning did about them (the page When Jarvis speaks up shows it). */
     /** 31/4.3 How the routines went, one line each ("3 of 5 this week"), "not enough data yet" with few reports; from the phone's copy, no request. Empty when no routine has a schedule. */
-    fun adherenceLines(): List<String> {
-        val ws = currentWorkingSet() ?: return emptyList()
-        val today = RoutineSchedule.Day.parse(jarvis.agent.clock.localDate(now)) ?: return emptyList()
-        return Adherence.reviewLines((ws.routines + ws.ruleRoutines).distinctBy { it.id }, today)
-    }
+    fun adherenceLines(): List<String> = adherenceLinesImpl()
 
     /** 31/4.3 The line a routine's row on Today adds, or null (a routine nobody scheduled, or no clock day). */
-    fun adherenceLine(r: com.kbhatiya999.jarvis.core.memory.local.WorkingSet.Routine): String? =
-        RoutineSchedule.Day.parse(jarvis.agent.clock.localDate(now))?.let { Adherence.rowLine(r, it) }
+    fun adherenceLine(r: com.kbhatiya999.jarvis.core.memory.local.WorkingSet.Routine): String? = adherenceLineImpl(r)
 
-    fun weeklyReport(): Weekly.Report = jarvis.agent.clock.let { c -> Weekly.of(settings.ledger(), settings.wakeTally(), now, c::localDate, c::hour) }
+    fun weeklyReport(): Weekly.Report = weeklyReportImpl()
 
     /** 30/4.2 "Later" on a card: it hides for [Climb.LATER_MS] and comes back if the deadline still stands. The person answered, so the ledger notes it too. */
-    fun cardLater(id: String) { settings.setClimbLater(id, now + Climb.LATER_MS, now) }
+    fun cardLater(id: String) = cardLaterImpl(id)
 
     /** 30/4.2 The person acted on an item (done, skipped, moved): its back-off and climb end, and nothing about it is raised again for the step they moved. */
-    internal fun recordActed(item: String, title: String) {
-        settings.saveLedger(settings.ledger().with(listOf(Ledger.acted(item, title, now))))
-    }
+    internal fun recordActed(item: String, title: String) = recordActedImpl(item, title)
 
     /** 30/4.3 What waits for Gemini: the captured talks, the changes they drafted and the phone made, and the requests in the tray (the talk and phone-change requests are counted as talks and changes, not twice). */
-    fun backlog(): GeminiBacklog.Backlog {
-        val phone = changes.all().filter { it.forGemini }.map { it.at } // 38/2.1
-        val tray = settings.waiting().filterNot { it.text.startsWith(ChangesReady.REQUEST) || it.text.startsWith(PHONE_REQUEST) }.map { it.at }
-        // 33/4.3 the talks come from the graph's own count of Captures waiting, so a copied hand-off that Gemini never filed still shows
-        val sync = currentWorkingSet()?.sync
-        return GeminiBacklog.of(settings.changesReady(), phone, tray, sync?.capturesWaiting ?: 0, sync?.capturesOldestMs)
-    }
+    fun backlog(): GeminiBacklog.Backlog = backlogImpl()
 
     /** 69/2 True when Jarvis Memory / Neo4j auth is signed out, expired, or disconnected. */
-    fun isMemorySignedOut(): Boolean =
-        (enabled || settings.hasSavedMemoryConfig) && (
-            settings.memoryState == MemoryState.NO_LOGIN ||
-                settings.memoryState == MemoryState.NOT_SET_UP ||
-                !settings.neo4jConfigured ||
-                !settings.graphConnected ||
-                (graphDownAt > 0L && now - graphDownAt <= GRAPH_RETRY_MS)
-            )
+    fun isMemorySignedOut(): Boolean = isMemorySignedOutImpl()
 
     /** 40/3.1 What waits for Gemini, line by line: the same sources as [backlog] (so its count matches the card and what Hand over sends). The queue strip draws it. */
-    fun queueView(): QueueView.View {
-        val ws = currentWorkingSet()
-        val sync = ws?.sync
-        val skillDisplay = SkillUpdate.describe(ws?.handshake, known = ws != null && ws.ready, skillAdded = settings.skillAdded, tested = settings.geminiTested)
-        val canClearSynced = (sync?.capturesWaiting ?: 0) == 0 && (sync?.unsettledChanges ?: 0) == 0 && ws?.ready == true &&
-            (settings.changesReady().isNotEmpty() || settings.waiting().isNotEmpty() || changes.all().any { it.forGemini })
-        val needsAskingCount = changes.all().count { it.status == ChangeStatus.NEEDS_ASKING } +
-            settings.changesReady().count { it.needYes > 0 } +
-            (sync?.captures?.values?.count { it == "needs-asking" } ?: 0)
-        val hardIds = ws?.deadlines.orEmpty().filter { it.hard }.mapTo(HashSet()) { it.id }
-        val hasHardDeadline = hardIds.isNotEmpty() && changes.all().any { (it.forGemini || it.transport == Transport.CAPTURE) && it.waiting && it.target.id in hardIds }
-        return QueueView.of(
-            settings.changesReady(), changes.all(), settings.waiting(),
-            sync?.capturesWaiting ?: 0, sync?.capturesOldestMs, jarvis.agent.clock::describe,
-            handedOverReady = settings.handedOverReady(),
-            splitNotice = settings.lastSplitNotice,
-            failedWrites = queue.failed.value,
-            skillWarning = skillDisplay.queueWarning,
-            memoryWarning = null,
-            canClearSynced = canClearSynced,
-            nowMs = now,
-            needsAskingCount = needsAskingCount,
-            hasHardDeadline = hasHardDeadline,
-        )
-    }
+    fun queueView(): QueueView.View = queueViewImpl()
 
     /** 67/2 One-tap queue hygiene action on `QueueStrip` when local count > 0 while remote unsettled count is 0. */
-    fun clearSyncedQueue() {
-        val ws = currentWorkingSet()
-        val sync = ws?.sync
-        if ((sync?.capturesWaiting ?: 0) > 0 || (sync?.unsettledChanges ?: 0) > 0) return
-        settings.clearChangesReady()
-        settings.clearHandedOverReady()
-        settings.clearWaiting()
-        settings.clearPendingHandOffs()
-        settings.lastSplitNotice = null
-        for (c in changes.all()) {
-            if (!c.settled) changes.settle(c.id, ChangeStatus.APPLIED, c.note)
-        }
-        changes.prune(now)
-        recomputeView()
-    }
+    fun clearSyncedQueue() = clearSyncedQueueImpl()
 
     /** Small Win #9 / Quick Win Patch: Syncs `AttentionPacer` deadline fingerprints, cancels stale pre-nudge alarms, and refreshes wake timers on `PhoneSync` shifts. */
-    internal fun reconcileDeadlineShifts(
-        ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet,
-        forcePlan: Boolean = false,
-    ) {
-        val curPacer = settings.attentionPacer()
-        val syncedPacer = AttentionPacer.syncDeadlines(curPacer, ws.deadlines, now)
-        if (syncedPacer !== curPacer) settings.saveAttentionPacer(syncedPacer)
-        var cancelledAny = 0
-        ws.deadlines.forEach { d ->
-            val nudge = d.nextNudgeMs
-            if (nudge != null && nudge > now && (d.dueMs == null || d.dueMs > now)) {
-                JarvisLog.i("Attention", "deferred deadline ${d.code ?: d.id} (${d.title.take(40)}) until ${jarvis.agent.clock.describe(nudge)}")
-                cancelledAny += jarvis.agent.timedReminders.cancelBefore(d.id, nudge)
-            }
-        }
-        if (forcePlan || cancelledAny > 0) {
-            planNextWake()
-        }
-    }
+    internal fun reconcileDeadlineShifts(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet,
+        forcePlan: Boolean = false,) = reconcileDeadlineShiftsImpl(ws, forcePlan)
 
     /** Retries local writes set aside in [WriteQueue.FAILED] by moving them back to the outbox and flushing. */
-    suspend fun retryFailedWrites(): Int = queue.retrySetAside().also { if (it > 0) flushQueue() }
+    suspend fun retryFailedWrites(): Int = retryFailedWritesImpl()
 
     /** Discards local writes set aside in [WriteQueue.FAILED]. */
-    suspend fun dismissFailedWrites(): Int = queue.dismissSetAside()
-
-    /** Small Win #9: Legacy `:Basics` is only consulted when neither `Person {id:'me'}.anchors` nor local phone anchors exist. */
-    private fun legacyBasicsNeeded(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet): Boolean =
-        ws.personAnchors.isEmpty() && settings.phoneAnchors().isEmpty()
-
-    /** 38/2.2 The Basics are older than [Basics.STALE_MS] (or missing) in the copy the phone holds, and a refresh was not asked for within [Basics.REPEAT_GUARD_MS]. Unknown (memory not read yet): not due. */
-    private fun basicsDue(): Boolean {
-        val ws = currentWorkingSet() ?: return false
-        if (!legacyBasicsNeeded(ws)) return false
-        return Basics.state(ws.basicsAtMs, now) != Basics.State.FRESH && settings.pendingHandOffs().none { it.request == Basics.REQUEST && now - it.at < Basics.REPEAT_GUARD_MS }
-    }
+    suspend fun dismissFailedWrites(): Int = dismissFailedWritesImpl()
 
     /** 38/2.2 Something would go out with Hand over: what the card counts, the unsorted, the unsorted journal, or Basics that are due (the tab's button says "Open Gemini" when this is false). */
-    fun toHandOver(): Boolean {
-        val ws = currentWorkingSet()
-        return backlog().any || (ws != null && (ws.unsortedRaw + ws.unsortedInbox > 0 || ws.unsortedJournal > 0)) || basicsDue()
-    }
+    fun toHandOver(): Boolean = toHandOverImpl()
 
     /** 38/2.1 How many of the phone's changes Gemini must apply ([PhoneChange.forGemini]): the one number the card, the hand-over and its request use. */
-    fun phoneChangesWaiting(): Int = changes.all().count { it.forGemini }
+    fun phoneChangesWaiting(): Int = phoneChangesWaitingImpl()
 
     /**
      * 38/2.2 The one button of the Gemini tab: **everything that needs sorting goes in one hand-off, with no Queue first.** In this order: (1) the phone's changes are written to the graph (awaited: when that fails
@@ -2177,69 +1539,13 @@ class Memory internal constructor(
      * tray come after. They go out as one bundle ([copyWaiting]); what does not fit ([Offload.BUNDLE_MAX_ITEMS]) stays in the tray and the line names it. Not interactive: only queued and the tab is offered
      * (36/3.1). The person started it, so what it brings (Open Gemini, the helper's notices) is posted. Returns one line to tell them.
      */
-    suspend fun handOffBacklog(target: GeminiTarget = GeminiTarget.DEFAULT, interactive: Boolean = true, copyOnly: Boolean = false, autoReturn: Boolean = false): String {
-        val host = handOffHost ?: return "This device cannot open Gemini."
-        // 1. the phone's changes reach the graph first: Gemini reads the graph the moment it starts
-        var unsentNote: String? = null
-        if (phoneChangesWaiting() > 0) {
-            try { sendPhoneChanges(); flushQueue() } catch (e: CancellationException) { throw e } catch (e: Exception) { JarvisLog.w("Memory", "changes not sent before the hand-off", e) }
-            val notIn = changes.all().count { it.forGemini && it.status == ChangeStatus.UNSENT }
-            if (notIn > 0) unsentNote = "$notIn change${if (notIn == 1) "" else "s"} from the phone could not be written to your memory yet (no connection), so they stay on the phone and are not part of this hand-over."
-        }
-        val inGraph = changes.all().count { it.forGemini && it.status == ChangeStatus.SENT }
-        // 2. everything that waits, as the requests the skill listens for. They are rebuilt now (counts and ids move) and go first; the person's own requests follow.
-        val derived = ArrayList<TrayItem>()
-        fun derive(text: String, why: String) { derived += TrayItem("t$now-${derived.size}", text, now, Source.SYNC, why, emptyList(), null) }
-        val ready = settings.changesReady()
-        val ws = currentWorkingSet()
-        val graphTalks = ws?.sync?.capturesWaiting ?: 0
-        // a journal entry or a note is a Capture too: its id is known on the phone while it waits
-        val extraIds = changes.all().filter { it.transport == Transport.CAPTURE && it.waiting }.sortedBy { it.at }.mapNotNull { it.capture }
-        if (ready.isNotEmpty() || extraIds.isNotEmpty() || graphTalks > 0) {
-            derive(if (ready.isEmpty() && extraIds.isEmpty()) ChangesReady.waitingRequest(graphTalks) else ChangesReady.request(ready, extraIds, graphTalks), "talks waiting: ${ChangesReady.WHY}")
-        }
-        if (inGraph > 0) derive("$PHONE_REQUEST: $inGraph change${if (inGraph == 1) "" else "s"} from the phone waiting", "phone changes: $PHONE_WHY")
-        if (ws != null && ws.unsortedRaw + ws.unsortedInbox > 0) derive(SORT_REQUEST, "deep: sorting what was captured")
-        if (ws != null && ws.unsortedJournal > 0) derive(JOURNAL_SORT_REQUEST, "deep: sorting the journal")
-        if (basicsDue()) {
-            derive(Basics.REQUEST, "basics refresh: older than ${Basics.STALE_MS / 3_600_000L} hours or missing")
-            settings.basicsRequestedAt = now
-        }
-        // 40/4.2 what is neglected (asked or pushed back at the threshold) goes with the hand-over, once per change of the list (and at most every three days), only when the skill that is pasted can handle it
-        if (Contract.supports(ws?.handshake, Contract.F_NEGLECT)) {
-            val store = settings.neglect()
-            val th = settings.neglectThreshold
-            val sig = Neglect.signature(store, th)
-            if (sig.isNotEmpty() && (sig != settings.neglectSent || now - settings.neglectSentAt >= NEGLECT_REPEAT_MS)) {
-                Neglect.handOver(store, th, now, jarvis.agent.clock::localDate)?.let { derive(it, "neglect: items asked or pushed back $th or more times, ask the person") }
-                settings.neglectSent = sig; settings.neglectSentAt = now
-            }
-        }
-        val derivedTexts = derived.map { it.text }.toSet()
-        val mine = settings.waiting().filter { t -> t.text !in derivedTexts && !t.text.startsWith(ChangesReady.REQUEST) && !t.text.startsWith(PHONE_REQUEST) && !t.text.startsWith(Neglect.REQUEST) }
-        settings.clearWaiting()
-        (derived + mine).forEach { settings.addWaiting(it) }
-        if (ready.isNotEmpty()) settings.addHandedOverReady(ready)
-        settings.clearChangesReady(); host.clearChangesReady()
-        val note = copyWaiting(interactive, target, copyOnly = copyOnly, autoReturn = autoReturn)
-        return listOfNotNull(note, unsentNote).joinToString(" ")
-    }
+    suspend fun handOffBacklog(target: GeminiTarget = GeminiTarget.DEFAULT, interactive: Boolean = true, copyOnly: Boolean = false, autoReturn: Boolean = false): String = handOffBacklogImpl(target, interactive, copyOnly, autoReturn)
 
     /**
      * 30/4.3 The one quiet notification a day about what waits for Gemini, at the sort time (the evening wake). Not posted when nothing waits, when it was posted today already (or refused: the gate may keep
      * it for the digest), or when the person turned "N changes ready" off. Its tap is [handOffBacklog]. True when it was posted.
      */
-    internal fun dailyNotice(): Boolean {
-        val day = jarvis.agent.clock.localDate(now)
-        if (!settings.changesReadyNotice || settings.dailyNoticeDay == day) return false
-        val b = backlog()
-        if (!b.any) return false
-        settings.dailyNoticeDay = day
-        val title = b.title(now)
-        jarvis.chats.note(Message.ROUTE, title)
-        if (!admit(SpeakPolicy.Origin.DAILY_NOTICE, "daily-notice", title).interrupts) return false
-        return handOffHost?.changesReady(title, GeminiBacklog.noticeText(b, digestItems().size)) == true
-    }
+    internal fun dailyNotice(): Boolean = dailyNoticeImpl()
 
     /**
      * 30/5.1 The phone was unlocked ([ACTION_USER_PRESENT] on Android). The first unlock after the quiet window, once a day, is the morning: it wakes Jarvis for the brief (the gate and the batch decide whether
@@ -2249,41 +1555,13 @@ class Memory internal constructor(
      * 30/5.1 + 42/1.1 The phone was unlocked (`ACTION_USER_PRESENT` / interactive check on Android). Inside the morning band and outside quiet hours, once a day, it schedules the Morning Check-in in +3 s
      * using a short [MORNING_PENDING_MS] debounce without burning [MemorySettings.morningDay] before actual delivery.
      */
-    fun onUnlocked(): Boolean {
-        if (!enabled || !settings.proactive || !settings.neo4jConfigured) return false
-        val clock = jarvis.agent.clock
-        val today = clock.localDate(now)
-        val hour = clock.hour(now)
-        if (!Morning.due(hour, wakeRules().isQuiet(hour), today, settings.morningDay, jarvis.active.morningPlan)) return false
-        if (now < settings.morningPendingUntil) return false
-        settings.morningPendingUntil = now + MORNING_PENDING_MS
-        JarvisLog.i("Wake", "the first unlock of the day: scheduling morning check-in")
-        val plan = WakePlan(now + 3_000, WakeReason.MORNING)
-        jarvis.agent.schedule(WakeFeature.TIMER, plan.at, plan.payload())
-        nextWake.value = plan
-        return true
-    }
+    fun onUnlocked(): Boolean = onUnlockedImpl()
 
     /** 42/1.1 + 42/3.3 Marks today's Morning Check-in as delivered once speech starts or its fallback notification is posted. */
-    fun markMorningDelivered() {
-        val today = jarvis.agent.clock.localDate(now)
-        if (settings.morningDay != today) settings.morningDay = today
-        if (settings.morningPendingUntil != 0L) settings.morningPendingUntil = 0L
-        planNextWake()
-    }
-
-    /** 42/3.3 Marks a Morning or Afternoon Band-End check-in as delivered for today. */
-    private fun markBandEndDelivered(tag: String?) {
-        val band = tag?.removePrefix(BAND_END_TAG_PREFIX)?.takeIf { it.isNotEmpty() } ?: return
-        val key = "${jarvis.agent.clock.localDate(now)}:$band"
-        if (settings.bandEndKey != key) settings.bandEndKey = key
-    }
-
-    private fun isMorningTalk(o: com.kbhatiya999.jarvis.core.agent.Outcome.Speak): Boolean =
-        o.tag == MORNING_TAG || o.why == "woke: ${WakeReason.MORNING.name.lowercase()}"
+    fun markMorningDelivered() = markMorningDeliveredImpl()
 
     /** 57/1.2 Snapshot of state burned at the end of [wakeNow] / [onProactiveDelivered] so mid-speech audio-focus loss can revert it cleanly. */
-    private data class WakeBurn(
+    internal data class WakeBurn(
         val spokeAt: Long,
         val prevLastSpokeAt: Long,
         val prevMorningDay: String,
@@ -2296,60 +1574,19 @@ class Memory internal constructor(
     )
 
     @kotlin.concurrent.Volatile
-    private var pendingWakeBurn: WakeBurn? = null
+    internal var pendingWakeBurn: WakeBurn? = null
 
     @kotlin.concurrent.Volatile
-    private var attentionRefreshedAtMs: Long = 0L
+    internal var attentionRefreshedAtMs: Long = 0L
 
     @kotlin.concurrent.Volatile
-    private var activeAttentionItem: AttentionItem? = null
+    internal var activeAttentionItem: AttentionItem? = null
 
     @kotlin.concurrent.Volatile
-    private var attentionActionTaken: Boolean = false
+    internal var attentionActionTaken: Boolean = false
 
     /** Quick Fix Patch: Marks that a real write/capture/dispatch tool ran during the active attention pitch. */
-    fun markAttentionAction() {
-        if (activeAttentionItem != null || settings.wakeLog().pendingAttentionKey != null) {
-            attentionActionTaken = true
-        }
-    }
-
-    private fun onProactiveDelivered(o: com.kbhatiya999.jarvis.core.agent.Outcome.Speak) {
-        val morning = isMorningTalk(o)
-        val bandEnd = o.tag?.startsWith(BAND_END_TAG_PREFIX) == true
-        pendingWakeBurn = pendingWakeBurn?.let { it.copy(morningBurned = it.morningBurned || morning, bandEndBurned = it.bandEndBurned || bandEnd) }
-        if (morning) markMorningDelivered()
-        markBandEndDelivered(o.tag)
-    }
-
-    /** 42/3.3 Upcoming or active Band-End check-in (null when open essentials and band focus picks are closed or already checked in). */
-    private fun bandEndCheckIn(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?): BandEnd.CheckIn? {
-        val ws0 = ws ?: return null
-        val clock = jarvis.agent.clock
-        val day = clock.localDate(now)
-        val start = clock.parseLocal("${day}T00:00") ?: return null
-        val nowMin = ((now - start) / 60_000L).toInt().coerceIn(0, 1439)
-        return BandEnd.detect(resolvedBands(), todaySlots(ws0), ws0.deadlines, start, nowMin, settings.bandEndKey, day)
-    }
-
-    /** 42/3.3 Schedules the next Band-End checkpoint only when open essential routines or open band picks remain. */
-    private fun nextBandEndPlan(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?, rules: WakeRules, log: WakeLog): WakePlan? {
-        if (!rules.enabled || ws == null) return null
-        val clock = jarvis.agent.clock
-        val day = clock.localDate(now)
-        val start = clock.parseLocal("${day}T00:00") ?: return null
-        val nowMin = ((now - start) / 60_000L).toInt().coerceIn(0, 1439)
-        val scheduled = BandEnd.scheduledAt(resolvedBands(), todaySlots(ws), ws.deadlines, start, nowMin, settings.bandEndKey, day) ?: return null
-        val at = maxOf(scheduled.second, now + 30_000L, log.lastWakeAt + WakePlanner.WAKE_LOOP_GUARD_MS)
-        if (clock.localDate(at) != day) return null
-        return WakePlan(at, WakeReason.BAND_END, aboutId = scheduled.first.wire)
-    }
-
-    private fun morningCandidates(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> {
-        val cat = catalogue.value.takeIf { it.connection == connectionKey() }?.items.orEmpty()
-        val deadlineIds = ws?.deadlines.orEmpty().map { it.id }.toSet()
-        return MorningBrief.candidates(cat, excludingIds = deadlineIds)
-    }
+    fun markAttentionAction() = markAttentionActionImpl()
 
     /** What a "Hey Jarvis" from a Home routine opens with: the words for the voice session's instructions and its first cue. */
     class RoutineOpening(val instructions: String, val cue: String)
@@ -2359,329 +1596,37 @@ class Memory internal constructor(
      * one of the day opens with the morning brief (at most [Batch.Rules.maxSpoken] things: the urgent steps, the passed deadline asked once, the day's routine slots, the digest, or an unplanned-morning prompt).
      * Every item the opening mentions is marked answered in the ledger, so none of them is raised again. Nothing here asks a model.
      */
-    fun routineOpening(): RoutineOpening? {
-        val clock = jarvis.agent.clock
-        val day = clock.localDate(now)
-        settleRaised(Reaction.ANSWERED)
-        if (settings.morningDay == day || !jarvis.active.morningPlan) return null
-        settings.morningDay = day
-        settings.morningPendingUntil = 0L
-        val ws = currentWorkingSet()
-        val ledger = settings.ledger()
-        val budget = settings.budget()
-        val maxItems = settings.batchRules().maxSpoken
-        val passed = Climb.passed(ws, ledger, now, settings.overdueAsked()).take(1)
-        val dm = currentDayMode()
-        val slots = todaySlots(ws)
-        val steps = WakeCandidates.forDayMode(WakeCandidates.steps(ws, slots, now, settings.talkAbout(), jarvis.agent.timedReminders.exactMoveIds(), jarvis.agent.timedReminders.exactTimers(), ledger, dayMode = dm), dm)
-        val urgent = Batch.order(
-            WakeCandidates.entries(WakePlan(now, WakeReason.MORNING), ws, now, steps, slots.filterNot { DayMode.shouldSuppress(it.title, dm) }, ledger, settings.batchRules(), budget.voiceFromUrgency, null)
-                .map { it.candidate }.filter { it.origin.kind == SpeakPolicy.Kind.ITEM && it.urgency >= budget.voiceFromUrgency },
-        ).take((maxItems - passed.size).coerceAtLeast(1))
-        val openNormalRoutines = todaySlots(ws).any { it.open && it.visibility == "normal" }
-        val candidates = if (urgent.isEmpty() && !openNormalRoutines && passed.isEmpty()) morningCandidates(ws) else emptyList()
-        val text = MorningBrief.describe(
-            todaySlots(ws), passed.firstOrNull(), Digest.items(ledger, now, cardIds(ledger, ws)), clock::describe, maxItems,
-            hurdles = ws?.hurdles.orEmpty(), candidates = candidates,
-        )
-        val items = urgent.joinToString(" ") { c -> "- \"${c.title}\" (id ${c.id})" + (c.dueMs?.let { ", due ${clock.describe(it)}" } ?: "") + " [urgency ${c.urgency} of ${Urgency.MAX}]." }
-        // everything it mentions is answered by this very turn
-        val said = urgent + passed.map { SpeakPolicy.Candidate(it.id, SpeakPolicy.Origin.DEADLINE, it.urgency(now), it.dueMs, it.title) }
-        settings.saveLedger(ledger.with(said.map { Ledger.answeredRow(it, now, "opened the Home routine talk with it") }))
-        settings.addOverdueAsked(passed.map { it.id })
-        val instructions = "They woke you from a Home routine, and this is the first time today: open with the morning brief, in one short talk of at most $maxItems things, then listen. " +
-            (if (urgent.isNotEmpty()) "Urgent, in this order: $items " else "") + text
-        JarvisLog.i("Wake", "a Home routine opened the talk with the morning brief (${said.size} item(s))")
-        return RoutineOpening(instructions, "(They woke you from a routine: give the morning brief now.)")
-    }
+    fun routineOpening(): RoutineOpening? = routineOpeningImpl()
 
     /** Arms the one wake timer for the next look around (or cancels it when speaking up is off). Cheap: no reads. */
-    fun planNextWake() {
-        housekeepNeglect()
-        val existing = jarvis.agent.pending().firstOrNull { it.id == WakeFeature.TIMER }
-        val pendingUntil = settings.morningPendingUntil
-        if (pendingUntil > now && existing != null && existing.payload.startsWith(WakeReason.MORNING.name) && existing.at in (now - 10_000L)..pendingUntil) {
-            nextWake.value = WakePlan.parse(existing.at, existing.payload)
-            return
-        }
-        val ws = currentWorkingSet()
-        val rules = wakeRules()
-        val log = settings.wakeLog()
-        val pacer = settings.attentionPacer()
-        val slots = todaySlots(ws)
-        val todayStr = jarvis.agent.clock.localDate(now)
-        val startOfDayMs = jarvis.agent.clock.parseLocal("${todayStr}T00:00") ?: 0L
-        val dm = currentDayMode()
-        val attentionItems = if (rules.enabled) {
-            AttentionDetector.scan(
-                projectedCatalogue(), ws, now, jarvis.agent.clock::describe,
-                slots = slots, day = todayStr, pacer = pacer, neglect = settings.neglect(), startOfDayMs = startOfDayMs, dayMode = dm,
-            )
-        } else emptyList()
-        val attentionAt = if (rules.enabled) {
-            listOfNotNull(
-                AttentionPacer.nextEligibleAt(attentionItems, pacer, now),
-                CoachingModes.nextWakeAt(slots, todayStr, now, pacer, dayMode = dm),
-            ).minOrNull()
-        } else null
-        val attentionImminentHard = attentionItems.any { AttentionPacer.isFastLaneCutoff(it, now) }
-        var plan = WakePlanner.next(
-            now, ws, rules, log, settings.quietUntil, settings.geminiQuotaUntil, jarvis.agent.clock, jarvis.agent.timedReminders.exactMoveIds(),
-            exactTimers = jarvis.agent.timedReminders.exactTimers(), slots = slots, talkedAbout = settings.talkAbout(), ledger = settings.ledger(), asks = effectiveAsks(), derived = derivedRaises(ws),
-            morningDay = settings.morningDay, morningPendingUntil = pendingUntil,
-            bandEnd = nextBandEndPlan(ws, rules, log),
-            attentionAt = attentionAt,
-            attentionImminentHard = attentionImminentHard,
-        )
-        nightSortAt(ws)?.let { night -> if (plan != null && night < plan.at) plan = WakePlan(night, WakeReason.NIGHT_SORT) }
-        if (plan == null) {
-            if (existing != null) jarvis.agent.cancel(WakeFeature.TIMER)
-        } else if (existing == null || existing.at != plan.at || existing.payload != plan.payload()) {
-            jarvis.agent.schedule(WakeFeature.TIMER, plan.at, plan.payload())
-        }
-        nextWake.value = plan
-    }
-
-    /** Plan 59 + Small Win #3/#4: Picks 1 eligible [AttentionItem] (filtered by optional [kindFilter]) while respecting sleep/meeting/[AskWindows]. */
-    private fun selectAttentionPick(
-        ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?,
-        state: SpeakPolicy.State,
-        slots: List<RoutineSchedule.Slot> = todaySlots(ws),
-        kindFilter: String? = null,
-    ): AttentionItem? {
-        if (state.asleep || state.meeting || !state.canSpeak) return null
-        val store = settings.attentionPacer()
-        val todayStr = jarvis.agent.clock.localDate(now)
-        val startOfDayMs = jarvis.agent.clock.parseLocal("${todayStr}T00:00") ?: 0L
-        val items = AttentionDetector.scan(
-            projectedCatalogue(), ws, now, jarvis.agent.clock::describe,
-            slots = slots, day = todayStr, pacer = store, neglect = settings.neglect(), startOfDayMs = startOfDayMs, dayMode = currentDayMode(),
-        )
-        val queueCandidate = if (state.inUse == true && kindFilter == null) {
-            AttentionDetector.queuePromptItem(queueView(), now, settings.lastQueueVoiceNudgeMs)
-        } else null
-        val allItems = if (queueCandidate != null) items + queueCandidate else items
-        if (allItems.isEmpty()) return null
-        val base = if (!kindFilter.isNullOrBlank()) allItems.filter { it.kind.name.equals(kindFilter, ignoreCase = true) } else allItems
-        val eligible = AttentionPacer.eligible(base, store, now).filter { pick ->
-            if (pick.itemId == AttentionDetector.QUEUE_ITEM_ID) {
-                state.asks.isEmpty || AskWindows.closed(
-                    SpeakPolicy.Candidate(pick.itemId, SpeakPolicy.Origin.LOOK, Urgency.MAX, null, pick.title),
-                    state.asks, state.dayOfWeek, state.minute, settings.ledger(), state.dayStartMs,
-                ) == null
-            } else if (AttentionPacer.isImminentHard(pick, now) || pick.kind == AttentionKind.TRANSITION || pick.kind == AttentionKind.POST_EVENT || pick.kind == AttentionKind.ALIGNMENT_DRIFT || pick.kind == AttentionKind.NUANCE_FOLLOWUP || pick.rescue || state.asks.isEmpty) true
-            else AskWindows.closed(
-                SpeakPolicy.Candidate(
-                    pick.itemId,
-                    SpeakPolicy.Origin.LOOK,
-                    Urgency.MAX,
-                    pick.dueMs,
-                    if (pick.visibility == "normal") pick.title else "",
-                ),
-                state.asks, state.dayOfWeek, state.minute, settings.ledger(), state.dayStartMs,
-            ) == null
-        }.ifEmpty { if (!kindFilter.isNullOrBlank()) base else emptyList() }
-        return AttentionPacer.pick(eligible, store, now)
-    }
+    fun planNextWake() = planNextWakeImpl()
 
     /** Plan 59: Triggers an immediate `FLOOR` wake through [Agent.fire] for ADB/manual verification of live attention pitches. */
-    fun triggerAttentionNow(kindFilter: String? = null) {
-        val at = now
-        val filter = kindFilter?.trim()?.takeIf { it.isNotEmpty() }?.uppercase()
-        scope.launch {
-            val ws = refreshWorkingSet() ?: currentWorkingSet()
-            refreshCatalogueIfStale(force = true)
-            attentionRefreshedAtMs = now
-            val todayStr = jarvis.agent.clock.localDate(at)
-            val startOfDayMs = jarvis.agent.clock.parseLocal("${todayStr}T00:00") ?: 0L
-            val items = AttentionDetector.scan(
-                projectedCatalogue(), ws, at, jarvis.agent.clock::describe,
-                slots = todaySlots(ws), day = todayStr, pacer = settings.attentionPacer(), neglect = settings.neglect(), startOfDayMs = startOfDayMs, dayMode = currentDayMode(),
-            )
-            val driftCount = items.count { it.kind == AttentionKind.ALIGNMENT_DRIFT }
-            val filtered = if (filter != null) items.filter { it.kind.name == filter } else items
-            val pick = AttentionPacer.pick(filtered, settings.attentionPacer(), at) ?: if (filter != null) filtered.maxByOrNull { it.weight } else null
-            JarvisLog.i("Attention", "manual trigger: ${items.size} candidate(s) (alignment=$driftCount${filter?.let { ", filter=$it" }.orEmpty()}), top=${pick?.key ?: "none"} in ${attentionRefreshedAtMs - at} ms")
-            val moveMarker = if (filter != null) "$ATTENTION_FORCE_MOVE:$filter" else ATTENTION_FORCE_MOVE
-            jarvis.agent.fire(
-                com.kbhatiya999.jarvis.core.agent.Trigger.Timer(
-                    key = "attention:manual:$at",
-                    id = WakeFeature.TIMER,
-                    payload = WakePlan(at, WakeReason.FLOOR, moveId = moveMarker).payload(),
-                    scheduledAt = at,
-                ),
-            )
-        }
-    }
+    fun triggerAttentionNow(kindFilter: String? = null) = triggerAttentionNowImpl(kindFilter)
 
     /** Small Win #5: Returns all non-converted [AttentionItem]s sorted by weight DESC, dueMs ASC, and title ASC for `ReviewScreen`. */
-    fun readinessItems(): List<AttentionItem> {
-        val ws = currentWorkingSet()
-        val pacer = settings.attentionPacer()
-        val todayStr = jarvis.agent.clock.localDate(now)
-        val startOfDayMs = jarvis.agent.clock.parseLocal("${todayStr}T00:00") ?: 0L
-        return AttentionDetector.scan(
-            projectedCatalogue(), ws, now, jarvis.agent.clock::describe,
-            slots = todaySlots(ws), day = todayStr, pacer = pacer, neglect = settings.neglect(), startOfDayMs = startOfDayMs, dayMode = currentDayMode(),
-        )
-            .filter { (pacer.get(it.key)?.convertedAtMs ?: 0L) == 0L }
-            .sortedWith(
-                compareByDescending<AttentionItem> { it.weight }
-                    .thenBy { it.dueMs ?: Long.MAX_VALUE }
-                    .thenBy { it.title.lowercase() },
-            )
-    }
+    fun readinessItems(): List<AttentionItem> = readinessItemsImpl()
 
     /** Quick Win: Returns >7d unlinked `audit_mark: 'review'|'ungrounded'` clarify items suppressed from voice wakes. */
-    fun staleClarifyItems(): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> =
-        AttentionDetector.staleClarifyItems(projectedCatalogue(), currentWorkingSet(), now)
+    fun staleClarifyItems(): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> = staleClarifyItemsImpl()
 
     /** Plan 66 (`66/1.2`): Official PARA + Horizon 2 Areas of Focus diagnostic (pure facts, zero synthetic status labels). */
-    fun areaHealth(): AreaHealth.Report =
-        AreaHealth.scan(projectedCatalogue(), currentWorkingSet(), now, jarvis.agent.clock::localDate)
+    fun areaHealth(): AreaHealth.Report = areaHealthImpl()
 
     /** Plan 66 (`66/1.3`): 3-stage GTD Weekly Review summary (Get Clear -> Get Current -> Get Creative). */
-    fun weeklyReviewStages(): WeeklyReviewStages.Report {
-        val ws = currentWorkingSet()
-        val cards = decideCards()
-        val stalled = stalledProjects()
-        val tree = paraTree()
-        val areas = areaHealth()
-        return WeeklyReviewStages.build(
-            capturesWaiting = ws?.sync?.capturesWaiting ?: 0,
-            unsortedRaw = ws?.unsortedRaw ?: 0,
-            unsortedInbox = ws?.unsortedInbox ?: 0,
-            unsortedJournal = ws?.unsortedJournal ?: 0,
-            staleUngroundedCount = staleClarifyItems().size,
-            overdueNudgesCount = staleUndatedNudges().size,
-            stuckCount = cards.count { it.kind == Decide.Kind.STUCK },
-            waitingForCount = ws?.waitingFor?.size ?: 0,
-            activeProjects = tree.health.activeProjects,
-            projectCap = ParaHealth.ACTIVE_PROJECT_CAP,
-            stalledProjectsCount = stalled.size,
-            migrateCount = cards.count { it.kind == Decide.Kind.MIGRATE },
-            somedayMaybeCount = futureLog().size,
-            areaHealth = areas,
-        )
-    }
+    fun weeklyReviewStages(): WeeklyReviewStages.Report = weeklyReviewStagesImpl()
 
     /** 65/1.1 Returns active undated (`due_kind = 'none'`) tasks whose `next_nudge_at` is >48h overdue, kept out of `Now`/`Today` and surfaced in `Review`. */
-    fun staleUndatedNudges(): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> {
-        val ws = currentWorkingSet()
-        val out = ArrayList<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry>()
-        val seen = HashSet<String>()
-        projectedCatalogue().forEach { c ->
-            val active = c.status == null || c.status == "active"
-            val isTask = "Task" in c.kinds
-            if (!c.archived && c.visibility != "vault" && active && isTask && c.horizon != "future" && !Pause.paused(c.status, c.wakeAtMs, now)) {
-                val parked = CheckInScore.isParkedMilestone(
-                    status = c.status,
-                    waitingOn = c.waitingOn,
-                    parkedUntilMs = c.parkedUntilMs,
-                    wakeAtMs = c.wakeAtMs,
-                    dueMs = c.dueMs,
-                    blockerCount = c.blockedBy.size,
-                    actionableCount = c.nextActions ?: 1,
-                    now = now,
-                )
-                if (!parked && NowPicker.isStaleUndatedNudge(c.dueMs, c.dueKind == "hard", c.dueKind, c.nudgeMs, now)) {
-                    seen += c.id
-                    out += c
-                }
-            }
-        }
-        ws?.deadlines.orEmpty().forEach { d ->
-            if (d.id !in seen && d.visibility != "vault" && d.horizon != "future" && NowPicker.isStaleUndatedNudge(d, now)) {
-                seen += d.id
-                out += com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry(
-                    id = d.id,
-                    kinds = listOf("Task"),
-                    title = d.title,
-                    home = null,
-                    status = "active",
-                    visibility = d.visibility,
-                    dueMs = d.dueMs,
-                    dueKind = d.dueKind ?: if (d.hard) "hard" else "none",
-                    leadDays = d.leadDays,
-                    criticality = d.criticality,
-                    essential = d.essential,
-                    nudgeMs = d.nextNudgeMs,
-                    fit = d.fit,
-                    horizon = d.horizon,
-                    timeAnchor = d.timeAnchor,
-                    waitingOn = d.waitingOn,
-                    code = d.code,
-                    altCodes = d.altCodes,
-                    nudgeAction = d.nudgeAction,
-                    nudgeReason = d.nudgeReason,
-                    parkedUntilMs = d.parkedUntilMs,
-                )
-            }
-        }
-        return out.sortedBy { it.nudgeMs ?: Long.MAX_VALUE }
-    }
+    fun staleUndatedNudges(): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> = staleUndatedNudgesImpl()
 
     /** Quick Win: Dispatches an atomic `@jarvis` archive pass for stale ungrounded items with `autoReturn = true`. */
-    fun archiveStaleItems(items: List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry>): String {
-        if (items.isEmpty()) return "No stale ungrounded items to archive."
-        val host = handOffHost ?: return "This device cannot open Gemini."
-        val targets = items.map { c ->
-            buildString {
-                if (!c.code.isNullOrBlank()) append("${c.code} ")
-                append("id=${c.id}")
-                if (c.visibility == "normal" && c.title.isNotBlank()) append(" (“${c.title}”)")
-            }
-        }
-        val composed = GeminiPromptComposer.composeArchiveStale(targets, jarvis.agent.clock.nowForPrompt())
-        handOffStarted()
-        settings.addPendingHandOff(PendingHandOff(HandOff.requestOf(composed), now))
-        jarvis.chats.note(Message.ROUTE, "archive stale dispatched · ${items.joinToString(", ") { it.code ?: it.id }}")
-        scheduleFollowUp()
-        scope.launch {
-            val liveSync = kotlinx.coroutines.withTimeoutOrNull(1_500L) { readPhoneSyncVersion() }
-            if (liveSync != null) lastHandOffSyncVersion = liveSync
-        }
-        host.prepareForLaunch()
-        return if (settings.handOffInBrowser) host.dispatchOnWeb(composed, autoReturn = true) else host.dispatchHandOff(composed, interactive = true, target = GeminiTarget.DEFAULT, autoReturn = true)
-    }
+    fun archiveStaleItems(items: List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry>): String = archiveStaleItemsImpl(items)
 
     /** Small Win #5 + #7: Composes a `@jarvis` update for complex/nuanced [item], marks converted, and launches Chrome with `autoReturn = true`. */
-    fun dispatchAttentionFix(item: AttentionItem, decision: String): String {
-        val host = handOffHost ?: return "This device cannot open Gemini."
-        val clean = decision.trim().ifEmpty { item.openingLine }
-        val composed = GeminiPromptComposer.compose(
-            GeminiPromptComposer.Intent(
-                itemId = item.itemId,
-                code = item.code,
-                title = item.title,
-                kind = item.kind.name,
-                userDecision = clean,
-                rescue = item.rescue,
-            ),
-            jarvis.agent.clock.nowForPrompt(),
-        )
-        settings.saveAttentionPacer(AttentionPacer.onConverted(settings.attentionPacer(), item.key, now))
-        handOffStarted()
-        settings.addPendingHandOff(PendingHandOff(HandOff.requestOf(composed), now))
-        jarvis.chats.note(Message.ROUTE, "quick-fix dispatched · ${item.code ?: item.title.ifBlank { item.itemId }} · $clean")
-        scheduleFollowUp()
-        JarvisLog.i("Attention", "quick-fix dispatch ${item.key} (${composed.length} chars)")
-        return if (settings.handOffInBrowser) host.dispatchOnWeb(composed, autoReturn = true) else host.dispatchHandOff(composed, interactive = true, target = GeminiTarget.DEFAULT, autoReturn = true)
-    }
+    fun dispatchAttentionFix(item: AttentionItem, decision: String): String = dispatchAttentionFixImpl(item, decision)
 
     /** Small Win #7 + Quick Win Patch: Dispatches deterministic `essential` button taps in `ReviewScreen` safely through Gemini (`autoReturn = true`, respecting `inboxWall`). */
-    suspend fun dispatchDirectEssential(item: AttentionItem, essential: Boolean): String {
-        val spec = DirectKnob.Spec(essential = essential, summary = "essential=$essential")
-        return applyDirectKnobUpdate(
-            itemId = item.itemId,
-            title = item.title,
-            code = item.code,
-            kind = item.kind.name,
-            pacerKey = item.key,
-            spec = spec,
-            fromVoice = false,
-        )
-    }
+    suspend fun dispatchDirectEssential(item: AttentionItem, essential: Boolean): String = dispatchDirectEssentialImpl(item, essential)
 
     /** Large Win #1: Executes allowlisted single-node scalar updates via Tier A direct Cypher (`<1s`, zero Chrome), falling back to Tier B Chrome handover when needed. */
     fun voiceSetItemField(
@@ -2788,7 +1733,7 @@ class Memory internal constructor(
      * executes allowlisted scalar writes directly against Neo4j (`Tier A`: node + `:PhoneChange {status:'applied'}` + `PhoneSync` bump in ~300–500 ms),
      * and falls back to `Tier B` (`GeminiPromptComposer` + Chrome `autoReturn = true`) only when the target is ineligible or not yet in Neo4j.
      */
-    private suspend fun applyDirectKnobUpdate(
+    internal suspend fun applyDirectKnobUpdate(
         itemId: String,
         title: String,
         code: String? = null,
@@ -3461,7 +2406,7 @@ class Memory internal constructor(
      * 30/3.2 and 40/4.2 The latest raise got [reaction]: the ledger learns it, and each item in it is counted ([Neglect]): an answer ends the item's count; no answer or a "not now" is one more miss. A heavy item's
      * "not now" is the person's "not today" (40/4.3): it is settled as [Reaction.NOT_TODAY], counted apart (never a miss), and its step is tried again in the next ask window.
      */
-    private fun settleRaised(reaction: Reaction) {
+    internal fun settleRaised(reaction: Reaction) {
         val ledger = settings.ledger()
         val items = ledger.latestPendingItems()
         val heavy = currentWorkingSet()?.heavyIds.orEmpty()
@@ -3506,7 +2451,7 @@ class Memory internal constructor(
      * 40/4.2 What counts for the neglect store without a talk ending: a quiet notification nobody answered for a day is one miss; a `later` the person gave an item, and a planned step that lapsed unraised
      * (counted where it is noticed, [recomputeView]), are one push back each. A `later` is counted once (its id is remembered) and only from the day this started, so the old log is not counted at once.
      */
-    private fun housekeepNeglect() {
+    internal fun housekeepNeglect() {
         var n = settings.neglect()
         val (ledger, stale) = settings.ledger().settleStaleNotifications(now, STALE_NOTIFICATION_MS)
         if (stale.isNotEmpty()) {
@@ -5321,6 +4266,12 @@ class Memory internal constructor(
         band: String? = null,
         fit: String? = null,): EditNowResult = addProjectNextActionImpl(projectId, title, band, fit)
 
+    /** Set by the platform: what the phone senses, and how a talk reaches the person when it cannot be spoken. Null on iOS (on hold). */
+    var proactiveHost: ProactiveHost? = null
+
+    /** The next look around, as armed now (the screens show it); null when speaking up is off or nothing is armed yet. */
+    val nextWake = com.kbhatiya999.jarvis.core.Watchable<WakePlan?>(null)
+
     // ---- helpers
 
     /** The last few exchanges, so "done" after "check" makes sense. */
@@ -5333,7 +4284,7 @@ class Memory internal constructor(
 
     companion object {
         /** 31/3.4 At most this many suggestions are written to the ledger per read (the digest shows few). */
-        private const val SUGGESTION_ROWS_PER_READ = 10
+        internal const val SUGGESTION_ROWS_PER_READ = 10
 
         /** 21/4.5 The words the skill's `ask.phone` listens for, and why the hand-off is made. */
         const val PHONE_REQUEST = "check what the phone did"
@@ -5373,14 +4324,14 @@ class Memory internal constructor(
         private const val RETRY_MS = 15 * 60_000L
         /** 40/4.2 A quiet notification nobody answered for this long is one miss; the same neglect list is not handed over again inside this. */
         private const val STALE_NOTIFICATION_MS = 24 * 3_600_000L
-        private const val NEGLECT_REPEAT_MS = 3 * 86_400_000L
+        internal const val NEGLECT_REPEAT_MS = 3 * 86_400_000L
         /** A talk that could not be spoken is only said again, with its old words, within this long. */
         private const val RETRY_TALK_MAX_AGE_MS = 2 * 3_600_000L
         /** How many free OpenRouter models a test the person asked for checks. */
         internal const val FREE_TEST_MODELS = 2
         private const val MAX_WAIT_TRIES = 8
         private const val FOLLOW_UP_MS = 30 * 60_000L
-        private const val NIGHT_SORT_PILE = 15
+        internal const val NIGHT_SORT_PILE = 15
         internal const val VOICE_CONTEXT_MAX = 2500
         private const val DIGEST_DELAY_MS = 60_000L
         const val JOURNAL_SORT_REQUEST = "Please sort my journal: read the entries that are not sorted yet, file what they teach, add a mood reading to each, and mark them sorted."
@@ -5397,9 +4348,9 @@ class Memory internal constructor(
         /** 42/1.2 Tag on Morning Check-in [Outcome.Speak] and [WakeLog] retries. */
         const val MORNING_TAG = "morning"
         /** 42/3.3 Tag prefix on Band-End Check-in [Outcome.Speak] delivery callbacks. */
-        private const val BAND_END_TAG_PREFIX = "band_end:"
+        internal const val BAND_END_TAG_PREFIX = "band_end:"
         /** Plan 59: Move marker on `test_attention` wakes so manual verification bypasses lower-priority items and redundant WS refresh. */
-        private const val ATTENTION_FORCE_MOVE = "attention:force"
+        internal const val ATTENTION_FORCE_MOVE = "attention:force"
         private const val ATTENTION_FRESH_MS = 30_000L
     }
 }
