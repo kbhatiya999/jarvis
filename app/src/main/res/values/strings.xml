@@ -4,6 +4,26 @@
     <string name="gemini_watcher_description">Lets Jarvis notice app switches for Active mode (reading only which app is in front, never screen contents) and, when you hand work to Gemini or tap Sign in with Aura, work in the Gemini app or Chrome on the Gemini page (gemini.google.com) or Aura sign-in pages. Ignores all other pages and keeps nothing it reads except Gemini answers you asked for.</string>
     <string name="a11y_tile_label">Jarvis accessibility</string>
     <string name="talk_tile_label">Talk to Jarvis</string>
+    <string name="active_mode_tile_label">Jarvis Active Mode</string>
+    <string name="active_mode_shortcut_short_label">Active Mode</string>
+    <string name="active_mode_shortcut_long_label">Start Active Mode</string>
+    <string name="hyper_mode_tile_label">Jarvis Hyper Mode</string>
+    <string name="hyper_mode_shortcut_short_label">Hyper Mode</string>
+    <string name="hyper_mode_shortcut_long_label">Start Hyper Mode</string>
     <string name="talk_launcher_label">Jarvis Talk</string>
     <string name="routine_listener_label">Hey Jarvis (Google Home routine)</string>
+    <string-array name="active_mode_feature_synonyms">
+        <item>Active Mode</item>
+        <item>Start Active Mode</item>
+        <item>Jarvis Active Mode</item>
+        <item>Listening Mode</item>
+        <item>Voice Listener</item>
+        <item>Wake Daemon</item>
+    </string-array>
+    <string-array name="hyper_mode_feature_synonyms">
+        <item>Hyper Mode</item>
+        <item>Start Hyper Mode</item>
+        <item>Jarvis Hyper Mode</item>
+        <item>Continuous Listener</item>
+    </string-array>
 </resources>

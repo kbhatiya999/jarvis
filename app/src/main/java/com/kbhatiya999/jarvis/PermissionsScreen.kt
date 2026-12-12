@@ -59,10 +59,28 @@ internal fun openBatterySettings(context: Context) {
 
 internal fun openAssistantSettings(context: Context) {
     try {
-        context.startActivity(JarvisAssistant.settingsIntent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        context.startActivity(Intent(AndroidSettings.ACTION_VOICE_INPUT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: Exception) {
-        context.startActivity(Intent(AndroidSettings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            context.startActivity(Intent(AndroidSettings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+            context.startActivity(Intent(AndroidSettings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
     }
+}
+
+private fun isAssistantRoleHeld(context: Context): Boolean {
+    val roleHeld = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        try {
+            context.getSystemService(android.app.role.RoleManager::class.java)
+                ?.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT) == true
+        } catch (_: Exception) {
+            false
+        }
+    } else {
+        false
+    }
+    return roleHeld || JarvisAssistant.isDefault(context)
 }
 
 internal fun openAccessibilitySettings(context: Context) {
@@ -91,7 +109,6 @@ internal data class PermissionStatus(
             notifications,
             calendar,
             batteryUnrestricted,
-            defaultAssistant,
             notificationAccess,
             accessibility,
         )
@@ -105,7 +122,7 @@ internal fun readPermissionStatus(context: Context): PermissionStatus = Permissi
     notifications = areNotificationsEnabled(context),
     calendar = AndroidCalendar.permitted(context),
     batteryUnrestricted = isBatteryUnrestricted(context),
-    defaultAssistant = JarvisAssistant.isDefault(context),
+    defaultAssistant = isAssistantRoleHeld(context),
     notificationAccess = RoutineListener.hasAccess(context),
     accessibility = GeminiAccountWatcher.isEnabled(context),
 )
@@ -126,8 +143,8 @@ internal fun rememberPermissionStatus(): Pair<PermissionStatus, () -> Unit> {
 internal fun permissionsSummary(): String {
     val (status, _) = rememberPermissionStatus()
     val total = status.all.size
-    return if (status.missingCount == 0) "All $total on · mic, alerts, calendar, battery, assistant, accessibility"
-    else "${status.grantedCount} of $total on · mic, notifications, battery, assistant, accessibility"
+    return if (status.missingCount == 0) "All $total required on · mic, alerts, calendar, battery, a11y"
+    else "${status.grantedCount} of $total on · mic, notifications, battery, accessibility"
 }
 
 @Composable
@@ -202,12 +219,6 @@ fun PermissionsScreen(vm: JarvisViewModel) {
                 onClick = { openBatterySettings(context) },
             )
             PermissionRow(
-                title = "Default Digital Assistant",
-                detail = "Hold the power button or swipe a bottom corner to wake Jarvis, even locked",
-                on = status.defaultAssistant,
-                onClick = { openAssistantSettings(context) },
-            )
-            PermissionRow(
                 title = "Notification access",
                 detail = "Lets the Hey Google routine notification wake Jarvis",
                 on = status.notificationAccess,
@@ -220,6 +231,22 @@ fun PermissionsScreen(vm: JarvisViewModel) {
                 last = true,
                 onClick = { openAccessibilitySettings(context) },
             )
+        }
+        Group("Optional") {
+            PrefRow(
+                "Default Digital Assistant",
+                "Optional: enables lock-screen power-button wake without unlocking (replaces Gemini on power-button gesture).",
+                onClick = { openAssistantSettings(context) },
+                last = true,
+            ) {
+                androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Chip("Optional", ChipKind.Neutral)
+                    Chip(if (status.defaultAssistant) "On" else "Off", if (status.defaultAssistant) ChipKind.Ok else ChipKind.Neutral)
+                }
+            }
+            GroupActions {
+                AppButton("Open Assistant Settings", ButtonKind.Open, compact = true) { openAssistantSettings(context) }
+            }
         }
         Block("Payment apps & quick toggle") {
             Hint("When Jarvis accessibility is on, a standing status-bar icon is shown. Turn on the \"Jarvis\" Accessibility shortcut or add the \"Jarvis accessibility\" Quick Settings tile to toggle it off fast before banking or payment apps.")

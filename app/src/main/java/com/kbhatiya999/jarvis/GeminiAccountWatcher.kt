@@ -7,8 +7,9 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.ComponentName
-import android.content.Intent
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Path
 import android.graphics.Rect
 import android.os.Bundle
@@ -104,6 +105,7 @@ class GeminiAccountWatcher : AccessibilityService() {
         if (run != null) setActiveServiceInfo() else setIdleServiceInfo()
         showActiveNotification(this)
         refreshTile(this)
+        A11yFloatingDot.sync(this, enabled = true)
         if (run != null) kick()
     }
 
@@ -113,6 +115,7 @@ class GeminiAccountWatcher : AccessibilityService() {
         syncWatchJob?.cancel()
         cancelActiveNotification(this)
         refreshTile(this)
+        A11yFloatingDot.sync(this, enabled = false)
         return super.onUnbind(intent)
     }
 
@@ -129,6 +132,7 @@ class GeminiAccountWatcher : AccessibilityService() {
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             AppWatcher.onWindowStateChanged(this, event)
         }
+        GoogleHomeRoutineSetupAutomator.onAccessibilityEvent(this, event)
         if (run != null) step()
     }
 
@@ -1329,7 +1333,7 @@ class GeminiAccountWatcher : AccessibilityService() {
         private val SENDING = setOf(Step.SEND, Step.WAIT_REPLY, Step.READ_REPLY, Step.SPEAK, Step.LIVE)
         private const val COPIED = "Your request is still copied: paste it where it belongs."
         private const val CHANNEL = "gemini-account"
-        private const val A11Y_CHANNEL = "a11y-status"
+        private const val A11Y_CHANNEL = "a11y-status-v2"
         private const val A11Y_NOTIFICATION_ID = 11
         @Volatile private var run: Run? = null
         @Volatile private var instance: GeminiAccountWatcher? = null
@@ -1347,6 +1351,49 @@ class GeminiAccountWatcher : AccessibilityService() {
             }
         }
 
+        /** Temporarily enables full window/content events for GoogleHomeRoutineSetupAutomator. */
+        fun setHomeSetupActive(active: Boolean) {
+            val inst = instance ?: return
+            if (active) inst.setActiveServiceInfo() else if (run == null) inst.setIdleServiceInfo()
+        }
+
+        internal fun activeInstance(): GeminiAccountWatcher? = instance
+
+        internal fun postHomeSetupNotification(context: Context) {
+            if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+            val nm = context.getSystemService(NotificationManager::class.java) ?: return
+            nm.createNotificationChannel(
+                NotificationChannel(A11Y_CHANNEL, "Accessibility status", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    setShowBadge(false)
+                    setSound(null, null)
+                    enableVibration(false)
+                },
+            )
+            val cancel = PendingIntent.getBroadcast(
+                context,
+                16,
+                Intent(context, GoogleHomeSetupCancelReceiver::class.java),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            nm.notify(
+                HOME_SETUP_NOTIFICATION_ID,
+                NotificationCompat.Builder(context, A11Y_CHANNEL)
+                    .setSmallIcon(R.drawable.ic_a11y_status)
+                    .setContentTitle("Setting up Google Home wake")
+                    .setContentText("Auto-configuring \"Activate listener\" routine (90s timeout)")
+                    .setOngoing(true)
+                    .setSilent(true)
+                    .addAction(0, "Cancel", cancel)
+                    .build(),
+            )
+        }
+
+        internal fun cancelHomeSetupNotification(context: Context) {
+            context.getSystemService(NotificationManager::class.java)?.cancel(HOME_SETUP_NOTIFICATION_ID)
+        }
+
+        private const val HOME_SETUP_NOTIFICATION_ID = 4303
+
         /** Turns off the unified Accessibility service immediately (for payment apps, etc.) and clears status indicators. */
         fun disable(context: Context): Boolean {
             val inst = instance
@@ -1355,20 +1402,27 @@ class GeminiAccountWatcher : AccessibilityService() {
             inst?.disableSelf()
             cancelActiveNotification(context)
             refreshTile(context)
+            A11yFloatingDot.sync(context, enabled = false)
             return inst != null
         }
 
-        /** Reconciles the standing status-bar notification and Quick Settings tile with live OS Accessibility state. */
+        /** Reconciles the standing status-bar notification, Quick Settings tile, and floating dot with live OS Accessibility state. */
         fun syncIndicator(context: Context) {
-            if (isEnabled(context)) showActiveNotification(context) else cancelActiveNotification(context)
+            val enabled = isEnabled(context)
+            if (enabled) showActiveNotification(context) else cancelActiveNotification(context)
             refreshTile(context)
+            A11yFloatingDot.sync(context, enabled = enabled)
         }
 
         internal fun showActiveNotification(context: Context) {
             if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
             val nm = context.getSystemService(NotificationManager::class.java) ?: return
             nm.createNotificationChannel(
-                NotificationChannel(A11Y_CHANNEL, "Accessibility status", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) },
+                NotificationChannel(A11Y_CHANNEL, "Accessibility status", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    setShowBadge(false)
+                    setSound(null, null)
+                    enableVibration(false)
+                },
             )
             val openSettings = PendingIntent.getActivity(
                 context, 11,

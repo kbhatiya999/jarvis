@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <capability android:name="actions.intent.OPEN_APP_FEATURE">
+        <intent
+            android:action="com.kbhatiya999.jarvis.ACTION_START_ACTIVE_MODE"
+            android:targetClass="com.kbhatiya999.jarvis.MainActivity"
+            android:targetPackage="com.kbhatiya999.jarvis">
+            <parameter
+                android:key="feature"
+                android:name="feature" />
+        </intent>
+    </capability>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_notification"
+        android:shortcutId="start_active_mode"
+        android:shortcutLongLabel="@string/active_mode_shortcut_long_label"
+        android:shortcutShortLabel="@string/active_mode_shortcut_short_label">
+        <intent
+            android:action="com.kbhatiya999.jarvis.ACTION_START_ACTIVE_MODE"
+            android:targetClass="com.kbhatiya999.jarvis.MainActivity"
+            android:targetPackage="com.kbhatiya999.jarvis" />
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="@array/active_mode_feature_synonyms" />
+        </capability-binding>
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_notification"
+        android:shortcutId="start_hyper_mode"
+        android:shortcutLongLabel="@string/hyper_mode_shortcut_long_label"
+        android:shortcutShortLabel="@string/hyper_mode_shortcut_short_label">
+        <intent
+            android:action="com.kbhatiya999.jarvis.ACTION_START_HYPER_MODE"
+            android:targetClass="com.kbhatiya999.jarvis.MainActivity"
+            android:targetPackage="com.kbhatiya999.jarvis" />
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="@array/hyper_mode_feature_synonyms" />
+        </capability-binding>
+    </shortcut>
+</shortcuts>

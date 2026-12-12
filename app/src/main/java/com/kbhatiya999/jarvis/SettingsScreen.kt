@@ -39,7 +39,20 @@ fun SettingsScreen(vm: JarvisViewModel) {
     val ws = vm.jarvis.memory.workingSet.observe()?.takeIf { vm.jarvis.memory.currentWorkingSet() != null }
     val steps = rememberSetupSteps(vm)
     val (done, total) = SetupGuide.progress(steps)
+    var query by remember { mutableStateOf("") }
+    val q = query.trim()
     Page("Settings", onBack = { vm.closeScreen() }) {
+        androidx.compose.material3.OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("Search settings…") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (q.isNotEmpty()) {
+            SettingsSearchResults(vm, q, settings, skillSummary(settings, ws))
+            return@Page
+        }
         if (!SetupGuide.complete(steps)) {
             Block(tone = CardTone.Highlight) {
                 Text("Finish setting up", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
@@ -50,12 +63,14 @@ fun SettingsScreen(vm: JarvisViewModel) {
         }
 
         EveryDayRows(vm)
+        VoiceRoutineTriggersCard(vm, settings)
         PhoneCopyRows(vm)
 
         Group("Gemini") {
             PrefRow("Sync", "Waiting queue, Horizon snapshot, Reconnect, and Test", onClick = { vm.open("gemini", "settings") }) { if (geminiTabBadge(vm)) Chip("Waiting", ChipKind.Warn) }
             PrefRow("Connector", if (settings.connectorAdded) "${com.kbhatiya999.jarvis.core.memory.GeminiSkill.CONNECTOR_NAME}, added" else "Not added yet in Gemini", onClick = { vm.open("gemini-connector", "settings") }) { Chip(if (settings.connectorAdded) "Added" else "To do", if (settings.connectorAdded) ChipKind.Ok else ChipKind.Warn) }
             PrefRow("Skill", skillSummary(settings, ws), onClick = { vm.open("gemini-skill", "settings") }) { SkillChip(settings, ws) }
+            PrefRow("Google Home Automation", "Hey Google routine wake & lock-screen setup", onClick = { vm.open("routine", "settings") })
             PrefRow("Automation", "Gemini helper, hand-off routing, and auto-fill", onClick = { vm.open("gemini-automation", "settings") })
             PrefRow("Memory", memorySummary(settings), onClick = { vm.open("memory", "settings") }, last = true) { MemoryChip(settings) }
         }
@@ -81,6 +96,141 @@ fun SettingsScreen(vm: JarvisViewModel) {
             PrefRow("Diagnostics", "Self-check, logs, phone copy snapshot, run setup again", onClick = { vm.open("advanced", "settings") })
             PrefRow("Help", "How Jarvis works in everyday moments", onClick = { vm.open("help", "settings") }, last = true)
         }
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun SettingsSearchResults(
+    vm: JarvisViewModel,
+    q: String,
+    settings: MemorySettings,
+    skillSummaryLine: String,
+) {
+    settings.live()
+    val allRows = listOf(
+        Triple("Sync", "Waiting queue, Horizon snapshot, Reconnect, and Test", "gemini"),
+        Triple("Connector", if (settings.connectorAdded) "${com.kbhatiya999.jarvis.core.memory.GeminiSkill.CONNECTOR_NAME}, added" else "Not added yet in Gemini", "gemini-connector"),
+        Triple("Skill", skillSummaryLine, "gemini-skill"),
+        Triple("Google Home Automation", "Hey Google routine wake & lock-screen setup", "routine"),
+        Triple("Automation", "Gemini helper, hand-off routing, and auto-fill", "gemini-automation"),
+        Triple("Memory", memorySummary(settings), "memory"),
+        Triple("Voice", talkingSummary(vm), "talking"),
+        Triple("Proactive", jarvisSummary(vm), "jarvis"),
+        Triple("Limits", "Last 7 days, talk limits, ask windows, snapshot cooldowns, reviews", "coaching-limits"),
+        Triple("Google accounts", settings.webEmail() ?: "Not set: the email you use with Gemini", "google-account"),
+        Triple("API keys", keysSummary(settings), "accounts"),
+        Triple("Models", modelsSummary(settings), "models"),
+        Triple("Usage", "Model call prompts, token sizes, and recent calls", "calls"),
+        Triple("Permissions", permissionsSummary(), "permissions"),
+        Triple("Privacy", "Talk recordings, chats kept on this phone, export your memory", "privacy"),
+        Triple("Languages", languageSummary(vm), "languages"),
+        Triple("Appearance", themeSummary(), "appearance"),
+        Triple("Diagnostics", "Self-check, logs, phone copy snapshot, run setup again", "advanced"),
+        Triple("Help", "How Jarvis works in everyday moments", "help"),
+    )
+    val matches = allRows.filter { (t, d, _) -> t.contains(q, ignoreCase = true) || d.contains(q, ignoreCase = true) }
+    Group("Results") {
+        if (matches.isEmpty()) {
+            GroupNote("No matching settings.")
+        } else {
+            matches.forEachIndexed { idx, (t, d, route) ->
+                PrefRow(t, d, onClick = { vm.open(route, "settings") }, last = idx == matches.lastIndex)
+            }
+        }
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun VoiceRoutineTriggersCard(vm: JarvisViewModel, settings: MemorySettings) {
+    settings.live()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    fun copyText(label: String) {
+        clipboard.setText(androidx.compose.ui.text.AnnotatedString(label))
+        android.widget.Toast.makeText(context, "Copied: $label", android.widget.Toast.LENGTH_SHORT).show()
+    }
+    fun triggerMode(hyper: Boolean) {
+        val mic = androidx.core.content.ContextCompat.checkSelfPermission(
+            context,
+            android.Manifest.permission.RECORD_AUDIO,
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!mic) {
+            vm.open("permissions", "settings")
+            return
+        }
+        val appSettings = Settings(context)
+        appSettings.activeEnabled = true
+        if (hyper) appSettings.hyper = true
+        if (!ActiveModeService.running) ActiveModeService.start(context)
+        ActiveModeService.refreshWake(context)
+        val msg = if (hyper) "Hyper Mode started via external trigger" else "Active Mode started via external trigger"
+        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+    }
+
+    Block {
+        Text("Voice & Routine Triggers", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+        androidx.compose.foundation.layout.Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            Text(
+                "Auto-start Active Mode when Jarvis opens",
+                color = Ui.Text,
+                fontSize = 14.sp,
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+            )
+            androidx.compose.material3.Switch(
+                checked = settings.wakeActiveOnOpen,
+                onCheckedChange = { settings.wakeActiveOnOpen = it },
+            )
+        }
+        var routineStarter by remember { mutableStateOf("Activate listener") }
+        androidx.compose.material3.OutlinedTextField(
+            value = routineStarter,
+            onValueChange = { routineStarter = it },
+            label = { Text("Google Home starter phrase") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            AppButton("Test Active Mode", ButtonKind.Open, compact = true) {
+                triggerMode(hyper = false)
+            }
+            AppButton("Test Hyper Mode", ButtonKind.Open, compact = true) {
+                triggerMode(hyper = true)
+            }
+        }
+        AppButton("Auto-Setup Google Home Wake (Accessibility)", ButtonKind.Primary, compact = true) {
+            GoogleHomeRoutineSetupAutomator.start(context, routineStarter)
+        }
+        Text("Tap to copy Gemini test phrases:", color = Ui.Muted, fontSize = 12.sp)
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            listOf(
+                "Open Active Mode in Jarvis",
+                "Open Voice Listener in Jarvis",
+                "Open Hyper Mode in Jarvis",
+                "jarvis://active-mode",
+                "jarvis://hyper-mode",
+            ).forEach { phrase ->
+                AppButton("Copy: $phrase", ButtonKind.Open, compact = true) {
+                    copyText(phrase)
+                }
+            }
+        }
+        Text(
+            "Google Home Personal Routine: add non-persona starter \"Activate listener\" → action Open app → Jarvis.",
+            color = Ui.Muted,
+            fontSize = 12.sp,
+        )
     }
 }
 

@@ -49,7 +49,7 @@ class SettingsLayoutGuardTest {
         assertTrue(rows.size >= 8, "the page rows were read: $rows")
         assertEquals(emptyList(), rows.filter { it.second.startsWith("onClick") || it.second == "null" }.map { it.first }, "every row has a description")
         val titles = rows.map { it.first }
-        assertEquals(listOf("Sync", "Connector", "Skill", "Automation", "Memory", "Voice", "Proactive", "Limits", "Google accounts", "API keys", "Models", "Usage", "Permissions", "Privacy", "Languages", "Appearance", "Diagnostics", "Help"), titles.filter { it != "Change this list" }, "every Settings screen is a single clear noun")
+        assertEquals(listOf("Sync", "Connector", "Skill", "Google Home Automation", "Automation", "Memory", "Voice", "Proactive", "Limits", "Google accounts", "API keys", "Models", "Usage", "Permissions", "Privacy", "Languages", "Appearance", "Diagnostics", "Help"), titles.filter { it != "Change this list" }, "every Settings screen is a single clear noun")
         val groupTitles = Regex("""Group\("([^"]+)"\)""").findAll(settings).map { it.groupValues[1] }.toList()
         assertTrue((titles + groupTitles).none { '&' in it }, "zero '&' in Settings group or row labels")
     }

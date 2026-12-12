@@ -6,6 +6,7 @@ import com.kbhatiya999.jarvis.core.ActiveMode
 /** Active mode settings, kept by the shared [ActiveMode] (the same rules as on iPhone). */
 class Settings(context: Context) {
     private val active: ActiveMode = AndroidPlatform.jarvis(context).active
+    private val memorySettings = AndroidPlatform.jarvis(context).memory.settings
 
     init {
         // Up to 0.6.0 these lived in SharedPreferences "jarvis_settings": copy them over once.
@@ -27,4 +28,5 @@ class Settings(context: Context) {
     var listenSeconds by active::listenSeconds
     var speakWhenLocked by active::speakWhenLocked
     var interruptMode by active::interruptMode
+    var wakeActiveOnOpen by memorySettings::wakeActiveOnOpen
 }

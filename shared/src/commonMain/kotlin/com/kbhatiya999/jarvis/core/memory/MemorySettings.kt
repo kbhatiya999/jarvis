@@ -86,6 +86,11 @@ class MemorySettings(
         get() = store.get("oauth_signed_in") == "true"
         set(v) { store.set("oauth_signed_in", v.toString()); if (!v) forgetGraphChecks(); bump() }
 
+    /** 71b/1.1 Auto-start Active Mode when Jarvis opens (e.g. from a Google Home Routine or launcher). */
+    var wakeActiveOnOpen: Boolean
+        get() = store.get("wake_active_on_open") != "false"
+        set(v) { store.set("wake_active_on_open", v.toString()); bump() }
+
     var neo4jUrl: String
         get() = store.get("neo4j_url").orEmpty()
         set(v) { store.set("neo4j_url", v.trim().ifEmpty { null }); forgetGraphChecks(); bump() }

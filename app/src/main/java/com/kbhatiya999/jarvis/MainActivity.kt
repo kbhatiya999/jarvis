@@ -74,14 +74,13 @@ class MainActivity : ComponentActivity() {
 
     /** A screen to open once in front (the browser sent the user back from Aura's sign-in). */
     private var openOnResume: String? = null
+    private var startActiveModeOnResume = false
+    private var startHyperModeOnResume = false
+    private var wakeActiveOnMainOnResume = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        talkOnResume = intent?.getBooleanExtra(EXTRA_TALK, false) == true
-        rantOnResume = intent?.getBooleanExtra("test_rant", false) == true
-        attentionOnResume = intent?.getBooleanExtra("test_attention", false) == true
-        attentionKindOnResume = intent?.getStringExtra("test_attention_kind")
-        openOnResume = intent?.getStringExtra(EXTRA_OPEN)
+        absorbIntent(intent)
         enableEdgeToEdge()
         ThemeStore.init(this) // before the first screen: the colours are chosen before anything is drawn
         AndroidPlatform.jarvis(this)
@@ -174,6 +173,11 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        absorbIntent(intent)
+    }
+
+    private fun absorbIntent(intent: Intent?) {
+        if (intent == null) return
         if (intent.getBooleanExtra(EXTRA_TALK, false)) talkOnResume = true
         if (intent.getBooleanExtra("test_rant", false)) rantOnResume = true
         if (intent.getBooleanExtra("test_attention", false)) {
@@ -181,6 +185,25 @@ class MainActivity : ComponentActivity() {
             attentionKindOnResume = intent.getStringExtra("test_attention_kind")
         }
         intent.getStringExtra(EXTRA_OPEN)?.let { openOnResume = it }
+        if (isStartHyperModeIntent(intent)) {
+            startHyperModeOnResume = true
+        } else if (isStartActiveModeIntent(intent)) {
+            startActiveModeOnResume = true
+        } else if (intent.action == Intent.ACTION_MAIN) {
+            wakeActiveOnMainOnResume = true
+        }
+    }
+
+    private fun isStartActiveModeIntent(intent: Intent): Boolean {
+        if (intent.action == ACTION_START_ACTIVE_MODE) return true
+        val data = intent.data ?: return false
+        return intent.action == Intent.ACTION_VIEW && data.scheme == "jarvis" && data.host == "active-mode"
+    }
+
+    private fun isStartHyperModeIntent(intent: Intent): Boolean {
+        if (intent.action == ACTION_START_HYPER_MODE) return true
+        val data = intent.data ?: return false
+        return intent.action == Intent.ACTION_VIEW && data.scheme == "jarvis" && data.host == "hyper-mode"
     }
 
     override fun onStart() {
@@ -210,6 +233,32 @@ class MainActivity : ComponentActivity() {
         // Active mode can only (re)start while the app is in front, e.g. after a reboot.
         val settings = Settings(this)
         val mic = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val startHyperMode = startHyperModeOnResume
+        startHyperModeOnResume = false
+        val startActiveMode = startActiveModeOnResume
+        startActiveModeOnResume = false
+        val wakeOnMain = wakeActiveOnMainOnResume
+        wakeActiveOnMainOnResume = false
+        if (startHyperMode) {
+            if (mic) {
+                settings.activeEnabled = true
+                settings.hyper = true
+                if (!ActiveModeService.running) ActiveModeService.start(this)
+                ActiveModeService.refreshWake(this)
+                android.widget.Toast.makeText(this, "Hyper Mode started via external trigger", android.widget.Toast.LENGTH_LONG).show()
+            } else {
+                openOnResume = openOnResume ?: "permissions"
+            }
+        } else if (startActiveMode || (wakeOnMain && settings.wakeActiveOnOpen)) {
+            if (mic) {
+                settings.activeEnabled = true
+                if (!ActiveModeService.running) ActiveModeService.start(this)
+                ActiveModeService.refreshWake(this)
+                android.widget.Toast.makeText(this, "Active Mode started via external trigger", android.widget.Toast.LENGTH_LONG).show()
+            } else if (startActiveMode) {
+                openOnResume = openOnResume ?: "permissions"
+            }
+        }
         if (settings.activeEnabled && mic && !ActiveModeService.running) ActiveModeService.start(this)
         if (talkOnResume && mic) ViewModelProvider(this)[JarvisViewModel::class.java].talkNow()
         talkOnResume = false
@@ -236,6 +285,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_TALK = "talk"
         const val EXTRA_OPEN = "open"
+        const val ACTION_START_ACTIVE_MODE = "com.kbhatiya999.jarvis.ACTION_START_ACTIVE_MODE"
+        const val ACTION_START_HYPER_MODE = "com.kbhatiya999.jarvis.ACTION_START_HYPER_MODE"
         @Volatile var inForeground: Boolean = false
             private set
     }

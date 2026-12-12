@@ -111,6 +111,29 @@ private fun Overview(vm: JarvisViewModel, steps: List<SetupStep>, open: (SetupSt
             },
             key = "setup-overview", showNav = false, startAt = steps.indexOfFirst { it.state == StepState.CURRENT }.coerceAtLeast(0),
         )
+        val context = LocalContext.current
+        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        var skipVoiceTriggers by remember { mutableStateOf(false) }
+        if (!skipVoiceTriggers) {
+            Block {
+                Text("Voice & Routine Triggers (optional)", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Hint("Set up Gemini / Google Home voice triggers to wake Jarvis hands-free.")
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AppButton("Auto-Setup Google Home Wake", ButtonKind.Primary, compact = true) {
+                        GoogleHomeRoutineSetupAutomator.start(context)
+                    }
+                    AppButton("Test Active Mode", ButtonKind.Open, compact = true) {
+                        context.startActivity(android.content.Intent(MainActivity.ACTION_START_ACTIVE_MODE).setPackage(context.packageName))
+                    }
+                    AppButton("Copy phrase", ButtonKind.Secondary, compact = true) {
+                        clipboard.setText(androidx.compose.ui.text.AnnotatedString("Open Active Mode in Jarvis"))
+                    }
+                    AppButton("Skip for now", ButtonKind.Text, compact = true) {
+                        skipVoiceTriggers = true
+                    }
+                }
+            }
+        }
     }
 }
 
