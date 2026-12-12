@@ -7,7 +7,7 @@ import kotlin.test.assertTrue
 
 /** 27/1.1–1.3: a routine wake that finds active mode stopped is said out loud and recoverable, and a refused start never switches active mode off. */
 class AsleepWakeTest {
-    private val app = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
+    private val app = AppSources.kotlinDir
     private fun src(name: String) = app.resolve(name).readText()
 
     @Test fun jarvisTalkStartsAStoppedServiceWhenActiveModeIsOn() { // 27/1.2

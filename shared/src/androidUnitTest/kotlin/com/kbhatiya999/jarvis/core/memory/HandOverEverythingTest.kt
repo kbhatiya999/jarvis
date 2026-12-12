@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
 import com.kbhatiya999.jarvis.core.FakePlatform
 import com.kbhatiya999.jarvis.core.Jarvis
 import com.kbhatiya999.jarvis.core.Talk
@@ -180,7 +181,7 @@ class HandOverEverythingTest {
 
     // ---- 38/1.1, 1.2 the screen
 
-    private val tab get() = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis/GeminiTabScreen.kt").readText()
+    private val tab get() = AppSources.file("GeminiTabScreen.kt").readText()
 
     @Test fun theTabHasAQuestionMarkWithAShortHelp() {
         assertTrue("action = { HelpIconButton { help = true } }" in tab, "the ? is in the top bar")
@@ -188,7 +189,7 @@ class HandOverEverythingTest {
         assertTrue(HandOverHelp.LINES.size <= 3 && HandOverHelp.LINES.all { it.length <= 110 }, "a few short lines, no wall of text")
         val text = HandOverHelp.LINES.joinToString(" ")
         assertTrue("Waiting" in text && "Queue" in text && "Hand over" in text && "do not have to queue first" in text)
-        assertTrue("fun HelpIconButton(" in java.io.File("../app/src/main/java/com/kbhatiya999/jarvis/UiKit.kt").readText(), "a kit icon button")
+        assertTrue("fun HelpIconButton(" in AppSources.file("UiKit.kt").readText(), "a kit icon button")
     }
 
     @Test fun theTabReadsTopToBottomListQueueThenHandOverAndQueueIsGreenAndShowsQueued() {
@@ -255,7 +256,7 @@ class HandOverEverythingTest {
     }
 
     @Test fun nativeFillUsesPasteFirstAndGuardsBinderSize() {
-        val watcher = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis/GeminiAccountWatcher.kt").readText()
+        val watcher = AppSources.file("GeminiAccountWatcher.kt").readText()
         val fillFn = watcher.substringAfter("private fun fill(").substringBefore("private fun micStep(")
         assertTrue("nativePastedAt" in fillFn && "ACTION_PASTE" in fillFn, "native fill pastes from clipboard first")
         assertTrue(fillFn.indexOf("ACTION_PASTE") < fillFn.indexOf("ACTION_SET_TEXT"), "ACTION_PASTE precedes ACTION_SET_TEXT fallback")

@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
 import com.kbhatiya999.jarvis.core.Screens
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -12,10 +13,10 @@ import kotlin.test.assertTrue
  * keeps its list of files that post a notification: neither new screen is on it, and neither may post.
  */
 class PlanAheadGuardTest {
-    private val dir = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
+    private val dir = AppSources.kotlinDir
     private val core = java.io.File("src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory")
     private fun strip(f: java.io.File) = f.readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") || it.trim().startsWith("/*") }.joinToString("\n")
-    private fun app(name: String) = strip(java.io.File(dir, name))
+    private fun app(name: String) = strip(AppSources.file(name))
     private fun shared(name: String) = strip(java.io.File(core, name))
     private val memory get() = shared("Memory.kt")
 

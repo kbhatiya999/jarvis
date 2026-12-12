@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -8,8 +9,8 @@ import kotlin.test.assertTrue
  * log, the checklist has its five lines, and the page sits under the listening mode on Talking & voice. It reads the sources.
  */
 class RoutineWakeGuardTest {
-    private val dir = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
-    private fun code(name: String) = java.io.File(dir, name).readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") || it.trim().startsWith("/*") }.joinToString("\n")
+    private val dir = AppSources.kotlinDir
+    private fun code(name: String) = AppSources.file(name).readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") || it.trim().startsWith("/*") }.joinToString("\n")
 
     @Test fun thePageNeverTypesTheWordsTheListenerMatches() {
         val screen = code("RoutineScreen.kt")

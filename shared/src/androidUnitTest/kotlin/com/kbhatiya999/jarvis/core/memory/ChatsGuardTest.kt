@@ -1,5 +1,7 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
+
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -10,8 +12,8 @@ import kotlin.test.assertTrue
  * through `Chats.allLines` to build its index. Everything else asks a thread (`messagesOf`, `linesOf`, `history`, `undigested`).
  */
 class ChatsGuardTest {
-    private val roots = listOf("../shared/src/commonMain", "../shared/src/iosMain", "../app/src/main/java")
-    private fun sources() = roots.flatMap { r -> java.io.File(r).walkTopDown().filter { it.extension == "kt" }.toList() }
+    private val roots = listOf(java.io.File("../shared/src/commonMain"), java.io.File("../shared/src/iosMain"), AppSources.javaRoot)
+    private fun sources() = roots.flatMap { r -> r.walkTopDown().filter { it.extension == "kt" }.toList() }
     private fun code(f: java.io.File) = f.readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") || it.trim().startsWith("/*") }.joinToString("\n")
 
     @Test fun theOldConversationIsGone() {

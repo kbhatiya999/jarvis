@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -13,7 +14,7 @@ import kotlin.test.assertTrue
  * Voice handover (`Tools.HAND_TO_GEMINI` -> `Memory.handToGeminiFromVoice`) MUST enforce `confirmed` and `host.canAutoLaunch()` before opening Gemini directly, falling back to `offerTab` when locked, DND, or BAL-blocked.
  */
 class HandOffOnlyInGeminiTabGuardTest {
-    private val dir = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
+    private val dir = AppSources.kotlinDir
     private val memoryDir = java.io.File("../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory")
 
     /** The mechanism and the one place: everything else is scanned. */
@@ -28,8 +29,8 @@ class HandOffOnlyInGeminiTabGuardTest {
     /** The code of a file: comments dropped (a doc may say what moved). */
     private fun code(f: java.io.File) = f.readLines().filterNot { val t = it.trim(); t.startsWith("*") || t.startsWith("//") || t.startsWith("/*") }
         .joinToString("\n") { it.replace(Regex("""\s//\s.*$"""), "") }
-    private fun code(name: String) = code(java.io.File(dir, name))
-    private fun screens() = dir.listFiles { f -> f.name.endsWith(".kt") }!!.sortedBy { it.name }
+    private fun code(name: String) = code(AppSources.file(name))
+    private fun screens() = AppSources.kotlinFiles().sortedBy { it.name }
 
     private val callTokens = listOf(
         "copyWaiting", "handOffBacklog", "handOffPlan", "handOffReady", "openGemini", "openGeminiNow", "askGeminiNow", "askGeminiNowAsync", "talkInGemini", "micInGemini", "sendOnWeb", "reconnectJarvisMemory",
@@ -103,7 +104,7 @@ class HandOffOnlyInGeminiTabGuardTest {
         assertTrue("\"gemini\" -> vm.go(\"gemini\")" in main && "\"day-plan\" -> vm.open(\"day-plan\", \"now\")" in main, "EXTRA_OPEN routes gemini and day-plan")
         val proactive = code("AndroidProactive.kt")
         assertTrue("putExtra(MainActivity.EXTRA_OPEN, \"gemini\")" in proactive && "GeminiCopyActivity" !in proactive, "the wake's hand-off notification opens the tab")
-        assertFalse("GeminiCopyActivity" in java.io.File("../app/src/main/AndroidManifest.xml").readText(), "no copy-and-open activity")
+        assertFalse("GeminiCopyActivity" in AppSources.manifest.readText(), "no copy-and-open activity")
         val memory = code(java.io.File(memoryDir, "Memory.kt"))
         assertTrue("if (!interactive) return host.offerTab(settings.waiting().size)" in memory, "a request that is not from the tab queues and offers the tab")
         assertTrue("host.offerTab(settings.waiting().size)" in memory.substringAfter("private fun handOffTalk("), "a talk waits in the tray and offers the tab")

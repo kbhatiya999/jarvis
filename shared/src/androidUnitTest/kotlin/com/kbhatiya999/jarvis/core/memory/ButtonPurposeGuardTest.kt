@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
 import com.kbhatiya999.jarvis.core.theme.Themes
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -7,11 +8,11 @@ import kotlin.test.assertTrue
 
 /** 35/4.1, 4.2, 37/4.2 A button's colour says what it is for: one colour per purpose, a button that only goes somewhere else is an Open one, and green is the yes (confirm, save, turn on) beside blue (the one main thing). */
 class ButtonPurposeGuardTest {
-    private val dir = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
+    private val dir = AppSources.kotlinDir
 
     // 35/4.1
     @Test fun eachPurposeHasItsOwnFill() {
-        val kit = java.io.File(dir, "UiKit.kt").readText()
+        val kit = AppSources.file("UiKit.kt").readText()
         assertTrue("enum class ButtonKind { Primary, Secondary, Open, Text, Danger, Done }" in kit)
         val fills = listOf("Primary" to "Ui.Accent", "Secondary" to "Ui.Secondary", "Open" to "Ui.Open", "Danger" to "Ui.Bad", "Done" to "Ui.Ok")
         for ((kind, fill) in fills) assertTrue(Regex("""ButtonKind\.$kind -> $fill to """).containsMatchIn(kit), "$kind is filled with $fill")
@@ -34,7 +35,7 @@ class ButtonPurposeGuardTest {
 
     // 37/3.1, 37/4.2 the rule for blue and green is written in the kit, and the kit's own buttons follow it
     @Test fun blueIsTheMainThingAndGreenIsTheYes() {
-        val kit = java.io.File(dir, "UiKit.kt").readText()
+        val kit = AppSources.file("UiKit.kt").readText()
         val doc = kit.substring(kit.indexOf("What a button is for"), kit.indexOf("enum class ButtonKind"))
         for (word in listOf("[Primary] blue", "the one main thing", "[Done] green", "commits", "turns something on", "Save", "Add", "Accept", "Turn on", "Sign in", "One blue button at most in a block"))
             assertTrue(word in doc, "37/3.1: the ButtonKind rule says \"$word\"")

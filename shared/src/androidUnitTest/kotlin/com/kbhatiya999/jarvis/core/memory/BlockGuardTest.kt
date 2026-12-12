@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -10,7 +11,7 @@ import kotlin.test.assertTrue
  * that draws one. What it cannot see (how many blue buttons a block holds, whether two items belong together) is the review's job, not a brittle regex.
  */
 class BlockGuardTest {
-    private val dir = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
+    private val dir = AppSources.kotlinDir
     private fun sources() = dir.walkTopDown().filter { it.extension == "kt" }.toList()
 
     /** Statements that are a control, a row or text: never allowed bare at the top of a page. */
@@ -49,7 +50,7 @@ class BlockGuardTest {
 
     // 37/1.2
     @Test fun theKitHasTheTitledBlock() {
-        val kit = java.io.File(dir, "UiKit.kt").readText()
+        val kit = AppSources.file("UiKit.kt").readText()
         assertTrue(Regex("""fun Block\(title: String\? = null""").containsMatchIn(kit), "37/1.2: the kit has Block(title)")
         assertTrue("fun BlockTitle(" in kit && "fun BlockDivider(" in kit, "37/1.2: the kit has the block's title and divider")
         assertTrue(Regex("""fun Group\(title: String\? = null""").containsMatchIn(kit), "37/1.2: Group takes a title")
@@ -61,7 +62,7 @@ class BlockGuardTest {
     @Test fun noScreenDrawsALooseCaption() {
         val offenders = sources().filter { it.name != "UiKit.kt" }.flatMap { f -> f.readLines().withIndex().filter { "SectionLabel(" in it.value && !it.value.trim().startsWith("//") && !it.value.trim().startsWith("*") }.map { "${f.name}:${it.index + 1}" } }
         assertEquals(emptyList(), offenders, "37/2.x: a caption is the title of a Block or Group, never a loose line between blocks")
-        assertTrue("fun SectionLabel(" !in java.io.File(dir, "UiKit.kt").readText(), "37/2.x: the loose caption is gone from the kit")
+        assertTrue("fun SectionLabel(" !in AppSources.file("UiKit.kt").readText(), "37/2.x: the loose caption is gone from the kit")
     }
 
     @Test fun everyPageIsMadeOfBlocks() {
@@ -83,7 +84,7 @@ class BlockGuardTest {
     @Test fun theLongScreensUseBlocks() {
         for (name in listOf("SettingsScreen.kt", "NowScreen.kt", "DayPlanScreen.kt", "ItemDetailScreen.kt", "ParaScreen.kt", "ReviewScreen.kt", "JournalScreen.kt", "GeminiTabScreen.kt", "GeminiAutomationScreen.kt", "PermissionsScreen.kt", "ModelsScreen.kt", "AccountsScreen.kt",
             "CallsScreen.kt", "RoutineScreen.kt", "CheckScreen.kt", "LogsScreen.kt", "LanguagesScreen.kt", "AppearanceScreen.kt", "FreeTiersScreen.kt", "JarvisScreen.kt", "MemoryPageScreen.kt", "GeminiSetupScreens.kt")) {
-            val s = java.io.File(dir, name).readText()
+            val s = AppSources.file(name).readText()
             assertTrue(Regex("""\b(Block|Group)\(""").containsMatchIn(s) || "GoogleUsersBlock(" in s || "KeysTab(" in s, "37/2.x: $name is made of blocks")
         }
     }
@@ -93,7 +94,7 @@ class BlockGuardTest {
         val all = sources().filter { it.name != "UiKit.kt" }.joinToString("\n") { it.readText() }
         val used = Regex("""ButtonKind\.Done""").findAll(all).count()
         assertTrue(used >= 22, "37/3.2: green (ButtonKind.Done) is a common purpose now, not 3 uses ($used)")
-        val kit = java.io.File(dir, "UiKit.kt").readText()
+        val kit = AppSources.file("UiKit.kt").readText()
         assertTrue("finishLabel, ButtonKind.Done" in kit, "37/3.2: the last step of a playbook is green")
         assertTrue(Regex("""AppButton\("Copy", ButtonKind\.Secondary""").containsMatchIn(kit), "37/3.2: Copy is slate, so a block of copy rows has no row of blue buttons")
         // A button whose label is a plain yes is green.

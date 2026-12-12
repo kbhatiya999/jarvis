@@ -9,8 +9,8 @@ import kotlin.test.assertTrue
  * shows Help last (after Settings), the app routes `help` to the Help screen (no longer to Advanced), and the screen draws a chosen moment with the `Playbook` kit piece.
  */
 class HelpGuideTest {
-    private val app = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
-    private fun code(name: String) = java.io.File(app, name).readText()
+    private val app = AppSources.kotlinDir
+    private fun code(name: String) = AppSources.file(name).readText()
 
     @Test fun theScenariosAreShortPlaybooks() {
         val all = HelpGuide.SCENARIOS

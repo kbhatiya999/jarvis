@@ -1,14 +1,15 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** 47/3.2–47/3.3 Source guards for lean [ItemDetailScreen], nested `"item"` route, and clickable inspector navigation across the 4 screens. */
 class ItemDetailGuardTest {
-    private val appDir = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
+    private val appDir = AppSources.kotlinDir
     private fun app(name: String) =
-        java.io.File(appDir, name).readLines()
+        AppSources.file(name).readLines()
             .filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") || it.trim().startsWith("/*") }
             .joinToString("\n")
 

@@ -30,7 +30,7 @@ class AnswerWaitTest {
     }
 
     @Test fun theServiceAsksBeforeEndingForQuietAndKeepsTheTimerRunningWhileWaiting() {
-        val src = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis/ActiveModeService.kt").readText()
+        val src = AppSources.file("ActiveModeService.kt").readText()
         val timeout = src.substringAfter("private val listenTimeout: Runnable").substringBefore("private val startListening")
         assertTrue("SpeechHold.waitingForAnswer(" in timeout, "listenTimeout must not end a talk that waits for its answer")
         assertTrue(timeout.indexOf("waitingForAnswer") < timeout.indexOf("nobody spoke to Jarvis in time"))

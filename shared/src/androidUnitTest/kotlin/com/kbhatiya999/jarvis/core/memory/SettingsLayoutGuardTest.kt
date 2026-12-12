@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -10,8 +11,8 @@ import kotlin.test.assertTrue
  * that buries an important option again fails `mise run test`.
  */
 class SettingsLayoutGuardTest {
-    private val dir = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
-    private fun code(name: String) = java.io.File(dir, name).readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") || it.trim().startsWith("/*") }.joinToString("\n")
+    private val dir = AppSources.kotlinDir
+    private fun code(name: String) = AppSources.file(name).readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") || it.trim().startsWith("/*") }.joinToString("\n")
     private val allCode get() = dir.walkTopDown().filter { it.extension == "kt" }.joinToString("\n") { code(it.name) }
 
     /** The body of `fun [name](`, up to the next top-level declaration. */
@@ -64,7 +65,7 @@ class SettingsLayoutGuardTest {
     }
 
     @Test fun theConnectorSkillAndHelperLiveWithGeminiAndNotInAccounts() {
-        assertTrue(!java.io.File(dir, "GeminiAppScreen.kt").exists(), "redundant GeminiAppScreen wrapper removed")
+        assertTrue(!AppSources.file("GeminiAppScreen.kt").exists(), "redundant GeminiAppScreen wrapper removed")
         val settings = body(code("SettingsScreen.kt"), "SettingsScreen")
         assertTrue("\"gemini-connector\"" in settings && "\"gemini-skill\"" in settings && "\"gemini-automation\"" in settings, "Connector, Skill, and Automation sit directly in Settings")
         val automation = body(code("GeminiAutomationScreen.kt"), "GeminiAutomationScreen")

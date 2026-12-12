@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -8,9 +9,9 @@ import kotlin.test.assertTrue
  * reach the shared logic, and the setting that turns the calendar on asks for the permission rather than assuming it.
  */
 class Step4GuardTest {
-    private val app = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
-    private fun text(name: String) = java.io.File(app, name).readText()
-    private val manifest get() = java.io.File("../app/src/main/AndroidManifest.xml").readText()
+    private val app = AppSources.kotlinDir
+    private fun text(name: String) = AppSources.file(name).readText()
+    private val manifest get() = AppSources.manifest.readText()
 
     /** 30/4.1 Only the read permission is declared; nothing here writes the calendar, and no Bluetooth permission is added for the car signal. */
     @Test fun theManifestAsksForTheCalendarReadOnly() {

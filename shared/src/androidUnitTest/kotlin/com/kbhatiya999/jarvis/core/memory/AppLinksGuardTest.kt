@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -9,7 +10,7 @@ import kotlin.test.assertTrue
  * and the app already says what to do in its own words. This reads the app's sources and fails for a docs site or a URL with a `/docs` path.
  */
 class AppLinksGuardTest {
-    private val dir = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
+    private val dir = AppSources.kotlinDir
 
     @Test fun theAppLinksToNoDocsPage() {
         assertTrue(dir.exists(), "the app's sources were found")

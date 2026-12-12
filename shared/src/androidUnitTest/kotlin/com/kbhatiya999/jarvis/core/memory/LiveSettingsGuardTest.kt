@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -18,7 +19,7 @@ class LiveSettingsGuardTest {
     )
 
     @Test fun everyComposableThatShowsASettingSubscribesToChanges() {
-        val dir = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
+        val dir = AppSources.kotlinDir
         assertTrue(dir.exists(), "the screens' sources were found")
         val offenders = dir.walkTopDown().filter { it.extension == "kt" }.flatMap { file ->
             // One chunk per @Composable function: from the annotation to the next one.

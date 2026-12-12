@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -10,7 +11,7 @@ import kotlin.test.assertTrue
  * backs files up.
  */
 class BackupRulesGuardTest {
-    private val app = java.io.File("../app/src/main")
+    private val app = AppSources.main
     private val manifest get() = java.io.File(app, "AndroidManifest.xml").readText()
 
     private fun excludes(xml: String, section: String?): Set<String> {

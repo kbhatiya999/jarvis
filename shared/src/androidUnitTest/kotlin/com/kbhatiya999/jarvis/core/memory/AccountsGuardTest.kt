@@ -1,13 +1,14 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** 11/2: Accounts is one place with doors from Settings and Every day (24/2.1: no longer the three dots, which end with Settings), keys left Models, and the Gemini email is typed where Essentials shows it. */
 class AccountsGuardTest {
-    private val dir = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
-    private fun code(name: String) = java.io.File(dir, name).readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") }.joinToString("\n")
+    private val dir = AppSources.kotlinDir
+    private fun code(name: String) = AppSources.file(name).readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") }.joinToString("\n")
 
     @Test fun accountsHasThreeDoorsAndARoute() {
         assertTrue("vm.open(\"accounts\", \"settings\")" in code("SettingsScreen.kt"), "Settings has an Accounts & free tiers row")
@@ -43,7 +44,7 @@ class AccountsGuardTest {
         val chat = code("ChatScreen.kt")
         for (piece in listOf("SearchIconButton(", "ActiveIconButton(", "QuietIconButton(")) assertTrue(piece in chat, "$piece is in the bar")
         for (gone in listOf("GeminiMicIconButton", "GeminiTargetIconButton", "MenuItem(\"Gemini Live\")", "vm.talkInGemini()", "vm.micInGemini()", "GeminiWaiting(", "HandOffCard(")) assertFalse(gone in chat, "$gone moved to the Gemini tab (36/2.1)")
-        val kit = java.io.File(dir, "UiKit.kt").readText()
+        val kit = AppSources.file("UiKit.kt").readText()
         assertFalse("fun GeminiMicIconButton(" in kit || "fun GeminiTargetIconButton(" in kit, "the kit has no Gemini bar icons")
     }
 

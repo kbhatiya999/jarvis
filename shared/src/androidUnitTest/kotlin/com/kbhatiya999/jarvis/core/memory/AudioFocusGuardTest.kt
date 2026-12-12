@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -8,8 +9,8 @@ import kotlin.test.assertTrue
  * 57/1.1 + 57/1.2 Guards unified Android audio-focus handling across `AudioFocus`, `ActiveModeService`, and `AndroidAudio`.
  */
 class AudioFocusGuardTest {
-    private val appDir = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
-    private fun readApp(name: String) = java.io.File(appDir, name).readText()
+    private val appDir = AppSources.kotlinDir
+    private fun readApp(name: String) = AppSources.file(name).readText()
 
     @Test fun singleAudioFocusCoordinatorOwnsAudioFocusRequests() {
         val focus = readApp("AudioFocus.kt")

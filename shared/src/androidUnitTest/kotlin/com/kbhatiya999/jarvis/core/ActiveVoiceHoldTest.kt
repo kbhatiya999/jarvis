@@ -190,7 +190,7 @@ class ActiveVoiceHoldTest {
 
     @Test
     fun activeModeServiceUsesSpeechHoldAndArmsOpenedTalkLimitAfterMicOpens() {
-        val src = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis/ActiveModeService.kt").readText()
+        val src = AppSources.file("ActiveModeService.kt").readText()
         val startSession = src.substringAfter("private fun startSession(").substringBefore("private fun allowedNow(")
         assertFalse("postDelayed(openedTalkLimit" in startSession, "startSession must not arm openedTalkLimit before mic opens")
         assertTrue("micOpenedInTalkAt = 0L" in startSession)

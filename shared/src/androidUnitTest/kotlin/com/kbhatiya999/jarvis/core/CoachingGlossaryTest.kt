@@ -38,10 +38,10 @@ class CoachingGlossaryTest {
 
     @Test
     fun helpLinksGlossaryAndMainActivityRoutesIt() {
-        val dir = File("../app/src/main/java/com/kbhatiya999/jarvis")
-        val help = File(dir, "HelpScreen.kt").readText()
-        val glossary = File(dir, "GlossaryScreen.kt").readText()
-        val main = File(dir, "MainActivity.kt").readText()
+        val dir = AppSources.kotlinDir
+        val help = AppSources.file("HelpScreen.kt").readText()
+        val glossary = AppSources.file("GlossaryScreen.kt").readText()
+        val main = AppSources.file("MainActivity.kt").readText()
         assertTrue("vm.open(\"glossary\", \"help\")" in help)
         assertTrue("vm.screen == \"glossary\" -> GlossaryScreen(vm)" in main)
         assertTrue("CoachingGlossary.SECTIONS" in glossary && "CoachingGlossary.asCopyText()" in glossary)

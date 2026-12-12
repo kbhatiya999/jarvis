@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -9,10 +10,10 @@ import kotlin.test.assertTrue
  * file that posts a notification is in the classified list below, so a new one has to be classified here by whoever adds it (and the handover, page 30/3.1, lists them).
  */
 class SpeakGateGuardTest {
-    private val app = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
+    private val app = AppSources.kotlinDir
     private val core = java.io.File("../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core")
     private fun lines(f: java.io.File) = f.readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") || it.trim().startsWith("/*") }
-    private fun appCode(name: String) = lines(java.io.File(app, name)).joinToString("\n")
+    private fun appCode(name: String) = lines(AppSources.file(name)).joinToString("\n")
     private fun memory() = lines(java.io.File(core, "memory/Memory.kt")).joinToString("\n")
 
     /** The body of the function that starts at the first line containing [header], up to the next function at the same indent. */
@@ -58,7 +59,7 @@ class SpeakGateGuardTest {
             "SelfCheck.kt" to "own: the test-notification button",
             "VoiceChatService.kt" to "own: the foreground notification of a chat the person started",
         )
-        val posting = app.listFiles { f -> f.name.endsWith(".kt") }!!.filter { f -> f.readText().let { "nm.notify(" in it || ".notify(NOTIFICATION" in it || "startForeground(" in it } }.map { it.name }.sorted()
+        val posting = AppSources.kotlinFiles().filter { f -> f.readText().let { "nm.notify(" in it || ".notify(NOTIFICATION" in it || "startForeground(" in it } }.map { it.name }.sorted()
         // RoutineListener only reads notifications (it matched by name before 30/3): it must not post
         assertEquals(classified.keys.sorted(), posting, "30/3.1 a file posts a notification that is not classified: add it to this list and to handover page 30/3.1")
         // The contact relay's messages are the person's contacts' doing, not Jarvis's own initiative: ungated on purpose (page 30/3.1).

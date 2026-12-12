@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -9,7 +10,7 @@ import dev.freellm.Limits
 /** 12/2 and 12/3: every speaking limit is a setting that is off by default, and there is no hidden one in a constant; the Jarvis page has one Limits section. */
 class LimitsGuardTest {
     private val shared = java.io.File("src/commonMain/kotlin/com/kbhatiya999/jarvis/core")
-    private val app = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
+    private val app = AppSources.kotlinDir
     private fun code(f: java.io.File) = f.readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") || it.trim().startsWith("/*") }.joinToString("\n")
 
     @Test fun noLimitIsHiddenInAConstantAndTheRulesStartAsNone() {
@@ -21,10 +22,10 @@ class LimitsGuardTest {
     }
 
     @Test fun theJarvisPageHasOneLimitsSectionWithTheWaitAndTheDailyLimit() {
-        val page = code(java.io.File(app, "JarvisScreen.kt"))
+        val page = code(AppSources.file("JarvisScreen.kt"))
         assertTrue("Group(\"Limits\")" in page)
         assertTrue("SettingRow(\"wait-between-talks\", vm)" in page && "SettingRow(\"daily-limit\", vm)" in page)
-        val catalog = code(java.io.File(app, "SettingControls.kt"))
+        val catalog = code(AppSources.file("SettingControls.kt"))
         assertTrue("SettingEntry(\"wait-between-talks\"" in catalog && "SettingEntry(\"daily-limit\"" in catalog)
     }
 }

@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -8,8 +9,8 @@ import kotlin.test.assertTrue
  * rarely needed, so none of those three is an item in them again.
  */
 class ChatBarGuardTest {
-    private val dir = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
-    private fun code(name: String) = java.io.File(dir, name).readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") }.joinToString("\n")
+    private val dir = AppSources.kotlinDir
+    private fun code(name: String) = AppSources.file(name).readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") }.joinToString("\n")
 
     @Test fun theThreeDotsDoNotHoldSearchActiveModeOrQuietAnyMore() {
         val chat = code("ChatScreen.kt")

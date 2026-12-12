@@ -1,5 +1,7 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
+
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -44,6 +46,8 @@ class HandoverGuardTest {
         val t = token.removePrefix("./")
         if (java.io.File(root, t).exists() || java.io.File(from.parentFile, t).exists()) return true
         if (t.startsWith("docs/") && java.io.File(docRoot, t.removePrefix("docs/")).exists()) return true
+        // 76/1.1 `app/<File>.kt` names a file anywhere under the app's Kotlin sources, so a page survives a screen moving into a sub-package.
+        if (t.startsWith("app/") && AppSources.file(t.removePrefix("app/")).exists()) return true
         for ((short, full) in prefixes) if (t.startsWith(short) && java.io.File(root, full + t.removePrefix(short)).exists()) return true
         // Files named on their own live somewhere in the repo; a path that ends in a name must still end in a real file of that name.
         return "/" !in t && t in allNames

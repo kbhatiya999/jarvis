@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -10,7 +11,7 @@ import kotlin.test.assertTrue
  * full-width modifier, every guided flow uses the `Playbook` kit piece, and no screen writes its own numbered instructions.
  */
 class PlaybookGuardTest {
-    private val dir = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
+    private val dir = AppSources.kotlinDir
     private val buttons = Regex("""\b(AppButton|WebButton|GeminiLink|ChoiceChip|KeyPageButton|StudioProjectsButton)\(""")
     private val wide = Regex("""fillMaxWidth|fillMaxSize|\.weight\(""")
 
@@ -38,7 +39,7 @@ class PlaybookGuardTest {
     }
 
     @Test fun theKitsButtonsAreSizedToTheirContent() {
-        val kit = java.io.File(dir, "UiKit.kt").readText()
+        val kit = AppSources.file("UiKit.kt").readText()
         for (name in listOf("fun AppButton(", "fun WebButton(", "fun ChoiceChip(")) {
             val from = kit.indexOf(name)
             assertTrue(from >= 0, "$name is in the kit")
@@ -49,10 +50,10 @@ class PlaybookGuardTest {
     }
 
     @Test fun everyGuidedFlowUsesThePlaybook() {
-        val kit = java.io.File(dir, "UiKit.kt").readText()
+        val kit = AppSources.file("UiKit.kt").readText()
         assertTrue("class PlaybookStep(" in kit && "fun Playbook(" in kit, "35/1.2: the Playbook is a kit piece")
         for (name in listOf("SetupScreen.kt", "GeminiSteps.kt", "MemoryScreen.kt", "ConvertScreen.kt", "MainActivity.kt", "ModelsScreen.kt", "RoutineScreen.kt", "KeyUi.kt")) {
-            val s = java.io.File(dir, name).readText()
+            val s = AppSources.file(name).readText()
             assertTrue("Playbook(" in s || "KeyPlaybook(" in s, "35/2.x: $name shows its steps as a Playbook")
         }
     }

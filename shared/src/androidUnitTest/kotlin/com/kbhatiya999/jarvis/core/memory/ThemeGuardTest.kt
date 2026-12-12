@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -10,7 +11,7 @@ import kotlin.test.assertTrue
  * colour (grey, black, red...) outside Theme.kt, where the theme's numbers become Compose colours. White and transparent stay allowed: an icon drawn white is tinted by its caller.
  */
 class ThemeGuardTest {
-    private val dir = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
+    private val dir = AppSources.kotlinDir
 
     @Test fun noScreenWritesAColourOfItsOwn() {
         assertTrue(dir.exists(), "the app's sources were found")
@@ -25,12 +26,12 @@ class ThemeGuardTest {
     }
 
     @Test fun theThemeIsReadBeforeTheFirstScreenAndFollowsThePalette() {
-        val main = java.io.File(dir, "MainActivity.kt").readText()
+        val main = AppSources.file("MainActivity.kt").readText()
         assertTrue(main.indexOf("ThemeStore.init(") in 0 until main.indexOf("setContent {"), "the theme is chosen before anything is drawn")
         assertTrue("palette.colorScheme()" in main && "isAppearanceLightStatusBars = !palette.dark" in main, "Material's pieces and the system bars follow the theme")
-        val manifest = java.io.File("../app/src/main/AndroidManifest.xml").readText()
+        val manifest = AppSources.manifest.readText()
         assertTrue("@style/Theme.Jarvis" in manifest, "the window before the first screen is white")
-        val shipped = java.io.File("../app/src/main/assets/themes").listFiles()?.filter { it.extension == "json" }.orEmpty()
+        val shipped = java.io.File(AppSources.assets, "themes").listFiles()?.filter { it.extension == "json" }.orEmpty()
         assertTrue(shipped.isNotEmpty(), "a sample skin ships in assets/themes")
     }
 }

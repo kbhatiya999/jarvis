@@ -1,5 +1,7 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
+
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -9,7 +11,7 @@ import kotlin.test.assertTrue
  * screens name the library's types from this package. The library (`freellm/`) is where providers are named; the one exception outside it is the Gemini Live WebSocket (25/3.6F).
  */
 class FreeLlmGuardTest {
-    private val roots = listOf("src/commonMain", "../app/src/main").map { java.io.File(it) }
+    private val roots = listOf(java.io.File("src/commonMain"), AppSources.main)
 
     private fun sources() = roots.flatMap { r -> r.walkTopDown().filter { it.extension == "kt" }.toList() }
 

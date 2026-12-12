@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
 import com.kbhatiya999.jarvis.core.Screens
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -11,8 +12,8 @@ import kotlin.test.assertTrue
  * the screen is reached from Settings and from `show_screen`, and a menu action goes through the request preview and the one inbox path (no model).
  */
 class StructureScreenGuardTest {
-    private val dir = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
-    private fun code(name: String) = java.io.File(dir, name).readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") || it.trim().startsWith("/*") }.joinToString("\n")
+    private val dir = AppSources.kotlinDir
+    private fun code(name: String) = AppSources.file(name).readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") || it.trim().startsWith("/*") }.joinToString("\n")
 
     @Test fun theBottomBarHasTheStructureTabNextToReview() {
         val bar = code("UiKit.kt").substringAfter("fun BottomBar(").substringBefore("private fun RowScope.BarTab")

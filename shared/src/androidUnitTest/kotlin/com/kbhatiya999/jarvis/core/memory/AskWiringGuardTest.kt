@@ -1,12 +1,13 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /** 40/4.1 to 4.3 The wiring that is in Memory and the screens, not in a pure function: read from the sources so it cannot be unplugged unseen. */
 class AskWiringGuardTest {
     private val core = java.io.File("src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory")
-    private val app = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
+    private val app = AppSources.kotlinDir
     private val memory get() = java.io.File(core, "Memory.kt").readText()
 
     @Test fun theGateAndThePlannerAreGivenTheWindows() {
@@ -31,10 +32,10 @@ class AskWiringGuardTest {
     }
 
     @Test fun theSpeakUpPageShowsTheWindowsAndTheFallback() {
-        val page = java.io.File(app, "JarvisScreen.kt").readText()
+        val page = AppSources.file("JarvisScreen.kt").readText()
         for (id in listOf("ask-hours", "ask-per-day", "ask-per-go", "neglect-threshold")) {
             assertTrue("SettingRow(\"$id\"" in page, "the page draws $id")
-            assertTrue("SettingEntry(\"$id\"" in java.io.File(app, "SettingControls.kt").readText(), "the catalog has $id")
+            assertTrue("SettingEntry(\"$id\"" in AppSources.file("SettingControls.kt").readText(), "the catalog has $id")
         }
         assertTrue("askWindows" in page, "the page shows what the graph holds")
     }

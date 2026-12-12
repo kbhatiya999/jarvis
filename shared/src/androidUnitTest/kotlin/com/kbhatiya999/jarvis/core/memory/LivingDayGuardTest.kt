@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -10,7 +11,7 @@ import kotlin.test.assertTrue
  * through the gate and ask no model, and the phone never picks a date for the deadline sentinel.
  */
 class LivingDayGuardTest {
-    private val app = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
+    private val app = AppSources.kotlinDir
     private val core = java.io.File("src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory")
 
     private fun body(source: String, name: String): String {
@@ -21,17 +22,17 @@ class LivingDayGuardTest {
     }
 
     @Test fun yourDayHasNoDecidingButtons() {
-        val day = body(java.io.File(app, "YourDay.kt").readText(), "YourDayBlock")
+        val day = body(AppSources.file("YourDay.kt").readText(), "YourDayBlock")
         for (control in listOf("AppButton(", "Chip(", "ChoiceChip(", "clickable", "onClick", "TickBox(", "OverflowMenu", "PrefSwitch(", "PrefChoice(", "ParaLink(", "memory.tick(", "memory.ack", "vm.open(", "vm.send")) {
             assertFalse(control in day, "Your day is a view: no $control")
         }
         assertTrue("Group(\"Your day\")" in day && "LivingDay.NO_ANCHORS" in day, "it is the kit's Group, and with no anchors it says the one line")
-        val nowScreen = java.io.File(app, "NowScreen.kt").readText()
+        val nowScreen = AppSources.file("NowScreen.kt").readText()
         assertTrue("memory.nowState(" in nowScreen && "memory.ackReady(it)" in nowScreen, "Now renders the anchor strip + inline prerequisite pill")
     }
 
     @Test fun theReadyBlockOnlyAnswersLocallyAndOnToday() {
-        val ready = java.io.File(app, "YourDay.kt").readText().substringAfter("fun ReadyBlock(")
+        val ready = AppSources.file("YourDay.kt").readText().substringAfter("fun ReadyBlock(")
         assertTrue("memory.ackReady(s)" in ready, "Ready is the person's own answer")
         for (structural in listOf("memory.tick(", "askGeminiToReorganise", "PhoneChange(", "later(", "memory.postpone")) assertFalse(structural in ready, "Not yet changes nothing: no $structural")
         assertTrue("ButtonKind.Done, compact = true" in ready && "ButtonKind.Text, compact = true" in ready, "compact buttons with a purpose")

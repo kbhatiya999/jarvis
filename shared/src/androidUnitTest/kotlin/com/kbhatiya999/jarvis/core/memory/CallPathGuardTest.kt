@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -10,7 +11,7 @@ import kotlin.test.assertTrue
  * `modeBusy`), which leaves out the mode the app made itself. This fails for any other file that names the communication mode.
  */
 class CallPathGuardTest {
-    private val dir = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
+    private val dir = AppSources.kotlinDir
 
     @Test fun onlyTheCallPathNamesTheCommunicationMode() {
         assertTrue(dir.exists(), "the app's sources were found")
@@ -25,7 +26,7 @@ class CallPathGuardTest {
     }
 
     @Test fun theMicOnlyListensOnTheCallPathAndPlaybackFollowsIt() {
-        val audio = java.io.File(dir, "AndroidAudio.kt").readText()
+        val audio = AppSources.file("AndroidAudio.kt").readText()
         // The path is opened before the recorder is made, closed when the mic stops, and the voice is played as voice-communication audio while it is on.
         assertTrue(audio.indexOf("CallPath.open(") in 0 until audio.indexOf("MicHub.add("), "the path is opened before the mic")
         assertTrue("CallPath.close(" in audio && "USAGE_VOICE_COMMUNICATION" in audio && "CallPath.active" in audio)

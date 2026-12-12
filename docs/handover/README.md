@@ -39,6 +39,7 @@ This folder holds numbered plans currently in progress under `AGENTS.md`. Histor
 | [72-dynamic-a11y-launcher-icon.md](72-dynamic-a11y-launcher-icon.md) | Upgrades `GeminiAccountWatcher`'s status-bar notification to silent `IMPORTANCE_DEFAULT` (`a11y-status-v2`, bold eye/slashed icons) and adds the pass-through top-right `A11yFloatingDot` overlay (colored ON / slashed grey OFF) (`72/1.1`–`72/1.2`). |
 | [73-short-wake-shutdown-replies.md](73-short-wake-shutdown-replies.md) | Tightens spoken voice prompts, tool descriptions, and cues in `Prompts`, `Tools`, `Memory`, and `ActiveModeService` so wake-up and shutdown/sleep acknowledgements stay ultra-short (1–2 words max) (`73/1.1`). |
 | [75-persona-engine-foundation.md](75-persona-engine-foundation.md) | Persona plugin contract and registry (`core/persona`), active-persona settings and voice/text switching, live theme override, VIP Super-Coach prompt handoff, runtime media vaults, Persona plugins screen and stage cards, lock-screen Stage Alert (`75/1.1`-`75/3.1`). |
+| [76-multi-module-core-and-spacious-shell.md](76-multi-module-core-and-spacious-shell.md) | Multi-module KMP core, presenters and a spacious swappable shell, starting with guard tests that read app sources through one helper (`76/1.1`-`76/6.1`). |
 
 ## Path prefixes used in Plan 42
 

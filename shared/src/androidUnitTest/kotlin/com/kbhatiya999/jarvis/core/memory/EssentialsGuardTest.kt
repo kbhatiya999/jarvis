@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -10,8 +11,8 @@ import kotlin.test.assertTrue
  * draws its own copy of a setting that the catalog already draws.
  */
 class EssentialsGuardTest {
-    private val dir = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
-    private val catalogSource get() = java.io.File(dir, "SettingControls.kt").readText()
+    private val dir = AppSources.kotlinDir
+    private val catalogSource get() = AppSources.file("SettingControls.kt").readText()
     private val entries get() = Regex("""SettingEntry\("([a-z-]+)", "([^"]+)", "([^"]+)", """).findAll(catalogSource).map { Triple(it.groupValues[1], it.groupValues[2], it.groupValues[3]) }.toList()
 
     /** Settings the catalog draws that a page ALSO draws itself, because the page hangs more controls on the same switch (the quiet hours' ranges, the talkativeness' custom numbers). */

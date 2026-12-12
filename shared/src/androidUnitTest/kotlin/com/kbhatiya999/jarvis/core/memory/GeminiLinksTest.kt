@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
 import com.kbhatiya999.jarvis.core.FakePlatform
 import com.kbhatiya999.jarvis.core.Jarvis
 import kotlin.test.Test
@@ -62,7 +63,7 @@ class GeminiLinksTest {
 
     /** The rule is structural: only [GeminiLinks] may write a Gemini or AI Studio address, so none can be opened without the Google user's email. */
     @Test fun noFileWritesAGeminiAiStudioGroqOrOpenRouterKeyAddressExceptTheLinksObjects() {
-        val roots = listOf(java.io.File("src/commonMain"), java.io.File("../app/src/main"))
+        val roots = listOf(java.io.File("src/commonMain"), AppSources.main)
         val offenders = roots.filter { it.exists() }.flatMap { root ->
             root.walkTopDown().filter { it.isFile && (it.extension == "kt" || it.extension == "xml") && it.name != "GeminiLinks.kt" && it.name != "ProviderLinks.kt" }
                 .filter { f -> Regex("""https?://(gemini\.google\.com|aistudio\.google\.com|console\.groq\.com|openrouter\.ai/(settings|keys)|build\.nvidia\.com)""").containsMatchIn(f.readText()) }.map { it.path }.toList()
@@ -73,7 +74,7 @@ class GeminiLinksTest {
 
     /** The account number concept is gone from the code: no `/u/` address, no number-valued account, no `Who`. */
     @Test fun noAccountNumberIsLeftInTheCode() {
-        val roots = listOf(java.io.File("src/commonMain"), java.io.File("../app/src/main/java"))
+        val roots = listOf(java.io.File("src/commonMain"), AppSources.javaRoot)
         val offenders = roots.filter { it.exists() }.flatMap { root ->
             root.walkTopDown().filter { it.isFile && it.extension == "kt" }.flatMap { f ->
                 f.readLines().withIndex().mapNotNull { (n, line) ->

@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
 import com.kbhatiya999.jarvis.core.FakePlatform
 import com.kbhatiya999.jarvis.core.Jarvis
 import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
@@ -19,8 +20,8 @@ import kotlin.test.assertTrue
  * Waiting card's count (`Memory.backlog()`), which is what Hand over sends.
  */
 class QueueStripGuardTest {
-    private val dir = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
-    private fun code(name: String) = java.io.File(dir, name).readLines().filterNot { val t = it.trim(); t.startsWith("*") || t.startsWith("//") || t.startsWith("/*") }
+    private val dir = AppSources.kotlinDir
+    private fun code(name: String) = AppSources.file(name).readLines().filterNot { val t = it.trim(); t.startsWith("*") || t.startsWith("//") || t.startsWith("/*") }
         .joinToString("\n") { it.replace(Regex("""\s//\s.*$"""), "") }
 
     @Test fun theStripIsDrawnAboveTheBottomBarOnEveryTopLevelScreenButTheGeminiTab() {

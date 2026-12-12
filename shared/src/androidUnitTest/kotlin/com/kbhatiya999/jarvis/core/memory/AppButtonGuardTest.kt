@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -14,7 +15,7 @@ class AppButtonGuardTest {
     private val bannedImport = Regex("""import androidx\.compose\.material3\.(Button|ButtonDefaults|OutlinedButton|TextButton|ElevatedButton|FilledTonalButton|FilterChip|AssistChip|SuggestionChip|InputChip)\s*$""")
 
     @Test fun noScreenDrawsItsOwnButton() {
-        val dir = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
+        val dir = AppSources.kotlinDir
         assertTrue(dir.exists(), "the screens' sources were found")
         val offenders = dir.walkTopDown().filter { it.extension == "kt" && it.name != "UiKit.kt" }.flatMap { file ->
             file.readLines().withIndex().mapNotNull { (n, line) ->
@@ -31,7 +32,7 @@ class AppButtonGuardTest {
      * screen may not put a border on anything, nor fill its own panel with the surface colour.
      */
     @Test fun noScreenDrawsABorderOrItsOwnCard() {
-        val dir = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis")
+        val dir = AppSources.kotlinDir
         val handMade = Regex("""\.border\(|BorderStroke|OutlinedCard|[^A-Za-z.]Card\(|background\((Ui\.Surface2?|CardBg)\b""")
         val offenders = dir.walkTopDown().filter { it.extension == "kt" && it.name != "UiKit.kt" }.flatMap { file ->
             file.readLines().withIndex().mapNotNull { (n, line) ->
@@ -41,13 +42,13 @@ class AppButtonGuardTest {
             }
         }.toList()
         assertEquals(emptyList(), offenders, "use AppCard from UiKit.kt: a solid fill, no border")
-        val kit = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis/UiKit.kt").readLines().filterNot { it.trim().startsWith("*") }
+        val kit = AppSources.file("UiKit.kt").readLines().filterNot { it.trim().startsWith("*") }
         assertTrue(kit.none { "border(1.5.dp" in it || ("Ui.Accent.copy(alpha" in it && "background" in it) }, "WebButton is a solid fill, not a tint with an outline")
         assertTrue(kit.any { "fun AppCard(" in it }, "the card is in the kit")
     }
 
     @Test fun theButtonKitHasOnePlace() {
-        val kit = java.io.File("../app/src/main/java/com/kbhatiya999/jarvis/UiKit.kt").readText()
+        val kit = AppSources.file("UiKit.kt").readText()
         for (kind in listOf("Primary", "Secondary", "Text", "Danger", "Done")) assertTrue("ButtonKind.$kind ->" in kit, "$kind is drawn in the kit")
         assertTrue("fun ChoiceChip(" in kit && "fun AppButton(" in kit && "fun WebButton(" in kit)
         // No kind is an outline: the one Material outlined button is gone from the kit too.

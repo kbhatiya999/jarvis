@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.AppSources
 import java.io.File
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
@@ -11,8 +12,8 @@ import kotlin.test.assertTrue
  * so `neo4j.io` (MCP & Aura DB endpoints) must stay trusted via `network_security_config.xml`.
  */
 class TlsTrustGuardTest {
-    private val appRes = File("../app/src/main/res")
-    private val manifest = File("../app/src/main/AndroidManifest.xml")
+    private val appRes = AppSources.res
+    private val manifest = AppSources.manifest
 
     @Test fun neo4jUsesBundledSslCom2022RootAlongsideSystemCAs() {
         val m = manifest.readText()
