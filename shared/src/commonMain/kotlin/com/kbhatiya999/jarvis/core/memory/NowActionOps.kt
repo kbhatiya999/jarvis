@@ -528,7 +528,7 @@ internal fun Memory.planningCandidatesImpl(filter: String? = null): String {
         if (openRoutines.isNotEmpty()) {
             val rText = openRoutines.take(6).joinToString("; ") { s ->
                 val ess = if (s.essential) " (essential)" else ""
-                val win = if (s.startMs != null && s.endMs != null) " ${hhmmOf(s.startMs)}–${hhmmOf(s.endMs)}" else ""
+                val win = if (s.startMs != null && s.endMs!! != null) " ${hhmmOf(s.startMs!!)}–${hhmmOf(s.endMs!!)}" else ""
                 val h = hurdles.firstOrNull { it.matches(s.routineId, s.title) }?.let { hurdle ->
                     val way = hurdle.ways.firstOrNull()?.takeIf { it.isNotBlank() }?.let { "; way: $it" } ?: ""
                     " [hurdle: ${hurdle.title}$way]"

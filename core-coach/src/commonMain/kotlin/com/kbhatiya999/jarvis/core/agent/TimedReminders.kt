@@ -1,0 +1,215 @@
+package com.kbhatiya999.jarvis.core.agent
+
+import com.kbhatiya999.jarvis.core.KeyValueStore
+import com.kbhatiya999.jarvis.core.Prompts
+import com.kbhatiya999.jarvis.core.Watchable
+import com.kbhatiya999.jarvis.core.memory.ReminderIdentity
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+
+/**
+ * Timed reminders: "remind me at 6 to call Mom". When one is due, Jarvis says it (active mode) or, when it can't
+ * speak, sends a notification. Not to be confused with the standing reminders (core/Reminders.kt: wellbeing
+ * nudges on app open, no time). Goals with plans come next, on the same framework. Main thread only.
+ */
+class TimedReminders constructor(private val agent: Agent, private val store: KeyValueStore) : Feature {
+    enum class Status { PENDING, SAID, CANCELLED, MISSED }
+
+    /** [moveId] and [aboutId] (12/4.1) tie a reminder to the memory step the edit lane planned for it, so the wake planner leaves that step to this exact timer. */
+    data class Reminder(val id: String, val text: String, val at: Long, val status: Status, val moveId: String? = null, val aboutId: String? = null)
+
+    val items = Watchable(load())
+
+    /** 30/3.2 Called when a timer is about to say its reminder: the memory records it in its ledger of what was raised (the timer is the person's own and is never refused). */
+    var onSaid: ((Reminder) -> Unit)? = null
+
+    override val name = "timed reminders"
+
+    /** Sets a reminder for [whenLocal] ("2026-11-18T18:00", the user's time). Returns it, or an error message. */
+    fun add(text: String, whenLocal: String): Result {
+        val t = text.trim()
+        if (t.isEmpty()) return Result.Error("What should I remind you about?")
+        val at = agent.clock.parseLocal(whenLocal) ?: return Result.Error("I couldn't read the time \"$whenLocal\"; use 2026-11-18T18:00.")
+        if (at <= agent.now) return Result.Error("${agent.clock.describe(at)} has already passed.")
+        if (pending().size >= MAX_PENDING) return Result.Error("You already have $MAX_PENDING timed reminders; cancel one first.")
+        val r = Reminder(newId(), t.take(MAX_TEXT), at, Status.PENDING)
+        save(items.value + r)
+        agent.schedule(timerId(r.id), at)
+        return Result.Ok(r)
+    }
+
+    /**
+     * 12/4.1 A reminder the person asked for in chat or by voice, whose step is also in memory (Today and Gemini see it). This exact timer is the one that speaks; the planner skips the step
+     * ([exactMoveIds]). A reminder for the same item replaces the earlier one (a moved reminder). Null when it cannot be armed (in the past, or too many waiting): the memory step then stands alone.
+     */
+    fun armForStep(text: String, atMs: Long, moveId: String?, aboutId: String): Reminder? {
+        if (atMs <= agent.now || text.isBlank()) return null
+        pending().filter { it.aboutId == aboutId }.forEach { agent.cancel(timerId(it.id)) }
+        val kept = items.value.map { if (it.aboutId == aboutId && it.status == Status.PENDING) it.copy(status = Status.CANCELLED) else it }
+        if (kept.count { it.status == Status.PENDING } >= MAX_PENDING) { save(kept); return null }
+        val r = Reminder(newId(), text.trim().take(MAX_TEXT), atMs, Status.PENDING, moveId, aboutId)
+        save(kept + r)
+        agent.schedule(timerId(r.id), atMs)
+        com.kbhatiya999.jarvis.core.JarvisLog.i("Reminder", "armed for ${agent.clock.describe(atMs)}: ${r.text.take(60)}")
+        return r
+    }
+
+    /** The step about [aboutId] ended (done, cancelled): its exact timer ends too. */
+    fun cancelForAbout(aboutId: String) {
+        val mine = pending().filter { it.aboutId == aboutId }
+        if (mine.isEmpty()) return
+        mine.forEach { agent.cancel(timerId(it.id)) }
+        save(items.value.map { if (it.aboutId == aboutId && it.status == Status.PENDING) it.copy(status = Status.CANCELLED) else it })
+    }
+
+    /** Quick Win Patch: Cancels stale pending OS alarms for [aboutId] scheduled before a shifted future [minAtMs]. */
+    fun cancelBefore(aboutId: String, minAtMs: Long): Int {
+        val stale = pending().filter { it.aboutId == aboutId && it.at < minAtMs }
+        if (stale.isEmpty()) return 0
+        val staleIds = stale.map { it.id }.toSet()
+        stale.forEach { agent.cancel(timerId(it.id)) }
+        save(items.value.map { if (it.id in staleIds) it.copy(status = Status.CANCELLED) else it })
+        com.kbhatiya999.jarvis.core.JarvisLog.i("Reminder", "cancelled ${stale.size} stale alarm(s) for $aboutId before ${agent.clock.describe(minAtMs)}")
+        return stale.size
+    }
+
+    /** The memory steps whose reminder is on an exact timer (waiting, said or missed): the wake planner does not wake for these. */
+    fun exactMoveIds(): Set<String> = items.value.filter { it.status != Status.CANCELLED }.mapNotNull { it.moveId }.toSet()
+
+    /**
+     * 30/2.4 The reminders on exact timers (waiting, said or missed) as identities ([ReminderIdentity.Timer]: the item, the words and the time): the planner leaves a planned step to a timer when it is the
+     * same reminder by item and minute, not only when it shares the Move id (the id changes when Gemini applies the entry). Every reminder with words counts, not only those armed for a step.
+     */
+    fun exactTimers(): List<ReminderIdentity.Timer> = items.value.filter { it.status != Status.CANCELLED }.map { ReminderIdentity.Timer(it.aboutId, it.text, it.at) }
+
+    /** Moves the reminder matching [what] to [whenLocal]. */
+    fun move(what: String, whenLocal: String): Result {
+        val r = find(what) ?: return notFound(what)
+        val at = agent.clock.parseLocal(whenLocal) ?: return Result.Error("I couldn't read the time \"$whenLocal\".")
+        if (at <= agent.now) return Result.Error("${agent.clock.describe(at)} has already passed.")
+        val moved = r.copy(at = at)
+        save(items.value.map { if (it.id == r.id) moved else it })
+        agent.schedule(timerId(r.id), at)
+        return Result.Ok(moved)
+    }
+
+    fun cancel(what: String): Result {
+        val r = find(what) ?: return notFound(what)
+        val cancelled = r.copy(status = Status.CANCELLED)
+        save(items.value.map { if (it.id == r.id) cancelled else it })
+        agent.cancel(timerId(r.id))
+        return Result.Ok(cancelled)
+    }
+
+    /** Waiting reminders, soonest first. */
+    fun pending(): List<Reminder> = items.value.filter { it.status == Status.PENDING }.sortedBy { it.at }
+
+    /** For the prompt and list_timed_reminders: "call Mom at Wed 18 Nov, 6:00 pm; …" */
+    fun describePending(): String =
+        pending().joinToString("; ") { "\"${it.text}\" at ${agent.clock.describe(it.at)}" }.ifEmpty { "none" }
+
+    // ------------------------------------------------------------------ Feature
+
+    override fun owns(id: String) = id.startsWith(PREFIX)
+
+    override fun handles(trigger: Trigger) = trigger is Trigger.Timer && owns(trigger.id)
+
+    override suspend fun handle(trigger: Trigger): Outcome {
+        val id = (trigger as Trigger.Timer).id.removePrefix(PREFIX)
+        val r = items.value.firstOrNull { it.id == id } ?: return Outcome.Silent("reminder $id no longer exists")
+        if (r.status != Status.PENDING) return Outcome.Silent("reminder $id is ${r.status.name.lowercase()}")
+        save(items.value.map { if (it.id == id) it.copy(status = Status.SAID) else it })
+        onSaid?.invoke(r) // 30/3.2 the memory writes a ledger row for it
+        val late = agent.now - r.at
+        return Outcome.Speak(
+            prompt = Prompts.timedReminder(r.text, agent.clock.nowForPrompt()),
+            cue = "(The reminder is due now. Say it.)",
+            fallbackTitle = "Reminder",
+            fallbackText = r.text,
+            source = SOURCE,
+            why = "due ${agent.clock.describe(r.at)}" + if (late > 60_000) " (${late / 60_000} min late)" else "",
+            aboutId = r.aboutId,
+            tag = TAG_PREFIX + r.id,
+        )
+    }
+
+    /** 57/1.2 Reverts [Status.SAID] to [Status.PENDING] when opening speech was interrupted by audio focus before playing out. */
+    fun revertInterrupted(id: String): Reminder? {
+        val current = items.value.firstOrNull { it.id == id } ?: return null
+        if (current.status != Status.SAID) return null
+        val reverted = current.copy(status = Status.PENDING)
+        save(items.value.map { if (it.id == id) reverted else it })
+        return reverted
+    }
+
+    override fun missed(id: String, at: Long): Boolean {
+        val rid = id.removePrefix(PREFIX)
+        save(items.value.map { if (it.id == rid && it.status == Status.PENDING) it.copy(status = Status.MISSED) else it })
+        return false // the user set it: they should hear it was missed
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    sealed interface Result {
+        data class Ok(val reminder: Reminder) : Result
+        data class Error(val message: String) : Result
+    }
+
+    /** Exact text first, then a reminder containing [what] (or contained in it). Pending ones only. */
+    private fun find(what: String): Reminder? {
+        val w = what.trim().lowercase()
+        if (w.isEmpty()) return null
+        val p = pending()
+        return p.firstOrNull { it.text.lowercase() == w } ?: p.firstOrNull { it.text.lowercase().contains(w) || w.contains(it.text.lowercase()) }
+    }
+
+    private fun notFound(what: String) = Result.Error("No waiting reminder matches \"$what\". Waiting: ${describePending()}.")
+
+    fun timerId(id: String) = Companion.timerId(id)
+
+    private fun newId() = agent.now.toString(36) + (0..2).map { "abcdefghijklmnopqrstuvwxyz0123456789".random() }.joinToString("")
+
+    private fun save(list: List<Reminder>) {
+        // Keep every waiting reminder, and only the latest finished ones.
+        val (waiting, done) = list.partition { it.status == Status.PENDING }
+        val kept = waiting + done.sortedBy { it.at }.takeLast(KEEP_DONE)
+        items.value = kept
+        store.set(KEY, JsonArray(kept.map {
+            JsonObject(mapOf(
+                "id" to JsonPrimitive(it.id), "text" to JsonPrimitive(it.text),
+                "at" to JsonPrimitive(it.at), "status" to JsonPrimitive(it.status.name),
+                "move" to JsonPrimitive(it.moveId.orEmpty()), "about" to JsonPrimitive(it.aboutId.orEmpty()),
+            ))
+        }).toString())
+    }
+
+    private fun load(): List<Reminder> = try {
+        (Json.parseToJsonElement(store.get(KEY) ?: "[]") as JsonArray).map {
+            val o = it.jsonObject
+            Reminder(
+                o["id"]!!.jsonPrimitive.content, o["text"]!!.jsonPrimitive.content, o["at"]!!.jsonPrimitive.long,
+                Status.valueOf(o["status"]!!.jsonPrimitive.content),
+                o["move"]?.jsonPrimitive?.content?.ifEmpty { null }, o["about"]?.jsonPrimitive?.content?.ifEmpty { null },
+            )
+        }
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    companion object {
+        const val SOURCE = "timed reminder"
+        const val TAG_PREFIX = "timer:"
+        private const val KEY = "items"
+        private const val PREFIX = "reminder:"
+        const val MAX_PENDING = 30
+        const val MAX_TEXT = 300
+        private const val KEEP_DONE = 20
+
+        fun timerId(id: String) = PREFIX + id
+    }
+}

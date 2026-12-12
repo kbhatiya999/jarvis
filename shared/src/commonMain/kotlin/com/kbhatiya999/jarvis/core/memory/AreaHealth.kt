@@ -67,8 +67,8 @@ object AreaHealth {
         }
 
         val overdueHardIds = HashSet<String>()
-        activeItems.filter { it.dueKind == "hard" && it.dueMs != null && it.dueMs < now }.forEach { overdueHardIds += it.id }
-        ws?.deadlines.orEmpty().filter { it.hard && it.dueMs != null && it.dueMs < now }.forEach { overdueHardIds += it.id }
+        activeItems.filter { it.dueKind == "hard" && it.dueMs != null && it.dueMs!! < now }.forEach { overdueHardIds += it.id }
+        ws?.deadlines.orEmpty().filter { it.hard && it.dueMs != null && it.dueMs!! < now }.forEach { overdueHardIds += it.id }
 
         val entries = areas.map { area ->
             val areaProjects = projects.filter { it.servesId == area.id || it.homeId == area.id }
@@ -81,7 +81,7 @@ object AreaHealth {
             val overdueHard = (areaProjects + areaRoutines + areaTasks).count { it.id in overdueHardIds }
 
             val reviewEveryDays = (area.reviewEveryDays ?: DEFAULT_REVIEW_DAYS).coerceAtLeast(1)
-            val reviewDue = area.reviewedMs == null || (now - area.reviewedMs) > reviewEveryDays * DAY_MS
+            val reviewDue = area.reviewedMs == null || (now - area.reviewedMs!!) > reviewEveryDays * DAY_MS
 
             Entry(
                 id = area.id,

@@ -226,7 +226,7 @@ internal suspend fun Memory.applyDirectKnobUpdateImpl(
         )
     }
     if (spec.dueAtMs != null) {
-        val cutoff = spec.nextNudgeAtMs ?: spec.dueAtMs
+        val cutoff = spec.nextNudgeAtMs ?: spec.dueAtMs!!
         if (cutoff > now) jarvis.agent.timedReminders.cancelBefore(itemId, cutoff)
         currentWorkingSet()?.let { curWs ->
             val curPacer = settings.attentionPacer()

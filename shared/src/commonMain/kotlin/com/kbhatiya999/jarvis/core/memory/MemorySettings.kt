@@ -30,9 +30,6 @@ enum class ConnectionMode { OAUTH, PASSWORD }
 /** Where the phone's own memory connection stands: what the header chip and the setup card show. */
 enum class MemoryState { NO_LOGIN, UNTESTED, NOT_SET_UP, READY }
 
-/** A request handed to the Gemini app, remembered until the graph shows what Gemini did (or it goes stale). */
-data class PendingHandOff(val request: String, val at: Long)
-
 /** A request that could not run now (offline, no key, quota); retried when the app opens. */
 data class DeferredRequest(val request: String, val source: Source, val at: Long)
 

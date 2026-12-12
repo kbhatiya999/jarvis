@@ -88,7 +88,7 @@ internal fun Memory.reconcileDeadlineShiftsImpl(
     var cancelledAny = 0
     ws.deadlines.forEach { d ->
         val nudge = d.nextNudgeMs
-        if (nudge != null && nudge > now && (d.dueMs == null || d.dueMs > now)) {
+        if (nudge != null && nudge > now && (d.dueMs == null || d.dueMs!! > now)) {
             JarvisLog.i("Attention", "deferred deadline ${d.code ?: d.id} (${d.title.take(40)}) until ${jarvis.agent.clock.describe(nudge)}")
             cancelledAny += jarvis.agent.timedReminders.cancelBefore(d.id, nudge)
         }

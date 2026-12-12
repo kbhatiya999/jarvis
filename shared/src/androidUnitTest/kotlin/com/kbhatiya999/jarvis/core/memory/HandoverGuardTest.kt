@@ -53,6 +53,8 @@ class HandoverGuardTest {
         if (t.startsWith("app/") && AppSources.file(t.removePrefix("app/")).exists()) return true
         for ((short, full) in prefixes) if (t.startsWith(short) && java.io.File(root, full + t.removePrefix(short)).exists()) return true
         // 76/2.1 `core/...` and `tests/...` also name files in the extracted core modules (`core-persona`, ...), which keep the same package folders.
+        // 76/5.19 a `shared/...` path also resolves in the core module that now holds the file.
+        if (t.startsWith("shared/") && coreModules.any { java.io.File(it, t.removePrefix("shared/")).exists() }) return true
         for (m in coreModules) {
             val under = when { t.startsWith("core/") -> "src/commonMain/kotlin/com/kbhatiya999/jarvis/core/" + t.removePrefix("core/")
                 t.startsWith("tests/") -> "src/androidUnitTest/kotlin/com/kbhatiya999/jarvis/core/" + t.removePrefix("tests/")
@@ -72,7 +74,10 @@ class HandoverGuardTest {
             Regex("""\]\(([^)\s]+)\)""").findAll(text).map { it.groupValues[1] }.filterNot { it.startsWith("http") || it.startsWith("#") || it.startsWith("mailto:") }.forEach { link ->
                 val path = link.substringBefore('#')
                 val resolvedFromOriginalRoot = path.startsWith("../../") && java.io.File(root, path.removePrefix("../../")).exists()
-                if (path.isNotEmpty() && !java.io.File(page.parentFile, path).exists() && !java.io.File(root, path).exists() && !resolvedFromOriginalRoot) bad += "${page.name}: link ($link)"
+                // 76/5.19 a link into `shared/src/...` also resolves in the extracted core module that now holds the file.
+                val rel = path.removePrefix("../../").removePrefix("../")
+                val inCoreModule = rel.startsWith("shared/") && coreModules.any { java.io.File(it, rel.removePrefix("shared/")).exists() }
+                if (path.isNotEmpty() && !java.io.File(page.parentFile, path).exists() && !java.io.File(root, path).exists() && !resolvedFromOriginalRoot && !inCoreModule) bad += "${page.name}: link ($link)"
             }
             // `path/or/File.kt` and `File.md`
             Regex("""`([A-Za-z0-9_./-]+\.(?:kt|md))`""").findAll(text).map { it.groupValues[1] }.distinct().forEach { token ->

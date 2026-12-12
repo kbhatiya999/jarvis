@@ -6,7 +6,7 @@ import kotlin.test.assertTrue
 
 /** 40/4.1 to 4.3 The wiring that is in Memory and the screens, not in a pure function: read from the sources so it cannot be unplugged unseen. */
 class AskWiringGuardTest {
-    private val core = java.io.File("src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory")
+    private val core = com.kbhatiya999.jarvis.core.CoachSources.of("src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory")
     private val app = AppSources.kotlinDir
     private val memory get() = MemorySources.code()
 
@@ -21,7 +21,7 @@ class AskWiringGuardTest {
         assertTrue(memory.split("settleRaised(").size >= 5, "talk end, routine opening and a notification reply all settle through one function")
         assertTrue("settings.ledger().settleLatest(" !in memory, "no raise is settled without counting it")
         assertTrue("Contract.supports(ws?.handshake, Contract.F_NEGLECT)" in memory && "Neglect.handOver(" in memory && "Neglect.REQUEST" in memory, "Hand over sends the counts only to a skill that understands them")
-        assertTrue("never drop" in java.io.File(core, "Wake.kt").readText(), "the wake text tells the voice not to drop or move")
+        assertTrue("never drop" in com.kbhatiya999.jarvis.core.CoachSources.file(core, "Wake.kt").readText(), "the wake text tells the voice not to drop or move")
     }
 
     @Test fun aHeavyItemIsAskedFirstWithNoModelAndOnlyTheGraphMarksIt() {

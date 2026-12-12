@@ -389,7 +389,7 @@ object Overlay {
     private fun conflicted(c: PhoneChange, base: WorkingSet, catalogue: List<CatalogueEntry> = emptyList()): Boolean {
         val id = c.target.id ?: return false
         val step = base.intentions.firstOrNull { it.aboutId == id }
-        if (step?.createdMs != null && step.createdMs > c.at && c.kind in STEP_KINDS && !doesWhatTheEntrySays(c, step)) return true
+        if (step?.createdMs != null && step.createdMs!! > c.at && c.kind in STEP_KINDS && !doesWhatTheEntrySays(c, step)) return true
         val deadline = base.list("deadlines").firstOrNull { it.str("id") == id }
         val baseRoutine = base.list("routines").firstOrNull { it.str("id") == id } ?: base.list("routine_rules").firstOrNull { it.str("id") == id }
         if (deadline != null && (deadline.long("upd_ms") ?: 0L) > c.at && c.kind in OUTCOME_KINDS) return true
@@ -429,7 +429,7 @@ object Overlay {
                 op == ReorgRequest.Op.MOVE_STEP -> {
                     val toMs = c.long(PhoneChange.TO)
                     val targetStep = c.values["step"]?.let { s -> base.intentions.firstOrNull { it.aboutId == id && it.moveId == s } } ?: step
-                    val stepNewer = targetStep?.createdMs != null && targetStep.createdMs > c.at
+                    val stepNewer = targetStep?.createdMs != null && targetStep.createdMs!! > c.at
                     if ((stepNewer || remoteUpd > c.at) && (targetStep == null || toMs == null || ReminderIdentity.minute(targetStep.dueMs) != ReminderIdentity.minute(toMs))) return true
                 }
                 op == ReorgRequest.Op.ONLY_REMINDER && remoteUpd > c.at -> if (deadline != null) return true

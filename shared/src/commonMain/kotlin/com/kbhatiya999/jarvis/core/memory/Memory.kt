@@ -2154,7 +2154,7 @@ class Memory internal constructor(
         internal const val SUGGESTION_ROWS_PER_READ = 10
 
         /** 21/4.5 The words the skill's `ask.phone` listens for, and why the hand-off is made. */
-        const val PHONE_REQUEST = "check what the phone did"
+        const val PHONE_REQUEST = PhoneRequest.TEXT
         const val PHONE_WHY = "the phone's change log waits for you"
 
         /** 38/4.1 What a Queue button says when its request is in the tray already. */

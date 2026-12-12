@@ -26,7 +26,7 @@ class AppLinksGuardTest {
     }
 
     @Test fun theSharedProviderLinksHaveNoDocsPageEither() {
-        val links = java.io.File("../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/ProviderLinks.kt").readLines()
+        val links = com.kbhatiya999.jarvis.core.CoachSources.of("../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/ProviderLinks.kt").readLines()
             .filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") }.joinToString("\n")
         assertTrue(Regex("""https?://[^"\s]*/docs?(/|\b)|https?://docs\.""").find(links) == null, "the provider links point at pages where a person acts, not at docs")
     }

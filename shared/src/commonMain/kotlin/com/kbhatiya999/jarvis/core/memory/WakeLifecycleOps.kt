@@ -139,7 +139,7 @@ internal suspend fun Memory.wakeNow(plan: WakePlan): com.kbhatiya999.jarvis.core
         }
         val hasFastLaneCutoff = (plan.reason == WakeReason.PLANNED || plan.reason == WakeReason.FLOOR) && (
             ws?.intentions.orEmpty().any { WakeCandidates.isFastLaneCutoff(it, ws, now) } ||
-                ws?.deadlines.orEmpty().any { it.hard && it.dueMs != null && it.dueMs >= now && it.dueMs - now <= AttentionPacer.FAST_LANE_MS }
+                ws?.deadlines.orEmpty().any { it.hard && it.dueMs != null && it.dueMs!! >= now && it.dueMs!! - now <= AttentionPacer.FAST_LANE_MS }
             )
         val holdLimits = if (forceAttention || hasFastLaneCutoff) state.limits.copy(lastSpokeAt = 0L) else state.limits
         SpeakPolicy.hold(holdLimits, now, wakeKind, clock::describe)?.let {
@@ -229,7 +229,7 @@ internal suspend fun Memory.wakeNow(plan: WakePlan): com.kbhatiya999.jarvis.core
                 val e = entryOf(c)
                 if (c.id in passed.map { it.id }) continue
                 if (spokenEntries.size >= (gateRules().maxSpoken - passed.size).coerceAtLeast(1)) { offeredEntries += e; continue }
-                val f = if (e.intention != null && e.slot == null && !ReadyChecks.isDerived(e.intention.moveId)) planFacts(c.id) else null
+                val f = if (e.intention != null && e.slot == null && !ReadyChecks.isDerived(e.intention!!.moveId)) planFacts(c.id) else null
                 if (f?.gone != null) { goneWhy += "the talk planned about ${c.id} is no longer true in your memory (${f.gone})"; continue }
                 facts[c.id] = f
                 spokenEntries += e
@@ -366,8 +366,8 @@ internal suspend fun Memory.wakeNow(plan: WakePlan): com.kbhatiya999.jarvis.core
         val raisedNowIds = buildSet {
             if (wall && replay == null) {
                 spokenEntries.forEach { e ->
-                    if (e.intention != null && !ReadyChecks.isDerived(e.intention.moveId)) {
-                        add(recordRaised(e.candidate.id, PhoneChange.RAISED_NOW, e.intention.action))
+                    if (e.intention != null && !ReadyChecks.isDerived(e.intention!!.moveId)) {
+                        add(recordRaised(e.candidate.id, PhoneChange.RAISED_NOW, e.intention!!.action))
                     }
                 }
             }

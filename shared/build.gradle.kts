@@ -15,12 +15,14 @@ kotlin {
             isStatic = true
             export(project(":core-persona"))
             export(project(":core-memory"))
+            export(project(":core-coach"))
         }
     }
 
     sourceSets {
         commonMain.dependencies {
             api(project(":freellm")) // every LLM call goes through it (handover 25)
+            api(project(":core-coach")) // pure coaching engines (handover 76/5.19)
             api(project(":core-memory")) // read-model types split out of Memory.kt (handover 76/5.1); exported from the iOS framework below
             api(project(":core-persona")) // persona plugin contract + ThemeSpec (handover 76); exported from the iOS framework below
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")

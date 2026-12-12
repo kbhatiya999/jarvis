@@ -83,8 +83,8 @@ class NowPickerTest {
             describe = { "today" },
         )
         assertNotNull(state.primary)
-        assertEquals("t1", state.primary.id)
-        assertTrue("Check number first" in (state.primary.tip ?: ""))
+        assertEquals("t1", state.primary!!.id)
+        assertTrue("Check number first" in (state.primary!!.tip ?: ""))
         assertEquals(listOf("t2"), state.alternates.map { it.id }, "t3 in future horizon is excluded from Now")
     }
 

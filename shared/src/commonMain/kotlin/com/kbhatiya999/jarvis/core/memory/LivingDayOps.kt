@@ -84,7 +84,7 @@ internal fun Memory.dayInputImpl(): LivingDay.Input? {
     val dayMs = 86_400_000L
     val blocks = ArrayList<LivingDay.Block>()
     ws.appointments.forEach { a -> val at = a.atMs ?: return@forEach; if (at in start until start + dayMs) blocks += LivingDay.Block(a.id, a.title, min(at), min(at + Lookahead.APPOINTMENT_DEFAULT_MS), LivingDay.BlockKind.APPOINTMENT, prepLeadMin = a.prepLeadMin) }
-    todaySlots(ws).filter { it.open && it.startMs != null && it.startMs >= start }.forEach { s ->
+    todaySlots(ws).filter { it.open && it.startMs != null && it.startMs!! >= start }.forEach { s ->
         val from = min(s.startMs!!); val to = s.endMs?.let { min(it) } ?: from
         blocks += LivingDay.Block(s.routineId, s.title, from, maxOf(to, from), LivingDay.BlockKind.SLOT, flexible = to - from > LivingDay.SLOT_BLOCK_MAX_MIN, prepLeadMin = s.prepLeadMin)
     }

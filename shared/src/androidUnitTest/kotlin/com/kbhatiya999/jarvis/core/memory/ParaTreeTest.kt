@@ -127,7 +127,7 @@ class ParaTreeTest {
     }
 
     @Test fun theTreeNamesNoModelRuntime() {
-        val src = java.io.File("src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/ParaTree.kt").readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("/*") || it.trim().startsWith("//") }.joinToString("\n")
+        val src = com.kbhatiya999.jarvis.core.CoachSources.of("src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/ParaTree.kt").readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("/*") || it.trim().startsWith("//") }.joinToString("\n")
         for (w in listOf("freellm", "FreeLlm", "Router", "LlmProvider", "GraphStore", "Gemini", "HandOff", "kotlinx.coroutines")) assertFalse(w in src, "ParaTree is pure: no `$w`")
     }
 

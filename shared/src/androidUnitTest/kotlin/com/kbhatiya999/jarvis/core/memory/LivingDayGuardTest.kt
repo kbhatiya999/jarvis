@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
  */
 class LivingDayGuardTest {
     private val app = AppSources.kotlinDir
-    private val core = java.io.File("src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory")
+    private val core = com.kbhatiya999.jarvis.core.CoachSources.of("src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory")
 
     private fun body(source: String, name: String): String {
         val start = source.indexOf("fun $name(")
@@ -40,21 +40,21 @@ class LivingDayGuardTest {
 
     @Test fun theDayModuleIsPureAndTheRaisesAreFixedWordsThroughTheGate() {
         for (name in listOf("LivingDay.kt", "ReadyChecks.kt")) {
-            val code = java.io.File(core, name).readText().lines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("/*") || it.trim().startsWith("//") }.joinToString("\n")
+            val code = com.kbhatiya999.jarvis.core.CoachSources.file(core, name).readText().lines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("/*") || it.trim().startsWith("//") }.joinToString("\n")
             for (impure in listOf("Memory", "settings", "GraphStore", "Statement(", "write-cypher", "MERGE ", "CREATE (", "runWake", "ChatClient", "PhoneChange(")) assertFalse(impure in code, "$name is pure: no $impure")
         }
         val memory = MemorySources.code()
         assertTrue("derived = derivedRaises(ws)" in memory && "ledger0, derivedRaises(ws))" in memory, "the planner and the wake read the same derived raises")
         assertTrue("readyEntry?.intention?.reason" in memory && "if (replay != null || fixedText != null) null else runWake(" in memory, "the words are fixed: no model for them")
         assertTrue("SpeakPolicy.decide(it.candidate, state" in memory, "every candidate still goes through the gate")
-        assertTrue("READINESS(Kind.ITEM" in java.io.File(core, "SpeakPolicy.kt").readText() && "SENTINEL(Kind.ITEM" in java.io.File(core, "SpeakPolicy.kt").readText(), "items for the gate, so quiet hours and the ask windows hold them")
+        assertTrue("READINESS(Kind.ITEM" in com.kbhatiya999.jarvis.core.CoachSources.file(core, "SpeakPolicy.kt").readText() && "SENTINEL(Kind.ITEM" in com.kbhatiya999.jarvis.core.CoachSources.file(core, "SpeakPolicy.kt").readText(), "items for the gate, so quiet hours and the ask windows hold them")
     }
 
     @Test fun thePhoneNeverPicksADateForTheSentinel() {
-        val code = java.io.File(core, "ReadyChecks.kt").readText()
+        val code = com.kbhatiya999.jarvis.core.CoachSources.file(core, "ReadyChecks.kt").readText()
         assertTrue("Never pick or move a date" in code, "the voice is told so")
         assertFalse(Regex("""ChangeKind\.(LATER|MOVE)|until|untilMs""").containsMatchIn(code.lines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") }.joinToString("\n").replace("\"Never pick or move a date", "")), "no date is written")
-        val edit = java.io.File(core, "EditLane.kt").readText()
+        val edit = com.kbhatiya999.jarvis.core.CoachSources.file(core, "EditLane.kt").readText()
         assertTrue("EditTools.RIPPLE" in edit && "val ripple = ToolDef(" in edit, "the what-if is a read-only tool of the edit lane")
         assertEquals(1, Regex("is EditPlan.Ripple ->").findAll(MemorySources.code()).count())
         assertTrue("wrote = false" in MemorySources.code().substringAfter("is EditPlan.Ripple ->").substringBefore("\n"), "it reads and says, it never writes")

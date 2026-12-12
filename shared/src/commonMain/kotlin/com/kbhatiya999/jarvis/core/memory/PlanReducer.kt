@@ -28,7 +28,7 @@ object PlanReducer {
 
     /** True when [i] is past its window, past a hard deadline cutoff [hardDueMs], or past its time plus [GRACE_MS] with no window. */
     fun isLapsed(i: Intention, now: Long, hardDueMs: Long? = null): Boolean = when {
-        i.windowEndMs != null -> now > i.windowEndMs
+        i.windowEndMs != null -> now > i.windowEndMs!!
         hardDueMs != null -> now > hardDueMs
         else -> now > i.dueMs + GRACE_MS
     }

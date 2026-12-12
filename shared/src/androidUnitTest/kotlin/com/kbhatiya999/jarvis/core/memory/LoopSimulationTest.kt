@@ -90,11 +90,11 @@ class LoopSimulationTest {
             val digestRows = a.digested.map { Ledger.row(it, now, now, SpeakPolicy.Channel.DIGEST, Reaction.NONE, "kept for the digest") }
             if (a.channel == null) { ledger = ledger.with(digestRows); continue }
             // the talk happens and is ignored
-            val spokenRows = a.spoken.map { Ledger.row(it, now, now, a.channel, Reaction.IGNORED) }
+            val spokenRows = a.spoken.map { Ledger.row(it, now, now, a.channel!!, Reaction.IGNORED) }
             val offeredRows = a.offered.map { Ledger.row(it, now, now, SpeakPolicy.Channel.DIGEST, Reaction.NONE, "offered") }
-            val rhythmRow = listOfNotNull(a.rhythm).map { Ledger.row(it, now, now, a.channel, Reaction.IGNORED) }
+            val rhythmRow = listOfNotNull(a.rhythm).map { Ledger.row(it, now, now, a.channel!!, Reaction.IGNORED) }
             ledger = ledger.with(digestRows + spokenRows + offeredRows + rhythmRow)
-            talks += Talk(now, a.spoken.map { it.id }, a.spoken.filter { it.origin == SpeakPolicy.Origin.SLOT }.map { it.key }, a.channel)
+            talks += Talk(now, a.spoken.map { it.id }, a.spoken.filter { it.origin == SpeakPolicy.Origin.SLOT }.map { it.key }, a.channel!!)
             log = log.copy(
                 day = today, spokenToday = (if (log.day == today) log.spokenToday else 0) + 1, lastSpokeAt = now, ignoredInARow = log.ignoredInARow + 1,
                 eveningDay = if (plan.reason == WakeReason.EVENING) today else log.eveningDay,
@@ -187,10 +187,10 @@ class LoopSimulationTest {
 
     /** 30/6.1 No gate makes a model request: the policy, the batch, the ledger, the climb, the tuning and the planner never reach a model runtime. */
     @Test fun noGateMakesAModelRequest() {
-        val core = java.io.File("../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory")
+        val core = com.kbhatiya999.jarvis.core.CoachSources.of("../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory")
         val files = listOf("SpeakPolicy", "Batch", "Ledger", "Climb", "Tuning", "Spoke", "Weekly", "Urgency", "RoutineSchedule", "WakeCandidates", "PlanReducer", "IdleLook", "Contract", "ContractCheck", "Wake")
         for (f in files) {
-            val code = java.io.File(core, "$f.kt").readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") || it.trim().startsWith("/*") }.joinToString("\n")
+            val code = com.kbhatiya999.jarvis.core.CoachSources.file(core, "$f.kt").readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") || it.trim().startsWith("/*") }.joinToString("\n")
             for (word in listOf("runtime.run", "runWake(", "ModelRuntime", "httpClient", "HttpClient", ".complete(")) assertFalse(word in code, "30/6.1 $f.kt must not call a model: $word")
         }
     }

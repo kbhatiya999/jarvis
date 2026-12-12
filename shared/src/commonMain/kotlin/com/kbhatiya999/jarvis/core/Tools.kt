@@ -337,7 +337,7 @@ class Tools internal constructor(private val jarvis: Jarvis) {
         const val END_CONVERSATION = "end_conversation"
 
         /** Handled by the session itself (it mutes Jarvis until the user speaks again), not by [call]. */
-        const val STAY_SILENT = "stay_silent"
+        const val STAY_SILENT = ToolNames.STAY_SILENT
 
         /** Large Win #2 (TASK-13): Handled by the session itself to enter/exit silent uninterrupted Rant Mode. */
         const val SET_RANT_MODE = "set_rant_mode"

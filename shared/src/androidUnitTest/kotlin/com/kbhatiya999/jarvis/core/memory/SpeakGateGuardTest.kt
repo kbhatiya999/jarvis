@@ -11,7 +11,7 @@ import kotlin.test.assertTrue
  */
 class SpeakGateGuardTest {
     private val app = AppSources.kotlinDir
-    private val core = java.io.File("../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core")
+    private val core = com.kbhatiya999.jarvis.core.CoachSources.of("../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core")
     private fun lines(f: java.io.File) = f.readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") || it.trim().startsWith("/*") }
     private fun appCode(name: String) = lines(AppSources.file(name)).joinToString("\n")
     private fun memory() = MemorySources.code()
@@ -42,7 +42,7 @@ class SpeakGateGuardTest {
         val gate = wake.indexOf("SpeakPolicy.decide("); val model = wake.lastIndexOf("runWake(") // the night sort runs a model before it, and asks for nothing: it is the phone sorting, not an interruption
         assertTrue(gate in 0 until model, "30/3.1 the gate comes before the model run")
         assertTrue("SpeakPolicy.hold(" in wake, "30/3.1 the holds are the gate's")
-        assertTrue("mustStayQuiet" !in memory() && "mustStayQuiet" !in lines(java.io.File(core, "memory/Wake.kt")).joinToString("\n"), "30/3.1 mustStayQuiet is gone: SpeakPolicy.hold replaced it")
+        assertTrue("mustStayQuiet" !in memory() && "mustStayQuiet" !in lines(com.kbhatiya999.jarvis.core.CoachSources.file(core, "memory/Wake.kt")).joinToString("\n"), "30/3.1 mustStayQuiet is gone: SpeakPolicy.hold replaced it")
     }
 
     /**
@@ -63,7 +63,7 @@ class SpeakGateGuardTest {
         // RoutineListener only reads notifications (it matched by name before 30/3): it must not post
         assertEquals(classified.keys.sorted(), posting, "30/3.1 a file posts a notification that is not classified: add it to this list and to handover page 30/3.1")
         // The contact relay's messages are the person's contacts' doing, not Jarvis's own initiative: ungated on purpose (page 30/3.1).
-        val relay = lines(java.io.File(core, "Relay.kt")).joinToString("\n")
+        val relay = lines(com.kbhatiya999.jarvis.core.CoachSources.file(core, "Relay.kt")).joinToString("\n")
         assertTrue("platform.notify(" in relay && "admit(" !in relay, "30/3.1 the relay is classified own")
     }
 
@@ -71,6 +71,6 @@ class SpeakGateGuardTest {
         val service = appCode("ActiveModeService.kt")
         assertTrue("openedTalkLimit" in service && "addressedThisTalk" in service, "30/3.5 the 45 s limit and the addressed turn")
         assertTrue("talkEnded(" in service, "30/3.2 the service settles the ledger when a talk ends")
-        assertTrue("\"reason\"" in lines(java.io.File(core, "Tools.kt")).joinToString("\n") && "not_now" in lines(java.io.File(core, "LiveSession.kt")).joinToString("\n"), "30/3.5 'not now' ends the talk with a reason")
+        assertTrue("\"reason\"" in lines(com.kbhatiya999.jarvis.core.CoachSources.file(core, "Tools.kt")).joinToString("\n") && "not_now" in lines(com.kbhatiya999.jarvis.core.CoachSources.file(core, "LiveSession.kt")).joinToString("\n"), "30/3.5 'not now' ends the talk with a reason")
     }
 }

@@ -355,7 +355,7 @@ internal suspend fun Memory.refreshWorkingSetImpl(): com.kbhatiya999.jarvis.core
         if (fresh.history.isNotEmpty()) settings.ledger().let { l -> l.withHistory(fresh.history).let { m -> if (m !== l) settings.saveLedger(m) } }
         settleFromSync(fresh.sync, before)
         recomputeView()
-        val syncBumped = fresh.sync?.version != null && fresh.sync.version != before
+        val syncBumped = fresh.sync?.version != null && fresh.sync!!.version != before
         val maxUpdChanged = fresh.maxUpdatedMs != null && fresh.maxUpdatedMs != beforeMaxUpd
         val forceGraph = syncBumped || maxUpdChanged
         refreshCatalogueIfStale(force = forceGraph)

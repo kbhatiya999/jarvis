@@ -77,11 +77,11 @@ class SpeakWeekTest {
             val fingerprint = if (plan.reason == WakeReason.FLOOR) IdleLook.fingerprint(ws, a.spoken + a.offered + listOfNotNull(a.rhythm), IdleLook.sensesClass(true, false), IdleLook.dayPart(hour), ledger, dayStart) else null
             if (fingerprint != null && seen != null && IdleLook.unchanged(seen, fingerprint)) { ledger = ledger.with(digestRows); continue }
             // the talk happens and is ignored
-            val spokenRows = a.spoken.map { Ledger.row(it, now, now, a.channel, Reaction.IGNORED) }
+            val spokenRows = a.spoken.map { Ledger.row(it, now, now, a.channel!!, Reaction.IGNORED) }
             val offeredRows = a.offered.map { Ledger.row(it, now, now, SpeakPolicy.Channel.DIGEST, Reaction.NONE, "offered") }
-            val rhythmRow = listOfNotNull(a.rhythm).map { Ledger.row(it, now, now, a.channel, Reaction.IGNORED) }
+            val rhythmRow = listOfNotNull(a.rhythm).map { Ledger.row(it, now, now, a.channel!!, Reaction.IGNORED) }
             ledger = ledger.with(digestRows + spokenRows + offeredRows + rhythmRow)
-            talks += Talk(now, plan.reason, a.spoken.map { it.id }, a.offered.map { it.id }, a.channel)
+            talks += Talk(now, plan.reason, a.spoken.map { it.id }, a.offered.map { it.id }, a.channel!!)
             log = log.copy(
                 day = today, spokenToday = (if (log.day == today) log.spokenToday else 0) + 1, lastSpokeAt = now, ignoredInARow = log.ignoredInARow + 1,
                 eveningDay = if (plan.reason == WakeReason.EVENING) today else log.eveningDay,

@@ -87,7 +87,7 @@ object Reviews {
     )
 
     private fun monthSummary(catalogue: List<CatalogueEntry>, now: Long): String {
-        val due = catalogue.filter { !it.archived && "Project" in it.kinds && it.status == "active" && it.dueMs != null && (it.dueMs - now) / DAY_MS < MONTH_DAYS }
+        val due = catalogue.filter { !it.archived && "Project" in it.kinds && it.status == "active" && it.dueMs != null && (it.dueMs!! - now) / DAY_MS < MONTH_DAYS }
         val stalled = due.count { it.openTasks == 0 }
         val overdue = due.count { it.dueMs!! < now }
         val areasNever = catalogue.count { !it.archived && "Area" in it.kinds && it.reviewedMs == null }
@@ -106,7 +106,7 @@ object Reviews {
         fun titles(list: List<CatalogueEntry>, n: Int = 5) = list.take(n).joinToString("; ") { "“${it.title}”" } + if (list.size > n) " and ${list.size - n} more" else ""
         val projects = cat.filter { !it.archived && "Project" in it.kinds && it.status == "active" }
         val stalled = projects.filter { it.openTasks == 0 }
-        val overdue = projects.filter { it.dueMs != null && it.dueMs < i.now }
+        val overdue = projects.filter { it.dueMs != null && it.dueMs!! < i.now }
         return when (due.kind) {
             Kind.WEEK -> buildList {
                 if (i.adherence.isNotEmpty()) addAll(i.adherence.take(8).map { "Routine: $it" }) else add("Routines: nothing to count yet")

@@ -11,7 +11,7 @@ import kotlin.test.assertTrue
  * screens name the library's types from this package. The library (`freellm/`) is where providers are named; the one exception outside it is the Gemini Live WebSocket (25/3.6F).
  */
 class FreeLlmGuardTest {
-    private val roots = listOf(java.io.File("src/commonMain"), AppSources.main)
+    private val roots = listOf(com.kbhatiya999.jarvis.core.CoachSources.of("src/commonMain"), AppSources.main)
 
     private fun sources() = roots.flatMap { r -> r.walkTopDown().filter { it.extension == "kt" }.toList() }
 
@@ -31,7 +31,7 @@ class FreeLlmGuardTest {
     }
 
     @Test fun theFourAliasesAreGone() {
-        val src = java.io.File("src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/LlmProvider.kt").readText()
+        val src = com.kbhatiya999.jarvis.core.CoachSources.of("src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/LlmProvider.kt").readText()
         assertTrue("typealias" !in src, "Provider, ModelRef, Grade and PingKind are imported from dev.freellm")
         val offenders = sources().flatMap { f -> code(f).mapNotNull { (n, l) -> if (Regex("core\\.memory\\.(Provider|ModelRef|Grade|PingKind)\\b").containsMatchIn(l)) "${f.name}:${n + 1}" else null } }
         assertEquals(emptyList(), offenders)

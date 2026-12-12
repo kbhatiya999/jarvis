@@ -14,10 +14,10 @@ import kotlin.test.assertTrue
  */
 class PlanAheadGuardTest {
     private val dir = AppSources.kotlinDir
-    private val core = java.io.File("src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory")
+    private val core = com.kbhatiya999.jarvis.core.CoachSources.of("src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory")
     private fun strip(f: java.io.File) = f.readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") || it.trim().startsWith("/*") }.joinToString("\n")
     private fun app(name: String) = strip(AppSources.file(name))
-    private fun shared(name: String) = strip(java.io.File(core, name))
+    private fun shared(name: String) = strip(com.kbhatiya999.jarvis.core.CoachSources.file(core, name))
     private val memory get() = MemorySources.code()
 
     @Test fun theEngineFilesArePureNoModelNoNotificationNoWrite() {
@@ -25,7 +25,7 @@ class PlanAheadGuardTest {
             val src = shared(name)
             for (bad in listOf("FreeLlm", "Router", "askModel", "GeminiLive", "LlmProvider", "notify(", "Platform", "writeFile", "graph.run", "GraphStore", "captures.add", "settings.", "HttpClient")) assertFalse(bad in src, "$name names $bad")
         }
-        val horizon = strip(java.io.File(core, "local/Horizon.kt"))
+        val horizon = strip(com.kbhatiya999.jarvis.core.CoachSources.file(core, "local/Horizon.kt"))
         assertFalse("write = true" in horizon || "writeCypher" in horizon, "the read is a read: run() with its default, write false")
         assertTrue("graph.run(QUERY)" in horizon)
     }

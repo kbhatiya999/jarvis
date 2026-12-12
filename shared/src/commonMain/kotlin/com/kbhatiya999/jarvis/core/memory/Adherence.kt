@@ -43,7 +43,7 @@ object Adherence {
     fun of(r: WorkingSet.Routine, today: Day): Result? {
         if (!countable(r)) return null
         val rh = r.rhythm
-        val withToday = if (r.reported != null && r.reports.none { it.day == today.toString() }) r.reports + DayReport(today.toString(), r.reported) else r.reports
+        val withToday = if (r.reported != null && r.reports.none { it.day == today.toString() }) r.reports + DayReport(today.toString(), r.reported!!) else r.reports
         fun between(from: Long, to: Long) = withToday.filter { (parse(it.day)?.epochDay ?: Long.MIN_VALUE) in from..to }
         return when {
             rh.isPerPeriod -> {
