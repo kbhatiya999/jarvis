@@ -1200,4 +1200,61 @@ class WakeTest {
             platform.now = saved
         }
     }
+
+    // ---- 76/5.12 characterization of `wakeNow` before it moves out of Memory.kt: the quiet branches no other test names, pinned as they are today
+
+    @Test fun everyWakeIsCountedAndTheSilentOnesToo() = runBlocking<Unit> {
+        val today = jarvis.agent.clock.localDate(platform.now)
+        val m = memory(FakeChat(call("stay_quiet", "reason" to "all on track"), call("speak", "text" to "Ready for the form?")), wsRow(platform.now + 9_000_000))
+        m.settings.addWakeTally(today, Weekly.Tally(0, 0)) // starts at zero whatever an earlier test left
+        val before = m.settings.wakeTally()[today] ?: Weekly.Tally(0, 0)
+        assertIs<Outcome.Silent>(m.wake(WakePlan(platform.now, WakeReason.FLOOR)))
+        val afterSilent = m.settings.wakeTally().getValue(today)
+        assertEquals(before.woke + 1, afterSilent.woke); assertEquals(before.silent + 1, afterSilent.silent)
+        m.wake(WakePlan(platform.now + 600_000, WakeReason.FLOOR))
+        val afterSecond = m.settings.wakeTally().getValue(today)
+        assertEquals(afterSilent.woke + 1, afterSecond.woke, "a wake is counted whatever it did")
+    }
+
+    @Test fun theMorningLookIsNotRunTwiceInADay() = runBlocking<Unit> {
+        val chat = FakeChat(call("speak", "text" to "never"))
+        val m = memory(chat, wsRow(platform.now + 9_000_000))
+        m.settings.morningDay = jarvis.agent.clock.localDate(platform.now)
+        val o = m.wake(WakePlan(platform.now, WakeReason.MORNING))
+        assertEquals(Outcome.Silent("morning check-in already delivered today"), o)
+        assertTrue(chat.models.isEmpty(), "no model call for a morning that was already delivered")
+    }
+
+    @Test fun aRegularLookDoesNotRunInTheNightWindow() = runBlocking<Unit> {
+        val chat = FakeChat(call("speak", "text" to "never"))
+        val m = memory(chat, wsRow(platform.now + 9_000_000))
+        platform.now = 1_000_000_000_000 // 01:46 UTC: the night window
+        val o = m.wake(WakePlan(platform.now, WakeReason.FLOOR))
+        assertIs<Outcome.Silent>(o)
+        assertTrue(chat.models.isEmpty(), "no model call at night: ${o.why}")
+    }
+
+    @Test fun aWakeWhereNoModelAnswersIsSilentAndSaysSo() = runBlocking<Unit> {
+        val m = memory(FakeChat(), wsRow(platform.now + 9_000_000)) // the script is empty: every model call fails
+        val o = m.wake(WakePlan(platform.now, WakeReason.FLOOR))
+        assertIs<Outcome.Silent>(o)
+        assertEquals("no model could think it through now", o.why)
+        assertEquals(0, m.settings.wakeLog().spokenToday)
+    }
+
+    @Test fun aModelThatAnswersInPlainWordsWithoutAToolIsSpokenAsItIs() = runBlocking<Unit> {
+        val m = memory(FakeChat("I looked around, nothing to add."), wsRow(platform.now + 9_000_000))
+        val o = m.wake(WakePlan(platform.now, WakeReason.FLOOR))
+        assertIs<Outcome.Speak>(o)
+        assertTrue("nothing to add" in o.prompt, o.prompt)
+        assertEquals(1, m.settings.wakeLog().spokenToday)
+    }
+
+    @Test fun aBandEndLookWithNothingOpenIsSilentWithoutAModel() = runBlocking<Unit> {
+        val chat = FakeChat(call("speak", "text" to "never"))
+        val m = memory(chat, wsRow(platform.now + 9_000_000))
+        val o = m.wake(WakePlan(platform.now, WakeReason.BAND_END))
+        assertIs<Outcome.Silent>(o)
+        assertTrue(chat.models.isEmpty(), "no model call when the band has nothing open: ${o.why}")
+    }
 }

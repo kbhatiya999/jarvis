@@ -38,7 +38,7 @@ class SpeakGateGuardTest {
 
     /** A talk is gated before the model: the wake asks `SpeakPolicy.decide` before it runs one, and the old rule is gone. */
     @Test fun theWakeAsksTheGateBeforeTheModelAndTheOldRuleIsGone() {
-        val wake = body(memory(), "suspend fun wakeNow(")
+        val wake = body(memory(), "suspend fun Memory.wakeNow(")
         val gate = wake.indexOf("SpeakPolicy.decide("); val model = wake.lastIndexOf("runWake(") // the night sort runs a model before it, and asks for nothing: it is the phone sorting, not an interruption
         assertTrue(gate in 0 until model, "30/3.1 the gate comes before the model run")
         assertTrue("SpeakPolicy.hold(" in wake, "30/3.1 the holds are the gate's")

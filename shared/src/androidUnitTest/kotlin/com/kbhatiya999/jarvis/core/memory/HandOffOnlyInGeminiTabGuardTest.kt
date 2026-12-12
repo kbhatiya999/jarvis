@@ -65,7 +65,7 @@ class HandOffOnlyInGeminiTabGuardTest {
         assertTrue("handOffPlan(\"week\"" in code("ReviewScreen.kt") && "ButtonKind.Open" in code("ReviewScreen.kt"))
         assertTrue("handOffPlan(\"audit\"" in code("ReviewScreen.kt") && "ButtonKind.Open" in code("ReviewScreen.kt"))
         val mem = MemorySources.code()
-        val planFn = mem.substringAfter("suspend fun handOffPlan(").substringBefore("\n    private fun result(")
+        val planFn = mem.substringAfter("suspend fun Memory.handOffPlanImpl(").substringBefore("\ninternal fun Memory.result(")
         assertTrue("queueOnce(" in planFn && "handOffBacklog(target, interactive = true)" in planFn, "handOffPlan flushes via queueOnce + handOffBacklog")
     }
 
@@ -116,7 +116,7 @@ class HandOffOnlyInGeminiTabGuardTest {
         val tools = code(java.io.File(memoryDir.parentFile, "Tools.kt"))
         assertTrue("\"confirmed\"" in tools.substringAfter("fn(HAND_TO_GEMINI,").substringBefore("fn(GO_QUIET,"), "Tools.HAND_TO_GEMINI declares required confirmed arg")
         assertTrue("confirmed =" in tools.substringAfter("HAND_TO_GEMINI ->").substringBefore("GO_QUIET ->"), "Tools.HAND_TO_GEMINI passes confirmed flag")
-        val fromVoice = memory.substringAfter("fun handToGeminiFromVoice(").substringBefore("fun nowState(")
+        val fromVoice = memory.substringAfter("fun Memory.handToGeminiFromVoiceImpl(").substringBefore("\n}\n")
         assertTrue("if (!confirmed) return reply(error(" in fromVoice, "Memory.handToGeminiFromVoice rejects unconfirmed calls")
         assertTrue("sendPhoneChanges(); flushQueue()" in fromVoice, "Memory.handToGeminiFromVoice flushes PhoneChanges and Capture queue first")
         assertTrue("host.canAutoLaunch()" in fromVoice && "copyWaiting(interactive = true)" in fromVoice && "copyWaiting(interactive = false)" in fromVoice, "Memory.handToGeminiFromVoice checks canAutoLaunch before interactive launch and falls back to offerTab")

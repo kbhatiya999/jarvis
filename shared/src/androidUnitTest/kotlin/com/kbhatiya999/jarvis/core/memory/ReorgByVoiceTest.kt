@@ -57,9 +57,9 @@ class ReorgByVoiceTest {
     }
 
     @Test fun nothingIsParkedOnASheetAnyMore() {
-        val src = java.io.File("src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/Memory.kt").readText()
+        val src = MemorySources.code()
         assertFalse("reorgSheet" in src || "ReorgSheet" in src, "40/1.1 no sheet to park a proposal on")
-        val fn = src.substringAfter("internal fun reorganiseByVoice(").substringBefore("\n    }\n")
+        val fn = src.substringAfter("fun Memory.reorganiseByVoiceImpl(").substringBefore("\n}\n")
         assertFalse("showScreen(" in fn, "it does not open a screen")
         assertTrue("askGeminiToReorganise(" in fn)
     }
