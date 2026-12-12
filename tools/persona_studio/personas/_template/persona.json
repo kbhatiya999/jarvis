@@ -1,0 +1,27 @@
+{
+  "id": "template",
+  "name": "Template persona",
+  "version": 1,
+  "aspects": ["9:16"],
+  "stills": [],
+  "clips": [],
+  "audio": [],
+  "tokens": {
+    "dark": true,
+    "colors": { "primary": "#FFFFFF", "background": "#101010", "accent": "#FFB300" },
+    "typography": { "bodyStyle": "sans" },
+    "shape": { "cornerRadius": 12 }
+  },
+  "coach": {
+    "styleInstructions": "Replace with 2 to 3 sentences describing how this persona coaches.",
+    "decisionLenses": [],
+    "linesByPurpose": {
+      "wake_greeting": [],
+      "celebration_done": [],
+      "urgency_nudge": [],
+      "focus_rehearsal": [],
+      "calm_recovery": [],
+      "random_stage": []
+    }
+  }
+}
