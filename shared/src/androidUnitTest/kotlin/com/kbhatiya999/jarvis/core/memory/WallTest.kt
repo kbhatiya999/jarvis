@@ -54,15 +54,17 @@ class WallTest {
     /** The graph without the wall: only the owner's own actions in Settings may use it, and nothing outside Memory can reach it. */
     @Test fun theUnwalledGraphIsUsedOnlyByTheOwnersSettingsActions() {
         val dir = java.io.File("src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory")
-        val memory = java.io.File(dir, "Memory.kt").readLines()
-        val allowed = Regex("""private val rawGraph: GraphStore|WalledGraph\(rawGraph\)|(MemoryExport|BackupCheck|MemoryErase|ConversionChecks|MemoryConvert|MemorySchema)\.\w+\(rawGraph""")
+        // 76/5.3: the Settings actions moved out of Memory.kt into SetupOps.kt (extensions of Memory), so rawGraph is internal and these two files are the only ones that may name it.
+        val owners = listOf("Memory.kt", "SetupOps.kt")
+        val memory = owners.flatMap { java.io.File(dir, it).readLines() }
+        val allowed = Regex("""(private|internal) val rawGraph: GraphStore|WalledGraph\(rawGraph\)|(MemoryExport|BackupCheck|MemoryErase|ConversionChecks|MemoryConvert|MemorySchema)\.\w+\(rawGraph""")
         val uses = memory.withIndex().filter { "rawGraph" in it.value && !it.value.trimStart().startsWith("*") && !it.value.trimStart().startsWith("//") }
         val bad = uses.filterNot { allowed.containsMatchIn(it.value) }.map { "Memory.kt:${it.index + 1}: ${it.value.trim()}" }
         assertTrue(bad.isEmpty(), "the unwalled graph is used outside the Settings actions:\n" + bad.joinToString("\n"))
         assertTrue(uses.size >= 3, "the guard is reading the right file")
-        val raw = memory.withIndex().filter { ("apiGraph" in it.value || "mcpGraph" in it.value) && "private val" !in it.value }
+        val raw = memory.withIndex().filter { ("apiGraph" in it.value || "mcpGraph" in it.value) && "private val" !in it.value && "internal val" !in it.value }
         assertEquals(1, raw.size, "the connections are reached only through rawGraph: " + raw.joinToString { it.value.trim() })
-        val elsewhere = java.io.File("src/commonMain").walkTopDown().filter { it.isFile && it.extension == "kt" && it.name != "Memory.kt" && "rawGraph" in it.readText() }.toList()
+        val elsewhere = java.io.File("src/commonMain").walkTopDown().filter { it.isFile && it.extension == "kt" && it.name !in owners && "rawGraph" in it.readText() }.toList()
         assertTrue(elsewhere.isEmpty(), elsewhere.toString())
     }
 

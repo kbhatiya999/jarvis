@@ -50,6 +50,9 @@ Carries: rewrite `QueueStripGuardTest` and `HandOffOnlyInGeminiTabGuardTest` in 
 Done in small commits; this heading stays marked until the last group has moved.
 
 - **5.1 Model types.** `JournalAsk`, `JournalChoice`, `ItemChildTask` and `ItemDetail` moved out of `Memory.kt` into the new pure-KMP module `core-memory` (same package `com.kbhatiya999.jarvis.core.memory`, so no caller changes). `:shared` depends on it with `api` and exports it to the iOS framework.
+- **5.2 Item mutations.** The item inspector's calls (`itemDetail`, `loadItemHistory`, `setItemHorizon`, `setItemNudge`, `setItemFit`, `setItemDue`, `markAreaReviewed`, `waitForItem`, `pauseItem`, `resumeItem`, `addProjectNextAction`, the private `runItemMutation`) now live as `internal fun Memory.<name>Impl(...)` extensions in `ItemMutations.kt`. `Memory` keeps each public member as a one-line forwarder with the same signature, so no caller changed. They stay in `:shared` for now: they use `Memory`'s settings, queue and graph, which have not moved yet.
+- **5.3 Setup and operations.** Aura sign-in, the Gemini test of setup, export, backup and erase, convert, the Settings screen's calls and the key test moved the same way into `SetupOps.kt`. `Memory.BackupResult` stays nested in `Memory`.
+- **Pattern and trap.** Members the extensions need went from `private` to `internal` (`jarvis`, `now`, `graph`, `rawGraph`, `patchWs`, `patchCatalogue`, `projectedCatalogue`, `catalogueItems`, `capture`, `recordCapture`, `addToTray`, `schedulePhoneSend`, `FREE_TEST_MODELS`). `WallTest` (the guard that only the owner's Settings actions use the unwalled graph) now reads `Memory.kt` and `SetupOps.kt` together and still fails on any other file that names `rawGraph`. A forwarder with a lambda parameter must pass it on: the generator that split the file once dropped `done`, and the compiler caught it.
 
 ## 76/6.1 A5 `CoachStageEvent` bus, stage motion and sound, full-bleed MJ shell
 

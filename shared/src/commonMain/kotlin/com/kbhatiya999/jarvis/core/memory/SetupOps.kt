@@ -1,0 +1,615 @@
+package com.kbhatiya999.jarvis.core.memory
+
+import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
+import com.kbhatiya999.jarvis.core.memory.local.Intention
+import com.kbhatiya999.jarvis.core.memory.local.ChangeStatus
+import com.kbhatiya999.jarvis.core.memory.local.ChangeTarget
+import com.kbhatiya999.jarvis.core.memory.local.PhoneChange
+import com.kbhatiya999.jarvis.core.memory.local.SaidWords
+import com.kbhatiya999.jarvis.core.memory.local.Transport
+import com.kbhatiya999.jarvis.core.Jarvis
+import com.kbhatiya999.jarvis.core.JarvisLog
+import com.kbhatiya999.jarvis.core.Message
+import com.kbhatiya999.jarvis.core.ThreadIds
+import com.kbhatiya999.jarvis.core.ThreadKind
+import com.kbhatiya999.jarvis.core.agent.UtcClock
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpTimeout
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import com.kbhatiya999.jarvis.core.Screens
+import com.kbhatiya999.jarvis.core.ScreenRequest
+import com.kbhatiya999.jarvis.core.memory.local.JournalEntry
+import com.kbhatiya999.jarvis.core.memory.local.JournalReader
+import com.kbhatiya999.jarvis.core.memory.local.JournalStore
+import com.kbhatiya999.jarvis.core.memory.local.str
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import dev.freellm.Account
+import dev.freellm.ChatClient
+import dev.freellm.ChatMessage
+import dev.freellm.FreeRouter
+import dev.freellm.LlmException
+import dev.freellm.ModelOutcome
+import dev.freellm.ModelRef
+import dev.freellm.Connection
+import dev.freellm.LlmEvent
+import dev.freellm.LlmExhausted
+import dev.freellm.LlmRequest
+import dev.freellm.RunPolicy
+import dev.freellm.RunState
+import dev.freellm.FreeLlm
+import dev.freellm.PingKind
+import dev.freellm.Provider
+import dev.freellm.ToolCall
+import com.kbhatiya999.jarvis.core.memory.Memory.EditNowResult
+import com.kbhatiya999.jarvis.core.memory.Memory.BackupResult
+
+/**
+ * 76/5.3 Setup and operations of the memory (Aura sign-in, the Gemini test of setup, export, backup and erase, convert, the settings screen calls, the key test) moved out of [Memory] as extensions: [Memory] keeps each public member as a one-line forwarder, so no caller changed.
+ */
+
+// ---- signing in to Aura (the screen opens the browser; the redirect comes back through finishSignIn)
+
+/** Probes [rawUrl] non-destructively (OAuth discovery, plus live graph check when already signed in on that exact URL). */
+internal suspend fun Memory.verifyMcpNowImpl(rawUrl: String, oauthClient: McpOAuth = oauth): Pair<String?, String?> {
+    val normalized = McpOAuth.normalize(rawUrl)
+    if (normalized.isEmpty()) return null to "Enter an MCP address first."
+    if (!normalized.startsWith("https://") && !normalized.startsWith("http://")) {
+        return null to "Enter a full https:// MCP address (for example https://xxxx.mcp-instances.neo4j.io)."
+    }
+    val parsed = try { io.ktor.http.Url(normalized) } catch (_: Exception) { null }
+    if (parsed == null || parsed.host.isBlank()) {
+        return null to "Enter a full https:// MCP address (for example https://xxxx.mcp-instances.neo4j.io)."
+    }
+    val server = try {
+        oauthClient.discover(normalized)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: OAuthException) {
+        return null to (e.message ?: "MCP verification failed.")
+    } catch (e: Exception) {
+        return null to (e.message ?: e::class.simpleName)
+    }
+    val matchesSaved = normalized == McpOAuth.normalize(settings.mcpUrl)
+    if (matchesSaved && settings.connectionMode == ConnectionMode.OAUTH && settings.oauthSignedIn) {
+        return try {
+            val state = MemorySchema.state(rawGraph)
+            settings.graphConnected = true
+            settings.graphReady = state.ready
+            settings.graphLayout = state.layout.name
+            val statusText = when {
+                state.ready -> "ready (${state.nodes} nodes)"
+                state.foreign -> "another layout (${state.nodes} nodes)"
+                else -> "empty — tap Set up memory"
+            }
+            "MCP & database verified: $statusText." to null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: GraphException) {
+            if (e.signedOut) {
+                noteGraphError(e)
+                null to "MCP reachable & OAuth ready (${server.issuer}), but your sign-in expired — tap Sign in."
+            } else {
+                null to "MCP reachable & OAuth ready, but database check failed: ${e.message ?: e::class.simpleName}"
+            }
+        } catch (e: Exception) {
+            null to "MCP reachable & OAuth ready, but database check failed: ${e.message ?: e::class.simpleName}"
+        }
+    }
+    return "MCP verified: reachable and Aura OAuth ready (${server.issuer})." to null
+}
+
+/** Non-destructive MCP endpoint check; [done] receives `(okMessage, errorMessage)` on the caller's scope. */
+internal fun Memory.verifyMcpImpl(rawUrl: String, done: (ok: String?, error: String?) -> Unit) {
+    jarvis.scope.launch {
+        val (ok, err) = verifyMcpNow(rawUrl)
+        done(ok, err)
+    }
+}
+
+/** Finds out how to sign in at the MCP address and returns the page to open in a browser, or an error to show. */
+internal fun Memory.startSignInImpl(done: (url: String?, error: String?) -> Unit) {
+    val address = settings.mcpUrl
+    if (address.isBlank()) return done(null, "Enter the MCP address first.")
+    jarvis.scope.launch {
+        try {
+            done(oauth.beginSignIn(address, loginHint = settings.webEmail()), null)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: OAuthException) {
+            done(null, e.message)
+        } catch (e: Exception) {
+            done(null, e.message ?: e::class.simpleName)
+        }
+    }
+}
+
+/** The browser came back to the app with [callbackUrl]. [done] gets an error to show, or null when signed in. */
+internal fun Memory.finishSignInImpl(callbackUrl: String, done: (String?) -> Unit) {
+    jarvis.scope.launch {
+        try {
+            oauth.completeSignIn(callbackUrl)
+            settings.oauthSignedIn = true
+            // 11/4.1: a sign-in is only useful once the database answers, so look now: setup counts the step as done only when the database was reached.
+            checkGraph { _, problem -> done(problem?.let { "Signed in, but the database did not answer: $it" }) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: OAuthException) {
+            done(e.message)
+        } catch (e: Exception) {
+            done(e.message ?: e::class.simpleName)
+        }
+    }
+}
+
+internal fun Memory.signOutImpl() {
+    oauth.signOut()
+    settings.oauthSignedIn = false
+}
+
+/** A graph error that says the sign-in is gone: remember it, so the screens stop claiming to be connected. */
+internal fun Memory.noteGraphError(e: GraphException) {
+    if (e.signedOut) settings.oauthSignedIn = false
+}
+
+// ---- the Gemini test of setup
+
+/**
+ * Sends Gemini a message that carries a word of its own, through the same copy-and-open the hand-off cards use. If the skill and the connector
+ * work, Gemini files the message in this database, and [checkGeminiTest] finds it. Returns false when this device cannot open Gemini.
+ */
+internal fun Memory.startGeminiTestImpl(): Boolean {
+    val host = handOffHost ?: return false
+    val token = "setup-" + (1000..9999).random()
+    settings.geminiTestToken = token
+    settings.geminiTestAt = now
+    val prompt = HandOff.prompt("This is a Jarvis setup test ($token). Please just record that it arrived.", jarvis.agent.clock.nowForPrompt(), Source.TEXT, "setup test")
+    host.handOff(prompt, interactive = true)
+    return true
+}
+
+/** True: Gemini wrote to this database (setup is proven). False: nothing yet. null (with a message): could not look. */
+internal suspend fun Memory.checkGeminiTestImpl(): Pair<Boolean?, String?> {
+    val token = settings.geminiTestToken ?: return null to "No test is waiting. Start it first."
+    return try {
+        val r = graph.run(
+            "MATCH (e:Event) WHERE e.title CONTAINS \$t OR e.text CONTAINS \$t RETURN count(e) AS c",
+            buildJsonObject { put("t", token) },
+        )
+        if (((r.first("c") as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0) > 0) {
+            settings.geminiTested = true
+            settings.connectorAdded = true
+            settings.skillAdded = true
+            settings.geminiTestToken = null
+            jarvis.chats.note(Message.ROUTE, "Gemini wrote to your memory: the connector and the skill work")
+            true to null
+        } else {
+            false to null
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        if (e is GraphException) noteGraphError(e)
+        null to (e.message ?: e::class.simpleName)
+    }
+}
+
+internal fun Memory.checkGeminiTestAsyncImpl(done: (Boolean?, String?) -> Unit) {
+    jarvis.scope.launch { val (ok, error) = checkGeminiTest(); done(ok, error) }
+}
+
+// ---- export
+
+/** Reads the whole graph into a file's text (read-only). [done] gets the result, or an error to show. */
+internal fun Memory.exportAsyncImpl(includePrivate: Boolean, progress: (String) -> Unit, done: (ExportResult?, String?) -> Unit) {
+    jarvis.scope.launch {
+        try {
+            done(MemoryExport.run(rawGraph, includePrivate, jarvis.agent.clock.nowForPrompt(), progress = progress), null)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is GraphException) noteGraphError(e)
+            done(null, e.message ?: e::class.simpleName)
+        }
+    }
+}
+
+/** Reads the whole database (private items and the skill's own nodes included) into a file's text and checks it against the database. Reads only. */
+internal fun Memory.backupAsyncImpl(progress: (String) -> Unit, done: (BackupResult?, String?) -> Unit) {
+    jarvis.scope.launch {
+        try {
+            val export = MemoryExport.run(rawGraph, includePrivate = true, exportedAt = jarvis.agent.clock.nowForPrompt(), progress = progress, includeSystem = true)
+            progress("Checking the copy against the database")
+            done(BackupResult(export, BackupCheck.verify(rawGraph, export.json)), null)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is GraphException) noteGraphError(e)
+            done(null, e.message ?: e::class.simpleName)
+        }
+    }
+}
+
+/** The file was saved (and read back from disk): remember what it holds, so the erase can compare. */
+internal fun Memory.recordBackupImpl(r: BackupResult, fileName: String) {
+    if (r.trusted) settings.recordBackup(r.export.nodes.toLong(), r.export.relationships.toLong(), complete = true, file = fileName)
+}
+
+/** Empties this database after every gate of [MemoryErase] holds. The only deletion in the app. */
+internal fun Memory.eraseAsyncImpl(typed: String, progress: (String) -> Unit, done: (MemoryErase.Outcome) -> Unit) {
+    jarvis.scope.launch {
+        done(try {
+            val gates = MemoryErase.Gates(settings.backupNodes, settings.backupRelationships, settings.backupComplete)
+            val outcome = MemoryErase.run(rawGraph, gates, typed, progress)
+            if (outcome.ok) {
+                settings.graphLayout = MemorySchema.Layout.EMPTY.name
+                settings.graphReady = false
+                settings.convertDone = false
+                jarvis.chats.note(Message.ROUTE, "The database was emptied after a verified backup. Next: set up memory, then convert the backup.")
+            }
+            outcome
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is GraphException) noteGraphError(e)
+            MemoryErase.Outcome(false, e.message ?: e::class.simpleName ?: "error")
+        })
+    }
+}
+
+/** The checks that nothing was lost in the conversion (reads only). */
+internal fun Memory.conversionChecksAsyncImpl(done: (List<ConversionChecks.Result>?, String?) -> Unit) {
+    jarvis.scope.launch {
+        try {
+            done(ConversionChecks.run(rawGraph), null)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is GraphException) noteGraphError(e)
+            done(null, e.message ?: e::class.simpleName)
+        }
+    }
+}
+
+/** Puts back any old date or number that no longer appears on what its item became (mechanical; see [ConversionChecks.restoreCarried]). Returns how many. */
+internal fun Memory.restoreCarriedAsyncImpl(done: (Int?, String?) -> Unit) {
+    jarvis.scope.launch {
+        try {
+            done(ConversionChecks.restoreCarried(rawGraph), null)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is GraphException) noteGraphError(e)
+            done(null, e.message ?: e::class.simpleName)
+        }
+    }
+}
+
+/** Removes the staged copy of the earlier memory, when [MemoryConvert.retireStaging] finds nothing would be lost. */
+internal fun Memory.retireStagingAsyncImpl(done: (RetireOutcome) -> Unit) {
+    jarvis.scope.launch {
+        done(try {
+            MemoryConvert.retireStaging(rawGraph)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is GraphException) noteGraphError(e)
+            RetireOutcome(false, e.message ?: e::class.simpleName ?: "error")
+        })
+    }
+}
+
+// ---- convert: the earlier memory, copied whole and drafted in the new layout (docs/v3/03-android-thin-client.md, "Converting the earlier memory")
+
+/** "2026-11-29T09:00Z": when the conversion ran, for the datetimes it stamps (the Archive moves, the Areas, the conversion's own Event). */
+internal fun Memory.convertStamp(): String {
+    val now = jarvis.agent.clock.now()
+    return UtcClock { now }.describe(now).removeSuffix(" UTC").replace(' ', 'T') + "Z"
+}
+
+/** Reads an export file's text and works out what a conversion would do. Nothing is sent to any database. Returns the plan, or why not. */
+internal fun Memory.planConvertImpl(text: String): Pair<ConvertPlan?, String?> = try {
+    MemoryConvert.plan(text, convertStamp()) to null
+} catch (e: ConvertException) {
+    null to e.message
+}
+
+/** Can the connected database take the conversion now? */
+internal fun Memory.convertReadinessAsyncImpl(done: (ConvertReadiness?, String?) -> Unit) {
+    jarvis.scope.launch {
+        try {
+            done(MemoryConvert.readiness(rawGraph), null)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is GraphException) noteGraphError(e)
+            done(null, e.message ?: e::class.simpleName)
+        }
+    }
+}
+
+/** Where the conversion stands, from the database (right after a restart, an update or a cut-short run too). Remembered in the settings. */
+internal fun Memory.convertStatusAsyncImpl(done: (ConvertStatus?, String?) -> Unit) {
+    jarvis.scope.launch {
+        try {
+            val status = MemoryConvert.status(rawGraph)
+            settings.convertStage = status.stage.name
+            // "Done" means the whole conversion: copied, formed by Gemini, checked and the copy removed. Not just the app's part.
+            settings.convertDone = status.stage == ConvertStage.DONE
+            done(status, null)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is GraphException) noteGraphError(e)
+            done(null, e.message ?: e::class.simpleName)
+        }
+    }
+}
+
+/** How many drafted items still carry a question, by what is asked (the `convert_review` code). Reads only. */
+internal fun Memory.convertMarksAsyncImpl(done: (Map<String, Int>?, String?) -> Unit) {
+    jarvis.scope.launch {
+        try {
+            val r = graph.run("MATCH (n) WHERE n.convert_review IS NOT NULL RETURN n.convert_review AS why, count(*) AS c ORDER BY c DESC")
+            val why = r.strings("why"); val counts = r.strings("c")
+            done(why.zip(counts).associate { (w, c) -> w to (c.toIntOrNull() ?: 0) }, null)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is GraphException) noteGraphError(e)
+            done(null, e.message ?: e::class.simpleName)
+        }
+    }
+}
+
+/** Writes [plan] to the connected database. The setup step is marked done only when every write landed and every integrity check passed. */
+internal fun Memory.runConvertAsyncImpl(plan: ConvertPlan, progress: (String) -> Unit, done: (ConvertReport?, String?) -> Unit) {
+    jarvis.scope.launch {
+        try {
+            val report = MemoryConvert.run(rawGraph, plan, convertStamp(), progress)
+            if (report.ok) {
+                settings.convertStage = ConvertStage.FORMING.name
+                jarvis.chats.note(Message.ROUTE, 
+                    "Your earlier memory was copied whole and drafted (${plan.totalNodes} items). ${plan.flagged.values.sum()} drafts are left for Gemini to form: open the convert page for the steps.",
+                )
+            }
+            done(report, null)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is GraphException) noteGraphError(e)
+            done(null, e.message ?: e::class.simpleName)
+        }
+    }
+}
+
+// ---- what the settings screen calls (each answers on the main thread)
+
+internal fun Memory.checkGraphImpl(done: (MemorySchema.State?, String?) -> Unit) {
+    jarvis.scope.launch {
+        try {
+            val state = try {
+                MemorySchema.state(rawGraph)
+            } catch (e: GraphException) {
+                val user = settings.neo4jUser.trim()
+                val canTryUserDb = settings.connectionMode == ConnectionMode.PASSWORD &&
+                    settings.neo4jDatabase == "neo4j" &&
+                    user.isNotBlank() &&
+                    user != "neo4j" &&
+                    (e.message?.contains("Database does not exist", ignoreCase = true) == true || e.message?.contains("HTTP 404") == true)
+                if (!canTryUserDb) throw e
+                settings.neo4jDatabase = user
+                try {
+                    MemorySchema.state(rawGraph)
+                } catch (retryError: Exception) {
+                    settings.neo4jDatabase = "neo4j"
+                    throw retryError
+                }
+            }
+            settings.graphConnected = true
+            settings.graphReady = state.ready
+            settings.graphLayout = state.layout.name
+            if (state.layout == MemorySchema.Layout.JARVIS) {
+                upgradeSchema()
+                if (state.ready) jarvis.scope.launch {
+                    refreshWorkingSet()
+                    refreshCatalogueIfStale()
+                }
+            }
+            done(state, null)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is GraphException) noteGraphError(e)
+            done(null, e.message ?: e::class.simpleName)
+        }
+    }
+}
+
+internal fun Memory.setUpGraphImpl(done: (String) -> Unit) {
+    jarvis.scope.launch { done(setUpGraphNow()) }
+}
+
+/** Sets the database up for the new layout, or says why not. Never in a database that already holds something else. */
+internal suspend fun Memory.setUpGraphNowImpl(): String = try {
+    // That would put the new layout next to the earlier memory.
+    val before = MemorySchema.state(rawGraph)
+    if (before.foreign) {
+        settings.graphLayout = before.layout.name
+        "Setup refused: this database already holds ${before.nodes} nodes in another layout. Nothing was changed."
+    } else {
+        val n = MemorySchema.apply(rawGraph)
+        settings.graphConnected = true
+        settings.graphReady = true
+        settings.graphLayout = MemorySchema.Layout.JARVIS.name
+        settings.schemaVersion = MemorySchema.VERSION
+        jarvis.scope.launch {
+            refreshWorkingSet()
+            refreshCatalogueIfStale()
+        }
+        "Memory is set up ($n statements ran)."
+    }
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    if (e is GraphException) noteGraphError(e)
+    "Setup stopped: ${e.message ?: e::class.simpleName}"
+}
+
+// ---- the key test
+
+/**
+ * The models the key test calls: those ticked for light or heavy requests with this provider and the person's own names (the models in use), or, with [everyFree],
+ * every free model in the lists as well. Paid ones only when ticked, so a test never spends money unasked. With nothing ticked for the provider, its suggested models.
+ */
+internal fun Memory.modelsToTestImpl(p: Provider, everyFree: Boolean = false): List<String> {
+    val used = settings.inUse(p).ifEmpty { ModelCatalog.defaults.filter { it.provider == p && it.roles.any { r -> r == Role.LIGHT || r == Role.HEAVY } }.map { it.id } }
+    val free = if (everyFree) ModelCatalog.defaults.filter { it.provider == p && it.tier == Tier.FREE }.map { it.id } else emptyList()
+    // 20/5.1 every catalogue model of the provider is checked too, so the router knows what this account can really call
+    val catalogue = FreeTiers.of(p).map { it.id }
+    return (ModelCatalog.listed(settings.customModels).filter { it.provider == p && (it.id in used || it.id in free || it.id in catalogue) }.map { it.id } + catalogue).distinct()
+}
+
+/**
+ * Tests key [keyId] of [p] against every model of [modelsToTest]: a real request with a tool call per model ([KeyPing]). The key's list of models is read first: a rejected
+ * key fails every model the same way, so that is said once and no request is spent. Results are kept (per model) and the key's status is set from them. [progress] says
+ * which model is being asked; [done] runs at the end. The key is the one under test, not the one in use.
+ */
+internal fun Memory.testKeyAsyncImpl(p: Provider, keyId: String, everyFree: Boolean = false, progress: (String) -> Unit = {}, done: () -> Unit = {}) {
+    jarvis.scope.launch {
+        try {
+            testKey(p, keyId, everyFree, progress = progress)
+        } finally {
+            done()
+        }
+    }
+}
+
+/**
+ * The models of [p] a test may spend requests on. A free OpenRouter model costs two of the account's day (50 without credit): a test the person asked for checks the first
+ * [FREE_TEST_MODELS] of them in the order they would be tried (all of them with [everyFree]), the rest are found out by use; a background test leaves them alone.
+ */
+internal fun Memory.testable(p: Provider, models: List<String>, everyFree: Boolean, background: Boolean): List<String> {
+    val (limited, others) = models.partition { ModelCatalog.isFreeLimited(ModelRef(p, it)) }
+    if (limited.isEmpty() || (everyFree && !background)) return if (background) others else models
+    if (background) return others
+    val order = TaskClass.entries.flatMap { settings.ranked(it, now) }.map { it.ref.id }.distinct()
+    val keep = limited.sortedBy { order.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }.take(Memory.FREE_TEST_MODELS).toSet()
+    return models.filter { it in others || it in keep }
+}
+
+/** The test itself, for [testKeyAsync] and for tests. [background]: not asked for by the person (it spends no free requests). Never throws except for cancellation. */
+internal suspend fun Memory.testKeyImpl(p: Provider, keyId: String, everyFree: Boolean = false, background: Boolean = false, progress: (String) -> Unit = {}) {
+    try {
+        val secret = settings.keyValue(p, keyId)
+        if (secret == null) {
+            settings.setPingResults(p, keyId, emptyList()); settings.noteKeyHealth(p, keyId, false, "no key saved")
+            return
+        }
+        val models = testable(p, modelsToTest(p, everyFree), everyFree, background)
+        // Nothing a background test may spend requests on: what was learned before stays.
+        if (background && models.isEmpty()) return
+        // 25/6.7 the key under test, not the one in use: the library makes the client (a fake stands in for it in tests)
+        val client = freeTiers.llm.clientFor(p, secret)
+        progress("Reading the models this key can see…")
+        val listing = freeTiers.llm.listModels(p, secret)
+        val listed = listing?.exceptionOrNull() as? LlmException
+        val inList = listing?.getOrNull()?.toSet()
+        val results = ArrayList<PingResult>()
+        if (listed?.keyRejected == true) {
+            models.forEach { results += PingResult(it, false, PingKind.KEY, listed.brief, 0, now) }
+        } else {
+            // 20/5.1 the models are tested by KeyPing.keyTest: a model the provider does not list is marked gone for this account
+            results += KeyPing.keyTest(client, p, models, inList, { now }, progress) { settings.setPingResults(p, keyId, it) }
+        }
+        settings.setPingResults(p, keyId, results)
+        // 20/3.3 + 20/3.4 what the test's refusals said: limits go to the ledger (tighter only), the organisation to the key's group
+        results.forEach { r ->
+            r.org?.let { settings.noteKeyOrg(p, keyId, it) }
+            if (r.limits.isNotEmpty()) freeTiers.ledger.learn(Account(p, settings.keyGroup(p, keyId)), ModelRef(p, r.model), r.limits)
+        }
+        // The account's free allowance may have been found used up by the test itself.
+        results.firstNotNullOfOrNull { r -> r.daily?.takeIf { ModelCatalog.isFreeLimited(ModelRef(p, r.model)) } }?.let { settings.noteFreeLimit(now, it) }
+        // What each model did in the test joins what was seen of it in real requests.
+        results.forEach { settings.noteModelOutcome(ModelRef(p, it.model), ModelOutcome(it.at, it.ok, it.kind, it.ms, test = true)) }
+        KeyPing.summary(results)?.let { settings.noteKeyHealth(p, keyId, it.ok, it.note, it.partial) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        JarvisLog.w("Memory", "key test failed", e)
+        settings.noteKeyHealth(p, keyId, false, "the test could not run: ${e.message ?: e::class.simpleName}")
+    } finally {
+        progress("")
+    }
+}
+
+/**
+ * A key was saved or replaced: what was seen of that provider's models under the old one no longer holds, so it is cleared, and the new key is tested at once (the
+ * ranking then has something to go on). Returns at once; the test runs in the background.
+ */
+internal fun Memory.keySavedImpl(p: Provider) {
+    val id = settings.activeKey(p)?.id ?: return
+    forgetWhatWasSeen(p)
+    testKeyAsync(p, id)
+}
+
+/** What was seen of [p]'s models, and (OpenRouter) its free allowance's hold, belonged to the old key: a new key may be another account, or one that has since added credit. */
+internal fun Memory.forgetWhatWasSeenImpl(p: Provider) {
+    ModelCatalog.listed(settings.customModels).filter { it.provider == p }.forEach { settings.clearModelStats(it.ref) }
+    if (p == Provider.OPENROUTER) { settings.clearFreeLimit(); settings.clearFreeUse() }
+}
+
+/** Tests the key in use of every provider that has one: the nightly test, and "Test all keys". Never throws except for cancellation. */
+internal suspend fun Memory.testAllKeysImpl(background: Boolean = false, progress: (String) -> Unit = {}) {
+    for (p in Provider.entries) {
+        val id = settings.activeKey(p)?.id ?: continue
+        if (settings.key(p) == null) continue
+        testKey(p, id, progress = progress, background = background)
+    }
+}
+
+/**
+ * Models that rested after a failure and whose rest is over get one test, so a model that recovered returns to the ranking by itself and one that did not rests
+ * longer. Cheap when nothing rests (no call). Run at app open and every quarter hour.
+ */
+internal suspend fun Memory.retestRestingImpl() {
+    val due = TaskClass.entries.flatMap { settings.chosen(it) }.distinct().filter { m ->
+        val st = settings.modelStats(m)
+        // (A free OpenRouter model's rest ends by use: a test would spend two of the day's few requests.)
+        st.restUntil in 1..now && settings.keyUsable(m.provider) && !ModelCatalog.isFreeLimited(m)
+    }
+    for (m in due) testModel(m)
+}
+
+/** One test of one model with its provider's key in use: a tool call and its answer. What it did joins the model's record. Never throws except for cancellation. */
+internal suspend fun Memory.testModelImpl(m: ModelRef) {
+    val secret = settings.key(m.provider) ?: return
+    val client = freeTiers.llm.clientFor(m.provider, secret)
+    val r = KeyPing.model(client, m, { now })
+    settings.noteModelOutcome(m, ModelOutcome(r.at, r.ok, r.kind, r.ms, test = true))
+}
+
+/**
+ * A database set up by an earlier version gets what later versions add (new indexes only, idempotent). A refusal (some connections may not take
+ * index statements) is logged once and changes nothing else: nothing the skill does depends on the new indexes being there.
+ */
+internal suspend fun Memory.upgradeSchema() {
+    if (settings.schemaVersion >= MemorySchema.VERSION) return
+    try {
+        val n = MemorySchema.upgrade(rawGraph, settings.schemaVersion)
+        settings.schemaVersion = MemorySchema.VERSION
+        if (n > 0) JarvisLog.i("Memory", "schema brought to version ${MemorySchema.VERSION} ($n statements)")
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        JarvisLog.w("Memory", "schema upgrade refused: ${e.message}")
+    }
+}

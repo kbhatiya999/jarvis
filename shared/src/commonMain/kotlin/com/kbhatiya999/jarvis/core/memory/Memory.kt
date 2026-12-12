@@ -79,7 +79,7 @@ sealed interface Answer {
  * [Jarvis]. Every routing choice is written to the chat as a decision line with its reason (Charter H1).
  */
 class Memory internal constructor(
-    private val jarvis: Jarvis,
+    internal val jarvis: Jarvis,
     graphOverride: GraphStore? = null,
     private val chatOverride: ChatClient? = null,
 ) {
@@ -167,13 +167,13 @@ class Memory internal constructor(
      * Whichever way the user chose to reach the database, read each time so a change of mode applies at once. 16/3.4: without the wall; only the
      * owner's own actions in Settings (set up, back up, export, erase, convert) use it.
      */
-    private val rawGraph: GraphStore = graphOverride ?: object : GraphStore {
+    internal val rawGraph: GraphStore = graphOverride ?: object : GraphStore {
         override suspend fun run(statement: String, params: JsonObject, write: Boolean) =
             (if (settings.connectionMode == ConnectionMode.OAUTH) mcpGraph else apiGraph).run(statement, params, write)
     }
 
     /** 16/3.4: the graph every feature uses: behind the inbox wall it refuses any write but a Capture ([WalledGraph]). */
-    private val graph: GraphStore = WalledGraph(rawGraph) { settings.inboxWall }
+    internal val graph: GraphStore = WalledGraph(rawGraph) { settings.inboxWall }
 
     /** 16/3.4: reading memory, for the mind (16/4.7). */
     val reader: MemoryReader = GraphReader(graph)
@@ -226,7 +226,7 @@ class Memory internal constructor(
     val wall get() = settings.inboxWall
 
     private var graphDownAt = 0L
-    private val now get() = jarvis.platform.nowMillis()
+    internal val now get() = jarvis.platform.nowMillis()
     private fun quotaHit() = now < settings.geminiQuotaUntil
 
     /** The providers a Local run may use now: with the toggle off only Gemini, and not while its free limit is used up. */
@@ -429,7 +429,7 @@ class Memory internal constructor(
      * it. Returns its id when it landed now; when the graph cannot be reached the write waits in [queue] and the run gets no id. A spoken request
      * captures what the person said (the voice transcript), not the voice model's rewording.
      */
-    private suspend fun capture(text: String, source: Source, idWhenQueued: Boolean = false, verbatim: Boolean = false): String? {
+    internal suspend fun capture(text: String, source: Source, idWhenQueued: Boolean = false, verbatim: Boolean = false): String? {
         if (source == Source.WAKE || !settings.neo4jConfigured || !settings.graphReady) return null
         // 16/3.3: behind the wall the user's words reach memory only through a Capture (the talk's, or the chat's).
         if (wall) return null
@@ -609,13 +609,13 @@ class Memory internal constructor(
     }
 
     /** What the screens' old in-memory patches did, for the wall-off way: the view and the base change together (with no log they are the same). */
-    private fun patchWs(f: (com.kbhatiya999.jarvis.core.memory.local.WorkingSet) -> com.kbhatiya999.jarvis.core.memory.local.WorkingSet) {
+    internal fun patchWs(f: (com.kbhatiya999.jarvis.core.memory.local.WorkingSet) -> com.kbhatiya999.jarvis.core.memory.local.WorkingSet) {
         workingSet.value?.let { workingSet.value = f(it) }
         baseSet = baseSet?.let(f)
     }
 
     /** 47/3.2 Patches cached Catalogue entries in place (used after direct !wall mutations). */
-    private fun patchCatalogue(f: (List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry>) -> List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry>) {
+    internal fun patchCatalogue(f: (List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry>) -> List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry>) {
         catalogue.value.takeIf { it.connection == connectionKey() }?.let { cur ->
             catalogue.value = cur.copy(items = f(cur.items))
         }
@@ -629,7 +629,7 @@ class Memory internal constructor(
     private var lastPhoneSendOkAt: Long = 0L
 
     /** 21/4.1 The log changed: the entries go to Gemini about two minutes after the last change (a burst of taps is one write), or at the next [flushQueue]. */
-    private fun schedulePhoneSend() {
+    internal fun schedulePhoneSend() {
         if (!wall) return
         phoneSendJob?.cancel()
         phoneSendJob = launchQuietly {
@@ -754,7 +754,7 @@ class Memory internal constructor(
      * 21/3.6 Words that go to Gemini as a Capture (a journal entry, a note, shared text) also get an entry in the change log with the Capture's id and the transport CAPTURE: the Journal
      * screen and Today count them as waiting until the Capture's status says Gemini filed them (21/5.2). The Capture is named here, before it is written.
      */
-    private fun recordCapture(talk: com.kbhatiya999.jarvis.core.Talk, kind: ChangeKind, source: String, target: ChangeTarget, words: String, values: Map<String, String> = emptyMap()) {
+    internal fun recordCapture(talk: com.kbhatiya999.jarvis.core.Talk, kind: ChangeKind, source: String, target: ChangeTarget, words: String, values: Map<String, String> = emptyMap()) {
         val id = talk.captureId ?: SaidWords.newId().also { talk.captureId = it }
         // The words stay on the phone (a CAPTURE entry is never sent as a PhoneChange; the Capture carries them), so the screens can show what is waiting.
         changes.add(PhoneChange("capture:$id", now, kind, target, mapOf(PhoneChange.TEXT to words.take(2000)) + values, "", source, capture = id, transport = Transport.CAPTURE))
@@ -1379,7 +1379,7 @@ class Memory internal constructor(
         // 36/3.1 Nothing is put in front of the person in the chat any more: what waits is on the Gemini tab (a dot on the bar, the list, the hand-over button).
     }
 
-    private fun addToTray(text: String, source: Source, why: String, saved: List<String>, captured: String?) {
+    internal fun addToTray(text: String, source: Source, why: String, saved: List<String>, captured: String?) {
         settings.addWaiting(TrayItem("t$now-${kotlin.random.Random.nextInt(10_000)}", text, now, source, why, saved, captured))
     }
 
@@ -2569,10 +2569,10 @@ class Memory internal constructor(
 
     // ---- 31/6.4 and 6.5 reviews and the day's goal link
 
-    private fun catalogueItems() = catalogue.value.takeIf { it.connection == connectionKey() }?.items.orEmpty()
+    internal fun catalogueItems() = catalogue.value.takeIf { it.connection == connectionKey() }?.items.orEmpty()
 
     /** 47/3.2 Cached Catalogue with unsettled local [PhoneChange] mutations projected on top when [wall] is on. */
-    private fun projectedCatalogue() =
+    internal fun projectedCatalogue() =
         if (!wall) catalogueItems()
         else com.kbhatiya999.jarvis.core.memory.local.Overlay.projectCatalogue(catalogueItems(), changes.all(), now)
 
@@ -5908,106 +5908,18 @@ class Memory internal constructor(
     // ---- signing in to Aura (the screen opens the browser; the redirect comes back through finishSignIn)
 
     /** Probes [rawUrl] non-destructively (OAuth discovery, plus live graph check when already signed in on that exact URL). */
-    suspend fun verifyMcpNow(rawUrl: String, oauthClient: McpOAuth = oauth): Pair<String?, String?> {
-        val normalized = McpOAuth.normalize(rawUrl)
-        if (normalized.isEmpty()) return null to "Enter an MCP address first."
-        if (!normalized.startsWith("https://") && !normalized.startsWith("http://")) {
-            return null to "Enter a full https:// MCP address (for example https://xxxx.mcp-instances.neo4j.io)."
-        }
-        val parsed = try { io.ktor.http.Url(normalized) } catch (_: Exception) { null }
-        if (parsed == null || parsed.host.isBlank()) {
-            return null to "Enter a full https:// MCP address (for example https://xxxx.mcp-instances.neo4j.io)."
-        }
-        val server = try {
-            oauthClient.discover(normalized)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: OAuthException) {
-            return null to (e.message ?: "MCP verification failed.")
-        } catch (e: Exception) {
-            return null to (e.message ?: e::class.simpleName)
-        }
-        val matchesSaved = normalized == McpOAuth.normalize(settings.mcpUrl)
-        if (matchesSaved && settings.connectionMode == ConnectionMode.OAUTH && settings.oauthSignedIn) {
-            return try {
-                val state = MemorySchema.state(rawGraph)
-                settings.graphConnected = true
-                settings.graphReady = state.ready
-                settings.graphLayout = state.layout.name
-                val statusText = when {
-                    state.ready -> "ready (${state.nodes} nodes)"
-                    state.foreign -> "another layout (${state.nodes} nodes)"
-                    else -> "empty — tap Set up memory"
-                }
-                "MCP & database verified: $statusText." to null
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: GraphException) {
-                if (e.signedOut) {
-                    noteGraphError(e)
-                    null to "MCP reachable & OAuth ready (${server.issuer}), but your sign-in expired — tap Sign in."
-                } else {
-                    null to "MCP reachable & OAuth ready, but database check failed: ${e.message ?: e::class.simpleName}"
-                }
-            } catch (e: Exception) {
-                null to "MCP reachable & OAuth ready, but database check failed: ${e.message ?: e::class.simpleName}"
-            }
-        }
-        return "MCP verified: reachable and Aura OAuth ready (${server.issuer})." to null
-    }
+    suspend fun verifyMcpNow(rawUrl: String, oauthClient: McpOAuth = oauth): Pair<String?, String?> = verifyMcpNowImpl(rawUrl, oauthClient)
 
     /** Non-destructive MCP endpoint check; [done] receives `(okMessage, errorMessage)` on the caller's scope. */
-    fun verifyMcp(rawUrl: String, done: (ok: String?, error: String?) -> Unit) {
-        jarvis.scope.launch {
-            val (ok, err) = verifyMcpNow(rawUrl)
-            done(ok, err)
-        }
-    }
+    fun verifyMcp(rawUrl: String, done: (ok: String?, error: String?) -> Unit) = verifyMcpImpl(rawUrl, done)
 
     /** Finds out how to sign in at the MCP address and returns the page to open in a browser, or an error to show. */
-    fun startSignIn(done: (url: String?, error: String?) -> Unit) {
-        val address = settings.mcpUrl
-        if (address.isBlank()) return done(null, "Enter the MCP address first.")
-        jarvis.scope.launch {
-            try {
-                done(oauth.beginSignIn(address, loginHint = settings.webEmail()), null)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: OAuthException) {
-                done(null, e.message)
-            } catch (e: Exception) {
-                done(null, e.message ?: e::class.simpleName)
-            }
-        }
-    }
+    fun startSignIn(done: (url: String?, error: String?) -> Unit) = startSignInImpl(done)
 
     /** The browser came back to the app with [callbackUrl]. [done] gets an error to show, or null when signed in. */
-    fun finishSignIn(callbackUrl: String, done: (String?) -> Unit) {
-        jarvis.scope.launch {
-            try {
-                oauth.completeSignIn(callbackUrl)
-                settings.oauthSignedIn = true
-                // 11/4.1: a sign-in is only useful once the database answers, so look now: setup counts the step as done only when the database was reached.
-                checkGraph { _, problem -> done(problem?.let { "Signed in, but the database did not answer: $it" }) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: OAuthException) {
-                done(e.message)
-            } catch (e: Exception) {
-                done(e.message ?: e::class.simpleName)
-            }
-        }
-    }
+    fun finishSignIn(callbackUrl: String, done: (String?) -> Unit) = finishSignInImpl(callbackUrl, done)
 
-    fun signOut() {
-        oauth.signOut()
-        settings.oauthSignedIn = false
-    }
-
-    /** A graph error that says the sign-in is gone: remember it, so the screens stop claiming to be connected. */
-    private fun noteGraphError(e: GraphException) {
-        if (e.signedOut) settings.oauthSignedIn = false
-    }
+    fun signOut() = signOutImpl()
 
     // ---- the Gemini test of setup
 
@@ -6015,61 +5927,17 @@ class Memory internal constructor(
      * Sends Gemini a message that carries a word of its own, through the same copy-and-open the hand-off cards use. If the skill and the connector
      * work, Gemini files the message in this database, and [checkGeminiTest] finds it. Returns false when this device cannot open Gemini.
      */
-    fun startGeminiTest(): Boolean {
-        val host = handOffHost ?: return false
-        val token = "setup-" + (1000..9999).random()
-        settings.geminiTestToken = token
-        settings.geminiTestAt = now
-        val prompt = HandOff.prompt("This is a Jarvis setup test ($token). Please just record that it arrived.", jarvis.agent.clock.nowForPrompt(), Source.TEXT, "setup test")
-        host.handOff(prompt, interactive = true)
-        return true
-    }
+    fun startGeminiTest(): Boolean = startGeminiTestImpl()
 
     /** True: Gemini wrote to this database (setup is proven). False: nothing yet. null (with a message): could not look. */
-    suspend fun checkGeminiTest(): Pair<Boolean?, String?> {
-        val token = settings.geminiTestToken ?: return null to "No test is waiting. Start it first."
-        return try {
-            val r = graph.run(
-                "MATCH (e:Event) WHERE e.title CONTAINS \$t OR e.text CONTAINS \$t RETURN count(e) AS c",
-                buildJsonObject { put("t", token) },
-            )
-            if (((r.first("c") as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0) > 0) {
-                settings.geminiTested = true
-                settings.connectorAdded = true
-                settings.skillAdded = true
-                settings.geminiTestToken = null
-                jarvis.chats.note(Message.ROUTE, "Gemini wrote to your memory: the connector and the skill work")
-                true to null
-            } else {
-                false to null
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (e is GraphException) noteGraphError(e)
-            null to (e.message ?: e::class.simpleName)
-        }
-    }
+    suspend fun checkGeminiTest(): Pair<Boolean?, String?> = checkGeminiTestImpl()
 
-    fun checkGeminiTestAsync(done: (Boolean?, String?) -> Unit) {
-        jarvis.scope.launch { val (ok, error) = checkGeminiTest(); done(ok, error) }
-    }
+    fun checkGeminiTestAsync(done: (Boolean?, String?) -> Unit) = checkGeminiTestAsyncImpl(done)
 
     // ---- export
 
     /** Reads the whole graph into a file's text (read-only). [done] gets the result, or an error to show. */
-    fun exportAsync(includePrivate: Boolean, progress: (String) -> Unit, done: (ExportResult?, String?) -> Unit) {
-        jarvis.scope.launch {
-            try {
-                done(MemoryExport.run(rawGraph, includePrivate, jarvis.agent.clock.nowForPrompt(), progress = progress), null)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (e is GraphException) noteGraphError(e)
-                done(null, e.message ?: e::class.simpleName)
-            }
-        }
-    }
+    fun exportAsync(includePrivate: Boolean, progress: (String) -> Unit, done: (ExportResult?, String?) -> Unit) = exportAsyncImpl(includePrivate, progress, done)
 
     // ---- backup and erase: replacing a database that holds the earlier memory (docs/v3/03-android-thin-client.md)
 
@@ -6079,246 +5947,46 @@ class Memory internal constructor(
     }
 
     /** Reads the whole database (private items and the skill's own nodes included) into a file's text and checks it against the database. Reads only. */
-    fun backupAsync(progress: (String) -> Unit, done: (BackupResult?, String?) -> Unit) {
-        jarvis.scope.launch {
-            try {
-                val export = MemoryExport.run(rawGraph, includePrivate = true, exportedAt = jarvis.agent.clock.nowForPrompt(), progress = progress, includeSystem = true)
-                progress("Checking the copy against the database")
-                done(BackupResult(export, BackupCheck.verify(rawGraph, export.json)), null)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (e is GraphException) noteGraphError(e)
-                done(null, e.message ?: e::class.simpleName)
-            }
-        }
-    }
+    fun backupAsync(progress: (String) -> Unit, done: (BackupResult?, String?) -> Unit) = backupAsyncImpl(progress, done)
 
     /** The file was saved (and read back from disk): remember what it holds, so the erase can compare. */
-    fun recordBackup(r: BackupResult, fileName: String) {
-        if (r.trusted) settings.recordBackup(r.export.nodes.toLong(), r.export.relationships.toLong(), complete = true, file = fileName)
-    }
+    fun recordBackup(r: BackupResult, fileName: String) = recordBackupImpl(r, fileName)
 
     /** Empties this database after every gate of [MemoryErase] holds. The only deletion in the app. */
-    fun eraseAsync(typed: String, progress: (String) -> Unit, done: (MemoryErase.Outcome) -> Unit) {
-        jarvis.scope.launch {
-            done(try {
-                val gates = MemoryErase.Gates(settings.backupNodes, settings.backupRelationships, settings.backupComplete)
-                val outcome = MemoryErase.run(rawGraph, gates, typed, progress)
-                if (outcome.ok) {
-                    settings.graphLayout = MemorySchema.Layout.EMPTY.name
-                    settings.graphReady = false
-                    settings.convertDone = false
-                    jarvis.chats.note(Message.ROUTE, "The database was emptied after a verified backup. Next: set up memory, then convert the backup.")
-                }
-                outcome
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (e is GraphException) noteGraphError(e)
-                MemoryErase.Outcome(false, e.message ?: e::class.simpleName ?: "error")
-            })
-        }
-    }
+    fun eraseAsync(typed: String, progress: (String) -> Unit, done: (MemoryErase.Outcome) -> Unit) = eraseAsyncImpl(typed, progress, done)
 
     /** The checks that nothing was lost in the conversion (reads only). */
-    fun conversionChecksAsync(done: (List<ConversionChecks.Result>?, String?) -> Unit) {
-        jarvis.scope.launch {
-            try {
-                done(ConversionChecks.run(rawGraph), null)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (e is GraphException) noteGraphError(e)
-                done(null, e.message ?: e::class.simpleName)
-            }
-        }
-    }
+    fun conversionChecksAsync(done: (List<ConversionChecks.Result>?, String?) -> Unit) = conversionChecksAsyncImpl(done)
 
     /** Puts back any old date or number that no longer appears on what its item became (mechanical; see [ConversionChecks.restoreCarried]). Returns how many. */
-    fun restoreCarriedAsync(done: (Int?, String?) -> Unit) {
-        jarvis.scope.launch {
-            try {
-                done(ConversionChecks.restoreCarried(rawGraph), null)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (e is GraphException) noteGraphError(e)
-                done(null, e.message ?: e::class.simpleName)
-            }
-        }
-    }
+    fun restoreCarriedAsync(done: (Int?, String?) -> Unit) = restoreCarriedAsyncImpl(done)
 
     /** Removes the staged copy of the earlier memory, when [MemoryConvert.retireStaging] finds nothing would be lost. */
-    fun retireStagingAsync(done: (RetireOutcome) -> Unit) {
-        jarvis.scope.launch {
-            done(try {
-                MemoryConvert.retireStaging(rawGraph)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (e is GraphException) noteGraphError(e)
-                RetireOutcome(false, e.message ?: e::class.simpleName ?: "error")
-            })
-        }
-    }
-
-    // ---- convert: the earlier memory, copied whole and drafted in the new layout (docs/v3/03-android-thin-client.md, "Converting the earlier memory")
-
-    /** "2026-11-29T09:00Z": when the conversion ran, for the datetimes it stamps (the Archive moves, the Areas, the conversion's own Event). */
-    private fun convertStamp(): String {
-        val now = jarvis.agent.clock.now()
-        return UtcClock { now }.describe(now).removeSuffix(" UTC").replace(' ', 'T') + "Z"
-    }
+    fun retireStagingAsync(done: (RetireOutcome) -> Unit) = retireStagingAsyncImpl(done)
 
     /** Reads an export file's text and works out what a conversion would do. Nothing is sent to any database. Returns the plan, or why not. */
-    fun planConvert(text: String): Pair<ConvertPlan?, String?> = try {
-        MemoryConvert.plan(text, convertStamp()) to null
-    } catch (e: ConvertException) {
-        null to e.message
-    }
+    fun planConvert(text: String): Pair<ConvertPlan?, String?> = planConvertImpl(text)
 
     /** Can the connected database take the conversion now? */
-    fun convertReadinessAsync(done: (ConvertReadiness?, String?) -> Unit) {
-        jarvis.scope.launch {
-            try {
-                done(MemoryConvert.readiness(rawGraph), null)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (e is GraphException) noteGraphError(e)
-                done(null, e.message ?: e::class.simpleName)
-            }
-        }
-    }
+    fun convertReadinessAsync(done: (ConvertReadiness?, String?) -> Unit) = convertReadinessAsyncImpl(done)
 
     /** Where the conversion stands, from the database (right after a restart, an update or a cut-short run too). Remembered in the settings. */
-    fun convertStatusAsync(done: (ConvertStatus?, String?) -> Unit) {
-        jarvis.scope.launch {
-            try {
-                val status = MemoryConvert.status(rawGraph)
-                settings.convertStage = status.stage.name
-                // "Done" means the whole conversion: copied, formed by Gemini, checked and the copy removed. Not just the app's part.
-                settings.convertDone = status.stage == ConvertStage.DONE
-                done(status, null)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (e is GraphException) noteGraphError(e)
-                done(null, e.message ?: e::class.simpleName)
-            }
-        }
-    }
+    fun convertStatusAsync(done: (ConvertStatus?, String?) -> Unit) = convertStatusAsyncImpl(done)
 
     /** How many drafted items still carry a question, by what is asked (the `convert_review` code). Reads only. */
-    fun convertMarksAsync(done: (Map<String, Int>?, String?) -> Unit) {
-        jarvis.scope.launch {
-            try {
-                val r = graph.run("MATCH (n) WHERE n.convert_review IS NOT NULL RETURN n.convert_review AS why, count(*) AS c ORDER BY c DESC")
-                val why = r.strings("why"); val counts = r.strings("c")
-                done(why.zip(counts).associate { (w, c) -> w to (c.toIntOrNull() ?: 0) }, null)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (e is GraphException) noteGraphError(e)
-                done(null, e.message ?: e::class.simpleName)
-            }
-        }
-    }
+    fun convertMarksAsync(done: (Map<String, Int>?, String?) -> Unit) = convertMarksAsyncImpl(done)
 
     /** Writes [plan] to the connected database. The setup step is marked done only when every write landed and every integrity check passed. */
-    fun runConvertAsync(plan: ConvertPlan, progress: (String) -> Unit, done: (ConvertReport?, String?) -> Unit) {
-        jarvis.scope.launch {
-            try {
-                val report = MemoryConvert.run(rawGraph, plan, convertStamp(), progress)
-                if (report.ok) {
-                    settings.convertStage = ConvertStage.FORMING.name
-                    jarvis.chats.note(Message.ROUTE, 
-                        "Your earlier memory was copied whole and drafted (${plan.totalNodes} items). ${plan.flagged.values.sum()} drafts are left for Gemini to form: open the convert page for the steps.",
-                    )
-                }
-                done(report, null)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (e is GraphException) noteGraphError(e)
-                done(null, e.message ?: e::class.simpleName)
-            }
-        }
-    }
+    fun runConvertAsync(plan: ConvertPlan, progress: (String) -> Unit, done: (ConvertReport?, String?) -> Unit) = runConvertAsyncImpl(plan, progress, done)
 
     // ---- what the settings screen calls (each answers on the main thread)
 
-    fun checkGraph(done: (MemorySchema.State?, String?) -> Unit) {
-        jarvis.scope.launch {
-            try {
-                val state = try {
-                    MemorySchema.state(rawGraph)
-                } catch (e: GraphException) {
-                    val user = settings.neo4jUser.trim()
-                    val canTryUserDb = settings.connectionMode == ConnectionMode.PASSWORD &&
-                        settings.neo4jDatabase == "neo4j" &&
-                        user.isNotBlank() &&
-                        user != "neo4j" &&
-                        (e.message?.contains("Database does not exist", ignoreCase = true) == true || e.message?.contains("HTTP 404") == true)
-                    if (!canTryUserDb) throw e
-                    settings.neo4jDatabase = user
-                    try {
-                        MemorySchema.state(rawGraph)
-                    } catch (retryError: Exception) {
-                        settings.neo4jDatabase = "neo4j"
-                        throw retryError
-                    }
-                }
-                settings.graphConnected = true
-                settings.graphReady = state.ready
-                settings.graphLayout = state.layout.name
-                if (state.layout == MemorySchema.Layout.JARVIS) {
-                    upgradeSchema()
-                    if (state.ready) jarvis.scope.launch {
-                        refreshWorkingSet()
-                        refreshCatalogueIfStale()
-                    }
-                }
-                done(state, null)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (e is GraphException) noteGraphError(e)
-                done(null, e.message ?: e::class.simpleName)
-            }
-        }
-    }
+    fun checkGraph(done: (MemorySchema.State?, String?) -> Unit) = checkGraphImpl(done)
 
-    fun setUpGraph(done: (String) -> Unit) {
-        jarvis.scope.launch { done(setUpGraphNow()) }
-    }
+    fun setUpGraph(done: (String) -> Unit) = setUpGraphImpl(done)
 
     /** Sets the database up for the new layout, or says why not. Never in a database that already holds something else. */
-    suspend fun setUpGraphNow(): String = try {
-        // That would put the new layout next to the earlier memory.
-        val before = MemorySchema.state(rawGraph)
-        if (before.foreign) {
-            settings.graphLayout = before.layout.name
-            "Setup refused: this database already holds ${before.nodes} nodes in another layout. Nothing was changed."
-        } else {
-            val n = MemorySchema.apply(rawGraph)
-            settings.graphConnected = true
-            settings.graphReady = true
-            settings.graphLayout = MemorySchema.Layout.JARVIS.name
-            settings.schemaVersion = MemorySchema.VERSION
-            jarvis.scope.launch {
-                refreshWorkingSet()
-                refreshCatalogueIfStale()
-            }
-            "Memory is set up ($n statements ran)."
-        }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        if (e is GraphException) noteGraphError(e)
-        "Setup stopped: ${e.message ?: e::class.simpleName}"
-    }
+    suspend fun setUpGraphNow(): String = setUpGraphNowImpl()
 
     // ---- the key test
 
@@ -6326,688 +5994,86 @@ class Memory internal constructor(
      * The models the key test calls: those ticked for light or heavy requests with this provider and the person's own names (the models in use), or, with [everyFree],
      * every free model in the lists as well. Paid ones only when ticked, so a test never spends money unasked. With nothing ticked for the provider, its suggested models.
      */
-    fun modelsToTest(p: Provider, everyFree: Boolean = false): List<String> {
-        val used = settings.inUse(p).ifEmpty { ModelCatalog.defaults.filter { it.provider == p && it.roles.any { r -> r == Role.LIGHT || r == Role.HEAVY } }.map { it.id } }
-        val free = if (everyFree) ModelCatalog.defaults.filter { it.provider == p && it.tier == Tier.FREE }.map { it.id } else emptyList()
-        // 20/5.1 every catalogue model of the provider is checked too, so the router knows what this account can really call
-        val catalogue = FreeTiers.of(p).map { it.id }
-        return (ModelCatalog.listed(settings.customModels).filter { it.provider == p && (it.id in used || it.id in free || it.id in catalogue) }.map { it.id } + catalogue).distinct()
-    }
+    fun modelsToTest(p: Provider, everyFree: Boolean = false): List<String> = modelsToTestImpl(p, everyFree)
 
     /**
      * Tests key [keyId] of [p] against every model of [modelsToTest]: a real request with a tool call per model ([KeyPing]). The key's list of models is read first: a rejected
      * key fails every model the same way, so that is said once and no request is spent. Results are kept (per model) and the key's status is set from them. [progress] says
      * which model is being asked; [done] runs at the end. The key is the one under test, not the one in use.
      */
-    fun testKeyAsync(p: Provider, keyId: String, everyFree: Boolean = false, progress: (String) -> Unit = {}, done: () -> Unit = {}) {
-        jarvis.scope.launch {
-            try {
-                testKey(p, keyId, everyFree, progress = progress)
-            } finally {
-                done()
-            }
-        }
-    }
-
-    /**
-     * The models of [p] a test may spend requests on. A free OpenRouter model costs two of the account's day (50 without credit): a test the person asked for checks the first
-     * [FREE_TEST_MODELS] of them in the order they would be tried (all of them with [everyFree]), the rest are found out by use; a background test leaves them alone.
-     */
-    private fun testable(p: Provider, models: List<String>, everyFree: Boolean, background: Boolean): List<String> {
-        val (limited, others) = models.partition { ModelCatalog.isFreeLimited(ModelRef(p, it)) }
-        if (limited.isEmpty() || (everyFree && !background)) return if (background) others else models
-        if (background) return others
-        val order = TaskClass.entries.flatMap { settings.ranked(it, now) }.map { it.ref.id }.distinct()
-        val keep = limited.sortedBy { order.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }.take(FREE_TEST_MODELS).toSet()
-        return models.filter { it in others || it in keep }
-    }
+    fun testKeyAsync(p: Provider, keyId: String, everyFree: Boolean = false, progress: (String) -> Unit = {}, done: () -> Unit = {}) = testKeyAsyncImpl(p, keyId, everyFree, progress)
 
     /** The test itself, for [testKeyAsync] and for tests. [background]: not asked for by the person (it spends no free requests). Never throws except for cancellation. */
-    suspend fun testKey(p: Provider, keyId: String, everyFree: Boolean = false, background: Boolean = false, progress: (String) -> Unit = {}) {
-        try {
-            val secret = settings.keyValue(p, keyId)
-            if (secret == null) {
-                settings.setPingResults(p, keyId, emptyList()); settings.noteKeyHealth(p, keyId, false, "no key saved")
-                return
-            }
-            val models = testable(p, modelsToTest(p, everyFree), everyFree, background)
-            // Nothing a background test may spend requests on: what was learned before stays.
-            if (background && models.isEmpty()) return
-            // 25/6.7 the key under test, not the one in use: the library makes the client (a fake stands in for it in tests)
-            val client = freeTiers.llm.clientFor(p, secret)
-            progress("Reading the models this key can see…")
-            val listing = freeTiers.llm.listModels(p, secret)
-            val listed = listing?.exceptionOrNull() as? LlmException
-            val inList = listing?.getOrNull()?.toSet()
-            val results = ArrayList<PingResult>()
-            if (listed?.keyRejected == true) {
-                models.forEach { results += PingResult(it, false, PingKind.KEY, listed.brief, 0, now) }
-            } else {
-                // 20/5.1 the models are tested by KeyPing.keyTest: a model the provider does not list is marked gone for this account
-                results += KeyPing.keyTest(client, p, models, inList, { now }, progress) { settings.setPingResults(p, keyId, it) }
-            }
-            settings.setPingResults(p, keyId, results)
-            // 20/3.3 + 20/3.4 what the test's refusals said: limits go to the ledger (tighter only), the organisation to the key's group
-            results.forEach { r ->
-                r.org?.let { settings.noteKeyOrg(p, keyId, it) }
-                if (r.limits.isNotEmpty()) freeTiers.ledger.learn(Account(p, settings.keyGroup(p, keyId)), ModelRef(p, r.model), r.limits)
-            }
-            // The account's free allowance may have been found used up by the test itself.
-            results.firstNotNullOfOrNull { r -> r.daily?.takeIf { ModelCatalog.isFreeLimited(ModelRef(p, r.model)) } }?.let { settings.noteFreeLimit(now, it) }
-            // What each model did in the test joins what was seen of it in real requests.
-            results.forEach { settings.noteModelOutcome(ModelRef(p, it.model), ModelOutcome(it.at, it.ok, it.kind, it.ms, test = true)) }
-            KeyPing.summary(results)?.let { settings.noteKeyHealth(p, keyId, it.ok, it.note, it.partial) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            JarvisLog.w("Memory", "key test failed", e)
-            settings.noteKeyHealth(p, keyId, false, "the test could not run: ${e.message ?: e::class.simpleName}")
-        } finally {
-            progress("")
-        }
-    }
+    suspend fun testKey(p: Provider, keyId: String, everyFree: Boolean = false, background: Boolean = false, progress: (String) -> Unit = {}) = testKeyImpl(p, keyId, everyFree, background, progress)
 
     /**
      * A key was saved or replaced: what was seen of that provider's models under the old one no longer holds, so it is cleared, and the new key is tested at once (the
      * ranking then has something to go on). Returns at once; the test runs in the background.
      */
-    fun keySaved(p: Provider) {
-        val id = settings.activeKey(p)?.id ?: return
-        forgetWhatWasSeen(p)
-        testKeyAsync(p, id)
-    }
+    fun keySaved(p: Provider) = keySavedImpl(p)
 
     /** What was seen of [p]'s models, and (OpenRouter) its free allowance's hold, belonged to the old key: a new key may be another account, or one that has since added credit. */
-    internal fun forgetWhatWasSeen(p: Provider) {
-        ModelCatalog.listed(settings.customModels).filter { it.provider == p }.forEach { settings.clearModelStats(it.ref) }
-        if (p == Provider.OPENROUTER) { settings.clearFreeLimit(); settings.clearFreeUse() }
-    }
+    internal fun forgetWhatWasSeen(p: Provider) = forgetWhatWasSeenImpl(p)
 
     /** Tests the key in use of every provider that has one: the nightly test, and "Test all keys". Never throws except for cancellation. */
-    suspend fun testAllKeys(background: Boolean = false, progress: (String) -> Unit = {}) {
-        for (p in Provider.entries) {
-            val id = settings.activeKey(p)?.id ?: continue
-            if (settings.key(p) == null) continue
-            testKey(p, id, progress = progress, background = background)
-        }
-    }
+    suspend fun testAllKeys(background: Boolean = false, progress: (String) -> Unit = {}) = testAllKeysImpl(background, progress)
 
     /**
      * Models that rested after a failure and whose rest is over get one test, so a model that recovered returns to the ranking by itself and one that did not rests
      * longer. Cheap when nothing rests (no call). Run at app open and every quarter hour.
      */
-    suspend fun retestResting() {
-        val due = TaskClass.entries.flatMap { settings.chosen(it) }.distinct().filter { m ->
-            val st = settings.modelStats(m)
-            // (A free OpenRouter model's rest ends by use: a test would spend two of the day's few requests.)
-            st.restUntil in 1..now && settings.keyUsable(m.provider) && !ModelCatalog.isFreeLimited(m)
-        }
-        for (m in due) testModel(m)
-    }
+    suspend fun retestResting() = retestRestingImpl()
 
     /** One test of one model with its provider's key in use: a tool call and its answer. What it did joins the model's record. Never throws except for cancellation. */
-    suspend fun testModel(m: ModelRef) {
-        val secret = settings.key(m.provider) ?: return
-        val client = freeTiers.llm.clientFor(m.provider, secret)
-        val r = KeyPing.model(client, m, { now })
-        settings.noteModelOutcome(m, ModelOutcome(r.at, r.ok, r.kind, r.ms, test = true))
-    }
-
-    /**
-     * A database set up by an earlier version gets what later versions add (new indexes only, idempotent). A refusal (some connections may not take
-     * index statements) is logged once and changes nothing else: nothing the skill does depends on the new indexes being there.
-     */
-    private suspend fun upgradeSchema() {
-        if (settings.schemaVersion >= MemorySchema.VERSION) return
-        try {
-            val n = MemorySchema.upgrade(rawGraph, settings.schemaVersion)
-            settings.schemaVersion = MemorySchema.VERSION
-            if (n > 0) JarvisLog.i("Memory", "schema brought to version ${MemorySchema.VERSION} ($n statements)")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            JarvisLog.w("Memory", "schema upgrade refused: ${e.message}")
-        }
-    }
+    suspend fun testModel(m: ModelRef) = testModelImpl(m)
 
     // ---- 47/3.1 & 47/3.2 Item Detail Inspector, History Timeline & Everyday GTD Controls
 
+
     /** Builds a live view of one item (from projected Catalogue + WorkingSet overlay) for [ItemDetailScreen]. */
-    fun itemDetail(id: String): ItemDetail? {
-        val cleanId = id.trim()
-        if (cleanId.isEmpty()) return null
-        val ws = currentWorkingSet()
-        val catList = projectedCatalogue()
-        val cat = catList.firstOrNull { it.id == cleanId }
-        val dl = ws?.deadlines.orEmpty().firstOrNull { it.id == cleanId }
-        val rt = ws?.routines.orEmpty().firstOrNull { it.id == cleanId }
-        val ap = ws?.appointments.orEmpty().firstOrNull { it.id == cleanId }
-        val wf = ws?.waitingFor.orEmpty().firstOrNull { it.id == cleanId }
-        val step = ws?.intentions.orEmpty().firstOrNull { it.aboutId == cleanId }
-        val pendingRemind = changes.all().firstOrNull {
-            !it.settled && it.kind == ChangeKind.REMIND && "${ChangeTarget.PHONE_PREFIX}${it.id}" == cleanId
-        }
-        if (cat == null && dl == null && rt == null && ap == null && wf == null && step == null && pendingRemind == null) {
-            return null
-        }
-        val kind = cat?.let { ParaTree.kindOf(it) }
-            ?: when {
-                ap != null -> "Appointment"
-                rt != null -> "Routine"
-                else -> pendingRemind?.target?.kind?.takeIf { it.isNotBlank() } ?: "Task"
-            }
-        val title = cat?.title
-            ?: dl?.title
-            ?: rt?.title
-            ?: ap?.title
-            ?: wf?.title
-            ?: step?.about
-            ?: pendingRemind?.values?.get(PhoneChange.TEXT)?.takeIf { it.isNotBlank() }
-            ?: pendingRemind?.target?.title
-            ?: cleanId
-        val code = cat?.code ?: dl?.code ?: rt?.code ?: ap?.code ?: wf?.code ?: step?.code
-        val altCodes = (cat?.altCodes.orEmpty() + dl?.altCodes.orEmpty() + step?.altCodes.orEmpty()).distinct()
-        val pendingSync = cleanId.startsWith(ChangeTarget.PHONE_PREFIX) ||
-            changes.all().any {
-                !it.settled && !it.bookkeeping && it.kind != ChangeKind.WITHDRAW &&
-                    (it.target.id == cleanId || "${ChangeTarget.PHONE_PREFIX}${it.id}" == cleanId)
-            }
-        val status = cat?.status ?: if (wf != null) "waiting" else "active"
-        val paused = cat?.waitingOn == "paused" && status == "waiting"
-        val horizon = dl?.horizon ?: cat?.horizon
-        val band = dl?.timeAnchor ?: rt?.timeAnchor ?: cat?.timeAnchor
-        val fit = dl?.fit ?: step?.fit?.takeIf { it.isNotBlank() } ?: cat?.fit
-        val dueMs = dl?.dueMs ?: cat?.dueMs
-        val dueKind = cat?.dueKind ?: if (dl?.hard == true) "hard" else if (dl?.dueMs != null) "soft" else "none"
-        val startsMs = ap?.atMs ?: cat?.startsMs
-        val endsMs = ap?.endMs ?: cat?.endsMs
-        val nudgeMs = step?.dueMs ?: dl?.nextNudgeMs ?: cat?.nudgeMs
-        val heavy = (cat?.heavy == true) || (ws?.heavyIds?.contains(cleanId) == true)
-        val homeId = cat?.homeId ?: cat?.servesId
-        val homeTitle = cat?.home ?: homeId?.let { hid -> catList.firstOrNull { it.id == hid }?.title }
-        val paraAnchor = runCatching { paraPath(cat?.servesId ?: cleanId)?.anchor }.getOrNull()
-            ?: if (kind in setOf("Project", "Area", "Resource")) cleanId else cat?.homeId
+    fun itemDetail(id: String): ItemDetail? = itemDetailImpl(id)
 
-        val matchingHurdles = ws?.hurdles.orEmpty().filter { it.matches(cleanId, title) }
-        val hurdles = (matchingHurdles.map { it.title } + cat?.blockedBy.orEmpty()).distinct()
-        val protocols = matchingHurdles.flatMap { it.ways }.filter { it.isNotBlank() }.distinct()
-        val dependsOn = cat?.needs.orEmpty()
-
-        val childTasks = if (kind == "Project") {
-            catList.filter { it.homeId == cleanId && !it.archived && "Task" in it.kinds && it.status != "dropped" }
-                .sortedWith(compareBy<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> { it.status == "done" }.thenBy { it.dueMs ?: Long.MAX_VALUE }.thenBy { it.title.lowercase() })
-                .map { child ->
-                    val childDl = ws?.deadlines.orEmpty().firstOrNull { it.id == child.id }
-                    ItemChildTask(
-                        id = child.id,
-                        title = child.title,
-                        code = child.code,
-                        status = child.status,
-                        horizon = childDl?.horizon ?: child.horizon,
-                        fit = childDl?.fit ?: child.fit,
-                        dueMs = childDl?.dueMs ?: child.dueMs,
-                        dueKind = child.dueKind,
-                        pendingSync = child.id.startsWith(ChangeTarget.PHONE_PREFIX) || ws?.changedOnPhone?.contains(child.id) == true,
-                    )
-                }
-        } else emptyList()
-
-        val openTasks = if (kind == "Project") {
-            childTasks.count { it.status == null || it.status == "active" }.takeIf { childTasks.isNotEmpty() || cat?.openTasks == null }
-                ?: cat?.openTasks
-        } else null
-        val doneTasks = if (kind == "Project") cat?.doneTasks else null
-
-        return ItemDetail(
-            id = cleanId,
-            title = title,
-            kind = kind,
-            code = code,
-            altCodes = altCodes,
-            pendingSync = pendingSync,
-            status = status,
-            paused = paused,
-            archived = cat?.archived == true,
-            visibility = cat?.visibility ?: dl?.visibility ?: rt?.visibility ?: ap?.visibility ?: wf?.visibility ?: step?.visibility ?: "normal",
-            homeId = homeId,
-            homeTitle = homeTitle,
-            servesId = cat?.servesId,
-            paraAnchor = paraAnchor,
-            horizon = horizon,
-            band = band,
-            fit = fit,
-            dueMs = dueMs,
-            dueKind = dueKind,
-            startsMs = startsMs,
-            endsMs = endsMs,
-            nudgeMs = nudgeMs,
-            winStart = rt?.winStart ?: cat?.winStart,
-            winEnd = rt?.winEnd ?: cat?.winEnd,
-            prepLeadMin = rt?.prepLeadMin ?: ap?.prepLeadMin ?: cat?.prepLeadMin,
-            waitingOn = wf?.waitingOn?.takeIf { it.isNotBlank() } ?: cat?.waitingOn,
-            wakeAtMs = wf?.wakeMs ?: cat?.wakeAtMs,
-            heavy = heavy,
-            outcome = cat?.outcome,
-            openTasks = openTasks,
-            doneTasks = doneTasks,
-            childTasks = childTasks,
-            hurdles = hurdles,
-            protocols = protocols,
-            dependsOn = dependsOn,
-            auditMark = cat?.auditMark,
-            auditReason = cat?.auditReason,
-        )
-    }
 
     /** 47/3.1 Loads merged Neo4j `:Event` history (without raw `was` blobs) + local unsettled [PhoneChange]/[QueuedWrite] timeline. */
-    suspend fun loadItemHistory(id: String): List<ItemHistory.Entry> {
-        val cleanId = id.trim()
-        if (cleanId.isEmpty()) return emptyList()
-        val local = ItemHistory.fromLocalChanges(cleanId, changes.all(), queue.items(), copyReport.value.conflicts, now)
-        if (cleanId.startsWith(ChangeTarget.PHONE_PREFIX) || !settings.neo4jConfigured || !settings.graphReady) {
-            return local
-        }
-        val graphEntries = try {
-            val stmt = ItemHistory.timelineStatement(cleanId, privateAllowed = true)
-            ItemHistory.fromGraphRows(reader.read(stmt.text, stmt.json))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            emptyList()
-        }
-        return ItemHistory.merge(graphEntries, local)
-    }
+    suspend fun loadItemHistory(id: String): List<ItemHistory.Entry> = loadItemHistoryImpl(id)
+
 
     /** Convenience wrapper for `setHorizon` used by [ItemDetailScreen]. */
-    suspend fun setItemHorizon(id: String, horizon: String, band: String? = null): EditNowResult =
-        setHorizon(id, horizon, band, Source.TEXT)
+    suspend fun setItemHorizon(id: String, horizon: String, band: String? = null): EditNowResult = setItemHorizonImpl(id, horizon, band)
 
     /** 47/3.2 Updates planned reminder/nudge (`atMs == null` clears it) for item [id]. */
-    suspend fun setItemNudge(id: String, atMs: Long?): EditNowResult {
-        val detail = itemDetail(id) ?: return EditNowResult(false, "Item not found in memory.")
-        val cand = Candidate(detail.id, detail.kind.lowercase(), detail.title, detail.dueMs, detail.visibility, code = detail.code, altCodes = detail.altCodes)
-        return if (atMs == null) cancelReminder(cand) else later(cand, atMs)
-    }
+    suspend fun setItemNudge(id: String, atMs: Long?): EditNowResult = setItemNudgeImpl(id, atMs)
 
-    private fun patchLocalNodeFit(itemId: String, cleanFit: String, updatedAtMs: Long) {
-        patchCatalogue { cur ->
-            cur.map { c -> if (c.id == itemId) c.copy(fit = cleanFit, updatedMs = updatedAtMs) else c }
-        }
-        patchWs { cur ->
-            fun patchRow(o: JsonObject): JsonObject =
-                if (o.str("id") != itemId) o else JsonObject(o + mapOf("fit" to JsonPrimitive(cleanFit), "upd_ms" to JsonPrimitive(updatedAtMs)))
-            cur.copy(
-                sections = JsonObject(
-                    cur.sections + mapOf(
-                        "routines" to JsonArray(cur.list("routines").map(::patchRow)),
-                        "routine_rules" to JsonArray(cur.list("routine_rules").map(::patchRow)),
-                        "deadlines" to JsonArray(cur.list("deadlines").map(::patchRow)),
-                    ),
-                ),
-            )
-        }
-    }
 
     /** 47/3.2 + 67/1.2 Sets GTD context (`desk | home | calls | anywhere`) on item [id], using Tier A direct Cypher when eligible behind `inboxWall`. */
-    suspend fun setItemFit(id: String, fit: String): EditNowResult {
-        val cleanFit = fit.trim().lowercase()
-        if (cleanFit !in TieredWall.ALLOWED_FITS) {
-            return EditNowResult(false, "Context must be desk, home, calls, or anywhere.")
-        }
-        val entry = projectedCatalogue().firstOrNull { it.id == id }
-        val spec = DirectKnob.Spec(summary = "context @$cleanFit", fit = cleanFit)
-        if (wall && TieredWall.canApplyDirectNode(id, spec, entry) && settings.neo4jConfigured && settings.graphReady && entry != null) {
-            val t0 = jarvis.platform.nowMillis()
-            val w = TieredWall.buildDirectNodeWrite(
-                changeId = "tier-a:fit:$id:$t0",
-                itemId = id,
-                title = entry.title,
-                targetKind = ParaTree.kindOf(entry),
-                visibility = entry.visibility,
-                source = "app",
-                why = spec.summary,
-                spec = spec,
-                nowMs = t0,
-            )
-            var fallbackToTierB = false
-            try {
-                val res = graph.run(w.statement, w.params, write = true)
-                val elapsedMs = (jarvis.platform.nowMillis() - t0).coerceAtLeast(1L)
-                if (res.rows.isNotEmpty()) {
-                    patchLocalNodeFit(id, cleanFit, t0)
-                    recomputeView()
-                    planNextWake()
-                    val syncVer = (res.rows.firstOrNull()?.getOrNull(1) as? JsonPrimitive)?.longOrNull
-                    JarvisLog.i("TieredWall", "Tier A set_fit $id -> @$cleanFit in ${elapsedMs}ms (sync=$syncVer) -> :PhoneChange(applied)")
-                    jarvis.chats.note(Message.ROUTE, "tier A direct write · ${entry.code ?: entry.title} · @$cleanFit (${elapsedMs}ms)")
-                    return EditNowResult(true, "Updated context of “${entry.title}” to @$cleanFit (${elapsedMs}ms).")
-                }
-                fallbackToTierB = true
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (e is GraphException && !e.unreachable && e.message == WalledGraph.REFUSAL) {
-                    fallbackToTierB = true
-                } else {
-                    patchLocalNodeFit(id, cleanFit, t0)
-                    recomputeView()
-                    planNextWake()
-                    queue.add(w)
-                    JarvisLog.w("TieredWall", "Tier A set_fit offline for $id; queued direct write", e)
-                    jarvis.chats.note(Message.ROUTE, "tier A queued offline · ${entry.code ?: entry.title} · @$cleanFit")
-                    return EditNowResult(true, "Saved @$cleanFit locally and queued direct sync.")
-                }
-            }
-            if (!fallbackToTierB) {
-                return EditNowResult(true, "Updated context of “${entry.title}” to @$cleanFit.")
-            }
-        }
-        return runItemMutation(
-            id = id,
-            op = ReorgRequest.Op.SET_FIT,
-            arg = ReorgRequest.Arg(fit = cleanFit),
-            why = "context @$cleanFit",
-            fallbackFeature = Contract.F_ITEM_CODES,
-            queueKind = "set_fit",
-            directCypher = "MATCH (w:Want {id: \$id}) SET w.fit = \$to, w.updated_at = datetime({epochMillis: \$now}) " +
-                "CREATE (ev:Event {id: randomUUID(), type: 'transition', title: \$why, at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) " +
-                "CREATE (ev)-[:ABOUT]->(w) RETURN w.id AS id",
-            directParams = kotlinx.serialization.json.buildJsonObject {
-                put("id", JsonPrimitive(id))
-                put("to", JsonPrimitive(cleanFit))
-                put("why", JsonPrimitive("context @$cleanFit"))
-                put("now", JsonPrimitive(now))
-            },
-            replyText = "Updated context of “%s” to @$cleanFit.",
-        )
-    }
+    suspend fun setItemFit(id: String, fit: String): EditNowResult = setItemFitImpl(id, fit)
+
 
     /** 67/1.2 Tier A atomic Area review stamp (`:Area.reviewed_at` + `:PhoneChange {status: 'applied'}` + `PhoneSync` bump). */
-    suspend fun markAreaReviewed(areaId: String, source: String = "review"): EditNowResult {
-        val entry = projectedCatalogue().firstOrNull { it.id == areaId && !it.archived && "Area" in it.kinds }
-            ?: return EditNowResult(false, "Area not found in memory.")
-        val t0 = jarvis.platform.nowMillis()
-        patchCatalogue { cur ->
-            cur.map { c -> if (c.id == areaId) c.copy(reviewedMs = t0, updatedMs = t0) else c }
-        }
-        recomputeView()
-        if (!TieredWall.canApplyDirectAreaReviewed(areaId, entry)) {
-            return EditNowResult(false, "Area cannot be stamped right now.")
-        }
-        val w = TieredWall.buildDirectAreaReviewedWrite(
-            changeId = "tier-a:area-review:$areaId:$t0",
-            areaId = areaId,
-            title = entry.title,
-            visibility = entry.visibility,
-            source = source,
-            why = "Area “${entry.title}” marked reviewed",
-            nowMs = t0,
-        )
-        if (!settings.neo4jConfigured || !settings.graphReady) {
-            queue.add(w)
-            JarvisLog.i("TieredWall", "Tier A mark_area_reviewed queued locally (Neo4j unready) for $areaId")
-            return EditNowResult(true, "Marked “${entry.title}” reviewed locally and queued direct sync.")
-        }
-        return try {
-            val res = graph.run(w.statement, w.params, write = true)
-            val elapsedMs = (jarvis.platform.nowMillis() - t0).coerceAtLeast(1L)
-            if (res.rows.isNotEmpty()) {
-                val syncVer = (res.rows.firstOrNull()?.getOrNull(1) as? JsonPrimitive)?.longOrNull
-                JarvisLog.i("TieredWall", "Tier A mark_area_reviewed $areaId in ${elapsedMs}ms (sync=$syncVer) -> :PhoneChange(applied)")
-                jarvis.chats.note(Message.ROUTE, "tier A area reviewed · ${entry.title} (${elapsedMs}ms)")
-                EditNowResult(true, "Marked “${entry.title}” reviewed (${elapsedMs}ms).")
-            } else {
-                EditNowResult(false, "Area “${entry.title}” was not found in Neo4j.")
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (e is GraphException && !e.unreachable && e.message == WalledGraph.REFUSAL) {
-                JarvisLog.w("TieredWall", "Tier A mark_area_reviewed blocked by wall for $areaId", e)
-                EditNowResult(false, "Could not mark “${entry.title}” reviewed right now.")
-            } else {
-                queue.add(w)
-                JarvisLog.w("TieredWall", "Tier A mark_area_reviewed offline for $areaId; queued direct write", e)
-                jarvis.chats.note(Message.ROUTE, "tier A queued offline · ${entry.title} · mark_area_reviewed")
-                EditNowResult(true, "Marked “${entry.title}” reviewed locally and queued direct sync.")
-            }
-        }
-    }
+    suspend fun markAreaReviewed(areaId: String, source: String = "review"): EditNowResult = markAreaReviewedImpl(areaId, source)
+
 
     /** 47/3.2 Updates due date/firmness (`due_kind = hard|soft|none`) or Appointment `starts_at`/`ends_at`. */
-    suspend fun setItemDue(id: String, dueMs: Long?, dueKind: String, endMs: Long? = null): EditNowResult {
-        val cleanKind = dueKind.trim().lowercase()
-        if (cleanKind !in setOf("hard", "soft", "none")) {
-            return EditNowResult(false, "Due kind must be hard, soft, or none.")
-        }
-        val detail = itemDetail(id) ?: return EditNowResult(false, "Item not found in memory.")
-        if (detail.kind != "Appointment" && cleanKind != "none" && dueMs == null) {
-            return EditNowResult(false, "Pick a date/time for a $cleanKind deadline.")
-        }
-        val why = when {
-            detail.kind == "Appointment" && dueMs != null -> "appointment -> ${jarvis.agent.clock.describe(dueMs)}"
-            cleanKind == "none" && dueMs == null -> "cleared deadline"
-            else -> "due ${dueMs?.let(jarvis.agent.clock::describe).orEmpty()} ($cleanKind)".trim()
-        }
-        val directCypher = if (detail.kind == "Appointment") {
-            val sets = buildList {
-                if (dueMs != null) add("w.starts_at = datetime({epochMillis: \$to})")
-                if (endMs != null) add("w.ends_at = datetime({epochMillis: \$endMs})")
-                add("w.updated_at = datetime({epochMillis: \$now})")
-            }.joinToString(", ")
-            "MATCH (w:Appointment {id: \$id}) SET $sets " +
-                "CREATE (ev:Event {id: randomUUID(), type: 'transition', title: \$why, at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) " +
-                "CREATE (ev)-[:ABOUT]->(w) RETURN w.id AS id"
-        } else {
-            "MATCH (w:Want {id: \$id}) SET w.due_at = CASE WHEN \$dueKind = 'none' AND \$to IS NULL THEN null WHEN \$to IS NOT NULL THEN datetime({epochMillis: \$to}) ELSE w.due_at END, w.due_kind = \$dueKind, w.updated_at = datetime({epochMillis: \$now}) " +
-                "CREATE (ev:Event {id: randomUUID(), type: 'transition', title: \$why, at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) " +
-                "CREATE (ev)-[:ABOUT]->(w) RETURN w.id AS id"
-        }
-        val directParams = kotlinx.serialization.json.buildJsonObject {
-            put("id", JsonPrimitive(id))
-            put("to", dueMs?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull)
-            put("endMs", endMs?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull)
-            put("dueKind", JsonPrimitive(cleanKind))
-            put("why", JsonPrimitive(why))
-            put("now", JsonPrimitive(now))
-        }
-        val reply = if (cleanKind == "none" && dueMs == null) "Cleared deadline on “%s”." else "Updated timing for “%s”."
-        return runItemMutation(
-            id = id,
-            op = ReorgRequest.Op.MOVE_DATE,
-            arg = ReorgRequest.Arg(atMs = dueMs, dueKind = cleanKind, endMs = endMs),
-            why = why,
-            fallbackFeature = Contract.F_REORG,
-            queueKind = "move_date",
-            directCypher = directCypher,
-            directParams = directParams,
-            replyText = reply,
-        )
-    }
+    suspend fun setItemDue(id: String, dueMs: Long?, dueKind: String, endMs: Long? = null): EditNowResult = setItemDueImpl(id, dueMs, dueKind, endMs)
+
 
     /** 47/3.2 Marks [id] as GTD Waiting For (`waiting_on` + optional `wake_at` follow-up). */
-    suspend fun waitForItem(id: String, waitingOn: String, wakeMs: Long? = null): EditNowResult {
-        val who = waitingOn.trim()
-        if (who.isEmpty()) return EditNowResult(false, "Say who or what it is waiting on.")
-        val directCypher = "MATCH (w:Want {id: \$id}) SET w.status = 'waiting', w.waiting_on = \$to, w.wake_at = CASE WHEN \$wake IS NOT NULL THEN datetime({epochMillis: \$wake}) ELSE null END, w.next_nudge_at = null, w.window_end = null, w.updated_at = datetime({epochMillis: \$now}) " +
-            "CREATE (ev:Event {id: randomUUID(), type: 'transition', title: \$why, at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) " +
-            "CREATE (ev)-[:ABOUT]->(w) RETURN w.id AS id"
-        val directParams = kotlinx.serialization.json.buildJsonObject {
-            put("id", JsonPrimitive(id))
-            put("to", JsonPrimitive(who))
-            put("wake", wakeMs?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull)
-            put("why", JsonPrimitive("waiting on $who"))
-            put("now", JsonPrimitive(now))
-        }
-        return runItemMutation(
-            id = id,
-            op = ReorgRequest.Op.WAIT_FOR,
-            arg = ReorgRequest.Arg(waitingOn = who, atMs = wakeMs),
-            why = "waiting on $who",
-            fallbackFeature = Contract.F_ITEM_CODES,
-            queueKind = "wait_for",
-            directCypher = directCypher,
-            directParams = directParams,
-            replyText = "Marked “%s” as waiting on $who.",
-        )
-    }
+    suspend fun waitForItem(id: String, waitingOn: String, wakeMs: Long? = null): EditNowResult = waitForItemImpl(id, waitingOn, wakeMs)
+
 
     /** 47/3.2 Pauses [id] until [wakeMs]. */
-    suspend fun pauseItem(id: String, wakeMs: Long): EditNowResult {
-        val directCypher = "MATCH (w:Want {id: \$id}) SET w.status = 'waiting', w.waiting_on = 'paused', w.wake_at = datetime({epochMillis: \$wake}), w.next_nudge_at = null, w.window_end = null, w.updated_at = datetime({epochMillis: \$now}) " +
-            "CREATE (ev:Event {id: randomUUID(), type: 'transition', title: \$why, at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) " +
-            "CREATE (ev)-[:ABOUT]->(w) RETURN w.id AS id"
-        val directParams = kotlinx.serialization.json.buildJsonObject {
-            put("id", JsonPrimitive(id))
-            put("wake", JsonPrimitive(wakeMs))
-            put("why", JsonPrimitive("paused until ${jarvis.agent.clock.describe(wakeMs)}"))
-            put("now", JsonPrimitive(now))
-        }
-        return runItemMutation(
-            id = id,
-            op = ReorgRequest.Op.PAUSE,
-            arg = ReorgRequest.Arg(atMs = wakeMs),
-            why = "paused until ${jarvis.agent.clock.describe(wakeMs)}",
-            fallbackFeature = Contract.F_PAUSE,
-            queueKind = "pause",
-            directCypher = directCypher,
-            directParams = directParams,
-            replyText = "Paused “%s” until ${jarvis.agent.clock.describe(wakeMs)}.",
-        )
-    }
+    suspend fun pauseItem(id: String, wakeMs: Long): EditNowResult = pauseItemImpl(id, wakeMs)
+
 
     /** 47/3.2 Resumes a paused/waiting item back to active. */
-    suspend fun resumeItem(id: String): EditNowResult {
-        val directCypher = "MATCH (w:Want {id: \$id}) SET w.status = 'active', w.waiting_on = null, w.wake_at = null, w.updated_at = datetime({epochMillis: \$now}) " +
-            "CREATE (ev:Event {id: randomUUID(), type: 'transition', title: 'resumed', at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) " +
-            "CREATE (ev)-[:ABOUT]->(w) RETURN w.id AS id"
-        val directParams = kotlinx.serialization.json.buildJsonObject {
-            put("id", JsonPrimitive(id))
-            put("now", JsonPrimitive(now))
-        }
-        return runItemMutation(
-            id = id,
-            op = ReorgRequest.Op.RESUME,
-            arg = ReorgRequest.Arg(),
-            why = "resumed",
-            fallbackFeature = Contract.F_PAUSE,
-            queueKind = "resume",
-            directCypher = directCypher,
-            directParams = directParams,
-            replyText = "Resumed “%s”.",
-        )
-    }
+    suspend fun resumeItem(id: String): EditNowResult = resumeItemImpl(id)
+
 
     /** 47/3.2 Adds a child next-action Task under [projectId] with immediate local projection and atomic `:Counter` allocation when `!wall`. */
-    suspend fun addProjectNextAction(
-        projectId: String,
+    suspend fun addProjectNextAction(projectId: String,
         title: String,
         band: String? = null,
-        fit: String? = null,
-    ): EditNowResult {
-        val cleanTitle = title.trim()
-        if (cleanTitle.isEmpty()) return EditNowResult(false, "Enter a next action title.")
-        val cleanBand = band?.trim()?.lowercase()?.takeIf { LivingDay.TimeBand.parse(it) != null }
-        val cleanFit = fit?.trim()?.lowercase()?.takeIf { it in setOf("desk", "home", "calls", "anywhere") } ?: "anywhere"
-        val taskId = SaidWords.newId()
-        val directCypher = "MATCH (pr:Project {id: \$id}) MERGE (ctr:Counter {id: 'codes'}) ON CREATE SET ctr.project = 0, ctr.task = 0, ctr.routine = 0, ctr.appointment = 0 SET ctr.task = coalesce(ctr.task, 0) + 1 " +
-            "WITH pr, ctr.task AS seq " +
-            "CREATE (se:Event {id: \$saidId, type: 'said', title: \$title, at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(pr.visibility, 'normal')}) " +
-            "CREATE (t:Task:Want:Note {id: \$taskId, code: 'TASK-' + toString(seq), title: \$title, status: 'active', due_kind: 'none', horizon: 'today', time_anchor: \$band, fit: \$fit, created_at: datetime({epochMillis: \$now}), updated_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(pr.default_visibility, pr.visibility, 'normal')}) " +
-            "CREATE (t)-[:IN]->(pr) CREATE (t)-[:FROM]->(se) " +
-            "CREATE (ev:Event {id: randomUUID(), type: 'transition', title: \$why, at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(pr.visibility, 'normal')}) " +
-            "CREATE (ev)-[:ABOUT]->(pr) RETURN t.id AS id"
-        val directParams = kotlinx.serialization.json.buildJsonObject {
-            put("id", JsonPrimitive(projectId))
-            put("taskId", JsonPrimitive(taskId))
-            put("saidId", JsonPrimitive("said:$taskId"))
-            put("title", JsonPrimitive(cleanTitle))
-            put("band", cleanBand?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull)
-            put("fit", JsonPrimitive(cleanFit))
-            put("why", JsonPrimitive("added next action: $cleanTitle"))
-            put("now", JsonPrimitive(now))
-        }
-        return runItemMutation(
-            id = projectId,
-            op = ReorgRequest.Op.ADD_TASK,
-            arg = ReorgRequest.Arg(title = cleanTitle, horizon = "today", band = cleanBand, fit = cleanFit),
-            why = "added next action: $cleanTitle",
-            fallbackFeature = Contract.F_ITEM_CODES,
-            queueKind = "add_task",
-            directCypher = directCypher,
-            directParams = directParams,
-            replyText = "Added “$cleanTitle” to “%s”.",
-        )
-    }
-
-    /** Shared execution pipeline for everyday GTD item mutations (`!wall` Neo4j+Event vs `wall` REORG/Capture + Overlay). */
-    private suspend fun runItemMutation(
-        id: String,
-        op: ReorgRequest.Op,
-        arg: ReorgRequest.Arg,
-        why: String,
-        fallbackFeature: String,
-        queueKind: String,
-        directCypher: String,
-        directParams: JsonObject,
-        replyText: String,
-    ): EditNowResult = runLock.withLock {
-        val detail = itemDetail(id) ?: return@withLock EditNowResult(false, "I could not find that item in memory.")
-        if (!wall && (!settings.neo4jConfigured || !settings.graphReady)) {
-            return@withLock EditNowResult(false, "Your memory is not connected, so nothing was changed.")
-        }
-        val catSnapshot = catalogueItems()
-        val target = ChangeTarget(detail.id, detail.kind, detail.title, detail.visibility)
-        val preview = ReorgRequest.preview(
-            op,
-            ReorgRequest.Target(detail.id, detail.title, detail.kind),
-            catSnapshot,
-            arg,
-            jarvis.agent.clock::describe,
-        )
-        val changeId = "reorg:${SaidWords.newId()}"
-        val synth = PhoneChange(changeId, now, ChangeKind.REORG, target, preview.values, why, "item")
-
-        if (!wall) {
-            try {
-                graph.run(directCypher, directParams, write = true)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                queue.add(com.kbhatiya999.jarvis.core.memory.local.QueuedWrite("$queueKind:${detail.id}:$now", queueKind, directCypher, directParams, now))
-            }
-            patchWs { cur ->
-                com.kbhatiya999.jarvis.core.memory.local.Overlay.apply(cur, listOf(synth), now, catSnapshot, jarvis.agent.clock::localDate).view
-            }
-            patchCatalogue { cur ->
-                com.kbhatiya999.jarvis.core.memory.local.Overlay.projectCatalogue(cur, listOf(synth), now)
-            }
-        } else if (Contract.supports(currentWorkingSet()?.handshake, fallbackFeature)) {
-            changes.add(synth)
-        } else {
-            val captureSentence = preview.request
-            val talk = com.kbhatiya999.jarvis.core.Talk(now).apply {
-                where = "item"
-                proposals = listOf(preview.proposal)
-                endTurn(now, captureSentence, "")
-            }
-            recordCapture(talk, ChangeKind.NOTE, "item", target, captureSentence, preview.values)
-            capture(captureSentence, Source.TEXT, idWhenQueued = true)
-            val c = Inbox.of(talk, now)
-            if (c != null) {
-                if (settings.neo4jConfigured && settings.graphReady) captures.add(c)
-                addToTray(captureSentence, Source.TEXT, why, listOf("item update for Gemini"), c.id)
-            }
-        }
-
-        if (op == ReorgRequest.Op.PAUSE || op == ReorgRequest.Op.WAIT_FOR) {
-            jarvis.agent.timedReminders.cancelForAbout(detail.id)
-        }
-        recomputeView()
-        planNextWake()
-        schedulePhoneSend()
-        return@withLock EditNowResult(true, replyText.replace("%s", detail.title))
-    }
+        fit: String? = null,): EditNowResult = addProjectNextActionImpl(projectId, title, band, fit)
 
     // ---- helpers
 
@@ -7065,7 +6131,7 @@ class Memory internal constructor(
         /** A talk that could not be spoken is only said again, with its old words, within this long. */
         private const val RETRY_TALK_MAX_AGE_MS = 2 * 3_600_000L
         /** How many free OpenRouter models a test the person asked for checks. */
-        private const val FREE_TEST_MODELS = 2
+        internal const val FREE_TEST_MODELS = 2
         private const val MAX_WAIT_TRIES = 8
         private const val FOLLOW_UP_MS = 30 * 60_000L
         private const val NIGHT_SORT_PILE = 15
