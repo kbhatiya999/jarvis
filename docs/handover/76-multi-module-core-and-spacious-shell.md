@@ -27,6 +27,10 @@ The queue guards (`QueueStripGuardTest`, `HandOffOnlyInGeminiTabGuardTest`) were
 - **Verification:** `:shared` 1,477 tests, `:core-persona` 28, `:freellm` 95, all 0 failing (`--rerun`); `:app:compileDebugKotlin`, `compileKotlinIosArm64` and `compileKotlinIosSimulatorArm64` for both modules, and the iOS framework link, all pass.
 - **Trap:** adding a new `core-*` module needs its folder to hold a `build.gradle.kts` (the handover guard finds modules that way) and a line in `settings.gradle.kts`; no duplicate top-level file class names across modules (`JsonKt`, `ThemeSpecKt` ...) or the app fails to package.
 
+## Locked order (Round 5, 2026-12-12)
+
+`A2.4` (76/5.x) -> `A2.2` (76/3.1) -> plan 78 (`docs/handover/78-setup-and-auth-engine.md`, setup and auth engine) -> `A2.3` (76/4.1) -> `A3`, `A4` (plan 77) -> `A5` (76/6.1). Device gates, not assumed until proven on the phone: G1 Gemini skill accessibility run, G2 Google Home routine and "Verify wake", G3 unfolded inner-display dual pane. Full plan: `.scratch/living-world-final-plan.md` (local only).
+
 ## 76/3.1 A2.2 Presenters, `XState` and `XIntent` per screen
 
 > IN PROGRESS
@@ -42,6 +46,10 @@ Carries: rewrite `QueueStripGuardTest` and `HandOffOnlyInGeminiTabGuardTest` in 
 ## 76/5.1 A2.4 Split `Memory.kt` into delegates and modules
 
 > IN PROGRESS
+
+Done in small commits; this heading stays marked until the last group has moved.
+
+- **5.1 Model types.** `JournalAsk`, `JournalChoice`, `ItemChildTask` and `ItemDetail` moved out of `Memory.kt` into the new pure-KMP module `core-memory` (same package `com.kbhatiya999.jarvis.core.memory`, so no caller changes). `:shared` depends on it with `api` and exports it to the iOS framework.
 
 ## 76/6.1 A5 `CoachStageEvent` bus, stage motion and sound, full-bleed MJ shell
 
