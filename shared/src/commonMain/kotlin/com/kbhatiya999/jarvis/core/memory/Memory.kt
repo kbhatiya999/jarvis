@@ -167,10 +167,13 @@ class Memory internal constructor(
      * Whichever way the user chose to reach the database, read each time so a change of mode applies at once. 16/3.4: without the wall; only the
      * owner's own actions in Settings (set up, back up, export, erase, convert) use it.
      */
-    internal val rawGraph: GraphStore = graphOverride ?: object : GraphStore {
+    private val rawGraph: GraphStore = graphOverride ?: object : GraphStore {
         override suspend fun run(statement: String, params: JsonObject, write: Boolean) =
             (if (settings.connectionMode == ConnectionMode.OAUTH) mcpGraph else apiGraph).run(statement, params, write)
     }
+
+    /** 76/5.17: the one door to the unwalled graph, for the owner's own Settings actions in `SetupOps.kt` only (`WallTest` pins who may call it). */
+    internal fun settingsActionGraph(): GraphStore = rawGraph
 
     /** 16/3.4: the graph every feature uses: behind the inbox wall it refuses any write but a Capture ([WalledGraph]). */
     internal val graph: GraphStore = WalledGraph(rawGraph) { settings.inboxWall }

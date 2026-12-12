@@ -81,7 +81,7 @@ internal suspend fun Memory.verifyMcpNowImpl(rawUrl: String, oauthClient: McpOAu
     val matchesSaved = normalized == McpOAuth.normalize(settings.mcpUrl)
     if (matchesSaved && settings.connectionMode == ConnectionMode.OAUTH && settings.oauthSignedIn) {
         return try {
-            val state = MemorySchema.state(rawGraph)
+            val state = MemorySchema.state(settingsActionGraph())
             settings.graphConnected = true
             settings.graphReady = state.ready
             settings.graphLayout = state.layout.name
@@ -212,7 +212,7 @@ internal fun Memory.checkGeminiTestAsyncImpl(done: (Boolean?, String?) -> Unit) 
 internal fun Memory.exportAsyncImpl(includePrivate: Boolean, progress: (String) -> Unit, done: (ExportResult?, String?) -> Unit) {
     jarvis.scope.launch {
         try {
-            done(MemoryExport.run(rawGraph, includePrivate, jarvis.agent.clock.nowForPrompt(), progress = progress), null)
+            done(MemoryExport.run(settingsActionGraph(), includePrivate, jarvis.agent.clock.nowForPrompt(), progress = progress), null)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -226,9 +226,9 @@ internal fun Memory.exportAsyncImpl(includePrivate: Boolean, progress: (String) 
 internal fun Memory.backupAsyncImpl(progress: (String) -> Unit, done: (BackupResult?, String?) -> Unit) {
     jarvis.scope.launch {
         try {
-            val export = MemoryExport.run(rawGraph, includePrivate = true, exportedAt = jarvis.agent.clock.nowForPrompt(), progress = progress, includeSystem = true)
+            val export = MemoryExport.run(settingsActionGraph(), includePrivate = true, exportedAt = jarvis.agent.clock.nowForPrompt(), progress = progress, includeSystem = true)
             progress("Checking the copy against the database")
-            done(BackupResult(export, BackupCheck.verify(rawGraph, export.json)), null)
+            done(BackupResult(export, BackupCheck.verify(settingsActionGraph(), export.json)), null)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -248,7 +248,7 @@ internal fun Memory.eraseAsyncImpl(typed: String, progress: (String) -> Unit, do
     jarvis.scope.launch {
         done(try {
             val gates = MemoryErase.Gates(settings.backupNodes, settings.backupRelationships, settings.backupComplete)
-            val outcome = MemoryErase.run(rawGraph, gates, typed, progress)
+            val outcome = MemoryErase.run(settingsActionGraph(), gates, typed, progress)
             if (outcome.ok) {
                 settings.graphLayout = MemorySchema.Layout.EMPTY.name
                 settings.graphReady = false
@@ -269,7 +269,7 @@ internal fun Memory.eraseAsyncImpl(typed: String, progress: (String) -> Unit, do
 internal fun Memory.conversionChecksAsyncImpl(done: (List<ConversionChecks.Result>?, String?) -> Unit) {
     jarvis.scope.launch {
         try {
-            done(ConversionChecks.run(rawGraph), null)
+            done(ConversionChecks.run(settingsActionGraph()), null)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -283,7 +283,7 @@ internal fun Memory.conversionChecksAsyncImpl(done: (List<ConversionChecks.Resul
 internal fun Memory.restoreCarriedAsyncImpl(done: (Int?, String?) -> Unit) {
     jarvis.scope.launch {
         try {
-            done(ConversionChecks.restoreCarried(rawGraph), null)
+            done(ConversionChecks.restoreCarried(settingsActionGraph()), null)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -297,7 +297,7 @@ internal fun Memory.restoreCarriedAsyncImpl(done: (Int?, String?) -> Unit) {
 internal fun Memory.retireStagingAsyncImpl(done: (RetireOutcome) -> Unit) {
     jarvis.scope.launch {
         done(try {
-            MemoryConvert.retireStaging(rawGraph)
+            MemoryConvert.retireStaging(settingsActionGraph())
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -326,7 +326,7 @@ internal fun Memory.planConvertImpl(text: String): Pair<ConvertPlan?, String?> =
 internal fun Memory.convertReadinessAsyncImpl(done: (ConvertReadiness?, String?) -> Unit) {
     jarvis.scope.launch {
         try {
-            done(MemoryConvert.readiness(rawGraph), null)
+            done(MemoryConvert.readiness(settingsActionGraph()), null)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -340,7 +340,7 @@ internal fun Memory.convertReadinessAsyncImpl(done: (ConvertReadiness?, String?)
 internal fun Memory.convertStatusAsyncImpl(done: (ConvertStatus?, String?) -> Unit) {
     jarvis.scope.launch {
         try {
-            val status = MemoryConvert.status(rawGraph)
+            val status = MemoryConvert.status(settingsActionGraph())
             settings.convertStage = status.stage.name
             // "Done" means the whole conversion: copied, formed by Gemini, checked and the copy removed. Not just the app's part.
             settings.convertDone = status.stage == ConvertStage.DONE
@@ -374,7 +374,7 @@ internal fun Memory.convertMarksAsyncImpl(done: (Map<String, Int>?, String?) -> 
 internal fun Memory.runConvertAsyncImpl(plan: ConvertPlan, progress: (String) -> Unit, done: (ConvertReport?, String?) -> Unit) {
     jarvis.scope.launch {
         try {
-            val report = MemoryConvert.run(rawGraph, plan, convertStamp(), progress)
+            val report = MemoryConvert.run(settingsActionGraph(), plan, convertStamp(), progress)
             if (report.ok) {
                 settings.convertStage = ConvertStage.FORMING.name
                 jarvis.chats.note(Message.ROUTE, 
@@ -397,7 +397,7 @@ internal fun Memory.checkGraphImpl(done: (MemorySchema.State?, String?) -> Unit)
     jarvis.scope.launch {
         try {
             val state = try {
-                MemorySchema.state(rawGraph)
+                MemorySchema.state(settingsActionGraph())
             } catch (e: GraphException) {
                 val user = settings.neo4jUser.trim()
                 val canTryUserDb = settings.connectionMode == ConnectionMode.PASSWORD &&
@@ -408,7 +408,7 @@ internal fun Memory.checkGraphImpl(done: (MemorySchema.State?, String?) -> Unit)
                 if (!canTryUserDb) throw e
                 settings.neo4jDatabase = user
                 try {
-                    MemorySchema.state(rawGraph)
+                    MemorySchema.state(settingsActionGraph())
                 } catch (retryError: Exception) {
                     settings.neo4jDatabase = "neo4j"
                     throw retryError
@@ -441,12 +441,12 @@ internal fun Memory.setUpGraphImpl(done: (String) -> Unit) {
 /** Sets the database up for the new layout, or says why not. Never in a database that already holds something else. */
 internal suspend fun Memory.setUpGraphNowImpl(): String = try {
     // That would put the new layout next to the earlier memory.
-    val before = MemorySchema.state(rawGraph)
+    val before = MemorySchema.state(settingsActionGraph())
     if (before.foreign) {
         settings.graphLayout = before.layout.name
         "Setup refused: this database already holds ${before.nodes} nodes in another layout. Nothing was changed."
     } else {
-        val n = MemorySchema.apply(rawGraph)
+        val n = MemorySchema.apply(settingsActionGraph())
         settings.graphConnected = true
         settings.graphReady = true
         settings.graphLayout = MemorySchema.Layout.JARVIS.name
@@ -604,7 +604,7 @@ internal suspend fun Memory.testModelImpl(m: ModelRef) {
 internal suspend fun Memory.upgradeSchema() {
     if (settings.schemaVersion >= MemorySchema.VERSION) return
     try {
-        val n = MemorySchema.upgrade(rawGraph, settings.schemaVersion)
+        val n = MemorySchema.upgrade(settingsActionGraph(), settings.schemaVersion)
         settings.schemaVersion = MemorySchema.VERSION
         if (n > 0) JarvisLog.i("Memory", "schema brought to version ${MemorySchema.VERSION} ($n statements)")
     } catch (e: CancellationException) {

@@ -54,17 +54,24 @@ class WallTest {
     /** The graph without the wall: only the owner's own actions in Settings may use it, and nothing outside Memory can reach it. */
     @Test fun theUnwalledGraphIsUsedOnlyByTheOwnersSettingsActions() {
         val dir = java.io.File("src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory")
-        // 76/5.3: the Settings actions moved out of Memory.kt into SetupOps.kt (extensions of Memory), so rawGraph is internal and these two files are the only ones that may name it.
-        val owners = listOf("Memory.kt", "SetupOps.kt")
-        val memory = owners.flatMap { java.io.File(dir, it).readLines() }
-        val allowed = Regex("""(private|internal) val rawGraph: GraphStore|WalledGraph\(rawGraph\)|(MemoryExport|BackupCheck|MemoryErase|ConversionChecks|MemoryConvert|MemorySchema)\.\w+\(rawGraph""")
-        val uses = memory.withIndex().filter { "rawGraph" in it.value && !it.value.trimStart().startsWith("*") && !it.value.trimStart().startsWith("//") }
-        val bad = uses.filterNot { allowed.containsMatchIn(it.value) }.map { "Memory.kt:${it.index + 1}: ${it.value.trim()}" }
+        fun code(name: String) = java.io.File(dir, name).readLines().filterNot { it.trimStart().startsWith("*") || it.trimStart().startsWith("//") || it.trimStart().startsWith("/*") }
+        // 76/5.17: rawGraph is private to Memory.kt; SetupOps.kt (the Settings actions) reaches it only through settingsActionGraph().
+        val memory = code("Memory.kt")
+        val rawUses = memory.filter { "rawGraph" in it }
+        val allowedRaw = Regex("""private val rawGraph: GraphStore|WalledGraph\(rawGraph\)|settingsActionGraph\(\): GraphStore = rawGraph""")
+        assertTrue(rawUses.all { allowedRaw.containsMatchIn(it) }, "rawGraph is named only to define it, wall it and hand it to settingsActionGraph: " + rawUses.filterNot { allowedRaw.containsMatchIn(it) })
+        assertEquals(3, rawUses.size, "the guard is reading the right file")
+        assertTrue(memory.none { "settingsActionGraph()" in it && "fun settingsActionGraph" !in it }, "Memory.kt itself never calls the door")
+        val setup = code("SetupOps.kt")
+        val door = setup.filter { "settingsActionGraph" in it }
+        val allowed = Regex("""(MemoryExport|BackupCheck|MemoryErase|ConversionChecks|MemoryConvert|MemorySchema)\.\w+\(settingsActionGraph\(\)""")
+        val bad = door.filterNot { allowed.containsMatchIn(it) }
         assertTrue(bad.isEmpty(), "the unwalled graph is used outside the Settings actions:\n" + bad.joinToString("\n"))
-        assertTrue(uses.size >= 3, "the guard is reading the right file")
-        val raw = memory.withIndex().filter { ("apiGraph" in it.value || "mcpGraph" in it.value) && "private val" !in it.value && "internal val" !in it.value }
-        assertEquals(1, raw.size, "the connections are reached only through rawGraph: " + raw.joinToString { it.value.trim() })
-        val elsewhere = java.io.File("src/commonMain").walkTopDown().filter { it.isFile && it.extension == "kt" && it.name !in owners && "rawGraph" in it.readText() }.toList()
+        assertTrue(door.size >= 3, "the guard is reading the right file")
+        val raw = memory.filter { ("apiGraph" in it || "mcpGraph" in it) && "private val" !in it && "internal val" !in it }
+        assertEquals(1, raw.size, "the connections are reached only through rawGraph: " + raw.joinToString { it.trim() })
+        val owners = listOf("Memory.kt", "SetupOps.kt")
+        val elsewhere = java.io.File("src/commonMain").walkTopDown().filter { it.isFile && it.extension == "kt" && it.name !in owners && ("rawGraph" in it.readText() || "settingsActionGraph" in it.readText()) }.toList()
         assertTrue(elsewhere.isEmpty(), elsewhere.toString())
     }
 
