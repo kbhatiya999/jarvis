@@ -47,4 +47,8 @@ class SpatialShellGuardTest {
         assertTrue("it.consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.statusBars)" in src("MainActivity.kt"), "the page does not pad for it twice")
         assertTrue("windowInsetsTopHeight(" !in src("UiKit.kt"), "TopBarFrame's strip must respect consumed insets")
     }
+
+    @Test fun theSheetBesideThePageIsFilledToTheBottom() {
+        assertTrue("width(380.dp).fillMaxHeight().well(0.dp)" in com.kbhatiya999.jarvis.core.AppSources.file("MainActivity.kt").readText())
+    }
 }

@@ -202,7 +202,7 @@ class MainActivity : ComponentActivity() {
                     }
                     if (layout.sheet != null && layout.placement == SpatialResolver.SheetPlacement.BESIDE) {
                         // wide window: the sheet is the second pane, beside the page
-                        androidx.compose.foundation.layout.Column(Modifier.width(380.dp).fillMaxHeight().safeDrawingPadding()) { QueueSheet(vm) { queueOpen = false } }
+                        androidx.compose.foundation.layout.Column(Modifier.width(380.dp).fillMaxHeight().well(0.dp).safeDrawingPadding()) { QueueSheet(vm) { queueOpen = false } }
                     }
                     }
                     }
