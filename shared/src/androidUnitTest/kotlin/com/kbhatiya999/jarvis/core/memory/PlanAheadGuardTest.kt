@@ -18,7 +18,7 @@ class PlanAheadGuardTest {
     private fun strip(f: java.io.File) = f.readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") || it.trim().startsWith("/*") }.joinToString("\n")
     private fun app(name: String) = strip(AppSources.file(name))
     private fun shared(name: String) = strip(java.io.File(core, name))
-    private val memory get() = shared("Memory.kt")
+    private val memory get() = MemorySources.code()
 
     @Test fun theEngineFilesArePureNoModelNoNotificationNoWrite() {
         for (name in listOf("Lookahead.kt", "Suggest.kt", "NowPicker.kt", "ReorgDraft.kt")) {
@@ -77,7 +77,7 @@ class PlanAheadGuardTest {
         val admit = memory.substringAfter("fun admitSuggestions(").substringBefore("\n    }\n")
         assertTrue("SpeakPolicy.decide(" in admit && "SpeakPolicy.Origin.SUGGESTION" in admit && "urgency = 0" in admit)
         assertFalse("notify(" in admit || "handOffHost" in admit || "runWake(" in admit || "speak(" in admit)
-        val refresh = memory.substringAfter("suspend fun refreshWorkingSet(").substringBefore("\n    }\n")
+        val refresh = memory.substringAfter("suspend fun Memory.refreshWorkingSetImpl(").substringBefore("\n}\n")
         assertTrue("refreshHorizonIfStale(" in refresh && "admitSuggestions()" in refresh)
         val gate = shared("SpeakPolicy.kt")
         assertTrue("if (kind == Kind.SUGGESTION) return Decision.Digest(" in gate)

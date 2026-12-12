@@ -24,10 +24,10 @@ class ChatsGuardTest {
 
     @Test fun onlyTheSearchReadsEveryLine() {
         val readers = sources().filter { it.name != "Chats.kt" && Regex("""\ballLines\(""").containsMatchIn(code(it)) }.map { it.name }
-        assertEquals(listOf("Memory.kt"), readers, "allLines is the search's alone")
-        val memory = code(sources().single { it.name == "Memory.kt" })
+        assertEquals(listOf("QueueOps.kt"), readers, "allLines is the search's alone")
+        val memory = code(sources().single { it.name == "QueueOps.kt" })
         assertEquals(1, Regex("""\ballLines\(""").findAll(memory).count(), "and it is used once, in searchHere")
-        assertTrue("allLines(" in memory.substringAfter("fun searchHere").substringBefore("fun searchText"))
+        assertTrue("allLines(" in memory.substringAfter("fun Memory.searchHereImpl").substringBefore("fun Memory.searchTextImpl"))
         val others = sources().filter { it.name != "Chats.kt" && ("chats.recent" in code(it) || Regex("""threads\.value\.(flatMap|map)\s*\{[^}]*linesOf""").containsMatchIn(code(it))) }.map { it.name }
         assertEquals(emptyList(), others, "no loop over every thread's lines")
     }

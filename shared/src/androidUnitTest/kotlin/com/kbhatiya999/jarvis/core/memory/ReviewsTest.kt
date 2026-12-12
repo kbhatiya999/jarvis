@@ -114,7 +114,7 @@ class ReviewsTest {
 
     /** The memory's side of a review: it asks the gate only (urgency 0), posts and speaks nothing, asks no model of its own, and is offered after the working set is read. */
     @Test fun aReviewAsksTheGateAndIsNeverSpokenPostedOrPutToAModel() {
-        val memory = src("Memory.kt")
+        val memory = MemorySources.code()
         val admit = memory.substringAfter("fun admitReviews(").substringBefore("\n    }\n")
         assertTrue("SpeakPolicy.decide(" in admit && "SpeakPolicy.Origin.REVIEW" in admit && "urgency = 0" in admit, "a candidate of its own origin, urgency 0")
         for (bad in listOf("notify(", "handOffHost", "runWake(", "speak(", "chat.", "askModel", "FreeLlm")) assertTrue(bad !in admit, "admitReviews does not use $bad")

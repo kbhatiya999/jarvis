@@ -14,7 +14,7 @@ class SpeakGateGuardTest {
     private val core = java.io.File("../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core")
     private fun lines(f: java.io.File) = f.readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") || it.trim().startsWith("/*") }
     private fun appCode(name: String) = lines(AppSources.file(name)).joinToString("\n")
-    private fun memory() = lines(java.io.File(core, "memory/Memory.kt")).joinToString("\n")
+    private fun memory() = MemorySources.code()
 
     /** The body of the function that starts at the first line containing [header], up to the next function at the same indent. */
     private fun body(code: String, header: String): String {
@@ -28,9 +28,9 @@ class SpeakGateGuardTest {
         val m = memory()
         // 30/4.3 'N changes ready' is no notification per talk any more: the one quiet notification a day at the sort time asks, and nothing else posts it
         assertTrue("admit(SpeakPolicy.Origin.DAILY_NOTICE" in body(m, "fun dailyNotice("), "30/4.3 the daily notice asks")
-        assertTrue("handOffHost" !in body(m, "fun changesReady(") && "admit(" !in body(m, "fun changesReady("), "30/4.3 a captured talk posts nothing by itself")
+        assertTrue("handOffHost" !in body(m, "fun Memory.changesReadyImpl(") && "admit(" !in body(m, "fun Memory.changesReadyImpl("), "30/4.3 a captured talk posts nothing by itself")
         assertEquals(1, Regex("""handOffHost\?\.changesReady\(""").findAll(m).count(), "30/4.3 only the daily notice posts 'Waiting for Gemini'")
-        assertTrue("admit(SpeakPolicy.Origin.ANSWER_READY" in body(m, "fun followUp("), "30/3.1 the answer that arrived later asks")
+        assertTrue("admit(SpeakPolicy.Origin.ANSWER_READY" in body(m, "fun Memory.followUp("), "30/3.1 the answer that arrived later asks")
         assertTrue("admit(" in body(appCode("GeminiHandOff.kt"), "fun offer("), "30/3.1 the 'Open Gemini' card asks")
         assertTrue("memory.admit(" in body(appCode("GeminiAccountWatcher.kt"), "fun say("), "30/3.1 the helper's notice asks")
         assertTrue("memory.admit(" in body(appCode("ActiveModeService.kt"), "fun lateToolResult("), "30/3.1 a tool result that came late asks")
