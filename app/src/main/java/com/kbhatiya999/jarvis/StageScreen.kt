@@ -3,6 +3,7 @@ package com.kbhatiya999.jarvis
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -20,14 +21,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -47,7 +51,9 @@ import com.kbhatiya999.jarvis.persona.PersonaPacks
 import com.kbhatiya999.jarvis.core.stage.StageEvents
 import com.kbhatiya999.jarvis.core.stage.StageKit
 import com.kbhatiya999.jarvis.core.stage.StageLevels
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -72,6 +78,13 @@ fun StageScreen(vm: JarvisViewModel) {
     var purpose by remember { mutableStateOf<String?>(null) } // the clip playing now; null shows the still
     var cueTick by remember { mutableStateOf(0) }
     val art = remember(personaId, purpose) { PersonaPacks.art(context, personaId, purpose ?: StagePurpose.RANDOM_STAGE.key) }
+
+    // 76/7.2 a pack with no pictures of its own borrows the persona's photo vault (cached or from the chosen folder), until a filled pack is installed
+    val borrowed by produceState<android.graphics.Bitmap?>(null, personaId) {
+        value = withContext(Dispatchers.IO) {
+            PersonaPhotoRotator.cachedEntries(context, personaId, memory.settings.personaPhotoFolder(personaId)).firstNotNullOfOrNull { PersonaPhotoRotator.decodeEntry(context, it) }
+        }
+    }
 
     fun quiet() = CallPath.active || StageLevels.input.value > 0.02f || StageLevels.output.value > 0.02f
     fun stageContext() = StageEnvironment.context(context, memory.settings, quiet())
@@ -131,12 +144,21 @@ fun StageScreen(vm: JarvisViewModel) {
             .safeDrawingPadding(),
         contentAlignment = Alignment.Center,
     ) {
-        val hasArt = art.still != null || art.clip != null
-        if (hasArt) StageArt(
+        val packArt = art.still != null || art.clip != null
+        val portrait = borrowed.takeUnless { packArt }
+        val hasArt = packArt || portrait != null
+        // full-bleed art moves less than the circle, and not at all in Still
+        val artMotion = Modifier.graphicsLayer {
+            if (tier != MotionTier.STILL) {
+                val by = 1f + (scale - 1f) * 0.3f
+                scaleX = by; scaleY = by; this.alpha = alpha
+            }
+        }
+        if (packArt) StageArt(
             art.still, if (purpose != null) art.clip else null, moving = tier != MotionTier.STILL && purpose != null, loop = tier == MotionTier.FULL,
-            fade = tier != MotionTier.STILL, description = state.personaName.ifBlank { "Jarvis" },
-            modifier = Modifier.graphicsLayer { scaleX = 1f + voiceLevel * 0.04f; scaleY = 1f + voiceLevel * 0.04f },
+            fade = tier != MotionTier.STILL, description = state.personaName.ifBlank { "Jarvis" }, modifier = artMotion,
         )
+        if (portrait != null) Image(portrait.asImageBitmap(), contentDescription = state.personaName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().then(artMotion))
         Column(
             modifier = if (hasArt) Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Ui.Background.copy(alpha = 0f), Ui.Background))).padding(top = 48.dp, bottom = 24.dp) else Modifier,
             horizontalAlignment = Alignment.CenterHorizontally,

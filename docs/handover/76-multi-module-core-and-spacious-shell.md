@@ -130,3 +130,9 @@ Done in small commits (5.1 to 5.20; the last group moved with 76/5.19 and the mo
 - Tested by `PackPersonaTest`, `StagePendingTest`, `StageKitGuardTest`.
 - Trap (found on the emulator): `AndroidPlatform.jarvis` writes the persona theme, which is Compose state, so from a background thread it must post to the main thread; the first launch crashed otherwise.
 - Trap (found on the phone): when the queue pill row shows it is the top of the screen, so it takes the status bar's room itself and the page below consumes that inset (`SpatialShellGuardTest`).
+
+## 76/7.2 Stage portrait from the photo vault; no manual stage buttons on Now
+
+- When the active pack has no still or clip, `StageScreen` shows the persona's photo vault portrait (`PersonaPhotoRotator`, cached or from the chosen folder) full-bleed; a filled pack replaces it. No motion on art in Still.
+- "Play MJ Quote" and "Stage alert" are gone from Now. The "Done" button that closes the celebration line stays. Chat and `FullScreenPersonaAlertActivity` still have their own quote and shuffle buttons.
+- Tested by `StageKitGuardTest`.

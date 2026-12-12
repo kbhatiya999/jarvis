@@ -167,33 +167,7 @@ fun NowScreen(vm: JarvisViewModel) {
                             fontWeight = FontWeight.Medium,
                             color = if (celebrateDoneTick > 0) Ui.Ok else Ui.Text,
                         )
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            AppButton("Play MJ Quote", ButtonKind.Primary, compact = true) {
-                                val (sMs, eMs) = memory.settings.personaAudioTrim(activePlugin.id)
-                                PersonaAudioVault.playNextOrSpeak(
-                                    context,
-                                    activePlugin.id,
-                                    activePlugin.audio,
-                                    memory.settings.personaAudioFolder(activePlugin.id),
-                                    sMs,
-                                    eMs,
-                                ) {}
-                            }
-                            if (celebrateDoneTick > 0) {
-                                AppButton("Done", ButtonKind.Text, compact = true) { celebrateDoneTick = 0 }
-                            } else {
-                                AppButton("Stage alert", ButtonKind.Open, compact = true) {
-                                    context.startActivity(
-                                        FullScreenPersonaAlertActivity.intent(
-                                            context,
-                                            PersonaGifPurpose.WAKE_GREETING,
-                                            state.anchors.line,
-                                            activePlugin.uiCopy?.motto ?: activePlugin.subtitle,
-                                        ),
-                                    )
-                                }
-                            }
-                        }
+                        if (celebrateDoneTick > 0) AppButton("Done", ButtonKind.Text, compact = true) { celebrateDoneTick = 0 }
                     }
                 }
             }

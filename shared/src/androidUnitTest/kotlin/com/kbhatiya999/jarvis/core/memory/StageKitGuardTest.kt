@@ -66,4 +66,11 @@ class StageKitGuardTest {
         assertTrue("runOnUiThread { com.kbhatiya999.jarvis.persona.PersonaPacks.sync(" in code("MainActivity.kt"), "the pack sync changes settings, so it runs on the main thread")
         assertTrue("if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) ThemeStore.applyPersonaTheme(theme) else mainHandler.post" in code("AndroidPlatform.kt"))
     }
+
+    @Test fun nowHasNoManualStageButtonsAndAnEmptyPackBorrowsTheVaultPortrait() {
+        for (label in listOf("Play MJ Quote", "Stage alert")) assertFalse("\"$label\"" in code("NowScreen.kt"), "Now no longer has $label")
+        val stage = code("StageScreen.kt")
+        assertTrue("PersonaPhotoRotator.cachedEntries(" in stage && "borrowed.takeUnless { packArt }" in stage, "the vault photo only when the pack has none")
+        assertTrue("if (tier != MotionTier.STILL)" in stage, "no motion on the art in Still")
+    }
 }
