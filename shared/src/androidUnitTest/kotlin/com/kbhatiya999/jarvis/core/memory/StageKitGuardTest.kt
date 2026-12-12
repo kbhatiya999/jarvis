@@ -24,6 +24,7 @@ class StageKitGuardTest {
         val s = code("StageScreen.kt")
         for (button in listOf("Button(", "AppButton(", "IconButton(", "Chip(", "FloatingActionButton", "clickable(", "TextButton(")) assertFalse(button in s, "the stage has no $button")
         for (label in listOf("Play MJ Quote", "Stage alert", "Shuffle GIF")) assertFalse("\"$label\"" in s, "the old stage control $label is gone")
+        assertTrue("BackHandler { vm.closeScreen() }" in s, "Back returns to the page before, it does not leave the app")
         assertTrue("detectTapGestures" in s && "detectVerticalDragGestures" in s && "onLongPress" in s, "tap, swipe up and long press")
         assertTrue("customActions" in s && "CustomAccessibilityAction(\"Open Today\"" in s && "CustomAccessibilityAction(\"Persona settings\"" in s && "CustomAccessibilityAction(\"Pulse the persona\"" in s, "TalkBack gets the same three actions")
         assertTrue("StageEvents.events.collect" in s && "StageKit.cue(" in s && "StageLevels.output" in s && "StageLevels.input" in s, "cues and levels drive the picture")

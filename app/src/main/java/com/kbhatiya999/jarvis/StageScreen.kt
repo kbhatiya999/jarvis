@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -65,6 +66,7 @@ import kotlin.math.sin
 @Composable
 fun StageScreen(vm: JarvisViewModel) {
     val context = LocalContext.current
+    BackHandler { vm.closeScreen() } // the stage is not a Page, so it handles Back itself
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
     val presenter = remember { StagePresenter(MemoryCoachReads(memory)) }

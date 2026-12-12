@@ -135,4 +135,5 @@ Done in small commits (5.1 to 5.20; the last group moved with 76/5.19 and the mo
 
 - When the active pack has no still or clip, `StageScreen` shows the persona's photo vault portrait (`PersonaPhotoRotator`, cached or from the chosen folder) full-bleed; a filled pack replaces it. No motion on art in Still.
 - "Play MJ Quote" and "Stage alert" are gone from Now. The "Done" button that closes the celebration line stays. Chat and `FullScreenPersonaAlertActivity` still have their own quote and shuffle buttons.
+- Trap (found on the phone, unfolded): the stage is not a `Page`, so it needs its own `BackHandler`; without it Back left the app.
 - Tested by `StageKitGuardTest`.
