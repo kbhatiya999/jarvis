@@ -1,0 +1,50 @@
+package com.kbhatiya999.jarvis.core.memory
+
+import com.kbhatiya999.jarvis.core.AppSources
+import com.kbhatiya999.jarvis.core.CoachSources
+import kotlin.test.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * 76/6.1 to 76/6.5 The persona stage: its rules are pure Kotlin in `:core-coach` (`StageKit`, `StageLevels`), the screen has no buttons (owner rule, 2026-12-12), sound is off by default and goes through
+ * `AudioFocus`, motion is Reduced by default and Still when the system removes animations, and the levels come from audio the app owns.
+ */
+class StageKitGuardTest {
+    private fun code(name: String) = AppSources.file(name).readLines().filterNot { val t = it.trim(); t.startsWith("*") || t.startsWith("//") || t.startsWith("/*") }.joinToString("\n")
+    private fun core(name: String) = CoachSources.of("../core-coach/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/stage/$name").readText()
+
+    @Test fun theStageRulesArePureKotlin() {
+        for (f in listOf("StageKit.kt", "StageLevels.kt")) for (bad in listOf("import android", "import androidx", "Memory", "Random", "System.currentTimeMillis")) assertFalse(bad in core(f), "$f is pure: no $bad")
+        assertTrue("val DEFAULT = REDUCED" in core("StageKit.kt") && "if (systemAnimationsOff || batterySaver) STILL else chosen" in core("StageKit.kt"), "Reduced by default; the system forces Still")
+        assertTrue("val soundEnabled: Boolean = false" in core("StageKit.kt") && "val ambientEnabled: Boolean = false" in core("StageKit.kt"), "sound and ambient motion are off by default")
+    }
+
+    @Test fun theStageScreenHasNoButtonsAndOffersTheGesturesToTalkBackToo() {
+        val s = code("StageScreen.kt")
+        for (button in listOf("Button(", "AppButton(", "IconButton(", "Chip(", "FloatingActionButton", "clickable(", "TextButton(")) assertFalse(button in s, "the stage has no $button")
+        for (label in listOf("Play MJ Quote", "Stage alert", "Shuffle GIF")) assertFalse("\"$label\"" in s, "the old stage control $label is gone")
+        assertTrue("detectTapGestures" in s && "detectVerticalDragGestures" in s && "onLongPress" in s, "tap, swipe up and long press")
+        assertTrue("customActions" in s && "CustomAccessibilityAction(\"Open Today\"" in s && "CustomAccessibilityAction(\"Persona settings\"" in s && "CustomAccessibilityAction(\"Pulse the persona\"" in s, "TalkBack gets the same three actions")
+        assertTrue("StageEvents.events.collect" in s && "StageKit.cue(" in s && "StageLevels.output" in s && "StageLevels.input" in s, "cues and levels drive the picture")
+    }
+
+    @Test fun soundIsGatedByTheCueAndAudioFocus() {
+        val s = code("StageSound.kt")
+        assertTrue("if (!cue.sound || CallPath.active) return" in s && "AudioFocus.acquire(" in s && "AudioFocus.release(" in s, "no sound unless the cue allows it; focus is asked and given back")
+        assertTrue("StageSound.play(context, cue)" in code("StageScreen.kt"))
+    }
+
+    @Test fun theLevelsComeFromAudioTheAppOwns() {
+        assertTrue("StageLevels.feedInput(chunk)" in code("MicHub.kt"), "the mic recording feeds the input level")
+        assertTrue("StageLevels.feedOutput(pcm)" in code("AndroidAudio.kt"), "the audio the app plays feeds the output level")
+        assertFalse("Visualizer" in code("AndroidAudio.kt") + code("MicHub.kt") + code("StageScreen.kt"), "no Visualizer, so no extra permission")
+    }
+
+    @Test fun theMotionSettingsAreStoredAndCalmByDefault() {
+        val settings = java.io.File("../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/MemorySettings.kt").readText()
+        assertTrue("store.get(\"stage_sound\") == \"true\"" in settings && "store.get(\"stage_ambient\") == \"true\"" in settings && "MotionTier.parse(store.get(\"stage_motion\"))" in settings)
+        assertTrue("Block(\"Stage\")" in code("AppearanceScreen.kt") && "stageSound" in code("AppearanceScreen.kt"), "the choices are under Appearance, in Look and Language")
+        assertTrue("MotionTier.effective(" in code("StageEnvironment.kt") && "ANIMATOR_DURATION_SCALE" in code("StageEnvironment.kt") && "isPowerSaveMode" in code("StageEnvironment.kt"))
+    }
+}

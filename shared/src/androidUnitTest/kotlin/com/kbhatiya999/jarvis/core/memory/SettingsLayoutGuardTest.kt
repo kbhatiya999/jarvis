@@ -53,7 +53,7 @@ class SettingsLayoutGuardTest {
         assertEquals(
             listOf(
                 "Sync", "Connector", "Skill", "Automation", "Google accounts", "Memory", "Voice", "Proactive", "Limits", "Google Home Automation", "API keys", "Models", "Permissions",
-                "Languages", "Appearance", "Persona plugins", "Privacy", "Help", "Advanced", "Usage", "Logs", "Phone copy snapshot", "Run setup again", "Custom model entry",
+                "Languages", "Appearance", "Persona plugins", "Stage", "Privacy", "Help", "Advanced", "Usage", "Logs", "Phone copy snapshot", "Run setup again", "Custom model entry",
             ),
             titles, "76/4.3 every Settings screen is a single clear noun, in the seven groups",
         )

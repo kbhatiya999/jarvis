@@ -148,6 +148,7 @@ class AndroidAudio(private val context: Context) : AudioIO {
             speechEndsAt = maxOf(speechEndsAt, now) + pcm.size / 2L * 1000 / OUT_RATE
             turnOthersDown()
             enqueuedFrames.addAndGet(pcm.size / 2L)
+            com.kbhatiya999.jarvis.core.stage.StageLevels.feedOutput(pcm) // 76/6.2 the stage follows the coach's voice (level leads the sound by the queue delay)
             queue.offer(pcm)
         }
 
@@ -173,6 +174,7 @@ class AndroidAudio(private val context: Context) : AudioIO {
         fun flush() {
             if (!running) return
             speechEndsAt = SystemClock.elapsedRealtime()
+            com.kbhatiya999.jarvis.core.stage.StageLevels.silence()
             queue.clear()
             track.pause()
             track.flush()

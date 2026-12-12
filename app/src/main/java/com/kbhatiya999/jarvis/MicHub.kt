@@ -38,6 +38,7 @@ object MicHub {
     @Synchronized
     fun remove(listener: (ByteArray) -> Unit) {
         listeners.removeAll { it.onChunk === listener }
+        if (listeners.isEmpty()) com.kbhatiya999.jarvis.core.stage.StageLevels.silence()
     }
 
     @Synchronized
@@ -67,6 +68,7 @@ object MicHub {
                 val n = rec.read(buf, 0, buf.size)
                 if (n > 0) {
                     val chunk = buf.copyOf(n)
+                    com.kbhatiya999.jarvis.core.stage.StageLevels.feedInput(chunk) // 76/6.2 the stage follows the mic
                     for (l in listeners) l.onChunk(chunk)
                 }
             }

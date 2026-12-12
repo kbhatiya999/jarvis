@@ -1403,6 +1403,21 @@ class MemorySettings(
         get() = store.get("last_queue_voice_nudge_ms")?.toLongOrNull() ?: 0L
         set(v) { store.set("last_queue_voice_nudge_ms", if (v <= 0L) null else v.toString()); bump() }
 
+    /** 76/6.3 How much the persona stage moves: `full`, `reduced` (default) or `still`. The system's "remove animations" and Battery Saver force still (`MotionTier.effective`). */
+    var stageMotion: com.kbhatiya999.jarvis.core.stage.MotionTier
+        get() = com.kbhatiya999.jarvis.core.stage.MotionTier.parse(store.get("stage_motion"))
+        set(v) { store.set("stage_motion", v.name.lowercase()); bump() }
+
+    /** 76/6.5 Procedural stage sounds: off until the person turns them on. */
+    var stageSound: Boolean
+        get() = store.get("stage_sound") == "true"
+        set(v) { store.set("stage_sound", if (v) "true" else null); bump() }
+
+    /** 76/6.3 The stage keeps moving by itself while nothing happens: off until the person turns it on. */
+    var stageAmbient: Boolean
+        get() = store.get("stage_ambient") == "true"
+        set(v) { store.set("stage_ambient", if (v) "true" else null); bump() }
+
     /** Plan 75 (#32): Active persona plugin id (`"default"`, `"mj"`, or imported pack id). */
     var activePersonaPluginId: String
         get() = store.get("active_persona_plugin_id")?.trim()?.takeIf { it.isNotEmpty() } ?: com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID

@@ -41,6 +41,15 @@ fun AppearanceScreen(vm: JarvisViewModel) {
     var message by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
     Page("Appearance", onBack = { vm.closeScreen() }) {
+        // 76/6.3 and 6.5: how much the persona stage moves, and whether it may make sounds (both calm by default)
+        val stageSettings = vm.jarvis.memory.settings.live()
+        Block("Stage") {
+            Text("Motion")
+            PrefChoice(listOf(com.kbhatiya999.jarvis.core.stage.MotionTier.FULL to "Full", com.kbhatiya999.jarvis.core.stage.MotionTier.REDUCED to "Reduced", com.kbhatiya999.jarvis.core.stage.MotionTier.STILL to "Still"), stageSettings.stageMotion) { stageSettings.stageMotion = it }
+            Hint("Reduced is one short pulse. The phone's Remove animations setting and Battery Saver always make it Still.")
+            PrefSwitch("Stage sounds", if (stageSettings.stageSound) "Short sounds on stage cues; never during a call or a voice session" else "Off", stageSettings.stageSound) { stageSettings.stageSound = it }
+            PrefSwitch("Ambient motion", if (stageSettings.stageAmbient) "The persona keeps moving gently" else "Off: the persona moves only on a cue", stageSettings.stageAmbient, last = true) { stageSettings.stageAmbient = it }
+        }
         Block("Theme") {
             ThemeCard("Match the phone", "Light by day, dark at night", listOf(Themes.LIGHT, Themes.DARK), selected == Themes.SYSTEM, null) { ThemeStore.select(Themes.SYSTEM) }
             ThemeStore.available.forEach { t ->

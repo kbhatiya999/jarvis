@@ -110,7 +110,8 @@ fun SettingsScreen(vm: JarvisViewModel) {
         Group(title(SettingsGroup.LOOK_LANGUAGE)) {
             PrefRow("Languages", languageSummary(vm), onClick = { vm.open("languages", "settings") })
             PrefRow("Appearance", themeSummary(), onClick = { vm.open("appearance", "settings") })
-            PrefRow("Persona plugins", personaSummary(settings), onClick = { vm.open("persona-plugins", "settings") }, last = true)
+            PrefRow("Persona plugins", personaSummary(settings), onClick = { vm.open("persona-plugins", "settings") })
+            PrefRow("Stage", "The full-screen persona: tap, long press, swipe up", onClick = { vm.open("stage", "settings") }, last = true)
         }
 
         Group(title(SettingsGroup.PRIVACY_DATA)) {

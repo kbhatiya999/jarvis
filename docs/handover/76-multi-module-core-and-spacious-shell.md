@@ -100,22 +100,22 @@ Done in small commits (5.1 to 5.20; the last group moved with 76/5.19 and the mo
 
 ## 76/6.1 A5 `CoachStageEvent` bus, stage motion and sound, full-bleed MJ shell
 
-> IN PROGRESS
+**Built (2026-12-12):** `StageKit.kt` in `:core-coach` (`CoachStageEvent` Wake, TaskDone, Urgent, FocusStart, CalmRecovery, Speak, Tap; the six pack purposes; `MotionTier`; `StageKit.cue` as pure rules; the `StageEvents` bus), tested by `StageKitTest` and guarded by `StageKitGuardTest`. **Emitters that exist:** Wake (when the stage opens), Tap (the gesture), Urgent (`StagePresenter` when the queue turns red). **Not wired yet:** TaskDone, FocusStart and CalmRecovery have no emitter, because the screens that finish a task or start a focus block do not go through a presenter yet.
 
 **Zero-button stage rule** (see `76/4.1`) applies to the full-bleed MJ stage shell: no manual stage buttons, cues fire from `CoachStageEvent` and tap or swipe gestures, one translucent primary action at most, vault and settings controls only in the Persona avatar sheet. Later choreography (the "Living Newspaper" morph) is a separate item after A5 and is a future draft until the owner says to build it.
 
 ## 76/6.2 A5 `StageLevels`: mic and voice amplitude from audio we own
 
-> IN PROGRESS
+`StageLevels.kt` (pure, `:core-coach`) turns 16-bit PCM into a 0..1 level with a fast rise and slow fall; `MicHub` feeds the input level with each recorded chunk and `AndroidAudio` feeds the output level when it queues audio to play, so it needs no permission and no `Visualizer`. The output level leads the sound by the playback queue delay. Audio of the Gemini app after a hand-over is not seen. Tested by `StageLevelsTest`.
 
 ## 76/6.3 A5 Motion tiers Full, Reduced, Still
 
-> IN PROGRESS
+`MotionTier` Full, Reduced (default) and Still, chosen under Appearance, Stage (`MemorySettings.stageMotion`, `stageAmbient`). `StageEnvironment.kt` forces Still when the phone removes animations (animator scale 0) or Battery Saver is on. Ambient motion is off by default and never runs in Still. Tested by `StageKitTest`.
 
 ## 76/6.4 A5 Zero-button full-bleed `StageScreen`
 
-> IN PROGRESS
+`StageScreen.kt` (route `stage`, opened from Settings, Look and Language, Stage) is full-bleed with no button of any kind: a tap pulses the persona, a long press opens Persona plugins, a swipe up opens Today; TalkBack gets the same three as custom actions. A circle of the theme colour stands in for the persona: it scales with the mic and voice levels and plays the cue motion. **Not done:** the stage does not draw pack stills or clips yet (the seam is marked in the file), it is not the home screen, and nothing has been run on a device. Animated WebP needs `ImageDecoder` (API 28) while `minSdk` is 26, so clips need a fallback when they are drawn.
 
 ## 76/6.5 A5 Procedural sound through `AudioFocus`, off by default
 
-> IN PROGRESS
+`StageSound.kt` makes a short quiet sine tone per event (no sound files). It plays only when the cue allows it (stage sounds on, no call, no voice activity), asks `AudioFocus` first and gives it back at once. The switch is under Appearance, Stage (`MemorySettings.stageSound`, off by default). Guarded by `StageKitGuardTest`.

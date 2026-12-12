@@ -36,6 +36,8 @@ class StagePresenter(private val reads: CoachReads, private val go: (Destination
         val persona = reads.personas().firstOrNull { it.id == reads.activePersonaId() }
         val now = reads.nowState(GtdContext.ALL)
         val queue = reads.queueView()
+        // 76/6.1 the queue turning red is the Urgent cue (once, when it turns)
+        if (queue.attentionLevel == QueueView.AttentionLevel.URGENT && current.queueLevel != QueueView.AttentionLevel.URGENT) com.kbhatiya999.jarvis.core.stage.StageEvents.emit(com.kbhatiya999.jarvis.core.stage.CoachStageEvent.Urgent)
         set(
             StageState(
                 personaId = persona?.id ?: reads.activePersonaId(),
