@@ -22,6 +22,7 @@ class PackPersonaTest {
     @Test fun anInstalledPackIsAPersona() {
         val p = PersonaPluginRegistry.resolve("friend", listOf(PackPersona.json(manifest("friend"))))
         assertEquals("Stage Friend", p.displayName)
+        assertEquals("STAGE FRIEND", p.badgeLabel)
         assertEquals(0xFFF5F0E6L, p.theme?.colors?.get("text"))
         assertEquals("Be exact.", p.prompt?.styleInstructions)
         assertEquals(listOf("Lights up."), p.audio?.sampleCatchphrases)

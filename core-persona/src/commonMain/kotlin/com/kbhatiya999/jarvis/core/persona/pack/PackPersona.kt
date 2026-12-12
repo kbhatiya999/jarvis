@@ -24,6 +24,7 @@ object PackPersona {
         val fields = linkedMapOf(
             "id" to text(manifest.id),
             "displayName" to text(manifest.name),
+            "badgeLabel" to text(manifest.name.uppercase().take(14)), // the badge on Now is the way onto the stage
             "subtitle" to text("Installed pack, version ${manifest.version}"),
             "packOverlay" to JsonPrimitive(true),
             "voiceTriggers" to list(listOf("${manifest.name.lowercase()} mode")),
