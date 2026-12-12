@@ -72,5 +72,6 @@ class StageKitGuardTest {
         val stage = code("StageScreen.kt")
         assertTrue("PersonaPhotoRotator.cachedEntries(" in stage && "borrowed.takeUnless { packArt }" in stage, "the vault photo only when the pack has none")
         assertTrue("if (tier != MotionTier.STILL)" in stage, "no motion on the art in Still")
+        assertFalse(".safeDrawingPadding(),\n        contentAlignment" in stage, "the art reaches the screen edges; only the words keep clear of the bars")
     }
 }

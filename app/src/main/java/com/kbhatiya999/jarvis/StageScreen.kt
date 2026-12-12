@@ -140,8 +140,7 @@ fun StageScreen(vm: JarvisViewModel) {
                     CustomAccessibilityAction("Open Today") { openToday(); true },
                     CustomAccessibilityAction("Persona settings") { openPersona(); true },
                 )
-            }
-            .safeDrawingPadding(),
+            },
         contentAlignment = Alignment.Center,
     ) {
         val packArt = art.still != null || art.clip != null
@@ -160,7 +159,7 @@ fun StageScreen(vm: JarvisViewModel) {
         )
         if (portrait != null) Image(portrait.asImageBitmap(), contentDescription = state.personaName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().then(artMotion))
         Column(
-            modifier = if (hasArt) Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Ui.Background.copy(alpha = 0f), Ui.Background))).padding(top = 48.dp, bottom = 24.dp) else Modifier,
+            modifier = if (hasArt) Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Ui.Background.copy(alpha = 0f), Ui.Background))).safeDrawingPadding().padding(top = 48.dp, bottom = 24.dp) else Modifier.safeDrawingPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (!hasArt) Box(
