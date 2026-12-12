@@ -22,6 +22,8 @@ object QueueView {
     /** One line. [id] is the change id (UNDO), the tray id (DROP) or the Capture id (talk). [n] is how many items the line stands for (the graph's other talks are one line). */
     data class Entry(val kind: Kind, val id: String, val text: String, val at: Long, val action: Action, val n: Int = 1)
 
+    data class AuthIssue(val stepId: String, val line: String, val route: String?)
+
     data class View(
         val entries: List<Entry>,
         val splitNotice: String? = null,
@@ -33,6 +35,8 @@ object QueueView {
         val needsAskingCount: Int = 0,
         val hasHardDeadline: Boolean = false,
         val attentionLevel: AttentionLevel = AttentionLevel.HIDDEN,
+        /** 78/1.3 Setup steps that need doing again (a refused sign-in or key): they make the strip urgent and each line jumps to its [AuthIssue.route]. */
+        val authIssues: List<AuthIssue> = emptyList(),
     ) {
         /** The number the strip shows: the card's talks + the phone's changes + requests. */
         val count: Int get() = entries.sumOf { it.n }

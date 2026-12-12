@@ -129,3 +129,11 @@
 - **Decision:** Move every file that does not need `Jarvis`, `Memory`, `MemorySettings` or the `Memory` ops files into `:core-coach` (about 19,000 lines: the pure engines, the phone's `WorkingSet` copy, `Wake`/`WakePlanner`, `Talk`, `Rhythm`, `Prompts`, `Watchable`), found by letting the compiler list what was missing. `Memory.kt` and its 15 extension files, `Jarvis`, `MemorySettings`, voice (`LiveSession`, `Tools`) and the relay stay in `:shared`. No `:core-voice` module.
 - **Why:** `Jarvis` and `Memory` depend on each other and 67 of `Memory`'s 79 state members are used by the ops files, so a full three-module cut would have meant about 15 commits to untangle a cycle. The engines and presenters are what the new shells need, and they now build and test without `Memory`. Voice is bound to the session and platform lifecycle, so a module would only be a rename.
 - **Retired:** The plan of `:core-coach` plus `:core-voice` behind `:shared`. Costs: `internal` in `core-coach/` is public (callers in `:shared` cross the module line), `Watchable.value` has a public setter, and tests stay in `:shared`. Tighten them when the callers move; `rawGraph` is already private again behind `Memory.settingsActionGraph()`.
+
+---
+
+### ADR-016 · One declarative setup registry; the runner starts system screens and leaves accessibility drives to their screens (`Plan 78`)
+- **Date:** 2026-12-12
+- **Decision:** Describe setup as `SetupRecipe`/`SetupStep` data in `:core-coach` (mode, ready probe, re-auth triggers, hosting screen) and let the queue pill and the Settings badges read it. The Android `AutomationRunner` starts only the single-system-screen intent steps and only after a tap on that step; accessibility steps and the sign-in stay on their screens. `gemini.key` and the connector stay manual.
+- **Why:** The same list now drives the setup screens, the "needs doing again" signals and the guard, so a refused token or a switched Gemini account shows up in one place. Running every accessibility drive from one runner would rebuild the drives; that waits until the shell step needs it.
+- **Retired:** Per-screen setup checklists with no shared definition of "ready" or "expired". Costs: re-auth is noticed from three signals (graph sign-in refused, key test rejected, Gemini account mismatch), not from every request.

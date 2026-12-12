@@ -13,6 +13,8 @@ class MemoryCoachReads(private val memory: Memory) : CoachReads {
     override fun queueView(): QueueView.View = memory.queueView()
     override fun paraTree(privateAllowed: Boolean): ParaTree.Tree = memory.paraTree(privateAllowed)
     override fun journal(): List<JournalEntry> = memory.journalEntries.value
+    override fun weeklyReviewSteps(): List<WeeklyReviewPack.Step> = memory.weeklyReviewSteps()
+    override fun settingsBadges(): Map<com.kbhatiya999.jarvis.core.presenter.SettingsGroup, Int> = com.kbhatiya999.jarvis.core.setup.SetupEngine.badges(memory.setupExpired())
     override fun itemDetail(id: String): ItemDetail? = memory.itemDetail(id)
     override fun personas(): List<PersonaPlugin> = PersonaPluginRegistry.all(memory.settings.personaPluginPacks())
     override fun activePersonaId(): String = memory.settings.activePersonaPluginId
@@ -22,4 +24,5 @@ class MemoryCoachActions(private val memory: Memory) : CoachActions {
     override fun blockItem(id: String, title: String, blocker: String, done: (String) -> Unit) = memory.blockItem(id, title, blocker, done)
     override suspend fun handOverBacklog(): String = memory.handOffBacklog()
     override fun selectPersona(id: String) { memory.settings.activePersonaPluginId = id }
+    override suspend fun markAreaReviewed(areaId: String): String = memory.markAreaReviewed(areaId).text
 }

@@ -56,6 +56,16 @@ class MemorySettings(
 
     /** Bumped on every change, so a settings screen can watch one value. */
     val changes = Watchable(0)
+    /** 78/1.3 A yes/no the setup registry names by its settings key (`SetupRegistry`, `ReadyProbe.SettingFlag`). Keys of the form `device:...` belong to the phone, not here. */
+    fun setupFlag(key: String): Boolean = store.get(key) == "true"
+
+    /** 78/1.3 When a setup step was last seen ready, and when something refused it (millis; 0 = never). */
+    fun setupStatus(stepId: String): com.kbhatiya999.jarvis.core.setup.StepStatus =
+        com.kbhatiya999.jarvis.core.setup.StepStatus(store.get("setup_ok_$stepId")?.toLongOrNull(), store.get("setup_refused_$stepId")?.toLongOrNull())
+
+    fun markSetupOk(stepId: String, at: Long) { store.set("setup_ok_$stepId", at.toString()); store.set("setup_refused_$stepId", null); bump() }
+    fun markSetupRefused(stepId: String, at: Long) { store.set("setup_refused_$stepId", at.toString()); bump() }
+
     private fun bump() { changes.value = changes.value + 1 }
 
     // ---- memory (Neo4j)

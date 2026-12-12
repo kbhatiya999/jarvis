@@ -450,7 +450,7 @@ internal fun Memory.queueViewImpl(): QueueView.View {
         (sync?.captures?.values?.count { it == "needs-asking" } ?: 0)
     val hardIds = ws?.deadlines.orEmpty().filter { it.hard }.mapTo(HashSet()) { it.id }
     val hasHardDeadline = hardIds.isNotEmpty() && changes.all().any { (it.forGemini || it.transport == Transport.CAPTURE) && it.waiting && it.target.id in hardIds }
-    return QueueView.of(
+    val view = QueueView.of(
         settings.changesReady(), changes.all(), settings.waiting(),
         sync?.capturesWaiting ?: 0, sync?.capturesOldestMs, jarvis.agent.clock::describe,
         handedOverReady = settings.handedOverReady(),
@@ -463,4 +463,6 @@ internal fun Memory.queueViewImpl(): QueueView.View {
         needsAskingCount = needsAskingCount,
         hasHardDeadline = hasHardDeadline,
     )
+    val issues = setupExpiredImpl().map { QueueView.AuthIssue(it.step.id, it.cause, it.route) }
+    return if (issues.isEmpty()) view else view.copy(authIssues = issues, attentionLevel = QueueView.AttentionLevel.URGENT)
 }

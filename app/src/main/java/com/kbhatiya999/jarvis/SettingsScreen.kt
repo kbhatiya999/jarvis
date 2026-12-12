@@ -66,6 +66,17 @@ fun SettingsScreen(vm: JarvisViewModel) {
         VoiceRoutineTriggersCard(vm, settings)
         PhoneCopyRows(vm)
 
+        // 78/1.3 a setup step that was ready and needs doing again: a badge per Settings group, one tap to the screen that fixes it
+        val expired = vm.jarvis.memory.setupExpired()
+        if (expired.isNotEmpty()) {
+            Block(tone = CardTone.Highlight) {
+                Text("Needs your attention", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                expired.forEach { e ->
+                    PrefRow(e.cause, e.group.label, onClick = { e.route?.let { vm.open(it, "settings") } }) { Chip("Fix", ChipKind.Warn) }
+                }
+            }
+        }
+
         Group("Gemini") {
             PrefRow("Sync", "Waiting queue, Horizon snapshot, Reconnect, and Test", onClick = { vm.open("gemini", "settings") }) { if (geminiTabBadge(vm)) Chip("Waiting", ChipKind.Warn) }
             PrefRow("Connector", if (settings.connectorAdded) "${com.kbhatiya999.jarvis.core.memory.GeminiSkill.CONNECTOR_NAME}, added" else "Not added yet in Gemini", onClick = { vm.open("gemini-connector", "settings") }) { Chip(if (settings.connectorAdded) "Added" else "To do", if (settings.connectorAdded) ChipKind.Ok else ChipKind.Warn) }

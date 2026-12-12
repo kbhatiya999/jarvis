@@ -3,12 +3,19 @@ package com.kbhatiya999.jarvis.core.presenter
 import com.kbhatiya999.jarvis.core.Screens
 
 enum class BroadsheetPage { TODAY, TALK }
-enum class LandscapeLens { STRUCTURE, REVIEW }
 
-/** The seven groups of Settings (the rest is behind the Advanced fold). Names are the working set; A2.3 may rename them. */
+/** The parts of Pensieve (review and triage): the triage stack, what is waiting, the calendar, someday, and the three-stage weekly review. */
+enum class PensieveSection { TRIAGE, WAITING, CALENDAR, SOMEDAY, WEEKLY }
+
+/** The seven groups of Settings, in this order (Round 2 bonus round). The Advanced fold lives inside [HELP_ADVANCED]. */
 enum class SettingsGroup(val label: String) {
-    CONNECTION("Memory and Gemini"), MODELS("Models and keys"), VOICE("Voice and wake"), DAY("Day and coaching"),
-    LOOK("Look and persona"), DATA("Data and backup"), HELP("Help and about"),
+    GEMINI_MEMORY("Gemini and Memory"), COACHING_VOICE("Coaching and Voice"), MODELS_KEYS("Models and Keys"), PERMISSIONS_PHONE("Permissions and Phone"),
+    LOOK_LANGUAGE("Look and Language"), PRIVACY_DATA("Privacy and Data"), HELP_ADVANCED("Help and Advanced");
+
+    companion object {
+        /** What sits inside the Advanced fold of [HELP_ADVANCED]. */
+        val ADVANCED_ENTRIES = listOf("Usage", "Logs", "Phone copy snapshot", "Run setup again", "Custom model entry")
+    }
 }
 
 /** Everywhere the person can be. Roots fill the screen; sheets open over a root (or beside it when the window is wide). */
@@ -17,8 +24,12 @@ sealed interface Destination {
 
     data object Stage : Destination
     data class Broadsheet(val page: BroadsheetPage = BroadsheetPage.TODAY) : Destination
-    data class Landscape(val lens: LandscapeLens = LandscapeLens.STRUCTURE) : Destination
-    data object Pensieve : Destination
+    /** PARA: Areas, Projects, Resources, Archive, and Mark reviewed. */
+    data object Landscape : Destination
+    /** Review and triage: the triage stack, waiting, calendar, someday, the weekly review. */
+    data class Pensieve(val section: PensieveSection = PensieveSection.TRIAGE) : Destination
+    /** The journal as a full page, reached from the Atlas (not a side portal). */
+    data object Journal : Destination
     data object Atlas : Destination
     data class Settings(val group: SettingsGroup? = null) : Destination
 
@@ -30,8 +41,9 @@ sealed interface Destination {
     fun key(): String = when (this) {
         Stage -> "stage"
         is Broadsheet -> "broadsheet:" + page.name.lowercase()
-        is Landscape -> "landscape:" + lens.name.lowercase()
-        Pensieve -> "pensieve"
+        Landscape -> "landscape"
+        is Pensieve -> "pensieve:" + section.name.lowercase()
+        Journal -> "journal"
         Atlas -> "atlas"
         is Settings -> "settings" + (group?.let { ":" + it.name.lowercase() } ?: "")
         is ItemSheet -> "item:$id"
@@ -46,8 +58,9 @@ sealed interface Destination {
             return when (head) {
                 "stage" -> Stage
                 "broadsheet" -> Broadsheet(BroadsheetPage.entries.firstOrNull { it.name.equals(tail, true) } ?: BroadsheetPage.TODAY)
-                "landscape" -> Landscape(LandscapeLens.entries.firstOrNull { it.name.equals(tail, true) } ?: LandscapeLens.STRUCTURE)
-                "pensieve" -> Pensieve
+                "landscape" -> Landscape
+                "pensieve" -> Pensieve(PensieveSection.entries.firstOrNull { it.name.equals(tail, true) } ?: PensieveSection.TRIAGE)
+                "journal" -> Journal
                 "atlas" -> Atlas
                 "settings" -> Settings(SettingsGroup.entries.firstOrNull { it.name.equals(tail, true) })
                 "item" -> tail.takeIf { it.isNotBlank() }?.let { ItemSheet(it) }
@@ -66,11 +79,11 @@ object SpatialResolver {
         return when (screen) {
             Screens.CHAT -> Destination.Broadsheet(BroadsheetPage.TALK)
             Screens.NOW, Screens.DAY_PLAN -> Destination.Broadsheet(BroadsheetPage.TODAY)
-            Screens.REVIEW -> Destination.Landscape(LandscapeLens.REVIEW)
-            Screens.PARA -> Destination.Landscape(LandscapeLens.STRUCTURE)
-            Screens.JOURNAL -> Destination.Pensieve
+            Screens.REVIEW -> Destination.Pensieve()
+            Screens.PARA -> Destination.Landscape
+            Screens.JOURNAL -> Destination.Journal
             Screens.SETTINGS -> Destination.Settings()
-            Screens.HELP -> Destination.Settings(SettingsGroup.HELP)
+            Screens.HELP -> Destination.Settings(SettingsGroup.HELP_ADVANCED)
             Screens.ITEM -> itemId?.takeIf { it.isNotBlank() }?.let { Destination.ItemSheet(it) }
             else -> null
         }

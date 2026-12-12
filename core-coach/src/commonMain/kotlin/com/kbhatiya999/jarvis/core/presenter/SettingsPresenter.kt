@@ -5,6 +5,8 @@ data class SettingsState(
     val open: SettingsGroup? = null,
     val advancedOpen: Boolean = false,
     val badges: Map<SettingsGroup, Int> = emptyMap(),
+    /** Inside the fold of Help and Advanced. */
+    val advancedEntries: List<String> = SettingsGroup.ADVANCED_ENTRIES,
 )
 
 sealed interface SettingsIntent {

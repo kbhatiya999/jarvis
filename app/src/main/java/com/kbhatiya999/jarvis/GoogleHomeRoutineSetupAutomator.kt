@@ -263,6 +263,9 @@ internal object GoogleHomeRoutineSetupAutomator {
     }
 
     private fun clickSelfOrGesture(service: AccessibilityService, node: AccessibilityNodeInfo): Boolean {
+        // 78/1.4 never click a third party's consent or risk box for the person
+        val words = (node.text?.toString().orEmpty() + " " + node.contentDescription?.toString().orEmpty()).trim()
+        if (words.isNotEmpty() && com.kbhatiya999.jarvis.core.setup.RunPolicy.isThirdPartyConsent(words)) return false
         var cur: AccessibilityNodeInfo? = node
         while (cur != null) {
             if (cur.isClickable && cur.isEnabled) {

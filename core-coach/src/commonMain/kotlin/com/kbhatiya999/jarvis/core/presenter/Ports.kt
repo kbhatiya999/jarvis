@@ -6,6 +6,7 @@ import com.kbhatiya999.jarvis.core.memory.LivingDay
 import com.kbhatiya999.jarvis.core.memory.NowPicker
 import com.kbhatiya999.jarvis.core.memory.ParaTree
 import com.kbhatiya999.jarvis.core.memory.QueueView
+import com.kbhatiya999.jarvis.core.memory.WeeklyReviewPack
 import com.kbhatiya999.jarvis.core.memory.local.JournalEntry
 import com.kbhatiya999.jarvis.core.persona.PersonaPlugin
 
@@ -16,6 +17,7 @@ interface CoachReads {
     fun queueView(): QueueView.View
     fun paraTree(privateAllowed: Boolean): ParaTree.Tree
     fun journal(): List<JournalEntry>
+    fun weeklyReviewSteps(): List<WeeklyReviewPack.Step>
     fun itemDetail(id: String): ItemDetail?
     fun personas(): List<PersonaPlugin>
     fun activePersonaId(): String
@@ -32,4 +34,7 @@ interface CoachActions {
     suspend fun handOverBacklog(): String
 
     fun selectPersona(id: String)
+
+    /** Marks an area as reviewed now; returns the line to show. */
+    suspend fun markAreaReviewed(areaId: String): String
 }

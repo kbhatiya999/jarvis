@@ -1516,6 +1516,15 @@ class Memory internal constructor(
     /** 40/3.1 What waits for Gemini, line by line: the same sources as [backlog] (so its count matches the card and what Hand over sends). The queue strip draws it. */
     fun queueView(): QueueView.View = queueViewImpl()
 
+    /** 78/1.3 Setup steps that were ready and now need doing again (a refused sign-in or key, another Gemini account). */
+    fun setupExpired(): List<com.kbhatiya999.jarvis.core.setup.ExpiredStep> = setupExpiredImpl()
+
+    /** 78/1.3 Tells the setup registry that something refused a sign-in, a key or an account. */
+    fun reportSetupEvent(event: com.kbhatiya999.jarvis.core.setup.ReAuthEvent) = reportSetupEventImpl(event)
+
+    /** 78/1.3 A setup step is ready again. */
+    fun markSetupStepOk(stepId: String) = markSetupStepOkImpl(stepId)
+
     /** 67/2 One-tap queue hygiene action on `QueueStrip` when local count > 0 while remote unsettled count is 0. */
     fun clearSyncedQueue() = clearSyncedQueueImpl()
 

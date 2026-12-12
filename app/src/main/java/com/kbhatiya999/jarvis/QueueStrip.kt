@@ -56,8 +56,8 @@ fun QueueStrip(vm: JarvisViewModel) {
     var handing by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    if (!view.any && view.failedWrites == 0 && view.splitNotice == null) return
-    val summary = view.title() + if (view.failedWrites > 0) " · ${view.failedWrites} failed" else ""
+    if (!view.any && view.failedWrites == 0 && view.splitNotice == null && view.authIssues.isEmpty()) return
+    val summary = (if (!view.any && view.authIssues.isNotEmpty()) "Sign-in needed: ${view.authIssues.size}" else view.title()) + if (view.failedWrites > 0) " · ${view.failedWrites} failed" else ""
     val escalationSubtitle = QueueView.subtitle(view)
     val stripModifier = when (view.attentionLevel) {
         QueueView.AttentionLevel.URGENT -> Modifier.fillMaxWidth().background(Ui.BadBg)
@@ -89,6 +89,18 @@ fun QueueStrip(vm: JarvisViewModel) {
         Column(Modifier.weight(1f)) {
             HorizontalDivider(color = Ui.Line)
             if (open) {
+                // 78/1.3 a step that was ready and needs doing again: one tap opens the screen that fixes it
+                view.authIssues.forEach { issue ->
+                    Text(
+                        issue.line,
+                        fontSize = 12.sp,
+                        color = Ui.Bad,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Button, onClickLabel = "Fix it") { issue.route?.let { vm.open(it, vm.screen) } }
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                    )
+                }
                 view.skillWarning?.let {
                     Text(
                         it,

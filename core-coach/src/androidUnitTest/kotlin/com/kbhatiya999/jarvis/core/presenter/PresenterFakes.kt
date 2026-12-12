@@ -7,6 +7,7 @@ import com.kbhatiya999.jarvis.core.memory.NowPicker
 import com.kbhatiya999.jarvis.core.memory.ParaHealth
 import com.kbhatiya999.jarvis.core.memory.ParaTree
 import com.kbhatiya999.jarvis.core.memory.QueueView
+import com.kbhatiya999.jarvis.core.memory.WeeklyReviewPack
 import com.kbhatiya999.jarvis.core.memory.local.JournalEntry
 import com.kbhatiya999.jarvis.core.persona.PersonaPlugin
 import com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry
@@ -45,6 +46,7 @@ class FakeReads : CoachReads {
     override fun queueView() = queue
     override fun paraTree(privateAllowed: Boolean) = tree
     override fun journal() = entries
+    override fun weeklyReviewSteps(): List<WeeklyReviewPack.Step> = emptyList()
     override fun itemDetail(id: String) = items[id]
     override fun personas(): List<PersonaPlugin> = PersonaPluginRegistry.builtIn
     override fun activePersonaId() = active
@@ -60,4 +62,6 @@ class FakeActions(private val reads: FakeReads) : CoachActions {
     override fun blockItem(id: String, title: String, blocker: String, done: (String) -> Unit) { blocked += Triple(id, title, blocker); done("Blocked $title.") }
     override suspend fun handOverBacklog(): String { handOvers++; if (failHandOver) error("offline"); return handOverLine }
     override fun selectPersona(id: String) { reads.active = id }
+    val reviewed = ArrayList<String>()
+    override suspend fun markAreaReviewed(areaId: String): String { reviewed += areaId; return "Reviewed." }
 }

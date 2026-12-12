@@ -397,11 +397,22 @@ class GeminiAccountWatcher : AccessibilityService() {
         return out
     }
 
+    /** 78/1.3 A wrong account makes the Gemini steps of setup show as needing to be done again; a matching one clears it. */
+    private fun noteAccountVerdict(verdict: GeminiAccountCheck.Verdict) {
+        val memory = AndroidPlatform.jarvis(applicationContext).memory
+        when (verdict) {
+            is GeminiAccountCheck.Mismatch -> memory.reportSetupEvent(com.kbhatiya999.jarvis.core.setup.ReAuthEvent.AccountChanged(com.kbhatiya999.jarvis.core.setup.SetupRegistry.GEMINI_HAND_OFF))
+            is GeminiAccountCheck.Match -> memory.markSetupStepOk(com.kbhatiya999.jarvis.core.setup.SetupRegistry.GEMINI_HAND_OFF + ".account")
+            else -> {}
+        }
+    }
+
     /** Reads the account the page is on and decides: a wrong account stops the run before anything is typed ([GeminiDrive.afterCheck]); an unreadable one goes on with a note (the address asked Google for the account). */
     private fun readPageAccount(root: AccessibilityNodeInfo, r: Run): Result {
         val email = GeminiAccountCheck.emailIn(labels(root))
         if (email == null) probe(root, "account", listOf("account", "profile"))
         val verdict = GeminiAccountCheck.verdict(r.expected, email)
+        noteAccountVerdict(verdict)
         JarvisLog.i("GeminiAccount", "web checked: ${verdict::class.simpleName}") // the email itself stays out of the log
         when (val next = GeminiDrive.afterCheck(verdict, sends = Step.SEND in r.steps, strict = false, web = true)) {
             is GeminiDrive.Next.Stop -> r.stop = next.line
@@ -1189,6 +1200,7 @@ class GeminiAccountWatcher : AccessibilityService() {
         }
         if (email == null && now - r.tapped <= READ_MS) return null
         val verdict = GeminiAccountCheck.verdict(r.expected, email)
+        noteAccountVerdict(verdict)
         JarvisLog.i("GeminiAccount", "checked: ${verdict::class.simpleName}${if (r.switched) " (after switching)" else ""}") // the email itself stays out of the log
         val sends = r.steps.any { it == Step.SEND || it == Step.SPEAK }
         // 13/7.2: on the Pixel the account panel opens on screen but its window never reaches this service (Android keeps it from it), so the account is unreadable every time. Not strict: an

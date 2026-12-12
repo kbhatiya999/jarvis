@@ -157,7 +157,7 @@ internal fun Memory.signOutImpl() {
 
 /** A graph error that says the sign-in is gone: remember it, so the screens stop claiming to be connected. */
 internal fun Memory.noteGraphError(e: GraphException) {
-    if (e.signedOut) settings.oauthSignedIn = false
+    if (e.signedOut) { settings.oauthSignedIn = false; reportSetupEventImpl(com.kbhatiya999.jarvis.core.setup.ReAuthEvent.TokenRefused(com.kbhatiya999.jarvis.core.setup.SetupRegistry.MEMORY_GRAPH)) }
 }
 
 // ---- the Gemini test of setup
@@ -524,6 +524,8 @@ internal suspend fun Memory.testKeyImpl(p: Provider, keyId: String, everyFree: B
         val listed = listing?.exceptionOrNull() as? LlmException
         val inList = listing?.getOrNull()?.toSet()
         val results = ArrayList<PingResult>()
+        if (listed?.keyRejected == true) reportSetupEventImpl(com.kbhatiya999.jarvis.core.setup.ReAuthEvent.ProviderRejected(p.snapshotId))
+        else markSetupStepOkImpl("${com.kbhatiya999.jarvis.core.setup.SetupRegistry.FREE_LLM}.${p.snapshotId}.key")
         if (listed?.keyRejected == true) {
             models.forEach { results += PingResult(it, false, PingKind.KEY, listed.brief, 0, now) }
         } else {
