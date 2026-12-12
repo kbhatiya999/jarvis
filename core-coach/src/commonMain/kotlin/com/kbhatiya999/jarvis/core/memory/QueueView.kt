@@ -14,6 +14,9 @@ object QueueView {
     enum class Kind(val label: String) { TALK("Talk"), CHANGE("Change"), REQUEST("Request") }
 
     /** Plan 68 (#24): 3-tier progressive attention escalation for In-Tray backlog. */
+    const val WARM_COUNT = 5
+    const val URGENT_COUNT = 10
+
     enum class AttentionLevel { HIDDEN, CALM, WARM, URGENT }
 
     /** What the person can do to an entry from the strip: nothing, take a phone change back, or drop a tray request. */
@@ -99,8 +102,9 @@ object QueueView {
         val oldestAgeMs = if (totalCount > 0 && nowMs > 0L && oldestAt != null) (nowMs - oldestAt).coerceAtLeast(0L) else 0L
         val level = when {
             totalCount == 0 -> AttentionLevel.HIDDEN
-            totalCount >= 6 || oldestAgeMs >= TWELVE_HOURS_MS || hasHardDeadline -> AttentionLevel.URGENT
-            totalCount in 3..5 || oldestAgeMs >= FOUR_HOURS_MS || needsAskingCount >= 1 -> AttentionLevel.WARM
+            // 76/4.1 Rule 26: red for overdue or hard-cutoff items, failed syncs, or 10 or more queued; gold for 5 to 9 (or an old or unanswered one); neutral for 1 to 4.
+            totalCount >= URGENT_COUNT || oldestAgeMs >= TWELVE_HOURS_MS || hasHardDeadline || failedWrites > 0 -> AttentionLevel.URGENT
+            totalCount in WARM_COUNT until URGENT_COUNT || oldestAgeMs >= FOUR_HOURS_MS || needsAskingCount >= 1 -> AttentionLevel.WARM
             else -> AttentionLevel.CALM
         }
         return View(

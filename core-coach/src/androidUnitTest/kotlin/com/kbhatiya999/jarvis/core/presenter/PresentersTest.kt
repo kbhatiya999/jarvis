@@ -208,29 +208,54 @@ class PresentersTest {
         assertEquals(1, opened.size)
     }
 
-    // ---- QueueSheet
+    // ---- QueueSheet and Gemini and Memory (76/4.4)
     @Test fun handOverGoesToGeminiOnceAndShowsTheLine() {
         reads.queue = QueueView.View(listOf(QueueView.Entry(QueueView.Kind.REQUEST, "r", "check", 1L, QueueView.Action.DROP)))
-        val q = QueueSheetPresenter(reads, actions, scope)
-        q.onIntent(QueueIntent.Refresh)
-        q.onIntent(QueueIntent.HandOver)
+        val g = GeminiMemoryPresenter(reads, actions, scope)
+        g.onIntent(GeminiMemoryIntent.Refresh)
+        g.onIntent(GeminiMemoryIntent.HandOver)
         assertEquals(1, actions.handOvers)
-        assertEquals("Handed over.", q.state.value.message?.text)
-        assertFalse(q.state.value.handingOver)
+        assertEquals("Handed over.", g.state.value.message?.text)
+        assertFalse(g.state.value.handingOver)
     }
 
     @Test fun anEmptyQueueHandsNothingOverAndAFailureIsShown() {
-        val q = QueueSheetPresenter(reads, actions, scope)
-        q.onIntent(QueueIntent.Refresh)
-        q.onIntent(QueueIntent.HandOver)
+        val g = GeminiMemoryPresenter(reads, actions, scope)
+        g.onIntent(GeminiMemoryIntent.Refresh)
+        g.onIntent(GeminiMemoryIntent.HandOver)
         assertEquals(0, actions.handOvers)
-        assertEquals("Nothing is queued for Gemini.", q.state.value.message?.text)
+        assertEquals("Nothing is queued for Gemini.", g.state.value.message?.text)
         reads.queue = QueueView.View(listOf(QueueView.Entry(QueueView.Kind.TALK, "t", "talk", 1L, QueueView.Action.NONE)))
         actions.failHandOver = true
+        g.onIntent(GeminiMemoryIntent.Refresh)
+        g.onIntent(GeminiMemoryIntent.HandOver)
+        assertTrue(g.state.value.message!!.text.startsWith("Could not hand over"))
+        assertFalse(g.state.value.handingOver)
+    }
+
+    @Test fun theQueueSheetNeverHandsOverItOnlyProcessesDropsAndUndoes() {
+        reads.queue = QueueView.View(listOf(QueueView.Entry(QueueView.Kind.REQUEST, "r", "check", 1L, QueueView.Action.DROP)))
+        var opened = 0
+        var closed = 0
+        val q = QueueSheetPresenter(reads, actions, openGeminiMemory = { opened++ }, close = { closed++ })
         q.onIntent(QueueIntent.Refresh)
-        q.onIntent(QueueIntent.HandOver)
-        assertTrue(q.state.value.message!!.text.startsWith("Could not hand over"))
-        assertFalse(q.state.value.handingOver)
+        q.onIntent(QueueIntent.Process)
+        q.onIntent(QueueIntent.OpenGeminiMemory)
+        assertEquals(2, opened)
+        assertEquals(0, actions.handOvers, "Process opens the place that hands over; it does not hand over")
+        q.onIntent(QueueIntent.Drop("r")); q.onIntent(QueueIntent.Undo("c"))
+        assertEquals(listOf("r"), actions.dropped); assertEquals(listOf("c"), actions.undone)
+        q.onIntent(QueueIntent.Close)
+        assertEquals(1, closed)
+    }
+
+    @Test fun processOnAnEmptyQueueSaysSoAndOpensNothing() {
+        var opened = 0
+        val q = QueueSheetPresenter(reads, actions, openGeminiMemory = { opened++ })
+        q.onIntent(QueueIntent.Refresh)
+        q.onIntent(QueueIntent.Process)
+        assertEquals(0, opened)
+        assertEquals("Nothing is queued for Gemini.", q.state.value.message?.text)
     }
 
     // ---- PersonaSheet

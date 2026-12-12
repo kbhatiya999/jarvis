@@ -23,6 +23,8 @@ class MemoryCoachReads(private val memory: Memory) : CoachReads {
 class MemoryCoachActions(private val memory: Memory) : CoachActions {
     override fun blockItem(id: String, title: String, blocker: String, done: (String) -> Unit) = memory.blockItem(id, title, blocker, done)
     override suspend fun handOverBacklog(): String = memory.handOffBacklog()
+    override fun dropQueued(id: String) { memory.dropWaiting(id) }
+    override fun undoQueued(id: String) { memory.undoChange(id) }
     override fun selectPersona(id: String) { memory.settings.activePersonaPluginId = id }
     override suspend fun markAreaReviewed(areaId: String): String = memory.markAreaReviewed(areaId).text
 }

@@ -58,6 +58,14 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.kbhatiya999.jarvis.core.memory.GeminiLinks
+import com.kbhatiya999.jarvis.core.presenter.Destination
+import com.kbhatiya999.jarvis.core.presenter.ShellState
+import com.kbhatiya999.jarvis.core.presenter.SpatialResolver
+import com.kbhatiya999.jarvis.core.presenter.UiShellContract
+import com.kbhatiya999.jarvis.core.presenter.WidthClass
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModelProvider
@@ -110,11 +118,23 @@ class MainActivity : ComponentActivity() {
                         LocalPageScrollStore provides vm.pageScrollOffsets,
                     ) {
                     SelectionContainer {
-                    val topLevel = !keyScreen && (vm.screen == null || vm.screen == "now" || vm.screen == "today" || vm.screen == "mind" || vm.screen == "review" || vm.screen == "plan" || vm.screen == "para")
+                    // 76/4.2 One adaptive shell: the layout is decided by UiShellContract, never by a screen. Under 600 dp: one pane, the tabs in a bottom row, the queue sheet over the page.
+                    // From 600 dp (the unfolded inner display, a tablet): two panes, the tabs in a rail on the left, the queue sheet beside the page.
+                    val topLevel = !keyScreen && UiShellContract.isTopLevel(vm.screen)
                     val imeUp = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
-                    androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+                    var queueOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    val layout = UiShellContract.layout(
+                        ShellState(sheet = if (queueOpen && topLevel) Destination.QueueSheet else null),
+                        androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp,
+                    )
+                    val wide = layout.width == WidthClass.EXPANDED
+                    val navTab = UiShellContract.navTab(vm.screen)
+                    Row(Modifier.fillMaxSize()) {
+                    if (topLevel && !imeUp && wide) NavRail(selected = navTab, awake = wake.awake, onSelect = { vm.go(if (it == "chat") null else it) }, onWake = wake.onTap)
+                    androidx.compose.foundation.layout.Column(Modifier.weight(1f).fillMaxSize()) {
+                        if (topLevel && !imeUp) QueuePill(vm) { queueOpen = !queueOpen } // 76/4.1 the "N queued" pill: the only way to the queue sheet
                         androidx.compose.foundation.layout.Box(
-                            Modifier.weight(1f).let { if (topLevel && !imeUp) it.consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.navigationBars) else it },
+                            Modifier.weight(1f).let { if (topLevel && !imeUp && !wide) it.consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.navigationBars) else it },
                         ) {
                     when {
                         keyScreen -> KeyScreen(vm)
@@ -157,12 +177,21 @@ class MainActivity : ComponentActivity() {
                         vm.screen == "setup" -> SetupScreen(vm)
                         else -> ChatScreen(vm)
                     }
+                        if (layout.sheet != null && layout.placement == SpatialResolver.SheetPlacement.OVERLAY) {
+                            // narrow window: the sheet slides over the page; a tap outside closes it
+                            Box(Modifier.fillMaxSize().background(Ui.Text.copy(alpha = 0.25f)).clickable(onClickLabel = "Close the queue") { queueOpen = false })
+                            Box(Modifier.align(Alignment.BottomCenter)) { QueueSheet(vm) { queueOpen = false } }
                         }
-                        if (topLevel && !imeUp) QueueStrip(vm) // 40/3.1 what is queued for Gemini, just above the bar; never hands over
-                        if (topLevel && !imeUp) BottomBar(
-                            selected = when (vm.screen) { null -> "chat"; "now", "today", "mind" -> "now"; "review", "plan" -> "review"; "para" -> "para"; else -> "chat" },
+                        }
+                        if (topLevel && !imeUp && !wide) BottomBar(
+                            selected = navTab,
                             awake = wake.awake, onSelect = { vm.go(if (it == "chat") null else it) }, onWake = wake.onTap,
                         )
+                    }
+                    if (layout.sheet != null && layout.placement == SpatialResolver.SheetPlacement.BESIDE) {
+                        // wide window: the sheet is the second pane, beside the page
+                        androidx.compose.foundation.layout.Column(Modifier.width(380.dp).fillMaxHeight().safeDrawingPadding()) { QueueSheet(vm) { queueOpen = false } }
+                    }
                     }
                     }
                     }

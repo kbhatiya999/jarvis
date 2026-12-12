@@ -33,6 +33,10 @@ interface CoachActions {
     /** Hands the queued requests to the Gemini app (the Gemini-tab-only rule: `HandOffOnlyInGeminiTabGuardTest`). Returns the line to show. */
     suspend fun handOverBacklog(): String
 
+    /** Drops a waiting request / undoes a queued phone change; both are local and touch nothing of Gemini. */
+    fun dropQueued(id: String)
+    fun undoQueued(id: String)
+
     fun selectPersona(id: String)
 
     /** Marks an area as reviewed now; returns the line to show. */

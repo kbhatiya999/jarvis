@@ -61,6 +61,10 @@ class FakeActions(private val reads: FakeReads) : CoachActions {
 
     override fun blockItem(id: String, title: String, blocker: String, done: (String) -> Unit) { blocked += Triple(id, title, blocker); done("Blocked $title.") }
     override suspend fun handOverBacklog(): String { handOvers++; if (failHandOver) error("offline"); return handOverLine }
+    val dropped = ArrayList<String>()
+    val undone = ArrayList<String>()
+    override fun dropQueued(id: String) { dropped += id }
+    override fun undoQueued(id: String) { undone += id }
     override fun selectPersona(id: String) { reads.active = id }
     val reviewed = ArrayList<String>()
     override suspend fun markAreaReviewed(areaId: String): String { reviewed += areaId; return "Reviewed." }
