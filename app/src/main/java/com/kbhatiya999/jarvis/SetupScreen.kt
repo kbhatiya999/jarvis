@@ -1,6 +1,5 @@
 package com.kbhatiya999.jarvis
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,9 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,11 +45,10 @@ internal fun rememberSetupSteps(vm: JarvisViewModel): List<SetupStep> {
     return SetupGuide.steps(settings, hasKey)
 }
 
-/** One step of a part, as 35/2.1 shows it in a [Playbook]: a short title, ONE sentence, detail behind "Why?", its screenshot behind "Picture", what to copy or tap, and when it may go on. */
+/** One step of a part, as 35/2.1 shows it in a [Playbook]: a short title, ONE sentence, detail behind "Why?", what to copy or tap, and when it may go on. */
 private class Step(
     val title: String,
     val text: String,
-    val image: Int? = null,
     /** False while something must happen first (an address pasted, a sign-in done): Next waits for it. */
     val ready: @Composable () -> Boolean = { true },
     /** 11/4.3: what the one status line under the playbook shows for this step: a label and whether it is done. */
@@ -149,7 +145,7 @@ private fun PartScreen(vm: JarvisViewModel, id: SetupStepId, back: () -> Unit) {
     val all = list.all { it.ready() }
     Page(title, onBack = back) {
         Playbook(
-            list.map { st -> PlaybookStep(st.title, st.text, st.more, st.image, st.ready() && (st !== list.last() || all), content = { st.content() }) },
+            list.map { st -> PlaybookStep(st.title, st.text, st.more, ready = st.ready() && (st !== list.last() || all), content = { st.content() }) },
             key = "setup-$id", onFinish = { finish(vm, id); back() },
         )
         PartStatus(list)
@@ -202,19 +198,19 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
             },
         )
         SetupStepId.SIGN_IN -> listOf(
-            Step("Open Aura", "Sign in with Google, then pick “Build a graph-powered application”.", R.drawable.setup_a1_goal) {
+            Step("Open Aura", "Sign in with Google, then pick “Build a graph-powered application”.") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     auraSite()
                     AppButton("Use database password instead", ButtonKind.Open, compact = true) { vm.open("memory-login", "setup") }
                 }
             },
-            Step("Your role", "Choose Student, or what fits.", R.drawable.setup_a2_role),
-            Step("The use case", "Choose “Knowledge Graph”.", R.drawable.setup_a3_use_case),
-            Step("A free instance", "Click “Create a free instance”. No card needed.", R.drawable.setup_a4_free_instance),
-            Step("Credentials", "Tap “Download and continue” to proceed (Jarvis uses sign-in, not that file).", R.drawable.setup_a5_credentials),
-            Step("Instances", "Click “Instances” in the left menu.", R.drawable.setup_a6_console_home),
-            Step("Inspect", "On the RUNNING Free card, click ⋯, then “Inspect”.", R.drawable.setup_a7_instance_menu),
-            Step("Copy the MCP URL", "Tap the copy icon next to “MCP URL”, then come back.", R.drawable.setup_a8_mcp_url, ready = { settings.mcpUrl.isNotBlank() }, checks = { listOf("MCP address pasted" to settings.mcpUrl.isNotBlank()) }, more = "It looks like https://xxxx.mcp-instances.neo4j.io.") {
+            Step("Your role", "Choose Student, or what fits."),
+            Step("The use case", "Choose “Knowledge Graph”."),
+            Step("A free instance", "Click “Create a free instance”. No card needed."),
+            Step("Credentials", "Tap “Download and continue” to proceed (Jarvis uses sign-in, not that file)."),
+            Step("Instances", "Click “Instances” in the left menu."),
+            Step("Inspect", "On the RUNNING Free card, click ⋯, then “Inspect”."),
+            Step("Copy the MCP URL", "Tap the copy icon next to “MCP URL”, then come back.", ready = { settings.mcpUrl.isNotBlank() }, checks = { listOf("MCP address pasted" to settings.mcpUrl.isNotBlank()) }, more = "It looks like https://xxxx.mcp-instances.neo4j.io.") {
                 var typed by remember { mutableStateOf(settings.mcpUrl) }
                 fun use(v: String) { typed = v; settings.mcpUrl = v.trim(); if (v.isNotBlank()) settings.connectionMode = ConnectionMode.OAUTH }
                 val clip = remember { clipboardAddress(context) }
@@ -249,39 +245,39 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
             Step("Set up the database", "Jarvis checks it and sets it up if it is empty.", more = "It adds none of your data.", ready = { settings.memoryState == MemoryState.READY }) { DatabaseContent(vm) },
         )
         SetupStepId.CONNECTOR -> listOf(
-            Step("Open Connectors", "Click “+ Custom”.", R.drawable.setup_c1_connectors) { GeminiLink(GeminiPage.CONNECTORS, settings, primary = true) },
-            Step("Paste the address", "Paste it into “MCP server URL”, then Next.", R.drawable.setup_c2_mcp_url, more = "Leave Client ID and secret empty.") {
+            Step("Open Connectors", "Click “+ Custom”.") { GeminiLink(GeminiPage.CONNECTORS, settings, primary = true) },
+            Step("Paste the address", "Paste it into “MCP server URL”, then Next.", more = "Leave Client ID and secret empty.") {
                 CopyBlock("MCP server URL", settings.mcpUrl.ifBlank { "Not set: sign in first" }, number = 1, enabled = settings.mcpUrl.isNotBlank())
             },
-            Step("Accept the risks", "Tick the box, then “Connect”.", R.drawable.setup_c3_risks),
-            Step("Agree", "Click “Agree and continue”.", R.drawable.setup_c4_agree),
-            Step("Continue with Aura", "Click “Continue with Neo4j Aura”.", R.drawable.setup_c5_aura),
-            Step("Accept", "Click “Accept”.", R.drawable.setup_c6_accept),
-            Step("Name it", "Name it Jarvis Memory, then “Connect”.", R.drawable.setup_c7_name, more = "Gemini suggests “Neo4j Mcp”. The name cannot be changed later.") {
+            Step("Accept the risks", "Tick the box, then “Connect”."),
+            Step("Agree", "Click “Agree and continue”."),
+            Step("Continue with Aura", "Click “Continue with Neo4j Aura”."),
+            Step("Accept", "Click “Accept”."),
+            Step("Name it", "Name it Jarvis Memory, then “Connect”.", more = "Gemini suggests “Neo4j Mcp”. The name cannot be changed later.") {
                 CopyBlock("Name", GeminiSkill.CONNECTOR_NAME, number = 1)
             },
         )
         SetupStepId.SKILL -> {
             val instructions = remember { GeminiSkill.instructions() }
             listOf(
-                Step("Create the skill", "Open Skills, click “Create”, then “Create manually”.", R.drawable.setup_s1_create) { GeminiLink(GeminiPage.SKILLS, settings, primary = true) },
-                Step("Name and description", "Copy each one, paste it into its field.", R.drawable.setup_s2_name) {
+                Step("Create the skill", "Open Skills, click “Create”, then “Create manually”.") { GeminiLink(GeminiPage.SKILLS, settings, primary = true) },
+                Step("Name and description", "Copy each one, paste it into its field.") {
                     CopyBlock("Name", GeminiSkill.NAME, number = 1)
                     CopyBlock("Description", GeminiSkill.DESCRIPTION, number = 2)
                 },
-                Step("Instructions", "Copy all, paste all into the long field.", R.drawable.setup_s3_pasted, more = "After pasting it should start like the preview. If it does not, copy again.") {
+                Step("Instructions", "Copy all, paste all into the long field.", more = "After pasting it should start like the preview. If it does not, copy again.") {
                     CopyBlock("Instructions", instructions, number = 3, long = true)
                 },
                 Step("Create it", "Tap Create (top right) and wait for “Saved”.") {},
             )
         }
         SetupStepId.TEST -> listOf(
-            Step("Send the test", "Send the test from the Gemini tab, then in a Task chat type @jar, pick jarvis, paste and send.", R.drawable.setup_t1_task) {
+            Step("Send the test", "Send the test from the Gemini tab, then in a Task chat type @jar, pick jarvis, paste and send.") {
                 var note by remember { mutableStateOf<String?>(null) }
                 ToGeminiTab(vm) // 36/2.3 the test is sent from the Gemini tab
                 note?.let { Hint(it, Ui.Bad) }
             },
-            Step("Allow, then check", "Choose Always allow when Gemini asks, then check.", R.drawable.setup_t2_always, more = "Without Always allow it stops and waits at every save.") {
+            Step("Allow, then check", "Choose Always allow when Gemini asks, then check.", more = "Without Always allow it stops and waits at every save.") {
                 var result by remember { mutableStateOf<String?>(null) }
                 AppButton("Check now", ButtonKind.Secondary, compact = true) {
                     result = "Checking…"
