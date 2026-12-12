@@ -178,7 +178,9 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
                         mainHandler.post { ThemeStore.applyPersonaTheme(plugin.theme?.toThemeSpec()) }
                     }
                 }
-                ThemeStore.applyPersonaTheme(it.memory.settings.activePersonaPlugin().theme?.toThemeSpec())
+                // the theme is Compose state: written on the main thread only, or a first screen being composed crashes (76/7.1)
+                val theme = it.memory.settings.activePersonaPlugin().theme?.toThemeSpec()
+                if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) ThemeStore.applyPersonaTheme(theme) else mainHandler.post { ThemeStore.applyPersonaTheme(theme) }
                 watchNetwork(context.applicationContext, it)
             }
         }

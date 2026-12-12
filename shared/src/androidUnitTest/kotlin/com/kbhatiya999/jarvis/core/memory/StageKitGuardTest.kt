@@ -61,4 +61,9 @@ class StageKitGuardTest {
         val service = code("ActiveModeService.kt")
         assertTrue("CoachStageEvent.FocusStart" in service && "CoachStageEvent.CalmRecovery" in service)
     }
+
+    @Test fun startingTheAppNeverWritesTheThemeFromABackgroundThread() {
+        assertTrue("runOnUiThread { com.kbhatiya999.jarvis.persona.PersonaPacks.sync(" in code("MainActivity.kt"), "the pack sync changes settings, so it runs on the main thread")
+        assertTrue("if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) ThemeStore.applyPersonaTheme(theme) else mainHandler.post" in code("AndroidPlatform.kt"))
+    }
 }
