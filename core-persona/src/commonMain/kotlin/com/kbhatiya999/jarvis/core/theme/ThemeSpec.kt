@@ -1,6 +1,5 @@
 package com.kbhatiya999.jarvis.core.theme
 
-import com.kbhatiya999.jarvis.core.parseJson
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -166,3 +165,5 @@ object Themes {
     /** Ids a custom theme may not use. */
     val RESERVED: Set<String> = builtIn.map { it.id }.toSet() + SYSTEM
 }
+
+private fun parseJson(text: String): kotlinx.serialization.json.JsonElement? = try { kotlinx.serialization.json.Json.parseToJsonElement(text) } catch (e: Exception) { null }

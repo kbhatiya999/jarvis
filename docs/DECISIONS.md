@@ -113,3 +113,11 @@
 - **Decision:** Bump `Contract.SCHEMA_VERSION = 6` and `MemorySchema.VERSION = 9` to add `parked_until` on `:Want`, deterministic `CheckInScore` ranking and milestone silencing, first-class `:Experience` → `:Conclusion` observation nodes, and stateful `:Resolution` (`trying|worked|failed|superseded`) experiment lifecycles (keeping all Schema v6 Gemini Cypher shapes/descriptions in `geminiPart`s for `+0` phone-lane byte delta).
 - **Why:** Silences open-until-release tickets without inventing fake dates, prevents nagging against already-failed fixes (`LocalGraphContext` + `jarvis-coach`), and captures health/purchase observations passively without requiring a manual diary.
 - **Retired:** Flat ad-hoc weights for check-in ordering and stateless hurdle tips repeated after prior failures.
+
+---
+
+### ADR-014 · Extract core modules from `:shared` as pure KMP Gradle modules, `:shared` stays the umbrella (`Plan 76`)
+- **Date:** 2026-12-12
+- **Decision:** Split the headless core into `core-*` Gradle modules (first `:core-persona`: persona contract + `ThemeSpec`), each pure Kotlin Multiplatform with unchanged package names, no Compose, no Android API and no other project module. `:shared` keeps depending on them with `api` and exports them from the iOS framework (`export(project(":core-persona"))`), so callers and iOS keep one framework and no import changes.
+- **Why:** Enforces the boundary the UI shells will rely on (a shell can depend on the persona contract without the whole core) and gives each part its own tests, while `Memory.kt` (one 7,000-line class) is split later by internal delegates behind the same public facade.
+- **Retired:** Treating `:shared` as one undivided module for new core code. Costs: each module repeats the KMP/Android build block, and a private helper (`parseJson`) is duplicated where a module cannot reach `:shared`'s internal one.

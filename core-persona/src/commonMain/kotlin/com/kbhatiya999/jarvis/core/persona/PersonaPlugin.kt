@@ -1,6 +1,5 @@
 package com.kbhatiya999.jarvis.core.persona
 
-import com.kbhatiya999.jarvis.core.parseJson
 import com.kbhatiya999.jarvis.core.theme.ThemeSpec
 import com.kbhatiya999.jarvis.core.theme.Themes
 import kotlinx.serialization.json.JsonArray
@@ -469,3 +468,5 @@ object PersonaPluginRegistry {
     private fun JsonElement?.strOrEmpty(): String =
         (this as? JsonPrimitive)?.contentOrNull.orEmpty()
 }
+
+private fun parseJson(text: String): kotlinx.serialization.json.JsonElement? = try { kotlinx.serialization.json.Json.parseToJsonElement(text) } catch (e: Exception) { null }

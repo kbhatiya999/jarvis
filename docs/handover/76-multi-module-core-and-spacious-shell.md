@@ -17,7 +17,15 @@ The queue guards (`QueueStripGuardTest`, `HandOffOnlyInGeminiTabGuardTest`) were
 
 ## 76/2.1 A2.1 Extract `:core-persona` with persona unit tests
 
-> IN PROGRESS
+- **New module `core-persona/` (`:core-persona`, in `settings.gradle.kts`):** pure KMP (androidTarget, iosArm64, iosSimulatorArm64), depends only on `kotlinx-serialization-json`, no Compose, no Android API, no other project module. Same package names as before, so no import in `shared/` or `app/` changed.
+- **Moved into it:** `core/persona/PersonaPlugin.kt` and `core/theme/ThemeSpec.kt` (a persona carries a `ThemeSpec`, so the theme spec had to move with the contract). Each file now has its own private `parseJson` (the one in `core/Json.kt` is `internal` to `:shared`; a second top-level function in the same file class name would clash, so it is file-private).
+- **Wiring:** `shared/build.gradle.kts` has `api(project(":core-persona"))` and `export(project(":core-persona"))` in the iOS framework, so `:shared` stays the one umbrella; the app sees persona types through `:shared` as before. Checked by linking `:shared:linkDebugFrameworkIosSimulatorArm64`: the generated `JarvisCore.h` exposes `PersonaPluginRegistry`.
+- **Tests (`tests/` prefix also resolves in `core-persona/src/androidUnitTest/...`):** new `persona/PersonaPluginRegistryTest` (18 tests: the two built-ins, resolve by id, the strict typed switch matcher incl. the 72-character cap, the loose voice matcher, pack import: refusals, id cleaning, fenced JSON, clamps, theme token filtering, prompt/gif/uiCopy rules, confirmation lines) and `ThemeTest` (10, moved from `:shared`). Two deliberate source mutations (rotation clamp, 72-character cap) were each caught by a test.
+- **Guards:** `HandoverGuardTest` resolves `core/...` and `tests/...` paths in `core-*` modules too. No other guard reads the moved files; guards that scan `shared/src/commonMain` (`ChatsGuardTest`, `FreeLlmGuardTest`) do not scan `core-persona`, which holds no chat or LLM code.
+- **Pipeline:** `mise.toml` `test` runs `:core-persona:testDebugUnitTest` too and `ios:kmp` compiles `:core-persona` for iOS; `Tiltfile` watches `core-persona/src` for lint, test and the iOS check (a new `core-*` module must be added to those three places or its tests never run).
+- **Docs:** `docs/ARCHITECTURE.md` (platform rules) and `docs/DECISIONS.md` (ADR-014).
+- **Verification:** `:shared` 1,477 tests, `:core-persona` 28, `:freellm` 95, all 0 failing (`--rerun`); `:app:compileDebugKotlin`, `compileKotlinIosArm64` and `compileKotlinIosSimulatorArm64` for both modules, and the iOS framework link, all pass.
+- **Trap:** adding a new `core-*` module needs its folder to hold a `build.gradle.kts` (the handover guard finds modules that way) and a line in `settings.gradle.kts`; no duplicate top-level file class names across modules (`JsonKt`, `ThemeSpecKt` ...) or the app fails to package.
 
 ## 76/3.1 A2.2 Presenters, `XState` and `XIntent` per screen
 
@@ -26,6 +34,8 @@ The queue guards (`QueueStripGuardTest`, `HandOffOnlyInGeminiTabGuardTest`) were
 ## 76/4.1 A2.3 `UiShellContract`, spacious default shell, new queue urgency levels
 
 > IN PROGRESS
+
+**Zero-button stage rule (owner rule, 2026-12-12):** the persona stage carries no manual control buttons ("Play MJ Quote", "Stage alert", "Shuffle GIF", dense chip rows). Animation and audio fire on `CoachStageEvent` signals (`Wake`, `TaskDone`, `Urgent`, `FocusStart`, `CalmRecovery`, `Speak`) and on natural gestures (tap for a pulse or quote, swipe up to move smoothly into the operational screen). At most one translucent primary action floats on screen; every vault and settings control lives inside the Persona avatar sheet. Full-screen animations must be seamless (no cuts between cues).
 
 Carries: rewrite `QueueStripGuardTest` and `HandOffOnlyInGeminiTabGuardTest` in their own reviewed commit for the top-bar "N queued" pill and `QueueSheet` (pill shows the level; explicit hand-over buttons, Process, Drop/Undo and the split/failed/skill warnings live only in the sheet; Process is one tap from the pill when urgent; the sheet never opens itself and never opens Gemini unconfirmed; the old "no Popup/Dialog/zIndex" rule is replaced by "sheet only from the pill"), and update `docs/BEHAVIOR_SPEC.md` for the new urgency levels (red for overdue or hard-cutoff items, sync or auth failures, or 10 or more queued; gold for 5 to 9; neutral for 1 to 4).
 
@@ -36,3 +46,5 @@ Carries: rewrite `QueueStripGuardTest` and `HandOffOnlyInGeminiTabGuardTest` in 
 ## 76/6.1 A5 `CoachStageEvent` bus, stage motion and sound, full-bleed MJ shell
 
 > IN PROGRESS
+
+**Zero-button stage rule** (see `76/4.1`) applies to the full-bleed MJ stage shell: no manual stage buttons, cues fire from `CoachStageEvent` and tap or swipe gestures, one translucent primary action at most, vault and settings controls only in the Persona avatar sheet. Later choreography (the "Living Newspaper" morph) is a separate item after A5 and is a future draft until the owner says to build it.

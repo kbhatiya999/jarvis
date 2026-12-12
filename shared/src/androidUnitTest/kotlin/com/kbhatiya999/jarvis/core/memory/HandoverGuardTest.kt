@@ -42,6 +42,9 @@ class HandoverGuardTest {
 
     private val docRoot: java.io.File by lazy { handover.parentFile }
 
+    /** The extracted core modules at the repository root (`core-persona`, ...): a folder `core-*` with its own `build.gradle.kts`. */
+    private val coreModules: List<java.io.File> by lazy { root.listFiles { f -> f.isDirectory && f.name.startsWith("core-") && java.io.File(f, "build.gradle.kts").exists() }.orEmpty().toList() }
+
     private fun exists(token: String, from: java.io.File): Boolean {
         val t = token.removePrefix("./")
         if (java.io.File(root, t).exists() || java.io.File(from.parentFile, t).exists()) return true
@@ -49,6 +52,13 @@ class HandoverGuardTest {
         // 76/1.1 `app/<File>.kt` names a file anywhere under the app's Kotlin sources, so a page survives a screen moving into a sub-package.
         if (t.startsWith("app/") && AppSources.file(t.removePrefix("app/")).exists()) return true
         for ((short, full) in prefixes) if (t.startsWith(short) && java.io.File(root, full + t.removePrefix(short)).exists()) return true
+        // 76/2.1 `core/...` and `tests/...` also name files in the extracted core modules (`core-persona`, ...), which keep the same package folders.
+        for (m in coreModules) {
+            val under = when { t.startsWith("core/") -> "src/commonMain/kotlin/com/kbhatiya999/jarvis/core/" + t.removePrefix("core/")
+                t.startsWith("tests/") -> "src/androidUnitTest/kotlin/com/kbhatiya999/jarvis/core/" + t.removePrefix("tests/")
+                else -> continue }
+            if (java.io.File(m, under).exists()) return true
+        }
         // Files named on their own live somewhere in the repo; a path that ends in a name must still end in a real file of that name.
         return "/" !in t && t in allNames
     }

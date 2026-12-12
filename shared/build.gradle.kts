@@ -13,12 +13,14 @@ kotlin {
         it.binaries.framework {
             baseName = "JarvisCore"
             isStatic = true
+            export(project(":core-persona"))
         }
     }
 
     sourceSets {
         commonMain.dependencies {
             api(project(":freellm")) // every LLM call goes through it (handover 25)
+            api(project(":core-persona")) // persona plugin contract + ThemeSpec (handover 76); exported from the iOS framework below
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.10.0")
             implementation("io.ktor:ktor-client-core:3.1.3")
