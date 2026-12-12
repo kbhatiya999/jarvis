@@ -74,20 +74,40 @@ The environment is `uv` (project `tools/persona_studio/pyproject.toml`, lock `to
 
 ## 77/2.1 `PackValidator` in `:core-persona`
 
-> IN PROGRESS
+Kotlin port of `tools/persona_studio/validate.py` in pure `commonMain` (iOS targets still compile). Files in `core-persona/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/persona/pack/`: `PackModel.kt` (`PackErrorCode`, `PackError`, `PackLimits`, `PackMode`, `PackEntry`, the `PackEntries` interface, `PackManifest`, `PackResult`), `PackValidator.kt`, `ManifestParser.kt` and `ImageSize.kt`.
+
+- **Codes (exact):** `ZIP_SLIP`, `TOO_LARGE`, `BOMB`, `NO_MANIFEST`, `BAD_ASPECT`, `SYMLINK`, `BAD_EXTENSION`, `BAD_NAME`, `NOT_ZIP`, `ZIP_TOO_LARGE`, `TOO_MANY_ENTRIES`, `BAD_MANIFEST`, `MISSING_FILE`, `ASSET_TOO_BIG`, `USER_LOCAL_BUNDLED`.
+- **Limits (from `x-pack-limits`):** 200 entries, 2 MiB per entry and 40 MiB total uncompressed, ratio at most 100:1, extensions `.webp .png .jpg .ogg .ttf .json`, zip at most 5 MiB bundled or 25 MiB saf; still 120 KB, clip 800 KB, audio 80 KB, font 150 KB.
+- **Two stages as in validate.py:** structure first (names, symlink, extension, sizes, ratio, entry count, zip size); the manifest and assets only when the structure is clean.
+- **Manifest:** `ManifestParser` is a hand port of `tools/persona_studio/schema/manifest.v2.json` over kotlinx.serialization `JsonElement` (the module does not apply the serialization compiler plugin, so there are no `@Serializable` classes); every schema problem is `BAD_MANIFEST` with the JSON path.
+- **BAD_ASPECT** comes from the real header of the still (`ImageSize`: PNG IHDR, JPEG SOF, WebP VP8, VP8L and VP8X), 2 percent tolerance, never from manifest metadata; an unreadable image is also `BAD_ASPECT`.
+- **Counted reads:** `PackEntries.read(name, maxBytes)` returns null when the entry holds more real bytes than the cap. The validator caps each read at the size the header declared (itself at most 2 MiB), so a header that lies small gets `TOO_LARGE` instead of memory.
+- **Decision (NFC):** `commonMain` has no Unicode normaliser, so `PackValidator.isNfcSafe` is stricter than Python: a name with any combining mark or conjoining Hangul jamo is `BAD_NAME`; precomposed names pass. The fixture `bad_name.zip` is caught.
+- **JVM adapter:** `core-persona/src/androidMain/kotlin/com/kbhatiya999/jarvis/core/persona/pack/FilePackEntries.kt` implements `PackEntries` over a zip file: it parses the central directory itself (java.util.zip hides the unix mode and the UTF-8 flag), parses at most 201 records, refuses zip64 as `NOT_ZIP`, and `PackValidator.validateFile(file, mode)` maps unreadable files to `NOT_ZIP`.
 
 ## 77/2.2 `PersonaPackStore` and unpacking into `filesDir/personas/<id>/`
 
-> IN PROGRESS
+`core-persona/src/androidMain/kotlin/com/kbhatiya999/jarvis/core/persona/pack/PackInstaller.kt` holds all rules (no Android classes, so it is unit tested on the JVM); `app/src/main/java/com/kbhatiya999/jarvis/persona/PersonaPackStore.kt` binds it to `filesDir/personas`.
+
+- **API:** `install(InputStream, PackMode)`, `list()`, `manifest(id)`, `dir(id)`, `delete(id)`. Result is the sealed `PackInstallResult`: `Installed(manifest, replaced)`, `NotNewer(id, installedVersion, offeredVersion)`, `Invalid(errors)`, `Failed(message)`. Ids are matched against the id regex before touching a path.
+- **Counted bytes:** the stream is copied to a temp zip with a cap of 5 MiB (bundled) or 25 MiB (saf) and stops reading at cap + 1, so an endless stream is cut. Unpacking uses `ZipInputStream` and counts the bytes actually produced per entry (cap: the size the validator accepted) and in total (40 MiB), whatever the headers say. A canonical-path check repeats the zip-slip rule.
+- **Atomic install:** files go to `personas/.tmp/<uuid>/out` and are renamed to `personas/<id>`; an installed pack is moved aside first and restored if the rename fails. The temp dir is always removed.
+- **Version rule:** an installed pack is replaced only when the offered manifest `version` is higher; same or lower gives `NotNewer`.
+- Tests: `PackInstallerTest.kt` (install, list, delete, version rule, invalid pack leaves nothing, endless stream capped, not a zip).
 
 ## 77/2.3 Bundled `mj` starter pack loader
 
-> IN PROGRESS
+`app/src/main/java/com/kbhatiya999/jarvis/persona/BundledPacks.kt`: `BundledPacks.install(context)` installs every zip in `assets/personas/mj` through the store in `BUNDLED` mode (at most 5 MiB, no `user-local`). It runs once per app install or upgrade (keyed on the package last update time in SharedPreferences `persona_bundled`); a pack already installed at the same or a higher version is kept. It is not called from anywhere yet (the main session wires it).
+
+- **The bundled pack is text only.** `app/src/main/assets/personas/mj/mj.zip` (1150 bytes) was built from `tools/persona_studio/personas/mj` with `core.pack.build_pack(..., bundled=True)`: manifest, tokens and coach text, and no stills, clips, audio or font, because the `mj` `assets` folder is empty on purpose and no media was fetched or licence invented. Curating openly licensed media with the studio is a later, human-reviewed step; rebuild the zip then and raise the manifest `version` so installs upgrade.
+- Test: `BundledMjPackTest.kt` validates the committed zip in `BUNDLED` mode, checks it has no media and installs it.
 
 ## 77/2.4 SAF `.zip` import launcher
 
-> IN PROGRESS
+`app/src/main/java/com/kbhatiya999/jarvis/persona/PersonaPackImporter.kt`: `contract()` returns `ActivityResultContracts.OpenDocument()` (launch it with `mimeTypes`, `application/zip`); `suspend importUri(context, uri)` opens the stream on `Dispatchers.IO` and installs in `SAF` mode, so the 25 MiB cap applies to the bytes actually read. `PackImportResult` is an alias of `PackInstallResult`; `describe(errors)` gives a one-line message. **Not wired into any screen** (the main session does that) and not exercised on a device.
 
 ## 77/2.5 Importer tests against the studio fixtures
 
-> IN PROGRESS
+`core-persona/src/androidUnitTest/kotlin/com/kbhatiya999/jarvis/core/persona/pack/PackValidatorTest.kt` reads the real zips in `tools/persona_studio/tests/fixtures/` (Gradle runs unit tests with `core-persona` as the working dir) and asserts each bad zip returns exactly its one code and `good_minimal.zip` is valid. It also covers `NOT_ZIP`, `ZIP_TOO_LARGE`, `TOO_MANY_ENTRIES`, `BAD_MANIFEST`, `MISSING_FILE`, `ASSET_TOO_BIG`, `USER_LOCAL_BUNDLED`, an image whose real size contradicts the declared aspect, a spoofed header (declared small, real big) hitting the byte cap, and the PNG, JPEG and WebP header parsers. 12 tests there, 5 in `PackInstallerTest.kt`, 1 in `BundledMjPackTest.kt`. Run: `./gradlew :core-persona:testDebugUnitTest`.
+
+- **Not done:** no media curated for `mj`; the importer and `BundledPacks` are not wired into any screen or `Application`; nothing was run on a device; the zip64 format is refused; a header that lies inside a real zip is covered through the counted reader, not through a hand-forged central directory.
