@@ -1,0 +1,32 @@
+meta {
+  name: process result
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{studio}}/gradio_api/call/api_process/{{event_id}}
+  body: none
+  auth: none
+}
+
+script:post-response {
+  // Gradio answers with a server-sent event stream: "event: complete|error" then "data: [...]"
+  const text = String(res.getBody());
+  const ok = /event: complete/.test(text);
+  bru.setVar("call_ok", ok);
+  if (!ok) {
+    console.log(text);
+    bru.runner.stopExecution();
+  } else {
+    const out = JSON.parse(text.split("data: ").pop().trim())[0];
+    console.log(out);
+    const next = Number(bru.getVar("photo_index")) + 1;
+    bru.setVar("photo_index", next);
+    if (next < String(bru.getEnvVar("photos")).split("|").length) bru.runner.setNextRequest("fetch one Wikimedia photo");
+  }
+}
+
+tests {
+  test("api_process completed", function () { expect(bru.getVar("call_ok")).to.equal(true); });
+}

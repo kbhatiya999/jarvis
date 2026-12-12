@@ -1,0 +1,29 @@
+meta {
+  name: prepare result
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{studio}}/gradio_api/call/api_prepare/{{event_id}}
+  body: none
+  auth: none
+}
+
+script:post-response {
+  // Gradio answers with a server-sent event stream: "event: complete|error" then "data: [...]"
+  const text = String(res.getBody());
+  const ok = /event: complete/.test(text);
+  bru.setVar("call_ok", ok);
+  if (!ok) {
+    console.log(text);
+    bru.runner.stopExecution();
+  } else {
+    const out = JSON.parse(text.split("data: ").pop().trim())[0];
+    bru.setVar("photo_index", 0);
+  }
+}
+
+tests {
+  test("api_prepare completed", function () { expect(bru.getVar("call_ok")).to.equal(true); });
+}

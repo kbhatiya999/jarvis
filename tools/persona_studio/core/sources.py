@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import html
 import re
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -104,6 +106,18 @@ def search_commons(query: str, limit: int = 20, client: httpx.Client | None = No
     return parse_commons(_get_json(COMMONS_API, params, client))
 
 
+def commons_file(title: str, client: httpx.Client | None = None) -> Asset:
+    """One Commons file by its exact title (with or without the "File:" prefix), with its licence and credit."""
+    params = {
+        "action": "query", "format": "json", "titles": "File:" + title.removeprefix("File:"), "prop": "imageinfo",
+        "iiprop": "url|extmetadata|mime|size", "iiextmetadatafilter": "Artist|Credit|LicenseShortName",
+    }
+    found = parse_commons(_get_json(COMMONS_API, params, client))
+    if not found:
+        raise FileNotFoundError(f"no such file on Wikimedia Commons: {title}")
+    return found[0]
+
+
 def parse_archive(data: dict) -> list[Asset]:
     out = []
     for doc in (data.get("response") or {}).get("docs", []):
@@ -154,10 +168,18 @@ def download(asset: Asset, dest_dir: Path, client: httpx.Client | None = None) -
     own = client is None
     client = client or httpx.Client(timeout=60, headers={"User-Agent": USER_AGENT}, follow_redirects=True)
     try:
-        resp = client.get(asset.url)
-        resp.raise_for_status()
-        name = re.sub(r"[^A-Za-z0-9._-]+", "_", asset.url.rsplit("/", 1)[-1]) or "asset"
+        name = re.sub(r"[^A-Za-z0-9._-]+", "_", urlsplit(asset.url).path.rsplit("/", 1)[-1]) or "asset"
         dest = Path(dest_dir) / name
+        if dest.is_file() and dest.stat().st_size > 0:  # already fetched: do not ask the host again
+            asset.path = str(dest)
+            return asset
+        for attempt in range(4):
+            resp = client.get(asset.url)
+            if resp.status_code != 429 or attempt == 3:
+                break
+            wait = resp.headers.get("retry-after", "")
+            time.sleep(min(int(wait) if wait.isdigit() else 10 * (attempt + 1), 60))  # polite: the host said slow down
+        resp.raise_for_status()
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(resp.content)
         asset.path = str(dest)

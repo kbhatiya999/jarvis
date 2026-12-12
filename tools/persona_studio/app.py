@@ -15,6 +15,7 @@ from pathlib import Path
 
 import gradio as gr
 
+import api
 from core import media, pack, sources
 from core.sources import Asset
 
@@ -234,18 +235,19 @@ def build_app() -> gr.Blocks:
             report = gr.Textbox(label="Validation and size budget", lines=10)
             download = gr.File(label="Download zip")
 
-        search_btn.click(do_search, [source, query, bench], [table, results, bench, src_msg])
-        fetch_btn.click(do_fetch, [index, results, bench], [bench, src_msg, item])
-        import_btn.click(do_import_local, [files, l_credit, l_url, bench], [bench, src_msg, item])
+        search_btn.click(do_search, [source, query, bench], [table, results, bench, src_msg], api_name="ui_search")
+        fetch_btn.click(do_fetch, [index, results, bench], [bench, src_msg, item], api_name="ui_fetch")
+        import_btn.click(do_import_local, [files, l_credit, l_url, bench], [bench, src_msg, item], api_name="ui_import_local")
         process_btn.click(do_process, [persona, item, kind, aspect, fx, fy, start, duration, purpose, name, bench],
-                          [media_msg, preview, audio_prev])
+                          [media_msg, preview, audio_prev], api_name="ui_process")
         m_fields = [m_name, m_dark, m_colors, m_body, m_font, m_shape, m_style, m_lenses, m_lines]
         for trigger in (m_load.click, persona.change):
-            trigger(load_manifest_fields, persona, m_fields)
-        m_save.click(save_manifest_fields, [persona] + m_fields, m_msg)
-        export_btn.click(export_pack, [persona, bundled], [report, download])
+            trigger(load_manifest_fields, persona, m_fields, api_name=False)
+        m_save.click(save_manifest_fields, [persona] + m_fields, m_msg, api_name="ui_save_manifest")
+        export_btn.click(export_pack, [persona, bundled], [report, download], api_name="ui_export")
         if first:
-            demo.load(load_manifest_fields, persona, m_fields)
+            demo.load(load_manifest_fields, persona, m_fields, api_name=False)
+        api.register()
     return demo
 
 

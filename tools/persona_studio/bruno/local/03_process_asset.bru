@@ -1,0 +1,25 @@
+meta {
+  name: process it
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{studio}}/gradio_api/call/api_process
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "data": ["{{persona}}", {{asset_json}}, "{{kind}}", "9:16", 0.5, 0.5, {{start}}, {{duration}}, "{{purpose}}", ""]
+  }
+}
+
+script:post-response {
+  bru.setVar("event_id", res.getBody().event_id);
+}
+
+tests {
+  test("accepted", function () { expect(res.getStatus()).to.equal(200); });
+}

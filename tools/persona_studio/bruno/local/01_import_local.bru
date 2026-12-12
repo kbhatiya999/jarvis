@@ -1,0 +1,25 @@
+meta {
+  name: import one local file
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{studio}}/gradio_api/call/api_import_local
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "data": ["{{file}}", "{{credit}}", ""]
+  }
+}
+
+script:post-response {
+  bru.setVar("event_id", res.getBody().event_id);
+}
+
+tests {
+  test("accepted", function () { expect(res.getStatus()).to.equal(200); });
+}

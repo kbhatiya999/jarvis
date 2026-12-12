@@ -29,3 +29,8 @@ eval/personal/
 tools/persona_studio/.venv/
 tools/persona_studio/**/__pycache__/
 .pytest_cache/
+# curated persona media stays on this Mac (much of it is user-local)
+tools/persona_studio/personas/*/assets/*
+!tools/persona_studio/personas/*/assets/.gitkeep
+tools/persona_studio/personas/*-local/
+tools/persona_studio/bruno/**/.env

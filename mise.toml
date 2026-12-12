@@ -12,6 +12,7 @@ xcodegen = { version = "latest", os = ["macos"] } # generates ios/Jarvis.xcodepr
 jq = "latest"
 uv = "latest" # persona studio (tools/persona_studio)
 ffmpeg = "latest" # persona studio media trimming
+"npm:@usebruno/cli" = "latest" # persona studio pack flow (bru run)
 ruby = "3.4"
 cmake = "latest" # gollum: builds rugged (libgit2)
 "conda:pkgconf" = "latest" # gollum: rugged needs pkg-config
@@ -230,6 +231,10 @@ run = "scripts/tilt-serve.sh studio \"curl -fsS http://127.0.0.1:7860 >/dev/null
 description = "Run the Persona Studio pytest suite"
 run = "scripts/tilt-run.sh studio-test"
 
+[tasks."tilt:studio-pack"]
+description = "Build the MJ pack through the running Studio (Bruno flow) and push mj.zip to the phone"
+run = "scripts/tilt-run.sh studio-pack"
+
 # ================================================================ steps (hidden; run by Tilt)
 
 [tasks."studio:serve"]
@@ -241,6 +246,11 @@ run = "scripts/studio.sh serve"
 hide = true
 description = "Persona Studio pytest suite"
 run = "scripts/studio.sh test"
+
+[tasks."studio:pack"]
+hide = true
+description = "Bruno flow: fetch photos, crop, export mj.zip, push to the phone (Studio must be running)"
+run = "scripts/studio.sh pack"
 
 
 [tasks."phone:logs"]

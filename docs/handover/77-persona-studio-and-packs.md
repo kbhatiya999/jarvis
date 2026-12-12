@@ -72,6 +72,15 @@ The environment is `uv` (project `tools/persona_studio/pyproject.toml`, lock `to
 - Suite: 59 tests (sources 18 with mocked HTTP, validate 17, pack 10, media 8, app 6), about one minute, no network. Only the media tests need ffmpeg.
 - Validate a pack by hand: `uv run python validate.py pack.zip --bundled` from `tools/persona_studio`.
 
+## 77/1.7 Studio automation: stable API endpoints, Bruno flow and `studio:pack`
+
+- `tools/persona_studio/api.py`: stateless endpoints (`api_search`, `api_fetch_commons`, `api_import_local`, `api_process`, `api_prepare`, `api_export`) registered with `gr.api`; the UI's own handlers have `ui_` names. Only personas in the folder and Wikimedia or Internet Archive URLs are accepted; the server listens on 127.0.0.1.
+- `tools/persona_studio/bruno/pack` is the flow `mise run tilt:studio-pack` runs through `scripts/studio.sh`: copy `mj` to the git-ignored `mj-local`, fetch the photos named in `tools/persona_studio/bruno/environments/local.bru`, crop to 9:16, export version 2 as `mj.zip` (not bundled), save it to Downloads and push it to the phone. `tools/persona_studio/bruno/local` adds one local file (run with `bru run local --env local` and the `file`, `credit`, `kind`, `purpose`, `start` and `duration` variables).
+- Gradio answers in two steps (a POST gives an `event_id`, a GET gives a server-sent event), so each action is a pair of `.bru` files.
+- A download that gets HTTP 429 waits and retries, and a file already fetched is reused.
+- The phone does not take a pack with the same version again: raise `version` in the environment file before a rebuild meant to replace it.
+- Tests: `tools/persona_studio/tests/test_api.py`.
+
 ## 77/2.1 `PackValidator` in `:core-persona`
 
 Kotlin port of `tools/persona_studio/validate.py` in pure `commonMain` (iOS targets still compile). Files in `core-persona/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/persona/pack/`: `PackModel.kt` (`PackErrorCode`, `PackError`, `PackLimits`, `PackMode`, `PackEntry`, the `PackEntries` interface, `PackManifest`, `PackResult`), `PackValidator.kt`, `ManifestParser.kt` and `ImageSize.kt`.

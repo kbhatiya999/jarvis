@@ -1,0 +1,30 @@
+meta {
+  name: fetch result
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{studio}}/gradio_api/call/api_fetch_commons/{{event_id}}
+  body: none
+  auth: none
+}
+
+script:post-response {
+  // Gradio answers with a server-sent event stream: "event: complete|error" then "data: [...]"
+  const text = String(res.getBody());
+  const ok = /event: complete/.test(text);
+  bru.setVar("call_ok", ok);
+  if (!ok) {
+    console.log(text);
+    bru.runner.stopExecution();
+  } else {
+    const out = JSON.parse(text.split("data: ").pop().trim())[0];
+    console.log(out.license + " | " + out.credit + " | " + out.source_url);
+    bru.setVar("asset_json", JSON.stringify(JSON.stringify(out)));
+  }
+}
+
+tests {
+  test("api_fetch_commons completed", function () { expect(bru.getVar("call_ok")).to.equal(true); });
+}

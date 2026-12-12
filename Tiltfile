@@ -142,6 +142,7 @@ local_resource(
     auto_init=False,
 )
 task_step('studio-test', 'studio:test', ['persona'])
+task_step('studio-pack', 'studio:pack', ['persona'])
 
 # ---- confirmation & input buttons
 confirm_button('release-android-go', '00-run-android-release', 'rocket_launch', 'Release Android (confirm)', 'android-release', with_version=True)

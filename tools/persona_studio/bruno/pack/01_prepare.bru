@@ -1,0 +1,25 @@
+meta {
+  name: prepare working copy
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{studio}}/gradio_api/call/api_prepare
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "data": ["{{base_persona}}", "{{persona}}"]
+  }
+}
+
+script:post-response {
+  bru.setVar("event_id", res.getBody().event_id);
+}
+
+tests {
+  test("accepted", function () { expect(res.getStatus()).to.equal(200); });
+}

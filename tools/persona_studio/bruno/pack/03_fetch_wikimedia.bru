@@ -1,0 +1,30 @@
+meta {
+  name: fetch one Wikimedia photo
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{studio}}/gradio_api/call/api_fetch_commons
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "data": [{{title_json}}]
+  }
+}
+
+script:post-response {
+  bru.setVar("event_id", res.getBody().event_id);
+}
+
+tests {
+  test("accepted", function () { expect(res.getStatus()).to.equal(200); });
+}
+
+script:pre-request {
+  const titles = String(bru.getEnvVar("photos")).split("|");
+  bru.setVar("title_json", JSON.stringify(titles[Number(bru.getVar("photo_index"))].trim()));
+}
