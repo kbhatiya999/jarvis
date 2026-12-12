@@ -23,8 +23,7 @@ class HandOffOnlyInGeminiTabGuardTest {
     private val skillSetupScreens = setOf("GeminiSetupScreens.kt", "SetupScreen.kt", "GeminiSteps.kt")
     /** 42/3.4 Planning surfaces permitted to call `memory.handOffPlan(...)` from explicit 1-tap `ButtonKind.Open` controls. */
     private val planBridgeScreens = setOf("DayPlanScreen.kt", "ReviewScreen.kt")
-    /** 46/1.2 QueueStrip may invoke explicit user-tap `handOffBacklog` actions (`Open App`, `Open Web`, `Copy`), while still blocking passive/background helpers. */
-    private val queueStripScreens = setOf("QueueStrip.kt")
+    /** 76/4.4 The queue sheet no longer hands over: Process opens the Gemini and Memory tab. Nothing but the tab may name `handOffBacklog`. */
 
     /** The code of a file: comments dropped (a doc may say what moved). */
     private fun code(f: java.io.File) = f.readLines().filterNot { val t = it.trim(); t.startsWith("*") || t.startsWith("//") || t.startsWith("/*") }
@@ -55,7 +54,6 @@ class HandOffOnlyInGeminiTabGuardTest {
                 "UiKit.kt" -> callTokens - setOf("GeminiLink(", "GeminiPage.", "gemini.google")
                 in skillSetupScreens -> callTokens - setOf("GeminiLink(", "GeminiPage.")
                 in planBridgeScreens -> callTokens - setOf("handOffPlan")
-                in queueStripScreens -> callTokens - setOf("handOffBacklog")
                 else -> callTokens
             }
             for (t in tokens) if (t in text) hits += "${f.name}: $t"
@@ -67,6 +65,14 @@ class HandOffOnlyInGeminiTabGuardTest {
         val mem = MemorySources.code()
         val planFn = mem.substringAfter("suspend fun Memory.handOffPlanImpl(").substringBefore("\ninternal fun Memory.result(")
         assertTrue("queueOnce(" in planFn && "handOffBacklog(target, interactive = true)" in planFn, "handOffPlan flushes via queueOnce + handOffBacklog")
+    }
+
+    @Test fun theQueueSheetNeverHandsOverAndTheGeminiAndMemoryPresenterOwnsIt() {
+        assertFalse("handOffBacklog" in code("QueueSheet.kt") && "GeminiTarget" in code("QueueSheet.kt"), "76/4.4 the sheet only processes, drops and undoes")
+        val queue = com.kbhatiya999.jarvis.core.CoachSources.of("../core-coach/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/presenter/QueueSheetPresenter.kt").readText()
+        val gm = com.kbhatiya999.jarvis.core.CoachSources.of("../core-coach/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/presenter/GeminiMemoryPresenter.kt").readText()
+        assertFalse("handOverBacklog" in queue || "data object HandOver" in queue, "QueueSheetPresenter has no hand-over")
+        assertTrue("data object HandOver" in gm && "actions.handOverBacklog()" in gm, "GeminiMemoryPresenter owns the hand-over")
     }
 
     @Test fun noScreenButTheTabHasAHandOffLabel() {

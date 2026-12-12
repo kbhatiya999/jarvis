@@ -25,7 +25,7 @@ class GeminiTabGuardTest {
             val src = code(screen)
             assertTrue("SkillTopBarPill(vm)" in src && "SettingsGearButton(settingsGearBadge(vm))" in src, "$screen carries SkillTopBarPill and non-redundant settingsGearBadge")
         }
-        assertTrue("vm.open(\"gemini\", \"settings\")" in code("SettingsScreen.kt") && "vm.open(\"gemini\", vm.screen)" in code("QueueStrip.kt"))
+        assertTrue("vm.open(\"gemini\", \"settings\")" in code("SettingsScreen.kt") && "vm.open(\"gemini\", vm.screen)" in code("QueueSheet.kt"))
     }
 
     @Test fun theBadgeAndTheStatusComeFromTheSharedDecisionAndTheScreenUsesTheKitAndNoAutoOpen() {

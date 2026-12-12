@@ -28,7 +28,7 @@ fun SuggestionItem(vm: JarvisViewModel, s: com.kbhatiya999.jarvis.core.memory.Su
         Hint(s.evidence)
         SayLines(s.sayPhrases)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (s.opensPlan && vm.screen != "review") AppButton("Review", ButtonKind.Open) { vm.open("review", vm.screen) }
+            if (s.opensPlan && com.kbhatiya999.jarvis.core.presenter.UiShellContract.navTab(vm.screen) != "review") AppButton("Review", ButtonKind.Open) { vm.open("review", vm.screen) }
             AppButton("Not now", ButtonKind.Text) { say(memory.suggestionNotNow(s)) }
         }
     }

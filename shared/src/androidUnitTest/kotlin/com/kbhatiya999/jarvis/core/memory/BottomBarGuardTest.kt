@@ -25,11 +25,20 @@ class BottomBarGuardTest {
         assertTrue("Ui.Accent else Ui.Quiet" in kit && "if (awake) \"Sleep\" else \"Wake\"" in kit, "it shows asleep or awake")
     }
 
+    @Test fun theRailOnAWideWindowHasTheSameSlotsInTheSameOrder() {
+        val kit = code("UiKit.kt")
+        val rail = kit.substringAfter("fun NavRail(").substringBefore("private fun RailTab")
+        val at = listOf("RailTab(\"chat\"", "RailTab(\"now\"", "if (awake) \"Sleep\" else \"Wake\"", "RailTab(\"review\"", "RailTab(\"para\"").map { rail.indexOf(it) }
+        assertTrue(at.all { it >= 0 }, "every slot is in the rail: $at")
+        assertEquals(at.sorted(), at, "top to bottom: Chat, Now, Wake, Review, Structure")
+        assertTrue("onWake" in rail && "onClickLabel = if (awake)" in rail, "the rail's Wake button works like the bar's")
+    }
+
     @Test fun everyTopLevelScreenShowsTheBarWithTheWakeButtonAndJournalIsReachable() {
         val main = code("MainActivity.kt")
         assertTrue("vm.screen == \"journal\"" in main && "JournalScreen(vm)" in main, "the Journal is routed")
         assertTrue("vm.open(\"journal\")" in code("ChatScreen.kt"), "the Journal opens from Chat menu")
-        assertTrue("rememberWakeButton(vm)" in main && "awake = wake.awake" in main && "onWake = wake.onTap" in main, "the bar gets the Wake button's state and tap")
+        assertTrue("rememberWakeButton(vm)" in main && main.split("awake = wake.awake").size == 3 && main.split("onWake = wake.onTap").size == 3, "the bar and the rail both get the Wake button's state and tap")
     }
 
     @Test fun aTapOnWakeIsDecidedBySharedLogicAndTheMessageBarIsOnePieceOfTheKit() {

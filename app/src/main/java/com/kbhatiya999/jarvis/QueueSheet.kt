@@ -1,6 +1,5 @@
 package com.kbhatiya999.jarvis
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -81,7 +80,7 @@ fun QueueSheet(vm: JarvisViewModel, onClose: () -> Unit) {
     val memory = vm.jarvis.memory
     val view = observeQueue(vm)
     val actionLabel = memory.settings.activePersonaPlugin().uiCopy?.queueActionLabel ?: "Process"
-    Column(Modifier.fillMaxWidth().background(Ui.Surface)) {
+    Column(Modifier.fillMaxWidth().well(0.dp)) {
         HorizontalDivider(color = Ui.Line)
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(if (view.any) view.title() else "Nothing queued", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))

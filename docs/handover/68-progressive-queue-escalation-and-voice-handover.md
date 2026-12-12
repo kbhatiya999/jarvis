@@ -5,8 +5,8 @@
 - **Shared escalation model (`QueueView.kt`, `Memory.kt`):**
   - Added `QueueView.AttentionLevel` (`HIDDEN`, `CALM`, `WARM`, `URGENT`) plus `oldestAgeMs`, `needsAskingCount`, `hasHardDeadline`, `canClearSynced`, and `QueueView.subtitle` in [QueueView.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/QueueView.kt) and [Memory.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/Memory.kt).
   - Escalates from `CALM` (`1–2` items, `<4h`) to `WARM` (`3–5` items, `4h–12h`, or `>=1` `needs-asking`) and `URGENT` (`>=6` items, `>=12h`, or queued hard deadline).
-- **UI escalation & 1-tap `Process` (`QueueStrip.kt`):**
-  - Updated [QueueStrip.kt](../../app/src/main/java/com/kbhatiya999/jarvis/QueueStrip.kt) to surface a 1-tap `Process` button on the collapsed header whenever `view.any` holds, styling `WARM` (`Ui.WarnBg`) and `URGENT` (`Ui.BadBg` + `Ui.Bad` accent bar) with age/count subtitles.
+- **UI escalation & 1-tap `Process` (`QueueSheet.kt`):**
+  - Updated [QueueSheet.kt](../../app/src/main/java/com/kbhatiya999/jarvis/QueueSheet.kt) to surface a 1-tap `Process` button on the collapsed header whenever `view.any` holds, styling `WARM` (`Ui.WarnBg`) and `URGENT` (`Ui.BadBg` + `Ui.Bad` accent bar) with age/count subtitles.
 
 ## 68/1.2 · Voice Coach Queue Awareness & Spoken Handover (`LocalGraphContext`, `AttentionDetector`, `MemorySettings`, `LiveSession`, `Tools`)
 

@@ -137,3 +137,12 @@
 - **Decision:** Describe setup as `SetupRecipe`/`SetupStep` data in `:core-coach` (mode, ready probe, re-auth triggers, hosting screen) and let the queue pill and the Settings badges read it. The Android `AutomationRunner` starts only the single-system-screen intent steps and only after a tap on that step; accessibility steps and the sign-in stay on their screens. `gemini.key` and the connector stay manual.
 - **Why:** The same list now drives the setup screens, the "needs doing again" signals and the guard, so a refused token or a switched Gemini account shows up in one place. Running every accessibility drive from one runner would rebuild the drives; that waits until the shell step needs it.
 - **Retired:** Per-screen setup checklists with no shared definition of "ready" or "expired". Costs: re-auth is noticed from three signals (graph sign-in refused, key test rejected, Gemini account mismatch), not from every request.
+
+---
+
+### ADR-017 · One adaptive shell; the queue sheet processes, the Gemini and Memory group hands over (`76/4.1` to `76/4.6`)
+- **Date:** 2026-12-12
+- **Decision:** The layout (one pane under 600 dp, two from 600 dp) is a pure contract in `:core-coach` and `MainActivity` is its only reader. The queue pill (red, gold or neutral by Rule 26) opens a queue sheet that only lists, drops, undoes and sends Process to the Gemini tab; the hand-over call lives in the Gemini and Memory group (`GeminiMemoryPresenter`). Settings has seven groups with a collapsed Advanced fold. The 20 setup pictures are gone: setup is text steps from the registry.
+- **Why:** One place decides the layout, so a fold or a tablet needs no screen to know about width. Handing over only from Gemini and Memory keeps the rule the earlier guard enforced, now by wiring.
+- **Deviation:** The phone keeps the bottom row (Chat, Now, Wake, Review, Structure) because Wake lives in it; only a wide window gets the rail. Moving Wake elsewhere on the phone is the owner's call. The window-size-class library is not added: `WidthClass.of` does the same split without a dependency.
+- **Retired:** The queue strip above the bottom bar with its Open App, Open Web and Copy manually buttons (they are on the Gemini tab).

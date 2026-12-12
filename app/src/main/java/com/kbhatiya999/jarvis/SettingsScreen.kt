@@ -120,7 +120,6 @@ fun SettingsScreen(vm: JarvisViewModel) {
         var advancedOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
         Group(title(SettingsGroup.HELP_ADVANCED)) {
             PrefRow("Help", "How Jarvis works in everyday moments", onClick = { vm.open("help", "settings") })
-            PrefRow("Self-check", "Tests each part and says which one is not working", onClick = { vm.open("check", "settings") })
             // The Advanced fold starts closed: Usage, Logs, Phone copy snapshot, Run setup again, Custom model entry (SettingsGroup.ADVANCED_ENTRIES)
             PrefRow("Advanced", SettingsGroup.ADVANCED_ENTRIES.joinToString(", "), onClick = { advancedOpen = !advancedOpen }, last = !advancedOpen) { Text(if (advancedOpen) "▾" else "▸", color = Ui.Muted) }
             if (advancedOpen) {

@@ -50,14 +50,27 @@ class SettingsLayoutGuardTest {
         assertTrue(rows.size >= 8, "the page rows were read: $rows")
         assertEquals(emptyList(), rows.filter { it.second.startsWith("onClick") || it.second == "null" }.map { it.first }, "every row has a description")
         val titles = rows.map { it.first }
-        assertEquals(listOf("Sync", "Connector", "Skill", "Google Home Automation", "Automation", "Memory", "Voice", "Proactive", "Limits", "Google accounts", "API keys", "Models", "Usage", "Permissions", "Privacy", "Languages", "Appearance", "Persona plugins", "Diagnostics", "Help"), titles.filter { it != "Change this list" }, "every Settings screen is a single clear noun")
-        val groupTitles = Regex("""Group\("([^"]+)"\)""").findAll(settings).map { it.groupValues[1] }.toList()
+        assertEquals(
+            listOf(
+                "Sync", "Connector", "Skill", "Automation", "Google accounts", "Memory", "Voice", "Proactive", "Limits", "Google Home Automation", "API keys", "Models", "Permissions",
+                "Languages", "Appearance", "Persona plugins", "Privacy", "Help", "Advanced", "Usage", "Logs", "Phone copy snapshot", "Run setup again", "Custom model entry",
+            ),
+            titles, "76/4.3 every Settings screen is a single clear noun, in the seven groups",
+        )
+        val groups = Regex("""title\(SettingsGroup\.([A-Z_]+)\)""").findAll(settings).map { it.groupValues[1] }.toList()
+        assertEquals(listOf("GEMINI_MEMORY", "COACHING_VOICE", "MODELS_KEYS", "PERMISSIONS_PHONE", "LOOK_LANGUAGE", "PRIVACY_DATA", "HELP_ADVANCED"), groups, "the seven groups, in this order")
+        val fold = titles.dropWhile { it != "Advanced" }.drop(1)
+        assertEquals(com.kbhatiya999.jarvis.core.presenter.SettingsGroup.ADVANCED_ENTRIES, fold, "the Advanced fold holds exactly the advanced entries")
+        val groupTitles = com.kbhatiya999.jarvis.core.presenter.SettingsGroup.entries.map { it.label }
         assertTrue((titles + groupTitles).none { '&' in it }, "zero '&' in Settings group or row labels")
+        assertTrue("if (advancedOpen)" in settings && "rememberSaveable { mutableStateOf(false) }" in settings.substringBefore("Group(title(SettingsGroup.HELP_ADVANCED))") + settings.substringAfter("var advancedOpen"), "the Advanced fold starts collapsed")
     }
 
     @Test fun developerAndDiagnosticItemsAreUnderAdvancedNotAtTheTop() {
         val settings = body(code("SettingsScreen.kt"), "SettingsScreen")
-        for (technical in listOf("Self-check", "Logs", "Model calls", "Models and ranking", "Run setup again", "Free tiers")) assertTrue("\"$technical\"" !in settings, "$technical is not a top-level row")
+        for (technical in listOf("Self-check", "Model calls", "Models and ranking", "Free tiers")) assertTrue("\"$technical\"" !in settings, "$technical is not a top-level row")
+        val fold = settings.substringAfter("if (advancedOpen)")
+        for (technical in listOf("Usage", "Logs", "Run setup again", "Phone copy snapshot", "Custom model entry")) assertTrue("\"$technical\"" in fold && "\"$technical\"" !in settings.substringBefore("if (advancedOpen)"), "$technical is inside the collapsed Advanced fold")
         val advanced = body(code("SettingsScreen.kt"), "AdvancedScreen")
         for (technical in listOf("Self-check", "Logs", "Run setup again")) assertTrue("\"$technical\"" in advanced, "$technical is under Diagnostics")
         val models = body(code("ModelsScreen.kt"), "ModelsScreen")

@@ -2,10 +2,10 @@
 
 ## 69/1.1 · Queue Clipboard Label & Header Declutter (`QueueStrip`, `Memory`, `QueueStripGuardTest`)
 
-- **Clipboard action clarity (`QueueStrip.kt`, `QueueStripGuardTest.kt`):**
-  - Renamed the secondary clipboard handover button in [QueueStrip.kt](../../app/src/main/java/com/kbhatiya999/jarvis/QueueStrip.kt) from `"Copy"` to `"Copy manually"` and updated [QueueStripGuardTest.kt](../../shared/src/androidUnitTest/kotlin/com/kbhatiya999/jarvis/core/memory/QueueStripGuardTest.kt).
-- **Decluttered `QueueStrip` (`QueueStrip.kt`, `Memory.kt`):**
-  - Removed inline `view.memoryWarning` rendering from [QueueStrip.kt](../../app/src/main/java/com/kbhatiya999/jarvis/QueueStrip.kt) and cleared `memoryWarning` in `Memory.queueView()` in [Memory.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/Memory.kt) so signed-out/disconnected warnings move exclusively to the high-attention sign-in banner.
+- **Clipboard action clarity (`QueueSheet.kt`, `QueueStripGuardTest.kt`):**
+  - Renamed the secondary clipboard handover button in [QueueSheet.kt](../../app/src/main/java/com/kbhatiya999/jarvis/QueueSheet.kt) from `"Copy"` to `"Copy manually"` and updated [QueueStripGuardTest.kt](../../shared/src/androidUnitTest/kotlin/com/kbhatiya999/jarvis/core/memory/QueueStripGuardTest.kt).
+- **Decluttered `QueueStrip` (`QueueSheet.kt`, `Memory.kt`):**
+  - Removed inline `view.memoryWarning` rendering from [QueueSheet.kt](../../app/src/main/java/com/kbhatiya999/jarvis/QueueSheet.kt) and cleared `memoryWarning` in `Memory.queueView()` in [Memory.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/Memory.kt) so signed-out/disconnected warnings move exclusively to the high-attention sign-in banner.
 
 ## 69/1.2 · High-Attention `"Memory signed out"` + `"Sign in"` Banner (`Memory`, `UiKit`, `ChatScreen`, `NowScreen`)
 

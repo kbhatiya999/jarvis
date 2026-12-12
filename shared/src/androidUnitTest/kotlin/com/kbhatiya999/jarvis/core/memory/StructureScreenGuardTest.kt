@@ -22,8 +22,9 @@ class StructureScreenGuardTest {
         assertEquals(order.sorted(), order, "Chat, Now, Wake, Review, Structure")
         assertTrue("\"Structure\"" in bar)
         val main = code("MainActivity.kt")
-        assertTrue("vm.screen == \"para\" -> ParaScreen(vm)" in main && "vm.screen == \"para\"" in main.substringBefore("val imeUp"), "a top-level screen with the bar")
-        assertTrue("\"para\" -> \"para\"" in main, "the tab is selected on it")
+        val shell = com.kbhatiya999.jarvis.core.CoachSources.of("../core-coach/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/presenter/UiShellContract.kt").readText()
+        assertTrue("vm.screen == \"para\" -> ParaScreen(vm)" in main && "UiShellContract.isTopLevel(vm.screen)" in main, "a top-level screen with the bar")
+        assertTrue("\"para\" -> \"para\"" in shell && "\"para\"" in shell.substringAfter("ROOT_ROUTES").substringBefore("\n"), "the tab is selected on it, and it is a top-level route")
         assertEquals(listOf("chat", "now", "review", "para", "journal", "settings", "help"), Screens.ALL)
     }
 

@@ -10,7 +10,7 @@ Tests only; the app behaves exactly as before.
 - **Re-pointed:** every guard and test that read `../app/...` (39 test files: `QueueStripGuardTest`, `SettingsLayoutGuardTest`, `ThemeGuardTest`, `BlockGuardTest`, `GeminiTabGuardTest`, `PlanAheadGuardTest`, `HandOffOnlyInGeminiTabGuardTest` and the rest) now goes through `AppSources`; no test hard-codes `../app` any more except the helper itself.
 - **Flat listings made recursive:** `HandOffOnlyInGeminiTabGuardTest.screens()` and `SpeakGateGuardTest` use `AppSources.kotlinFiles()`; `ChatsGuardTest`, `FreeLlmGuardTest`, `BackupRulesGuardTest`, `GeminiLinksTest` take their app roots from `AppSources`.
 - **`HandoverGuardTest`:** a code path written `app/<File>.kt` in a page now resolves to the file anywhere under the app's Kotlin sources.
-- **Verification:** 1,487 tests, 0 failures, before and after (`:shared:testDebugUnitTest --rerun`; Gradle does not track the app sources or the handover pages as inputs, so a plain run says UP-TO-DATE). With `NowScreen.kt` and `QueueStrip.kt` temporarily moved into `app/.../ui/screens/`, every code guard still passed; only handover pages that hand-write the old full path or a `../../app/src/main/java/...` link failed (45, 46, 47, 52), which is the guard doing its job: a move must fix those pages in the same commit.
+- **Verification:** 1,487 tests, 0 failures, before and after (`:shared:testDebugUnitTest --rerun`; Gradle does not track the app sources or the handover pages as inputs, so a plain run says UP-TO-DATE). With `NowScreen.kt` and `QueueSheet.kt` temporarily moved into `app/.../ui/screens/`, every code guard still passed; only handover pages that hand-write the old full path or a `../../app/src/main/java/...` link failed (45, 46, 47, 52), which is the guard doing its job: a move must fix those pages in the same commit.
 - **Trap:** `kotlinFiles()` includes files in sub-packages, so a new sub-package file is scanned by guards that scan everything (`ThemeGuardTest`, `AppButtonGuardTest`, `BlockGuardTest`). Name pins still need the file name to be unique across packages.
 
 The queue guards (`QueueStripGuardTest`, `HandOffOnlyInGeminiTabGuardTest`) were only re-pointed here. Their rewrite for the pill and sheet is part of `76/4.1`, because a guard that asserts a pill and sheet that do not exist yet would fail the build.
@@ -25,6 +25,7 @@ The queue guards (`QueueStripGuardTest`, `HandOffOnlyInGeminiTabGuardTest`) were
 - **Pipeline:** `mise.toml` `test` runs `:core-persona:testDebugUnitTest` too and `ios:kmp` compiles `:core-persona` for iOS; `Tiltfile` watches `core-persona/src` for lint, test and the iOS check (a new `core-*` module must be added to those three places or its tests never run).
 - **Docs:** `docs/ARCHITECTURE.md` (platform rules) and `docs/DECISIONS.md` (ADR-014).
 - **Verification:** `:shared` 1,477 tests, `:core-persona` 28, `:freellm` 95, all 0 failing (`--rerun`); `:app:compileDebugKotlin`, `compileKotlinIosArm64` and `compileKotlinIosSimulatorArm64` for both modules, and the iOS framework link, all pass.
+- **Built (2026-12-12):** `UiShellContract` (`UiShellContract.kt` in `:core-coach`: `WidthClass`, `ShellState`, `ShellIntent`, `ShellLayout`, the pill and the route helpers), tested by `UiShellContractTest`. The guard rewrites listed above are `76/4.6`; the queue levels are in `QueueView` (`WARM_COUNT` 5, `URGENT_COUNT` 10).
 - **Trap:** adding a new `core-*` module needs its folder to hold a `build.gradle.kts` (the handover guard finds modules that way) and a line in `settings.gradle.kts`; no duplicate top-level file class names across modules (`JsonKt`, `ThemeSpecKt` ...) or the app fails to package.
 
 ## Locked order (Round 5, 2026-12-12)
@@ -45,31 +46,29 @@ The queue guards (`QueueStripGuardTest`, `HandOffOnlyInGeminiTabGuardTest`) were
 
 ## 76/4.1 A2.3 `UiShellContract`, spacious default shell, new queue urgency levels
 
-> IN PROGRESS
-
 **Zero-button stage rule (owner rule, 2026-12-12):** the persona stage carries no manual control buttons ("Play MJ Quote", "Stage alert", "Shuffle GIF", dense chip rows). Animation and audio fire on `CoachStageEvent` signals (`Wake`, `TaskDone`, `Urgent`, `FocusStart`, `CalmRecovery`, `Speak`) and on natural gestures (tap for a pulse or quote, swipe up to move smoothly into the operational screen). At most one translucent primary action floats on screen; every vault and settings control lives inside the Persona avatar sheet. Full-screen animations must be seamless (no cuts between cues).
 
 Carries: rewrite `QueueStripGuardTest` and `HandOffOnlyInGeminiTabGuardTest` in their own reviewed commit for the top-bar "N queued" pill and `QueueSheet` (pill shows the level; explicit hand-over buttons, Process, Drop/Undo and the split/failed/skill warnings live only in the sheet; Process is one tap from the pill when urgent; the sheet never opens itself and never opens Gemini unconfirmed; the old "no Popup/Dialog/zIndex" rule is replaced by "sheet only from the pill"), and update `docs/BEHAVIOR_SPEC.md` for the new urgency levels (red for overdue or hard-cutoff items, sync or auth failures, or 10 or more queued; gold for 5 to 9; neutral for 1 to 4).
 
 ## 76/4.2 A2.3 Spacious shell: one pane under 600 dp, two panes from 600 dp
 
-> IN PROGRESS
+`MainActivity.kt` draws one adaptive shell from `UiShellContract.layout` and the window width (`LocalConfiguration`). Narrow: the bottom row (`BottomBar`) and the queue sheet over the page with a tap-away layer. Wide (600 dp and up): a rail (`NavRail` in `UiKit.kt`, same slots: Chat, Now, Wake, Review, Structure) and the queue sheet as a second pane beside the page. The manifest gives `MainActivity` `configChanges` for `screenSize`, `smallestScreenSize`, `screenLayout`, `orientation` and `keyboardHidden`, so unfolding does not recreate it. **Deviation (ADR-017):** the phone keeps its bottom row because Wake lives there, and the window-size-class library is not added. Not verified on a device: the unfolded inner-display check (gate G3) is still to run.
 
 ## 76/4.3 A2.3 Seven Settings groups, collapsed Advanced fold, badges
 
-> IN PROGRESS
+`SettingsScreen.kt` shows the seven groups of `SettingsGroup` in order: Gemini and Memory (Sync, Connector, Skill, Automation, Google accounts, Memory), Coaching and Voice (Voice, Proactive, Limits, Google Home Automation), Models and Keys (API keys, Models), Permissions and Phone (Permissions), Look and Language (Languages, Appearance, Persona plugins), Privacy and Data (Privacy), Help and Advanced (Help, then a collapsed Advanced fold with Usage, Logs, Phone copy snapshot, Run setup again, Custom model entry). A group whose setup step needs doing again shows a number after its name (`SetupEngine.badges`). Self-check is on the Diagnostics page that Phone copy snapshot opens. Guarded by `SettingsLayoutGuardTest`.
 
 ## 76/4.4 A2.3 `GeminiMemoryPresenter` owns the hand-over
 
-> IN PROGRESS
+`GeminiMemoryPresenter` (`:core-coach`) holds `HandOver`; `QueueSheetPresenter` now has `Process`, `OpenGeminiMemory`, `Drop`, `Undo` and `Close` only (`CoachActions.dropQueued` and `undoQueued` are new). The app side matches: `QueueSheet.kt` never names a hand-over call, Process opens the Gemini tab, and the Open App, Open Web and Copy manually buttons that the old strip carried are on that tab. Tests: `PresentersTest` (hand-over, empty queue, sheet never hands over) and `HandOffOnlyInGeminiTabGuardTest`.
 
 ## 76/4.5 A2.3 `SetupScreen` text steps from `SetupRegistry`; the 20 setup pictures go
 
-> IN PROGRESS
+The 20 `setup_*.png` pictures (2.6 MB) are deleted and the Aura, connector, skill and test steps in `SetupScreen.kt` are text only (same titles and sentences; the Playbook still draws a picture when a step has one, and none does). The first write of this change was made by `agy -p` in its own worktree and reviewed and compiled here. The steps are not yet generated from `SetupRegistry`: the registry already names these screens as routes, and driving the text from it is left for the shell step that replaces `SetupScreen`.
 
 ## 76/4.6 A2.3 Guard rewrites and `SpatialShellGuardTest`
 
-> IN PROGRESS
+`QueueStripGuardTest` (pill above the page, sheet only from the pill, no hand-over in the sheet), `HandOffOnlyInGeminiTabGuardTest` (the sheet allowance is gone; the presenter split is asserted), `BottomBarGuardTest` (the rail has the same slots), `StructureScreenGuardTest`, `GeminiTabGuardTest` and `SettingsLayoutGuardTest` (seven groups, the fold) are rewritten for the new shell, and `SpatialShellGuardTest` is new: only `MainActivity` compares `vm.screen`, it asks `UiShellContract` for the layout, the contract is pure and splits at 600 dp, and the manifest handles the fold. The queue levels of Rule 26 are in `QueueView` and tested in `UiShellContractTest`.
 
 ## 76/5.1 A2.4 Split `Memory.kt` into delegates and modules
 
