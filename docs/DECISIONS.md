@@ -121,3 +121,11 @@
 - **Decision:** Split the headless core into `core-*` Gradle modules (first `:core-persona`: persona contract + `ThemeSpec`), each pure Kotlin Multiplatform with unchanged package names, no Compose, no Android API and no other project module. `:shared` keeps depending on them with `api` and exports them from the iOS framework (`export(project(":core-persona"))`), so callers and iOS keep one framework and no import changes.
 - **Why:** Enforces the boundary the UI shells will rely on (a shell can depend on the persona contract without the whole core) and gives each part its own tests, while `Memory.kt` (one 7,000-line class) is split later by internal delegates behind the same public facade.
 - **Retired:** Treating `:shared` as one undivided module for new core code. Costs: each module repeats the KMP/Android build block, and a private helper (`parseJson`) is duplicated where a module cannot reach `:shared`'s internal one.
+
+---
+
+### ADR-015 · `:core-coach` holds the Jarvis/Memory-free code; no `:core-voice`; `Memory` stays the facade in `:shared` (`Plan 76`, `76/5.19`)
+- **Date:** 2026-12-12
+- **Decision:** Move every file that does not need `Jarvis`, `Memory`, `MemorySettings` or the `Memory` ops files into `:core-coach` (about 19,000 lines: the pure engines, the phone's `WorkingSet` copy, `Wake`/`WakePlanner`, `Talk`, `Rhythm`, `Prompts`, `Watchable`), found by letting the compiler list what was missing. `Memory.kt` and its 15 extension files, `Jarvis`, `MemorySettings`, voice (`LiveSession`, `Tools`) and the relay stay in `:shared`. No `:core-voice` module.
+- **Why:** `Jarvis` and `Memory` depend on each other and 67 of `Memory`'s 79 state members are used by the ops files, so a full three-module cut would have meant about 15 commits to untangle a cycle. The engines and presenters are what the new shells need, and they now build and test without `Memory`. Voice is bound to the session and platform lifecycle, so a module would only be a rename.
+- **Retired:** The plan of `:core-coach` plus `:core-voice` behind `:shared`. Costs: `internal` in `core-coach/` is public (callers in `:shared` cross the module line), `Watchable.value` has a public setter, and tests stay in `:shared`. Tighten them when the callers move; `rawGraph` is already private again behind `Memory.settingsActionGraph()`.
