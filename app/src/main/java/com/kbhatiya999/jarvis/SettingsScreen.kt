@@ -10,6 +10,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.kbhatiya999.jarvis.core.presenter.SettingsGroup
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,36 +78,58 @@ fun SettingsScreen(vm: JarvisViewModel) {
             }
         }
 
-        Group("Gemini") {
-            PrefRow("Sync", "Waiting queue, Horizon snapshot, Reconnect, and Test", onClick = { vm.open("gemini", "settings") }) { if (geminiTabBadge(vm)) Chip("Waiting", ChipKind.Warn) }
-            PrefRow("Connector", if (settings.connectorAdded) "${com.kbhatiya999.jarvis.core.memory.GeminiSkill.CONNECTOR_NAME}, added" else "Not added yet in Gemini", onClick = { vm.open("gemini-connector", "settings") }) { Chip(if (settings.connectorAdded) "Added" else "To do", if (settings.connectorAdded) ChipKind.Ok else ChipKind.Warn) }
+        // 76/4.3 The seven groups, in this order (SettingsGroup); a group whose setup step needs doing again shows a number after its name (78/1.3)
+        val badges = com.kbhatiya999.jarvis.core.setup.SetupEngine.badges(expired)
+        fun title(g: SettingsGroup) = g.label + (badges[g]?.takeIf { it > 0 }?.let { " ($it)" } ?: "")
+
+        Group(title(SettingsGroup.GEMINI_MEMORY)) {
+            PrefRow("Sync", "Waiting queue, hand-over to Gemini, Horizon snapshot, Reconnect, and Test", onClick = { vm.open("gemini", "settings") }) { if (geminiTabBadge(vm)) Chip("Waiting", ChipKind.Warn) }
+            PrefRow("Connector", if (settings.connectorAdded) "${com.kbhatiya999.jarvis.core.memory.GeminiSkill.CONNECTOR_NAME}, added" else "Not added yet in Gemini", onClick = { vm.open("gemini-connector", "settings") })
             PrefRow("Skill", skillSummary(settings, ws), onClick = { vm.open("gemini-skill", "settings") }) { SkillChip(settings, ws) }
-            PrefRow("Google Home Automation", "Hey Google routine wake & lock-screen setup", onClick = { vm.open("routine", "settings") })
             PrefRow("Automation", "Gemini helper, hand-off routing, and auto-fill", onClick = { vm.open("gemini-automation", "settings") })
+            PrefRow("Google accounts", settings.webEmail() ?: "Not set: the email you use with Gemini", onClick = { vm.open("google-account", "settings") })
             PrefRow("Memory", memorySummary(settings), onClick = { vm.open("memory", "settings") }, last = true) { MemoryChip(settings) }
         }
 
-        Group("Coaching") {
+        Group(title(SettingsGroup.COACHING_VOICE)) {
             PrefRow("Voice", talkingSummary(vm), onClick = { vm.open("talking", "settings") })
             PrefRow("Proactive", jarvisSummary(vm), onClick = { vm.open("jarvis", "settings") })
-            PrefRow("Limits", "Last 7 days, talk limits, ask windows, snapshot cooldowns, reviews", onClick = { vm.open("coaching-limits", "settings") }, last = true)
+            PrefRow("Limits", "Last 7 days, talk limits, ask windows, snapshot cooldowns, reviews", onClick = { vm.open("coaching-limits", "settings") })
+            PrefRow("Google Home Automation", "Hey Google routine wake & lock-screen setup", onClick = { vm.open("routine", "settings") }, last = true)
         }
 
-        Group("Accounts") {
-            PrefRow("Google accounts", settings.webEmail() ?: "Not set: the email you use with Gemini", onClick = { vm.open("google-account", "settings") })
+        Group(title(SettingsGroup.MODELS_KEYS)) {
             PrefRow("API keys", keysSummary(settings), onClick = { vm.open("accounts", "settings") }) { KeysChip(settings) }
-            PrefRow("Models", modelsSummary(settings), onClick = { vm.open("models", "settings") })
-            PrefRow("Usage", "Model call prompts, token sizes, and recent calls", onClick = { vm.open("calls", "settings") }, last = true)
+            PrefRow("Models", modelsSummary(settings), onClick = { vm.open("models", "settings") }, last = true)
         }
 
-        Group("Phone") {
-            PrefRow("Permissions", permissionsSummary(), onClick = { vm.open("permissions", "settings") }) { PermissionsChip() }
-            PrefRow("Privacy", "Talk recordings, chats kept on this phone, export your memory", onClick = { vm.open("privacy", "settings") })
+        Group(title(SettingsGroup.PERMISSIONS_PHONE)) {
+            PrefRow("Permissions", permissionsSummary(), onClick = { vm.open("permissions", "settings") }, last = true) { PermissionsChip() }
+        }
+
+        Group(title(SettingsGroup.LOOK_LANGUAGE)) {
             PrefRow("Languages", languageSummary(vm), onClick = { vm.open("languages", "settings") })
             PrefRow("Appearance", themeSummary(), onClick = { vm.open("appearance", "settings") })
-            PrefRow("Persona plugins", personaSummary(settings), onClick = { vm.open("persona-plugins", "settings") })
-            PrefRow("Diagnostics", "Self-check, logs, phone copy snapshot, run setup again", onClick = { vm.open("advanced", "settings") })
-            PrefRow("Help", "How Jarvis works in everyday moments", onClick = { vm.open("help", "settings") }, last = true)
+            PrefRow("Persona plugins", personaSummary(settings), onClick = { vm.open("persona-plugins", "settings") }, last = true)
+        }
+
+        Group(title(SettingsGroup.PRIVACY_DATA)) {
+            PrefRow("Privacy", "Talk recordings, chats kept on this phone, export your memory", onClick = { vm.open("privacy", "settings") }, last = true)
+        }
+
+        var advancedOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+        Group(title(SettingsGroup.HELP_ADVANCED)) {
+            PrefRow("Help", "How Jarvis works in everyday moments", onClick = { vm.open("help", "settings") })
+            PrefRow("Self-check", "Tests each part and says which one is not working", onClick = { vm.open("check", "settings") })
+            // The Advanced fold starts closed: Usage, Logs, Phone copy snapshot, Run setup again, Custom model entry (SettingsGroup.ADVANCED_ENTRIES)
+            PrefRow("Advanced", SettingsGroup.ADVANCED_ENTRIES.joinToString(", "), onClick = { advancedOpen = !advancedOpen }, last = !advancedOpen) { Text(if (advancedOpen) "▾" else "▸", color = Ui.Muted) }
+            if (advancedOpen) {
+                PrefRow("Usage", "Model call prompts, token sizes, and recent calls", onClick = { vm.open("calls", "settings") })
+                PrefRow("Logs", "What Jarvis did, to read or share", onClick = { vm.open("logs", "settings") })
+                PrefRow("Phone copy snapshot", "What the phone's copy of your memory holds", onClick = { vm.open("advanced", "settings") })
+                PrefRow("Run setup again", "The step-by-step setup, from the start", onClick = { settings.setupHidden = false; vm.open("setup", "settings") })
+                PrefRow("Custom model entry", "Add a model id the list does not have", onClick = { vm.open("models", "settings") }, last = true)
+            }
         }
     }
 }
