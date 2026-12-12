@@ -62,6 +62,10 @@ TopBar:     [Action controls]  +  [Settings Gear ⚙]
 
 ---
 
+### Presenters (not wired to screens yet)
+
+`:core-coach` holds one pure-Kotlin presenter per surface (`core/presenter/`): `World` (root router, sheets, fold and process-death snapshot), `Stage`, `Broadsheet` (Today | Talk), `Landscape` (Structure | Review), `Pensieve`, `ItemSheet`, `QueueSheet`, `PersonaSheet`, `Atlas`, `Settings` (7 groups + Advanced). Each exposes `StateFlow<XState>` and `onIntent(XIntent)`, and reaches the app only through `CoachReads` (reads) and `CoachActions` (blockItem, `handOverBacklog` for the queue sheet only, selectPersona). `MemoryCoachReads` / `MemoryCoachActions` in `:shared` back them with existing `Memory` calls. The current screens still call `Memory` directly until the shell step (`76/4.1`) binds to the presenters.
+
 ## 4. Platform Rules
 
 - **Android (`app/`)** is the active client.

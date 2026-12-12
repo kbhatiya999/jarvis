@@ -1,0 +1,252 @@
+package com.kbhatiya999.jarvis.core.presenter
+
+import com.kbhatiya999.jarvis.core.memory.GtdContext
+import com.kbhatiya999.jarvis.core.memory.QueueView
+import com.kbhatiya999.jarvis.core.memory.local.JournalEntry
+import com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** 76/3.1 The presenters, with no Compose and no Memory: values in, state out. */
+class PresentersTest {
+    private val reads = FakeReads()
+    private val actions = FakeActions(reads)
+    private val scope = CoroutineScope(Dispatchers.Unconfined)
+
+    // ---- World
+    @Test fun worldGoesToARootAndBackThroughTheTrail() {
+        val w = WorldPresenter()
+        w.onIntent(WorldIntent.Go(Destination.Broadsheet()))
+        w.onIntent(WorldIntent.Go(Destination.Pensieve))
+        assertEquals(Destination.Pensieve, w.state.value.root)
+        w.onIntent(WorldIntent.Back)
+        assertEquals(Destination.Broadsheet(), w.state.value.root)
+        w.onIntent(WorldIntent.Back)
+        assertEquals(Destination.Stage, w.state.value.root)
+    }
+
+    @Test fun aSheetOpensOverTheRootAndBackClosesItFirst() {
+        val w = WorldPresenter()
+        w.onIntent(WorldIntent.Go(Destination.Landscape()))
+        w.onIntent(WorldIntent.Go(Destination.ItemSheet("i1")))
+        assertEquals(Destination.Landscape(), w.state.value.root)
+        assertEquals(Destination.ItemSheet("i1"), w.state.value.sheet)
+        w.onIntent(WorldIntent.Back)
+        assertNull(w.state.value.sheet)
+        assertEquals(Destination.Landscape(), w.state.value.root)
+    }
+
+    @Test fun theSheetGoesBesideTheRootWhenTheWindowIsWideAndKeepsItsPlaceAcrossTheFold() {
+        val w = WorldPresenter()
+        w.onIntent(WorldIntent.Go(Destination.Pensieve))
+        w.onIntent(WorldIntent.Go(Destination.QueueSheet))
+        assertEquals(SpatialResolver.SheetPlacement.OVERLAY, w.state.value.placement)
+        w.onIntent(WorldIntent.WindowChanged(wide = true))
+        assertEquals(SpatialResolver.SheetPlacement.BESIDE, w.state.value.placement)
+        assertEquals(Destination.Pensieve, w.state.value.root)
+        assertEquals(Destination.QueueSheet, w.state.value.sheet)
+        w.onIntent(WorldIntent.WindowChanged(wide = false))
+        assertEquals(SpatialResolver.SheetPlacement.OVERLAY, w.state.value.placement)
+    }
+
+    @Test fun theWorldComesBackFromAProcessDeathSnapshot() {
+        val a = WorldPresenter()
+        a.onIntent(WorldIntent.Go(Destination.Settings(SettingsGroup.VOICE)))
+        a.onIntent(WorldIntent.Go(Destination.ItemSheet("abc")))
+        a.onIntent(WorldIntent.WindowChanged(true))
+        val b = WorldPresenter()
+        b.onIntent(WorldIntent.Restore(a.state.value.snapshot()))
+        assertEquals(Destination.Settings(SettingsGroup.VOICE), b.state.value.root)
+        assertEquals(Destination.ItemSheet("abc"), b.state.value.sheet)
+        assertTrue(b.state.value.wide && b.state.value.restored)
+        b.onIntent(WorldIntent.Restore("garbage"))
+        assertEquals(Destination.Settings(SettingsGroup.VOICE), b.state.value.root, "a bad snapshot changes nothing")
+    }
+
+    @Test fun screenNamesResolveToTheNewPlaces() {
+        assertEquals(Destination.Broadsheet(BroadsheetPage.TALK), SpatialResolver.fromScreen("chat"))
+        assertEquals(Destination.Broadsheet(BroadsheetPage.TODAY), SpatialResolver.fromScreen("show today"))
+        assertEquals(Destination.Landscape(LandscapeLens.REVIEW), SpatialResolver.fromScreen("review"))
+        assertEquals(Destination.Landscape(LandscapeLens.STRUCTURE), SpatialResolver.fromScreen("structure"))
+        assertEquals(Destination.Pensieve, SpatialResolver.fromScreen("the journal tab"))
+        assertEquals(Destination.Settings(SettingsGroup.HELP), SpatialResolver.fromScreen("help"))
+        assertEquals(Destination.ItemSheet("x"), SpatialResolver.fromScreen("item", "x"))
+        assertNull(SpatialResolver.fromScreen("item"), "an item with no id is nowhere")
+        assertNull(SpatialResolver.fromScreen("the moon"))
+        val w = WorldPresenter()
+        w.onIntent(WorldIntent.OpenScreen("journal"))
+        assertEquals(Destination.Pensieve, w.state.value.root)
+    }
+
+    @Test fun everyDestinationSurvivesItsOwnKey() {
+        val all = listOf(Destination.Stage, Destination.Broadsheet(BroadsheetPage.TALK), Destination.Landscape(LandscapeLens.REVIEW), Destination.Pensieve, Destination.Atlas,
+            Destination.Settings(), Destination.Settings(SettingsGroup.DATA), Destination.ItemSheet("a:b"), Destination.QueueSheet, Destination.PersonaSheet)
+        for (d in all) assertEquals(d, Destination.parse(d.key()), d.key())
+    }
+
+    // ---- Stage
+    @Test fun theStageShowsThePersonaTheFirstActionAndTheQueue() {
+        reads.now = nowState(pick("t1", "Call the bank"))
+        reads.queue = QueueView.View(listOf(QueueView.Entry(QueueView.Kind.TALK, "a", "talk", 1L, QueueView.Action.NONE, n = 2)), attentionLevel = QueueView.AttentionLevel.WARM)
+        reads.active = PersonaPluginRegistry.MJ_ID
+        val opened = ArrayList<Destination>()
+        val s = StagePresenter(reads) { opened += it }
+        s.onIntent(StageIntent.Refresh)
+        with(s.state.value) {
+            assertEquals("Call the bank", headline); assertEquals(2, queueCount); assertEquals(QueueView.AttentionLevel.WARM, queueLevel)
+            assertEquals(PersonaPluginRegistry.MJ.displayName, personaName); assertTrue(themed); assertNotNull(badge)
+        }
+        s.onIntent(StageIntent.OpenQueue); s.onIntent(StageIntent.OpenPersona); s.onIntent(StageIntent.OpenToday)
+        assertEquals(listOf(Destination.QueueSheet, Destination.PersonaSheet, Destination.Broadsheet(BroadsheetPage.TODAY)), opened)
+    }
+
+    @Test fun theStageSaysSoWhenNothingIsLeft() {
+        val s = StagePresenter(reads)
+        s.onIntent(StageIntent.Refresh)
+        assertEquals("Nothing is left today.", s.state.value.headline)
+        assertFalse(s.state.value.themed)
+    }
+
+    // ---- Broadsheet
+    @Test fun todayLoadsForTheChosenFilterAndPagesSwitch() {
+        val b = BroadsheetPresenter(reads, actions)
+        b.onIntent(BroadsheetIntent.SetFilter(GtdContext.HOME))
+        assertEquals(GtdContext.HOME, b.state.value.gtd)
+        assertEquals(listOf(GtdContext.HOME), reads.nowAsked)
+        assertNotNull(b.state.value.today)
+        b.onIntent(BroadsheetIntent.ShowPage(BroadsheetPage.TALK))
+        assertEquals(BroadsheetPage.TALK, b.state.value.page)
+    }
+
+    @Test fun blockingNeedsAWordAndThenShowsTheResultOnce() {
+        val b = BroadsheetPresenter(reads, actions)
+        b.onIntent(BroadsheetIntent.Block("i1", "Send form", " "))
+        assertTrue(actions.blocked.isEmpty())
+        val first = b.state.value.message
+        assertNotNull(first)
+        b.onIntent(BroadsheetIntent.Block("i1", "Send form", "waiting for the stamp"))
+        assertEquals(listOf(Triple("i1", "Send form", "waiting for the stamp")), actions.blocked)
+        assertEquals("Blocked Send form.", b.state.value.message?.text)
+        assertNotEquals(first?.revision, b.state.value.message?.revision, "the same notice twice still counts as new")
+    }
+
+    @Test fun anItemOpensItsSheet() {
+        val opened = ArrayList<Destination>()
+        BroadsheetPresenter(reads, actions) { opened += it }.onIntent(BroadsheetIntent.OpenItem("i9"))
+        assertEquals(listOf<Destination>(Destination.ItemSheet("i9")), opened)
+    }
+
+    // ---- Landscape
+    @Test fun landscapeReadsTheTreeAndSwitchesLens() {
+        val l = LandscapePresenter(reads)
+        assertNull(l.state.value.tree)
+        l.onIntent(LandscapeIntent.Refresh)
+        assertTrue(l.state.value.tree!!.isEmpty)
+        l.onIntent(LandscapeIntent.SetLens(LandscapeLens.REVIEW))
+        assertEquals(LandscapeLens.REVIEW, l.state.value.lens)
+    }
+
+    // ---- Pensieve
+    @Test fun theJournalSearchesAndFiltersByMoodNewestFirst() {
+        reads.entries = listOf(
+            JournalEntry("1", "Slept badly", 100, mood = listOf("tired")),
+            JournalEntry("2", "Good run in the park", 300, mood = listOf("happy")),
+            JournalEntry("3", "Tired after the run", 200, mood = listOf("Tired")),
+        )
+        val p = PensievePresenter(reads)
+        p.onIntent(PensieveIntent.Refresh)
+        assertEquals(listOf("2", "3", "1"), p.state.value.shown.map { it.id })
+        p.onIntent(PensieveIntent.Search("run"))
+        assertEquals(listOf("2", "3"), p.state.value.shown.map { it.id })
+        p.onIntent(PensieveIntent.PickMood("tired"))
+        assertEquals(listOf("3"), p.state.value.shown.map { it.id })
+        assertEquals(listOf("happy", "tired"), p.state.value.moods)
+    }
+
+    // ---- ItemSheet
+    @Test fun anItemLoadsAndAMissingOneIsSaidNotThrown() {
+        reads.items = mapOf("a" to detail("a", "Pay rent", homeId = "h"))
+        val opened = ArrayList<Destination>()
+        val s = ItemSheetPresenter(reads, { opened += it })
+        s.onIntent(ItemSheetIntent.Load("a"))
+        assertEquals("Pay rent", s.state.value.detail?.title)
+        s.onIntent(ItemSheetIntent.OpenHome)
+        assertEquals(listOf<Destination>(Destination.ItemSheet("h")), opened)
+        s.onIntent(ItemSheetIntent.Load("gone"))
+        assertTrue(s.state.value.missing && s.state.value.detail == null)
+        s.onIntent(ItemSheetIntent.OpenHome)
+        assertEquals(1, opened.size)
+    }
+
+    // ---- QueueSheet
+    @Test fun handOverGoesToGeminiOnceAndShowsTheLine() {
+        reads.queue = QueueView.View(listOf(QueueView.Entry(QueueView.Kind.REQUEST, "r", "check", 1L, QueueView.Action.DROP)))
+        val q = QueueSheetPresenter(reads, actions, scope)
+        q.onIntent(QueueIntent.Refresh)
+        q.onIntent(QueueIntent.HandOver)
+        assertEquals(1, actions.handOvers)
+        assertEquals("Handed over.", q.state.value.message?.text)
+        assertFalse(q.state.value.handingOver)
+    }
+
+    @Test fun anEmptyQueueHandsNothingOverAndAFailureIsShown() {
+        val q = QueueSheetPresenter(reads, actions, scope)
+        q.onIntent(QueueIntent.Refresh)
+        q.onIntent(QueueIntent.HandOver)
+        assertEquals(0, actions.handOvers)
+        assertEquals("Nothing is queued for Gemini.", q.state.value.message?.text)
+        reads.queue = QueueView.View(listOf(QueueView.Entry(QueueView.Kind.TALK, "t", "talk", 1L, QueueView.Action.NONE)))
+        actions.failHandOver = true
+        q.onIntent(QueueIntent.Refresh)
+        q.onIntent(QueueIntent.HandOver)
+        assertTrue(q.state.value.message!!.text.startsWith("Could not hand over"))
+        assertFalse(q.state.value.handingOver)
+    }
+
+    // ---- PersonaSheet
+    @Test fun aPersonaIsChosenOnlyFromTheListAndMarkedActive() {
+        val p = PersonaSheetPresenter(reads, actions)
+        p.onIntent(PersonaIntent.Refresh)
+        assertEquals(PersonaPluginRegistry.DEFAULT_ID, p.state.value.options.single { it.active }.id)
+        p.onIntent(PersonaIntent.Select("nobody"))
+        assertEquals("That persona is not here.", p.state.value.message?.text)
+        assertEquals(PersonaPluginRegistry.DEFAULT_ID, reads.active)
+        p.onIntent(PersonaIntent.Select(PersonaPluginRegistry.MJ_ID))
+        assertEquals(PersonaPluginRegistry.MJ_ID, reads.active)
+        assertEquals(PersonaPluginRegistry.MJ_ID, p.state.value.options.single { it.active }.id)
+    }
+
+    // ---- Atlas
+    @Test fun theAtlasListsEveryPlaceAndShowsTheQueueCount() {
+        reads.queue = QueueView.View(listOf(QueueView.Entry(QueueView.Kind.TALK, "t", "talk", 1L, QueueView.Action.NONE, n = 3)))
+        val opened = ArrayList<Destination>()
+        val a = AtlasPresenter(reads) { opened += it }
+        a.onIntent(AtlasIntent.Refresh)
+        assertEquals(3, a.state.value.entries.single { it.destination == Destination.QueueSheet }.count)
+        assertEquals(9, a.state.value.entries.size)
+        a.onIntent(AtlasIntent.Open(Destination.Pensieve))
+        assertEquals(listOf<Destination>(Destination.Pensieve), opened)
+    }
+
+    // ---- Settings
+    @Test fun settingsHasSevenGroupsAnAdvancedFoldAndOnlyBadgesAboveZero() {
+        reads.badges = mapOf(SettingsGroup.CONNECTION to 2, SettingsGroup.DATA to 0)
+        val s = SettingsPresenter(reads)
+        assertEquals(7, s.state.value.groups.size)
+        s.onIntent(SettingsIntent.Refresh)
+        assertEquals(mapOf(SettingsGroup.CONNECTION to 2), s.state.value.badges)
+        s.onIntent(SettingsIntent.OpenGroup(SettingsGroup.MODELS))
+        assertEquals(SettingsGroup.MODELS, s.state.value.open)
+        s.onIntent(SettingsIntent.CloseGroup)
+        assertNull(s.state.value.open)
+        s.onIntent(SettingsIntent.ToggleAdvanced)
+        assertTrue(s.state.value.advancedOpen)
+    }
+}

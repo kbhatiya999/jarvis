@@ -15,7 +15,7 @@ kotlin {
             api(project(":freellm"))
             api(project(":core-memory"))
             api(project(":core-persona"))
-            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+            api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.10.0")
             implementation("io.ktor:ktor-client-core:3.1.3")
             implementation("dev.whyoleg.cryptography:cryptography-core:0.6.0")

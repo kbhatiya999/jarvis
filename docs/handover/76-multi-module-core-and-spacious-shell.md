@@ -33,7 +33,14 @@ The queue guards (`QueueStripGuardTest`, `HandOffOnlyInGeminiTabGuardTest`) were
 
 ## 76/3.1 A2.2 Presenters, `XState` and `XIntent` per screen
 
-> IN PROGRESS
+**Built (2026-12-12), not yet used by any screen.** `core-coach/src/commonMain/.../core/presenter/`:
+- `Presenter<S, I>` base: `StateFlow<S>` and `onIntent(I)`; `Notice(text, revision)` replaces the `note`/`tick` counters (the same words twice still show twice).
+- `CoachReads` (nowState, dayPlan, queueView, paraTree, journal, itemDetail, personas, activePersonaId, settingsBadges) and `CoachActions` (blockItem, `handOverBacklog`, selectPersona). `handOverBacklog` is the only door to Gemini and only `QueueSheetPresenter` calls it. `MemoryCoachReads` / `MemoryCoachActions` (`memory/MemoryCoachPorts.kt`) map each line to an existing `Memory` call.
+- `Destination` (Stage, Broadsheet[TODAY|TALK], Landscape[STRUCTURE|REVIEW], Pensieve, Atlas, Settings[group], and the sheets ItemSheet, QueueSheet, PersonaSheet) with a text `key()`/`parse()`; `SpatialResolver` maps the old screen names (`Screens`) to destinations and decides overlay or beside for a sheet.
+- Presenters: `WorldPresenter` (Go, OpenScreen, Back closes the sheet first then walks an 8-step trail, WindowChanged keeps place and sheet across the fold, Restore from `WorldState.snapshot()`), `StagePresenter`, `BroadsheetPresenter`, `LandscapePresenter`, `PensievePresenter`, `ItemSheetPresenter` (an id that is gone is `missing`, not a crash), `QueueSheetPresenter`, `PersonaSheetPresenter`, `AtlasPresenter`, `SettingsPresenter`.
+- Settings groups are a working set (Memory and Gemini, Models and keys, Voice and wake, Day and coaching, Look and persona, Data and backup, Help and about); `A2.3` may rename them. `settingsBadges()` is empty until plan 78 fills it.
+- Tests: `PresentersTest.kt` in `core-coach` (19 tests, no Memory, no Compose). Mutation-checked on the queue sheet's empty-queue rule.
+- Not done here, on purpose: binding any screen to a presenter and deleting the screens' direct `Memory` calls (that is `76/4.1`), Journal/Review/Chat write actions beyond block and hand-over, and the Stage events of `76/6.1`.
 
 ## 76/4.1 A2.3 `UiShellContract`, spacious default shell, new queue urgency levels
 
