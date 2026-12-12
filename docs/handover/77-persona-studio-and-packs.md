@@ -110,4 +110,8 @@ Kotlin port of `tools/persona_studio/validate.py` in pure `commonMain` (iOS targ
 
 `core-persona/src/androidUnitTest/kotlin/com/kbhatiya999/jarvis/core/persona/pack/PackValidatorTest.kt` reads the real zips in `tools/persona_studio/tests/fixtures/` (Gradle runs unit tests with `core-persona` as the working dir) and asserts each bad zip returns exactly its one code and `good_minimal.zip` is valid. It also covers `NOT_ZIP`, `ZIP_TOO_LARGE`, `TOO_MANY_ENTRIES`, `BAD_MANIFEST`, `MISSING_FILE`, `ASSET_TOO_BIG`, `USER_LOCAL_BUNDLED`, an image whose real size contradicts the declared aspect, a spoofed header (declared small, real big) hitting the byte cap, and the PNG, JPEG and WebP header parsers. 12 tests there, 5 in `PackInstallerTest.kt`, 1 in `BundledMjPackTest.kt`. Run: `./gradlew :core-persona:testDebugUnitTest`.
 
-- **Not done:** no media curated for `mj`; the importer and `BundledPacks` are not wired into any screen or `Application`; nothing was run on a device; the zip64 format is refused; a header that lies inside a real zip is covered through the counted reader, not through a hand-forged central directory.
+- **Not done:** no media curated for `mj`; a persona pack is installed but nothing draws its pictures or clips yet, and a pack cannot yet be made the active persona; nothing was run on a device; the zip64 format is refused; a header that lies inside a real zip is covered through the counted reader, not through a hand-forged central directory.
+
+## Wiring (main session, 2026-12-12)
+
+`MainActivity` calls `BundledPacks.install` once on a background thread when it starts. `PersonaPluginsScreen.kt` has a "Persona packs" block: the installed packs with Remove, and "Import a pack (.zip)" which launches `PersonaPackImporter` and shows the result (installed, not newer, or the error codes). The stage (`76/6.4`) does not draw pack art yet.

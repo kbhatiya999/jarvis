@@ -208,7 +208,31 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
         }
     }
 
+    // 77/2.4 persona packs made by the Persona Studio: one .zip, checked before anything is unpacked
+    val packImporter = remember { com.kbhatiya999.jarvis.persona.PersonaPackImporter() }
+    val packStore = remember { com.kbhatiya999.jarvis.persona.PersonaPackStore(context) }
+    var packTick by remember { mutableIntStateOf(0) }
+    val packLauncher = androidx.activity.compose.rememberLauncherForActivityResult(packImporter.contract()) { uri ->
+        if (uri != null) scope.launch {
+            statusMessage = when (val r = packImporter.importUri(context, uri)) {
+                is com.kbhatiya999.jarvis.core.persona.pack.PackInstallResult.Installed -> "Installed pack '${r.manifest.name}' (version ${r.manifest.version})."
+                is com.kbhatiya999.jarvis.core.persona.pack.PackInstallResult.NotNewer -> "Pack '${r.id}' version ${r.offeredVersion} is not newer than the installed ${r.installedVersion}."
+                is com.kbhatiya999.jarvis.core.persona.pack.PackInstallResult.Invalid -> "Not installed: " + com.kbhatiya999.jarvis.persona.PersonaPackImporter.describe(r.errors)
+                is com.kbhatiya999.jarvis.core.persona.pack.PackInstallResult.Failed -> "Could not install: ${r.message}"
+            }
+            packTick++
+        }
+    }
+
     Page("Persona plugins", onBack = { vm.closeScreen() }) {
+        Block("Persona packs") {
+            Hint("A pack is a .zip made with the Persona Studio: pictures, short clips, audio bites and the coach style. It is checked before it is installed (up to 25 MB).")
+            val packs = remember(packTick) { packStore.list() }
+            packs.forEach { m ->
+                PrefRow(m.name, "Version ${m.version}", last = false) { AppButton("Remove", ButtonKind.Danger, compact = true) { packStore.delete(m.id); packTick++ } }
+            }
+            AppButton("Import a pack (.zip)", ButtonKind.Open) { packLauncher.launch(packImporter.mimeTypes) }
+        }
         Block("Installed personas") {
             Hint("Hot-swappable persona packs customize theme colors, rotating visuals, audio vault clips/TTS, and coaching cadence. Switch by tap or by voice (e.g. \"turn on MJ mode\" / \"turn off MJ mode\").")
             plugins.forEachIndexed { idx, p ->

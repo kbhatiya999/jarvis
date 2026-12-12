@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
         ThemeStore.init(this) // before the first screen: the colours are chosen before anything is drawn
         AndroidPlatform.jarvis(this)
         ModelTestWorker.schedule(this)
+        Thread { com.kbhatiya999.jarvis.persona.BundledPacks.install(applicationContext) }.apply { name = "jarvis-bundled-packs"; start() } // 77/2.3 the starter pack, once
         setContent {
             val palette = Ui.palette
             val view = androidx.compose.ui.platform.LocalView.current
