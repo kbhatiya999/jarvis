@@ -89,11 +89,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         absorbIntent(intent)
+        // 76/7.1 with a persona on stage, opening the app from its icon starts on the stage; a swipe up goes to Now, Back to the chat
+        if (savedInstanceState == null && intent?.action == Intent.ACTION_MAIN && intent.getStringExtra(EXTRA_OPEN) == null && !intent.getBooleanExtra(EXTRA_TALK, false) &&
+            AndroidPlatform.jarvis(this).memory.settings.activePersonaPluginId != com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID
+        ) ViewModelProvider(this)[JarvisViewModel::class.java].open("stage")
         enableEdgeToEdge()
         ThemeStore.init(this) // before the first screen: the colours are chosen before anything is drawn
         AndroidPlatform.jarvis(this)
         ModelTestWorker.schedule(this)
-        Thread { com.kbhatiya999.jarvis.persona.BundledPacks.install(applicationContext) }.apply { name = "jarvis-bundled-packs"; start() } // 77/2.3 the starter pack, once
+        Thread { com.kbhatiya999.jarvis.persona.BundledPacks.install(applicationContext); com.kbhatiya999.jarvis.persona.PersonaPacks.sync(applicationContext, AndroidPlatform.jarvis(this).memory.settings) }.apply { name = "jarvis-bundled-packs"; start() } // 77/2.3 the starter pack, once
         setContent {
             val palette = Ui.palette
             val view = androidx.compose.ui.platform.LocalView.current

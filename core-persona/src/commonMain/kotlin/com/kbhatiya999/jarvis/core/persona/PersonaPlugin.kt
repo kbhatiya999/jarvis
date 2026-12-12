@@ -279,7 +279,17 @@ object PersonaPluginRegistry {
         for (p in builtIn) out[p.id] = p
         for (raw in customJsonPacks) {
             val res = parseJsonPack(raw)
-            if (res is PersonaImportResult.Ok) out[res.plugin.id] = res.plugin
+            if (res is PersonaImportResult.Ok) { out[res.plugin.id] = res.plugin; continue }
+            // 76/7.1 an installed pack with a built-in's id lays its look and coach style over that persona
+            val overlay = parsePack(raw, allowReserved = true) as? PersonaImportResult.Ok ?: continue
+            val base = out[overlay.plugin.id] ?: continue
+            val pack = overlay.plugin
+            out[base.id] = base.copy(
+                displayName = pack.displayName,
+                theme = pack.theme ?: base.theme,
+                prompt = pack.prompt ?: base.prompt,
+                audio = base.audio?.copy(sampleCatchphrases = pack.audio?.sampleCatchphrases?.ifEmpty { null } ?: base.audio.sampleCatchphrases) ?: pack.audio,
+            )
         }
         return out.values.toList()
     }
@@ -359,14 +369,19 @@ object PersonaPluginRegistry {
         else -> "Switched to ${plugin.displayName}."
     }
 
-    fun parseJsonPack(rawText: String): PersonaImportResult {
+    /** A persona a person pasted or imported: it may not take a built-in's id. */
+    fun parseJsonPack(rawText: String): PersonaImportResult = parsePack(rawText, allowReserved = false)
+
+    /** [allowReserved] lets an installed pack (marked `packOverlay`) name a built-in's id. */
+    private fun parsePack(rawText: String, allowReserved: Boolean): PersonaImportResult {
         val cleaned = rawText.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
         val obj = parseJson(cleaned) as? JsonObject
             ?: return PersonaImportResult.Failed("Invalid persona JSON: expected an object with id and displayName.")
         val rawId = obj.strOrNull("id")?.trim()?.lowercase().orEmpty()
         val id = rawId.replace(Regex("[^a-z0-9_-]"), "-").trim('-')
         if (id.isEmpty()) return PersonaImportResult.Failed("Persona JSON requires a non-empty 'id'.")
-        if (id in builtInIds) return PersonaImportResult.Failed("'$id' is reserved by a built-in persona.")
+        val overlay = allowReserved && (obj["packOverlay"] as? JsonPrimitive)?.booleanOrNull == true
+        if (id in builtInIds && !overlay) return PersonaImportResult.Failed("'$id' is reserved by a built-in persona.")
         val displayName = obj.strOrNull("displayName")?.trim()?.takeIf { it.isNotEmpty() }
             ?: obj.strOrNull("name")?.trim()?.takeIf { it.isNotEmpty() }
             ?: return PersonaImportResult.Failed("Persona '$id' requires 'displayName'.")

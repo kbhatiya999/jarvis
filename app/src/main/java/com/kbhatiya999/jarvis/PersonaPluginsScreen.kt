@@ -74,7 +74,7 @@ fun PersonaTopBarBadge(vm: JarvisViewModel, originScreen: String? = null) {
     }
     Row(
         modifier = Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) {
-            vm.open("persona-plugins", originScreen)
+            vm.open("stage", originScreen) // 76/7.1 the badge is the way onto the stage; a long press there opens the persona settings
         },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -220,6 +220,8 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
                 is com.kbhatiya999.jarvis.core.persona.pack.PackInstallResult.Invalid -> "Not installed: " + com.kbhatiya999.jarvis.persona.PersonaPackImporter.describe(r.errors)
                 is com.kbhatiya999.jarvis.core.persona.pack.PackInstallResult.Failed -> "Could not install: ${r.message}"
             }
+            com.kbhatiya999.jarvis.persona.PersonaPacks.sync(context, settings)
+            ThemeStore.applyPersonaTheme(settings.activePersonaPlugin().theme?.toThemeSpec())
             packTick++
         }
     }
@@ -229,7 +231,16 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
             Hint("A pack is a .zip made with the Persona Studio: pictures, short clips, audio bites and the coach style. It is checked before it is installed (up to 25 MB).")
             val packs = remember(packTick) { packStore.list() }
             packs.forEach { m ->
-                PrefRow(m.name, "Version ${m.version}", last = false) { AppButton("Remove", ButtonKind.Danger, compact = true) { packStore.delete(m.id); packTick++ } }
+                val on = active.id == m.id
+                PrefRow(m.name, if (on) "Version ${m.version}, on stage" else "Version ${m.version}", last = false) {
+                    if (!on) AppButton("Activate", ButtonKind.Done, compact = true) { activatePlugin(PersonaPluginRegistry.resolve(m.id, settings.personaPluginPacks())) }
+                    AppButton("Remove", ButtonKind.Danger, compact = true) {
+                        packStore.delete(m.id)
+                        com.kbhatiya999.jarvis.persona.PersonaPacks.sync(context, settings)
+                        ThemeStore.applyPersonaTheme(settings.activePersonaPlugin().theme?.toThemeSpec())
+                        packTick++
+                    }
+                }
             }
             AppButton("Import a pack (.zip)", ButtonKind.Open) { packLauncher.launch(packImporter.mimeTypes) }
         }

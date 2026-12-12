@@ -100,7 +100,7 @@ Done in small commits (5.1 to 5.20; the last group moved with 76/5.19 and the mo
 
 ## 76/6.1 A5 `CoachStageEvent` bus, stage motion and sound, full-bleed MJ shell
 
-**Built (2026-12-12):** `StageKit.kt` in `:core-coach` (`CoachStageEvent` Wake, TaskDone, Urgent, FocusStart, CalmRecovery, Speak, Tap; the six pack purposes; `MotionTier`; `StageKit.cue` as pure rules; the `StageEvents` bus), tested by `StageKitTest` and guarded by `StageKitGuardTest`. **Emitters that exist:** Wake (when the stage opens), Tap (the gesture), Urgent (`StagePresenter` when the queue turns red), TaskDone (`Memory.tick`, after a "done" tick succeeds; marking done by voice does not go through it). **Not wired:** FocusStart, because the app has no focus block or timer to start, and CalmRecovery.
+**Built (2026-12-12):** `StageKit.kt` in `:core-coach` (`CoachStageEvent` Wake, TaskDone, Urgent, FocusStart, CalmRecovery, Speak, Tap; the six pack purposes; `MotionTier`; `StageKit.cue` as pure rules; the `StageEvents` bus), tested by `StageKitTest` and guarded by `StageKitGuardTest`. **Emitters:** Wake (stage opens), Tap (gesture), Urgent (`StagePresenter` when the queue turns red), and TaskDone, FocusStart, CalmRecovery (76/7.1). Marking a task done by voice does not go through `Memory.tick`, so it has no cue.
 
 **Zero-button stage rule** (see `76/4.1`) applies to the full-bleed MJ stage shell: no manual stage buttons, cues fire from `CoachStageEvent` and tap or swipe gestures, one translucent primary action at most, vault and settings controls only in the Persona avatar sheet. Later choreography (the "Living Newspaper" morph) is a separate item after A5 and is a future draft until the owner says to build it.
 
@@ -114,8 +114,17 @@ Done in small commits (5.1 to 5.20; the last group moved with 76/5.19 and the mo
 
 ## 76/6.4 A5 Zero-button full-bleed `StageScreen`
 
-`StageScreen.kt` (route `stage`, opened from Settings, Look and Language, Stage) is full-bleed with no button of any kind: a tap pulses the persona, a long press opens Persona plugins, a swipe up opens Today; TalkBack gets the same three as custom actions. A circle of the theme colour stands in for the persona: it scales with the mic and voice levels and plays the cue motion. **Not done:** the stage does not draw pack stills or clips yet (the seam is marked in the file), it is not the home screen, and nothing has been run on a device. Animated WebP needs `ImageDecoder` (API 28) while `minSdk` is 26, so clips need a fallback when they are drawn.
+`StageScreen.kt` (route `stage`, opened from Settings, Look and Language, Stage) is full-bleed with no button of any kind: a tap pulses the persona, a long press opens Persona plugins, a swipe up opens Today; TalkBack gets the same three as custom actions. A circle of the theme colour stands in for the persona: it scales with the mic and voice levels and plays the cue motion. Pack art, clips and the way onto the stage came in 76/7.1. Nothing has been run on a device.
 
 ## 76/6.5 A5 Procedural sound through `AudioFocus`, off by default
 
 `StageSound.kt` makes a short quiet sine tone per event (no sound files). It plays only when the cue allows it (stage sounds on, no call, no voice activity), asks `AudioFocus` first and gives it back at once. The switch is under Appearance, Stage (`MemorySettings.stageSound`, off by default). Guarded by `StageKitGuardTest`.
+
+## 76/7.1 A6 Pack activation, stage art and audio, remaining cue emitters, stage as portal
+
+**Built (2026-12-13), not run on a device.**
+- **A pack is a persona.** `PackPersona` (`:core-persona`) turns an installed manifest into persona JSON; `PersonaPacks.sync` rewrites `MemorySettings.installedPackPersonas` at start and after every install or removal, so every caller of `personaPluginPacks` (theme, coach prompt, voice switching, the persona sheet) sees it. A pack with a built-in's id (the bundled `mj`) lays its colours, coach style and lines over that persona; a pasted JSON persona still cannot take a built-in id. Persona plugins has Activate and Remove per pack.
+- **Stage art.** `StageArt.kt` draws the active pack's still (9:16 preferred) full-bleed and, for a cue with a clip, the animated WebP (`ImageDecoder`, API 28+; loops in Full, plays once in Reduced, none in Still). On API 26 and 27 the clip's first frame or the still is shown, with a 250 ms cross-fade. `StageSound` plays the pack's `.ogg` for the cue's purpose instead of the tone, under the same rules. A persona without a pack keeps the circle.
+- **Emitters.** TaskDone: `Memory.tick`. FocusStart: the Google Home routine wake (`ActiveModeService`); the app has no focus timer, so this is the nearest "routine window starts". CalmRecovery: Jarvis put to sleep by the person. The last TaskDone, FocusStart or CalmRecovery waits two minutes for the stage (`StageEvents.takePending`).
+- **Portal.** With a persona other than the default on stage, opening the app from its icon starts on the stage (swipe up: Now; Back: chat), and the persona badge at the top of Now opens the stage. With the default persona nothing changes.
+- Tested by `PackPersonaTest`, `StagePendingTest`, `StageKitGuardTest`.

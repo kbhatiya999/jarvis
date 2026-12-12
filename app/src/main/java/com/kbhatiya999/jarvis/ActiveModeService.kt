@@ -361,6 +361,7 @@ class ActiveModeService : Service() {
     private fun wakeAfterGoogle() {
         main.removeCallbacks(routineWait)
         routineWaitStart = System.currentTimeMillis()
+        com.kbhatiya999.jarvis.core.stage.StageEvents.emit(com.kbhatiya999.jarvis.core.stage.CoachStageEvent.FocusStart) // 76/7.1 a routine window starts
         JarvisLog.i(TAG, "routine wake: waiting for Google to finish")
         main.post(routineWait)
     }
@@ -399,6 +400,7 @@ class ActiveModeService : Service() {
             else -> return // nothing to stop
         }
         chime(Chime.Kind.SLEEP)
+        com.kbhatiya999.jarvis.core.stage.StageEvents.emit(com.kbhatiya999.jarvis.core.stage.CoachStageEvent.CalmRecovery) // 76/7.1 put to sleep
     }
 
     /** "Jarvis" over Jarvis's voice: with that interrupt setting, cut it off and listen. */

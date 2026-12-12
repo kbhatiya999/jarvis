@@ -5,8 +5,10 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import android.media.MediaPlayer
 import com.kbhatiya999.jarvis.core.stage.CoachStageEvent
 import com.kbhatiya999.jarvis.core.stage.StageCue
+import java.io.File
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -38,9 +40,11 @@ object StageSound {
         }
     }
 
-    fun play(context: Context, cue: StageCue) {
+    /** [bite] is the pack's own `.ogg` for this cue, played instead of the tone. */
+    fun play(context: Context, cue: StageCue, bite: File? = null) {
         if (!cue.sound || CallPath.active) return
         val app = context.applicationContext
+        if (bite != null) { playBite(app, bite); return }
         val pcm = samples(frequency(cue.event), 220)
         Thread {
             try {
@@ -60,5 +64,21 @@ object StageSound {
                 AudioFocus.release(app, token)
             }
         }.apply { name = "jarvis-stage-sound"; start() }
+    }
+
+    private fun playBite(app: Context, bite: File) {
+        val player = MediaPlayer()
+        fun done() { player.release(); AudioFocus.release(app, player) }
+        try {
+            AudioFocus.acquire(app, player)
+            player.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+            player.setDataSource(bite.path)
+            player.setOnCompletionListener { done() }
+            player.setOnErrorListener { _, _, _ -> done(); true }
+            player.setOnPreparedListener { it.start() }
+            player.prepareAsync()
+        } catch (_: Exception) {
+            done()
+        }
     }
 }

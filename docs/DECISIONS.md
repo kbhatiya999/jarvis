@@ -146,3 +146,7 @@
 - **Why:** One place decides the layout, so a fold or a tablet needs no screen to know about width. Handing over only from Gemini and Memory keeps the rule the earlier guard enforced, now by wiring.
 - **Deviation:** The phone keeps the bottom row (Chat, Now, Wake, Review, Structure) because Wake lives in it; only a wide window gets the rail. Moving Wake elsewhere on the phone is the owner's call. The window-size-class library is not added: `WidthClass.of` does the same split without a dependency.
 - **Retired:** The queue strip above the bottom bar with its Open App, Open Web and Copy manually buttons (they are on the Gemini tab).
+
+### ADR-018 · The stage is the front door only when a persona is on it (`76/7.1`)
+With a non-default persona, opening the app from its icon starts on the zero-button stage; a swipe up goes to Now. With the default persona the app starts as before, so someone who never picks a persona
+never meets a screen without controls. An installed pack with a built-in persona's id lays over that persona instead of adding a second entry; only installed packs may do that.

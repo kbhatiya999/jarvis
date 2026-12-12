@@ -32,7 +32,7 @@ class StageKitGuardTest {
     @Test fun soundIsGatedByTheCueAndAudioFocus() {
         val s = code("StageSound.kt")
         assertTrue("if (!cue.sound || CallPath.active) return" in s && "AudioFocus.acquire(" in s && "AudioFocus.release(" in s, "no sound unless the cue allows it; focus is asked and given back")
-        assertTrue("StageSound.play(context, cue)" in code("StageScreen.kt"))
+        assertTrue("StageSound.play(context, cue, cueArt.audio)" in code("StageScreen.kt"))
     }
 
     @Test fun theLevelsComeFromAudioTheAppOwns() {
@@ -51,5 +51,14 @@ class StageKitGuardTest {
     @Test fun aDoneTickIsTheTaskDoneCueOnlyWhenItSucceeded() {
         val tick = MemorySources.code().substringAfter("suspend fun tick(").substringBefore("suspend fun later(")
         assertTrue("if (it.ok)" in tick && "StageEvents.emit(CoachStageEvent.TaskDone)" in tick.substringAfter("if (it.ok)"))
+    }
+
+    @Test fun theStageDrawsThePackAndEveryPurposeHasAnEmitter() {
+        val screen = code("StageScreen.kt")
+        assertTrue("PersonaPacks.art(" in screen && "StageArt(" in screen && "StageEvents.takePending()" in screen)
+        val art = code("StageArt.kt")
+        assertTrue("Build.VERSION_CODES.P" in art && "BitmapFactory.decodeFile" in art && "tween(250)" in art, "animation from API 28, a still picture below")
+        val service = code("ActiveModeService.kt")
+        assertTrue("CoachStageEvent.FocusStart" in service && "CoachStageEvent.CalmRecovery" in service)
     }
 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -18,6 +19,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +41,9 @@ import com.kbhatiya999.jarvis.core.presenter.StageIntent
 import com.kbhatiya999.jarvis.core.presenter.StagePresenter
 import com.kbhatiya999.jarvis.core.stage.CoachStageEvent
 import com.kbhatiya999.jarvis.core.stage.MotionKind
+import com.kbhatiya999.jarvis.core.stage.MotionTier
+import com.kbhatiya999.jarvis.core.stage.StagePurpose
+import com.kbhatiya999.jarvis.persona.PersonaPacks
 import com.kbhatiya999.jarvis.core.stage.StageEvents
 import com.kbhatiya999.jarvis.core.stage.StageKit
 import com.kbhatiya999.jarvis.core.stage.StageLevels
@@ -60,16 +66,24 @@ fun StageScreen(vm: JarvisViewModel) {
     val micLevel by StageLevels.input.collectAsState()
     val voiceLevel by StageLevels.output.collectAsState()
     val pulse = remember { Animatable(0f) }
-    val kind = remember { androidx.compose.runtime.mutableStateOf(MotionKind.NONE) }
+    val kind = remember { mutableStateOf(MotionKind.NONE) }
+
+    val personaId = memory.settings.activePersonaPluginId
+    var purpose by remember { mutableStateOf<String?>(null) } // the clip playing now; null shows the still
+    var cueTick by remember { mutableStateOf(0) }
+    val art = remember(personaId, purpose) { PersonaPacks.art(context, personaId, purpose ?: StagePurpose.RANDOM_STAGE.key) }
 
     fun quiet() = CallPath.active || StageLevels.input.value > 0.02f || StageLevels.output.value > 0.02f
     fun stageContext() = StageEnvironment.context(context, memory.settings, quiet())
 
-    LaunchedEffect(Unit) { presenter.onIntent(StageIntent.Refresh); delay(300); StageEvents.emit(CoachStageEvent.Wake) }
+    // what happened while the stage was not open (a task just done) is played now instead of the greeting
+    LaunchedEffect(Unit) { presenter.onIntent(StageIntent.Refresh); delay(300); StageEvents.emit(StageEvents.takePending() ?: CoachStageEvent.Wake) }
     LaunchedEffect(Unit) {
         StageEvents.events.collect { event ->
             val cue = StageKit.cue(event, stageContext())
-            StageSound.play(context, cue)
+            val cueArt = PersonaPacks.art(context, memory.settings.activePersonaPluginId, cue.purpose.key)
+            StageSound.play(context, cue, cueArt.audio)
+            if (cue.motion != MotionKind.NONE && cueArt.clip != null) { purpose = cue.purpose.key; cueTick++ }
             if (cue.motion != MotionKind.NONE) {
                 kind.value = cue.motion
                 pulse.snapTo(0f)
@@ -79,6 +93,11 @@ fun StageScreen(vm: JarvisViewModel) {
             }
         }
     }
+    // a clip stays for its length, then the still comes back
+    LaunchedEffect(cueTick) {
+        if (purpose != null) { delay((art.clipMs ?: 2500L).coerceIn(1500L, 8000L)); purpose = null }
+    }
+    val tier = stageContext().tier
     // ambient motion: only when the person asked for it (and never in Still)
     val ambient = StageKit.ambient(stageContext())
     LaunchedEffect(ambient) { while (ambient) { delay(6000); StageEvents.emit(CoachStageEvent.Tap) } }
@@ -112,17 +131,25 @@ fun StageScreen(vm: JarvisViewModel) {
             .safeDrawingPadding(),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
+        val hasArt = art.still != null || art.clip != null
+        if (hasArt) StageArt(
+            art.still, if (purpose != null) art.clip else null, moving = tier != MotionTier.STILL && purpose != null, loop = tier == MotionTier.FULL,
+            fade = tier != MotionTier.STILL, description = state.personaName.ifBlank { "Jarvis" },
+            modifier = Modifier.graphicsLayer { scaleX = 1f + voiceLevel * 0.04f; scaleY = 1f + voiceLevel * 0.04f },
+        )
+        Column(
+            modifier = if (hasArt) Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Ui.Background.copy(alpha = 0f), Ui.Background))).padding(top = 48.dp, bottom = 24.dp) else Modifier,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (!hasArt) Box(
                 Modifier
                     .size(240.dp)
                     .graphicsLayer { scaleX = scale; scaleY = scale; rotationZ = sway; this.alpha = alpha }
                     .clip(CircleShape)
                     .background(Brush.radialGradient(listOf(Ui.Accent, Ui.Accent.copy(alpha = 0.15f)))),
             )
-            Text(state.personaName.ifBlank { "Jarvis" }, color = Ui.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 32.dp))
+            Text(state.personaName.ifBlank { "Jarvis" }, color = Ui.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = if (hasArt) 0.dp else 32.dp))
             if (state.headline.isNotBlank()) Text(state.headline, color = Ui.Muted, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp))
-            // pack art (a still or a clip chosen by cue purpose) is drawn here once the persona packs are merged: 77/2.x
         }
     }
 }

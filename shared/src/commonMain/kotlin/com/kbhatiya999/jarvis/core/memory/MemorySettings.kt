@@ -1423,10 +1423,22 @@ class MemorySettings(
         get() = store.get("active_persona_plugin_id")?.trim()?.takeIf { it.isNotEmpty() } ?: com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID
         set(v) { store.set("active_persona_plugin_id", v.trim().ifEmpty { null }); bump() }
 
-    fun personaPluginPacks(): List<String> = readObjects("persona_plugin_packs") { it.str("json") }.filter { it.isNotBlank() }
+    fun personaPluginPacks(): List<String> = customPersonaPacks() + installedPackPersonas
+
+    /** The personas a person pasted or imported as JSON. */
+    private fun customPersonaPacks(): List<String> = readObjects("persona_plugin_packs") { it.str("json") }.filter { it.isNotBlank() }
+
+    /** 76/7.1 The installed `.zip` packs as persona JSON, rewritten from the pack folder after every install and removal (`PackPersona.json`). */
+    var installedPackPersonas: List<String>
+        get() = readObjects("persona_installed_packs") { it.str("json") }.filter { it.isNotBlank() }
+        set(v) {
+            if (v == installedPackPersonas) return
+            store.set("persona_installed_packs", JsonArray(v.map { JsonObject(mapOf("json" to JsonPrimitive(it))) }).toString())
+            bump()
+        }
 
     fun addPersonaPluginPack(id: String, rawJson: String) {
-        val clean = personaPluginPacks().filterNot {
+        val clean = customPersonaPacks().filterNot {
             val res = com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.parseJsonPack(it)
             res is com.kbhatiya999.jarvis.core.persona.PersonaImportResult.Ok && res.plugin.id.equals(id, ignoreCase = true)
         } + rawJson
@@ -1435,7 +1447,7 @@ class MemorySettings(
     }
 
     fun removePersonaPluginPack(id: String) {
-        val kept = personaPluginPacks().filterNot {
+        val kept = customPersonaPacks().filterNot {
             val res = com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.parseJsonPack(it)
             res is com.kbhatiya999.jarvis.core.persona.PersonaImportResult.Ok && res.plugin.id.equals(id, ignoreCase = true)
         }

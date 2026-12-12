@@ -4,6 +4,8 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TimeSource
 
 /**
  * 76/6.1 What happens to the persona on stage. The stage has no control buttons (owner rule, 2026-12-12): animation and sound fire on these signals and on natural gestures, never from a button.
@@ -79,9 +81,24 @@ object StageKit {
     fun ambient(ctx: StageContext): Boolean = ctx.ambientEnabled && ctx.tier != MotionTier.STILL
 }
 
-/** The app-wide bus the shell listens to. Emitting never blocks and never suspends: an event nobody is listening for is dropped, which is right for a cue. */
+/** The app-wide bus the shell listens to. Emitting never blocks and never suspends: an event nobody is listening for is dropped, except the moments in `HELD`, which wait two minutes for the stage to open. */
 object StageEvents {
     private val flow = MutableSharedFlow<CoachStageEvent>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val events: SharedFlow<CoachStageEvent> = flow.asSharedFlow()
-    fun emit(event: CoachStageEvent) { flow.tryEmit(event) }
+    private var pending: Pair<CoachStageEvent, TimeSource.Monotonic.ValueTimeMark>? = null
+
+    fun emit(event: CoachStageEvent) {
+        // 76/7.1 a moment worth showing that happens while the stage is closed waits for it
+        if (flow.subscriptionCount.value == 0 && event in HELD) pending = event to TimeSource.Monotonic.markNow()
+        flow.tryEmit(event)
+    }
+
+    /** The held moment, once, if it is still fresh (two minutes). */
+    fun takePending(): CoachStageEvent? {
+        val (event, at) = pending ?: return null
+        pending = null
+        return event.takeIf { at.elapsedNow() < 2.minutes }
+    }
+
+    private val HELD = setOf(CoachStageEvent.TaskDone, CoachStageEvent.FocusStart, CoachStageEvent.CalmRecovery)
 }
