@@ -21,6 +21,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.kbhatiya999.jarvis.core.Screens
 import com.kbhatiya999.jarvis.core.ScreenRequest
+import com.kbhatiya999.jarvis.core.stage.CoachStageEvent
+import com.kbhatiya999.jarvis.core.stage.StageEvents
 import com.kbhatiya999.jarvis.core.memory.local.JournalEntry
 import com.kbhatiya999.jarvis.core.memory.local.JournalReader
 import com.kbhatiya999.jarvis.core.memory.local.JournalStore
@@ -1100,7 +1102,12 @@ class Memory internal constructor(
 
     /** A tick on Today: [outcome] is done, skipped, partial or missed. The item's reminder ends with done or skipped. */
     suspend fun tick(item: Candidate, outcome: String = "done"): EditNowResult =
-        editNow(listOf(tool(EditTools.MARK, "id" to item.id, "outcome" to outcome, "note" to "$outcome, from Today")), listOf(item)).also { if (it.ok) recordActed(item.id, item.title) }
+        editNow(listOf(tool(EditTools.MARK, "id" to item.id, "outcome" to outcome, "note" to "$outcome, from Today")), listOf(item)).also {
+            if (it.ok) {
+                recordActed(item.id, item.title)
+                if (outcome.equals("done", ignoreCase = true)) StageEvents.emit(CoachStageEvent.TaskDone)
+            }
+        }
 
     /** "Later" on Today: the item's step moves to [atMs] (a time from [LaterChoices]). */
     suspend fun later(item: Candidate, atMs: Long): EditNowResult =

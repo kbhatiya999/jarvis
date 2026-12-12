@@ -100,7 +100,7 @@ Done in small commits (5.1 to 5.20; the last group moved with 76/5.19 and the mo
 
 ## 76/6.1 A5 `CoachStageEvent` bus, stage motion and sound, full-bleed MJ shell
 
-**Built (2026-12-12):** `StageKit.kt` in `:core-coach` (`CoachStageEvent` Wake, TaskDone, Urgent, FocusStart, CalmRecovery, Speak, Tap; the six pack purposes; `MotionTier`; `StageKit.cue` as pure rules; the `StageEvents` bus), tested by `StageKitTest` and guarded by `StageKitGuardTest`. **Emitters that exist:** Wake (when the stage opens), Tap (the gesture), Urgent (`StagePresenter` when the queue turns red). **Not wired yet:** TaskDone, FocusStart and CalmRecovery have no emitter, because the screens that finish a task or start a focus block do not go through a presenter yet.
+**Built (2026-12-12):** `StageKit.kt` in `:core-coach` (`CoachStageEvent` Wake, TaskDone, Urgent, FocusStart, CalmRecovery, Speak, Tap; the six pack purposes; `MotionTier`; `StageKit.cue` as pure rules; the `StageEvents` bus), tested by `StageKitTest` and guarded by `StageKitGuardTest`. **Emitters that exist:** Wake (when the stage opens), Tap (the gesture), Urgent (`StagePresenter` when the queue turns red), TaskDone (`Memory.tick`, after a "done" tick succeeds; marking done by voice does not go through it). **Not wired:** FocusStart, because the app has no focus block or timer to start, and CalmRecovery.
 
 **Zero-button stage rule** (see `76/4.1`) applies to the full-bleed MJ stage shell: no manual stage buttons, cues fire from `CoachStageEvent` and tap or swipe gestures, one translucent primary action at most, vault and settings controls only in the Persona avatar sheet. Later choreography (the "Living Newspaper" morph) is a separate item after A5 and is a future draft until the owner says to build it.
 

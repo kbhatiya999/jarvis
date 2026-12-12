@@ -47,4 +47,9 @@ class StageKitGuardTest {
         assertTrue("Block(\"Stage\")" in code("AppearanceScreen.kt") && "stageSound" in code("AppearanceScreen.kt"), "the choices are under Appearance, in Look and Language")
         assertTrue("MotionTier.effective(" in code("StageEnvironment.kt") && "ANIMATOR_DURATION_SCALE" in code("StageEnvironment.kt") && "isPowerSaveMode" in code("StageEnvironment.kt"))
     }
+
+    @Test fun aDoneTickIsTheTaskDoneCueOnlyWhenItSucceeded() {
+        val tick = MemorySources.code().substringAfter("suspend fun tick(").substringBefore("suspend fun later(")
+        assertTrue("if (it.ok)" in tick && "StageEvents.emit(CoachStageEvent.TaskDone)" in tick.substringAfter("if (it.ok)"))
+    }
 }
