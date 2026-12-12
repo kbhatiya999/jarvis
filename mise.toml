@@ -10,6 +10,8 @@ fnox = "latest"
 gh = "latest"
 xcodegen = { version = "latest", os = ["macos"] } # generates ios/Jarvis.xcodeproj
 jq = "latest"
+uv = "latest" # persona studio (tools/persona_studio)
+ffmpeg = "latest" # persona studio media trimming
 ruby = "3.4"
 cmake = "latest" # gollum: builds rugged (libgit2)
 "conda:pkgconf" = "latest" # gollum: rugged needs pkg-config
@@ -220,7 +222,26 @@ run = "scripts/freellm-sync.sh"
 description = "Run Gollum (wiki over the project root's git repo) as a Tilt service on http://localhost:4567"
 run = "scripts/tilt-serve.sh gollum \"curl -fsS http://localhost:4567 >/dev/null && echo 'Gollum running: http://localhost:4567'\""
 
+[tasks."tilt:studio"]
+description = "Run Persona Studio (Gradio, plan 77) as a Tilt service on http://127.0.0.1:7860"
+run = "scripts/tilt-serve.sh studio \"curl -fsS http://127.0.0.1:7860 >/dev/null && echo 'Persona Studio running: http://127.0.0.1:7860'\""
+
+[tasks."tilt:studio-test"]
+description = "Run the Persona Studio pytest suite"
+run = "scripts/tilt-run.sh studio-test"
+
 # ================================================================ steps (hidden; run by Tilt)
+
+[tasks."studio:serve"]
+hide = true
+description = "Persona Studio on 127.0.0.1:7860 (uv environment in tools/persona_studio/.venv)"
+run = "scripts/studio.sh serve"
+
+[tasks."studio:test"]
+hide = true
+description = "Persona Studio pytest suite"
+run = "scripts/studio.sh test"
+
 
 [tasks."phone:logs"]
 hide = true

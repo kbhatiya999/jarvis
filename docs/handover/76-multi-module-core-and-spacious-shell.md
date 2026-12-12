@@ -51,11 +51,29 @@ The queue guards (`QueueStripGuardTest`, `HandOffOnlyInGeminiTabGuardTest`) were
 
 Carries: rewrite `QueueStripGuardTest` and `HandOffOnlyInGeminiTabGuardTest` in their own reviewed commit for the top-bar "N queued" pill and `QueueSheet` (pill shows the level; explicit hand-over buttons, Process, Drop/Undo and the split/failed/skill warnings live only in the sheet; Process is one tap from the pill when urgent; the sheet never opens itself and never opens Gemini unconfirmed; the old "no Popup/Dialog/zIndex" rule is replaced by "sheet only from the pill"), and update `docs/BEHAVIOR_SPEC.md` for the new urgency levels (red for overdue or hard-cutoff items, sync or auth failures, or 10 or more queued; gold for 5 to 9; neutral for 1 to 4).
 
-## 76/5.1 A2.4 Split `Memory.kt` into delegates and modules
+## 76/4.2 A2.3 Spacious shell: one pane under 600 dp, two panes from 600 dp
 
 > IN PROGRESS
 
-Done in small commits; this heading stays marked until the last group has moved.
+## 76/4.3 A2.3 Seven Settings groups, collapsed Advanced fold, badges
+
+> IN PROGRESS
+
+## 76/4.4 A2.3 `GeminiMemoryPresenter` owns the hand-over
+
+> IN PROGRESS
+
+## 76/4.5 A2.3 `SetupScreen` text steps from `SetupRegistry`; the 20 setup pictures go
+
+> IN PROGRESS
+
+## 76/4.6 A2.3 Guard rewrites and `SpatialShellGuardTest`
+
+> IN PROGRESS
+
+## 76/5.1 A2.4 Split `Memory.kt` into delegates and modules
+
+Done in small commits (5.1 to 5.20; the last group moved with 76/5.19 and the module shape is ADR-015).
 
 - **5.1 Model types.** `JournalAsk`, `JournalChoice`, `ItemChildTask` and `ItemDetail` moved out of `Memory.kt` into the new pure-KMP module `core-memory` (same package `com.kbhatiya999.jarvis.core.memory`, so no caller changes). `:shared` depends on it with `api` and exports it to the iOS framework.
 - **5.2 Item mutations.** The item inspector's calls (`itemDetail`, `loadItemHistory`, `setItemHorizon`, `setItemNudge`, `setItemFit`, `setItemDue`, `markAreaReviewed`, `waitForItem`, `pauseItem`, `resumeItem`, `addProjectNextAction`, the private `runItemMutation`) now live as `internal fun Memory.<name>Impl(...)` extensions in `ItemMutations.kt`. `Memory` keeps each public member as a one-line forwarder with the same signature, so no caller changed. They stay in `:shared` for now: they use `Memory`'s settings, queue and graph, which have not moved yet.
@@ -86,3 +104,19 @@ Done in small commits; this heading stays marked until the last group has moved.
 > IN PROGRESS
 
 **Zero-button stage rule** (see `76/4.1`) applies to the full-bleed MJ stage shell: no manual stage buttons, cues fire from `CoachStageEvent` and tap or swipe gestures, one translucent primary action at most, vault and settings controls only in the Persona avatar sheet. Later choreography (the "Living Newspaper" morph) is a separate item after A5 and is a future draft until the owner says to build it.
+
+## 76/6.2 A5 `StageLevels`: mic and voice amplitude from audio we own
+
+> IN PROGRESS
+
+## 76/6.3 A5 Motion tiers Full, Reduced, Still
+
+> IN PROGRESS
+
+## 76/6.4 A5 Zero-button full-bleed `StageScreen`
+
+> IN PROGRESS
+
+## 76/6.5 A5 Procedural sound through `AudioFocus`, off by default
+
+> IN PROGRESS

@@ -40,6 +40,7 @@ This folder holds numbered plans currently in progress under `AGENTS.md`. Histor
 | [73-short-wake-shutdown-replies.md](73-short-wake-shutdown-replies.md) | Tightens spoken voice prompts, tool descriptions, and cues in `Prompts`, `Tools`, `Memory`, and `ActiveModeService` so wake-up and shutdown/sleep acknowledgements stay ultra-short (1–2 words max) (`73/1.1`). |
 | [75-persona-engine-foundation.md](75-persona-engine-foundation.md) | Persona plugin contract and registry (`core/persona`), active-persona settings and voice/text switching, live theme override, VIP Super-Coach prompt handoff, runtime media vaults, Persona plugins screen and stage cards, lock-screen Stage Alert (`75/1.1`-`75/3.1`). |
 | [76-multi-module-core-and-spacious-shell.md](76-multi-module-core-and-spacious-shell.md) | Multi-module KMP core, presenters and a spacious swappable shell, starting with guard tests that read app sources through one helper (`76/1.1`-`76/6.1`). |
+| [77-persona-studio-and-packs.md](77-persona-studio-and-packs.md) | Gradio Persona Studio (`tools/persona_studio/`, run by `tilt:studio`) and the Android persona pack importer, bundled `mj` starter pack and `manifest.v2` contract (`77/1.1` to `77/2.5`). |
 | [78-setup-and-auth-engine.md](78-setup-and-auth-engine.md) | Declarative setup and auth engine: `SetupRecipe`/`SetupStep` registry with automation modes, ready probes and re-auth triggers (`78/1.1`, in progress).
 
 ## Path prefixes used in Plan 42

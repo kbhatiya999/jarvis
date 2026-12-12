@@ -24,3 +24,8 @@ ios/build/
 
 # 16/7.1: the owner's own talks and questions for the eval set
 eval/personal/
+
+# persona studio (plan 77)
+tools/persona_studio/.venv/
+tools/persona_studio/**/__pycache__/
+.pytest_cache/

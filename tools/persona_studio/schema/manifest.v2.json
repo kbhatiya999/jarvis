@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "jarvis-persona-pack-manifest-v2",
+  "title": "Jarvis persona pack manifest, schema 2 (locked 2026-12-12, plan 77)",
+  "type": "object",
+  "required": ["schema", "id", "name", "version", "aspects", "stills", "tokens", "coach"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": 2 },
+    "id": { "type": "string", "pattern": "^[a-z0-9_-]{2,32}$" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+    "version": { "type": "integer", "minimum": 1 },
+    "aspects": { "type": "array", "items": { "enum": ["9:16", "4:5"] }, "minItems": 1, "uniqueItems": true },
+    "stills": { "type": "array", "items": { "$ref": "#/$defs/still" } },
+    "clips": { "type": "array", "items": { "$ref": "#/$defs/clip" } },
+    "audio": { "type": "array", "items": { "$ref": "#/$defs/audio" } },
+    "font": { "$ref": "#/$defs/font" },
+    "tokens": {
+      "type": "object",
+      "required": ["dark", "colors", "typography", "shape"],
+      "additionalProperties": false,
+      "properties": {
+        "dark": { "type": "boolean" },
+        "colors": { "type": "object", "additionalProperties": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$" } },
+        "typography": {
+          "type": "object", "required": ["bodyStyle"], "additionalProperties": false,
+          "properties": { "displayFont": { "type": "string", "description": "file name of the pack font" }, "bodyStyle": { "enum": ["sans", "serif", "mono"] } }
+        },
+        "shape": { "type": "object", "additionalProperties": { "type": "number", "minimum": 0 } }
+      }
+    },
+    "motion": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "tierDefaults": { "type": "object", "propertyNames": { "enum": ["full", "reduced", "still"] }, "additionalProperties": { "type": "object" } } }
+    },
+    "coach": {
+      "type": "object",
+      "required": ["styleInstructions", "decisionLenses", "linesByPurpose"],
+      "additionalProperties": false,
+      "properties": {
+        "styleInstructions": { "type": "string", "minLength": 1, "description": "the persona's opening directive: 2 to 3 sentence super-coach style" },
+        "decisionLenses": { "type": "array", "items": { "type": "string" }, "maxItems": 5 },
+        "linesByPurpose": { "type": "object", "propertyNames": { "$ref": "#/$defs/purpose" }, "additionalProperties": { "type": "array", "items": { "type": "string" } } }
+      }
+    }
+  },
+  "$defs": {
+    "purpose": { "enum": ["wake_greeting", "celebration_done", "urgency_nudge", "focus_rehearsal", "calm_recovery", "random_stage"] },
+    "credit": {
+      "type": "object",
+      "required": ["credit", "license", "sourceUrl"],
+      "properties": {
+        "credit": { "type": "string", "minLength": 1 },
+        "license": { "enum": ["CC0", "PD", "CC-BY-4.0", "CC-BY-SA-4.0", "user-local"], "description": "user-local is for on-device SAF imports only; the packer refuses it for the bundled pack" },
+        "sourceUrl": { "type": "string", "minLength": 1 }
+      }
+    },
+    "file": { "type": "string", "pattern": "^[^/\\\\][^\\\\]*$", "not": { "pattern": "(^|/)\\.\\.(/|$)" } },
+    "still": {
+      "allOf": [{ "$ref": "#/$defs/credit" }],
+      "type": "object", "required": ["file", "aspect"],
+      "properties": { "file": { "$ref": "#/$defs/file" }, "aspect": { "enum": ["9:16", "4:5"] }, "bytes": { "type": "integer", "maximum": 122880 } }
+    },
+    "clip": {
+      "allOf": [{ "$ref": "#/$defs/credit" }],
+      "type": "object", "required": ["file", "purpose", "w", "h", "fps", "durationMs"],
+      "properties": {
+        "file": { "$ref": "#/$defs/file" }, "purpose": { "$ref": "#/$defs/purpose" },
+        "w": { "type": "integer", "maximum": 480 }, "h": { "type": "integer", "maximum": 480 },
+        "fps": { "type": "number", "maximum": 15 }, "durationMs": { "type": "integer", "minimum": 1 },
+        "bytes": { "type": "integer", "maximum": 819200 }
+      }
+    },
+    "audio": {
+      "allOf": [{ "$ref": "#/$defs/credit" }],
+      "type": "object", "required": ["file", "purpose", "durationMs"],
+      "properties": {
+        "file": { "$ref": "#/$defs/file" }, "purpose": { "$ref": "#/$defs/purpose" },
+        "lufs": { "type": "number", "minimum": -17, "maximum": -15 },
+        "durationMs": { "type": "integer", "minimum": 1 }, "bytes": { "type": "integer", "maximum": 81920 }
+      }
+    },
+    "font": {
+      "allOf": [{ "$ref": "#/$defs/credit" }],
+      "type": "object", "required": ["file"],
+      "properties": { "file": { "$ref": "#/$defs/file" }, "bytes": { "type": "integer", "maximum": 153600 } }
+    }
+  },
+  "x-pack-limits": {
+    "bundledZipBytesMax": 5242880, "bundledApkFootprintBytesMax": 8388608, "safImportZipBytesMax": 26214400,
+    "entriesMax": 200, "entryUncompressedBytesMax": 2097152, "totalUncompressedBytesMax": 41943040, "compressionRatioMax": 100,
+    "allowedExtensions": [".webp", ".png", ".jpg", ".ogg", ".ttf", ".json"], "names": "NFC UTF-8, no .., no absolute path, no symlink"
+  }
+}

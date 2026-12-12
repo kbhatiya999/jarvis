@@ -133,6 +133,16 @@ local_resource(
     auto_init=False,
 )
 
+local_resource(
+    'studio',
+    serve_cmd=logged('studio', 'mise run -q studio:serve'),
+    labels=['persona'],
+    links=[link('http://127.0.0.1:7860', 'Persona Studio')],
+    trigger_mode=TRIGGER_MODE_MANUAL,
+    auto_init=False,
+)
+task_step('studio-test', 'studio:test', ['persona'])
+
 # ---- confirmation & input buttons
 confirm_button('release-android-go', '00-run-android-release', 'rocket_launch', 'Release Android (confirm)', 'android-release', with_version=True)
 confirm_button('publish-android-confirm', '09-android-publish', 'publish', 'Confirm Android publish', 'publish')
