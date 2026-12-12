@@ -361,29 +361,6 @@ object WakeSituation {
     }
 }
 
-/** The memory's wake-ups as an agent feature: one timer, `wake:next`, re-armed after every look; a stale one re-plans quietly. */
-class WakeFeature(private val memory: Memory) : Feature {
-    override val name = "wake"
-    override fun owns(id: String) = id.startsWith(PREFIX)
-    override fun handles(trigger: Trigger) = trigger is Trigger.Timer && owns(trigger.id)
-
-    override suspend fun handle(trigger: Trigger): Outcome {
-        val t = trigger as Trigger.Timer
-        return memory.wake(WakePlan.parse(t.scheduledAt, t.payload))
-    }
-
-    override fun missed(id: String, at: Long): Boolean {
-        memory.planNextWake()
-        return true
-    }
-
-    companion object {
-        const val PREFIX = "wake:"
-        const val TIMER = "wake:next"
-    }
-}
-
-
 /** 14/5.2 What the graph says about the item a planned talk is about: why the talk is no longer true (or null), the item's title, the words said when it was set, its repeat. */
 data class PlanFacts(val gone: String?, val title: String?, val words: String?, val repeatEveryMin: Int?, val repeatLeft: Int?, val talk: String? = null)
 

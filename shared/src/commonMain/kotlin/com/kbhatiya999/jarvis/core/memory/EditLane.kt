@@ -192,20 +192,6 @@ object PlanAnswer {
     }
 }
 
-/** One thing the user may mean: an id the phone can write to, what it is, what it is called, and when (a planned time or a due time). */
-data class Candidate(
-    val id: String,
-    val kind: String,
-    val title: String,
-    val whenMs: Long?,
-    val visibility: String = "normal",
-    val dueMs: Long? = null,
-    val dueKind: String? = null,
-    val nudgeMs: Long? = null,
-    val code: String? = null,
-    val altCodes: List<String> = emptyList(),
-)
-
 /** The candidates for a request, found on the phone for free: what is planned, due or routine now, and what the phone's word search finds for the request. */
 object EditCandidates {
     private const val MAX = 12
