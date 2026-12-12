@@ -58,6 +58,14 @@ class QuietJarvisTest {
         assertTrue("Asha: running late" in relay && Tools.STAY_SILENT !in relay)
     }
 
+    @Test fun wakeAndShutdownRepliesStayOneToTwoWords() {
+        val ctx = Prompts.context(emptyList(), "kb")
+        assertTrue("WAKE & SHUTDOWN REPLIES:" in ctx, ctx)
+        assertTrue("1-2 words max" in ctx && "shut down" in ctx && "wake up" in ctx, ctx)
+        val endTool = jarvis.tools.declarations.toString()
+        assertTrue("1-2 words max" in endTool, "end_conversation reinforces ultra-short closing reply")
+    }
+
     @Test fun theInboxCanBeAskedWhetherAnythingIsWaitingWithoutTakingIt() {
         jarvis.inbox.takePending()
         assertFalse(jarvis.inbox.hasPending())

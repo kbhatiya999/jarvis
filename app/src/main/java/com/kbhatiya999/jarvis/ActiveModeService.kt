@@ -314,7 +314,8 @@ class ActiveModeService : Service() {
         val opening = if (wakeForced) jarvis.memory.routineOpening() else null
         startSession(
             "The user woke you by voice (\"Hey Jarvis\"; the phone may be locked or in another app); you have already " +
-                "answered them. Listen and help, briefly. They may ask you to send a message: send it right away " +
+                "answered them. Listen and help, briefly. If they only woke you with no request yet, reply in 1-2 words " +
+                "(e.g. \"Yes?\" or \"Listening.\"). They may ask you to send a message: send it right away " +
                 "with send_message unless it's unclear." + (opening?.let { " " + it.instructions } ?: ""),
             cue = opening?.cue,
             countsForCooldown = false,
@@ -566,8 +567,8 @@ class ActiveModeService : Service() {
         }
         startSession(
             "The user tapped Talk (the phone may be locked or in another app) because they want to talk to you. " +
-                "Converse naturally and briefly.",
-            "(The user wants to talk. Answer in two or three words, e.g. \"Yes, Sir?\", then wait for them.)",
+                "Listen and help briefly.",
+            "(The user wants to talk. Reply in 1-2 words, e.g. \"Yes?\" or \"Listening.\", then wait.)",
             countsForCooldown = false,
             source = "talk",
         )

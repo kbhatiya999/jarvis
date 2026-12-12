@@ -95,7 +95,7 @@ class Tools internal constructor(private val jarvis: Jarvis) {
             fn(STAY_SILENT, "Say nothing when speech was not addressed to Jarvis (TV, other people, background noise)."),
             fn(SET_RANT_MODE, "Enter or exit Uninterrupted Long-Rant Mode. Pass active=\"true\" when the user says \"let me rant\", \"hold on, listen\", \"don't interrupt\", or \"long rant\"; stay silent and never cut them off until released.",
                 "active" to "\"true\" to listen continuously without interrupting; \"false\" when they say \"done, process that\", \"over to you Jarvis\", or \"that's all\"."),
-            fn(END_CONVERSATION, "End this conversation when the user is done.",
+            fn(END_CONVERSATION, "End this conversation when the user is done (keep closing reply to 1-2 words max, e.g. \"Bye.\" or \"Off.\").",
                 "reason" to "not_now when they declined a proactive talk; otherwise leave it out.", optional = setOf("reason")),
         )
 
@@ -209,7 +209,7 @@ class Tools internal constructor(private val jarvis: Jarvis) {
                     host == null -> error("This phone cannot change it by voice. Nothing changed.")
                     else -> host.set(mode)?.let { error("$it Nothing changed.") }
                         ?: ok(when (mode) {
-                            ListenMode.OFF -> "Done: Jarvis stops listening once this talk ends."
+                            ListenMode.OFF -> "Done: off once this talk ends. Confirm in 1-2 words (e.g. \"Off.\" or \"Bye.\")."
                             ListenMode.ACTIVE -> "Done: active mode is on (hyper is off)."
                             ListenMode.HYPER -> "Done: hyper mode is on, the phone listens for the name all the time."
                         })

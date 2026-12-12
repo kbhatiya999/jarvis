@@ -5239,8 +5239,8 @@ class Memory internal constructor(
                 val split = settings.lastSplitNotice?.takeIf { launched }
                 reply(
                     when {
-                        launched && split != null -> result("Opened Gemini and copied your request. Note: $split Tell the user briefly that remaining items stay queued for next time, say goodbye, and call end_conversation.")
-                        launched -> result("Opened Gemini and copied your request. Say a brief goodbye like 'Opening Gemini now' and call end_conversation.")
+                        launched && split != null -> result("Opened Gemini and copied your request. Note: $split Tell the user briefly that remaining items stay queued, reply in 1-2 words (e.g. 'Bye.'), and call end_conversation.")
+                        launched -> result("Opened Gemini and copied your request. Reply in 1-2 words (e.g. 'Opening Gemini.') and call end_conversation.")
                         else -> result("Phone is locked or busy, so I queued it in a notification. Tell them briefly they can tap the notification to open Gemini, then call end_conversation.")
                     },
                 )
