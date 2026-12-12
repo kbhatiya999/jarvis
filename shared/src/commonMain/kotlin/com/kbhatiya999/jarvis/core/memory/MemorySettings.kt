@@ -1396,6 +1396,103 @@ class MemorySettings(
         get() = store.get("last_queue_voice_nudge_ms")?.toLongOrNull() ?: 0L
         set(v) { store.set("last_queue_voice_nudge_ms", if (v <= 0L) null else v.toString()); bump() }
 
+    /** Plan 75 (#32): Active persona plugin id (`"default"`, `"mj"`, or imported pack id). */
+    var activePersonaPluginId: String
+        get() = store.get("active_persona_plugin_id")?.trim()?.takeIf { it.isNotEmpty() } ?: com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID
+        set(v) { store.set("active_persona_plugin_id", v.trim().ifEmpty { null }); bump() }
+
+    fun personaPluginPacks(): List<String> = readObjects("persona_plugin_packs") { it.str("json") }.filter { it.isNotBlank() }
+
+    fun addPersonaPluginPack(id: String, rawJson: String) {
+        val clean = personaPluginPacks().filterNot {
+            val res = com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.parseJsonPack(it)
+            res is com.kbhatiya999.jarvis.core.persona.PersonaImportResult.Ok && res.plugin.id.equals(id, ignoreCase = true)
+        } + rawJson
+        writeObjects("persona_plugin_packs", clean.takeLast(12)) { obj("json" to it) }
+        bump()
+    }
+
+    fun removePersonaPluginPack(id: String) {
+        val kept = personaPluginPacks().filterNot {
+            val res = com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.parseJsonPack(it)
+            res is com.kbhatiya999.jarvis.core.persona.PersonaImportResult.Ok && res.plugin.id.equals(id, ignoreCase = true)
+        }
+        writeObjects("persona_plugin_packs", kept) { obj("json" to it) }
+        if (activePersonaPluginId.equals(id, ignoreCase = true)) {
+            activePersonaPluginId = com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID
+        } else {
+            bump()
+        }
+    }
+
+    fun activePersonaPlugin(): com.kbhatiya999.jarvis.core.persona.PersonaPlugin =
+        com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.resolve(activePersonaPluginId, personaPluginPacks())
+
+    fun personaPhotoFolder(pluginId: String): String? = store.get("persona_photo_folder_${pluginId.lowercase()}")?.takeIf { it.isNotBlank() }
+    fun setPersonaPhotoFolder(pluginId: String, uri: String?) { store.set("persona_photo_folder_${pluginId.lowercase()}", uri?.trim()?.ifEmpty { null }); bump() }
+
+    fun personaAudioFolder(pluginId: String): String? = store.get("persona_audio_folder_${pluginId.lowercase()}")?.takeIf { it.isNotBlank() }
+    fun setPersonaAudioFolder(pluginId: String, uri: String?) { store.set("persona_audio_folder_${pluginId.lowercase()}", uri?.trim()?.ifEmpty { null }); bump() }
+
+    fun personaGifFolder(pluginId: String): String? = store.get("persona_gif_folder_${pluginId.lowercase()}")?.takeIf { it.isNotBlank() }
+    fun setPersonaGifFolder(pluginId: String, uri: String?) { store.set("persona_gif_folder_${pluginId.lowercase()}", uri?.trim()?.ifEmpty { null }); bump() }
+
+    /** Plan 75c-QW (#35a): Seeded + user-saved timestamped video clip notes ready for 9:16 portrait GIF extraction (`#35b`). */
+    fun personaVideoNotes(pluginId: String): List<com.kbhatiya999.jarvis.core.persona.VideoClipNote> {
+        val plugin = com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.resolve(pluginId, personaPluginPacks())
+        val saved = readObjects("persona_video_notes_${pluginId.lowercase()}") { o ->
+            com.kbhatiya999.jarvis.core.persona.VideoClipNote(
+                id = o.str("id"),
+                title = o.str("title"),
+                videoUrlOrUri = o.str("url"),
+                startMs = o.long("start"),
+                endMs = o.long("end"),
+                focusType = com.kbhatiya999.jarvis.core.persona.VideoClipFocus.fromKey(o.str("focus")),
+                purposeTag = com.kbhatiya999.jarvis.core.persona.PersonaGifPurpose.fromKey(o.str("purpose")),
+                note = o.str("note"),
+                builtIn = false,
+            )
+        }.filter { it.id.isNotBlank() && it.title.isNotBlank() }
+        return saved + plugin.seedVideoNotes
+    }
+
+    fun addPersonaVideoNote(pluginId: String, note: com.kbhatiya999.jarvis.core.persona.VideoClipNote) {
+        val key = "persona_video_notes_${pluginId.lowercase()}"
+        val current = readObjects(key) { o -> o }
+            .filterNot { it.str("id") == note.id }
+        val next = current + obj(
+            "id" to note.id,
+            "title" to note.title,
+            "url" to note.videoUrlOrUri,
+            "start" to note.startMs,
+            "end" to note.endMs,
+            "focus" to note.focusType.key,
+            "purpose" to note.purposeTag.key,
+            "note" to note.note,
+        )
+        store.set(key, JsonArray(next.takeLast(30)).toString())
+        bump()
+    }
+
+    fun removePersonaVideoNote(pluginId: String, noteId: String) {
+        val key = "persona_video_notes_${pluginId.lowercase()}"
+        val kept = readObjects(key) { o -> o }.filterNot { it.str("id") == noteId }
+        store.set(key, if (kept.isEmpty()) null else JsonArray(kept).toString())
+        bump()
+    }
+
+    fun personaAudioTrim(pluginId: String): Pair<Long, Long> {
+        val start = store.get("persona_audio_start_${pluginId.lowercase()}")?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+        val end = store.get("persona_audio_end_${pluginId.lowercase()}")?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+        return start to end
+    }
+
+    fun setPersonaAudioTrim(pluginId: String, startMs: Long, endMs: Long) {
+        store.set("persona_audio_start_${pluginId.lowercase()}", if (startMs <= 0L) null else startMs.toString())
+        store.set("persona_audio_end_${pluginId.lowercase()}", if (endMs <= 0L) null else endMs.toString())
+        bump()
+    }
+
     private fun <T> readObjects(key: String, make: (JsonObject) -> T): List<T> = try {
         (store.get(key)?.let { parseJson(it) } as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(make) } ?: emptyList()
     } catch (e: Exception) {

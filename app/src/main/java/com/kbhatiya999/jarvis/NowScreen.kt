@@ -7,8 +7,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -23,9 +26,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kbhatiya999.jarvis.core.persona.PersonaGifPurpose
+import com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry
 import com.kbhatiya999.jarvis.core.memory.AskWindows
 import com.kbhatiya999.jarvis.core.memory.Candidate
 import com.kbhatiya999.jarvis.core.memory.DayMode
@@ -52,6 +59,10 @@ fun NowScreen(vm: JarvisViewModel) {
     memory.blockedNowIds.observe()
     memory.queue.failed.observe()
     memory.settings.live()
+    val context = LocalContext.current
+    val activePlugin = memory.settings.activePersonaPlugin()
+    var heroGifTick by remember { mutableStateOf(0) }
+    var celebrateDoneTick by remember { mutableStateOf(0) }
     val queueView = memory.queueView()
     val showSignedOutBanner = memory.isMemorySignedOut() && queueView.count >= 1
 
@@ -114,6 +125,7 @@ fun NowScreen(vm: JarvisViewModel) {
                     tick++
                 }
             }
+            PersonaTopBarBadge(vm, "now")
             QuietIconButton(memory, clock::describe)
             SkillTopBarPill(vm)
             SettingsGearButton(settingsGearBadge(vm)) { vm.open("settings", "now") }
@@ -130,6 +142,63 @@ fun NowScreen(vm: JarvisViewModel) {
             }
         },
     ) {
+        // ---- Stage Hero Banner & Celebration (Plan 75b #34)
+        if (activePlugin.id != PersonaPluginRegistry.DEFAULT_ID) {
+            Block(activePlugin.uiCopy?.nowBannerTag ?: activePlugin.displayName) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    PersonaGifView(
+                        plugin = activePlugin,
+                        purpose = if (celebrateDoneTick > 0) PersonaGifPurpose.CELEBRATION_DONE else PersonaGifPurpose.RANDOM_STAGE,
+                        shuffleTick = heroGifTick + celebrateDoneTick,
+                        localGifFolderUri = memory.settings.personaGifFolder(activePlugin.id),
+                        localPhotoFolderUri = memory.settings.personaPhotoFolder(activePlugin.id),
+                        modifier = Modifier.width(104.dp).aspectRatio(4f / 5f).clip(RoundedCornerShape(10.dp)),
+                    ) { heroGifTick++ }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Chip("VIP Super Coach → Jarvis", ChipKind.Neutral)
+                        Text(
+                            if (celebrateDoneTick > 0) "Standing Ovation — task completed!"
+                            else (activePlugin.uiCopy?.motto?.ifBlank { activePlugin.subtitle } ?: activePlugin.subtitle),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (celebrateDoneTick > 0) Ui.Ok else Ui.Text,
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            AppButton("Play MJ Quote", ButtonKind.Primary, compact = true) {
+                                val (sMs, eMs) = memory.settings.personaAudioTrim(activePlugin.id)
+                                PersonaAudioVault.playNextOrSpeak(
+                                    context,
+                                    activePlugin.id,
+                                    activePlugin.audio,
+                                    memory.settings.personaAudioFolder(activePlugin.id),
+                                    sMs,
+                                    eMs,
+                                ) {}
+                            }
+                            if (celebrateDoneTick > 0) {
+                                AppButton("Done", ButtonKind.Text, compact = true) { celebrateDoneTick = 0 }
+                            } else {
+                                AppButton("Stage alert", ButtonKind.Open, compact = true) {
+                                    context.startActivity(
+                                        FullScreenPersonaAlertActivity.intent(
+                                            context,
+                                            PersonaGifPurpose.WAKE_GREETING,
+                                            state.anchors.line,
+                                            activePlugin.uiCopy?.motto ?: activePlugin.subtitle,
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // ---- Block 1: Hard Landscape (Calendar)
         Block("Hard Landscape (Calendar)") {
             val hasTodayPlan = remember(tick, memory.currentWorkingSet(), memory.settings.live()) {
@@ -235,6 +304,7 @@ fun NowScreen(vm: JarvisViewModel) {
                     onDone = {
                         scope.launch {
                             note = memory.tick(Candidate(primary.id, "deadline", primary.title, primary.dueMs, primary.visibility)).text
+                            celebrateDoneTick++
                             tick++
                         }
                     },

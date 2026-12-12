@@ -158,8 +158,9 @@ fun QueueStrip(vm: JarvisViewModel) {
                     }
                 }
                 if (view.any) {
+                    val actionLabel = memory.settings.activePersonaPlugin().uiCopy?.queueActionLabel ?: "Process"
                     AppButton(
-                        if (handing) "Processing..." else "Process",
+                        if (handing) "Cueing..." else actionLabel,
                         if (view.attentionLevel == QueueView.AttentionLevel.URGENT) ButtonKind.Danger else ButtonKind.Primary,
                         compact = true,
                         enabled = !handing,

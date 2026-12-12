@@ -83,6 +83,7 @@ object ThemeStore {
     private var prefs: android.content.SharedPreferences? = null
     private var shipped: List<ThemeSpec> = emptyList()
     private var phoneIsDark = false
+    private var personaTheme by mutableStateOf<ThemeSpec?>(null)
 
     /** The id of the choice: a theme's id or [Themes.SYSTEM]. */
     var selectedId by mutableStateOf(Themes.DEFAULT.id)
@@ -127,9 +128,15 @@ object ThemeStore {
         return out
     }
 
-    private fun resolve(id: String): ThemeSpec = when (id) {
+    private fun resolve(id: String): ThemeSpec = personaTheme ?: when (id) {
         Themes.SYSTEM -> if (phoneIsDark) Themes.DARK else Themes.LIGHT
         else -> available.firstOrNull { it.id == id } ?: Themes.DEFAULT
+    }
+
+    /** Plan 75 (#32): Applies or clears an active PersonaPlugin theme override without overwriting the user's base theme choice. */
+    fun applyPersonaTheme(spec: ThemeSpec?) {
+        personaTheme = spec
+        apply()
     }
 
     private fun apply() { Ui.palette = Palette(current) }

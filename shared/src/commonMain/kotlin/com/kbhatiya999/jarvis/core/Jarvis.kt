@@ -55,6 +55,9 @@ class Jarvis private constructor(val platform: Platform) {
     /** Called after a message from a contact arrives (e.g. active mode says it out loud). */
     var onMessageArrived: (() -> Unit)? = null
 
+    /** Plan 75 (#32): Called when the active persona plugin changes by voice or settings so the UI theme updates live. */
+    var onPersonaPluginChanged: ((com.kbhatiya999.jarvis.core.persona.PersonaPlugin) -> Unit)? = null
+
     fun saveApiKey(key: String) {
         val k = key.trim()
         platform.secrets.set("api_key", k)
@@ -64,6 +67,9 @@ class Jarvis private constructor(val platform: Platform) {
     /** Persona, the user's contacts, memory, plus optional instructions for this session. */
     fun systemPrompt(extra: String? = null): String = buildString {
         append(Prompts.PERSONA)
+        Prompts.personaInjection(memory.settings.activePersonaPlugin())?.let {
+            append("\n\n").append(it)
+        }
         append("\n\n").append(Prompts.context(contacts.contacts.value, contacts.myName.value, languages.codes.value))
         // All reminders go through memory (:Want.next_nudge_at / PhoneChange) when memory is on.
         if (!memory.enabled) append("\nThe current local time is ").append(agent.clock.nowForPrompt()).append('.')

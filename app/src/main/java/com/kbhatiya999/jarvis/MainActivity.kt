@@ -134,6 +134,7 @@ class MainActivity : ComponentActivity() {
                         vm.screen == "permissions" -> PermissionsScreen(vm)
                         vm.screen == "routine" -> RoutineScreen(vm)
                         vm.screen == "appearance" -> AppearanceScreen(vm)
+                        vm.screen == "persona-plugins" -> PersonaPluginsScreen(vm)
                         vm.screen == "models" -> ModelsScreen(vm)
                         vm.screen == "accounts" -> AccountsScreen(vm)
                         vm.screen == "models-allowed" -> AllowedModelsScreen(vm)

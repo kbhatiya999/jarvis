@@ -14,8 +14,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
@@ -25,10 +28,14 @@ import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -143,6 +150,7 @@ fun ChatScreen(vm: JarvisViewModel) {
             }
             if (vm.asking) AppButton("Stop", ButtonKind.Danger) { vm.stopAsking() }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                PersonaTopBarBadge(vm, null)
                 if (tab == TAB_JARVIS || tab == TAB_CHATS) SearchIconButton(searching) { searching = !searching; query = "" }
                 ActiveIconButton(activeSwitch.mode) { activeSwitch.cycle() }
                 QuietIconButton(memory, clock::describe)
@@ -191,6 +199,85 @@ fun ChatScreen(vm: JarvisViewModel) {
             MemorySignedOutBanner(vm, originScreen = null)
         }
 
+        val activePlugin = settings.live().activePersonaPlugin()
+        var stageStripExpanded by androidx.compose.runtime.saveable.rememberSaveable(activePlugin.id) { mutableStateOf(true) }
+        var stageGifTick by remember { mutableIntStateOf(0) }
+        var dismissedCelebId by remember { mutableStateOf<Long?>(null) }
+        if (activePlugin.id != com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID) {
+            AppCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), tone = CardTone.Highlight) {
+                Row(
+                    Modifier.fillMaxWidth().clickable { stageStripExpanded = !stageStripExpanded },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(activePlugin.badgeLabel ?: activePlugin.displayName, fontWeight = FontWeight.Bold, color = Ui.Accent, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    Text(if (stageStripExpanded) "▾ Hide stage" else "▸ Show stage", color = Ui.Muted, fontSize = 12.sp)
+                }
+                if (stageStripExpanded) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        PersonaGifView(
+                            plugin = activePlugin,
+                            purpose = com.kbhatiya999.jarvis.core.persona.PersonaGifPurpose.RANDOM_STAGE,
+                            shuffleTick = stageGifTick,
+                            localGifFolderUri = settings.personaGifFolder(activePlugin.id),
+                            localPhotoFolderUri = settings.personaPhotoFolder(activePlugin.id),
+                            modifier = Modifier.width(64.dp).aspectRatio(4f / 5f).clip(RoundedCornerShape(8.dp)),
+                        ) { stageGifTick++ }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                activePlugin.uiCopy?.motto?.ifBlank { activePlugin.subtitle } ?: activePlugin.subtitle,
+                                fontSize = 12.sp,
+                                color = Ui.Text,
+                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                AppButton("Play MJ Quote", ButtonKind.Primary, compact = true) {
+                                    val (sMs, eMs) = settings.personaAudioTrim(activePlugin.id)
+                                    PersonaAudioVault.playNextOrSpeak(
+                                        context,
+                                        activePlugin.id,
+                                        activePlugin.audio,
+                                        settings.personaAudioFolder(activePlugin.id),
+                                        sMs,
+                                        eMs,
+                                    ) {}
+                                }
+                                AppButton("Shuffle GIF", ButtonKind.Secondary, compact = true) { stageGifTick++ }
+                            }
+                        }
+                    }
+                }
+                if (vm.asking || vm.listening) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+            }
+        }
+
+        val lastJarvis = messages.lastOrNull { it.role == Message.JARVIS }
+        val showCeleb = activePlugin.id != com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID &&
+            lastJarvis != null &&
+            lastJarvis.id != dismissedCelebId &&
+            listOf("done", "completed", "saved", "moonwalk", "magic").any { it in lastJarvis.text.lowercase() }
+        if (showCeleb && lastJarvis != null) {
+            AppCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PersonaGifView(
+                        plugin = activePlugin,
+                        purpose = com.kbhatiya999.jarvis.core.persona.PersonaGifPurpose.CELEBRATION_DONE,
+                        shuffleTick = stageGifTick,
+                        localGifFolderUri = settings.personaGifFolder(activePlugin.id),
+                        localPhotoFolderUri = settings.personaPhotoFolder(activePlugin.id),
+                        modifier = Modifier.width(56.dp).height(42.dp).clip(RoundedCornerShape(8.dp)),
+                    )
+                    Text("Stage Celebration!", fontWeight = FontWeight.SemiBold, color = Ui.Ok, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    AppButton("Dismiss", ButtonKind.Text, compact = true) { dismissedCelebId = lastJarvis.id }
+                }
+            }
+        }
+
         // A selection that spans a list whose rows scroll away is fragile, so the list is not one selection and each message is its own: long-press a message to copy from it.
         DisableSelection {
             LazyColumn(
@@ -207,6 +294,34 @@ fun ChatScreen(vm: JarvisViewModel) {
                     }
                 }
                 items(entries, key = { it.key }) { e -> ChatEntryView(vm, e) }
+            }
+        }
+
+        if (activePlugin.id != com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                ChoiceChip("Filter my tasks (MJ 5-Lens)", selected = false) {
+                    vm.sendText("Filter my tasks today using the 5 MJ lenses.")
+                }
+                ChoiceChip("Stage pep talk", selected = false) {
+                    vm.sendText("Give me a crisp stage pep talk for my top focus right now.")
+                }
+                ChoiceChip("Man in the Mirror check-in", selected = false) {
+                    vm.sendText("Run a quick Man in the Mirror accountability check-in.")
+                }
+                ChoiceChip("Play MJ quote", selected = false) {
+                    val (sMs, eMs) = settings.personaAudioTrim(activePlugin.id)
+                    PersonaAudioVault.playNextOrSpeak(
+                        context,
+                        activePlugin.id,
+                        activePlugin.audio,
+                        settings.personaAudioFolder(activePlugin.id),
+                        sMs,
+                        eMs,
+                    ) {}
+                }
             }
         }
 
@@ -386,12 +501,27 @@ private fun ChatItem(vm: JarvisViewModel, m: Message) {
             )
         }
         else -> Box(Modifier.fillMaxWidth(), contentAlignment = if (m.fromUser) Alignment.CenterEnd else Alignment.CenterStart) {
+            val activePersona = vm.jarvis.memory.settings.activePersonaPlugin()
+            val showHandoff = !m.fromUser &&
+                activePersona.id != com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID &&
+                (m.text.length > 60 || "jarvis" in m.text.lowercase())
             val mod = Modifier
                 .widthIn(max = 316.dp)
                 .background(if (m.fromUser) Ui.Accent else Ui.Surface2, RoundedCornerShape(14.dp))
                 .padding(12.dp, 8.dp)
-            if (m.fromUser) Text(m.text, color = Ui.OnAccent, modifier = mod)
-            else Text(formatChatMarkdown(m.text), color = Ui.Text, modifier = mod)
+            if (m.fromUser) {
+                Text(m.text, color = Ui.OnAccent, modifier = mod)
+            } else {
+                Column(mod, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (showHandoff) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Chip("VIP Super Coach → Jarvis", ChipKind.Warn)
+                            HorizontalDivider(color = Ui.Accent, modifier = Modifier.weight(1f))
+                        }
+                    }
+                    Text(formatChatMarkdown(m.text), color = Ui.Text)
+                }
+            }
         }
     }
 }

@@ -28,6 +28,21 @@ object Prompts {
         append(thinkingAloud)
     }
 
+    /** Plan 75 + 75c-QW (#32/#35a): VIP Super-Coach opening -> Operational Jarvis Coach handoff when a non-default [PersonaPlugin] is active. */
+    fun personaInjection(plugin: com.kbhatiya999.jarvis.core.persona.PersonaPlugin): String? {
+        val p = plugin.prompt ?: return null
+        return buildString {
+            append("VIP SUPER COACH (${plugin.displayName}) -> OPERATIONAL JARVIS HANDOFF: ")
+            append(p.styleInstructions)
+            append("\nResponse structure for coaching/planning turns: (1) Open briefly (2-3 sentences max) as ${plugin.displayName} (VIP Super Coach) with magnetic stage encouragement and one framing lens; ")
+            append("(2) Explicitly hand over to Jarvis Operational Coach (\"Now let's hand it over to Jarvis to lock in your exact steps...\") to lay out crisp GTD/PARA next actions, cutoffs, and schedules cleanly (except bare 1-2 word wake/shutdown replies which stay 1-2 words max).")
+            if (p.decisionLenses.isNotEmpty()) {
+                append("\nDecision lenses: ").append(p.decisionLenses.joinToString(" | "))
+            }
+            append("\nPreserve exact graph node codes (TASK-xx, PROJECT-xx, ROUTINE-xx) and verbatim [said] quotes untouched.")
+        }
+    }
+
     fun timedContext(now: String, pending: String) =
         "The current local time is $now. Planned reminders: $pending. Use remind, postpone, or cancel_reminder when the user asks to set, move, or cancel a reminder, then confirm briefly with the day and time."
 

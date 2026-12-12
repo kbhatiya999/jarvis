@@ -92,6 +92,8 @@ class Tools internal constructor(private val jarvis: Jarvis) {
                 "mode" to "off, active or hyper."),
             fn(SET_GEMINI_TARGET, "Switch Gemini hand-off target between app and web (it does not open Gemini or hand anything over).",
                 "target" to "app or web."),
+            fn(SET_PERSONA_PLUGIN, "Switch Jarvis's active persona plugin (e.g. \"turn on MJ mode\", \"Michael Jackson mode\", \"turn off MJ mode\", \"default persona\", or \"switch persona to ...\").",
+                "persona" to "Persona id, display name, or trigger phrase (e.g. 'mj', 'Michael Jackson', 'default')."),
             fn(STAY_SILENT, "Say nothing when speech was not addressed to Jarvis (TV, other people, background noise)."),
             fn(SET_RANT_MODE, "Enter or exit Uninterrupted Long-Rant Mode. Pass active=\"true\" when the user says \"let me rant\", \"hold on, listen\", \"don't interrupt\", or \"long rant\"; stay silent and never cut them off until released.",
                 "active" to "\"true\" to listen continuously without interrupting; \"false\" when they say \"done, process that\", \"over to you Jarvis\", or \"that's all\"."),
@@ -231,6 +233,19 @@ class Tools internal constructor(private val jarvis: Jarvis) {
                     },
                 )
             }
+            SET_PERSONA_PLUGIN -> {
+                val query = args.str("persona")
+                val packs = jarvis.memory.settings.personaPluginPacks()
+                val matched = com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.matchByNameOrPhrase(query, packs)
+                if (matched == null) {
+                    val names = com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.all(packs).joinToString(", ") { "${it.displayName} (${it.id})" }
+                    reply(error("Unknown persona \"$query\". Available personas: $names."))
+                } else {
+                    jarvis.memory.settings.activePersonaPluginId = matched.id
+                    jarvis.onPersonaPluginChanged?.invoke(matched)
+                    reply(ok("Done: switched persona to ${matched.displayName}."))
+                }
+            }
             READ_BACK ->
                 if (jarvis.memory.enabled) jarvis.memory.readBackFromVoice(talk, reply)
                 else reply(error("Memory is not switched on in this app."))
@@ -344,6 +359,9 @@ class Tools internal constructor(private val jarvis: Jarvis) {
 
         /** Which Gemini Jarvis uses, the app or the web, asked for by voice (15/3.2): a free call. */
         const val SET_GEMINI_TARGET = "set_gemini_target"
+
+        /** Plan 75 (#32): Switch active persona plugin (built-in or imported) via voice. */
+        const val SET_PERSONA_PLUGIN = "set_persona_plugin"
 
         const val QUICK_CAPTURE = "quick_capture"
         const val MARK = "mark"

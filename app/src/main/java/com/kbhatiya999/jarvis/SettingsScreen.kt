@@ -93,6 +93,7 @@ fun SettingsScreen(vm: JarvisViewModel) {
             PrefRow("Privacy", "Talk recordings, chats kept on this phone, export your memory", onClick = { vm.open("privacy", "settings") })
             PrefRow("Languages", languageSummary(vm), onClick = { vm.open("languages", "settings") })
             PrefRow("Appearance", themeSummary(), onClick = { vm.open("appearance", "settings") })
+            PrefRow("Persona plugins", personaSummary(settings), onClick = { vm.open("persona-plugins", "settings") })
             PrefRow("Diagnostics", "Self-check, logs, phone copy snapshot, run setup again", onClick = { vm.open("advanced", "settings") })
             PrefRow("Help", "How Jarvis works in everyday moments", onClick = { vm.open("help", "settings") }, last = true)
         }
@@ -126,6 +127,7 @@ private fun SettingsSearchResults(
         Triple("Privacy", "Talk recordings, chats kept on this phone, export your memory", "privacy"),
         Triple("Languages", languageSummary(vm), "languages"),
         Triple("Appearance", themeSummary(), "appearance"),
+        Triple("Persona plugins", personaSummary(settings), "persona-plugins"),
         Triple("Diagnostics", "Self-check, logs, phone copy snapshot, run setup again", "advanced"),
         Triple("Help", "How Jarvis works in everyday moments", "help"),
     )

@@ -7,10 +7,15 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +55,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
     val hz = memory.horizon.observe()
     val ch = memory.changes.entries.observe()
     memory.settings.live()
+    val activePlugin = memory.settings.activePersonaPlugin()
     val dayMode = memory.currentDayMode()
 
     var section by rememberSaveable { mutableStateOf("triage") }
@@ -175,10 +181,37 @@ fun ReviewScreen(vm: JarvisViewModel) {
                     tick++
                 }
             }
+            PersonaTopBarBadge(vm, "review")
             SkillTopBarPill(vm)
             SettingsGearButton(settingsGearBadge(vm)) { vm.open("settings", "review") }
         },
     ) {
+        if (activePlugin.id != com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID) {
+            var reviewGifTick by remember { mutableStateOf(0) }
+            val triageDone = decideCards.isEmpty()
+            val progress = if (triageDone) 1f else 1f / (decideCards.size + 1f)
+            Block(activePlugin.uiCopy?.reviewHeader ?: "${activePlugin.displayName} Review") {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PersonaGifView(
+                        plugin = activePlugin,
+                        purpose = if (triageDone) com.kbhatiya999.jarvis.core.persona.PersonaGifPurpose.CELEBRATION_DONE else com.kbhatiya999.jarvis.core.persona.PersonaGifPurpose.FOCUS_REHEARSAL,
+                        shuffleTick = reviewGifTick,
+                        localGifFolderUri = memory.settings.personaGifFolder(activePlugin.id),
+                        localPhotoFolderUri = memory.settings.personaPhotoFolder(activePlugin.id),
+                        modifier = Modifier.weight(0.45f).height(76.dp).clip(RoundedCornerShape(8.dp)),
+                    ) { reviewGifTick++ }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            if (triageDone) "All triage decisions clear — Magic!" else "${decideCards.size} item(s) waiting in the mirror",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (triageDone) Ui.Ok else Ui.Text,
+                        )
+                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            }
+        }
         Block {
             PrefChoice(
                 listOf(

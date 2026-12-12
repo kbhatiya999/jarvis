@@ -49,7 +49,7 @@ class SettingsLayoutGuardTest {
         assertTrue(rows.size >= 8, "the page rows were read: $rows")
         assertEquals(emptyList(), rows.filter { it.second.startsWith("onClick") || it.second == "null" }.map { it.first }, "every row has a description")
         val titles = rows.map { it.first }
-        assertEquals(listOf("Sync", "Connector", "Skill", "Google Home Automation", "Automation", "Memory", "Voice", "Proactive", "Limits", "Google accounts", "API keys", "Models", "Usage", "Permissions", "Privacy", "Languages", "Appearance", "Diagnostics", "Help"), titles.filter { it != "Change this list" }, "every Settings screen is a single clear noun")
+        assertEquals(listOf("Sync", "Connector", "Skill", "Google Home Automation", "Automation", "Memory", "Voice", "Proactive", "Limits", "Google accounts", "API keys", "Models", "Usage", "Permissions", "Privacy", "Languages", "Appearance", "Persona plugins", "Diagnostics", "Help"), titles.filter { it != "Change this list" }, "every Settings screen is a single clear noun")
         val groupTitles = Regex("""Group\("([^"]+)"\)""").findAll(settings).map { it.groupValues[1] }.toList()
         assertTrue((titles + groupTitles).none { '&' in it }, "zero '&' in Settings group or row labels")
     }
@@ -85,7 +85,7 @@ class SettingsLayoutGuardTest {
         val aliases = setOf("active", "mind", "today", "plan")
         assertEquals(emptySet(), opened - routes, "a link opens a screen that is not routed")
         assertEquals(emptySet(), routes - opened - tabs - aliases, "a screen nothing links to")
-        for (page in listOf("talking", "privacy", "permissions", "advanced", "jarvis", "coaching-limits", "gemini-connector", "gemini-skill", "gemini-automation", "accounts", "google-account", "languages", "appearance", "memory", "free-tiers", "models", "calls")) assertTrue(page in opened, "$page is linked")
+        for (page in listOf("talking", "privacy", "permissions", "advanced", "jarvis", "coaching-limits", "gemini-connector", "gemini-skill", "gemini-automation", "accounts", "google-account", "languages", "appearance", "persona-plugins", "memory", "free-tiers", "models", "calls")) assertTrue(page in opened, "$page is linked")
         assertTrue("people" !in opened && "contacts" !in opened, "41/3.2 People & Contacts removed")
     }
 

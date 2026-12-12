@@ -46,6 +46,8 @@ fun ParaScreen(vm: JarvisViewModel) {
     memory.settings.live()
     val tree = memory.paraTree()
     val ws = memory.currentWorkingSet()
+    val activePlugin = memory.settings.activePersonaPlugin()
+    val uiCopy = activePlugin.uiCopy
     val areaHealth = remember(tree, ws) { memory.areaHealth() }
     var note by remember { mutableStateOf<String?>(null) }
     var showDiagnostics by rememberSaveable { mutableStateOf(false) }
@@ -65,9 +67,15 @@ fun ParaScreen(vm: JarvisViewModel) {
 
     Page("Structure", null, action = {
         AppButton("Read", ButtonKind.Text) { note = "Reading…"; scope.launchQuiet { memory.refreshCatalogueIfStale(force = true); memory.refreshWorkingSet(); note = "Updated." } }
+        PersonaTopBarBadge(vm, "para")
         SkillTopBarPill(vm)
         SettingsGearButton(settingsGearBadge(vm)) { vm.open("settings", "para") }
     }) {
+        if (uiCopy != null && activePlugin.id != com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID) {
+            Block("${activePlugin.badgeLabel ?: activePlugin.displayName} · Structure") {
+                Hint("${uiCopy.projectsHeader ?: "Projects"} · ${uiCopy.areasHeader ?: "Areas"} · ${uiCopy.resourcesHeader ?: "Resources"}")
+            }
+        }
         // 41/5.2 Keep PARA folders right at the top; only show Memory card at top for read status or empty state.
         if (note != null || tree.isEmpty) Block("Structure") {
             note?.let { Hint(it) }
@@ -77,7 +85,7 @@ fun ParaScreen(vm: JarvisViewModel) {
 
         // Plan 66 (66/1.2): Horizon 2 Areas of Focus (strictly official PARA/GTD facts, read-only).
         if (areaHealth.areas.isNotEmpty()) {
-            Block("Horizon 2 · Areas of Focus") {
+            Block(uiCopy?.areasHeader ?: "Horizon 2 · Areas of Focus") {
                 Hint("${tree.health.activeProjects}/${ParaHealth.ACTIVE_PROJECT_CAP} Active Projects · ${areaHealth.areas.size} Areas (${areaHealth.areasWithoutProjectsOrChecklists} with 0 Projects & 0 Checklists · ${areaHealth.totalStalledProjects} Stalled Projects)")
                 areaHealth.areas.forEachIndexed { idx, area ->
                     val title = if (area.visibility == "normal") area.title else "Private Area"
@@ -140,7 +148,13 @@ fun ParaScreen(vm: JarvisViewModel) {
                 }
             }
             fun none(text: String, level: Int) { rows += { _ -> IndentedNote(text, level) } }
-            head(h, 0, if (h.key == ParaOutline.ARCHIVE) ParaOutline.ARCHIVE else null)
+            val titled = when (h.key) {
+                ParaOutline.PROJECTS -> uiCopy?.projectsHeader?.let { h.copy(title = "$it (${h.title})") } ?: h
+                ParaOutline.AREAS -> uiCopy?.areasHeader?.let { h.copy(title = "$it (${h.title})") } ?: h
+                ParaOutline.RESOURCES -> uiCopy?.resourcesHeader?.let { h.copy(title = "$it (${h.title})") } ?: h
+                else -> h
+            }
+            head(titled, 0, if (h.key == ParaOutline.ARCHIVE) ParaOutline.ARCHIVE else null)
             if (h.key == ParaOutline.ARCHIVE) none(ParaOutline.ARCHIVE_NOTE, 0)
             if (ParaOutline.isOpen(open, h.key)) when (h.key) {
                 ParaOutline.PROJECTS -> {

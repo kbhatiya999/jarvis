@@ -119,7 +119,7 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
         }
-        notify(NOTE_TALK, "Jarvis", shown, listOf(NotificationCompat.Action.Builder(0, "Talk", talk).build(), replyAction()), tap)
+        notify(NOTE_TALK, "Jarvis", shown, listOf(NotificationCompat.Action.Builder(0, "Talk", talk).build(), replyAction()), tap, allowFullScreenStage = true)
     }
 
     override fun offerHandOff(prompt: String) {
@@ -146,7 +146,15 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
             .build()
     }
 
-    private fun notify(id: Int, title: String, text: String, actions: List<NotificationCompat.Action>, tap: PendingIntent? = null) {
+    private fun notify(
+        id: Int,
+        title: String,
+        text: String,
+        actions: List<NotificationCompat.Action>,
+        tap: PendingIntent? = null,
+        allowFullScreenStage: Boolean = false,
+        explicitPurpose: com.kbhatiya999.jarvis.core.persona.PersonaGifPurpose? = null,
+    ) {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Jarvis speaking up", NotificationManager.IMPORTANCE_HIGH))
         val open = tap ?: PendingIntent.getActivity(
@@ -154,13 +162,27 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        val plugin = AndroidPlatform.jarvis(context).memory.settings.activePersonaPlugin()
+        val purpose = explicitPurpose ?: inferStagePurpose(title, text)
         val b = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(title)
+            .setContentTitle(if (plugin.id == com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID) title else "${plugin.badgeLabel ?: plugin.displayName} · $title")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(open)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
+        if (allowFullScreenStage && plugin.id != com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID) {
+            val stagePi = PendingIntent.getActivity(
+                context,
+                REQ_STAGE,
+                FullScreenPersonaAlertActivity.intent(context, purpose, title, text),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            b.setFullScreenIntent(stagePi, true)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+        }
         actions.forEach { b.addAction(it) }
         try {
             nm.notify(id, b.build())
@@ -169,11 +191,41 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
         }
     }
 
+    private fun inferStagePurpose(title: String, text: String): com.kbhatiya999.jarvis.core.persona.PersonaGifPurpose {
+        val low = "$title $text".lowercase()
+        return when {
+            "deadline" in low || "cutoff" in low || "overdue" in low || "due" in low || "overrun" in low ->
+                com.kbhatiya999.jarvis.core.persona.PersonaGifPurpose.URGENCY_NUDGE
+            "morning" in low || "wake" in low ->
+                com.kbhatiya999.jarvis.core.persona.PersonaGifPurpose.WAKE_GREETING
+            "done" in low || "completed" in low ->
+                com.kbhatiya999.jarvis.core.persona.PersonaGifPurpose.CELEBRATION_DONE
+            else -> com.kbhatiya999.jarvis.core.persona.PersonaGifPurpose.RANDOM_STAGE
+        }
+    }
+
     companion object {
         const val CHANNEL = "speaking_up"
         const val KEY_REPLY = "reply"
         const val NOTE_TALK = 4201
-        private const val REQ_TALK = 41; private const val REQ_REPLY = 42; private const val REQ_COPY = 43; private const val REQ_OPEN = 44; private const val REQ_OPEN_SCREEN = 45
+        private const val REQ_TALK = 41; private const val REQ_REPLY = 42; private const val REQ_COPY = 43; private const val REQ_OPEN = 44; private const val REQ_OPEN_SCREEN = 45; private const val REQ_STAGE = 46
+
+        /** Plan 75b (#34): Post a real `setFullScreenIntent` Stage Alert notification (or preview directly when unlocked). */
+        fun postPersonaStageAlert(
+            context: Context,
+            purpose: com.kbhatiya999.jarvis.core.persona.PersonaGifPurpose,
+            title: String,
+            body: String,
+        ) {
+            AndroidProactive(context).notify(
+                NOTE_TALK,
+                title,
+                body,
+                emptyList(),
+                allowFullScreenStage = true,
+                explicitPurpose = purpose,
+            )
+        }
     }
 }
 

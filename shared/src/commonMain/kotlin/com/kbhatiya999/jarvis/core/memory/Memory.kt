@@ -337,6 +337,17 @@ class Memory internal constructor(
     private suspend fun askNow(request: String, source: Source): Answer {
         val text = request.trim()
         if (text.isEmpty()) return Answer.UseVoice("empty request")
+        com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.matchSwitchCommand(text, settings.personaPluginPacks())?.let { matched ->
+            settings.activePersonaPluginId = matched.id
+            jarvis.onPersonaPluginChanged?.invoke(matched)
+            val reply = com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.activationConfirmation(matched)
+            if (source == Source.TEXT || source == Source.NOTIFICATION) {
+                jarvis.chats.add(jarvis.chats.current(), Message.JARVIS, reply)
+                jarvis.chats.markSaidDigested(jarvis.chats.runThread ?: jarvis.chats.current(), text)
+            }
+            jarvis.chats.note(Message.ROUTE, "persona · switched to ${matched.displayName} on-device (no capture queued)")
+            return Answer.Replied(reply, wrote = false)
+        }
         working.value = "Reading your request…"
         // Offload first: the phone talks, reminds and keeps track; the work goes to Gemini unless the person said "you handle it yourself".
         // 16/3.3: behind the wall the edit lane (which writes) is off; the skill answers read-only, and a typed request (the chat, a Today action, a

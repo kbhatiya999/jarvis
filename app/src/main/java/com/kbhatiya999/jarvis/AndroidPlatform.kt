@@ -172,6 +172,13 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
                 if (it.memory.proactiveHost == null) it.memory.proactiveHost = AndroidProactive(context.applicationContext)
                 if (it.listenModeHost == null) it.listenModeHost = AndroidListenMode(context.applicationContext, it)
                 if (it.talkAudio == null) it.talkAudio = AndroidTalkAudio(context.applicationContext) // 16/3.2
+                val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+                if (it.onPersonaPluginChanged == null) {
+                    it.onPersonaPluginChanged = { plugin ->
+                        mainHandler.post { ThemeStore.applyPersonaTheme(plugin.theme?.toThemeSpec()) }
+                    }
+                }
+                ThemeStore.applyPersonaTheme(it.memory.settings.activePersonaPlugin().theme?.toThemeSpec())
                 watchNetwork(context.applicationContext, it)
             }
         }
