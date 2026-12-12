@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -25,7 +26,7 @@ import com.kbhatiya999.jarvis.core.presenter.UiShellContract
 
 /** Watches what the queue view reads, so the pill and the sheet redraw when the queue changes. */
 @Composable
-private fun observeQueue(vm: JarvisViewModel): QueueView.View {
+internal fun observeQueue(vm: JarvisViewModel): QueueView.View {
     val memory = vm.jarvis.memory
     memory.settings.live()
     memory.changes.entries.observe()
@@ -50,7 +51,7 @@ fun QueuePill(vm: JarvisViewModel, onOpen: () -> Unit) {
         QueueView.AttentionLevel.CALM, QueueView.AttentionLevel.HIDDEN -> Ui.Text
     }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+        Modifier.fillMaxWidth().well(0.dp).statusBarsPadding().padding(horizontal = 12.dp, vertical = 2.dp), // the row is the top of the screen: it starts below the status icons
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         verticalAlignment = Alignment.CenterVertically,
     ) {

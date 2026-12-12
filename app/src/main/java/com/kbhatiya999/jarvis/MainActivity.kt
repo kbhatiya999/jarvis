@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -139,8 +140,12 @@ class MainActivity : ComponentActivity() {
                     if (topLevel && !imeUp && wide) NavRail(selected = navTab, awake = wake.awake, onSelect = { vm.go(if (it == "chat") null else it) }, onWake = wake.onTap)
                     androidx.compose.foundation.layout.Column(Modifier.weight(1f).fillMaxSize()) {
                         if (topLevel && !imeUp) QueuePill(vm) { queueOpen = !queueOpen } // 76/4.1 the "N queued" pill: the only way to the queue sheet
+                        // while the pill shows, it has taken the status bar's room: the page below must not leave it again
+                        val pillShown = topLevel && !imeUp && UiShellContract.pill(observeQueue(vm)).visible
                         androidx.compose.foundation.layout.Box(
-                            Modifier.weight(1f).let { if (topLevel && !imeUp && !wide) it.consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.navigationBars) else it },
+                            Modifier.weight(1f)
+                                .let { if (pillShown) it.consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.statusBars) else it }
+                                .let { if (topLevel && !imeUp && !wide) it.consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.navigationBars) else it },
                         ) {
                     when {
                         keyScreen -> KeyScreen(vm)

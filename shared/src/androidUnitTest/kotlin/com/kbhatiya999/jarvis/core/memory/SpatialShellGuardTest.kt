@@ -40,4 +40,11 @@ class SpatialShellGuardTest {
         val main = Regex("""<activity[^>]*\.MainActivity"[^>]*>""", RegexOption.DOT_MATCHES_ALL).find(manifest)?.value ?: ""
         for (flag in listOf("screenSize", "smallestScreenSize", "screenLayout", "orientation")) assertTrue(flag in main, "MainActivity handles $flag itself, so unfolding keeps the page")
     }
+
+    @Test fun theQueuePillStaysBelowTheStatusIcons() {
+        fun src(name: String) = com.kbhatiya999.jarvis.core.AppSources.file(name).readText()
+        assertTrue(".statusBarsPadding()" in src("QueueSheet.kt"), "the pill row starts below the status bar")
+        assertTrue("it.consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.statusBars)" in src("MainActivity.kt"), "the page does not pad for it twice")
+        assertTrue("windowInsetsTopHeight(" !in src("UiKit.kt"), "TopBarFrame's strip must respect consumed insets")
+    }
 }

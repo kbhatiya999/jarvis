@@ -129,3 +129,4 @@ Done in small commits (5.1 to 5.20; the last group moved with 76/5.19 and the mo
 - **Portal.** With a persona other than the default on stage, opening the app from its icon starts on the stage (swipe up: Now; Back: chat), and the persona badge at the top of Now opens the stage. With the default persona nothing changes.
 - Tested by `PackPersonaTest`, `StagePendingTest`, `StageKitGuardTest`.
 - Trap (found on the emulator): `AndroidPlatform.jarvis` writes the persona theme, which is Compose state, so from a background thread it must post to the main thread; the first launch crashed otherwise.
+- Trap (found on the phone): when the queue pill row shows it is the top of the screen, so it takes the status bar's room itself and the page below consumes that inset (`SpatialShellGuardTest`).
