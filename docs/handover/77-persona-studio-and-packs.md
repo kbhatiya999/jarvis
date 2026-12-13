@@ -108,8 +108,8 @@ Kotlin port of `tools/persona_studio/validate.py` in pure `commonMain` (iOS targ
 
 `app/src/main/java/com/kbhatiya999/jarvis/persona/BundledPacks.kt`: `BundledPacks.install(context)` installs every zip in `assets/personas/mj` through the store in `BUNDLED` mode (at most 5 MiB, no `user-local`). It runs once per app install or upgrade (keyed on the package last update time in SharedPreferences `persona_bundled`); a pack already installed at the same or a higher version is kept. It is not called from anywhere yet (the main session wires it).
 
-- **The bundled pack is text only.** `app/src/main/assets/personas/mj/mj.zip` (1150 bytes) was built from `tools/persona_studio/personas/mj` with `core.pack.build_pack(..., bundled=True)`: manifest, tokens and coach text, and no stills, clips, audio or font, because the `mj` `assets` folder is empty on purpose and no media was fetched or licence invented. Curating openly licensed media with the studio is a later, human-reviewed step; rebuild the zip then and raise the manifest `version` so installs upgrade.
-- Test: `BundledMjPackTest.kt` validates the committed zip in `BUNDLED` mode, checks it has no media and installs it.
+- **Committed bundled pack:** `app/src/main/assets/personas/mj/mj.zip` holds the populated `mj` starter pack (version 4, two stills and one audio bite, `PD` licence with credit and `sourceUrl`, at most 5 MiB in `BUNDLED` mode; `coach` block unchanged; see 77/2.6).
+- Test: `BundledMjPackTest.kt` validates the committed zip in `BUNDLED` mode, checks its media, provenance and 5 MiB cap, installs it, and verifies upgrading over an installed version 3 pack (77/2.6).
 
 ## 77/2.4 SAF `.zip` import launcher
 
@@ -117,10 +117,20 @@ Kotlin port of `tools/persona_studio/validate.py` in pure `commonMain` (iOS targ
 
 ## 77/2.5 Importer tests against the studio fixtures
 
-`core-persona/src/androidUnitTest/kotlin/com/kbhatiya999/jarvis/core/persona/pack/PackValidatorTest.kt` reads the real zips in `tools/persona_studio/tests/fixtures/` (Gradle runs unit tests with `core-persona` as the working dir) and asserts each bad zip returns exactly its one code and `good_minimal.zip` is valid. It also covers `NOT_ZIP`, `ZIP_TOO_LARGE`, `TOO_MANY_ENTRIES`, `BAD_MANIFEST`, `MISSING_FILE`, `ASSET_TOO_BIG`, `USER_LOCAL_BUNDLED`, an image whose real size contradicts the declared aspect, a spoofed header (declared small, real big) hitting the byte cap, and the PNG, JPEG and WebP header parsers. 12 tests there, 5 in `PackInstallerTest.kt`, 1 in `BundledMjPackTest.kt`. Run: `./gradlew :core-persona:testDebugUnitTest`.
+`core-persona/src/androidUnitTest/kotlin/com/kbhatiya999/jarvis/core/persona/pack/PackValidatorTest.kt` reads the real zips in `tools/persona_studio/tests/fixtures/` (Gradle runs unit tests with `core-persona` as the working dir) and asserts each bad zip returns exactly its one code and `good_minimal.zip` is valid. It also covers `NOT_ZIP`, `ZIP_TOO_LARGE`, `TOO_MANY_ENTRIES`, `BAD_MANIFEST`, `MISSING_FILE`, `ASSET_TOO_BIG`, `USER_LOCAL_BUNDLED`, an image whose real size contradicts the declared aspect, a spoofed header (declared small, real big) hitting the byte cap, and the PNG, JPEG and WebP header parsers. 12 tests there, 5 in `PackInstallerTest.kt`, 2 in `BundledMjPackTest.kt`. Run: `./gradlew :core-persona:testDebugUnitTest`.
 
-- **Not done:** no media curated for `mj`; drawing and activating a pack came in 76/7.1; nothing was run on a device; the zip64 format is refused; a header that lies inside a real zip is covered through the counted reader, not through a hand-forged central directory.
+- **Not done:** animated clips and a custom font are still not bundled for `mj` (two `PD` stills and one `PD` audio bite were added in 77/2.6); drawing and activating a pack came in 76/7.1; nothing was run on a device; the zip64 format is refused; a header that lies inside a real zip is covered through the counted reader, not through a hand-forged central directory.
 
 ## Wiring (main session, 2026-12-12)
 
 `MainActivity` calls `BundledPacks.install` once on a background thread when it starts. `PersonaPluginsScreen.kt` has a "Persona packs" block: the installed packs with Remove, and "Import a pack (.zip)" which launches `PersonaPackImporter` and shows the result (installed, not newer, or the error codes). The stage draws pack art and a pack can be activated (76/7.1).
+
+## 77/2.6 Populated bundled `mj` starter pack (version 4)
+
+`app/src/main/assets/personas/mj/mj.zip` was replaced with a populated `mj` pack (manifest `version` 4, at most 5 MiB for `BUNDLED` mode): two WebP stills (stills/portrait_0.webp and stills/portrait_1.webp inside the zip) and one audio bite (audio/speech_bite.ogg inside the zip), no clips or font, every asset licensed `PD` with non-blank `credit` and `https` `sourceUrl`, and the `coach` block unchanged (`PersonaSkillTest.kt` checks the `coach` block against `GeminiSkill.personaInstructions`). `core-persona/src/androidUnitTest/kotlin/com/kbhatiya999/jarvis/core/persona/pack/BundledMjPackTest.kt` (2 tests) verifies the v4 manifest, asset counts, provenance, 5 MiB cap, `BUNDLED` install, and upgrading an already installed version 3 pack of id `mj` through `PackInstaller`.
+
+## 3.1F GitHub Release persona pack downloads, cited as 77/3.1F
+
+> FUTURE DRAFT
+
+Persona packs would be published as versioned .zip GitHub Release assets alongside a signed packs-index.json index carrying `id`, `name`, `version`, `bytes`, `sha256`, `downloadUrl`, `previewUrl` and `licenseSummary`. An in-app "Fetch from Releases" section in Persona plugins (`PersonaPluginsScreen.kt`) would read the index, stream the chosen zip into the app cache directory with a byte cap and SHA-256 verification, and install it through the existing `PackValidator` (`PackValidator.kt`) and `PersonaPackStore` (`PersonaPackStore.kt`, 25 MB cap), without `adb push` or file picking. Because copyright licences do not cover a real person's likeness or voice, publishing such a pack requires the owner's decision.
