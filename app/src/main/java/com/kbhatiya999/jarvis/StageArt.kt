@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis
 
+import android.content.Context
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.graphics.drawable.AnimatedImageDrawable
@@ -16,12 +17,29 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.viewinterop.AndroidView
+import com.kbhatiya999.jarvis.core.memory.MemorySettings
+import com.kbhatiya999.jarvis.persona.PersonaPacks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+
+/** 76/7.2 A pack with no pictures of its own borrows the persona's photo vault (cached or from the chosen folder), until a filled pack is installed. */
+internal suspend fun borrowedPortrait(context: Context, settings: MemorySettings, personaId: String): android.graphics.Bitmap? = withContext(Dispatchers.IO) {
+    PersonaPhotoRotator.cachedEntries(context, personaId, settings.personaPhotoFolder(personaId)).firstNotNullOfOrNull { PersonaPhotoRotator.decodeEntry(context, it) }
+}
+
+/** 81/1.1 One still picture of the persona for [purpose]: the pack's still (else its clip's first frame), else the borrowed portrait. */
+internal suspend fun personaPicture(context: Context, settings: MemorySettings, personaId: String, purpose: String): ImageBitmap? {
+    val own = withContext(Dispatchers.IO) {
+        val art = PersonaPacks.art(context, personaId, purpose)
+        (art.still ?: art.clip)?.let { BitmapFactory.decodeFile(it.path) }
+    }
+    return (own ?: borrowedPortrait(context, settings, personaId))?.asImageBitmap()
+}
 
 /** What the stage shows: an animated clip, or a picture (a still, or a clip's first frame where it cannot move). */
 internal sealed interface StageFrame {

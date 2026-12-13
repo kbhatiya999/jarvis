@@ -52,9 +52,7 @@ import com.kbhatiya999.jarvis.persona.PersonaPacks
 import com.kbhatiya999.jarvis.core.stage.StageEvents
 import com.kbhatiya999.jarvis.core.stage.StageKit
 import com.kbhatiya999.jarvis.core.stage.StageLevels
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -81,18 +79,14 @@ fun StageScreen(vm: JarvisViewModel) {
     var cueTick by remember { mutableStateOf(0) }
     val art = remember(personaId, purpose) { PersonaPacks.art(context, personaId, purpose ?: StagePurpose.RANDOM_STAGE.key) }
 
-    // 76/7.2 a pack with no pictures of its own borrows the persona's photo vault (cached or from the chosen folder), until a filled pack is installed
-    val borrowed by produceState<android.graphics.Bitmap?>(null, personaId) {
-        value = withContext(Dispatchers.IO) {
-            PersonaPhotoRotator.cachedEntries(context, personaId, memory.settings.personaPhotoFolder(personaId)).firstNotNullOfOrNull { PersonaPhotoRotator.decodeEntry(context, it) }
-        }
-    }
+    // 76/7.2 see borrowedPortrait
+    val borrowed by produceState<android.graphics.Bitmap?>(null, personaId) { value = borrowedPortrait(context, memory.settings, personaId) }
 
     fun quiet() = CallPath.active || StageLevels.input.value > 0.02f || StageLevels.output.value > 0.02f
     fun stageContext() = StageEnvironment.context(context, memory.settings, quiet())
 
     // what happened while the stage was not open (a task just done) is played now instead of the greeting
-    LaunchedEffect(Unit) { presenter.onIntent(StageIntent.Refresh); delay(300); StageEvents.emit(StageEvents.takePending() ?: CoachStageEvent.Wake) }
+    LaunchedEffect(Unit) { LivingStage.woke = true; presenter.onIntent(StageIntent.Refresh); delay(300); StageEvents.emit(StageEvents.takePending() ?: CoachStageEvent.Wake) }
     LaunchedEffect(Unit) {
         StageEvents.events.collect { event ->
             val cue = StageKit.cue(event, stageContext())
