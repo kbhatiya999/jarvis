@@ -109,7 +109,7 @@ class GeminiSkillTest {
 
     @Test fun theModularRegistrySplitsCoreKernelAndDomainSkillsCleanly() {
         val reg = GeminiSkill.registry()
-        assertEquals(listOf("jarvis", "jarvis-coach", "jarvis-audit", "jarvis-ledger", "jarvis-usage"), reg.map { it.name })
+        assertEquals(listOf("jarvis", "jarvis-coach", "jarvis-audit", "jarvis-ledger", "jarvis-usage", "jarvis-persona"), reg.map { it.name })
         for (spec in reg) {
             val text = spec.instructions()
             println("MODULAR_SKILL ${spec.name} v${spec.version} chars=${text.length}")

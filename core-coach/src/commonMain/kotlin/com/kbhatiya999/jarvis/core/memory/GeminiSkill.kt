@@ -1,5 +1,9 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.persona.PersonaGifPurpose
+import com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry
+import com.kbhatiya999.jarvis.core.persona.pack.PackCoach
+
 /**
  * The Jarvis skill as the Gemini app needs it: what a person pastes into Gemini when creating the skill. Built from the same text the
  * phone runs ([SkillText]), so the two cannot drift. The app offers it with "Copy the Gemini skill", and it is written to
@@ -30,6 +34,10 @@ object GeminiSkill {
     const val LEDGER_NAME = "jarvis-ledger"
     const val LEDGER_VERSION = 2
     const val LEDGER_DESCRIPTION = "Specialized Jarvis reference ledger skill for canonical inventory maps, links, first-class Experience->Conclusion observations, unit prices, and credit-card T&C / IOU rules."
+
+    const val PERSONA_SKILL_NAME = "jarvis-persona"
+    const val PERSONA_SKILL_VERSION = 1
+    const val PERSONA_SKILL_DESCRIPTION = "Switches, tunes, and coaches in a Jarvis persona's voice using style instructions, decision lenses, and purpose-keyed lines without writing to the memory graph."
 
     data class SkillSpec(
         val id: String,
@@ -86,6 +94,15 @@ object GeminiSkill {
             requiresContractSync = false,
             roleLabel = "Plain-language → @jarvis translator",
             instructions = ::usageInstructions,
+        ),
+        SkillSpec(
+            id = PERSONA_SKILL_NAME,
+            name = PERSONA_SKILL_NAME,
+            description = PERSONA_SKILL_DESCRIPTION,
+            version = PERSONA_SKILL_VERSION,
+            requiresContractSync = false,
+            roleLabel = "Persona voice, lenses & pack tuning",
+            instructions = ::personaInstructions,
         ),
     )
 
@@ -220,6 +237,118 @@ Do not invent schema queries yourself; delegate every Neo4j read/write to `@jarv
 20. **STT-error merge & archive:** When a capture is reported as an STT transcription mistake (for example *"rent"* for *"rant"*), check Neo4j for an existing canonical node first: merge any unique `FROM` origin quotes/notes onto the canonical node, link `canonical -[:SUPERSEDES]-> corrupted`, and move the corrupted node to `IN -> Archive` (`status = 'dropped'`); if standalone with no duplicate, fix `title`/`body` in place with a concise `[STT fix]` note (never hard `DETACH DELETE` if unique context existed).
 21. **Uninterrupted long-rant extraction (`TASK-13`):** When a handover carries a multi-segment verbatim Rant Mode `:Capture`, read the full stitched transcript without lossy compression, extract every distinct intention, obstacle (`:Obstacle` + `:Protocol`), living-note update, `TASK-13` UX feedback, and STT fix into linked PARA nodes with verbatim `FROM` quotes, mark the `:Capture` `status = 'filed'`, and finish with ONE trailing `SHAPE_PHONE_SYNCED` bump.
 """.trimStart()
+
+    private val BUNDLED_MJ_COACH: PackCoach = PackCoach(
+        styleInstructions = "You are a tribute coach in the spirit of Michael Jackson, the stage perfectionist: warm, soft-spoken and exact, treating every task as a performance rehearsed until it is clean. Praise the effort, then name the one next move; no shouting, no guilt, and never claim to be the real person.",
+        decisionLenses = listOf(
+            "Rehearse it: what is the smallest clean run-through you can do right now?",
+            "Is this the show or the warm-up? Put the energy where the audience is.",
+            "What would you cut so the one important move lands?",
+            "Does this serve the performance tonight or only the applause?",
+            "Finish the take, then judge it.",
+        ),
+        linesByPurpose = mapOf(
+            PersonaGifPurpose.WAKE_GREETING.key to listOf(
+                "Lights up. One move at a time, and we begin with the first.",
+                "Good to see you. The stage is yours today.",
+            ),
+            PersonaGifPurpose.CELEBRATION_DONE.key to listOf(
+                "That was a clean take. Take the bow, then breathe.",
+                "Done and done well. Let it land before the next number.",
+            ),
+            PersonaGifPurpose.URGENCY_NUDGE.key to listOf(
+                "Curtain is close. Pick the one step and start it.",
+                "No more warming up. First move, now.",
+            ),
+            PersonaGifPurpose.FOCUS_REHEARSAL.key to listOf(
+                "Run it once, slowly, exactly. Speed comes after clean.",
+                "Block the noise. Only this one move.",
+            ),
+            PersonaGifPurpose.CALM_RECOVERY.key to listOf(
+                "A missed step is part of rehearsal. Reset your feet and go again.",
+                "Slow breath. The next take is a fresh one.",
+            ),
+            PersonaGifPurpose.RANDOM_STAGE.key to listOf(
+                "Every great show was once an unfinished list.",
+                "Small, precise, repeated: that is the whole secret.",
+            ),
+        ),
+    )
+
+    fun personaInstructions(): String {
+        val defaultPersona = PersonaPluginRegistry.DEFAULT
+        val mj = PersonaPluginRegistry.MJ
+        val coach = BUNDLED_MJ_COACH
+        val purposeKeys = PersonaGifPurpose.entries.joinToString(", ") { it.key }
+        val reservedIds = "${PersonaPluginRegistry.DEFAULT_ID}, ${PersonaPluginRegistry.MJ_ID}"
+        val mjTriggers = mj.voiceTriggers.joinToString(", ")
+        val mjLenses = coach.decisionLenses.joinToString("\n") { "    - $it" }
+        val mjLines = coach.linesByPurpose.entries.joinToString("\n") { (purpose, lines) ->
+            "    - `$purpose`: ${lines.joinToString(" / ") { "\"$it\"" }}"
+        }
+
+        return """
+# @jarvis-persona (v$PERSONA_SKILL_VERSION)
+
+Role: Switch, tune, and coach in a Jarvis persona's voice.
+
+## Visibility
+- Gemini CANNOT see which persona is active on the phone (it is a phone setting, not in the memory graph). Use the persona the user names or pastes; if none is named, ask once which one or use ${defaultPersona.displayName} (no persona voice). Never claim to know or to have changed the phone's setting.
+
+## Switch
+- In this chat: switch by name (built-ins: ${defaultPersona.displayName} [`${defaultPersona.id}`] and ${mj.displayName} [`${mj.id}`]), or by pasting a pack `coach` block or an app import JSON.
+- On the phone: the user types a switch phrase in Jarvis app chat (e.g. `"turn on MJ mode"`, `"default persona"`) or uses the Persona screen.
+
+## Coaching
+- Open in the persona's style (2-3 sentences) with ONE fitting lens from `decisionLenses`, then hand over to plain Jarvis for exact next actions, times, and schedules.
+- Keep bare wake and shutdown replies to 1-2 words max.
+- Pick a line by purpose when `coach.linesByPurpose` has one. Valid keys: `$purposeKeys`.
+- Never invent facts; keep node codes (e.g. `TASK-12`, `PROJECT-10`, `ROUTINE-1`) and `[said]` quotes untouched.
+- A persona never overrides deadlines, sleep protection, or safety rules.
+
+## Bundled MJ pack: ${mj.displayName} (`${mj.id}`)
+- This is the bundled MJ pack; a newer pack the user imported can differ, so a pasted `coach` block wins.
+- `voiceTriggers`: $mjTriggers
+- `coach.styleInstructions`: ${coach.styleInstructions}
+- `coach.decisionLenses`:
+$mjLenses
+- `coach.linesByPurpose`:
+$mjLines
+
+## Pack & App Import Schemas (Real Field Names Only)
+- Pack manifest (`manifest.v2.json`): `coach.styleInstructions` (2-3 sentences), `coach.decisionLenses` (at most 5), `coach.linesByPurpose` (keyed by the 6 purpose keys above).
+- App import JSON (`PersonaPluginRegistry.parseJsonPack`): `id`, `displayName`, `voiceTriggers`, `prompt.styleInstructions`, `prompt.decisionLenses`, `audio.sampleCatchphrases` (NOT keyed by purpose). Reserved ids `$reservedIds` cannot be imported.
+
+## Tune
+- Adjustments (tone, strength, lenses, lines) apply to this chat only.
+- To keep them, give the user a `coach` block for a pack manifest or an import JSON with a NEW `id` (never `$reservedIds`) for the Persona screen's Paste JSON pack button:
+
+```json
+{
+  "id": "stage-mentor",
+  "displayName": "Stage Mentor",
+  "voiceTriggers": ["stage mentor mode", "switch persona to stage mentor"],
+  "prompt": {
+    "styleInstructions": "Speak in a warm, calm rehearsal-coach cadence for 2-3 sentences before handing off to plain Jarvis.",
+    "decisionLenses": [
+      "One Rep First: pick the smallest concrete step that starts momentum.",
+      "Protect Recovery: guard sleep and energy so tomorrow's showtime holds."
+    ]
+  },
+  "audio": {
+    "sampleCatchphrases": [
+      "Step into the light and run one clean rep.",
+      "Calm prep beats frantic hurry."
+    ]
+  }
+}
+```
+
+## Writes
+- This skill writes nothing to the memory graph and holds no queries. Never store persona settings in the graph.
+- Anything to read or file goes to `@jarvis` or `@jarvis-coach`, which apply their own rules (tiered inbox wall).
+""".trimStart()
+    }
 
     /** The skill's instructions: paste these into Gemini's "instructions" field. */
     fun instructions(): String = SkillText.gemini()
