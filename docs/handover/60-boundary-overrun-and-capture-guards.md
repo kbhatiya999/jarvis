@@ -16,7 +16,7 @@ Extends Plan 59 with three high-precision coaching & hygiene safeguards (`jarvis
 - [GeminiSkill.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/GeminiSkill.kt): Bumped `USAGE_VERSION` from `2` to `4` on `jarvis-usage` and appended Rules #17 (`Boundary Overrun Cascade`), #18 (`Capture-time specificity & ephemeral timer gate`), #19 (`Stale ungrounded auto-archive`), and #20 (`STT-error merge & archive`) to `usageInstructions()`.
 
 ### 60/2.1 `ReviewScreen` Stale Ungrounded Archive UI (`:app`)
-- [ReviewScreen.kt](../../app/src/main/java/com/kbhatiya999/jarvis/ReviewScreen.kt): Added `staleClarify = remember { memory.staleClarifyItems() }` and rendered a `Stale ungrounded items (N)` card inside `Triage` (showing item code, `From:` origin quote, and `auditReason`) with a 1-tap `Archive stale` button dispatching `memory.archiveStaleItems(staleClarify)` (`autoReturn = true`).
+- ReviewScreen (removed in 84/9.1): Added `staleClarify = remember { memory.staleClarifyItems() }` and rendered a `Stale ungrounded items (N)` card inside `Triage` (showing item code, `From:` origin quote, and `auditReason`) with a 1-tap `Archive stale` button dispatching `memory.archiveStaleItems(staleClarify)` (`autoReturn = true`).
 
 ### 60/2.2 Living Docs & Verification (`docs/` + Gradle Gates + Pixel)
 - [BEHAVIOR_SPEC.md](../BEHAVIOR_SPEC.md): Documented Boundary Overrun Cascade (`4h` window), `FROM:` origin quote enrichment, Answer-First meta-question guard, `<= 30m` ephemeral timer rule, and `> 7d` stale-clarify voice suppression + **Archive stale** UI.

@@ -6,11 +6,11 @@ Plan source: `.scratch/round1-architecture-audit.md`, `.scratch/round2-blueprint
 
 Tests only; the app behaves exactly as before.
 
-- **`tests/AppSources.kt` (`AppSources`):** the one place guards learn where the app's sources are: `main`, `javaRoot`, `kotlinDir`, `manifest`, `res`, `assets`, `kotlinFiles()` (recursive scan of every app `.kt` file) and `file(name)` (finds `NowScreen.kt` anywhere under `kotlinDir`; a missing name returns the direct path so a guard can assert a file is gone; two files of one name in different packages fail loudly).
+- **`tests/AppSources.kt` (`AppSources`):** the one place guards learn where the app's sources are: `main`, `javaRoot`, `kotlinDir`, `manifest`, `res`, `assets`, `kotlinFiles()` (recursive scan of every app `.kt` file) and `file(name)` (finds NowScreen (removed in 84/9.1) anywhere under `kotlinDir`; a missing name returns the direct path so a guard can assert a file is gone; two files of one name in different packages fail loudly).
 - **Re-pointed:** every guard and test that read `../app/...` (39 test files: `QueueStripGuardTest`, `SettingsLayoutGuardTest`, `ThemeGuardTest`, `BlockGuardTest`, `GeminiTabGuardTest`, `PlanAheadGuardTest`, `HandOffOnlyInGeminiTabGuardTest` and the rest) now goes through `AppSources`; no test hard-codes `../app` any more except the helper itself.
 - **Flat listings made recursive:** `HandOffOnlyInGeminiTabGuardTest.screens()` and `SpeakGateGuardTest` use `AppSources.kotlinFiles()`; `ChatsGuardTest`, `FreeLlmGuardTest`, `BackupRulesGuardTest`, `GeminiLinksTest` take their app roots from `AppSources`.
 - **`HandoverGuardTest`:** a code path written `app/<File>.kt` in a page now resolves to the file anywhere under the app's Kotlin sources.
-- **Verification:** 1,487 tests, 0 failures, before and after (`:shared:testDebugUnitTest --rerun`; Gradle does not track the app sources or the handover pages as inputs, so a plain run says UP-TO-DATE). With `NowScreen.kt` and `QueueSheet.kt` temporarily moved into `app/.../ui/screens/`, every code guard still passed; only handover pages that hand-write the old full path or a `../../app/src/main/java/...` link failed (45, 46, 47, 52), which is the guard doing its job: a move must fix those pages in the same commit.
+- **Verification:** 1,487 tests, 0 failures, before and after (`:shared:testDebugUnitTest --rerun`; Gradle does not track the app sources or the handover pages as inputs, so a plain run says UP-TO-DATE). With NowScreen (removed in 84/9.1) and `QueueSheet.kt` temporarily moved into `app/.../ui/screens/`, every code guard still passed; only handover pages that hand-write the old full path or a `../../app/src/main/java/...` link failed (45, 46, 47, 52), which is the guard doing its job: a move must fix those pages in the same commit.
 - **Trap:** `kotlinFiles()` includes files in sub-packages, so a new sub-package file is scanned by guards that scan everything (`ThemeGuardTest`, `AppButtonGuardTest`, `BlockGuardTest`). Name pins still need the file name to be unique across packages.
 
 The queue guards (`QueueStripGuardTest`, `HandOffOnlyInGeminiTabGuardTest`) were only re-pointed here. Their rewrite for the pill and sheet is part of `76/4.1`, because a guard that asserts a pill and sheet that do not exist yet would fail the build.
@@ -114,7 +114,7 @@ Done in small commits (5.1 to 5.20; the last group moved with 76/5.19 and the mo
 
 ## 76/6.4 A5 Zero-button full-bleed `StageScreen`
 
-`StageScreen.kt` (route `stage`, opened from Settings, Look and Language, Stage) is full-bleed with no button of any kind: a tap pulses the persona, a long press opens Persona plugins, a swipe up opens Today; TalkBack gets the same three as custom actions. A circle of the theme colour stands in for the persona: it scales with the mic and voice levels and plays the cue motion. Pack art, clips and the way onto the stage came in 76/7.1. Nothing has been run on a device.
+StageScreen (removed in 84/9.1) (route `stage`, opened from Settings, Look and Language, Stage) is full-bleed with no button of any kind: a tap pulses the persona, a long press opens Persona plugins, a swipe up opens Today; TalkBack gets the same three as custom actions. A circle of the theme colour stands in for the persona: it scales with the mic and voice levels and plays the cue motion. Pack art, clips and the way onto the stage came in 76/7.1. Nothing has been run on a device.
 
 ## 76/6.5 A5 Procedural sound through `AudioFocus`, off by default
 
@@ -141,7 +141,7 @@ Done in small commits (5.1 to 5.20; the last group moved with 76/5.19 and the mo
 
 ## 76/7.3 No manual stage buttons on Chat or the Stage Alert
 
-"Play MJ Quote" and "Shuffle GIF" are gone from the persona card on Chat (`app/src/main/java/com/kbhatiya999/jarvis/ChatScreen.kt`) and from the full-screen alert (`app/src/main/java/com/kbhatiya999/jarvis/FullScreenPersonaAlertActivity.kt`). Tapping the picture still shuffles it; the alert keeps Lock It In, Snooze and Dismiss. Guard: `StageKitGuardTest`.
+"Play MJ Quote" and "Shuffle GIF" are gone from the persona card on Chat (ChatScreen (removed in 84/9.1)) and from the full-screen alert (`app/src/main/java/com/kbhatiya999/jarvis/FullScreenPersonaAlertActivity.kt`). Tapping the picture still shuffles it; the alert keeps Lock It In, Snooze and Dismiss. Guard: `StageKitGuardTest`.
 
 ## 76/7.4 Setup step text from `SetupRegistry`
 
@@ -149,8 +149,8 @@ Every Setup step's title, sentence and "Why?" text, and each part's note, live i
 
 ## 76/7.5 Unfolded-screen faults: Stage crop, chat header title, settings search
 
-- **Stage crop (`StageArt.kt`, `StageScreen.kt`):** the pack still and the borrowed photo-vault portrait (both `ContentScale.Crop`) now align to `Alignment.TopCenter`, so a 9:16 portrait does not lose the head on a near-square screen. Animated clips are still centre-cropped.
-- **Chat header title (`ChatScreen.kt`, `PersonaPluginsScreen.kt`):** `ChatScreen` measures the header width with `BoxWithConstraints` and passes `showLabel = maxWidth >= 380.dp` to `PersonaTopBarBadge`; narrower headers (such as ~355 dp beside the open queue pane) show the thumbnail only (keeping click and content description, falling back to the label if no thumbnail is cached) while 380 dp and wider keep the full badge.
+- **Stage crop (`StageArt.kt`, StageScreen (removed in 84/9.1)):** the pack still and the borrowed photo-vault portrait (both `ContentScale.Crop`) now align to `Alignment.TopCenter`, so a 9:16 portrait does not lose the head on a near-square screen. Animated clips are still centre-cropped.
+- **Chat header title (ChatScreen (removed in 84/9.1), `PersonaPluginsScreen.kt`):** `ChatScreen` measures the header width with `BoxWithConstraints` and passes `showLabel = maxWidth >= 380.dp` to `PersonaTopBarBadge`; narrower headers (such as ~355 dp beside the open queue pane) show the thumbnail only (keeping click and content description, falling back to the label if no thumbnail is cached) while 380 dp and wider keep the full badge.
 - **Settings search (`SettingsScreen.kt`):** added `Stage` (`"stage"`), `Logs` (`"logs"`), and `Run setup again` (`"setup"`, clearing `setupHidden` on tap) to `SettingsSearchResults`. Guard: `SettingsSearchGuardTest`.
 
 ## 76/8.1 Stealth Mode
@@ -164,4 +164,4 @@ One switch, `MemorySettings.stealthMode` (off by default): the eye icon in the c
 - **Off:** the full-screen alert draws the pack's still full-bleed, cropped from the top, with the headline and buttons over it.
 - **Remaining:** free text the user types into compose/search fields or database login/URL setup fields on `MemoryLoginScreen` while open, plus developer/diagnostic views (`AdvancedScreen` snapshot, `CallsScreen`, `LogsScreen`), stay readable.
 
-The stage screen itself shows no art, persona name or headline while stealth is on, and its context carries the flag so no stage sound plays (`StageScreen.kt`, `StageEnvironment.kt`).
+The stage screen itself shows no art, persona name or headline while stealth is on, and its context carries the flag so no stage sound plays (StageScreen (removed in 84/9.1), `StageEnvironment.kt`).

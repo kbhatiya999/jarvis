@@ -23,16 +23,6 @@ class SettingsLayoutGuardTest {
         return source.substring(start, next)
     }
 
-    @Test fun theThreeDotsAreShortAndEndWithSettings() {
-        val chat = code("ChatScreen.kt")
-        val menu = chat.substringAfter("OverflowMenu { close ->").substringBefore("\n        }\n")
-        val labels = Regex("""MenuItem\(([^)]*?)\) \{""").findAll(menu).map { it.groupValues[1] }.toList()
-        assertTrue(labels.size in 2..9, "a handful of items, not a list: ${labels.size}")
-        assertTrue("Settings" in labels.last() && "MenuDivider()" in menu, "Settings is the way out, last, after a line: $labels")
-        for (gone in listOf("Gemini Live", "Refresh basics from Gemini", "Check what the phone did", "Send what is waiting")) assertTrue(labels.none { gone in it }, "$gone moved to the Gemini tab (36/2.1)")
-        for (gone in listOf("\"Accounts\"", "Essential settings", "Next look around")) assertTrue(gone !in menu, "$gone is not in the menu any more (24/2.1)")
-    }
-
     @Test fun theDailyThingsAreAtTheTopOfSettingsWithNoPageBetween() {
         val settings = body(code("SettingsScreen.kt"), "SettingsScreen")
         assertTrue(settings.indexOf("EveryDayRows(vm)") in 0 until settings.indexOf("PrefRow("), "Every day is the first section, before any row that opens a page")
@@ -83,22 +73,20 @@ class SettingsLayoutGuardTest {
         assertTrue("\"gemini-connector\"" in settings && "\"gemini-skill\"" in settings && "\"gemini-automation\"" in settings, "Connector, Skill, and Automation sit directly in Settings")
         val automation = body(code("GeminiAutomationScreen.kt"), "GeminiAutomationScreen")
         assertTrue("\"Jarvis accessibility\"" in automation && "SettingRow(\"gemini-fill\", vm)" in automation, "GeminiAutomationScreen holds Jarvis accessibility and automation toggles")
-        val tab = code("GeminiTabScreen.kt")
-        assertTrue("accessibility" in tab && "openAccessibilitySettings(" in tab && "startGeminiTest()" in tab, "Sync holds Reconnect + accessibility button + Test connection")
-        assertTrue("Talk in Gemini" !in tab && "talkInGemini" !in tab && "micInGemini" !in tab, "Talk in Gemini removed from Sync")
-        val accounts = code("AccountsScreen.kt")
-        assertTrue("KeysTab(vm)" in accounts && "GoogleUsersBlock" !in accounts && "GeminiAppStatusRows" !in accounts && "memory-login" !in accounts && "free-tiers" !in accounts, "API keys stays strictly KeysTab")
     }
 
     @Test fun everyScreenCanBeReachedAndEveryLinkLeadsToAScreen() {
         val main = code("MainActivity.kt")
-        val routes = Regex("""vm\.screen == "([a-z-]+)"""").findAll(main.substringAfter("keyScreen -> KeyScreen(vm)").substringBefore("else -> ChatScreen(vm)")).map { it.groupValues[1] }.toSet()
+        val routes = Regex("""vm\.screen == "([a-z-]+)"""").findAll(main.substringAfter("keyScreen -> KeyScreen(vm)").substringBefore("else -> com.kbhatiya999.jarvis.living.LivingShell(vm)")).map { it.groupValues[1] }.toSet() +
+            Regex("\"([a-z-]+)\"").findAll(code("LivingShell.kt").substringAfter("LIVING_SCREENS: Set").substringBefore(")")).map { it.groupValues[1] }
         val opened = Regex("""vm\.open\("([a-z-]+)"""").findAll(allCode).map { it.groupValues[1] }.toSet() +
             (if ("vm.openItem(" in allCode) setOf("item") else emptySet())
         val tabs = setOf("now", "review", "para")
         val aliases = setOf("active", "mind", "today", "plan")
         assertEquals(emptySet(), opened - routes, "a link opens a screen that is not routed")
-        assertEquals(emptySet(), routes - opened - tabs - aliases, "a screen nothing links to")
+        // 84/9.1 the living shell's own places are reached by its routes, and by the old names from notifications and voice
+        val living = Regex("\"([a-z-]+)\"").findAll(code("LivingShell.kt").substringAfter("LIVING_SCREENS: Set").substringBefore(")")).map { it.groupValues[1] }.toSet()
+        assertEquals(emptySet(), routes - opened - tabs - aliases - living, "a screen nothing links to")
         for (page in listOf("talking", "privacy", "permissions", "advanced", "jarvis", "coaching-limits", "gemini-connector", "gemini-skill", "gemini-automation", "accounts", "google-account", "languages", "appearance", "persona-plugins", "memory", "free-tiers", "models", "calls")) assertTrue(page in opened, "$page is linked")
         assertTrue("people" !in opened && "contacts" !in opened, "41/3.2 People & Contacts removed")
     }

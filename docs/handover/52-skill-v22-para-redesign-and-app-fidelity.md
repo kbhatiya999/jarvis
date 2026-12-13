@@ -25,8 +25,8 @@ Aligns Skill v22 (`SKILL_VERSION = "22"`, `SCHEMA_VERSION = 5`) and the Android/
 ### 52/2.2 `NowScreen`, `Memory.nowState` & `ItemDetailScreen` Fidelity
 - Updated `NowPicker.anchorStrip` (`shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/NowPicker.kt`) to label standalone prep pills `"Prep: <title>"` (and `"Before <title>: <hurdle/need>"` when blockers/needs exist), surfaced in `NowScreen` Block 1 with `Memory.ackReady`.
 - Updated `Memory.nowState` (`shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/Memory.kt`) to filter `(it.routines + it.ruleRoutines)` through midnight-safe `RoutineSchedule.slots` and sanitize stale `reported` values on prior-day caches.
-- Updated `app/src/main/java/com/kbhatiya999/jarvis/NowScreen.kt` expanded routine rows to display formatted `winStart–winEnd` (or `timeAnchor`) alongside `"Essential"` while leaving collapsed state and 3-block layout untouched.
-- Added read-only `"Prep lead: ${lead}m before"` display on `ItemDetail` / `app/src/main/java/com/kbhatiya999/jarvis/ItemDetailScreen.kt`.
+- Updated NowScreen (removed in 84/9.1) expanded routine rows to display formatted `winStart–winEnd` (or `timeAnchor`) alongside `"Essential"` while leaving collapsed state and 3-block layout untouched.
+- Added read-only `"Prep lead: ${lead}m before"` display on `ItemDetail` / ItemDetailScreen (removed in 84/9.1).
 
 ### 52/3.1 Skill v22 Read & Audit Queries (`Q_PARA_ALL`, `Q_AUDIT`, `Q_TODAY_2`)
 - Added `geminiPart` queries `Q_PARA_ALL` (`query.paraAll`) and `Q_AUDIT` (`query.audit`) to `SkillParts.QUERIES` (`shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/SkillParts.kt`).

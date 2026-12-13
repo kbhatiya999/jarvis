@@ -183,25 +183,6 @@ class HandOverEverythingTest {
 
     private val tab get() = AppSources.file("GeminiTabScreen.kt").readText()
 
-    @Test fun theTabHasAQuestionMarkWithAShortHelp() {
-        assertTrue("action = { HelpIconButton { help = true } }" in tab, "the ? is in the top bar")
-        assertTrue("HandOverHelp.LINES" in tab && "HandOverHelp.TITLE" in tab)
-        assertTrue(HandOverHelp.LINES.size <= 3 && HandOverHelp.LINES.all { it.length <= 110 }, "a few short lines, no wall of text")
-        val text = HandOverHelp.LINES.joinToString(" ")
-        assertTrue("Waiting" in text && "Queue" in text && "Hand over" in text && "do not have to queue first" in text)
-        assertTrue("fun HelpIconButton(" in AppSources.file("UiKit.kt").readText(), "a kit icon button")
-    }
-
-    @Test fun theTabReadsTopToBottomListQueueThenHandOverAndQueueIsGreenAndShowsQueued() {
-        val waiting = tab.substringAfter("Block(\"Waiting\")").substringBefore("if (failedCount > 0)")
-        assertTrue(waiting.indexOf("QueueButton(\"file") in 1 until waiting.indexOf("\"Open App\""), "Queue comes before handover buttons")
-        assertTrue("\"Open Web\"" in waiting && "\"Copy\"" in waiting, "Sync tab exposes App, Web, and Copy handover buttons")
-        assertTrue("tray.forEach" in waiting.substringBefore("QueueButton("), "the list is first")
-        assertTrue("ButtonKind.Done, enabled = !queued" in tab && "\"Queued: \$what\"" in tab, "green, and a second tap is not possible: it shows as queued")
-        assertTrue(Regex("""memory\.isQueued\(Memory\.SORT_REQUEST\)""").containsMatchIn(tab) && "memory.handOffBacklog(" in tab)
-        assertFalse("fillMaxWidth" in tab)
-    }
-
     @Test fun copyOnlyCopiesBundleWithoutLaunchingAndSyncDrainClearsSentQueue() = runBlocking<Unit> {
         val r = rig(talksWaiting = 1, basicsAtMs = t0 - 60_000L)
         r.m.changesReady(ChangesReady.Ready("talk-1", 1, 0, t0 - 5000L))

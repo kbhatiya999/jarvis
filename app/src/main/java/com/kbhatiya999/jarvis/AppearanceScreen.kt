@@ -50,9 +50,8 @@ fun AppearanceScreen(vm: JarvisViewModel) {
             PrefSwitch("Stage sounds", if (stageSettings.stageSound) "Short sounds on stage cues; never during a call or a voice session" else "Off", stageSettings.stageSound) { stageSettings.stageSound = it }
             PrefSwitch("Ambient motion", if (stageSettings.stageAmbient) "The persona keeps moving gently" else "Off: the persona moves only on a cue", stageSettings.stageAmbient, last = true) { stageSettings.stageAmbient = it }
         }
-        // 84/1.1 the living world UI (preview until the switch-over) and how long a workspace switch shows the persona
-        Block("New interface") {
-            PrefSwitch("Living world", if (stageSettings.livingUi) "The work layer over the persona's world" else "Off: the classic screens", stageSettings.livingUi) { stageSettings.livingUi = it; vm.go(null) }
+        // 84/1.1 how long a workspace switch shows the persona
+        Block("Reveal") {
             Text("Reveal on a workspace switch")
             PrefChoice(listOf("quick" to "Quick", "peek" to "Peek", "linger" to "Linger"), stageSettings.revealSpeed) { stageSettings.revealSpeed = it }
             Hint("Opening the app, Done and Peek always show the persona for a moment. Tap the screen to skip. Stealth never opens the work layer.")

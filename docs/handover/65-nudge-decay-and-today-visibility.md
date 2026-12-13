@@ -16,8 +16,8 @@ App-layer signal-to-noise improvements (`0` live graph mutations; pure KMP `:sha
 
 ### 65/1.2 Unset `DayMode` Selector, `AskWindow` Badge & Overdue Nudges UI (`:shared` + `app/`)
 - [Memory.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/Memory.kt) & [AskWindows.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/AskWindows.kt): Updated `currentDayMode()` and `isDayModeConfirmedToday()` to check live `WorkingSet.activeDayMode(now)` when local confirmation is absent, added `Memory.afterMorningWake()` (comparing local clock against today's `wake` anchor or `Morning.START_HOUR`), and added `AskWindows.status(...)` + `Memory.askWindowStatus()` (`ACTIVE` / `QUIET` / `NONE`).
-- [NowScreen.kt](../../app/src/main/java/com/kbhatiya999/jarvis/NowScreen.kt): Added the clickable `AskWindow` status `Chip` (`"AskWindow: Active|Quiet|None"` -> `"coaching-limits"`), the post-wake 1-tap `Office` / `WFH` / `Weekend` `ChoiceChip` selector when `!isDayModeConfirmedToday() && afterMorningWake()`, and the compact `"Overdue nudges (N) · Review"` link in Block 2.
-- [ReviewScreen.kt](../../app/src/main/java/com/kbhatiya999/jarvis/ReviewScreen.kt): Added the `"Overdue nudges (N)"` triage block in `Triage` listing decayed undated tasks with `→ Week` and `→ Future` horizon actions (`Memory.setHorizon`) and row tap to `ItemDetailScreen`.
+- NowScreen (removed in 84/9.1): Added the clickable `AskWindow` status `Chip` (`"AskWindow: Active|Quiet|None"` -> `"coaching-limits"`), the post-wake 1-tap `Office` / `WFH` / `Weekend` `ChoiceChip` selector when `!isDayModeConfirmedToday() && afterMorningWake()`, and the compact `"Overdue nudges (N) · Review"` link in Block 2.
+- ReviewScreen (removed in 84/9.1): Added the `"Overdue nudges (N)"` triage block in `Triage` listing decayed undated tasks with `→ Week` and `→ Future` horizon actions (`Memory.setHorizon`) and row tap to `ItemDetailScreen`.
 
 ---
 

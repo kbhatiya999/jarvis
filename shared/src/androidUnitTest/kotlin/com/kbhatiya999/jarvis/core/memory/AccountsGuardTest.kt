@@ -12,7 +12,7 @@ class AccountsGuardTest {
 
     @Test fun accountsHasThreeDoorsAndARoute() {
         assertTrue("vm.open(\"accounts\", \"settings\")" in code("SettingsScreen.kt"), "Settings has an Accounts & free tiers row")
-        assertTrue("MenuItem(\"Accounts\")" !in code("ChatScreen.kt") && "MenuItem(\"Settings\")" in code("ChatScreen.kt"), "24/2.1 the three dots lead to Settings, where Accounts & free tiers is")
+        assertTrue("vm.open(\"settings\"" in code("LivingSettingsSheet.kt"), "the living sheet leads to Settings, where Accounts & free tiers is")
         assertTrue("SettingEntry(\"accounts\"" in code("SettingControls.kt"), "Essentials can show Accounts")
         assertTrue("vm.screen == \"accounts\" -> AccountsScreen(vm)" in code("MainActivity.kt"), "the route")
     }
@@ -37,15 +37,6 @@ class AccountsGuardTest {
         val catalog = code("SettingControls.kt")
         val entry = catalog.substring(catalog.indexOf("SettingEntry(\"gemini-account\""), catalog.indexOf("SettingEntry(\"gemini-in-browser\""))
         assertTrue("OutlinedTextField" in entry && "addGoogleEmail(email)" in entry && "isEmail(email)" in entry, "an email field that validates and saves")
-    }
-
-    /** 36/2.1 (was 11/6 and 14/9: Gemini as two round icons and a menu item): the top bar keeps search, active and quiet; nothing of Gemini is on the chat screen or in the kit's icons. */
-    @Test fun theTopBarHasNoGeminiIconsAndTheChatMenuHasNoGeminiItems() {
-        val chat = code("ChatScreen.kt")
-        for (piece in listOf("SearchIconButton(", "ActiveIconButton(", "QuietIconButton(")) assertTrue(piece in chat, "$piece is in the bar")
-        for (gone in listOf("GeminiMicIconButton", "GeminiTargetIconButton", "MenuItem(\"Gemini Live\")", "vm.talkInGemini()", "vm.micInGemini()", "GeminiWaiting(", "HandOffCard(")) assertFalse(gone in chat, "$gone moved to the Gemini tab (36/2.1)")
-        val kit = AppSources.file("UiKit.kt").readText()
-        assertFalse("fun GeminiMicIconButton(" in kit || "fun GeminiTargetIconButton(" in kit, "the kit has no Gemini bar icons")
     }
 
     /** 11/6.2: Accounts shows accounts and keys only: no model results, allowances or model tests (those are on the Models page). */

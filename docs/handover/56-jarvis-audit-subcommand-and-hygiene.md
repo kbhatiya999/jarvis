@@ -15,8 +15,8 @@ Adds the `@jarvis audit` Skill v23 command, additive `SCHEMA_VERSION = 5`-safe a
 - Updated `Memory.stalledProjects()` (`(it.nextActions ?: it.openTasks) == 0`), added `Memory.auditMarkedItems()`, and extended `Memory.handOffPlan(mode)` to support `"audit"` in [Memory.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/Memory.kt).
 
 ### 56/2.1 `ReviewScreen` & `ItemDetailScreen` Calm Hooks (`:app`)
-- Added `AppButton("Audit graph", ButtonKind.Open, compact = true)` beside `"Plan week"` in the header `FlowRow` (`memory.handOffPlan("audit")`) and a calm `"Marked for audit (N)"` section in `Triage` (tapping through to `"item"` inspector with `Chip(auditMark, ChipKind.Warn)`) in [ReviewScreen.kt](../../app/src/main/java/com/kbhatiya999/jarvis/ReviewScreen.kt).
-- Added a calm `Audit: <mark>` `Chip` and `"Audit note: <reason>"` subtitle in [ItemDetailScreen.kt](../../app/src/main/java/com/kbhatiya999/jarvis/ItemDetailScreen.kt), leaving `NowScreen.kt` and `ParaScreen.kt` untouched.
+- Added `AppButton("Audit graph", ButtonKind.Open, compact = true)` beside `"Plan week"` in the header `FlowRow` (`memory.handOffPlan("audit")`) and a calm `"Marked for audit (N)"` section in `Triage` (tapping through to `"item"` inspector with `Chip(auditMark, ChipKind.Warn)`) in ReviewScreen (removed in 84/9.1).
+- Added a calm `Audit: <mark>` `Chip` and `"Audit note: <reason>"` subtitle in ItemDetailScreen (removed in 84/9.1), leaving NowScreen (removed in 84/9.1) and ParaScreen (removed in 84/9.1) untouched.
 
 ### 56/3.1 Enriched `Q_PARA_ALL` & Multi-`CALL` PARA+GTD `Q_AUDIT` (`SkillParts.kt`)
 - Enriched `Q_PARA_ALL` (`geminiPart("query.paraAll")`) in [SkillParts.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/SkillParts.kt) with `open_ended`, `waiting_on`, `wake_at`, `migration_count`, `created_at`, `updated_at`, `audit_mark`, `audit_reason`, `audit_at`, and single-pass `reduce` `last_event_at` on `wants`.

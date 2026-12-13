@@ -32,7 +32,7 @@ Written after the code (baseline checkpoint before the multi-module restructure,
 
 ## 75/2.2 Screens
 
-- **`app/PersonaPluginsScreen.kt`:** the Persona plugins settings page (reached from Settings or the "MJ MODE" pill; `vm.screen == "persona-plugins"` in `app/MainActivity.kt`) with persona list, stage visuals, audio vault and trim, and GIF vault controls. `PersonaTopBarBadge` is the avatar plus badge pill on Now, Review, Structure (`app/ParaScreen.kt`) and Chat.
+- **`app/PersonaPluginsScreen.kt`:** the Persona plugins settings page (reached from Settings or the "MJ MODE" pill; `vm.screen == "persona-plugins"` in `app/MainActivity.kt`) with persona list, stage visuals, audio vault and trim, and GIF vault controls. `PersonaTopBarBadge` is the avatar plus badge pill on Now, Review, Structure (ParaScreen (removed in 84/9.1)) and Chat.
 - **Stage cards:** Now ("Showtime Ready" with Play quote and Stage alert), Chat ("MJ MODE" card with Hide stage and Shuffle GIF), Review ("Man in the Mirror" banner), and persona area copy on Structure; all hidden for the `default` plugin.
 - **`app/QueueSheet.kt`:** the queue action label comes from the plugin (`uiCopy.queueActionLabel`, "Cueing..." while working), default "Process". The strip's urgency levels are unchanged here.
 - **`app/SettingsScreen.kt`:** a "Persona plugins" row; `SettingsLayoutGuardTest` updated for the new page and row.

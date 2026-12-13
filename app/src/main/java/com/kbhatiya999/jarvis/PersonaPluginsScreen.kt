@@ -55,43 +55,6 @@ internal fun personaSummary(settings: MemorySettings): String {
 }
 
 /**
- * Plan 75 (#32): Top-bar persona indicator (`"MJ MODE"` or active plugin badge + cached stage thumbnail).
- * Renders cleanly with `Ui` tokens (no hardcoded colors) and opens `"persona-plugins"` on tap.
- */
-@Composable
-fun PersonaTopBarBadge(vm: JarvisViewModel, originScreen: String? = null, showLabel: Boolean = true) {
-    val context = LocalContext.current
-    val settings = vm.jarvis.memory.settings
-    settings.live()
-    if (settings.stealthMode) return // 76/8.1 no persona art while stealth is on
-    val plugin = settings.activePersonaPlugin()
-    val badge = plugin.badgeLabel ?: return
-    val photoFolder = settings.personaPhotoFolder(plugin.id)
-    val thumb = remember(plugin.id, photoFolder) {
-        PersonaPhotoRotator.cachedEntries(context, plugin.id, photoFolder)
-            .firstOrNull()
-            ?.let { PersonaPhotoRotator.decodeEntry(context, it) }
-    }
-    Row(
-        modifier = Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) {
-            vm.open("stage", originScreen) // 76/7.1 the badge is the way onto the stage; a long press there opens the persona settings
-        },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        thumb?.let { bmp ->
-            Image(
-                bitmap = bmp.asImageBitmap(),
-                contentDescription = "${plugin.displayName} stage visual",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)),
-            )
-        }
-        if (showLabel || thumb == null) Chip(badge, ChipKind.Warn)
-    }
-}
-
-/**
  * Plan 75 (#32): Extensible Multi-Persona Plugin manager (`PersonaPlugin` + `PersonaPluginRegistry`),
  * featuring built-in `default` and `mj` (Michael Jackson Stage) plugins, Wikimedia/SAF rotating visuals,
  * 3-tier Audio Vault, and JSON/SAF plugin pack import.

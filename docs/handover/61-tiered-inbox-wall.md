@@ -15,5 +15,5 @@ Introduces a strict two-tier `inboxWall` write boundary (`SCHEMA_VERSION = 5` un
 - [Memory.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/Memory.kt) & [GeminiPromptComposer.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/GeminiPromptComposer.kt): Updated `applyDirectKnobUpdate`, `setDayMode`/`voiceSetDayMode` (`persistDirectDayMode`), and `flushQueue()` to execute Tier A writes directly (queueing offline under `TieredWall.KIND` and falling back to Tier B Chrome handover only when ineligible or missing from Neo4j), and noted Tier A `:PhoneChange {status: 'applied'}` audit nodes in `GeminiPromptComposer.compose`.
 
 ### 61/1.3 `ReviewScreen` Progress Copy & Live Verification (`:app` + Gradle + Pixel)
-- [ReviewScreen.kt](../../app/src/main/java/com/kbhatiya999/jarvis/ReviewScreen.kt): Changed `onDirectEssential` status text from `"Opening Gemini…"` to `"Saving…"`.
+- ReviewScreen (removed in 84/9.1): Changed `onDirectEssential` status text from `"Opening Gemini…"` to `"Saving…"`.
 - Verified `:shared:testDebugUnitTest`, `:shared:compileKotlinIosArm64`, `:app:assembleDebug`, `:app:lintDebug`, signed release build (`versionCode=3650020`), and live Pixel `Flexible` toggle on `ROUTINE-23` (`I/TieredWall: Tier A direct write ... in 566ms (sync=93) -> :PhoneChange(applied)`, zero Chrome launch).

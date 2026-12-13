@@ -14,11 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,7 +22,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -59,14 +54,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.kbhatiya999.jarvis.core.memory.GeminiLinks
-import com.kbhatiya999.jarvis.core.presenter.Destination
-import com.kbhatiya999.jarvis.core.presenter.ShellState
-import com.kbhatiya999.jarvis.core.presenter.SpatialResolver
-import com.kbhatiya999.jarvis.core.presenter.UiShellContract
-import com.kbhatiya999.jarvis.core.presenter.WidthClass
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.width
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModelProvider
@@ -90,11 +78,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         absorbIntent(intent)
-        // 76/7.1 with a persona on stage, opening the app from its icon starts on the stage; a swipe up goes to Now, Back to the chat
-        if (savedInstanceState == null && intent?.action == Intent.ACTION_MAIN && intent.getStringExtra(EXTRA_OPEN) == null && !intent.getBooleanExtra(EXTRA_TALK, false) &&
-            AndroidPlatform.jarvis(this).memory.settings.activePersonaPluginId != com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID &&
-            !AndroidPlatform.jarvis(this).memory.settings.stealthMode
-        ) ViewModelProvider(this)[JarvisViewModel::class.java].open("stage")
         enableEdgeToEdge()
         ThemeStore.init(this) // before the first screen: the colours are chosen before anything is drawn
         AndroidPlatform.jarvis(this)
@@ -115,8 +98,6 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = palette.colorScheme()) {
                 Surface(Modifier.fillMaxSize(), color = Ui.Background) {
                     val vm: JarvisViewModel = viewModel()
-                    // The Wake button in the middle of the bottom bar works from every screen (09/3.6).
-                    val wake = rememberWakeButton(vm)
                     // Any text on any screen can be selected and copied (long-press); the chat list scopes it per message (see ChatScreen).
                     // Jarvis opens once it has a key for every required provider (Gemini; Groq, OpenRouter, and NVIDIA are optional): this screen asks for each missing one, with the page that makes it.
                     val keyScreen = vm.jarvis.apiKey.observe().isNullOrBlank() || vm.editingKey || vm.jarvis.memory.settings.live().missingKeys().isNotEmpty()
@@ -126,40 +107,10 @@ class MainActivity : ComponentActivity() {
                         LocalPageScrollStore provides vm.pageScrollOffsets,
                     ) {
                     SelectionContainer {
-                    // 76/4.2 One adaptive shell: the layout is decided by UiShellContract, never by a screen. Under 600 dp: one pane, the tabs in a bottom row, the queue sheet over the page.
-                    // From 600 dp (the unfolded inner display, a tablet): two panes, the tabs in a rail on the left, the queue sheet beside the page.
-                    // 84/1.2 the living shell draws its own dock, pill and panes
-                    val living = !keyScreen && vm.jarvis.memory.settings.live().livingUi && vm.screen in com.kbhatiya999.jarvis.living.LIVING_SCREENS
-                    val topLevel = !keyScreen && !living && UiShellContract.isTopLevel(vm.screen)
-                    val imeUp = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
-                    var queueOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                    val layout = UiShellContract.layout(
-                        ShellState(sheet = if (queueOpen && topLevel) Destination.QueueSheet else null),
-                        androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp,
-                    )
-                    val wide = layout.width == WidthClass.EXPANDED
-                    val navTab = UiShellContract.navTab(vm.screen)
-                    Row(Modifier.fillMaxSize()) {
-                    if (topLevel && !imeUp && wide) NavRail(selected = navTab, awake = wake.awake, onSelect = { vm.go(if (it == "chat") null else it) }, onWake = wake.onTap)
-                    androidx.compose.foundation.layout.Column(Modifier.weight(1f).fillMaxSize()) {
-                        if (topLevel && !imeUp) QueuePill(vm) { queueOpen = !queueOpen } // 76/4.1 the "N queued" pill: the only way to the queue sheet
-                        // while the pill shows, it has taken the status bar's room: the page below must not leave it again
-                        val pillShown = topLevel && !imeUp && UiShellContract.pill(observeQueue(vm)).visible
-                        androidx.compose.foundation.layout.Box(
-                            Modifier.weight(1f)
-                                .let { if (pillShown) it.consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.statusBars) else it }
-                                .let { if (topLevel && !imeUp && !wide) it.consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.navigationBars) else it },
-                        ) {
+                    // 84/9.1 one shell: the living UI, with the settings and setup forms over it
                     when {
                         keyScreen -> KeyScreen(vm)
-                        living -> com.kbhatiya999.jarvis.living.LivingShell(vm)
-                        vm.screen == "now" || vm.screen == "today" || vm.screen == "mind" -> NowStageBackdrop(vm) { NowScreen(vm) }
-                        vm.screen == "day-plan" -> DayPlanScreen(vm)
-                        vm.screen == "item" -> ItemDetailScreen(vm)
-                        vm.screen == "review" || vm.screen == "plan" -> ReviewScreen(vm)
-                        vm.screen == "para" -> ParaScreen(vm)
-                        vm.screen == "gemini" -> GeminiTabScreen(vm)
-                        vm.screen == "journal" -> JournalScreen(vm)
+                        vm.screen in com.kbhatiya999.jarvis.living.LIVING_SCREENS -> com.kbhatiya999.jarvis.living.LivingShell(vm)
                         vm.screen == "settings" -> SettingsScreen(vm)
                         vm.screen == "essentials-edit" -> EssentialsEditScreen(vm)
                         vm.screen == "jarvis" || vm.screen == "active" -> SpeakUpScreen(vm)
@@ -170,7 +121,6 @@ class MainActivity : ComponentActivity() {
                         vm.screen == "routine" -> RoutineScreen(vm)
                         vm.screen == "appearance" -> AppearanceScreen(vm)
                         vm.screen == "persona-plugins" -> PersonaPluginsScreen(vm)
-                        vm.screen == "stage" -> StageScreen(vm)
                         vm.screen == "models" -> ModelsScreen(vm)
                         vm.screen == "accounts" -> AccountsScreen(vm)
                         vm.screen == "models-allowed" -> AllowedModelsScreen(vm)
@@ -191,23 +141,7 @@ class MainActivity : ComponentActivity() {
                         vm.screen == "logs" -> LogsScreen(vm)
                         vm.screen == "calls" -> CallsScreen(vm)
                         vm.screen == "setup" -> SetupScreen(vm)
-                        else -> ChatScreen(vm)
-                    }
-                        if (layout.sheet != null && layout.placement == SpatialResolver.SheetPlacement.OVERLAY) {
-                            // narrow window: the sheet slides over the page; a tap outside closes it
-                            Box(Modifier.fillMaxSize().background(Ui.Text.copy(alpha = 0.25f)).clickable(onClickLabel = "Close the queue") { queueOpen = false })
-                            Box(Modifier.align(Alignment.BottomCenter)) { QueueSheet(vm) { queueOpen = false } }
-                        }
-                        }
-                        if (topLevel && !imeUp && !wide) BottomBar(
-                            selected = navTab,
-                            awake = wake.awake, onSelect = { vm.go(if (it == "chat") null else it) }, onWake = wake.onTap,
-                        )
-                    }
-                    if (layout.sheet != null && layout.placement == SpatialResolver.SheetPlacement.BESIDE) {
-                        // wide window: the sheet is the second pane, beside the page
-                        androidx.compose.foundation.layout.Column(Modifier.width(380.dp).fillMaxHeight().well(0.dp).safeDrawingPadding()) { QueueSheet(vm) { queueOpen = false } }
-                    }
+                        else -> com.kbhatiya999.jarvis.living.LivingShell(vm)
                     }
                     }
                     }

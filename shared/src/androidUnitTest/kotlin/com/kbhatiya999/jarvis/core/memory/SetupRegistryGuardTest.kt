@@ -41,7 +41,7 @@ class SetupRegistryGuardTest {
 
     @Test fun everyIntentStepNamesItsIntentAndEveryVisibleStepOpensARealScreen() {
         assertTrue(steps.filter { it.mode == AutomationMode.AUTO_INTENT }.all { it.intent != null })
-        for (st in steps.filter { it.visible }) assertTrue(st.route != null && "vm.screen == \"${st.route}\"" in main, "${st.id}: the screen ${st.route} exists")
+        for (st in steps.filter { it.visible }) assertTrue(st.route != null && "vm.screen == \"${st.route}\"" in main || "\"${st.route}\"" in AppSources.file("LivingShell.kt").readText().substringAfter("LIVING_SCREENS: Set"), "${st.id}: the screen ${st.route} exists")
     }
 
     @Test fun stubsStayHiddenEverywhere() {

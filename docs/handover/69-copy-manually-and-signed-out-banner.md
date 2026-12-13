@@ -11,6 +11,6 @@
 
 - **Shared signed-out / disconnected check (`Memory.kt`):**
   - Added `Memory.isMemorySignedOut()` in [Memory.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/Memory.kt), returning `true` when Memory is enabled or configured and `memoryState` is `NO_LOGIN` / `NOT_SET_UP` or Neo4j auth/connection is signed out, expired, or disconnected.
-- **Pinned high-attention banner (`UiKit.kt`, `ChatScreen.kt`, `NowScreen.kt`):**
+- **Pinned high-attention banner (`UiKit.kt`, ChatScreen (removed in 84/9.1), NowScreen (removed in 84/9.1)):**
   - Added `MemorySignedOutBanner` (`Ui.BadBg` fill, `4.dp` `Ui.Bad` accent bar, copy `"Memory signed out — changes stay local until you sign in"`, and 1-tap `Sign in` `AppButton` launching `Memory.startSignIn` + `GeminiHandOff.launchAuraSignIn` or `"memory"` screen) and `Page(..., banner)` in [UiKit.kt](../../app/src/main/java/com/kbhatiya999/jarvis/UiKit.kt).
-  - Pinned `MemorySignedOutBanner` at the top of [ChatScreen.kt](../../app/src/main/java/com/kbhatiya999/jarvis/ChatScreen.kt) whenever `memory.isMemorySignedOut()`, and at the top of [NowScreen.kt](../../app/src/main/java/com/kbhatiya999/jarvis/NowScreen.kt) whenever `memory.isMemorySignedOut() && queueView.count >= 1`.
+  - Pinned `MemorySignedOutBanner` at the top of ChatScreen (removed in 84/9.1) whenever `memory.isMemorySignedOut()`, and at the top of NowScreen (removed in 84/9.1) whenever `memory.isMemorySignedOut() && queueView.count >= 1`.

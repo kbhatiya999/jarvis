@@ -839,49 +839,6 @@ fun SettingsGearButton(badge: Boolean, onClick: () -> Unit) {
     }
 }
 
-/**
- * Step 8.4 The bottom row, left to right: Chat, Now, **Wake**, Review, Structure.
- * Settings sits in the top bar ([SettingsGearButton]).
- */
-@Composable
-fun BottomBar(selected: String, awake: Boolean, onSelect: (String) -> Unit, onWake: () -> Unit) {
-    Column {
-        HorizontalDivider(color = Ui.Line)
-        Row(Modifier.fillMaxWidth().background(Ui.Surface).navigationBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
-            BarTab("chat", "Chat", ChatIcon, selected, onSelect)
-            BarTab("now", "Now", TodayIcon, selected, onSelect)
-            WakeButton(awake, onWake)
-            BarTab("review", "Review", JournalIcon, selected, onSelect)
-            BarTab("para", "Structure", ParaIcon, selected, onSelect)
-        }
-    }
-}
-
-/**
- * 76/4.2 The same four tabs and the Wake button as [BottomBar], as a rail down the left edge of a wide window (the unfolded inner display, a tablet): Chat, Now, Wake, Review, Structure.
- */
-@Composable
-fun NavRail(selected: String, awake: Boolean, onSelect: (String) -> Unit, onWake: () -> Unit) {
-    Row(Modifier.fillMaxHeight().background(Ui.Surface).safeDrawingPadding()) {
-        Column(Modifier.width(88.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            RailTab("chat", "Chat", ChatIcon, selected, onSelect)
-            RailTab("now", "Now", TodayIcon, selected, onSelect)
-            Column(
-                Modifier.fillMaxWidth().heightIn(min = 72.dp).clickable(onClickLabel = if (awake) "Put Jarvis to sleep" else "Wake Jarvis up", role = Role.Button, onClick = onWake).padding(vertical = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-            ) {
-                Box(Modifier.size(42.dp).clip(CircleShape).background(if (awake) Ui.Accent else Ui.Quiet, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(WakeIcon, contentDescription = null, tint = if (awake) Ui.OnAccent else Ui.OnQuiet, modifier = Modifier.size(24.dp))
-                }
-                Text(if (awake) "Sleep" else "Wake", color = if (awake) Ui.Accent else Ui.Muted, fontSize = 10.sp, fontWeight = FontWeight.Medium)
-            }
-            RailTab("review", "Review", JournalIcon, selected, onSelect)
-            RailTab("para", "Structure", ParaIcon, selected, onSelect)
-        }
-        VerticalDivider(color = Ui.Line)
-    }
-}
-
 @Composable
 private fun RailTab(id: String, label: String, icon: ImageVector, selected: String, onSelect: (String) -> Unit) {
     val on = id == selected

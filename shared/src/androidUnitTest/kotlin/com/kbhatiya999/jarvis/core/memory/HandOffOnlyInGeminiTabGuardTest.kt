@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 
 /**
  * 36/4.1 evolved by ADR-006 (42/1.3) and ADR-007 (42/3.4): The Gemini tab is the primary UI place that opens Gemini or hands work to it.
- * `handOffPlan` is strictly carved out for `"day-plan"` (`DayPlanScreen.kt`) and `"review"` (`ReviewScreen.kt`) behind `ButtonKind.Open`.
+ * `handOffPlan` is strictly carved out for `"day-plan"` (`DayPlanFlow.kt`) and `"review"` (`ReviewFlow.kt`) behind an explicit tap.
  * No other non-planning screen, the view model, or a passive notification has a hand-off entry point.
  * Passive/unconfirmed background paths (`offload`, `handOffTalk`, `startReview`, `dailyNotice`) only queue and offer the tab.
  * Voice handover (`Tools.HAND_TO_GEMINI` -> `Memory.handToGeminiFromVoice`) MUST enforce `confirmed` and `host.canAutoLaunch()` before opening Gemini directly, falling back to `offerTab` when locked, DND, or BAL-blocked.
@@ -18,11 +18,11 @@ class HandOffOnlyInGeminiTabGuardTest {
     private val memoryDir = java.io.File("../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory")
 
     /** The mechanism and the one place: everything else is scanned. */
-    private val allowed = setOf("GeminiTabScreen.kt", "HandoverPane.kt", "GeminiHandOff.kt", "GeminiAccountWatcher.kt")
+    private val allowed = setOf("HandoverPane.kt", "GeminiHandOff.kt", "GeminiAccountWatcher.kt")
     /** Dedicated setup screens may open Gemini Skills/Connectors directly so copying does not bounce back to GeminiTabScreen. */
     private val skillSetupScreens = setOf("GeminiSetupScreens.kt", "SetupScreen.kt", "GeminiSteps.kt")
     /** 42/3.4 Planning surfaces permitted to call `memory.handOffPlan(...)` from explicit 1-tap `ButtonKind.Open` controls. */
-    private val planBridgeScreens = setOf("DayPlanScreen.kt", "ReviewScreen.kt", "DayPlanFlow.kt", "ReviewFlow.kt")
+    private val planBridgeScreens = setOf("DayPlanFlow.kt", "ReviewFlow.kt")
     /** 76/4.4 The queue sheet no longer hands over: Process opens the Gemini and Memory tab. Nothing but the tab may name `handOffBacklog`. */
 
     /** The code of a file: comments dropped (a doc may say what moved). */
@@ -59,9 +59,8 @@ class HandOffOnlyInGeminiTabGuardTest {
             for (t in tokens) if (t in text) hits += "${f.name}: $t"
         }
         assertEquals(emptyList(), hits, "36/1.1 a hand-off entry point outside the Gemini tab: move it there")
-        assertTrue("handOffPlan(\"day\"" in code("DayPlanScreen.kt") && "ButtonKind.Open" in code("DayPlanScreen.kt"))
-        assertTrue("handOffPlan(\"week\"" in code("ReviewScreen.kt") && "ButtonKind.Open" in code("ReviewScreen.kt"))
-        assertTrue("handOffPlan(\"audit\"" in code("ReviewScreen.kt") && "ButtonKind.Open" in code("ReviewScreen.kt"))
+        assertTrue("handOffPlan(\"day\"" in code("DayPlanFlow.kt"))
+        assertTrue("handOffPlan(\"week\"" in code("ReviewFlow.kt") && "handOffPlan(\"audit\"" in code("ReviewFlow.kt"))
         val mem = MemorySources.code()
         val planFn = mem.substringAfter("suspend fun Memory.handOffPlanImpl(").substringBefore("\ninternal fun Memory.result(")
         assertTrue("queueOnce(" in planFn && "handOffBacklog(target, interactive = true)" in planFn, "handOffPlan flushes via queueOnce + handOffBacklog")
@@ -87,19 +86,19 @@ class HandOffOnlyInGeminiTabGuardTest {
 
     @Test fun theGeminiLinkIsDefinedOnlyInTheKitAndHandOffChatStaysInTheTab() {
         val users = screens().filter { it.name != "UiKit.kt" && it.name !in skillSetupScreens && "GeminiLink(" in code(it) }.map { it.name }
-        assertEquals(listOf("GeminiTabScreen.kt", "HandoverPane.kt"), users, "non-setup links to Gemini stay on the Sync tab only")
+        assertEquals(listOf("HandoverPane.kt"), users, "non-setup links to Gemini stay in the hand-over pane only")
         for (s in skillSetupScreens) assertTrue("GeminiPage.CHAT" !in code(s), "$s must not open Gemini chat")
         assertFalse("GeminiTargetIconButton" in code("UiKit.kt") || "GeminiMicIconButton" in code("UiKit.kt"), "the bar's Gemini icons are gone")
         assertFalse("onGemini" in code("UiKit.kt"), "the message bar has no Gemini button")
     }
 
-    @Test fun theTabHoldsTheHandOffAndTest() {
-        val tab = code("GeminiTabScreen.kt")
-        for (need in listOf("memory.handOffBacklog(", "memory.reconnectJarvisMemory()", "memory.startGeminiTest()", "memory.dropWaiting(", "GeminiLink(GeminiPage.CHAT", "fun geminiTabBadge(", "fun SkillTopBarPill(", "fun settingsGearBadge("))
-            assertTrue(need in tab, "the Sync tab has $need")
-        assertFalse("fillMaxWidth" in tab, "no full-width button on the tab")
-        assertTrue("SkillTopBarPill(vm)" in code("NowScreen.kt") && "SkillTopBarPill(vm)" in code("ChatScreen.kt"), "top bars carry the skill pill")
+    @Test fun theHandOverPaneHoldsTheHandOffAndTest() {
+        val pane = code("HandoverPane.kt")
+        for (need in listOf("memory.handOffBacklog(", "memory.reconnectJarvisMemory()", "memory.startGeminiTest()", "memory.dropWaiting(", "GeminiLink(GeminiPage.CHAT"))
+            assertTrue(need in pane, "the hand-over pane has $need")
+        assertFalse("fillMaxWidth().clickable" in pane && "handOffBacklog" !in pane, "the hand-over is a button")
     }
+
 
     @Test fun aNotificationOrASpokenRequestOnlyQueuesAndOffersTheTab() {
         val hand = code("GeminiHandOff.kt")
@@ -107,7 +106,7 @@ class HandOffOnlyInGeminiTabGuardTest {
         assertTrue(hand.count { it == '\n' } > 0 && "tabIntent()" in hand.substringAfter("override fun changesReady("), "N changes ready opens the tab")
         assertFalse("setContentTitle(\"Open Gemini\")" in hand || "\"File with Gemini\"" in hand || "\"Copy for Gemini\"" in hand, "no notification opens or copies Gemini")
         val main = code("MainActivity.kt")
-        assertTrue("\"gemini\" -> vm.go(\"gemini\")" in main && "\"day-plan\" -> vm.open(\"day-plan\", \"now\")" in main, "EXTRA_OPEN routes gemini and day-plan")
+        assertTrue("\"gemini\" -> vm.go(\"gemini\")" in main && "\"gemini\" -> LivingRoute.Handover" in code("LivingShell.kt") && "\"day-plan\" -> vm.open(\"day-plan\", \"now\")" in main, "EXTRA_OPEN routes gemini and day-plan")
         val proactive = code("AndroidProactive.kt")
         assertTrue("putExtra(MainActivity.EXTRA_OPEN, \"gemini\")" in proactive && "GeminiCopyActivity" !in proactive, "the wake's hand-off notification opens the tab")
         assertFalse("GeminiCopyActivity" in AppSources.manifest.readText(), "no copy-and-open activity")
@@ -134,7 +133,7 @@ class HandOffOnlyInGeminiTabGuardTest {
         val memory = MemorySources.code()
         assertTrue("open: Boolean = true" in memory.substringAfter("fun sortInGemini(") .take(60) && "open: Boolean = true" in memory.substringAfter("fun sortJournalInGemini(").take(60), "sorting can be queued without opening")
         assertTrue("open = false" in memory.substringAfter("fun Memory.startReviewImpl(").substringBefore("\n}\n"), "a review is queued, not opened")
-        val screens = code("NowScreen.kt") + code("ParaScreen.kt") + code("JournalScreen.kt") + code("ReviewScreen.kt") + code("MemoryPageScreen.kt")
-        assertFalse(Regex("""memory\.\w*Gemini\w*\(""").containsMatchIn(screens.replace("askGeminiToReorganise", "")), "Now, Structure, Journal, Review and Memory call nothing that opens Gemini")
+        val screens = code("TodayPane.kt") + code("ExplorePane.kt") + code("JournalFlow.kt") + code("ItemFlow.kt") + code("MemoryPageScreen.kt")
+        assertFalse(Regex("""memory\.\w*Gemini\w*\(""").containsMatchIn(screens.replace("askGeminiToReorganise", "")), "Today, Explore, Journal, Item and Memory call nothing that opens Gemini")
     }
 }

@@ -54,6 +54,7 @@ import com.kbhatiya999.jarvis.StageEnvironment
 import com.kbhatiya999.jarvis.core.presenter.UiShellContract
 import com.kbhatiya999.jarvis.live
 import com.kbhatiya999.jarvis.observeQueue
+import com.kbhatiya999.jarvis.rememberWakeButton
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -135,6 +136,25 @@ fun LivingShell(vm: JarvisViewModel) {
         }
     }
 
+    // 84/9.1 a notification, a voice request or a settings page asks for a place by its old route name
+    LaunchedEffect(vm.screen, vm.inspectedItemId) {
+        val asked = vm.screen ?: return@LaunchedEffect
+        val target = when (asked) {
+            "gemini" -> LivingRoute.Handover
+            "day-plan" -> LivingRoute.DayPlan
+            "review", "plan" -> LivingRoute.Review
+            "journal" -> LivingRoute.Journal
+            "item" -> vm.inspectedItemId?.let { LivingRoute.Item(it) } ?: LivingRoute.Today
+            "para" -> vm.paraFocus?.takeIf { it != "archive" }?.let { LivingRoute.Item(it) } ?: LivingRoute.Explore
+            "chat" -> LivingRoute.Coach
+            else -> LivingRoute.Today
+        }
+        vm.paraFocus = null
+        backKeys = ""
+        routeKey = target.key
+        vm.go(null)
+    }
+
     CoachingTriggers()
     LaunchedEffect(note) { if (note != null) { delay(2600); note = null } }
     LaunchedEffect(personaId, stealth) {
@@ -185,7 +205,7 @@ fun LivingShell(vm: JarvisViewModel) {
                             Pane(right, vm, host, Modifier.weight(1f))
                         } else Pane(route, vm, host, Modifier.fillMaxSize())
                     }
-                    Dock(route.workspace, host)
+                    Dock(vm, route.workspace, host)
                 }
             }
             if (reveal.playing) Box(Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Skip") { reveal.skip() })
@@ -232,8 +252,9 @@ private fun TopBar(vm: JarvisViewModel, host: LivingHost, stealth: Boolean, onSo
 }
 
 @Composable
-private fun Dock(selected: Workspace, host: LivingHost) {
+private fun Dock(vm: JarvisViewModel, selected: Workspace, host: LivingHost) {
     val look = LocalLook.current
+    val wake = rememberWakeButton(vm)
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             Modifier.weight(1f).clip(RoundedCornerShape(99.dp)).background(Color(0x12FFFFFF)).border(0.5.dp, look.line, RoundedCornerShape(99.dp)).padding(5.dp),
@@ -247,6 +268,7 @@ private fun Dock(selected: Workspace, host: LivingHost) {
                 ) { Text(w.label, fontSize = 14.sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal, color = if (on) look.onAccent else look.text) }
             }
         }
+        LivingButton(if (wake.awake) "Sleep" else "Wake", primary = wake.awake) { wake.onTap() }
         Box(
             Modifier.size(52.dp).clip(CircleShape).background(look.accent).clickable(role = Role.Button, onClickLabel = "Capture") { host.capture() },
             contentAlignment = Alignment.Center,
@@ -256,5 +278,5 @@ private fun Dock(selected: Workspace, host: LivingHost) {
 
 private val Workspace.label get() = when (this) { Workspace.TODAY -> "Today"; Workspace.COACH -> "Coach"; Workspace.EXPLORE -> "Explore" }
 
-/** 84/1.2 The old routes the living shell replaces while it is on (the settings and setup forms stay as they are). */
-val LIVING_SCREENS: Set<String?> = setOf(null, "chat", "now", "today", "mind", "review", "plan", "para", "journal", "day-plan", "stage")
+/** 84/9.1 The routes the living shell answers; the settings and setup forms have their own pages. */
+val LIVING_SCREENS: Set<String?> = setOf(null, "chat", "now", "today", "mind", "review", "plan", "para", "journal", "day-plan", "stage", "item", "gemini")

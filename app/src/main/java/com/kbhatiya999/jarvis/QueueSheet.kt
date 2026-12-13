@@ -36,44 +36,6 @@ internal fun observeQueue(vm: JarvisViewModel): QueueView.View {
 }
 
 /**
- * 76/4.1 The "N queued" pill in the top bar of the shell: hidden when nothing needs a look; neutral for 1 to 4, gold for 5 to 9, red for an overdue item, a failed sync, a sign-in to redo or
- * 10 or more (Rule 26, `UiShellContract.pill`). A tap opens the [QueueSheet]; when it is red, Process is one tap away. The pill never opens the sheet by itself and never hands anything over.
- */
-@Composable
-fun QueuePill(vm: JarvisViewModel, onOpen: () -> Unit) {
-    val view = observeQueue(vm)
-    val pill = UiShellContract.pill(view)
-    if (!pill.visible) return
-    val urgent = pill.level == QueueView.AttentionLevel.URGENT
-    val colour = when (pill.level) {
-        QueueView.AttentionLevel.URGENT -> Ui.Bad
-        QueueView.AttentionLevel.WARM -> Ui.Warn
-        QueueView.AttentionLevel.CALM, QueueView.AttentionLevel.HIDDEN -> Ui.Text
-    }
-    Row(
-        Modifier.fillMaxWidth().well(0.dp).statusBarsPadding().padding(horizontal = 12.dp, vertical = 2.dp), // the row is the top of the screen: it starts below the status icons
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (pill.processOneTap) {
-            val settings = vm.jarvis.memory.settings
-            val actionLabel = settings.activePersonaPlugin().uiCopy?.queueActionLabel?.takeUnless { settings.stealthMode } ?: "Process"
-            AppButton(actionLabel, ButtonKind.Danger, compact = true) { vm.open("gemini", vm.screen) }
-        }
-        Text(
-            pill.label + if (view.failedWrites > 0) " · ${view.failedWrites} failed" else "",
-            color = colour,
-            fontSize = 13.sp,
-            fontWeight = if (urgent) FontWeight.SemiBold else FontWeight.Medium,
-            modifier = Modifier
-                .clickable(role = Role.Button, onClickLabel = "Show the queue", onClick = onOpen)
-                .heightIn(min = 40.dp)
-                .padding(horizontal = 8.dp, vertical = 10.dp),
-        )
-    }
-}
-
-/**
  * 76/4.4 The queue sheet: what is waiting, with Drop or Undo on an entry, the sign-in, skill, split and failed-write warnings, and one way on: Process, which opens Gemini and Memory where the hand-over
  * lives (`HandOffOnlyInGeminiTabGuardTest`). It opens only from the pill and never talks to Gemini itself.
  */

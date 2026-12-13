@@ -1444,11 +1444,6 @@ class MemorySettings(
         get() = store.get("stealth_mode") == "true"
         set(v) { store.set("stealth_mode", if (v) "true" else null); bump() }
 
-    /** 84/1.1 The living world UI (the work layer over the persona's world); off until the switch-over (84/9.1). */
-    var livingUi: Boolean
-        get() = store.get("living_ui") == "true"
-        set(v) { store.set("living_ui", if (v) "true" else null); bump() }
-
     /** 84/1.1 How long a workspace switch shows the persona: "quick" (default, no voice), "peek" or "linger". Opening, Done and Peek are never quicker than "peek". */
     var revealSpeed: String
         get() = store.get("reveal_speed")?.takeIf { it == "peek" || it == "linger" } ?: "quick"

@@ -54,7 +54,7 @@
 
 ### ADR-007 · Phone Day Planner, Anytime Week Plan, Band-End & Evening Cadence
 - **Date:** 2026-12-06
-- **Decision:** Keep the 5-slot `BottomBar` and read-only `ParaScreen.kt` intact while adding a nested `"day-plan"` route (`DayPlanScreen.kt`, opened from `NowScreen` Block 1 and Morning Check-in notification taps), upgrading `ReviewScreen.kt` (`Plan week`, `Agenda` steps/routines/warnings/Stalled Projects, `Future` `+ Today`/`→ Week`), adding `WakeReason.BAND_END` (`BandEnd`) and `DayClose` Evening Wrap deterministic fallbacks, and carving out explicit 1-tap `Memory.handOffPlan(...)` (`ButtonKind.Open`) strictly for `DayPlanScreen.kt` and `ReviewScreen.kt` in `HandOffOnlyInGeminiTabGuardTest.kt`.
+- **Decision:** Keep the 5-slot `BottomBar` and read-only ParaScreen (removed in 84/9.1) intact while adding a nested `"day-plan"` route (DayPlanScreen (removed in 84/9.1), opened from `NowScreen` Block 1 and Morning Check-in notification taps), upgrading ReviewScreen (removed in 84/9.1) (`Plan week`, `Agenda` steps/routines/warnings/Stalled Projects, `Future` `+ Today`/`→ Week`), adding `WakeReason.BAND_END` (`BandEnd`) and `DayClose` Evening Wrap deterministic fallbacks, and carving out explicit 1-tap `Memory.handOffPlan(...)` (`ButtonKind.Open`) strictly for DayPlanScreen (removed in 84/9.1) and ReviewScreen (removed in 84/9.1) in `HandOffOnlyInGeminiTabGuardTest.kt`.
 - **Why:** Users need an explicit phone-native surface to set daily anchors and 1–3 focus picks across dynamic `Morning`/`Afternoon`/`Evening` bands, anytime weekly rebalancing, low-nag batch band wrap-ups, and zero-friction deep-planning escalation to Gemini without re-introducing legacy `TodayScreen`/`PlanScreen` bloat or point-load bars.
 - **Retired:** Silent unplanned evenings without `DayClose` picks, Sunday-only review lockouts, and forcing planning taps through settings submenus.
 
@@ -62,7 +62,7 @@
 
 ### ADR-008 · Direct `QueueStrip` Handover Actions (`Open App` / `Open Web` / `Copy`), Web `Task` Toggle & Reconciled Skill Warnings
 - **Date:** 2026-12-07
-- **Decision:** Evolve `36/4.1` (`HandOffOnlyInGeminiTabGuardTest`) to allow explicit user-tapped **Open App**, **Open Web**, and **Copy** (`HandOffHost.copyOnly`) buttons inside the expanded `QueueStrip.kt` alongside `GeminiTabScreen.kt` (still blocking passive/unconfirmed background handoffs outside `Sync`), add `Step.SWITCH_TASK` to `GeminiDrive.planWeb`, switch derived sync prompts from `Source.NOTIFICATION` to `Source.SYNC` naming Jarvis Memory (Neo4j), reconcile `SkillUpdate.describe` + Aura signed-out warnings across `Sync`/`Settings`/`Skill`/`QueueStrip`, and add `unsettledChanges` to `PhoneSyncInfo` so returning to Jarvis cleanly settles local `SENT` entries to `0`.
+- **Decision:** Evolve `36/4.1` (`HandOffOnlyInGeminiTabGuardTest`) to allow explicit user-tapped **Open App**, **Open Web**, and **Copy** (`HandOffHost.copyOnly`) buttons inside the expanded `QueueStrip.kt` alongside GeminiTabScreen (removed in 84/9.1) (still blocking passive/unconfirmed background handoffs outside `Sync`), add `Step.SWITCH_TASK` to `GeminiDrive.planWeb`, switch derived sync prompts from `Source.NOTIFICATION` to `Source.SYNC` naming Jarvis Memory (Neo4j), reconcile `SkillUpdate.describe` + Aura signed-out warnings across `Sync`/`Settings`/`Skill`/`QueueStrip`, and add `unsettledChanges` to `PhoneSyncInfo` so returning to Jarvis cleanly settles local `SENT` entries to `0`.
 - **Why:** Triage of live Pixel sync failures showed Gemini Web landing in plain `Chat` (`Gemini Hydrogen`) with `src=notification` phrasing and zero visible Skill-v20/Aura warnings on `Sync`, plus friction opening `Sync` for manual Copy/App/Web switching and stale `SENT` counts keeping the strip non-zero.
 - **Retired:** Hiding Skill mismatch behind `Settings -> Skill`, `Source.NOTIFICATION` tags on internal backlog sync prompts, and the outdated `"Web has no Task to switch to"` assumption in `GeminiDrive.planWeb`.
 
@@ -150,3 +150,9 @@
 ### ADR-018 · The stage is the front door only when a persona is on it (`76/7.1`)
 With a non-default persona, opening the app from its icon starts on the zero-button stage; a swipe up goes to Now. With the default persona the app starts as before, so someone who never picks a persona
 never meets a screen without controls. An installed pack with a built-in persona's id lays over that persona instead of adding a second entry; only installed packs may do that.
+
+### ADR · The living UI replaces the classic screens; the bottom bar goes (`84/9.1`)
+- **Date:** 2026-12-13
+- **Decision:** One shell with a dock (Today, Coach, Explore, Wake, Capture). The classic screens and the temporary switch are removed in one commit.
+- **Why:** Two interfaces meant every change was made twice. `4258615` is the rollback point.
+- **Retired:** The Chat, Now, Review, Structure bottom bar and rail (ADR-017), the zero-button stage as the front door (ADR-018), Structure as a separate tree screen.

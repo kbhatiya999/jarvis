@@ -43,7 +43,7 @@ class HelpGuideTest {
         val main = code("MainActivity.kt")
         assertTrue("vm.screen == \"help\" -> HelpScreen(vm)" in main, "help is its own screen")
         assertTrue("vm.screen == \"help\" -> AdvancedScreen" !in main && "|| vm.screen == \"help\" -> AdvancedScreen" !in main, "no longer an alias of Advanced")
-        assertTrue("vm.open(\"help\")" in code("ChatScreen.kt"), "reachable from Chat overflow menu")
+        assertTrue("vm.open(\"help\"" in code("SettingsScreen.kt") || "vm.open(\"help\"" in code("AdvancedScreen.kt"), "reachable from Settings")
         assertEquals(Screens.HELP, Screens.parse("open help"))
         val screen = code("HelpScreen.kt")
         assertTrue("Playbook(" in screen && "HelpGuide.SCENARIOS" in screen, "a moment is drawn as a playbook")

@@ -15,9 +15,9 @@
   - Added `fit: String? = null` on `DirectKnob.Spec` in [DirectKnob.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/DirectKnob.kt) and `ALLOWED_FITS = setOf("desk", "home", "calls", "anywhere")` + `n.fit` conditional update on `DIRECT_NODE_STATEMENT` in [TieredWall.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/TieredWall.kt).
   - Updated `Memory.setItemFit` (and shared `patchLocalNodeFit` helper) in [Memory.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/Memory.kt) to execute atomic Tier A `DIRECT_NODE_STATEMENT` writes when eligible behind `inboxWall` (falling back to Tier B only when ineligible or absent from Neo4j).
   - Added `TieredWall.DIRECT_AREA_REVIEWED_STATEMENT`, `canApplyDirectAreaReviewed`, `buildDirectAreaReviewedWrite`, and `TieredWall.allowed` allowlist entry in [TieredWall.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/TieredWall.kt), plus `Memory.markAreaReviewed(areaId, source)` in [Memory.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/Memory.kt) atomically stamping `:Area.reviewed_at`, logging `:PhoneChange {status: 'applied'}`, bumping `PhoneSync.version`, and refreshing local `catalogue`/`AreaHealth` state.
-- **1-tap UI chips (`NowScreen.kt`, `ParaScreen.kt`, `ReviewScreen.kt`):**
-  - Wired compact `@desk`, `@home`, `@calls`, and `@anywhere` quick-assign `Chip`s onto untagged (`fit.isNullOrBlank()`) Next Actions in [NowScreen.kt](../../app/src/main/java/com/kbhatiya999/jarvis/NowScreen.kt) (`NowActionCard`).
-  - Wired 1-tap `Mark reviewed` `Chip`s on each Horizon 2 Area card in [ParaScreen.kt](../../app/src/main/java/com/kbhatiya999/jarvis/ParaScreen.kt) and Stage 3 (`3. Get Creative`) in [ReviewScreen.kt](../../app/src/main/java/com/kbhatiya999/jarvis/ReviewScreen.kt) while preserving `StructureScreenGuardTest` constraints.
+- **1-tap UI chips (NowScreen (removed in 84/9.1), ParaScreen (removed in 84/9.1), ReviewScreen (removed in 84/9.1)):**
+  - Wired compact `@desk`, `@home`, `@calls`, and `@anywhere` quick-assign `Chip`s onto untagged (`fit.isNullOrBlank()`) Next Actions in NowScreen (removed in 84/9.1) (`NowActionCard`).
+  - Wired 1-tap `Mark reviewed` `Chip`s on each Horizon 2 Area card in ParaScreen (removed in 84/9.1) and Stage 3 (`3. Get Creative`) in ReviewScreen (removed in 84/9.1) while preserving `StructureScreenGuardTest` constraints.
 
 ## 67/1.3 · Verification, Docs & Signed Release Rollout
 

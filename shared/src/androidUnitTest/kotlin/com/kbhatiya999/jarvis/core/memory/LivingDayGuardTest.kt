@@ -21,16 +21,6 @@ class LivingDayGuardTest {
         return source.substring(start, next)
     }
 
-    @Test fun yourDayHasNoDecidingButtons() {
-        val day = body(AppSources.file("YourDay.kt").readText(), "YourDayBlock")
-        for (control in listOf("AppButton(", "Chip(", "ChoiceChip(", "clickable", "onClick", "TickBox(", "OverflowMenu", "PrefSwitch(", "PrefChoice(", "ParaLink(", "memory.tick(", "memory.ack", "vm.open(", "vm.send")) {
-            assertFalse(control in day, "Your day is a view: no $control")
-        }
-        assertTrue("Group(\"Your day\")" in day && "LivingDay.NO_ANCHORS" in day, "it is the kit's Group, and with no anchors it says the one line")
-        val nowScreen = AppSources.file("NowScreen.kt").readText()
-        assertTrue("memory.nowState(" in nowScreen && "memory.ackReady(it)" in nowScreen, "Now renders the anchor strip + inline prerequisite pill")
-    }
-
     @Test fun theReadyBlockOnlyAnswersLocallyAndOnToday() {
         val ready = AppSources.file("YourDay.kt").readText().substringAfter("fun ReadyBlock(")
         assertTrue("memory.ackReady(s)" in ready, "Ready is the person's own answer")
