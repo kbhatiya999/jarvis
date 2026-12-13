@@ -60,7 +60,10 @@ data class TodaySnapshot(
 )
 
 data class HubRow(val kind: ListKind, val count: Int?, val detail: String)
-data class ListRow(val id: String, val title: String, val detail: String? = null, val trailing: String? = null, val opensProject: Boolean = false)
+data class ListRow(val id: String, val title: String, val detail: String? = null, val trailing: String? = null, val opensProject: Boolean = false,
+    /** False for things with no actions (inbox captures, reference notes, journal, archive): the sheet only shows them. */
+    val actionable: Boolean = true, val body: String? = null, val matchedWords: kotlin.collections.List<String> = emptyList(),
+)
 data class ListSection(val title: String?, val rows: kotlin.collections.List<ListRow>)
 data class ListPage(val kind: ListKind, val sections: kotlin.collections.List<ListSection>, val empty: String)
 

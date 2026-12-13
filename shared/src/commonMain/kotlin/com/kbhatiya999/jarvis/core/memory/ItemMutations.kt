@@ -118,13 +118,7 @@ internal fun Memory.itemDetailImpl(id: String): ItemDetail? {
     val dependsOn = cat?.needs.orEmpty()
 
     val childTasks = if (kind == "Project") {
-        catList.filter { it.homeId == cleanId && !it.archived && "Task" in it.kinds && it.status != "dropped" }
-            .sortedWith(
-                compareBy<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> { it.status == "done" }
-                    .thenBy { it.stepOrder ?: Int.MAX_VALUE }
-                    .thenBy { it.dueMs ?: Long.MAX_VALUE }
-                    .thenBy { it.title.lowercase() },
-            )
+        com.kbhatiya999.jarvis.core.memory.local.StepOrder.sort(catList.filter { it.homeId == cleanId && !it.archived && "Task" in it.kinds && it.status != "dropped" })
             .map { child ->
                 val childDl = ws?.deadlines.orEmpty().firstOrNull { it.id == child.id }
                 ItemChildTask(

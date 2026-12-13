@@ -54,8 +54,8 @@ data class CatalogueEntry(
     val parkedUntilMs: Long? = null,
     /** Plan 66: Area `standard` / `charter` surfaced in Horizon 2: Areas of Focus. */
     val standard: String? = null,
-    /** 84/6.1: Optional step ordering within a Project and timestamp when a Want entered `waiting` status. */
-    val stepOrder: Int? = null,
+    /** 84/6.1: The ids of the wants this one `DEPENDS_ON` ([StepOrder]), and when it entered `waiting`. */
+    val needsIds: List<String> = emptyList(),
     val waitingSinceMs: Long? = null,
     /** 84/7.1 Bounded `:Note` body snippet (up to 500 chars, normal visibility only: never private or vault) kept offline for note viewing & local search. */
     val body: String? = null,
@@ -118,7 +118,7 @@ RETURN n.id AS id,
   head([(n)-[:FROM]->(fe:Event) WHERE fe.title IS NOT NULL | left(fe.title, 220)]) AS origin_quote,
   CASE WHEN n.parked_until IS :: ZONED DATETIME THEN n.parked_until.epochMillis END AS parked_until_ms,
   CASE WHEN n:Area THEN coalesce(n.standard, n.charter) END AS standard,
-  n.step_order AS step_order,
+  [(n)-[:DEPENDS_ON]->(d:Want) WHERE d.status IN ['active', 'waiting'] | d.id][..12] AS needs_ids,
   CASE WHEN n.waiting_since IS :: ZONED DATETIME THEN n.waiting_since.epochMillis END AS waiting_since_ms,
   CASE WHEN n:Note AND NOT n:Want AND NOT n:Obstacle AND coalesce(n.visibility, 'normal') = 'normal' AND n.body IS NOT NULL THEN left(n.body, 500) END AS body
 LIMIT 5000
@@ -161,7 +161,7 @@ LIMIT 5000
         originQuote = o.str("origin_quote"),
         parkedUntilMs = o.long("parked_until_ms"),
         standard = o.str("standard"),
-        stepOrder = o.long("step_order")?.toInt(),
+        needsIds = (o["needs_ids"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList(),
         waitingSinceMs = o.long("waiting_since_ms"),
         body = o.str("body"),
     )
@@ -191,7 +191,7 @@ LIMIT 5000
                     "origin_quote" to JsonPrimitive(e.originQuote),
                     "parked_until_ms" to JsonPrimitive(e.parkedUntilMs),
                     "standard" to JsonPrimitive(e.standard),
-                    "step_order" to JsonPrimitive(e.stepOrder),
+                    "needs_ids" to JsonArray(e.needsIds.map(::JsonPrimitive)),
                     "waiting_since_ms" to JsonPrimitive(e.waitingSinceMs),
                     "body" to JsonPrimitive(e.body),
                 ))

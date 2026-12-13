@@ -12,6 +12,7 @@ import com.kbhatiya999.jarvis.core.memory.Urgency
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
 import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
 import com.kbhatiya999.jarvis.core.memory.local.PhoneChange
+import com.kbhatiya999.jarvis.core.memory.local.StepOrder
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
 import com.kbhatiya999.jarvis.core.memory.local.bool
 import com.kbhatiya999.jarvis.core.memory.local.long
@@ -274,6 +275,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                             id = "inbox:summary",
                             title = "$fallbackRaw unsorted item(s) in Neo4j",
                             detail = "Open Gemini to sort raw captures",
+                            actionable = false,
                             trailing = null,
                         ),
                     )
@@ -483,8 +485,10 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                     ListRow(
                         id = e.id,
                         title = e.title,
-                        detail = listOfNotNull(e.home, e.originQuote?.take(60)).joinToString(" · ").ifBlank { null },
+                        detail = listOfNotNull(e.home, (e.body ?: e.originQuote)?.lineSequence()?.firstOrNull()?.take(60)).joinToString(" · ").ifBlank { null },
                         trailing = ParaTree.kindOf(e),
+                        actionable = false,
+                        body = e.body,
                     )
                 }
                 val journals = memory.journalEntries.value.take(15).map { j ->
@@ -493,10 +497,13 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                         title = j.text.lines().firstOrNull().orEmpty().take(90),
                         detail = j.mood.joinToString(", ").ifBlank { null },
                         trailing = clock.localDate(j.atMs),
+                        actionable = false,
+                        body = j.text,
                     )
                 }
                 val archived = allCat.filter { it.archived }.sortedByDescending { it.updatedMs }.take(20).map { a ->
                     ListRow(
+                        actionable = false,
                         id = a.id,
                         title = a.title,
                         detail = a.home,
@@ -530,19 +537,12 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         val area = entry?.servesId?.let { catById[it]?.title } ?: entry?.home ?: detail?.homeTitle
         val dueMs = entry?.dueMs ?: detail?.dueMs
 
-        val children = allCat
-            .filter {
+        val children = StepOrder.sort(allCat.filter {
                 it.homeId == cleanId &&
                     !it.archived &&
                     ("Task" in it.kinds || "Routine" in it.kinds) &&
                     it.status != "dropped"
-            }
-            .sortedWith(
-                compareBy<CatalogueEntry> { it.status == "done" }
-                    .thenBy { it.stepOrder ?: Int.MAX_VALUE }
-                    .thenBy { it.dueMs ?: Long.MAX_VALUE }
-                    .thenBy { it.title.lowercase() },
-            )
+            })
 
         var pickedNext = false
         val steps = if (children.isNotEmpty()) {
@@ -641,6 +641,9 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                 detail = detail,
                 trailing = trailing,
                 opensProject = opensProject,
+                actionable = entry?.kinds?.any { it == "Task" || it == "Routine" || it == "Appointment" } == true,
+                body = entry?.body,
+                matchedWords = hit.matchedWords,
             )
         }
     }
@@ -903,6 +906,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                     id = n.id,
                     title = n.title,
                     detail = "Inbox note",
+                    actionable = false,
                     trailing = n.createdMs?.let { clock.localDate(it) },
                 )
             }
@@ -916,6 +920,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                     id = id,
                     title = words,
                     detail = "Quick capture",
+                    actionable = false,
                     trailing = f.long("at_ms")?.let { clock.localDate(it) },
                 )
             }
@@ -928,6 +933,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                     id = "inbox:${c.id}",
                     title = text,
                     detail = "Waiting to sort",
+                    actionable = false,
                     trailing = clock.localDate(c.at),
                 )
             }
@@ -942,8 +948,8 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
             .sortedWith(
                 compareByDescending<CatalogueEntry> { it.horizon == "today" }
                     .thenByDescending { it.essential }
-                    .thenBy { it.stepOrder ?: Int.MAX_VALUE }
                     .thenBy { it.dueMs ?: Long.MAX_VALUE }
+                    .thenBy { it.createdMs ?: Long.MAX_VALUE }
                     .thenBy { it.title.lowercase() },
             )
             .toList()

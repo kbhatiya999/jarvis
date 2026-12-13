@@ -15,7 +15,7 @@
 - **`Note`** `{id, title, body, visibility, created_at, updated_at, kind, principle_kind, audit_mark, audit_reason, audit_at}` — single unified note label. Optional `kind`: `'note' | 'principle' | 'protocol' | 'lesson' | 'dynamic' | 'price'` (principles carry `principle_kind`: `'value' | 'boundary' | 'preference'`). Optional additive audit markers (`audit_mark`: `'review' | 'revise' | 'collapse' | 'expand' | 'rehome' | 'drop'`, `audit_reason`, `audit_at`) apply cleanly across `:Want`, `:Note`, `:Area`, and `:Resource` without changing `SCHEMA_VERSION`.
 
 ### Execution & Jarvis Coach Edge (`MemorySchema.labels`)
-- **`Task`** (also `:Want:Note`) — single actionable next step (`fit`, `waiting_on`, `waiting_since`, `wake_at`, `step_order`, `horizon`, `migration_count`, `last_migrated_at`).
+- **`Task`** (also `:Want:Note`) — single actionable next step (`fit`, `waiting_on`, `waiting_since`, `wake_at`, `horizon`, `migration_count`, `last_migrated_at`).
 - **`Routine`** (also `:Want:Note`) — recurring essential (`essential`, `time_anchor`, `win_start`, `win_end`, `prep_lead_min`, `days [1..7]`, `rrule`, `next_due_at`, `target_per_period`, `period`, `days_allowed`, `every_days`, `every_from`, `on_miss`, `pause_until`, `ends_on`).
 - **`Appointment`** (also `:Want:Note`) — time-anchored fixed event (`starts_at`, `ends_at`, `prep_lead_min`).
 - **`Obstacle`** (also `:Note`) — recurring blocker or friction (`BLOCKS` -> `:Want`; solved by `Note {kind: 'protocol'}` or `:Resolution` `RESOLVES` `Obstacle`).
@@ -28,7 +28,7 @@
 
 ### Mixin Label `:Want`
 Carried by `Project`, `Task`, `Routine`, `Appointment`. Shared fields:
-`code` (`PROJECT-N` / `TASK-N` / `ROUTINE-N` / `APPOINTMENT-N`), `alt_codes` (prior codes preserved across conversions), `status`, `criticality` (`0..3`), `due_at`, `due_kind`, `lead_days`, `next_nudge_at`, `window_end`, `nudge_action`, `nudge_reason`, `waiting_on`, `waiting_since`, `wake_at`, `parked_until`, `step_order`, `fit` (`desk|home|calls|anywhere`), `horizon` (`today|week|month|future`), `time_anchor` (`'morning' | 'afternoon' | 'evening' | 'night'`), `migration_count`, `last_migrated_at`, `repeat_every_min`, `repeat_left`, `heavy`, `declined_reason`, `declined_at`, `done_at`, `audit_mark`, `audit_reason`, `audit_at`.
+`code` (`PROJECT-N` / `TASK-N` / `ROUTINE-N` / `APPOINTMENT-N`), `alt_codes` (prior codes preserved across conversions), `status`, `criticality` (`0..3`), `due_at`, `due_kind`, `lead_days`, `next_nudge_at`, `window_end`, `nudge_action`, `nudge_reason`, `waiting_on`, `waiting_since`, `wake_at`, `parked_until`, `fit` (`desk|home|calls|anywhere`), `horizon` (`today|week|month|future`), `time_anchor` (`'morning' | 'afternoon' | 'evening' | 'night'`), `migration_count`, `last_migrated_at`, `repeat_every_min`, `repeat_left`, `heavy`, `declined_reason`, `declined_at`, `done_at`, `audit_mark`, `audit_reason`, `audit_at`.
 
 ### Runtime & Sync Bus Labels (`MemorySchema.upgrades`)
 - **`Basics`** `{id: 'basics', as_of, by, scope, payload, visibility}` — compacted JSON snapshot (`max 8000` chars).

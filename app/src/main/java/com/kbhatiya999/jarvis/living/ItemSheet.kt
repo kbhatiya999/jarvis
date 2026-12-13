@@ -96,7 +96,10 @@ fun ItemSheet(
                 }
             }
 
-            when (mode) {
+            if (!row.actionable) {
+                if (!stealth) row.body?.let { Text(it, style = LivingType.body, color = look.text) }
+                LivingButtons { LivingButton("Close") { onClose() } }
+            } else when (mode) {
                 ItemSheetMode.ACTIONS -> {
                     LivingCard {
                         Text("Quick actions", style = LivingType.small, color = look.accent)
