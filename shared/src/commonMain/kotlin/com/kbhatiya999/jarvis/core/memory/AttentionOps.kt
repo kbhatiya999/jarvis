@@ -227,7 +227,8 @@ internal fun Memory.planNextWakeImpl() {
     } else emptyList()
     val attentionAt = if (rules.enabled) {
         listOfNotNull(
-            AttentionPacer.nextEligibleAt(attentionItems, pacer, now),
+            // 79/1.1 a pitch the budget would refuse arms no wake of its own
+            speakState(proactiveHost?.senses(), log).let { state -> AttentionPacer.nextEligibleAt(attentionItems.filter { pitchAllowed(it, state) }, pacer, now) },
             CoachingModes.nextWakeAt(slots, todayStr, now, pacer, dayMode = dm),
         ).minOrNull()
     } else null
@@ -255,6 +256,8 @@ internal fun Memory.selectAttentionPick(
     state: SpeakPolicy.State,
     slots: List<RoutineSchedule.Slot> = todaySlots(ws),
     kindFilter: String? = null,
+    /** A manual "pitch now": the day's limits do not hold it. */
+    forced: Boolean = false,
 ): AttentionItem? {
     if (state.asleep || state.meeting || !state.canSpeak) return null
     val store = settings.attentionPacer()
@@ -287,8 +290,17 @@ internal fun Memory.selectAttentionPick(
             ),
             state.asks, state.dayOfWeek, state.minute, settings.ledger(), state.dayStartMs,
         ) == null
-    }.ifEmpty { if (!kindFilter.isNullOrBlank()) base else emptyList() }
+    }.filter { forced || pitchAllowed(it, state) }
+        .ifEmpty { if (!kindFilter.isNullOrBlank()) base.filter { forced || pitchAllowed(it, state) } else emptyList() }
     return AttentionPacer.pick(eligible, store, now)
+}
+
+/** 79/1.1 A coaching pitch is held by the day's budget like any other interruption; a rescue may use the urgent reserve. */
+internal fun Memory.pitchAllowed(item: AttentionItem, state: SpeakPolicy.State): Boolean {
+    val budget = settings.budget()
+    if (budget.perDay <= 0) return true
+    val limit = budget.perDay + if (item.rescue) budget.urgentReserve else 0
+    return settings.ledger().spent(state.dayStartMs) < limit
 }
 
 /** Plan 59: Triggers an immediate `FLOOR` wake through [Agent.fire] for ADB/manual verification of live attention pitches. */

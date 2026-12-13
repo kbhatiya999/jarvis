@@ -12,11 +12,7 @@ A wake has two sources of things to say. Planned steps and deadlines go through 
 
 ## 79/1.1 A coaching pitch counts in the day's budget
 
-> IN PROGRESS
-
-A pitch is skipped when the budget is spent (a rescue may use the urgent reserve, as an urgency 3 item does), and a spoken one is written to the ledger so it counts. `AttentionPacer` keeps its own spacing. The person's manual "pitch now" is not held.
-
-Tests to add: with the budget spent no pitch is chosen; a spoken pitch raises the spent count by one; a manual pitch still works.
+A pitch is not chosen once the budget is spent (a rescue may use the urgent reserve), a spoken one is a ledger row of origin `LOOK` that the talk's end settles, and the planner arms no attention wake for a pitch the budget would refuse. `AttentionPacer` keeps its own spacing. The person's manual "pitch now" is not held. Code: `pitchAllowed` in `AttentionOps.kt`, `WakeLifecycleOps.kt`. Tests: `WakeNudgesPlan79Test`.
 
 ## 79/1.2 A coaching pitch respects "not today" and the voice block
 

@@ -187,7 +187,7 @@ internal suspend fun Memory.wakeNow(plan: WakePlan): com.kbhatiya999.jarvis.core
         val itemEntries = if (assembly.channel != null) {
             (assembly.spoken + assembly.offered).filter { it.origin.kind == SpeakPolicy.Kind.ITEM }
         } else emptyList()
-        val attentionCandidate = if (!hasRhythmOrReplay) selectAttentionPick(ws, state, slots, kindFilter = attentionKindFilter) else null
+        val attentionCandidate = if (!hasRhythmOrReplay) selectAttentionPick(ws, state, slots, kindFilter = attentionKindFilter, forced = forceAttention) else null
         val attentionOutranksLowUrgency = attentionCandidate != null &&
             (attentionCandidate.rescue ||
                 attentionCandidate.kind == AttentionKind.TRANSITION ||
@@ -327,8 +327,13 @@ internal suspend fun Memory.wakeNow(plan: WakePlan): com.kbhatiya999.jarvis.core
         val rows = if (attentionPick != null) emptyList() else (if (spokenEntries.isEmpty()) listOfNotNull(rhythm ?: entries.firstOrNull()).map { it.candidate } else spokenEntries.map { it.candidate }).map {
             Ledger.row(it, now, now, SpeakPolicy.Channel.VOICE, Reaction.PENDING, "talk of ${clock.describe(now)}")
         } + offeredEntries.map { Ledger.row(it.candidate, now, now, SpeakPolicy.Channel.DIGEST, Reaction.NONE, "offered in the talk") }
+        // 79/1.1 a coaching pitch is one of the day's interruptions
+        val pitchRows = listOfNotNull(attentionPick).map {
+            val c = SpeakPolicy.Candidate(it.itemId, SpeakPolicy.Origin.LOOK, if (it.rescue) Urgency.MAX else SpeakPolicy.DEFAULT_VOICE_FROM, it.dueMs, if (it.visibility == "normal") it.title else "")
+            Ledger.row(c, now, now, SpeakPolicy.Channel.VOICE, Reaction.PENDING, "coaching pitch")
+        }
         val passedRows = passed.map { Ledger.row(SpeakPolicy.Candidate(it.id, SpeakPolicy.Origin.DEADLINE, it.urgency(now), it.dueMs, it.title), now, now, SpeakPolicy.Channel.VOICE, Reaction.PENDING, "the passed deadline, asked once in the morning brief") }
-        if (rows.isNotEmpty() || passedRows.isNotEmpty()) settings.saveLedger(settings.ledger().with(rows + passedRows))
+        if (rows.isNotEmpty() || passedRows.isNotEmpty() || pitchRows.isNotEmpty()) settings.saveLedger(settings.ledger().with(rows + passedRows + pitchRows))
         settings.addOverdueAsked(passed.map { it.id })
         digestRows("kept for the digest")
         val prevLastSpokeAt = log.lastSpokeAt
@@ -589,6 +594,8 @@ internal fun Memory.talkEndedImpl(userSpoke: Boolean, declined: Boolean = false)
             else -> AttentionPacer.onIgnored(cur, attKey, kind, now)
         }
         settings.saveAttentionPacer(updated)
+        // 79/1.1 the pitch's ledger row is settled too; the pacer above owns its back-off.
+        settings.saveLedger(settings.ledger().settleLatest(if (declined) Reaction.DECLINED else if (userSpoke) Reaction.ANSWERED else Reaction.IGNORED))
         JarvisLog.i("Attention", "talk ended for $attKey: converted=${!declined && actionTaken}, engagedNoWrite=${userSpoke && !declined && !actionTaken}")
     } else {
         // 30/3.2 the ledger learns how it went: an addressed answer ends the item's back-off; no answer lengthens it; "not now" ([declined]) lengthens it by two steps and the talk ended at their word.
