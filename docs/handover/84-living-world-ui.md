@@ -69,7 +69,9 @@ capture, peek, queue, settings, react). The lanes own one file each: `TodayPane.
 
 ## 84/4.1 Lane 3: Explore, the shared list, Project detail and the item sheet
 
-> IN PROGRESS
+`app/src/main/java/com/kbhatiya999/jarvis/living/ExplorePane.kt` implements `ExplorePane` (top search field calling `host.reads.search(query)` with matched query tokens highlighted in `LocalLook.current.accent`, calm empty state with a clear button, and the seven-list hub card of `LivingRow`s with counts) and `ListPane(kind, host)` (one shared list layout with section cards, calm empty states with one helpful button, project navigation for `opensProject`, and per-row quick actions). `app/src/main/java/com/kbhatiya999/jarvis/living/ItemSheet.kt` provides the living-look `ModalBottomSheet` (`ItemSheet`) with Done (`host.done`), Move (`Today`/`Week`/`Month`/`Someday` via `actions.move`), Waiting (`actions.waiting`), local Snooze (`actions.snooze`), Pick date (`actions.pickDate`), and Drop (`actions.drop`, honestly stating it queues for Gemini), calling `host.note(outcome)` on every action. `app/src/main/java/com/kbhatiya999/jarvis/living/ProjectPane.kt` renders `ProjectPane` with the outcome line, highlighted next step with a "Next step" primary button, ordered steps, hurdles with if-then plans, and waiting-for rows with who and since.
+
+Needs from Step 1: `ListRow` in `app/src/main/java/com/kbhatiya999/jarvis/living/LivingPorts.kt` does not yet carry matched-word tokens for fuzzy or synonym hits, and `LivingRow` in `app/src/main/java/com/kbhatiya999/jarvis/living/LivingKit.kt` takes a plain `String`; `ExplorePane` currently highlights exact query token matches in `LocalLook.current.accent` when not in stealth and falls back to `LivingRow` otherwise.
 
 ## 84/5.1 Lane 4: coaching windows, notifications, settings sheet and hand-over
 
