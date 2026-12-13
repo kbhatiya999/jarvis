@@ -9,3 +9,5 @@ When the app wakes or a task is marked done, the active persona's art comes in o
 - "Wakes" means once per app process (the Stage greeting counts, so it is not shown twice), or a `Wake` event while Now is open.
 - The picture is a still (a clip's first frame if the pack has no still), so nothing loops. The only sound is the existing stage cue.
 - A task done while Now was closed (within two minutes) makes its entrance when Now opens.
+
+Tapping Wake (the button, when it wakes Jarvis) also emits the wake moment, so the entrance plays if Now is open (`WakeButton.kt`).

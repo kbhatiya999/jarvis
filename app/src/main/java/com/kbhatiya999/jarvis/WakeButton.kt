@@ -1,5 +1,7 @@
 package com.kbhatiya999.jarvis
 
+import com.kbhatiya999.jarvis.core.stage.CoachStageEvent
+import com.kbhatiya999.jarvis.core.stage.StageEvents
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,8 +50,8 @@ internal fun rememberWakeButton(vm: JarvisViewModel): WakeButtonState {
         when (WakeAction.next(activeSwitch.enabled, awake, vm.listening)) {
             WakeAction.STOP_CHAT -> vm.toggleVoice()
             WakeAction.SLEEP -> ActiveModeService.sleep(context)
-            WakeAction.WAKE -> ActiveModeService.wake(context)
-            WakeAction.ENABLE_AND_WAKE -> { wakeWhenUp = true; activeSwitch.set(true) }
+            WakeAction.WAKE -> { StageEvents.emit(CoachStageEvent.Wake); ActiveModeService.wake(context) } // 81/1.1 the entrance on Now
+            WakeAction.ENABLE_AND_WAKE -> { wakeWhenUp = true; StageEvents.emit(CoachStageEvent.Wake); activeSwitch.set(true) }
         }
     }
 }

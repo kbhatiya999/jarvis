@@ -114,3 +114,8 @@ When a user runs `user:jarvis` in Gemini Web with Neo4j AuraDB **without** the A
   - `ASK_BASICS`: Skips the automatic 10-call `Basics` refresh when `has_phone` is false (runs only on explicit user request).
   - `HOST_GEMINI`: Keeps `"never schedule in Gemini"` when `PhoneSync` exists (Android handles alarms); in Standalone Mode, skips phone-change chatter and notes that `next_nudge_at` reminders are passive check-in targets unless Gemini's own scheduled actions are used.
 - **Journal Default (`ASK_JOURNAL`):** Defaults `visibility` to `"private"` without blocking to ask (`"normal"` / `"vault"` only when explicitly requested), matching Android Voice.
+
+## Stage backdrop and phone search (81/1.1, 83/1.1)
+
+- With a non-default persona, its art makes one short entrance behind Now when the app wakes or a task is marked done, then stays as a faint backdrop. Nothing in Stealth or Battery Saver.
+- Phone search ranks with BM25 plus trigram typo matching. Mode `auto` (default) adds synonyms when the plain search finds fewer than 3 results, `hybrid` always adds them, `fast` never does. The search page warns when the usual search takes over 150 ms.
