@@ -146,8 +146,25 @@ data class WorkingSet(
         )
     }
 
+    /** Unsorted Note waiting in Inbox (`NOT (n)-[:IN]->()`). */
+    data class InboxItem(
+        val id: String,
+        val title: String,
+        val visibility: String = "normal",
+        val createdMs: Long? = null,
+    )
+
+    val inbox: List<InboxItem> get() = list("inbox").mapNotNull { o ->
+        InboxItem(
+            id = o.str("id") ?: return@mapNotNull null,
+            title = o.str("title") ?: return@mapNotNull null,
+            visibility = o.str("vis") ?: "normal",
+            createdMs = o.long("created_ms"),
+        )
+    }
+
     /** 41/2.2 GTD Waiting For: wants blocked on someone else or an external reply (status waiting, waiting_on != paused). */
-    data class WaitingFor(val id: String, val title: String, val waitingOn: String, val person: String?, val wakeMs: Long?, val visibility: String = "normal", val code: String? = null, val altCodes: List<String> = emptyList(), val parkedUntilMs: Long? = null)
+    data class WaitingFor(val id: String, val title: String, val waitingOn: String, val person: String?, val wakeMs: Long?, val visibility: String = "normal", val code: String? = null, val altCodes: List<String> = emptyList(), val parkedUntilMs: Long? = null, val sinceMs: Long? = null)
 
     val waitingFor: List<WaitingFor> get() = list("waiting_for").mapNotNull { o ->
         WaitingFor(
@@ -160,6 +177,7 @@ data class WorkingSet(
             o.str("code"),
             o.strList("alt_codes"),
             o.long("parked_until_ms"),
+            o.long("since_ms"),
         )
     }
 
@@ -319,6 +337,9 @@ CALL { MATCH (e:Event {type: 'said'}) WHERE e.sorted_at IS NULL AND e.converted_
   RETURN count(e) AS unsorted_raw, min(${ms("e.at")}) AS oldest_ms }
 CALL { OPTIONAL MATCH (n:Note) WHERE NOT (n)-[:IN]->() AND n.convert_review IS NULL AND NOT EXISTS { MATCH (:Legacy)-[:BECAME]->(n) }
   RETURN count(n) AS unsorted_inbox }
+CALL { MATCH (n:Note) WHERE NOT (n)-[:IN]->() AND n.convert_review IS NULL AND NOT EXISTS { MATCH (:Legacy)-[:BECAME]->(n) } AND coalesce(n.visibility, 'normal') <> 'vault' AND n.title IS NOT NULL
+  WITH n ORDER BY n.created_at DESC, n.id
+  RETURN collect({id: n.id, title: n.title, vis: coalesce(n.visibility, 'normal'), created_ms: ${ms("n.created_at")}})[..30] AS inbox }
 CALL { MATCH (e:Event {type: 'journal'}) WHERE e.sorted_at IS NULL AND NOT EXISTS { MATCH (x)-[:FROM]->(e) } AND coalesce(e.visibility, 'private') <> 'vault'
   RETURN count(e) AS unsorted_journal }
 CALL { OPTIONAL MATCH (e:Event {type: 'journal'}) WITH e ORDER BY e.at DESC LIMIT 1 RETURN ${ms("e.at")} AS last_journal_ms }
@@ -349,9 +370,9 @@ CALL { MATCH (p:PhoneChange) WHERE p.status IN ['new', 'needs-asking'] RETURN co
 CALL { MATCH (w:Want) WHERE w.status = 'waiting' AND coalesce(w.waiting_on, '') <> 'paused' AND NOT (w)-[:IN]->(:Archive) AND coalesce(w.visibility, 'normal') <> 'vault'
   OPTIONAL MATCH (w)-[:INVOLVES {role: 'waiting_on'}]->(wp:Person)
   WITH w, wp ORDER BY w.wake_at IS NULL, w.wake_at, w.id
-  RETURN collect({id: w.id, code: w.code, alt_codes: coalesce(w.alt_codes, []), title: w.title, waiting_on: coalesce(w.waiting_on, ''), person: wp.title, wake_ms: ${ms("w.wake_at")}, parked_until_ms: ${ms("w.parked_until")}, vis: coalesce(w.visibility, 'normal')})[..25] AS waiting_for }
+  RETURN collect({id: w.id, code: w.code, alt_codes: coalesce(w.alt_codes, []), title: w.title, waiting_on: coalesce(w.waiting_on, ''), person: wp.title, wake_ms: ${ms("w.wake_at")}, parked_until_ms: ${ms("w.parked_until")}, since_ms: ${ms("w.waiting_since")}, vis: coalesce(w.visibility, 'normal')})[..25] AS waiting_for }
 ${ContractCheck.countCalls()}
-RETURN ready, p.name AS name, p.pronoun_subject AS pronoun_subject, p.pronoun_object AS pronoun_object, p.pronoun_possessive AS pronoun_possessive, p.timezone AS timezone, p.language AS language, p.anchors AS person_anchors, moves, nudges, appointments, routines, deadlines, hurdles, waiting_for, outcomes, talks, fresh, unsorted_raw, oldest_ms, unsorted_inbox, unsorted_journal, last_journal_ms, state, recent_talks, gemini_by, contract_skill, contract_schema, contract_features, contract_ms, history, ask_windows, heavy_ids, basics_ms, basics_by, basics_payload, sync_version, settled, captures, captures_waiting, captures_oldest_ms, unsettled_changes, max_upd_ms, ${ContractCheck.columns()}
+RETURN ready, p.name AS name, p.pronoun_subject AS pronoun_subject, p.pronoun_object AS pronoun_object, p.pronoun_possessive AS pronoun_possessive, p.timezone AS timezone, p.language AS language, p.anchors AS person_anchors, moves, nudges, appointments, routines, deadlines, hurdles, waiting_for, outcomes, talks, fresh, inbox, unsorted_raw, oldest_ms, unsorted_inbox, unsorted_journal, last_journal_ms, state, recent_talks, gemini_by, contract_skill, contract_schema, contract_features, contract_ms, history, ask_windows, heavy_ids, basics_ms, basics_by, basics_payload, sync_version, settled, captures, captures_waiting, captures_oldest_ms, unsettled_changes, max_upd_ms, ${ContractCheck.columns()}
 """.trim()
 
     /** 30/2.1 The deadline window: a deadline with no `lead_days` is read from this many days before it is due, and one overdue by more than [DEADLINE_OVERDUE_DAYS] days no longer fills the list. */
@@ -361,7 +382,7 @@ RETURN ready, p.name AS name, p.pronoun_subject AS pronoun_subject, p.pronoun_ob
     /** 30/6.3 At most this many closed steps of the last 14 days come with the read. */
     const val HISTORY_MAX = 300
 
-    private val SECTIONS = listOf("appointments", "hurdles", "waiting_for", "outcomes", "talks", "fresh", "state", "recent_talks")
+    private val SECTIONS = listOf("appointments", "hurdles", "waiting_for", "outcomes", "talks", "fresh", "inbox", "state", "recent_talks")
     private val PROFILE = listOf("name", "pronoun_subject", "pronoun_object", "pronoun_possessive", "timezone", "language")
 
     /**
