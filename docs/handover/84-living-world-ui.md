@@ -153,7 +153,9 @@ filter, read again, and delete behind a second tap. Stealth masks the words. `Li
 
 ## 84/9.5 One item: dates, blockers and waiting
 
-> IN PROGRESS
+`app/src/main/java/com/kbhatiya999/jarvis/living/ItemFlow.kt` carries the classic item screen over: done, wait for, pause, resume, "Blocked" with the
+reason (recorded as a hurdle), horizon, time of day, context, deadline and appointment times, nudges, a project's next actions and add, and history.
+It opens from the item sheet's "Details".
 
 ## 84/9.6 Gemini hand-off in the living UI
 
