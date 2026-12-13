@@ -943,9 +943,15 @@ class Memory internal constructor(
         // 21/3.6 behind the wall the shared text becomes a Capture (it used to reach the tray only), with an entry that shows it waiting.
         if (wall) {
             val talk = com.kbhatiya999.jarvis.core.Talk(now).apply { where = "shared from another app"; endTurn(now, "Shared from another app: $words", "") }
-            recordCapture(talk, ChangeKind.NOTE, "chat", ChangeTarget(null, "note", words.take(60)), words)
-            captureTalk(talk)
-            return "Kept in your inbox: Gemini files it."
+            // 74/2.1 "Kept in your inbox" only when a Capture is really queued; otherwise the text waits in the tray, where it shows with Drop.
+            if (settings.neo4jConfigured && settings.graphReady) {
+                recordCapture(talk, ChangeKind.NOTE, "chat", ChangeTarget(null, "note", words.take(60)), words)
+                if (captureTalk(talk)) return "Kept in your inbox: Gemini files it."
+                changes.remove { it.capture == talk.captureId }
+                recomputeView()
+            }
+            addToTray(words, Source.TEXT, "kept: shared from another app", listOf("kept on the phone as said; Gemini files it"), null)
+            return "Kept on this phone only: your memory is not connected. It waits in the queue, where you can drop it."
         }
         val id = keepAsNote(words, Source.TEXT, "shared from another app")
         return if (id != null) "Kept, and queued for Gemini to file." else "Kept on the phone and queued for Gemini to file; it reaches your memory when the connection is back."

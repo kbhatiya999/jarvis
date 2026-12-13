@@ -107,4 +107,21 @@ class CaptureAndTriagePlan74Test {
         m.catalogue.value = future
         assertTrue(m.decideCards().none { it.kind == Decide.Kind.MIGRATE && it.itemId == "t1" })
     }
+
+    @Test
+    fun aShareIsReportedAsQueuedOnlyWhenACaptureIsAndOtherwiseCanBeDropped() = runBlocking<Unit> {
+        val offline = memory(okGraph(), ready = false)
+        assertTrue("this phone only" in offline.keepShared("Call the bank about the card"))
+        val entry = offline.queueView().entries.single()
+        assertEquals(QueueView.Action.DROP, entry.action)
+        assertTrue(offline.changes.all().isEmpty(), "no capture entry is left behind with nothing to send it")
+        offline.dropWaiting(entry.id)
+        assertEquals(0, offline.queueView().count)
+
+        val graph = okGraph()
+        val online = memory(graph)
+        assertEquals("Kept in your inbox: Gemini files it.", online.keepShared("Call the bank about the card"))
+        assertEquals(1, graph.calls.count { it.first == Inbox.STATEMENT })
+        assertTrue(online.settings.waiting().isEmpty())
+    }
 }

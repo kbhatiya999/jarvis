@@ -18,13 +18,9 @@ Also found: `QueueSheetPresenter`, `PensievePresenter` and `BroadsheetPresenter`
 
 The `FUTURE` choice goes through `setHorizon` (74/1.1) instead of a Gemini request, and only asks Gemini when the item cannot be found on the phone. "Let go" stays a Gemini request (dropping an item is not allowlisted). The direct write does not raise `migration_count`, so `decideCards` builds no pushed-back card for an item already in horizon `future`. Code: `decideMigrationImpl` and `decideCardsImpl` in `CardsOps.kt`. Tests: `CaptureAndTriagePlan74Test`.
 
-## 74/2.1 The share confirmation is true and can be undone
+## 74/2.1 The share confirmation is true, and what is not queued can be dropped
 
-> IN PROGRESS
-
-`keepShared` reads the result of `captureTalk`. When no Capture was queued, the text goes to the tray instead (it shows on the queue sheet, with Drop) and the toast says it is kept on the phone only.
-
-Tests to add: graph not ready gives a tray entry and the "on the phone" wording; graph ready gives one Capture and no tray entry.
+`keepShared` says "Kept in your inbox" only when the graph is set up and `captureTalk` queued a Capture. Otherwise the text goes to the tray (it shows on the queue sheet, with Drop), no capture entry is left in the change log, and the toast says it is kept on this phone only. A Capture that was queued still cannot be dropped from the phone. Code: `Memory.keepShared`. Tests: `CaptureAndTriagePlan74Test`.
 
 ## 74/3.1 The queue sheet says what waits
 
