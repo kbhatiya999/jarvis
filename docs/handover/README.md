@@ -44,6 +44,7 @@ This folder holds numbered plans currently in progress under `AGENTS.md`. Histor
 | [77-persona-studio-and-packs.md](77-persona-studio-and-packs.md) | Gradio Persona Studio (`tools/persona_studio/`, run by `tilt:studio`) and the Android persona pack importer, bundled `mj` starter pack and `manifest.v2` contract (`77/1.1` to `77/2.5`). |
 | [78-setup-and-auth-engine.md](78-setup-and-auth-engine.md) | Declarative setup and auth engine: `SetupRecipe`/`SetupStep` registry with automation modes, ready probes and re-auth triggers (`78/1.1`, in progress).
 | [79-wake-and-proactive-nudges.md](79-wake-and-proactive-nudges.md) | One set of limits for unprompted talk: coaching pitches count in the day's budget and respect "not today" and the voice block, and a step never shown is raised again (`79/1.1`-`79/2.1`). |
+| [80-jarvis-persona-skill.md](80-jarvis-persona-skill.md) | A `jarvis-persona` Gemini skill that coaches through the active persona (`80/1.1`). |
 
 ## Path prefixes used in Plan 42
 

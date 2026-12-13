@@ -22,6 +22,12 @@ Signals (in `SetupOps.kt`, `SetupSignalsOps.kt`, `GeminiAccountWatcher.kt`): a g
 
 `SetupRegistryGuardTest` (`shared`, 6 tests): step ids unique; every real step has a probe and a settings-flag key that exists in `MemorySettings`; every accessibility step names a `GeminiDrive` plan or an app class that exists; every intent step has its intent; every visible step opens a screen that `MainActivity` routes; stubs are hidden and no screen names `PLANNED_STUB`; the runner asks `RunPolicy.mayRun`; the Google Home drive asks `isThirdPartyConsent`; the three signals and the queue view are hooked. Mutation-checked with a misspelled route.
 
+## 78/2.1 A key refused during a normal request asks for it again
+
+> IN PROGRESS
+
+Today only the key test reports `ProviderRejected` (78/1.3). A provider that rejects the key during a normal model request reports it too, so the queue pill and Settings ask for that key.
+
 ## 1.6F `surrealdb` recipe, cited as 78/1.6F (stub, not built)
 
 > FUTURE DRAFT
