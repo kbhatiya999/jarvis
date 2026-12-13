@@ -22,9 +22,22 @@ from core.sources import Asset
 HERE = Path(__file__).parent
 PERSONAS = HERE / "personas"
 WORK = Path(tempfile.gettempdir()) / "persona_studio_work"
-PURPOSES = ["wake_greeting", "celebration_done", "urgency_nudge", "focus_rehearsal", "calm_recovery", "random_stage"]
+PURPOSES = [
+    "wake_greeting",
+    "back_to_work",
+    "listening",
+    "celebration_done",
+    "peek",
+    "delayed",
+    "calm_recovery",
+    "urgency_nudge",
+    "focus_rehearsal",
+    "special_move",
+    "random_stage",
+]
 LICENSES = ["CC0", "PD", "CC-BY-4.0", "CC-BY-SA-4.0", "user-local"]
 KINDS = ["still", "clip", "audio", "font"]
+CLIP_FORMATS = ["webp", "mp4"]
 MAX_LENSES = 5
 
 
@@ -83,7 +96,7 @@ def safe_name(text: str) -> str:
 
 
 def process_asset(persona_id: str, bench_item: dict, kind: str, aspect: str, fx: float, fy: float,
-                  start: float, duration: float, purpose: str, name: str):
+                  start: float, duration: float, purpose: str, name: str, clip_format: str = "webp"):
     """Encode one workbench asset and register it in the persona. Returns (message, preview path)."""
     asset = Asset(**bench_item)
     problems = sources.provenance_problems(asset)
@@ -95,11 +108,18 @@ def process_asset(persona_id: str, bench_item: dict, kind: str, aspect: str, fx:
     if kind == "still":
         data = media.still_from_file(asset.path, aspect, (fx, fy))
         rec["aspect"] = aspect
+        if purpose:
+            rec["purpose"] = purpose
         out = pack.add_asset(root, "stills", f"{stem}.webp", data, rec)
     elif kind == "clip":
-        r = media.make_clip(asset.path, start, duration)
-        rec.update(purpose=purpose, w=r.w, h=r.h, fps=r.fps, durationMs=r.duration_ms)
-        out = pack.add_asset(root, "clips", f"{stem}.webp", r.data, rec)
+        if clip_format == "mp4":
+            r = media.make_mp4_clip(asset.path, start, duration if duration > 0 else None)
+            rec.update(purpose=purpose, w=r.w, h=r.h, fps=r.fps, durationMs=r.duration_ms)
+            out = pack.add_asset(root, "clips", f"{stem}.mp4", r.data, rec)
+        else:
+            r = media.make_clip(asset.path, start, duration)
+            rec.update(purpose=purpose, w=r.w, h=r.h, fps=r.fps, durationMs=r.duration_ms)
+            out = pack.add_asset(root, "clips", f"{stem}.webp", r.data, rec)
     elif kind == "audio":
         r = media.make_audio(asset.path, start, duration)
         rec.update(purpose=purpose, durationMs=r.duration_ms, lufs=round(r.lufs, 1))
@@ -112,16 +132,17 @@ def process_asset(persona_id: str, bench_item: dict, kind: str, aspect: str, fx:
     return f"Added {out['file']} ({out['bytes']} bytes).", str(root / "assets" / out["file"])
 
 
-def do_process(persona_id, index, kind, aspect, fx, fy, start, duration, purpose, name, bench):
+def do_process(persona_id, index, kind, aspect, fx, fy, start, duration, purpose, name, bench, clip_format="webp"):
     if index is None or not bench or not persona_id:
         raise gr.Error("Pick a persona and a workbench asset first.")
     try:
-        msg, path = process_asset(persona_id, bench[int(index)], kind, aspect, fx, fy, start, duration, purpose, name)
+        msg, path = process_asset(persona_id, bench[int(index)], kind, aspect, fx, fy, start, duration, purpose, name, clip_format)
     except media.MediaError as exc:
         raise gr.Error(str(exc)) from exc
-    preview = path if kind in ("still", "clip") else None
+    preview = path if (kind == "still" or (kind == "clip" and clip_format != "mp4")) else None
+    video_prev = path if (kind == "clip" and clip_format == "mp4") else None
     audio = path if kind == "audio" else None
-    return msg, preview, audio
+    return msg, preview, video_prev, audio
 
 
 # ---------------------------------------------------------------- manifest tab
@@ -201,7 +222,8 @@ def build_app() -> gr.Blocks:
             with gr.Row():
                 kind = gr.Radio(KINDS, value="still", label="Kind")
                 aspect = gr.Radio(["9:16", "4:5"], value="9:16", label="Still aspect")
-                purpose = gr.Dropdown(PURPOSES, value="wake_greeting", label="Purpose (clip, audio)")
+                clip_format = gr.Radio(CLIP_FORMATS, value="webp", label="Clip format")
+                purpose = gr.Dropdown(PURPOSES, value="wake_greeting", label="Slot / purpose (still, clip, audio)")
             with gr.Row():
                 fx = gr.Slider(0, 1, 0.5, label="Crop focus x")
                 fy = gr.Slider(0, 1, 0.5, label="Crop focus y")
@@ -210,7 +232,8 @@ def build_app() -> gr.Blocks:
             name = gr.Textbox(label="File name stem (optional)")
             process_btn = gr.Button("Process and add to persona", variant="primary")
             media_msg = gr.Markdown()
-            preview = gr.Image(label="Preview (still, clip)", type="filepath")
+            preview = gr.Image(label="Preview (still, webp clip)", type="filepath")
+            video_prev = gr.Video(label="Preview (mp4 clip)")
             audio_prev = gr.Audio(label="Preview (audio)", type="filepath")
 
         with gr.Tab("Manifest"):
@@ -230,7 +253,7 @@ def build_app() -> gr.Blocks:
             m_msg = gr.Markdown()
 
         with gr.Tab("Export"):
-            bundled = gr.Checkbox(value=True, label="Bundled pack (5 MiB limit, refuses user-local)")
+            bundled = gr.Checkbox(value=True, label="Bundled pack (5 MB limit, refuses user-local; unchecked = imported pack 300 MB total, 40 MB/clip)")
             export_btn = gr.Button("Validate and build zip", variant="primary")
             report = gr.Textbox(label="Validation and size budget", lines=10)
             download = gr.File(label="Download zip")
@@ -238,8 +261,8 @@ def build_app() -> gr.Blocks:
         search_btn.click(do_search, [source, query, bench], [table, results, bench, src_msg], api_name="ui_search")
         fetch_btn.click(do_fetch, [index, results, bench], [bench, src_msg, item], api_name="ui_fetch")
         import_btn.click(do_import_local, [files, l_credit, l_url, bench], [bench, src_msg, item], api_name="ui_import_local")
-        process_btn.click(do_process, [persona, item, kind, aspect, fx, fy, start, duration, purpose, name, bench],
-                          [media_msg, preview, audio_prev], api_name="ui_process")
+        process_btn.click(do_process, [persona, item, kind, aspect, fx, fy, start, duration, purpose, name, bench, clip_format],
+                          [media_msg, preview, video_prev, audio_prev], api_name="ui_process")
         m_fields = [m_name, m_dark, m_colors, m_body, m_font, m_shape, m_style, m_lenses, m_lines]
         for trigger in (m_load.click, persona.change):
             trigger(load_manifest_fields, persona, m_fields, api_name=False)

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "jarvis-persona-pack-manifest-v2",
-  "title": "Jarvis persona pack manifest, schema 2 (locked 2026-12-12, plan 77)",
+  "title": "Jarvis persona pack manifest, schema 2 (plan 77 / plan 84 unified slots)",
   "type": "object",
   "required": ["schema", "id", "name", "version", "aspects", "stills", "tokens", "coach"],
   "additionalProperties": false,
@@ -45,7 +45,21 @@
     }
   },
   "$defs": {
-    "purpose": { "enum": ["wake_greeting", "celebration_done", "urgency_nudge", "focus_rehearsal", "calm_recovery", "random_stage"] },
+    "purpose": {
+      "enum": [
+        "wake_greeting",
+        "back_to_work",
+        "listening",
+        "celebration_done",
+        "peek",
+        "delayed",
+        "calm_recovery",
+        "urgency_nudge",
+        "focus_rehearsal",
+        "special_move",
+        "random_stage"
+      ]
+    },
     "credit": {
       "type": "object",
       "required": ["credit", "license", "sourceUrl"],
@@ -59,16 +73,21 @@
     "still": {
       "allOf": [{ "$ref": "#/$defs/credit" }],
       "type": "object", "required": ["file", "aspect"],
-      "properties": { "file": { "$ref": "#/$defs/file" }, "aspect": { "enum": ["9:16", "4:5"] }, "bytes": { "type": "integer", "maximum": 122880 } }
+      "properties": {
+        "file": { "$ref": "#/$defs/file" },
+        "aspect": { "enum": ["9:16", "4:5"] },
+        "purpose": { "$ref": "#/$defs/purpose" },
+        "bytes": { "type": "integer", "maximum": 122880 }
+      }
     },
     "clip": {
       "allOf": [{ "$ref": "#/$defs/credit" }],
       "type": "object", "required": ["file", "purpose", "w", "h", "fps", "durationMs"],
       "properties": {
         "file": { "$ref": "#/$defs/file" }, "purpose": { "$ref": "#/$defs/purpose" },
-        "w": { "type": "integer", "maximum": 480 }, "h": { "type": "integer", "maximum": 480 },
-        "fps": { "type": "number", "maximum": 15 }, "durationMs": { "type": "integer", "minimum": 1 },
-        "bytes": { "type": "integer", "maximum": 819200 }
+        "w": { "type": "integer", "minimum": 1, "maximum": 2160 }, "h": { "type": "integer", "minimum": 1, "maximum": 3840 },
+        "fps": { "type": "number", "exclusiveMinimum": 0, "maximum": 120 }, "durationMs": { "type": "integer", "minimum": 1 },
+        "bytes": { "type": "integer", "maximum": 41943040 }
       }
     },
     "audio": {
@@ -87,8 +106,8 @@
     }
   },
   "x-pack-limits": {
-    "bundledZipBytesMax": 5242880, "bundledApkFootprintBytesMax": 8388608, "safImportZipBytesMax": 26214400,
-    "entriesMax": 200, "entryUncompressedBytesMax": 2097152, "totalUncompressedBytesMax": 41943040, "compressionRatioMax": 100,
-    "allowedExtensions": [".webp", ".png", ".jpg", ".ogg", ".ttf", ".json"], "names": "NFC UTF-8, no .., no absolute path, no symlink"
+    "bundledZipBytesMax": 5242880, "bundledApkFootprintBytesMax": 8388608, "safImportZipBytesMax": 314572800,
+    "entriesMax": 200, "entryUncompressedBytesMax": 2097152, "clipBytesMax": 41943040, "totalUncompressedBytesMax": 314572800, "compressionRatioMax": 100,
+    "allowedExtensions": [".mp4", ".webp", ".png", ".jpg", ".ogg", ".ttf", ".json"], "names": "NFC UTF-8, no .., no absolute path, no symlink"
   }
 }

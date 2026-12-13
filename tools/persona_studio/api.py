@@ -62,10 +62,10 @@ def api_import_local(path: str, credit: str = "", source_url: str = "") -> dict:
 
 
 def api_process(persona_id: str, asset_json: str, kind: str = "still", aspect: str = "9:16", focus_x: float = 0.5, focus_y: float = 0.5,
-                start: float = 0.0, duration: float = 3.0, purpose: str = "wake_greeting", name: str = "") -> str:
+                start: float = 0.0, duration: float = 3.0, purpose: str = "wake_greeting", name: str = "", clip_format: str = "webp") -> str:
     """Crop, trim or normalise one asset and add it to the persona."""
     _persona(persona_id)
-    message, _ = _app().process_asset(persona_id, json.loads(asset_json), kind, aspect, focus_x, focus_y, start, duration, purpose, name)
+    message, _ = _app().process_asset(persona_id, json.loads(asset_json), kind, aspect, focus_x, focus_y, start, duration, purpose, name, clip_format)
     return message
 
 
@@ -108,11 +108,11 @@ def _clip_prompts(persona: str, purposes: str) -> tuple[Path, dict[str, str]]:
     return root, {p: prompts[p] for p in wanted}
 
 
-def api_flow_clips(persona: str, confirm: bool = False, purposes: str = "", port: int = flow.DEFAULT_PORT) -> dict:
+def api_flow_clips(persona: str, confirm: bool = False, purposes: str = "", port: int = flow.DEFAULT_PORT, clip_format: str = "mp4") -> dict:
     """Fill the template into personas/<persona>-flow-local and, only with confirm=true, make its 9:16 clips in Google Flow.
 
     Without confirm it is a dry run: it returns the prompts and touches no browser. Generations cost credits.
-    purposes is a comma-separated subset ("" for all six). Clips are recorded as user-local.
+    purposes is a comma-separated subset ("" for all 11 clip slots). Clips are recorded as user-local.
     """
     root, prompts = _clip_prompts(persona, purposes)
     if confirm is not True:
@@ -120,7 +120,7 @@ def api_flow_clips(persona: str, confirm: bool = False, purposes: str = "", port
 
     def add(purpose: str, path: Path) -> None:
         asset = sources.import_local(path, "Generated with Google Flow by the user", f"local:flow/{path.name}")
-        _app().process_asset(root.name, asdict(asset), "clip", "9:16", 0.5, 0.5, 0.0, 8.0, purpose, f"flow_{purpose}")
+        _app().process_asset(root.name, asdict(asset), "clip", "9:16", 0.5, 0.5, 0.0, 8.0, purpose, f"flow_{purpose}", clip_format)
 
     try:
         done = flow.generate_clips(prompts, root / "flow", int(port), add)

@@ -20,6 +20,7 @@ from PIL import Image
 ASPECTS = {"9:16": 9 / 16, "4:5": 4 / 5}
 STILL_MAX = 120 * 1024
 CLIP_MAX = 800 * 1024
+MP4_CLIP_MAX = 40 * 1024 * 1024
 AUDIO_MAX = 80 * 1024
 CLIP_SIDE_MAX = 480
 CLIP_FPS_MAX = 15
@@ -136,6 +137,61 @@ def make_clip(src: str | Path, start: float = 0.0, duration: float = 3.0, max_by
                     return ClipResult(data, w, h, float(fps), total)
             dur = round(dur * 0.7, 2)
     raise MediaError(f"clip does not fit {max_bytes} bytes")
+
+
+def _parse_fps(rate: str) -> float:
+    if "/" in rate:
+        num, den = rate.split("/", 1)
+        if float(den) != 0:
+            return round(float(num) / float(den), 3)
+    return round(float(rate), 3) if rate else 30.0
+
+
+def probe_video(path: str | Path) -> tuple[int, int, float, int]:
+    """Return (width, height, fps, duration_ms) of a video file via ffprobe."""
+    proc = _run([
+        _bin("ffprobe"), "-v", "error", "-select_streams", "v:0",
+        "-show_entries", "stream=width,height,r_frame_rate,avg_frame_rate,duration",
+        "-show_entries", "format=duration", "-of", "json", str(path),
+    ])
+    info = json.loads(proc.stdout or "{}")
+    streams = info.get("streams") or []
+    if not streams:
+        raise MediaError(f"no video stream found in {path}")
+    s = streams[0]
+    w, h = int(s["width"]), int(s["height"])
+    fps = _parse_fps(s.get("avg_frame_rate") or s.get("r_frame_rate") or "30/1")
+    if fps <= 0:
+        fps = _parse_fps(s.get("r_frame_rate") or "30/1")
+    dur_s = float(s.get("duration") or (info.get("format") or {}).get("duration") or 1.0)
+    return w, h, fps, max(1, round(dur_s * 1000))
+
+
+def make_mp4_clip(src: str | Path, start: float = 0.0, duration: float | None = None,
+                  max_bytes: int = MP4_CLIP_MAX) -> ClipResult:
+    """Keep a valid <= max_bytes MP4 clip as-is when untrimmed, or trim/transcode muted H.264 MP4 <= max_bytes."""
+    src_path = Path(src)
+    if src_path.suffix.lower() == ".mp4" and start <= 0.0 and src_path.is_file() and src_path.stat().st_size <= max_bytes:
+        w, h, fps, duration_ms = probe_video(src_path)
+        if duration is None or duration <= 0.0 or duration_ms <= round(duration * 1000) + 100:
+            return ClipResult(src_path.read_bytes(), w, h, fps, duration_ms)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "clip.mp4"
+        for side, crf in ((1080, 23), (1080, 28), (720, 28), (720, 34)):
+            vf = f"scale='min({side},iw)':'min({side},ih)':force_original_aspect_ratio=decrease"
+            cmd = [_bin("ffmpeg"), "-y", "-v", "error"]
+            if start > 0.0:
+                cmd += ["-ss", str(start)]
+            if duration is not None and duration > 0.0:
+                cmd += ["-t", str(duration)]
+            cmd += ["-i", str(src_path), "-vf", vf, "-an", "-c:v", "libx264", "-crf", str(crf),
+                    "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out)]
+            _run(cmd)
+            if out.stat().st_size <= max_bytes:
+                w, h, fps, duration_ms = probe_video(out)
+                return ClipResult(out.read_bytes(), w, h, fps, duration_ms)
+    raise MediaError(f"mp4 clip does not fit {max_bytes} bytes")
 
 
 # ---------------------------------------------------------------- audio

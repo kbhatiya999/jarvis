@@ -29,7 +29,7 @@ def values_path(name: str) -> Path:
 
 
 def render(name: str) -> dict:
-    """Return {"persona", "app_persona", "clip_prompts"} filled from templates/<name>.values.json."""
+    """Return {"persona", "app_persona", "clip_prompts", "still_prompts"} filled from templates/<name>.values.json."""
     path = values_path(name)
     if not path.is_file():
         raise TemplateError(f"No values file: {path}. Copy templates/mj.values.json and fill in its fields.")
@@ -75,6 +75,7 @@ def write_persona(name: str, personas_dir: Path) -> tuple[Path, dict]:
             if key in old:
                 persona[key] = old[key]
     pack.save_persona(root, persona)
-    for key in ("app_persona", "clip_prompts"):
-        (root / f"{key}.json").write_text(json.dumps(out[key], indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    for key in ("app_persona", "clip_prompts", "still_prompts"):
+        if key in out:
+            (root / f"{key}.json").write_text(json.dumps(out[key], indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return root, out

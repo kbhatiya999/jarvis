@@ -85,7 +85,13 @@ capture, peek, queue, settings, react). The lanes own one file each: `TodayPane.
 
 ## 84/8.1 Lane 6: Studio for Default Jarvis (pack 0) and MJ (pack 1) with the unified clip slots
 
-> IN PROGRESS
+Unified the Studio manifest, templates, validator and exporter around all 11 clip slots (`wake_greeting`, `back_to_work`, `listening`, `celebration_done`, `peek`, `delayed`, `calm_recovery`, `urgency_nudge`, `focus_rehearsal`, `special_move`, `random_stage`), supporting an optional `.mp4` or animated `.webp` clip, optional per-slot still (`purpose` optional on stills), optional `.ogg` audio line in Jarvis's own voice (no cloned real-person voice), and `coach.linesByPurpose` text lines:
+
+- **Schema and validator:** `tools/persona_studio/schema/manifest.v2.json` and `tools/persona_studio/validate.py` add the 11 `$defs.purpose` slots, optional `purpose` on stills, `.mp4` in `allowedExtensions`, and relaxed clip dimensions/fps with a 40 MiB (`41943040` bytes) clip cap, 300 MiB (`314572800` bytes) imported (`--saf`) total cap, and 5 MiB (`5242880` bytes) `--bundled` cap while preserving the 2 MiB non-clip entry cap for existing fixtures (`tools/persona_studio/tests/fixtures/README.md`).
+- **Exporter, media, UI and API:** `tools/persona_studio/core/pack.py` enforces the 300 MiB total / 40 MiB per-clip imported caps and 5 MiB bundled cap before and after zipping; `tools/persona_studio/core/media.py` adds `make_mp4_clip` and `probe_video` (`MP4_CLIP_MAX = 40 MiB`); `tools/persona_studio/app.py` and `tools/persona_studio/api.py` expose all 11 slots and `clip_format` (`"webp"` or `"mp4"`).
+- **Default Jarvis (pack 0) and MJ (pack 1) templates and folders:** `tools/persona_studio/templates/persona_prompt.json`, `tools/persona_studio/templates/mj.values.json`, `tools/persona_studio/templates/default.values.json`, and `tools/persona_studio/core/persona_template.py` render `linesByPurpose`, `clip_prompts` and `still_prompts` for all 11 slots; `tools/persona_studio/personas/_template/persona.json` and `tools/persona_studio/personas/mj/persona.json` add all 11 slots; `tools/persona_studio/personas/default/persona.json` and `tools/persona_studio/personas/default/prompts.json` add Default Jarvis (cool-toned humanoid in a navy coat, cyan accents, night sky world) with image/video generator prompts and Jarvis-voice notes for every slot.
+
+Needs from Step 1: none. (Lane 5B (`84/7.1`) aligns Kotlin `PackLimits` / `ManifestParser` with the `.mp4` extension, 11 slots, and 300 MB / 40 MB caps.)
 
 ## 84/9.1 Switch-over: the old screens go
 
