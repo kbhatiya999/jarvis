@@ -61,7 +61,11 @@ capture, peek, queue, settings, react). The lanes own one file each: `TodayPane.
 
 ## 84/2.1 Lane 1: Today, Capture and bad-day states
 
-> IN PROGRESS
+`app/src/main/java/com/kbhatiya999/jarvis/living/TodayPane.kt` (with formatting helpers in `app/src/main/java/com/kbhatiya999/jarvis/living/TodayFormat.kt`) renders the Today workspace through `LivingHost` (`reads.today()` and `actions`): a serif time-of-day greeting with done-of-planned, an offline/signed-out sync banner, a collapsed-by-default "Slipping" card with count and expand/move-all-to-tomorrow, the highlighted "Now" focus card (`Done` via `host.done`, `+30 min` via `actions.snooze`, `Tomorrow` via `actions.pickDate`, `Not now` via `actions.drop`), "Later today" rows, a horizontal "Routines" strip (`RoutineRow` windows and streaks), and a sync status footer (tapping opens the queue when items wait). Tapping any task row or the Now card opens `LivingRoute.Project` when `projectId` is present; all titles pass through `safe(...)` for Stealth. Bad-day states show the empty-day card ("Nothing planned. Capture one thing or pick from Next actions" with `Capture` and `Next actions`) and the everything-slipping recovery card ("Pick one, drop the rest to tomorrow").
+
+`app/src/main/java/com/kbhatiya999/jarvis/living/CaptureSheet.kt` provides quick inbox capture with an autofocused `OutlinedTextField` (showing the keyboard and respecting `imePadding`), `Save` (`actions.capture` -> `host.note`), `Cancel`, and Stealth-safe copy; horizon chips were omitted because `LivingActions.capture` accepts only `text`.
+
+No needs from Step 1.
 
 ## 84/3.1 Lane 2: Coach (chat, voice, inline triage, weekly review)
 
