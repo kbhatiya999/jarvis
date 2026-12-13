@@ -24,9 +24,7 @@ Signals (in `SetupOps.kt`, `SetupSignalsOps.kt`, `GeminiAccountWatcher.kt`): a g
 
 ## 78/2.1 A key refused during a normal request asks for it again
 
-> IN PROGRESS
-
-Today only the key test reports `ProviderRejected` (78/1.3). A provider that rejects the key during a normal model request reports it too, so the queue pill and Settings ask for that key.
+A normal model request reports a refused key as the key test does, so the queue pill and Settings ask for it (this replaces the "Not covered" refused-key note in 78/1.3). `FreeLlm.wrap` (`freellm`), which every call through `FreeTierKit.chat` passes, tells `FreeLlmConfig.keyAuth` which key was refused (`LlmException.keyRejected` only) or answered; a rate limit, quota, timeout or server error says nothing. `Memory.noteKeyAuthImpl` (`SetupSignalsOps.kt`), shared with the key test, keeps a flag per key (`MemorySettings.keyRefused`, never key material; cleared when the key's secret is replaced or removed). It reports `ProviderRejected(<provider>)` only when no other saved key of that provider is unrefused (a resting or untried key counts as working). An answered request or a passing test clears the key's flag and marks the step ready. A key test counts as refused when the model list refuses the key, or a ping does and no model answers (OpenRouter's list is public); a test that only met other failures and read no list changes nothing. As before, a step that was never ready does not show as expired. Tests: `RefusedKeyTest` (7).
 
 ## 1.6F `surrealdb` recipe, cited as 78/1.6F (stub, not built)
 

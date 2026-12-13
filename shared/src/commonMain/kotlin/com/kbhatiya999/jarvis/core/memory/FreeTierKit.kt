@@ -25,6 +25,7 @@ class FreeTierKit(
     describe: (Long) -> String,
     connection: Connection? = null,
     fake: ChatClient? = null,
+    keyAuth: (Provider, String, Boolean) -> Unit = { _, _, _ -> },
     decorate: (ChatClient) -> ChatClient = { it },
 ) {
     private val promptHash by lazy { MindPrompts.hash() }
@@ -51,6 +52,7 @@ class FreeTierKit(
         keyHealth = { p, id, ok, note -> settings.noteKeyHealth(p, id, ok, note) },
         holdProvider = { p, until -> settings.holdProvider(p, until) },
         sleep = { sleep(it) },
+        keyAuth = keyAuth,
     )
 
     /** The one object every call to a model goes through (25/6.1). */

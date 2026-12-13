@@ -324,6 +324,7 @@ class MemorySettings(
     private fun secretKey(p: Provider, id: String) = "acct_key_${p.name}_$id"
     private fun healthStore(p: Provider, id: String) = "health_${p.name}_$id"
     private fun pingStore(p: Provider, id: String) = "ping_${p.name}_$id"
+    private fun keyRefusedStore(p: Provider, id: String) = "kref_${p.name}_$id"
 
     private fun readKeys(p: Provider): List<RawKey> {
         val saved = store.get(keysStore(p)) ?: return migrateKeys(p)
@@ -415,7 +416,7 @@ class MemorySettings(
     fun setKeySecret(p: Provider, id: String, secret: String?) {
         val v = secret?.trim()?.ifEmpty { null }
         platform.secrets.set(secretKey(p, id), v)
-        store.set(healthStore(p, id), null); store.set(pingStore(p, id), null); store.set(keyRestStore(p, id), null)
+        store.set(healthStore(p, id), null); store.set(pingStore(p, id), null); store.set(keyRestStore(p, id), null); store.set(keyRefusedStore(p, id), null)
         forgetKeyGroup(p, id) // 20/3.4 a new secret may be another account
         if (p == Provider.GEMINI && v != null && activeKey(p)?.id == id) { setGeminiKey(v); geminiQuotaUntil = 0 }
         bump()
@@ -433,6 +434,16 @@ class MemorySettings(
 
     /** Brings key [id] back at once (the person asked to use it, or replaced its secret). */
     fun wakeKey(p: Provider, id: String) { store.set(keyRestStore(p, id), null); bump() }
+
+    /** 78/2.1 Whether key [id] of [p] was refused by the provider (from a key test or a real call). */
+    fun keyRefused(p: Provider, id: String): Boolean = store.get(keyRefusedStore(p, id)) == "true"
+
+    /** 78/2.1 Marks whether key [id] of [p] was refused (only writes when it changes). */
+    fun setKeyRefused(p: Provider, id: String, refused: Boolean) {
+        if (keyRefused(p, id) == refused) return
+        store.set(keyRefusedStore(p, id), if (refused) "true" else null)
+        bump()
+    }
 
     /**
      * Switches [p] to its next key that is not resting (and has a secret), in the order they were added, and says which. Null when there is none: every other key is resting too, or there is
@@ -464,7 +475,7 @@ class MemorySettings(
     fun removeKey(p: Provider, id: String) {
         val wasActive = activeKey(p)?.id == id
         platform.secrets.set(secretKey(p, id), null)
-        store.set(healthStore(p, id), null); store.set(pingStore(p, id), null); store.set(keyRestStore(p, id), null)
+        store.set(healthStore(p, id), null); store.set(pingStore(p, id), null); store.set(keyRestStore(p, id), null); store.set(keyRefusedStore(p, id), null)
         forgetKeyGroup(p, id)
         writeKeys(p, readKeys(p).filter { it.id != id })
         if (wasActive) {

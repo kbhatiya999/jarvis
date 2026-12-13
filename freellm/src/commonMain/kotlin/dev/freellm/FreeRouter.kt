@@ -46,6 +46,8 @@ class FreeLlmConfig(
     val deny: () -> Set<ModelRef> = { emptySet() },
     /** The owner's pins: these models go first, in this order, in every ranked request, when they can serve. */
     val pins: () -> List<ModelRef> = { emptyList() },
+    /** What a real call said about a key's credential: refused (true, only [LlmException.keyRejected]) or accepted (false, it answered). Rate limits, quota, timeouts and server errors say nothing. The [String] is the key id, empty when the provider has no key list. */
+    val keyAuth: (Provider, String, Boolean) -> Unit = { _, _, _ -> },
 )
 
 /** How a candidate scored: grade first, times what is left of its room, times how reliably it answered. */

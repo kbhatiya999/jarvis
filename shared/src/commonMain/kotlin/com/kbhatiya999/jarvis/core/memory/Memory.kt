@@ -196,6 +196,7 @@ class Memory internal constructor(
     val freeTiers: FreeTierKit = FreeTierKit(
         settings, { jarvis.platform.nowMillis() }, { jarvis.agent.clock.describe(it) },
         connection = Connection(http, "Jarvis") { settings.key(it) }, fake = chatOverride,
+        keyAuth = { p, id, refused -> noteKeyAuthImpl(p, id, refused) },
         decorate = { inner ->
             RecordingChat(
                 inner, { jarvis.platform.nowMillis() }, callLog,

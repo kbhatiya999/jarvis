@@ -89,10 +89,12 @@ class FreeLlm(
             val key = choice?.first
             val account = choice?.second ?: activeAccount(model.provider)
             if (key != null && key.id.isNotEmpty() && config.activeKey(model.provider) != key.id) config.useKey(model.provider, key.id)
+            val id = key?.id ?: config.activeKey(model.provider).orEmpty()
             describe(model, key, account, estimate, log, logWarning)
             val lease = ledger.lease(account, model, estimate)
             try {
                 val reply = inner.chat(model, messages, tools, timeoutMs)
+                config.keyAuth(model.provider, id, false)
                 ledger.record(account, model, reply.usage ?: TokenUse((estimate - TokenBudget.ANSWER_TOKENS).coerceAtLeast(0), 0, 0))
                 reply.rate?.let { ledger.headers(account, model, it) }
                 router.served(model, key?.id.orEmpty())
@@ -101,6 +103,7 @@ class FreeLlm(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: LlmException) {
+                if (e.keyRejected) config.keyAuth(model.provider, id, true)
                 learnFrom(account, key?.id.orEmpty(), model, e)
                 router.failed(model, e.brief)
                 val words = e.message.orEmpty().replace(Regex("org_\\w+"), "org").take(600)

@@ -524,8 +524,6 @@ internal suspend fun Memory.testKeyImpl(p: Provider, keyId: String, everyFree: B
         val listed = listing?.exceptionOrNull() as? LlmException
         val inList = listing?.getOrNull()?.toSet()
         val results = ArrayList<PingResult>()
-        if (listed?.keyRejected == true) reportSetupEventImpl(com.kbhatiya999.jarvis.core.setup.ReAuthEvent.ProviderRejected(p.snapshotId))
-        else markSetupStepOkImpl("${com.kbhatiya999.jarvis.core.setup.SetupRegistry.FREE_LLM}.${p.snapshotId}.key")
         if (listed?.keyRejected == true) {
             models.forEach { results += PingResult(it, false, PingKind.KEY, listed.brief, 0, now) }
         } else {
@@ -533,6 +531,10 @@ internal suspend fun Memory.testKeyImpl(p: Provider, keyId: String, everyFree: B
             results += KeyPing.keyTest(client, p, models, inList, { now }, progress) { settings.setPingResults(p, keyId, it) }
         }
         settings.setPingResults(p, keyId, results)
+        // 78/2.1 the step follows the same rule as a real request. A provider whose model list is public (OpenRouter) refuses the key only at the pings; no answer at all says nothing.
+        val anyOk = results.any { it.ok }
+        if (listed?.keyRejected == true || (!anyOk && results.any { it.kind == PingKind.KEY })) noteKeyAuthImpl(p, keyId, true)
+        else if (anyOk || inList != null) noteKeyAuthImpl(p, keyId, false)
         // 20/3.3 + 20/3.4 what the test's refusals said: limits go to the ledger (tighter only), the organisation to the key's group
         results.forEach { r ->
             r.org?.let { settings.noteKeyOrg(p, keyId, it) }

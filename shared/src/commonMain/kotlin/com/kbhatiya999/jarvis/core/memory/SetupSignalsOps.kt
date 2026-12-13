@@ -5,6 +5,7 @@ import com.kbhatiya999.jarvis.core.setup.ReAuthEvent
 import com.kbhatiya999.jarvis.core.setup.ReadyProbe
 import com.kbhatiya999.jarvis.core.setup.SetupEngine
 import com.kbhatiya999.jarvis.core.setup.SetupRegistry
+import dev.freellm.Provider
 
 // ---- 78/1.3 re-auth: what the app saw of each setup step, and which ones need doing again
 
@@ -16,6 +17,20 @@ internal fun Memory.reportSetupEventImpl(event: ReAuthEvent) {
 
 /** A step is ready again (a key test passed, the Gemini account matched): its refusal is cleared. */
 internal fun Memory.markSetupStepOkImpl(stepId: String) = settings.markSetupOk(stepId, now)
+
+/** 78/2.1 Records whether key [keyId] of [p] was refused: reports [ReAuthEvent.ProviderRejected] only when no other saved key of [p] is unrefused; clears the step's refusal only when needed. */
+internal fun Memory.noteKeyAuthImpl(p: Provider, keyId: String, refused: Boolean) {
+    settings.setKeyRefused(p, keyId, refused)
+    if (refused) {
+        if (settings.keyEntries(p).none { it.hasKey && it.id != keyId && !settings.keyRefused(p, it.id) }) {
+            reportSetupEventImpl(ReAuthEvent.ProviderRejected(p.snapshotId))
+        }
+    } else {
+        val step = "${SetupRegistry.FREE_LLM}.${p.snapshotId}.key"
+        val status = settings.setupStatus(step)
+        if (status.lastOkMs == null || status.refusedAtMs != null) markSetupStepOkImpl(step)
+    }
+}
 
 /** Steps ready by a settings flag are noticed as ready (so a later refusal can show), and a signed-in flag cancels an old refusal of its own. */
 private fun Memory.observeSetupFlags() {
