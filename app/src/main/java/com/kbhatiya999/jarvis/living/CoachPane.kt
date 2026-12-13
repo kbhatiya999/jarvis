@@ -216,9 +216,6 @@ fun CoachPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifi
             ) {
                 if (entries.isEmpty()) {
                     item { CoachYouCanSayCard { hint -> input = hint } }
-                    if (personaOn) {
-                        item { CoachPersonaPromptsCard { prompt -> vm.sendText(prompt) } }
-                    }
                 }
                 items(entries, key = { it.key }) { entry ->
                     CoachEntryView(entry, assistantName, stealth, scrub)

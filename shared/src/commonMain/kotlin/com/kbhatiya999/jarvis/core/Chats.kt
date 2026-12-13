@@ -481,8 +481,10 @@ class Chats internal constructor(private val platform: Platform) {
     private fun tail(id: String, maxChars: Int): String {
         val out = ArrayDeque<String>()
         var size = 0
+        // 85/1.3 the person's own lines, and Jarvis's last line only while it is an open question: earlier answers are not carried forward
+        val open = lines(id).lastOrNull { it.role == Message.JARVIS && it.text.isNotBlank() }?.takeIf { it.text.trim().endsWith("?") }
         for (m in lines(id).asReversed()) {
-            if (m.text.isBlank() || (m.role != Message.USER && m.role != Message.JARVIS)) continue
+            if (m.text.isBlank() || (m.role != Message.USER && m !== open)) continue
             var line = (if (m.fromUser) "User: " else "Jarvis: ") + m.text.trim()
             if (size + line.length > maxChars) {
                 if (out.isEmpty()) line = line.takeLast(maxChars) else break

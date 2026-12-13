@@ -21,7 +21,7 @@ class ChatContextTest {
         chats.add(a, Message.USER, "what is on today"); chats.add(a, Message.JARVIS, "The dentist at 4.")
         chats.add(a, Message.ROUTE, "ran here on Gemini"); chats.add(a, Message.DECISION, "Saved: nothing")
         p.now += 20 * min
-        assertEquals("User: what is on today\nJarvis: The dentist at 4.", chats.voiceContext(), "the words only: no captions or decisions")
+        assertEquals("User: what is on today", chats.voiceContext(), "their words only: no captions, decisions or old answers")
     }
 
     @Test fun theTailIsAtMost3000CharactersFromTheEnd() {
@@ -73,9 +73,9 @@ class ChatContextTest {
         val j = Jarvis.fresh(p)
         val old = j.chats.typedThread(); j.chats.add(old, Message.USER, "an old matter about taxes")
         p.now += 3 * hour
-        val now = j.chats.typedThread(); j.chats.add(now, Message.USER, "the plumber question"); j.chats.add(now, Message.JARVIS, "Friday works.")
+        val now = j.chats.typedThread(); j.chats.add(now, Message.USER, "the plumber question"); j.chats.add(now, Message.JARVIS, "Is Friday all right?")
         val prompt = j.systemPrompt()
-        assertTrue("User: the plumber question\nJarvis: Friday works." in prompt)
+        assertTrue("User: the plumber question\nJarvis: Is Friday all right?" in prompt)
         assertFalse("taxes" in prompt, "an older thread is not in the prompt in full")
     }
 }

@@ -129,6 +129,12 @@ class HandOffOnlyInGeminiTabGuardTest {
         assertTrue("offerTab(0)" in hand.substringAfter("override fun handOff(").substringBefore("override fun offerTab("), "GeminiHandOff.handOffImpl falls back to offerTab if startActivity throws")
     }
 
+    /** 85/1.1 the hard wall: no prompt is assembled from a persona. */
+    @Test fun noPromptIsBuiltFromThePersona() {
+        val assembly = java.io.File(memoryDir.parentFile, "Jarvis.kt").readText() + com.kbhatiya999.jarvis.core.CoachSources.of("../core-coach/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/Prompts.kt").readText()
+        assertFalse(Regex("personaInjection|styleInstructions|activePersonaPlugin").containsMatchIn(assembly), "the persona is for reveals and the Supercoach beat only")
+    }
+
     @Test fun requestsFromOtherScreensOnlyQueue() {
         val memory = MemorySources.code()
         assertTrue("open: Boolean = true" in memory.substringAfter("fun sortInGemini(") .take(60) && "open: Boolean = true" in memory.substringAfter("fun sortJournalInGemini(").take(60), "sorting can be queued without opening")

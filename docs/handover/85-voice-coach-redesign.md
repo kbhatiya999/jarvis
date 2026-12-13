@@ -19,21 +19,15 @@ Persona is the Supercoach: one 2 to 4 second beat, then Jarvis acts. Jarvis neve
 
 ## 85/1.1 The hard wall
 
-> IN PROGRESS
-
-Remove the persona injection from the system prompt and delete it. A source-reading guard fails if prompt assembly names the persona again.
+Built. `Prompts.personaInjection` is gone and `Jarvis.systemPrompt` adds no persona text. `shared/src/androidUnitTest/kotlin/com/kbhatiya999/jarvis/core/memory/HandOffOnlyInGeminiTabGuardTest.kt` fails if prompt assembly names the persona again.
 
 ## 85/1.2 Persona chips on the Coach pane
 
-> IN PROGRESS
-
-Remove the three "Stage coach" prompts that send persona requests into ordinary chat.
+Built. The "Stage coach" card and its three prompts are removed from `app/src/main/java/com/kbhatiya999/jarvis/living/CoachPane.kt`.
 
 ## 85/1.3 What an old talk carries forward
 
-> IN PROGRESS
-
-Append the person's own recent lines and Jarvis's last open question, not earlier answers in full.
+Built. `Chats.voiceContext` carries the person's own lines from the last typed thread, and Jarvis's last line only when it ends in a question.
 
 ## 85/2.1 One Now brief, built on the phone
 

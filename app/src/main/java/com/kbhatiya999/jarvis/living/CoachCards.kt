@@ -198,24 +198,6 @@ internal fun CoachYouCanSayCard(onPick: (String) -> Unit) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun CoachPersonaPromptsCard(onSend: (String) -> Unit) {
-    val look = LocalLook.current
-    LivingCard {
-        Text("Stage coach", style = LivingType.small, color = look.accent)
-        FlowRow(
-            modifier = Modifier.padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            LivingButton("Filter my tasks (MJ 5-Lens)") { onSend("Filter my tasks today using the 5 MJ lenses.") }
-            LivingButton("Stage pep talk") { onSend("Give me a crisp stage pep talk for my top focus right now.") }
-            LivingButton("Man in the Mirror check-in") { onSend("Run a quick Man in the Mirror accountability check-in.") }
-        }
-    }
-}
-
 @Composable
 internal fun CoachPendingConfirmCard(
     statement: String,
