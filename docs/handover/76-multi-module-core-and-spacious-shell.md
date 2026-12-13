@@ -146,3 +146,9 @@ Done in small commits (5.1 to 5.20; the last group moved with 76/5.19 and the mo
 ## 76/7.4 Setup step text from `SetupRegistry`
 
 Every Setup step's title, sentence and "Why?" text, and each part's note, live in `SetupRegistry.parts()` (`:core-coach`); `SetupScreen.kt` looks them up by key and adds only the fields, buttons, readiness and checks. Each part names the registry steps it stands for, and the overview adds "Needs doing again." from `memory.setupExpired()`, the list Settings badges, so `ReAuthTrigger` has one source. Done and waiting states still come from `SetupGuide`. This replaces the note in 76/4.5. Guard: `SetupRegistryGuardTest`.
+
+## 8.1F Stealth Mode, cited as 76/8.1F
+
+> FUTURE DRAFT
+
+A one-tap or gesture toggle for shared spaces. While on, it masks task headlines, hides persona visuals and audio, mutes stage and proactive speech, and shows a neutral, minimal surface. Building it needs the owner's word.
