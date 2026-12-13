@@ -2156,6 +2156,30 @@ class Memory internal constructor(
         band: String? = null,
         fit: String? = null,): EditNowResult = addProjectNextActionImpl(projectId, title, band, fit)
 
+    // ---- 84/6.1 Living world UI phone-data bridges ----
+
+    fun livingCatalogue(): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> = livingCatalogueImpl()
+
+    fun livingCanWriteDirect(): Boolean = livingCanWriteDirectImpl()
+
+    fun livingApplyDirect(
+        id: String,
+        spec: DirectKnob.Spec,
+        op: ReorgRequest.Op?,
+        opTo: String? = null,
+        untilMs: Long? = null,
+        markDone: Boolean = false,
+        cancelTimer: Boolean = false,
+    ): Boolean = livingApplyDirectImpl(id, spec, op, opTo, untilMs, markDone, cancelTimer)
+
+    fun livingDoneFallback(id: String) = livingDoneFallbackImpl(id)
+
+    fun livingMoveFallback(id: String, horizon: String) { jarvis.scope.launch { setHorizon(id, horizon) } }
+
+    fun livingDrop(id: String): Boolean = livingDropImpl(id)
+
+    fun livingCapture(text: String): Boolean = livingCaptureImpl(text)
+
     /** Set by the platform: what the phone senses, and how a talk reaches the person when it cannot be spoken. Null on iOS (on hold). */
     var proactiveHost: ProactiveHost? = null
 

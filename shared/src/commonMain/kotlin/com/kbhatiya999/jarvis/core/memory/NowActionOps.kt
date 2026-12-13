@@ -745,3 +745,207 @@ internal suspend fun Memory.handOffPlanImpl(mode: String, target: GeminiTarget =
 internal fun Memory.result(text: String) = JsonObject(mapOf("result" to JsonPrimitive(text)))
 
 internal fun Memory.error(text: String) = JsonObject(mapOf("error" to JsonPrimitive(text)))
+
+// ---- 84/6.1 Living world UI phone-data bridges ----
+
+internal fun Memory.livingCatalogueImpl(): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> =
+    projectedCatalogue()
+
+internal fun Memory.livingCanWriteDirectImpl(): Boolean =
+    enabled && settings.neo4jConfigured && settings.graphReady && !isMemorySignedOut() &&
+        (now - graphDownAt > Memory.GRAPH_RETRY_MS)
+
+internal fun Memory.livingApplyDirectImpl(
+    id: String,
+    spec: DirectKnob.Spec,
+    op: ReorgRequest.Op?,
+    opTo: String? = null,
+    untilMs: Long? = null,
+    markDone: Boolean = false,
+    cancelTimer: Boolean = false,
+): Boolean {
+    val cleanId = id.trim()
+    if (cleanId.isEmpty() || !enabled) return false
+    val entry = projectedCatalogue().firstOrNull { it.id == cleanId }
+    if (!TieredWall.canApplyDirectNode(cleanId, spec, entry)) return false
+    if (changes.all().any { it.waiting && it.kind == ChangeKind.REORG && it.target.id == cleanId }) return false
+    val e = entry ?: return false
+    val t0 = jarvis.platform.nowMillis()
+    val kind = ParaTree.kindOf(e)
+    val changeId = "tier-a:living:$cleanId:$t0"
+    val synth = when {
+        markDone -> PhoneChange(
+            id = changeId,
+            at = t0,
+            kind = ChangeKind.DONE,
+            target = ChangeTarget(cleanId, kind, e.title, e.visibility),
+            values = mapOf(
+                PhoneChange.OUTCOME to "done",
+                PhoneChange.FOR_DATE to jarvis.agent.clock.localDate(t0),
+            ),
+            why = spec.summary.ifBlank { "done" },
+            source = "living",
+        )
+        op != null -> PhoneChange(
+            id = changeId,
+            at = t0,
+            kind = ChangeKind.REORG,
+            target = ChangeTarget(cleanId, kind, e.title, e.visibility),
+            values = buildMap {
+                put(PhoneChange.OP, op.wire)
+                if (opTo != null) put(PhoneChange.TO, opTo)
+                if (spec.dueAtMs != null) {
+                    put(PhoneChange.DUE_KIND, if (e.dueKind == "hard") "hard" else "soft")
+                }
+            },
+            why = spec.summary,
+            source = "living",
+            untilMs = untilMs,
+        )
+        else -> null
+    }
+    if (synth != null) {
+        val snap = catalogueItems()
+        patchWs { cur ->
+            com.kbhatiya999.jarvis.core.memory.local.Overlay.apply(cur, listOf(synth), t0, snap, jarvis.agent.clock::localDate).view
+        }
+        patchCatalogue { cur ->
+            com.kbhatiya999.jarvis.core.memory.local.Overlay.projectCatalogue(cur, listOf(synth), t0)
+        }
+    }
+    if (markDone) {
+        recordActed(cleanId, e.title)
+        StageEvents.emit(CoachStageEvent.TaskDone)
+    }
+    if (cancelTimer || markDone) {
+        jarvis.agent.timedReminders.cancelForAbout(cleanId)
+    }
+    val w = TieredWall.buildDirectNodeWrite(
+        changeId = changeId,
+        itemId = cleanId,
+        title = e.title,
+        targetKind = kind,
+        visibility = e.visibility,
+        source = "living",
+        why = spec.summary,
+        spec = spec,
+        nowMs = t0,
+    )
+    recomputeView()
+    planNextWake()
+    scope.launch {
+        if (!settings.neo4jConfigured || !settings.graphReady) {
+            queue.add(w)
+            return@launch
+        }
+        try {
+            val res = graph.run(w.statement, w.params, write = true)
+            if (res.rows.isEmpty() && synth != null) {
+                changes.add(synth)
+                recomputeView()
+                schedulePhoneSend()
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (ex: Exception) {
+            if (ex is GraphException && !ex.unreachable && ex.message == WalledGraph.REFUSAL) {
+                if (synth != null) {
+                    changes.add(synth)
+                    recomputeView()
+                    schedulePhoneSend()
+                }
+            } else {
+                if (ex is GraphException && ex.unreachable) graphDownAt = t0
+                queue.add(w)
+            }
+        }
+    }
+    return true
+}
+
+internal fun Memory.livingDoneFallbackImpl(id: String) {
+    val cleanId = id.trim()
+    if (cleanId.isEmpty() || !enabled) return
+    val ws = currentWorkingSet()
+    val cand = resolveVoiceCandidate(cleanId)
+        ?: ws?.routines.orEmpty().firstOrNull { it.id == cleanId }?.let {
+            Candidate(it.id, "routine", it.title, null, it.visibility, code = it.code, altCodes = it.altCodes)
+        }
+        ?: ws?.ruleRoutines.orEmpty().firstOrNull { it.id == cleanId }?.let {
+            Candidate(it.id, "routine", it.title, null, it.visibility, code = it.code, altCodes = it.altCodes)
+        }
+        ?: ws?.deadlines.orEmpty().firstOrNull { it.id == cleanId }?.let {
+            Candidate(
+                it.id,
+                "deadline",
+                it.title,
+                it.dueMs,
+                it.visibility,
+                dueMs = it.dueMs,
+                dueKind = if (it.hard) "hard" else if (it.dueMs != null) "soft" else null,
+                nudgeMs = it.nextNudgeMs,
+                code = it.code,
+                altCodes = it.altCodes,
+            )
+        }
+        ?: return
+    scope.launch {
+        tick(cand, "done")
+    }
+}
+
+internal fun Memory.livingDropImpl(id: String): Boolean {
+    val cleanId = id.trim()
+    if (cleanId.isEmpty() || !enabled) return false
+    val entry = projectedCatalogue().firstOrNull { it.id == cleanId }
+    val ws = currentWorkingSet()
+    val title = entry?.title
+        ?: ws?.deadlines.orEmpty().firstOrNull { it.id == cleanId }?.title
+        ?: ws?.routines.orEmpty().firstOrNull { it.id == cleanId }?.title
+        ?: ws?.waitingFor.orEmpty().firstOrNull { it.id == cleanId }?.title
+        ?: ws?.appointments.orEmpty().firstOrNull { it.id == cleanId }?.title
+        ?: ws?.inbox.orEmpty().firstOrNull { it.id == cleanId }?.title
+        ?: cleanId
+    val kind = entry?.let { ParaTree.kindOf(it) } ?: "Task"
+    val preview = reorgPreview(ReorgRequest.Op.DROP, ReorgRequest.Target(cleanId, title, kind))
+    if (Contract.supports(ws?.handshake, Contract.F_REORG)) {
+        sendReorg(preview)
+    } else {
+        askGeminiToReorganise(preview)
+    }
+    jarvis.agent.timedReminders.cancelForAbout(cleanId)
+    recomputeView()
+    return true
+}
+
+internal fun Memory.livingCaptureImpl(text: String): Boolean {
+    val clean = text.trim()
+    if (clean.isEmpty() || !enabled) return false
+    val at = now
+    val target = ChangeTarget(null, "note", clean.take(120))
+    if (wall) {
+        val talk = com.kbhatiya999.jarvis.core.Talk(at).apply {
+            where = "inbox"
+            endTurn(at, clean, "")
+        }
+        recordCapture(talk, ChangeKind.NOTE, "inbox", target, clean)
+        val c = Inbox.of(talk, at)
+        if (settings.neo4jConfigured && settings.graphReady && c != null) {
+            scope.launch {
+                captures.add(c)
+                changesReady(ChangesReady.of(c, emptyList(), at))
+                recomputeView()
+            }
+            return livingCanWriteDirect()
+        }
+        addToTray(clean, Source.TEXT, "captured", listOf("quick capture"), null)
+        recomputeView()
+        return false
+    }
+    scope.launch {
+        val capId = capture(clean, Source.TEXT, idWhenQueued = true)
+        addToTray(clean, Source.TEXT, "kept: quick capture", listOf("kept on the phone as said; Gemini files it"), capId)
+        recomputeView()
+    }
+    return livingCanWriteDirect()
+}

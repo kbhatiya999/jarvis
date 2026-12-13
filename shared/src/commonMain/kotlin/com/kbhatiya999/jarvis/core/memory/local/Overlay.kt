@@ -66,6 +66,7 @@ object Overlay {
         var appointments = base.list("appointments")
         var hurdles = base.list("hurdles")
         var waitingFor = base.list("waiting_for")
+        var inbox = base.list("inbox")
         val changed = HashSet<String>()
         var unsortedJournal = base.unsortedJournal
         var lastJournal = base.lastJournalMs
@@ -213,16 +214,18 @@ object Overlay {
                     }
                 }
                 op == ReorgRequest.Op.WAIT_FOR -> {
-                    val who = c.values[PhoneChange.TO]?.trim()?.takeIf { it.isNotEmpty() }
-                    if (who != null) {
+                    if (PhoneChange.TO in c.values) {
+                        val who = c.values[PhoneChange.TO]?.trim().orEmpty().ifBlank { cat?.waitingOn.orEmpty() }
                         without(id)
                         deadlines = deadlines.filterNot { it.str("id") == id }
+                        val existingWait = waitingFor.firstOrNull { it.str("id") == id }
                         val waitRow = buildMap<String, JsonElement> {
                             put("id", JsonPrimitive(id))
                             put("title", JsonPrimitive(cat?.title ?: c.target.title))
                             put("waiting_on", JsonPrimitive(who))
                             c.untilMs?.let { put("wake_ms", JsonPrimitive(it)) }
                             cat?.code?.let { put("code", JsonPrimitive(it)) }
+                            put("since_ms", JsonPrimitive(existingWait?.long("since_ms") ?: cat?.waitingSinceMs ?: c.at))
                             put("vis", JsonPrimitive(cat?.visibility ?: c.target.visibility))
                         }
                         waitingFor = waitingFor.filterNot { it.str("id") == id } + JsonObject(waitRow)
@@ -352,6 +355,22 @@ object Overlay {
                 ChangeKind.JOURNAL -> if (c.target.visibility != "vault") { unsortedJournal++; lastJournal = maxOf(lastJournal ?: 0L, c.at) }
                 ChangeKind.NOTE -> {
                     unsortedInbox++
+                    val noteTitle = c.values[PhoneChange.TEXT]?.trim()?.takeIf { it.isNotEmpty() }
+                    if (PhoneChange.OP !in c.values && c.target.id == null && noteTitle != null) {
+                        val entryId = "${ChangeTarget.PHONE_PREFIX}${c.id}"
+                        if (inbox.none { it.str("id") == entryId }) {
+                            inbox = listOf(
+                                JsonObject(
+                                    mapOf(
+                                        "id" to JsonPrimitive(entryId),
+                                        "title" to JsonPrimitive(noteTitle),
+                                        "vis" to JsonPrimitive(c.target.visibility),
+                                        "created_ms" to JsonPrimitive(c.at),
+                                    ),
+                                ),
+                            ) + inbox
+                        }
+                    }
                     // 31/2.3 a reorganise request in words: what it asks is shown at once (the item leaves the lists, a deadline moves or stops being one); Gemini applies it later.
                     if (!isConflict) reorgEffect(c, id)
                 }
@@ -374,6 +393,7 @@ object Overlay {
             "appointments" to JsonArray(appointments),
             "hurdles" to JsonArray(hurdles),
             "waiting_for" to JsonArray(waitingFor),
+            "inbox" to JsonArray(inbox),
         ))
         return Result(
             base.copy(intentions = intentions, sections = sections, unsortedJournal = unsortedJournal, lastJournalMs = lastJournal, unsortedInbox = unsortedInbox, changedOnPhone = changed),
@@ -492,7 +512,7 @@ object Overlay {
             when (c.kind) {
                 ChangeKind.DONE -> if (id != null) {
                     val item = idxOf(id).takeIf { it >= 0 }?.let { out[it] }
-                    updateItem(id) { it.copy(status = "done", nudgeMs = null) }
+                    updateItem(id) { it.copy(status = "done", nudgeMs = null, waitingSinceMs = null) }
                     val projectId = item?.homeId?.takeIf { item.homeKind == "Project" }
                     if (projectId != null) {
                         updateItem(projectId) { p ->
@@ -551,8 +571,18 @@ object Overlay {
                             if (fit != null) updateItem(id) { it.copy(fit = fit) }
                         }
                         ReorgRequest.Op.WAIT_FOR -> {
-                            val who = c.values[PhoneChange.TO]?.trim()?.takeIf { it.isNotEmpty() }
-                            if (who != null) updateItem(id) { it.copy(status = "waiting", waitingOn = who, wakeAtMs = c.untilMs, nudgeMs = null) }
+                            if (PhoneChange.TO in c.values) {
+                                val who = c.values[PhoneChange.TO]?.trim().orEmpty()
+                                updateItem(id) {
+                                    it.copy(
+                                        status = "waiting",
+                                        waitingOn = who.ifBlank { it.waitingOn },
+                                        waitingSinceMs = it.waitingSinceMs ?: c.at,
+                                        wakeAtMs = c.untilMs,
+                                        nudgeMs = null,
+                                    )
+                                }
+                            }
                         }
                         ReorgRequest.Op.PAUSE -> {
                             val wake = c.long(PhoneChange.TO)
@@ -560,7 +590,7 @@ object Overlay {
                                 updateItem(id) { it.copy(status = "waiting", waitingOn = "paused", wakeAtMs = wake, nudgeMs = null) }
                             }
                         }
-                        ReorgRequest.Op.RESUME -> updateItem(id) { it.copy(status = "active", waitingOn = null, wakeAtMs = null) }
+                        ReorgRequest.Op.RESUME -> updateItem(id) { it.copy(status = "active", waitingOn = null, waitingSinceMs = null, wakeAtMs = null) }
                         ReorgRequest.Op.MOVE_DATE -> {
                             val toMs = c.long(PhoneChange.TO)
                             val endMs = c.long(PhoneChange.END)

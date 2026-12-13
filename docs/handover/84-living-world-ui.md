@@ -77,7 +77,18 @@ capture, peek, queue, settings, react). The lanes own one file each: `TodayPane.
 
 ## 84/6.1 Lane 5A: inbox list, waiting since, routine trigger and status, focus timer, snooze, bulk triage, step order
 
-> IN PROGRESS
+Built `LivingPhoneData` (`LivingReads`, `LivingActions`) and `install(jarvis)` in `app/src/main/java/com/kbhatiya999/jarvis/living/LivingPhoneData.kt` behind `app/src/main/java/com/kbhatiya999/jarvis/living/LivingPorts.kt`:
+
+- **Reads & sync mapping:** Maps `WorkingSet`, `NowPicker`, `RoutineSchedule`, `CatalogueEntry` (with local overlay), `journalEntries`, `weeklyReviewStages()`, `readinessItems()`, and `searchHere(...)` to `TodaySnapshot`, the 7 `HubRow` counts and `ListPage` views (`INBOX`, `NEXT_ACTIONS`, `CALENDAR`, `WAITING`, `HORIZONS`, `REVIEW`, `REFERENCE`), `ProjectDetail` (outcome, area, due date, ordered steps, hurdles with if-then protocols, waiting items), and `search`.
+- **Direct writes & fallbacks:** Routes `done`, `move` (horizon `today`/`week`/`month`/`future`), `waiting`, `snooze`, and `pickDate` through `core-coach/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/TieredWall.kt` (`DIRECT_NODE_STATEMENT`, returning `APPLIED` when eligible online or `SAVED_WILL_SYNC` when queued/offline or for routine daily ticks), exposed via pure-Kotlin bridges in `shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/NowActionOps.kt` and `shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/Memory.kt`. `drop` queues a Gemini reorg drop (`QUEUED_FOR_GEMINI`) and `capture` writes to the inbox (`APPLIED` or `SAVED_WILL_SYNC`).
+- **Offline copy extensions:**
+  - Inbox note titles list (`WorkingSet.InboxItem` + `inbox` query/section) in `core-coach/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/local/WorkingSet.kt` and `shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/local/Overlay.kt`.
+  - `:Want.waiting_since` timestamp recorded by `TieredWall`, `core-coach/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/DirectKnob.kt`, `shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/ItemMutations.kt`, `core-coach/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/local/WorkingSet.kt`, `core-coach/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/local/Catalogue.kt`, and `shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/local/Overlay.kt`, plus documented in `docs/SCHEMA.md`.
+  - `:Want.step_order` read into `CatalogueEntry.stepOrder` and used to sort project steps in `shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/ItemMutations.kt` and `app/src/main/java/com/kbhatiya999/jarvis/living/LivingPhoneData.kt`.
+  - Per-item local snooze expiry stored locally alongside `next_nudge_at` updates so snoozed items stay hidden from Today and Next actions until the snooze elapses.
+- **Wiring note for `84/9.1`:** `LivingData.reads`/`LivingData.actions` are not wired outside `app/src/main/java/com/kbhatiya999/jarvis/living/LivingPhoneData.kt`; the switch-over calls `install(jarvis)` at startup.
+- **Left out (too large for this lane):** Routine trigger controls, focus timer state, and bulk triage actions.
+- **Needs from Step 1:** None.
 
 ## 84/7.1 Lane 5B: video packs and limits, search matched words, journal and note text offline
 

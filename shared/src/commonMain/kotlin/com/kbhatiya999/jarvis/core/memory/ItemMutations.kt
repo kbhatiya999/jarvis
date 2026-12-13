@@ -119,7 +119,12 @@ internal fun Memory.itemDetailImpl(id: String): ItemDetail? {
 
     val childTasks = if (kind == "Project") {
         catList.filter { it.homeId == cleanId && !it.archived && "Task" in it.kinds && it.status != "dropped" }
-            .sortedWith(compareBy<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> { it.status == "done" }.thenBy { it.dueMs ?: Long.MAX_VALUE }.thenBy { it.title.lowercase() })
+            .sortedWith(
+                compareBy<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> { it.status == "done" }
+                    .thenBy { it.stepOrder ?: Int.MAX_VALUE }
+                    .thenBy { it.dueMs ?: Long.MAX_VALUE }
+                    .thenBy { it.title.lowercase() },
+            )
             .map { child ->
                 val childDl = ws?.deadlines.orEmpty().firstOrNull { it.id == child.id }
                 ItemChildTask(
@@ -368,6 +373,74 @@ internal suspend fun Memory.setItemDueImpl(id: String, dueMs: Long?, dueKind: St
     if (detail.kind != "Appointment" && cleanKind != "none" && dueMs == null) {
         return EditNowResult(false, "Pick a date/time for a $cleanKind deadline.")
     }
+    if (detail.kind != "Appointment" && dueMs != null && wall) {
+        val entry = projectedCatalogue().firstOrNull { it.id == id }
+        val (nextNudge, clearWin, nextHz) = DirectKnob.dueMoveCleanup(dueMs, jarvis.agent.clock, now)
+        val spec = DirectKnob.Spec(
+            dueAtMs = dueMs,
+            nextNudgeAtMs = nextNudge,
+            clearWindowEnd = clearWin,
+            newHorizon = nextHz,
+            summary = "due ${jarvis.agent.clock.describe(dueMs)}",
+        )
+        if (entry != null && TieredWall.canApplyDirectNode(id, spec, entry) && settings.neo4jConfigured && settings.graphReady) {
+            val t0 = jarvis.platform.nowMillis()
+            val w = TieredWall.buildDirectNodeWrite(
+                changeId = "tier-a:due:$id:$t0",
+                itemId = id,
+                title = entry.title,
+                targetKind = ParaTree.kindOf(entry),
+                visibility = entry.visibility,
+                source = "item",
+                why = spec.summary,
+                spec = spec,
+                nowMs = t0,
+            )
+            val synth = PhoneChange(
+                "tier-a:due:$id:$t0",
+                t0,
+                ChangeKind.REORG,
+                ChangeTarget(id, ParaTree.kindOf(entry), entry.title, entry.visibility),
+                mapOf(
+                    PhoneChange.OP to ReorgRequest.Op.MOVE_DATE.wire,
+                    PhoneChange.TO to dueMs.toString(),
+                    PhoneChange.DUE_KIND to cleanKind,
+                ),
+                spec.summary,
+                "item",
+            )
+            try {
+                val res = graph.run(w.statement, w.params, write = true)
+                if (res.rows.isNotEmpty()) {
+                    patchWs { cur ->
+                        com.kbhatiya999.jarvis.core.memory.local.Overlay.apply(cur, listOf(synth), t0, catalogueItems(), jarvis.agent.clock::localDate).view
+                    }
+                    patchCatalogue { cur ->
+                        com.kbhatiya999.jarvis.core.memory.local.Overlay.projectCatalogue(cur, listOf(synth), t0)
+                    }
+                    recomputeView()
+                    planNextWake()
+                    return EditNowResult(true, "Updated timing for “${entry.title}”.")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!(e is GraphException && !e.unreachable && e.message == WalledGraph.REFUSAL)) {
+                    if (e is GraphException && e.unreachable) graphDownAt = t0
+                    patchWs { cur ->
+                        com.kbhatiya999.jarvis.core.memory.local.Overlay.apply(cur, listOf(synth), t0, catalogueItems(), jarvis.agent.clock::localDate).view
+                    }
+                    patchCatalogue { cur ->
+                        com.kbhatiya999.jarvis.core.memory.local.Overlay.projectCatalogue(cur, listOf(synth), t0)
+                    }
+                    queue.add(w)
+                    recomputeView()
+                    planNextWake()
+                    return EditNowResult(true, "Saved timing locally and queued direct sync.")
+                }
+            }
+        }
+    }
     val why = when {
         detail.kind == "Appointment" && dueMs != null -> "appointment -> ${jarvis.agent.clock.describe(dueMs)}"
         cleanKind == "none" && dueMs == null -> "cleared deadline"
@@ -409,11 +482,77 @@ internal suspend fun Memory.setItemDueImpl(id: String, dueMs: Long?, dueKind: St
     )
 }
 
-/** 47/3.2 Marks [id] as GTD Waiting For (`waiting_on` + optional `wake_at` follow-up). */
+/** 47/3.2 Marks [id] as GTD Waiting For (`waiting_on` + `waiting_since` + optional `wake_at` follow-up). */
 internal suspend fun Memory.waitForItemImpl(id: String, waitingOn: String, wakeMs: Long? = null): EditNowResult {
     val who = waitingOn.trim()
     if (who.isEmpty()) return EditNowResult(false, "Say who or what it is waiting on.")
-    val directCypher = "MATCH (w:Want {id: \$id}) SET w.status = 'waiting', w.waiting_on = \$to, w.wake_at = CASE WHEN \$wake IS NOT NULL THEN datetime({epochMillis: \$wake}) ELSE null END, w.next_nudge_at = null, w.window_end = null, w.updated_at = datetime({epochMillis: \$now}) " +
+    if (wall && settings.neo4jConfigured && settings.graphReady) {
+        val entry = projectedCatalogue().firstOrNull { it.id == id }
+        val spec = DirectKnob.Spec(
+            status = "waiting",
+            waitingOn = who,
+            nextNudgeAtMs = wakeMs,
+            clearWindowEnd = true,
+            summary = "waiting on $who",
+        )
+        if (entry != null && TieredWall.canApplyDirectNode(id, spec, entry)) {
+            val t0 = jarvis.platform.nowMillis()
+            val w = TieredWall.buildDirectNodeWrite(
+                changeId = "tier-a:wait:$id:$t0",
+                itemId = id,
+                title = entry.title,
+                targetKind = ParaTree.kindOf(entry),
+                visibility = entry.visibility,
+                source = "item",
+                why = spec.summary,
+                spec = spec,
+                nowMs = t0,
+            )
+            val synth = PhoneChange(
+                "tier-a:wait:$id:$t0",
+                t0,
+                ChangeKind.REORG,
+                ChangeTarget(id, ParaTree.kindOf(entry), entry.title, entry.visibility),
+                mapOf(PhoneChange.OP to ReorgRequest.Op.WAIT_FOR.wire, PhoneChange.TO to who),
+                spec.summary,
+                "item",
+                untilMs = wakeMs,
+            )
+            try {
+                val res = graph.run(w.statement, w.params, write = true)
+                if (res.rows.isNotEmpty()) {
+                    patchWs { cur ->
+                        com.kbhatiya999.jarvis.core.memory.local.Overlay.apply(cur, listOf(synth), t0, catalogueItems(), jarvis.agent.clock::localDate).view
+                    }
+                    patchCatalogue { cur ->
+                        com.kbhatiya999.jarvis.core.memory.local.Overlay.projectCatalogue(cur, listOf(synth), t0)
+                    }
+                    jarvis.agent.timedReminders.cancelForAbout(id)
+                    recomputeView()
+                    planNextWake()
+                    return EditNowResult(true, "Marked “${entry.title}” as waiting on $who.")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!(e is GraphException && !e.unreachable && e.message == WalledGraph.REFUSAL)) {
+                    if (e is GraphException && e.unreachable) graphDownAt = t0
+                    patchWs { cur ->
+                        com.kbhatiya999.jarvis.core.memory.local.Overlay.apply(cur, listOf(synth), t0, catalogueItems(), jarvis.agent.clock::localDate).view
+                    }
+                    patchCatalogue { cur ->
+                        com.kbhatiya999.jarvis.core.memory.local.Overlay.projectCatalogue(cur, listOf(synth), t0)
+                    }
+                    queue.add(w)
+                    jarvis.agent.timedReminders.cancelForAbout(id)
+                    recomputeView()
+                    planNextWake()
+                    return EditNowResult(true, "Saved waiting status locally and queued direct sync.")
+                }
+            }
+        }
+    }
+    val directCypher = "MATCH (w:Want {id: \$id}) SET w.status = 'waiting', w.waiting_on = \$to, w.waiting_since = coalesce(w.waiting_since, datetime({epochMillis: \$now})), w.wake_at = CASE WHEN \$wake IS NOT NULL THEN datetime({epochMillis: \$wake}) ELSE null END, w.next_nudge_at = null, w.window_end = null, w.updated_at = datetime({epochMillis: \$now}) " +
         "CREATE (ev:Event {id: randomUUID(), type: 'transition', title: \$why, at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) " +
         "CREATE (ev)-[:ABOUT]->(w) RETURN w.id AS id"
     val directParams = kotlinx.serialization.json.buildJsonObject {
