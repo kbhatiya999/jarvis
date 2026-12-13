@@ -134,3 +134,7 @@ Kotlin port of `tools/persona_studio/validate.py` in pure `commonMain` (iOS targ
 > FUTURE DRAFT
 
 Persona packs would be published as versioned .zip GitHub Release assets alongside a signed packs-index.json index carrying `id`, `name`, `version`, `bytes`, `sha256`, `downloadUrl`, `previewUrl` and `licenseSummary`. An in-app "Fetch from Releases" section in Persona plugins (`PersonaPluginsScreen.kt`) would read the index, stream the chosen zip into the app cache directory with a byte cap and SHA-256 verification, and install it through the existing `PackValidator` (`PackValidator.kt`) and `PersonaPackStore` (`PersonaPackStore.kt`, 25 MB cap), without `adb push` or file picking. Because copyright licences do not cover a real person's likeness or voice, publishing such a pack requires the owner's decision.
+
+## 77/1.8 Persona prompt template and Google Flow helper in the Studio
+
+> IN PROGRESS

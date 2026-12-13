@@ -64,6 +64,7 @@ fun PersonaTopBarBadge(vm: JarvisViewModel, originScreen: String? = null, showLa
     val context = LocalContext.current
     val settings = vm.jarvis.memory.settings
     settings.live()
+    if (settings.stealthMode) return // 76/8.1 no persona art while stealth is on
     val plugin = settings.activePersonaPlugin()
     val badge = plugin.badgeLabel ?: return
     val photoFolder = settings.personaPhotoFolder(plugin.id)

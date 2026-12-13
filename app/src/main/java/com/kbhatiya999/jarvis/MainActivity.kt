@@ -92,7 +92,8 @@ class MainActivity : ComponentActivity() {
         absorbIntent(intent)
         // 76/7.1 with a persona on stage, opening the app from its icon starts on the stage; a swipe up goes to Now, Back to the chat
         if (savedInstanceState == null && intent?.action == Intent.ACTION_MAIN && intent.getStringExtra(EXTRA_OPEN) == null && !intent.getBooleanExtra(EXTRA_TALK, false) &&
-            AndroidPlatform.jarvis(this).memory.settings.activePersonaPluginId != com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID
+            AndroidPlatform.jarvis(this).memory.settings.activePersonaPluginId != com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID &&
+            !AndroidPlatform.jarvis(this).memory.settings.stealthMode
         ) ViewModelProvider(this)[JarvisViewModel::class.java].open("stage")
         enableEdgeToEdge()
         ThemeStore.init(this) // before the first screen: the colours are chosen before anything is drawn
@@ -149,7 +150,7 @@ class MainActivity : ComponentActivity() {
                         ) {
                     when {
                         keyScreen -> KeyScreen(vm)
-                        vm.screen == "now" || vm.screen == "today" || vm.screen == "mind" -> NowScreen(vm)
+                        vm.screen == "now" || vm.screen == "today" || vm.screen == "mind" -> NowStageBackdrop(vm) { NowScreen(vm) }
                         vm.screen == "day-plan" -> DayPlanScreen(vm)
                         vm.screen == "item" -> ItemDetailScreen(vm)
                         vm.screen == "review" || vm.screen == "plan" -> ReviewScreen(vm)

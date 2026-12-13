@@ -1439,6 +1439,16 @@ class MemorySettings(
         get() = store.get("active_persona_plugin_id")?.trim()?.takeIf { it.isNotEmpty() } ?: com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID
         set(v) { store.set("active_persona_plugin_id", v.trim().ifEmpty { null }); bump() }
 
+    /** 76/8.1 Stealth Mode: task titles masked, persona art hidden, no sound or speech, generic notifications. */
+    var stealthMode: Boolean
+        get() = store.get("stealth_mode") == "true"
+        set(v) { store.set("stealth_mode", if (v) "true" else null); bump() }
+
+    /** 83/1.1 Local search mode: "auto" (default), "fast" or "hybrid" (word matching plus synonyms). */
+    var searchMode: String
+        get() = store.get("search_mode")?.takeIf { it == "fast" || it == "hybrid" } ?: "auto"
+        set(v) { store.set("search_mode", v.takeIf { it == "fast" || it == "hybrid" }); bump() }
+
     fun personaPluginPacks(): List<String> = customPersonaPacks() + installedPackPersonas
 
     /** The personas a person pasted or imported as JSON. */

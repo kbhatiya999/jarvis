@@ -166,6 +166,8 @@ private fun SettingsSearchResults(
         Triple("Diagnostics", "Self-check, logs, phone copy snapshot, run setup again", "advanced"),
         Triple("Logs", "What Jarvis did, to read or share", "logs"),
         Triple("Run setup again", "The step-by-step setup, from the start", "setup"),
+        Triple("Stealth mode", "Hide titles, persona art, sound and notification text", "privacy"),
+        Triple("Search mode", "How search on this phone matches words", "advanced"),
         Triple("Help", "How Jarvis works in everyday moments", "help"),
     )
     val matches = allRows.filter { (t, d, _) -> t.contains(q, ignoreCase = true) || d.contains(q, ignoreCase = true) }
@@ -394,7 +396,11 @@ internal fun KeysChip(settings: MemorySettings) {
 @Composable
 fun PrivacyScreen(vm: JarvisViewModel) {
     var confirmForget by remember { mutableStateOf(false) }
+    val privacy = vm.jarvis.memory.settings.live()
     Page("Privacy", onBack = { vm.closeScreen() }) {
+        Group("Shared spaces") {
+            PrefRow("Stealth mode", if (privacy.stealthMode) "On: titles, art, sound and notification text are hidden" else "Off", onClick = { privacy.stealthMode = !privacy.stealthMode }, last = true) { Text(if (privacy.stealthMode) "On" else "Off", color = Ui.Muted) }
+        }
         Group("Talk recordings") {
             GroupNote("What this phone keeps, and how to delete it. Recordings and chats never go into your Neo4j memory or a backup.")
             SettingRow("keep-recordings", vm)
@@ -444,6 +450,11 @@ fun AdvancedScreen(vm: JarvisViewModel) {
             PrefRow("Logs", "What Jarvis did, to read or share", onClick = { vm.open("logs", "advanced") })
             PrefRow("Run setup again", "The step-by-step setup, from the start", onClick = { settings.setupHidden = false; vm.open("setup", "advanced") }, last = version.isEmpty())
             if (version.isNotEmpty()) GroupNote("Version $version")
+        }
+        // 83/1.1
+        Group("Search on this phone") {
+            val modes = listOf("auto" to "Auto", "fast" to "Fast", "hybrid" to "Hybrid")
+            PrefRow("Search mode", "Hybrid also matches synonyms. Tap to change", onClick = { settings.searchMode = modes[(modes.indexOfFirst { it.first == settings.searchMode } + 1) % modes.size].first }, last = true) { Text(modes.first { it.first == settings.searchMode }.second, color = Ui.Muted) }
         }
         // 41/3.1 Moved off Today ("What it knows") into Diagnostics.
         Block("Phone copy snapshot") {
