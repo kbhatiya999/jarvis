@@ -19,13 +19,16 @@ class TemplatesTest {
             "shape.fileProject" to setOf("event", "area", "title", "outcome", "due_kind", "open_ended", "criticality", "horizon"),
             "shape.fileResource" to setOf("event", "title", "topic"),
             "shape.fileArea" to setOf("slug", "title", "standard", "charter", "visibility", "parent"),
-            "shape.fileRoutine" to setOf("event", "home", "title", "essential", "days", "rrule", "win_start", "win_end", "prep_lead_min", "time_anchor"),
+            "shape.areaQuiet" to setOf("area", "quiet_ok"),
             "shape.fileAppointment" to setOf("event", "home", "title", "end", "prep_lead_min"),
+            "shape.repeat" to setOf("want", "repeat"),
+            "shape.fileChecklist" to setOf("event", "home", "title", "body"),
+            "shape.checklistTick" to setOf("note", "item", "done"),
+            "shape.checklistReset" to setOf("note"),
             "shape.fileObstacle" to setOf("event", "want", "home", "title", "protocol"),
             "shape.experience" to setOf("event", "home", "conclusion", "kind", "title", "at", "feeling", "intensity", "store", "price", "unit_price", "context"),
             "shape.conclusion" to setOf("home", "id", "title", "body", "confidence"),
             "shape.resolution" to setOf("obstacle", "id", "title", "status", "tried_at", "outcome_note"),
-            "shape.convertNoteToRoutine" to setOf("note", "title", "essential", "days", "rrule", "win_start", "win_end", "prep_lead_min", "time_anchor"),
             "shape.moveHome" to setOf("id", "home", "why"),
             "shape.waitFor" to setOf("want", "waiting_on", "person"),
             "shape.fileInbox" to setOf("event", "title"),
@@ -35,7 +38,6 @@ class TemplatesTest {
             "shape.cancelTalk" to setOf("want"),
             "shape.ackTalk" to setOf("want"),
             "shape.setRepeat" to setOf("want", "every", "left"),
-            "shape.logTalk" to setOf("about", "action", "origin", "why"),
             "shape.markSorted" to setOf("ids"),
             "shape.keepPrivate" to setOf("event", "visibility"),
             "shape.archive" to setOf("id"),
@@ -52,7 +54,6 @@ class TemplatesTest {
             "shape.planPhoneStep" to setOf("change", "want", "action", "what", "fit"), // 33/5.2
             "shape.settlePhoneChange" to setOf("change", "status", "note"),
             "shape.phoneSynced" to emptySet(),
-            "shape.talkOutcome" to setOf("about", "outcome"),
             "shape.endWant" to setOf("want", "why"),
             "shape.markAudit" to setOf("ids", "mark", "reason"),
             "shape.clearAudit" to setOf("ids", "note"),
@@ -103,12 +104,11 @@ class TemplatesTest {
     }
 
     @Test fun theMarkersAreFilledInAndNoneIsLeft() {
-        val b = Templates.bind(SkillParts.SHAPE_POSTPONE, tz, "phone-skill", mapOf("want" to "w1", "action" to "remind", "what" to "call about the device", "fit" to "anywhere"), atMs = 1_800_000_000_000, ids = listOf("m-1"))
+        val b = Templates.bind(SkillParts.SHAPE_POSTPONE, tz, "phone-skill", mapOf("want" to "w1", "action" to "remind", "what" to "call about the device", "fit" to "anywhere"), atMs = 1_800_000_000_000)
         for (marker in listOf("{{", "}}", "<the time>", "randomUUID()", "§")) assertFalse(marker in b.statement, "$marker is left in: ${b.statement}")
-        assertTrue("timezone: 'Asia/Kolkata'" in b.statement && "by: 'phone-skill'" in b.statement)
+        assertTrue("timezone: 'Asia/Kolkata'" in b.statement && "by = 'phone-skill'" in b.statement)
         assertEquals(2, Regex("datetime\\(\\{epochMillis: \\\$atMs}\\)").findAll(b.statement).count(), "the time is used twice: the want's next nudge and its window")
-        assertEquals(listOf("m-1"), b.ids)
-        assertEquals("m-1", b.params["id0"]!!.jsonPrimitive.content)
+        assertTrue(b.ids.isEmpty())
         assertEquals("1800000000000", b.params["atMs"]!!.jsonPrimitive.content)
         assertEquals("call about the device", b.params["what"]!!.jsonPrimitive.content)
     }

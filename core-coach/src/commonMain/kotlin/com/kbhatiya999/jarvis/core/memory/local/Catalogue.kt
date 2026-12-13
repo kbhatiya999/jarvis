@@ -76,7 +76,7 @@ OPTIONAL MATCH (n)-[:IN]->(h)
 WITH n, head(collect(h)) AS h, size([x IN collect(h) WHERE NOT x:Archive]) AS home_count,
   [l IN labels(n) WHERE NOT l IN ['Note', 'Want']] AS raw_kinds
 RETURN n.id AS id,
-  CASE WHEN size(raw_kinds) = 0 AND n:Note AND n.kind IN ['principle', 'protocol', 'lesson', 'dynamic', 'price'] THEN [toUpper(substring(n.kind, 0, 1)) + substring(n.kind, 1)] ELSE raw_kinds END AS kinds,
+  CASE WHEN size(raw_kinds) = 0 AND n:Note AND n.kind IN ['principle', 'protocol', 'lesson', 'dynamic', 'price', 'checklist'] THEN [toUpper(substring(n.kind, 0, 1)) + substring(n.kind, 1)] ELSE raw_kinds END AS kinds,
   coalesce(n.title, n.name) AS title, CASE WHEN h:Archive THEN null ELSE h.title END AS home,
   n.status AS status, coalesce(n.visibility, 'normal') AS vis, CASE WHEN n.updated_at IS :: ZONED DATETIME THEN n.updated_at.epochMillis END AS updated_ms, coalesce(h:Archive, false) AS archived,
   CASE WHEN h:Archive THEN null ELSE h.id END AS home_id, CASE WHEN h:Archive THEN null ELSE head([l IN labels(h) WHERE l IN ['Area', 'Project', 'Resource', 'Task']]) END AS home_kind,

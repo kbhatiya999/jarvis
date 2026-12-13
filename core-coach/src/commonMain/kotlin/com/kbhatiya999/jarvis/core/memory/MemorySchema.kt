@@ -74,6 +74,11 @@ object MemorySchema {
             "CREATE INDEX experience_kind IF NOT EXISTS FOR (n:Experience) ON (n.kind)",
             "CREATE INDEX resolution_status IF NOT EXISTS FOR (n:Resolution) ON (n.status)",
         ),
+        // 86/0.3: what was said is searchable by word in captures and talk summaries too.
+        10 to listOf(
+            "CREATE FULLTEXT INDEX capture_text IF NOT EXISTS FOR (n:Capture) ON EACH [n.transcript]",
+            "CREATE FULLTEXT INDEX talk_text IF NOT EXISTS FOR (n:Talk) ON EACH [n.summary]",
+        ),
     )
 
     /** The version a database has once [apply] or [upgrade] has run on it. */

@@ -118,8 +118,8 @@ class ContractTest {
 
     /** 42/2.3 Skill v19 adds `F_DAY_PLAN`, `SHAPE_APPLY_REORG_HORIZON`, `:Want.time_anchor`, and durable `Person.anchors` preservation without bumping `SCHEMA_VERSION`. */
     @Test fun dayPlanContractAndSkill19Shapes() {
-        assertEquals(6, Contract.SCHEMA_VERSION)
-        assertEquals(24, Contract.EXPECTED_SKILL_VERSION)
+        assertEquals(7, Contract.SCHEMA_VERSION)
+        assertEquals(25, Contract.EXPECTED_SKILL_VERSION)
         assertEquals("day_plan", Contract.F_DAY_PLAN)
         assertTrue(Contract.F_DAY_PLAN in Contract.FEATURES)
         assertEquals(19, Contract.FEATURE_SINCE[Contract.F_DAY_PLAN])
@@ -139,8 +139,8 @@ class ContractTest {
 
     /** Skill v20 adds `F_BATCH_UNWIND`, 100-item phone change / 50-item reorg & capture batching, and 4 `UNWIND` filing shapes without bumping `SCHEMA_VERSION`. */
     @Test fun batchUnwindContractAndSkill20Shapes() {
-        assertEquals(6, Contract.SCHEMA_VERSION)
-        assertEquals(24, Contract.EXPECTED_SKILL_VERSION)
+        assertEquals(7, Contract.SCHEMA_VERSION)
+        assertEquals(25, Contract.EXPECTED_SKILL_VERSION)
         assertEquals("batch_unwind", Contract.F_BATCH_UNWIND)
         assertTrue(Contract.F_BATCH_UNWIND in Contract.FEATURES)
         assertEquals(20, Contract.FEATURE_SINCE[Contract.F_BATCH_UNWIND])
@@ -161,12 +161,12 @@ class ContractTest {
 
     /** 47/2.x Skill v21 adds `F_ITEM_CODES`, `nudge_planned`, `:Counter` allocation, PARA `t2p`/`p2t`/`MOVE` fixes, and `set_fit`/`wait_for`/`add_task`. */
     @Test fun itemCodesContractAndSkill21Shapes() {
-        assertEquals(6, Contract.SCHEMA_VERSION)
-        assertEquals(24, Contract.EXPECTED_SKILL_VERSION)
+        assertEquals(7, Contract.SCHEMA_VERSION)
+        assertEquals(25, Contract.EXPECTED_SKILL_VERSION)
         assertEquals("item_codes", Contract.F_ITEM_CODES)
         assertTrue(Contract.F_ITEM_CODES in Contract.FEATURES)
         assertEquals(21, Contract.FEATURE_SINCE[Contract.F_ITEM_CODES])
-        assertTrue("nudge_planned" in Contract.EVENT_TYPES)
+        assertTrue("repeat" in SkillParts.GRAPH_WANT.text && Contract.REPEAT_VALUES.joinToString("|") in skill)
         assertFalse(Contract.supports(Contract.Handshake(20, 5, Contract.FEATURES.toSet(), null), Contract.F_ITEM_CODES))
         assertTrue(Contract.supports(Contract.Handshake(21, 5, Contract.FEATURES.toSet(), null), Contract.F_ITEM_CODES))
         for (shape in listOf(SkillParts.SHAPE_APPLY_REORG_FIT, SkillParts.SHAPE_APPLY_REORG_WAIT_FOR, SkillParts.SHAPE_APPLY_REORG_ADD_TASK)) {
@@ -180,8 +180,8 @@ class ContractTest {
 
     /** 52/1.1 + 52/3.x Skill v22 adds `F_PREP_LEAD`, holistic PARA read/audit queries, Routine/Appointment/Obstacle creation shapes, Note-to-Routine conversion, and direct moveHome. */
     @Test fun prepLeadContractAndSkill22Shapes() {
-        assertEquals(6, Contract.SCHEMA_VERSION)
-        assertEquals(24, Contract.EXPECTED_SKILL_VERSION)
+        assertEquals(7, Contract.SCHEMA_VERSION)
+        assertEquals(25, Contract.EXPECTED_SKILL_VERSION)
         assertEquals("prep_lead", Contract.F_PREP_LEAD)
         assertTrue(Contract.F_PREP_LEAD in Contract.FEATURES)
         assertEquals(22, Contract.FEATURE_SINCE[Contract.F_PREP_LEAD])
@@ -189,10 +189,8 @@ class ContractTest {
         assertTrue(Contract.supports(Contract.Handshake(22, 5, Contract.FEATURES.toSet(), null), Contract.F_PREP_LEAD))
 
         for (p in listOf(
-            SkillParts.SHAPE_FILE_ROUTINE,
             SkillParts.SHAPE_FILE_APPOINTMENT,
             SkillParts.SHAPE_FILE_OBSTACLE,
-            SkillParts.SHAPE_CONVERT_NOTE_TO_ROUTINE,
             SkillParts.SHAPE_MOVE_HOME,
         )) {
             assertTrue(p in SkillParts.SHAPES && p.geminiOnly, p.id)
@@ -204,13 +202,13 @@ class ContractTest {
         assertTrue("r.prep_lead_min = \$prep_lead_min" in SkillParts.SHAPE_ROUTINE.text)
         assertTrue("EVERY Neo4j write session" in SkillParts.SHAPE_PHONE_SYNCED.text)
         assertTrue("Q_PARA_ALL" in SkillParts.CHARTER_CLEANSE.text && "Q_AUDIT" in SkillParts.CHARTER_CLEANSE.text)
-        assertTrue(":Routine:Want:Note" in SkillParts.CHARTER_KINDS.text && "GOVERNS" in SkillParts.CHARTER_KINDS.text)
+        assertTrue("never create a new Routine" in SkillParts.CHARTER_KINDS.text && "Note {kind:'checklist'}" in SkillParts.CHARTER_KINDS.text)
     }
 
     /** 56/1.1 + 56/3.x Skill v23 adds `F_AUDIT`, `@jarvis audit`, GTD+PARA `Q_AUDIT`, enriched `Q_PARA_ALL`, and direct Collapse/Expand/Mark shapes. */
     @Test fun auditContractAndSkill23Shapes() {
-        assertEquals(6, Contract.SCHEMA_VERSION)
-        assertEquals(24, Contract.EXPECTED_SKILL_VERSION)
+        assertEquals(7, Contract.SCHEMA_VERSION)
+        assertEquals(25, Contract.EXPECTED_SKILL_VERSION)
         assertEquals("audit_toolkit", Contract.F_AUDIT)
         assertTrue(Contract.F_AUDIT in Contract.FEATURES)
         assertEquals(23, Contract.FEATURE_SINCE[Contract.F_AUDIT])

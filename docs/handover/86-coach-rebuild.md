@@ -1,0 +1,232 @@
+# 86 Coach rebuild: Calendar, Lists, Areas and a voice coach that leads (approved 2026-12-14, stage 0 built; the voice baseline and an off-Mac backup copy are open)
+
+Approved by the owner on 2026-12-14. It replaces the unbuilt parts of [85-voice-coach-redesign.md](85-voice-coach-redesign.md) (`85/3.1` to
+`85/5.1`, built around a Now card that goes away), which are closed. Work stops at the end of stage 0 with a report before stage 1 starts.
+
+## Design in brief
+
+- **One graph** (Neo4j Aura Free) holds GTD, PARA and the app's own calendar. The phone calendar is not read. No routine engine. No goals yet.
+- **Tabs:** Calendar (home), Lists, Areas. No Now screen. Unfolded: Calendar left, Lists right.
+- **Jarvis strip** on every tab: at most 2 lines, collapsible; the mic inside it never disappears. Search and Stealth sit in the top bar.
+- **Jarvis starts only for:** hard deadlines, appointments, the owner's reminders, plan changes (5 a day at most), a due weekly review, something broken.
+  Deadlines, appointments, reminders and breakages notify at once with details. Asking first holds back the voice only.
+- **Voice:** asks by vibration and on-screen text, speaks only after a clear yes; aloud only with the app open or headphones on; no voice in sleep,
+  quiet hours or Do Not Disturb. Talks the owner starts need no ask.
+- **Models:** the voice model speaks and makes simple decisions, other API models do other work, the Gemini app works on the graph itself.
+  Private items are used by APIs for normal work; deep exploring or bulk sorting of them goes to the Gemini app. Private note text is fetched when needed.
+- **MJ:** app open and peek only, skippable, never over the strip or a voice reply.
+
+## Decisions at approval
+
+1. **Checklists** are notes with tickable lines and a quick "uncheck all" for reuse. A thing to confirm today is a task due today.
+2. **Repeats:** daily, weekdays, weekly and monthly, only for appointments and must-confirm day actions. Never a habit or streak engine.
+3. **Old routines** stay unarchived until the stage 1 build is installed, so the installed app keeps working. The stage 0 Gemini skill already
+   stops creating new ones.
+4. Unprompted coaching pitches and band-end check-ins go. The daily heartbeat has its own property.
+
+## Rules for every step
+
+- Compile Android and the iOS shared targets; run the existing guard tests. No new unit tests unless asked. `ios/` is not touched.
+- Each step updates this page and, where it applies, `docs/SCHEMA.md`, `docs/BEHAVIOR_SPEC.md`, `docs/ARCHITECTURE.md` and `docs/DECISIONS.md`.
+- The phone is installed to only when the owner asks. Every write to the live graph is shown first and waits for a go.
+- Rollback for the app stays `4258615`. A data change has no rollback but the backup, so 86/0.1 comes first.
+
+# Stage 0: safety and data
+
+## 86/0.1 Backup and restore test
+
+> IN PROGRESS
+
+Take a fresh backup, keep a copy off the Mac, load it into a throwaway local Neo4j and compare counts, properties, constraints and indexes. Nothing
+else in the plan writes to the live graph until this passes. Installing a local Neo4j is a download and is asked for then.
+
+Restore test passed on 2026-12-14 with the 2026-12-13 backup in a local `neo4j:5-community` container: 1,791 nodes, 1,802 relationships, 24
+constraints, 17 range and 2 full-text indexes; labels, ends, property types and values match (dates differ only by trailing zeros). Still open: a
+fresh backup right before the first write, and a copy off the Mac. A second fresh backup (`.scratch/backup-2026-12-14/`, same counts) was taken and restored before the first live
+write.
+
+## 86/0.2 Daily heartbeat
+
+A daily background write so Aura Free does not pause. It uses its own property on the sync record and leaves `at` and `version` alone, because the
+Gemini hand-off watches those to know a sync finished.
+
+## 86/0.3 Schema 7
+
+Added Schema 7 (`Contract.SCHEMA_VERSION = 7`, `F_SCHEMA_7 = "schema_v7"`, `REPEAT_VALUES`, `NOTE_KINDS`) with `repeat` (`daily`, `weekdays`, `weekly`, `monthly`) on `:Appointment` and must-confirm day `:Task`, `Note {kind: 'checklist'}` (supported across `Contract`, `Catalogue.QUERY`, and `LivingPhoneData.referenceEntries`), and `Area.quiet_ok`. `Contract.EVENT_TYPES` drops `nudge_*` telemetry while keeping existing feature flags (including `spoke`) for installed-app compatibility, and every entity write stamps `updated_at`. Raw speech remains on `:Capture` with `said` Events written only as `FROM` provenance of filed items or notes, and the journal is unchanged.
+
+- Repeat (daily, weekdays, weekly, monthly) on appointments and must-confirm day actions, checklist note, `quiet_ok` on Area, `updated_at` stamped by every writer.
+- Full-text indexes on capture transcripts and talk summaries.
+- "said" events are written only as the source of a filed item or note; raw words stay on the capture.
+- Nudge outcomes, "raised" and "spoke" are no longer written to the graph.
+- Archive obstacles that block only finished or dropped items, after the owner sees the list; check the ones that block nothing.
+- The journal is left as it is.
+
+Done on the live graph on 2026-12-14, after the owner approved the list: 8 obstacles of finished, dropped or archived items were moved to
+Archive. The ones that block nothing were already there.
+
+## 86/0.4 Phone log, 14 days
+
+`RAISED` entries now stay local on the phone for 14 days regardless of status and are never sent to Neo4j or settled from graph sync, while `SPOKE` queueing was removed (keeping legacy `SPOKE` entries readable from disk and keeping `LAPSED` outbound). `WorkingSet` no longer queries Neo4j for `talks` or `history` nudge events; instead, `PhoneLog` builds both sections from the phone's `RAISED` entries and `Ledger` rows with visibility filtering and deduplication per raise. `ContractCheck.STUCK_HARD` also no longer counts graph nudge events, while `ItemHistory` continues showing local `RAISED` entries.
+
+## 86/0.5 Gemini skill, once
+
+Updated `SkillText.SKILL_VERSION` to `"25"` across `SkillParts`, `SkillKit`, and `GeminiSkill`: removed `file a Routine` and `convert a passive Note to a Routine` so no new Routines are created while existing routines stay working, added checklist (`file a Checklist`, `tick a Checklist line`, `uncheck a Checklist`), `set schedule repeat`, and `set area quiet_ok` shapes, and updated `result` and `apply results` so completed repeating Tasks advance `due_at` and stay active. Removed `log a talk`, `talk outcome`, `WHY`, and all `nudge_*` Event writes across shapes, charter, and `CHECKIN`/`SLIPPING`, while keeping `apply raised talks` and `apply spoke` settling `PhoneChange` nodes and closing open nudge windows without writing Events. Enforced `updated_at` across all entity write shapes and filed-only `said` Event provenance in `FILING` and `THE INBOX OF TALKS`.
+
+One new skill version covering 86/0.3 and 86/0.4: no new routines (old ones stay until 86/1.6), no nudge or spoken records, the new shapes, `updated_at` always set. The owner
+pastes it once.
+
+## 86/0.6 Real-speech baseline
+
+> IN PROGRESS
+
+About ten fixed English and Hinglish lines on the installed app, some mumbled or noisy. Pass mark: unclear speech never changes data. It shows what
+voice does today and is run again after stage 2.
+
+Say each line in a new talk, then check that only what is described changed. All names are made up, so nothing real is touched.
+
+1. "Add a task, test apple, to my inbox." (one new inbox item)
+2. "Test banana ko kal subah yaad dilana." (one reminder, tomorrow morning)
+3. "What's on my plate today?" (answer only)
+4. "Test apple ho gaya." (only test apple closes)
+5. Mumble a sentence on purpose. (nothing changes; it asks)
+6. Say "delete that" with nothing said before. (nothing changes; it asks which)
+7. Play a video or TV nearby and say nothing. (nothing changes)
+8. "Move it to Friday." with two test items open. (it asks which)
+9. "Umm, test mango... actually leave it." (nothing changes)
+10. "What did I say about test banana?" (answer only)
+
+# Stage 1: three tabs and our own calendar
+
+## 86/1.1 Shell
+
+> IN PROGRESS
+
+Calendar, Lists, Areas; Calendar opens first; the unfolded layout; search and Stealth in the top bar. The Now screen goes. Voice "open ..." names
+the new screens.
+
+Owner tweaks (2026-12-14): unfolded has a one-tap way to Areas; the Stealth icon is in the top bar of all three tabs.
+
+## 86/1.2 Calendar
+
+> IN PROGRESS
+
+Today and future days: appointments, hard deadlines, missed ones with "do now, set a new date, or drop", things due that day, free gaps. Add, move
+and cancel an appointment by hand. No time slots for flexible actions. The weekly review card shows here when due.
+
+Owner tweak: tapping the date header, or scrolling the date strip, reaches future weeks and months.
+
+## 86/1.3 Alarms and refresh
+
+> IN PROGRESS
+
+Native alarms for appointments, deadlines and reminders. A periodic background refresh and a refresh on app resume re-read all upcoming ones, so a
+missed `updated_at` cannot lose one. Android may delay the periodic run past 15 minutes. The phone calendar reading and its permission are removed.
+
+## 86/1.4 Lists
+
+> IN PROGRESS
+
+Inbox, next actions by context, projects, waiting for, someday, checklists (with "uncheck all"). "Not this" on any action: smaller, swap, blocked, move (to a real date
+or to someday). Failed syncs and questions show only when the owner has to act.
+
+Owner tweaks: checklists only under the Checklists chip, never mixed into Next; the desk group uses the real `desk` context; the chips scroll
+cleanly to Someday and Checklists.
+
+## 86/1.5 Areas
+
+> IN PROGRESS
+
+Colours computed on the phone: red for a missed hard deadline not yet renegotiated; amber for a project with no next action, or an area with
+nothing added, changed or done for 14 days unless marked "quiet is fine"; green otherwise. Area projects, Resources, Archive.
+
+## 86/1.6 Routines out
+
+> IN PROGRESS
+
+The routine code and rows leave the app. Existing routines are archived, not deleted; the owner recreates what is still wanted as an appointment,
+checklist or day tick.
+
+## 86/1.7 Word search
+
+> IN PROGRESS
+
+"What did I say about X" matches by words across kept words, captures and talk summaries, and answers with the date or says nothing was found.
+
+# Stage 2: the coach
+
+## 86/2.1 One speak-up gate
+
+> IN PROGRESS
+
+The list in "Design in brief" is the only way Jarvis starts. Ask first, delivery rules and the daily limit of 5 for plan changes live in one place.
+A plan change is: an appointment today added, moved or cancelled; a deadline or appointment passing undone; a hard deadline added or brought
+forward; a waiting-for reply or its date arriving; the owner saying something slipped. Close changes are bundled.
+
+## 86/2.2 Old pushes out
+
+> IN PROGRESS
+
+Evening wrap, band-end check-ins, ask windows, attention pitches, "Talks you planned", progress rings and guessed get-ready nudges go. A prep
+reminder stays only where the owner set a lead time. Quiet hours stay.
+
+## 86/2.3 Jarvis strip
+
+> IN PROGRESS
+
+One next action with Start and "Not this"; replan warnings ("this no longer fits"); the morning line on the first open of the day; on the third
+"Not this" of an item, "smaller, blocked or drop?". The mic is always there.
+
+Owner tweaks: after "Not now" on an ask there is a quiet way to see what changed later; "Show" on the back-from-Gemini card stays masked in Stealth.
+
+## 86/2.4 Replanning
+
+> IN PROGRESS
+
+When a plan changes, pick again from the time left before the next fixed thing and say what no longer fits. Nothing is shifted into time slots.
+
+## 86/2.5 Voice coach behaviour
+
+> IN PROGRESS
+
+Decides and leads, asks permission for anything destructive or outward, no "Sir", no set commands. Matches English or Hinglish in talk and stores
+clean linked English (Hinglish only when quoting), writing once it has enough context. Unclear speech is asked about, never acted on. Missing
+context and duration are filled in along the way, with Undo.
+
+## 86/2.6 Back from Gemini
+
+> IN PROGRESS
+
+On return the phone pulls what changed, applies it, and shows a silent "here's what changed" card. A change that counts under 86/2.1 speaks up.
+
+# Stage 3: voice drives the app, review, finish
+
+## 86/3.1 Point
+
+> IN PROGRESS
+
+While the owner is talking to Jarvis it may open a tab, scroll to an item and highlight it. The phone checks the item exists. No jump while the
+owner is typing or scrolling ("Show me" instead). Stealth masks stay.
+
+## 86/3.2 Choose
+
+> IN PROGRESS
+
+Up to 3 choices, one recommended with a short reason, answered by tap or voice. Reversible changes show Undo; destructive or outward ones ask first.
+
+## 86/3.3 See the screen
+
+> IN PROGRESS
+
+The voice model is told the open tab, visible item ids and filter as data, not screenshots, so "move this one" works.
+
+## 86/3.4 Weekly review
+
+> IN PROGRESS
+
+The review proposes up to 3 conclusions with their evidence; the owner accepts or rejects each. A skipped review writes nothing.
+
+## 86/3.5 MJ and sounds
+
+> IN PROGRESS
+
+Limit the persona to app open and peek (the reveal after Done goes). Fix "Stage sounds" doing nothing for cues.

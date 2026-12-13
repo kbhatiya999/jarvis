@@ -140,10 +140,10 @@ object ContractCheck {
             "MATCH (n:Project) WHERE n.status = 'active' AND NOT (n)-[:IN]->(:Archive) AND n.due_at IS NULL AND coalesce(n.open_ended, false) = false",
         ),
         Spec(
-            // The Stuck card's rule ([STUCK_PASSED_DAYS], [STUCK_RAISES], [STUCK_MAX_CRITICALITY]): the same words as `Stuck.is` on the phone.
-            STUCK_HARD, "a passed hard deadline is stuck: passed for $STUCK_PASSED_DAYS days, or raised $STUCK_RAISES times with no answer in $STUCK_PASSED_DAYS days", "hard deadlines that keep coming back",
+            // 86/0.4 Nudge outcomes live on the phone now, so the graph health check no longer depends on new nudge events; the phone's Stuck card still counts recent raises from the phone log/ledger.
+            STUCK_HARD, "a passed hard deadline is stuck: passed for $STUCK_PASSED_DAYS days", "hard deadlines that keep coming back",
             "MATCH (n:Want) WHERE n.status = 'active' AND n.due_kind = 'hard' AND n.due_at IS :: ZONED DATETIME AND n.due_at < datetime() AND coalesce(n.criticality, 0) <= $STUCK_MAX_CRITICALITY AND " +
-                "(n.due_at < datetime() - duration('P${STUCK_PASSED_DAYS}D') OR COUNT { MATCH (e:Event)-[:ABOUT]->(n) WHERE e.type IN ['nudge_ignored', 'nudge_snoozed'] AND e.at >= datetime() - duration('P${STUCK_PASSED_DAYS}D') } >= $STUCK_RAISES)",
+                "n.due_at < datetime() - duration('P${STUCK_PASSED_DAYS}D')",
         ),
         Spec(
             // Archive moves one `IN` edge and clears nudges/status so archived items never surface alive.

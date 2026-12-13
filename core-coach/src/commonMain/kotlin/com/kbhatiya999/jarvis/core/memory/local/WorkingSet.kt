@@ -12,7 +12,11 @@ import com.kbhatiya999.jarvis.core.memory.RoutineRhythm
 import com.kbhatiya999.jarvis.core.memory.ContractCheck
 import com.kbhatiya999.jarvis.core.memory.ContractCounts
 import com.kbhatiya999.jarvis.core.memory.GraphStore
+import com.kbhatiya999.jarvis.core.memory.Ledger
+import com.kbhatiya999.jarvis.core.memory.Reaction
+import com.kbhatiya999.jarvis.core.memory.ReminderIdentity
 import com.kbhatiya999.jarvis.core.memory.Slipping
+import com.kbhatiya999.jarvis.core.memory.SpeakPolicy
 import com.kbhatiya999.jarvis.core.memory.Urgency
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -72,7 +76,7 @@ data class WorkingSet(
     val contract: ContractCounts? = null,
     /** 30/7.1 What the skill's `Contract` node says (null: no node, so the skill never introduced itself and no feature that needs it is on). Replaces the search of every `by`. */
     val handshake: Contract.Handshake? = null,
-    /** 30/6.3 The graph's `Move.outcome` history of the last 14 days (counts and ids only), the ledger's source after a reinstall. */
+    /** 86/0.4 Closed/reacted raises of the last 14 days (counts and ids only), built from the phone's log and ledger. */
     val history: List<History> = emptyList(),
     /** 40/4.1 The ask windows the graph holds (`AskWindow` nodes the skill wrote), read-only: when Jarvis may bring things up on its own. Empty when none were written. */
     val askWindows: AskWindows.Windows = AskWindows.Windows.EMPTY,
@@ -327,9 +331,6 @@ CALL { MATCH (o:Obstacle)-[:BLOCKS]->(w:Want) WHERE ${Pause.active("w")} AND NOT
 CALL { MATCH (e:Event)-[:ABOUT]->(w) WHERE e.type IN ['done', 'partial', 'missed', 'skipped', 'unsure'] AND e.at >= datetime() - duration('P2D')
   WITH e, w ORDER BY e.at DESC, e.id
   RETURN collect({type: e.type, about: w.title, at_ms: ${ms("e.at")}, vis: coalesce(e.visibility, 'normal')})[..15] AS outcomes }
-CALL { MATCH (e:Event)-[:ABOUT]->(n) WHERE e.at >= datetime() - duration('P2D') AND e.type IN ['nudge_acted', 'nudge_snoozed', 'nudge_ignored', 'nudge_dismissed']
-  WITH e, n ORDER BY e.at DESC, e.id
-  RETURN collect({action: coalesce(e.action, 'check-in'), outcome: substring(e.type, 6), about: coalesce(n.title, n.name, n.id), at_ms: ${ms("e.at")}, by: e.by, vis: coalesce(e.visibility, 'normal')})[..10] AS talks }
 CALL { MATCH (e:Event {type: 'said'}) WHERE e.at >= datetime() - duration('P3D') AND e.converted_from IS NULL AND coalesce(e.visibility, 'normal') <> 'vault'
   WITH e ORDER BY e.at DESC, e.id
   RETURN collect({id: e.id, words: left(e.title, 160), at_ms: ${ms("e.at")}, sorted: e.sorted_at IS NOT NULL OR EXISTS { MATCH (x)-[:FROM]->(e) }, vis: coalesce(e.visibility, 'normal')})[..12] AS fresh }
@@ -350,9 +351,6 @@ CALL { MATCH (t:Talk) WHERE t.ended_at >= datetime() - duration('P7D') AND coale
   RETURN collect({id: t.id, summary: left(t.summary, 160), at_ms: ${ms("t.ended_at")}, source: t.source, vis: coalesce(t.visibility, 'private')}) AS recent_talks }
 CALL { OPTIONAL MATCH (c:Contract {id: 'contract'}) RETURN c.skill_version AS contract_skill, c.schema_version AS contract_schema, c.features AS contract_features, ${ms("c.as_of")} AS contract_ms,
   CASE WHEN c.skill_version IS NULL THEN null ELSE 'gemini:' + toString(c.skill_version) END AS gemini_by }
-CALL { MATCH (e:Event)-[:ABOUT]->(n) WHERE e.at >= datetime() - duration('P14D') AND e.type IN ['nudge_acted', 'nudge_ignored', 'nudge_snoozed', 'nudge_dismissed'] AND coalesce(e.visibility, 'normal') <> 'vault'
-  WITH e, n ORDER BY e.at DESC, e.id
-  RETURN collect({a: coalesce(e.action, 'check-in'), o: substring(e.type, 6), i: n.id, d: ${ms("coalesce(e.due_at, e.at)")}, t: ${ms("e.at")}})[..$HISTORY_MAX] AS history }
 CALL { MATCH (a:AskWindow) WHERE a.status = 'active' AND coalesce(a.visibility, 'normal') <> 'vault' WITH a ORDER BY a.created_at, a.id
   RETURN collect({id: a.id, days: a.days, ranges: a.ranges, per_go: a.per_go, per_day: a.per_day, topic: a.topic, about: [(a)-[:GOVERNS]->(w:Want) | w.id]})[..30] AS ask_windows }
 CALL { MATCH (w:Want) WHERE w.heavy = true AND ${Pause.active("w")} AND NOT (w)-[:IN]->(:Archive) AND coalesce(w.visibility, 'normal') <> 'vault' WITH w ORDER BY w.id RETURN collect(w.id)[..60] AS heavy_ids }
@@ -372,7 +370,7 @@ CALL { MATCH (w:Want) WHERE w.status = 'waiting' AND coalesce(w.waiting_on, '') 
   WITH w, wp ORDER BY w.wake_at IS NULL, w.wake_at, w.id
   RETURN collect({id: w.id, code: w.code, alt_codes: coalesce(w.alt_codes, []), title: w.title, waiting_on: coalesce(w.waiting_on, ''), person: wp.title, wake_ms: ${ms("w.wake_at")}, parked_until_ms: ${ms("w.parked_until")}, since_ms: ${ms("w.waiting_since")}, vis: coalesce(w.visibility, 'normal')})[..25] AS waiting_for }
 ${ContractCheck.countCalls()}
-RETURN ready, p.name AS name, p.pronoun_subject AS pronoun_subject, p.pronoun_object AS pronoun_object, p.pronoun_possessive AS pronoun_possessive, p.timezone AS timezone, p.language AS language, p.anchors AS person_anchors, moves, nudges, appointments, routines, deadlines, hurdles, waiting_for, outcomes, talks, fresh, inbox, unsorted_raw, oldest_ms, unsorted_inbox, unsorted_journal, last_journal_ms, state, recent_talks, gemini_by, contract_skill, contract_schema, contract_features, contract_ms, history, ask_windows, heavy_ids, basics_ms, basics_by, basics_payload, sync_version, settled, captures, captures_waiting, captures_oldest_ms, unsettled_changes, max_upd_ms, ${ContractCheck.columns()}
+RETURN ready, p.name AS name, p.pronoun_subject AS pronoun_subject, p.pronoun_object AS pronoun_object, p.pronoun_possessive AS pronoun_possessive, p.timezone AS timezone, p.language AS language, p.anchors AS person_anchors, moves, nudges, appointments, routines, deadlines, hurdles, waiting_for, outcomes, fresh, inbox, unsorted_raw, oldest_ms, unsorted_inbox, unsorted_journal, last_journal_ms, state, recent_talks, gemini_by, contract_skill, contract_schema, contract_features, contract_ms, ask_windows, heavy_ids, basics_ms, basics_by, basics_payload, sync_version, settled, captures, captures_waiting, captures_oldest_ms, unsettled_changes, max_upd_ms, ${ContractCheck.columns()}
 """.trim()
 
     /** 30/2.1 The deadline window: a deadline with no `lead_days` is read from this many days before it is due, and one overdue by more than [DEADLINE_OVERDUE_DAYS] days no longer fills the list. */
@@ -540,6 +538,214 @@ class WorkingSetStore(private val platform: Platform) {
 
     companion object {
         const val FILE = "working_set.json"
+    }
+}
+
+/**
+ * 86/0.4 Builds `talks` (last 2 days, max 10) and `history` (last 14 days, excluding vault) from the phone's own records
+ * (`RAISED` entries in [changes] and [ledger] rows) after the graph read, without counting one raise twice.
+ */
+object PhoneLog {
+    const val TALKS_WINDOW_MS = 2 * 86_400_000L
+    const val HISTORY_WINDOW_MS = 14 * 86_400_000L
+    const val TALKS_MAX = 10
+    private const val MATCH_WINDOW_MS = 10 * 60_000L
+
+    private data class Entry(
+        val aboutId: String,
+        val title: String,
+        val action: String,
+        val outcome: String?,
+        val atMs: Long,
+        val dueMs: Long?,
+        val visibility: String,
+    )
+
+    private fun changeSpokeAt(c: PhoneChange): Long {
+        val raw = c.id.removeSuffix(":now")
+        return raw.substringAfterLast(':', "").toLongOrNull() ?: c.at
+    }
+
+    private fun outcomeFromAnswer(answer: String?): String? = when (answer) {
+        PhoneChange.ANSWERED -> "acted"
+        PhoneChange.IGNORED -> "ignored"
+        else -> null
+    }
+
+    private fun outcomeFromReaction(reaction: Reaction): String? = when (reaction) {
+        Reaction.ANSWERED -> "acted"
+        Reaction.IGNORED -> "ignored"
+        Reaction.DECLINED -> "snoozed"
+        Reaction.NOT_TODAY -> "dismissed"
+        else -> null
+    }
+
+    fun apply(
+        ws: WorkingSet,
+        changes: List<PhoneChange>,
+        ledger: Ledger,
+        catalogue: List<CatalogueEntry>,
+        now: Long,
+    ): WorkingSet {
+        // Deduplicate paired `:now` and settled RAISED entries sharing the same raise id.
+        val raisedByKey = LinkedHashMap<String, PhoneChange>()
+        for (c in changes) {
+            if (c.kind != ChangeKind.RAISED || c.target.id.isNullOrBlank()) continue
+            val key = c.id.removeSuffix(":now")
+            val prev = raisedByKey[key]
+            val cIsNow = c.values[PhoneChange.ANSWER] == PhoneChange.RAISED_NOW
+            val prevIsNow = prev?.values?.get(PhoneChange.ANSWER) == PhoneChange.RAISED_NOW
+            if (prev == null || (prevIsNow && !cIsNow) || (prevIsNow == cIsNow && c.at >= prev.at)) {
+                raisedByKey[key] = c
+            }
+        }
+        val raisedChanges = raisedByKey.values.toMutableList()
+        val matchedChange = BooleanArray(raisedChanges.size)
+
+        val catById = catalogue.associateBy { it.id }
+        val sectionItems: Map<String, Pair<String?, String?>> = buildMap {
+            for (k in listOf("deadlines", "routines", "routine_rules", "waiting_for", "appointments")) {
+                for (o in ws.list(k)) {
+                    val id = o.str("id") ?: continue
+                    put(id, o.str("title") to o.str("vis"))
+                }
+            }
+            for (i in ws.intentions) {
+                if (i.aboutId !in this) put(i.aboutId, i.about to i.visibility)
+            }
+        }
+
+        fun resolveVis(itemId: String, change: PhoneChange?, rowTitle: String): String {
+            change?.target?.visibility?.takeIf { it.isNotBlank() }?.let { return it }
+            catById[itemId]?.visibility?.takeIf { it.isNotBlank() }?.let { return it }
+            sectionItems[itemId]?.second?.takeIf { it.isNotBlank() }?.let { return it }
+            // Private coaching pitches blank LedgerRow.title intentionally; avoid exposing blank-title unknowns.
+            return if (rowTitle.isBlank()) "private" else "normal"
+        }
+
+        fun resolveTitle(itemId: String, change: PhoneChange?, rowTitle: String): String =
+            change?.target?.title?.takeIf { it.isNotBlank() }
+                ?: rowTitle.takeIf { it.isNotBlank() }
+                ?: catById[itemId]?.title?.takeIf { it.isNotBlank() }
+                ?: sectionItems[itemId]?.first?.takeIf { it.isNotBlank() }
+                ?: itemId
+
+        val combined = ArrayList<Entry>()
+        val eligibleKinds = setOf(SpeakPolicy.Kind.ITEM, SpeakPolicy.Kind.LOOK, SpeakPolicy.Kind.RETRY)
+        val rows = ledger.rows
+            .filter {
+                it.item.isNotBlank() &&
+                    it.channel != SpeakPolicy.Channel.DIGEST &&
+                    it.reaction != Reaction.UNDELIVERED &&
+                    it.reaction != Reaction.NONE &&
+                    it.origin.kind in eligibleKinds &&
+                    it.origin != SpeakPolicy.Origin.HISTORY
+            }
+            .sortedByDescending { it.at }
+
+        for (r in rows) {
+            val exact = raisedChanges.indices.firstOrNull {
+                !matchedChange[it] && raisedChanges[it].target.id == r.item && changeSpokeAt(raisedChanges[it]) == r.at
+            }
+            val matchIdx = exact ?: raisedChanges.indices
+                .filter {
+                    !matchedChange[it] &&
+                        raisedChanges[it].target.id == r.item &&
+                        kotlin.math.abs(changeSpokeAt(raisedChanges[it]) - r.at) <= MATCH_WINDOW_MS
+                }
+                .minByOrNull { kotlin.math.abs(changeSpokeAt(raisedChanges[it]) - r.at) }
+                ?: -1
+            val c = if (matchIdx >= 0) {
+                matchedChange[matchIdx] = true
+                raisedChanges[matchIdx]
+            } else null
+            val vis = resolveVis(r.item, c, r.title)
+            if (vis == "vault") continue
+            val outcome = outcomeFromReaction(r.reaction) ?: outcomeFromAnswer(c?.values?.get(PhoneChange.ANSWER))
+            val action = (c?.values?.get(PhoneChange.ACTION) ?: r.action).ifBlank { "check-in" }
+            combined += Entry(
+                aboutId = r.item,
+                title = resolveTitle(r.item, c, r.title),
+                action = action,
+                outcome = outcome,
+                atMs = r.at,
+                dueMs = r.dueMs ?: r.at,
+                visibility = vis,
+            )
+        }
+
+        for (idx in raisedChanges.indices) {
+            if (matchedChange[idx]) continue
+            val c = raisedChanges[idx]
+            val id = c.target.id ?: continue
+            val vis = resolveVis(id, c, c.target.title)
+            if (vis == "vault") continue
+            val spokeAt = changeSpokeAt(c)
+            combined += Entry(
+                aboutId = id,
+                title = resolveTitle(id, c, c.target.title),
+                action = c.values[PhoneChange.ACTION].orEmpty().ifBlank { "check-in" },
+                outcome = outcomeFromAnswer(c.values[PhoneChange.ANSWER]),
+                atMs = spokeAt,
+                dueMs = c.long(PhoneChange.DUE) ?: spokeAt,
+                visibility = vis,
+            )
+        }
+
+        val historyEntries = combined.filter { it.outcome != null && it.atMs >= now - HISTORY_WINDOW_MS }.toMutableList()
+        val seenHistory = historyEntries.mapTo(HashSet()) { it.aboutId to ReminderIdentity.minute(it.atMs) }
+        for (r in ledger.rows) {
+            if (r.origin != SpeakPolicy.Origin.HISTORY || r.item.isBlank() || r.at < now - HISTORY_WINDOW_MS) continue
+            val vis = resolveVis(r.item, null, r.title.ifBlank { "history" })
+            if (vis == "vault") continue
+            val outcome = outcomeFromReaction(r.reaction) ?: continue
+            if (!seenHistory.add(r.item to ReminderIdentity.minute(r.at))) continue
+            historyEntries += Entry(
+                aboutId = r.item,
+                title = r.title,
+                action = r.action.ifBlank { "check-in" },
+                outcome = outcome,
+                atMs = r.at,
+                dueMs = r.dueMs ?: r.at,
+                visibility = vis,
+            )
+        }
+
+        val talksJson = JsonArray(
+            combined
+                .filter { it.atMs >= now - TALKS_WINDOW_MS }
+                .sortedByDescending { it.atMs }
+                .take(TALKS_MAX)
+                .map { e ->
+                    JsonObject(
+                        mapOf(
+                            "action" to JsonPrimitive(e.action),
+                            "outcome" to JsonPrimitive(e.outcome ?: PhoneChange.RAISED_NOW),
+                            "about" to JsonPrimitive(e.title),
+                            "at_ms" to JsonPrimitive(e.atMs),
+                            "by" to JsonPrimitive("phone"),
+                            "vis" to JsonPrimitive(e.visibility),
+                        ),
+                    )
+                },
+        )
+        val historyList = historyEntries
+            .sortedByDescending { it.atMs }
+            .take(WorkingSetReader.HISTORY_MAX)
+            .map { e ->
+                WorkingSet.History(
+                    action = e.action,
+                    outcome = e.outcome!!,
+                    aboutId = e.aboutId,
+                    dueMs = e.dueMs,
+                    atMs = e.atMs,
+                )
+            }
+
+        return ws.copy(
+            sections = JsonObject(ws.sections + ("talks" to talksJson)),
+            history = historyList,
+        )
     }
 }
 

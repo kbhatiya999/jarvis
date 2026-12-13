@@ -43,47 +43,28 @@ Built. `Prompts.REPLY_CONTRACT` (`core-coach/src/commonMain/kotlin/com/kbhatiya9
 
 ## 85/3.1 When the Supercoach steps in
 
-> IN PROGRESS
-
-A "Can't do it" button on the Now card; a second snooze of the same item (the phone starts counting); a routine window or firm due time passed
-unreported. Stall or miss is decided by rule, not by a model. At most one beat per item per day.
+Closed 2026-12-14, not built: replaced by [86-coach-rebuild.md](86-coach-rebuild.md).
 
 ## 85/3.2 The beat
 
-> IN PROGRESS
-
-2 to 4 seconds, tap to skip, none in Stealth: `playful_push` or `honest_sting` for a stall, `warm_reset` or `steady_presence` for a miss.
-`honest_sting` only from the third stall on a small item. Moods are an optional tag on the existing clip slots (Studio template, validator and pack
-parser change together); a pack without tags uses its plain clip.
+Closed 2026-12-14, not built: replaced by [86-coach-rebuild.md](86-coach-rebuild.md).
 
 ## 85/3.3 The hand-back to Jarvis
 
-> IN PROGRESS
-
-A card, spoken too if a talk is open, that works offline with no model: **Start 5 minutes** (the next open step, else ask for one), **Move to
-tomorrow**, **Log what is blocking it**.
+Closed 2026-12-14, not built: replaced by [86-coach-rebuild.md](86-coach-rebuild.md).
 
 ## 85/4.1 Data
 
-> IN PROGRESS
-
-No new Neo4j label or property planned: blockers, `nudge_snoozed` events, `State` slots and `DEPENDS_ON` steps exist. To confirm when built: that the
-living snooze records its event. Phone only: a per item snooze count and last beat day. `docs/SCHEMA.md` changes only if that check fails.
+Closed 2026-12-14, not built: replaced by [86-coach-rebuild.md](86-coach-rebuild.md).
 
 ## 85/4.2 Screens
 
-> IN PROGRESS
-
-Today: "Can't do it" and the first step under the Now card. The living settings sheet, not a main screen: a "What Jarvis sees" view of the brief, so a wrong answer can be traced to wrong
-data or a wrong reply.
+Closed 2026-12-14, not built: replaced by [86-coach-rebuild.md](86-coach-rebuild.md).
 
 ## 85/5.1 Checking it
 
-> IN PROGRESS
-
-Compile, iOS shared compile and source guards, then about ten fixed spoken questions on the Fold, each answer compared with the brief.
-`docs/BEHAVIOR_SPEC.md` gets the reply contract and the beat rules; `docs/DECISIONS.md` gets the wall.
+Closed 2026-12-14, not built: replaced by [86-coach-rebuild.md](86-coach-rebuild.md).
 
 ## Order
 
-1 (the wall), then 2 (grounding), tried on the phone before 3 (the handoff). 4 lands with whichever step needs it.
+1 (the wall), then 2 (grounding). Both are built; the rest is closed.

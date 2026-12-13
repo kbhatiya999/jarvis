@@ -1207,10 +1207,6 @@ class MemorySettings(
     fun lapsedSent(): Set<String> = stringList(store.get("lapsed_sent")).toSet()
     fun addLapsedSent(keys: Collection<String>) { if (keys.isNotEmpty()) store.set("lapsed_sent", stringListJson((lapsedSent() + keys).toList().takeLast(300))) }
 
-    /** 30/7.3 The ledger rows already sent to Gemini as `spoke` changes ([Spoke.id]): each is sent once. */
-    fun spokeSent(): Set<String> = stringList(store.get("spoke_sent")).toSet()
-    fun addSpokeSent(ids: Collection<String>) { if (ids.isNotEmpty()) store.set("spoke_sent", stringListJson((spokeSent() + ids).toList().takeLast(600))) }
-
     /** 30/3.4 The fingerprint and time of the last look around that stayed silent (null before one). */
     fun idleLook(): IdleLook.Seen? = store.get("idle_look")?.split('|')?.takeIf { it.size == 2 }?.let { p -> p[1].toLongOrNull()?.let { IdleLook.Seen(p[0], it) } }
 
@@ -1418,6 +1414,11 @@ class MemorySettings(
     var lastQueueVoiceNudgeMs: Long
         get() = store.get("last_queue_voice_nudge_ms")?.toLongOrNull() ?: 0L
         set(v) { store.set("last_queue_voice_nudge_ms", if (v <= 0L) null else v.toString()); bump() }
+
+    /** 86/0.2 When the daily keep-awake write last reached the graph. */
+    var lastHeartbeatMs: Long
+        get() = store.get("last_heartbeat_ms")?.toLongOrNull() ?: 0L
+        set(v) { store.set("last_heartbeat_ms", v.toString()) }
 
     /** 76/6.3 How much the persona stage moves: `full`, `reduced` (default) or `still`. The system's "remove animations" and Battery Saver force still (`MotionTier.effective`). */
     var stageMotion: com.kbhatiya999.jarvis.core.stage.MotionTier

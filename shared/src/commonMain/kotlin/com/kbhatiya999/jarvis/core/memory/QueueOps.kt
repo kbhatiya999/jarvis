@@ -168,6 +168,12 @@ internal suspend fun Memory.flushQueueImpl() {
     if (journalEntries.value.any { it.pending && it.id !in waiting }) journalEntries.value = journalEntries.value.map { if (it.pending && it.id !in waiting) it.copy(pending = false) else it }
 }
 
+/** 86/0.2 Sends the daily keep-awake write when it is due; a failure leaves it due for the next tick. */
+internal suspend fun Memory.heartbeatImpl() {
+    if (!settings.neo4jConfigured || !settings.graphReady || now - settings.lastHeartbeatMs < PhoneSync.HEARTBEAT_EVERY_MS) return
+    if (graph.run(PhoneSync.HEARTBEAT, write = true).rows.isNotEmpty()) settings.lastHeartbeatMs = now
+}
+
 /** The network came back: send what waited, then run what was deferred. */
 internal fun Memory.onNetworkBackImpl() {
     scope.launch {

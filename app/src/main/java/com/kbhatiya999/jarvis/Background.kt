@@ -30,6 +30,10 @@ class RelayPollWorker(context: Context, params: WorkerParameters) : Worker(conte
             // And keeps what Jarvis knows fresh, so a plan Gemini changed is seen within the half hour.
             try { jarvis.memory.refreshIfStale() } catch (e: Exception) { JarvisLog.w("Background", "working set refresh failed", e) }
         }
+        // 86/0.2: the free database is paused when nothing writes to it; once a day something does.
+        runBlocking(kotlinx.coroutines.Dispatchers.Main) {
+            try { jarvis.memory.heartbeat() } catch (e: Exception) { JarvisLog.w("Background", "heartbeat failed", e) }
+        }
         // A model that rested after a failure is tested again once its rest is over.
         runBlocking(kotlinx.coroutines.Dispatchers.Main) {
             try { jarvis.memory.retestResting() } catch (e: Exception) { JarvisLog.w("Background", "model retest failed", e) }

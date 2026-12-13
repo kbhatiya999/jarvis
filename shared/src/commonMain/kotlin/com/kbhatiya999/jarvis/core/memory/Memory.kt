@@ -107,7 +107,15 @@ class Memory internal constructor(
      * 21/2.2 What Jarvis already knows, as the phone sees it: the base with the change log laid over it ([com.kbhatiya999.jarvis.core.memory.local.Overlay]). Today, the wake planner, the model's
      * prompts, the word index and the voice context all read this, so they see what the phone changed at once and a read of the real records cannot lose it. Null until first read. Screens watch it.
      */
-    val workingSet = com.kbhatiya999.jarvis.core.Watchable(baseSet?.let { com.kbhatiya999.jarvis.core.memory.local.Overlay.view(it, changes.all(), jarvis.platform.nowMillis()) })
+    val workingSet = com.kbhatiya999.jarvis.core.Watchable(
+        baseSet?.let {
+            val all = changes.all()
+            val t = jarvis.platform.nowMillis()
+            // 86/0.4 Build talks and history from phone records on cold start too.
+            val view = com.kbhatiya999.jarvis.core.memory.local.Overlay.view(it, all, t)
+            com.kbhatiya999.jarvis.core.memory.local.PhoneLog.apply(view, all, settings.ledger(), emptyList(), t)
+        },
+    )
 
     internal val journalStore = JournalStore(jarvis.platform)
 
@@ -356,12 +364,6 @@ class Memory internal constructor(
         schedulePhoneSend()
     }
 
-    /**
-     * 30/7.3 The ledger's settled raises that Gemini has not heard about go to the log as `spoke` changes (item, step, channel, reaction, reason), at most [Spoke.MAX_BATCH] a time and only when the
-     * handshake says the skill can apply them. Returns how many were added.
-     */
-    internal fun queueSpoke(): Int = queueSpokeImpl()
-
     /** A test seam: the base the real records would give (the view follows). */
     internal fun setBase(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet, syncVersion: Long? = null) = setBaseImpl(ws, syncVersion)
 
@@ -447,6 +449,9 @@ class Memory internal constructor(
 
     /** Sends the phone's queued writes when the memory is reachable and set up. Never throws. */
     suspend fun flushQueue() = flushQueueImpl()
+
+    /** 86/0.2 The daily write that keeps the free database awake; called from the background tick. */
+    suspend fun heartbeat() = heartbeatImpl()
 
     /** The network came back: send what waited, then run what was deferred. */
     fun onNetworkBack() = onNetworkBackImpl()

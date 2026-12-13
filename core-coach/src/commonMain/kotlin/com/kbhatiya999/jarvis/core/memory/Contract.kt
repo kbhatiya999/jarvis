@@ -15,8 +15,14 @@ object Contract {
     /** `Want.criticality`, 0 to 3. */
     val CRITICALITY = 0..3
 
-    /** `Event.type` the skill writes (plus `journal`, and Path A nudge outcome events). */
-    val EVENT_TYPES = listOf("said", "happened", "transition", "done", "partial", "missed", "skipped", "unsure", "observation", "decline", "refiled", "review", "nudge_acted", "nudge_snoozed", "nudge_ignored", "nudge_dismissed", "nudge_hold", "nudge_planned")
+    /** `Event.type` the skill writes (plus `journal`). Legacy `nudge_*` events are retired in schema 7. */
+    val EVENT_TYPES = listOf("said", "happened", "transition", "done", "partial", "missed", "skipped", "unsure", "observation", "decline", "refiled", "review")
+
+    /** Valid `repeat` values on `:Appointment` and must-confirm day `:Task` (schema 7). */
+    val REPEAT_VALUES = listOf("daily", "weekdays", "weekly", "monthly")
+
+    /** `Note.kind` values (schema 7 adds `checklist`). */
+    val NOTE_KINDS = listOf("note", "principle", "protocol", "lesson", "dynamic", "price", "checklist")
 
     /** The result events of a routine day (a report closes the day's slot): `done`, `skipped`, `missed` close it, `partial` and `unsure` leave it open (the skill's TODAY 2). */
     val CLOSING_RESULTS = setOf("done", "skipped", "missed")
@@ -67,7 +73,7 @@ object Contract {
     // ---- 30/7.1 the handshake: which skill wrote the graph, read from one node instead of searching every `by`
 
     /** The version of the graph layout the skill writes (version 6 adds Schema v6 / PROJECT-10: `parked_until`, `:Experience` -> `:Conclusion`, and stateful `:Resolution`). */
-    const val SCHEMA_VERSION = 6
+    const val SCHEMA_VERSION = 7
 
     /** The features the skill of [SkillText.SKILL_VERSION] has, in the words it writes into the `Contract` node. */
     const val F_PLAN_RECORD = "plan_record"
@@ -111,7 +117,9 @@ object Contract {
     const val F_AUDIT = "audit_toolkit"
     /** Large Win #4 (schema 6): `parked_until`, deterministic check-in scoring, `:Experience` -> `:Conclusion`, and stateful `:Resolution`. */
     const val F_SCHEMA_6 = "schema_v6_redesign"
-    val FEATURES = listOf(F_PLAN_RECORD, F_APPLY_SCRIPT, F_SPOKE, F_LAPSED, F_ROUTINE_FIELDS, F_OUTCOME_RULE, F_ROUTINE_RHYTHMS, F_RESULT_FOR_DATE, F_REORG, F_PAUSE, F_UNDO, F_GOALS, F_REVIEWS, F_ASK_WINDOWS, F_NEGLECT, F_HEAVY, F_BUJO, F_PARA_SHAPES, F_GTD_WAITING, F_DAY_PLAN, F_BATCH_UNWIND, F_ITEM_CODES, F_PREP_LEAD, F_AUDIT, F_SCHEMA_6)
+    /** 86/0.3 (schema 7, skill 25): no new routines, `repeat`, `Note {kind:'checklist'}`, `Area.quiet_ok`, `updated_at`, filed-only `said`, no nudge telemetry. */
+    const val F_SCHEMA_7 = "schema_v7"
+    val FEATURES = listOf(F_PLAN_RECORD, F_APPLY_SCRIPT, F_SPOKE, F_LAPSED, F_ROUTINE_FIELDS, F_OUTCOME_RULE, F_ROUTINE_RHYTHMS, F_RESULT_FOR_DATE, F_REORG, F_PAUSE, F_UNDO, F_GOALS, F_REVIEWS, F_ASK_WINDOWS, F_NEGLECT, F_HEAVY, F_BUJO, F_PARA_SHAPES, F_GTD_WAITING, F_DAY_PLAN, F_BATCH_UNWIND, F_ITEM_CODES, F_PREP_LEAD, F_AUDIT, F_SCHEMA_6, F_SCHEMA_7)
 
     /** The first skill version that has each feature. A feature stays off on the phone while the handshake says an older skill (or none) wrote the graph. */
     private val SKILL_13 = setOf(F_ROUTINE_RHYTHMS, F_RESULT_FOR_DATE, F_REORG, F_PAUSE, F_UNDO, F_GOALS, F_REVIEWS)
@@ -123,8 +131,10 @@ object Contract {
     private val SKILL_22 = setOf(F_PREP_LEAD)
     private val SKILL_23 = setOf(F_AUDIT)
     private val SKILL_24 = setOf(F_SCHEMA_6)
+    private val SKILL_25 = setOf(F_SCHEMA_7)
     val FEATURE_SINCE: Map<String, Int> = FEATURES.associateWith {
         when (it) {
+            in SKILL_25 -> 25
             in SKILL_24 -> 24
             in SKILL_23 -> 23
             in SKILL_22 -> 22

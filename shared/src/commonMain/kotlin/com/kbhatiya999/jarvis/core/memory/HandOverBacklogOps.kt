@@ -71,7 +71,8 @@ internal fun Memory.clearSyncedQueueImpl() {
     settings.clearPendingHandOffs()
     settings.lastSplitNotice = null
     for (c in changes.all()) {
-        if (!c.settled) changes.settle(c.id, ChangeStatus.APPLIED, c.note)
+        // 86/0.4 RAISED stays unsettled on the phone for 14 days and never waits on Gemini.
+        if (!c.settled && c.kind != ChangeKind.RAISED) changes.settle(c.id, ChangeStatus.APPLIED, c.note)
     }
     changes.prune(now)
     recomputeView()

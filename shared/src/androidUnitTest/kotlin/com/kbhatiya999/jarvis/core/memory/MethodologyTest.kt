@@ -109,15 +109,15 @@ class MethodologyTest {
     }
 
     @Test fun schemaIntegrityChecksAndSkill18ContractsArePresent() {
-        assertEquals(6, Contract.SCHEMA_VERSION)
-        assertEquals(24, Contract.EXPECTED_SKILL_VERSION)
+        assertEquals(7, Contract.SCHEMA_VERSION)
+        assertEquals(25, Contract.EXPECTED_SKILL_VERSION)
         assertTrue("MERGE (a:Area {id:" in SkillParts.SHAPE_FILE_AREA.text)
         assertTrue("has_phone" in SkillParts.Q_BASICS_AGE.text && "has_phone is true" in SkillParts.ASK_BASICS.text)
         assertTrue("Standalone Mode" in SkillParts.HOST_GEMINI && "Starter Areas" !in SkillParts.ASK_JOURNAL.text)
         assertTrue("default visibility to 'private'" in SkillParts.ASK_JOURNAL.text.lowercase())
         assertEquals(16, Contract.FEATURE_SINCE[Contract.F_PARA_SHAPES])
         assertEquals(16, Contract.FEATURE_SINCE[Contract.F_GTD_WAITING])
-        assertEquals(9, MemorySchema.VERSION)
+        assertEquals(10, MemorySchema.VERSION)
         assertTrue("note_kind" in MemorySchema.ddl.joinToString("\n"))
         val checkNames = IntegrityChecks.all.map { it.name }.toSet()
         for (req in listOf("Project is not a Note", "AskWindow has valid status and is not a Note")) {
@@ -132,7 +132,7 @@ class MethodologyTest {
 
     @Test fun decideSurfacesBuJoMigrationCardsAndCatalogueReadsWantHorizon() {
         assertTrue("n:Want THEN n.horizon" in com.kbhatiya999.jarvis.core.memory.local.Catalogue.QUERY)
-        assertTrue("n.kind IN ['principle', 'protocol', 'lesson', 'dynamic', 'price']" in com.kbhatiya999.jarvis.core.memory.local.Catalogue.QUERY)
+        assertTrue("n.kind IN ['principle', 'protocol', 'lesson', 'dynamic', 'price', 'checklist']" in com.kbhatiya999.jarvis.core.memory.local.Catalogue.QUERY)
         val stuck = Stuck.Card("s1", "Call dentist", dueMs = 5_000L, urgency = 2, why = Stuck.Why.PASSED_LONG, raises = 3, daysPassed = 4)
         val dupMig = Basics.Migrating("s1", "Call dentist", 4, "2026-12-03")
         val keepMig = Basics.Migrating("m1", "Organize tax receipts", 3, "2026-12-04")

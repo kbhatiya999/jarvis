@@ -23,7 +23,7 @@ enum class ChangeKind {
     WORKING_ON_IT,
     /** A new reminder (text, at, about?, every, left). */
     REMIND,
-    /** Jarvis raised a planned step; [PhoneChange.ANSWER] says whether it was answered or ignored, [PhoneChange.MOVE] which step. */
+    /** 86/0.4 Jarvis raised a planned step; kept on the phone for 14 days ([PhoneChangeLog.RAISED_MAX_AGE_MS]), never sent to Neo4j. [PhoneChange.ANSWER] says whether it was answered or ignored, [PhoneChange.MOVE] which step. */
     RAISED,
     /** An unanswered reminder is raised again at [PhoneChange.AT]. */
     FOLLOW_UP,
@@ -35,7 +35,7 @@ enum class ChangeKind {
     HIDE,
     /** Withdraw earlier entries ([PhoneChange.IDS]): Gemini must not apply them. */
     WITHDRAW,
-    /** 30/7.3 What the speak policy did about an item and how the person reacted ([PhoneChange.CHANNEL], [PhoneChange.REACTION], [PhoneChange.REASON], the step's time in [PhoneChange.DUE]). Bookkeeping: sent in batches from the ledger, applied by the script. */
+    /** 86/0.4 Legacy `spoke` kind kept for reading old `phone_changes.json` entries without crashing; no longer queued or sent. */
     SPOKE,
     /** 30/7.3 A planned step lapsed on the phone: nobody raised it in its window ([PhoneChange.MOVE], [PhoneChange.DUE]). Bookkeeping, applied by the script. */
     LAPSED,
@@ -75,7 +75,8 @@ data class PhoneChange(
     val settled get() = status == ChangeStatus.APPLIED || status == ChangeStatus.REJECTED
     /** 30/7.3 `spoke` and `lapsed` are the phone's bookkeeping for Gemini's script, not something the person did: they are never counted as "changes waiting". */
     val bookkeeping get() = kind == ChangeKind.SPOKE || kind == ChangeKind.LAPSED
-    val waiting get() = transport != Transport.LOCAL && !bookkeeping && (status == ChangeStatus.UNSENT || status == ChangeStatus.SENT)
+    /** 86/0.4 RAISED and SPOKE stay on the phone and never wait for Gemini sync. */
+    val waiting get() = transport != Transport.LOCAL && !bookkeeping && kind != ChangeKind.RAISED && (status == ChangeStatus.UNSENT || status == ChangeStatus.SENT)
     /**
      * 38/2.1 + 67/2: "changes Gemini must apply" excludes bookkeeping (`SPOKE`, `LAPSED`) and passive `RAISED` check-in telemetry so QueueView never inflates.
      */
@@ -123,8 +124,13 @@ class PhoneChangeLog(private val platform: Platform) {
         set(entries.value.filterNot { it.id == c.id } + c)
     }
 
-    /** Unsent entries that go out as a `PhoneChange`, oldest first. */
-    fun unsent(): List<PhoneChange> = entries.value.filter { it.status == ChangeStatus.UNSENT && it.transport == Transport.PHONE_CHANGE }.sortedBy { it.at }
+    /** Unsent entries that go out as a `PhoneChange`, oldest first. 86/0.4 `RAISED` and `SPOKE` are never sent to the graph. */
+    fun unsent(): List<PhoneChange> = entries.value.filter {
+        it.status == ChangeStatus.UNSENT &&
+            it.transport == Transport.PHONE_CHANGE &&
+            it.kind != ChangeKind.RAISED &&
+            it.kind != ChangeKind.SPOKE
+    }.sortedBy { it.at }
 
     fun markSent(ids: Collection<String>) = set(entries.value.map { if (it.id in ids && it.status == ChangeStatus.UNSENT) it.copy(status = ChangeStatus.SENT, queued = false) else it })
 
@@ -160,10 +166,12 @@ class PhoneChangeLog(private val platform: Platform) {
         val keep = history().map { it.id }.toSet() + entries.value.filter { it.kind == ChangeKind.REORG && it.status == ChangeStatus.APPLIED && now - it.at <= 30 * 86_400_000L }.map { it.id }
         // 33/4.2 an entry sent (or asked about) and never settled leaves the log after two weeks: the graph keeps it, and Gemini still finds it
         remove {
-            (it.settled && it.id !in keep) ||
+            // 86/0.4 RAISED stays on the phone for 14 days whatever its status, then rolls off.
+            if (it.kind == ChangeKind.RAISED) now - it.at > RAISED_MAX_AGE_MS
+            else (it.settled && it.id !in keep) ||
                 (it.transport == Transport.LOCAL && now - it.at > LOCAL_MAX_AGE_MS) ||
                 (it.bookkeeping && now - it.at > BOOKKEEPING_MAX_AGE_MS) ||
-                ((it.bookkeeping || it.kind == ChangeKind.RAISED) && it.status == ChangeStatus.UNSENT && now - it.at > BOOKKEEPING_UNSENT_MAX_AGE_MS) ||
+                (it.bookkeeping && it.status == ChangeStatus.UNSENT && now - it.at > BOOKKEEPING_UNSENT_MAX_AGE_MS) ||
                 (it.transport == Transport.PHONE_CHANGE && (it.status == ChangeStatus.SENT || it.status == ChangeStatus.NEEDS_ASKING) && now - it.at > UNSETTLED_MAX_AGE_MS)
         }
     }
@@ -185,6 +193,8 @@ class PhoneChangeLog(private val platform: Platform) {
         const val FILE = "phone_changes.json"
         const val HISTORY = 50
         const val LOCAL_MAX_AGE_MS = 24 * 3_600_000L
+        /** 86/0.4 RAISED entries stay on the phone for 14 days whatever their status, then roll off. */
+        const val RAISED_MAX_AGE_MS = 14 * 86_400_000L
         /** 30/7.3 A `spoke` or `lapsed` entry nobody settled is forgotten after two weeks (the ledger is only kept that long too). */
         const val BOOKKEEPING_MAX_AGE_MS = 14 * 86_400_000L
         /** 67/2 Stale unsent bookkeeping entries expire after 7 days. */

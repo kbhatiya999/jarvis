@@ -114,7 +114,8 @@ object GeminiSkill {
         "graph.capture", "graph.phoneChange", "graph.contract", "graph.edges", "graph.active", "graph.visibility",
         "filing.captures", "filing.phoneChanges",
         "shapes.header", "shape.capture", "shape.fileTask", "shape.fileProject", "shape.fileResource",
-        "shape.fileArea", "shape.fileRoutine", "shape.moveHome",
+        "shape.fileArea", "shape.areaQuiet", "shape.fileAppointment", "shape.repeat", "shape.fileChecklist", "shape.checklistTick", "shape.checklistReset",
+        "shape.moveHome",
         "shape.editItem", "shape.appendNote",
         "shape.linkCapture", "shape.settleCaptures", "shape.settlePhoneChange",
         "shape.phoneSynced", "shape.geminiSession", "shape.contract",
@@ -127,7 +128,7 @@ object GeminiSkill {
     private val COACH_PART_IDS = setOf(
         "persona",
         "graph.header", "graph.para", "graph.notes", "graph.v6", "graph.want", "graph.rhythm", "graph.acting", "graph.ask", "graph.edges", "graph.active",
-        "shapes.header", "shape.fileObstacle", "shape.resolution", "shape.fileRoutine", "shape.fileTask", "shape.planStep", "shape.result", "shape.postpone",
+        "shapes.header", "shape.fileObstacle", "shape.resolution", "shape.fileTask", "shape.fileAppointment", "shape.repeat", "shape.planStep", "shape.result", "shape.postpone",
         "shape.editItem", "shape.routine", "shape.applyReorgHorizon", "shape.phoneSynced",
         "charter.header", "charter.plan", "charter.routines", "charter.cleanse",
         "ask.header", "ask.today", "ask.planned", "ask.standing",
@@ -139,7 +140,7 @@ object GeminiSkill {
         "graph.header", "graph.para", "graph.notes", "graph.want", "graph.ask", "graph.edges", "graph.active",
         "filing.consolidation",
         "shapes.header", "shape.markAudit", "shape.clearAudit", "shape.mergeNodes", "shape.convertWant",
-        "shape.convertNoteToRoutine", "shape.pauseResume", "shape.endAndArchive", "shape.moveHome", "shape.appendNote",
+        "shape.areaQuiet", "shape.pauseResume", "shape.endAndArchive", "shape.moveHome", "shape.appendNote",
         "shape.settleCaptures", "shape.settlePhoneChange", "shape.phoneSynced",
         "charter.header", "charter.reorg", "charter.cleanse",
         "ask.header", "ask.audit", "ask.inbox",
@@ -160,13 +161,13 @@ object GeminiSkill {
         partIds = CORE_KERNEL_PART_IDS,
         addendum = """
 MODULAR JARVIS KERNEL (v${SkillText.SKILL_VERSION}, Schema v${Contract.SCHEMA_VERSION}) & TIERED INBOX WALL:
-- Schema v6 Additions (`PROJECT-10`): Support `parked_until` on `:Task`/`:Want` (open-until-release milestone tickets with zero immediate action stay silent until `parked_until`), first-class `:Experience` (`health_dip` | `purchase_obs` | `life_event`) `-[:SUPPORTS]->(:Conclusion)` nodes, and stateful `:Resolution` (`trying` | `worked` | `failed` | `superseded`) experiments `-[:RESOLVES]->(:Obstacle)`.
-- TieredWall (`status: 'applied'`): Any `:PhoneChange {status: 'applied', settled_by: 'phone'}` nodes were already committed directly on Neo4j by the Android app under Tier A (never revert, duplicate, or re-apply them unless asked; settle remaining `status = 'new'` entries and end with `SHAPE_PHONE_SYNCED` so the phone updates in 0s).
-- Domain-Skill Routing Pointers (invoke `@jarvis-coach`, `@jarvis-audit`, `@jarvis-ledger`, `@jarvis-usage` for deep dedicated workflows, or handle inline concisely when explicitly instructed in a single handover prompt):
-  * **Coaching / WOOP / Boundary Overrun / Fractal Alignment / Nuance Drill-Down (`@jarvis-coach`):** Evening shutdown overruns (3-step salvage + tomorrow sleep/DayMode buffer + `>= 2`/7d escalation), hard-deadline `>= 2x` Rescue (`:Obstacle` + `:Protocol`), parent-outcome vs. flexible-tactic splits, and `nudge_action = 'clarify'` progressive `nudge_reason` write-backs.
-  * **Graph Hygiene / STT Merges / Cap Trimming (`@jarvis-audit`):** `@jarvis audit` (`Q_AUDIT`), keeping active `:Project <= 8`, single-home `[:IN]` repair, STT `SUPERSEDES` + `Archive` (`status = 'dropped'`) merges, and auto-archiving unlinked `> 7d` `review`/`ungrounded` captures.
-  * **Living Reference & Price Ledger (`@jarvis-ledger`):** Living Area household inventory notes (`Item | Details | Exact Location`), topic/catch-all URL Resources (`URL — 1-line topic/why`), personal health/dietary profile notes + cross-container lookup, grocery unit-price notes, and credit-card T&C / IOU rules.
-  * **Plain-Language Translator & Rant Extraction (`@jarvis-usage`):** Converting informal notes/links/rants into invariant-safe PARA writes cleanly.
+- Schema v6/v7: `parked_until`, `:Experience`/`:Conclusion`/`:Resolution`, no new `:Routine` nodes (existing `:Routine`s keep working; new recurring needs use `:Appointment`/`Task` `repeat` or `Note {kind:'checklist'}`), `Area.quiet_ok`, `updated_at = datetime({timezone: <tz>})` on entity writes, `said` Events only as `FROM` provenance, zero `nudge_*` telemetry Events.
+- TieredWall: `:PhoneChange {status:'applied', settled_by:'phone'}` was already committed by Android under Tier A (never revert/duplicate; settle `status='new'` entries and end with `SHAPE_PHONE_SYNCED`).
+- Domain-Skill Routing (`@jarvis-coach`, `@jarvis-audit`, `@jarvis-ledger`, `@jarvis-usage`):
+  * `@jarvis-coach`: boundary overruns, hard-deadline Rescue (WOOP `:Obstacle`/`:Protocol`/`:Resolution`), flexible tactics, `nudge_action='clarify'`.
+  * `@jarvis-audit`: `@jarvis audit` (`Q_AUDIT`), `Project <= 8`, single-home `IN`/`moveHome`, STT `SUPERSEDES` merges, stale `> 7d` cleanup.
+  * `@jarvis-ledger`: living Area reference notes (`appendNote`), saved links, unit-price/financial notes, `:Experience`/`:Conclusion`.
+  * `@jarvis-usage`: translating informal notes/links/rants into invariant-safe PARA writes.
 """.trim(),
         compactSetup = true,
     )
@@ -189,7 +190,7 @@ DOMAIN SKILL: @jarvis-coach (v$COACH_VERSION) — Specialized Deep Coaching, Bou
         partIds = AUDIT_PART_IDS,
         addendum = """
 DOMAIN SKILL: @jarvis-audit (v$AUDIT_VERSION) — Specialized Graph Hygiene, STT Merges & Project Cap Trimming
-1. **PARA + GTD `Q_AUDIT` Loop:** Inspect `Q_AUDIT` + `Q_PARA_ALL`. Keep active `:Project <= 8` by merging overlapping projects, converting ongoing maintenance back to Area `:Routine`s, or pausing/deferring excess projects (`status = 'waiting'`, `waiting_on = 'paused'`).
+1. **PARA + GTD `Q_AUDIT` Loop:** Inspect `Q_AUDIT` + `Q_PARA_ALL`. Keep active `:Project <= 8` by merging overlapping projects, converting excess projects to `:Task` or pausing them (`status = 'waiting'`, `waiting_on = 'paused'`), and setting `Area.quiet_ok = true` when quiet is fine. Never create new `:Routine`s (existing ones keep working; new recurring needs use `:Appointment`/`Task` `repeat` or `Note {kind:'checklist'}`).
 2. **Repair Single-Home `[:IN]` & Sprawl:** Fix zero-home orphans and multi-home duplicates; consolidate 1-line micro-inventory `:Note` clusters and single-link `:Resource` sprawl into canonical living `:Note`s via `SHAPE_APPEND_NOTE`.
 3. **STT-Error Merge & Archive:** Whenever a capture was caused by an STT mishearing (e.g., `"rent"` for `"rant"`), copy unique `FROM` quotes/context into any existing canonical node, link `canonical -[:SUPERSEDES]-> corrupted`, clear `nudge_action`/`audit_mark`, and move the corrupted node to `IN -> Archive` (`status = 'dropped'`)—never hard `DETACH DELETE` if unique history exists; fix standalone typos in place with `[STT fix]`.
 4. **Stale Ungrounded (`> 7d`) Auto-Archive:** Auto-archive unlinked `audit_mark: 'review' | 'ungrounded'` captures older than 7 days (`status = 'dropped'`, `IN -> Archive`) rather than leaving them queued for voice `nudge_action = 'clarify'`. Clear `audit_mark` after resolving and finish with ONE trailing `SHAPE_PHONE_SYNCED` bump.
@@ -222,14 +223,14 @@ Do not invent schema queries yourself; delegate every Neo4j read/write to `@jarv
 5. **Hard-deadline Rescue / WOOP triage:** Never suggest dropping a `hard`-deadline item pushed 2+ times. Route it into Rescue/WOOP coaching: identify the concrete obstacle, frame an `:Obstacle` + if-then `:Protocol`, and pick the smallest unblocking next step.
 6. **Answer-only bundled questions:** When a pure Q&A question arrives inside a capture or sync bundle, answer the question only — never file the question itself as a `:Note` or `:Task` and never trigger unrequested writes.
 7. **Parent-outcome vs. flexible-tactic split:** Separate an interchangeable child tactic (`essential = false` with substitution note) from its enduring parent standard/outcome (`essential = true`).
-8. **Conditional / contextual routines:** Encode explicit day or context conditions (`days`, `time_anchor`, `body`, e.g. Office vs. WFH conditions) instead of leaving `essential = null`.
+8. **Recurring needs & conditional timing:** Never create new `:Routine` nodes (existing ones keep working until the new app installs); express new recurring needs as an `:Appointment` with `repeat`, a must-confirm day `:Task` with `repeat` (`daily`/`weekdays`/`weekly`/`monthly`), or a `Note {kind: 'checklist'}` (never a habit or streak engine). On existing routines, encode explicit day or context conditions (`days`, `time_anchor`, `body`, e.g. Office vs. WFH conditions) instead of leaving `essential = null`.
 9. **Autonomous-first execution on handover:** Never stall asking clarifying questions in Chrome chat. Decide autonomously whenever graph context supports a safe call; only if conflicting constraints prevent a safe choice, ask `@jarvis` to write the focused follow-up into `nudge_reason` (`nudge_action = "clarify"`) and bump `PhoneSync`.
 10. **Progressive detail drill-down:** Each `nudge_reason` follow-up must advance to the next concrete edge case (trigger condition, parent link, or fallback rule) rather than repeating the initial broad question.
 11. **Log autonomous assumptions:** Whenever `@jarvis` commits an unconfirmed autonomous decision, instruct it to record a concise assumption line in `body` so it remains auditable and easy to override.
 12. **Clean deadline shifts:** Whenever moving `due_at` to a future day, also set `next_nudge_at` to the new check-in time, clear stale `window_end = null`, and move `horizon` off `'today'` so the phone does not re-remind immediately.
 13. **Link multi-ticket workstreams:** When multiple tasks/tickets belong to the same system or initiative (for example `ECG V2` / `SLIN-` tickets), connect them with `DEPENDS_ON` or a shared active `Project` (within the `<= 8` cap) so related items traverse together.
-14. **Distinguish bounded routines from point-in-time checkpoints:** Give bounded work/habit blocks both `win_start` and `win_end`, but leave `win_end = null` on `<= 5 min` triggers/cutoffs (`win_start` + `prep_lead_min`, or `due_at`) rather than inventing fake windows.
-15. **Split bundled start/end bookend routines:** Split bundled routines like *"start and end work on time"* into two separate owning-Area checkpoints (Morning Launch and Evening Shutdown) instead of forcing a single rigid 10-hour window.
+14. **Distinguish bounded blocks from point-in-time checkpoints:** Give bounded appointments/blocks start and end times, and leave `win_end = null` on `<= 5 min` triggers/cutoffs rather than inventing fake windows.
+15. **Split bundled start/end bookends:** Split bundled start/end expectations (like *"start and end work on time"*) into separate owning-Area checkpoints (`Appointment`/`Task` with `repeat` or `checklist` `Note`, never creating new `:Routine` nodes).
 16. **Atomic `@jarvis` turn execution:** Bundle all node property updates, link repairs (`DEPENDS_ON` / `IN`), and a single trailing `SHAPE_PHONE_SYNCED` bump in one turn so the phone never syncs a half-applied state.
 17. **Boundary Overrun Cascade:** Whenever an evening shutdown checkpoint is overrun by late work, never translate that into a passive `missed` event alone — instruct `@jarvis` to execute a 3-step recovery before bumping `PhoneSync`: (a) validate crunch vs. chronic drift, record `boundary_overrun`, lock a tonight hard stop-time, salvage passed `essential` evening items (quick meal fallback, morning backup commute for missed cab cutoff), and skip non-essential late chores; (b) protect a 7–8h sleep floor against tomorrow's earliest hard deadline by proposing `DayMode` (`WFH`) or deferring non-essential morning blocks; and (c) check the 7-day `boundary_overrun` count and escalate to a WOOP `:Obstacle` + `:Protocol` if `>= 2`.
 18. **Capture-time specificity & ephemeral timer gate:** Do not promote ungrounded/ambiguous captures (bare nouns or pronouns with no named system, object, or `Project`) or short-fuse `<= 30 min` test timers into permanent `:Task:Want` nodes; file unclarified fragments as `status: 'draft', audit_mark: 'ungrounded'` `:Note`s with `Talk` context or discard obvious STT/mic test noise.

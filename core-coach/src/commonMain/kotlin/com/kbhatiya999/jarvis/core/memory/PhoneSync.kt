@@ -24,6 +24,15 @@ object PhoneSync {
     /** The fields of a `PhoneChange` node the phone writes, in the order the statement sets them (the skill's `query.phoneChanges` returns the same). */
     val FIELDS = listOf("id", "status", "by", "kind", "target", "target_title", "target_kind", "values", "why", "source", "capture", "at", "visibility")
 
+    /**
+     * 86/0.2 The daily write that keeps a free Aura database from being paused. It touches its own property only: `at` and `version` say that Gemini
+     * applied the log, and the hand-off watches them. It does nothing on a database that is not set up for Jarvis.
+     */
+    const val HEARTBEAT = "MATCH (a:Archive {id: 'archive'}) MERGE (p:PhoneSync {id: 'phone'}) SET p.heartbeat_at = datetime() RETURN p.id AS id"
+
+    /** 86/0.2 How often it is sent: a little under a day, so a quarter-hour tick does not drift later each day. */
+    const val HEARTBEAT_EVERY_MS = 20 * 3_600_000L
+
     const val STATEMENT = "UNWIND \$changes AS ch MERGE (p:PhoneChange {id: ch.id}) ON CREATE SET p.status = 'new', p.by = 'phone', p.kind = ch.kind, p.target = ch.target, " +
         "p.target_title = ch.title, p.target_kind = ch.targetKind, p.values = ch.values, p.why = ch.why, p.source = ch.source, p.capture = ch.capture, " +
         "p.at = datetime({epochMillis: ch.at}), p.visibility = ch.visibility RETURN p.id AS id"

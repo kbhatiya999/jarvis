@@ -21,10 +21,10 @@ Jarvis is a **zero-server**, offline-first personal assistant built on **Kotlin 
 ## 2. Read / Write Ownership Boundaries
 
 1. **Android + `shared/` Core (Local Copy + Outbox):**
-   - Reads Neo4j into a cached local snapshot (`WorkingSet` + `Catalogue`), overlaid with unsettled local mutations (`Overlay`, `WriteQueue`).
+   - Reads Neo4j into a cached local snapshot (`WorkingSet` + `Catalogue`), overlaid with unsettled local mutations (`Overlay`, `WriteQueue`) and the 14-day phone log (`PhoneLog`).
    - Writes **only**:
      - `Capture` nodes (voice/chat transcripts and quick inbox captures).
-     - `PhoneChange` nodes (`done`, `skipped`, `partial`, `missed`, `later`, `ack_step`, `cancel_step`, `working_on_it`, `remind`, `follow_up`, `journal`, `note`, `withdraw`, `spoke`, `lapsed`, `reorg`, plus `status: 'applied'` Tier A audit entries).
+     - `PhoneChange` nodes (`done`, `skipped`, `partial`, `missed`, `later`, `ack_step`, `cancel_step`, `working_on_it`, `remind`, `follow_up`, `journal`, `note`, `withdraw`, `lapsed`, `reorg`, plus `status: 'applied'` Tier A audit entries; `raised` stays local on the phone for 14 days and `spoke` is no longer sent).
      - **Tiered `inboxWall` (`TieredWall.kt`):** Three exact allowlisted statements for sub-second `Tier A` single-node scalar updates (`essential`, `win_start`, `win_end`, `prep_lead_min`, `due_at`, `next_nudge_at`, `horizon`, `fit` in `desk|home|calls|anywhere`, `status` in `done|active|waiting`) on existing `:Want` nodes, singleton `State {slot: 'day_mode'}` (`DayMode`), and `:Area.reviewed_at` (`mark_area_reviewed`), atomically logging `:PhoneChange {status: 'applied'}` and bumping `PhoneSync.version` (`WalledGraph` continues to refuse all arbitrary writes and routes multi-node reasoning through `Tier B` Gemini Web).
      - `Talk` logs and `Event {type: 'journal'}` entries (`visibility = 'private'` by default).
    - Computes **pure client-side logic** without inventing graph structure (`NowPicker`, `LivingDay`, `ReadyChecks`, `Decide`, `ParaHealth`, `SpeakPolicy`).

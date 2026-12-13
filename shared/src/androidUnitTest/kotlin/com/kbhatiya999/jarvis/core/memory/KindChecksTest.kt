@@ -33,8 +33,8 @@ class KindChecksTest {
 
     @Test fun theStuckCheckAndTheStuckCardShareOneRule() {
         val m = ContractCheck.specs.first { it.key == ContractCheck.STUCK_HARD }.match
-        assertTrue("P${ContractCheck.STUCK_PASSED_DAYS}D" in m && ">= ${ContractCheck.STUCK_RAISES}" in m && "<= ${ContractCheck.STUCK_MAX_CRITICALITY}" in m)
-        assertTrue("'nudge_ignored', 'nudge_snoozed'" in m)
+        assertTrue("P${ContractCheck.STUCK_PASSED_DAYS}D" in m && "<= ${ContractCheck.STUCK_MAX_CRITICALITY}" in m)
+        assertTrue("nudge_" !in m) // 86/0.4 raises are counted on the phone
     }
 
     @Test fun theReminderRuleIsAHardDeadlineWithinAnHourOfItsCreation() {

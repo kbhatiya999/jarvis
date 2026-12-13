@@ -44,5 +44,7 @@ CREATE INDEX want_parked IF NOT EXISTS FOR (n:Want) ON (n.parked_until);
 CREATE INDEX experience_at IF NOT EXISTS FOR (n:Experience) ON (n.at);
 CREATE INDEX experience_kind IF NOT EXISTS FOR (n:Experience) ON (n.kind);
 CREATE INDEX resolution_status IF NOT EXISTS FOR (n:Resolution) ON (n.status);
+CREATE FULLTEXT INDEX capture_text IF NOT EXISTS FOR (n:Capture) ON EACH [n.transcript];
+CREATE FULLTEXT INDEX talk_text IF NOT EXISTS FOR (n:Talk) ON EACH [n.summary];
 MERGE (a:Archive {id: 'archive'}) ON CREATE SET a.title = 'Archive', a.visibility = 'normal' WITH a UNWIND ['activity', 'location', 'energy', 'day_mode', 'window', 'focus', 'company'] AS slot MERGE (s:State {slot: slot}) ON CREATE SET s.id = 'state:' + slot, s.created_at = datetime(), s.visibility = 'normal' WITH a, count(s) AS slots MERGE (p:Person {id: 'me'}) ON CREATE SET p.title = 'me', p.created_at = datetime(), p.visibility = 'normal' MERGE (c:Counter {id: 'codes'}) ON CREATE SET c.project = 0, c.task = 0, c.routine = 0, c.appointment = 0, c.created_at = datetime(), c.visibility = 'normal' RETURN a.id AS archive, slots, p.id AS profile;
 CALL db.awaitIndexes(60);

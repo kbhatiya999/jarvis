@@ -76,9 +76,13 @@ internal fun Memory.currentWorkingSetImpl(): com.kbhatiya999.jarvis.core.memory.
 /** 21/2.2 The view again, after the base was replaced or the log changed. Nothing without a base (a test that set the view by hand keeps it). */
 internal fun Memory.recomputeViewImpl() {
     val b = baseSet ?: return
-    val r = com.kbhatiya999.jarvis.core.memory.local.Overlay.apply(b, changes.all(), now, catalogueItems(), jarvis.agent.clock::localDate)
+    val allChanges = changes.all()
+    val catalogue = catalogueItems()
+    val r = com.kbhatiya999.jarvis.core.memory.local.Overlay.apply(b, allChanges, now, catalogue, jarvis.agent.clock::localDate)
     // 30/4.4 steps nobody raised in time lapse on the phone's copy and are shown nowhere; a hard deadline's step stays and goes to the climb (30/4.2)
-    val (view, reduced) = PlanReducer.apply(r.view, now)
+    val (reducedView, reduced) = PlanReducer.apply(r.view, now)
+    // 86/0.4 Build `talks` and `history` from the phone's own records (RAISED entries and ledger rows).
+    val view = com.kbhatiya999.jarvis.core.memory.local.PhoneLog.apply(reducedView, allChanges, settings.ledger(), catalogue, now)
     lapsedHard = reduced.forClimb
     val fresh = reduced.lapsed.filter { lapseKey(it) !in settings.lapsedSeen() }
     if (fresh.isNotEmpty()) {
@@ -101,20 +105,6 @@ internal fun Memory.recomputeViewImpl() {
 }
 
 internal fun Memory.lapseKey(l: PlanReducer.Lapse) = l.moveId ?: "${l.aboutId}@${ReminderIdentity.minute(l.dueMs)}"
-
-/**
- * 30/7.3 The ledger's settled raises that Gemini has not heard about go to the log as `spoke` changes (item, step, channel, reaction, reason), at most [Spoke.MAX_BATCH] a time and only when the
- * handshake says the skill can apply them. Returns how many were added.
- */
-internal fun Memory.queueSpokeImpl(): Int {
-    if (!wall || !Contract.supports(currentWorkingSet()?.handshake, Contract.F_SPOKE)) return 0
-    val sent = settings.spokeSent()
-    val rows = Spoke.pending(settings.ledger(), sent).take(Spoke.MAX_BATCH)
-    if (rows.isEmpty()) return 0
-    for (c in Spoke.changes(rows, now)) changes.add(c)
-    settings.addSpokeSent(rows.map(Spoke::id))
-    return rows.size
-}
 
 /** A test seam: the base the real records would give (the view follows). */
 internal fun Memory.setBaseImpl(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet, syncVersion: Long? = null) {
@@ -146,11 +136,10 @@ internal fun Memory.schedulePhoneSendImpl() {
     }
 }
 
-/** 21/4.1 Sends the unsent entries as `PhoneChange` nodes (one write), or keeps them in the outbox when the graph cannot be reached. Returns how many were sent or queued. */
+/** 21/4.1 Sends the unsent entries as `PhoneChange` nodes (one write), or keeps them in the outbox when the graph cannot be reached. Returns how many were sent or queued. 86/0.4 RAISED and SPOKE stay local and are never sent. */
 internal suspend fun Memory.sendPhoneChangesImpl(): Int {
     if (!wall || !settings.neo4jConfigured || !settings.graphReady) return 0
-    queueSpoke()
-    val unsent = changes.unsent().filter { !it.queued }
+    val unsent = changes.unsent().filter { !it.queued && it.kind != ChangeKind.RAISED && it.kind != ChangeKind.SPOKE }
     if (unsent.isEmpty()) return 0
     when (phoneWriter.add(unsent)) {
         PhoneChangesAdded.WRITTEN -> {
@@ -178,7 +167,10 @@ internal fun Memory.settleFromSync(info: com.kbhatiya999.jarvis.core.memory.loca
     val was = changes.all().associate { it.id to it.status }
     // 33/4.3 `sorted` is what older skills wrote for a filed Capture
     fun map(s: String) = when (s) { "applied", "filed", "sorted" -> ChangeStatus.APPLIED; "rejected", "discarded" -> ChangeStatus.REJECTED; "needs-asking" -> ChangeStatus.NEEDS_ASKING; else -> null }
-    for (x in info.settled) map(x.status)?.let { changes.settle(x.id, it, x.note) }
+    for (x in info.settled) {
+        if (changes.get(x.id)?.kind == ChangeKind.RAISED) continue // 86/0.4 RAISED stays unsettled on the phone for 14 days
+        map(x.status)?.let { changes.settle(x.id, it, x.note) }
+    }
     for (c in changes.all()) {
         val st = c.capture?.let { info.captures[it] }?.let(::map) ?: continue
         if (c.transport == Transport.CAPTURE) changes.settle(c.id, st, if (st == ChangeStatus.REJECTED) "Gemini found nothing to keep" else c.note)
@@ -188,10 +180,12 @@ internal fun Memory.settleFromSync(info: com.kbhatiya999.jarvis.core.memory.loca
     settings.settleHandedOverReady(settledCaptures, clearAll = info.capturesWaiting == 0)
     settings.settleChangesReady(settledCaptures, clearAll = info.capturesWaiting == 0 && hasSyncEvidence)
     val bumped = info.version != null && info.version != before
-    // 46/1.3 + 67/2 If Neo4j reports zero unsettled :PhoneChange nodes, settle any local SENT changes (and sent-era UNSENT bookkeeping/raised) no longer waiting in the graph.
+    // 46/1.3 + 67/2 If Neo4j reports zero unsettled :PhoneChange nodes, settle any local SENT changes (and sent-era UNSENT LAPSED) no longer waiting in the graph.
+    // 86/0.4 RAISED and SPOKE are never marked settled because of the graph; RAISED stays on the phone for 14 days.
     if (info.unsettledChanges == 0) {
         for (c in changes.all()) {
-            if (c.status == ChangeStatus.SENT || ((c.bookkeeping || c.kind == ChangeKind.RAISED) && c.status == ChangeStatus.UNSENT && lastPhoneSendOkAt > 0L && c.at <= lastPhoneSendOkAt)) {
+            if (c.kind == ChangeKind.RAISED || c.kind == ChangeKind.SPOKE) continue
+            if (c.status == ChangeStatus.SENT || (c.kind == ChangeKind.LAPSED && c.status == ChangeStatus.UNSENT && lastPhoneSendOkAt > 0L && c.at <= lastPhoneSendOkAt)) {
                 changes.settle(c.id, ChangeStatus.APPLIED, c.note)
             }
         }
@@ -217,7 +211,7 @@ internal fun Memory.settleFromSync(info: com.kbhatiya999.jarvis.core.memory.loca
     }
 }
 
-/** 21/3.5 Jarvis raised the step about [about] (answered or not): recorded so it is not raised again. [answer] is [PhoneChange.RAISED_NOW] at the moment of speaking (local only) and answered or ignored when the talk ends. */
+/** 86/0.4 Jarvis raised the step about [about]: kept locally on the phone for 14 days so it is not raised again and feeds the phone log, never queued/sent to Neo4j. */
 internal fun Memory.recordRaised(about: String, answer: String, action: String? = null): String {
     val last = changes.all().lastOrNull { it.kind == ChangeKind.RAISED && it.target.id == about }
     val inView = currentWorkingSet()?.intentions?.firstOrNull { it.aboutId == about }
@@ -228,14 +222,12 @@ internal fun Memory.recordRaised(about: String, answer: String, action: String? 
         (inView?.moveId ?: last?.values?.get(PhoneChange.MOVE))?.let { put(PhoneChange.MOVE, it) }
         (action ?: inView?.action ?: last?.values?.get(PhoneChange.ACTION))?.let { put(PhoneChange.ACTION, it) }
     }
-    val local = answer == PhoneChange.RAISED_NOW || answer == PhoneChange.IGNORED
-    val id = "raised:$about:$spokeAt" + if (local) ":now" else ""
+    val id = "raised:$about:$spokeAt" + if (answer == PhoneChange.RAISED_NOW) ":now" else ""
     changes.add(PhoneChange(
         id, now, ChangeKind.RAISED, target, values, "Jarvis raised it", "wake",
-        transport = if (local) Transport.LOCAL else Transport.PHONE_CHANGE,
+        transport = Transport.LOCAL,
     ))
     recomputeView()
-    if (!local) schedulePhoneSend()
     return id
 }
 

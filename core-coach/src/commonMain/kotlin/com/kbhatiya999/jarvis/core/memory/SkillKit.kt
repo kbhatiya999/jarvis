@@ -33,7 +33,7 @@ object SkillKit {
     /** A wake reads the graph's working vocabulary, the charter, the three write shapes it uses and the queries that find what is worth raising; not the playbook for a person's requests, nor filing. */
     private val wake = only(
         "persona", "graph.header", "graph.notes", "graph.want", "graph.acting", "graph.edges", "graph.active", "graph.visibility",
-        "shape.planStep", "shape.postpone", "shape.logTalk",
+        "shape.planStep", "shape.postpone",
         "charter.a1", "charter.a1Guard", "charter.a2a4", "charter.p", "charter.ugh", "charter.truth",
         "query.today1", "query.today2", "query.today3", "query.slipping", "query.missed", "query.checkin",
     )
@@ -50,8 +50,8 @@ object SkillKit {
     private val read = only(
         "persona", "graph.header", "graph.para", "graph.notes", "graph.want", "graph.acting", "graph.talk", "graph.world", "graph.edges", "graph.active", "graph.visibility",
         "charter.a2a4", "charter.ugh", "charter.truth",
-        "ask.today", "ask.planned", "ask.standing", "ask.lookback", "ask.beliefs", "ask.why", "ask.profile", "ask.can", "ask.stored",
-        "query.today1", "query.today2", "query.today3", "query.slipping", "query.missed", "query.checkin", "query.planned", "query.beliefs", "query.why",
+        "ask.today", "ask.planned", "ask.standing", "ask.lookback", "ask.beliefs", "ask.profile", "ask.can", "ask.stored",
+        "query.today1", "query.today2", "query.today3", "query.slipping", "query.missed", "query.checkin", "query.planned", "query.beliefs",
     )
 
     val specs: Map<Lane, Spec> = listOf(

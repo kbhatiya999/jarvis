@@ -200,9 +200,8 @@ class LivingDayTest {
         assertEquals(listOf("anchor-cooking"), ledger.latestPendingItems().map { it.item }, "it is an item that strikes")
         val n = Neglect.Store().miss("anchor-cooking", "Cooking", ms("18:30"), "normal")
         assertEquals(1, n.entries.single().count)
-        // it is never a card on Today (that is for deadlines), and never sent to Gemini as a Move outcome
+        // it is never a card on Today (that is for deadlines)
         assertTrue(Climb.cards(ledger.with((1..3).map { Ledger.row(c.copy(dueMs = ms("18:30") + it), ms("18:30") + it, ms("18:30") + it, Channel.VOICE, Reaction.IGNORED) }), null, ms("19:00")).isEmpty())
-        assertTrue(!Spoke.eligible(ledger.rows.single().copy(reaction = Reaction.IGNORED)))
     }
 
     @Test fun theWakeFindsAndThePlannerWaitsForAReadinessCheck() {

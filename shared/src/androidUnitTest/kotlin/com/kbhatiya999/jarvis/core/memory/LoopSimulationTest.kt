@@ -106,21 +106,14 @@ class LoopSimulationTest {
 
     private fun lapseKey(l: PlanReducer.Lapse) = l.moveId ?: "${l.aboutId}@${ReminderIdentity.minute(l.dueMs)}"
 
-    /** 30/6.1 and 30/7.3 A Move is closed by exactly one path: what was raised is told to Gemini as `spoke`, what lapsed unraised as `lapsed`, and the two never share a step. */
+    /** 30/6.1 and 86/0.4 A Move is closed by exactly one path: what was raised stays in the phone's log, what lapsed unraised goes to Gemini as `lapsed`. */
     @Test fun aMoveIsClosedByExactlyOnePath() {
         val r = run()
         val lapsed = Spoke.lapsedToSend(r.lapses, r.ledger, emptySet(), ::lapseKey)
-        val spoke = Spoke.pending(r.ledger, emptySet()).map { it.key }.toSet()
-        val lapsedKeys = lapsed.map { ReminderIdentity.key(it.aboutId, it.dueMs).toString() }.toSet()
-        assertTrue(lapsedKeys.none { it in spoke }, "a step is spoken or lapsed, never both: ${lapsedKeys intersect spoke}")
         assertTrue(lapsed.any { it.moveId == "m-stale" }, "the stale nudge lapses and is told once: ${lapsed.map { it.moveId }}")
         assertEquals(lapsed.size, lapsed.map(::lapseKey).toSet().size, "each lapse is told once")
-        // a lapse that was raised first is not sent as lapsed
         val raisedThenLapsed = r.lapses.filter { r.ledger.handled(ReminderIdentity.key(it.aboutId, it.dueMs).toString()) }
-        assertTrue(raisedThenLapsed.all { l -> lapsed.none { it.moveId == l.moveId } }, "raised then lapsed goes only as spoke")
-        // the spoke batch ids are stable: the same row is the same change
-        val ids = Spoke.changes(Spoke.pending(r.ledger, emptySet()), 1L).map { it.id }
-        assertEquals(ids.size, ids.toSet().size)
+        assertTrue(raisedThenLapsed.all { l -> lapsed.none { it.moveId == l.moveId } }, "a raised step is not also sent as lapsed")
     }
 
     /** 30/6.1 Nothing is raised twice in a window: one ledger key is spoken once, and an item is never spoken again inside the first back-off hour. */

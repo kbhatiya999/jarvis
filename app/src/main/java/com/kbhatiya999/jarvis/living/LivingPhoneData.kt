@@ -1035,6 +1035,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                 "Principle" in e.kinds ||
                 "Protocol" in e.kinds ||
                 "Lesson" in e.kinds ||
+                "Checklist" in e.kinds ||
                 "Person" in e.kinds ||
                 ("Want" !in e.kinds && "Project" !in e.kinds && "Area" !in e.kinds && e.homeId != null)
         }.sortedBy { it.title.lowercase() }

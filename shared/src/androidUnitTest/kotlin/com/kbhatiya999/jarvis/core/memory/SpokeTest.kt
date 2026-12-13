@@ -3,41 +3,18 @@ package com.kbhatiya999.jarvis.core.memory
 import com.kbhatiya999.jarvis.core.memory.SpeakPolicy.Channel
 import com.kbhatiya999.jarvis.core.memory.SpeakPolicy.Origin
 import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
-import com.kbhatiya999.jarvis.core.memory.local.PhoneChange
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** 30/7.3 What the phone tells Gemini about what it did: `spoke` from the ledger, `lapsed` from the plan reducer, and the apply scripts that read them. */
+/** 30/7.3 + 86/0.4 What the phone tells Gemini: `spoke` queueing was retired in 86/0.4 (outcomes stay on the phone), while `lapsed` from the plan reducer and the apply script contract checks remain. */
 class SpokeTest {
     private val min = 60_000L
     private fun row(item: String, at: Long, reaction: Reaction, origin: Origin = Origin.STEP, channel: Channel = Channel.VOICE) =
         LedgerRow(item, ReminderIdentity.key(item, at).toString(), at, at, channel, reaction, origin, dueMs = at, action = "remind", reason = "why")
 
-    /** 30/7.3 + 67/2 Only a step or a deadline raised by voice or notification with ANSWERED or DECLINED reaction is told; IGNORED telemetry is suppressed. */
-    @Test fun onlyRaisesWithAReactionAreTold() {
-        val rows = listOf(
-            row("a", 10 * min, Reaction.IGNORED), row("b", 20 * min, Reaction.ANSWERED, Origin.DEADLINE, Channel.NOTIFY), row("c", 30 * min, Reaction.DECLINED),
-            row("d", 40 * min, Reaction.NONE), row("e", 50 * min, Reaction.IGNORED, Origin.SLOT), row("f", 60 * min, Reaction.IGNORED, channel = Channel.DIGEST),
-            row("phone:g", 70 * min, Reaction.IGNORED), row("h", 80 * min, Reaction.IGNORED, Origin.RHYTHM),
-        )
-        val pending = Spoke.pending(Ledger.EMPTY.with(rows), emptySet())
-        assertEquals(listOf("b", "c"), pending.map { it.item })
-        assertTrue(Spoke.pending(Ledger.EMPTY.with(rows), pending.map { Spoke.id(it) }.toSet()).isEmpty(), "sent once")
-    }
-
-    /** 30/7.3 A `spoke` change names the item, the step's time, the channel and the reaction, with a stable id, and is bookkeeping: never a change waiting for the person's say. */
-    @Test fun aSpokeChangeCarriesWhatTheScriptNeeds() {
-        val c = Spoke.changes(listOf(row("a", 10 * min, Reaction.IGNORED), row("b", 20 * min, Reaction.DECLINED, channel = Channel.NOTIFY)), 99L)
-        assertEquals(ChangeKind.SPOKE, c[0].kind); assertEquals("a", c[0].target.id)
-        assertEquals("ignored", c[0].values[PhoneChange.REACTION]); assertEquals("voice", c[0].values[PhoneChange.CHANNEL]); assertEquals((10 * min).toString(), c[0].values[PhoneChange.DUE])
-        assertEquals("declined", c[1].values[PhoneChange.REACTION]); assertEquals("notify", c[1].values[PhoneChange.CHANNEL])
-        assertTrue(c.all { it.bookkeeping && !it.waiting })
-        assertEquals(c.map { it.id }, Spoke.changes(listOf(row("a", 10 * min, Reaction.IGNORED), row("b", 20 * min, Reaction.DECLINED, channel = Channel.NOTIFY)), 5L).map { it.id }, "the same rows are the same changes")
-    }
-
-    /** 30/7.3 A lapse is sent once, never for the phone's own, and not for a step that was raised (that one is closed by its `spoke`). */
+    /** 30/7.3 A lapse is sent once, never for the phone's own, and not for a step that was raised (handled in the ledger). */
     @Test fun aLapseIsSentOnceAndNotWhenItWasRaised() {
         val a = PlanReducer.Lapse("m1", "w1", 10 * min, null); val b = PlanReducer.Lapse("phone:m2", "w2", 20 * min, null); val c = PlanReducer.Lapse("m3", "w3", 30 * min, null)
         val key = { l: PlanReducer.Lapse -> l.moveId!! }

@@ -79,7 +79,8 @@ class EditLaneTest {
         assertTrue(a.wrote)
         assertEquals(1, chat.models.size, "one request, nothing in front of it and nothing after")
         assertTrue(m.settings.waiting().isEmpty() && host.prompts.isEmpty(), "no Gemini card, nothing copied")
-        val write = graph.calls.single { it.third && "'nudge_snoozed'" in it.first }
+        val write = graph.calls.single { it.third && "w.next_nudge_at = " in it.first && "w.window_end = " in it.first }
+        assertFalse(":Event" in write.first || "nudge_snoozed" in write.first, write.first)
         assertEquals("w1", write.second["want"]!!.jsonPrimitive.content)
         assertEquals(clock.parseLocal(at).toString(), write.second["atMs"]!!.jsonPrimitive.content)
         assertEquals("remind", write.second["action"]!!.jsonPrimitive.content, "the old step's action is kept")
@@ -168,7 +169,7 @@ class EditLaneTest {
         val a = m.ask("forget the reminder for the device and the gym is done", Source.TEXT) as Answer.Replied
         // 09/2.6: the gym had a step planned, and it is done, so its reminder ends too: nothing is raised about it later.
         assertTrue("Cancelled the planned step for “Device purchase”." in a.text && "Marked “Gym” as done and ended its reminder." in a.text, a.text)
-        assertEquals(2, graph.calls.count { it.third && "'nudge_dismissed'" in it.first }, "the cancelled step and the finished one")
+        assertEquals(2, graph.calls.count { it.third && "w.next_nudge_at = null" in it.first && "w.window_end = null" in it.first && ":Event" !in it.first }, "the cancelled step and the finished one")
         assertTrue(graph.calls.any { it.third && "e.type = \$outcome" in it.first })
         assertTrue(m.workingSet.value!!.intentions.isEmpty(), "both steps left the cache")
     }
@@ -520,7 +521,7 @@ class EditLaneTest {
         assertFalse("market" in a.text.lowercase(), "the misheard word is never repeated as if it were the item")
         val writes = graph.calls.filter { it.third }
         assertEquals(1, writes.size, "one write: the step is answered")
-        assertTrue("'nudge_acted'" in writes.single().first && "\$outcome" !in writes.single().first, "no result is recorded for the task itself")
+        assertTrue("w.next_nudge_at = null" in writes.single().first && "w.window_end = null" in writes.single().first && ":Event" !in writes.single().first && "\$outcome" !in writes.single().first, "no result is recorded for the task itself")
         assertTrue(m.workingSet.value!!.intentions.isEmpty(), "the step left the cache")
     }
 
@@ -585,7 +586,7 @@ class EditLaneTest {
         assertTrue("Good luck with “Go to the market”" in a.text && "marked that reminder as done" in a.text, a.text)
         val writes = graph.calls.filter { it.third }
         assertEquals(2, writes.size, "the raised step is answered, one check-in is planned")
-        assertTrue("'nudge_acted'" in writes[0].first && "\$outcome" !in writes[0].first, "no result for the task itself")
+        assertTrue("w.next_nudge_at = null" in writes[0].first && "w.window_end = null" in writes[0].first && ":Event" !in writes[0].first && "\$outcome" !in writes[0].first, "no result for the task itself")
         assertEquals("check-in", writes[1].second["action"]!!.jsonPrimitive.content)
         assertTrue("working on it" in writes[1].second["what"]!!.jsonPrimitive.content)
         val planned = m.workingSet.value!!.intentions.single()

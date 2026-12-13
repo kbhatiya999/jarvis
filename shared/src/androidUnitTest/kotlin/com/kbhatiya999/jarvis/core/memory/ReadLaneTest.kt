@@ -31,7 +31,8 @@ class ReadLaneTest {
         assertTrue("Never record or claim done or skipped" in t, "H2")
         assertTrue("you only read" in t)
         // every query its playbook tells it to run is there
-        for (name in listOf("TODAY 1", "TODAY 2", "TODAY 3", "SLIPPING:", "MISSED:", "CHECKIN:", "PLANNED, the plan", "BELIEFS:", "WHY:")) assertTrue(name in t, name)
+        for (name in listOf("TODAY 1", "TODAY 2", "TODAY 3", "SLIPPING:", "MISSED:", "CHECKIN:", "PLANNED, the plan", "BELIEFS:")) assertTrue(name in t, name)
+        assertFalse("WHY:" in t)
         // what the fast reads answer is left to them
         for (name in listOf("RECALL (params", "FRESH, what they said", "RECENT TALKS", "TALKS ABOUT")) assertFalse(name in t, name)
     }

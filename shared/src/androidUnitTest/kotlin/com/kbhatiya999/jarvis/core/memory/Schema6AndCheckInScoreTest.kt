@@ -131,8 +131,8 @@ class Schema6AndCheckInScoreTest {
 
     @Test
     fun schema6LabelsIndexesAndShapesPresent() {
-        assertEquals(6, Contract.SCHEMA_VERSION)
-        assertEquals(9, MemorySchema.VERSION)
+        assertEquals(7, Contract.SCHEMA_VERSION)
+        assertEquals(10, MemorySchema.VERSION)
         assertTrue(Contract.F_SCHEMA_6 in Contract.FEATURES)
         assertEquals(listOf("health_dip", "purchase_obs", "life_event"), Contract.EXPERIENCE_KINDS)
         assertEquals(listOf("trying", "worked", "failed", "superseded"), Contract.RESOLUTION_STATUSES)

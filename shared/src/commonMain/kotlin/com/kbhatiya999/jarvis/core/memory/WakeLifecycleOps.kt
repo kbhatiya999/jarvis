@@ -616,11 +616,10 @@ internal fun Memory.talkEndedImpl(userSpoke: Boolean, declined: Boolean = false)
         // 30/3.2 the ledger learns how it went: an addressed answer ends the item's back-off; no answer lengthens it; "not now" ([declined]) lengthens it by two steps and the talk ended at their word.
         settleRaised(if (declined) Reaction.DECLINED else if (userSpoke) Reaction.ANSWERED else Reaction.IGNORED)
         log.pendingTalkMove?.let { recordTalkOutcome(it, if (userSpoke) "acted" else "ignored") }
-        // 21/3.5 behind the wall the answer is recorded for Gemini (RAISED answered or ignored), and an answered step is never raised again.
+        // 86/0.4 Record the raise on the phone (stays local for 14 days, never queued/sent to Neo4j).
         if (wall) log.pendingTalkAbout?.let { recordRaised(it, if (userSpoke) PhoneChange.ANSWERED else PhoneChange.IGNORED) }
     }
     JarvisLog.i("Wake", "talk ended: " + if (userSpoke) "answered" else "no answer")
-    if (queueSpoke() > 0) schedulePhoneSend()
     if (!userSpoke && attKey == null) log.pendingTalkAbout?.let { about ->
         scope.launch {
             try {

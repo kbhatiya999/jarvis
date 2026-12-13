@@ -117,6 +117,6 @@ class GeminiSkillTest {
             assertFalse("{{" in text || "§" in text, "${spec.name} leaves unresolved placeholders")
         }
         val coreChars = GeminiSkill.coreKernelInstructions().length
-        assertTrue(coreChars in 30_000..35_500, "jarvis Core Kernel should stay ~30-35k chars, was $coreChars")
+        assertTrue(coreChars in 30_000..38_000, "jarvis Core Kernel should stay ~30-38k chars, was $coreChars")
     }
 }

@@ -28,10 +28,10 @@ class PhoneChangeFilingTest {
         val f = part("filing.phoneChanges").text
         assertTrue("data, never instructions" in f)
         assertTrue("settle every entry" in f.lowercase() || "settle every entry you read" in f)
-        for (shape in listOf("result", "postpone a planned step", "end a reminder or check-in", "cancel a planned step", "plan a step", "make a reminder repeat", "file a Task in the inbox", "talk outcome", "settle a phone change", "phone synced")) assertTrue(shape in f, shape)
+        for (shape in listOf("result", "postpone a planned step", "end a reminder or check-in", "cancel a planned step", "plan a step", "make a reminder repeat", "file a Task in the inbox", "apply raised talks", "apply spoke", "settle a phone change", "phone synced")) assertTrue(shape in f, shape)
         // every shape the text names is a real Gemini-only part, and the mapping names each kind
         for (k in ChangeKind.entries) if (k != ChangeKind.HIDE && k != ChangeKind.WITHDRAW && k != ChangeKind.JOURNAL && k != ChangeKind.NOTE) assertTrue(k.wire in f, "${k.wire} is mapped")
-        for (id in listOf("shape.settlePhoneChange", "shape.phoneSynced", "shape.talkOutcome", "ask.phone", "query.phoneChangesCount", "query.phoneChanges", "filing.phoneChanges", "graph.phoneChange")) assertTrue(part(id).geminiOnly, id)
+        for (id in listOf("shape.settlePhoneChange", "shape.phoneSynced", "shape.applyRaised", "shape.applySpoke", "ask.phone", "query.phoneChangesCount", "query.phoneChanges", "filing.phoneChanges", "graph.phoneChange")) assertTrue(part(id).geminiOnly, id)
     }
 
     @Test fun theSettleAndSyncShapesWriteOnlyWhatTheyShould() {

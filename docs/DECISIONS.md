@@ -156,3 +156,11 @@ never meets a screen without controls. An installed pack with a built-in persona
 - **Decision:** One shell with a dock (Today, Coach, Explore, Wake, Capture). The classic screens and the temporary switch are removed in one commit.
 - **Why:** Two interfaces meant every change was made twice. `4258615` is the rollback point.
 - **Retired:** The Chat, Now, Review, Structure bottom bar and rail (ADR-017), the zero-button stage as the front door (ADR-018), Structure as a separate tree screen.
+
+---
+
+### ADR-019 · Schema 7 & Skill 25: retire new Routines and graph nudge telemetry; add `repeat`, checklists, `Area.quiet_ok`, and filed-only `said` (`86/0.3`, `86/0.5`)
+- **Date:** 2026-12-14
+- **Decision:** Bump `SCHEMA_VERSION` to 7 and `SKILL_VERSION` to 25 (`F_SCHEMA_7 = "schema_v7"`), keeping every existing feature flag (including `spoke`) so already-installed Skill 24 apps keep syncing cleanly. Stop creating new `:Routine` nodes (replacing new recurring needs with `repeat` on `:Appointment` or must-confirm day `:Task`, or `Note {kind: 'checklist'}`), add `Area.quiet_ok`, enforce `updated_at` on every entity write, restrict `said` Events strictly to `FROM` provenance of filed items/notes, and eliminate all `nudge_*` and raised/spoken graph telemetry while keeping `apply raised talks` / `apply spoke` able to settle queued `PhoneChange` nodes from the installed app.
+- **Why:** Removes habit-engine complexity and noisy Neo4j nudge/raw-speech event churn while preserving backwards compatibility with the installed APK until Stage 1+ app releases install.
+- **Retired:** Creating new `:Routine` nodes (`file a Routine`, `convert a passive Note to a Routine`), `nudge_*` graph Event writes (`log a talk`, `talk outcome`, `WHY`), and standalone `said` Events for unfiled speech.

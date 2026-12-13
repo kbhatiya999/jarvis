@@ -93,7 +93,9 @@ internal fun Memory.itemDetailImpl(id: String): ItemDetail? {
     val altCodes = (cat?.altCodes.orEmpty() + dl?.altCodes.orEmpty() + step?.altCodes.orEmpty()).distinct()
     val pendingSync = cleanId.startsWith(ChangeTarget.PHONE_PREFIX) ||
         changes.all().any {
-            !it.settled && !it.bookkeeping && it.kind != ChangeKind.WITHDRAW &&
+            // 86/0.4 Local/RAISED entries stay on the phone and never sync to Neo4j.
+            !it.settled && !it.bookkeeping && it.kind != ChangeKind.WITHDRAW && it.kind != ChangeKind.RAISED &&
+                it.transport != com.kbhatiya999.jarvis.core.memory.local.Transport.LOCAL &&
                 (it.target.id == cleanId || "${ChangeTarget.PHONE_PREFIX}${it.id}" == cleanId)
         }
     val status = cat?.status ?: if (wf != null) "waiting" else "active"
