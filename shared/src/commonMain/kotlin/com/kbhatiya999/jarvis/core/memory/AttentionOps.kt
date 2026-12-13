@@ -226,17 +226,17 @@ internal fun Memory.planNextWakeImpl() {
         )
     } else emptyList()
     val attentionAt = if (rules.enabled) {
-        listOfNotNull(
-            // 79/1.1 a pitch the budget would refuse arms no wake of its own
-            speakState(proactiveHost?.senses(), log).let { state ->
-                val allowed = attentionItems.filter { pitchAllowed(it, state) }
-                // 79/1.2 a pitch held by the voice block is looked at again after a short while, not at once
-                AttentionPacer.nextEligibleAt(allowed, pacer, now)?.let { at ->
-                    if (allowed.all { pitchVoiceBlock(it, state) != null }) maxOf(at, now + AttentionPacer.SHORT_RETRY_MS) else at
-                }
-            },
+        val state = speakState(proactiveHost?.senses(), log)
+        // 79/1.1 + 79/1.2 + 79/review: only pitchable items arm a wake on their own. A voice block passes, so those are looked at again after SHORT_RETRY_MS;
+        // an item held for the day (budget, "not today") arms nothing.
+        val allowed = attentionItems.filter { pitchAllowed(it, state) }
+        val pitchable = allowed.filter { pitchVoiceBlock(it, state) == null }
+        val minAt = listOfNotNull(
+            AttentionPacer.nextEligibleAt(pitchable, pacer, now),
             CoachingModes.nextWakeAt(slots, todayStr, now, pacer, dayMode = dm),
+            if (pitchable.size < allowed.size) now + AttentionPacer.SHORT_RETRY_MS else null,
         ).minOrNull()
+        if (attentionItems.isNotEmpty() && pitchable.isEmpty()) minAt?.let { maxOf(it, now + AttentionPacer.SHORT_RETRY_MS) } else minAt
     } else null
     val attentionImminentHard = attentionItems.any { AttentionPacer.isFastLaneCutoff(it, now) }
     var plan = WakePlanner.next(
@@ -279,6 +279,8 @@ internal fun Memory.selectAttentionPick(
     val allItems = if (queueCandidate != null) items + queueCandidate else items
     if (allItems.isEmpty()) return null
     val base = if (!kindFilter.isNullOrBlank()) allItems.filter { it.kind.name.equals(kindFilter, ignoreCase = true) } else allItems
+    // 79/1.1 + 79/1.2 + 79/review: filter budget, not-today, and voice block before pick so a blocked top item does not hide an unblocked rescue item
+    val canPitch: (AttentionItem) -> Boolean = { forced || (pitchAllowed(it, state) && pitchVoiceBlock(it, state) == null) }
     val eligible = AttentionPacer.eligible(base, store, now).filter { pick ->
         if (pick.itemId == AttentionDetector.QUEUE_ITEM_ID) {
             state.asks.isEmpty || AskWindows.closed(
@@ -296,11 +298,9 @@ internal fun Memory.selectAttentionPick(
             ),
             state.asks, state.dayOfWeek, state.minute, settings.ledger(), state.dayStartMs,
         ) == null
-    }.filter { forced || pitchAllowed(it, state) }
-        .ifEmpty { if (!kindFilter.isNullOrBlank()) base.filter { forced || pitchAllowed(it, state) } else emptyList() }
-    val pick = AttentionPacer.pick(eligible, store, now) ?: return null
-    // 79/1.2 and the gate's voice block: a locked phone with no headphones or car, or a low battery (a rescue excepted).
-    return pick.takeIf { forced || pitchVoiceBlock(it, state) == null }
+    }.filter(canPitch)
+        .ifEmpty { if (!kindFilter.isNullOrBlank()) base.filter(canPitch) else emptyList() }
+    return AttentionPacer.pick(eligible, store, now)
 }
 
 /** 79/1.1 A coaching pitch is held by the day's budget like any other interruption; a rescue may use the urgent reserve. */

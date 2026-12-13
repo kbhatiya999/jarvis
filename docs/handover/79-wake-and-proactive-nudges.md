@@ -22,6 +22,10 @@ A pitch is not chosen once the budget is spent (a rescue may use the urgent rese
 
 The local "raised" marks of a talk not yet shown are kept in `MemorySettings.waitingRaised`. They are removed when the wait tries end, or when a new talk overtakes one still waiting. A talk that ended, a shown notification and the "drop it" setting keep the mark. Code: `releaseWaitingRaised` in `WakeLifecycleOps.kt`. Tests: `WakeNudgesPlan79Test`, `WakeTest`.
 
+## Fixes from a review of the three changes
+
+A read-only review found four faults, fixed on 2026-12-13: a voice-blocked top item hid a rescue item; the planner could arm a wake every few minutes for a pitch that would be refused; raised marks stayed when a waiting talk expired or ended in silence; and a pitch's ledger key could mark a planned step at the same minute as handled. Not changed: a pitch replayed after it could not be spoken is tracked as an ordinary retry, so it can count twice in the budget.
+
 ## Guards that must stay green
 
 `SpeakGateGuardTest`, `LimitsGuardTest`, `LivingDayGuardTest`, `HandoverGuardTest`, the wake and speak-policy tests, and the iOS compile of the shared modules. Short wake replies ([73](73-short-wake-shutdown-replies.md)) are not touched. Each change updates [BEHAVIOR_SPEC.md](../BEHAVIOR_SPEC.md).

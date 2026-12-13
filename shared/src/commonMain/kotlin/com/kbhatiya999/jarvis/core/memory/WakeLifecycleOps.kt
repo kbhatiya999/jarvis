@@ -164,6 +164,7 @@ internal suspend fun Memory.wakeNow(plan: WakePlan): com.kbhatiya999.jarvis.core
         val allSlots = todaySlots(ws)
         val slots = if (dm == DayMode.OFFICE) allSlots else allSlots.filterNot { DayMode.shouldSuppress(it.title, dm) }
         val replay = log.pendingTalk?.takeIf { plan.reason == WakeReason.RETRY && now - log.pendingTalkAt < RETRY_TALK_MAX_AGE_MS }
+        val talkStillWaiting = log.waitTries > 0 && (log.retryAt > 0 || plan.reason == WakeReason.RETRY) // 79/review: retryAt was already zeroed on a RETRY wake
         val steps = WakeCandidates.forDayMode(WakeCandidates.steps(ws, slots, now, settings.talkAbout(), jarvis.agent.timedReminders.exactMoveIds(), jarvis.agent.timedReminders.exactTimers(), ledger0, derivedRaises(ws)), dm)
         val rawEntries = WakeCandidates.entries(plan, ws, now, steps, slots, ledger0, gateRules(), budget.voiceFromUrgency, log.pendingTalkAbout, useFit = Contract.supports(ws?.handshake, Contract.F_PLAN_RECORD))
         val entries = if (plan.reason == WakeReason.RETRY && log.pendingTalkTag == MORNING_TAG) {
@@ -313,6 +314,7 @@ internal suspend fun Memory.wakeNow(plan: WakePlan): com.kbhatiya999.jarvis.core
         val heavyTalk = heavyText != null || (replay != null && log.pendingTalkAbout?.let { HeavyAsk.isHeavy(it, heavyIds) } == true)
         if (spoken == null) {
             JarvisLog.i("Wake", "stayed quiet: ${result?.quiet}")
+            if (talkStillWaiting) releaseWaitingRaised() // 79/review: release marks when a waiting talk is discarded quietly
             settings.saveWakeLog(settings.wakeLog().copy(pendingTalk = null, pendingTalkAt = 0, waitTries = 0, pendingTalkTag = null))
             // the model looked and chose silence. A planned step it was shown is dealt with (else the planner would wake for it again in five minutes); a deadline is not: a regular look
             // remembers the state it found quiet (30/3.4) and asks again only when that state changes (a new part of the day, a new step, a deadline closer).
@@ -327,10 +329,10 @@ internal suspend fun Memory.wakeNow(plan: WakePlan): com.kbhatiya999.jarvis.core
         val rows = if (attentionPick != null) emptyList() else (if (spokenEntries.isEmpty()) listOfNotNull(rhythm ?: entries.firstOrNull()).map { it.candidate } else spokenEntries.map { it.candidate }).map {
             Ledger.row(it, now, now, SpeakPolicy.Channel.VOICE, Reaction.PENDING, "talk of ${clock.describe(now)}")
         } + offeredEntries.map { Ledger.row(it.candidate, now, now, SpeakPolicy.Channel.DIGEST, Reaction.NONE, "offered in the talk") }
-        // 79/1.1 a coaching pitch is one of the day's interruptions
-        val pitchRows = listOfNotNull(attentionPick).map {
-            val c = SpeakPolicy.Candidate(it.itemId, SpeakPolicy.Origin.LOOK, if (it.rescue) Urgency.MAX else SpeakPolicy.DEFAULT_VOICE_FROM, it.dueMs, if (it.visibility == "normal") it.title else "")
-            Ledger.row(c, now, now, SpeakPolicy.Channel.VOICE, Reaction.PENDING, "coaching pitch")
+        // 79/1.1 + 79/review: a coaching pitch is one of the day's interruptions; prefix key so it does not collide with a planned step
+        val pitchRows = listOfNotNull(attentionPick).map { pick ->
+            val c = SpeakPolicy.Candidate(pick.itemId, SpeakPolicy.Origin.LOOK, if (pick.rescue) Urgency.MAX else SpeakPolicy.DEFAULT_VOICE_FROM, pick.dueMs, if (pick.visibility == "normal") pick.title else "")
+            Ledger.row(c, now, now, SpeakPolicy.Channel.VOICE, Reaction.PENDING, "coaching pitch").copy(key = "pitch:" + pick.key)
         }
         val passedRows = passed.map { Ledger.row(SpeakPolicy.Candidate(it.id, SpeakPolicy.Origin.DEADLINE, it.urgency(now), it.dueMs, it.title), now, now, SpeakPolicy.Channel.VOICE, Reaction.PENDING, "the passed deadline, asked once in the morning brief") }
         if (rows.isNotEmpty() || passedRows.isNotEmpty() || pitchRows.isNotEmpty()) settings.saveLedger(settings.ledger().with(rows + passedRows + pitchRows))
@@ -377,8 +379,8 @@ internal suspend fun Memory.wakeNow(plan: WakePlan): com.kbhatiya999.jarvis.core
                 }
             }
         }
-        // 79/2.1 the marks stay with the talk until it is shown; a new talk that overtakes one still waiting gives the old marks back.
-        if (replay == null && log.waitTries > 0 && log.retryAt > 0) releaseWaitingRaised()
+        // 79/2.1 + 79/review: the marks stay with the talk until it is shown; a new talk that overtakes one still waiting (including an expired RETRY) gives the old marks back.
+        if (replay == null && talkStillWaiting) releaseWaitingRaised()
         settings.waitingRaised = settings.waitingRaised.takeIf { plan.reason == WakeReason.RETRY }.orEmpty() + raisedNowIds
         // A talk about a private thing may be kept off the speaker, and what a notification shows is then not the thing itself.
         val isPrivate = if (replay != null) ws?.intentions?.firstOrNull { it.aboutId == about }?.let { it.visibility != "normal" } == true
