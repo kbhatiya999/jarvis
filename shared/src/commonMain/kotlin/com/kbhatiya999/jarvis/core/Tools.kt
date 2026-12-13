@@ -105,7 +105,23 @@ class Tools internal constructor(private val jarvis: Jarvis) {
     fun call(name: String, args: JsonObject, reply: (JsonObject) -> Unit) = call(name, args, null, reply)
 
     /** As above; [talk] is the session's talk, which `consult_mind` gives the mind for context (16/4.2). */
-    fun call(name: String, args: JsonObject, talk: Talk?, reply: (JsonObject) -> Unit) {
+    fun call(name: String, args: JsonObject, talk: Talk?, reply: (JsonObject) -> Unit) = run(name, args, talk) { reply(current(name, it)) }
+
+    /**
+     * 85/2.2 A result that changed something carries the new Now brief, so a long talk does not act on how things stood at its start. In
+     * Stealth every known title in a result is masked before the voice sees it.
+     */
+    private fun current(name: String, result: JsonObject): JsonObject {
+        val memory = jarvis.memory
+        val masked = if (!memory.settings.stealthMode) result else {
+            val titles = memory.livingCatalogue().map { it.title }.filter { it.isNotBlank() }
+            JsonObject(result.mapValues { (_, v) -> if (v is JsonPrimitive && v.isString) JsonPrimitive(com.kbhatiya999.jarvis.core.memory.StealthMask.scrub(v.content, titles)) else v })
+        }
+        val brief = if (name in CHANGES_THINGS) memory.voiceContext() else null
+        return if (brief == null) masked else JsonObject(masked + ("now_brief" to JsonPrimitive(brief)))
+    }
+
+    private fun run(name: String, args: JsonObject, talk: Talk?, reply: (JsonObject) -> Unit) {
         when (name) {
             "send_message" -> sendMessage(args.str("contact"), args.str("message"), reply)
             QUICK_CAPTURE ->
@@ -328,6 +344,8 @@ class Tools internal constructor(private val jarvis: Jarvis) {
 
     companion object {
         /** 16/4.2: the voice asks the mind without waiting (`NON_BLOCKING`); the answer comes back as a [com.kbhatiya999.jarvis.core.memory.Whisper]. It replaced `ask_jarvis`. */
+        /** 85/2.2 The tools whose result carries a fresh brief. */
+        private val CHANGES_THINGS = setOf("mark", "remind", "postpone", "cancel_reminder", "block_item", "set_horizon", "set_item_field", "waiting_for", "quick_capture")
         const val CONSULT_MIND = "consult_mind"
 
         /** 16/4.6: the read-back at the end of a talk (`NON_BLOCKING`, answered `WHEN_IDLE`). */

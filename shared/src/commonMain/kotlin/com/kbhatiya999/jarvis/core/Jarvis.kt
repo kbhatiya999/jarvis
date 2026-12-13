@@ -72,8 +72,7 @@ class Jarvis private constructor(val platform: Platform) {
         if (!memory.enabled) append("\nThe current local time is ").append(agent.clock.nowForPrompt()).append('.')
         else append("\nThe current local time is ").append(agent.clock.nowForPrompt()).append('.')
         memory.voiceContext()?.let {
-            append("\n\nPLANNED (a filtered window of the talks and reminders Gemini prioritised; not the truth) ").append(it)
-            append("\nAnswer only what is planned next from this, and say it is the plan, not everything. How things stand (what is on, due, overdue, how something is going) and anything that should change their memory or plans goes to consult_mind.")
+            append("\n\nNOW BRIEF ").append(it)
         }
         // 16/2.3: a long talk is not a reason to hand over; the owner wants to stay in it.
         if (memory.enabled) {
@@ -81,6 +80,7 @@ class Jarvis private constructor(val platform: Platform) {
             append("\nIf they ask you to make a note or save a question/topic for Gemini, call quick_capture (or consult_mind(kind=\"note\")) in that same turn—never claim you made a note or saved it for Gemini without calling a capture/note tool.")
         }
         if (extra != null) append("\n\n").append(extra)
+        append("\n\n").append(Prompts.REPLY_CONTRACT)
         // 22/4.2: not the whole chat: the end of the typed thread this talk continues, or the titles of the last few chats.
         val earlier = chats.voiceContext()
         if (earlier.isNotEmpty()) append("\n\n").append(Prompts.MEMORY_INTRO).append('\n').append(earlier)

@@ -31,25 +31,15 @@ Built. `Chats.voiceContext` carries the person's own lines from the last typed t
 
 ## 85/2.1 One Now brief, built on the phone
 
-> IN PROGRESS
-
-One deterministic block, the same for voice, talks Jarvis starts and typed chat (they are separate models and must not contradict), within the existing 2500 character limit:
-time, day mode and time band; minutes free until the next fixed thing; the Now pick with why it is first, its next open step and its project; up to
-3 overdue or slipping items; open routines in this window; hurdles on any of these with ways through; energy and location when not expired, else
-"unknown". An empty part says it is empty. In Stealth, titles are masked.
+Built. `shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/NowBriefOps.kt` builds the brief; `Jarvis.systemPrompt` (voice and talks Jarvis starts) and `runLocal` (typed chat) both carry it. It replaces the planned-talks-only voice context. In Stealth it holds ids and no titles, and typed chat is not given the working set; a typed request can still read titles from the graph with its tools.
 
 ## 85/2.2 Keeping it current
 
-> IN PROGRESS
-
-Every tool that changes something returns the new brief, so a long talk does not act on the start of it.
+Built. In `shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/Tools.kt` the result of a tool that changes something carries `now_brief`, and in Stealth known titles in every voice tool result are masked.
 
 ## 85/2.3 The reply contract
 
-> IN PROGRESS
-
-Name one real item and one action, with a time box, in two sentences. Never state what is not in the brief or a tool result. When something needed is
-missing, ask one question. Asked about something not in the brief, say it is not in today's brief and offer to capture it or look it up. Situational rules (attention pitch, rant, day planning) are added only to the sessions that need them.
+Built. `Prompts.REPLY_CONTRACT` (`core-coach/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/Prompts.kt`) is in both prompts. The attention pitch rules (`Prompts.ATTENTION_PITCH_RULE`) are added only to talks that pitch an item. Rant, day planning, language and addressed-speech rules stay in every talk, because their triggers can come at any time.
 
 ## 85/3.1 When the Supercoach steps in
 

@@ -141,19 +141,8 @@ internal fun Memory.knownFor(model: ModelRef): String = currentWorkingSet()?.let
         (com.kbhatiya999.jarvis.core.memory.local.PhoneChangeText.line(changes.all(), jarvis.agent.clock::describe, priv)?.let { l -> "\n$l" }.orEmpty())
 }.orEmpty()
 
-/**
- * For the voice model's instructions: the planned talks, short, so it can say what is planned next at once. It is a filtered window, not the truth (14/2.3).
- * Null when memory is off or nothing has been read yet. Anything that changes memory goes to the mind (consult_mind, 16/4.2).
- */
-internal fun Memory.voiceContextImpl(): String? {
-    if (!enabled) return null
-    val ws = currentWorkingSet() ?: return null
-    // 14/2.3 only the planned talks, labelled as a filtered window: how things stand goes to consult_mind, never from this.
-    val changed = com.kbhatiya999.jarvis.core.memory.local.PhoneChangeText.line(changes.all(), jarvis.agent.clock::describe, privateAllowed = true)?.let { "\n$it" }.orEmpty()
-    val queueNote = LocalGraphContext.queueSummary(LocalGraphContext.queueSnapshotOf(queueView()))?.let { "\n$it" }.orEmpty()
-    val extra = (changed + queueNote).take(VOICE_CONTEXT_MAX / 2)
-    return com.kbhatiya999.jarvis.core.memory.local.WorkingSetReader.render(ws, jarvis.agent.clock::describe, privateAllowed = true, planOnly = true).take(VOICE_CONTEXT_MAX - extra.length) + extra
-}
+/** 85/2.1 For the voice model's instructions: the Now brief, or null when memory is off or nothing has been read yet. */
+internal fun Memory.voiceContextImpl(): String? = nowBriefImpl(privateAllowed = true)?.take(Memory.VOICE_CONTEXT_MAX)
 
 /** The profile and the `ready` guard from a recent working set, so a run does not read them again; null makes the run read them. */
 internal fun Memory.profileFromWorkingSet(): Map<String, String>? = currentWorkingSet()
@@ -366,7 +355,11 @@ internal suspend fun Memory.runLocal(text: String, source: Source, taskClass: Ta
         alreadySaved = saved,
         voice = source == Source.VOICE,
         eventId = eventId,
-        known = knownFor(model),
+        // 85/2.1 typed chat is told the same brief as the voice, after the window it was read from; in Stealth it is told nothing else
+        known = listOfNotNull(
+            knownFor(model).takeIf { !settings.stealthMode && it.isNotBlank() },
+            nowBriefImpl(!model.provider.thirdParty || settings.allowPrivate(model.provider))?.let { "NOW BRIEF\n$it\n${com.kbhatiya999.jarvis.core.Prompts.REPLY_CONTRACT}" },
+        ).joinToString("\n\n"),
         profileOverride = profileFromWorkingSet(),
     )
     graphDownAt = 0

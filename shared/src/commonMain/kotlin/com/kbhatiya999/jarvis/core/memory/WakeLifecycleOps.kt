@@ -396,7 +396,7 @@ internal suspend fun Memory.wakeNow(plan: WakePlan): com.kbhatiya999.jarvis.core
             bandCheck != null -> BAND_END_TAG_PREFIX + bandCheck.band.wire
             else -> null
         }
-        val localCtx = if (attentionPick == null && first != null) {
+        val localCtx = if (attentionPick == null && first != null && !settings.stealthMode) {
             LocalGraphContext.forItem(
                 itemId = first.candidate.id,
                 title = first.candidate.title,
@@ -410,7 +410,7 @@ internal suspend fun Memory.wakeNow(plan: WakePlan): com.kbhatiya999.jarvis.core
             when {
                 heavyTalk -> HeavyAsk.VOICE_RULE
                 readyEntry != null -> ReadyChecks.voiceRule(readyEntry.intention?.moveId, readyEntry.candidate.title)
-                attentionPick != null -> attentionPick.contextHint
+                attentionPick != null -> "${com.kbhatiya999.jarvis.core.Prompts.ATTENTION_PITCH_RULE} ${attentionPick.contextHint}"
                 isMorning -> "${com.kbhatiya999.jarvis.core.Prompts.MORNING_TALK_RULE} ${com.kbhatiya999.jarvis.core.Prompts.DAY_PLAN_COACHING}"
                 bandCheck != null || isEvening -> com.kbhatiya999.jarvis.core.Prompts.DAY_PLAN_COACHING
                 else -> null

@@ -390,7 +390,7 @@ internal fun Memory.pitchAttentionByVoiceImpl(item: AttentionItem): String {
         ),
     )
     val talk = com.kbhatiya999.jarvis.core.agent.Outcome.Speak(
-        prompt = com.kbhatiya999.jarvis.core.Prompts.wakeTalk(item.openingLine, clock.nowForPrompt(), item.contextHint),
+        prompt = com.kbhatiya999.jarvis.core.Prompts.wakeTalk(item.openingLine, clock.nowForPrompt(), "${com.kbhatiya999.jarvis.core.Prompts.ATTENTION_PITCH_RULE} ${item.contextHint}"),
         cue = "(You are starting this conversation: say it now.)",
         fallbackTitle = "Jarvis",
         fallbackText = item.openingLine,
