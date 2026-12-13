@@ -513,10 +513,9 @@ internal suspend fun Memory.waitForItemImpl(id: String, waitingOn: String, wakeM
                 t0,
                 ChangeKind.REORG,
                 ChangeTarget(id, ParaTree.kindOf(entry), entry.title, entry.visibility),
-                mapOf(PhoneChange.OP to ReorgRequest.Op.WAIT_FOR.wire, PhoneChange.TO to who),
+                buildMap { put(PhoneChange.OP, ReorgRequest.Op.WAIT_FOR.wire); put(PhoneChange.TO, who); wakeMs?.let { put(PhoneChange.UNTIL, it.toString()) } },
                 spec.summary,
                 "item",
-                untilMs = wakeMs,
             )
             try {
                 val res = graph.run(w.statement, w.params, write = true)

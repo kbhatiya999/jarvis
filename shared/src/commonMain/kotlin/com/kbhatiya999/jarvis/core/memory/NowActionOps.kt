@@ -794,13 +794,13 @@ internal fun Memory.livingApplyDirectImpl(
             values = buildMap {
                 put(PhoneChange.OP, op.wire)
                 if (opTo != null) put(PhoneChange.TO, opTo)
+                if (untilMs != null) put(PhoneChange.UNTIL, untilMs.toString())
                 if (spec.dueAtMs != null) {
                     put(PhoneChange.DUE_KIND, if (e.dueKind == "hard") "hard" else "soft")
                 }
             },
             why = spec.summary,
             source = "living",
-            untilMs = untilMs,
         )
         else -> null
     }
@@ -815,7 +815,7 @@ internal fun Memory.livingApplyDirectImpl(
     }
     if (markDone) {
         recordActed(cleanId, e.title)
-        StageEvents.emit(CoachStageEvent.TaskDone)
+        com.kbhatiya999.jarvis.core.stage.StageEvents.emit(com.kbhatiya999.jarvis.core.stage.CoachStageEvent.TaskDone)
     }
     if (cancelTimer || markDone) {
         jarvis.agent.timedReminders.cancelForAbout(cleanId)
