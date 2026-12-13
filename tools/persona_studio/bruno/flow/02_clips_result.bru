@@ -1,0 +1,37 @@
+meta {
+  name: clips result
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{studio}}/gradio_api/call/api_flow_clips/{{event_id}}
+  body: none
+  auth: none
+}
+
+script:post-response {
+  // Gradio answers with a server-sent event stream: "event: complete|error" then "data: [...]"
+  const text = String(res.getBody());
+  const ok = /event: complete/.test(text);
+  bru.setVar("call_ok", ok);
+  if (!ok) {
+    console.log(text);
+    bru.runner.stopExecution();
+  } else {
+    const out = JSON.parse(text.split("data: ").pop().trim())[0];
+    bru.setVar("flow_dry_run", out.dry_run);
+    bru.setVar("flow_folder", out.persona);
+    if (out.dry_run) {
+      for (const [purpose, prompt] of Object.entries(out.prompts)) console.log(purpose + ": " + prompt);
+      console.log("DRY RUN: nothing was sent to Flow. Add --env-var confirm=true to generate (costs credits).");
+      bru.runner.stopExecution();
+    } else {
+      console.log("Clips added: " + out.clips.join(", "));
+    }
+  }
+}
+
+tests {
+  test("api_flow_clips completed", function () { expect(bru.getVar("call_ok")).to.equal(true); });
+}

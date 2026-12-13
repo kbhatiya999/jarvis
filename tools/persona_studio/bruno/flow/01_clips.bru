@@ -1,0 +1,33 @@
+meta {
+  name: make Flow clips (dry run unless confirm is true)
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{studio}}/gradio_api/call/api_flow_clips
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "data": ["{{flow_persona}}", {{confirm}}, "{{purposes}}", {{cdp_port}}]
+  }
+}
+
+script:pre-request {
+  // dry run unless the run itself passes --env-var confirm=true
+  bru.setVar("confirm", String(bru.getEnvVar("confirm")) === "true");
+  bru.setVar("flow_persona", bru.getEnvVar("flow_persona") || "mj");
+  bru.setVar("purposes", bru.getEnvVar("purposes") || "");
+  bru.setVar("cdp_port", Number(bru.getEnvVar("cdp_port") || 9222));
+}
+
+script:post-response {
+  bru.setVar("event_id", res.getBody().event_id);
+}
+
+tests {
+  test("accepted", function () { expect(res.getStatus()).to.equal(200); });
+}

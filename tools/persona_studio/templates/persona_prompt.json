@@ -1,0 +1,55 @@
+{
+  "_about": "Persona prompt template (plan 77/1.8). {field} is filled from templates/<id>.values.json; a string that is only {field} takes the value as it is (list, object).",
+  "persona": {
+    "id": "{id}",
+    "name": "{name}",
+    "version": 1,
+    "aspects": [
+      "9:16"
+    ],
+    "stills": [],
+    "clips": [],
+    "audio": [],
+    "tokens": "{tokens}",
+    "coach": {
+      "styleInstructions": "You are a tribute coach in the spirit of {name}, {archetype}: {manner}, treating every task as {task_metaphor}. Praise the effort, then name the one next move; no shouting, no guilt, and never claim to be the real person.",
+      "decisionLenses": "{decision_lenses}",
+      "linesByPurpose": {
+        "wake_greeting": "{lines_wake_greeting}",
+        "celebration_done": "{lines_celebration_done}",
+        "urgency_nudge": "{lines_urgency_nudge}",
+        "focus_rehearsal": "{lines_focus_rehearsal}",
+        "calm_recovery": "{lines_calm_recovery}",
+        "random_stage": "{lines_random_stage}"
+      }
+    }
+  },
+  "app_persona": {
+    "id": "{id}",
+    "displayName": "{name}",
+    "badgeLabel": "{badge}",
+    "subtitle": "{subtitle}",
+    "voiceTriggers": "{voice_triggers}",
+    "prompt": {
+      "styleInstructions": "Adopt {cadence}. Keep wake-up and shutdown replies strictly 1-2 words max. NEVER invent facts, and preserve ALL exact graph node codes (e.g. TASK-12, PROJECT-10, ROUTINE-1) and verbatim [said] Event quotes untouched.",
+      "decisionLenses": "{app_lenses}"
+    },
+    "audio": {
+      "ttsRate": "{tts_rate}",
+      "ttsPitch": "{tts_pitch}",
+      "sampleCatchphrases": "{catchphrases}"
+    },
+    "gifs": {
+      "buckets": "{gif_queries}"
+    },
+    "uiCopy": "{ui_copy}"
+  },
+  "clip_prompts": {
+    "wake_greeting": "Vertical 9:16 video, one continuous shot of about 8 seconds. Subject: {performer}. Wardrobe: {wardrobe}. Setting: {stage}. Action: {action_wake_greeting} Camera: {camera}. Lighting and colour: {lighting}. No text, no captions, no logos, no watermarks, no dialogue.",
+    "celebration_done": "Vertical 9:16 video, one continuous shot of about 8 seconds. Subject: {performer}. Wardrobe: {wardrobe}. Setting: {stage}. Action: {action_celebration_done} Camera: {camera}. Lighting and colour: {lighting}. No text, no captions, no logos, no watermarks, no dialogue.",
+    "urgency_nudge": "Vertical 9:16 video, one continuous shot of about 8 seconds. Subject: {performer}. Wardrobe: {wardrobe}. Setting: {stage}. Action: {action_urgency_nudge} Camera: {camera}. Lighting and colour: {lighting}. No text, no captions, no logos, no watermarks, no dialogue.",
+    "focus_rehearsal": "Vertical 9:16 video, one continuous shot of about 8 seconds. Subject: {performer}. Wardrobe: {wardrobe}. Setting: {stage}. Action: {action_focus_rehearsal} Camera: {camera}. Lighting and colour: {lighting}. No text, no captions, no logos, no watermarks, no dialogue.",
+    "calm_recovery": "Vertical 9:16 video, one continuous shot of about 8 seconds. Subject: {performer}. Wardrobe: {wardrobe}. Setting: {stage}. Action: {action_calm_recovery} Camera: {camera}. Lighting and colour: {lighting}. No text, no captions, no logos, no watermarks, no dialogue.",
+    "random_stage": "Vertical 9:16 video, one continuous shot of about 8 seconds. Subject: {performer}. Wardrobe: {wardrobe}. Setting: {stage}. Action: {action_random_stage} Camera: {camera}. Lighting and colour: {lighting}. No text, no captions, no logos, no watermarks, no dialogue."
+  }
+}

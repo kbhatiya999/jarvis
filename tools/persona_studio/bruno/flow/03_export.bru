@@ -1,0 +1,30 @@
+meta {
+  name: validate and build <persona>.zip
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{studio}}/gradio_api/call/api_export
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "data": ["{{flow_folder}}", false, {{flow_version}}]
+  }
+}
+
+script:pre-request {
+  // 0 keeps the version; the phone takes a pack again only with a higher one
+  bru.setVar("flow_version", Number(bru.getEnvVar("flow_version") || 0));
+}
+
+script:post-response {
+  bru.setVar("event_id", res.getBody().event_id);
+}
+
+tests {
+  test("accepted", function () { expect(res.getStatus()).to.equal(200); });
+}

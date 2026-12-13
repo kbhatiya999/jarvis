@@ -34,3 +34,7 @@ tools/persona_studio/personas/*/assets/*
 !tools/persona_studio/personas/*/assets/.gitkeep
 tools/persona_studio/personas/*-local/
 tools/persona_studio/bruno/**/.env
+# 77/1.8 Flow: browser profiles and generated media
+tools/persona_studio/**/chrome*profile*/
+tools/persona_studio/**/*.mp4
+tools/persona_studio/**/*.webm

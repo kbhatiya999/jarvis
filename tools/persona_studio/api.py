@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 
 import gradio as gr
 
-from core import pack, sources
+from core import flow, media, pack, persona_template, sources
 from core.sources import Asset
 
 ALLOWED_HOSTS = ("upload.wikimedia.org", "archive.org")
@@ -95,7 +95,41 @@ def api_export(persona_id: str, bundled: bool = False, version: int = 0) -> dict
     return {"path": str(result.path), "bytes": result.zip_bytes, "version": persona["version"], "report": result.budget}
 
 
-ENDPOINTS = (api_search, api_fetch_commons, api_import_local, api_process, api_prepare, api_export)
+def _clip_prompts(persona: str, purposes: str) -> tuple[Path, dict[str, str]]:
+    try:
+        root, out = persona_template.write_persona(persona, _app().PERSONAS)
+    except persona_template.TemplateError as exc:
+        raise gr.Error(str(exc)) from exc
+    prompts = out["clip_prompts"]
+    wanted = [p.strip() for p in purposes.split(",") if p.strip()] or list(prompts)
+    unknown = [p for p in wanted if p not in prompts]
+    if unknown:
+        raise gr.Error(f"Unknown purposes: {unknown}")
+    return root, {p: prompts[p] for p in wanted}
+
+
+def api_flow_clips(persona: str, confirm: bool = False, purposes: str = "", port: int = flow.DEFAULT_PORT) -> dict:
+    """Fill the template into personas/<persona>-flow-local and, only with confirm=true, make its 9:16 clips in Google Flow.
+
+    Without confirm it is a dry run: it returns the prompts and touches no browser. Generations cost credits.
+    purposes is a comma-separated subset ("" for all six). Clips are recorded as user-local.
+    """
+    root, prompts = _clip_prompts(persona, purposes)
+    if confirm is not True:
+        return {"dry_run": True, "persona": root.name, "prompts": prompts}
+
+    def add(purpose: str, path: Path) -> None:
+        asset = sources.import_local(path, "Generated with Google Flow by the user", f"local:flow/{path.name}")
+        _app().process_asset(root.name, asdict(asset), "clip", "9:16", 0.5, 0.5, 0.0, 8.0, purpose, f"flow_{purpose}")
+
+    try:
+        done = flow.generate_clips(prompts, root / "flow", int(port), add)
+    except (flow.FlowStop, media.MediaError) as exc:
+        raise gr.Error(str(exc), print_exception=False) from exc
+    return {"dry_run": False, "persona": root.name, "clips": list(done)}
+
+
+ENDPOINTS = (api_search, api_fetch_commons, api_import_local, api_process, api_prepare, api_export, api_flow_clips)
 
 
 def register() -> None:
