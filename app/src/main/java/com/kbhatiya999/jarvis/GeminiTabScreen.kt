@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
 
 /** What the handshake says, for the bar's badge and this screen (34/1.1 + 46/1.2). Reads the phone's copy only: no request. */
 @Composable
-private fun skillDisplay(vm: JarvisViewModel): Pair<SkillUpdate.Display, com.kbhatiya999.jarvis.core.memory.Contract.Handshake?> {
+internal fun skillDisplay(vm: JarvisViewModel): Pair<SkillUpdate.Display, com.kbhatiya999.jarvis.core.memory.Contract.Handshake?> {
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
     val ws = memory.workingSet.observe()?.takeIf { memory.currentWorkingSet() != null }

@@ -18,7 +18,7 @@ class HandOffOnlyInGeminiTabGuardTest {
     private val memoryDir = java.io.File("../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory")
 
     /** The mechanism and the one place: everything else is scanned. */
-    private val allowed = setOf("GeminiTabScreen.kt", "GeminiHandOff.kt", "GeminiAccountWatcher.kt")
+    private val allowed = setOf("GeminiTabScreen.kt", "HandoverPane.kt", "GeminiHandOff.kt", "GeminiAccountWatcher.kt")
     /** Dedicated setup screens may open Gemini Skills/Connectors directly so copying does not bounce back to GeminiTabScreen. */
     private val skillSetupScreens = setOf("GeminiSetupScreens.kt", "SetupScreen.kt", "GeminiSteps.kt")
     /** 42/3.4 Planning surfaces permitted to call `memory.handOffPlan(...)` from explicit 1-tap `ButtonKind.Open` controls. */
@@ -87,7 +87,7 @@ class HandOffOnlyInGeminiTabGuardTest {
 
     @Test fun theGeminiLinkIsDefinedOnlyInTheKitAndHandOffChatStaysInTheTab() {
         val users = screens().filter { it.name != "UiKit.kt" && it.name !in skillSetupScreens && "GeminiLink(" in code(it) }.map { it.name }
-        assertEquals(listOf("GeminiTabScreen.kt"), users, "non-setup links to Gemini stay on the Sync tab only")
+        assertEquals(listOf("GeminiTabScreen.kt", "HandoverPane.kt"), users, "non-setup links to Gemini stay on the Sync tab only")
         for (s in skillSetupScreens) assertTrue("GeminiPage.CHAT" !in code(s), "$s must not open Gemini chat")
         assertFalse("GeminiTargetIconButton" in code("UiKit.kt") || "GeminiMicIconButton" in code("UiKit.kt"), "the bar's Gemini icons are gone")
         assertFalse("onGemini" in code("UiKit.kt"), "the message bar has no Gemini button")

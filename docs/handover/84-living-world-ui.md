@@ -157,7 +157,9 @@ filter, read again, and delete behind a second tap. Stealth masks the words. `Li
 
 ## 84/9.6 Gemini hand-off in the living UI
 
-> IN PROGRESS
+`app/src/main/java/com/kbhatiya999/jarvis/living/HandoverPane.kt` now does everything the classic Sync tab did: the queue with drop and undo, queueing
+sort and basics requests, hand over to the app, the web or the clipboard, failed writes, skill status, reconnect and the connection test.
+`HandOffOnlyInGeminiTabGuardTest` allows it beside the classic tab until the switch-over deletes that file.
 
 ## 84/9.7 The media downloader goes; operational coaching is Jarvis
 
