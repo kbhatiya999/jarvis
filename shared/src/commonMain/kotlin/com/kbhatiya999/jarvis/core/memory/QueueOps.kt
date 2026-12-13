@@ -28,6 +28,10 @@ import com.kbhatiya999.jarvis.core.agent.UtcClock
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlin.time.TimeSource
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -69,16 +73,55 @@ import com.kbhatiya999.jarvis.core.memory.Memory.EditNowResult
 
 /**
  * The phone's word search over memory's titles, the working set, the chats and raw words still waiting to be sent. Forgives typos and half
- * words. Private items are left out unless [privateAllowed]. The index is rebuilt only when one of its sources changed.
+ * words. Private items are left out unless [privateAllowed]. The index is rebuilt only when one of its sources changed. The search mode
+ * ([MemorySettings.searchMode]) is read at query time, so it is no part of the index's key.
  */
 internal fun Memory.searchHereImpl(words: String, privateAllowed: Boolean = true, limit: Int = 8): List<com.kbhatiya999.jarvis.core.memory.local.Hit> {
+    val started = TimeSource.Monotonic.markNow()
+    val source = searchSource()
+    val idx = source.cached ?: com.kbhatiya999.jarvis.core.memory.local.WordIndex(source.docs).also { index = it; indexKey = source.key }
+    return idx.search(words, limit, now, settings.searchMode) { privateAllowed || it.visibility == "normal" }
+        .also { SearchTimes.add(started.elapsedNow().inWholeMilliseconds) }
+}
+
+/** What a search reads, taken on the caller's thread: the cached index if still good, else the documents to build one from. */
+private class SearchSource(val key: List<Any?>, val cached: com.kbhatiya999.jarvis.core.memory.local.WordIndex?, val docs: List<com.kbhatiya999.jarvis.core.memory.local.Doc>)
+
+private fun Memory.searchSource(): SearchSource {
     val cat = catalogue.value.takeIf { it.connection == connectionKey() }
     val ws = currentWorkingSet()
     val key = listOf(cat?.readAt, ws?.readAt, jarvis.chats.revision, queue.pending.value)
-    val idx = index?.takeIf { key == indexKey } ?: com.kbhatiya999.jarvis.core.memory.local.WordIndex(
-        com.kbhatiya999.jarvis.core.memory.local.LocalSearch.docs(cat?.items.orEmpty(), ws, jarvis.chats.allLines(), queue.items()) { jarvis.chats.hitId(it) },
-    ).also { index = it; indexKey = key }
-    return idx.search(words, limit, now) { privateAllowed || it.visibility == "normal" }
+    index?.takeIf { key == indexKey }?.let { return SearchSource(key, it, emptyList()) }
+    return SearchSource(key, null, com.kbhatiya999.jarvis.core.memory.local.LocalSearch.docs(cat?.items.orEmpty(), ws, jarvis.chats.allLines(), queue.items()) { jarvis.chats.hitId(it) })
+}
+
+/**
+ * 83/1.1 The same search for a screen that searches while the person types: the sources are read on the caller's thread, the index is built and
+ * searched off it. A build is finished and kept even when the next letter cancels this search.
+ */
+suspend fun Memory.searchHereAsync(words: String, privateAllowed: Boolean = true, limit: Int = 8): List<com.kbhatiya999.jarvis.core.memory.local.Hit> {
+    val started = TimeSource.Monotonic.markNow()
+    val source = searchSource()
+    val mode = settings.searchMode
+    val at = now
+    val idx = source.cached ?: withContext(NonCancellable) {
+        withContext(Dispatchers.Default) { com.kbhatiya999.jarvis.core.memory.local.WordIndex(source.docs) }.also { index = it; indexKey = source.key }
+    }
+    val hits = withContext(Dispatchers.Default) { idx.search(words, limit, at, mode) { privateAllowed || it.visibility == "normal" } }
+    SearchTimes.add(started.elapsedNow().inWholeMilliseconds)
+    return hits
+}
+
+/** 83/1.1 True when searches on this phone usually (the median of the last 20) take more than 150 ms. */
+fun Memory.searchIsSlow(): Boolean = SearchTimes.slow()
+
+/** How long the last searches took, in this run of the app. */
+private object SearchTimes {
+    private var recent: List<Long> = emptyList()
+
+    fun add(ms: Long) { recent = (recent + ms).takeLast(20) }
+
+    fun slow(): Boolean = recent.size >= 5 && recent.sorted()[recent.size / 2] > 150
 }
 
 /** [searchHere] as plain lines, as the model and the chat's search box read it. */

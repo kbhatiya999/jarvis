@@ -74,6 +74,9 @@ import com.kbhatiya999.jarvis.core.memory.MemorySettings
 import com.kbhatiya999.jarvis.core.memory.MemoryState
 import com.kbhatiya999.jarvis.core.memory.SetupGuide
 import com.kbhatiya999.jarvis.core.memory.SetupStepId
+import com.kbhatiya999.jarvis.core.memory.local.Hit
+import com.kbhatiya999.jarvis.core.memory.searchHereAsync
+import com.kbhatiya999.jarvis.core.memory.searchIsSlow
 import dev.freellm.Provider
 
 /**
@@ -87,7 +90,17 @@ internal fun SearchPane(vm: JarvisViewModel, query: String, onQuery: (String) ->
     memory.workingSet.observe()
     val threads = vm.jarvis.chats.threads.observe()
     LaunchedEffect(Unit) { memory.refreshCatalogueIfStale() }
-    val hits = remember(query, catalogue, threads) { if (query.isBlank()) emptyList() else memory.searchHere(query, limit = 25) }
+    // 83/1.1 searched off the UI thread; the last answer stays up until the next one is ready.
+    var found by remember { mutableStateOf<Pair<String, List<Hit>>?>(null) }
+    var slow by remember { mutableStateOf(memory.searchIsSlow()) }
+    val mode = memory.settings.searchMode
+    LaunchedEffect(query, catalogue, threads, mode) {
+        if (query.isBlank()) found = null
+        else {
+            found = query to memory.searchHereAsync(query, limit = 25)
+            slow = memory.searchIsSlow()
+        }
+    }
     // 37/2.1 the search box and what it covers are one block, the hits another
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
@@ -101,9 +114,13 @@ internal fun SearchPane(vm: JarvisViewModel, query: String, onQuery: (String) ->
                     else "${catalogue.items.size} items of memory, read ${vm.jarvis.agent.clock.describe(catalogue.readAt)}, plus your chats.",
                     fontSize = 12.sp, color = Ui.Muted,
                 )
+                if (slow) Text("Searches are usually slow on this phone right now. Battery Saver can slow the phone.", fontSize = 12.sp, color = Ui.Muted)
             }
         }
-        if (query.isNotBlank()) item {
+        val answer = found
+        val hits = answer?.second.orEmpty()
+        // "Nothing matches" is said only for the words now in the box.
+        if (query.isNotBlank() && (hits.isNotEmpty() || answer?.first == query)) item {
             if (hits.isEmpty()) Block("Results") { Text("Nothing here matches. Ask Jarvis: it can search the whole memory.", color = Ui.Muted) }
             else Group("Results") {
                 hits.forEachIndexed { i, h ->

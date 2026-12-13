@@ -64,44 +64,32 @@ object Words {
 
 /**
  * The phone's own word search: small, in memory, forgiving. A word matches exactly, by its start (a half-said word), or with a typo (one edit for
- * words of 4 to 7 letters, two for longer). Titles count double; what matches more of the words comes first; then the stronger match; newer things
- * win ties. Rebuilt from its sources whenever they change; a few thousand items take milliseconds.
+ * words of 4 to 7 letters, two for longer, or enough shared trigrams). Titles count double; what matches more of the words comes first; then the
+ * BM25 score; newer things win near ties. Rebuilt from its sources whenever they change.
+ *
+ * [search]'s mode (83/1.1): "fast" is words and trigrams, "hybrid" adds synonyms, "auto" is fast and adds synonyms when fast finds few.
  */
 class WordIndex(private val docs: List<Doc>) {
-    private val postings = HashMap<String, MutableList<Pair<Int, Double>>>()
-
-    init {
-        docs.forEachIndexed { i, d ->
-            Words.tokens(d.title).toSet().forEach { postings.getOrPut(it) { ArrayList() } += i to 2.0 }
-            Words.tokens(d.text).toSet().forEach { t -> if (postings[t]?.lastOrNull()?.first != i) postings.getOrPut(t) { ArrayList() } += i to 1.0 }
-        }
-    }
+    private val engine = Bm25TrigramSearch(docs)
 
     val size get() = docs.size
 
-    fun search(query: String, limit: Int = 8, now: Long = 0, allow: (Doc) -> Boolean = { true }): List<Hit> {
+    fun search(query: String, limit: Int = 8, now: Long = 0, mode: String = "auto", allow: (Doc) -> Boolean = { true }): List<Hit> {
         val q = Words.tokens(query).distinct()
         if (q.isEmpty()) return emptyList()
-        val score = HashMap<Int, Double>()
-        val matched = HashMap<Int, Int>()
-        for (word in q) {
-            val best = HashMap<Int, Double>()
-            for ((term, list) in postings) {
-                val w = when {
-                    term == word -> 1.0
-                    word.length >= 3 && term.startsWith(word) -> 0.75
-                    word.length >= 4 && Words.distance(word, term, if (word.length >= 8) 2 else 1) <= (if (word.length >= 8) 2 else 1) -> 0.55
-                    else -> continue
-                }
-                for ((doc, field) in list) best[doc] = maxOf(best[doc] ?: 0.0, w * field)
-            }
-            best.forEach { (doc, s) -> score[doc] = (score[doc] ?: 0.0) + s; matched[doc] = (matched[doc] ?: 0) + 1 }
-        }
-        return score.keys.map { i ->
+        fun run(synonyms: Boolean): List<Hit> = engine.score(q, synonyms).mapNotNull { (i, found) ->
             val d = docs[i]
-            val fresh = if (now > 0 && d.time > 0) 0.3 * exp(-(now - d.time).coerceAtLeast(0) / (14 * 86_400_000.0)) else 0.0
-            Hit(d, score.getValue(i) + fresh, matched.getValue(i))
-        }.filter { allow(it.doc) }.sortedWith(compareByDescending<Hit> { it.matched }.thenByDescending { it.score }).take(limit)
+            if (!allow(d)) return@mapNotNull null
+            val fresh = if (now > 0 && d.time > 0) 0.1 * exp(-(now - d.time).coerceAtLeast(0) / (14 * 86_400_000.0)) else 0.0
+            Hit(d, found.first * (1 + fresh), found.second)
+        }.sortedWith(compareByDescending<Hit> { it.matched }.thenByDescending { it.score }).take(limit)
+        if (mode == "hybrid") return run(true)
+        val fast = run(false)
+        return if (mode == "auto" && fast.size < minOf(FEW, limit)) run(true) else fast
+    }
+
+    private companion object {
+        const val FEW = 3
     }
 }
 
