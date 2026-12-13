@@ -329,6 +329,8 @@ internal fun Memory.decideCardsImpl(privateAllowed: Boolean = true): List<Decide
             if (existing == null || n > existing.count) byId[e.id] = Basics.Migrating(e.id, e.title, n, existing?.lastMigratedAt)
         }
     }
+    // 74/1.2 an item already parked in the Future log is not asked about again (its migration_count is not raised by the direct write).
+    catalogueItems().forEach { if (it.horizon == "future") byId.remove(it.id) }
     return Decide.build(
         needsYou = todayCards(),
         stuck = stuckCards(),
@@ -349,8 +351,13 @@ internal fun Memory.decideMigrationImpl(m: Basics.Migrating, choice: Decide.Migr
     return when (choice) {
         Decide.MigrationChoice.KEEP -> "Kept “${m.title}”."
         Decide.MigrationChoice.FUTURE -> {
-            askGeminiNowAsync("BuJo migration: move \"${m.title}\" (id=${m.id}) to my Future log (horizon 'future', increment migration_count by ${m.count}).", null, open = false, done = done)
-            "Queued to move “${m.title}” to Future log."
+            // 74/1.2 the move is the phone's own write (74/1.1); Gemini is asked only when the item cannot be found here.
+            scope.launch {
+                val moved = setHorizon(m.id, "future")
+                if (moved.ok) done(moved.text)
+                else askGeminiNowAsync("BuJo migration: move \"${m.title}\" (id=${m.id}) to my Future log (horizon 'future', increment migration_count by ${m.count}).", null, open = false, done = done)
+            }
+            "Moving “${m.title}” to Future log."
         }
         Decide.MigrationChoice.DROP -> {
             askGeminiNowAsync("BuJo migration: drop \"${m.title}\" (id=${m.id}) — end or archive it, I no longer want it.", null, open = false, done = done)

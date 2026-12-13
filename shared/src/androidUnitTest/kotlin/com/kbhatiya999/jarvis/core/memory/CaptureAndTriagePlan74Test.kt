@@ -85,4 +85,26 @@ class CaptureAndTriagePlan74Test {
             assertEquals(1, m.queueView().count, "ready=$ready kinds=$kinds")
         }
     }
+
+    @Test
+    fun futureLogOnADecideCardQueuesNothingAndTheItemIsNotAskedAboutAgain() = runBlocking<Unit> {
+        val graph = okGraph()
+        val m = memory(graph)
+        val card = com.kbhatiya999.jarvis.core.memory.Basics.Migrating("t1", "Pay broadband bill", 3, null)
+        var line = ""
+        m.decideMigration(card, Decide.MigrationChoice.FUTURE) { line = it }
+        kotlinx.coroutines.delay(200)
+        assertEquals(1, graph.directWrites(), line)
+        assertEquals(0, m.queueView().count)
+
+
+        // The skill still lists it as pushed back; only its horizon differs between the two reads.
+        m.settings.setStuckKept("t1", 0L, 0L)
+        m.workingSet.value = m.workingSet.value!!.copy(basicsPayload = """{"migrate_check":[{"id":"t1","title":"Pay broadband bill","migration_count":3}]}""")
+        val future = m.catalogue.value
+        m.catalogue.value = future.copy(items = future.items.map { it.copy(horizon = "week") })
+        assertTrue(m.decideCards().any { it.kind == Decide.Kind.MIGRATE }, "the card is built when the item is not in Future")
+        m.catalogue.value = future
+        assertTrue(m.decideCards().none { it.kind == Decide.Kind.MIGRATE && it.itemId == "t1" })
+    }
 }

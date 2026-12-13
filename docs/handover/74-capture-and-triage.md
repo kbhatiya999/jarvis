@@ -16,11 +16,7 @@ Also found: `QueueSheetPresenter`, `PensievePresenter` and `BroadsheetPresenter`
 
 ## 74/1.2 "Future log" on a Decide card writes directly
 
-> IN PROGRESS
-
-The `FUTURE` choice goes through 74/1.1 instead of a Gemini request. "Let go" stays a Gemini request (dropping an item is not allowlisted). Tradeoff: the direct write does not raise `migration_count`, so a Decide card must not be built for an item already in horizon `future`.
-
-Tests to add: `FUTURE` queues no request; a migrating item in horizon `future` gives no card.
+The `FUTURE` choice goes through `setHorizon` (74/1.1) instead of a Gemini request, and only asks Gemini when the item cannot be found on the phone. "Let go" stays a Gemini request (dropping an item is not allowlisted). The direct write does not raise `migration_count`, so `decideCards` builds no pushed-back card for an item already in horizon `future`. Code: `decideMigrationImpl` and `decideCardsImpl` in `CardsOps.kt`. Tests: `CaptureAndTriagePlan74Test`.
 
 ## 74/2.1 The share confirmation is true and can be undone
 
