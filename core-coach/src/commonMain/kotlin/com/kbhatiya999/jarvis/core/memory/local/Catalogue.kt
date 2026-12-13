@@ -54,6 +54,8 @@ data class CatalogueEntry(
     val parkedUntilMs: Long? = null,
     /** Plan 66: Area `standard` / `charter` surfaced in Horizon 2: Areas of Focus. */
     val standard: String? = null,
+    /** 84/7.1 Bounded `:Note` body snippet (up to 500 chars) kept offline for note viewing & local search. */
+    val body: String? = null,
 )
 
 /**
@@ -112,7 +114,8 @@ RETURN n.id AS id,
   n.nudge_action AS nudge_action, n.nudge_reason AS nudge_reason,
   head([(n)-[:FROM]->(fe:Event) WHERE fe.title IS NOT NULL | left(fe.title, 220)]) AS origin_quote,
   CASE WHEN n.parked_until IS :: ZONED DATETIME THEN n.parked_until.epochMillis END AS parked_until_ms,
-  CASE WHEN n:Area THEN coalesce(n.standard, n.charter) END AS standard
+  CASE WHEN n:Area THEN coalesce(n.standard, n.charter) END AS standard,
+  CASE WHEN n:Note AND NOT n:Want AND NOT n:Obstacle AND n.body IS NOT NULL THEN left(n.body, 500) END AS body
 LIMIT 5000
 """.trim()
 
@@ -153,6 +156,7 @@ LIMIT 5000
         originQuote = o.str("origin_quote"),
         parkedUntilMs = o.long("parked_until_ms"),
         standard = o.str("standard"),
+        body = o.str("body"),
     )
 
     fun save(platform: Platform, entries: List<CatalogueEntry>, readAt: Long, connection: String) {
@@ -180,6 +184,7 @@ LIMIT 5000
                     "origin_quote" to JsonPrimitive(e.originQuote),
                     "parked_until_ms" to JsonPrimitive(e.parkedUntilMs),
                     "standard" to JsonPrimitive(e.standard),
+                    "body" to JsonPrimitive(e.body),
                 ))
             }),
         )).toString())
@@ -200,6 +205,7 @@ LIMIT 5000
             kind = "memory", title = e.title, id = e.id, time = e.updatedMs, visibility = e.visibility,
             text = listOfNotNull(
                 e.kinds.joinToString(" ").ifBlank { null }, e.home?.let { "in $it" }, e.status?.takeIf { it != "active" }, if (e.archived) "archived" else null,
+                e.body?.takeIf { it.isNotBlank() },
             ).joinToString(", "),
         )
     }

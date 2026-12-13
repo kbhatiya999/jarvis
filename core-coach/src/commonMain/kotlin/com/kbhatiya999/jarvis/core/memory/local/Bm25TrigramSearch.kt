@@ -27,6 +27,8 @@ internal object Synonyms {
  * it may be searched from any thread. A word found in the title counts double.
  */
 internal class Bm25TrigramSearch(docs: List<Doc>) {
+    internal class DocScore(val score: Double, val matched: Int, val terms: Set<String>)
+
     private val count = docs.size
 
     /** term to (document, its BM25 term-frequency part times the field weight). */
@@ -35,10 +37,14 @@ internal class Bm25TrigramSearch(docs: List<Doc>) {
     /** trigram to the terms that hold it. */
     private val grams = HashMap<String, MutableList<String>>()
     private val sortedTerms: List<String>
+    private val docSurface: List<List<Pair<String, String>>>
 
     init {
-        val titles = docs.map { Words.tokens(it.title) }
-        val texts = docs.map { Words.tokens(it.text) }
+        val titleSurface = docs.map { Words.surfaceTokens(it.title) }
+        val textSurface = docs.map { Words.surfaceTokens(it.text) }
+        docSurface = docs.indices.map { i -> titleSurface[i] + textSurface[i] }
+        val titles = titleSurface.map { list -> list.map { it.second } }
+        val texts = textSurface.map { list -> list.map { it.second } }
         val average = (titles.sumOf { it.size } + texts.sumOf { it.size }).toDouble() / maxOf(1, docs.size)
         docs.indices.forEach { i ->
             val inTitle = titles[i].toSet()
@@ -78,21 +84,42 @@ internal class Bm25TrigramSearch(docs: List<Doc>) {
     }
 
     /** For each document that matches: its score and how many of the [words] it matched. */
-    fun score(words: List<String>, synonyms: Boolean): Map<Int, Pair<Double, Int>> {
+    fun score(words: List<String>, synonyms: Boolean): Map<Int, Pair<Double, Int>> =
+        scoreWithTerms(words, synonyms).mapValues { (_, v) -> v.score to v.matched }
+
+    /** 84/7.1 For each matching document: its score, how many query [words] matched, and which stemmed index terms hit. */
+    fun scoreWithTerms(words: List<String>, synonyms: Boolean): Map<Int, DocScore> {
         val result = HashMap<Int, Pair<Double, Int>>()
+        val termsByDoc = HashMap<Int, MutableSet<String>>()
         for (word in words) {
             val best = HashMap<Int, Double>()
+            val wordTerms = HashMap<Int, MutableSet<String>>()
             candidates(word, synonyms).forEach { (term, weight) ->
-                postings[term]?.forEach { (doc, part) -> best[doc] = maxOf(best[doc] ?: 0.0, weight * part) }
+                postings[term]?.forEach { (doc, part) ->
+                    best[doc] = maxOf(best[doc] ?: 0.0, weight * part)
+                    wordTerms.getOrPut(doc) { HashSet() } += term
+                }
             }
             // How rare the said word is, over every form it matched, so that a rare typo never outranks the word itself.
             val idf = ln(1 + (count - best.size + 0.5) / (best.size + 0.5))
             best.forEach { (doc, s) ->
                 val before = result[doc]
                 result[doc] = ((before?.first ?: 0.0) + idf * s) to ((before?.second ?: 0) + 1)
+                wordTerms[doc]?.let { termsByDoc.getOrPut(doc) { HashSet() }.addAll(it) }
             }
         }
-        return result
+        return result.mapValues { (doc, pair) -> DocScore(pair.first, pair.second, termsByDoc[doc].orEmpty()) }
+    }
+
+    /** Surface words from [docIndex] whose stemmed index token is in [terms], in appearance order. */
+    fun matchedWords(docIndex: Int, terms: Set<String>): List<String> {
+        if (terms.isEmpty()) return emptyList()
+        val seen = HashSet<String>()
+        val out = ArrayList<String>()
+        for ((surface, stem) in docSurface[docIndex]) {
+            if (stem in terms && seen.add(surface.lowercase())) out += surface
+        }
+        return out
     }
 
     private fun trigrams(word: String): Set<String> = "  $word ".windowed(3).toSet()
