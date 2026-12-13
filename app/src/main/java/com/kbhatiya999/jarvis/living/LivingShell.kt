@@ -83,6 +83,9 @@ fun LivingShell(vm: JarvisViewModel) {
     var queueOpen by remember { mutableStateOf(false) }
     var sourcesOpen by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
+    // 84/6.1 the real phone copy behind every living screen
+    remember(vm) { install(vm.jarvis) }
+    var settingsOpen by remember { mutableStateOf(false) }
     var doneCount by remember { mutableIntStateOf(LivingData.reads.today().doneToday) }
     val scope = rememberCoroutineScope()
     val player = rememberWorldPlayer()
@@ -91,7 +94,12 @@ fun LivingShell(vm: JarvisViewModel) {
     val host = remember(look, stealth, still, speed) {
         object : LivingHost {
             override val reads get() = LivingData.reads
-            override val actions get() = LivingData.actions
+            // a put-off step is met with the persona's "delayed" moment
+            override val actions: LivingActions = object : LivingActions by LivingData.actions {
+                override fun snooze(id: String, minutes: Int): Outcome = LivingData.actions.snooze(id, minutes).also {
+                    scope.launch { reveal.play(RevealKind.SWITCH, speed, null, Cue.DELAYED, stealth, still) }
+                }
+            }
             override fun open(route: LivingRoute) {
                 val from = LivingRoute.of(routeKey)
                 if (from.workspace == route.workspace) { routeKey = route.key; return }
@@ -106,26 +114,30 @@ fun LivingShell(vm: JarvisViewModel) {
                 if (outcome != Outcome.APPLIED) note(outcome)
                 scope.launch {
                     if (!stealth) burst += 1
-                    reveal.play(RevealKind.DONE, speed, LivingLines.done(look, doneCount), Cue.CELEBRATION, stealth, still, speak(Cue.CELEBRATION))
+                    // nothing left for today: the finale, held longer
+                    val last = reads.today().let { it.now == null && it.later.isEmpty() && it.slipping.isEmpty() }
+                    val cue = if (last) Cue.SPECIAL_MOVE else Cue.CELEBRATION
+                    reveal.play(RevealKind.DONE, if (last) RevealSpeed.LINGER else speed, LivingLines.done(look, doneCount), cue, stealth, still, speak(cue))
                 }
             }
             override fun note(outcome: Outcome) { if (outcome != Outcome.APPLIED) note = outcome.words }
             override fun capture() { captureOpen = true }
             override fun peek() { if (!stealth) scope.launch { reveal.play(RevealKind.PEEK, speed, LivingLines.peek(look), react.takeIf { it != Cue.IDLE } ?: Cue.PEEK, false, still, speak(Cue.PEEK)); react = Cue.IDLE } }
             override fun openQueue() { queueOpen = true }
-            override fun openSettings() { vm.open("settings", vm.screen) }
+            override fun openSettings() { settingsOpen = true }
             override fun react(cue: Cue) { react = cue }
         }
     }
 
+    CoachingTriggers()
     LaunchedEffect(note) { if (note != null) { delay(2600); note = null } }
     LaunchedEffect(personaId, stealth) {
         if (!stealth) reveal.progress.snapTo(1f)
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         reveal.play(RevealKind.OPEN, speed, LivingLines.greeting(look, hour), Cue.GREETING, stealth, still, speak(Cue.GREETING))
     }
-    BackHandler(enabled = route is LivingRoute.Project || route is LivingRoute.List || route == LivingRoute.Handover || captureOpen || queueOpen || sourcesOpen) {
-        when { sourcesOpen -> sourcesOpen = false; captureOpen -> captureOpen = false; queueOpen -> queueOpen = false; else -> host.back() }
+    BackHandler(enabled = route is LivingRoute.Project || route is LivingRoute.List || route == LivingRoute.Handover || captureOpen || queueOpen || sourcesOpen || settingsOpen) {
+        when { settingsOpen -> settingsOpen = false; sourcesOpen -> sourcesOpen = false; captureOpen -> captureOpen = false; queueOpen -> queueOpen = false; else -> host.back() }
     }
 
     CompositionLocalProvider(LocalLook provides look, LocalStealth provides stealth) {
@@ -172,6 +184,7 @@ fun LivingShell(vm: JarvisViewModel) {
             }
             if (reveal.playing) Box(Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Skip") { reveal.skip() })
             CoachingWindowHost(vm, host)
+            if (settingsOpen) Box(Modifier.align(Alignment.BottomCenter)) { LivingSettingsSheet(vm, { settingsOpen = false }) }
             if (sourcesOpen && !stealth) SourcesPane(personaId) { sourcesOpen = false }
             note?.let { Text(it, style = LivingType.small, color = look.text, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp).clip(RoundedCornerShape(99.dp)).background(Color(0xE0222634)).padding(horizontal = 14.dp, vertical = 8.dp)) }
             AnimatedVisibility(captureOpen, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
