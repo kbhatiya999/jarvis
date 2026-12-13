@@ -77,6 +77,7 @@ fun LivingShell(vm: JarvisViewModel) {
     val speed = RevealSpeed.of(settings.revealSpeed)
     var routeKey by rememberSaveable { mutableStateOf(LivingRoute.Today.key) }
     val route = LivingRoute.of(routeKey)
+    var backKeys by rememberSaveable { mutableStateOf("") }
     var burst by remember { mutableIntStateOf(0) }
     var react by remember { mutableStateOf(Cue.IDLE) }
     var captureOpen by remember { mutableStateOf(false) }
@@ -102,12 +103,17 @@ fun LivingShell(vm: JarvisViewModel) {
             }
             override fun open(route: LivingRoute) {
                 val from = LivingRoute.of(routeKey)
+                backKeys = if (route.isPage) (backKeys.split('|').filter { it.isNotEmpty() } + from.key).takeLast(8).joinToString("|") else ""
                 if (from.workspace == route.workspace) { routeKey = route.key; return }
                 scope.launch {
                     reveal.play(RevealKind.SWITCH, speed, LivingLines.switchTo(look, route.workspace), LivingLines.cueFor(route.workspace), stealth, still, speak(LivingLines.cueFor(route.workspace))) { routeKey = route.key }
                 }
             }
-            override fun back() { routeKey = when (val r = LivingRoute.of(routeKey)) { is LivingRoute.Project, is LivingRoute.List, LivingRoute.Handover -> LivingRoute.Explore.key; else -> r.key } }
+            override fun back() {
+                val stack = backKeys.split('|').filter { it.isNotEmpty() }
+                backKeys = stack.dropLast(1).joinToString("|")
+                routeKey = stack.lastOrNull() ?: LivingRoute.of(LivingRoute.of(routeKey).workspace).key
+            }
             override fun done(row: TaskRow) {
                 val outcome = actions.done(row.id)
                 doneCount += 1
@@ -136,7 +142,7 @@ fun LivingShell(vm: JarvisViewModel) {
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         reveal.play(RevealKind.OPEN, speed, LivingLines.greeting(look, hour), Cue.GREETING, stealth, still, speak(Cue.GREETING))
     }
-    BackHandler(enabled = route is LivingRoute.Project || route is LivingRoute.List || route == LivingRoute.Handover || captureOpen || queueOpen || sourcesOpen || settingsOpen) {
+    BackHandler(enabled = route.isPage || captureOpen || queueOpen || sourcesOpen || settingsOpen) {
         when { settingsOpen -> settingsOpen = false; sourcesOpen -> sourcesOpen = false; captureOpen -> captureOpen = false; queueOpen -> queueOpen = false; else -> host.back() }
     }
 
@@ -174,7 +180,7 @@ fun LivingShell(vm: JarvisViewModel) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         if (wide) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                             val left = if (route is LivingRoute.List || route == LivingRoute.Explore) route else LivingRoute.Today
-                            val right = if (route is LivingRoute.Project || route == LivingRoute.Handover) route else LivingRoute.Coach
+                            val right = if (route.isPage && route !is LivingRoute.List) route else LivingRoute.Coach
                             Pane(left, vm, host, Modifier.weight(1f))
                             Pane(right, vm, host, Modifier.weight(1f))
                         } else Pane(route, vm, host, Modifier.fillMaxSize())
@@ -206,6 +212,10 @@ private fun Pane(route: LivingRoute, vm: JarvisViewModel, host: LivingHost, modi
     is LivingRoute.List -> ListPane(route.kind, host, modifier)
     is LivingRoute.Project -> ProjectPane(route.id, host, modifier)
     LivingRoute.Handover -> HandoverPane(vm, host, modifier)
+    LivingRoute.Review -> ReviewPane(vm, host, modifier)
+    LivingRoute.DayPlan -> DayPlanPane(vm, host, modifier)
+    LivingRoute.Journal -> JournalPane(vm, host, modifier)
+    is LivingRoute.Item -> ItemPane(route.id, vm, host, modifier)
 }
 
 @Composable

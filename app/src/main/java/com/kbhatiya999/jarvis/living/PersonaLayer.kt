@@ -86,10 +86,10 @@ fun PersonaLayer(personaId: String, look: LivingLook, cue: Cue, moving: Boolean,
     val idle = remember(personaId) { PersonaPacks.art(context, personaId, Cue.IDLE.purpose) }
     val clip = art.clip ?: idle.clip
     val still = art.still ?: idle.still
-    Box(modifier.fillMaxSize().semantics { contentDescription = "${look.name}, ${cue.name.lowercase().replace('_', ' ')}" }) {
+    Box(modifier.fillMaxSize().semantics { contentDescription = "${if (look.stage) "Persona" else look.name}, ${cue.name.lowercase().replace('_', ' ')}" }) {
         when {
             clip != null && clip.extension.equals("mp4", true) -> VideoLoop(player, clip, moving)
-            clip != null || still != null -> StageArt(still, clip, moving = moving, loop = true, fade = moving, description = look.name)
+            clip != null || still != null -> StageArt(still, clip, moving = moving, loop = true, fade = moving, description = if (look.stage) "Persona" else look.name)
             else -> DrawnPersona(look, cue.pose, moving)
         }
     }

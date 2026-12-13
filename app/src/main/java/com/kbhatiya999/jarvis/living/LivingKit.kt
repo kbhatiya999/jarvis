@@ -47,7 +47,8 @@ data class LivingLook(
     val warn: Color = Color(0xFFFF9B8A),
     val sheet: Color = Color(0xFF12151F),
 ) {
-    val name: String get() = if (stage) "MJ coach (AI)" else "Jarvis"
+    /** The operational coach is always Jarvis; a persona is only the motivational picture and its moments. */
+    val name: String get() = "Jarvis"
     val onAccent: Color get() = Color(0xFF12100A)
 
     companion object {

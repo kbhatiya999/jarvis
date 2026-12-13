@@ -53,6 +53,7 @@ fun TodayPane(host: LivingHost, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         LivingHeader(greetingForHour(), doneSubtitle(today.doneToday, today.plannedToday))
+        LivingButtons { LivingButton("Plan day") { host.open(LivingRoute.DayPlan) } }
 
         if (today.status.offline || today.status.signedOut) {
             SyncBannerCard(today.status, host)

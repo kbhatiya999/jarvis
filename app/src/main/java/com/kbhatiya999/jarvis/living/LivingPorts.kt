@@ -23,9 +23,16 @@ sealed interface LivingRoute {
     data class List(val kind: ListKind) : LivingRoute { override val key = "list:${kind.name}" }
     data class Project(val id: String) : LivingRoute { override val key = "project:$id" }
     data object Handover : LivingRoute { override val key = "handover" }
+    data object Review : LivingRoute { override val key = "review" }
+    data object DayPlan : LivingRoute { override val key = "dayplan" }
+    data object Journal : LivingRoute { override val key = "journal" }
+    data class Item(val id: String) : LivingRoute { override val key = "item:$id" }
+
+    /** A page over a workspace: Back leaves it. */
+    val isPage: Boolean get() = this != Today && this != Coach && this != Explore
 
     val workspace: Workspace get() = when (this) {
-        Today -> Workspace.TODAY
+        Today, DayPlan -> Workspace.TODAY
         Coach -> Workspace.COACH
         else -> Workspace.EXPLORE
     }
@@ -36,6 +43,10 @@ sealed interface LivingRoute {
             key == "coach" -> Coach
             key == "explore" -> Explore
             key == "handover" -> Handover
+            key == "review" -> Review
+            key == "dayplan" -> DayPlan
+            key == "journal" -> Journal
+            key.startsWith("item:") -> Item(key.removePrefix("item:"))
             key.startsWith("list:") -> runCatching { List(ListKind.valueOf(key.removePrefix("list:"))) }.getOrDefault(Explore)
             key.startsWith("project:") -> Project(key.removePrefix("project:"))
             else -> Today

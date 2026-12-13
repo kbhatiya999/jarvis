@@ -59,6 +59,10 @@ fun ExplorePane(host: LivingHost, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         LivingHeader("Explore", "Everything, searchable")
+        LivingButtons {
+            LivingButton("Weekly review") { host.open(LivingRoute.Review) }
+            LivingButton("Journal") { host.open(LivingRoute.Journal) }
+        }
 
         LivingCard(highlight = searchFocused) {
             Row(

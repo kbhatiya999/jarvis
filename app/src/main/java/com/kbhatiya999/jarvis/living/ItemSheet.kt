@@ -125,6 +125,7 @@ fun ItemSheet(
                                 mode = ItemSheetMode.PICK_DATE
                             }
                             LivingButton("Drop") { mode = ItemSheetMode.DROP }
+                            LivingButton("Details") { onClose(); host.open(LivingRoute.Item(row.id)) }
                         }
                     }
                     LivingCard {

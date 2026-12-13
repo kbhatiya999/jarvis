@@ -138,6 +138,30 @@ built-in persona and the Studio template, and its style instructions forbid imit
 leads). Not done: showing ledger quotes in the app, filling the other slots,
 and the classic persona settings screen can still fetch pictures and sounds that carry no source.
 
+## 84/9.2 Guided weekly review
+
+> IN PROGRESS
+
+## 84/9.3 Day planning
+
+> IN PROGRESS
+
+## 84/9.4 Journal reading and editing
+
+> IN PROGRESS
+
+## 84/9.5 One item: dates, blockers and waiting
+
+> IN PROGRESS
+
+## 84/9.6 Gemini hand-off in the living UI
+
+> IN PROGRESS
+
+## 84/9.7 The media downloader goes; operational coaching is Jarvis
+
+> IN PROGRESS
+
 ## 84/9.1 Switch-over: the old screens go
 
 > IN PROGRESS
