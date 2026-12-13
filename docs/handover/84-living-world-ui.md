@@ -69,7 +69,7 @@ No needs from Step 1.
 
 ## 84/3.1 Lane 2: Coach (chat, voice, inline triage, weekly review)
 
-> IN PROGRESS
+`app/src/main/java/com/kbhatiya999/jarvis/living/CoachPane.kt` and `app/src/main/java/com/kbhatiya999/jarvis/living/CoachCards.kt` implement Coach inside `LivingLook`: reuses `JarvisViewModel` chat threads, message folding, `sendText`, `talkNow` / `toggleVoice`, Rant Mode controls, `pendingConfirm`, chat list (`Chats` / `New` / delete confirmation), and `"You can say"` hints (plus stage persona prompt buttons when not in Stealth). Messages render as `LivingCard`s (Jarvis left, you right, using `LocalLook`), a composer `LivingCard` provides text input plus `Send` and `Talk` `LivingButton`s, `vm.listening` triggers `host.react(Cue.LISTENING)`, inline inbox triage (`host.reads.hub()` `INBOX` count > 0) opens `LivingRoute.List(ListKind.INBOX)`, and the Weekly review card opens `LivingRoute.List(ListKind.REVIEW)`. Stealth Mode scrubs message text, hides folded step details and persona prompts, and masks thread titles/previews. No Gemini hand-off is present.
 
 ## 84/4.1 Lane 3: Explore, the shared list, Project detail and the item sheet
 
