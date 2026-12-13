@@ -48,6 +48,7 @@ import com.kbhatiya999.jarvis.core.Message
 import com.kbhatiya999.jarvis.core.Watchable
 import com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry
 import com.kbhatiya999.jarvis.live
+import com.kbhatiya999.jarvis.stealthScrub
 import com.kbhatiya999.jarvis.observe
 import kotlinx.coroutines.delay
 

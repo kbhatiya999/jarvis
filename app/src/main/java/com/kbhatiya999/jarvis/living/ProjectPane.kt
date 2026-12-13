@@ -145,7 +145,7 @@ fun ProjectPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
                         },
                     ) {
                         LivingRow(
-                            title = "${index + 1}. ${step.title}",
+                            title = step.title,
                             detail = detail,
                             trailing = trailing,
                             onClick = if (!step.done) {
