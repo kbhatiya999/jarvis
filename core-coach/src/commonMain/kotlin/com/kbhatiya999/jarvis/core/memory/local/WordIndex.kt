@@ -12,7 +12,13 @@ data class Doc(
     val who: String = "",
 )
 
-data class Hit(val doc: Doc, val score: Double, val matched: Int)
+data class Hit(
+    val doc: Doc,
+    val score: Double,
+    val matched: Int,
+    /** 84/7.1 Words in the matched document that satisfied the query (for UI highlighting). */
+    val matchedWords: List<String> = emptyList(),
+)
 
 /** Turning text into the words the index compares: lower case, accents and punctuation gone, simple endings trimmed. */
 object Words {
@@ -40,6 +46,45 @@ object Words {
     }
 
     fun tokens(s: String): List<String> = normalize(s).split(' ').filter { it.length >= 2 }.map(::stem)
+
+    /** Pairs of (surface word as written in [s], stemmed index token) in appearance order. */
+    fun surfaceTokens(s: String): List<Pair<String, String>> {
+        val out = ArrayList<Pair<String, String>>()
+        var i = 0
+        while (i < s.length) {
+            while (i < s.length && !s[i].isLetterOrDigit()) i++
+            val start = i
+            while (i < s.length && s[i].isLetterOrDigit()) i++
+            if (i > start) {
+                val raw = s.substring(start, i)
+                val norm = normalize(raw).trim()
+                if (norm.length >= 2) out += raw to stem(norm)
+            }
+        }
+        return out
+    }
+
+    /** Character ranges inside [text] matching any of [matchedWords] (case- and accent-insensitive). */
+    fun highlightRanges(text: String, matchedWords: List<String>): List<IntRange> {
+        if (text.isEmpty() || matchedWords.isEmpty()) return emptyList()
+        val targets = matchedWords.mapNotNull { w -> normalize(w).trim().takeIf { it.isNotEmpty() } }.toSet()
+        if (targets.isEmpty()) return emptyList()
+        val ranges = ArrayList<IntRange>()
+        var i = 0
+        while (i < text.length) {
+            while (i < text.length && !text[i].isLetterOrDigit()) i++
+            val start = i
+            while (i < text.length && text[i].isLetterOrDigit()) i++
+            if (i > start) {
+                val raw = text.substring(start, i)
+                val norm = normalize(raw).trim()
+                if (norm in targets || matchedWords.any { w -> raw.equals(w, ignoreCase = true) }) {
+                    ranges += start until i
+                }
+            }
+        }
+        return ranges
+    }
 
     /** Edits (insert, delete, change, swap two neighbours) to turn [a] into [b], or [max] + 1 once it is clearly more. */
     fun distance(a: String, b: String, max: Int): Int {
@@ -77,11 +122,11 @@ class WordIndex(private val docs: List<Doc>) {
     fun search(query: String, limit: Int = 8, now: Long = 0, mode: String = "auto", allow: (Doc) -> Boolean = { true }): List<Hit> {
         val q = Words.tokens(query).distinct()
         if (q.isEmpty()) return emptyList()
-        fun run(synonyms: Boolean): List<Hit> = engine.score(q, synonyms).mapNotNull { (i, found) ->
+        fun run(synonyms: Boolean): List<Hit> = engine.scoreWithTerms(q, synonyms).mapNotNull { (i, found) ->
             val d = docs[i]
             if (!allow(d)) return@mapNotNull null
             val fresh = if (now > 0 && d.time > 0) 0.1 * exp(-(now - d.time).coerceAtLeast(0) / (14 * 86_400_000.0)) else 0.0
-            Hit(d, found.first * (1 + fresh), found.second)
+            Hit(d, found.score * (1 + fresh), found.matched, engine.matchedWords(i, found.terms))
         }.sortedWith(compareByDescending<Hit> { it.matched }.thenByDescending { it.score }).take(limit)
         if (mode == "hybrid") return run(true)
         val fast = run(false)

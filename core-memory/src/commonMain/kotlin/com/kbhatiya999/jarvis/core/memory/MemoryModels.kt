@@ -58,4 +58,5 @@ data class ItemDetail(
     val dependsOn: List<String>,
     val auditMark: String? = null,
     val auditReason: String? = null,
+    val body: String? = null,
 )

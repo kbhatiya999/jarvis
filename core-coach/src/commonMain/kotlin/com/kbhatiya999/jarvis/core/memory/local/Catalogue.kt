@@ -57,6 +57,8 @@ data class CatalogueEntry(
     /** 84/6.1: Optional step ordering within a Project and timestamp when a Want entered `waiting` status. */
     val stepOrder: Int? = null,
     val waitingSinceMs: Long? = null,
+    /** 84/7.1 Bounded `:Note` body snippet (up to 500 chars, normal visibility only: never private or vault) kept offline for note viewing & local search. */
+    val body: String? = null,
 )
 
 /**
@@ -117,7 +119,8 @@ RETURN n.id AS id,
   CASE WHEN n.parked_until IS :: ZONED DATETIME THEN n.parked_until.epochMillis END AS parked_until_ms,
   CASE WHEN n:Area THEN coalesce(n.standard, n.charter) END AS standard,
   n.step_order AS step_order,
-  CASE WHEN n.waiting_since IS :: ZONED DATETIME THEN n.waiting_since.epochMillis END AS waiting_since_ms
+  CASE WHEN n.waiting_since IS :: ZONED DATETIME THEN n.waiting_since.epochMillis END AS waiting_since_ms,
+  CASE WHEN n:Note AND NOT n:Want AND NOT n:Obstacle AND coalesce(n.visibility, 'normal') = 'normal' AND n.body IS NOT NULL THEN left(n.body, 500) END AS body
 LIMIT 5000
 """.trim()
 
@@ -160,6 +163,7 @@ LIMIT 5000
         standard = o.str("standard"),
         stepOrder = o.long("step_order")?.toInt(),
         waitingSinceMs = o.long("waiting_since_ms"),
+        body = o.str("body"),
     )
 
     fun save(platform: Platform, entries: List<CatalogueEntry>, readAt: Long, connection: String) {
@@ -189,6 +193,7 @@ LIMIT 5000
                     "standard" to JsonPrimitive(e.standard),
                     "step_order" to JsonPrimitive(e.stepOrder),
                     "waiting_since_ms" to JsonPrimitive(e.waitingSinceMs),
+                    "body" to JsonPrimitive(e.body),
                 ))
             }),
         )).toString())
@@ -209,6 +214,7 @@ LIMIT 5000
             kind = "memory", title = e.title, id = e.id, time = e.updatedMs, visibility = e.visibility,
             text = listOfNotNull(
                 e.kinds.joinToString(" ").ifBlank { null }, e.home?.let { "in $it" }, e.status?.takeIf { it != "active" }, if (e.archived) "archived" else null,
+                e.body?.takeIf { it.isNotBlank() },
             ).joinToString(", "),
         )
     }

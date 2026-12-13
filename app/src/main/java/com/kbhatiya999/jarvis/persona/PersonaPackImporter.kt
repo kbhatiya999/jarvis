@@ -22,7 +22,7 @@ class PersonaPackImporter {
 
     fun contract(): ActivityResultContract<Array<String>, Uri?> = ActivityResultContracts.OpenDocument()
 
-    /** Reads the document through a counted stream (25 MiB cap on bytes actually read), validates in SAF mode and installs. */
+    /** Reads the document through a counted stream (300 MB cap on bytes actually read), validates in SAF mode and installs. */
     suspend fun importUri(context: Context, uri: Uri): PackImportResult = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         try {

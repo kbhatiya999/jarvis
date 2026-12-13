@@ -185,6 +185,7 @@ internal fun Memory.itemDetailImpl(id: String): ItemDetail? {
         dependsOn = dependsOn,
         auditMark = cat?.auditMark,
         auditReason = cat?.auditReason,
+        body = cat?.body,
     )
 }
 
