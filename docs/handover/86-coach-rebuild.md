@@ -106,6 +106,10 @@ the new screens.
 
 Owner tweaks (2026-12-14): unfolded has a one-tap way to Areas; the Stealth icon is in the top bar of all three tabs.
 
+Replaced the dock tabs with Calendar, Lists, and Areas while moving Chat to a top-bar page control and keeping Wake and Capture pinned at the bottom. Unfolded screens (`600 dp` and wider) pair Calendar on the left with Lists, Areas, or the active page on the right, and a new dedicated top-bar search page queries the phone copy with Stealth title masking intact. Voice and notification screen names (`now`, `today`, `plan`, `para`, `review`, `chat`) now map cleanly to Calendar, Areas, Review, and Coach.
+
+An open screen, and both panes when unfolded, reads the phone copy again when it changes (`LocalDataStamp` in `app/src/main/java/com/kbhatiya999/jarvis/living/LivingKit.kt`).
+
 ## 86/1.2 Calendar
 
 > IN PROGRESS
@@ -115,12 +119,18 @@ and cancel an appointment by hand. No time slots for flexible actions. The weekl
 
 Owner tweak: tapping the date header, or scrolling the date strip, reaches future weeks and months.
 
+Built the Calendar screen with a scrollable date strip starting today and a tappable date header sheet to jump to future weeks and months, widening phone appointment queries (`P90D`/`P120D` plus repeating appointments) and fetching `repeat` across `WorkingSet`, `Catalogue`, and `Horizon`. Pure shared calendar expansion handles `daily`, `weekdays`, `weekly`, and `monthly` repeats, computes plain free gaps between appointments, surfaces today's due weekly review card and missed hard deadlines (Do now, New date, Drop with confirmation), and displays leave times only when `prep_lead_min` is set with no habits, streaks, or flexible time suggestions. Added direct Tier A appointment create, move, and cancel statements in `TieredWall` with offline `WriteQueue` queuing, immediate local projection, and explicit whole-series notices for repeating appointments.
+
 ## 86/1.3 Alarms and refresh
 
 > IN PROGRESS
 
 Native alarms for appointments, deadlines and reminders. A periodic background refresh and a refresh on app resume re-read all upcoming ones, so a
 missed `updated_at` cannot lose one. Android may delay the periodic run past 15 minutes. The phone calendar reading and its permission are removed.
+
+Built: `app/src/main/java/com/kbhatiya999/jarvis/CalendarAlarms.kt` replans exact alarms for appointments (at the leave time) and hard deadlines (their time, or 09:00 for a date only) of the next 14 days, on app open, on the background tick, after an appointment change made on the phone, and after a restart. The phone calendar reader, its setting and `READ_CALENDAR` are gone, so Jarvis no longer knows you are in a meeting. Not tried on a phone.
+
+The phone copy is read on the main thread once; the 15 days are worked out off it.
 
 ## 86/1.4 Lists
 
@@ -132,12 +142,16 @@ or to someday). Failed syncs and questions show only when the owner has to act.
 Owner tweaks: checklists only under the Checklists chip, never mixed into Next; the desk group uses the real `desk` context; the chips scroll
 cleanly to Someday and Checklists.
 
+Rebuilt `ExplorePane.kt` as the Lists tab with a horizontally scrollable chip row (`Inbox (N)`, `Next` by default, `Projects`, `Waiting`, `Someday`, `Checklists`), grouping `Next` by real `fit` values (`desk`, `home`, `calls`, `anywhere`) and wiring **Not this** to **Make it smaller** (capture path, no model call), **Swap** (phone-only day skip), **Blocked** (1-line blocker), and **Move** (real date or `Someday`). Added on-demand checklist body fetching (`Memory.livingFetchChecklistBodies`), pure line parsing/toggling (`ChecklistLines.kt`), and `TieredWall.DIRECT_CHECKLIST_BODY_STATEMENT` for immediate local updates and offline-queued `Uncheck all` / line ticks, showing sync/question alerts only when owner action is required and keeping **Journal**, **Weekly review**, **Reference notes**, and **Hand over** under **More**.
+
 ## 86/1.5 Areas
 
 > IN PROGRESS
 
 Colours computed on the phone: red for a missed hard deadline not yet renegotiated; amber for a project with no next action, or an area with
 nothing added, changed or done for 14 days unless marked "quiet is fine"; green otherwise. Area projects, Resources, Archive.
+
+Added `quiet_ok` to `Catalogue.QUERY` and `CatalogueEntry` (`Catalogue.kt`) and implemented pure `commonMain` red/amber/green dot + reason computation in `AreaHealth.evaluateStatuses` (`AreaHealth.kt`). Rebuilt `AreasPane.kt` with status-dot area cards opening `AreaPane` (`LivingRoute.Area`) for each area's projects and next actions, followed by **Resources** (with child note sheet) and **Archive**, with Stealth masking preserved throughout.
 
 ## 86/1.6 Routines out
 
@@ -146,11 +160,15 @@ nothing added, changed or done for 14 days unless marked "quiet is fine"; green 
 The routine code and rows leave the app. Existing routines are archived, not deleted; the owner recreates what is still wanted as an appointment,
 checklist or day tick.
 
+Built so far: routine rows are gone from Lists and Calendar. The routine engine is still in the shared code (voice, wake and the day planner read it) and goes quiet once the routines are archived on install day; deleting that code is not done.
+
 ## 86/1.7 Word search
 
 > IN PROGRESS
 
 "What did I say about X" matches by words across kept words, captures and talk summaries, and answers with the date or says nothing was found.
+
+Built: `what_was_said` searches kept words, talk summaries and captures with the `event_text`, `talk_text` and `capture_text` indexes, and says when nothing was found. The last two indexes are made by schema upgrade 10, which the new build runs.
 
 # Stage 2: the coach
 
@@ -177,6 +195,8 @@ One next action with Start and "Not this"; replan warnings ("this no longer fits
 "Not this" of an item, "smaller, blocked or drop?". The mic is always there.
 
 Owner tweaks: after "Not now" on an ask there is a quiet way to see what changed later; "Show" on the back-from-Gemini card stays masked in Stealth.
+
+Owner note (2026-12-14): an appointment from the built-in Calendar that is going on now still mutes voice (it replaces the meeting signal removed by 86/1.3).
 
 ## 86/2.4 Replanning
 

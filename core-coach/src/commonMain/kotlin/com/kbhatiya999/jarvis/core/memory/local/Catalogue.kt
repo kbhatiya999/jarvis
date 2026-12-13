@@ -59,6 +59,10 @@ data class CatalogueEntry(
     val waitingSinceMs: Long? = null,
     /** 84/7.1 Bounded `:Note` body snippet (up to 500 chars, normal visibility only: never private or vault) kept offline for note viewing & local search. */
     val body: String? = null,
+    /** 86/1.2 Repeat cadence (`daily`, `weekdays`, `weekly`, `monthly`) on `:Appointment` and must-confirm `:Task`. */
+    val repeat: String? = null,
+    /** 86/1.5 True when the owner marked this `:Area` as fine to stay quiet (`Area.quiet_ok`). */
+    val quietOk: Boolean = false,
 )
 
 /**
@@ -120,7 +124,9 @@ RETURN n.id AS id,
   CASE WHEN n:Area THEN coalesce(n.standard, n.charter) END AS standard,
   [(n)-[:DEPENDS_ON]->(d:Want) WHERE d.status IN ['active', 'waiting'] | d.id][..12] AS needs_ids,
   CASE WHEN n.waiting_since IS :: ZONED DATETIME THEN n.waiting_since.epochMillis END AS waiting_since_ms,
-  CASE WHEN n:Note AND NOT n:Want AND NOT n:Obstacle AND coalesce(n.visibility, 'normal') = 'normal' AND n.body IS NOT NULL THEN left(n.body, 500) END AS body
+  CASE WHEN n:Note AND NOT n:Want AND NOT n:Obstacle AND coalesce(n.visibility, 'normal') = 'normal' AND n.body IS NOT NULL THEN left(n.body, 500) END AS body,
+  n.repeat AS repeat,
+  coalesce(n.quiet_ok, false) AS quiet_ok
 LIMIT 5000
 """.trim()
 
@@ -164,6 +170,8 @@ LIMIT 5000
         needsIds = (o["needs_ids"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList(),
         waitingSinceMs = o.long("waiting_since_ms"),
         body = o.str("body"),
+        repeat = o.str("repeat"),
+        quietOk = o.bool("quiet_ok") == true,
     )
 
     fun save(platform: Platform, entries: List<CatalogueEntry>, readAt: Long, connection: String) {
@@ -194,6 +202,8 @@ LIMIT 5000
                     "needs_ids" to JsonArray(e.needsIds.map(::JsonPrimitive)),
                     "waiting_since_ms" to JsonPrimitive(e.waitingSinceMs),
                     "body" to JsonPrimitive(e.body),
+                    "repeat" to JsonPrimitive(e.repeat),
+                    "quiet_ok" to JsonPrimitive(e.quietOk),
                 ))
             }),
         )).toString())

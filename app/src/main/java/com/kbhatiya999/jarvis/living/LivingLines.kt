@@ -17,13 +17,13 @@ object LivingLines {
         else -> "Good evening. A little left to land."
     }
     fun switchTo(look: LivingLook, to: Workspace) = when (to) {
-        Workspace.TODAY -> if (look.stage) "Back on your mark." else "Back to it."
-        Workspace.COACH -> if (look.stage) "Talk to me." else "I'm listening."
-        Workspace.EXPLORE -> if (look.stage) "Backstage. It's all here." else "Everything you have, in one place."
+        Workspace.CALENDAR -> if (look.stage) "Back on your mark." else "Your calendar."
+        Workspace.LISTS -> if (look.stage) "Backstage. It's all here." else "Everything you have, in one place."
+        Workspace.AREAS -> if (look.stage) "The bigger picture." else "Your focus areas."
     }
     fun done(look: LivingLook, n: Int) = if (look.stage) "Clean. That's $n today." else "That's $n today. Nicely done."
     fun peek(look: LivingLook) = if (look.stage) "Right here. Keep moving." else "Still here. Carry on."
-    fun cueFor(to: Workspace) = if (to == Workspace.COACH) Cue.LISTENING else Cue.BACK_TO_WORK
+    fun cueFor(to: Workspace) = if (to == Workspace.CALENDAR) Cue.BACK_TO_WORK else Cue.IDLE
 }
 
 object CueAudio {

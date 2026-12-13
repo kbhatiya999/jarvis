@@ -1,0 +1,999 @@
+package com.kbhatiya999.jarvis.living
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.kbhatiya999.jarvis.core.memory.CalendarSchedule
+import com.kbhatiya999.jarvis.core.memory.RoutineSchedule
+import java.util.Calendar
+
+private const val STRIP_DEFAULT_DAYS = 180L
+
+private val WEEKDAY_SHORT = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+private val MONTH_SHORT = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+private val MONTH_FULL = listOf(
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+)
+
+private val REPEAT_OPTIONS: List<Pair<String?, String>> = listOf(
+    null to "Once",
+    "daily" to "Daily",
+    "weekdays" to "Weekdays",
+    "weekly" to "Weekly",
+    "monthly" to "Monthly",
+)
+
+private val DURATION_PRESETS = listOf(30, 45, 60, 90, 120)
+private val PREP_PRESETS: List<Pair<Int?, String>> = listOf(
+    null to "None",
+    15 to "15m",
+    30 to "30m",
+    45 to "45m",
+)
+
+private enum class EndMode { LENGTH, END_TIME }
+
+private sealed interface TimelineBlock {
+    val startMin: Int
+
+    data class Appt(val row: CalendarAppointmentRow) : TimelineBlock {
+        override val startMin: Int get() = row.startMin
+    }
+
+    data class Gap(val row: CalendarGapRow) : TimelineBlock {
+        override val startMin: Int get() = row.startMin
+    }
+}
+
+private data class ApptFormState(
+    val editingId: String? = null,
+    val title: String = "",
+    val dateIso: String,
+    val startHm: String = "10:00",
+    val endMode: EndMode = EndMode.LENGTH,
+    val lengthMinText: String = "60",
+    val endHm: String = "11:00",
+    val repeat: String? = null,
+    val prepLeadMinText: String = "",
+    val wasRepeating: Boolean = false,
+) {
+    companion object {
+        fun newForDay(day: RoutineSchedule.Day) = ApptFormState(
+            dateIso = day.toString(),
+        )
+
+        fun fromExisting(row: CalendarAppointmentRow): ApptFormState {
+            val cal = Calendar.getInstance().apply { timeInMillis = row.seriesStartsMs }
+            val day = RoutineSchedule.Day(
+                cal.get(Calendar.YEAR),
+                cal.get(Calendar.MONTH) + 1,
+                cal.get(Calendar.DAY_OF_MONTH),
+            )
+            val durMin = row.seriesEndsMs?.takeIf { it > row.seriesStartsMs }
+                ?.let { ((it - row.seriesStartsMs) / 60_000L).toInt().coerceAtLeast(15) }
+                ?: 60
+            return ApptFormState(
+                editingId = row.id,
+                title = row.title,
+                dateIso = day.toString(),
+                startHm = CalendarSchedule.formatHm(row.startMin),
+                endMode = if (row.endMin != null) EndMode.END_TIME else EndMode.LENGTH,
+                lengthMinText = durMin.toString(),
+                endHm = row.endMin?.let { CalendarSchedule.formatHm(it) } ?: CalendarSchedule.formatHm(row.startMin + durMin),
+                repeat = row.repeat,
+                prepLeadMinText = row.prepLeadMin?.toString().orEmpty(),
+                wasRepeating = row.repeat != null,
+            )
+        }
+    }
+}
+
+/**
+ * 86/1.2 Calendar tab: date strip starting today, expandable into future weeks/months,
+ * fixed appointments with repeat/prep & plain free gaps, hard deadlines, tickable due tasks,
+ * today's missed hard deadlines (Do now, New date, Drop), due weekly review card, and direct
+ * appointment add/move/cancel.
+ */
+@Composable
+fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
+    val look = LocalLook.current
+    val stealth = LocalStealth.current
+
+    val todayDay = remember { todayLocalDay() }
+    var selectedIso by rememberSaveable { mutableStateOf(todayDay.toString()) }
+    var refreshTick by remember { mutableIntStateOf(0) }
+    val stamp = LocalDataStamp.current
+
+    var showMonthPicker by remember { mutableStateOf(false) }
+    var apptForm by remember { mutableStateOf<ApptFormState?>(null) }
+    var confirmCancelAppt by remember { mutableStateOf<CalendarAppointmentRow?>(null) }
+    var confirmDropDeadline by remember { mutableStateOf<CalendarDeadlineRow?>(null) }
+    var rescheduleDeadline by remember { mutableStateOf<CalendarDeadlineRow?>(null) }
+
+    val selectedDay = remember(selectedIso, todayDay) {
+        val parsed = RoutineSchedule.Day.parse(selectedIso)
+        if (parsed != null && parsed.epochDay >= todayDay.epochDay) parsed else todayDay
+    }
+    val snapshot = remember(selectedDay, refreshTick, stamp) {
+        host.reads.calendarDay(selectedDay.toString())
+    }
+
+    val stripDays = remember(todayDay, selectedDay) {
+        val endEpoch = maxOf(todayDay.epochDay + STRIP_DEFAULT_DAYS, selectedDay.epochDay + 30L)
+        (todayDay.epochDay..endEpoch).map { RoutineSchedule.Day.ofEpochDay(it) }
+    }
+    val stripState = rememberLazyListState()
+    LaunchedEffect(selectedDay) {
+        val idx = (selectedDay.epochDay - todayDay.epochDay).toInt().coerceIn(0, stripDays.lastIndex)
+        stripState.animateScrollToItem(idx)
+    }
+
+    fun tickTask(row: CalendarDeadlineRow) {
+        host.done(
+            TaskRow(
+                id = row.id,
+                title = row.title,
+                dueMs = row.dueMs,
+                hard = row.hard,
+                kind = "Task",
+                projectId = row.projectId,
+            ),
+        )
+        refreshTick++
+    }
+
+    fun openDeadlineItem(row: CalendarDeadlineRow) {
+        val target = row.projectId?.let { LivingRoute.Project(it) } ?: LivingRoute.Item(row.id)
+        host.open(target)
+    }
+
+    Column(
+        modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        if (snapshot.status.offline || snapshot.status.signedOut || snapshot.status.queued > 0) {
+            SyncBannerCard(snapshot.status) { host.openQueue() }
+        }
+
+        // Date header (tapping opens month/week jumper) + "+ Appointment" button
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clickable(role = Role.Button, onClickLabel = "Jump to future date") { showMonthPicker = true }
+                    .padding(vertical = 2.dp),
+            ) {
+                Text(
+                    formatHeaderDay(selectedDay, todayDay),
+                    style = LivingType.title,
+                    color = look.text,
+                )
+                Text(
+                    "${selectedDay.year} · Tap to jump weeks or months",
+                    style = LivingType.small,
+                    color = look.accent,
+                )
+            }
+            if (!snapshot.isToday) {
+                LivingCompactButton("Today") { selectedIso = todayDay.toString() }
+            }
+            LivingButton("+ Appt", tone = LivingTone.GO) {
+                apptForm = ApptFormState.newForDay(selectedDay)
+            }
+        }
+
+        // Scrollable date strip starting today
+        LazyRow(
+            state = stripState,
+            contentPadding = PaddingValues(horizontal = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(stripDays, key = { it.epochDay }) { d ->
+                val showMonth = d == todayDay || d.day == 1
+                val hasItems = d == selectedDay &&
+                    (snapshot.appointments.isNotEmpty() || snapshot.hardDeadlines.isNotEmpty() || snapshot.dueTasks.isNotEmpty())
+                LivingDatePill(
+                    dayNumber = d.day.toString(),
+                    weekdayShort = WEEKDAY_SHORT[d.isoDow - 1],
+                    monthShort = if (showMonth) MONTH_SHORT[d.month - 1] else null,
+                    selected = d == selectedDay,
+                    isToday = d == todayDay,
+                    hasItems = hasItems,
+                    onClick = { selectedIso = d.toString() },
+                )
+            }
+        }
+
+        // Weekly review due card (on today only, using existing review-due logic)
+        if (snapshot.isToday) {
+            snapshot.reviewDue?.let { due ->
+                LivingCard(highlight = true, onClick = { host.open(LivingRoute.Review) }) {
+                    Text(due.label, style = LivingType.small, color = look.accent)
+                    Spacer(Modifier.height(4.dp))
+                    Text(due.detail, style = LivingType.body, color = look.text)
+                    LivingButtons {
+                        LivingButton("Review", primary = true, tone = LivingTone.GO) {
+                            host.open(LivingRoute.Review)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Missed hard deadlines on top of Today
+        if (snapshot.isToday && snapshot.missedHardDeadlines.isNotEmpty()) {
+            LivingCard(highlight = true) {
+                Text(
+                    "Missed deadlines (${snapshot.missedHardDeadlines.size})",
+                    style = LivingType.small,
+                    color = look.warn,
+                )
+                Spacer(Modifier.height(6.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    snapshot.missedHardDeadlines.forEach { row ->
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable(role = Role.Button, onClick = { openDeadlineItem(row) }),
+                        ) {
+                            Text(safe(row.title), style = LivingType.body.copy(fontWeight = FontWeight.Medium), color = look.text)
+                            if (!stealth) {
+                                val meta = buildList {
+                                    add("Due ${shortDateText(row.dueMs)}")
+                                    row.homeTitle?.takeIf { it.isNotBlank() }?.let(::add)
+                                }.joinToString(" · ")
+                                Text(meta, style = LivingType.small, color = look.muted)
+                            }
+                            LivingButtons {
+                                LivingButton("Do now", tone = LivingTone.GO) {
+                                    val outcome = host.actions.pickDate(row.id, dayTimeToEpochMs(todayDay, 23 * 60 + 59))
+                                    host.note(outcome)
+                                    refreshTick++
+                                }
+                                LivingButton("New date", tone = LivingTone.MOVE) {
+                                    rescheduleDeadline = row
+                                }
+                                LivingButton("Drop", tone = LivingTone.DESTRUCTIVE) {
+                                    confirmDropDeadline = row
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Fixed appointments interleaved with plain "free until HH:MM" / "free after HH:MM" gaps
+        if (snapshot.appointments.isNotEmpty()) {
+            val timeline = remember(snapshot.appointments, snapshot.gaps) {
+                (snapshot.appointments.map(TimelineBlock::Appt) + snapshot.gaps.map(TimelineBlock::Gap))
+                    .sortedWith(compareBy<TimelineBlock> { it.startMin }.thenBy { if (it is TimelineBlock.Gap) 1 else 0 })
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                timeline.forEach { block ->
+                    when (block) {
+                        is TimelineBlock.Gap -> {
+                            Text(
+                                block.row.label,
+                                style = LivingType.small,
+                                color = look.muted,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                        is TimelineBlock.Appt -> {
+                            val appt = block.row
+                            AppointmentCard(
+                                appt = appt,
+                                stealth = stealth,
+                                onMove = { apptForm = ApptFormState.fromExisting(appt) },
+                                onCancel = { confirmCancelAppt = appt },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Hard deadlines due on the selected day
+        if (snapshot.hardDeadlines.isNotEmpty()) {
+            LivingCard {
+                Text("Hard deadlines", style = LivingType.small, color = look.warn)
+                Spacer(Modifier.height(4.dp))
+                snapshot.hardDeadlines.forEach { row ->
+                    DeadlineRowItem(
+                        row = row,
+                        stealth = stealth,
+                        onTick = if (row.isTask) ({ tickTask(row) }) else null,
+                        onClick = { openDeadlineItem(row) },
+                    )
+                }
+            }
+        }
+
+        // Tasks due that day (tickable)
+        if (snapshot.dueTasks.isNotEmpty()) {
+            LivingCard {
+                Text("Due", style = LivingType.small, color = look.accent)
+                Spacer(Modifier.height(4.dp))
+                snapshot.dueTasks.forEach { row ->
+                    DeadlineRowItem(
+                        row = row,
+                        stealth = stealth,
+                        onTick = { tickTask(row) },
+                        onClick = { openDeadlineItem(row) },
+                    )
+                }
+            }
+        }
+
+        val hasAny = snapshot.appointments.isNotEmpty() ||
+            snapshot.hardDeadlines.isNotEmpty() ||
+            snapshot.dueTasks.isNotEmpty() ||
+            snapshot.missedHardDeadlines.isNotEmpty()
+        if (!hasAny) {
+            LivingCard {
+                Text(
+                    if (snapshot.isToday) "Nothing scheduled today." else "Nothing scheduled for ${formatHeaderDay(selectedDay, todayDay)}.",
+                    style = LivingType.body,
+                    color = look.muted,
+                )
+                LivingButtons {
+                    LivingButton("+ Appointment", tone = LivingTone.GO) {
+                        apptForm = ApptFormState.newForDay(selectedDay)
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(4.dp))
+    }
+
+    if (showMonthPicker) {
+        JumpDateSheet(
+            todayDay = todayDay,
+            selectedDay = selectedDay,
+            onPick = { picked ->
+                selectedIso = picked.toString()
+                showMonthPicker = false
+            },
+            onClose = { showMonthPicker = false },
+        )
+    }
+
+    rescheduleDeadline?.let { row ->
+        DeadlineNewDateSheet(
+            row = row,
+            todayDay = todayDay,
+            onPick = { dayMs ->
+                val outcome = host.actions.pickDate(row.id, dayMs)
+                host.note(outcome)
+                rescheduleDeadline = null
+                refreshTick++
+            },
+            onClose = { rescheduleDeadline = null },
+        )
+    }
+
+    confirmDropDeadline?.let { row ->
+        ConfirmDropDeadlineSheet(
+            row = row,
+            onConfirm = {
+                val outcome = host.actions.drop(row.id)
+                host.note(outcome)
+                confirmDropDeadline = null
+                refreshTick++
+            },
+            onClose = { confirmDropDeadline = null },
+        )
+    }
+
+    confirmCancelAppt?.let { appt ->
+        ConfirmCancelAppointmentSheet(
+            appt = appt,
+            onConfirm = {
+                val outcome = host.actions.cancelAppointment(appt.id)
+                host.note(outcome)
+                confirmCancelAppt = null
+                refreshTick++
+            },
+            onClose = { confirmCancelAppt = null },
+        )
+    }
+
+    apptForm?.let { initial ->
+        AppointmentEditorSheet(
+            initial = initial,
+            todayDay = todayDay,
+            onSave = { title, startsMs, endsMs, repeat, prepLeadMin ->
+                val outcome = if (initial.editingId != null) {
+                    host.actions.moveAppointment(initial.editingId, startsMs, endsMs, repeat, prepLeadMin)
+                } else {
+                    host.actions.createAppointment(title, startsMs, endsMs, repeat, prepLeadMin)
+                }
+                host.note(outcome)
+                apptForm = null
+                refreshTick++
+            },
+            onClose = { apptForm = null },
+        )
+    }
+}
+
+@Composable
+private fun SyncBannerCard(status: SyncStatus, onOpenQueue: () -> Unit) {
+    val look = LocalLook.current
+    val msg = when {
+        status.signedOut -> "Sync paused · sign in via Settings"
+        status.offline && status.queued > 0 -> "Offline · ${status.queued} waiting to sync"
+        status.offline -> "Offline · changes stay on this phone"
+        status.queued > 0 -> "${status.queued} waiting to sync"
+        else -> return
+    }
+    LivingCard {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(msg, style = LivingType.small, color = look.muted, modifier = Modifier.weight(1f))
+            if (status.queued > 0) {
+                LivingCompactButton("Queue") { onOpenQueue() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppointmentCard(
+    appt: CalendarAppointmentRow,
+    stealth: Boolean,
+    onMove: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    val look = LocalLook.current
+    val timeRange = buildString {
+        append(CalendarSchedule.formatHm(appt.startMin))
+        appt.endMin?.let {
+            append(" – ")
+            append(CalendarSchedule.formatHm(it))
+        }
+        CalendarSchedule.repeatLabel(appt.repeat)?.let {
+            append(" · ")
+            append(it)
+        }
+    }
+    LivingCard {
+        Text(timeRange, style = LivingType.small, color = look.accent)
+        Spacer(Modifier.height(4.dp))
+        Text(safe(appt.title), style = LivingType.body.copy(fontWeight = FontWeight.Medium), color = look.text)
+        if (!stealth && appt.prepLeadMin != null && appt.leaveMin != null) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "Leave at ${CalendarSchedule.formatHm(appt.leaveMin)} (${appt.prepLeadMin}m prep)",
+                style = LivingType.small,
+                color = look.muted,
+            )
+        }
+        LivingButtons {
+            LivingButton("Move", tone = LivingTone.MOVE, onClick = onMove)
+            LivingButton("Cancel", tone = LivingTone.DESTRUCTIVE, onClick = onCancel)
+        }
+    }
+}
+
+@Composable
+private fun DeadlineRowItem(
+    row: CalendarDeadlineRow,
+    stealth: Boolean,
+    onTick: (() -> Unit)?,
+    onClick: () -> Unit,
+) {
+    val look = LocalLook.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (onTick != null) {
+            LivingTickCircle(
+                onClickLabel = "Mark ${safe(row.title)} done",
+                onClick = onTick,
+            )
+        }
+        Column(Modifier.weight(1f)) {
+            Text(safe(row.title), style = LivingType.body, color = look.text)
+            if (!stealth) {
+                val detail = buildList {
+                    add(CalendarSchedule.formatHm(localMinuteOf(row.dueMs)))
+                    CalendarSchedule.repeatLabel(row.repeat)?.let(::add)
+                    row.homeTitle?.takeIf { it.isNotBlank() }?.let(::add)
+                }.joinToString(" · ")
+                if (detail.isNotBlank()) Text(detail, style = LivingType.small, color = look.muted)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun JumpDateSheet(
+    todayDay: RoutineSchedule.Day,
+    selectedDay: RoutineSchedule.Day,
+    onPick: (RoutineSchedule.Day) -> Unit,
+    onClose: () -> Unit,
+) {
+    val look = LocalLook.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var viewYear by remember { mutableIntStateOf(selectedDay.year) }
+    var viewMonth by remember { mutableIntStateOf(selectedDay.month) }
+
+    ModalBottomSheet(
+        onDismissRequest = onClose,
+        sheetState = sheetState,
+        containerColor = look.sheet,
+        contentColor = look.text,
+        dragHandle = null,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Jump to date", style = LivingType.title, color = look.text)
+            LivingButtons {
+                LivingButton("Today") { onPick(todayDay) }
+                LivingButton("+1 week") { onPick(RoutineSchedule.Day.ofEpochDay(todayDay.epochDay + 7)) }
+                LivingButton("+2 weeks") { onPick(RoutineSchedule.Day.ofEpochDay(todayDay.epochDay + 14)) }
+                LivingButton("+1 month") { onPick(RoutineSchedule.Day.ofEpochDay(todayDay.epochDay + 30)) }
+                LivingButton("+3 months") { onPick(RoutineSchedule.Day.ofEpochDay(todayDay.epochDay + 90)) }
+            }
+
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                LivingCompactButton("<") {
+                    if (viewMonth == 1) { viewMonth = 12; viewYear-- } else viewMonth--
+                }
+                Text(
+                    "${MONTH_FULL[viewMonth - 1]} $viewYear",
+                    style = LivingType.body.copy(fontWeight = FontWeight.Medium),
+                    color = look.text,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f),
+                )
+                LivingCompactButton(">") {
+                    if (viewMonth == 12) { viewMonth = 1; viewYear++ } else viewMonth++
+                }
+            }
+
+            Row(Modifier.fillMaxWidth()) {
+                WEEKDAY_SHORT.forEach { w ->
+                    Text(
+                        w.take(2),
+                        style = LivingType.small,
+                        color = look.muted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            val firstOfMonth = RoutineSchedule.Day(viewYear, viewMonth, 1)
+            val leadingBlanks = firstOfMonth.isoDow - 1
+            val daysCount = CalendarSchedule.daysInMonth(viewYear, viewMonth)
+            val totalCells = leadingBlanks + daysCount
+            val rows = (totalCells + 6) / 7
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (r in 0 until rows) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for (c in 0 until 7) {
+                            val cellIdx = r * 7 + c
+                            val dayNum = cellIdx - leadingBlanks + 1
+                            if (dayNum !in 1..daysCount) {
+                                Spacer(Modifier.weight(1f).height(38.dp))
+                            } else {
+                                val cellDay = RoutineSchedule.Day(viewYear, viewMonth, dayNum)
+                                val enabled = cellDay.epochDay >= todayDay.epochDay
+                                val isSel = cellDay == selectedDay
+                                val cellBg = when {
+                                    isSel -> look.accent
+                                    cellDay == todayDay -> look.card
+                                    else -> look.sheet
+                                }
+                                Box(
+                                    Modifier
+                                        .weight(1f)
+                                        .height(38.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(cellBg)
+                                        .let { m -> if (enabled) m.clickable(role = Role.Button) { onPick(cellDay) } else m },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        dayNum.toString(),
+                                        style = LivingType.body,
+                                        color = when {
+                                            isSel -> look.onAccent
+                                            enabled -> look.text
+                                            else -> look.muted.copy(alpha = 0.4f)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            LivingButtons { LivingButton("Close", onClick = onClose) }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DeadlineNewDateSheet(
+    row: CalendarDeadlineRow,
+    todayDay: RoutineSchedule.Day,
+    onPick: (Long) -> Unit,
+    onClose: () -> Unit,
+) {
+    val look = LocalLook.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val defaultDay = remember(todayDay) { RoutineSchedule.Day.ofEpochDay(todayDay.epochDay + 1) }
+    var dateText by remember(row.id) { mutableStateOf(defaultDay.toString()) }
+    var error by remember(row.id) { mutableStateOf<String?>(null) }
+
+    ModalBottomSheet(
+        onDismissRequest = onClose,
+        sheetState = sheetState,
+        containerColor = look.sheet,
+        contentColor = look.text,
+        dragHandle = null,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("New date · ${safe(row.title)}", style = LivingType.title, color = look.text)
+            LivingButtons {
+                LivingButton("Tomorrow", tone = LivingTone.MOVE) {
+                    onPick(dayTimeToEpochMs(RoutineSchedule.Day.ofEpochDay(todayDay.epochDay + 1), 18 * 60))
+                }
+                LivingButton("+2 days", tone = LivingTone.MOVE) {
+                    onPick(dayTimeToEpochMs(RoutineSchedule.Day.ofEpochDay(todayDay.epochDay + 2), 18 * 60))
+                }
+                LivingButton("+1 week", tone = LivingTone.MOVE) {
+                    onPick(dayTimeToEpochMs(RoutineSchedule.Day.ofEpochDay(todayDay.epochDay + 7), 18 * 60))
+                }
+                LivingButton("+1 month", tone = LivingTone.MOVE) {
+                    onPick(dayTimeToEpochMs(RoutineSchedule.Day.ofEpochDay(todayDay.epochDay + 30), 18 * 60))
+                }
+            }
+            LivingField(dateText, { dateText = it; error = null }, "YYYY-MM-DD")
+            error?.let { Text(it, style = LivingType.small, color = look.warn) }
+            LivingButtons {
+                LivingButton("Move date", primary = true, tone = LivingTone.MOVE) {
+                    val parsed = RoutineSchedule.Day.parse(dateText)
+                    if (parsed == null) {
+                        error = "Use YYYY-MM-DD (for example 2026-12-20)"
+                    } else {
+                        onPick(dayTimeToEpochMs(parsed, 18 * 60))
+                    }
+                }
+                LivingButton("Cancel", onClick = onClose)
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ConfirmDropDeadlineSheet(
+    row: CalendarDeadlineRow,
+    onConfirm: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val look = LocalLook.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onClose,
+        sheetState = sheetState,
+        containerColor = look.sheet,
+        contentColor = look.text,
+        dragHandle = null,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Drop \"${safe(row.title)}\"?", style = LivingType.title, color = look.text)
+            Text(
+                "Removes it from your active schedule and queues the drop for Gemini.",
+                style = LivingType.small,
+                color = look.muted,
+            )
+            LivingButtons {
+                LivingButton("Drop", primary = true, tone = LivingTone.DESTRUCTIVE, onClick = onConfirm)
+                LivingButton("Keep", onClick = onClose)
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ConfirmCancelAppointmentSheet(
+    appt: CalendarAppointmentRow,
+    onConfirm: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val look = LocalLook.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onClose,
+        sheetState = sheetState,
+        containerColor = look.sheet,
+        contentColor = look.text,
+        dragHandle = null,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Cancel \"${safe(appt.title)}\"?", style = LivingType.title, color = look.text)
+            val noteText = if (appt.isRepeating) {
+                "This is a repeating appointment (${CalendarSchedule.repeatLabel(appt.repeat)}). Cancelling drops the whole series."
+            } else {
+                "Marks this appointment cancelled immediately and syncs with your memory."
+            }
+            Text(noteText, style = LivingType.small, color = if (appt.isRepeating) look.warn else look.muted)
+            LivingButtons {
+                LivingButton("Cancel appointment", primary = true, tone = LivingTone.DESTRUCTIVE, onClick = onConfirm)
+                LivingButton("Keep", onClick = onClose)
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AppointmentEditorSheet(
+    initial: ApptFormState,
+    todayDay: RoutineSchedule.Day,
+    onSave: (title: String, startsMs: Long, endsMs: Long?, repeat: String?, prepLeadMin: Int?) -> Unit,
+    onClose: () -> Unit,
+) {
+    val look = LocalLook.current
+    val isEdit = initial.editingId != null
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    var title by remember(initial) { mutableStateOf(initial.title) }
+    var dateIso by remember(initial) { mutableStateOf(initial.dateIso) }
+    var startHm by remember(initial) { mutableStateOf(initial.startHm) }
+    var endMode by remember(initial) { mutableStateOf(initial.endMode) }
+    var lengthMinText by remember(initial) { mutableStateOf(initial.lengthMinText) }
+    var endHm by remember(initial) { mutableStateOf(initial.endHm) }
+    var repeat by remember(initial) { mutableStateOf(initial.repeat) }
+    var prepText by remember(initial) { mutableStateOf(initial.prepLeadMinText) }
+    var error by remember(initial) { mutableStateOf<String?>(null) }
+
+    ModalBottomSheet(
+        onDismissRequest = onClose,
+        sheetState = sheetState,
+        containerColor = look.sheet,
+        contentColor = look.text,
+        dragHandle = null,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                if (isEdit) "Move · ${safe(initial.title)}" else "New appointment",
+                style = LivingType.title,
+                color = look.text,
+            )
+            if (isEdit && initial.wasRepeating) {
+                Text(
+                    "Repeating appointment — moving applies to the whole series.",
+                    style = LivingType.small,
+                    color = look.warn,
+                )
+            }
+
+            if (!isEdit) {
+                LivingField(title, { title = it; error = null }, "Title")
+            }
+
+            Text("Date (YYYY-MM-DD)", style = LivingType.small, color = look.muted)
+            LivingButtons {
+                LivingButton("Today") { dateIso = todayDay.toString(); error = null }
+                LivingButton("Tomorrow") { dateIso = RoutineSchedule.Day.ofEpochDay(todayDay.epochDay + 1).toString(); error = null }
+                LivingButton("+1 week") { dateIso = RoutineSchedule.Day.ofEpochDay(todayDay.epochDay + 7).toString(); error = null }
+            }
+            LivingField(dateIso, { dateIso = it; error = null }, "YYYY-MM-DD")
+
+            Text("Start time (HH:MM)", style = LivingType.small, color = look.muted)
+            LivingField(startHm, { startHm = it; error = null }, "10:00")
+
+            Text("End or length", style = LivingType.small, color = look.muted)
+            LivingChips(
+                options = listOf(EndMode.LENGTH to "Length (min)", EndMode.END_TIME to "End time"),
+                selected = { it == endMode },
+                onPick = { endMode = it; error = null },
+            )
+            if (endMode == EndMode.LENGTH) {
+                LivingChips(
+                    options = DURATION_PRESETS.map { it to "${it}m" },
+                    selected = { lengthMinText.trim().toIntOrNull() == it },
+                    onPick = { lengthMinText = it.toString(); error = null },
+                )
+                LivingField(lengthMinText, { lengthMinText = it; error = null }, "Minutes (e.g. 60)")
+            } else {
+                LivingField(endHm, { endHm = it; error = null }, "11:00")
+            }
+
+            Text("Repeat", style = LivingType.small, color = look.muted)
+            LivingChips(
+                options = REPEAT_OPTIONS,
+                selected = { it == repeat },
+                onPick = { repeat = it },
+            )
+
+            Text("Prep / leave time (optional)", style = LivingType.small, color = look.muted)
+            LivingChips(
+                options = PREP_PRESETS,
+                selected = { (prepText.trim().toIntOrNull()?.takeIf { n -> n > 0 }) == it },
+                onPick = { prepText = it?.toString().orEmpty() },
+            )
+            LivingField(prepText, { prepText = it; error = null }, "Prep minutes before start (optional)")
+
+            error?.let { Text(it, style = LivingType.small, color = look.warn) }
+
+            LivingButtons {
+                LivingButton(
+                    label = if (isEdit) "Save move" else "Add appointment",
+                    primary = true,
+                    tone = if (isEdit) LivingTone.MOVE else LivingTone.GO,
+                ) {
+                    val cleanTitle = title.trim()
+                    if (!isEdit && cleanTitle.isEmpty()) {
+                        error = "Enter a title"
+                        return@LivingButton
+                    }
+                    val parsedDay = RoutineSchedule.Day.parse(dateIso.trim())
+                    if (parsedDay == null) {
+                        error = "Invalid date — use YYYY-MM-DD"
+                        return@LivingButton
+                    }
+                    val startMin = parseHmMinutes(startHm)
+                    if (startMin == null) {
+                        error = "Invalid start time — use HH:MM (24h)"
+                        return@LivingButton
+                    }
+                    val startsMs = dayTimeToEpochMs(parsedDay, startMin)
+                    val endsMs = when (endMode) {
+                        EndMode.LENGTH -> {
+                            val mins = lengthMinText.trim().toIntOrNull()
+                            if (mins == null || mins <= 0) {
+                                error = "Enter length in minutes (e.g. 60)"
+                                return@LivingButton
+                            }
+                            startsMs + mins * 60_000L
+                        }
+                        EndMode.END_TIME -> {
+                            val endMin = parseHmMinutes(endHm)
+                            if (endMin == null || endMin <= startMin) {
+                                error = "End time must be after start time (HH:MM)"
+                                return@LivingButton
+                            }
+                            dayTimeToEpochMs(parsedDay, endMin)
+                        }
+                    }
+                    val prepMin = if (prepText.isBlank()) {
+                        null
+                    } else {
+                        val p = prepText.trim().toIntOrNull()
+                        if (p == null || p < 0) {
+                            error = "Prep minutes must be a number"
+                            return@LivingButton
+                        }
+                        p.takeIf { it > 0 }
+                    }
+                    onSave(cleanTitle, startsMs, endsMs, repeat, prepMin)
+                }
+                LivingButton("Close", onClick = onClose)
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+}
+
+private fun todayLocalDay(): RoutineSchedule.Day {
+    val c = Calendar.getInstance()
+    return RoutineSchedule.Day(
+        c.get(Calendar.YEAR),
+        c.get(Calendar.MONTH) + 1,
+        c.get(Calendar.DAY_OF_MONTH),
+    )
+}
+
+private fun dayTimeToEpochMs(day: RoutineSchedule.Day, minuteOfDay: Int): Long {
+    val c = Calendar.getInstance()
+    c.set(day.year, day.month - 1, day.day, minuteOfDay / 60, minuteOfDay % 60, 0)
+    c.set(Calendar.MILLISECOND, 0)
+    return c.timeInMillis
+}
+
+private fun localMinuteOf(ms: Long): Int {
+    val c = Calendar.getInstance().apply { timeInMillis = ms }
+    return c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)
+}
+
+private fun shortDateText(ms: Long): String {
+    val c = Calendar.getInstance().apply { timeInMillis = ms }
+    val month = MONTH_SHORT[c.get(Calendar.MONTH)]
+    val day = c.get(Calendar.DAY_OF_MONTH)
+    return "$month $day"
+}
+
+private fun formatHeaderDay(day: RoutineSchedule.Day, today: RoutineSchedule.Day): String {
+    val label = "${WEEKDAY_SHORT[day.isoDow - 1]}, ${MONTH_SHORT[day.month - 1]} ${day.day}"
+    return if (day == today) "Today · $label" else label
+}
+
+private fun parseHmMinutes(raw: String): Int? {
+    val m = Regex("""^(\d{1,2}):(\d{2})$""").matchEntire(raw.trim()) ?: return null
+    val h = m.groupValues[1].toInt()
+    val mi = m.groupValues[2].toInt()
+    return if (h in 0..23 && mi in 0..59) h * 60 + mi else null
+}

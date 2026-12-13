@@ -1,13 +1,18 @@
 package com.kbhatiya999.jarvis.living
 
 import com.kbhatiya999.jarvis.core.Jarvis
+import com.kbhatiya999.jarvis.core.memory.AreaHealth
 import com.kbhatiya999.jarvis.core.memory.AttentionKind
+import com.kbhatiya999.jarvis.core.memory.CalendarSchedule
+import com.kbhatiya999.jarvis.core.memory.ChecklistLines
 import com.kbhatiya999.jarvis.core.memory.Contract
 import com.kbhatiya999.jarvis.core.memory.DirectKnob
 import com.kbhatiya999.jarvis.core.memory.NowPicker
 import com.kbhatiya999.jarvis.core.memory.ParaTree
 import com.kbhatiya999.jarvis.core.memory.ReorgRequest
+import com.kbhatiya999.jarvis.core.memory.Reviews
 import com.kbhatiya999.jarvis.core.memory.RoutineSchedule
+import com.kbhatiya999.jarvis.core.memory.TieredWall
 import com.kbhatiya999.jarvis.core.memory.Urgency
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
 import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
@@ -38,160 +43,396 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
     private var snoozeLoaded = false
     private val snoozedUntil = LinkedHashMap<String, Long>()
     private val doneTodayLocal = LinkedHashMap<String, Long>()
+    private val checklistBodyCache = LinkedHashMap<String, String>()
 
-    override fun today(): TodaySnapshot {
+    /** 86/1.3 What the calendar is made of, read once from the phone copy. Expanding it into days is pure, so it can run off the main thread. */
+    internal class CalendarSources(
+        val nowMs: Long,
+        val today: RoutineSchedule.Day,
+        val nowMin: Int,
+        val appointments: kotlin.collections.List<CalendarSchedule.SourceAppointment>,
+        val deadlines: kotlin.collections.List<CalendarSchedule.SourceDeadline>,
+    )
+
+    internal fun calendarSources(): CalendarSources {
+        val nowMs = jarvis.platform.nowMillis()
+        val todayIso = clock.localDate(nowMs)
+        val todayDay = RoutineSchedule.Day.parse(todayIso) ?: RoutineSchedule.Day(2026, 1, 1)
+        val startOfTodayMs = clock.parseLocal("${todayIso}T00:00") ?: (nowMs - DAY_MS)
+        val nowMin = localMinuteOfDay(nowMs)
+
+        val ws = memory.currentWorkingSet()
+        val allCat = memory.livingCatalogue()
+        val cat = allCat.filter { !it.archived }
+        val catById = cat.associateBy { it.id }
+        val doneLocal = activeDoneTodayIds(startOfTodayMs)
+
+        val closedApptIds = allCat
+            .filter {
+                "Appointment" in it.kinds &&
+                    (it.archived || it.visibility == "vault" || it.status in setOf("dropped", "done", "declined", "lapsed"))
+            }
+            .mapTo(HashSet()) { it.id }
+
+        val apptsById = LinkedHashMap<String, CalendarSchedule.SourceAppointment>()
+        ws?.appointments.orEmpty().forEach { a ->
+            val id = a.id ?: return@forEach
+            val ms = a.atMs ?: return@forEach
+            if (id in closedApptIds || a.visibility == "vault") return@forEach
+            val cEntry = catById[id]
+            apptsById[id] = CalendarSchedule.SourceAppointment(
+                id = id,
+                title = a.title,
+                startsMs = ms,
+                endsMs = a.endMs ?: cEntry?.endsMs,
+                repeat = a.repeat ?: cEntry?.repeat,
+                prepLeadMin = a.prepLeadMin ?: cEntry?.prepLeadMin,
+                visibility = a.visibility,
+                code = a.code ?: cEntry?.code,
+            )
+        }
+        cat.forEach { e ->
+            if ("Appointment" !in e.kinds || e.id in closedApptIds || e.id in apptsById) return@forEach
+            if (e.visibility == "vault" || e.status !in listOf(null, "active", "waiting")) return@forEach
+            val starts = e.startsMs ?: e.dueMs ?: return@forEach
+            apptsById[e.id] = CalendarSchedule.SourceAppointment(
+                id = e.id,
+                title = e.title,
+                startsMs = starts,
+                endsMs = e.endsMs,
+                repeat = e.repeat,
+                prepLeadMin = e.prepLeadMin,
+                visibility = e.visibility,
+                code = e.code,
+            )
+        }
+        memory.horizon.value.appointments.forEach { h ->
+            if (h.id in closedApptIds || h.id in apptsById || h.visibility == "vault") return@forEach
+            apptsById[h.id] = CalendarSchedule.SourceAppointment(
+                id = h.id,
+                title = h.title,
+                startsMs = h.atMs,
+                endsMs = h.endMs,
+                repeat = h.repeat,
+                prepLeadMin = h.prepLeadMin,
+                visibility = h.visibility,
+            )
+        }
+
+        val closedWantIds = allCat
+            .filter {
+                ("Task" in it.kinds || "Project" in it.kinds) &&
+                    (it.archived || it.visibility == "vault" || it.status in setOf("done", "dropped", "declined", "lapsed") || it.waitingOn == "paused")
+            }
+            .mapTo(HashSet()) { it.id }
+
+        val deadlinesById = LinkedHashMap<String, CalendarSchedule.SourceDeadline>()
+        ws?.deadlines.orEmpty().forEach { d ->
+            val due = d.dueMs ?: return@forEach
+            if (d.id in doneLocal || d.id in closedWantIds || d.waitingOn == "paused" || d.visibility == "vault") return@forEach
+            val cEntry = catById[d.id]
+            val isTask = cEntry?.let { "Project" !in it.kinds } ?: true
+            deadlinesById[d.id] = CalendarSchedule.SourceDeadline(
+                id = d.id,
+                title = d.title,
+                dueMs = due,
+                hard = d.hard,
+                repeat = d.repeat ?: cEntry?.repeat,
+                isTask = isTask,
+                visibility = d.visibility,
+                code = d.code ?: cEntry?.code,
+                homeId = cEntry?.let(::projectIdFor),
+                homeTitle = cEntry?.home,
+            )
+        }
+        cat.forEach { e ->
+            if (e.id in doneLocal || e.id in closedWantIds || e.id in deadlinesById) return@forEach
+            if (("Task" !in e.kinds && "Project" !in e.kinds) || "Appointment" in e.kinds) return@forEach
+            if (e.visibility == "vault" || e.status !in listOf(null, "active", "waiting")) return@forEach
+            val due = e.dueMs ?: return@forEach
+            deadlinesById[e.id] = CalendarSchedule.SourceDeadline(
+                id = e.id,
+                title = e.title,
+                dueMs = due,
+                hard = e.dueKind == "hard",
+                repeat = e.repeat,
+                isTask = "Project" !in e.kinds,
+                visibility = e.visibility,
+                code = e.code,
+                homeId = projectIdFor(e),
+                homeTitle = e.home,
+            )
+        }
+
+        return CalendarSources(nowMs, todayDay, nowMin, apptsById.values.toList(), deadlinesById.values.toList())
+    }
+
+    internal fun expandCalendar(sources: CalendarSources, day: RoutineSchedule.Day) = CalendarSchedule.expandDay(
+        day = day,
+        today = sources.today,
+        nowMin = sources.nowMin,
+        appointments = sources.appointments,
+        deadlines = sources.deadlines,
+        localDate = clock::localDate,
+        localMinuteOfDay = ::localMinuteOfDay,
+        toEpochMs = ::toEpochMs,
+    )
+
+    override fun calendarDay(dateIso: String): CalendarDaySnapshot {
+        val sources = calendarSources()
+        val todayDay = sources.today
+        val expanded = expandCalendar(sources, RoutineSchedule.Day.parse(dateIso) ?: todayDay)
+
+        val reviewDue = if (expanded.day == todayDay) {
+            memory.reviewsVisible().firstOrNull { it.kind == Reviews.Kind.WEEK }?.let { due ->
+                ReviewDueBanner(key = due.key, label = due.title, detail = due.why)
+            }
+        } else null
+
+        return CalendarDaySnapshot(
+            dateIso = expanded.day.toString(),
+            isToday = expanded.day == todayDay,
+            appointments = expanded.appointments.map { a ->
+                CalendarAppointmentRow(
+                    id = a.id,
+                    title = a.title,
+                    occurrenceStartMs = a.occurrenceStartMs,
+                    occurrenceEndMs = a.occurrenceEndMs,
+                    startMin = a.startMin,
+                    endMin = a.endMin,
+                    leaveMin = a.leaveMin,
+                    repeat = a.repeat,
+                    prepLeadMin = a.prepLeadMin,
+                    seriesStartsMs = a.seriesStartsMs,
+                    seriesEndsMs = a.seriesEndsMs,
+                )
+            },
+            hardDeadlines = expanded.hardDeadlines.map { it.toRow() },
+            dueTasks = expanded.dueTasks.map { it.toRow() },
+            missedHardDeadlines = expanded.missedHardDeadlines.map { it.toRow() },
+            gaps = expanded.gaps.map { CalendarGapRow(it.startMin, it.endMin, it.label) },
+            reviewDue = reviewDue,
+            status = currentSyncStatus(),
+        )
+    }
+
+    override fun todayDoneCount(): Int {
         val nowMs = jarvis.platform.nowMillis()
         val ws = memory.currentWorkingSet()
         val dayStr = clock.localDate(nowMs)
         val startOfDayMs = clock.parseLocal("${dayStr}T00:00") ?: (nowMs - DAY_MS)
-        val cat = memory.livingCatalogue().filter { !it.archived }
-        val catById = cat.associateBy { it.id }
-
-        val snoozed = activeSnoozeIds(nowMs)
+        val catById = memory.livingCatalogue().filter { !it.archived }.associateBy { it.id }
         val doneLocal = activeDoneTodayIds(startOfDayMs)
-        val hiddenIds = memory.blockedNowIds.value + snoozed + doneLocal
+        return countDoneToday(ws, startOfDayMs, catById, doneLocal)
+    }
 
-        val hurdles = ws?.hurdles.orEmpty()
-        val state = memory.nowState()
-
-        val activeDeadlines = ws?.deadlines.orEmpty()
-            .asSequence()
-            .filter { it.id !in hiddenIds }
-            .filter { it.horizon != "future" }
-            .filterNot { it.waitingOn == "paused" }
-            .filterNot { NowPicker.isStaleUndatedNudge(it, nowMs) }
-            .sortedWith(
-                compareByDescending<WorkingSet.Deadline> { it.slipping(nowMs) }
-                    .thenByDescending { it.urgency(nowMs) >= Urgency.MAX }
-                    .thenByDescending { it.horizon == "today" }
-                    .thenByDescending { it.urgency(nowMs) }
-                    .thenByDescending { it.hard }
-                    .thenByDescending { it.criticality }
-                    .thenBy { it.dueMs ?: Long.MAX_VALUE }
-                    .thenBy { it.title.lowercase() },
-            )
-            .toList()
-
-        fun detailFor(id: String, title: String, dueMs: Long?, hard: Boolean, slipping: Boolean): String? {
-            val h = hurdles.firstOrNull { it.matches(id, title) }
-            if (h != null) {
-                val way = h.ways.firstOrNull()?.let { " — $it" }.orEmpty()
-                return "Hurdle: ${h.title}$way"
+    override fun areas(): List<AreaPlaceholderRow> {
+        val nowMs = jarvis.platform.nowMillis()
+        val cat = memory.livingCatalogue().filter { !it.archived && it.visibility != "vault" }
+        val projects = cat.filter { "Project" in it.kinds && it.status in listOf(null, "active", "waiting") }
+        return cat
+            .filter { "Area" in it.kinds }
+            .sortedBy { it.title.lowercase() }
+            .map { area ->
+                AreaPlaceholderRow(
+                    id = area.id,
+                    title = area.title,
+                    projectCount = projects.count { it.servesId == area.id || it.homeId == area.id },
+                    reviewedAgo = area.reviewedMs?.let { ageWords(nowMs - it) },
+                )
             }
-            memory.itemDepends(id)?.let { return it }
-            return dueMs?.let {
-                val base = shortWhen(it, nowMs)
-                when {
-                    slipping -> "Slipping · $base"
-                    hard -> "Hard · $base"
-                    else -> base
-                }
+    }
+
+    override fun areaStatuses(): List<AreaRow> {
+        val nowMs = jarvis.platform.nowMillis()
+        val todayIso = clock.localDate(nowMs)
+        val startOfTodayMs = clock.parseLocal("${todayIso}T00:00") ?: (nowMs - DAY_MS)
+        val ws = memory.currentWorkingSet()
+        val cat = memory.livingCatalogue()
+        val localActivity = buildLocalActivityMap(startOfTodayMs)
+        return AreaHealth.evaluateStatuses(cat, ws, nowMs, startOfTodayMs, localActivity).map { s ->
+            AreaRow(
+                id = s.id,
+                title = s.title,
+                tone = s.tone,
+                reason = s.reason,
+                projectCount = s.projectCount,
+                nextActionCount = s.nextActionCount,
+                quietOk = s.quietOk,
+                standard = s.standard,
+            )
+        }
+    }
+
+    override fun areaDetail(id: String): AreaDetail? {
+        val cleanId = id.trim()
+        if (cleanId.isEmpty()) return null
+        val area = areaStatuses().firstOrNull { it.id == cleanId } ?: return null
+        val nowMs = jarvis.platform.nowMillis()
+        val snoozed = activeSnoozeIds(nowMs)
+        val cat = memory.livingCatalogue().filter { !it.archived && it.visibility != "vault" }
+        val areaProjects = cat.filter { "Project" in it.kinds && (it.servesId == cleanId || it.homeId == cleanId) }
+        val projectIds = areaProjects.mapTo(HashSet()) { it.id }
+        val openProjects = areaProjects
+            .filter { it.status in listOf(null, "active", "waiting") && it.waitingOn != "paused" }
+            .sortedWith(compareByDescending<CatalogueEntry> { it.criticality }.thenBy { it.dueMs ?: Long.MAX_VALUE }.thenBy { it.title.lowercase() })
+            .map { p ->
+                val open = p.nextActions ?: p.openTasks ?: 0
+                val trailing = if (open == 0) "No next action" else "$open open"
+                ListRow(
+                    id = p.id,
+                    title = p.title,
+                    detail = p.outcome?.take(60),
+                    trailing = trailing,
+                    opensProject = true,
+                )
             }
-        }
+        val nextActions = activeNextActionEntries(cat, snoozed)
+            .filter { it.homeId == cleanId || it.homeId in projectIds }
+            .map { e ->
+                val ctx = e.fit?.trim()?.lowercase()?.takeIf { it.isNotBlank() } ?: "anywhere"
+                ListRow(
+                    id = e.id,
+                    title = e.title,
+                    detail = listOfNotNull(e.home?.takeIf { e.homeId != cleanId }, ctx).joinToString(" · ").ifBlank { null },
+                    trailing = e.dueMs?.let { shortWhen(it, nowMs) },
+                    opensProject = false,
+                )
+            }
+        return AreaDetail(area = area, projects = openProjects, nextActions = nextActions)
+    }
 
-        fun taskRowFromPick(p: NowPicker.ActionPick): TaskRow {
-            val entry = catById[p.id]
-            return TaskRow(
-                id = p.id,
-                title = p.title,
-                detail = p.tip ?: p.dueLine,
-                dueMs = p.dueMs,
-                hard = p.hard,
-                fit = p.fit ?: entry?.fit,
-                kind = entry?.let { ParaTree.kindOf(it) } ?: "Task",
-                projectId = projectIdFor(entry),
+    override fun resources(): List<ResourceRow> {
+        val cat = memory.livingCatalogue().filter { !it.archived && it.visibility != "vault" }
+        return cat
+            .filter { "Resource" in it.kinds && it.status !in setOf("done", "dropped", "archived") }
+            .sortedBy { it.title.lowercase() }
+            .map { res ->
+                val notes = cat
+                    .filter { it.homeId == res.id && "Checklist" !in it.kinds }
+                    .sortedBy { it.title.lowercase() }
+                    .map { n ->
+                        ListRow(
+                            id = n.id,
+                            title = n.title,
+                            detail = (n.body ?: n.originQuote)?.lineSequence()?.firstOrNull()?.take(80),
+                            trailing = ParaTree.kindOf(n),
+                            actionable = false,
+                            body = n.body,
+                        )
+                    }
+                ResourceRow(
+                    id = res.id,
+                    title = res.title,
+                    topic = res.home,
+                    notes = notes,
+                )
+            }
+    }
+
+    override fun archiveItems(): List<ListRow> = memory.livingCatalogue()
+        .filter { it.archived && it.visibility != "vault" && "Person" !in it.kinds }
+        .sortedByDescending { it.updatedMs }
+        .map { a ->
+            ListRow(
+                id = a.id,
+                title = a.title,
+                detail = a.home,
+                trailing = ParaTree.kindOf(a),
+                actionable = false,
+                body = a.body,
             )
         }
 
-        fun taskRowFromDeadline(d: WorkingSet.Deadline): TaskRow {
-            val entry = catById[d.id]
-            val slip = d.slipping(nowMs)
-            return TaskRow(
-                id = d.id,
-                title = d.title,
-                detail = detailFor(d.id, d.title, d.dueMs, d.hard, slip),
-                dueMs = d.dueMs,
-                hard = d.hard,
-                fit = d.fit ?: entry?.fit,
-                kind = entry?.let { ParaTree.kindOf(it) } ?: "Task",
-                projectId = projectIdFor(entry),
-            )
-        }
-
-        fun taskRowFromCatalogue(e: CatalogueEntry): TaskRow = TaskRow(
-            id = e.id,
-            title = e.title,
-            detail = e.home ?: memory.itemDepends(e.id) ?: e.dueMs?.let { shortWhen(it, nowMs) },
-            dueMs = e.dueMs,
-            hard = e.dueKind == "hard",
-            fit = e.fit,
-            kind = ParaTree.kindOf(e),
-            projectId = projectIdFor(e),
+    override fun listsAttention(): ListsAttention {
+        val qv = memory.queueView()
+        return ListsAttention(
+            signedOut = memory.isMemorySignedOut(),
+            failedWrites = qv.failedWrites,
+            needsAsking = qv.needsAskingCount,
+            skillWarning = qv.skillWarning,
+            authIssues = qv.authIssues.map { it.line },
         )
+    }
 
-        val fallbackNowEntry = cat.firstOrNull {
-            it.id !in hiddenIds &&
-                (it.status == null || it.status == "active") &&
-                "Task" in it.kinds &&
-                it.horizon == "today"
-        }
+    override fun inboxCount(): Int {
+        val ws = memory.currentWorkingSet()
+        return maxOf(inboxRows(ws).size, (ws?.unsortedRaw ?: 0) + (ws?.unsortedInbox ?: 0))
+    }
 
-        val primaryPick = state.primary?.takeIf { it.id !in hiddenIds }
-        val nowRow: TaskRow? = when {
-            primaryPick != null -> taskRowFromPick(primaryPick)
-            activeDeadlines.isNotEmpty() -> taskRowFromDeadline(activeDeadlines.first())
-            fallbackNowEntry != null -> taskRowFromCatalogue(fallbackNowEntry)
-            else -> null
-        }
-
-        val usedIds = HashSet<String>()
-        nowRow?.id?.let { usedIds += it }
-
-        val slippingRows = activeDeadlines
-            .filter { it.id !in usedIds && (it.slipping(nowMs) || (it.dueMs != null && it.dueMs!! < nowMs)) }
-            .take(5)
-            .map { d ->
-                usedIds += d.id
-                taskRowFromDeadline(d)
-            }
-
-        val laterFromDeadlines = activeDeadlines
-            .filter { it.id !in usedIds }
-            .map { d ->
-                usedIds += d.id
-                taskRowFromDeadline(d)
-            }
-
-        val laterFromCat = if (laterFromDeadlines.size < 6) {
-            cat.asSequence()
-                .filter {
-                    it.id !in hiddenIds &&
-                        it.id !in usedIds &&
-                        (it.status == null || it.status == "active") &&
-                        "Task" in it.kinds &&
-                        it.horizon == "today"
+    override fun projectsList(): List<ListRow> {
+        val nowMs = jarvis.platform.nowMillis()
+        val cat = memory.livingCatalogue().filter { !it.archived && it.visibility != "vault" }
+        return cat
+            .filter { "Project" in it.kinds && it.status in listOf(null, "active", "waiting") && it.waitingOn != "paused" }
+            .sortedWith(compareByDescending<CatalogueEntry> { it.criticality }.thenBy { it.dueMs ?: Long.MAX_VALUE }.thenBy { it.title.lowercase() })
+            .map { p ->
+                val open = p.nextActions ?: p.openTasks ?: 0
+                val trailing = when {
+                    open == 0 -> "No next action"
+                    p.dueMs != null -> "$open open · ${shortWhen(p.dueMs!!, nowMs)}"
+                    else -> "$open open"
                 }
-                .sortedWith(compareBy<CatalogueEntry> { it.dueMs ?: Long.MAX_VALUE }.thenBy { it.title.lowercase() })
-                .take(6 - laterFromDeadlines.size)
-                .map { taskRowFromCatalogue(it) }
-                .toList()
-        } else emptyList()
+                ListRow(
+                    id = p.id,
+                    title = p.title,
+                    detail = listOfNotNull(p.home, p.outcome?.take(60)).joinToString(" · ").ifBlank { null },
+                    trailing = trailing,
+                    opensProject = true,
+                )
+            }
+    }
 
-        val laterRows = (laterFromDeadlines + laterFromCat).take(6)
+    override fun somedayItems(): List<ListRow> {
+        val cat = memory.livingCatalogue().filter { !it.archived && it.visibility != "vault" }
+        return cat
+            .filter {
+                it.horizon == "future" &&
+                    "Area" !in it.kinds &&
+                    "Checklist" !in it.kinds &&
+                    it.status in listOf(null, "active", "waiting") &&
+                    it.waitingOn != "paused"
+            }
+            .sortedBy { it.title.lowercase() }
+            .map { f ->
+                ListRow(
+                    id = f.id,
+                    title = f.title,
+                    detail = f.home,
+                    trailing = if ("Project" in f.kinds) "Project" else null,
+                    opensProject = "Project" in f.kinds,
+                )
+            }
+    }
 
-        val routines = todayRoutines(ws, dayStr, startOfDayMs, catById, doneLocal)
-        val doneToday = countDoneToday(ws, startOfDayMs, catById, doneLocal)
-        val openToday = (if (nowRow != null) 1 else 0) + slippingRows.size + laterRows.size + routines.size
+    override fun checklists(): List<ChecklistRow> {
+        val cat = memory.livingCatalogue().filter { !it.archived && it.visibility != "vault" }
+        return cat
+            .filter { "Checklist" in it.kinds && it.status !in listOf("done", "dropped", "archived") }
+            .sortedBy { it.title.lowercase() }
+            .map { c ->
+                ChecklistRow(
+                    id = c.id,
+                    title = c.title,
+                    home = c.home,
+                    body = resolvedChecklistBody(c),
+                )
+            }
+    }
 
-        return TodaySnapshot(
-            now = nowRow,
-            slipping = slippingRows,
-            later = laterRows,
-            routines = routines,
-            doneToday = doneToday,
-            plannedToday = doneToday + openToday,
-            status = currentSyncStatus(),
-        )
+    override suspend fun fetchChecklistBodies(ids: List<String>): Map<String, String> {
+        val cleanIds = ids.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (cleanIds.isEmpty()) return emptyMap()
+        val fetched = memory.livingFetchChecklistBodies(cleanIds)
+        val out = LinkedHashMap<String, String>()
+        synchronized(lock) {
+            for (id in cleanIds) {
+                val pending = pendingChecklistBody(id)
+                val body = pending ?: fetched[id]?.also { checklistBodyCache[id] = it } ?: checklistBodyCache[id]
+                if (body != null) out[id] = body
+            }
+        }
+        return out
     }
 
     override fun hub(): List<HubRow> {
@@ -214,7 +455,6 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         ).joinToString(" · ").ifBlank { if (activeTasks.isEmpty()) "All clear" else "${activeTasks.size} anywhere" }
 
         val datedCount = datedCalendarItems(cat, ws).size
-        val routineCount = (ws?.routines.orEmpty() + ws?.ruleRoutines.orEmpty()).distinctBy { it.id }.size
 
         val waitingCount = waitingItems(ws, cat).size
 
@@ -231,17 +471,12 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
             activeTasks.isEmpty() -> "Nothing waiting"
             else -> contextSummary
         }
-        val calDetail = when {
-            datedCount == 0 && routineCount == 0 -> "No dates or routines"
-            routineCount == 0 -> "$datedCount dated"
-            datedCount == 0 -> "$routineCount routines"
-            else -> "$datedCount dated · $routineCount routines"
-        }
+        val calDetail = if (datedCount == 0) "No dates" else "$datedCount dated"
 
         return listOf(
             HubRow(ListKind.INBOX, inboxCount, if (inboxCount == 0) "Clear" else "$inboxCount to sort"),
             HubRow(ListKind.NEXT_ACTIONS, activeTasks.size, nextDetail),
-            HubRow(ListKind.CALENDAR, datedCount + routineCount, calDetail),
+            HubRow(ListKind.CALENDAR, datedCount, calDetail),
             HubRow(ListKind.WAITING, waitingCount, if (waitingCount == 0) "Nothing waiting" else "$waitingCount waiting"),
             HubRow(ListKind.HORIZONS, projects.size, "${projects.size} projects · ${areas.size} areas"),
             HubRow(
@@ -289,11 +524,17 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
 
             ListKind.NEXT_ACTIONS -> {
                 val tasks = activeNextActionEntries(cat, snoozed)
+                fun fitOf(e: CatalogueEntry): String = when (e.fit?.trim()?.lowercase()) {
+                    "desk" -> "desk"
+                    "home" -> "home"
+                    "calls" -> "calls"
+                    else -> "anywhere"
+                }
                 val groups = listOf(
-                    "At desk" to tasks.filter { it.fit == "desk" },
-                    "At home" to tasks.filter { it.fit == "home" },
-                    "Calls" to tasks.filter { it.fit == "calls" },
-                    "Anywhere" to tasks.filter { it.fit == "anywhere" || it.fit.isNullOrBlank() },
+                    "desk" to tasks.filter { fitOf(it) == "desk" },
+                    "home" to tasks.filter { fitOf(it) == "home" },
+                    "calls" to tasks.filter { fitOf(it) == "calls" },
+                    "anywhere" to tasks.filter { fitOf(it) == "anywhere" },
                 ).mapNotNull { (title, entries) ->
                     if (entries.isEmpty()) null
                     else ListSection(
@@ -326,29 +567,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                         opensProject = item.isProject,
                     )
                 }
-                val routineRows = (ws?.routines.orEmpty() + ws?.ruleRoutines.orEmpty())
-                    .distinctBy { it.id }
-                    .sortedWith(compareBy<WorkingSet.Routine> { it.winStart ?: Long.MAX_VALUE }.thenBy { it.title.lowercase() })
-                    .map { r ->
-                        val window = formatWindow(r.winStart, r.winEnd) ?: r.timeAnchor
-                        val streak = computeStreak(r, dayStr)
-                        val detail = listOfNotNull(
-                            window,
-                            if (r.essential) "Essential" else null,
-                            streak.takeIf { it > 0 }?.let { "${it}d streak" },
-                        ).joinToString(" · ").ifBlank { null }
-                        ListRow(
-                            id = r.id,
-                            title = r.title,
-                            detail = detail,
-                            trailing = r.reported?.replaceFirstChar { it.uppercase() } ?: "Today",
-                            opensProject = false,
-                        )
-                    }
-                val sections = buildList {
-                    if (datedRows.isNotEmpty()) add(ListSection("Appointments & dates", datedRows))
-                    if (routineRows.isNotEmpty()) add(ListSection("Routines", routineRows))
-                }
+                val sections = if (datedRows.isEmpty()) emptyList() else listOf(ListSection("Appointments & dates", datedRows))
                 ListPage(
                     kind = ListKind.CALENDAR,
                     sections = sections,
@@ -787,6 +1006,92 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         return if (wroteDirect) Outcome.APPLIED else Outcome.SAVED_WILL_SYNC
     }
 
+    override fun makeSmaller(id: String, title: String): Outcome {
+        val cleanTitle = title.trim().ifEmpty { id.trim() }
+        val text = "Make a smaller first step for \"$cleanTitle\" (id ${id.trim()})"
+        val wroteDirect = memory.livingCapture(text)
+        return if (wroteDirect) Outcome.APPLIED else Outcome.SAVED_WILL_SYNC
+    }
+
+    override fun swapForToday(id: String): Outcome {
+        val cleanId = id.trim()
+        if (cleanId.isEmpty()) return Outcome.APPLIED
+        val nowMs = jarvis.platform.nowMillis()
+        val tomorrow = clock.localDate(nowMs + DAY_MS)
+        val untilMs = clock.parseLocal("${tomorrow}T00:00") ?: (nowMs + 12 * 3_600_000L)
+        setSnoozedUntil(cleanId, untilMs)
+        return Outcome.APPLIED
+    }
+
+    override fun block(id: String, title: String, reason: String): Outcome {
+        val cleanId = id.trim()
+        if (cleanId.isEmpty()) return Outcome.SAVED_WILL_SYNC
+        clearSnooze(cleanId)
+        memory.blockItem(cleanId, title, reason)
+        return if (memory.livingCanWriteDirect() && !memory.wall) Outcome.APPLIED else Outcome.SAVED_WILL_SYNC
+    }
+
+    override fun toggleChecklistLine(id: String, lineIndex: Int): Outcome {
+        val cleanId = id.trim()
+        if (cleanId.isEmpty()) return Outcome.SAVED_WILL_SYNC
+        val entry = memory.livingCatalogue().firstOrNull { it.id == cleanId && "Checklist" in it.kinds }
+            ?: return Outcome.SAVED_WILL_SYNC
+        val curBody = resolvedChecklistBody(entry) ?: return Outcome.SAVED_WILL_SYNC
+        val nextBody = ChecklistLines.toggleLine(curBody, lineIndex)
+        if (nextBody == curBody) return Outcome.APPLIED
+        synchronized(lock) { checklistBodyCache[cleanId] = nextBody }
+        val canOnline = memory.livingCanWriteDirect()
+        val ok = memory.livingUpdateChecklistBody(cleanId, nextBody, "Checklist line toggled")
+        return if (ok && canOnline) Outcome.APPLIED else Outcome.SAVED_WILL_SYNC
+    }
+
+    override fun uncheckAllChecklist(id: String): Outcome {
+        val cleanId = id.trim()
+        if (cleanId.isEmpty()) return Outcome.SAVED_WILL_SYNC
+        val entry = memory.livingCatalogue().firstOrNull { it.id == cleanId && "Checklist" in it.kinds }
+            ?: return Outcome.SAVED_WILL_SYNC
+        val curBody = resolvedChecklistBody(entry) ?: return Outcome.SAVED_WILL_SYNC
+        val nextBody = ChecklistLines.uncheckAll(curBody)
+        if (nextBody == curBody) return Outcome.APPLIED
+        synchronized(lock) { checklistBodyCache[cleanId] = nextBody }
+        val canOnline = memory.livingCanWriteDirect()
+        val ok = memory.livingUpdateChecklistBody(cleanId, nextBody, "Unchecked all checklist items")
+        return if (ok && canOnline) Outcome.APPLIED else Outcome.SAVED_WILL_SYNC
+    }
+
+    override fun createAppointment(
+        title: String,
+        startsMs: Long,
+        endsMs: Long?,
+        repeat: String?,
+        prepLeadMin: Int?,
+    ): Outcome {
+        val canOnline = memory.livingCanWriteDirect()
+        val id = memory.livingCreateAppointment(title, startsMs, endsMs, repeat, prepLeadMin)
+        if (id != null) com.kbhatiya999.jarvis.appointmentsChanged()
+        return if (id != null && canOnline) Outcome.APPLIED else Outcome.SAVED_WILL_SYNC
+    }
+
+    override fun moveAppointment(
+        id: String,
+        startsMs: Long,
+        endsMs: Long?,
+        repeat: String?,
+        prepLeadMin: Int?,
+    ): Outcome {
+        val canOnline = memory.livingCanWriteDirect()
+        val ok = memory.livingMoveAppointment(id, startsMs, endsMs, repeat, prepLeadMin)
+        if (ok) com.kbhatiya999.jarvis.appointmentsChanged()
+        return if (ok && canOnline) Outcome.APPLIED else Outcome.SAVED_WILL_SYNC
+    }
+
+    override fun cancelAppointment(id: String): Outcome {
+        val canOnline = memory.livingCanWriteDirect()
+        val ok = memory.livingCancelAppointment(id)
+        if (ok) com.kbhatiya999.jarvis.appointmentsChanged()
+        return if (ok && canOnline) Outcome.APPLIED else Outcome.SAVED_WILL_SYNC
+    }
+
     // ---- Helpers ----
 
     private fun currentSyncStatus(): SyncStatus {
@@ -803,63 +1108,28 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         else -> null
     }
 
-    private fun todayRoutines(
-        ws: WorkingSet?,
-        dayStr: String,
-        startOfDayMs: Long,
-        catById: Map<String, CatalogueEntry>,
-        doneLocal: Set<String>,
-    ): List<RoutineRow> {
-        if (ws == null) return emptyList()
-        val slots = RoutineSchedule.slots(
-            ws,
-            dayStr,
-            startOfDayMs,
-            clock::localDate,
-            memory.effectiveAnchors(),
-            memory.settings.freeFromHour,
-            memory.settings.sleepHours,
-        )
-        val slotById = slots.associateBy { it.routineId }
-        val sameDay = clock.localDate(ws.readAt) == dayStr
-        return (ws.routines + ws.ruleRoutines)
-            .distinctBy { it.id }
-            .filter { r ->
-                val slot = slotById[r.id] ?: return@filter false
-                val reported = if (sameDay) r.reported else slot.reported
-                r.id !in doneLocal && (reported == null || reported !in Contract.CLOSING_RESULTS)
-            }
-            .sortedWith(compareBy<WorkingSet.Routine> { slotById[it.id]?.startMs ?: Long.MAX_VALUE }.thenBy { it.title.lowercase() })
-            .map { r ->
-                val slot = slotById[r.id]
-                val winStart = r.winStart?.toInt() ?: slot?.startMs?.let { ((it - startOfDayMs) / 60_000L).toInt() }
-                val winEnd = r.winEnd?.toInt() ?: slot?.endMs?.let { ((it - startOfDayMs) / 60_000L).toInt() }
-                RoutineRow(
-                    id = r.id,
-                    title = r.title,
-                    winStartMin = winStart,
-                    winEndMin = winEnd,
-                    streak = computeStreak(r, dayStr),
-                    forming = catById[r.id]?.status == "forming",
-                )
-            }
+    private fun CalendarSchedule.ScheduledDeadline.toRow(): CalendarDeadlineRow = CalendarDeadlineRow(
+        id = id,
+        title = title,
+        dueMs = occurrenceDueMs,
+        hard = hard,
+        repeat = repeat,
+        isTask = isTask,
+        projectId = homeId,
+        homeTitle = homeTitle,
+    )
+
+    private fun localMinuteOfDay(ms: Long): Int {
+        val dateStr = clock.localDate(ms)
+        val midnight = clock.parseLocal("${dateStr}T00:00") ?: return clock.hour(ms) * 60
+        return ((ms - midnight) / 60_000L).toInt().coerceIn(0, 24 * 60 - 1)
     }
 
-    private fun computeStreak(r: WorkingSet.Routine, todayStr: String): Int {
-        val today = RoutineSchedule.Day.parse(todayStr) ?: return 0
-        val doneDays = r.reports
-            .asSequence()
-            .filter { it.type == "done" }
-            .mapNotNull { RoutineSchedule.Day.parse(it.day)?.epochDay }
-            .toSet()
-        if (doneDays.isEmpty()) return 0
-        var cursor = if (today.epochDay in doneDays) today.epochDay else today.epochDay - 1
-        var streak = 0
-        while (cursor in doneDays) {
-            streak++
-            cursor--
-        }
-        return streak
+    private fun toEpochMs(day: RoutineSchedule.Day, minOfDay: Int): Long? {
+        val m = minOfDay.coerceIn(0, 24 * 60 - 1)
+        val hh = (m / 60).toString().padStart(2, '0')
+        val mm = (m % 60).toString().padStart(2, '0')
+        return clock.parseLocal("${day}T$hh:$mm")
     }
 
     private fun countDoneToday(
@@ -941,10 +1211,17 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         return out
     }
 
-    private fun activeNextActionEntries(cat: List<CatalogueEntry>, snoozed: Set<String>): List<CatalogueEntry> =
-        cat.asSequence()
-            .filter { "Task" in it.kinds && (it.status == null || it.status == "active") && it.horizon != "future" }
-            .filter { it.id !in snoozed }
+    private fun activeNextActionEntries(cat: List<CatalogueEntry>, snoozed: Set<String>): List<CatalogueEntry> {
+        val blocked = memory.blockedNowIds.value
+        return cat.asSequence()
+            .filter {
+                "Task" in it.kinds &&
+                    "Checklist" !in it.kinds &&
+                    (it.status == null || it.status == "active") &&
+                    it.waitingOn != "paused" &&
+                    it.horizon != "future"
+            }
+            .filter { it.id !in snoozed && it.id !in blocked }
             .sortedWith(
                 compareByDescending<CatalogueEntry> { it.horizon == "today" }
                     .thenByDescending { it.essential }
@@ -953,6 +1230,35 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                     .thenBy { it.title.lowercase() },
             )
             .toList()
+    }
+
+    private fun pendingChecklistBody(id: String): String? =
+        (memory.queue.items() + memory.queue.setAside())
+            .lastOrNull { it.statement == TieredWall.DIRECT_CHECKLIST_BODY_STATEMENT && it.params.str("id") == id }
+            ?.params?.str("body")
+
+    private fun resolvedChecklistBody(entry: CatalogueEntry): String? =
+        pendingChecklistBody(entry.id)
+            ?: synchronized(lock) { checklistBodyCache[entry.id] }
+            ?: entry.body
+
+    private fun buildLocalActivityMap(startOfTodayMs: Long): Map<String, Long> {
+        val out = HashMap<String, Long>()
+        fun bump(id: String?, ms: Long) {
+            if (id.isNullOrBlank()) return
+            val prev = out[id] ?: 0L
+            if (ms > prev) out[id] = ms
+        }
+        synchronized(lock) {
+            doneTodayLocal.forEach { (id, ms) ->
+                if (ms >= startOfTodayMs) bump(id, ms)
+            }
+        }
+        memory.changes.all().forEach { c ->
+            if (!c.settled) bump(c.target.id, c.at)
+        }
+        return out
+    }
 
     private data class DatedCalItem(
         val id: String,

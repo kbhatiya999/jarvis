@@ -91,12 +91,11 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
         val percent = battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
         val carUi = context.getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_CAR
         val carLink = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP && Presence.looksLikeCar(it.productName?.toString()) }
-        val calendarOn = AndroidPlatform.jarvis(context).memory.settings.meetingSignal && AndroidCalendar.permitted(context)
         return Senses(
             canSpeak = whyNot == null, whyNot = whyNot, headphones = headphones, notes = notes,
             asleep = asleep, nextAlarmMs = context.getSystemService(AlarmManager::class.java)?.nextAlarmClock?.triggerTime,
-            inUse = screenOn && !locked, car = carUi || carLink, calendarOn = calendarOn,
-            inMeeting = calendarOn && Presence.inMeeting(AndroidCalendar.eventsAt(context, now), now), batteryLow = Presence.batteryLow(percent, charging),
+            inUse = screenOn && !locked, car = carUi || carLink,
+            batteryLow = Presence.batteryLow(percent, charging),
         )
     }
 

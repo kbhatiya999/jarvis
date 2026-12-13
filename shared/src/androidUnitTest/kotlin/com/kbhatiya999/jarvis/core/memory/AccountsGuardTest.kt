@@ -71,7 +71,6 @@ class AccountsGuardTest {
         for (title in listOf(
             "\"Microphone\"",
             "\"Notifications\"",
-            "\"Calendar\"",
             "\"Battery unrestricted\"",
             "\"Default Digital Assistant\"",
             "\"Notification access\"",

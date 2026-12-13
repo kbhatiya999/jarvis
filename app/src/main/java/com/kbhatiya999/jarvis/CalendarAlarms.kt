@@ -1,0 +1,146 @@
+package com.kbhatiya999.jarvis
+
+import android.content.Context
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import androidx.core.app.NotificationCompat
+import com.kbhatiya999.jarvis.core.memory.StealthMask
+import com.kbhatiya999.jarvis.core.JarvisLog
+import com.kbhatiya999.jarvis.living.LivingPhoneData
+import com.kbhatiya999.jarvis.core.memory.RoutineSchedule
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
+
+/** 86/1.3 The owner added, moved or cancelled an appointment: set the alarms again from the phone copy. */
+internal fun appointmentsChanged() = CalendarAlarms.again()
+
+/**
+ * 86/1.3 Exact alarms for appointments and hard deadlines of the next [DAYS] days. Every refresh replans all of them from what was just
+ * read, so a change that did not stamp `updated_at` is not lost. Reminders keep their own alarms. The plan is kept on the phone, so it
+ * can be set again after a restart and said when it goes off.
+ */
+object CalendarAlarms {
+    const val PREFIX = "cal:"
+    private const val DAYS = 14
+    private const val STORE = "calendar_alarms"
+    private const val CHANNEL = "jarvis_calendar"
+    /** A deadline with only a date is kept as the last minute of that day: it is said in the morning instead. */
+    private val DATE_ONLY: LocalTime = LocalTime.of(23, 59)
+    private val MORNING: LocalTime = LocalTime.of(9, 0)
+
+    private data class Alarm(val id: String, val atMs: Long, val title: String, val text: String)
+
+    /** The application, known once the app or the background tick has refreshed. */
+    private var app: Context? = null
+
+    /** One plan at a time, so an older one cannot overwrite a newer one. */
+    private val planning = Mutex()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    internal fun again() {
+        app?.let { context -> scope.launch { sync(context) } }
+    }
+
+    /** Reads everything upcoming again, then sets the alarms. Never throws. */
+    suspend fun refresh(context: Context) {
+        app = context.applicationContext
+        try {
+            val memory = AndroidPlatform.jarvis(context).memory
+            memory.refreshWorkingSet()
+            memory.refreshHorizonIfStale(force = true)
+        } catch (e: Exception) {
+            JarvisLog.w("CalendarAlarms", "refresh failed", e)
+        }
+        sync(context)
+    }
+
+    /** Sets alarms from the phone copy and cancels those that are gone. The copy is read on the main thread; the days are worked out off it. */
+    private suspend fun sync(context: Context) = planning.withLock {
+        try {
+            val jarvis = AndroidPlatform.jarvis(context)
+            val reads = LivingPhoneData(jarvis)
+            val sources = withContext(Dispatchers.Main) {
+                if (jarvis.memory.currentWorkingSet() == null) null else reads.calendarSources()
+            } ?: return@withLock // nothing read yet: keep what is set
+            withContext(Dispatchers.Default) { plan(context, reads, sources) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            JarvisLog.w("CalendarAlarms", "sync failed", e)
+        }
+    }
+
+    private fun plan(context: Context, reads: LivingPhoneData, sources: LivingPhoneData.CalendarSources) {
+        val zone = ZoneId.systemDefault()
+        val now = sources.nowMs
+        val wanted = LinkedHashMap<String, Alarm>()
+        for (i in 0..DAYS) {
+            val day = reads.expandCalendar(sources, RoutineSchedule.Day.ofEpochDay(sources.today.epochDay + i))
+            for (a in day.appointments) {
+                val lead = ((a.startMin - (a.leaveMin ?: a.startMin)).coerceAtLeast(0)) * 60_000L
+                val at = a.occurrenceStartMs - lead
+                val time = Instant.ofEpochMilli(a.occurrenceStartMs).atZone(zone).toLocalTime()
+                add(wanted, Alarm("$PREFIX${a.id}:$at", at, a.title, "Appointment at %02d:%02d".format(time.hour, time.minute)), now)
+            }
+            for (d in day.hardDeadlines) {
+                val due = Instant.ofEpochMilli(d.occurrenceDueMs).atZone(zone)
+                val at = if (due.toLocalTime() >= DATE_ONLY) due.toLocalDate().atTime(MORNING).atZone(zone).toInstant().toEpochMilli() else d.occurrenceDueMs
+                add(wanted, Alarm("$PREFIX${d.id}:$at", at, d.title, "Hard deadline today"), now)
+            }
+        }
+        val store = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+        val scheduler = AlarmScheduler(context)
+        (store.all.keys - wanted.keys).forEach(scheduler::cancel)
+        val edit = store.edit().clear()
+        for (a in wanted.values) {
+            scheduler.schedule(a.id, a.atMs, "")
+            edit.putString(a.id, "${a.atMs}\n${a.text}\n${a.title}")
+        }
+        edit.apply()
+    }
+
+    private fun add(into: MutableMap<String, Alarm>, a: Alarm, now: Long) {
+        if (a.atMs > now) into[a.id] = a
+    }
+
+    /** An alarm went off: show it on the calendar's own channel, so it can be made louder or quieter by itself. Stealth shows no title. */
+    fun fire(context: Context, id: String) {
+        val saved = context.getSharedPreferences(STORE, Context.MODE_PRIVATE).getString(id, null) ?: return
+        val parts = saved.split('\n', limit = 3)
+        if (parts.size != 3) return
+        val hidden = AndroidPlatform.jarvis(context).memory.settings.stealthMode
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Appointments and deadlines", NotificationManager.IMPORTANCE_HIGH))
+        val open = PendingIntent.getActivity(context, 3, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val notification = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(if (hidden) StealthMask.NOTE_TITLE else parts[2])
+            .setContentText(if (hidden) StealthMask.NOTE_TEXT else parts[1])
+            .setSilent(hidden)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        nm.notify(id.hashCode(), notification)
+    }
+
+    /** After a restart or a clock change Android has dropped the alarms: set the saved ones again. */
+    fun rearm(context: Context) {
+        val now = System.currentTimeMillis()
+        val scheduler = AlarmScheduler(context)
+        context.getSharedPreferences(STORE, Context.MODE_PRIVATE).all.forEach { (id, v) ->
+            val at = (v as? String)?.substringBefore('\n')?.toLongOrNull() ?: return@forEach
+            if (at > now) scheduler.schedule(id, at, "")
+        }
+    }
+}

@@ -202,20 +202,20 @@ private fun runPrimaryAction(window: CoachingWindow, host: LivingHost) {
     when (window) {
         is CoachingWindow.MorningPlan -> {
             CoachingWindows.dismiss()
-            host.open(LivingRoute.Today)
+            host.open(LivingRoute.Calendar)
         }
         is CoachingWindow.FocusStart -> {
             CoachingWindows.dismiss()
-            host.open(LivingRoute.Today)
+            host.open(LivingRoute.Calendar)
         }
         is CoachingWindow.SlippingNudge -> {
             CoachingWindows.dismiss()
             val task = window.task
-            if (task != null) host.done(task) else host.open(LivingRoute.Today)
+            if (task != null) host.done(task) else host.open(LivingRoute.Calendar)
         }
         is CoachingWindow.DelayedMissed -> {
             val task = window.task
-            if (task != null) host.note(host.actions.move(task.id, "week")) else host.open(LivingRoute.Today)
+            if (task != null) host.note(host.actions.move(task.id, "week")) else host.open(LivingRoute.Calendar)
             CoachingWindows.dismiss()
         }
         is CoachingWindow.DoneCelebration -> CoachingWindows.dismiss()

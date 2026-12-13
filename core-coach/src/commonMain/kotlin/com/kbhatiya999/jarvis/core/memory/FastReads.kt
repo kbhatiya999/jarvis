@@ -72,11 +72,11 @@ object FastReads {
     fun said(words: String, privateAllowed: Boolean) = Statement(
         "CALL db.index.fulltext.queryNodes('event_text', \$q) YIELD node AS e, score WHERE ${vis("e", privateAllowed)} " +
             "RETURN 'kept words' AS source, e.type AS kind, left(e.title, 300) AS words, toString(e.at) AS at ORDER BY score DESC LIMIT 8 " +
-            "UNION ALL MATCH (t:Talk) WHERE toLower(coalesce(t.summary, '')) CONTAINS \$lower AND ${vis("t", privateAllowed, "private")} " +
-            "RETURN 'talk' AS source, t.source AS kind, left(t.summary, 300) AS words, toString(t.ended_at) AS at ORDER BY t.ended_at DESC LIMIT 5 " +
-            "UNION ALL MATCH (c:Capture) WHERE toLower(c.transcript) CONTAINS \$lower AND c.status <> 'discarded' AND ${vis("c", privateAllowed)} " +
-            "WITH c, size(split(toLower(c.transcript), \$lower)[0]) AS pos WITH c, CASE WHEN pos > 100 THEN pos - 100 ELSE 0 END AS i " +
-            "RETURN 'inbox capture' AS source, c.status AS kind, substring(c.transcript, i, 300) AS words, toString(c.started_at) AS at ORDER BY c.started_at DESC LIMIT 5",
+            "UNION ALL CALL db.index.fulltext.queryNodes('talk_text', \$q) YIELD node AS t, score WHERE ${vis("t", privateAllowed, "private")} " +
+            "RETURN 'talk' AS source, t.source AS kind, left(t.summary, 300) AS words, toString(t.ended_at) AS at ORDER BY score DESC LIMIT 5 " +
+            "UNION ALL CALL db.index.fulltext.queryNodes('capture_text', \$q) YIELD node AS c, score WHERE c.status <> 'discarded' AND ${vis("c", privateAllowed)} " +
+            "WITH c, score, size(split(toLower(c.transcript), \$lower)[0]) AS pos WITH c, score, CASE WHEN pos > 100 AND pos < size(c.transcript) THEN pos - 100 ELSE 0 END AS i " +
+            "RETURN 'inbox capture' AS source, c.status AS kind, substring(c.transcript, i, 300) AS words, toString(c.started_at) AS at ORDER BY score DESC LIMIT 5",
         mapOf("q" to lucene(words), "lower" to words.trim().lowercase()),
     )
 
@@ -101,7 +101,9 @@ object FastReads {
     suspend fun execute(call: ToolCall, reader: MemoryReader, privateAllowed: Boolean, maxChars: Int = MAX_RESULT_CHARS): ToolOutput {
         val s = statementFor(call, privateAllowed) ?: return ToolOutput("${call.name} needs ${if (call.name == TIMELINE) "an item's id" else "a few words"}.", isError = true)
         return try {
-            ToolOutput(reader.read(s.text, s.json).toToolJson(maxChars))
+            val found = reader.read(s.text, s.json).toToolJson(maxChars)
+            // 86/1.7: an empty search is said as such, so it is never answered from a guess.
+            ToolOutput(if (call.name == SAID && "\"rows\":[]" in found) "Nothing was found for those words." else found)
         } catch (e: GraphException) {
             ToolOutput(e.message ?: "The graph returned an error.", isError = true, unreachable = e.unreachable)
         }

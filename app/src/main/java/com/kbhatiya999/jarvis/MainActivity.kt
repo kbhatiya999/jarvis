@@ -1,5 +1,7 @@
 package com.kbhatiya999.jarvis
 
+import kotlinx.coroutines.launch
+import androidx.lifecycle.lifecycleScope
 import com.kbhatiya999.jarvis.core.Message
 import android.Manifest
 import android.content.Intent
@@ -206,6 +208,8 @@ class MainActivity : ComponentActivity() {
         jarvis.relay.pollAsync()
         // v3: run what was waiting, and see what the Gemini app wrote since a hand-off.
         jarvis.memory.onAppOpened()
+        // 86/1.3 and on opening the app.
+        lifecycleScope.launch { CalendarAlarms.refresh(applicationContext) }
         // 42/1.1 Opening Jarvis while unlocked triggers the morning check-in if it hasn't fired yet.
         val km = getSystemService(android.app.KeyguardManager::class.java)
         val pm = getSystemService(android.os.PowerManager::class.java)

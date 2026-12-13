@@ -253,30 +253,6 @@ internal object SettingCatalog {
             var on by remember { mutableStateOf(active.quietHours) }
             PrefSwitch("Quiet hours", if (on) "Silent in the hours set on the Jarvis page" else "Off: it may speak at any hour", on, last) { on = it; active.quietHours = it; vm.jarvis.memory.planNextWake() }
         },
-        // 30/4.1 The meeting signal: the phone's calendar, read only, on the phone. Turning it on asks for READ_CALENDAR (optional); refused, it stays off.
-        SettingEntry("meeting-signal", "Proactive", "Know when I am in a meeting", SPEECH) { vm, last ->
-            val context = androidx.compose.ui.platform.LocalContext.current
-            val settings = vm.jarvis.memory.settings.live()
-            var asked by remember { mutableStateOf(false) }
-            val permission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
-                settings.meetingSignal = ok
-                asked = !ok
-            }
-            val on = settings.meetingSignal && AndroidCalendar.permitted(context)
-            PrefSwitch(
-                "Know when I am in a meeting",
-                when {
-                    on -> "On: Jarvis does not speak aloud while a busy event of your calendar is on (read only, on this phone, nothing leaves it)"
-                    asked -> "Off: the calendar permission was not given"
-                    else -> "Off: Jarvis has no way to know. Turning it on asks to read your calendar, only on this phone"
-                },
-                on, last,
-            ) { want ->
-                if (!want) { settings.meetingSignal = false; asked = false }
-                else if (AndroidCalendar.permitted(context)) settings.meetingSignal = true
-                else permission.launch(android.Manifest.permission.READ_CALENDAR)
-            }
-        },
         // 30/4.3 and 30/5.1 The day's sort time: the evening wrap and the one quiet notification about what waits for Gemini.
         SettingEntry("sort-time", "Proactive", "Evening wrap and sort time", SPEECH) { vm, last ->
             val active = vm.jarvis.active

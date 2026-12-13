@@ -16,8 +16,6 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- 30/4.1 Optional, asked only when you turn on "Know when I am in a meeting" in Settings: reads your calendar on the phone (read only) so Jarvis does not speak aloud in a meeting. Nothing leaves the phone. -->
-    <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- To show the name of the app you opened (sideloaded app, not on Play). -->
     <uses-permission

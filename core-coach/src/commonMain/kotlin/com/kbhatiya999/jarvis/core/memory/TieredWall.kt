@@ -104,10 +104,121 @@ object TieredWall {
             "SET sync.version = coalesce(sync.version, 0) + 1, sync.at = datetime({epochMillis: toInteger(\$now_ms)}), sync.by = 'phone' " +
             "RETURN a.id AS id, sync.version AS sync_version"
 
+    /** 86/1.2 Allowlisted Tier A direct Appointment create (`:Appointment:Want:Note`, `APPOINTMENT-N` code) + `:PhoneChange` + `PhoneSync` bump. */
+    const val DIRECT_CREATE_APPOINTMENT_STATEMENT =
+        "MERGE (ctr:Counter {id: 'codes'}) " +
+            "ON CREATE SET ctr.project = 0, ctr.task = 0, ctr.routine = 0, ctr.appointment = 0 " +
+            "SET ctr.appointment = coalesce(ctr.appointment, 0) + 1 " +
+            "WITH ctr.appointment AS seq " +
+            "MERGE (n:Appointment:Want:Note {id: \$id}) " +
+            "ON CREATE SET " +
+            "n.code = 'APPOINTMENT-' + toString(seq), " +
+            "n.status = 'active', " +
+            "n.visibility = coalesce(\$visibility, 'normal'), " +
+            "n.created_at = datetime({epochMillis: toInteger(\$now_ms)}) " +
+            "SET n.title = left(\$title, 200), " +
+            "n.starts_at = datetime({epochMillis: toInteger(\$starts_ms)}), " +
+            "n.ends_at = CASE WHEN \$has_end THEN datetime({epochMillis: toInteger(\$ends_ms)}) ELSE null END, " +
+            "n.repeat = CASE WHEN \$has_repeat AND \$repeat IN ['daily', 'weekdays', 'weekly', 'monthly'] THEN \$repeat ELSE null END, " +
+            "n.prep_lead_min = CASE WHEN \$has_prep_lead THEN toInteger(\$prep_lead_min) ELSE null END, " +
+            "n.updated_at = datetime({epochMillis: toInteger(\$now_ms)}), " +
+            "n.phone_applied_at = datetime({epochMillis: toInteger(\$now_ms)}), " +
+            "n.by = 'phone' " +
+            "WITH n " +
+            "MERGE (pch:PhoneChange {id: \$change_id}) ON CREATE SET " +
+            "pch.status = 'applied', pch.by = 'phone', pch.kind = 'reorg', pch.target = n.id, " +
+            "pch.target_title = left(n.title, 200), " +
+            "pch.target_kind = 'Appointment', " +
+            "pch.values = \$change_values, pch.why = left(\$change_why, 300), pch.source = \$change_source, " +
+            "pch.capture = null, pch.at = datetime({epochMillis: toInteger(\$now_ms)}), " +
+            "pch.visibility = coalesce(n.visibility, \$visibility, 'normal'), " +
+            "pch.note = left(\$change_note, 200), " +
+            "pch.settled_at = datetime({epochMillis: toInteger(\$now_ms)}), pch.settled_by = 'phone' " +
+            "WITH n " +
+            "MERGE (sync:PhoneSync {id: 'phone'}) " +
+            "SET sync.version = coalesce(sync.version, 0) + 1, sync.at = datetime({epochMillis: toInteger(\$now_ms)}), sync.by = 'phone' " +
+            "RETURN n.id AS id, sync.version AS sync_version"
+
+    /** 86/1.2 Allowlisted Tier A direct Appointment move/edit (`starts_at`/`ends_at`/`repeat`/`prep_lead_min`) + `:PhoneChange` + `PhoneSync` bump. */
+    const val DIRECT_MOVE_APPOINTMENT_STATEMENT =
+        "MATCH (n:Appointment:Want {id: \$id}) " +
+            "WHERE NOT n:Legacy " +
+            "SET n.starts_at = datetime({epochMillis: toInteger(\$starts_ms)}), " +
+            "n.ends_at = CASE WHEN \$has_end THEN datetime({epochMillis: toInteger(\$ends_ms)}) ELSE null END, " +
+            "n.repeat = CASE WHEN \$has_repeat AND \$repeat IN ['daily', 'weekdays', 'weekly', 'monthly'] THEN \$repeat ELSE null END, " +
+            "n.prep_lead_min = CASE WHEN \$has_prep_lead THEN toInteger(\$prep_lead_min) ELSE null END, " +
+            "n.updated_at = datetime({epochMillis: toInteger(\$now_ms)}), " +
+            "n.phone_applied_at = datetime({epochMillis: toInteger(\$now_ms)}), " +
+            "n.by = 'phone' " +
+            "WITH n " +
+            "MERGE (pch:PhoneChange {id: \$change_id}) ON CREATE SET " +
+            "pch.status = 'applied', pch.by = 'phone', pch.kind = 'reorg', pch.target = n.id, " +
+            "pch.target_title = left(coalesce(n.title, \$target_title), 200), " +
+            "pch.target_kind = 'Appointment', " +
+            "pch.values = \$change_values, pch.why = left(\$change_why, 300), pch.source = \$change_source, " +
+            "pch.capture = null, pch.at = datetime({epochMillis: toInteger(\$now_ms)}), " +
+            "pch.visibility = coalesce(n.visibility, \$visibility, 'normal'), " +
+            "pch.note = left(\$change_note, 200), " +
+            "pch.settled_at = datetime({epochMillis: toInteger(\$now_ms)}), pch.settled_by = 'phone' " +
+            "WITH n " +
+            "MERGE (sync:PhoneSync {id: 'phone'}) " +
+            "SET sync.version = coalesce(sync.version, 0) + 1, sync.at = datetime({epochMillis: toInteger(\$now_ms)}), sync.by = 'phone' " +
+            "RETURN n.id AS id, sync.version AS sync_version"
+
+    /** 86/1.2 Allowlisted Tier A direct Appointment cancel (`status = 'dropped'`) + `:PhoneChange` + `PhoneSync` bump. */
+    const val DIRECT_CANCEL_APPOINTMENT_STATEMENT =
+        "MATCH (n:Appointment:Want {id: \$id}) " +
+            "WHERE NOT n:Legacy " +
+            "SET n.status = 'dropped', " +
+            "n.updated_at = datetime({epochMillis: toInteger(\$now_ms)}), " +
+            "n.phone_applied_at = datetime({epochMillis: toInteger(\$now_ms)}), " +
+            "n.by = 'phone' " +
+            "WITH n " +
+            "MERGE (pch:PhoneChange {id: \$change_id}) ON CREATE SET " +
+            "pch.status = 'applied', pch.by = 'phone', pch.kind = 'reorg', pch.target = n.id, " +
+            "pch.target_title = left(coalesce(n.title, \$target_title), 200), " +
+            "pch.target_kind = 'Appointment', " +
+            "pch.values = \$change_values, pch.why = left(\$change_why, 300), pch.source = \$change_source, " +
+            "pch.capture = null, pch.at = datetime({epochMillis: toInteger(\$now_ms)}), " +
+            "pch.visibility = coalesce(n.visibility, \$visibility, 'normal'), " +
+            "pch.note = left(\$change_note, 200), " +
+            "pch.settled_at = datetime({epochMillis: toInteger(\$now_ms)}), pch.settled_by = 'phone' " +
+            "WITH n " +
+            "MERGE (sync:PhoneSync {id: 'phone'}) " +
+            "SET sync.version = coalesce(sync.version, 0) + 1, sync.at = datetime({epochMillis: toInteger(\$now_ms)}), sync.by = 'phone' " +
+            "RETURN n.id AS id, sync.version AS sync_version"
+
+    /** 86/1.4 Allowlisted Tier A direct Checklist body update (`:Note {kind: 'checklist'}`) + `:PhoneChange` + `PhoneSync` bump. */
+    const val DIRECT_CHECKLIST_BODY_STATEMENT =
+        "MATCH (n:Note {id: \$id, kind: 'checklist'}) " +
+            "WHERE NOT n:Legacy AND NOT (n)-[:IN]->(:Archive) " +
+            "SET n.body = \$body, " +
+            "n.updated_at = datetime({epochMillis: toInteger(\$now_ms)}), " +
+            "n.phone_applied_at = datetime({epochMillis: toInteger(\$now_ms)}), " +
+            "n.by = 'phone' " +
+            "WITH n " +
+            "MERGE (pch:PhoneChange {id: \$change_id}) ON CREATE SET " +
+            "pch.status = 'applied', pch.by = 'phone', pch.kind = 'reorg', pch.target = n.id, " +
+            "pch.target_title = left(coalesce(n.title, \$target_title), 200), " +
+            "pch.target_kind = 'Checklist', " +
+            "pch.values = \$change_values, pch.why = left(\$change_why, 300), pch.source = \$change_source, " +
+            "pch.capture = null, pch.at = datetime({epochMillis: toInteger(\$now_ms)}), " +
+            "pch.visibility = coalesce(n.visibility, \$visibility, 'normal'), " +
+            "pch.note = left(\$change_note, 200), " +
+            "pch.settled_at = datetime({epochMillis: toInteger(\$now_ms)}), pch.settled_by = 'phone' " +
+            "WITH n " +
+            "MERGE (sync:PhoneSync {id: 'phone'}) " +
+            "SET sync.version = coalesce(sync.version, 0) + 1, sync.at = datetime({epochMillis: toInteger(\$now_ms)}), sync.by = 'phone' " +
+            "RETURN n.id AS id, sync.version AS sync_version"
+
     fun allowed(statement: String): Boolean =
         statement == DIRECT_NODE_STATEMENT ||
             statement == DIRECT_DAY_MODE_STATEMENT ||
-            statement == DIRECT_AREA_REVIEWED_STATEMENT
+            statement == DIRECT_AREA_REVIEWED_STATEMENT ||
+            statement == DIRECT_CREATE_APPOINTMENT_STATEMENT ||
+            statement == DIRECT_MOVE_APPOINTMENT_STATEMENT ||
+            statement == DIRECT_CANCEL_APPOINTMENT_STATEMENT ||
+            statement == DIRECT_CHECKLIST_BODY_STATEMENT
 
     fun canApplyDirectNode(itemId: String, spec: DirectKnob.Spec, entry: CatalogueEntry?): Boolean {
         if (itemId.isBlank() || !spec.hasAny) return false
@@ -121,6 +232,9 @@ object TieredWall {
 
     fun canApplyDirectAreaReviewed(areaId: String, entry: CatalogueEntry?): Boolean =
         areaId.isNotBlank() && entry != null && !entry.archived && "Area" in entry.kinds
+
+    fun canApplyDirectChecklist(noteId: String, entry: CatalogueEntry?): Boolean =
+        noteId.isNotBlank() && entry != null && !entry.archived && "Checklist" in entry.kinds
 
     fun buildDirectNodeWrite(
         changeId: String,
@@ -242,5 +356,145 @@ object TieredWall {
             put("change_note", "Tier A direct Area.reviewed_at by phone".take(200))
         }
         return QueuedWrite(changeId, KIND, DIRECT_AREA_REVIEWED_STATEMENT, params, nowMs)
+    }
+
+    fun buildCreateAppointmentWrite(
+        changeId: String,
+        appointmentId: String,
+        title: String,
+        startsMs: Long,
+        endsMs: Long?,
+        repeat: String?,
+        prepLeadMin: Int?,
+        visibility: String,
+        source: String,
+        nowMs: Long,
+    ): QueuedWrite {
+        val cleanRepeat = CalendarSchedule.normalizeRepeat(repeat)
+        val cleanPrep = prepLeadMin?.takeIf { it > 0 }
+        val valuesJson = buildJsonObject {
+            put("op", "create_appointment")
+            put("title", title.take(200))
+            put("starts_ms", startsMs)
+            endsMs?.let { put("ends_ms", it) }
+            cleanRepeat?.let { put("repeat", it) }
+            cleanPrep?.let { put("prep_lead_min", it) }
+        }.toString()
+        val params = buildJsonObject {
+            put("id", appointmentId)
+            put("title", title.trim().take(200))
+            put("starts_ms", startsMs)
+            put("has_end", endsMs != null && endsMs > startsMs)
+            put("ends_ms", endsMs ?: 0L)
+            put("has_repeat", cleanRepeat != null)
+            put("repeat", cleanRepeat.orEmpty())
+            put("has_prep_lead", cleanPrep != null)
+            put("prep_lead_min", cleanPrep ?: 0)
+            put("visibility", visibility.ifBlank { "normal" })
+            put("now_ms", nowMs)
+            put("change_id", changeId)
+            put("change_values", valuesJson)
+            put("change_why", "Added appointment: ${title.trim().take(120)}".take(300))
+            put("change_source", source.ifBlank { "calendar" })
+            put("change_note", "Tier A direct create :Appointment by phone".take(200))
+        }
+        return QueuedWrite(changeId, KIND, DIRECT_CREATE_APPOINTMENT_STATEMENT, params, nowMs)
+    }
+
+    fun buildMoveAppointmentWrite(
+        changeId: String,
+        appointmentId: String,
+        title: String,
+        startsMs: Long,
+        endsMs: Long?,
+        repeat: String?,
+        prepLeadMin: Int?,
+        visibility: String,
+        source: String,
+        nowMs: Long,
+    ): QueuedWrite {
+        val cleanRepeat = CalendarSchedule.normalizeRepeat(repeat)
+        val cleanPrep = prepLeadMin?.takeIf { it > 0 }
+        val valuesJson = buildJsonObject {
+            put("op", "move_appointment")
+            put("starts_ms", startsMs)
+            endsMs?.let { put("ends_ms", it) }
+            cleanRepeat?.let { put("repeat", it) }
+            cleanPrep?.let { put("prep_lead_min", it) }
+        }.toString()
+        val params = buildJsonObject {
+            put("id", appointmentId)
+            put("starts_ms", startsMs)
+            put("has_end", endsMs != null && endsMs > startsMs)
+            put("ends_ms", endsMs ?: 0L)
+            put("has_repeat", cleanRepeat != null)
+            put("repeat", cleanRepeat.orEmpty())
+            put("has_prep_lead", cleanPrep != null)
+            put("prep_lead_min", cleanPrep ?: 0)
+            put("now_ms", nowMs)
+            put("change_id", changeId)
+            put("target_title", title.take(200))
+            put("change_values", valuesJson)
+            put("change_why", "Moved appointment: ${title.take(120)}".take(300))
+            put("change_source", source.ifBlank { "calendar" })
+            put("visibility", visibility.ifBlank { "normal" })
+            put("change_note", "Tier A direct move :Appointment by phone".take(200))
+        }
+        return QueuedWrite(changeId, KIND, DIRECT_MOVE_APPOINTMENT_STATEMENT, params, nowMs)
+    }
+
+    fun buildCancelAppointmentWrite(
+        changeId: String,
+        appointmentId: String,
+        title: String,
+        visibility: String,
+        source: String,
+        nowMs: Long,
+    ): QueuedWrite {
+        val valuesJson = buildJsonObject {
+            put("op", "cancel_appointment")
+            put("status", "dropped")
+        }.toString()
+        val params = buildJsonObject {
+            put("id", appointmentId)
+            put("now_ms", nowMs)
+            put("change_id", changeId)
+            put("target_title", title.take(200))
+            put("change_values", valuesJson)
+            put("change_why", "Cancelled appointment: ${title.take(120)}".take(300))
+            put("change_source", source.ifBlank { "calendar" })
+            put("visibility", visibility.ifBlank { "normal" })
+            put("change_note", "Tier A direct cancel :Appointment by phone".take(200))
+        }
+        return QueuedWrite(changeId, KIND, DIRECT_CANCEL_APPOINTMENT_STATEMENT, params, nowMs)
+    }
+
+    fun buildDirectChecklistBodyWrite(
+        changeId: String,
+        noteId: String,
+        title: String,
+        body: String,
+        visibility: String,
+        source: String,
+        why: String,
+        nowMs: Long,
+    ): QueuedWrite {
+        val valuesJson = buildJsonObject {
+            put("op", "update_checklist_body")
+            put("why", why.take(120))
+        }.toString()
+        val params = buildJsonObject {
+            put("id", noteId)
+            put("body", body)
+            put("now_ms", nowMs)
+            put("change_id", changeId)
+            put("target_title", title.take(200))
+            put("change_values", valuesJson)
+            put("change_why", why.ifBlank { "Updated checklist" }.take(300))
+            put("change_source", source.ifBlank { "lists" })
+            put("visibility", visibility.ifBlank { "normal" })
+            put("change_note", "Tier A direct Checklist body by phone".take(200))
+        }
+        return QueuedWrite(changeId, KIND, DIRECT_CHECKLIST_BODY_STATEMENT, params, nowMs)
     }
 }

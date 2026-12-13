@@ -10,8 +10,11 @@ class ScreensTest {
     @Test fun aNameIsReadTheWayAPersonSaysIt() {
         assertEquals(Screens.JOURNAL, Screens.parse("journal"))
         assertEquals(Screens.JOURNAL, Screens.parse("the Journal tab"))
-        assertEquals(Screens.NOW, Screens.parse("show me Now"))
-        assertEquals(Screens.NOW, Screens.parse("show me Today"))
+        assertEquals(Screens.CALENDAR, Screens.parse("show me Now"))
+        assertEquals(Screens.CALENDAR, Screens.parse("show me Today"))
+        assertEquals(Screens.REVIEW, Screens.parse("open plan"))
+        assertEquals(Screens.AREAS, Screens.parse("open para"))
+        assertEquals(Screens.LISTS, Screens.parse("open lists"))
         assertEquals(Screens.REVIEW, Screens.parse("open Review"))
         assertEquals(Screens.SETTINGS, Screens.parse("go to settings"))
         assertEquals(Screens.CHAT, Screens.parse("back to the chat"))
@@ -22,10 +25,10 @@ class ScreensTest {
         for (no in listOf("", "the moon", "wake", "   ", "open")) assertNull(Screens.parse(no), no)
     }
 
-    @Test fun theChatIsTheAppsHomeAndTheOthersAreRoutes() {
-        assertNull(Screens.route(Screens.CHAT))
+    @Test fun everyDeclaredScreenMapsDirectlyToARoute() {
+        assertEquals("chat", Screens.route(Screens.CHAT))
         assertEquals("journal", Screens.route(Screens.JOURNAL))
-        assertEquals(listOf("chat", "now", "review", "para", "journal", "settings", "help"), Screens.ALL)
+        assertEquals(listOf("calendar", "lists", "areas", "chat", "review", "journal", "settings", "help"), Screens.ALL)
         assertEquals("the journal", Screens.label(Screens.JOURNAL))
         assertEquals("item", Screens.ITEM)
         assertEquals("item", Screens.route(Screens.ITEM))

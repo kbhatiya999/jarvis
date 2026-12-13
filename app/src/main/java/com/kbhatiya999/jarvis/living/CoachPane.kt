@@ -130,7 +130,8 @@ fun CoachPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifi
         LivingHeader("Coach", subtitle) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (vm.asking) LivingButton("Stop") { vm.stopAsking() }
-                LivingButton(if (vm.showChats) "Back" else "Chats") { vm.showChats = !vm.showChats }
+                LivingButton("Back") { if (vm.showChats) vm.showChats = false else host.back() }
+                if (!vm.showChats) LivingButton("Chats") { vm.showChats = true }
                 LivingButton("New") { vm.newChat() }
             }
         }

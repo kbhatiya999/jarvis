@@ -164,3 +164,11 @@ never meets a screen without controls. An installed pack with a built-in persona
 - **Decision:** Bump `SCHEMA_VERSION` to 7 and `SKILL_VERSION` to 25 (`F_SCHEMA_7 = "schema_v7"`), keeping every existing feature flag (including `spoke`) so already-installed Skill 24 apps keep syncing cleanly. Stop creating new `:Routine` nodes (replacing new recurring needs with `repeat` on `:Appointment` or must-confirm day `:Task`, or `Note {kind: 'checklist'}`), add `Area.quiet_ok`, enforce `updated_at` on every entity write, restrict `said` Events strictly to `FROM` provenance of filed items/notes, and eliminate all `nudge_*` and raised/spoken graph telemetry while keeping `apply raised talks` / `apply spoke` able to settle queued `PhoneChange` nodes from the installed app.
 - **Why:** Removes habit-engine complexity and noisy Neo4j nudge/raw-speech event churn while preserving backwards compatibility with the installed APK until Stage 1+ app releases install.
 - **Retired:** Creating new `:Routine` nodes (`file a Routine`, `convert a passive Note to a Routine`), `nudge_*` graph Event writes (`log a talk`, `talk outcome`, `WHY`), and standalone `said` Events for unfiled speech.
+
+---
+
+### ADR-020 · The phone writes appointments directly through `TieredWall` (`86/1.2`)
+- **Date:** 2026-12-14
+- **Decision:** Allowlist direct Appointment create, move, and cancel statements in `TieredWall.kt` (`DIRECT_CREATE_APPOINTMENT_STATEMENT`, `DIRECT_MOVE_APPOINTMENT_STATEMENT`, `DIRECT_CANCEL_APPOINTMENT_STATEMENT`), allocating `APPOINTMENT-N` codes from `:Counter {id: 'codes'}`, logging `:PhoneChange {status: 'applied'}`, bumping `PhoneSync.version`, and queuing through `WriteQueue` when offline while updating the local copy at once.
+- **Why:** Calendar management requires immediate add, move, and cancel responses without waiting for a Gemini hand-off, while keeping all graph mutations behind the inbox wall's exact allowlisted statements and phone-sync audit trail.
+- **Retired:** Treating calendar appointments on the phone as read-only until Gemini updates them.

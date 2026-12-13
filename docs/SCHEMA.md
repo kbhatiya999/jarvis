@@ -97,3 +97,16 @@ Carried by `Project`, `Task`, `Routine`, `Appointment`. Shared fields:
 4. **Acyclic Dependencies & Provenance:** Zero `DEPENDS_ON` cycles; derived `Note`s / `Obstacle`s carry `-[:FROM]->(Event)` and never loosen visibility (`normal < private < vault`).
 5. **No Secrets:** Never persist passwords, PINs, OTPs, or 12+ digit card/account numbers (record `Event {title: '[secret withheld]'}`).
 6. **Retired Labels (Do Not Recreate):** `Move`, `Step`, `Goal`, `Thing`, `Quote`, `Lesson`, `Dynamic`, `Protocol`, `Principle`.
+
+---
+
+## 6. Phone Read & Direct Write Contract (`86/1.2`, `86/1.4`, `86/1.5`)
+
+- **Reads:** `WorkingSetReader.QUERY` (`P90D` + active repeating appointments, cap `100`), `Horizon.QUERY` (`P120D` + active repeating appointments, cap `120`), and `Catalogue.QUERY` all fetch `repeat` (`daily`, `weekdays`, `weekly`, `monthly`) alongside `starts_at`, `ends_at`, `prep_lead_min`, and `due_at`; `Catalogue.QUERY` also fetches `quiet_ok` on `:Area`. Checklist `:Note {kind: 'checklist'}` bodies are fetched on demand via read-only `MemoryReader` (`livingFetchChecklistBodies`, excluding `vault` and archived notes) rather than stored in the phone copy.
+- **Direct Appointment Writes (`TieredWall.kt`):**
+  - `DIRECT_CREATE_APPOINTMENT_STATEMENT`: allocates next `APPOINTMENT-N` code from `:Counter {id: 'codes'}`, creates `:Appointment:Want:Note` with `id`, `title`, `starts_at`, optional `ends_at`, `repeat`, `prep_lead_min`, `status: 'active'`, `visibility`, `created_at`, `updated_at`, `by: 'phone'`, logs `:PhoneChange {status: 'applied'}`, and bumps `PhoneSync.version`.
+  - `DIRECT_MOVE_APPOINTMENT_STATEMENT`: updates `starts_at`, `ends_at`, `repeat`, `prep_lead_min`, `updated_at`, `by: 'phone'` on `:Appointment:Want` (applying to the whole series when repeating), logs `:PhoneChange`, and bumps `PhoneSync.version`.
+  - `DIRECT_CANCEL_APPOINTMENT_STATEMENT`: sets `status = 'dropped'`, `updated_at`, `by: 'phone'` on `:Appointment:Want` (applying to the whole series when repeating), logs `:PhoneChange`, and bumps `PhoneSync.version`.
+- **Direct Checklist Write (`TieredWall.kt`):**
+  - `DIRECT_CHECKLIST_BODY_STATEMENT`: updates `body`, `updated_at`, `phone_applied_at`, and `by: 'phone'` on `:Note {id, kind: 'checklist'}` (non-legacy, unarchived), logs `:PhoneChange {status: 'applied'}`, and bumps `PhoneSync.version`.
+  - All direct `TieredWall` writes queue in `WriteQueue` (`TieredWall.KIND`) when offline and project immediately onto the phone's cached copy.

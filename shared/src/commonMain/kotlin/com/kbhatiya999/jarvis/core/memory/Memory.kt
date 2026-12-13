@@ -2185,6 +2185,28 @@ class Memory internal constructor(
 
     fun livingCapture(text: String): Boolean = livingCaptureImpl(text)
 
+    fun livingCreateAppointment(
+        title: String,
+        startsMs: Long,
+        endsMs: Long? = null,
+        repeat: String? = null,
+        prepLeadMin: Int? = null,
+    ): String? = livingCreateAppointmentImpl(title, startsMs, endsMs, repeat, prepLeadMin)
+
+    fun livingMoveAppointment(
+        id: String,
+        startsMs: Long,
+        endsMs: Long? = null,
+        repeat: String? = null,
+        prepLeadMin: Int? = null,
+    ): Boolean = livingMoveAppointmentImpl(id, startsMs, endsMs, repeat, prepLeadMin)
+
+    fun livingCancelAppointment(id: String): Boolean = livingCancelAppointmentImpl(id)
+
+    suspend fun livingFetchChecklistBodies(ids: List<String>): Map<String, String> = livingFetchChecklistBodiesImpl(ids)
+
+    fun livingUpdateChecklistBody(id: String, body: String, why: String): Boolean = livingUpdateChecklistBodyImpl(id, body, why)
+
     /** Set by the platform: what the phone senses, and how a talk reaches the person when it cannot be spoken. Null on iOS (on hold). */
     var proactiveHost: ProactiveHost? = null
 

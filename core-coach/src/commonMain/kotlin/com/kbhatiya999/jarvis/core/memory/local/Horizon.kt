@@ -28,7 +28,15 @@ data class Horizon(
         val isReminder get() = action == "remind"
     }
 
-    data class HAppointment(val id: String, val title: String, val atMs: Long, val endMs: Long?, val visibility: String = "normal")
+    data class HAppointment(
+        val id: String,
+        val title: String,
+        val atMs: Long,
+        val endMs: Long?,
+        val visibility: String = "normal",
+        val repeat: String? = null,
+        val prepLeadMin: Int? = null,
+    )
 
     companion object {
         const val FILE = "horizon.json"
@@ -36,6 +44,7 @@ data class Horizon(
 
         /** The days of steps and appointments the read covers, and of dated wants the catalogue gives. */
         const val STEP_DAYS = 14
+        const val APPOINTMENT_DAYS = 120
         const val DEADLINE_DAYS = 60
 
         val QUERY = """
@@ -50,9 +59,9 @@ CALL { MATCH (n:Routine) WHERE ${Pause.active("n")} AND NOT (n)-[:IN]->(:Archive
 CALL { MATCH (w:Want) WHERE ${Pause.active("w")} AND w.next_nudge_at IS :: ZONED DATETIME AND w.next_nudge_at >= datetime() AND w.next_nudge_at <= datetime() + duration('P${STEP_DAYS}D') AND NOT (w)-[:IN]->(:Archive) AND coalesce(w.visibility, 'normal') <> 'vault'
   WITH w ORDER BY w.next_nudge_at, w.id
   RETURN collect({id: 'want:' + w.id, action: coalesce(w.nudge_action, 'remind'), about_id: w.id, about: w.title, due_ms: w.next_nudge_at.epochMillis, vis: coalesce(w.visibility, 'normal')})[..200] AS steps }
-CALL { MATCH (n:Appointment) WHERE ${Pause.active("n")} AND n.starts_at IS :: ZONED DATETIME AND n.starts_at >= datetime() AND n.starts_at <= datetime() + duration('P${STEP_DAYS}D') AND NOT (n)-[:IN]->(:Archive) AND coalesce(n.visibility, 'normal') <> 'vault'
+CALL { MATCH (n:Appointment) WHERE ${Pause.active("n")} AND n.starts_at IS :: ZONED DATETIME AND ((n.starts_at >= datetime() AND n.starts_at <= datetime() + duration('P${APPOINTMENT_DAYS}D')) OR n.repeat IN ['daily', 'weekdays', 'weekly', 'monthly']) AND NOT (n)-[:IN]->(:Archive) AND coalesce(n.visibility, 'normal') <> 'vault'
   WITH n ORDER BY n.starts_at, n.id
-  RETURN collect({id: n.id, title: n.title, at_ms: n.starts_at.epochMillis, end_ms: CASE WHEN n.ends_at IS :: ZONED DATETIME THEN n.ends_at.epochMillis END, vis: coalesce(n.visibility, 'normal')})[..60] AS appointments }
+  RETURN collect({id: n.id, title: n.title, at_ms: n.starts_at.epochMillis, end_ms: CASE WHEN n.ends_at IS :: ZONED DATETIME THEN n.ends_at.epochMillis END, repeat: n.repeat, prep_lead_min: n.prep_lead_min, vis: coalesce(n.visibility, 'normal')})[..120] AS appointments }
 RETURN routines, steps, appointments
 """.trim()
 
@@ -74,7 +83,17 @@ RETURN routines, steps, appointments
                 )
             }
             val steps = objs("steps").mapNotNull { o -> HStep(o.str("id") ?: return@mapNotNull null, o.str("action").orEmpty(), o.str("about_id") ?: return@mapNotNull null, o.str("about").orEmpty(), o.long("due_ms") ?: return@mapNotNull null, o.str("vis") ?: "normal") }
-            val appointments = objs("appointments").mapNotNull { o -> HAppointment(o.str("id") ?: return@mapNotNull null, o.str("title").orEmpty(), o.long("at_ms") ?: return@mapNotNull null, o.long("end_ms"), o.str("vis") ?: "normal") }
+            val appointments = objs("appointments").mapNotNull { o ->
+                HAppointment(
+                    id = o.str("id") ?: return@mapNotNull null,
+                    title = o.str("title").orEmpty(),
+                    atMs = o.long("at_ms") ?: return@mapNotNull null,
+                    endMs = o.long("end_ms"),
+                    visibility = o.str("vis") ?: "normal",
+                    repeat = o.str("repeat"),
+                    prepLeadMin = o.long("prep_lead_min")?.toInt(),
+                )
+            }
             return Horizon(now, connection, routines, steps, appointments)
         }
 
@@ -107,7 +126,7 @@ RETURN routines, steps, appointments
                 ))
             }),
             "steps" to JsonArray(h.steps.map { s -> JsonObject(mapOf("id" to p(s.id), "action" to p(s.action), "about_id" to p(s.aboutId), "about" to p(s.about), "due_ms" to p(s.dueMs), "vis" to p(s.visibility))) }),
-            "appointments" to JsonArray(h.appointments.map { a -> JsonObject(mapOf("id" to p(a.id), "title" to p(a.title), "at_ms" to p(a.atMs), "end_ms" to p(a.endMs), "vis" to p(a.visibility))) }),
+            "appointments" to JsonArray(h.appointments.map { a -> JsonObject(mapOf("id" to p(a.id), "title" to p(a.title), "at_ms" to p(a.atMs), "end_ms" to p(a.endMs), "repeat" to p(a.repeat), "prep_lead_min" to p(a.prepLeadMin), "vis" to p(a.visibility))) }),
         )
     }
 }

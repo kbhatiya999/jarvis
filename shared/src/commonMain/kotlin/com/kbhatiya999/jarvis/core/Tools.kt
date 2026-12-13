@@ -78,8 +78,8 @@ class Tools internal constructor(private val jarvis: Jarvis) {
             "text" to "What to keep, in their own words.",
             "mood" to "Optional comma-separated mood words.",
             "visibility" to "private (default), normal, or vault.", optional = setOf("mood", "visibility")),
-        fn(SHOW_SCREEN, "Open a screen of the app or inspect a specific item (\"show now\", \"open review\", \"open TASK-12\").",
-            "screen" to "chat, now, review, structure, journal, settings, or item.",
+        fn(SHOW_SCREEN, "Open a screen of the app or inspect a specific item (\"show calendar\", \"open review\", \"open TASK-12\").",
+            "screen" to "calendar, lists, areas, chat, review, journal, settings, or item.",
             "item" to "Optional item title or code (e.g. TASK-12) when opening an item.", optional = setOf("item")),
     )
 
@@ -310,7 +310,7 @@ class Tools internal constructor(private val jarvis: Jarvis) {
                     val screen = Screens.parse(screenArg)
                     reply(
                         if (screen != null && jarvis.memory.enabled && jarvis.memory.showScreen(screen)) ok("Asked the app to open ${Screens.label(screen)}. It is there when they look at the app.")
-                        else error("I do not have that screen. They are: chat, now, review, structure, journal and settings."),
+                        else error("I do not have that screen. They are: calendar, lists, areas, chat, review, journal and settings."),
                     )
                 }
             }

@@ -139,7 +139,7 @@ class HandOffOnlyInGeminiTabGuardTest {
         val memory = MemorySources.code()
         assertTrue("open: Boolean = true" in memory.substringAfter("fun sortInGemini(") .take(60) && "open: Boolean = true" in memory.substringAfter("fun sortJournalInGemini(").take(60), "sorting can be queued without opening")
         assertTrue("open = false" in memory.substringAfter("fun Memory.startReviewImpl(").substringBefore("\n}\n"), "a review is queued, not opened")
-        val screens = code("TodayPane.kt") + code("ExplorePane.kt") + code("JournalFlow.kt") + code("ItemFlow.kt") + code("MemoryPageScreen.kt")
-        assertFalse(Regex("""memory\.\w*Gemini\w*\(""").containsMatchIn(screens.replace("askGeminiToReorganise", "")), "Today, Explore, Journal, Item and Memory call nothing that opens Gemini")
+        val screens = code("CalendarPane.kt") + code("ExplorePane.kt") + code("AreasPane.kt") + code("LivingSearchPane.kt") + code("JournalFlow.kt") + code("ItemFlow.kt") + code("MemoryPageScreen.kt")
+        assertFalse(Regex("""memory\.\w*Gemini\w*\(""").containsMatchIn(screens.replace("askGeminiToReorganise", "")), "Calendar, Explore, Areas, Search, Journal, Item and Memory call nothing that opens Gemini")
     }
 }

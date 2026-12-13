@@ -145,6 +145,8 @@ class AlarmScheduler(private val context: Context) : Scheduler {
 class AgentAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.data?.schemeSpecificPart ?: return
+        // 86/1.3 an appointment or a hard deadline
+        if (id.startsWith(CalendarAlarms.PREFIX)) { CalendarAlarms.fire(context, id); return }
         // A wake-up thinks for many seconds (memory, a model call): it runs as expedited work so the process is kept alive until it is done.
         if (id.startsWith(com.kbhatiya999.jarvis.core.memory.WakeFeature.PREFIX)) { WakeWorker.enqueue(context, id); return }
         val jarvis = AndroidPlatform.jarvis(context)
@@ -156,6 +158,7 @@ class AgentAlarmReceiver : BroadcastReceiver() {
 class AgentRearmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         JarvisLog.i("Agent", "re-arming after ${intent.action?.substringAfterLast('.')}")
+        CalendarAlarms.rearm(context)
         val wasArmed = AgentAndroid.isArmed
         val agent = AndroidPlatform.jarvis(context).agent
         if (wasArmed) agent.rearm()

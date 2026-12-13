@@ -25,7 +25,7 @@ Jarvis is a **zero-server**, offline-first personal assistant built on **Kotlin 
    - Writes **only**:
      - `Capture` nodes (voice/chat transcripts and quick inbox captures).
      - `PhoneChange` nodes (`done`, `skipped`, `partial`, `missed`, `later`, `ack_step`, `cancel_step`, `working_on_it`, `remind`, `follow_up`, `journal`, `note`, `withdraw`, `lapsed`, `reorg`, plus `status: 'applied'` Tier A audit entries; `raised` stays local on the phone for 14 days and `spoke` is no longer sent).
-     - **Tiered `inboxWall` (`TieredWall.kt`):** Three exact allowlisted statements for sub-second `Tier A` single-node scalar updates (`essential`, `win_start`, `win_end`, `prep_lead_min`, `due_at`, `next_nudge_at`, `horizon`, `fit` in `desk|home|calls|anywhere`, `status` in `done|active|waiting`) on existing `:Want` nodes, singleton `State {slot: 'day_mode'}` (`DayMode`), and `:Area.reviewed_at` (`mark_area_reviewed`), atomically logging `:PhoneChange {status: 'applied'}` and bumping `PhoneSync.version` (`WalledGraph` continues to refuse all arbitrary writes and routes multi-node reasoning through `Tier B` Gemini Web).
+     - **Tiered `inboxWall` (`TieredWall.kt`):** Six exact allowlisted statements for sub-second `Tier A` writes behind the wall: single-node scalar updates (`essential`, `win_start`, `win_end`, `prep_lead_min`, `due_at`, `next_nudge_at`, `horizon`, `fit`, `status`) on existing `:Want` nodes, singleton `State {slot: 'day_mode'}` (`DayMode`), `:Area.reviewed_at` (`mark_area_reviewed`), and direct Appointment create (`:Appointment:Want:Note` with `APPOINTMENT-N` from `:Counter`), move (`starts_at`/`ends_at`/`repeat`/`prep_lead_min`), and cancel (`status = 'dropped'`), atomically logging `:PhoneChange {status: 'applied'}` and bumping `PhoneSync.version` (all queued via `WriteQueue` when offline; `WalledGraph` refuses all arbitrary writes).
      - `Talk` logs and `Event {type: 'journal'}` entries (`visibility = 'private'` by default).
    - Computes **pure client-side logic** without inventing graph structure (`NowPicker`, `LivingDay`, `ReadyChecks`, `Decide`, `ParaHealth`, `SpeakPolicy`).
    - **Never** structurally edits PARA hierarchy (`Project`/`Area`/`Resource`/`Archive` creation, moves, or archiving). `Structure` allows only 1-tap Tier A `Area.reviewed_at` stamping (`mark_area_reviewed`) and remains structurally view-only on mobile.
@@ -43,15 +43,11 @@ Jarvis is a **zero-server**, offline-first personal assistant built on **Kotlin 
 ## 3. Navigation Map (Android UI)
 
 ```text
-Dock:    Today · Coach · Explore · [Wake] · [+ Capture]
-Top bar: Queue pill · Sources · Peek · Settings
+Dock:    Calendar · Lists · Areas · [Wake] · [+ Capture]
+Top bar: Title · Chat · Search · Eye (Stealth) · Settings (+ Queue pill · Sources · Peek)
 ```
 
-One shell, `app/src/main/java/com/kbhatiya999/jarvis/living/LivingShell.kt`; unfolded it shows two panes. **Today** leads to the day plan.
-**Coach** is talk and typed chat. **Explore** leads to the lists, projects, items, the weekly review, the journal and the hand-over.
-Settings and setup are separate form pages reached from the living settings sheet. Old route names (`gemini`, `day-plan`, `review`, `para`,
-`journal`, `item`) still work: the shell turns them into its own routes. Planning with Gemini is allowed from the day plan and weekly review;
-every other hand-off is in the hand-over pane.
+One shell, `app/src/main/java/com/kbhatiya999/jarvis/living/LivingShell.kt`; **Calendar** opens first, **Lists** holds the Explore list hub, and **Areas** holds the areas list. **Coach** (`Chat`), **Search**, **Weekly review**, **Journal**, **Day plan**, **Project**, **Item**, and **Hand-over** open as pages with Back navigation. Unfolded (`600 dp` and wider) shows Calendar on the left and Lists (or Areas with one tap, or the active page) on the right. Settings and setup are separate form pages reached from the living settings sheet. Old and voice route names (`now`, `today`, `plan` -> Calendar; `para` -> Areas; `review` -> Review; `chat` -> Coach; plus `lists`, `journal`, `day-plan`, `item`, `gemini`) are mapped by `Screens.kt`, `Tools.kt`, `JarvisViewModel.kt`, and `LivingShell.kt`. Planning with Gemini is allowed from the day plan and weekly review; every other hand-over is in the hand-over pane.
 
 ## 4. Platform Rules
 

@@ -1083,14 +1083,6 @@ class MemorySettings(
 
     // ---- 30/4 and 30/5: the day's rhythm, the climb and the cards
 
-    /**
-     * 30/4.1 Off by default: read the phone's own calendar (read only, on the phone, nothing leaves it) to know when the person is in a meeting, so Jarvis does not speak aloud then. Turning it on asks for the
-     * optional `READ_CALENDAR` permission from the settings row; with it off, or the permission refused, there is no meeting signal at all.
-     */
-    var meetingSignal: Boolean
-        get() = store.get("meeting_signal") == "true"
-        set(v) { store.set("meeting_signal", v.toString()); bump() }
-
     /** 30/5.1 The local day (`2026-12-02`) the morning brief was delivered on: marked only on actual delivery, never on unlock attempt. */
     var morningDay: String
         get() = store.get("morning_day").orEmpty()

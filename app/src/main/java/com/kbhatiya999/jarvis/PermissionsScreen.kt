@@ -97,7 +97,6 @@ internal fun isBatteryUnrestricted(context: Context): Boolean =
 internal data class PermissionStatus(
     val microphone: Boolean,
     val notifications: Boolean,
-    val calendar: Boolean,
     val batteryUnrestricted: Boolean,
     val defaultAssistant: Boolean,
     val notificationAccess: Boolean,
@@ -107,7 +106,6 @@ internal data class PermissionStatus(
         get() = listOf(
             microphone,
             notifications,
-            calendar,
             batteryUnrestricted,
             notificationAccess,
             accessibility,
@@ -120,7 +118,6 @@ internal data class PermissionStatus(
 internal fun readPermissionStatus(context: Context): PermissionStatus = PermissionStatus(
     microphone = granted(context, Manifest.permission.RECORD_AUDIO),
     notifications = areNotificationsEnabled(context),
-    calendar = AndroidCalendar.permitted(context),
     batteryUnrestricted = isBatteryUnrestricted(context),
     defaultAssistant = isAssistantRoleHeld(context),
     notificationAccess = RoutineListener.hasAccess(context),
@@ -143,7 +140,7 @@ internal fun rememberPermissionStatus(): Pair<PermissionStatus, () -> Unit> {
 internal fun permissionsSummary(): String {
     val (status, _) = rememberPermissionStatus()
     val total = status.all.size
-    return if (status.missingCount == 0) "All $total required on · mic, alerts, calendar, battery, a11y"
+    return if (status.missingCount == 0) "All $total required on · mic, alerts, battery, a11y"
     else "${status.grantedCount} of $total on · mic, notifications, battery, accessibility"
 }
 
@@ -173,13 +170,6 @@ fun PermissionsScreen(vm: JarvisViewModel) {
             openNotificationSettings(context)
         }
     }
-    val calendarLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        refresh()
-        if (!ok && (activity == null || !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.READ_CALENDAR))) {
-            openAppDetails(context)
-        }
-    }
-
     Page("Permissions", onBack = { vm.closeScreen() }) {
         Group("All permissions") {
             PermissionRow(
@@ -201,15 +191,6 @@ fun PermissionsScreen(vm: JarvisViewModel) {
                     } else {
                         openNotificationSettings(context)
                     }
-                },
-            )
-            PermissionRow(
-                title = "Calendar",
-                detail = "Read-only on this phone, so Jarvis stays quiet during busy meetings",
-                on = status.calendar,
-                onClick = {
-                    if (status.calendar) openAppDetails(context)
-                    else calendarLauncher.launch(Manifest.permission.READ_CALENDAR)
                 },
             )
             PermissionRow(

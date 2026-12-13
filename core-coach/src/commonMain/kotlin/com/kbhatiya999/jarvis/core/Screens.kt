@@ -5,6 +5,9 @@ package com.kbhatiya999.jarvis.core
  * app's home, `route` null). [Memory.showScreen] puts a [ScreenRequest] where the app watches.
  */
 object Screens {
+    const val CALENDAR = "calendar"
+    const val LISTS = "lists"
+    const val AREAS = "areas"
     const val CHAT = "chat"
     const val NOW = "now"
     const val REVIEW = "review"
@@ -14,23 +17,24 @@ object Screens {
     /** 39/1.2 How to use Jarvis, as moments of a day: under Settings. */
     const val HELP = "help"
 
-    /** 31/2.4 The structure (Projects, Areas, Resources, Archive): a tab of the bottom bar, shown as "Structure". */
+    /** 31/2.4 The structure (Projects, Areas, Resources, Archive): maps to Areas in the 86/1.1 shell. */
     const val PARA = "para"
 
-    /** 42/3.1 Nested Day Planner route reached from Now or Morning notification tap (not a bottom-bar/ALL tab). */
+    /** 42/3.1 Nested Day Planner route reached from Calendar or Morning notification tap (not a bottom-bar/ALL tab). */
     const val DAY_PLAN = "day-plan"
 
-    /** 47/3.1 Item detail / inspector route reached from taps across Now, Review, Structure, or Chat (not a bottom-bar/ALL tab). */
+    /** 47/3.1 Item detail / inspector route reached from taps across Calendar, Review, Lists, or Chat (not a bottom-bar/ALL tab). */
     const val ITEM = "item"
 
-    /** The screens a request may name, in the order the bottom bar shows them (Wake sits between Now and Review and is not a screen). */
-    val ALL = listOf(CHAT, NOW, REVIEW, PARA, JOURNAL, SETTINGS, HELP)
+    /** The screens a request may name, in the order the shell opens them (Calendar, Lists, Areas, plus Chat, Review, Journal, Settings, Help). */
+    val ALL = listOf(CALENDAR, LISTS, AREAS, CHAT, REVIEW, JOURNAL, SETTINGS, HELP)
 
     private val WORDS = mapOf(
+        "calendar" to CALENDAR, "now" to CALENDAR, "today" to CALENDAR, "schedule" to CALENDAR, "day" to CALENDAR,
+        "lists" to LISTS, "list" to LISTS, "explore" to LISTS, "projects" to LISTS, "project" to LISTS, "resources" to LISTS, "archive" to LISTS,
+        "areas" to AREAS, "area" to AREAS, "para" to AREAS, "structure" to AREAS,
         "chat" to CHAT, "jarvis" to CHAT, "home" to CHAT, "talk" to CHAT, "conversation" to CHAT,
-        "now" to NOW, "today" to NOW,
         "review" to REVIEW, "plan" to REVIEW, "ahead" to REVIEW, "triage" to REVIEW,
-        "structure" to PARA, "para" to PARA, "areas" to PARA, "area" to PARA, "projects" to PARA, "project" to PARA, "resources" to PARA, "archive" to PARA,
         "journal" to JOURNAL, "diary" to JOURNAL,
         "settings" to SETTINGS, "setting" to SETTINGS, "preferences" to SETTINGS,
         "help" to HELP, "guide" to HELP,
@@ -47,10 +51,13 @@ object Screens {
 
     /** How a screen is said in a reply ("the journal"). */
     fun label(screen: String): String = when (screen) {
+        CALENDAR -> "Calendar"
+        LISTS -> "Lists"
+        AREAS -> "Areas"
         CHAT -> "the chat"
-        NOW -> "Now"
+        NOW -> "Calendar"
         REVIEW -> "Review"
-        PARA -> "Structure"
+        PARA -> "Areas"
         JOURNAL -> "the journal"
         SETTINGS -> "Settings"
         HELP -> "Help"
@@ -59,8 +66,8 @@ object Screens {
         else -> screen
     }
 
-    /** The app's route for [screen]: null is the chat, the app's home. */
-    fun route(screen: String): String? = if (screen == CHAT) null else screen
+    /** The app's route for [screen]: passes `"chat"` through so voice requests open the Chat page instead of no-oping on `null`. */
+    fun route(screen: String): String? = screen
 }
 
 /** A request to show [screen]; [id] is new every time, so asking for the same screen twice is seen twice. */

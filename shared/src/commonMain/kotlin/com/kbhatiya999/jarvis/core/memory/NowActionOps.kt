@@ -949,3 +949,266 @@ internal fun Memory.livingCaptureImpl(text: String): Boolean {
     }
     return livingCanWriteDirect()
 }
+
+internal fun Memory.livingCreateAppointmentImpl(
+    title: String,
+    startsMs: Long,
+    endsMs: Long?,
+    repeat: String?,
+    prepLeadMin: Int?,
+): String? {
+    val cleanTitle = title.trim().take(200)
+    if (cleanTitle.isEmpty() || !enabled) return null
+    val t0 = jarvis.platform.nowMillis()
+    val apptId = com.kbhatiya999.jarvis.core.memory.local.SaidWords.newId()
+    val cleanEnds = endsMs?.takeIf { it > startsMs }
+    val cleanRepeat = CalendarSchedule.normalizeRepeat(repeat)
+    val cleanPrep = prepLeadMin?.takeIf { it > 0 }
+    val changeId = "tier-a:appt:create:$apptId:$t0"
+    val w = TieredWall.buildCreateAppointmentWrite(
+        changeId = changeId,
+        appointmentId = apptId,
+        title = cleanTitle,
+        startsMs = startsMs,
+        endsMs = cleanEnds,
+        repeat = cleanRepeat,
+        prepLeadMin = cleanPrep,
+        visibility = "normal",
+        source = "calendar",
+        nowMs = t0,
+    )
+    val rowObj = appointmentJsonObj(apptId, cleanTitle, startsMs, cleanEnds, cleanPrep, cleanRepeat, "normal", null)
+    patchWs { cur ->
+        val existing = cur.list("appointments").filterNot { apptIdOf(it) == apptId }
+        cur.copy(sections = JsonObject(cur.sections + ("appointments" to kotlinx.serialization.json.JsonArray(existing + rowObj))))
+    }
+    patchCatalogue { cur ->
+        cur.filterNot { it.id == apptId } + com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry(
+            id = apptId,
+            kinds = listOf("Appointment"),
+            title = cleanTitle,
+            home = null,
+            status = "active",
+            visibility = "normal",
+            updatedMs = t0,
+            createdMs = t0,
+            startsMs = startsMs,
+            endsMs = cleanEnds,
+            prepLeadMin = cleanPrep,
+            repeat = cleanRepeat,
+        )
+    }
+    updateHorizonAppointment(apptId, com.kbhatiya999.jarvis.core.memory.local.Horizon.HAppointment(
+        id = apptId,
+        title = cleanTitle,
+        atMs = startsMs,
+        endMs = cleanEnds,
+        visibility = "normal",
+        repeat = cleanRepeat,
+        prepLeadMin = cleanPrep,
+    ))
+    recomputeView()
+    planNextWake()
+    launchDirectAppointmentWrite(w, t0)
+    return apptId
+}
+
+internal fun Memory.livingMoveAppointmentImpl(
+    id: String,
+    startsMs: Long,
+    endsMs: Long?,
+    repeat: String?,
+    prepLeadMin: Int?,
+): Boolean {
+    val cleanId = id.trim()
+    if (cleanId.isEmpty() || !enabled) return false
+    val cat = projectedCatalogue().firstOrNull { it.id == cleanId }
+    val wsAppt = currentWorkingSet()?.appointments.orEmpty().firstOrNull { it.id == cleanId }
+    val hAppt = horizon.value.appointments.firstOrNull { it.id == cleanId }
+    val title = cat?.title ?: wsAppt?.title ?: hAppt?.title ?: return false
+    val vis = cat?.visibility ?: wsAppt?.visibility ?: hAppt?.visibility ?: "normal"
+    val t0 = jarvis.platform.nowMillis()
+    val cleanEnds = endsMs?.takeIf { it > startsMs }
+    val cleanRepeat = CalendarSchedule.normalizeRepeat(repeat)
+    val cleanPrep = prepLeadMin?.takeIf { it > 0 }
+    val changeId = "tier-a:appt:move:$cleanId:$t0"
+    val w = TieredWall.buildMoveAppointmentWrite(
+        changeId = changeId,
+        appointmentId = cleanId,
+        title = title,
+        startsMs = startsMs,
+        endsMs = cleanEnds,
+        repeat = cleanRepeat,
+        prepLeadMin = cleanPrep,
+        visibility = vis,
+        source = "calendar",
+        nowMs = t0,
+    )
+    val rowObj = appointmentJsonObj(cleanId, title, startsMs, cleanEnds, cleanPrep, cleanRepeat, vis, wsAppt?.code)
+    patchWs { cur ->
+        val existing = cur.list("appointments").filterNot { apptIdOf(it) == cleanId }
+        cur.copy(sections = JsonObject(cur.sections + ("appointments" to kotlinx.serialization.json.JsonArray(existing + rowObj))))
+    }
+    patchCatalogue { cur ->
+        cur.map { e ->
+            if (e.id != cleanId) e
+            else e.copy(startsMs = startsMs, endsMs = cleanEnds, repeat = cleanRepeat, prepLeadMin = cleanPrep, updatedMs = t0)
+        }
+    }
+    updateHorizonAppointment(cleanId, com.kbhatiya999.jarvis.core.memory.local.Horizon.HAppointment(
+        id = cleanId,
+        title = title,
+        atMs = startsMs,
+        endMs = cleanEnds,
+        visibility = vis,
+        repeat = cleanRepeat,
+        prepLeadMin = cleanPrep,
+    ))
+    recomputeView()
+    planNextWake()
+    launchDirectAppointmentWrite(w, t0)
+    return true
+}
+
+internal fun Memory.livingCancelAppointmentImpl(id: String): Boolean {
+    val cleanId = id.trim()
+    if (cleanId.isEmpty() || !enabled) return false
+    val cat = projectedCatalogue().firstOrNull { it.id == cleanId }
+    val wsAppt = currentWorkingSet()?.appointments.orEmpty().firstOrNull { it.id == cleanId }
+    val hAppt = horizon.value.appointments.firstOrNull { it.id == cleanId }
+    val title = cat?.title ?: wsAppt?.title ?: hAppt?.title ?: return false
+    val vis = cat?.visibility ?: wsAppt?.visibility ?: hAppt?.visibility ?: "normal"
+    val t0 = jarvis.platform.nowMillis()
+    val changeId = "tier-a:appt:cancel:$cleanId:$t0"
+    val w = TieredWall.buildCancelAppointmentWrite(
+        changeId = changeId,
+        appointmentId = cleanId,
+        title = title,
+        visibility = vis,
+        source = "calendar",
+        nowMs = t0,
+    )
+    patchWs { cur ->
+        val kept = cur.list("appointments").filterNot { apptIdOf(it) == cleanId }
+        cur.copy(sections = JsonObject(cur.sections + ("appointments" to kotlinx.serialization.json.JsonArray(kept))))
+    }
+    patchCatalogue { cur ->
+        cur.map { e ->
+            if (e.id != cleanId) e
+            else e.copy(status = "dropped", updatedMs = t0)
+        }
+    }
+    updateHorizonAppointment(cleanId, null)
+    jarvis.agent.timedReminders.cancelForAbout(cleanId)
+    recomputeView()
+    planNextWake()
+    launchDirectAppointmentWrite(w, t0)
+    return true
+}
+
+private fun apptIdOf(o: JsonObject): String? =
+    (o["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+private fun appointmentJsonObj(
+    id: String,
+    title: String,
+    startsMs: Long,
+    endsMs: Long?,
+    prepLeadMin: Int?,
+    repeat: String?,
+    vis: String,
+    code: String?,
+): JsonObject = JsonObject(
+    buildMap {
+        put("id", JsonPrimitive(id))
+        put("title", JsonPrimitive(title))
+        put("at_ms", JsonPrimitive(startsMs))
+        put("end_ms", endsMs?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull)
+        put("prep_lead_min", prepLeadMin?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull)
+        put("repeat", repeat?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull)
+        put("vis", JsonPrimitive(vis))
+        code?.let { put("code", JsonPrimitive(it)) }
+    },
+)
+
+private fun Memory.updateHorizonAppointment(
+    id: String,
+    replacement: com.kbhatiya999.jarvis.core.memory.local.Horizon.HAppointment?,
+) {
+    val filtered = horizon.value.appointments.filterNot { it.id == id }
+    val nextHorizon = horizon.value.copy(appointments = if (replacement != null) filtered + replacement else filtered)
+    horizon.value = nextHorizon
+    com.kbhatiya999.jarvis.core.memory.local.Horizon.saveHorizon(jarvis.platform, nextHorizon)
+}
+
+private fun Memory.launchDirectAppointmentWrite(
+    w: com.kbhatiya999.jarvis.core.memory.local.QueuedWrite,
+    t0: Long,
+) {
+    scope.launch {
+        if (!settings.neo4jConfigured || !settings.graphReady) {
+            queue.add(w)
+            return@launch
+        }
+        try {
+            graph.run(w.statement, w.params, write = true)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (ex: Exception) {
+            if (ex is GraphException && ex.unreachable) graphDownAt = t0
+            if (!(ex is GraphException && !ex.unreachable && ex.message == WalledGraph.REFUSAL)) {
+                queue.add(w)
+            }
+        }
+    }
+}
+
+internal suspend fun Memory.livingFetchChecklistBodiesImpl(ids: List<String>): Map<String, String> {
+    val cleanIds = ids.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    if (cleanIds.isEmpty() || !enabled || !settings.neo4jConfigured || !settings.graphReady) return emptyMap()
+    return try {
+        val stmt = "MATCH (n:Note {kind: 'checklist'}) " +
+            "WHERE n.id IN \$ids AND coalesce(n.visibility, 'normal') <> 'vault' AND NOT (n)-[:IN]->(:Archive) " +
+            "RETURN n.id AS id, coalesce(n.body, '') AS body"
+        val params = buildJsonObject {
+            put("ids", JsonArray(cleanIds.map(::JsonPrimitive)))
+        }
+        val res = reader.read(stmt, params)
+        val out = LinkedHashMap<String, String>()
+        res.rows.forEach { row ->
+            val m = res.fields.zip(row).toMap()
+            val id = (m["id"] as? JsonPrimitive)?.contentOrNull ?: return@forEach
+            val body = (m["body"] as? JsonPrimitive)?.contentOrNull ?: ""
+            out[id] = body
+        }
+        out
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (_: Exception) {
+        emptyMap()
+    }
+}
+
+internal fun Memory.livingUpdateChecklistBodyImpl(id: String, body: String, why: String): Boolean {
+    val cleanId = id.trim()
+    if (cleanId.isEmpty() || !enabled) return false
+    val entry = projectedCatalogue().firstOrNull { it.id == cleanId } ?: return false
+    if (!TieredWall.canApplyDirectChecklist(cleanId, entry)) return false
+    val t0 = jarvis.platform.nowMillis()
+    val w = TieredWall.buildDirectChecklistBodyWrite(
+        changeId = "tier-a:checklist:$cleanId:$t0",
+        noteId = cleanId,
+        title = entry.title,
+        body = body,
+        visibility = entry.visibility,
+        source = "lists",
+        why = why,
+        nowMs = t0,
+    )
+    patchCatalogue { cur ->
+        cur.map { c -> if (c.id == cleanId) c.copy(body = body.take(500), updatedMs = t0) else c }
+    }
+    recomputeView()
+    launchDirectAppointmentWrite(w, t0)
+    return true
+}

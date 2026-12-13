@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.living
 
+import com.kbhatiya999.jarvis.observe
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -14,6 +15,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,10 +42,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -59,10 +66,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /*
- * 84/1.2 The living shell. Back to front: the persona's world, the persona, the line the persona says, and the work layer that fills the
- * screen and opens during a reveal. On top: the Queue pill, Peek and Settings; at the bottom: the dock (Today, Coach, Explore) and Capture.
- * Unfolded (600 dp and wider) shows two panes: Today or a list on the left, Coach or a project on the right. Tabletop keeps the world
- * above the hinge and the work below it.
+ * 86/1.1 The living shell. Back to front: the persona's world, the persona, the line the persona says, and the work layer that fills the
+ * screen and opens during a reveal. On top: title, Chat, Search, Stealth eye, Settings, plus Queue pill, Sources and Peek when applicable;
+ * at the bottom: the dock (Calendar, Lists, Areas), Wake and Capture. Unfolded (600 dp and wider) shows Calendar on the left and Lists
+ * (or Areas / open page) on the right. Tabletop keeps the world above the hinge and the work below it.
  */
 
 @Composable
@@ -70,13 +77,18 @@ fun LivingShell(vm: JarvisViewModel) {
     val context = LocalContext.current
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
+    val copy = memory.workingSet.observe()
+    val catalogue = memory.catalogue.observe()
+    val horizon = memory.horizon.observe()
+    val changes = memory.changes.entries.observe()
+    val dataStamp = remember(copy, catalogue, horizon, changes) { Any() }
     val personaId = settings.activePersonaPluginId
     val stealth = settings.stealthMode
     val look = LivingLook.of(personaId)
     val still = stealth || StageEnvironment.batterySaver(context) || StageEnvironment.systemAnimationsOff(context)
     val reveal = rememberRevealState(if (still) RevealStyle.FADE else if (look.stage) RevealStyle.CURTAIN else RevealStyle.IRIS)
     val speed = RevealSpeed.of(settings.revealSpeed)
-    var routeKey by rememberSaveable { mutableStateOf(LivingRoute.Today.key) }
+    var routeKey by rememberSaveable { mutableStateOf(LivingRoute.Calendar.key) }
     val route = LivingRoute.of(routeKey)
     var backKeys by rememberSaveable { mutableStateOf("") }
     var burst by remember { mutableIntStateOf(0) }
@@ -88,7 +100,7 @@ fun LivingShell(vm: JarvisViewModel) {
     // 84/6.1 the real phone copy behind every living screen
     remember(vm) { install(vm.jarvis) }
     var settingsOpen by remember { mutableStateOf(false) }
-    var doneCount by remember { mutableIntStateOf(LivingData.reads.today().doneToday) }
+    var doneCount by remember { mutableIntStateOf(LivingData.reads.todayDoneCount()) }
     val scope = rememberCoroutineScope()
     val player = rememberWorldPlayer()
     val speak: (Cue) -> (String) -> Unit = { cue -> { _ -> CueAudio.play(context, personaId, cue, stealth) } }
@@ -121,8 +133,10 @@ fun LivingShell(vm: JarvisViewModel) {
                 if (outcome != Outcome.APPLIED) note(outcome)
                 scope.launch {
                     if (!stealth) burst += 1
+                    val c = java.util.Calendar.getInstance()
+                    val todayIso = "%04d-%02d-%02d".format(c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH) + 1, c.get(java.util.Calendar.DAY_OF_MONTH))
                     // nothing left for today: the finale, held longer
-                    val last = reads.today().let { it.now == null && it.later.isEmpty() && it.slipping.isEmpty() }
+                    val last = reads.calendarDay(todayIso).let { it.hardDeadlines.isEmpty() && it.dueTasks.isEmpty() && it.missedHardDeadlines.isEmpty() }
                     val cue = if (last) Cue.SPECIAL_MOVE else Cue.CELEBRATION
                     reveal.play(RevealKind.DONE, if (last) RevealSpeed.LINGER else speed, LivingLines.done(look, doneCount), cue, stealth, still, speak(cue))
                 }
@@ -136,18 +150,20 @@ fun LivingShell(vm: JarvisViewModel) {
         }
     }
 
-    // 84/9.1 a notification, a voice request or a settings page asks for a place by its old route name
+    // 84/9.1 + 86/1.1 a notification, a voice request or a settings page asks for a place by its route name
     LaunchedEffect(vm.screen, vm.inspectedItemId) {
         val asked = vm.screen ?: return@LaunchedEffect
         val target = when (asked) {
             "gemini" -> LivingRoute.Handover
             "day-plan" -> LivingRoute.DayPlan
-            "review", "plan" -> LivingRoute.Review
+            "review" -> LivingRoute.Review
             "journal" -> LivingRoute.Journal
-            "item" -> vm.inspectedItemId?.let { LivingRoute.Item(it) } ?: LivingRoute.Today
-            "para" -> vm.paraFocus?.takeIf { it != "archive" }?.let { LivingRoute.Item(it) } ?: LivingRoute.Explore
+            "item" -> vm.inspectedItemId?.let { LivingRoute.Item(it) } ?: LivingRoute.Calendar
+            "areas", "para" -> vm.paraFocus?.takeIf { it != "archive" }?.let { LivingRoute.Item(it) } ?: LivingRoute.Areas
+            "lists", "explore" -> LivingRoute.Lists
             "chat" -> LivingRoute.Coach
-            else -> LivingRoute.Today
+            "now", "today", "plan", "calendar", "mind" -> LivingRoute.Calendar
+            else -> LivingRoute.Calendar
         }
         vm.paraFocus = null
         backKeys = ""
@@ -195,15 +211,35 @@ fun LivingShell(vm: JarvisViewModel) {
                     .background(look.work),
             ) {
                 Column(Modifier.fillMaxSize().safeDrawingPadding().padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 12.dp)) {
-                    TopBar(vm, host, stealth) { sourcesOpen = true }
+                    val barTitle = when {
+                        wide && (route == LivingRoute.Areas || route is LivingRoute.Area) -> "Calendar · Areas"
+                        wide -> "Calendar · Lists"
+                        !route.isPage -> route.workspace.label
+                        else -> route.workspace.label
+                    }
+                    TopBar(
+                        title = barTitle,
+                        route = route,
+                        vm = vm,
+                        host = host,
+                        stealth = stealth,
+                        onToggleStealth = { memory.settings.stealthMode = !stealth },
+                        onSources = { sourcesOpen = true },
+                    )
                     Spacer(Modifier.height(10.dp))
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                        if (wide) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                            val left = if (route is LivingRoute.List || route == LivingRoute.Explore) route else LivingRoute.Today
-                            val right = if (route.isPage && route !is LivingRoute.List) route else LivingRoute.Coach
-                            Pane(left, vm, host, Modifier.weight(1f))
-                            Pane(right, vm, host, Modifier.weight(1f))
-                        } else Pane(route, vm, host, Modifier.fillMaxSize())
+                        CompositionLocalProvider(LocalDataStamp provides dataStamp) {
+                            if (wide) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                                val left = LivingRoute.Calendar
+                                val right = when {
+                                    route == LivingRoute.Areas || route is LivingRoute.Area -> route
+                                    route.isPage -> route
+                                    else -> LivingRoute.Lists
+                                }
+                                Pane(left, vm, host, Modifier.weight(1f))
+                                Pane(right, vm, host, Modifier.weight(1f))
+                            } else Pane(route, vm, host, Modifier.fillMaxSize())
+                        }
                     }
                     Dock(vm, route.workspace, host)
                 }
@@ -226,9 +262,12 @@ fun LivingShell(vm: JarvisViewModel) {
 
 @Composable
 private fun Pane(route: LivingRoute, vm: JarvisViewModel, host: LivingHost, modifier: Modifier) = when (route) {
-    LivingRoute.Today -> TodayPane(host, modifier)
+    LivingRoute.Calendar -> CalendarPane(host, modifier)
+    LivingRoute.Lists -> ExplorePane(host, modifier)
+    LivingRoute.Areas -> AreasPane(host, modifier)
+    is LivingRoute.Area -> AreaPane(route.id, host, modifier)
     LivingRoute.Coach -> CoachPane(vm, host, modifier)
-    LivingRoute.Explore -> ExplorePane(host, modifier)
+    LivingRoute.Search -> LivingSearchPane(host, modifier)
     is LivingRoute.List -> ListPane(route.kind, host, modifier)
     is LivingRoute.Project -> ProjectPane(route.id, host, modifier)
     LivingRoute.Handover -> HandoverPane(vm, host, modifier)
@@ -238,16 +277,110 @@ private fun Pane(route: LivingRoute, vm: JarvisViewModel, host: LivingHost, modi
     is LivingRoute.Item -> ItemPane(route.id, vm, host, modifier)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TopBar(vm: JarvisViewModel, host: LivingHost, stealth: Boolean, onSources: () -> Unit) {
+private fun TopBar(
+    title: String,
+    route: LivingRoute,
+    vm: JarvisViewModel,
+    host: LivingHost,
+    stealth: Boolean,
+    onToggleStealth: () -> Unit,
+    onSources: () -> Unit,
+) {
     val look = LocalLook.current
     val pill = UiShellContract.pill(observeQueue(vm))
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (pill.visible) LivingButton(pill.label) { host.openQueue() }
-        Spacer(Modifier.weight(1f))
-        if (!stealth) LivingButton("Sources") { onSources() }
-        if (!stealth) LivingButton("Peek") { host.peek() }
-        LivingButton("Settings") { host.openSettings() }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                title,
+                style = LivingType.title,
+                color = look.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            LivingCompactButton("Chat", highlighted = route == LivingRoute.Coach) {
+                host.open(LivingRoute.Coach)
+            }
+            LivingIconPill(
+                onClickLabel = "Search",
+                highlighted = route == LivingRoute.Search,
+                onClick = { host.open(LivingRoute.Search) },
+            ) { fg ->
+                val r = size.minDimension * 0.28f
+                val cx = size.width * 0.42f
+                val cy = size.height * 0.42f
+                drawCircle(fg, radius = r, center = Offset(cx, cy), style = Stroke(width = 1.8.dp.toPx()))
+                drawLine(
+                    fg,
+                    start = Offset(cx + r * 0.72f, cy + r * 0.72f),
+                    end = Offset(size.width * 0.84f, size.height * 0.84f),
+                    strokeWidth = 1.8.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+            }
+            LivingIconPill(
+                onClickLabel = if (stealth) "Show titles" else "Hide titles (Stealth)",
+                highlighted = stealth,
+                onClick = onToggleStealth,
+            ) { fg ->
+                val w = size.width
+                val h = size.height
+                drawOval(
+                    fg,
+                    topLeft = Offset(w * 0.10f, h * 0.26f),
+                    size = androidx.compose.ui.geometry.Size(w * 0.80f, h * 0.48f),
+                    style = Stroke(width = 1.6.dp.toPx()),
+                )
+                drawCircle(fg, radius = w * 0.13f, center = Offset(w * 0.5f, h * 0.5f))
+                if (stealth) {
+                    drawLine(
+                        fg,
+                        start = Offset(w * 0.18f, h * 0.82f),
+                        end = Offset(w * 0.82f, h * 0.18f),
+                        strokeWidth = 1.8.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+            LivingIconPill(
+                onClickLabel = "Settings",
+                onClick = { host.openSettings() },
+            ) { fg ->
+                val cx = size.width * 0.5f
+                val cy = size.height * 0.5f
+                val outerR = size.minDimension * 0.30f
+                drawCircle(fg, radius = outerR, center = Offset(cx, cy), style = Stroke(width = 1.7.dp.toPx()))
+                drawCircle(fg, radius = outerR * 0.35f, center = Offset(cx, cy))
+                for (i in 0 until 6) {
+                    val rad = (i * 60.0) * kotlin.math.PI / 180.0
+                    val cos = kotlin.math.cos(rad).toFloat()
+                    val sin = kotlin.math.sin(rad).toFloat()
+                    drawLine(
+                        fg,
+                        start = Offset(cx + cos * outerR * 0.95f, cy + sin * outerR * 0.95f),
+                        end = Offset(cx + cos * outerR * 1.38f, cy + sin * outerR * 1.38f),
+                        strokeWidth = 1.8.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+        }
+        if (pill.visible || !stealth) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (pill.visible) LivingCompactButton(pill.label, highlighted = true) { host.openQueue() }
+                if (!stealth) LivingCompactButton("Sources") { onSources() }
+                if (!stealth) LivingCompactButton("Peek") { host.peek() }
+            }
+        }
     }
 }
 
@@ -276,7 +409,11 @@ private fun Dock(vm: JarvisViewModel, selected: Workspace, host: LivingHost) {
     }
 }
 
-private val Workspace.label get() = when (this) { Workspace.TODAY -> "Today"; Workspace.COACH -> "Coach"; Workspace.EXPLORE -> "Explore" }
+private val Workspace.label get() = when (this) {
+    Workspace.CALENDAR -> "Calendar"
+    Workspace.LISTS -> "Lists"
+    Workspace.AREAS -> "Areas"
+}
 
-/** 84/9.1 The routes the living shell answers; the settings and setup forms have their own pages. */
-val LIVING_SCREENS: Set<String?> = setOf(null, "chat", "now", "today", "mind", "review", "plan", "para", "journal", "day-plan", "stage", "item", "gemini")
+/** 84/9.1 + 86/1.1 The routes the living shell answers; the settings and setup forms have their own pages. */
+val LIVING_SCREENS: Set<String?> = setOf(null, "calendar", "lists", "areas", "explore", "chat", "now", "today", "mind", "review", "plan", "para", "journal", "day-plan", "stage", "item", "gemini")

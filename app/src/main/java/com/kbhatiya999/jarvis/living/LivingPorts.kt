@@ -5,10 +5,10 @@ package com.kbhatiya999.jarvis.living
  * lane 5A (84/6.1) puts the real phone copy behind [LivingData.reads] and [LivingData.actions]. Screens only talk to these two.
  */
 
-/** The three workspaces in the dock. */
-enum class Workspace { TODAY, COACH, EXPLORE }
+/** The three workspaces in the dock (Calendar, Lists, Areas). Coach stays reachable as a page. */
+enum class Workspace { CALENDAR, LISTS, AREAS }
 
-/** The seven lists Explore opens (84/4.1 draws them all with one list design). */
+/** The seven lists Lists opens (84/4.1 draws them all with one list design). */
 enum class ListKind(val title: String) {
     INBOX("Inbox"), NEXT_ACTIONS("Next actions"), CALENDAR("Calendar"), WAITING("Waiting"),
     HORIZONS("Horizons"), REVIEW("Weekly review"), REFERENCE("Reference"),
@@ -17,9 +17,12 @@ enum class ListKind(val title: String) {
 /** Where the work layer is. Saved as [key] so a rotation or fold keeps the place. */
 sealed interface LivingRoute {
     val key: String
-    data object Today : LivingRoute { override val key = "today" }
+    data object Calendar : LivingRoute { override val key = "calendar" }
+    data object Lists : LivingRoute { override val key = "lists" }
+    data object Areas : LivingRoute { override val key = "areas" }
+    data class Area(val id: String) : LivingRoute { override val key = "area:$id" }
     data object Coach : LivingRoute { override val key = "coach" }
-    data object Explore : LivingRoute { override val key = "explore" }
+    data object Search : LivingRoute { override val key = "search" }
     data class List(val kind: ListKind) : LivingRoute { override val key = "list:${kind.name}" }
     data class Project(val id: String) : LivingRoute { override val key = "project:$id" }
     data object Handover : LivingRoute { override val key = "handover" }
@@ -29,29 +32,36 @@ sealed interface LivingRoute {
     data class Item(val id: String) : LivingRoute { override val key = "item:$id" }
 
     /** A page over a workspace: Back leaves it. */
-    val isPage: Boolean get() = this != Today && this != Coach && this != Explore
+    val isPage: Boolean get() = this != Calendar && this != Lists && this != Areas
 
     val workspace: Workspace get() = when (this) {
-        Today, DayPlan -> Workspace.TODAY
-        Coach -> Workspace.COACH
-        else -> Workspace.EXPLORE
+        Calendar, DayPlan, Handover -> Workspace.CALENDAR
+        Areas, is Area -> Workspace.AREAS
+        else -> Workspace.LISTS
     }
 
     companion object {
         fun of(key: String?): LivingRoute = when {
-            key == null || key == "today" -> Today
+            key == null || key == "calendar" || key == "today" -> Calendar
+            key == "lists" || key == "explore" -> Lists
+            key == "areas" -> Areas
+            key.startsWith("area:") -> Area(key.removePrefix("area:"))
             key == "coach" -> Coach
-            key == "explore" -> Explore
+            key == "search" -> Search
             key == "handover" -> Handover
             key == "review" -> Review
             key == "dayplan" -> DayPlan
             key == "journal" -> Journal
             key.startsWith("item:") -> Item(key.removePrefix("item:"))
-            key.startsWith("list:") -> runCatching { List(ListKind.valueOf(key.removePrefix("list:"))) }.getOrDefault(Explore)
+            key.startsWith("list:") -> runCatching { List(ListKind.valueOf(key.removePrefix("list:"))) }.getOrDefault(Lists)
             key.startsWith("project:") -> Project(key.removePrefix("project:"))
-            else -> Today
+            else -> Calendar
         }
-        fun of(w: Workspace): LivingRoute = when (w) { Workspace.TODAY -> Today; Workspace.COACH -> Coach; Workspace.EXPLORE -> Explore }
+        fun of(w: Workspace): LivingRoute = when (w) {
+            Workspace.CALENDAR -> Calendar
+            Workspace.LISTS -> Lists
+            Workspace.AREAS -> Areas
+        }
     }
 }
 
@@ -60,14 +70,109 @@ data class TaskRow(
     val hard: Boolean = false, val fit: String? = null, val kind: String = "Task", val projectId: String? = null,
 )
 
-data class RoutineRow(val id: String, val title: String, val winStartMin: Int? = null, val winEndMin: Int? = null, val streak: Int = 0, val forming: Boolean = false)
-
 /** Bad days: offline, signed out, how much waits to sync. */
 data class SyncStatus(val offline: Boolean = false, val signedOut: Boolean = false, val queued: Int = 0)
 
-data class TodaySnapshot(
-    val now: TaskRow?, val slipping: List<TaskRow>, val later: List<TaskRow>, val routines: List<RoutineRow>,
-    val doneToday: Int, val plannedToday: Int, val status: SyncStatus,
+data class CalendarAppointmentRow(
+    val id: String,
+    val title: String,
+    val occurrenceStartMs: Long,
+    val occurrenceEndMs: Long?,
+    val startMin: Int,
+    val endMin: Int?,
+    val leaveMin: Int?,
+    val repeat: String?,
+    val prepLeadMin: Int?,
+    val seriesStartsMs: Long,
+    val seriesEndsMs: Long?,
+) {
+    val isRepeating: Boolean get() = !repeat.isNullOrBlank()
+}
+
+data class CalendarDeadlineRow(
+    val id: String,
+    val title: String,
+    val dueMs: Long,
+    val hard: Boolean,
+    val repeat: String?,
+    val isTask: Boolean,
+    val projectId: String?,
+    val homeTitle: String?,
+)
+
+data class CalendarGapRow(
+    val startMin: Int,
+    val endMin: Int?,
+    val label: String,
+)
+
+data class ReviewDueBanner(
+    val key: String,
+    val label: String,
+    val detail: String,
+)
+
+data class CalendarDaySnapshot(
+    val dateIso: String,
+    val isToday: Boolean,
+    val appointments: kotlin.collections.List<CalendarAppointmentRow>,
+    val hardDeadlines: kotlin.collections.List<CalendarDeadlineRow>,
+    val dueTasks: kotlin.collections.List<CalendarDeadlineRow>,
+    val missedHardDeadlines: kotlin.collections.List<CalendarDeadlineRow>,
+    val gaps: kotlin.collections.List<CalendarGapRow>,
+    val reviewDue: ReviewDueBanner?,
+    val status: SyncStatus,
+)
+
+data class AreaPlaceholderRow(
+    val id: String,
+    val title: String,
+    val projectCount: Int,
+    val reviewedAgo: String?,
+)
+
+/** 86/1.4 Sync/question attention shown in Lists only when the owner must act. */
+data class ListsAttention(
+    val signedOut: Boolean = false,
+    val failedWrites: Int = 0,
+    val needsAsking: Int = 0,
+    val skillWarning: String? = null,
+    val authIssues: kotlin.collections.List<String> = emptyList(),
+) {
+    val any: Boolean get() = signedOut || failedWrites > 0 || needsAsking > 0 || skillWarning != null || authIssues.isNotEmpty()
+}
+
+/** 86/1.4 A tickable checklist (`Note {kind: 'checklist'}`) shown only under Checklists. */
+data class ChecklistRow(
+    val id: String,
+    val title: String,
+    val home: String? = null,
+    val body: String? = null,
+)
+
+/** 86/1.5 One Area on the Areas tab with phone-computed red/amber/green dot and short reason. */
+data class AreaRow(
+    val id: String,
+    val title: String,
+    val tone: com.kbhatiya999.jarvis.core.memory.AreaHealth.AreaTone,
+    val reason: String,
+    val projectCount: Int,
+    val nextActionCount: Int,
+    val quietOk: Boolean = false,
+    val standard: String? = null,
+)
+
+data class AreaDetail(
+    val area: AreaRow,
+    val projects: kotlin.collections.List<ListRow>,
+    val nextActions: kotlin.collections.List<ListRow>,
+)
+
+data class ResourceRow(
+    val id: String,
+    val title: String,
+    val topic: String? = null,
+    val notes: kotlin.collections.List<ListRow> = emptyList(),
 )
 
 data class HubRow(val kind: ListKind, val count: Int?, val detail: String)
@@ -90,7 +195,19 @@ data class ProjectDetail(
 enum class Outcome(val words: String) { APPLIED("Done"), SAVED_WILL_SYNC("Saved, will sync"), QUEUED_FOR_GEMINI("Sent to Gemini") }
 
 interface LivingReads {
-    fun today(): TodaySnapshot
+    fun calendarDay(dateIso: String): CalendarDaySnapshot
+    fun todayDoneCount(): Int
+    fun areas(): List<AreaPlaceholderRow>
+    fun areaStatuses(): List<AreaRow>
+    fun areaDetail(id: String): AreaDetail?
+    fun resources(): List<ResourceRow>
+    fun archiveItems(): List<ListRow>
+    fun listsAttention(): ListsAttention
+    fun inboxCount(): Int
+    fun projectsList(): List<ListRow>
+    fun somedayItems(): List<ListRow>
+    fun checklists(): List<ChecklistRow>
+    suspend fun fetchChecklistBodies(ids: List<String>): Map<String, String>
     fun hub(): List<HubRow>
     fun list(kind: ListKind): ListPage
     fun project(id: String): ProjectDetail?
@@ -107,6 +224,26 @@ interface LivingActions {
     fun pickDate(id: String, dayMs: Long): Outcome
     fun drop(id: String): Outcome
     fun capture(text: String): Outcome
+    fun makeSmaller(id: String, title: String): Outcome
+    fun swapForToday(id: String): Outcome
+    fun block(id: String, title: String, reason: String): Outcome
+    fun toggleChecklistLine(id: String, lineIndex: Int): Outcome
+    fun uncheckAllChecklist(id: String): Outcome
+    fun createAppointment(
+        title: String,
+        startsMs: Long,
+        endsMs: Long?,
+        repeat: String?,
+        prepLeadMin: Int?,
+    ): Outcome
+    fun moveAppointment(
+        id: String,
+        startsMs: Long,
+        endsMs: Long?,
+        repeat: String?,
+        prepLeadMin: Int?,
+    ): Outcome
+    fun cancelAppointment(id: String): Outcome
 }
 
 /** The one place screens get data from. Lane 5A swaps the stand-in for the real phone copy. */
@@ -124,25 +261,75 @@ object StandIn : LivingReads, LivingActions {
         return c.timeInMillis
     }
 
-    override fun today() = TodaySnapshot(
-        now = TaskRow("t1", "Send the Q3 deck", "Desk", at(11), hard = true, fit = "desk"),
-        slipping = listOf(TaskRow("t2", "Renew passport", "2 days late", System.currentTimeMillis() - 48 * H)),
-        later = listOf(TaskRow("t3", "Call landlord", "Calls", at(16)), TaskRow("t4", "NeetCode", "Desk", at(21))),
-        routines = listOf(RoutineRow("r1", "Gym", 18 * 60 + 30, 19 * 60 + 30, streak = 4), RoutineRow("r2", "Read", 22 * 60, null, forming = true)),
-        doneToday = 2, plannedToday = 6, status = SyncStatus(queued = 3),
+    override fun calendarDay(dateIso: String): CalendarDaySnapshot {
+        val c = java.util.Calendar.getInstance()
+        val todayIso = "%04d-%02d-%02d".format(c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH) + 1, c.get(java.util.Calendar.DAY_OF_MONTH))
+        val isToday = dateIso == todayIso
+        return CalendarDaySnapshot(
+            dateIso = dateIso,
+            isToday = isToday,
+            appointments = listOf(
+                CalendarAppointmentRow("a1", "Dentist", at(10), at(11), 10 * 60, 11 * 60, 9 * 60 + 40, null, 20, at(10), at(11)),
+                CalendarAppointmentRow("a2", "Team sync", at(14), at(15, 30), 14 * 60, 15 * 60 + 30, null, "weekly", null, at(14), at(15, 30)),
+            ),
+            hardDeadlines = listOf(CalendarDeadlineRow("t1", "Send the Q3 deck", at(17), hard = true, repeat = null, isTask = true, projectId = "p1", homeTitle = "Hackathon")),
+            dueTasks = listOf(CalendarDeadlineRow("t3", "Call landlord", at(18), hard = false, repeat = null, isTask = true, projectId = null, homeTitle = null)),
+            missedHardDeadlines = if (isToday) listOf(CalendarDeadlineRow("t2", "Renew passport", System.currentTimeMillis() - 48 * H, hard = true, repeat = null, isTask = true, projectId = null, homeTitle = null)) else emptyList(),
+            gaps = listOf(CalendarGapRow(11 * 60, 14 * 60, "free until 14:00"), CalendarGapRow(15 * 60 + 30, null, "free after 15:30")),
+            reviewDue = null,
+            status = SyncStatus(queued = 3),
+        )
+    }
+
+    override fun todayDoneCount(): Int = 2
+
+    override fun areas(): List<AreaPlaceholderRow> = listOf(
+        AreaPlaceholderRow("ar1", "Career", 3, "6d"),
+        AreaPlaceholderRow("ar2", "Health", 2, "6d"),
     )
+
+    override fun areaStatuses(): List<AreaRow> = listOf(
+        AreaRow("ar1", "Career", com.kbhatiya999.jarvis.core.memory.AreaHealth.AreaTone.GREEN, "2 active projects", 2, 3),
+        AreaRow("ar2", "Health", com.kbhatiya999.jarvis.core.memory.AreaHealth.AreaTone.AMBER, "Nothing changed for 14 days", 0, 1),
+    )
+
+    override fun areaDetail(id: String): AreaDetail? = areaStatuses().firstOrNull { it.id == id }?.let { ar ->
+        AreaDetail(
+            area = ar,
+            projects = if (id == "ar1") listOf(ListRow("p1", "Demo a working prototype", "2 open", opensProject = true)) else emptyList(),
+            nextActions = listOf(ListRow("t5", "Write the pitch", "desk")),
+        )
+    }
+
+    override fun resources(): List<ResourceRow> = listOf(
+        ResourceRow("res1", "Recipes & Cooking", "Cooking", listOf(ListRow("n1", "Dal tadka notes", "Note", actionable = false))),
+    )
+
+    override fun archiveItems(): List<ListRow> = listOf(
+        ListRow("x1", "Old flat", "Task", "Archived", actionable = false),
+    )
+
+    override fun listsAttention(): ListsAttention = ListsAttention()
+    override fun inboxCount(): Int = 2
+    override fun projectsList(): List<ListRow> = list(ListKind.HORIZONS).sections.firstOrNull()?.rows.orEmpty()
+    override fun somedayItems(): List<ListRow> = listOf(ListRow("s1", "Learn tabla", "Career"))
+    override fun checklists(): List<ChecklistRow> = listOf(
+        ChecklistRow("chk1", "Travel bag", "Home", "- [ ] Passport\n- [x] Charger\n- [ ] Headphones"),
+    )
+    override suspend fun fetchChecklistBodies(ids: List<String>): Map<String, String> =
+        checklists().filter { it.id in ids }.mapNotNull { c -> c.body?.let { c.id to it } }.toMap()
 
     override fun hub() = listOf(
         HubRow(ListKind.INBOX, 2, "2 to clarify"), HubRow(ListKind.NEXT_ACTIONS, 14, "By place, time and energy"),
-        HubRow(ListKind.CALENDAR, 6, "Routines and dates"), HubRow(ListKind.WAITING, 2, "Oldest 9 days"),
+        HubRow(ListKind.CALENDAR, 2, "2 dated"), HubRow(ListKind.WAITING, 2, "Oldest 9 days"),
         HubRow(ListKind.HORIZONS, 11, "6 projects, 5 areas"), HubRow(ListKind.REVIEW, null, "Due Sunday"),
         HubRow(ListKind.REFERENCE, 48, "Notes and journal"),
     )
 
     override fun list(kind: ListKind): ListPage = when (kind) {
         ListKind.INBOX -> ListPage(kind, listOf(ListSection(null, listOf(ListRow("c1", "Ask landlord about the deposit", "Saved just now"), ListRow("c2", "Idea for the talk", "Yesterday")))), "Inbox is clear.")
-        ListKind.NEXT_ACTIONS -> ListPage(kind, listOf(ListSection("Desk", listOf(ListRow("t5", "Write the pitch", "Hackathon"))), ListSection("Calls", listOf(ListRow("t3", "Call landlord")))), "Nothing to do right now.")
-        ListKind.CALENDAR -> ListPage(kind, listOf(ListSection("Routines", listOf(ListRow("r1", "Gym", "6:30 to 7:30 pm", "4 days"), ListRow("r2", "Read", "Bedtime", "forming"))), ListSection("Dates", listOf(ListRow("a1", "Dentist", "Thursday"), ListRow("a2", "Renew insurance", "Next Tuesday")))), "No dates ahead.")
+        ListKind.NEXT_ACTIONS -> ListPage(kind, listOf(ListSection("desk", listOf(ListRow("t5", "Write the pitch", "Hackathon"))), ListSection("calls", listOf(ListRow("t3", "Call landlord")))), "Nothing to do right now.")
+        ListKind.CALENDAR -> ListPage(kind, listOf(ListSection("Dates", listOf(ListRow("a1", "Dentist", "Thursday"), ListRow("a2", "Renew insurance", "Next Tuesday")))), "No dates ahead.")
         ListKind.WAITING -> ListPage(kind, listOf(ListSection(null, listOf(ListRow("w1", "Feedback on the demo", "Priya", "4 days"), ListRow("w2", "New card", "Bank", "9 days")))), "Waiting on nobody.")
         ListKind.HORIZONS -> ListPage(kind, listOf(ListSection("Projects", listOf(ListRow("p1", "Demo a working prototype", "Hackathon, in Career", "Friday", opensProject = true), ListRow("p2", "Flat move", "4 open", opensProject = true))), ListSection("Areas", listOf(ListRow("ar1", "Career"), ListRow("ar2", "Health", "Reviewed 6 days ago"))), ListSection("Someday", listOf(ListRow("s1", "Learn tabla")))), "No projects yet.")
         ListKind.REVIEW -> ListPage(kind, listOf(ListSection(null, listOf(ListRow("rv1", "1. Get clear", "2 in the inbox"), ListRow("rv2", "2. Get current", "1 slipping, 1 stalled"), ListRow("rv3", "3. Get creative", "Look at someday")))), "")
@@ -165,4 +352,12 @@ object StandIn : LivingReads, LivingActions {
     override fun pickDate(id: String, dayMs: Long) = Outcome.APPLIED
     override fun drop(id: String) = Outcome.QUEUED_FOR_GEMINI
     override fun capture(text: String) = Outcome.SAVED_WILL_SYNC
+    override fun makeSmaller(id: String, title: String) = Outcome.SAVED_WILL_SYNC
+    override fun swapForToday(id: String) = Outcome.APPLIED
+    override fun block(id: String, title: String, reason: String) = Outcome.SAVED_WILL_SYNC
+    override fun toggleChecklistLine(id: String, lineIndex: Int) = Outcome.APPLIED
+    override fun uncheckAllChecklist(id: String) = Outcome.APPLIED
+    override fun createAppointment(title: String, startsMs: Long, endsMs: Long?, repeat: String?, prepLeadMin: Int?) = Outcome.APPLIED
+    override fun moveAppointment(id: String, startsMs: Long, endsMs: Long?, repeat: String?, prepLeadMin: Int?) = Outcome.APPLIED
+    override fun cancelAppointment(id: String) = Outcome.APPLIED
 }

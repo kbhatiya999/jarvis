@@ -30,6 +30,8 @@ class RelayPollWorker(context: Context, params: WorkerParameters) : Worker(conte
             // And keeps what Jarvis knows fresh, so a plan Gemini changed is seen within the half hour.
             try { jarvis.memory.refreshIfStale() } catch (e: Exception) { JarvisLog.w("Background", "working set refresh failed", e) }
         }
+        // 86/1.3: everything upcoming is read again and its alarms set, so a plan changed elsewhere is not missed.
+        runBlocking(kotlinx.coroutines.Dispatchers.Main) { CalendarAlarms.refresh(applicationContext) }
         // 86/0.2: the free database is paused when nothing writes to it; once a day something does.
         runBlocking(kotlinx.coroutines.Dispatchers.Main) {
             try { jarvis.memory.heartbeat() } catch (e: Exception) { JarvisLog.w("Background", "heartbeat failed", e) }

@@ -110,7 +110,6 @@ fun SpeakUpScreen(vm: JarvisViewModel) {
                 below = if (evening) ({ PreflightInlineWarning(com.kbhatiya999.jarvis.core.memory.Preflight.Target.PROACTIVE_SUBSETTING, gate) }) else null,
             ) { evening = it; active.eveningLookBack = it; memory.planNextWake() }
             SettingRow("sort-time", vm)
-            SettingRow("meeting-signal", vm)
             GroupDetail {
                 Text("Look around every")
                 PrefChoice(listOf(2, 3, 4, 6, 8).map { it to "$it h" }, settings.floorHours.takeIf { it in listOf(2, 3, 4, 6, 8) } ?: -1) { settings.floorHours = it; memory.planNextWake() }

@@ -11,8 +11,28 @@ object AreaHealth {
     const val DAY_MS = 86_400_000L
     const val DEFAULT_REVIEW_DAYS = 30
     const val MISS_WINDOW_DAYS = 14L
+    const val QUIET_DAYS = 14L
     private val ENDED_STATUSES = setOf("done", "dropped", "declined", "lapsed", "archived", "cancelled", "achieved", "resolved", "revised")
     private val MISS_TYPES = setOf("missed", "skipped")
+
+    enum class AreaTone { RED, AMBER, GREEN }
+
+    /** 86/1.5 Pure phone-computed health colour and short reason for one Area. */
+    data class AreaStatus(
+        val id: String,
+        val title: String,
+        val tone: AreaTone,
+        val reason: String,
+        val projectCount: Int,
+        val nextActionCount: Int,
+        val missedHardDeadlines: Int,
+        val stalledProjects: Int,
+        val quietOk: Boolean,
+        val lastActivityMs: Long,
+        val reviewedMs: Long?,
+        val standard: String?,
+        val visibility: String = "normal",
+    )
 
     data class Entry(
         val id: String,
@@ -109,6 +129,133 @@ object AreaHealth {
             areasWithoutProjectsOrChecklists = entries.count { it.noActiveProjectsOrChecklists },
             totalStalledProjects = entries.sumOf { it.stalledProjects },
             reviewDueCount = entries.count { it.reviewDue },
+        )
+    }
+
+    /**
+     * 86/1.5 Pure `commonMain` status dot evaluation for Areas:
+     * - RED: an active/waiting hard deadline in the area is missed (`dueMs < startOfTodayMs`) and not renegotiated.
+     * - AMBER: an active project in the area has no next action, OR nothing was added/changed/done in the area
+     *   for 14 days unless `Area.quiet_ok` is true.
+     * - GREEN: otherwise.
+     */
+    fun evaluateStatuses(
+        catalogue: List<CatalogueEntry>,
+        ws: WorkingSet?,
+        nowMs: Long,
+        startOfTodayMs: Long,
+        localActivityMsById: Map<String, Long> = emptyMap(),
+    ): List<AreaStatus> {
+        val nonVault = catalogue.filter { it.visibility != "vault" }
+        val live = nonVault.filter { !it.archived }
+        val areas = live.filter { "Area" in it.kinds && it.status !in ENDED_STATUSES }
+        if (areas.isEmpty()) return emptyList()
+
+        val wsDeadlinesById = ws?.deadlines.orEmpty().associateBy { it.id }
+        val quietCutoffMs = nowMs - QUIET_DAYS * DAY_MS
+
+        return areas.map { area ->
+            val allAreaProjects = nonVault.filter { "Project" in it.kinds && (it.servesId == area.id || it.homeId == area.id) }
+            val allProjectIds = allAreaProjects.mapTo(HashSet()) { it.id }
+            val openProjects = allAreaProjects.filter {
+                !it.archived && it.status in listOf(null, "active", "waiting") && !Pause.paused(it.status, it.wakeAtMs, nowMs)
+            }
+            val activeProjects = openProjects.filter { it.status == null || it.status == "active" }
+
+            val liveAreaItems = live.filter {
+                it.id in allProjectIds || it.homeId == area.id || it.homeId in allProjectIds
+            }
+
+            // Red: hard deadline missed (< startOfTodayMs) and not renegotiated (not done/dropped/paused/parked/future).
+            val missedHardCount = liveAreaItems.count { item ->
+                if ("Task" !in item.kinds && "Project" !in item.kinds) return@count false
+                if (item.status !in listOf(null, "active", "waiting")) return@count false
+                if (Pause.paused(item.status, item.wakeAtMs, nowMs)) return@count false
+                if (item.parkedUntilMs != null && item.parkedUntilMs!! > nowMs) return@count false
+                val wsDl = wsDeadlinesById[item.id]
+                val hard = wsDl?.hard ?: (item.dueKind == "hard")
+                val dueMs = wsDl?.dueMs ?: item.dueMs
+                val horizon = wsDl?.horizon ?: item.horizon
+                hard && dueMs != null && dueMs < startOfTodayMs && horizon != "future"
+            }
+
+            // Amber 1: active project with no next action.
+            val stalledCount = activeProjects.count { p ->
+                val hasChildNext = live.any { child ->
+                    child.homeId == p.id &&
+                        ("Task" in child.kinds || "Routine" in child.kinds) &&
+                        child.status in listOf(null, "active", "waiting") &&
+                        !Pause.paused(child.status, child.wakeAtMs, nowMs)
+                }
+                val count = p.nextActions ?: p.openTasks
+                if (count != null) count <= 0 && !hasChildNext else !hasChildNext
+            }
+
+            val nextActionCount = liveAreaItems.count { item ->
+                "Task" in item.kinds &&
+                    item.status in listOf(null, "active") &&
+                    item.horizon != "future" &&
+                    !Pause.paused(item.status, item.wakeAtMs, nowMs)
+            }
+
+            // Amber 2: nothing added, changed, or done for 14 days unless Area.quiet_ok.
+            val areaActivityItems = nonVault.filter {
+                it.id == area.id || it.id in allProjectIds || it.homeId == area.id || it.homeId in allProjectIds
+            }
+            val latestMs = areaActivityItems.maxOfOrNull { item ->
+                maxOf(
+                    item.updatedMs,
+                    item.createdMs ?: 0L,
+                    item.reviewedMs ?: 0L,
+                    localActivityMsById[item.id] ?: 0L,
+                )
+            } ?: 0L
+            val quiet14d = !area.quietOk && latestMs < quietCutoffMs
+
+            val (tone, reason) = when {
+                missedHardCount > 0 -> AreaTone.RED to (
+                    if (missedHardCount == 1) "1 missed hard deadline"
+                    else "$missedHardCount missed hard deadlines"
+                    )
+                stalledCount > 0 && quiet14d -> AreaTone.AMBER to (
+                    if (stalledCount == 1) "1 project needs a next action · quiet 14d+"
+                    else "$stalledCount projects need next actions · quiet 14d+"
+                    )
+                stalledCount > 0 -> AreaTone.AMBER to (
+                    if (stalledCount == 1) "1 project with no next action"
+                    else "$stalledCount projects with no next action"
+                    )
+                quiet14d -> AreaTone.AMBER to "Nothing changed for 14 days"
+                else -> AreaTone.GREEN to when {
+                    area.quietOk && latestMs < quietCutoffMs -> "Quiet is fine"
+                    openProjects.isNotEmpty() -> "${openProjects.size} active ${if (openProjects.size == 1) "project" else "projects"}"
+                    else -> "On track"
+                }
+            }
+
+            AreaStatus(
+                id = area.id,
+                title = area.title,
+                tone = tone,
+                reason = reason,
+                projectCount = openProjects.size,
+                nextActionCount = nextActionCount,
+                missedHardDeadlines = missedHardCount,
+                stalledProjects = stalledCount,
+                quietOk = area.quietOk,
+                lastActivityMs = latestMs,
+                reviewedMs = area.reviewedMs,
+                standard = area.standard?.trim()?.takeIf { it.isNotEmpty() },
+                visibility = area.visibility,
+            )
+        }.sortedWith(
+            compareBy<AreaStatus> {
+                when (it.tone) {
+                    AreaTone.RED -> 0
+                    AreaTone.AMBER -> 1
+                    AreaTone.GREEN -> 2
+                }
+            }.thenBy { it.title.lowercase() },
         )
     }
 }
