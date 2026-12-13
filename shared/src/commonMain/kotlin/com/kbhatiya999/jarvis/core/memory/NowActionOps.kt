@@ -395,6 +395,19 @@ internal suspend fun Memory.setHorizonImpl(itemQueryOrId: String, horizon: Strin
     val changeId = "reorg:${SaidWords.newId()}"
     val why = "horizon -> $toHorizon" + (effectiveBand?.let { " (${it.wire})" } ?: "")
 
+    // 74/1.1 a move with no time band is one allowlisted scalar: the phone writes it itself and nothing waits for Gemini.
+    if (wall && effectiveBand == null && writeHorizonDirect(candidate.id, candidate.title, catEntry, toHorizon, why, sourceLabel)) {
+        val synth = PhoneChange(changeId, now, ChangeKind.REORG, target, values, why, sourceLabel)
+        patchWs { cur ->
+            com.kbhatiya999.jarvis.core.memory.local.Overlay.apply(cur, listOf(synth), now, catalogueItems(), jarvis.agent.clock::localDate).view
+        }
+        patchCatalogue { cur -> com.kbhatiya999.jarvis.core.memory.local.Overlay.projectCatalogue(cur, listOf(synth), now) }
+        if (toHorizon == "future") jarvis.agent.timedReminders.cancelForAbout(candidate.id)
+        recomputeView()
+        planNextWake()
+        return@withLock EditNowResult(true, "Moved “${candidate.title}” to $toHorizon.")
+    }
+
     if (!wall) {
         val sets = buildList {
             add("w.horizon = \$to")
@@ -462,6 +475,44 @@ internal suspend fun Memory.setHorizonImpl(itemQueryOrId: String, horizon: Strin
     schedulePhoneSend()
     val bandNote = effectiveBand?.let { " (${it.label})" } ?: ""
     return@withLock EditNowResult(true, "Moved “${candidate.title}” to $toHorizon$bandNote.")
+}
+
+/**
+ * 74/1.1 The Tier A horizon write. False (nothing written, the caller takes the `PhoneChange` path) when the item is not eligible, the graph is not ready or
+ * the write does not land, or when an earlier move of this item still waits for Gemini: it would be applied after this one and undo it.
+ */
+private suspend fun Memory.writeHorizonDirect(
+    itemId: String,
+    title: String,
+    entry: com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry?,
+    horizon: String,
+    why: String,
+    source: String,
+): Boolean {
+    if (entry == null || !settings.neo4jConfigured || !settings.graphReady) return false
+    if (changes.all().any { it.waiting && it.kind == ChangeKind.REORG && it.target.id == itemId }) return false
+    val spec = DirectKnob.Spec(summary = why, newHorizon = horizon)
+    if (!TieredWall.canApplyDirectNode(itemId, spec, entry)) return false
+    val t0 = now
+    val w = TieredWall.buildDirectNodeWrite(
+        changeId = "tier-a:horizon:$itemId:$t0",
+        itemId = itemId,
+        title = title,
+        targetKind = ParaTree.kindOf(entry),
+        visibility = entry.visibility,
+        source = source,
+        why = why,
+        spec = spec,
+        nowMs = t0,
+    )
+    return try {
+        graph.run(w.statement, w.params, write = true).rows.isNotEmpty()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        JarvisLog.w("TieredWall", "Tier A horizon write failed for $itemId; kept for Gemini", e)
+        false
+    }
 }
 
 /** 42/2.3 Voice wrapper for [setHorizon] called by `Tools.SET_HORIZON`. */

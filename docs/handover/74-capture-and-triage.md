@@ -12,11 +12,7 @@ Also found: `QueueSheetPresenter`, `PensievePresenter` and `BroadsheetPresenter`
 
 ## 74/1.1 Horizon moves with no time band write directly
 
-> IN PROGRESS
-
-`setHorizon` with no band uses the Tier A write (`DirectKnob.Spec(newHorizon)`, `TieredWall.canApplyDirectNode`) when the item is eligible and the graph is ready, so "Week", "Future" and "+ Active" add nothing to the queue. A move with a band keeps today's `PhoneChange` path, because the Tier A statement has no time-anchor property. Offline or not eligible: today's path. No new allowlist entry.
-
-Tests to add: a no-band move behind the wall sends `DIRECT_NODE_STATEMENT` and leaves `QueueView` count unchanged; a band move still records one `PhoneChange`; an ineligible item and an unready graph fall back to the `PhoneChange`.
+`setHorizon` with no band uses the Tier A write (`DirectKnob.Spec(newHorizon)`, `TieredWall.canApplyDirectNode`) when the item is eligible and the graph is ready, so "Week", "Future" and "+ Active" add nothing to the queue. A move with a band keeps the `PhoneChange` path, because the Tier A statement has no time-anchor property. So do an ineligible item, an unready graph, a failed write, and an item with an earlier move still waiting (Gemini would apply it later and undo this one). No new allowlist entry. Code: `writeHorizonDirect` in `NowActionOps.kt`. Tests: `CaptureAndTriagePlan74Test`.
 
 ## 74/1.2 "Future log" on a Decide card writes directly
 
