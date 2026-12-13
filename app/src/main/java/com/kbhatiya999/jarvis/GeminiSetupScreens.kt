@@ -95,7 +95,7 @@ fun GeminiSkillScreen(vm: JarvisViewModel) {
                 GeminiLink(GeminiPage.SKILLS, settings, primary = display.needsPaste && !pendingVerify)
                 AppButton("With pictures", ButtonKind.Open, compact = true) { vm.open("setup", "gemini-skill") }
             }
-            Hint("Modular decomposition (${registry.size} skills): lean jarvis Core Kernel (${"%,d".format(coreInstructions.length)} chars) + focused domain skills (jarvis-coach, jarvis-audit, jarvis-ledger, jarvis-usage). Recreate swaps only the selected skill in Chrome.")
+            Hint("Modular decomposition (${registry.size} skills): lean jarvis Core Kernel (${"%,d".format(coreInstructions.length)} chars) + focused domain skills (jarvis-coach, jarvis-audit, jarvis-ledger, jarvis-usage, jarvis-persona). Recreate swaps only the selected skill in Chrome.")
             note?.let { msg ->
                 val needsA11y = "Accessibility" in msg
                 Hint(msg, if (needsA11y || "could not" in msg.lowercase() || "would not" in msg.lowercase()) Ui.Warn else Ui.Muted)
