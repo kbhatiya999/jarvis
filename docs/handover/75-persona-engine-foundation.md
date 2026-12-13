@@ -21,10 +21,13 @@ Written after the code (baseline checkpoint before the multi-module restructure,
 
 ## 75/2.1 Media vaults (runtime-fetched, nothing bundled)
 
+> Changed by 84/9.7: nothing is fetched or cached any more, and the video vault and its clip notes screen are gone. The vaults read the user's
+> own folders and imported packs only.
+
 - **`app/PersonaPhotoRotator.kt`:** SAF folder first, then Wikimedia Commons (`filetype:bitmap`); cache `cache/persona_photos/<id>`, at most 12 files, 512 px.
 - **`app/PersonaGifVault.kt`:** Wikimedia `filetype:gif` per purpose bucket plus SAF GIF folders; cache `cache/persona_gifs/<id>/<purpose>`, at most 5 per bucket, 4 MB each; animates through `ImageDecoder`, only when Battery Saver and low-RAM are off.
 - **`app/PersonaAudioVault.kt`:** Internet Archive and Wikimedia audio, SAF audio folder with trim, TTS fallback; cache `cache/persona_audio/<id>`, at most 10 clips.
-- **`app/PersonaVideoVault.kt`:** Internet Archive and Wikimedia video search for `VideoClipNote` targets; no cache.
+- **The video vault (removed in 84/9.7):** Internet Archive and Wikimedia video search for `VideoClipNote` targets; no cache.
 - All four use the `JarvisAndroidApp/1.0` user agent. `assets/` holds no persona files yet (plan 77 adds bundled packs).
 
 ## 75/2.2 Screens

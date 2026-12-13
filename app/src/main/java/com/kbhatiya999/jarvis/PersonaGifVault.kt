@@ -38,14 +38,7 @@ import com.kbhatiya999.jarvis.core.JarvisLog
 import com.kbhatiya999.jarvis.core.persona.PersonaGifPurpose
 import com.kbhatiya999.jarvis.core.persona.PersonaGifSpec
 import com.kbhatiya999.jarvis.core.persona.PersonaPlugin
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import org.json.JSONObject
 import java.io.File
-import java.net.URLEncoder
-import java.util.concurrent.TimeUnit
 
 /**
  * Plan 75b (#34): Purpose-mapped & random animated GIF vault for PersonaPlugins.
@@ -57,16 +50,6 @@ import java.util.concurrent.TimeUnit
  */
 object PersonaGifVault {
     private const val TAG = "PersonaGif"
-    private const val USER_AGENT = "JarvisAndroidApp/1.0 (https://github.com/kbhatiya999/jarvis)"
-    private const val MAX_GIFS_PER_BUCKET = 5
-    private const val MAX_BYTES = 4 * 1024 * 1024
-
-    private val client by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(12, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .build()
-    }
 
     data class GifEntry(
         val id: String,
@@ -83,9 +66,6 @@ object PersonaGifVault {
         return am?.isLowRamDevice != true && pm?.isPowerSaveMode != true
     }
 
-    private fun bucketDir(context: Context, pluginId: String, purpose: PersonaGifPurpose): File =
-        File(context.cacheDir, "persona_gifs/${pluginId.lowercase()}/${purpose.key}").apply { mkdirs() }
-
     fun entriesFor(
         context: Context,
         pluginId: String,
@@ -97,21 +77,6 @@ object PersonaGifVault {
             val saf = scanLocalGifs(context, localTreeUri, purpose)
             val tagged = saf.filter { purpose == PersonaGifPurpose.RANDOM_STAGE || purpose.key in it.label.lowercase() }
             out += tagged.ifEmpty { saf }
-        }
-        val bucketFiles = bucketDir(context, pluginId, purpose).listFiles { f ->
-            f.isFile && f.length() > 512L && f.extension.lowercase() == "gif"
-        }?.sortedBy { it.name }.orEmpty()
-        bucketFiles.forEach { out += GifEntry(it.name, it.nameWithoutExtension.replace('_', ' '), purpose, file = it) }
-        if (out.isEmpty()) {
-            // Fall back to any cached GIF across buckets so every stage event has visual feedback once warmed.
-            for (other in PersonaGifPurpose.entries) {
-                if (other == purpose) continue
-                bucketDir(context, pluginId, other).listFiles { f ->
-                    f.isFile && f.length() > 512L && f.extension.lowercase() == "gif"
-                }?.sortedBy { it.name }?.forEach {
-                    out += GifEntry(it.name, it.nameWithoutExtension.replace('_', ' '), other, file = it)
-                }
-            }
         }
         return out
     }
@@ -149,64 +114,6 @@ object PersonaGifVault {
             null
         }
         return null to bmp
-    }
-
-    suspend fun fetchAllBuckets(context: Context, pluginId: String, spec: PersonaGifSpec): String = withContext(Dispatchers.IO) {
-        var totalSaved = 0
-        for ((purpose, queries) in spec.buckets) {
-            val dir = bucketDir(context, pluginId, purpose)
-            for (rawQuery in queries) {
-                val query = rawQuery.replace('+', ' ').trim()
-                if (query.isEmpty()) continue
-                totalSaved += fetchBucketQuery(query, dir)
-                if ((dir.listFiles()?.count { it.isFile && it.length() > 512L } ?: 0) >= MAX_GIFS_PER_BUCKET) break
-            }
-        }
-        val cachedTotal = PersonaGifPurpose.entries.sumOf { p ->
-            bucketDir(context, pluginId, p).listFiles()?.count { it.isFile && it.length() > 512L } ?: 0
-        }
-        if (totalSaved > 0) "Cached $totalSaved new GIF(s) ($cachedTotal total across stage moods)."
-        else if (cachedTotal > 0) "$cachedTotal cached GIF(s) ready offline."
-        else "No GIFs downloaded right now; stage photo & SAF GIF folder fallbacks stay active."
-    }
-
-    private fun fetchBucketQuery(query: String, dir: File): Int = try {
-        val enc = URLEncoder.encode(query, "UTF-8")
-        val url = "https://commons.wikimedia.org/w/api.php?action=query&generator=search" +
-            "&gsrsearch=$enc&gsrnamespace=6&gsrlimit=6&prop=imageinfo&iiprop=url|mime|size&format=json"
-        val body = client.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT).build()).execute().use { r ->
-            if (!r.isSuccessful) return 0
-            r.body?.string().orEmpty()
-        }
-        val pages = JSONObject(body).optJSONObject("query")?.optJSONObject("pages") ?: return 0
-        var saved = 0
-        val keys = pages.keys()
-        while (keys.hasNext() && saved < MAX_GIFS_PER_BUCKET) {
-            val p = pages.optJSONObject(keys.next()) ?: continue
-            val info = p.optJSONArray("imageinfo")?.optJSONObject(0) ?: continue
-            val mime = info.optString("mime").lowercase()
-            val size = info.optLong("size", 0L)
-            val dlUrl = info.optString("url")
-            if ("gif" !in mime || dlUrl.isBlank() || size !in 1024L..MAX_BYTES.toLong()) continue
-            val safe = p.optString("title").removePrefix("File:").substringBeforeLast('.').replace(Regex("[^A-Za-z0-9_-]"), "_").take(28)
-            val out = File(dir, "${safe.ifBlank { "stage_$saved" }}.gif")
-            if (out.exists() && out.length() > 512L) { saved++; continue }
-            val ok = client.newCall(Request.Builder().url(dlUrl).header("User-Agent", USER_AGENT).build()).execute().use { r ->
-                if (!r.isSuccessful) false
-                else {
-                    val bytes = r.body?.bytes()
-                    if (bytes != null && bytes.size in 1024..MAX_BYTES) {
-                        out.writeBytes(bytes)
-                        true
-                    } else false
-                }
-            }
-            if (ok) saved++
-        }
-        saved
-    } catch (e: Exception) {
-        JarvisLog.w(TAG, "Wikimedia GIF fetch skipped ($query): ${e.message}")
-        0
     }
 
     private fun scanLocalGifs(context: Context, treeUriStr: String, purpose: PersonaGifPurpose): List<GifEntry> = try {

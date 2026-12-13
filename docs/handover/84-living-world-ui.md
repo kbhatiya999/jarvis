@@ -169,7 +169,9 @@ sort and basics requests, hand over to the app, the web or the clipboard, failed
 
 ## 84/9.7 The media downloader goes; operational coaching is Jarvis
 
-> IN PROGRESS
+The photo, GIF and audio vaults no longer download anything or read what was downloaded before: pictures and clips come from the user's own
+folder or an imported pack (media work is in `tools/persona_studio`). The coaching windows speak plain Jarvis; only the done celebration keeps a
+persona line.
 
 ## 84/9.1 Switch-over: the old screens go
 

@@ -44,8 +44,6 @@ import com.kbhatiya999.jarvis.core.persona.PersonaGifPurpose
 import com.kbhatiya999.jarvis.core.persona.PersonaImportResult
 import com.kbhatiya999.jarvis.core.persona.PersonaPlugin
 import com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry
-import com.kbhatiya999.jarvis.core.persona.VideoClipFocus
-import com.kbhatiya999.jarvis.core.persona.VideoClipNote
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -300,20 +298,12 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
                     )
                     photoLabel?.let { Hint("$it · tap photo to rotate (auto every ${active.photo!!.rotationSeconds}s)") }
                 } else {
-                    Hint("Offline / clean fallback: tap Fetch Wikimedia Photos to cache visuals locally, or pick a local SAF photo folder.")
+                    Hint("No pictures yet. Import a pack or pick a photo folder.")
                 }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    AppButton("Fetch Wikimedia photos", ButtonKind.Primary, compact = true) {
-                        val photoSpec = active.photo ?: return@AppButton
-                        statusMessage = "Fetching Wikimedia Commons visuals…"
-                        scope.launch {
-                            statusMessage = PersonaPhotoRotator.fetchFromWikimedia(context, active.id, photoSpec)
-                            photoTick++
-                        }
-                    }
                     if (photoEntries.size > 1) {
                         AppButton("Rotate now", ButtonKind.Secondary, compact = true) { photoTick++ }
                     }
@@ -338,8 +328,8 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
             val clipCount = remember(active.id, settings.personaAudioFolder(active.id), statusMessage) {
                 PersonaAudioVault.listClips(context, active.id, settings.personaAudioFolder(active.id)).size
             }
-            Block(if (stealth) "3-Tier Audio Vault & TTS" else "3-Tier Audio Vault & TTS (${active.displayName})") {
-                Hint("Tier 1: Internet Archive + Wikimedia Commons zero-login clips · Tier 2: SAF audio folder + trim · Tier 3: TTS fallback (${audioSpec.ttsRate}x / ${audioSpec.ttsPitch}x). Cached/local clips: $clipCount.")
+            Block(if (stealth) "Audio & TTS" else "Audio & TTS (${active.displayName})") {
+                Hint("Your own audio folder with a trim, else spoken text (${audioSpec.ttsRate}x / ${audioSpec.ttsPitch}x). Clips: $clipCount.")
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -354,12 +344,6 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
                             sMs,
                             eMs,
                         ) { statusMessage = it }
-                    }
-                    AppButton("Fetch remote clips", ButtonKind.Secondary, compact = true) {
-                        statusMessage = "Searching Internet Archive & Wikimedia Commons…"
-                        scope.launch {
-                            statusMessage = PersonaAudioVault.fetchRemoteClips(context, active.id, audioSpec)
-                        }
                     }
                     AppButton("Test TTS", ButtonKind.Secondary, compact = true) {
                         PersonaAudioVault.speakCatchphrase(context, audioSpec) { statusMessage = it }
@@ -410,7 +394,7 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
                 PersonaGifVault.entriesFor(context, active.id, selectedPurpose, settings.personaGifFolder(active.id)).size
             }
             Block(if (stealth) "Stage GIF Vault & Lock-Screen Alert" else "Stage GIF Vault & Lock-Screen Alert (${active.displayName})") {
-                Hint("6 purpose buckets (Wake, Celebration, Urgent Nudge, Focus Rehearsal, Calm Recovery, Random) · Cached for ${selectedPurpose.label}: $cachedGifsCount · Animates when Battery Saver & low-RAM are off.")
+                Hint("In your folder for ${selectedPurpose.label}: $cachedGifsCount · Animates when Battery Saver & low-RAM are off.")
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -428,7 +412,7 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
                     }
                 }
                 if (stealth) {
-                    Hint("Stage clips hidden in Stealth Mode ($cachedGifsCount cached for ${selectedPurpose.label}).")
+                    Hint("Stage clips hidden in Stealth Mode ($cachedGifsCount in your folder for ${selectedPurpose.label}).")
                 } else {
                     PersonaGifView(
                         plugin = active,
@@ -446,13 +430,6 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    AppButton("Fetch Wikimedia GIFs", ButtonKind.Primary, compact = true) {
-                        statusMessage = "Fetching Wikimedia Commons GIFs across stage moods…"
-                        scope.launch {
-                            statusMessage = PersonaGifVault.fetchAllBuckets(context, active.id, gifSpec)
-                            gifTick++
-                        }
-                    }
                     AppButton("Pick GIF folder (SAF)", ButtonKind.Open, compact = true) {
                         pickGifFolder.launch(null)
                     }
@@ -490,142 +467,6 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
             }
         }
 
-        // Plan 75c-QW (#35a): Video Search & Timestamped Clip Notes
-        run {
-            var searchQuery by remember(active.id, stealth) { mutableStateOf(if (stealth) "" else active.displayName) }
-            var videoResults by remember(active.id) { mutableStateOf<List<PersonaVideoVault.VideoCandidate>>(emptyList()) }
-            var clipTitle by remember(active.id) { mutableStateOf("") }
-            var clipUrl by remember(active.id) { mutableStateOf("") }
-            var clipStartMs by remember(active.id) { mutableStateOf("12000") }
-            var clipEndMs by remember(active.id) { mutableStateOf("18000") }
-            var clipFocus by remember(active.id) { mutableStateOf(VideoClipFocus.FACE) }
-            var clipPurpose by remember(active.id) { mutableStateOf(PersonaGifPurpose.WAKE_GREETING) }
-            var clipNoteText by remember(active.id) { mutableStateOf("") }
-            val pickLocalVideo = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-                if (uri != null) {
-                    try {
-                        context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    } catch (_: Exception) {}
-                    clipUrl = uri.toString()
-                    if (clipTitle.isBlank()) clipTitle = uri.lastPathSegment?.substringAfterLast('/') ?: "Local stage video"
-                    statusMessage = "Selected SAF video for timestamp note."
-                }
-            }
-            val savedNotes = remember(active.id, settings.changes.observe(), statusMessage) {
-                settings.personaVideoNotes(active.id)
-            }
-            Block("Video Clip & Dance Timestamp Notes") {
-                Hint("Search Internet Archive (movies) + Wikimedia Commons (video) or pick a local SAF video, then save Face / Dance Step / Interview timestamps ready for 9:16 portrait GIF extraction.")
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    label = { Text("Search Archive / Wikimedia videos") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AppButton("Search Archive & Wikimedia Video", ButtonKind.Primary, compact = true) {
-                        statusMessage = "Searching Internet Archive & Wikimedia Commons videos…"
-                        scope.launch {
-                            val (hits, msg) = PersonaVideoVault.searchVideos(searchQuery)
-                            videoResults = hits
-                            statusMessage = msg
-                        }
-                    }
-                    AppButton("Pick local video (SAF)", ButtonKind.Open, compact = true) {
-                        pickLocalVideo.launch(arrayOf("video/*"))
-                    }
-                }
-                videoResults.forEach { hit ->
-                    PrefRow(
-                        if (stealth) "${hit.source}: Clip" else "${hit.source}: ${hit.title}",
-                        if (stealth) "Hidden in Stealth Mode" else hit.url.take(64),
-                        onClick = {
-                            clipTitle = hit.title
-                            clipUrl = hit.url
-                            statusMessage = "Selected '${hit.title}'."
-                        },
-                    )
-                }
-                OutlinedTextField(value = clipTitle, onValueChange = { clipTitle = it }, label = { Text("Clip title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = clipUrl, onValueChange = { clipUrl = it }, label = { Text("Video URL or SAF URI") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = clipStartMs,
-                        onValueChange = { clipStartMs = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("Start ms") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    OutlinedTextField(
-                        value = clipEndMs,
-                        onValueChange = { clipEndMs = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("End ms") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    VideoClipFocus.entries.forEach { f ->
-                        ChoiceChip(f.label, clipFocus == f) { clipFocus = f }
-                    }
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf(
-                        PersonaGifPurpose.WAKE_GREETING,
-                        PersonaGifPurpose.CELEBRATION_DONE,
-                        PersonaGifPurpose.URGENCY_NUDGE,
-                        PersonaGifPurpose.CALM_RECOVERY,
-                    ).forEach { p ->
-                        ChoiceChip(p.label, clipPurpose == p) { clipPurpose = p }
-                    }
-                }
-                OutlinedTextField(value = clipNoteText, onValueChange = { clipNoteText = it }, label = { Text("Timestamp note / framing clue") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                AppButton("Save Timestamp Note", ButtonKind.Done, compact = true, enabled = clipTitle.isNotBlank() && clipUrl.isNotBlank()) {
-                    val sMs = clipStartMs.toLongOrNull() ?: 0L
-                    val eMs = (clipEndMs.toLongOrNull() ?: (sMs + 5000L)).coerceAtLeast(sMs + 500L)
-                    settings.addPersonaVideoNote(
-                        active.id,
-                        VideoClipNote(
-                            id = "clip-${System.currentTimeMillis()}",
-                            title = clipTitle.trim(),
-                            videoUrlOrUri = clipUrl.trim(),
-                            startMs = sMs,
-                            endMs = eMs,
-                            focusType = clipFocus,
-                            purposeTag = clipPurpose,
-                            note = clipNoteText.trim(),
-                        ),
-                    )
-                    statusMessage = "Saved timestamp note '${clipTitle.trim()}' (${sMs / 1000}s–${eMs / 1000}s)."
-                    clipTitle = ""
-                    clipNoteText = ""
-                }
-                savedNotes.forEachIndexed { idx, vn ->
-                    BlockDivider()
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(if (stealth) "Saved clip" else vn.title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.weight(1f, fill = false))
-                                Chip(vn.focusType.label, ChipKind.Neutral)
-                                Chip(vn.purposeTag.label, ChipKind.Warn)
-                            }
-                            Text(
-                                "${vn.startMs / 1000}s–${vn.endMs / 1000}s" + if (stealth) "" else " · ${vn.note.ifBlank { vn.videoUrlOrUri.take(48) }}",
-                                fontSize = 12.sp,
-                                color = Ui.Muted,
-                            )
-                        }
-                        if (!vn.builtIn) {
-                            AppButton("Remove", ButtonKind.Danger, compact = true) {
-                                settings.removePersonaVideoNote(active.id, vn.id)
-                                statusMessage = "Removed '${vn.title}'."
-                            }
-                        }
-                    }
-                }
-            }
-        }
 
         Block("+ Import Persona Plugin") {
             Hint("Import a JSON persona pack via file picker or clipboard (theme palette, Wikimedia/Archive queries, TTS rate/pitch, cadence, and decision lenses).")

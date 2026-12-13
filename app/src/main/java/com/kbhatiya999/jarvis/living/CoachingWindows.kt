@@ -112,14 +112,11 @@ private fun windowCopy(window: CoachingWindow, look: LivingLook, stealth: Boolea
             title = when {
                 stealth -> maskedFirst ?: "Morning plan"
                 maskedFirst != null -> maskedFirst
-                look.stage -> "Lights up"
                 else -> window.title
             },
             line = when {
                 stealth -> "Choose what matters today."
-                maskedFirst != null && look.stage -> "First mark on the setlist. Ready to begin?"
                 maskedFirst != null -> "Start with this today?"
-                look.stage -> "Lights up. Let's lock in your first mark."
                 else -> window.line
             },
             primaryLabel = "Plan today",
@@ -130,10 +127,9 @@ private fun windowCopy(window: CoachingWindow, look: LivingLook, stealth: Boolea
         val maskedTask = window.task?.let { safe(it.title) }
         WindowCopy(
             kicker = if (stealth) "Focus" else look.name,
-            title = maskedTask ?: if (stealth) "Focus" else if (look.stage) "Spotlight" else window.title,
+            title = maskedTask ?: if (stealth) "Focus" else window.title,
             line = when {
                 stealth -> "Start this step."
-                look.stage -> "Spotlight on. Hit this mark and nothing else."
                 else -> window.line
             },
             primaryLabel = "Start focus",
@@ -144,10 +140,9 @@ private fun windowCopy(window: CoachingWindow, look: LivingLook, stealth: Boolea
         val maskedTask = window.task?.let { safe(it.title) }
         WindowCopy(
             kicker = if (stealth) "Reminder" else look.name,
-            title = maskedTask ?: if (stealth) "Overdue item" else if (look.stage) "Showtime check" else window.title,
+            title = maskedTask ?: if (stealth) "Overdue item" else window.title,
             line = when {
                 stealth -> "Finish now or reschedule."
-                look.stage -> "This cue is running late — hit it now or move it cleanly."
                 else -> window.line
             },
             primaryLabel = if (window.task != null) "Done" else "Take a look",
@@ -158,10 +153,9 @@ private fun windowCopy(window: CoachingWindow, look: LivingLook, stealth: Boolea
         val maskedTask = window.task?.let { safe(it.title) }
         WindowCopy(
             kicker = if (stealth) "Reset" else look.name,
-            title = maskedTask ?: if (stealth) "Reschedule" else if (look.stage) "Reset the mark" else window.title,
+            title = maskedTask ?: if (stealth) "Reschedule" else window.title,
             line = when {
                 stealth -> "Pick a fresh time."
-                look.stage -> "Missed a beat — breathe, reset the mark, and keep moving."
                 else -> window.line
             },
             primaryLabel = if (window.task != null) "Move to week" else "Reset",
@@ -184,10 +178,9 @@ private fun windowCopy(window: CoachingWindow, look: LivingLook, stealth: Boolea
     }
     is CoachingWindow.EveningShutdown -> WindowCopy(
         kicker = if (stealth) "Evening" else look.name,
-        title = if (stealth) "End of day" else if (look.stage) "Curtain call" else window.title,
+        title = if (stealth) "End of day" else window.title,
         line = when {
             stealth -> "${window.doneToday} completed today."
-            look.stage -> "Protect the instrument — ${window.doneToday} landed today. Rest for tomorrow."
             else -> window.line
         },
         primaryLabel = "Wrap up",
@@ -195,10 +188,9 @@ private fun windowCopy(window: CoachingWindow, look: LivingLook, stealth: Boolea
     )
     is CoachingWindow.WeeklyReviewPrompt -> WindowCopy(
         kicker = if (stealth) "Review" else look.name,
-        title = if (stealth) "Weekly review" else if (look.stage) "Man in the Mirror" else window.title,
+        title = if (stealth) "Weekly review" else window.title,
         line = when {
             stealth -> "Review your inbox, projects, and areas."
-            look.stage -> "Check the setlist: clear the tray and pick next week."
             else -> window.line
         },
         primaryLabel = "Start review",
