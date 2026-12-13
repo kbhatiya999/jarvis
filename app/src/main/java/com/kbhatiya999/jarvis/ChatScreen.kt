@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -132,37 +133,40 @@ fun ChatScreen(vm: JarvisViewModel) {
     val memory = vm.jarvis.memory
     val clock = vm.jarvis.agent.clock
     TopBarFrame(bar = {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 12.dp, top = 8.dp, end = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Jarvis", color = Ui.Accent, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                // What is happening right now, and for how long: a request that waits on a model is never a silent "Working on it".
-                val step = memory.working.observe()
-                var waited by remember { mutableIntStateOf(0) }
-                LaunchedEffect(vm.asking) { waited = 0; while (vm.asking) { delay(1000); waited += 1 } }
-                Text(
-                    if (vm.asking) (step ?: "Working on it…") + (if (waited >= 3) " · $waited s" else "") else vm.status,
-                    fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    color = if (vm.connected || vm.asking) Ui.Accent else Ui.Muted,
-                )
-            }
-            if (vm.asking) AppButton("Stop", ButtonKind.Danger) { vm.stopAsking() }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                PersonaTopBarBadge(vm, null)
-                if (tab == TAB_JARVIS || tab == TAB_CHATS) SearchIconButton(searching) { searching = !searching; query = "" }
-                ActiveIconButton(activeSwitch.mode) { activeSwitch.cycle() }
-                QuietIconButton(memory, clock::describe)
-                SkillTopBarPill(vm)
-                SettingsGearButton(settingsGearBadge(vm)) { vm.open("settings") }
-            }
-            OverflowMenu { close ->
-                if (tab == TAB_JARVIS && !vm.showChats && shown != null && chats.isKept(shown)) MenuItem("Delete this chat") { close(); confirmDelete = shown }
-                MenuItem("Journal") { close(); vm.open("journal") }
-                MenuItem("Help") { close(); vm.open("help") }
-                MenuDivider()
-                MenuItem("Settings") { close(); vm.go("settings") }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val showBadgeLabel = maxWidth >= 380.dp
+            Row(
+                Modifier.fillMaxWidth().padding(start = 12.dp, top = 8.dp, end = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Jarvis", color = Ui.Accent, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    // What is happening right now, and for how long: a request that waits on a model is never a silent "Working on it".
+                    val step = memory.working.observe()
+                    var waited by remember { mutableIntStateOf(0) }
+                    LaunchedEffect(vm.asking) { waited = 0; while (vm.asking) { delay(1000); waited += 1 } }
+                    Text(
+                        if (vm.asking) (step ?: "Working on it…") + (if (waited >= 3) " · $waited s" else "") else vm.status,
+                        fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        color = if (vm.connected || vm.asking) Ui.Accent else Ui.Muted,
+                    )
+                }
+                if (vm.asking) AppButton("Stop", ButtonKind.Danger) { vm.stopAsking() }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PersonaTopBarBadge(vm, null, showLabel = showBadgeLabel)
+                    if (tab == TAB_JARVIS || tab == TAB_CHATS) SearchIconButton(searching) { searching = !searching; query = "" }
+                    ActiveIconButton(activeSwitch.mode) { activeSwitch.cycle() }
+                    QuietIconButton(memory, clock::describe)
+                    SkillTopBarPill(vm)
+                    SettingsGearButton(settingsGearBadge(vm)) { vm.open("settings") }
+                }
+                OverflowMenu { close ->
+                    if (tab == TAB_JARVIS && !vm.showChats && shown != null && chats.isKept(shown)) MenuItem("Delete this chat") { close(); confirmDelete = shown }
+                    MenuItem("Journal") { close(); vm.open("journal") }
+                    MenuItem("Help") { close(); vm.open("help") }
+                    MenuDivider()
+                    MenuItem("Settings") { close(); vm.go("settings") }
+                }
             }
         }
         Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

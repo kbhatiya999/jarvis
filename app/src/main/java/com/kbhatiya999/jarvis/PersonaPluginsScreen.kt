@@ -60,7 +60,7 @@ internal fun personaSummary(settings: MemorySettings): String {
  * Renders cleanly with `Ui` tokens (no hardcoded colors) and opens `"persona-plugins"` on tap.
  */
 @Composable
-fun PersonaTopBarBadge(vm: JarvisViewModel, originScreen: String? = null) {
+fun PersonaTopBarBadge(vm: JarvisViewModel, originScreen: String? = null, showLabel: Boolean = true) {
     val context = LocalContext.current
     val settings = vm.jarvis.memory.settings
     settings.live()
@@ -87,7 +87,7 @@ fun PersonaTopBarBadge(vm: JarvisViewModel, originScreen: String? = null) {
                 modifier = Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)),
             )
         }
-        Chip(badge, ChipKind.Warn)
+        if (showLabel || thumb == null) Chip(badge, ChipKind.Warn)
     }
 }
 

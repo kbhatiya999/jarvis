@@ -162,7 +162,10 @@ private fun SettingsSearchResults(
         Triple("Languages", languageSummary(vm), "languages"),
         Triple("Appearance", themeSummary(), "appearance"),
         Triple("Persona plugins", personaSummary(settings), "persona-plugins"),
+        Triple("Stage", "The full-screen persona: tap, long press, swipe up", "stage"),
         Triple("Diagnostics", "Self-check, logs, phone copy snapshot, run setup again", "advanced"),
+        Triple("Logs", "What Jarvis did, to read or share", "logs"),
+        Triple("Run setup again", "The step-by-step setup, from the start", "setup"),
         Triple("Help", "How Jarvis works in everyday moments", "help"),
     )
     val matches = allRows.filter { (t, d, _) -> t.contains(q, ignoreCase = true) || d.contains(q, ignoreCase = true) }
@@ -171,7 +174,10 @@ private fun SettingsSearchResults(
             GroupNote("No matching settings.")
         } else {
             matches.forEachIndexed { idx, (t, d, route) ->
-                PrefRow(t, d, onClick = { vm.open(route, "settings") }, last = idx == matches.lastIndex)
+                PrefRow(t, d, onClick = {
+                    if (route == "setup") settings.setupHidden = false
+                    vm.open(route, "settings")
+                }, last = idx == matches.lastIndex)
             }
         }
     }
