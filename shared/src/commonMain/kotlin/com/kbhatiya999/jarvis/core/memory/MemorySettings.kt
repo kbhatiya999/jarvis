@@ -1091,6 +1091,11 @@ class MemorySettings(
         set(v) { store.set("morning_pending_until", if (v > 0L) v.toString() else null); bump() }
 
     /** 42/3.3 Last delivered band-end check-in key (`"$day:${band.wire}"`), so each band's check-in fires at most once per day. */
+    /** 79/2.1 The local "raised" marks of a talk that has not been shown yet. */
+    var waitingRaised: Set<String>
+        get() = store.get("waiting_raised").orEmpty().split('\n').filter { it.isNotEmpty() }.toSet()
+        set(v) { store.set("waiting_raised", v.joinToString("\n").ifEmpty { null }); bump() }
+
     var bandEndKey: String
         get() = store.get("band_end_key").orEmpty()
         set(v) { store.set("band_end_key", v.ifEmpty { null }); bump() }

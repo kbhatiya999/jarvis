@@ -1,6 +1,6 @@
 # Plan 79: Wake and proactive nudges
 
-Make unprompted talk follow one set of limits, and do not lose a nudge that was never shown. Written 2026-12-13 from a read of the code, not from a phone run or wake logs, so how often each of these happens is not known. No code yet: it waits for the owner's "Go". (The number 75 asked for is taken by [75](75-persona-engine-foundation.md).)
+Make unprompted talk follow one set of limits, and do not lose a nudge that was never shown. Written 2026-12-13 from a read of the code, not from a phone run or wake logs, so how often each of these happens is not known. Built on 2026-12-13 after the owner's "Go"; not installed on a phone. (The number 75 asked for is taken by [75](75-persona-engine-foundation.md).)
 
 ## What is wrong today
 
@@ -20,11 +20,7 @@ A pitch is not chosen once the budget is spent (a rescue may use the urgent rese
 
 ## 79/2.1 A step that was never shown is raised again later
 
-> IN PROGRESS
-
-When the last wait try gives up, the "raised" mark is removed, so the planner may bring the step back. The "drop it" setting is left as it is: that is what the person chose.
-
-Tests to add: after the last wait try the step is back in the phone's view; a shown notification keeps the mark; the drop setting keeps it.
+The local "raised" marks of a talk not yet shown are kept in `MemorySettings.waitingRaised`. They are removed when the wait tries end, or when a new talk overtakes one still waiting. A talk that ended, a shown notification and the "drop it" setting keep the mark. Code: `releaseWaitingRaised` in `WakeLifecycleOps.kt`. Tests: `WakeNudgesPlan79Test`, `WakeTest`.
 
 ## Guards that must stay green
 

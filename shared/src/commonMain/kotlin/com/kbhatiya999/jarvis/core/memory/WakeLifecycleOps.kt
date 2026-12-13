@@ -377,6 +377,9 @@ internal suspend fun Memory.wakeNow(plan: WakePlan): com.kbhatiya999.jarvis.core
                 }
             }
         }
+        // 79/2.1 the marks stay with the talk until it is shown; a new talk that overtakes one still waiting gives the old marks back.
+        if (replay == null && log.waitTries > 0 && log.retryAt > 0) releaseWaitingRaised()
+        settings.waitingRaised = settings.waitingRaised.takeIf { plan.reason == WakeReason.RETRY }.orEmpty() + raisedNowIds
         // A talk about a private thing may be kept off the speaker, and what a notification shows is then not the thing itself.
         val isPrivate = if (replay != null) ws?.intentions?.firstOrNull { it.aboutId == about }?.let { it.visibility != "normal" } == true
         else if (attentionPick != null) attentionPick.visibility != "normal"
@@ -440,6 +443,15 @@ internal suspend fun Memory.wakeNow(plan: WakePlan): com.kbhatiya999.jarvis.core
     } finally {
         planNextWake()
     }
+}
+
+/** 79/2.1 Removes the local "raised" marks of a talk nobody was shown, so its steps are back in the phone's view. */
+private fun Memory.releaseWaitingRaised() {
+    val ids = settings.waitingRaised
+    if (ids.isEmpty()) return
+    settings.waitingRaised = emptySet()
+    changes.remove { it.id in ids }
+    recomputeView()
 }
 
 /** The wake turn on the quick side (or, for night sorting, the deep side), trying the next ticked model when one fails. Null if none could run. */
@@ -576,6 +588,7 @@ internal fun Memory.housekeepNeglectImpl() {
  * The outcome goes on the talk's Move, what Jarvis knows is read again, and the next wake is re-planned from it.
  */
 internal fun Memory.talkEndedImpl(userSpoke: Boolean, declined: Boolean = false) {
+    settings.waitingRaised = emptySet()
     pendingWakeBurn = null
     activeAttentionItem = null
     val actionTaken = attentionActionTaken
@@ -698,18 +711,24 @@ internal fun Memory.undelivered(o: com.kbhatiya999.jarvis.core.agent.Outcome.Spe
     settings.saveLedger(settings.ledger().undelivered(notified = jarvis.active.ifCannotSpeak == com.kbhatiya999.jarvis.core.ActiveMode.CANNOT_NOTIFY))
     when (jarvis.active.ifCannotSpeak) {
         // Wait for a good moment: nothing is shown, the talk is tried again every quarter hour, up to eight times (with the same words: no model is asked again).
-        com.kbhatiya999.jarvis.core.ActiveMode.CANNOT_WAIT -> settings.saveWakeLog(log.copy(
-            spokenToday = (log.spokenToday - 1).coerceAtLeast(0), pendingTalkMove = null,
-            retryAt = if (log.waitTries < MAX_WAIT_TRIES) now + RETRY_MS else 0L, waitTries = log.waitTries + 1,
-        ))
+        com.kbhatiya999.jarvis.core.ActiveMode.CANNOT_WAIT -> {
+            settings.saveWakeLog(log.copy(
+                spokenToday = (log.spokenToday - 1).coerceAtLeast(0), pendingTalkMove = null,
+                retryAt = if (log.waitTries < MAX_WAIT_TRIES) now + RETRY_MS else 0L, waitTries = log.waitTries + 1,
+            ))
+            // 79/2.1 the tries are over and nothing was shown: the step may be raised again.
+            if (log.waitTries >= MAX_WAIT_TRIES) releaseWaitingRaised()
+        }
         // Drop it: it is not shown and not tried again.
         com.kbhatiya999.jarvis.core.ActiveMode.CANNOT_DROP -> {
+            settings.waitingRaised = emptySet() // dropping is what they chose: the mark stays
             if (isMorningTalk(o)) { settings.morningDay = jarvis.agent.clock.localDate(now); settings.morningPendingUntil = 0L }
             markBandEndDelivered(o.tag)
             settings.saveWakeLog(log.copy(spokenToday = (log.spokenToday - 1).coerceAtLeast(0), pendingTalkMove = null, retryAt = 0, pendingTalkTag = null))
         }
         // A notification it can be answered from, and one more try later.
         else -> {
+            settings.waitingRaised = emptySet() // shown as a notification: the mark stays
             jarvis.chats.note(Message.JARVIS, o.fallbackText)
             val openScreen = if (isMorningTalk(o)) com.kbhatiya999.jarvis.core.Screens.DAY_PLAN else null
             proactiveHost?.offerTalk(o.fallbackText, o.notifyText ?: o.fallbackText, openScreen) ?: jarvis.platform.notify(o.fallbackTitle, o.notifyText ?: o.fallbackText)

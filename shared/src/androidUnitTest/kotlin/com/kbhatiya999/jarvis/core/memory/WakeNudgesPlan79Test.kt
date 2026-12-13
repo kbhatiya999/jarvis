@@ -44,6 +44,29 @@ class WakeNudgesPlan79Test {
         m.settings.saveLedger(Ledger.EMPTY.with((1..times).map { Ledger.row(SpeakPolicy.Candidate("x$it", SpeakPolicy.Origin.STEP), now - it, now - it, SpeakPolicy.Channel.VOICE, Reaction.IGNORED) }))
     }
 
+    private fun raised(m: Memory) = m.changes.all().count { it.kind == com.kbhatiya999.jarvis.core.memory.local.ChangeKind.RAISED }
+
+    /** A talk that waits with one "raised" mark, after [tries] tries, undelivered under [mode]. */
+    private fun undeliveredAfter(tries: Int, mode: String): Int {
+        val m = memory()
+        m.changes.clear()
+        m.jarvis.active.ifCannotSpeak = mode
+        m.settings.waitingRaised = setOf(m.recordRaised("w-form", com.kbhatiya999.jarvis.core.memory.local.PhoneChange.RAISED_NOW))
+        m.settings.saveWakeLog(WakeLog(waitTries = tries, spokenToday = 1))
+        m.undelivered(com.kbhatiya999.jarvis.core.agent.Outcome.Speak("p", "c", "Jarvis", "x", "wake", "woke", proactive = true))
+        m.jarvis.active.ifCannotSpeak = com.kbhatiya999.jarvis.core.ActiveMode.CANNOT_NOTIFY
+        // the change log outlives a Memory: a mark left here would hide the same item from other tests
+        return raised(m).also { m.changes.clear() }
+    }
+
+    @Test fun aTalkNeverShownGivesItsStepBackWhenTheTriesEnd() {
+        val active = com.kbhatiya999.jarvis.core.ActiveMode
+        assertEquals(1, undeliveredAfter(0, active.CANNOT_WAIT), "still waiting: the mark stays")
+        assertEquals(0, undeliveredAfter(8, active.CANNOT_WAIT), "the tries ended unseen")
+        assertEquals(1, undeliveredAfter(8, active.CANNOT_NOTIFY), "shown as a notification")
+        assertEquals(1, undeliveredAfter(8, active.CANNOT_DROP), "dropping is what they chose")
+    }
+
     @Test fun aPitchIsHeldWhenTheDaysBudgetIsSpentAndAForcedOneIsNot() {
         val m = memory()
         assertNotNull(m.selectAttentionPick(null, state(m)), "there is something to pitch")

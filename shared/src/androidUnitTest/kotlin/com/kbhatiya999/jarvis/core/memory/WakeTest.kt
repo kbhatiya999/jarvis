@@ -462,6 +462,27 @@ class WakeTest {
         assertEquals(1, m.settings.wakeLog().waitTries, "the count of tries goes on across a retry")
     }
 
+    /** 79/2.1 behind the wall a talk that waits takes its step out of the view; when the tries end unseen the step comes back. */
+    @Test fun aStepWhoseTalkWasNeverShownIsBackInTheViewWhenWaitingGivesUp() = runBlocking<Unit> {
+        val m = memory(FakeChat(call("speak", "text" to "Your form is due at five.")), wsRow(platform.now))
+        m.settings.inboxWall = true
+        m.changes.clear()
+        jarvis.active.ifCannotSpeak = ActiveMode.CANNOT_WAIT
+        try {
+            fun inView() = m.currentWorkingSet()?.intentions.orEmpty().any { it.aboutId == "w-form" }
+            val first = m.wake(WakePlan(platform.now, WakeReason.PLANNED, "w-form", "m1"))
+            assertIs<Outcome.Speak>(first)
+            assertTrue(!inView(), "raised: it left the view")
+            m.settings.saveWakeLog(m.settings.wakeLog().copy(waitTries = 8))
+            jarvis.agent.onProactiveUndelivered!!.invoke(first)
+            assertTrue(inView(), "never shown: it is back")
+        } finally {
+            jarvis.active.ifCannotSpeak = ActiveMode.CANNOT_NOTIFY
+            m.changes.clear()
+            m.settings.waitingRaised = emptySet()
+        }
+    }
+
     @Test fun waitingGivesUpAfterEightTries() = runBlocking {
         val m = memory(FakeChat(), wsRow(platform.now + 9_000_000))
         jarvis.active.ifCannotSpeak = ActiveMode.CANNOT_WAIT
