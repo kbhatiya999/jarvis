@@ -20,5 +20,6 @@ object StageEnvironment {
         soundEnabled = settings.stageSound,
         quiet = quiet,
         ambientEnabled = settings.stageAmbient,
+        stealth = settings.stealthMode,
     )
 }

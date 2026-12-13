@@ -163,3 +163,5 @@ One switch, `MemorySettings.stealthMode` (off by default): the eye icon in the c
 - **Notifications:** "Jarvis" and "You have an update.", silent. Turning the switch on clears posted notifications that are not ongoing.
 - **Off:** the full-screen alert draws the pack's still full-bleed, cropped from the top, with the headline and buttons over it.
 - **Not covered:** journal, Gemini tab, memory pages, search pane, stage screen art and words, "Speak for me", and words the phone does not yet know as a title.
+
+The stage screen itself shows no art, persona name or headline while stealth is on, and its context carries the flag so no stage sound plays (`StageScreen.kt`, `StageEnvironment.kt`). Still visible under stealth: titles the phone does not yet know, the Journal, Gemini tab, memory and persona settings screens, and "Speak for me" is still spoken.

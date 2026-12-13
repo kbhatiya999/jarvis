@@ -119,3 +119,4 @@ When a user runs `user:jarvis` in Gemini Web with Neo4j AuraDB **without** the A
 
 - With a non-default persona, its art makes one short entrance behind Now when the app wakes or a task is marked done, then stays as a faint backdrop. Nothing in Stealth or Battery Saver.
 - Phone search ranks with BM25 plus trigram typo matching. Mode `auto` (default) adds synonyms when the plain search finds fewer than 3 results, `hybrid` always adds them, `fast` never does. The search page warns when the usual search takes over 150 ms.
+- Stealth Mode (76/8.1; chat header icon or Settings > Privacy): known titles read "Task", persona art is hidden, no sound or speech, generic notifications; capture still works. It is display only.

@@ -139,8 +139,9 @@ fun StageScreen(vm: JarvisViewModel) {
             },
         contentAlignment = Alignment.Center,
     ) {
-        val packArt = art.still != null || art.clip != null
-        val portrait = borrowed.takeUnless { packArt }
+        val stealth = vm.jarvis.memory.settings.live().stealthMode // 76/8.1 a neutral stage: no art, name or headline
+        val packArt = !stealth && (art.still != null || art.clip != null)
+        val portrait = borrowed.takeUnless { packArt || stealth }
         val hasArt = packArt || portrait != null
         // full-bleed art moves less than the circle, and not at all in Still
         val artMotion = Modifier.graphicsLayer {
@@ -165,8 +166,8 @@ fun StageScreen(vm: JarvisViewModel) {
                     .clip(CircleShape)
                     .background(Brush.radialGradient(listOf(Ui.Accent, Ui.Accent.copy(alpha = 0.15f)))),
             )
-            Text(state.personaName.ifBlank { "Jarvis" }, color = Ui.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = if (hasArt) 0.dp else 32.dp))
-            if (state.headline.isNotBlank()) Text(state.headline, color = Ui.Muted, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp))
+            Text(if (stealth) "Jarvis" else state.personaName.ifBlank { "Jarvis" }, color = Ui.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = if (hasArt) 0.dp else 32.dp))
+            if (!stealth && state.headline.isNotBlank()) Text(state.headline, color = Ui.Muted, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp))
         }
     }
 }
