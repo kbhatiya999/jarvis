@@ -17,7 +17,11 @@ class WakeNudgesPlan79Test {
 
     private fun memory(): Memory {
         val jarvis = Jarvis.setUp(FakePlatform(1_000_000_000_000L + 29_600_000L))
-        val now = jarvis.platform.nowMillis()
+        // mid-morning on the clock the app reads, whatever zone or time an earlier test left behind: a regular look never runs at night
+        val platform = jarvis.platform as FakePlatform
+        platform.now = 1_000_000_000_000L + 29_600_000L
+        while (jarvis.agent.clock.hour(platform.now) != 10) platform.now += 3_600_000L
+        val now = platform.now
         val m = Memory(jarvis, FakeGraph { _, _, _ -> qr(emptyList()) }, FakeChat())
         m.scope = CoroutineScope(Dispatchers.Unconfined)
         m.settings.apply {
@@ -58,5 +62,14 @@ class WakeNudgesPlan79Test {
         assertEquals(1, m.settings.ledger().spent(start))
         m.talkEnded(userSpoke = false)
         assertEquals(Reaction.IGNORED, m.settings.ledger().rows.single().reaction)
+    }
+
+    @Test fun aPitchRespectsNotTodayTheLockedPhoneAndALowBattery() {
+        val m = memory()
+        assertNull(m.selectAttentionPick(null, state(m, notToday = setOf("r1"))))
+        assertNull(m.selectAttentionPick(null, state(m, inUse = false)))
+        assertNull(m.selectAttentionPick(null, state(m, batteryLow = true)))
+        assertNotNull(m.selectAttentionPick(null, state(m, inUse = false, headphones = true)))
+        assertNotNull(m.selectAttentionPick(null, state(m, inUse = false), forced = true))
     }
 }

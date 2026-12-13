@@ -228,7 +228,13 @@ internal fun Memory.planNextWakeImpl() {
     val attentionAt = if (rules.enabled) {
         listOfNotNull(
             // 79/1.1 a pitch the budget would refuse arms no wake of its own
-            speakState(proactiveHost?.senses(), log).let { state -> AttentionPacer.nextEligibleAt(attentionItems.filter { pitchAllowed(it, state) }, pacer, now) },
+            speakState(proactiveHost?.senses(), log).let { state ->
+                val allowed = attentionItems.filter { pitchAllowed(it, state) }
+                // 79/1.2 a pitch held by the voice block is looked at again after a short while, not at once
+                AttentionPacer.nextEligibleAt(allowed, pacer, now)?.let { at ->
+                    if (allowed.all { pitchVoiceBlock(it, state) != null }) maxOf(at, now + AttentionPacer.SHORT_RETRY_MS) else at
+                }
+            },
             CoachingModes.nextWakeAt(slots, todayStr, now, pacer, dayMode = dm),
         ).minOrNull()
     } else null
@@ -292,16 +298,24 @@ internal fun Memory.selectAttentionPick(
         ) == null
     }.filter { forced || pitchAllowed(it, state) }
         .ifEmpty { if (!kindFilter.isNullOrBlank()) base.filter { forced || pitchAllowed(it, state) } else emptyList() }
-    return AttentionPacer.pick(eligible, store, now)
+    val pick = AttentionPacer.pick(eligible, store, now) ?: return null
+    // 79/1.2 and the gate's voice block: a locked phone with no headphones or car, or a low battery (a rescue excepted).
+    return pick.takeIf { forced || pitchVoiceBlock(it, state) == null }
 }
 
 /** 79/1.1 A coaching pitch is held by the day's budget like any other interruption; a rescue may use the urgent reserve. */
 internal fun Memory.pitchAllowed(item: AttentionItem, state: SpeakPolicy.State): Boolean {
+    // 79/1.2 "not today" holds a pitch as it holds a planned step.
+    if (item.itemId in state.notToday) return false
     val budget = settings.budget()
     if (budget.perDay <= 0) return true
     val limit = budget.perDay + if (item.rescue) budget.urgentReserve else 0
     return settings.ledger().spent(state.dayStartMs) < limit
 }
+
+private fun Memory.pitchVoiceBlock(item: AttentionItem, state: SpeakPolicy.State): String? = SpeakPolicy.voiceBlock(
+    SpeakPolicy.Candidate(item.itemId, SpeakPolicy.Origin.LOOK, if (item.rescue) Urgency.MAX else SpeakPolicy.DEFAULT_VOICE_FROM), state, now,
+)
 
 /** Plan 59: Triggers an immediate `FLOOR` wake through [Agent.fire] for ADB/manual verification of live attention pitches. */
 internal fun Memory.triggerAttentionNowImpl(kindFilter: String? = null) {

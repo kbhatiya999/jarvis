@@ -16,11 +16,7 @@ A pitch is not chosen once the budget is spent (a rescue may use the urgent rese
 
 ## 79/1.2 A coaching pitch respects "not today" and the voice block
 
-> IN PROGRESS
-
-`selectAttentionPick` leaves out items in `state.notToday` and returns nothing when `SpeakPolicy.voiceBlock` names a reason.
-
-Tests to add: a "not today" item is not pitched; a locked phone with no headphones, and a low battery, give no pitch.
+`selectAttentionPick` leaves out items in `state.notToday` and returns nothing when `SpeakPolicy.voiceBlock` names a reason (a rescue passes the low battery, as urgency 3 does). A pitch held that way is looked at again after `AttentionPacer.SHORT_RETRY_MS`, not at once. A manual "pitch now" is not held. Code: `AttentionOps.kt`. Tests: `WakeNudgesPlan79Test`.
 
 ## 79/2.1 A step that was never shown is raised again later
 
