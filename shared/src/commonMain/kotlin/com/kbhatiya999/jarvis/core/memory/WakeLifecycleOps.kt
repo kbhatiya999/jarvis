@@ -607,8 +607,8 @@ internal fun Memory.talkEndedImpl(userSpoke: Boolean, declined: Boolean = false)
             else -> AttentionPacer.onIgnored(cur, attKey, kind, now)
         }
         settings.saveAttentionPacer(updated)
-        // 79/1.1 the pitch's ledger row is settled too; the pacer above owns its back-off.
-        settings.saveLedger(settings.ledger().settleLatest(if (declined) Reaction.DECLINED else if (userSpoke) Reaction.ANSWERED else Reaction.IGNORED))
+        // 79/1.1 the pitch's ledger row is settled too. It is a `LOOK` row, so no item is counted as neglected: the pacer above owns its back-off.
+        settleRaised(if (declined) Reaction.DECLINED else if (userSpoke) Reaction.ANSWERED else Reaction.IGNORED)
         JarvisLog.i("Attention", "talk ended for $attKey: converted=${!declined && actionTaken}, engagedNoWrite=${userSpoke && !declined && !actionTaken}")
     } else {
         // 30/3.2 the ledger learns how it went: an addressed answer ends the item's back-off; no answer lengthens it; "not now" ([declined]) lengthens it by two steps and the talk ended at their word.
