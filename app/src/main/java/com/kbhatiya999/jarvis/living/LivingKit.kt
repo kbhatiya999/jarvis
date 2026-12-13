@@ -1,5 +1,10 @@
 package com.kbhatiya999.jarvis.living
 
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -113,9 +118,29 @@ fun LivingButton(label: String, primary: Boolean = false, modifier: Modifier = M
     ) { Text(label, style = LivingType.body.copy(fontSize = 14.sp, fontWeight = if (primary) FontWeight.Medium else FontWeight.Normal), color = if (primary) look.onAccent else look.text) }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LivingButtons(content: @Composable RowScope.() -> Unit) =
-    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+
+/** One pick among a few: the picked one is filled. */
+@Composable
+fun <T> LivingChips(options: kotlin.collections.List<Pair<T, String>>, selected: (T) -> Boolean, onPick: (T) -> Unit) =
+    LivingButtons { options.forEach { (value, label) -> LivingButton(label, primary = selected(value)) { onPick(value) } } }
+
+/** A text field in the living look. */
+@Composable
+fun LivingField(value: String, onChange: (String) -> Unit, hint: String, lines: Int = 1) =
+    OutlinedTextField(value, onChange, Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = { Text(hint) }, minLines = lines, maxLines = maxOf(lines, 8), singleLine = lines == 1)
+
+/** A scrolling page over a workspace, with Back. */
+@Composable
+fun LivingPage(title: String, host: LivingHost, modifier: Modifier = Modifier, subtitle: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        LivingHeader(title, subtitle) { LivingButton("Back") { host.back() } }
+        content()
+    }
+}
 
 @Composable
 fun LivingRow(title: String, detail: String? = null, trailing: String? = null, onClick: (() -> Unit)? = null) {

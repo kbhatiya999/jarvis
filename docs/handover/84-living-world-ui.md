@@ -148,7 +148,8 @@ and the classic persona settings screen can still fetch pictures and sounds that
 
 ## 84/9.4 Journal reading and editing
 
-> IN PROGRESS
+`app/src/main/java/com/kbhatiya999/jarvis/living/JournalFlow.kt`: write or talk an entry with moods and visibility, entries by day with a word or mood
+filter, read again, and delete behind a second tap. Stealth masks the words. `LivingPage`, `LivingChips` and `LivingField` in the living kit serve the other flows.
 
 ## 84/9.5 One item: dates, blockers and waiting
 
