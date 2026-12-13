@@ -124,4 +124,29 @@ class CaptureAndTriagePlan74Test {
         assertEquals(1, graph.calls.count { it.first == Inbox.STATEMENT })
         assertTrue(online.settings.waiting().isEmpty())
     }
+
+    @Test
+    fun aWaitingTalkShowsItsFirstWordsAndAgeAndTheCountIsUnchanged() {
+        val now = 10 * 86_400_000L
+        val ready = listOf(ChangesReady.Ready("c1", 2, 0, now - 3 * 3_600_000L), ChangesReady.Ready("c2", 0, 0, now - 2 * 86_400_000L))
+        val view = QueueView.of(ready, emptyList(), emptyList(), nowMs = now, words = mapOf("c1" to "Call the bank\nabout the card"))
+        assertEquals(2, view.count)
+        val (old, fresh) = view.entries
+        assertEquals("A talk to file" to "2d", old.text to old.age)
+        assertEquals("“Call the bank about the card” · 2 changes drafted" to "3h", fresh.text to fresh.age)
+    }
+
+    @Test
+    fun aPrivateTalkShowsNoWords() {
+        val m = memory(okGraph())
+        val at = m.jarvis.platform.nowMillis()
+        for ((capture, visibility) in listOf("open" to "normal", "secret" to "private")) {
+            val talk = com.kbhatiya999.jarvis.core.Talk(at).apply { captureId = capture }
+            m.recordCapture(talk, com.kbhatiya999.jarvis.core.memory.local.ChangeKind.NOTE, "chat", com.kbhatiya999.jarvis.core.memory.local.ChangeTarget(null, "note", capture, visibility), "words of $capture")
+            m.settings.addChangesReady(ChangesReady.Ready(capture, 0, 0, at))
+        }
+        val texts = m.queueView().entries.associate { it.id to it.text }
+        assertEquals("“words of open”", texts["open"])
+        assertEquals("A talk to file", texts["secret"])
+    }
 }

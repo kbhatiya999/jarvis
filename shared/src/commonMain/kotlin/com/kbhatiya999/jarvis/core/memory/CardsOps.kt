@@ -446,6 +446,19 @@ internal fun Memory.isMemorySignedOutImpl(): Boolean =
         )
 
 /** 40/3.1 What waits for Gemini, line by line: the same sources as [backlog] (so its count matches the card and what Hand over sends). The queue strip draws it. */
+/** 74/3.1 A waiting talk's first words: from the phone's capture entries, else its chat thread. A talk that touched anything private shows none. */
+private fun Memory.queueWords(): Map<String, String> {
+    val entries = changes.all().filter { it.capture != null }
+    val hidden = entries.filter { it.target.visibility != "normal" }.mapNotNullTo(HashSet()) { it.capture }
+    val waiting = (settings.changesReady() + settings.handedOverReady()).map { it.capture }.toSet()
+    val fromChats = jarvis.chats.threads.value.filter { it.captureId in waiting }.mapNotNull { t ->
+        val said = jarvis.chats.linesOf(t.id).firstOrNull { it.fromUser && it.text.isNotBlank() }?.text
+        said?.let { t.captureId!! to it }
+    }
+    val fromEntries = entries.filter { it.transport == Transport.CAPTURE }.mapNotNull { c -> c.values[PhoneChange.TEXT]?.let { c.capture!! to it } }
+    return (fromChats + fromEntries).toMap().filterKeys { it !in hidden }
+}
+
 internal fun Memory.queueViewImpl(): QueueView.View {
     val ws = currentWorkingSet()
     val sync = ws?.sync
@@ -469,6 +482,7 @@ internal fun Memory.queueViewImpl(): QueueView.View {
         nowMs = now,
         needsAskingCount = needsAskingCount,
         hasHardDeadline = hasHardDeadline,
+        words = queueWords(),
     )
     val issues = setupExpiredImpl().map { QueueView.AuthIssue(it.step.id, it.cause, it.route) }
     return if (issues.isEmpty()) view else view.copy(authIssues = issues, attentionLevel = QueueView.AttentionLevel.URGENT)

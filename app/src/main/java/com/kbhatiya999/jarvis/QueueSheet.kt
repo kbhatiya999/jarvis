@@ -107,6 +107,7 @@ fun QueueSheet(vm: JarvisViewModel, onClose: () -> Unit) {
             view.entries.forEach { e ->
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${e.kind.label}: ${e.text}", fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+                    if (e.age.isNotEmpty()) Text(e.age, fontSize = 12.sp, color = Ui.Muted)
                     when (e.action) {
                         QueueView.Action.DROP -> AppButton("Drop", ButtonKind.Text, compact = true) { memory.dropWaiting(e.id) }
                         QueueView.Action.UNDO -> AppButton("Undo", ButtonKind.Text, compact = true) { memory.undoChange(e.id) }

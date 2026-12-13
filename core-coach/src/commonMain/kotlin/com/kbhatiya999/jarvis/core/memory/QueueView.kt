@@ -23,7 +23,7 @@ object QueueView {
     enum class Action { NONE, UNDO, DROP }
 
     /** One line. [id] is the change id (UNDO), the tray id (DROP) or the Capture id (talk). [n] is how many items the line stands for (the graph's other talks are one line). */
-    data class Entry(val kind: Kind, val id: String, val text: String, val at: Long, val action: Action, val n: Int = 1)
+    data class Entry(val kind: Kind, val id: String, val text: String, val at: Long, val action: Action, val n: Int = 1, val age: String = "")
 
     data class AuthIssue(val stepId: String, val line: String, val route: String?)
 
@@ -70,8 +70,10 @@ object QueueView {
         nowMs: Long = 0L,
         needsAskingCount: Int = 0,
         hasHardDeadline: Boolean = false,
+        /** 74/3.1 The first words of a talk by its Capture id, where the phone still has them and they may be shown. */
+        words: Map<String, String> = emptyMap(),
     ): View {
-        val talks = ready.map { Entry(Kind.TALK, it.capture, talkText(it), it.at, Action.NONE) }
+        val talks = ready.map { Entry(Kind.TALK, it.capture, talkText(it, words[it.capture]), it.at, Action.NONE) }
         val readyIds = ready.mapTo(HashSet()) { it.capture }
         val preservedLimit = (graphWaiting - ready.size).coerceAtLeast(0)
         val preserved = if (preservedLimit > 0 && handedOverReady.isNotEmpty()) {
@@ -79,7 +81,7 @@ object QueueView {
                 .distinctBy { it.capture }
                 .sortedBy { it.at }
                 .take(preservedLimit)
-                .map { Entry(Kind.TALK, it.capture, talkText(it), it.at, Action.NONE) }
+                .map { Entry(Kind.TALK, it.capture, talkText(it, words[it.capture]), it.at, Action.NONE) }
         } else {
             emptyList()
         }
@@ -91,6 +93,7 @@ object QueueView {
         val requests = tray.filterNot { it.text.startsWith(ChangesReady.REQUEST) || it.text.startsWith(PhoneRequest.TEXT) }
             .map { Entry(Kind.REQUEST, it.id, it.text.replace('\n', ' ').take(90), it.at, Action.DROP) }
         val allEntries = (talks + preserved + more + phone + requests).sortedBy { it.at }
+            .map { it.copy(age = age(it.at, nowMs)) }
         val totalCount = allEntries.sumOf { it.n }
         val oldestAt = (
             ready.map { it.at } +
@@ -138,5 +141,25 @@ object QueueView {
     /** The same rule as Today's Undo: still unsent, travels as a PhoneChange and not in the outbox. */
     fun undoable(c: PhoneChange) = c.status == ChangeStatus.UNSENT && c.transport == Transport.PHONE_CHANGE && !c.queued
 
-    private fun talkText(r: ChangesReady.Ready) = if (r.changes > 0) "A talk, ${r.changes} change${if (r.changes == 1) "" else "s"} drafted" else "A talk to file"
+    /** 74/3.1 "now", "12m", "3h" or "2d"; empty when either time is unknown. */
+    fun age(at: Long, now: Long): String {
+        if (at <= 0L || now <= 0L) return ""
+        val minutes = ((now - at) / 60_000L).coerceAtLeast(0L)
+        return when {
+            minutes < 1 -> "now"
+            minutes < 60 -> "${minutes}m"
+            minutes < 24 * 60 -> "${minutes / 60}h"
+            else -> "${minutes / (24 * 60)}d"
+        }
+    }
+
+    private const val PREVIEW_CHARS = 60
+
+    private fun talkText(r: ChangesReady.Ready, words: String?): String {
+        val drafted = if (r.changes > 0) "${r.changes} change${if (r.changes == 1) "" else "s"} drafted" else null
+        val first = words?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return if (drafted != null) "A talk, $drafted" else "A talk to file"
+        val short = if (first.length > PREVIEW_CHARS) first.take(PREVIEW_CHARS).trimEnd() + "…" else first
+        return "“$short”" + drafted?.let { " · $it" }.orEmpty()
+    }
 }

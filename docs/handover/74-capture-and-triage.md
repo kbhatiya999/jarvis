@@ -1,6 +1,6 @@
 # Plan 74: Capture and triage
 
-Make the queue for Gemini shorter and clearer. Written 2026-12-13 from a read of the code, not from a phone run: the kinds of the 8 items then waiting on the owner's phone were not checked. No code yet: it waits for the owner's "Go".
+Make the queue for Gemini shorter and clearer. Written 2026-12-13 from a read of the code, not from a phone run: the kinds of the 8 items then waiting on the owner's phone were not checked. Built on 2026-12-13 after the owner's "Go"; not installed on a phone.
 
 ## What slows it today
 
@@ -24,11 +24,7 @@ The `FUTURE` choice goes through `setHorizon` (74/1.1) instead of a Gemini reque
 
 ## 74/3.1 The queue sheet says what waits
 
-> IN PROGRESS
-
-`QueueView` words each entry with the first words of the item where the phone still has them, and its age. It does not show private items' text. Entries keep their actions; nothing new is sent or deleted.
-
-Tests to add: a talk with kept words shows them; a private one does not; a talk with none shows its age; the count is unchanged.
+`QueueView` shows a waiting talk's first 60 characters where the phone still has them (its capture entry, else its chat thread), with the count of drafted changes, and every entry's age. A talk whose entries touch anything private shows no words. Actions and count are unchanged; nothing new is sent or deleted. Talks only the graph knows stay one "N more" line. Code: `QueueView`, `queueWords` in `CardsOps.kt`, `QueueSheet.kt`. Tests: `CaptureAndTriagePlan74Test`. Not looked at on a phone.
 
 ## Guards that must stay green
 
