@@ -81,6 +81,7 @@ fun LivingShell(vm: JarvisViewModel) {
     var react by remember { mutableStateOf(Cue.IDLE) }
     var captureOpen by remember { mutableStateOf(false) }
     var queueOpen by remember { mutableStateOf(false) }
+    var sourcesOpen by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
     var doneCount by remember { mutableIntStateOf(LivingData.reads.today().doneToday) }
     val scope = rememberCoroutineScope()
@@ -123,8 +124,8 @@ fun LivingShell(vm: JarvisViewModel) {
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         reveal.play(RevealKind.OPEN, speed, LivingLines.greeting(look, hour), Cue.GREETING, stealth, still, speak(Cue.GREETING))
     }
-    BackHandler(enabled = route is LivingRoute.Project || route is LivingRoute.List || route == LivingRoute.Handover || captureOpen || queueOpen) {
-        when { captureOpen -> captureOpen = false; queueOpen -> queueOpen = false; else -> host.back() }
+    BackHandler(enabled = route is LivingRoute.Project || route is LivingRoute.List || route == LivingRoute.Handover || captureOpen || queueOpen || sourcesOpen) {
+        when { sourcesOpen -> sourcesOpen = false; captureOpen -> captureOpen = false; queueOpen -> queueOpen = false; else -> host.back() }
     }
 
     CompositionLocalProvider(LocalLook provides look, LocalStealth provides stealth) {
@@ -143,7 +144,11 @@ fun LivingShell(vm: JarvisViewModel) {
                 modifier = Modifier.padding(top = 120.dp, bottom = if (hingeTop != null) 0.dp else 120.dp).let { if (hingeTop != null) it.height(hingeTop) else it },
             )
             reveal.line?.let { line ->
-                Text(line, style = LivingType.greeting, color = look.text, modifier = Modifier.safeDrawingPadding().padding(horizontal = 24.dp, vertical = 36.dp).semantics { contentDescription = line })
+                Column(Modifier.safeDrawingPadding().padding(horizontal = 24.dp, vertical = 36.dp)) {
+                    Text(line, style = LivingType.greeting, color = look.text, modifier = Modifier.semantics { contentDescription = line })
+                    // 84/10.1 the line stands over the persona's picture: say whose words it is
+                    Text("Jarvis coach line, not a quote", style = LivingType.small, color = look.muted)
+                }
             }
             // the work layer
             Box(
@@ -152,7 +157,7 @@ fun LivingShell(vm: JarvisViewModel) {
                     .background(look.work),
             ) {
                 Column(Modifier.fillMaxSize().safeDrawingPadding().padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 12.dp)) {
-                    TopBar(vm, host, stealth)
+                    TopBar(vm, host, stealth) { sourcesOpen = true }
                     Spacer(Modifier.height(10.dp))
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         if (wide) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -167,6 +172,7 @@ fun LivingShell(vm: JarvisViewModel) {
             }
             if (reveal.playing) Box(Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Skip") { reveal.skip() })
             CoachingWindowHost(vm, host)
+            if (sourcesOpen && !stealth) SourcesPane(personaId) { sourcesOpen = false }
             note?.let { Text(it, style = LivingType.small, color = look.text, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp).clip(RoundedCornerShape(99.dp)).background(Color(0xE0222634)).padding(horizontal = 14.dp, vertical = 8.dp)) }
             AnimatedVisibility(captureOpen, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
                 CaptureSheet(host, onClose = { captureOpen = false })
@@ -190,12 +196,13 @@ private fun Pane(route: LivingRoute, vm: JarvisViewModel, host: LivingHost, modi
 }
 
 @Composable
-private fun TopBar(vm: JarvisViewModel, host: LivingHost, stealth: Boolean) {
+private fun TopBar(vm: JarvisViewModel, host: LivingHost, stealth: Boolean, onSources: () -> Unit) {
     val look = LocalLook.current
     val pill = UiShellContract.pill(observeQueue(vm))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (pill.visible) LivingButton(pill.label) { host.openQueue() }
         Spacer(Modifier.weight(1f))
+        if (!stealth) LivingButton("Sources") { onSources() }
         if (!stealth) LivingButton("Peek") { host.peek() }
         LivingButton("Settings") { host.openSettings() }
     }

@@ -128,6 +128,15 @@ Unified the Studio manifest, templates, validator and exporter around all 11 cli
 
 Needs from Step 1: none. (Lane 5B (`84/7.1`) aligns Kotlin `PackLimits` / `ManifestParser` with the `.mp4` extension, 11 slots, and 300 MB / 40 MB caps.)
 
+## 84/10.1 Sources: everything shown about a persona can be checked
+
+Rule from the owner: nothing is attributed to Michael Jackson without a source the person can open. `app/src/main/java/com/kbhatiya999/jarvis/living/Sources.kt`
+(top bar, "Sources", not in Stealth) lists every picture, clip and sound of the installed pack with the pack's credit, licence and link, opened only
+on a tap, and says that the lines are written by Jarvis and the background is drawn by the app. The line shown over the persona during a reveal is
+marked "Jarvis coach line, not a quote", and the persona speaks as "MJ coach (AI)". The unsourced motto and exclamation catchphrase are gone from the
+built-in persona and the Studio template, and its style instructions forbid imitating or quoting him. Not done: a verified quote ledger in the pack,
+and the classic persona settings screen can still fetch pictures and sounds that carry no source.
+
 ## 84/9.1 Switch-over: the old screens go
 
 > IN PROGRESS
