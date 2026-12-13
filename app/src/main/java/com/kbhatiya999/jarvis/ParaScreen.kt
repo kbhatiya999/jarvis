@@ -47,7 +47,9 @@ fun ParaScreen(vm: JarvisViewModel) {
     val tree = memory.paraTree()
     val ws = memory.currentWorkingSet()
     val activePlugin = memory.settings.activePersonaPlugin()
-    val uiCopy = activePlugin.uiCopy
+    val stealth = memory.settings.stealthMode // 76/8.1
+    val scrub = memory.stealthScrub()
+    val uiCopy = activePlugin.uiCopy?.takeUnless { stealth }
     val areaHealth = remember(tree, ws) { memory.areaHealth() }
     var note by remember { mutableStateOf<String?>(null) }
     var showDiagnostics by rememberSaveable { mutableStateOf(false) }
@@ -78,7 +80,7 @@ fun ParaScreen(vm: JarvisViewModel) {
         }
         // 41/5.2 Keep PARA folders right at the top; only show Memory card at top for read status or empty state.
         if (note != null || tree.isEmpty) Block("Structure") {
-            note?.let { Hint(it) }
+            note?.let { Hint(scrub(it)) }
             if (tree.isEmpty) Hint("Nothing read yet: tap Read above.")
         }
         if (tree.isEmpty) return@Page
@@ -88,11 +90,11 @@ fun ParaScreen(vm: JarvisViewModel) {
             Block(uiCopy?.areasHeader ?: "Horizon 2 · Areas of Focus") {
                 Hint("${tree.health.activeProjects}/${ParaHealth.ACTIVE_PROJECT_CAP} Active Projects · ${areaHealth.areas.size} Areas (${areaHealth.areasWithoutProjectsOrChecklists} with 0 Projects & 0 Checklists · ${areaHealth.totalStalledProjects} Stalled Projects)")
                 areaHealth.areas.forEachIndexed { idx, area ->
-                    val title = if (area.visibility == "normal") area.title else "Private Area"
+                    val title = if (area.visibility == "normal") memory.maskedTitle(area.title) else "Private Area"
                     val counts = "${area.activeProjects} Active Projects · ${area.activeChecklists} Checklists · ${area.activeNextActions} Next Actions"
                     val reviewText = area.reviewedMs?.let { "Last reviewed ${clock.describe(it)}" } ?: "Never reviewed"
                     val sub = listOfNotNull(
-                        area.standard?.takeIf { area.visibility == "normal" },
+                        area.standard?.takeIf { area.visibility == "normal" && !stealth },
                         counts,
                         "${area.stalledProjects} Stalled".takeIf { area.stalledProjects > 0 },
                         "${area.checklistMisses14d} Checklist misses (14d)".takeIf { area.checklistMisses14d > 0 },
@@ -135,8 +137,8 @@ fun ParaScreen(vm: JarvisViewModel) {
             fun item(title: String, line: String?, kind: String?, status: String?, id: String?, level: Int, itemId: String? = id) {
                 rows += { last ->
                     ItemRow(
-                        title,
-                        line,
+                        memory.maskedTitle(title),
+                        line?.let(scrub),
                         kind,
                         status,
                         null,
@@ -159,10 +161,10 @@ fun ParaScreen(vm: JarvisViewModel) {
             if (ParaOutline.isOpen(open, h.key)) when (h.key) {
                 ParaOutline.PROJECTS -> {
                     if (tree.projects.isEmpty()) none("No projects.", 1)
-                    tree.projects.forEach { p -> item(p.title, projectLine(p, clock::describe), "Project", ParaOutline.statusLabel(p.status, p.paused), p.id, 1) }
+                    tree.projects.forEach { p -> item(p.title, projectLine(p, clock::describe, stealth), "Project", ParaOutline.statusLabel(p.status, p.paused), p.id, 1) }
                 }
                 ParaOutline.AREAS -> tree.areas.forEach { a ->
-                    head(ParaOutline.Heading(ParaOutline.areaKey(a.id), a.title, ParaOutline.areaCount(a)), 1, a.id)
+                    head(ParaOutline.Heading(ParaOutline.areaKey(a.id), memory.maskedTitle(a.title), ParaOutline.areaCount(a)), 1, a.id)
                     if (ParaOutline.isOpen(open, ParaOutline.areaKey(a.id))) {
                         val groups = ParaOutline.areaGroups(a)
                         if (groups.isEmpty()) none("Nothing in it yet.", 2)
@@ -171,7 +173,7 @@ fun ParaScreen(vm: JarvisViewModel) {
                             head(gh, 2)
                             if (!ParaOutline.isOpen(open, gh.key)) continue
                             when (g) {
-                                ParaOutline.AreaGroup.PROJECTS -> a.projects.forEach { p -> item(p.title, projectLine(p, clock::describe), "Project", ParaOutline.statusLabel(p.status, p.paused), p.id, 3) }
+                                ParaOutline.AreaGroup.PROJECTS -> a.projects.forEach { p -> item(p.title, projectLine(p, clock::describe, stealth), "Project", ParaOutline.statusLabel(p.status, p.paused), p.id, 3) }
                                 ParaOutline.AreaGroup.ROUTINES -> a.routines.forEach { r ->
                                     val slotLine = r.slots.firstOrNull()?.let { s ->
                                         val start = s.startMs
@@ -248,12 +250,12 @@ private fun ItemRow(title: String, line: String?, kind: String?, status: String?
 @Composable
 private fun IndentedNote(text: String, level: Int, color: Color = Ui.Muted) = Box(Modifier.padding(start = (level * 16).dp)) { GroupNote(text, color) }
 
-private fun projectLine(p: ParaTree.Project, describe: (Long) -> String): String? = listOfNotNull(
+private fun projectLine(p: ParaTree.Project, describe: (Long) -> String, stealth: Boolean): String? = listOfNotNull(
     codeTag(p.code, p.id),
-    p.areaTitle,
+    p.areaTitle?.takeUnless { stealth },
     p.dueMs?.let { if (p.hard) "Due ${describe(it)} (firm)" else "Target ${describe(it)}" },
     p.nudgeMs?.let { "Nudge: ${describe(it)}" },
-    p.next?.title?.let { "next: $it" },
+    p.next?.title?.let { "next: ${com.kbhatiya999.jarvis.core.memory.StealthMask.title(it, stealth)}" },
     "paused".takeIf { p.paused },
 ).joinToString(" · ").ifBlank { null }
 

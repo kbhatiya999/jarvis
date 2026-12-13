@@ -56,7 +56,8 @@ fun QueuePill(vm: JarvisViewModel, onOpen: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (pill.processOneTap) {
-            val actionLabel = vm.jarvis.memory.settings.activePersonaPlugin().uiCopy?.queueActionLabel ?: "Process"
+            val settings = vm.jarvis.memory.settings
+            val actionLabel = settings.activePersonaPlugin().uiCopy?.queueActionLabel?.takeUnless { settings.stealthMode } ?: "Process"
             AppButton(actionLabel, ButtonKind.Danger, compact = true) { vm.open("gemini", vm.screen) }
         }
         Text(
@@ -80,7 +81,9 @@ fun QueuePill(vm: JarvisViewModel, onOpen: () -> Unit) {
 fun QueueSheet(vm: JarvisViewModel, onClose: () -> Unit) {
     val memory = vm.jarvis.memory
     val view = observeQueue(vm)
-    val actionLabel = memory.settings.activePersonaPlugin().uiCopy?.queueActionLabel ?: "Process"
+    val stealth = memory.settings.stealthMode // 76/8.1
+    val scrub = memory.stealthScrub()
+    val actionLabel = memory.settings.activePersonaPlugin().uiCopy?.queueActionLabel?.takeUnless { stealth } ?: "Process"
     Column(Modifier.fillMaxWidth().well(0.dp)) {
         HorizontalDivider(color = Ui.Line)
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -90,7 +93,7 @@ fun QueueSheet(vm: JarvisViewModel, onClose: () -> Unit) {
         // 78/1.3 a step that was ready and needs doing again: one tap opens the screen that fixes it
         view.authIssues.forEach { issue ->
             Text(
-                issue.line, fontSize = 12.sp, color = Ui.Bad,
+                scrub(issue.line), fontSize = 12.sp, color = Ui.Bad,
                 modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Fix it") { issue.route?.let { onClose(); vm.open(it, vm.screen) } }.padding(horizontal = 16.dp, vertical = 6.dp),
             )
         }
@@ -100,13 +103,13 @@ fun QueueSheet(vm: JarvisViewModel, onClose: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open Skill setup") { onClose(); vm.open("gemini-skill", vm.screen) }.padding(horizontal = 16.dp, vertical = 6.dp),
             )
         }
-        view.splitNotice?.let { Text(it, fontSize = 12.sp, color = Ui.Warn, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
+        view.splitNotice?.let { Text(scrub(it), fontSize = 12.sp, color = Ui.Warn, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
         if (view.failedWrites > 0) Text("${view.failedWrites} failed local write${if (view.failedWrites == 1) "" else "s"} — open Gemini and Memory to retry or dismiss", fontSize = 12.sp, color = Ui.Warn, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         val cap = (LocalConfiguration.current.screenHeightDp * 0.4f).dp
         Column(Modifier.heightIn(max = cap).verticalScroll(rememberScrollState())) {
             view.entries.forEach { e ->
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${e.kind.label}: ${e.text}", fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+                    Text("${e.kind.label}: ${memory.maskedTitle(e.text)}", fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
                     if (e.age.isNotEmpty()) Text(e.age, fontSize = 12.sp, color = Ui.Muted)
                     when (e.action) {
                         QueueView.Action.DROP -> AppButton("Drop", ButtonKind.Text, compact = true) { memory.dropWaiting(e.id) }

@@ -46,6 +46,8 @@ fun ItemDetailScreen(vm: JarvisViewModel) {
     val ws = memory.workingSet.observe()
     val catState = memory.catalogue.observe()
     val changes = memory.changes.entries.observe()
+    val stealth = memory.settings.live().stealthMode // 76/8.1
+    val scrub = memory.stealthScrub()
 
     var note by remember(itemId) { mutableStateOf<String?>(null) }
     var tick by remember(itemId) { mutableStateOf(0) }
@@ -207,7 +209,7 @@ fun ItemDetailScreen(vm: JarvisViewModel) {
         )
     }
 
-    Page(detail?.title ?: "Item", onBack = { vm.closeScreen() }) {
+    Page(detail?.title?.let(memory::maskedTitle) ?: "Item", onBack = { vm.closeScreen() }) {
         if (detail == null) {
             Block("Item unavailable") {
                 Hint("This item is not in the current local cache. Refresh memory or return to the previous screen.")
@@ -215,7 +217,7 @@ fun ItemDetailScreen(vm: JarvisViewModel) {
         } else {
             // ---- Overview & Metadata ----
             Block {
-                note?.let { Hint(it, color = Ui.Accent) }
+                note?.let { Hint(scrub(it), color = Ui.Accent) }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -238,9 +240,9 @@ fun ItemDetailScreen(vm: JarvisViewModel) {
                     Hint("Previously: ${detail.altCodes.joinToString(", ")}")
                 }
                 detail.homeTitle?.takeIf { it.isNotBlank() }?.let {
-                    Text("In $it", fontSize = 14.sp, color = Ui.Muted)
+                    Text("In ${memory.maskedTitle(it)}", fontSize = 14.sp, color = Ui.Muted)
                 }
-                detail.outcome?.takeIf { it.isNotBlank() }?.let {
+                detail.outcome?.takeIf { it.isNotBlank() && !stealth }?.let {
                     Text("Outcome: $it", fontSize = 14.sp, color = Ui.Text)
                 }
                 when (detail.kind) {
@@ -277,20 +279,20 @@ fun ItemDetailScreen(vm: JarvisViewModel) {
                 val wakeAt = detail.wakeAtMs
                 if (detail.waitingOn != null && !detail.paused) {
                     val follow = wakeAt?.let { " · follow up ${clock.describe(it)}" }.orEmpty()
-                    Text("Waiting on: ${detail.waitingOn}$follow", fontSize = 14.sp, color = Ui.Warn)
+                    Text("Waiting on: ${if (stealth) "someone" else detail.waitingOn}$follow", fontSize = 14.sp, color = Ui.Warn)
                 } else if (detail.paused && wakeAt != null) {
                     Text("Paused until: ${clock.describe(wakeAt)}", fontSize = 14.sp, color = Ui.Warn)
                 }
-                detail.hurdles.forEach { h ->
+                detail.hurdles.takeUnless { stealth }.orEmpty().forEach { h ->
                     Text("Hurdle: $h", fontSize = 13.sp, color = Ui.Warn)
                 }
-                detail.protocols.forEach { p ->
+                detail.protocols.takeUnless { stealth }.orEmpty().forEach { p ->
                     Text("If-then: $p", fontSize = 13.sp, color = Ui.Ok)
                 }
                 if (detail.dependsOn.isNotEmpty()) {
-                    Text("Needs first: ${detail.dependsOn.joinToString(", ")}", fontSize = 13.sp, color = Ui.Muted)
+                    Text("Needs first: ${detail.dependsOn.joinToString(", ") { memory.maskedTitle(it) }}", fontSize = 13.sp, color = Ui.Muted)
                 }
-                detail.auditReason?.takeIf { it.isNotBlank() }?.let { reason ->
+                detail.auditReason?.takeIf { it.isNotBlank() && !stealth }?.let { reason ->
                     Text("Audit note: $reason", fontSize = 13.sp, color = Ui.Warn)
                 }
 
@@ -469,7 +471,7 @@ fun ItemDetailScreen(vm: JarvisViewModel) {
                                 child.dueMs?.let { if (child.dueKind == "hard") "Due ${clock.describe(it)} (firm)" else "Target ${clock.describe(it)}" },
                             ).joinToString(" · ").ifBlank { null }
                             PrefRow(
-                                child.title,
+                                memory.maskedTitle(child.title),
                                 sub,
                                 onClick = { vm.openItem(child.id, "item") },
                                 last = idx == detail.childTasks.lastIndex,
@@ -528,7 +530,7 @@ fun ItemDetailScreen(vm: JarvisViewModel) {
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(entry.title, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                                Text(scrub(entry.title), fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                                 if (entry.conflicting) {
                                     Chip("Conflict", ChipKind.Bad)
                                 } else if (entry.pending) {
@@ -537,7 +539,7 @@ fun ItemDetailScreen(vm: JarvisViewModel) {
                             }
                             val sub = listOfNotNull(
                                 if (entry.atMs > 0L) clock.describe(entry.atMs) else null,
-                                entry.detail,
+                                entry.detail.takeUnless { stealth },
                             ).joinToString(" · ")
                             if (sub.isNotBlank()) Hint(sub)
                         }

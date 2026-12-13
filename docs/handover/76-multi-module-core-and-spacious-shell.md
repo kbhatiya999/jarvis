@@ -155,4 +155,11 @@ Every Setup step's title, sentence and "Why?" text, and each part's note, live i
 
 ## 76/8.1 Stealth Mode
 
-> IN PROGRESS
+One switch, `MemorySettings.stealthMode` (off by default): the eye icon in the chat header and Settings, Privacy. No gesture. It is display only: stored data, prompts and graph writes are unchanged.
+
+- **Titles:** Now, Review, Structure, Day plan, the item page, the chat and the queue sheet show "Task" for a title (`StealthMask`, `maskedTitle` and `stealthScrub` in the Android platform file). Free text is scrubbed of the titles the phone knows; outcomes, hurdles, reasons and chat list previews are hidden. Chat search is hidden.
+- **Persona:** no art, cards, chips, quotes or persona theme on those screens or in the full-screen alert.
+- **Sound:** no chime, stage sound or played voice audio (the microphone still works, so a spoken capture is kept). The speak policy never picks a voice; a talk that would wait for a good moment becomes a notification.
+- **Notifications:** "Jarvis" and "You have an update.", silent. Turning the switch on clears posted notifications that are not ongoing.
+- **Off:** the full-screen alert draws the pack's still full-bleed, cropped from the top, with the headline and buttons over it.
+- **Not covered:** journal, Gemini tab, memory pages, search pane, stage screen art and words, "Speak for me", and words the phone does not yet know as a title.

@@ -61,6 +61,8 @@ fun NowScreen(vm: JarvisViewModel) {
     memory.settings.live()
     val context = LocalContext.current
     val activePlugin = memory.settings.activePersonaPlugin()
+    val stealth = memory.settings.stealthMode // 76/8.1
+    val scrub = memory.stealthScrub()
     var heroGifTick by remember { mutableStateOf(0) }
     var celebrateDoneTick by remember { mutableStateOf(0) }
     val queueView = memory.queueView()
@@ -88,7 +90,7 @@ fun NowScreen(vm: JarvisViewModel) {
             title = { Text("What's blocking it?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(item.title, fontSize = 14.sp, color = Ui.Muted)
+                    Text(memory.maskedTitle(item.title), fontSize = 14.sp, color = Ui.Muted)
                     OutlinedTextField(
                         value = blockerText,
                         onValueChange = { blockerText = it },
@@ -133,7 +135,7 @@ fun NowScreen(vm: JarvisViewModel) {
         banner = if (showSignedOutBanner) ({ MemorySignedOutBanner(vm, originScreen = "now") }) else null,
         bottom = {
             Column {
-                note?.let { Hint(it) }
+                note?.let { Hint(scrub(it)) }
                 MessageBar(
                     vm,
                     "Capture a task, note, or blocker...",
@@ -143,7 +145,7 @@ fun NowScreen(vm: JarvisViewModel) {
         },
     ) {
         // ---- Stage Hero Banner & Celebration (Plan 75b #34)
-        if (activePlugin.id != PersonaPluginRegistry.DEFAULT_ID) {
+        if (!stealth && activePlugin.id != PersonaPluginRegistry.DEFAULT_ID) {
             Block(activePlugin.uiCopy?.nowBannerTag ?: activePlugin.displayName) {
                 Row(
                     Modifier.fillMaxWidth(),
@@ -189,7 +191,7 @@ fun NowScreen(vm: JarvisViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(state.anchors.line, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(scrub(state.anchors.line), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 AppButton(if (hasTodayPlan) "Calendar" else "Set anchors", ButtonKind.Open, compact = true) {
                     vm.open("day-plan", "now")
                 }
@@ -237,7 +239,7 @@ fun NowScreen(vm: JarvisViewModel) {
                         timeLabel,
                     ).joinToString(" · ").ifBlank { null }
                     PrefRow(
-                        title = if (h.visibility == "normal") h.title else "Private commitment",
+                        title = if (h.visibility == "normal") memory.maskedTitle(h.title) else "Private commitment",
                         subtitle = sub,
                         onClick = if (h.visibility == "normal" && !h.id.isNullOrBlank()) ({ vm.openItem(h.id!!, "now") }) else null,
                         last = idx == minOf(state.hardLandscape.size, 3) - 1,
@@ -250,7 +252,7 @@ fun NowScreen(vm: JarvisViewModel) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(p.label, fontSize = 13.sp, color = Ui.Accent, modifier = Modifier.weight(1f))
+                    Text(memory.maskedTitle(p.label), fontSize = 13.sp, color = Ui.Accent, modifier = Modifier.weight(1f))
                     AppButton("Done", ButtonKind.Done, compact = true) {
                         p.readySource?.let { memory.ackReady(it) }
                         tick++
@@ -269,7 +271,7 @@ fun NowScreen(vm: JarvisViewModel) {
             }
             val primary = state.primary
             if (primary == null) {
-                Text(state.clearLine, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                Text(scrub(state.clearLine), fontSize = 16.sp, fontWeight = FontWeight.Medium)
                 Hint("Nothing fits right now. Enjoy the space or switch context above.")
             } else {
                 NowActionCard(
@@ -352,12 +354,12 @@ fun NowScreen(vm: JarvisViewModel) {
                             .joinToString(" · ")
                             .ifEmpty { null }
                         PrefRow(
-                            r.title,
+                            memory.maskedTitle(r.title),
                             sub,
                             onClick = { vm.openItem(r.id, "now") },
                             last = idx == state.routines.routines.lastIndex,
                             leading = {
-                                TickBox(r.reported == "done", "Mark ${r.title} done") {
+                                TickBox(r.reported == "done", "Mark ${memory.maskedTitle(r.title)} done") {
                                     scope.launch {
                                         note = memory.tick(Candidate(r.id, "routine", r.title, null, r.visibility)).text
                                         tick++
@@ -408,9 +410,10 @@ private fun NowActionCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val ctxPrefix = pick.fit?.takeIf { it.isNotBlank() }?.let { "@${it.lowercase()} · " }.orEmpty()
-            Text(ctxPrefix + pick.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            pick.tip?.let { Hint(it) }
-            pick.dueLine?.takeIf { it != pick.tip }?.let { Hint(it) }
+            Text(ctxPrefix + vm.jarvis.memory.maskedTitle(pick.title), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            val scrub = vm.jarvis.memory.stealthScrub()
+            pick.tip?.let { Hint(scrub(it)) }
+            pick.dueLine?.takeIf { it != pick.tip }?.let { Hint(scrub(it)) }
             pick.nextNudgeMs?.let { Hint("Nudge: ${vm.jarvis.agent.clock.describe(it)}") }
         }
         if (pick.fit.isNullOrBlank()) {

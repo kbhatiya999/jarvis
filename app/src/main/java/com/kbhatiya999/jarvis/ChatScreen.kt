@@ -53,6 +53,11 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -115,6 +120,8 @@ fun ChatScreen(vm: JarvisViewModel) {
     val settings = vm.jarvis.memory.settings
     settings.live()
     settings.changes.observe()
+    val stealth = settings.stealthMode // 76/8.1
+    val scrub = vm.jarvis.memory.stealthScrub()
     val activeSwitch = rememberActiveSwitch(vm)
     // 22/5.3: the list follows new lines only while it is at the bottom: scrolling up to read stays where it is.
     var follow by remember(watched) { mutableStateOf(true) }
@@ -146,7 +153,7 @@ fun ChatScreen(vm: JarvisViewModel) {
                     var waited by remember { mutableIntStateOf(0) }
                     LaunchedEffect(vm.asking) { waited = 0; while (vm.asking) { delay(1000); waited += 1 } }
                     Text(
-                        if (vm.asking) (step ?: "Working on it…") + (if (waited >= 3) " · $waited s" else "") else vm.status,
+                        scrub(if (vm.asking) (step ?: "Working on it…") + (if (waited >= 3) " · $waited s" else "") else vm.status),
                         fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         color = if (vm.connected || vm.asking) Ui.Accent else Ui.Muted,
                     )
@@ -154,7 +161,8 @@ fun ChatScreen(vm: JarvisViewModel) {
                 if (vm.asking) AppButton("Stop", ButtonKind.Danger) { vm.stopAsking() }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     PersonaTopBarBadge(vm, null, showLabel = showBadgeLabel)
-                    if (tab == TAB_JARVIS || tab == TAB_CHATS) SearchIconButton(searching) { searching = !searching; query = "" }
+                    if (!stealth && (tab == TAB_JARVIS || tab == TAB_CHATS)) SearchIconButton(searching) { searching = !searching; query = "" }
+                    StealthIconButton(stealth) { settings.stealthMode = !stealth; searching = false }
                     ActiveIconButton(activeSwitch.mode) { activeSwitch.cycle() }
                     QuietIconButton(memory, clock::describe)
                     SkillTopBarPill(vm)
@@ -179,7 +187,7 @@ fun ChatScreen(vm: JarvisViewModel) {
         Spacer(Modifier.padding(bottom = 6.dp))
     }) {
 
-        if (searching) {
+        if (searching && !stealth) {
             Box(Modifier.weight(1f)) {
                 SearchPane(vm, query, { query = it }) { id ->
                     // 22/5.5: a hit opens the thread it is in.
@@ -204,10 +212,11 @@ fun ChatScreen(vm: JarvisViewModel) {
         }
 
         val activePlugin = settings.live().activePersonaPlugin()
+        val personaOn = !stealth && activePlugin.id != com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID
         var stageStripExpanded by androidx.compose.runtime.saveable.rememberSaveable(activePlugin.id) { mutableStateOf(true) }
         var stageGifTick by remember { mutableIntStateOf(0) }
         var dismissedCelebId by remember { mutableStateOf<Long?>(null) }
-        if (activePlugin.id != com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID) {
+        if (personaOn) {
             AppCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), tone = CardTone.Highlight) {
                 Row(
                     Modifier.fillMaxWidth().clickable { stageStripExpanded = !stageStripExpanded },
@@ -247,7 +256,7 @@ fun ChatScreen(vm: JarvisViewModel) {
         }
 
         val lastJarvis = messages.lastOrNull { it.role == Message.JARVIS }
-        val showCeleb = activePlugin.id != com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID &&
+        val showCeleb = personaOn &&
             lastJarvis != null &&
             lastJarvis.id != dismissedCelebId &&
             listOf("done", "completed", "saved", "moonwalk", "magic").any { it in lastJarvis.text.lowercase() }
@@ -287,7 +296,7 @@ fun ChatScreen(vm: JarvisViewModel) {
             }
         }
 
-        if (activePlugin.id != com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID) {
+        if (personaOn) {
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -322,13 +331,13 @@ fun ChatScreen(vm: JarvisViewModel) {
     menuNote?.let { note ->
         AlertDialog(
             onDismissRequest = { menuNote = null },
-            text = { Text(note) },
+            text = { Text(scrub(note)) },
             confirmButton = { AppButton("OK", ButtonKind.Text) { menuNote = null } },
         )
     }
 
     confirmDelete?.let { id ->
-        val title = chats.thread(id)?.title?.ifBlank { null } ?: "this chat"
+        val title = chats.thread(id)?.title?.takeUnless { stealth }?.ifBlank { null } ?: "this chat"
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
             title = { Text("Delete this chat?") },
@@ -342,11 +351,24 @@ fun ChatScreen(vm: JarvisViewModel) {
         AlertDialog(
             onDismissRequest = { vm.answerConfirm(false) },
             title = { Text("Change a lot of memory?") },
-            text = { SelectionContainer { Text("Jarvis wants to run this on your memory. It deletes or changes many things at once.\n\n" + ask.statement.take(500)) } },
+            text = { SelectionContainer { Text("Jarvis wants to run this on your memory. It deletes or changes many things at once.\n\n" + scrub(ask.statement).take(500)) } },
             confirmButton = { AppButton("Allow", ButtonKind.Done) { vm.answerConfirm(true) } },
             dismissButton = { AppButton("Don't", ButtonKind.Text) { vm.answerConfirm(false) } },
         )
     }
+}
+
+/** 76/8.1 The Stealth Mode switch of the chat's header: a crossed eye, lit while it is on. */
+@Composable
+private fun StealthIconButton(on: Boolean, onClick: () -> Unit) {
+    val path = "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9a3 3 0 1 0 0.001 0z" + if (on) "M4 4l16 16" else ""
+    val stroke = SolidColor(Ui.Text) // the button tints it
+    val icon = remember(on, stroke) {
+        ImageVector.Builder("stealth", 24.dp, 24.dp, 24f, 24f)
+            .addPath(PathParser().parsePathString(path).toNodes(), stroke = stroke, strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+            .build()
+    }
+    IconAction(icon, if (on) "Turn stealth mode off" else "Turn stealth mode on", if (on) IconTone.Blue else IconTone.Plain, onClick)
 }
 
 // ---- chips
@@ -407,19 +429,20 @@ internal fun foldChat(messages: List<Message>): List<ChatEntry> {
 
 @Composable
 private fun ChatEntryView(vm: JarvisViewModel, e: ChatEntry) {
+    val hide = vm.jarvis.memory.settings.stealthMode // 76/8.1 the steps quote titles: only their count shows
     when (e) {
         is ChatEntry.Single -> SelectionContainer { ChatItem(vm, e.m) }
         is ChatEntry.Reply -> Column {
             SelectionContainer { ChatItem(vm, e.m) }
-            if (e.details.isNotEmpty()) Steps(e.details, start = 6)
+            if (e.details.isNotEmpty()) Steps(e.details, start = 6, hide = hide)
         }
-        is ChatEntry.Steps -> Steps(e.lines, start = 6, openAtFirst = e.lines.any { "✗" in it.text })
+        is ChatEntry.Steps -> Steps(e.lines, start = 6, openAtFirst = e.lines.any { "✗" in it.text }, hide = hide)
     }
 }
 
 /** The steps behind a reply, folded to one line ("3 steps · saved"); a failure shows on the folded line and opens it. */
 @Composable
-private fun Steps(lines: List<Message>, start: Int, openAtFirst: Boolean = false) {
+private fun Steps(lines: List<Message>, start: Int, openAtFirst: Boolean = false, hide: Boolean = false) {
     var open by remember(lines.first().id) { mutableStateOf(openAtFirst) }
     val failed = lines.any { "✗" in it.text }
     val saved = lines.count { it.isDecision && it.text.startsWith("Saved") }
@@ -431,7 +454,7 @@ private fun Steps(lines: List<Message>, start: Int, openAtFirst: Boolean = false
     }
     Column(Modifier.padding(start = start.dp)) {
         Text(summary, color = if (failed) Ui.Warn else Ui.Muted, fontSize = 11.sp, modifier = Modifier.clickable { open = !open }.padding(vertical = 2.dp))
-        if (open) SelectionContainer {
+        if (open && !hide) SelectionContainer {
             Column { lines.forEach { m -> Text((if (m.isDecision) "· " else "") + m.text, color = if ("✗" in m.text) Ui.Warn else Ui.Muted, fontSize = 11.sp) } }
         }
     }
@@ -449,12 +472,14 @@ private fun ChatsList(vm: JarvisViewModel, threads: List<ChatThread>, onDelete: 
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (mine.isEmpty()) item { Text("No chats yet. Tell me what is on your mind: each talk, and each time you type after a while, is a chat of its own.", color = Ui.Muted, modifier = Modifier.padding(8.dp)) }
         items(mine, key = { it.id }) { t ->
-            val last = remember(t.lastAt) { chats.linesOf(t.id).lastOrNull { (it.role == Message.USER || it.role == Message.JARVIS) && it.text.isNotBlank() }?.text.orEmpty() }
+            val stealth = vm.jarvis.memory.settings.stealthMode // 76/8.1 a chat's title and last line are its words
+            val said = remember(t.lastAt) { chats.linesOf(t.id).lastOrNull { (it.role == Message.USER || it.role == Message.JARVIS) && it.text.isNotBlank() }?.text.orEmpty() }
+            val last = if (stealth) "" else said
             AppCard(onClick = { vm.openChat(t.id) }) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ThreadKindIcon(t.kind)
                     Text(
-                        t.title.ifBlank { last.ifBlank { "Jarvis spoke first" } }, fontWeight = FontWeight.Bold, maxLines = 1,
+                        if (stealth) "Chat" else t.title.ifBlank { last.ifBlank { "Jarvis spoke first" } }, fontWeight = FontWeight.Bold, maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                     )
                     if (t.unread) Text("•", color = Ui.Accent, fontSize = 20.sp)
@@ -469,14 +494,15 @@ private fun ChatsList(vm: JarvisViewModel, threads: List<ChatThread>, onDelete: 
 
 @Composable
 private fun ChatItem(vm: JarvisViewModel, m: Message) {
+    val scrub = vm.jarvis.memory.stealthScrub() // 76/8.1
     when {
         m.isHandOff -> Text("Queued for the next hand-off.", color = Ui.Muted, fontSize = 11.sp, modifier = Modifier.padding(start = 6.dp)) // 36/2.1 old hand-off cards: no prompt, no buttons
         // A caption under a reply, or a step of the request (a tool call, a failure): grey, and amber when it failed.
-        m.isRoute -> Text(m.text, color = if ("✗" in m.text) Ui.Warn else Ui.Muted, fontSize = 11.sp, modifier = Modifier.padding(start = 6.dp, top = 0.dp))
+        m.isRoute -> Text(scrub(m.text), color = if ("✗" in m.text) Ui.Warn else Ui.Muted, fontSize = 11.sp, modifier = Modifier.padding(start = 6.dp, top = 0.dp))
         m.isDecision -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             // What Jarvis decided on its own, and why: small and grey, so it's there to check, not in the way.
             Text(
-                "Jarvis decided · " + m.text,
+                "Jarvis decided · " + scrub(m.text),
                 color = Ui.Muted,
                 fontSize = 12.sp,
                 modifier = Modifier.widthIn(max = 340.dp).well(8.dp, strong = false).padding(10.dp, 5.dp),
@@ -484,7 +510,7 @@ private fun ChatItem(vm: JarvisViewModel, m: Message) {
         }
         m.isRelay -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Text(
-                m.text,
+                scrub(m.text),
                 color = Ui.Warn,
                 fontSize = 13.sp,
                 modifier = Modifier.widthIn(max = 320.dp).well(10.dp).padding(10.dp, 6.dp),
@@ -492,7 +518,7 @@ private fun ChatItem(vm: JarvisViewModel, m: Message) {
         }
         else -> Box(Modifier.fillMaxWidth(), contentAlignment = if (m.fromUser) Alignment.CenterEnd else Alignment.CenterStart) {
             val activePersona = vm.jarvis.memory.settings.activePersonaPlugin()
-            val showHandoff = !m.fromUser &&
+            val showHandoff = !m.fromUser && !vm.jarvis.memory.settings.stealthMode &&
                 activePersona.id != com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID &&
                 (m.text.length > 60 || "jarvis" in m.text.lowercase())
             val mod = Modifier
@@ -500,7 +526,7 @@ private fun ChatItem(vm: JarvisViewModel, m: Message) {
                 .background(if (m.fromUser) Ui.Accent else Ui.Surface2, RoundedCornerShape(14.dp))
                 .padding(12.dp, 8.dp)
             if (m.fromUser) {
-                Text(m.text, color = Ui.OnAccent, modifier = mod)
+                Text(scrub(m.text), color = Ui.OnAccent, modifier = mod)
             } else {
                 Column(mod, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (showHandoff) {
@@ -509,7 +535,7 @@ private fun ChatItem(vm: JarvisViewModel, m: Message) {
                             HorizontalDivider(color = Ui.Accent, modifier = Modifier.weight(1f))
                         }
                     }
-                    Text(formatChatMarkdown(m.text), color = Ui.Text)
+                    Text(formatChatMarkdown(scrub(m.text)), color = Ui.Text)
                 }
             }
         }

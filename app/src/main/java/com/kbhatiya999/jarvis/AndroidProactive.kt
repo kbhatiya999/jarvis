@@ -32,6 +32,7 @@ import com.kbhatiya999.jarvis.core.memory.Memory
 import com.kbhatiya999.jarvis.core.memory.Presence
 import com.kbhatiya999.jarvis.core.memory.ProactiveHost
 import com.kbhatiya999.jarvis.core.memory.Senses
+import com.kbhatiya999.jarvis.core.memory.StealthMask
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -162,13 +163,22 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val plugin = AndroidPlatform.jarvis(context).memory.settings.activePersonaPlugin()
+        val settings = AndroidPlatform.jarvis(context).memory.settings
+        val plugin = settings.activePersonaPlugin()
         val purpose = explicitPurpose ?: inferStagePurpose(title, text)
+        val hidden = settings.stealthMode // 76/8.1 generic words, no persona name, no sound
+        val shownTitle = when {
+            hidden -> StealthMask.NOTE_TITLE
+            plugin.id == com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID -> title
+            else -> "${plugin.badgeLabel ?: plugin.displayName} · $title"
+        }
+        val shownText = if (hidden) StealthMask.NOTE_TEXT else text
         val b = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(if (plugin.id == com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID) title else "${plugin.badgeLabel ?: plugin.displayName} · $title")
-            .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentTitle(shownTitle)
+            .setContentText(shownText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(shownText))
+            .setSilent(hidden)
             .setContentIntent(open)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)

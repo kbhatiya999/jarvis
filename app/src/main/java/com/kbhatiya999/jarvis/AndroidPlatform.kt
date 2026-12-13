@@ -14,6 +14,8 @@ import com.kbhatiya999.jarvis.core.AudioIO
 import com.kbhatiya999.jarvis.core.Jarvis
 import com.kbhatiya999.jarvis.core.KeyValueStore
 import com.kbhatiya999.jarvis.core.Platform
+import com.kbhatiya999.jarvis.core.memory.Memory
+import com.kbhatiya999.jarvis.core.memory.StealthMask
 import java.io.File
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -111,21 +113,31 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
     }
 
     override fun notify(title: String, text: String) {
+        val hidden = stealth // 76/8.1
+        val shownTitle = if (hidden) StealthMask.NOTE_TITLE else title
+        val shownText = if (hidden) StealthMask.NOTE_TEXT else text
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Messages from other Jarvises", NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(context, 2, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentTitle(shownTitle)
+            .setContentText(shownText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(shownText))
+            .setSilent(hidden)
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
         nm.notify((System.currentTimeMillis() % 100_000).toInt() + 100, n)
     }
 
-    override fun createAudio(speakOnly: Boolean): AudioIO = AndroidAudio(context) // active mode opens the mic itself
+    override fun createAudio(speakOnly: Boolean): AudioIO {
+        val audio = AndroidAudio(context) // active mode opens the mic itself
+        // 76/8.1 the mic still works in Stealth Mode, so a spoken capture is kept; nothing is played
+        return object : AudioIO by audio {
+            override fun play(pcm: ByteArray) { if (!stealth) audio.play(pcm) }
+        }
+    }
     override fun nowMillis() = System.currentTimeMillis()
     override fun log(message: String) {
         JarvisLog.i("Platform", message)
@@ -182,6 +194,35 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
                 val theme = it.memory.settings.activePersonaPlugin().theme?.toThemeSpec()
                 if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) ThemeStore.applyPersonaTheme(theme) else mainHandler.post { ThemeStore.applyPersonaTheme(theme) }
                 watchNetwork(context.applicationContext, it)
+                stealth = it.memory.settings.stealthMode
+                if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) watchStealth(context.applicationContext, it) else mainHandler.post { watchStealth(context.applicationContext, it) }
+            }
+        }
+
+        /** 76/8.1 Stealth Mode as of the last settings change, for the places that cannot read the settings (audio, stage sound). */
+        @Volatile var stealth = false
+            private set
+        private var stealthWatched = false
+
+        /** Once per process, on the main thread: follows the switch, so the persona theme and what is already playing or posted go at once. */
+        private fun watchStealth(context: Context, jarvis: Jarvis) {
+            if (stealthWatched) return
+            stealthWatched = true
+            var last: Boolean? = null
+            jarvis.memory.settings.changes.watch {
+                val on = jarvis.memory.settings.stealthMode
+                if (on == last) return@watch
+                val switchedOn = on && last == false
+                last = on
+                stealth = on
+                ThemeStore.applyStealth(on)
+                if (switchedOn) {
+                    PersonaAudioVault.stopPlayback()
+                    // what was posted before still carries titles
+                    val nm = context.getSystemService(NotificationManager::class.java)
+                    val keep = android.app.Notification.FLAG_ONGOING_EVENT or android.app.Notification.FLAG_FOREGROUND_SERVICE
+                    nm.activeNotifications.filter { n -> n.notification.flags and keep == 0 }.forEach { n -> nm.cancel(n.tag, n.id) }
+                }
             }
         }
 
@@ -203,4 +244,17 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
             }
         }
     }
+}
+
+/** 76/8.1 [title] as drawn: "Task" in Stealth Mode. */
+internal fun Memory.maskedTitle(title: String): String = StealthMask.title(title, settings.stealthMode)
+
+/** 76/8.1 For free text drawn on a screen: in Stealth Mode every title the phone knows of becomes "Task"; otherwise the text as it is. */
+internal fun Memory.stealthScrub(): (String) -> String {
+    if (!settings.stealthMode) return { it }
+    val ws = currentWorkingSet()
+    val titles = catalogue.value.items.map { it.title } +
+        ws?.deadlines.orEmpty().map { it.title } + ws?.routines.orEmpty().map { it.title } + ws?.ruleRoutines.orEmpty().map { it.title } +
+        ws?.appointments.orEmpty().map { it.title } + ws?.waitingFor.orEmpty().map { it.title } + ws?.hurdles.orEmpty().map { it.title }
+    return { StealthMask.scrub(it, titles) }
 }

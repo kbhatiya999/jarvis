@@ -350,7 +350,7 @@ class ActiveModeService : Service() {
 
     /** Plays [kind] unless chimes are turned off; [done] runs either way. */
     private fun chime(kind: Chime.Kind, done: () -> Unit = {}) {
-        if (jarvis.active.chimes) Chime.play(kind, done) else done()
+        if (jarvis.active.chimes && !AndroidPlatform.stealth) Chime.play(kind, done) else done()
     }
 
     /**
@@ -550,6 +550,7 @@ class ActiveModeService : Service() {
     /** Why Jarvis can't speak up right now, or null if it can. */
     private fun cantSpeak(): String? {
         if (jarvis.apiKey.value == null) return "no API key"
+        if (jarvis.memory.settings.stealthMode) return "stealth mode is on" // 76/8.1
         val audio = getSystemService(AudioManager::class.java)
         val inCall = CallPath.otherCall(audio)
         if (audio.mode == AudioManager.MODE_RINGTONE || (inCall && !jarvis.active.speakOnCalls)) {
@@ -647,6 +648,7 @@ class ActiveModeService : Service() {
             JarvisLog.i(TAG, "not speaking up: $reason")
             return false
         }
+        if (jarvis.memory.settings.stealthMode) return no("stealth mode is on") // 76/8.1
         if (!jarvis.active.allowed(Calendar.getInstance().get(Calendar.HOUR_OF_DAY), ignoreCooldown)) return no("cooldown, quiet hours or turned off")
         // Android-only checks: calls, silent mode, Do Not Disturb, lock screen, the phone app itself.
         val audio = getSystemService(AudioManager::class.java)
@@ -1066,6 +1068,7 @@ class ActiveModeService : Service() {
         /** For the agent: say [o] now if active mode is on and it's a good moment; false → the agent notifies. Main thread. */
         fun speak(o: com.kbhatiya999.jarvis.core.agent.Outcome.Speak): Boolean {
             instance?.let { return it.speakForAgent(o) }
+            if (AndroidPlatform.stealth) return false // 76/8.1
             // Active mode is off, but the chat screen is talking: say it there.
             val chat = OneJarvis.chat ?: return false
             chat.sendText("(${o.prompt})")

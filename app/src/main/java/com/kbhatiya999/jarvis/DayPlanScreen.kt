@@ -111,6 +111,8 @@ fun DayPlanScreen(vm: JarvisViewModel) {
     memory.horizon.observe()
     memory.changes.entries.observe()
     val settings = memory.settings.live()
+    val stealth = settings.stealthMode // 76/8.1
+    val scrub = memory.stealthScrub()
 
     var note by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableStateOf(0) }
@@ -313,14 +315,14 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                 dayPlan.freeNote != null -> dayPlan.freeNote!!
                 else -> "No open free windows left today."
             }
-            Text(freeText, fontSize = 14.sp)
+            Text(scrub(freeText), fontSize = 14.sp)
 
             if (anchors.isEmpty()) {
                 Hint("No daily anchors set yet. Add wake, office, meals, or sleep.")
             } else {
                 anchors.forEachIndexed { idx, a ->
                     if (idx > 0) BlockDivider()
-                    val title = a.label.ifBlank { a.kind.replaceFirstChar { it.uppercase() } }
+                    val title = a.label.takeUnless { stealth }.orEmpty().ifBlank { a.kind.replaceFirstChar { it.uppercase() } }
                     val sub = buildString {
                         append(a.kind)
                         append(" · ")
@@ -372,7 +374,7 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                         } else {
                             "${flag.kind.noun.replaceFirstChar { it.uppercase() }}: ${flag.text}"
                         }
-                        Hint(warningText, color = Ui.Warn)
+                        Hint(scrub(warningText), color = Ui.Warn)
                     }
                     if (bandRoutines.isNotEmpty() || bandAppts.isNotEmpty() || bandPicks.isNotEmpty()) {
                         BlockDivider()
@@ -391,7 +393,7 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                             modifier = appt.id?.let { id -> Modifier.fillMaxWidth().clickable { vm.openItem(id, "day-plan") } } ?: Modifier,
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Text(appt.title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            Text(memory.maskedTitle(appt.title), fontSize = 15.sp, fontWeight = FontWeight.Medium)
                             val timePart = appt.atMs?.let { start ->
                                 val end = appt.endMs?.takeIf { it > start }?.let { "–${memory.hhmmOf(it)}" }.orEmpty()
                                 "${clock.describe(start)}$end"
@@ -399,7 +401,7 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                             val sub = listOfNotNull(codeTag(appt.code, appt.id), "Appointment", timePart).joinToString(" · ")
                             Text(sub, fontSize = 13.sp, color = Ui.Muted)
                             val h = hurdles.firstOrNull { it.matches(appt.id, appt.title) }
-                            if (h != null) HurdleHint(h)
+                            if (h != null && !stealth) HurdleHint(h)
                         }
                     }
 
@@ -414,14 +416,14 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                TickBox(done, "Mark ${r.title} done", enabled = !closed) {
+                                TickBox(done, "Mark ${memory.maskedTitle(r.title)} done", enabled = !closed) {
                                     scope.launch {
                                         note = memory.tick(Candidate(r.id, "routine", r.title, null, r.visibility)).text
                                         tick++
                                     }
                                 }
                                 Column(Modifier.weight(1f).clickable { vm.openItem(r.id, "day-plan") }) {
-                                    Text(r.title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                    Text(memory.maskedTitle(r.title), fontSize = 15.sp, fontWeight = FontWeight.Medium)
                                     val meta = listOfNotNull(
                                         codeTag(r.code, r.id),
                                         "Routine",
@@ -433,7 +435,7 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                                 }
                             }
                             val h = hurdles.firstOrNull { it.matches(r.id, r.title) }
-                            if (h != null) HurdleHint(h)
+                            if (h != null && !stealth) HurdleHint(h)
                         }
                     }
 
@@ -446,14 +448,14 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                TickBox(false, "Mark ${d.title} done") {
+                                TickBox(false, "Mark ${memory.maskedTitle(d.title)} done") {
                                     scope.launch {
                                         note = memory.tick(Candidate(d.id, "deadline", d.title, d.dueMs, d.visibility)).text
                                         tick++
                                     }
                                 }
                                 Column(Modifier.weight(1f).clickable { vm.openItem(d.id, "day-plan") }) {
-                                    Text(d.title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                    Text(memory.maskedTitle(d.title), fontSize = 15.sp, fontWeight = FontWeight.Medium)
                                     val sub = listOfNotNull(
                                         codeTag(d.code, d.id),
                                         d.fit?.takeIf { it.isNotBlank() }?.let { "@${it.lowercase()}" },
@@ -464,7 +466,7 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                                 }
                             }
                             val h = hurdles.firstOrNull { it.matches(d.id, d.title) }
-                            if (h != null) HurdleHint(h)
+                            if (h != null && !stealth) HurdleHint(h)
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -506,7 +508,7 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                     if (shown > 0) BlockDivider()
                     shown++
                     CandidatePickRow(
-                        title = entry.title,
+                        title = memory.maskedTitle(entry.title),
                         subtitle = listOfNotNull(
                             codeTag(entry.code, entry.id),
                             "This week",
@@ -527,10 +529,10 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                     if (shown > 0) BlockDivider()
                     shown++
                     CandidatePickRow(
-                        title = entry.title,
+                        title = memory.maskedTitle(entry.title),
                         subtitle = listOfNotNull(
                             codeTag(entry.code, entry.id),
-                            entry.nextTask?.let { "Next: $it" },
+                            entry.nextTask?.let { "Next: ${memory.maskedTitle(it)}" },
                             entry.fit?.takeIf { it.isNotBlank() }?.let { "@${it.lowercase()}" },
                             entry.dueMs?.let { if (entry.dueKind == "hard") "Due ${clock.describe(it)} (firm)" else "Target ${clock.describe(it)}" },
                         ).joinToString(" · "),
@@ -550,7 +552,7 @@ fun DayPlanScreen(vm: JarvisViewModel) {
                         modifier = Modifier.fillMaxWidth().clickable { vm.openItem(project.id, "day-plan") },
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        Text(project.title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Text(memory.maskedTitle(project.title), fontSize = 15.sp, fontWeight = FontWeight.Medium)
                         Hint(listOfNotNull(codeTag(project.code, project.id), "Stalled · 0 open tasks").joinToString(" · "))
                     }
                 }
@@ -559,7 +561,7 @@ fun DayPlanScreen(vm: JarvisViewModel) {
 
         // ---- 4. Coach & revise
         Block("Coach & revise") {
-            note?.let { Hint(it) }
+            note?.let { Hint(scrub(it)) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppButton(
                     if (vm.listening) "Stop talk" else "Talk it through",

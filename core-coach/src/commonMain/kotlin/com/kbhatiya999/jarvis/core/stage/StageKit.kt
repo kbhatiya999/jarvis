@@ -54,6 +54,8 @@ data class StageContext(
     val quiet: Boolean = false,
     /** Ambient motion while nothing happens is off until the person turns it on. */
     val ambientEnabled: Boolean = false,
+    /** 76/8.1 Stealth Mode: no sound. */
+    val stealth: Boolean = false,
 )
 
 /** Pure rules from an event to a [StageCue]. No Android, no clock, no randomness: the shell picks the clip and plays it. */
@@ -73,7 +75,7 @@ object StageKit {
             MotionTier.REDUCED -> if (event == CoachStageEvent.Speak) MotionKind.NONE to 0 else MotionKind.PULSE to minOf(full.second, 500)
             MotionTier.STILL -> MotionKind.NONE to 0
         }
-        val sound = ctx.soundEnabled && !ctx.quiet && ctx.tier != MotionTier.STILL && event != CoachStageEvent.Speak
+        val sound = ctx.soundEnabled && !ctx.quiet && !ctx.stealth && ctx.tier != MotionTier.STILL && event != CoachStageEvent.Speak
         return StageCue(event, event.purpose, motion, ms, sound)
     }
 

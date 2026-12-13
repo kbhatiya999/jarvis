@@ -661,7 +661,7 @@ internal fun Memory.talkInterruptedImpl(o: com.kbhatiya999.jarvis.core.agent.Out
             val kept = curLedger.rows.filterNot { it.origin == SpeakPolicy.Origin.TIMER && it.item == item && it.key == key }
             if (kept.size != curLedger.rows.size) settings.saveLedger(Ledger(kept))
         }
-        when (jarvis.active.ifCannotSpeak) {
+        when (cannotSpeakRule()) {
             com.kbhatiya999.jarvis.core.ActiveMode.CANNOT_WAIT -> if (reverted != null) {
                 jarvis.agent.schedule(com.kbhatiya999.jarvis.core.agent.TimedReminders.timerId(reverted.id), now + RETRY_MS)
             }
@@ -705,13 +705,18 @@ internal fun Memory.talkInterruptedImpl(o: com.kbhatiya999.jarvis.core.agent.Out
     undelivered(o)
 }
 
+/** 76/8.1 What to do with a talk that cannot be spoken. In Stealth Mode "wait for a good moment" would never end, so it is a notification. */
+private fun Memory.cannotSpeakRule() = jarvis.active.ifCannotSpeak.let {
+    if (settings.stealthMode && it == com.kbhatiya999.jarvis.core.ActiveMode.CANNOT_WAIT) com.kbhatiya999.jarvis.core.ActiveMode.CANNOT_NOTIFY else it
+}
+
 /** Jarvis wanted to talk but could not (busy, locked, active mode off): offered as a notification it can be answered from, and tried once more later. */
 internal fun Memory.undelivered(o: com.kbhatiya999.jarvis.core.agent.Outcome.Speak) {
     val log = settings.wakeLog()
     log.pendingTalkMove?.let { recordTalkOutcome(it, "unknown") }
     // 30/3.2 the ledger: a notification stays a raise (no answer yet), a talk that waits or is dropped was never raised (it counts for nothing).
-    settings.saveLedger(settings.ledger().undelivered(notified = jarvis.active.ifCannotSpeak == com.kbhatiya999.jarvis.core.ActiveMode.CANNOT_NOTIFY))
-    when (jarvis.active.ifCannotSpeak) {
+    settings.saveLedger(settings.ledger().undelivered(notified = cannotSpeakRule() == com.kbhatiya999.jarvis.core.ActiveMode.CANNOT_NOTIFY))
+    when (cannotSpeakRule()) {
         // Wait for a good moment: nothing is shown, the talk is tried again every quarter hour, up to eight times (with the same words: no model is asked again).
         com.kbhatiya999.jarvis.core.ActiveMode.CANNOT_WAIT -> {
             settings.saveWakeLog(log.copy(

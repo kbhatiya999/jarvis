@@ -56,6 +56,8 @@ fun ReviewScreen(vm: JarvisViewModel) {
     val ch = memory.changes.entries.observe()
     memory.settings.live()
     val activePlugin = memory.settings.activePersonaPlugin()
+    val stealth = memory.settings.stealthMode // 76/8.1
+    val scrub = memory.stealthScrub()
     val dayMode = memory.currentDayMode()
 
     var section by rememberSaveable { mutableStateOf("triage") }
@@ -104,9 +106,9 @@ fun ReviewScreen(vm: JarvisViewModel) {
                     weeklyStages.stages.forEach { stage ->
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(stage.title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text(stage.summary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            Text(scrub(stage.summary), fontSize = 12.sp, fontWeight = FontWeight.Medium)
                             stage.details.forEach { line ->
-                                Text("• $line", fontSize = 12.sp, color = Ui.Muted)
+                                Text("• ${scrub(line)}", fontSize = 12.sp, color = Ui.Muted)
                             }
                         }
                     }
@@ -114,7 +116,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
                         BlockDivider()
                         Text("Calendar lookahead warnings", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         topWarnings.forEach { (d, f) ->
-                            Text("${memory.dayName(d)}: ${f.kind.noun} — ${f.text}", fontSize = 12.sp, color = Ui.Muted)
+                            Text("${memory.dayName(d)}: ${f.kind.noun} — ${scrub(f.text)}", fontSize = 12.sp, color = Ui.Muted)
                         }
                     }
                     if (stalledProjects.isNotEmpty()) {
@@ -126,7 +128,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
                                 p.dueMs?.let { if (p.dueKind == "hard") "Due ${clock.describe(it)} (firm)" else "Target ${clock.describe(it)}" },
                                 "0 Next Actions",
                             ).joinToString(" · ")
-                            Text("${p.title} — $sub", fontSize = 12.sp, color = Ui.Muted)
+                            Text("${memory.maskedTitle(p.title)} — $sub", fontSize = 12.sp, color = Ui.Muted)
                         }
                     }
                 }
@@ -186,7 +188,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
             SettingsGearButton(settingsGearBadge(vm)) { vm.open("settings", "review") }
         },
     ) {
-        if (activePlugin.id != com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID) {
+        if (!stealth && activePlugin.id != com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID) {
             var reviewGifTick by remember { mutableStateOf(0) }
             val triageDone = decideCards.isEmpty()
             val progress = if (triageDone) 1f else 1f / (decideCards.size + 1f)
@@ -264,7 +266,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
                     AppButton("Weekly Review", ButtonKind.Primary, compact = true) { showPlanWeek = true }
                 }
             }
-            note?.let { Hint(it) }
+            note?.let { Hint(scrub(it)) }
         }
 
         when (section) {
@@ -272,7 +274,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
                 Block("GTD Weekly Review") {
                     weeklyStages.stages.forEachIndexed { idx, stage ->
                         if (idx > 0) BlockDivider()
-                        PrefRow(stage.title, stage.summary, last = idx == weeklyStages.stages.lastIndex)
+                        PrefRow(stage.title, scrub(stage.summary), last = idx == weeklyStages.stages.lastIndex)
                     }
                 }
                 if (readinessItems.isNotEmpty()) {
@@ -293,6 +295,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
                                 if (idx > 0) BlockDivider()
                                 ReadinessGapRow(
                                     item = item,
+                                    stealth = stealth,
                                     onOpen = if (item.visibility == "normal") ({ vm.openItem(item.itemId, "review") }) else null,
                                     onDirectEssential = { essential ->
                                         note = "Saving…"
@@ -331,11 +334,11 @@ fun ReviewScreen(vm: JarvisViewModel) {
                             if (idx > 0) BlockDivider()
                             val sub = listOfNotNull(
                                 codeTag(entry.code, entry.id),
-                                entry.originQuote?.trim()?.takeIf { it.isNotEmpty() }?.let { "From: \"$it\"" },
-                                entry.auditReason?.takeIf { it.isNotBlank() },
+                                entry.originQuote?.trim()?.takeIf { it.isNotEmpty() && !stealth }?.let { "From: \"$it\"" },
+                                entry.auditReason?.takeIf { it.isNotBlank() && !stealth },
                             ).joinToString(" · ").ifBlank { null }
                             PrefRow(
-                                title = if (entry.visibility == "normal") entry.title.ifBlank { entry.id } else "Private item",
+                                title = if (entry.visibility == "normal") memory.maskedTitle(entry.title.ifBlank { entry.id }) else "Private item",
                                 subtitle = sub,
                                 onClick = if (entry.visibility == "normal") ({ vm.openItem(entry.id, "review") }) else null,
                                 last = true,
@@ -358,10 +361,10 @@ fun ReviewScreen(vm: JarvisViewModel) {
                             val sub = listOfNotNull(
                                 codeTag(entry.code, entry.id),
                                 nudgeSub,
-                                entry.home?.takeIf { it.isNotBlank() },
+                                entry.home?.takeIf { it.isNotBlank() && !stealth },
                             ).joinToString(" · ").ifBlank { null }
                             PrefRow(
-                                title = if (entry.visibility == "normal") entry.title.ifBlank { entry.id } else "Private item",
+                                title = if (entry.visibility == "normal") memory.maskedTitle(entry.title.ifBlank { entry.id }) else "Private item",
                                 subtitle = sub,
                                 onClick = if (entry.visibility == "normal") ({ vm.openItem(entry.id, "review") }) else null,
                                 last = true,
@@ -406,9 +409,9 @@ fun ReviewScreen(vm: JarvisViewModel) {
                 if (markedForAudit.isNotEmpty()) {
                     Group("Marked for audit (${markedForAudit.size})") {
                         markedForAudit.forEachIndexed { i, m ->
-                            val sub = listOfNotNull(codeTag(m.code, m.id), m.auditReason?.takeIf { it.isNotBlank() }).joinToString(" · ").ifBlank { null }
+                            val sub = listOfNotNull(codeTag(m.code, m.id), m.auditReason?.takeIf { it.isNotBlank() && !stealth }).joinToString(" · ").ifBlank { null }
                             PrefRow(
-                                m.title,
+                                memory.maskedTitle(m.title),
                                 sub,
                                 onClick = { vm.openItem(m.id, "review") },
                                 last = i == markedForAudit.lastIndex,
@@ -436,7 +439,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
                             val counts = "${area.activeProjects} Active Projects · ${area.activeChecklists} Checklists · ${area.activeNextActions} Next Actions"
                             val reviewText = area.reviewedMs?.let { "Last reviewed ${clock.describe(it)}" } ?: "Never reviewed"
                             val sub = listOfNotNull(
-                                area.standard?.takeIf { area.visibility == "normal" },
+                                area.standard?.takeIf { area.visibility == "normal" && !stealth },
                                 counts,
                                 "${area.stalledProjects} Stalled".takeIf { area.stalledProjects > 0 },
                                 "${area.checklistMisses14d} Checklist misses (14d)".takeIf { area.checklistMisses14d > 0 },
@@ -444,7 +447,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
                                 reviewText,
                             ).joinToString(" · ")
                             PrefRow(
-                                title = if (area.visibility == "normal") area.title else "Private Area",
+                                title = if (area.visibility == "normal") memory.maskedTitle(area.title) else "Private Area",
                                 subtitle = sub,
                                 onClick = if (area.visibility == "normal") ({ vm.openItem(area.id, "review") }) else null,
                                 last = idx == areaHealth.areas.lastIndex,
@@ -479,16 +482,16 @@ fun ReviewScreen(vm: JarvisViewModel) {
                         GroupNote("Nothing waiting on anyone else.")
                     } else {
                         waitingFor.forEachIndexed { i, w ->
-                            val who = w.person?.let { "waiting on $it" } ?: w.waitingOn.takeIf { it.isNotBlank() }
+                            val who = (w.person?.let { "waiting on $it" } ?: w.waitingOn.takeIf { it.isNotBlank() }).takeUnless { stealth }
                             val wake = w.wakeMs?.let { "follow up ${clock.describe(it)}" }
                             val sub = listOfNotNull(codeTag(w.code, w.id), who, wake).joinToString(" · ").ifBlank { "Waiting for reply" }
                             PrefRow(
-                                w.title,
+                                memory.maskedTitle(w.title),
                                 sub,
                                 onClick = { vm.openItem(w.id, "review") },
                                 last = i == waitingFor.lastIndex,
                                 leading = {
-                                    TickBox(false, "Mark ${w.title} received") {
+                                    TickBox(false, "Mark ${memory.maskedTitle(w.title)} received") {
                                         scope.launch { note = memory.tick(Candidate(w.id, "deadline", w.title, w.wakeMs, w.visibility)).text; tick++ }
                                     }
                                 },
@@ -506,7 +509,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
                                 clock.describe(it) + (a.endMs?.takeIf { e -> e > it }?.let { e -> "–${memory.hhmmOf(e)}" } ?: "")
                             }
                             val sub = listOfNotNull(codeTag(a.code, a.id), whenText).joinToString(" · ").ifBlank { null }
-                            PrefRow(a.title, sub, onClick = a.id?.let { id -> { vm.openItem(id, "review") } }, last = i == appts.lastIndex)
+                            PrefRow(memory.maskedTitle(a.title), sub, onClick = a.id?.let { id -> { vm.openItem(id, "review") } }, last = i == appts.lastIndex)
                         }
                     }
                 }
@@ -522,7 +525,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
                             GroupNote("No upcoming appointments, deadlines, steps, or key routines in the next 14 days.")
                         } else {
                             dayRows.forEachIndexed { i, (day, items) ->
-                                val lines = items.joinToString("\n") { formatAgendaItem(it, memory, clock::describe) }
+                                val lines = items.joinToString("\n") { formatAgendaItem(it.copy(title = memory.maskedTitle(it.title)), memory, clock::describe) }
                                 PrefRow(memory.dayName(day), lines, last = i == dayRows.lastIndex)
                             }
                         }
@@ -534,7 +537,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
                             warnings.forEachIndexed { i, (day, flag) ->
                                 PrefRow(
                                     "${memory.dayName(day)} · ${flag.kind.noun}",
-                                    flag.text,
+                                    scrub(flag.text),
                                     last = i == warnings.lastIndex,
                                 )
                             }
@@ -552,7 +555,7 @@ fun ReviewScreen(vm: JarvisViewModel) {
                                 "0 open tasks — needs next step",
                             ).joinToString(" · ")
                             PrefRow(
-                                p.title,
+                                memory.maskedTitle(p.title),
                                 stalledSub,
                                 onClick = { vm.openItem(p.id, "review") },
                                 last = i == stalledProjects.lastIndex,
@@ -579,8 +582,8 @@ fun ReviewScreen(vm: JarvisViewModel) {
                     } else {
                         futureItems.forEachIndexed { i, e ->
                             PrefRow(
-                                e.title,
-                                listOfNotNull(codeTag(e.code, e.id), e.home?.takeIf { it.isNotBlank() }).joinToString(" · ").ifBlank { null },
+                                memory.maskedTitle(e.title),
+                                listOfNotNull(codeTag(e.code, e.id), e.home?.takeIf { it.isNotBlank() && !stealth }).joinToString(" · ").ifBlank { null },
                                 onClick = { vm.openItem(e.id, "review") },
                                 last = i == futureItems.lastIndex,
                                 under = {
@@ -648,10 +651,11 @@ private fun ReviewDecideItem(
 ) {
     val memory = vm.jarvis.memory
     val scope = rememberCoroutineScope()
+    val scrub = memory.stealthScrub()
     when (card.kind) {
         Decide.Kind.MIGRATE -> card.migrating?.let { m ->
-            Text(m.title, fontWeight = FontWeight.Bold)
-            Hint(card.why)
+            Text(memory.maskedTitle(m.title), fontWeight = FontWeight.Bold)
+            Hint(scrub(card.why))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppButton("Keep", ButtonKind.Secondary, compact = true) { onDone(memory.decideMigration(m, Decide.MigrationChoice.KEEP)) }
                 AppButton("Future log", ButtonKind.Secondary, compact = true) { onDone(memory.decideMigration(m, Decide.MigrationChoice.FUTURE) { onDone(it) }) }
@@ -659,25 +663,25 @@ private fun ReviewDecideItem(
             }
         }
         Decide.Kind.NEEDS_YOU -> card.climbCard?.let { c ->
-            Text(c.title, fontWeight = FontWeight.Bold)
-            Hint(c.line(describe))
+            Text(memory.maskedTitle(c.title), fontWeight = FontWeight.Bold)
+            Hint(scrub(c.line(describe)))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppButton("Done", ButtonKind.Done, compact = true) { scope.launch { onDone(memory.tick(Candidate(c.id, "deadline", c.title, c.dueMs, "normal")).text) } }
                 AppButton("Later", ButtonKind.Text, compact = true) { memory.cardLater(c.id); onDone("Deferred for later.") }
             }
         }
         Decide.Kind.STUCK -> card.stuckCard?.let { c ->
-            Text(c.title, fontWeight = FontWeight.Bold)
-            Hint(c.line(describe))
+            Text(memory.maskedTitle(c.title), fontWeight = FontWeight.Bold)
+            Hint(scrub(c.line(describe)))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppButton(Stuck.Exit.DONE.label, ButtonKind.Done, compact = true) { scope.launch { onDone(memory.stuckExit(c, Stuck.Exit.DONE)) } }
                 AppButton(Stuck.Exit.KEEP.label, ButtonKind.Text, compact = true) { scope.launch { onDone(memory.stuckExit(c, Stuck.Exit.KEEP)) } }
             }
         }
         Decide.Kind.REVIEW -> card.reviewDue?.let { r ->
-            Text(r.title, fontWeight = FontWeight.Bold)
-            Hint(r.why)
-            card.skipNote?.let { Hint(it) }
+            Text(scrub(r.title), fontWeight = FontWeight.Bold)
+            Hint(scrub(r.why))
+            card.skipNote?.let { Hint(scrub(it)) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppButton("Start", ButtonKind.Done, compact = true) {
                     if (r.kind == Reviews.Kind.WEEK) onWeekly(r)
@@ -687,10 +691,11 @@ private fun ReviewDecideItem(
             }
         }
         Decide.Kind.SUGGESTION -> card.suggestion?.let { s ->
-            SuggestionItem(vm, s, onDone)
+            // 76/8.1 a suggestion is made of titles: it is not drawn in Stealth Mode
+            if (memory.settings.stealthMode) PrefRow("Task", "A suggestion is waiting.", last = true) else SuggestionItem(vm, s, onDone)
         }
         Decide.Kind.KEPT -> card.digestItem?.let { d ->
-            PrefRow(d.title, card.why, last = true)
+            PrefRow(memory.maskedTitle(d.title), scrub(card.why), last = true)
         }
     }
 }
@@ -699,6 +704,7 @@ private fun ReviewDecideItem(
 @Composable
 private fun ReadinessGapRow(
     item: AttentionItem,
+    stealth: Boolean,
     onOpen: (() -> Unit)?,
     onDirectEssential: (Boolean) -> Unit,
     onFix: (String) -> Unit,
@@ -717,8 +723,8 @@ private fun ReadinessGapRow(
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         PrefRow(
-            title = if (item.visibility == "normal") item.title.ifBlank { item.itemId } else "Private item",
-            subtitle = listOfNotNull(codeTag(item.code, item.itemId), item.openingLine).joinToString(" · "),
+            title = if (item.visibility == "normal") com.kbhatiya999.jarvis.core.memory.StealthMask.title(item.title.ifBlank { item.itemId }, stealth) else "Private item",
+            subtitle = listOfNotNull(codeTag(item.code, item.itemId), item.openingLine.takeUnless { stealth }).joinToString(" · "),
             onClick = onOpen,
             last = true,
             trailing = { Chip(pillLabel, pillKind) },

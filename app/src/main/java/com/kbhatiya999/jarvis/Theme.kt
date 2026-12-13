@@ -84,6 +84,7 @@ object ThemeStore {
     private var shipped: List<ThemeSpec> = emptyList()
     private var phoneIsDark = false
     private var personaTheme by mutableStateOf<ThemeSpec?>(null)
+    private var stealth by mutableStateOf(false)
 
     /** The id of the choice: a theme's id or [Themes.SYSTEM]. */
     var selectedId by mutableStateOf(Themes.DEFAULT.id)
@@ -128,7 +129,7 @@ object ThemeStore {
         return out
     }
 
-    private fun resolve(id: String): ThemeSpec = personaTheme ?: when (id) {
+    private fun resolve(id: String): ThemeSpec = personaTheme.takeIf { !stealth } ?: when (id) {
         Themes.SYSTEM -> if (phoneIsDark) Themes.DARK else Themes.LIGHT
         else -> available.firstOrNull { it.id == id } ?: Themes.DEFAULT
     }
@@ -136,6 +137,12 @@ object ThemeStore {
     /** Plan 75 (#32): Applies or clears an active PersonaPlugin theme override without overwriting the user's base theme choice. */
     fun applyPersonaTheme(spec: ThemeSpec?) {
         personaTheme = spec
+        apply()
+    }
+
+    /** 76/8.1 Stealth Mode draws the person's base theme, not the persona's. */
+    fun applyStealth(on: Boolean) {
+        stealth = on
         apply()
     }
 
