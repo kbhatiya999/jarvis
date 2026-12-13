@@ -48,6 +48,7 @@ This folder holds numbered plans currently in progress under `AGENTS.md`. Histor
 | [81-living-stage.md](81-living-stage.md) | The short stage entrance and the dimmed backdrop on Now (`81/1.1`). |
 | [83-local-search.md](83-local-search.md) | Ranked search on the phone, synonyms and the slow-search warning (`83/1.1`). |
 | [84-living-world-ui.md](84-living-world-ui.md) | The new interface: a GTD work layer over the persona's living world, with reveals (`84/1.1`–`84/9.1`). |
+| [85-voice-coach-redesign.md](85-voice-coach-redesign.md) | Voice Coach redesign, approved: persona wall, grounding, Supercoach handoff (`85/1.1`–`85/5.1`). |
 
 ## Path prefixes used in Plan 42
 
