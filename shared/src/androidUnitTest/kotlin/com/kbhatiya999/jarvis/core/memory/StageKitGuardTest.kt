@@ -75,4 +75,8 @@ class StageKitGuardTest {
         assertTrue("if (tier != MotionTier.STILL)" in stage, "no motion on the art in Still")
         assertFalse(".safeDrawingPadding(),\n        contentAlignment" in stage, "the art reaches the screen edges; only the words keep clear of the bars")
     }
+
+    @Test fun chatAndTheStageAlertHaveNoManualMediaButtons() {
+        for (file in listOf("ChatScreen.kt", "FullScreenPersonaAlertActivity.kt")) for (label in listOf("Play MJ Quote", "Shuffle GIF")) assertFalse("\"$label\"" in code(file), "$label is gone from $file")
+    }
 }

@@ -64,7 +64,7 @@ Carries: rewrite `QueueStripGuardTest` and `HandOffOnlyInGeminiTabGuardTest` in 
 
 ## 76/4.5 A2.3 `SetupScreen` text steps from `SetupRegistry`; the 20 setup pictures go
 
-The 20 `setup_*.png` pictures (2.6 MB) are deleted and the Aura, connector, skill and test steps in `SetupScreen.kt` are text only (same titles and sentences; the Playbook still draws a picture when a step has one, and none does). The first write of this change was made by `agy -p` in its own worktree and reviewed and compiled here. The steps are not yet generated from `SetupRegistry`: the registry already names these screens as routes, and driving the text from it is left for the shell step that replaces `SetupScreen`.
+The 20 `setup_*.png` pictures (2.6 MB) are deleted and the Aura, connector, skill and test steps in `SetupScreen.kt` are text only (same titles and sentences; the Playbook still draws a picture when a step has one, and none does). The first write of this change was made by `agy -p` in its own worktree and reviewed and compiled here. The text moved into `SetupRegistry` in 76/7.4.
 
 ## 76/4.6 A2.3 Guard rewrites and `SpatialShellGuardTest`
 
@@ -138,3 +138,11 @@ Done in small commits (5.1 to 5.20; the last group moved with 76/5.19 and the mo
 - Trap (found on the phone, unfolded): the stage is not a `Page`, so it needs its own `BackHandler`; without it Back left the app.
 - Tested by `StageKitGuardTest`.
 - Checked unfolded on the Pixel 10 Pro Fold (2026-12-13): left rail, queue sheet beside the page (its column is filled to the bottom), Back from the stage.
+
+## 76/7.3 No manual stage buttons on Chat or the Stage Alert
+
+"Play MJ Quote" and "Shuffle GIF" are gone from the persona card on Chat (`app/src/main/java/com/kbhatiya999/jarvis/ChatScreen.kt`) and from the full-screen alert (`app/src/main/java/com/kbhatiya999/jarvis/FullScreenPersonaAlertActivity.kt`). Tapping the picture still shuffles it; the alert keeps Lock It In, Snooze and Dismiss. Guard: `StageKitGuardTest`.
+
+## 76/7.4 Setup step text from `SetupRegistry`
+
+Every Setup step's title, sentence and "Why?" text, and each part's note, live in `SetupRegistry.parts()` (`:core-coach`); `SetupScreen.kt` looks them up by key and adds only the fields, buttons, readiness and checks. Each part names the registry steps it stands for, and the overview adds "Needs doing again." from `memory.setupExpired()`, the list Settings badges, so `ReAuthTrigger` has one source. Done and waiting states still come from `SetupGuide`. This replaces the note in 76/4.5. Guard: `SetupRegistryGuardTest`.

@@ -35,6 +35,8 @@ import com.kbhatiya999.jarvis.core.memory.SetupGuide
 import com.kbhatiya999.jarvis.core.memory.SetupStep
 import com.kbhatiya999.jarvis.core.memory.SetupStepId
 import com.kbhatiya999.jarvis.core.memory.StepState
+import com.kbhatiya999.jarvis.core.setup.SetupLine
+import com.kbhatiya999.jarvis.core.setup.SetupRegistry
 import dev.freellm.Provider
 
 /** The setup steps for the current state of this phone: what is done, what to do now, and what waits. See [SetupGuide]. */
@@ -47,14 +49,12 @@ internal fun rememberSetupSteps(vm: JarvisViewModel): List<SetupStep> {
 
 /** One step of a part, as 35/2.1 shows it in a [Playbook]: a short title, ONE sentence, detail behind "Why?", what to copy or tap, and when it may go on. */
 private class Step(
-    val title: String,
-    val text: String,
+    /** 76/7.4 The words of the step, from the registry. */
+    val line: SetupLine,
     /** False while something must happen first (an address pasted, a sign-in done): Next waits for it. */
     val ready: @Composable () -> Boolean = { true },
     /** 11/4.3: what the one status line under the playbook shows for this step: a label and whether it is done. */
     val checks: @Composable () -> List<Pair<String, Boolean>> = { emptyList() },
-    /** The detail that sits behind "Why?". */
-    val more: String? = null,
     val content: @Composable () -> Unit = {},
 )
 
@@ -69,31 +69,24 @@ fun SetupScreen(vm: JarvisViewModel) {
     if (open == null) Overview(vm, steps) { SetupState.part = it } else PartScreen(vm, open) { SetupState.part = null }
 }
 
+private fun line(key: String): SetupLine = SetupRegistry.line(key)
+
 /** Which part of setup is open. Process-wide, so it survives the sign-in's trip to the browser and back. */
 internal object SetupState {
     var part by mutableStateOf<SetupStepId?>(null)
 }
-
-private val PART_NOTES = mapOf(
-    SetupStepId.KEY to "Your Google email and API keys.",
-    SetupStepId.SIGN_IN to "Make a free Aura database and sign in.",
-    SetupStepId.DATABASE to "Jarvis checks the database and sets it up.",
-    SetupStepId.CONNECTOR to "Connect Gemini to your memory.",
-    SetupStepId.SKILL to "Teach Gemini to be Jarvis.",
-    SetupStepId.TEST to "Send one message, check it arrived.",
-    SetupStepId.CONVERT to "Optional: bring your earlier memory over.",
-)
 
 @Composable
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 private fun Overview(vm: JarvisViewModel, steps: List<SetupStep>, open: (SetupStepId) -> Unit) {
     val settings = vm.jarvis.memory.settings.live()
     val complete = SetupGuide.complete(steps)
+    val expired = vm.jarvis.memory.setupExpired() // 76/7.4 the same re-auth list Settings badges
     Page("Set up Jarvis", onBack = { vm.closeScreen() }) {
         Playbook(
             steps.map { s ->
                 PlaybookStep(
-                    s.title + if (s.optional) " (optional)" else "", PART_NOTES[s.id].orEmpty() + when (s.state) { StepState.DONE -> " Done."; StepState.SKIPPED -> " Skipped."; else -> "" },
+                    s.title + if (s.optional) " (optional)" else "", SetupRegistry.part(s.id.name).note + (if (expired.any { it.step.id in SetupRegistry.part(s.id.name).stepIds }) " Needs doing again." else "") + when (s.state) { StepState.DONE -> " Done."; StepState.SKIPPED -> " Skipped."; else -> "" },
                     content = {
                         val go = { if (s.id == SetupStepId.CONVERT) vm.open("memory-convert", "setup") else open(s.id) }
                         // 37/2.8 the one way out of the overview sits in the step's own row, so the playbook is the page's one block
@@ -145,7 +138,7 @@ private fun PartScreen(vm: JarvisViewModel, id: SetupStepId, back: () -> Unit) {
     val all = list.all { it.ready() }
     Page(title, onBack = back) {
         Playbook(
-            list.map { st -> PlaybookStep(st.title, st.text, st.more, ready = st.ready() && (st !== list.last() || all), content = { st.content() }) },
+            list.map { st -> PlaybookStep(st.line.title, st.line.text, st.line.more, ready = st.ready() && (st !== list.last() || all), content = { st.content() }) },
             key = "setup-$id", onFinish = { finish(vm, id); back() },
         )
         PartStatus(list)
@@ -183,9 +176,8 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
     val auraSite: @Composable () -> Unit = { WebButton(WebSite.NEO4J_AURA, "Open Aura", AURA_CONSOLE_URL, primary = true, note = "Opens console.neo4j.io in your browser") }
     return when (id) {
         SetupStepId.KEY -> listOf(
-            Step("Google account", "Add your Google email so AI Studio, Connectors, and Skills open in the right account.",
-                ready = { settings.webEmail() != null }, checks = { listOf("Google email saved" to (settings.webEmail() != null)) },
-                more = "Optional providers (Groq, OpenRouter, NVIDIA) can be added anytime under Settings, Accounts & free tiers.") {
+            Step(line("key.google-account"),
+                ready = { settings.webEmail() != null }, checks = { listOf("Google email saved" to (settings.webEmail() != null)) }) {
                 var email by remember { mutableStateOf(settings.googleEmail) }
                 val valid = email.isBlank() || com.kbhatiya999.jarvis.core.memory.GeminiLinks.isEmail(email)
                 OutlinedTextField(
@@ -198,19 +190,19 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
             },
         )
         SetupStepId.SIGN_IN -> listOf(
-            Step("Open Aura", "Sign in with Google, then pick “Build a graph-powered application”.") {
+            Step(line("sign_in.open-aura")) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     auraSite()
                     AppButton("Use database password instead", ButtonKind.Open, compact = true) { vm.open("memory-login", "setup") }
                 }
             },
-            Step("Your role", "Choose Student, or what fits."),
-            Step("The use case", "Choose “Knowledge Graph”."),
-            Step("A free instance", "Click “Create a free instance”. No card needed."),
-            Step("Credentials", "Tap “Download and continue” to proceed (Jarvis uses sign-in, not that file)."),
-            Step("Instances", "Click “Instances” in the left menu."),
-            Step("Inspect", "On the RUNNING Free card, click ⋯, then “Inspect”."),
-            Step("Copy the MCP URL", "Tap the copy icon next to “MCP URL”, then come back.", ready = { settings.mcpUrl.isNotBlank() }, checks = { listOf("MCP address pasted" to settings.mcpUrl.isNotBlank()) }, more = "It looks like https://xxxx.mcp-instances.neo4j.io.") {
+            Step(line("sign_in.your-role")),
+            Step(line("sign_in.the-use-case")),
+            Step(line("sign_in.a-free-instance")),
+            Step(line("sign_in.credentials")),
+            Step(line("sign_in.instances")),
+            Step(line("sign_in.inspect")),
+            Step(line("sign_in.copy-the-mcp-url"), ready = { settings.mcpUrl.isNotBlank() }, checks = { listOf("MCP address pasted" to settings.mcpUrl.isNotBlank()) }) {
                 var typed by remember { mutableStateOf(settings.mcpUrl) }
                 fun use(v: String) { typed = v; settings.mcpUrl = v.trim(); if (v.isNotBlank()) settings.connectionMode = ConnectionMode.OAUTH }
                 val clip = remember { clipboardAddress(context) }
@@ -220,8 +212,8 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
                 }
                 OutlinedTextField(typed, { use(it) }, label = { Text("MCP address") }, placeholder = { Text("https://xxxx.mcp-instances.neo4j.io") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             },
-            Step("Tool authentication", "In Aura's left menu: Organization → Security → turn ON “Tool authentication with Aura user”.", more = "Required: without this toggle, Aura sign-in fails in the next step.", content = auraSite),
-            Step("Sign in", "Jarvis opens Aura's sign-in and brings you back.", more = "No database password is kept on this phone.", ready = { settings.oauthSignedIn && settings.graphConnected },
+            Step(line("sign_in.tool-authentication"), content = auraSite),
+            Step(line("sign_in.sign-in"), ready = { settings.oauthSignedIn && settings.graphConnected },
                 checks = { listOf("Signed in" to settings.oauthSignedIn, "Database answered" to settings.graphConnected) }) {
                 var status by remember { mutableStateOf<String?>(null) }
                 var busy by remember { mutableStateOf(false) }
@@ -242,42 +234,42 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
             },
         )
         SetupStepId.DATABASE -> listOf(
-            Step("Set up the database", "Jarvis checks it and sets it up if it is empty.", more = "It adds none of your data.", ready = { settings.memoryState == MemoryState.READY }) { DatabaseContent(vm) },
+            Step(line("database.set-up-the-database"), ready = { settings.memoryState == MemoryState.READY }) { DatabaseContent(vm) },
         )
         SetupStepId.CONNECTOR -> listOf(
-            Step("Open Connectors", "Click “+ Custom”.") { GeminiLink(GeminiPage.CONNECTORS, settings, primary = true) },
-            Step("Paste the address", "Paste it into “MCP server URL”, then Next.", more = "Leave Client ID and secret empty.") {
+            Step(line("connector.open-connectors")) { GeminiLink(GeminiPage.CONNECTORS, settings, primary = true) },
+            Step(line("connector.paste-the-address")) {
                 CopyBlock("MCP server URL", settings.mcpUrl.ifBlank { "Not set: sign in first" }, number = 1, enabled = settings.mcpUrl.isNotBlank())
             },
-            Step("Accept the risks", "Tick the box, then “Connect”."),
-            Step("Agree", "Click “Agree and continue”."),
-            Step("Continue with Aura", "Click “Continue with Neo4j Aura”."),
-            Step("Accept", "Click “Accept”."),
-            Step("Name it", "Name it Jarvis Memory, then “Connect”.", more = "Gemini suggests “Neo4j Mcp”. The name cannot be changed later.") {
+            Step(line("connector.accept-the-risks")),
+            Step(line("connector.agree")),
+            Step(line("connector.continue-with-aura")),
+            Step(line("connector.accept")),
+            Step(line("connector.name-it")) {
                 CopyBlock("Name", GeminiSkill.CONNECTOR_NAME, number = 1)
             },
         )
         SetupStepId.SKILL -> {
             val instructions = remember { GeminiSkill.instructions() }
             listOf(
-                Step("Create the skill", "Open Skills, click “Create”, then “Create manually”.") { GeminiLink(GeminiPage.SKILLS, settings, primary = true) },
-                Step("Name and description", "Copy each one, paste it into its field.") {
+                Step(line("skill.create-the-skill")) { GeminiLink(GeminiPage.SKILLS, settings, primary = true) },
+                Step(line("skill.name-and-description")) {
                     CopyBlock("Name", GeminiSkill.NAME, number = 1)
                     CopyBlock("Description", GeminiSkill.DESCRIPTION, number = 2)
                 },
-                Step("Instructions", "Copy all, paste all into the long field.", more = "After pasting it should start like the preview. If it does not, copy again.") {
+                Step(line("skill.instructions")) {
                     CopyBlock("Instructions", instructions, number = 3, long = true)
                 },
-                Step("Create it", "Tap Create (top right) and wait for “Saved”.") {},
+                Step(line("skill.create-it")) {},
             )
         }
         SetupStepId.TEST -> listOf(
-            Step("Send the test", "Send the test from the Gemini tab, then in a Task chat type @jar, pick jarvis, paste and send.") {
+            Step(line("test.send-the-test")) {
                 var note by remember { mutableStateOf<String?>(null) }
                 ToGeminiTab(vm) // 36/2.3 the test is sent from the Gemini tab
                 note?.let { Hint(it, Ui.Bad) }
             },
-            Step("Allow, then check", "Choose Always allow when Gemini asks, then check.", more = "Without Always allow it stops and waits at every save.") {
+            Step(line("test.allow-then-check")) {
                 var result by remember { mutableStateOf<String?>(null) }
                 AppButton("Check now", ButtonKind.Secondary, compact = true) {
                     result = "Checking…"
@@ -286,7 +278,7 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
                 result?.let { Hint(it, if (it.startsWith("Could not")) Ui.Bad else if (it.startsWith("Gemini wrote")) Ui.Ok else Ui.Muted) }
             },
         )
-        SetupStepId.CONVERT -> listOf(Step("Convert your earlier memory", "Open the convert page.") {})
+        SetupStepId.CONVERT -> listOf(Step(line("convert.convert-your-earlier-memory")) {})
     }
 }
 

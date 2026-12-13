@@ -233,20 +233,6 @@ fun ChatScreen(vm: JarvisViewModel) {
                                 fontSize = 12.sp,
                                 color = Ui.Text,
                             )
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                AppButton("Play MJ Quote", ButtonKind.Primary, compact = true) {
-                                    val (sMs, eMs) = settings.personaAudioTrim(activePlugin.id)
-                                    PersonaAudioVault.playNextOrSpeak(
-                                        context,
-                                        activePlugin.id,
-                                        activePlugin.audio,
-                                        settings.personaAudioFolder(activePlugin.id),
-                                        sMs,
-                                        eMs,
-                                    ) {}
-                                }
-                                AppButton("Shuffle GIF", ButtonKind.Secondary, compact = true) { stageGifTick++ }
-                            }
                         }
                     }
                 }

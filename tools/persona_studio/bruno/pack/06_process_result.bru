@@ -21,9 +21,9 @@ script:post-response {
   } else {
     const out = JSON.parse(text.split("data: ").pop().trim())[0];
     console.log(out);
-    const next = Number(bru.getVar("photo_index")) + 1;
-    bru.setVar("photo_index", next);
-    if (next < String(bru.getEnvVar("photos")).split("|").length) bru.runner.setNextRequest("fetch one Wikimedia photo");
+    const next = Number(bru.getVar("asset_index")) + 1;
+    bru.setVar("asset_index", next);
+    if (next < String(bru.getEnvVar("assets")).split("|").length) bru.runner.setNextRequest("fetch one Wikimedia file");
   }
 }
 

@@ -85,15 +85,10 @@ class FullScreenPersonaAlertActivity : ComponentActivity() {
             MaterialTheme(colorScheme = palette.colorScheme()) {
                 Surface(Modifier.fillMaxSize(), color = Ui.Background) {
                     var shuffleTick by remember { mutableIntStateOf(0) }
-                    var audioStatus by remember { mutableStateOf<String?>(null) }
                     val quoteLine = remember(plugin.id, purpose) {
                         plugin.audio?.sampleCatchphrases?.firstOrNull()
                             ?: plugin.uiCopy?.motto
                             ?: "Make it magic."
-                    }
-
-                    DisposableEffect(Unit) {
-                        onDispose { PersonaAudioVault.stopPlayback() }
                     }
 
                     Column(
@@ -135,7 +130,6 @@ class FullScreenPersonaAlertActivity : ComponentActivity() {
                             }
                             Text(body, fontSize = 16.sp, color = Ui.Text)
                             Text("\u201C$quoteLine\u201D", fontSize = 14.sp, color = Ui.Muted)
-                            audioStatus?.let { Text(it, fontSize = 12.sp, color = Ui.Accent) }
                         }
 
                         AppCard {
@@ -143,18 +137,6 @@ class FullScreenPersonaAlertActivity : ComponentActivity() {
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                AppButton("Play MJ Quote", ButtonKind.Primary) {
-                                    val (sMs, eMs) = settings.personaAudioTrim(plugin.id)
-                                    PersonaAudioVault.playNextOrSpeak(
-                                        this@FullScreenPersonaAlertActivity,
-                                        plugin.id,
-                                        plugin.audio,
-                                        settings.personaAudioFolder(plugin.id),
-                                        sMs,
-                                        eMs,
-                                    ) { audioStatus = it }
-                                }
-                                AppButton("Shuffle GIF", ButtonKind.Secondary) { shuffleTick++ }
                                 AppButton("Lock It In", ButtonKind.Done) {
                                     jarvis.memory.markAttentionAction()
                                     getSystemService(NotificationManager::class.java).cancel(AndroidProactive.NOTE_TALK)

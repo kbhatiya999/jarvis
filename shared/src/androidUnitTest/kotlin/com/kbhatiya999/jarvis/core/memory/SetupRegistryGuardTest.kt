@@ -64,4 +64,13 @@ class SetupRegistryGuardTest {
         assertTrue("setupExpiredImpl()" in code.substringAfter("fun Memory.queueViewImpl").substringBefore("\n}\n"), "the queue view shows what needs doing again")
         assertTrue("ReAuthEvent.AccountChanged(" in AppSources.file("GeminiAccountWatcher.kt").readText(), "a wrong Gemini account reports")
     }
+
+    @Test fun theSetupScreenTakesItsWordsAndReAuthStateFromTheRegistry() {
+        val screen = AppSources.file("SetupScreen.kt").readText()
+        val used = Regex("""Step\(line\("([^"]+)"\)""").findAll(screen).map { it.groupValues[1] }.toList()
+        assertEquals(SetupRegistry.parts().flatMap { it.lines }.map { it.key }.sorted(), used.sorted(), "every line is shown once, and the screen shows no other")
+        assertEquals(SetupStepId.entries.map { it.name }.sorted(), SetupRegistry.parts().map { it.key }.sorted(), "one registry part for each part of the screen")
+        assertTrue(SetupRegistry.parts().flatMap { it.stepIds }.all { SetupRegistry.step(it) != null }, "a part points at real steps")
+        assertTrue("memory.setupExpired()" in screen, "the overview shows the same re-auth list as Settings")
+    }
 }

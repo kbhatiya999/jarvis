@@ -86,7 +86,7 @@ def parse_commons(data: dict) -> list[Asset]:
         ext = info.get("extmetadata") or {}
         out.append(Asset(
             title=page.get("title", "").removeprefix("File:"),
-            url=info.get("url", ""),
+            url=info.get("url", "").split("?utm_")[0],  # without the API's tracking query the file is served from cache
             credit=_meta(ext, "Artist") or _meta(ext, "Credit"),
             license=map_commons_license(_meta(ext, "LicenseShortName")),
             source_url=info.get("descriptionurl", ""),

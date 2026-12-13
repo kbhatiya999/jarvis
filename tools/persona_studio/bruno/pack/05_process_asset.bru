@@ -1,5 +1,5 @@
 meta {
-  name: crop to 9:16 and add
+  name: crop or trim and add
   type: http
   seq: 5
 }
@@ -12,7 +12,7 @@ post {
 
 body:json {
   {
-    "data": ["{{persona}}", {{asset_json}}, "still", "9:16", 0.5, 0.35, 0, 3, "wake_greeting", "portrait_{{photo_index}}"]
+    "data": ["{{persona}}", {{asset_json}}, "{{kind}}", "9:16", {{focus_x}}, 0.35, {{start}}, {{duration}}, "{{purpose}}", "{{asset_name}}"]
   }
 }
 
