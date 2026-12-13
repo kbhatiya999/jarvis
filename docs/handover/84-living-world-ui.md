@@ -10,23 +10,54 @@ The switch-over (9.1) removes the old screens. `4258615` is the rollback point.
 
 ## 84/1.1 Living UI switch, reveal speed and new libraries
 
-> IN PROGRESS
+`MemorySettings.livingUi` (off until 84/9.1) turns the living shell on: Settings, Appearance, New interface, "Living world". While it is
+on, `MainActivity` shows `LivingShell` for the routes in `LIVING_SCREENS` (chat, Now, Review, Structure, Journal, day plan, stage) and hides
+the classic bottom bar, rail and queue pill there; the settings and setup forms still open as before and Back returns to the shell.
+`MemorySettings.revealSpeed` ("quick" default, "peek", "linger") is how long a workspace switch shows the persona. New libraries in
+`app/build.gradle.kts`: Media3 ExoPlayer and UI 1.5.1 (the one persona video player) and `androidx.window` 1.3.0 (fold posture).
 
 ## 84/1.2 The shell: Today, Coach, Explore, Capture, Queue pill, Peek
 
-> IN PROGRESS
+`app/src/main/java/com/kbhatiya999/jarvis/living/LivingShell.kt`. Back to front: `LivingWorld`, `PersonaLayer` (hidden in Stealth), the persona's line in serif, and the work
+layer (`LivingLook.work`, near opaque) holding the top bar (the queue pill from `UiShellContract.pill`, Peek, Settings), the pane and the
+dock (Today, Coach, Explore, and the round Capture button). The queue pill opens the existing `QueueSheet`; Settings opens the classic
+Settings route. A short note ("Saved, will sync", "Sent to Gemini") shows when a write was not applied at once (`Outcome`).
+`app/src/main/java/com/kbhatiya999/jarvis/living/LivingKit.kt` is the shared look for every lane: `LivingLook` (Default: night blue and cyan; a stage persona: gold and magenta),
+`LocalLook`, `LocalStealth`, `safe(title)` (Stealth masks titles), serif `LivingType`, `LivingHeader`, `LivingCard`, `LivingButton`
+(sized to its words, one primary per card), `LivingRow`. The living UI's colours belong to the persona's world, not the theme:
+`ThemeGuardTest` and `AppButtonGuardTest` allow colours and hairlines only in the living kit files (`LivingKit.kt`, `LivingWorld.kt`,
+`PersonaLayer.kt`, `LivingShell.kt`); living screens use `LocalLook`.
 
 ## 84/1.3 The world layer and the reveal engine
 
-> IN PROGRESS
+`app/src/main/java/com/kbhatiya999/jarvis/living/LivingWorld.kt` draws the world in code every frame: for Default Jarvis a night sky (soft aurora, stars, two turning orbit rings,
+light rain, a shooting star, a city whose windows light and go dark); for a stage persona a stadium (a screen wall rippling, sweeping
+beams, haze, a crowd bobbing with hands and phone lights). `WorldMood` changes it (listen ripples; urgent red; dim; focus slows it;
+dawn; celebrate), and a `burst` plays shockwave rings (Jarvis) or confetti (stage). With `moving` false it is one still frame.
+`app/src/main/java/com/kbhatiya999/jarvis/living/PersonaLayer.kt`: `Cue` is the unified clip slot list for both packs (`greeting`, `back_to_work`, `listening`, `celebration`,
+`peek`, `delayed`, `missed`, `urgent`, `focus`, `special_move`, idle), mapped to the existing pack purposes where one exists. A pack MP4
+plays in the one `ExoPlayer` (`rememberWorldPlayer`, muted, looping); an animated WebP or still shows through `StageArt`; with no art a
+drawn stand-in figure (`DrawnPersona`) takes the cue's `Pose`, so Default Jarvis has a body before its pack exists.
+`app/src/main/java/com/kbhatiya999/jarvis/living/Reveal.kt`: `RevealState.play` opens the work layer (`revealMask`: iris from the face for Jarvis, curtains from the middle for a
+stage persona, a fade when still), shows the line, swaps the screen, closes. A switch uses `revealSpeed`; opening, Done and Peek use at
+least "peek"; a tap skips; a second switch while one plays skips through. Stealth swaps instantly and never opens it; Battery Saver and
+"remove animations" use a 180 ms fade with no hold. `app/src/main/java/com/kbhatiya999/jarvis/living/LivingLines.kt` holds the lines (Jarvis's and the stage persona's own coach
+words) and `CueAudio`, which plays the pack's audio for the slot only with the ringer on and no other audio playing, never in Stealth.
 
 ## 84/1.4 Unfolded and tabletop layout
 
-> IN PROGRESS
+`app/src/main/java/com/kbhatiya999/jarvis/living/Fold.kt` reads the hinge with `WindowInfoTracker`. From 600 dp the shell shows two panes: Today or the open list on the left,
+Coach or the open project (or hand-over) on the right. Half folded with a horizontal hinge (tabletop), the world and persona keep the
+top half and the work layer starts below the hinge. Not yet checked on the phone.
 
 ## 84/1.5 Stand-in data interfaces for the lanes
 
-> IN PROGRESS
+`app/src/main/java/com/kbhatiya999/jarvis/living/LivingPorts.kt`: `LivingReads` (today, the hub counts, the seven lists, project detail, search) and `LivingActions` (done,
+move to a horizon, waiting, a local snooze, pick a date, drop, capture), each write returning an `Outcome`. `LivingData.reads` and
+`.actions` are the one place screens get them; Step 1 sets them to `StandIn` (the mockups' sample data) and lane 5A puts the phone copy
+behind them. `app/src/main/java/com/kbhatiya999/jarvis/living/LivingHost.kt` is what a screen may ask the shell for (open, back, done with the celebration reveal, note,
+capture, peek, queue, settings, react). The lanes own one file each: `TodayPane.kt` and `CaptureSheet.kt` (lane 1), `CoachPane.kt`
+(lane 2), `ExplorePane.kt` and `ProjectPane.kt` (lane 3), `CoachingWindows.kt` (lane 4); Step 1 put simple stand-ins in them.
 
 ## 84/2.1 Lane 1: Today, Capture and bad-day states
 

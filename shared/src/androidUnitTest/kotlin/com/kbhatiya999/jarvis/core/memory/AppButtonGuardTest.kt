@@ -34,7 +34,9 @@ class AppButtonGuardTest {
     @Test fun noScreenDrawsABorderOrItsOwnCard() {
         val dir = AppSources.kotlinDir
         val handMade = Regex("""\.border\(|BorderStroke|OutlinedCard|[^A-Za-z.]Card\(|background\((Ui\.Surface2?|CardBg)\b""")
-        val offenders = dir.walkTopDown().filter { it.extension == "kt" && it.name != "UiKit.kt" }.flatMap { file ->
+        // 84/1.2 the living UI's own kit draws its hairline cards and the dock; its screens use LivingCard
+        val livingKit = setOf("LivingKit.kt", "LivingShell.kt")
+        val offenders = dir.walkTopDown().filter { it.extension == "kt" && it.name != "UiKit.kt" && it.name !in livingKit }.flatMap { file ->
             file.readLines().withIndex().mapNotNull { (n, line) ->
                 val t = line.trim()
                 if (t.startsWith("*") || t.startsWith("//") || t.startsWith("/*")) return@mapNotNull null

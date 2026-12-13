@@ -128,7 +128,9 @@ class MainActivity : ComponentActivity() {
                     SelectionContainer {
                     // 76/4.2 One adaptive shell: the layout is decided by UiShellContract, never by a screen. Under 600 dp: one pane, the tabs in a bottom row, the queue sheet over the page.
                     // From 600 dp (the unfolded inner display, a tablet): two panes, the tabs in a rail on the left, the queue sheet beside the page.
-                    val topLevel = !keyScreen && UiShellContract.isTopLevel(vm.screen)
+                    // 84/1.2 the living shell draws its own dock, pill and panes
+                    val living = !keyScreen && vm.jarvis.memory.settings.live().livingUi && vm.screen in com.kbhatiya999.jarvis.living.LIVING_SCREENS
+                    val topLevel = !keyScreen && !living && UiShellContract.isTopLevel(vm.screen)
                     val imeUp = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
                     var queueOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                     val layout = UiShellContract.layout(
@@ -150,6 +152,7 @@ class MainActivity : ComponentActivity() {
                         ) {
                     when {
                         keyScreen -> KeyScreen(vm)
+                        living -> com.kbhatiya999.jarvis.living.LivingShell(vm)
                         vm.screen == "now" || vm.screen == "today" || vm.screen == "mind" -> NowStageBackdrop(vm) { NowScreen(vm) }
                         vm.screen == "day-plan" -> DayPlanScreen(vm)
                         vm.screen == "item" -> ItemDetailScreen(vm)

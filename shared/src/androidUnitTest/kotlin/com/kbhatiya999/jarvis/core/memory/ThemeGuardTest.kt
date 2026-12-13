@@ -15,7 +15,9 @@ class ThemeGuardTest {
 
     @Test fun noScreenWritesAColourOfItsOwn() {
         assertTrue(dir.exists(), "the app's sources were found")
-        val offenders = dir.walkTopDown().filter { it.extension == "kt" && it.name != "Theme.kt" }.flatMap { file ->
+        // 84/1.2 the living UI paints the persona's world, not the theme: its colours live in its kit files only (LivingLook), never in a living screen
+        val livingKit = setOf("LivingKit.kt", "LivingWorld.kt", "PersonaLayer.kt", "LivingShell.kt")
+        val offenders = dir.walkTopDown().filter { it.extension == "kt" && it.name != "Theme.kt" && it.name !in livingKit }.flatMap { file ->
             file.readLines().withIndex().mapNotNull { (n, line) ->
                 val t = line.trim()
                 if (t.startsWith("*") || t.startsWith("//") || t.startsWith("/*")) return@mapNotNull null

@@ -75,4 +75,8 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     // Offline "Jarvis wake up" / "Jarvis power down" (the model is downloaded in the app when turned on).
     implementation("com.alphacephei:vosk-android:0.3.75")
+    // 84/1.1 one continuous video player for the persona's clips, and the fold's posture (tabletop, hinge).
+    implementation("androidx.media3:media3-exoplayer:1.5.1")
+    implementation("androidx.media3:media3-ui:1.5.1")
+    implementation("androidx.window:window:1.3.0")
 }

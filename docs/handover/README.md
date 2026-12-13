@@ -47,6 +47,7 @@ This folder holds numbered plans currently in progress under `AGENTS.md`. Histor
 | [80-jarvis-persona-skill.md](80-jarvis-persona-skill.md) | A `jarvis-persona` Gemini skill that coaches through the active persona (`80/1.1`). |
 | [81-living-stage.md](81-living-stage.md) | The short stage entrance and the dimmed backdrop on Now (`81/1.1`). |
 | [83-local-search.md](83-local-search.md) | Ranked search on the phone, synonyms and the slow-search warning (`83/1.1`). |
+| [84-living-world-ui.md](84-living-world-ui.md) | The new interface: a GTD work layer over the persona's living world, with reveals (`84/1.1`–`84/9.1`). |
 
 ## Path prefixes used in Plan 42
 
