@@ -1,0 +1,108 @@
+{
+  "persona": "default",
+  "character": "A calm cool-toned humanoid figure with pale slate-blue skin (#D3E3F4), neat dark navy hair (#16233D), a small glowing cyan temple earpiece (#5FD4FF), calm cyan-lit eyes, and subtle turning dashed cyan orbital halo rings behind the head.",
+  "wardrobe": "A tailored long navy coat (#22355A) with clean cyan lapel and pocket accents (#5FD4FF) over a crisp pale collar (#EEF6FF), dark slate-navy trousers (#1A2640), and matte dark shoes (#0A111E).",
+  "world": "A deep night sky world (#050D1C) above a distant dark city skyline (#02060D) with softly twinkling cyan lit windows, faint indigo-violet (#7A5CFF) and cyan (#5FD4FF) aurora wisps, distant stars, and light vertical rain streaks.",
+  "voiceNote": "All optional audio lines are spoken in Jarvis's own calm, concise voice (no cloned real-person voice).",
+  "slots": {
+    "wake_greeting": {
+      "videoPrompt": "Vertical 9:16 video, one continuous shot of about 8 seconds. Subject: calm cool-toned humanoid in a tailored long navy coat with cyan lapel and pocket accents, crisp pale collar, neat dark navy hair, small glowing cyan earpiece, calm cyan-lit eyes, and turning dashed cyan orbital rings behind the head. Setting: deep night sky world over a distant dark city skyline with cyan lit windows, soft cyan and indigo-violet aurora, stars, and light vertical rain. Action: Jarvis steps smoothly forward beneath the orbital rings, gives one calm nod in greeting, raises one hand slightly, and settles into a poised stance. Camera: steady, full figure, centred, slow push-in. Cool cyan rim light. No text, no captions, no logos, no watermarks, no dialogue.",
+      "stillPrompt": "Vertical 9:16 still portrait, crisp editorial framing. Calm cool-toned humanoid in a tailored long navy coat with cyan accents, pale collar, neat dark navy hair, glowing cyan earpiece, and dashed cyan orbital rings behind the head. Deep night sky over a distant dark city skyline with cyan windows and soft aurora. Poised upright greeting stance, subtle nod. Cool cyan rim light. No text, no captions, no logos, no watermarks.",
+      "textLines": [
+        "Good morning. Let's start with what matters.",
+        "Here's where we are. One step at a time."
+      ],
+      "audioNote": "Short greeting spoken in Jarvis's own calm voice."
+    },
+    "back_to_work": {
+      "videoPrompt": "Vertical 9:16 video, one continuous shot of about 8 seconds. Subject: calm cool-toned humanoid in a tailored long navy coat with cyan accents and glowing cyan earpiece, turning dashed cyan orbital rings behind the head. Setting: deep night sky over a distant dark city skyline with soft cyan and indigo-violet aurora and light rain. Action: Jarvis turns smoothly back toward the viewer, lowers his hand in a crisp return-to-work cue, and stands attentive and ready. Camera: steady, full figure, centred, slow push-in. Cool cyan rim light. No text, no captions, no logos, no watermarks, no dialogue.",
+      "stillPrompt": "Vertical 9:16 still portrait, crisp editorial framing. Calm cool-toned humanoid in a tailored long navy coat with cyan accents in a deep night sky over a distant dark city skyline with soft cyan aurora. Attentive forward-facing return-to-work stance, hands relaxed at sides. Cool cyan rim light. No text, no captions, no logos, no watermarks.",
+      "textLines": [
+        "Back to it.",
+        "One next move, cleanly."
+      ],
+      "audioNote": "Short transition cue spoken in Jarvis's own calm voice."
+    },
+    "listening": {
+      "videoPrompt": "Vertical 9:16 video, one continuous shot of about 8 seconds. Subject: calm cool-toned humanoid in a tailored long navy coat with cyan accents, neat dark navy hair, and glowing cyan temple earpiece. Setting: deep night sky over a distant city skyline with soft cyan and indigo-violet aurora. Action: Jarvis tilts his head gently to the side and lifts his left hand thoughtfully near his cyan earpiece while soft concentric cyan ripples pulse calmly in the night air. Camera: steady, full figure, centred, slow push-in. Cool cyan rim light. No text, no captions, no logos, no watermarks, no dialogue.",
+      "stillPrompt": "Vertical 9:16 still portrait, crisp editorial framing. Calm cool-toned humanoid in a tailored long navy coat with cyan accents in a deep night sky world. Head tilted gently in attentive listening, left hand raised lightly near the glowing cyan earpiece, subtle concentric cyan ripples in the air. No text, no captions, no logos, no watermarks.",
+      "textLines": [
+        "I'm listening.",
+        "Go ahead — say what's on your mind."
+      ],
+      "audioNote": "Brief attentive cue in Jarvis's own voice."
+    },
+    "celebration_done": {
+      "videoPrompt": "Vertical 9:16 video, one continuous shot of about 8 seconds. Subject: calm cool-toned humanoid in a tailored long navy coat with cyan accents and turning cyan orbital halo rings. Setting: deep night sky over a distant dark city skyline with glowing cyan windows and aurora. Action: Jarvis lifts both arms cleanly in an uplifting celebratory gesture as bright cyan shockwave rings expand behind him and city lights shimmer, then lowers his hands with a composed nod. Camera: steady, full figure, centred. Cool cyan rim light. No text, no captions, no logos, no watermarks, no dialogue.",
+      "stillPrompt": "Vertical 9:16 still portrait, crisp editorial framing. Calm cool-toned humanoid in a tailored long navy coat with cyan accents in a deep night sky world. Both arms lifted cleanly in celebration as bright cyan rings expand behind him over the distant dark city skyline. No text, no captions, no logos, no watermarks.",
+      "textLines": [
+        "Nicely done. Ready for what's next.",
+        "Marked done. Let that land."
+      ],
+      "audioNote": "Warm completion cue in Jarvis's own voice."
+    },
+    "peek": {
+      "videoPrompt": "Vertical 9:16 video, one continuous shot of about 8 seconds. Subject: calm cool-toned humanoid in a tailored long navy coat with cyan accents and glowing cyan earpiece. Setting: deep night sky over a distant dark city skyline with cyan aurora and stars. Action: Jarvis leans slightly forward from the midnight blue haze into the cyan aurora light, offers a brief reassuring nod and slight open-palm gesture, and holds steady. Camera: steady, full figure, centred. Cool cyan rim light. No text, no captions, no logos, no watermarks, no dialogue.",
+      "stillPrompt": "Vertical 9:16 still portrait, crisp editorial framing. Calm cool-toned humanoid in a tailored long navy coat with cyan accents stepping slightly into soft cyan aurora light in a deep night sky over a city skyline, slight reassuring nod and open palm. No text, no captions, no logos, no watermarks.",
+      "textLines": [
+        "Still here. Carry on.",
+        "Right here when you need me."
+      ],
+      "audioNote": "Short check-in cue in Jarvis's own voice."
+    },
+    "delayed": {
+      "videoPrompt": "Vertical 9:16 video, one continuous shot of about 8 seconds. Subject: calm cool-toned humanoid in a tailored long navy coat with cyan accents and turning cyan orbital rings. Setting: deep night sky over a distant city skyline with soft indigo-violet aurora and gentle rain. Action: Jarvis tilts his head calmly to the side, folds one forearm across his waist, and gestures softly aside as if setting a task neatly into a later slot. Camera: steady, full figure, centred. Cool cyan rim light. No text, no captions, no logos, no watermarks, no dialogue.",
+      "stillPrompt": "Vertical 9:16 still portrait, crisp editorial framing. Calm cool-toned humanoid in a tailored long navy coat with cyan accents in a deep night sky world. Calm head tilt, one arm folded across the waist, other hand gesturing gently aside as if parking an item neatly for later. No text, no captions, no logos, no watermarks.",
+      "textLines": [
+        "Shifted for now. Pick when it actually fits.",
+        "Parked cleanly — no guilt, just a clear slot."
+      ],
+      "audioNote": "Calm reschedule line in Jarvis's own voice."
+    },
+    "calm_recovery": {
+      "videoPrompt": "Vertical 9:16 video, one continuous shot of about 8 seconds. Subject: calm cool-toned humanoid in a tailored long navy coat with cyan accents. Setting: deep night sky over a distant dark city skyline with soft indigo-violet and cyan aurora and slow gentle rain. Action: Jarvis relaxes his shoulders, lowers both hands with open palms turned gently downward in an unhurried grounding breath, while the night rain slows behind him. Camera: steady, full figure, centred. Soft cool ambient light. No text, no captions, no logos, no watermarks, no dialogue.",
+      "stillPrompt": "Vertical 9:16 still portrait, crisp editorial framing. Calm cool-toned humanoid in a tailored long navy coat with cyan accents in a hushed night sky world over a distant city skyline. Relaxed shoulders, both palms turned gently downward in a grounding reset posture. No text, no captions, no logos, no watermarks.",
+      "textLines": [
+        "Take a breath. We reset from where you are now.",
+        "One missed block doesn't break the day."
+      ],
+      "audioNote": "Steady reset line in Jarvis's own voice."
+    },
+    "urgency_nudge": {
+      "videoPrompt": "Vertical 9:16 video, one continuous shot of about 8 seconds. Subject: calm cool-toned humanoid in a tailored long navy coat with cyan accents and turning cyan orbital rings. Setting: deep night sky over a distant dark city skyline with fast-streaking cyan rain and bright city windows. Action: Jarvis shifts into an alert upright stance and raises his right arm cleanly forward to point toward the immediate next move with focused gaze. Camera: steady, full figure, centred. Crisp cyan rim light. No text, no captions, no logos, no watermarks, no dialogue.",
+      "stillPrompt": "Vertical 9:16 still portrait, crisp editorial framing. Calm cool-toned humanoid in a tailored long navy coat with cyan accents in a night sky over a dark city skyline with streaking cyan rain. Alert posture, right arm raised forward pointing cleanly toward the next move. No text, no captions, no logos, no watermarks.",
+      "textLines": [
+        "This deadline is close. Start the smallest first step now.",
+        "Time is tight — one concrete move."
+      ],
+      "audioNote": "Focused nudge line in Jarvis's own voice."
+    },
+    "focus_rehearsal": {
+      "videoPrompt": "Vertical 9:16 video, one continuous shot of about 8 seconds. Subject: calm cool-toned humanoid in a tailored long navy coat with cyan accents and glowing cyan earpiece. Setting: deep night sky over a distant dark city skyline with slow-drifting stars and slowly rotating dashed cyan orbital rings. Action: Jarvis stands remarkably still in a calm three-quarter pose, one hand raised lightly near his earpiece, steady attentive gaze. Camera: steady, full figure, centred. Soft cyan rim light. No text, no captions, no logos, no watermarks, no dialogue.",
+      "stillPrompt": "Vertical 9:16 still portrait, crisp editorial framing. Calm cool-toned humanoid in a tailored long navy coat with cyan accents in a quiet slowed night sky over a dark city skyline. Still three-quarter focus pose, one hand near the glowing cyan earpiece, dashed orbital rings behind the head. No text, no captions, no logos, no watermarks.",
+      "textLines": [
+        "Quiet the noise. Just this one task.",
+        "Stay with this block until the timer ends."
+      ],
+      "audioNote": "Quiet focus line in Jarvis's own voice."
+    },
+    "special_move": {
+      "videoPrompt": "Vertical 9:16 video, one continuous shot of about 8 seconds. Subject: calm cool-toned humanoid in a tailored long navy coat with cyan accents and dashed cyan orbital halo rings. Setting: deep night sky over a distant dark city skyline with cyan aurora and a bright shooting star crossing the sky. Action: Jarvis steps fluidly into a crisp, weightless 360-degree turn, long navy coat sweeping smoothly as the cyan orbital rings align behind him, ending in a balanced poised stop. Camera: steady, full figure, centred. Crisp cyan rim light. No text, no captions, no logos, no watermarks, no dialogue.",
+      "stillPrompt": "Vertical 9:16 still portrait, crisp editorial framing. Calm cool-toned humanoid in a tailored long navy coat with cyan accents mid-flourish in a deep night sky over a distant city skyline, coat sweeping smoothly as dashed cyan orbital rings align behind him and a shooting star crosses overhead. No text, no captions, no logos, no watermarks.",
+      "textLines": [
+        "Clean streak. Keep the momentum steady.",
+        "Everything lined up — enjoy the clear runway."
+      ],
+      "audioNote": "Crisp milestone line in Jarvis's own voice."
+    },
+    "random_stage": {
+      "videoPrompt": "Vertical 9:16 video, one continuous shot of about 8 seconds. Subject: calm cool-toned humanoid in a tailored long navy coat with cyan accents, pale collar, neat dark navy hair, glowing cyan earpiece, and dashed cyan orbital rings behind the head. Setting: deep night sky over a distant dark city skyline with twinkling cyan windows, faint aurora, stars, and light rain. Action: Jarvis stands quietly with gentle breathing and an occasional blink while orbital rings rotate slowly behind him. Camera: steady, full figure, centred. Cool cyan rim light. No text, no captions, no logos, no watermarks, no dialogue.",
+      "stillPrompt": "Vertical 9:16 still portrait, crisp editorial framing. Calm cool-toned humanoid in a tailored long navy coat with cyan accents standing calmly beneath turning dashed cyan orbital rings in a deep night sky over a distant dark city skyline with lit cyan windows and soft aurora. No text, no captions, no logos, no watermarks.",
+      "textLines": [
+        "Ready when you are.",
+        "Calm, steady, one thing at a time."
+      ],
+      "audioNote": "Calm ambient line in Jarvis's own voice."
+    }
+  }
+}

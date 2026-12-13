@@ -34,7 +34,7 @@ EXTENSIONS = frozenset(LIMITS["allowedExtensions"])
 ZIP_MAX = {"bundled": LIMITS["bundledZipBytesMax"], "saf": LIMITS["safImportZipBytesMax"]}
 
 # per-asset caps in bytes (schema "bytes" maxima, enforced on the real entry size)
-STILL_MAX, CLIP_MAX, AUDIO_MAX, FONT_MAX = 122880, 819200, 81920, 153600
+STILL_MAX, CLIP_MAX, AUDIO_MAX, FONT_MAX = 122880, LIMITS["clipBytesMax"], 81920, 153600
 ASPECTS = {"9:16": 9 / 16, "4:5": 4 / 5}
 ASPECT_TOLERANCE = 0.02
 MANIFEST = "manifest.json"
@@ -77,10 +77,12 @@ def _entry_issues(info: zipfile.ZipInfo) -> list[Issue]:
         out.append(Issue("SYMLINK", name, "symlink entries are not allowed"))
     if name.endswith("/"):
         return out
-    if PurePosixPath(name).suffix.lower() not in EXTENSIONS:
+    suffix = PurePosixPath(name).suffix.lower()
+    if suffix not in EXTENSIONS:
         out.append(Issue("BAD_EXTENSION", name, f"extension not in {sorted(EXTENSIONS)}"))
-    if info.file_size > ENTRY_MAX:
-        out.append(Issue("TOO_LARGE", name, f"{info.file_size} bytes uncompressed, max {ENTRY_MAX}"))
+    entry_max = CLIP_MAX if (suffix == ".mp4" or name.startswith("clips/")) else ENTRY_MAX
+    if info.file_size > entry_max:
+        out.append(Issue("TOO_LARGE", name, f"{info.file_size} bytes uncompressed, max {entry_max}"))
     if info.file_size > 0 and info.file_size / max(info.compress_size, 1) > RATIO_MAX:
         out.append(Issue("BOMB", name, f"compression ratio over {RATIO_MAX}:1"))
     return out
@@ -132,7 +134,8 @@ def aspect_ok(width: int, height: int, aspect: str) -> bool:
 def _asset_issues(zf: zipfile.ZipFile, manifest: dict, mode: str) -> list[Issue]:
     names = {i.filename: i for i in zf.infolist()}
     out: list[Issue] = []
-    groups = [("stills", STILL_MAX), ("clips", CLIP_MAX), ("audio", AUDIO_MAX)]
+    clip_cap = ZIP_MAX["bundled"] if mode == "bundled" else CLIP_MAX
+    groups = [("stills", STILL_MAX), ("clips", clip_cap), ("audio", AUDIO_MAX)]
     items = [(kind, cap, a) for kind, cap in groups for a in manifest.get(kind, [])]
     if "font" in manifest:
         items.append(("font", FONT_MAX, manifest["font"]))

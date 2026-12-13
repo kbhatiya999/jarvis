@@ -17,10 +17,15 @@
     "decisionLenses": [],
     "linesByPurpose": {
       "wake_greeting": [],
+      "back_to_work": [],
+      "listening": [],
       "celebration_done": [],
+      "peek": [],
+      "delayed": [],
+      "calm_recovery": [],
       "urgency_nudge": [],
       "focus_rehearsal": [],
-      "calm_recovery": [],
+      "special_move": [],
       "random_stage": []
     }
   }

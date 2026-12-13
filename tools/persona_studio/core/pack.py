@@ -104,6 +104,7 @@ def build_manifest(persona: dict, persona_dir: str | Path) -> dict:
 
 def budget_report(manifest: dict, zip_bytes: int, bundled: bool) -> str:
     limit = validate.ZIP_MAX["bundled" if bundled else "saf"]
+    clip_cap = validate.ZIP_MAX["bundled"] if bundled else validate.CLIP_MAX
     lines = []
     for kind in KINDS:
         recs = manifest.get(kind, [])
@@ -113,7 +114,28 @@ def budget_report(manifest: dict, zip_bytes: int, bundled: bool) -> str:
     font = manifest.get("font")
     lines.append(f"font: {'1, %.0f KB' % (font.get('bytes', 0) / 1024) if font else 'none (optional)'}")
     lines.append(f"zip: {zip_bytes / 1024:.0f} KB of {limit / 1024:.0f} KB ({100 * zip_bytes / limit:.0f}%)")
+    if not bundled:
+        lines.append(f"caps: {limit // (1024 * 1024)} MB total, {clip_cap // (1024 * 1024)} MB per clip")
     return "\n".join(lines)
+
+
+def _pre_pack_issues(manifest: dict, persona_dir: str | Path, bundled: bool) -> tuple[list[validate.Issue], int]:
+    """Enforce per-clip and total asset caps before building a large temporary zip."""
+    root = Path(persona_dir) / "assets"
+    clip_cap = validate.ZIP_MAX["bundled"] if bundled else validate.CLIP_MAX
+    issues: list[validate.Issue] = []
+    total = 0
+    for kind, rec in iter_assets(manifest):
+        path = root / rec["file"]
+        if not path.is_file():
+            continue
+        size = path.stat().st_size
+        total += size
+        if kind == "clips" and size > clip_cap:
+            issues.append(validate.Issue("ASSET_TOO_BIG", rec["file"], f"{size} bytes, clips max {clip_cap}"))
+    if total > validate.TOTAL_MAX:
+        issues.append(validate.Issue("ZIP_TOO_LARGE", "", f"{total} bytes of assets, max {validate.TOTAL_MAX}"))
+    return issues, total
 
 
 def write_zip(manifest: dict, persona_dir: str | Path, out: Path) -> None:
@@ -135,6 +157,9 @@ def build_pack(persona_dir: str | Path, out_zip: str | Path, bundled: bool = Fal
     if errors:
         raise PackError("export refused: " + "; ".join(errors))
     manifest = build_manifest(persona, persona_dir)
+    pre_issues, total_assets = _pre_pack_issues(manifest, persona_dir, bundled)
+    if pre_issues:
+        return BuildResult(None, total_assets, pre_issues, budget_report(manifest, total_assets, bundled))
     out = Path(out_zip)
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:

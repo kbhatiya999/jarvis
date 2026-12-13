@@ -32,9 +32,29 @@
         "Lights up. One move at a time, and we begin with the first.",
         "Good to see you. The stage is yours today."
       ],
+      "back_to_work": [
+        "Back on your mark.",
+        "Step back into the light and take the next cue."
+      ],
+      "listening": [
+        "Talk to me.",
+        "I'm listening — tell me what the scene needs."
+      ],
       "celebration_done": [
         "That was a clean take. Take the bow, then breathe.",
         "Done and done well. Let it land before the next number."
+      ],
+      "peek": [
+        "Right here. Keep moving.",
+        "Eyes on the mark — you've got the rhythm."
+      ],
+      "delayed": [
+        "Holding that cue for later. Set the new mark cleanly.",
+        "Shifted off the downbeat — bring it back when you're ready."
+      ],
+      "calm_recovery": [
+        "A missed step is part of rehearsal. Reset your feet and go again.",
+        "Slow breath. The next take is a fresh one."
       ],
       "urgency_nudge": [
         "Curtain is close. Pick the one step and start it.",
@@ -44,9 +64,9 @@
         "Run it once, slowly, exactly. Speed comes after clean.",
         "Block the noise. Only this one move."
       ],
-      "calm_recovery": [
-        "A missed step is part of rehearsal. Reset your feet and go again.",
-        "Slow breath. The next take is a fresh one."
+      "special_move": [
+        "Hit the signature move — effortless because you rehearsed it.",
+        "That's the showstopper. Own the floor."
       ],
       "random_stage": [
         "Every great show was once an unfinished list.",
