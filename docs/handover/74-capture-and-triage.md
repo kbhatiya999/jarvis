@@ -1,0 +1,53 @@
+# Plan 74: Capture and triage
+
+Make the queue for Gemini shorter and clearer. Written 2026-12-13 from a read of the code, not from a phone run: the kinds of the 8 items then waiting on the owner's phone were not checked. No code yet: it waits for the owner's "Go".
+
+## What slows it today
+
+1. **Sorting on a screen adds to the queue.** `ReviewScreen` and `DayPlanScreen` move an item's horizon through `Memory.setHorizon`, which behind the inbox wall records a `PhoneChange` that waits for Gemini. `TieredWall` already allows the phone to write a horizon itself, and the voice edit path does so. The "Future log" button on a Decide card (`CardsOps.kt`) queues a Gemini request for the same kind of move.
+2. **A shared text can be reported as kept when it is not queued.** `Memory.keepShared` answers "Kept in your inbox" without looking at what `captureTalk` returned. When it returns false (memory graph not set up or not ready), the words stay in the phone's change log and no Capture is queued. The only confirmation is a toast, with no Undo.
+3. **The queue sheet does not say what waits.** A talk reads "A talk to file" or gives only a count of changes, and has no action. A list of 8 such lines gives no way to decide whether to hand over now.
+
+Also found: `QueueSheetPresenter`, `PensievePresenter` and `BroadsheetPresenter` are not used by any app screen (only `StagePresenter` is). The changes below go into the pure core logic and the screens that are in use; wiring those presenters is not part of this plan.
+
+## 74/1.1 Horizon moves with no time band write directly
+
+> IN PROGRESS
+
+`setHorizon` with no band uses the Tier A write (`DirectKnob.Spec(newHorizon)`, `TieredWall.canApplyDirectNode`) when the item is eligible and the graph is ready, so "Week", "Future" and "+ Active" add nothing to the queue. A move with a band keeps today's `PhoneChange` path, because the Tier A statement has no time-anchor property. Offline or not eligible: today's path. No new allowlist entry.
+
+Tests to add: a no-band move behind the wall sends `DIRECT_NODE_STATEMENT` and leaves `QueueView` count unchanged; a band move still records one `PhoneChange`; an ineligible item and an unready graph fall back to the `PhoneChange`.
+
+## 74/1.2 "Future log" on a Decide card writes directly
+
+> IN PROGRESS
+
+The `FUTURE` choice goes through 74/1.1 instead of a Gemini request. "Let go" stays a Gemini request (dropping an item is not allowlisted). Tradeoff: the direct write does not raise `migration_count`, so a Decide card must not be built for an item already in horizon `future`.
+
+Tests to add: `FUTURE` queues no request; a migrating item in horizon `future` gives no card.
+
+## 74/2.1 The share confirmation is true and can be undone
+
+> IN PROGRESS
+
+`keepShared` reads the result of `captureTalk`. When no Capture was queued, the text goes to the tray instead (it shows on the queue sheet, with Drop) and the toast says it is kept on the phone only.
+
+Tests to add: graph not ready gives a tray entry and the "on the phone" wording; graph ready gives one Capture and no tray entry.
+
+## 74/3.1 The queue sheet says what waits
+
+> IN PROGRESS
+
+`QueueView` words each entry with the first words of the item where the phone still has them, and its age. It does not show private items' text. Entries keep their actions; nothing new is sent or deleted.
+
+Tests to add: a talk with kept words shows them; a private one does not; a talk with none shows its age; the count is unchanged.
+
+## Guards that must stay green
+
+`HandOffOnlyInGeminiTabGuardTest` (no change hands anything over), `SpeakGateGuardTest`, `LivingDayGuardTest`, `HandoverGuardTest`, and the iOS compile of the shared modules. 74/1.1 and 74/1.2 also update [BEHAVIOR_SPEC.md](../BEHAVIOR_SPEC.md).
+
+## 4.1F Later: swipe triage, batch actions, guessed context, cited as 74/4.1F
+
+> FUTURE DRAFT
+
+Swipe gestures on Decide cards, clearing several queue entries at once, and guessed `@context` or essential defaults at capture. Behind the wall the phone does not classify new captures, and a talk already captured cannot be dropped from the phone. Building any of this needs the owner's word.
