@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "note-1979-perfectionist",
+      "slot": "back_to_work",
+      "source_type": "handwritten_note",
+      "text": "I will be a perfectionist, a researcher, a trainer, a masterer [sic].",
+      "source_title": "CBS News, 60 Minutes Overtime: MJ's manifesto, penned in 1979",
+      "date": "note 1979; article 2013-09-08",
+      "evidence_ref": "Handwritten on the back of a tour itinerary, as printed by CBS",
+      "url": "https://www.cbsnews.com/news/mjs-manifesto-penned-in-1979",
+      "status": "page_opened",
+      "checked_on": "2026-12-13"
+    },
+    {
+      "id": "ebony-2007-every-song",
+      "slot": "peek",
+      "source_type": "interview",
+      "text": "every song is a killer, every one.",
+      "source_title": "Ebony interview with Bryan Monroe",
+      "date": "2007-12",
+      "evidence_ref": "Republished transcript, not Ebony's own site; find the magazine issue to confirm",
+      "url": "https://truemichaeljackson.com/interviews/ebony-1992",
+      "status": "republished_transcript",
+      "checked_on": "2026-12-13"
+    }
+  ],
+  "unverified_leads": [
+    {
+      "slot": "wake_greeting",
+      "lead": "Rolling Stone 1983, waking with ideas",
+      "why_not": "page redirected to a paywall host; words never seen"
+    },
+    {
+      "slot": "listening",
+      "lead": "Oprah 1993, James Brown's feet",
+      "why_not": "phrase not found in any search result"
+    },
+    {
+      "slot": "celebration_done",
+      "lead": "Dangerous liner note 'The Dance'; Dancing the Dream",
+      "why_not": "not checked"
+    },
+    {
+      "slot": "delayed",
+      "lead": "This Is It rehearsal remarks",
+      "why_not": "not checked; needs a scene timestamp from the film"
+    },
+    {
+      "slot": "calm_recovery",
+      "lead": "Oxford Union speech 2001",
+      "why_not": "not checked"
+    },
+    {
+      "slot": "urgency_nudge",
+      "lead": "Jet statement 2003",
+      "why_not": "not checked"
+    },
+    {
+      "slot": "focus_rehearsal",
+      "lead": "This Is It, letting a pause simmer",
+      "why_not": "not checked"
+    },
+    {
+      "slot": "special_move",
+      "lead": "Man in the Mirror; Keep the Faith",
+      "why_not": "songs: title and official link only, no lyrics stored"
+    }
+  ]
+}

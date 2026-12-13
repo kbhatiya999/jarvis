@@ -134,7 +134,8 @@ Rule from the owner: nothing is attributed to Michael Jackson without a source t
 (top bar, "Sources", not in Stealth) lists every picture, clip and sound of the installed pack with the pack's credit, licence and link, opened only
 on a tap, and says that the lines are written by Jarvis and the background is drawn by the app. The line shown over the persona during a reveal is
 marked "Jarvis coach line, not a quote", and the persona speaks as "MJ coach (AI)". The unsourced motto and exclamation catchphrase are gone from the
-built-in persona and the Studio template, and its style instructions forbid imitating or quoting him. Not done: a verified quote ledger in the pack,
+built-in persona and the Studio template, and its style instructions forbid imitating or quoting him. `tools/persona_studio/personas/mj/quotes_evidence.json` is the evidence ledger (two entries with an opened page, the rest listed as unverified
+leads). Not done: showing ledger quotes in the app, filling the other slots,
 and the classic persona settings screen can still fetch pictures and sounds that carry no source.
 
 ## 84/9.1 Switch-over: the old screens go
