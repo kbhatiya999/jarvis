@@ -144,7 +144,9 @@ and the classic persona settings screen can still fetch pictures and sounds that
 
 ## 84/9.3 Day planning
 
-> IN PROGRESS
+`app/src/main/java/com/kbhatiya999/jarvis/living/DayPlanFlow.kt`: anchors (add, edit, remove) and free windows, today by morning, afternoon and evening
+with warnings, hurdles, done and moves, picking next actions, talk it through and "Plan in Gemini". The plain helpers moved to
+`app/src/main/java/com/kbhatiya999/jarvis/DayPlanModel.kt`.
 
 ## 84/9.4 Journal reading and editing
 

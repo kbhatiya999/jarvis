@@ -22,7 +22,7 @@ class HandOffOnlyInGeminiTabGuardTest {
     /** Dedicated setup screens may open Gemini Skills/Connectors directly so copying does not bounce back to GeminiTabScreen. */
     private val skillSetupScreens = setOf("GeminiSetupScreens.kt", "SetupScreen.kt", "GeminiSteps.kt")
     /** 42/3.4 Planning surfaces permitted to call `memory.handOffPlan(...)` from explicit 1-tap `ButtonKind.Open` controls. */
-    private val planBridgeScreens = setOf("DayPlanScreen.kt", "ReviewScreen.kt")
+    private val planBridgeScreens = setOf("DayPlanScreen.kt", "ReviewScreen.kt", "DayPlanFlow.kt", "ReviewFlow.kt")
     /** 76/4.4 The queue sheet no longer hands over: Process opens the Gemini and Memory tab. Nothing but the tab may name `handOffBacklog`. */
 
     /** The code of a file: comments dropped (a doc may say what moved). */
