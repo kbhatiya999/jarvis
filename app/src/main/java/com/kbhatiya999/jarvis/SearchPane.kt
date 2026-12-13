@@ -119,6 +119,7 @@ internal fun SearchPane(vm: JarvisViewModel, query: String, onQuery: (String) ->
         }
         val answer = found
         val hits = answer?.second.orEmpty()
+        val stealth = memory.settings.stealthMode // 76/8.1
         // "Nothing matches" is said only for the words now in the box.
         if (query.isNotBlank() && (hits.isNotEmpty() || answer?.first == query)) item {
             if (hits.isEmpty()) Block("Results") { Text("Nothing here matches. Ask Jarvis: it can search the whole memory.", color = Ui.Muted) }
@@ -126,8 +127,14 @@ internal fun SearchPane(vm: JarvisViewModel, query: String, onQuery: (String) ->
                 hits.forEachIndexed { i, h ->
                     // 22/5.5: a line of a chat opens the chat it is in.
                     val thread = if (h.doc.kind == "chat") vm.jarvis.chats.threadOfHit(h.doc.id) else null
+                    val rowText = if (stealth) {
+                        val time = if (h.doc.time > 0) " (${vm.jarvis.agent.clock.describe(h.doc.time)})" else ""
+                        "${h.doc.kind}$time: ${com.kbhatiya999.jarvis.core.memory.StealthMask.TITLE}"
+                    } else {
+                        com.kbhatiya999.jarvis.core.memory.local.LocalSearch.line(h.doc, vm.jarvis.agent.clock::describe)
+                    }
                     PrefRow(
-                        com.kbhatiya999.jarvis.core.memory.local.LocalSearch.line(h.doc, vm.jarvis.agent.clock::describe),
+                        rowText,
                         onClick = if (thread != null) ({ openThread(thread) }) else null, last = i == hits.lastIndex,
                     )
                 }

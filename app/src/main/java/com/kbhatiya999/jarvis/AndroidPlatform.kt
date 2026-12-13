@@ -16,6 +16,11 @@ import com.kbhatiya999.jarvis.core.KeyValueStore
 import com.kbhatiya999.jarvis.core.Platform
 import com.kbhatiya999.jarvis.core.memory.Memory
 import com.kbhatiya999.jarvis.core.memory.StealthMask
+import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
+import com.kbhatiya999.jarvis.core.memory.local.PhoneChange
+import com.kbhatiya999.jarvis.core.memory.local.str
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import java.io.File
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -133,9 +138,9 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
 
     override fun createAudio(speakOnly: Boolean): AudioIO {
         val audio = AndroidAudio(context) // active mode opens the mic itself
-        // 76/8.1 the mic still works in Stealth Mode, so a spoken capture is kept; nothing is played
+        // 76/8.1 voice talks the person starts play normally in Stealth Mode; only speakOnly / proactive talks stay silent
         return object : AudioIO by audio {
-            override fun play(pcm: ByteArray) { if (!stealth) audio.play(pcm) }
+            override fun play(pcm: ByteArray) { if (!(stealth && speakOnly)) audio.play(pcm) }
         }
     }
     override fun nowMillis() = System.currentTimeMillis()
@@ -249,12 +254,31 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
 /** 76/8.1 [title] as drawn: "Task" in Stealth Mode. */
 internal fun Memory.maskedTitle(title: String): String = StealthMask.title(title, settings.stealthMode)
 
-/** 76/8.1 For free text drawn on a screen: in Stealth Mode every title the phone knows of becomes "Task"; otherwise the text as it is. */
+/** 76/8.1 For free text drawn on a screen: in Stealth Mode every title or local captured text the phone knows of becomes "Task"; otherwise the text as it is. */
 internal fun Memory.stealthScrub(): (String) -> String {
     if (!settings.stealthMode) return { it }
     val ws = currentWorkingSet()
+    val changeTitles = changes.all().flatMap { c ->
+        listOfNotNull(
+            c.target.title,
+            c.values[PhoneChange.TEXT],
+            c.values[PhoneChange.ABOUT],
+            if (c.kind == ChangeKind.REORG && c.values[PhoneChange.OP] == "rename") c.values[PhoneChange.TO] else null,
+        )
+    }
+    val queueKeys = listOf("text", "title", "about", "waiting_on", "blocker", "words")
+    val queueTitles = (queue.items() + queue.setAside()).flatMap { w ->
+        queueKeys.mapNotNull { k -> (w.params[k] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull }
+    }
     val titles = catalogue.value.items.map { it.title } +
         ws?.deadlines.orEmpty().map { it.title } + ws?.routines.orEmpty().map { it.title } + ws?.ruleRoutines.orEmpty().map { it.title } +
-        ws?.appointments.orEmpty().map { it.title } + ws?.waitingFor.orEmpty().map { it.title } + ws?.hurdles.orEmpty().map { it.title }
+        ws?.appointments.orEmpty().map { it.title } + ws?.waitingFor.orEmpty().map { it.title } + ws?.hurdles.orEmpty().map { it.title } +
+        ws?.intentions.orEmpty().map { it.about } + ws?.migrateCheck.orEmpty().map { it.title } +
+        ws?.list("fresh").orEmpty().mapNotNull { it.str("words") } +
+        ws?.list("hurdles").orEmpty().flatMap { listOfNotNull(it.str("hurdle"), it.str("want")) } +
+        ws?.askWindows?.all.orEmpty().mapNotNull { it.topic } +
+        changeTitles + queueTitles +
+        settings.waiting().map { it.text } +
+        journalEntries.value.flatMap { e -> listOf(e.text) + e.filedAs }
     return { StealthMask.scrub(it, titles) }
 }

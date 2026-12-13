@@ -32,7 +32,7 @@ class PlanAheadGuardTest {
 
     @Test fun reviewAndNowUseOnlyTheKitAndKeepPointMathOut() {
         val main = app("MainActivity.kt")
-        assertTrue("vm.screen == \"now\" || vm.screen == \"today\" || vm.screen == \"mind\" -> NowScreen(vm)" in main)
+        assertTrue("vm.screen == \"now\" || vm.screen == \"today\" || vm.screen == \"mind\" -> NowStageBackdrop(vm) { NowScreen(vm) }" in main)
         assertTrue("vm.screen == \"day-plan\" -> DayPlanScreen(vm)" in main)
         assertTrue("vm.screen == \"review\" || vm.screen == \"plan\" -> ReviewScreen(vm)" in main)
         val review = app("ReviewScreen.kt")

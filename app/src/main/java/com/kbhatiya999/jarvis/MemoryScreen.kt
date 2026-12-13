@@ -133,9 +133,10 @@ private fun ExportSection(vm: JarvisViewModel, intro: String) {
                     }
                 }
             }
+        val scrub = memory.stealthScrub() // 76/8.1
         if (!settings.neo4jConfigured) Note("Connect memory first (Settings, Memory connection).", Ui.Warn)
-        status?.let { Text(it, fontSize = 13.sp, color = Ui.Muted) }
-        error?.let { Text("Failed: $it", fontSize = 13.sp, color = Ui.Bad) }
+        status?.let { Text(scrub(it), fontSize = 13.sp, color = Ui.Muted) }
+        error?.let { Text("Failed: ${scrub(it)}", fontSize = 13.sp, color = Ui.Bad) }
         saved?.let { uri -> AppButton("Share…", ButtonKind.Secondary) { ExportFiles.share(context, uri) } }
         Note("The file is plain text: anyone you share it with can read it.", Ui.Warn)
     }
@@ -207,6 +208,9 @@ private fun NeoSection(vm: JarvisViewModel, intro: String) {
     var quickMsg by remember { mutableStateOf<String?>(null) }
     var quickOk by remember { mutableStateOf<Boolean?>(null) }
 
+    val stealth = settings.stealthMode // 76/8.1
+    val scrub = memory.stealthScrub()
+
     if (hasConfig) {
         Block("Quick Reconnect", tone = if (!settings.neo4jConfigured) CardTone.Highlight else CardTone.Plain) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -224,15 +228,23 @@ private fun NeoSection(vm: JarvisViewModel, intro: String) {
                 Chip(if (settings.neo4jConfigured) "Ready" else "Reconnect", if (settings.neo4jConfigured) ChipKind.Ok else ChipKind.Warn)
             }
             if (oauth && settings.mcpUrl.isNotBlank()) {
-                CopyBlock("MCP server URL", settings.mcpUrl)
-                val googleEmail = settings.webEmail()
-                Note(
-                    if (googleEmail != null) "Auth: Aura OAuth · Google $googleEmail"
-                    else "Auth: Aura OAuth · set Google email to pre-fill",
-                )
+                if (!stealth) {
+                    CopyBlock("MCP server URL", settings.mcpUrl)
+                    val googleEmail = settings.webEmail()
+                    Note(
+                        if (googleEmail != null) "Auth: Aura OAuth · Google $googleEmail"
+                        else "Auth: Aura OAuth · set Google email to pre-fill",
+                    )
+                } else {
+                    Note("Auth: Aura OAuth (details hidden in Stealth Mode)")
+                }
             } else if (settings.neo4jUrl.isNotBlank()) {
-                CopyBlock("Database address", settings.neo4jUrl)
-                Note("Auth: User ${settings.neo4jUser} · Database ${settings.neo4jDatabase}")
+                if (!stealth) {
+                    CopyBlock("Database address", settings.neo4jUrl)
+                    Note("Auth: User ${settings.neo4jUser} · Database ${settings.neo4jDatabase}")
+                } else {
+                    Note("Database connection details hidden in Stealth Mode")
+                }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (oauth && settings.mcpUrl.isNotBlank()) {
@@ -271,7 +283,7 @@ private fun NeoSection(vm: JarvisViewModel, intro: String) {
             }
             (SignInStatus.message ?: quickMsg)?.let { msg ->
                 Text(
-                    msg,
+                    scrub(msg),
                     fontSize = 13.sp,
                     color = when {
                         msg.startsWith("Failed") || msg.startsWith("Sign-in failed") || quickOk == false -> Ui.Bad
@@ -426,7 +438,7 @@ private fun OAuthFields(vm: JarvisViewModel) {
     }
     (SignInStatus.message ?: result)?.let { msg ->
         Text(
-            msg,
+            memory.stealthScrub()(msg),
             fontSize = 13.sp,
             color = when {
                 msg.startsWith("Failed") || msg.startsWith("Sign-in failed") || resultOk == false -> Ui.Bad
@@ -498,6 +510,6 @@ private fun CheckAndSetUp(vm: JarvisViewModel, canRun: Boolean, beforeRun: () ->
             }
         }
     }
-    result?.let { Text(it, fontSize = 13.sp, color = if (it.startsWith("Failed") || it.startsWith("Setup stopped")) Ui.Bad else Ui.Muted) }
+    result?.let { Text(memory.stealthScrub()(it), fontSize = 13.sp, color = if (it.startsWith("Failed") || it.startsWith("Setup stopped")) Ui.Bad else Ui.Muted) }
     Note("Set up memory adds the labels, indexes, Archive, moment slots and your profile node. It is safe to run twice and never deletes or changes anything else.")
 }

@@ -50,8 +50,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 internal fun personaSummary(settings: MemorySettings): String {
-    val active = settings.activePersonaPlugin()
     val count = PersonaPluginRegistry.all(settings.personaPluginPacks()).size
+    if (settings.stealthMode) return "$count installed"
+    val active = settings.activePersonaPlugin()
     return "${active.displayName} · $count installed"
 }
 
@@ -105,6 +106,7 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
     val settings = vm.jarvis.memory.settings
     settings.live()
 
+    val stealth = settings.stealthMode // 76/8.1
     val plugins = remember(settings.changes.observe()) {
         PersonaPluginRegistry.all(settings.personaPluginPacks())
     }
@@ -231,9 +233,9 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
         Block("Persona packs") {
             Hint("A pack is a .zip made with the Persona Studio: pictures, short clips, audio bites and the coach style. It is checked before it is installed (up to 25 MB).")
             val packs = remember(packTick) { packStore.list() }
-            packs.forEach { m ->
+            packs.forEachIndexed { idx, m ->
                 val on = active.id == m.id
-                PrefRow(m.name, if (on) "Version ${m.version}, on stage" else "Version ${m.version}", last = false) {
+                PrefRow(if (stealth) "Persona pack ${idx + 1}" else m.name, if (on) "Version ${m.version}, on stage" else "Version ${m.version}", last = false) {
                     if (!on) AppButton("Activate", ButtonKind.Done, compact = true) { activatePlugin(PersonaPluginRegistry.resolve(m.id, settings.personaPluginPacks())) }
                     AppButton("Remove", ButtonKind.Danger, compact = true) {
                         packStore.delete(m.id)
@@ -259,11 +261,11 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(p.displayName, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                            p.badgeLabel?.let { Chip(it, ChipKind.Warn) }
+                            Text(if (stealth) "Persona ${idx + 1}" else p.displayName, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                            if (!stealth) p.badgeLabel?.let { Chip(it, ChipKind.Warn) }
                             if (isCurrent) Chip("Active", ChipKind.Ok)
                         }
-                        Text(p.subtitle, fontSize = 12.sp, color = Ui.Muted)
+                        Text(if (stealth) (if (isCurrent) "Active persona" else "Installed persona") else p.subtitle, fontSize = 12.sp, color = Ui.Muted)
                     }
                     if (!isCurrent) {
                         AppButton("Use", ButtonKind.Done, compact = true) { activatePlugin(p) }
@@ -271,18 +273,20 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
                         AppButton("Remove", ButtonKind.Danger, compact = true) {
                             settings.removePersonaPluginPack(p.id)
                             ThemeStore.applyPersonaTheme(settings.activePersonaPlugin().theme?.toThemeSpec())
-                            statusMessage = "Removed ${p.displayName}."
+                            statusMessage = if (stealth) "Removed persona." else "Removed ${p.displayName}."
                         }
                     }
                 }
             }
-            statusMessage?.let { Hint(it, Ui.Accent) }
+            statusMessage?.let { Hint(if (stealth) "Updated." else it, Ui.Accent) }
         }
 
         if (active.photo != null) {
-            Block("Stage visuals (${active.displayName})") {
+            Block(if (stealth) "Stage visuals" else "Stage visuals (${active.displayName})") {
                 val bmp = photoBitmap
-                if (bmp != null) {
+                if (stealth) {
+                    Hint("Visuals hidden in Stealth Mode (${photoEntries.size} saved).")
+                } else if (bmp != null) {
                     Image(
                         bitmap = bmp.asImageBitmap(),
                         contentDescription = "${active.displayName} visual",
@@ -334,7 +338,7 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
             val clipCount = remember(active.id, settings.personaAudioFolder(active.id), statusMessage) {
                 PersonaAudioVault.listClips(context, active.id, settings.personaAudioFolder(active.id)).size
             }
-            Block("3-Tier Audio Vault & TTS (${active.displayName})") {
+            Block(if (stealth) "3-Tier Audio Vault & TTS" else "3-Tier Audio Vault & TTS (${active.displayName})") {
                 Hint("Tier 1: Internet Archive + Wikimedia Commons zero-login clips · Tier 2: SAF audio folder + trim · Tier 3: TTS fallback (${audioSpec.ttsRate}x / ${audioSpec.ttsPitch}x). Cached/local clips: $clipCount.")
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -405,7 +409,7 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
             val cachedGifsCount = remember(active.id, selectedPurpose, settings.personaGifFolder(active.id), statusMessage, gifTick) {
                 PersonaGifVault.entriesFor(context, active.id, selectedPurpose, settings.personaGifFolder(active.id)).size
             }
-            Block("Stage GIF Vault & Lock-Screen Alert (${active.displayName})") {
+            Block(if (stealth) "Stage GIF Vault & Lock-Screen Alert" else "Stage GIF Vault & Lock-Screen Alert (${active.displayName})") {
                 Hint("6 purpose buckets (Wake, Celebration, Urgent Nudge, Focus Rehearsal, Calm Recovery, Random) · Cached for ${selectedPurpose.label}: $cachedGifsCount · Animates when Battery Saver & low-RAM are off.")
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -423,17 +427,21 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
                         }
                     }
                 }
-                PersonaGifView(
-                    plugin = active,
-                    purpose = selectedPurpose,
-                    shuffleTick = gifTick,
-                    localGifFolderUri = settings.personaGifFolder(active.id),
-                    localPhotoFolderUri = settings.personaPhotoFolder(active.id),
-                    modifier = Modifier
-                        .width(180.dp)
-                        .aspectRatio(4f / 5f)
-                        .clip(RoundedCornerShape(12.dp)),
-                ) { gifTick++ }
+                if (stealth) {
+                    Hint("Stage clips hidden in Stealth Mode ($cachedGifsCount cached for ${selectedPurpose.label}).")
+                } else {
+                    PersonaGifView(
+                        plugin = active,
+                        purpose = selectedPurpose,
+                        shuffleTick = gifTick,
+                        localGifFolderUri = settings.personaGifFolder(active.id),
+                        localPhotoFolderUri = settings.personaPhotoFolder(active.id),
+                        modifier = Modifier
+                            .width(180.dp)
+                            .aspectRatio(4f / 5f)
+                            .clip(RoundedCornerShape(12.dp)),
+                    ) { gifTick++ }
+                }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -471,16 +479,20 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
 
         active.prompt?.let { promptSpec ->
             Block("Cadence & Decision Lenses") {
-                Text(promptSpec.styleInstructions, fontSize = 13.sp, color = Ui.Text)
-                promptSpec.decisionLenses.forEach { lens ->
-                    Text("• $lens", fontSize = 12.sp, color = Ui.Muted)
+                if (stealth) {
+                    Hint("Hidden in Stealth Mode (${promptSpec.decisionLenses.size} lenses).")
+                } else {
+                    Text(promptSpec.styleInstructions, fontSize = 13.sp, color = Ui.Text)
+                    promptSpec.decisionLenses.forEach { lens ->
+                        Text("• $lens", fontSize = 12.sp, color = Ui.Muted)
+                    }
                 }
             }
         }
 
         // Plan 75c-QW (#35a): Video Search & Timestamped Clip Notes
         run {
-            var searchQuery by remember(active.id) { mutableStateOf(active.displayName) }
+            var searchQuery by remember(active.id, stealth) { mutableStateOf(if (stealth) "" else active.displayName) }
             var videoResults by remember(active.id) { mutableStateOf<List<PersonaVideoVault.VideoCandidate>>(emptyList()) }
             var clipTitle by remember(active.id) { mutableStateOf("") }
             var clipUrl by remember(active.id) { mutableStateOf("") }
@@ -525,11 +537,15 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
                     }
                 }
                 videoResults.forEach { hit ->
-                    PrefRow("${hit.source}: ${hit.title}", hit.url.take(64), onClick = {
-                        clipTitle = hit.title
-                        clipUrl = hit.url
-                        statusMessage = "Selected '${hit.title}'."
-                    })
+                    PrefRow(
+                        if (stealth) "${hit.source}: Clip" else "${hit.source}: ${hit.title}",
+                        if (stealth) "Hidden in Stealth Mode" else hit.url.take(64),
+                        onClick = {
+                            clipTitle = hit.title
+                            clipUrl = hit.url
+                            statusMessage = "Selected '${hit.title}'."
+                        },
+                    )
                 }
                 OutlinedTextField(value = clipTitle, onValueChange = { clipTitle = it }, label = { Text("Clip title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = clipUrl, onValueChange = { clipUrl = it }, label = { Text("Video URL or SAF URI") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -590,11 +606,15 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(vn.title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.weight(1f, fill = false))
+                                Text(if (stealth) "Saved clip" else vn.title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.weight(1f, fill = false))
                                 Chip(vn.focusType.label, ChipKind.Neutral)
                                 Chip(vn.purposeTag.label, ChipKind.Warn)
                             }
-                            Text("${vn.startMs / 1000}s–${vn.endMs / 1000}s · ${vn.note.ifBlank { vn.videoUrlOrUri.take(48) }}", fontSize = 12.sp, color = Ui.Muted)
+                            Text(
+                                "${vn.startMs / 1000}s–${vn.endMs / 1000}s" + if (stealth) "" else " · ${vn.note.ifBlank { vn.videoUrlOrUri.take(48) }}",
+                                fontSize = 12.sp,
+                                color = Ui.Muted,
+                            )
                         }
                         if (!vn.builtIn) {
                             AppButton("Remove", ButtonKind.Danger, compact = true) {

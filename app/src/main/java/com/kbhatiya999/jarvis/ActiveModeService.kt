@@ -483,6 +483,7 @@ class ActiveModeService : Service() {
     }
 
     private fun appOpened(pkgOrName: String, force: Boolean = false) {
+        if (jarvis.memory.settings.stealthMode) return // 76/8.1
         if (session != null) return
         if (OneJarvis.chat != null) return // the chat screen has Jarvis's attention
         // Speak only when there is something to say: opening an app is not a reason for Jarvis to talk.
@@ -496,6 +497,7 @@ class ActiveModeService : Service() {
 
     /** A message from another Jarvis arrived: say it now if that's appropriate, else it waits for the next app open. */
     private fun messageArrived() {
+        if (jarvis.memory.settings.stealthMode) return // 76/8.1 never speak unprompted incoming messages into Stealth Mode
         val s = session ?: OneJarvis.chat // the chat screen's conversation counts: one Jarvis at a time
         if (s != null) {
             val pending = jarvis.inbox.takePending()

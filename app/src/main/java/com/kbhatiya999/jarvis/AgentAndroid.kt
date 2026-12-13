@@ -67,6 +67,7 @@ object AgentAndroid {
  * and never when active mode was turned off. Otherwise false, and the talk is offered as a notification.
  */
 private fun startTalkFromBackground(context: Context, o: com.kbhatiya999.jarvis.core.agent.Outcome.Speak): Boolean {
+    if (AndroidPlatform.stealth) return false // 76/8.1 proactive talks never open or speak in Stealth Mode: fall back to a notification
     if (ActiveModeService.running) return false // it refused for a reason (busy, quiet hours, silent): respect it
     if (!Settings(context).activeEnabled) return false
     if (!(AppWatcher.isEnabled(context) || JarvisAssistant.isDefault(context))) return false

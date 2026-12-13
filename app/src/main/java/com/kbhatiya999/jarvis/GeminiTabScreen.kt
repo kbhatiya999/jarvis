@@ -130,18 +130,20 @@ fun GeminiTabScreen(vm: JarvisViewModel) {
         // ---- what waits, and explicit App / Web / Copy handover actions
         val backlog = memory.backlog()
         val tray = settings.waiting()
+        val stealth = settings.stealthMode // 76/8.1
+        val scrub = memory.stealthScrub()
         Block("Waiting") {
             if (backlog.any) {
-                Hint(backlog.title(clock.now()).removePrefix("Waiting for Gemini: "))
-                settings.geminiCardNotes().forEach { Hint(it) }
+                Hint(scrub(backlog.title(clock.now()).removePrefix("Waiting for Gemini: ")))
+                settings.geminiCardNotes().forEach { Hint(scrub(it)) }
             } else Hint(if (settings.pendingHandOffs().isNotEmpty()) "Handed over: Jarvis tells you what changed." else "Nothing is waiting.")
-            settings.lastSplitNotice?.let { Hint(it, Ui.Warn) }
+            settings.lastSplitNotice?.let { Hint(scrub(it), Ui.Warn) }
             if (settings.handoverBatchSize != Offload.BATCH_100) {
                 Hint("Batch limit: ${Offload.batchLabel(settings.handoverBatchSize)} items per handover (change in Automation).")
             }
             tray.forEach { item ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(item.text.take(90), fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    Text(if (stealth) memory.maskedTitle(item.text) else item.text.take(90), fontSize = 14.sp, modifier = Modifier.weight(1f))
                     AppButton("Drop", ButtonKind.Text, compact = true) { memory.dropWaiting(item.id) }
                 }
             }
@@ -171,7 +173,7 @@ fun GeminiTabScreen(vm: JarvisViewModel) {
                 AppButton(if (handing) "Handing over..." else "Open Web", ButtonKind.Primary, compact = true, enabled = !handing) { launch(GeminiTarget.WEB, false) }
                 AppButton("Copy", ButtonKind.Secondary, compact = true, enabled = !handing) { launch(GeminiTarget.DEFAULT, true) }
             }
-            note?.let { Hint(it) }
+            note?.let { Hint(scrub(it)) }
         }
         if (failedCount > 0) Block("Failed local writes") {
             val kinds = memory.queue.setAside().map { it.kind }.distinct().joinToString(", ")
@@ -200,12 +202,12 @@ fun GeminiTabScreen(vm: JarvisViewModel) {
         val basics = com.kbhatiya999.jarvis.core.memory.Basics.state(ws?.basicsAtMs, basicsNow)
         Block("Horizon Snapshot") {
             Hint(com.kbhatiya999.jarvis.core.memory.Basics.line(ws?.basicsAtMs, ws?.basicsBy, basicsNow, clock::describe), if (basics == com.kbhatiya999.jarvis.core.memory.Basics.State.FRESH) Ui.Muted else Ui.Warn)
-            memory.loopHealth().problems.filterNot { it.startsWith("The Gemini skill is not installed") || it.startsWith("The Gemini skill is outdated") }.forEach { Hint(it, Ui.Warn) }
+            memory.loopHealth().problems.filterNot { it.startsWith("The Gemini skill is not installed") || it.startsWith("The Gemini skill is outdated") }.forEach { Hint(scrub(it), Ui.Warn) }
         }
 
         // ---- reconnect
         Block("Reconnect") {
-            Hint("Types ${SkillUpdate.RECONNECT_REQUEST} into Gemini on the web as ${settings.webEmail() ?: "your Google account"} and sends it. Needs \"Jarvis\" on in Accessibility; stay on that page.")
+            Hint("Types ${SkillUpdate.RECONNECT_REQUEST} into Gemini on the web as ${(if (stealth) null else settings.webEmail()) ?: "your Google account"} and sends it. Needs \"Jarvis\" on in Accessibility; stay on that page.")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppButton("Reconnect Jarvis memory", ButtonKind.Primary) { note = memory.reconnectJarvisMemory() }
                 AppButton(if (helperOn) "Manage accessibility" else "Turn on accessibility", ButtonKind.Open) { openAccessibilitySettings(context) }

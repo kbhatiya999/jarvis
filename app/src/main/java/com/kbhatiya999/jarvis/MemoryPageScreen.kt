@@ -69,17 +69,25 @@ fun MemoryScreen(vm: JarvisViewModel) {
                 }
                 Chip(if (state == MemoryState.READY) "Ready" else if (state == MemoryState.NO_LOGIN) (if (hasConfig) "Reconnect" else "Sign in") else "Check", if (state == MemoryState.READY) ChipKind.Ok else ChipKind.Warn)
             }
+            val stealth = settings.stealthMode // 76/8.1
+            val scrub = memory.stealthScrub()
             if (oauth && settings.mcpUrl.isNotBlank()) {
-                CopyBlock("MCP server URL", settings.mcpUrl)
+                if (!stealth) CopyBlock("MCP server URL", settings.mcpUrl)
+                else Note("MCP server URL hidden in Stealth Mode")
             } else if (!oauth && settings.neo4jUrl.isNotBlank()) {
-                CopyBlock("Database address", settings.neo4jUrl)
-                Note("User: ${settings.neo4jUser} · Database: ${settings.neo4jDatabase}")
+                if (!stealth) {
+                    CopyBlock("Database address", settings.neo4jUrl)
+                    Note("User: ${settings.neo4jUser} · Database: ${settings.neo4jDatabase}")
+                } else {
+                    Note("Database connection details hidden in Stealth Mode")
+                }
             }
             if (state == MemoryState.NO_LOGIN) {
                 if (oauth && settings.mcpUrl.isNotBlank()) {
-                    val googleEmail = settings.webEmail()
+                    val googleEmail = if (stealth) null else settings.webEmail()
                     Note(
                         if (googleEmail != null) "Uses Google account: $googleEmail (Continue with Google)"
+                        else if (stealth) "Uses your saved Google account (hidden in Stealth Mode)"
                         else "Set your Google email in Google accounts to pre-fill Continue with Google.",
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -135,7 +143,7 @@ fun MemoryScreen(vm: JarvisViewModel) {
             }
             (SignInStatus.message ?: result)?.let { msg ->
                 Hint(
-                    msg,
+                    scrub(msg),
                     when {
                         msg.startsWith("Failed") || msg.startsWith("Sign-in failed") || msg.startsWith("Setup stopped") || resultOk == false -> Ui.Bad
                         resultOk == true || msg.startsWith("Signed in to Aura") -> Ui.Ok

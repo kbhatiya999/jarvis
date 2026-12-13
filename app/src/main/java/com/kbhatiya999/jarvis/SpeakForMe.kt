@@ -19,6 +19,11 @@ object SpeakForMe {
 
     fun speak(context: Context, text: String, done: (Boolean, String) -> Unit) {
         if (text.isBlank()) { done(false, "nothing to say"); return }
+        if (AndroidPlatform.stealth) {
+            JarvisLog.i("GeminiSpeak", "did not speak: stealth mode is on")
+            main.post { done(false, "Stealth Mode is on: say it yourself") }
+            return
+        }
         var finished = false
         fun end(ok: Boolean, note: String) = main.post {
             if (finished) return@post

@@ -146,6 +146,8 @@ fun SpeakUpScreen(vm: JarvisViewModel) {
 fun CoachingLimitsScreen(vm: JarvisViewModel) {
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
+    val stealth = settings.stealthMode // 76/8.1
+    val scrub = memory.stealthScrub()
     val clock = vm.jarvis.agent.clock
     var briefNote by remember { mutableStateOf<String?>(null) }
     val week = memory.weeklyReport()
@@ -155,11 +157,17 @@ fun CoachingLimitsScreen(vm: JarvisViewModel) {
 
     Page("Limits", onBack = { vm.closeScreen() }) {
         Group("Last 7 days") {
-            weekLines.forEachIndexed { i, line -> PrefRow(line, last = i == weekLines.lastIndex) }
+            weekLines.forEachIndexed { i, line -> PrefRow(scrub(line), last = i == weekLines.lastIndex) }
             if (adherence.isEmpty()) GroupNote(counted)
         }
         if (adherence.isNotEmpty()) Group("Routines") {
-            adherence.forEachIndexed { i, line -> PrefRow(line, last = i == adherence.lastIndex) }
+            adherence.forEachIndexed { i, line ->
+                val shown = if (stealth) {
+                    val colon = line.indexOf(": ")
+                    if (colon > 0) "${com.kbhatiya999.jarvis.core.memory.StealthMask.TITLE}${line.substring(colon)}" else scrub(line)
+                } else line
+                PrefRow(shown, last = i == adherence.lastIndex)
+            }
             GroupNote(counted)
         }
 
@@ -177,7 +185,12 @@ fun CoachingLimitsScreen(vm: JarvisViewModel) {
         val asks = memory.currentWorkingSet()?.askWindows
         Group("Ask windows") {
             val said = asks?.let { AskWindows.lines(it) }.orEmpty()
-            if (said.isNotEmpty()) said.forEachIndexed { i, line -> PrefRow(line, "From what you said, kept in your memory", last = i == said.lastIndex) }
+            if (said.isNotEmpty()) said.forEachIndexed { i, line ->
+                val shown = if (stealth) {
+                    Regex("""About "[^"]*"""").replace(scrub(line), """About "${com.kbhatiya999.jarvis.core.memory.StealthMask.TITLE}"""")
+                } else line
+                PrefRow(shown, "From what you said, kept in your memory", last = i == said.lastIndex)
+            }
             else GroupNote("Nothing written in your memory yet. Tell Jarvis when it may ask (\"ask me between 9 and 11 on weekdays, two things at a time, three times a day\", or \"ask me about MongoDB on weekends\"); it is handed to Gemini, which keeps it. Until then these apply.")
             SettingRow("ask-hours", vm)
             SettingRow("ask-per-day", vm)
@@ -200,7 +213,7 @@ fun CoachingLimitsScreen(vm: JarvisViewModel) {
                     AppButton("Run now", ButtonKind.Secondary) { briefNote = "Running the ${kind.title}…"; vm.runBrief(kind) { briefNote = it } }
                 }
             }
-            briefNote?.let { GroupNote(it) }
+            briefNote?.let { GroupNote(scrub(it)) }
             settings.briefRuns().firstOrNull()?.let { GroupNote("Last brief: " + it.line(clock::describe)) }
             SettingRow("brief-cooldown-today", vm)
             SettingRow("brief-cooldown-checkin", vm)

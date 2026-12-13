@@ -38,7 +38,9 @@ private val MOODS = listOf("calm", "happy", "grateful", "tired", "anxious", "sad
 fun JournalScreen(vm: JarvisViewModel) {
     val context = LocalContext.current
     val memory = vm.jarvis.memory
-    memory.settings.live()
+    val settings = memory.settings.live()
+    val stealth = settings.stealthMode // 76/8.1
+    val scrub = memory.stealthScrub()
     val entries = memory.journalEntries.observe()
     val unsorted = memory.workingSet.observe()?.takeIf { memory.currentWorkingSet() != null }?.unsortedJournal ?: 0
     val clock = vm.jarvis.agent.clock
@@ -83,7 +85,7 @@ fun JournalScreen(vm: JarvisViewModel) {
                     if (granted(context, Manifest.permission.RECORD_AUDIO) || vm.listening) vm.startJournalTalk() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
                 }
             }
-            note?.let { Hint(it) }
+            note?.let { Hint(if (stealth) scrub(it) else it) }
         }
 
         if (unsorted > 0) {
@@ -100,13 +102,13 @@ fun JournalScreen(vm: JarvisViewModel) {
             if (entries.isEmpty()) {
                 Hint("Nothing here yet. Write something above, or tap Talk and say it.")
             } else if (shown.isEmpty()) {
-                Hint("Nothing matches “$word”.")
+                Hint(if (stealth) "Nothing matches." else "Nothing matches “$word”.")
             }
         }
         val today = clock.localDate(clock.now())
         shown.groupBy { clock.localDate(it.atMs) }.forEach { (day, list) ->
             Group(if (day == today) "Today" else day) {
-                list.forEachIndexed { i, e -> JournalRow(e, clock::describe, last = i == list.lastIndex) { deleting = e } }
+                list.forEachIndexed { i, e -> JournalRow(e, clock::describe, stealth, last = i == list.lastIndex) { deleting = e } }
             }
         }
     }
@@ -129,16 +131,18 @@ fun JournalScreen(vm: JarvisViewModel) {
 
 /** One entry: the words, when, the mood and whether it waits to be sent or is sorted, what Gemini made of it, and a menu to delete it. */
 @Composable
-private fun JournalRow(e: JournalEntry, describe: (Long) -> String, last: Boolean, onDelete: () -> Unit) {
+private fun JournalRow(e: JournalEntry, describe: (Long) -> String, stealth: Boolean, last: Boolean, onDelete: () -> Unit) {
     val bits = buildList {
         add(describe(e.atMs))
-        if (e.mood.isNotEmpty()) add(e.mood.joinToString(", "))
+        if (e.mood.isNotEmpty()) add(if (stealth) "${e.mood.size} mood${if (e.mood.size == 1) "" else "s"}" else e.mood.joinToString(", "))
         if (e.visibility == "vault") add("vault")
         if (e.pending) add("waiting to be sent") else if (e.sorted) add("sorted")
     }
-    val filed = if (e.filedAs.isNotEmpty()) "\nFiled as: " + e.filedAs.joinToString("; ") else ""
-    val reading = e.reading?.let { "\nMood: $it" }.orEmpty()
-    PrefRow(e.text, bits.joinToString(" · ") + filed + reading, last = last, trailing = {
+    val filed = if (e.filedAs.isNotEmpty()) {
+        "\nFiled as: " + if (stealth) e.filedAs.joinToString("; ") { com.kbhatiya999.jarvis.core.memory.StealthMask.title(it, true) } else e.filedAs.joinToString("; ")
+    } else ""
+    val reading = if (stealth) e.reading?.let { "\nMood reading: hidden" }.orEmpty() else e.reading?.let { "\nMood: $it" }.orEmpty()
+    PrefRow(com.kbhatiya999.jarvis.core.memory.StealthMask.title(e.text, stealth), bits.joinToString(" · ") + filed + reading, last = last, trailing = {
         OverflowMenu { close -> MenuItem("Delete") { close(); onDelete() } }
     })
 }
