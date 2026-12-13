@@ -140,7 +140,9 @@ and the classic persona settings screen can still fetch pictures and sounds that
 
 ## 84/9.2 Guided weekly review
 
-> IN PROGRESS
+`app/src/main/java/com/kbhatiya999/jarvis/living/ReviewFlow.kt`: three stages with their summaries. Get clear: decision cards, inbox and journal,
+stale items, audit marks. Get current: day mode, gaps, overdue nudges, waiting for, the next 14 days, stalled projects. Get creative: someday and
+areas. Start review, the Gemini weekly review and the graph audit are here. The classic persona banner is not carried over.
 
 ## 84/9.3 Day planning
 
