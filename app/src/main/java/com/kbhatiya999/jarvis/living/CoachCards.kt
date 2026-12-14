@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.kbhatiya999.jarvis.JarvisViewModel
 import com.kbhatiya999.jarvis.core.ChatThread
 import com.kbhatiya999.jarvis.core.Chats
@@ -113,22 +114,17 @@ private fun CoachMessageItem(m: Message, assistantName: String, scrub: (String) 
                 Text(scrub(m.text), style = LivingType.body, color = look.warn)
             }
         }
-        m.fromUser -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-            LivingCard(Modifier.fillMaxWidth(0.86f), highlight = true) {
-                Text("You", style = LivingType.small, color = look.accent)
-                Text(scrub(m.text), style = LivingType.body, color = look.text, modifier = Modifier.padding(top = 4.dp))
-            }
+        // 88/2.5 no bubbles: your words small and grey on the right, Jarvis larger and white on the left
+        m.fromUser -> Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.CenterEnd) {
+            Text(scrub(m.text), style = LivingType.body, color = look.muted, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.fillMaxWidth(0.8f))
         }
-        else -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-            LivingCard(Modifier.fillMaxWidth(0.86f)) {
-                Text(assistantName, style = LivingType.small, color = look.muted)
-                Text(
-                    formatCoachMarkdown(scrub(m.text)),
-                    style = LivingType.body,
-                    color = look.text,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
+        else -> Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
+            Text(
+                formatCoachMarkdown(scrub(m.text)),
+                style = LivingType.body.copy(fontSize = 17.sp, lineHeight = 24.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Light),
+                color = look.text,
+                modifier = Modifier.fillMaxWidth(0.92f),
+            )
         }
     }
 }

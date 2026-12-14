@@ -271,7 +271,7 @@ fun LivingShell(vm: JarvisViewModel) {
             Box(
                 Modifier.fillMaxSize().let { if (hingeTop != null) it.padding(top = hingeTop) else it }
                     .revealMask(reveal.style) { reveal.progress.value }
-                    .background(if (peeking) Color.Transparent else look.work),
+                    .background(if (peeking) Color.Transparent else if (route == LivingRoute.InTray || route == LivingRoute.Review) Color(0xE60B0B0F) else look.work), // 88/2.6 clarifying and reviewing dim the stage
             ) {
                 if (!peeking) 
                 // the home runs edge to edge (its map must cover everything) and pads itself

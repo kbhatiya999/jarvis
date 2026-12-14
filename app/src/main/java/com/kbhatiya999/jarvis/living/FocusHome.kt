@@ -274,19 +274,20 @@ private fun FocusMap(
     summary: (Place) -> String, onPlace: (Place) -> Unit, onClose: () -> Unit,
 ) {
     val look = LocalLook.current
+    // 88/2.2 words floating on the dark, no tiles; the place you are in is gold
     @Composable fun tile(title: String, under: String?, modifier: Modifier, strong: Boolean = false, onClick: () -> Unit) = Column(
-        modifier.clip(RoundedCornerShape(22.dp)).background(if (strong) look.accent else look.card).clickable(role = Role.Button, onClick = onClick).padding(vertical = 18.dp, horizontal = 12.dp),
+        modifier.clickable(role = Role.Button, onClick = onClick).padding(vertical = 16.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(title, style = LivingType.body, color = if (strong) look.onAccent else look.text, maxLines = 1)
-        under?.let { Text(it, style = LivingType.small, color = if (strong) look.onAccent else look.muted, maxLines = 1) }
+        Text(title, style = LivingType.title.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Light), color = if (strong) look.accent else look.text, maxLines = 1)
+        under?.let { Text(it, style = LivingType.small, color = look.muted, maxLines = 1) }
     }
     Box(Modifier.fillMaxSize().background(look.sky.copy(alpha = 1f)).clickable(onClickLabel = "Close the map", onClick = onClose), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 420.dp).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            tile("In-Tray", if (tray > 0) "$tray waiting" else "Empty", Modifier.fillMaxWidth(), strong = tray > 0) { onClose(); host.open(LivingRoute.InTray) }
+            tile(if (tray > 0) "In-Tray · $tray" else "In-Tray", if (tray > 0) null else "Empty", Modifier.fillMaxWidth(), strong = tray > 0) { onClose(); host.open(LivingRoute.InTray) }
             Place.entries.chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    pair.forEach { p -> tile(p.label, summary(p), Modifier.weight(1f), strong = p == place && tray == 0) { onPlace(p) } }
+                    pair.forEach { p -> tile(p.label, summary(p), Modifier.weight(1f), strong = p == place) { onPlace(p) } }
                 }
             }
             LivingButtons {

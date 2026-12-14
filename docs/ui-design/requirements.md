@@ -19,6 +19,11 @@ is hidden behind a gesture (section 2). Nothing may be added to the home that co
 
 **Extendable:** a new view is one more place in the map or one more item to swipe to, never a new block on the home.
 
+**Zero widgets (owner, 2026-12-14, 88/2.x):** no cards, borders, dividers, boxed chips or boxed buttons anywhere. Words float on the dimmed
+stage, grouped by space. Only the main action of a screen is a pill; other actions are words in their purpose colour. Choices are words
+that glow when picked (gold underline) and sit in mist when not. Text fields are a gold underline. Shapes carry meaning: ○ something to
+do, ◆ a fixed appointment (never ticked), ▢ a PARA container. Status is coloured text (amber stalled, red overdue), never a badge.
+
 ## 1a. Layers: the owner always sees which one they are in
 
 Someone who knows GTD and PARA must be able to tell, on any screen or sheet, which system they are touching. Each block carries a small

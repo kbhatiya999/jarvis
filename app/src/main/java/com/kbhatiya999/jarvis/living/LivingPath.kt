@@ -1,6 +1,7 @@
 package com.kbhatiya999.jarvis.living
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -54,16 +55,18 @@ fun PathStop(mark: PathMark, modifier: Modifier = Modifier, tick: (@Composable (
     Row(
         modifier.fillMaxWidth().drawBehind {
             val x = 17.dp.toPx()
-            drawLine(look.line, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
+            // 88/2.3 the day is one thin gold beam
+            drawLine(look.accent.copy(alpha = 0.55f), Offset(x, 0f), Offset(x, size.height), 1.5.dp.toPx())
         },
         verticalAlignment = Alignment.Top,
     ) {
         Box(Modifier.width(34.dp).padding(top = 6.dp), contentAlignment = Alignment.TopCenter) {
             when {
                 tick != null -> tick()
-                mark == PathMark.APPOINTMENT -> Box(Modifier.size(12.dp).rotate(45f).background(look.move))
-                mark == PathMark.MISSED -> Box(Modifier.size(14.dp).clip(CircleShape).background(look.warn))
-                mark == PathMark.ACTION -> Box(Modifier.size(10.dp).clip(CircleShape).background(look.accent))
+                // 88/2.3 hollow shapes on the beam: ◆ fixed, ○ an action, a red ○ missed
+                mark == PathMark.APPOINTMENT -> Box(Modifier.size(12.dp).rotate(45f).background(look.sky).border(1.5.dp, look.accent))
+                mark == PathMark.MISSED -> Box(Modifier.size(13.dp).clip(CircleShape).background(look.sky).border(1.5.dp, look.warn, CircleShape))
+                mark == PathMark.ACTION -> Box(Modifier.size(12.dp).clip(CircleShape).background(look.sky).border(1.5.dp, look.go, CircleShape))
                 else -> Spacer(Modifier.size(1.dp))
             }
         }

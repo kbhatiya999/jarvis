@@ -1,9 +1,20 @@
 package com.kbhatiya999.jarvis.living
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
@@ -43,27 +54,31 @@ fun HorizonsPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
     var editing by remember { mutableStateOf<Int?>(null) }
     var draft by remember { mutableStateOf("") }
     var addTo by remember { mutableStateOf<ProjectIndexRow?>(null) }
-    val names = listOf("Review", "Purpose", "Areas", "Projects", "Someday")
-    val pages = rememberSwipePages(names)
-    val pointed = LocalPointed.current
-    LaunchedEffect(pointed) { if (pointed != null && projects.any { it.id == pointed }) pages.animateScrollToPage(names.indexOf("Projects")) }
-    SwipePages(names, pages, modifier) { name ->
-        PageScroll {
-        when (name) {
-        "Review" -> LivingCard(onClick = { host.open(LivingRoute.Review) }) {
-            LayerTag(Layer.WEEKLY_REVIEW)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Weekly review", style = LivingType.body, color = look.text, modifier = Modifier.weight(1f))
-                LivingButton("Start", primary = true, tone = LivingTone.GO) { host.open(LivingRoute.Review) }
+    // 88/2.4 one gold thread from H5 to H1: purpose, vision and goals folded, areas and projects open; Someday after the thread
+    val reviewDue = remember(stamp) { host.reads.calendarDay(java.time.LocalDate.now().toString()).reviewDue != null }
+    var openAreas by rememberSaveable { mutableStateOf(true) }
+    var openProjects by rememberSaveable { mutableStateOf(true) }
+    @Composable fun level(tag: String, name: String, on: Boolean, toggle: () -> Unit, body: @Composable () -> Unit) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
+            Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = if (on) "Fold $name" else "Open $name", onClick = toggle).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(12.dp).clip(CircleShape).background(if (on) look.accent else look.sky).border(1.5.dp, look.accent, CircleShape))
+                Text(tag, style = LivingType.small, color = look.muted, modifier = Modifier.padding(start = 16.dp, end = 8.dp))
+                Text(name, style = LivingType.body, color = look.text)
             }
+            androidx.compose.animation.AnimatedVisibility(on) { Column(Modifier.padding(start = 28.dp)) { body() } }
         }
-        "Purpose" -> {
+    }
+    Column(modifier.verticalScroll(rememberScrollState())) {
         LayerTag(Layer.HORIZONS)
-        notes.forEach { n ->
-            val name = when (n.level) { 5 -> "H5 · Purpose"; 4 -> "H4 · Vision, 3 to 5 years"; else -> "H3 · Goals, 1 to 2 years" }
-            Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { open = if (n.level in open) open - n.level else open + n.level }.padding(vertical = 6.dp)) {
-                Row { Text(name, style = LivingType.body, color = look.text, modifier = Modifier.weight(1f)); Text(if (n.level in open) "–" else "+", color = look.muted) }
-                if (n.level in open) {
+        if (reviewDue) Text("Weekly review due · Start", style = LivingType.body, color = look.amber,
+            modifier = Modifier.clickable(role = Role.Button) { host.open(LivingRoute.Review) }.padding(vertical = 12.dp))
+        else Text("Weekly review", style = LivingType.body, color = look.muted, modifier = Modifier.clickable(role = Role.Button) { host.open(LivingRoute.Review) }.padding(vertical = 12.dp))
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp).drawBehind {
+            drawLine(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(look.accent, look.accent.copy(alpha = 0.15f))), Offset(6.dp.toPx(), 12.dp.toPx()), Offset(6.dp.toPx(), size.height), 1.5.dp.toPx())
+        }) {
+            notes.sortedByDescending { it.level }.forEach { n ->
+                val name = when (n.level) { 5 -> "Purpose"; 4 -> "Vision, 3 to 5 years"; else -> "Goals, 1 to 2 years" }
+                level("H${n.level}", name, n.level in open, { open = if (n.level in open) open - n.level else open + n.level }) {
                     if (editing == n.level) {
                         LivingField(draft, { draft = it }, "Write it in your words", lines = 3)
                         LivingButtons {
@@ -71,43 +86,40 @@ fun HorizonsPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                             LivingButton("Cancel") { editing = null }
                         }
                     } else {
-                        Text(if (n.text.isBlank()) "Not written yet." else if (stealth) "Task" else n.text, style = LivingType.body, color = look.muted)
-                        LivingButtons { LivingButton("Edit") { draft = n.text; editing = n.level } }
+                        Text(if (n.text.isBlank()) "Not written yet." else if (stealth) "Task" else n.text, style = LivingType.body, color = look.text.copy(alpha = 0.78f))
+                        LivingCompactButton("Edit") { draft = n.text; editing = n.level }
+                    }
+                }
+            }
+            level("H2", "Areas · ${areas.size}", openAreas, { openAreas = !openAreas }) {
+                areas.forEach { a ->
+                    val when_ = a.reviewedMs?.let { "reviewed " + java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date(it)) } ?: "never reviewed"
+                    Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { host.open(LivingRoute.Area(a.id)) }.padding(vertical = 7.dp)) {
+                        Text(safe(a.title), style = LivingType.body, color = look.text)
+                        Text(listOfNotNull(a.standard?.takeIf { !stealth }, when_).joinToString(" · "), style = LivingType.small, color = look.muted)
+                        if (a.stalled > 0) Text("${a.stalled} stalled", style = LivingType.small, color = look.amber)
+                    }
+                }
+            }
+            val focused = projects.count { it.focus }
+            level("H1", "Projects · ${projects.size} · $focused of 8 in focus", openProjects, { openProjects = !openProjects }) {
+                projects.forEach { p ->
+                    Row(Modifier.fillMaxWidth().pointed(p.id).clickable(role = Role.Button) { if (p.hasFolder) host.open(LivingRoute.Project(p.id)) else addTo = p }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(if (p.focus) "★" else "☆", color = if (p.focus) look.accent else look.muted, modifier = Modifier.clickable(role = Role.Button, onClickLabel = "Focus") { host.note(LivingV2.actions.setFocus(p.id, !p.focus)); tick++ }.padding(6.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(safe(p.title), style = LivingType.body, color = look.text)
+                            if (p.stalled) Text("Stalled · no next action, waiting or date", style = LivingType.small, color = look.amber)
+                            else if (!stealth) p.next?.let { Text("Next: $it", style = LivingType.small, color = look.muted) }
+                        }
                     }
                 }
             }
         }
-        }
-        "Areas" -> {
-        LayerTag(Layer.AREAS_REVIEW)
-        areas.forEach { a ->
-            val when_ = a.reviewedMs?.let { "reviewed " + java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date(it)) } ?: "never reviewed"
-            LivingRow(a.title, listOfNotNull(a.standard?.takeIf { !stealth }, "${a.stalled} stalled · $when_").joinToString(" · ")) { host.open(LivingRoute.Area(a.id)) }
-        }
-        }
-        "Projects" -> {
-        val focused = projects.count { it.focus }
-        Text("H1 · PROJECTS · $focused OF 8 FOCUSED", style = LivingType.small, color = look.accent)
-        projects.forEach { p ->
-            Row(Modifier.fillMaxWidth().pointed(p.id).clickable(role = Role.Button) { if (p.hasFolder) host.open(LivingRoute.Project(p.id)) else addTo = p }.padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(if (p.focus) "★" else "☆", color = if (p.focus) look.accent else look.muted, modifier = Modifier.clickable(role = Role.Button, onClickLabel = "Focus") { host.note(LivingV2.actions.setFocus(p.id, !p.focus)); tick++ }.padding(6.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(safe(p.title), style = LivingType.body, color = look.text)
-                    if (!stealth) Text(if (p.stalled) "No next action, waiting, or date" else p.next?.let { "Next: $it" } ?: "", style = LivingType.small, color = look.muted)
-                }
-                if (p.stalled) LivingCompactButton("Stalled", highlighted = true) {}
-            }
-        }
-        }
-        else -> {
-        LayerTag(Layer.SOMEDAY)
+        LayerTag(Layer.SOMEDAY, Modifier.padding(top = 18.dp))
         if (someday.isEmpty()) Text("Nothing incubating.", style = LivingType.small, color = look.muted)
         someday.forEach { LivingRow(it.title, it.detail) { host.open(LivingRoute.Item(it.id)) } }
         LivingButtons { LivingButton("Journal") { host.open(LivingRoute.Journal) } }
-        }
-        }
-        }
     }
     addTo?.let { p ->
         androidx.compose.material3.AlertDialog(
@@ -160,8 +172,14 @@ fun InTrayPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
             host.note(LivingV2.actions.clarify(item.id, item.title, how))
             done = done + item.id; step = TrayStep.ASK; a = ""; b = ""
         }
-        Text("${items.size - left.size + 1} of ${items.size}", style = LivingType.small, color = look.muted)
-        LivingCard { Text(safe(item.title), style = LivingType.greeting, color = look.text); item.detail?.let { Text(it, style = LivingType.small, color = look.muted) } }
+        // 88/2.6 a thin gold line fills as the In-Tray empties; the capture floats in the dimmed stage
+        val at = items.size - left.size + 1
+        Text("$at of ${items.size}", style = LivingType.small, color = look.muted)
+        Box(Modifier.fillMaxWidth().height(2.dp).background(look.line)) { Box(Modifier.fillMaxWidth(at / items.size.toFloat()).height(2.dp).background(look.accent)) }
+        Column(Modifier.padding(top = 28.dp, bottom = 8.dp)) {
+            Text(safe(item.title), style = LivingType.hero.copy(fontSize = 28.sp, lineHeight = 34.sp), color = look.text)
+            item.detail?.let { Text(it, style = LivingType.small, color = look.muted, modifier = Modifier.padding(top = 8.dp)) }
+        }
         TrayContextBlock(item)
         when (step) {
             TrayStep.ASK -> {
