@@ -12,6 +12,28 @@ graph and the Gemini app, not to screen chores.
 Three priorities, in every screen: **interactive**, **immersive** (it feels alive and natural), **spacious and modern**. A screen that
 looks like the old one restyled is a fail.
 
+## 1a. Layers: the owner always sees which one they are in
+
+Someone who knows GTD and PARA must be able to tell, on any screen or sheet, which system they are touching. Each block carries a small
+uppercase label. Nothing from one layer is mixed into another.
+
+| Layer | Question | Holds | Where |
+|---|---|---|---|
+| `GTD · HARD LANDSCAPE` | When | Appointments, hard deadlines of a day, free gaps | Calendar |
+| `GTD · WEEKLY REVIEW` | Keep it true | The review when due | Calendar |
+| `GTD · IN-TRAY` | Not yet clarified | Raw captures | Inbox chip, queue sheet, capture |
+| `GTD · NEXT ACTIONS` (also `WAITING FOR`, `SOMEDAY`, `CHECKLISTS`) | What now | Concrete next physical actions by context | Lists |
+| `PARA · PROJECTS` | Toward what | At most 8 active projects, each with its area; one with no next action is marked **Stalled** | Lists |
+| `PARA · AREAS` | Why | Areas of focus and the standard each keeps | Areas |
+| `PARA · RESOURCES & ARCHIVE` | Reference | Reference notes, finished and dropped things | Lists More, Areas |
+| Jarvis (no label) | Coaching over all of them | Strip, voice, persona | Every screen |
+
+- **Sheets carry the same label** as the thing they were opened from.
+- **Verbs fit the layer.** GTD: Start, Do now, New date, Not this, Waiting. PARA is maintenance (mark reviewed, park, archive, file): the
+  phone does not rewrite PARA structure itself; such a change is queued for Gemini.
+- **The strip says why** an item surfaces: its layer and context, for example "Next action · calls" or "Hard deadline today".
+- Checklists are reusable lists, not habits or routines. A project is filed under PARA; only its next action appears under GTD.
+
 ## 2. Frame
 
 - **Tabs:** Calendar (home), Lists, Areas. No Now screen. Chat is a sheet opened from the strip, not a tab.
