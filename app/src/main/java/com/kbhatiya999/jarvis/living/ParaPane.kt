@@ -1,0 +1,159 @@
+package com.kbhatiya999.jarvis.living
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+
+/**
+ * 87/2.3 PARA (information vault): four pillars of flat folders. A folder holds notes and links and nothing deeper. Moves are queued for
+ * Gemini and show as pending; a project going to Archive first asks what to keep (Complete and extract).
+ */
+@Composable
+fun ParaPane(host: LivingHost, modifier: Modifier = Modifier, openFolder: String? = null) {
+    val look = LocalLook.current
+    val stealth = LocalStealth.current
+    val stamp = LocalDataStamp.current
+    var pillar by rememberSaveable { mutableStateOf(Pillar.PROJECTS) }
+    var tick by remember { mutableIntStateOf(0) }
+    var opened by remember(openFolder) { mutableStateOf(openFolder?.let { id -> Pillar.entries.firstNotNullOfOrNull { p -> LivingV2.reads.folders(p).firstOrNull { it.id == id } } }) }
+    var moving by remember { mutableStateOf<FolderRow?>(null) }
+    var extracting by remember { mutableStateOf<FolderRow?>(null) }
+    val folders = remember(stamp, tick, pillar) { LivingV2.reads.folders(pillar) }
+
+    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { Pillar.entries.forEach { p -> LivingFilterChip(p.label, selected = pillar == p) { pillar = p } } }
+        LivingCard(onClick = { host.open(LivingRoute.Search) }) { Text("Search all four, Archive included", style = LivingType.body, color = look.muted) }
+        LayerTag(when (pillar) { Pillar.PROJECTS -> Layer.PROJECTS; Pillar.AREAS -> Layer.AREAS; else -> Layer.REFERENCE })
+        if (pillar == Pillar.PROJECTS) Text("Only projects with notes or links have a folder.", style = LivingType.small, color = look.muted)
+        if (folders.isEmpty()) LivingCard { Text("Nothing here yet.", style = LivingType.body, color = look.muted) }
+        folders.forEach { f ->
+            Row(
+                Modifier.fillMaxWidth().clickable(role = Role.Button) { opened = f }.padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(safe(f.title), style = LivingType.body, color = look.text)
+                    if (!stealth) {
+                        val sub = listOfNotNull(f.standard?.let { "Standard: $it" }, "${f.notes} notes".takeIf { f.notes > 0 }, "${f.links} links".takeIf { f.links > 0 }, f.status?.takeIf { pillar == Pillar.ARCHIVE }).joinToString(" · ")
+                        if (sub.isNotEmpty()) Text(sub, style = LivingType.small, color = look.muted)
+                        f.pending?.let { Text(it, style = LivingType.small, color = look.amber) }
+                    }
+                }
+                LivingCompactButton("Move") { moving = f }
+            }
+        }
+    }
+    opened?.let { f -> FolderSheet(f, host, onMove = { moving = f; opened = null }, onExtract = { extracting = f; opened = null }, onClose = { opened = null; tick++ }) }
+    moving?.let { f ->
+        MoveSheet(f, onPick = { to ->
+            moving = null
+            if (to == Pillar.ARCHIVE && f.pillar == Pillar.PROJECTS) extracting = f
+            else { host.note(LivingV2.actions.moveTo(f.id, to)); tick++ }
+        }, onClose = { moving = null })
+    }
+    extracting?.let { f -> ExtractSheet(f, host, onClose = { extracting = null; tick++ }) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ParaSheet(onClose: () -> Unit, content: @Composable () -> Unit) {
+    val look = LocalLook.current
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = look.sheet, contentColor = look.text) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+    }
+}
+
+@Composable
+private fun FolderSheet(f: FolderRow, host: LivingHost, onMove: () -> Unit, onExtract: () -> Unit, onClose: () -> Unit) {
+    val look = LocalLook.current
+    val items = remember(f.id) { LivingV2.reads.folderItems(f.id) }
+    var adding by remember { mutableStateOf<Boolean?>(null) } // true: a link, false: a note
+    var text by remember { mutableStateOf("") }
+    ParaSheet(onClose) {
+        LayerTag(when (f.pillar) { Pillar.PROJECTS -> Layer.PROJECT; Pillar.AREAS -> Layer.AREA; else -> Layer.REFERENCE })
+        Text(safe(f.title), style = LivingType.title, color = look.text)
+        f.standard?.let { Text("Standard: $it", style = LivingType.body, color = look.muted) }
+        if (items.isEmpty()) Text("No notes or links yet.", style = LivingType.small, color = look.muted)
+        items.forEach { LivingRow(it.title, if (it.url != null) "link" else it.body?.take(80)) }
+        adding?.let { link ->
+            LivingField(text, { text = it }, if (link) "https://…" else "Note")
+            LivingButtons {
+                LivingButton("Save", primary = true, tone = LivingTone.GO) {
+                    val t = text.trim()
+                    if (t.isNotEmpty()) host.note(LivingV2.actions.addToFolder(f.id, if (link) t.take(60) else t.lineSequence().first().take(80), if (link) null else t, if (link) t else null))
+                    adding = null; text = ""
+                }
+                LivingButton("Cancel") { adding = null }
+            }
+        }
+        // two levels only: notes and links, never a folder inside a folder
+        LivingButtons {
+            LivingButton("Add note") { adding = false }
+            LivingButton("Add link") { adding = true }
+            LivingButton("Move", tone = LivingTone.MOVE, onClick = onMove)
+            if (f.pillar == Pillar.PROJECTS) LivingButton("Complete and extract", tone = LivingTone.MOVE, onClick = onExtract)
+        }
+    }
+}
+
+@Composable
+private fun MoveSheet(f: FolderRow, onPick: (Pillar) -> Unit, onClose: () -> Unit) {
+    val look = LocalLook.current
+    ParaSheet(onClose) {
+        LayerTag(Layer.REFERENCE)
+        Text("Move ${safe(f.title)} to", style = LivingType.title, color = look.text)
+        LivingButtons {
+            Pillar.entries.forEach { p ->
+                if (p == f.pillar) LivingCompactButton("${p.label} · here") {} // the current pillar cannot be picked
+                else LivingButton(p.label, tone = LivingTone.MOVE) { onPick(p) }
+            }
+        }
+        if (f.pillar == Pillar.PROJECTS) Text("A project going to Archive first asks what to keep (Complete and extract).", style = LivingType.small, color = look.muted)
+        Text("Gemini makes the move at the next hand-over; it shows here as pending now.", style = LivingType.small, color = look.muted)
+    }
+}
+
+@Composable
+private fun ExtractSheet(f: FolderRow, host: LivingHost, onClose: () -> Unit) {
+    val look = LocalLook.current
+    val items = remember(f.id) { LivingV2.reads.folderItems(f.id) }
+    val targets = remember { LivingV2.reads.folders(Pillar.AREAS) + LivingV2.reads.folders(Pillar.RESOURCES) }
+    var keep by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    ParaSheet(onClose) {
+        LayerTag(Layer.PROJECT)
+        Text("Complete and extract", style = LivingType.title, color = look.text)
+        Text("Keep anything reusable before ${safe(f.title)} goes to Archive. Each note can go to its own place.", style = LivingType.small, color = look.muted)
+        items.forEach { item ->
+            Text(safe(item.title), style = LivingType.body, color = look.text)
+            LivingChips(listOf<Pair<String?, String>>(null to "Leave in folder") + targets.map { it.id to "${it.pillar.label}: ${safe(it.title)}" }, { it == keep[item.id] }) { to ->
+                keep = if (to == null) keep - item.id else keep + (item.id to to)
+            }
+        }
+        LivingButtons {
+            LivingButton("Archive the folder", primary = true, tone = LivingTone.MOVE) { host.note(LivingV2.actions.completeAndExtract(f.id, keep)); onClose() }
+            LivingButton("Cancel", onClick = onClose)
+        }
+        Text("Queued for Gemini; shown here as pending.", style = LivingType.small, color = look.muted)
+    }
+}

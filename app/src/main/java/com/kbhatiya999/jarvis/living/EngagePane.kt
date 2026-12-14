@@ -1,0 +1,157 @@
+package com.kbhatiya999.jarvis.living
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+
+private enum class EngageView(val label: String) { NEXT("Next"), WAITING("Waiting"), CHECKLISTS("Checklists") }
+
+/** What the Filter sheet narrows. An action with no value for a field still shows (GTD: untagged actions never vanish). */
+private data class EngageFilter(val maxMinutes: Int? = null, val energy: String? = null, val highOnly: Boolean = false, val projectId: String? = null) {
+    val any get() = maxMinutes != null || energy != null || highOnly || projectId != null
+    fun keeps(r: EngageRow) =
+        (maxMinutes == null || r.minutes == null || r.minutes <= maxMinutes) &&
+            (energy == null || r.energy == null || r.energy == energy) &&
+            (!highOnly || r.priority >= 2) &&
+            (projectId == null || r.projectId == projectId)
+}
+
+/**
+ * 87/2.2 Engage (GTD · execution): current commitments only, never Someday. Next by the owner's contexts with a Filter sheet, Waiting with
+ * Follow up, Checklists with Reset. Rows are calm: a tick to finish, a tap to open; Not this lives on the Jarvis strip.
+ */
+@Composable
+fun EngagePane(host: LivingHost, modifier: Modifier = Modifier) {
+    val look = LocalLook.current
+    val stealth = LocalStealth.current
+    val stamp = LocalDataStamp.current
+    var view by rememberSaveable { mutableStateOf(EngageView.NEXT) }
+    var context by rememberSaveable { mutableStateOf<String?>(null) }
+    var filter by remember { mutableStateOf(EngageFilter()) }
+    var filterOpen by remember { mutableStateOf(false) }
+    var tick by remember { mutableIntStateOf(0) }
+    val rows = remember(stamp, tick) { LivingV2.reads.engageRows() }
+    val contexts = remember(stamp) { LivingV2.reads.contexts() }
+    val waiting = remember(stamp, tick) { LivingV2.reads.waitingItems() }
+    val checklists = remember(stamp, tick) { host.reads.checklists() }
+    var bodies by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var loaded by remember { mutableStateOf(false) }
+    LaunchedEffect(view, checklists, tick) {
+        if (view == EngageView.CHECKLISTS && checklists.isNotEmpty()) { loaded = false; bodies = host.reads.fetchChecklistBodies(checklists.map { it.id }); loaded = true }
+    }
+
+    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            EngageView.entries.forEach { v -> LivingFilterChip(v.label, selected = view == v) { view = v } }
+        }
+        when (view) {
+            EngageView.NEXT -> {
+                LayerTag(Layer.NEXT_ACTIONS)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(end = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LivingFilterChip("All", selected = context == null) { context = null }
+                        contexts.forEach { c -> LivingFilterChip(c, selected = context == c) { context = c } }
+                    }
+                    LivingCompactButton(if (filter.any) "Filter ·" else "Filter", highlighted = filter.any) { filterOpen = true }
+                }
+                val shown = rows.filter { (context == null || it.context == context) && filter.keeps(it) }
+                if (shown.isEmpty()) LivingCard { Text(if (rows.isEmpty()) "No next actions. Clarify the In-Tray to make some." else "Nothing here for this context.", style = LivingType.body, color = look.muted) }
+                shown.forEach { r ->
+                    Row(
+                        Modifier.fillMaxWidth().pointed(r.id).clickable(role = Role.Button) { host.open(LivingRoute.Item(r.id)) }.padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        LivingTickCircle("Mark ${safe(r.title)} done") { host.done(TaskRow(r.id, r.title, dueMs = r.dueMs, projectId = r.projectId)); tick++ }
+                        Column(Modifier.weight(1f)) {
+                            Text(safe(r.title), style = LivingType.body, color = look.text)
+                            if (!stealth) {
+                                val meta = listOfNotNull(r.minutes?.let { "$it min" }, r.energy?.let { "$it energy" }, if (r.priority >= 2) "high" else null).joinToString(" · ")
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    // tapping the project tag shows that project only
+                                    r.project?.let { p -> LivingCompactButton(p) { filter = filter.copy(projectId = r.projectId) } }
+                                    if (meta.isNotEmpty()) Text(meta, style = LivingType.small, color = look.muted)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            EngageView.WAITING -> {
+                LayerTag(Layer.WAITING)
+                if (waiting.isEmpty()) LivingCard { Text("Waiting on nobody.", style = LivingType.body, color = look.muted) }
+                waiting.forEach { w ->
+                    LivingCard(onClick = { host.open(LivingRoute.Item(w.id)) }) {
+                        Text(safe(w.title), style = LivingType.body, color = look.text)
+                        if (!stealth) Text(listOfNotNull(w.who, w.sinceMs?.let { "since ${shortDay(it)}" }).joinToString(" · "), style = LivingType.small, color = look.muted)
+                        LivingButtons { LivingButton("Follow up", tone = LivingTone.MOVE) { host.open(LivingRoute.Item(w.id)) } }
+                    }
+                }
+            }
+            EngageView.CHECKLISTS -> {
+                LayerTag(Layer.CHECKLISTS)
+                if (checklists.isEmpty()) LivingCard { Text("No checklists yet.", style = LivingType.body, color = look.muted) }
+                checklists.forEach { c ->
+                    ChecklistCard(
+                        checklist = c, body = bodies[c.id] ?: c.body, loaded = loaded, stealth = stealth,
+                        onToggle = { i -> host.note(host.actions.toggleChecklistLine(c.id, i)); tick++ },
+                        onUncheckAll = { host.note(host.actions.uncheckAllChecklist(c.id)); tick++ },
+                    )
+                }
+            }
+        }
+    }
+    if (filterOpen) FilterSheet(filter, rows, { filter = it }, { filterOpen = false })
+}
+
+private fun shortDay(ms: Long): String = java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date(ms))
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FilterSheet(filter: EngageFilter, rows: List<EngageRow>, onChange: (EngageFilter) -> Unit, onClose: () -> Unit) {
+    val look = LocalLook.current
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = look.sheet, contentColor = look.text) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LayerTag(Layer.NEXT_ACTIONS)
+            Text("Filter", style = LivingType.title, color = look.text)
+            Text("Time", style = LivingType.small, color = look.muted)
+            LivingChips(listOf<Pair<Int?, String>>(null to "Any", 5 to "5 min", 15 to "15 min", 30 to "30 min", 60 to "1 h+"), { it == filter.maxMinutes }) { onChange(filter.copy(maxMinutes = it)) }
+            Text("Energy", style = LivingType.small, color = look.muted)
+            LivingChips(listOf<Pair<String?, String>>(null to "Any", "low" to "Low", "high" to "High"), { it == filter.energy }) { onChange(filter.copy(energy = it)) }
+            Text("Priority", style = LivingType.small, color = look.muted)
+            LivingChips(listOf(false to "Any", true to "High"), { it == filter.highOnly }) { onChange(filter.copy(highOnly = it)) }
+            val projects = rows.mapNotNull { r -> r.projectId?.let { it to (r.project ?: it) } }.distinct()
+            if (projects.isNotEmpty()) {
+                Text("Project", style = LivingType.small, color = look.muted)
+                LivingChips(listOf<Pair<String?, String>>(null to "Any") + projects.map { (id, t) -> id to safe(t) }, { it == filter.projectId }) { onChange(filter.copy(projectId = it)) }
+            }
+            Text("Actions without a value still show.", style = LivingType.small, color = look.muted)
+            LivingButtons {
+                LivingButton("Clear") { onChange(EngageFilter()) }
+                LivingButton("Done", primary = true, tone = LivingTone.GO, onClick = onClose)
+            }
+        }
+    }
+}

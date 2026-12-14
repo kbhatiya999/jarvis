@@ -365,7 +365,7 @@ private fun NextActionItemRow(
 }
 
 @Composable
-private fun ChecklistCard(
+internal fun ChecklistCard(
     checklist: ChecklistRow,
     body: String?,
     loaded: Boolean,

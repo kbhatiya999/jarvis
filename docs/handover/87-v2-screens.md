@@ -82,21 +82,21 @@ Day, Week and Month; day information and ticklers at the top of a day; overdue g
 
 ## 87/2.2 Engage
 
-> IN PROGRESS
-
 Next, Waiting, Checklists; the owner's contexts; Filter for time, energy, priority and project; calm rows.
+
+Built in `EngagePane.kt`: Next, Waiting, Checklists; a scrolling row of contexts with Filter pinned beside it; the Filter sheet (time 5, 15, 30 min, 1 h+; energy; high priority; project) keeps actions that have no value; a project tag filters to that project; rows have a tick and open the item, with no Not this. Lists stays in the code (`ExplorePane.kt`) for its checklist card and Not this sheet.
 
 ## 87/2.3 PARA
 
-> IN PROGRESS
-
 Four pillars of flat folders; a folder holds notes and links; Move and Complete and extract.
+
+Built in `ParaPane.kt`: the four pillars, a search row that opens Search, folder sheets with notes and links and Add note / Add link (no folders inside folders), a Move sheet where the current pillar shows "here" and cannot be picked, and Complete and extract with a destination per note. The writes go through `V2Actions` (stand-in until 87/0.2 and 87/0.3).
 
 ## 87/2.4 Horizons
 
-> IN PROGRESS
-
 Review card, H5 to H3 folded, H2 areas review, H1 projects with Focus and live Stalled, Someday.
+
+Built in `HorizonsPane.kt`: review card, H5 to H3 folded and editable, H2 areas review (standard, stalled count, last reviewed), H1 projects with the Focus star ("N OF 8 FOCUSED"), live Stalled and its reason, Someday, and Journal. A project with no folder offers a first note or link.
 
 # Stage 3: full-screen workspaces
 

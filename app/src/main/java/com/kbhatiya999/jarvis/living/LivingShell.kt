@@ -370,8 +370,8 @@ private fun todayIso(): String = java.util.Calendar.getInstance().let {
 @Composable
 private fun Pane(route: LivingRoute, vm: JarvisViewModel, host: LivingHost, modifier: Modifier) = when (route) {
     LivingRoute.Calendar -> CalendarPane(host, modifier)
-    LivingRoute.Engage -> ExplorePane(host, modifier)
-    LivingRoute.Para -> AreasPane(host, modifier)
+    LivingRoute.Engage -> EngagePane(host, modifier)
+    LivingRoute.Para -> ParaPane(host, modifier)
     LivingRoute.Horizons -> HorizonsPane(vm, host, modifier)
     LivingRoute.InTray -> InTrayPane(vm, host, modifier)
     is LivingRoute.Area -> AreaPane(route.id, host, modifier)
