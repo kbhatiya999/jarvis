@@ -124,7 +124,7 @@ fun JarvisStrip(vm: JarvisViewModel, host: LivingHost, captureOnly: Boolean = fa
 }
 
 @Composable
-private fun MicGlyph(color: Color) = androidx.compose.foundation.Canvas(Modifier.size(22.dp)) {
+internal fun MicGlyph(color: Color) = androidx.compose.foundation.Canvas(Modifier.size(22.dp)) {
     val w = size.width
     val h = size.height
     val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)

@@ -51,6 +51,7 @@ This folder holds numbered plans currently in progress under `AGENTS.md`. Histor
 | [85-voice-coach-redesign.md](85-voice-coach-redesign.md) | Voice Coach redesign: persona wall and grounding built (`85/1.1`–`85/2.3`); the rest closed, replaced by 86. |
 | [86-coach-rebuild.md](86-coach-rebuild.md) | Coach rebuild, approved 2026-12-14, stage 0 started: Calendar/Lists/Areas, own calendar, one speak-up gate, voice that drives the app (`86/0.1`–`86/3.5`). |
 | [87-v2-screens.md](87-v2-screens.md) | v2 screens, approved 2026-12-14 after PARA and GTD expert review: Calendar, Engage, PARA, Horizons, full-screen In-Tray and Weekly Review, unfolded Do / Plan (`87/0.1`–`87/3.2`, `87/4.1F`). |
+| [88-one-focus.md](88-one-focus.md) | No tabs: one thing on screen, gestures and a hidden map (`88/1.1`). |
 
 ## Path prefixes used in Plan 42
 

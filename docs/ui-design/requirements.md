@@ -14,12 +14,10 @@ GTD lists itself; **PARA structure is decided by Gemini**, which sees the whole 
 Three priorities, in every screen: **interactive**, **immersive** (it feels alive and natural), **spacious and modern**. The persona and
 the feeling that the app is alive are always required.
 
-**One thing per screen (owner, 2026-12-14):** each tab is a stack of full pages; **swipe up** for the next. A page holds one thing, so
-nothing else competes for attention. The row of names at the top says where you are and jumps there; a line at the bottom names the
-next page. A page longer than the screen scrolls first, then turns.
+**One focus (owner, 2026-12-14):** the home shows **one thing and the mic** on an open screen. No tabs, no bar, no cards. Everything else
+is hidden behind a gesture (section 2). Nothing may be added to the home that competes with that one thing.
 
-**Extendable:** a short header with the row of page names, one page, detail in slide-up sheets. A new view is one more page, never a new
-crowded block.
+**Extendable:** a new view is one more place in the map or one more item to swipe to, never a new block on the home.
 
 ## 1a. Layers: the owner always sees which one they are in
 
@@ -43,28 +41,33 @@ uppercase label. Nothing from one layer is mixed into another.
 
 ## 2. Frame
 
-- **Tabs:** Calendar (home), Engage, PARA, Horizons. Chat is a sheet opened from the strip, not a tab.
-- **Full-screen workspaces:** In-Tray and Weekly Review. Never a half-height sheet.
-- **Top bar:** title, **In-Tray (N)** (hidden at 0; opens the In-Tray), Search, Stealth, Settings. Nothing else.
+**The home: one focus.** A small layer label, one large line, one short line under it, the mic. The persona fills the screen behind.
+
+| Gesture | What happens |
+|---|---|
+| Swipe left or right | Change place: Calendar, Engage, PARA, Horizons |
+| Swipe up or down | The next or previous thing in that place |
+| Tap | Its actions: **Start**, **Done**, **Not this** (next actions), **Open**, **All of (place)** |
+| Press and hold | The map: In-Tray with its count, the four places, Chat, Add, Search, Stealth, Settings, Peek |
+| Two-finger tap | Stealth on or off |
+
+- **Hints:** the first six opens show one line naming the gestures.
+- **In-Tray:** a dot on the mic when something waits; the count is in the map.
+- **Without gestures:** the screen reader offers Next, Previous, Next place, Actions and Map as actions.
+- **Full lists and pages** (Calendar, Engage, PARA, Horizons, In-Tray, Weekly Review, an item) open from the home with only a name, **Close**
+  and the mic. Back returns to the home.
+- **Unfolded:** the same single focus, centred. There are no two-pane layouts.
 - **Visible breakage:** when the owner can fix something (sign-in, sync, permission), one slim line says what and offers the fix, for
   example "Sync paused · Fix". The words must match the real cause: "sign in" only when sign-in is the problem.
-- **Bottom:** the Jarvis strip, then the four tabs.
 - **Search** covers everything, all four PARA pillars included; Archive hits come last, marked "Archived", restorable in one tap.
-- **Folded (outer screen):** one column. A big header shrinks to one line on scroll.
-- **Unfolded (inner screen):** a **Do / Plan** switch in the top bar, with no "Today" title (the date sits in the Calendar pane). Do: Calendar left, Engage right. Plan: PARA left, Horizons right.
 
 ## 3. Jarvis strip
 
-The one place Jarvis talks on screen. On every screen.
-
-- **Two rows.** Row 1: the action or nudge, at most 2 lines of text; tapping it opens Chat. Row 2, on one line: **Start**, **Not this**,
-  mic, **+**.
-- The strip may collapse; **the mic never disappears**, including over sheets, the full-screen workspaces and Peek.
-- **No Start or Not this while clarifying or reflecting:** in the In-Tray, the Weekly Review, the Horizons tab and unfolded Plan the strip shows only the mic
-  and **+**, so nothing invites doing work in the middle of clarifying or reviewing.
-- While listening or speaking, the strip shows it.
-- Replan warning ("this no longer fits"), the morning line on the first open of the day, and on the third "Not this" for an item:
-  "smaller, blocked or drop?".
+- **On the home there is no strip:** the focus and the mic are Jarvis. A replan warning ("this no longer fits") takes the first Calendar
+  place; on the third "Not this" for an item Jarvis asks "smaller, blocked or drop?".
+- **On full lists and pages** the strip is only the mic and **+**, and a line that opens Chat.
+- **The mic never disappears**, including over sheets, the full-screen workspaces and Peek.
+- While listening or speaking, the screen shows it.
 
 ## 4. Calendar (GTD · Hard landscape)
 
@@ -235,6 +238,8 @@ usable. Capture still works. Voice talks the owner starts play normally.
 - "No goals for now" (2026-12-13) → H3 to H5 as light text bands (v2).
 - Unfolded "Calendar left, Lists right" → Do / Plan switch (v2).
 - One scrolling list per screen with switches → swipe-up pages, one thing per screen (owner, 2026-12-14).
+- Four tabs, a top bar, the unfolded Do / Plan switch and swipe-up pages on the home (v2, 87/5.1) → one focus, no tabs, a hidden map (owner,
+  2026-12-14, 88/1.1). Section headings below still say what each place and its full list hold.
 - "Not this" on every next action (Plan 86) → only on the Jarvis strip (v2 expert review).
 
 ---
