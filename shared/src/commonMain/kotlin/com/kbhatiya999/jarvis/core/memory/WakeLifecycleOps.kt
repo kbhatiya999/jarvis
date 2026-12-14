@@ -715,7 +715,9 @@ internal fun Memory.undelivered(o: com.kbhatiya999.jarvis.core.agent.Outcome.Spe
     log.pendingTalkMove?.let { recordTalkOutcome(it, "unknown") }
     // 30/3.2 the ledger: a notification stays a raise (no answer yet), a talk that waits or is dropped was never raised (it counts for nothing).
     settings.saveLedger(settings.ledger().undelivered(notified = cannotSpeakRule() == com.kbhatiya999.jarvis.core.ActiveMode.CANNOT_NOTIFY))
-    when (cannotSpeakRule()) {
+    // 86/2.1 ask first: an unprompted talk is always offered as a notification, so "wait for a good moment" would hide it
+    val rule = cannotSpeakRule().let { if (proactiveHost?.asksFirst == true && it == com.kbhatiya999.jarvis.core.ActiveMode.CANNOT_WAIT) com.kbhatiya999.jarvis.core.ActiveMode.CANNOT_NOTIFY else it }
+    when (rule) {
         // Wait for a good moment: nothing is shown, the talk is tried again every quarter hour, up to eight times (with the same words: no model is asked again).
         com.kbhatiya999.jarvis.core.ActiveMode.CANNOT_WAIT -> {
             settings.saveWakeLog(log.copy(

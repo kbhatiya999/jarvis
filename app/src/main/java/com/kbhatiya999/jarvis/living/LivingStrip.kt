@@ -1,7 +1,6 @@
 package com.kbhatiya999.jarvis.living
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,7 +52,7 @@ fun JarvisStrip(vm: JarvisViewModel, host: LivingHost) {
     }
     val shape = RoundedCornerShape(26.dp)
     Column(
-        Modifier.fillMaxWidth().clip(shape).background(look.sheet.copy(alpha = 0.94f)).border(0.5.dp, look.line, shape).padding(10.dp),
+        Modifier.fillMaxWidth().clip(shape).background(look.sheet.copy(alpha = 0.94f)).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open chat") { host.open(LivingRoute.Coach) }.padding(horizontal = 6.dp, vertical = 2.dp)) {
@@ -78,7 +77,7 @@ fun JarvisStrip(vm: JarvisViewModel, host: LivingHost) {
                 contentAlignment = Alignment.Center,
             ) { MicGlyph(look.onAccent) }
             Box(
-                Modifier.size(48.dp).clip(CircleShape).background(Color(0x1FFFFFFF)).clickable(role = Role.Button, onClickLabel = "Quick capture") { host.capture() },
+                Modifier.size(48.dp).clip(CircleShape).background(look.card).clickable(role = Role.Button, onClickLabel = "Quick capture") { host.capture() },
                 contentAlignment = Alignment.Center,
             ) { Text("+", fontSize = 24.sp, color = look.text) }
         }

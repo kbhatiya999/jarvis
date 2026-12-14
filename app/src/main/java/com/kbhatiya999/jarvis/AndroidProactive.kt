@@ -41,6 +41,8 @@ import kotlinx.coroutines.runBlocking
  * only the plain summary goes to the model.
  */
 class AndroidProactive(private val context: Context) : ProactiveHost {
+    override val asksFirst: Boolean get() = true
+
     override fun senses(): Senses {
         val audio = context.getSystemService(AudioManager::class.java)
         val nm = context.getSystemService(NotificationManager::class.java)

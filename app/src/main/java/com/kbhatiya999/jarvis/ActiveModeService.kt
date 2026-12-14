@@ -1069,6 +1069,8 @@ class ActiveModeService : Service() {
 
         /** For the agent: say [o] now if active mode is on and it's a good moment; false → the agent notifies. Main thread. */
         fun speak(o: com.kbhatiya999.jarvis.core.agent.Outcome.Speak): Boolean {
+            // 86/2.1 ask first: Jarvis never starts talking by itself. Refusing here sends it as a notification with a Talk button.
+            if (o.proactive || o.source == com.kbhatiya999.jarvis.core.agent.TimedReminders.SOURCE) return false
             instance?.let { return it.speakForAgent(o) }
             if (AndroidPlatform.stealth) return false // 76/8.1
             // Active mode is off, but the chat screen is talking: say it there.

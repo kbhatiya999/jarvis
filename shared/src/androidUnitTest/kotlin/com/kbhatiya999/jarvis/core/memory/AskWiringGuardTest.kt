@@ -12,7 +12,7 @@ class AskWiringGuardTest {
 
     @Test fun theGateAndThePlannerAreGivenTheWindows() {
         assertTrue("asks = effectiveAsks()" in memory && "notToday = settings.neglect().notTodayOn(today)" in memory, "the gate's state carries the windows and the not-today set")
-        assertTrue("ledger = settings.ledger(), asks = effectiveAsks()" in memory, "the planner waits for the next window")
+        assertTrue("floor = false, morning = false, eveningHour = null" in memory, "86/2.2 the planner arms no regular look, morning or evening talk")
         assertTrue("gateRules()" in memory && "perGo(" in memory, "things in one go follow the windows")
         assertTrue("AskWindows.effective(currentWorkingSet()?.askWindows" in memory && "settings.askFallback()" in memory, "the graph wins over the local fallback")
     }

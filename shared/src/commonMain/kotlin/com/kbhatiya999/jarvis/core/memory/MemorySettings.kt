@@ -1084,6 +1084,9 @@ class MemorySettings(
     // ---- 30/4 and 30/5: the day's rhythm, the climb and the cards
 
     /** 30/5.1 The local day (`2026-12-02`) the morning brief was delivered on: marked only on actual delivery, never on unlock attempt. */
+    fun planChangeCount(day: String): Int = store.get("plan_changes").orEmpty().split('|').let { if (it.firstOrNull() == day) it.getOrNull(1)?.toIntOrNull() ?: 0 else 0 }
+    fun countPlanChange(day: String) = store.set("plan_changes", "$day|${planChangeCount(day) + 1}")
+
     var morningDay: String
         get() = store.get("morning_day").orEmpty()
         set(v) { store.set("morning_day", v); bump() }

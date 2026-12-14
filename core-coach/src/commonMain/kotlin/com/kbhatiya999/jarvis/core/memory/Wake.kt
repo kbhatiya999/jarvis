@@ -42,6 +42,8 @@ data class WakeRules(
     val eveningHour: Int? = null,
     /** 30/4.3 The minute of the evening wrap and of the day's sort time (20:30 by default: [eveningHour] 20, 30). */
     val eveningMinute: Int = 0,
+    /** 86/2.2 The regular look around. Off: Jarvis wakes only for something planned. */
+    val floor: Boolean = true,
 ) {
     fun isQuiet(hour: Int) = quietHours && com.kbhatiya999.jarvis.core.HourRange.anyContains(quietRanges, hour)
 }
@@ -200,7 +202,7 @@ object WakePlanner {
         // 30/3.4 With quiet hours off there is still no regular look in the night window ([HourRange.NIGHT]): it waits for the morning.
         var floorAt = maxOf((if (log.lastWakeAt == 0L) now else log.lastWakeAt) + rules.floorMs, earliest)
         if (!rules.quietHours) floorAt = outOfNight(floorAt, clock)
-        c += WakePlan(floorAt, WakeReason.FLOOR)
+        if (rules.floor) c += WakePlan(floorAt, WakeReason.FLOOR)
         if (attentionAt != null) {
             var attAt = maxOf(attentionAt, if (attentionImminentHard) fastEarliest else earliest)
             if (!rules.quietHours) attAt = outOfNight(attAt, clock)
@@ -208,7 +210,7 @@ object WakePlanner {
         }
         rules.eveningHour?.let { h -> nextEvening(now, h, log, clock, rules.eveningMinute) }?.takeIf { !rules.isQuiet(clock.hour(it)) }?.let { c += WakePlan(maxOf(it, earliest), WakeReason.EVENING) }
         // 42/1.1 Resolve quiet-hour shifts before selecting the earliest candidate so a midnight FLOOR pushed to 07:00 cannot beat a 07:00 MORNING checkpoint.
-        var plan = c.map { if (rules.isQuiet(clock.hour(it.at))) it.copy(at = firstAwake(it.at, rules, clock)) else it }.minBy { it.at }
+        var plan = c.map { if (rules.isQuiet(clock.hour(it.at))) it.copy(at = firstAwake(it.at, rules, clock)) else it }.minByOrNull { it.at } ?: return null
         // 40/4.1 + 70/3 Exempt urgent deadlines and imminent hard cutoffs on PLANNED or FLOOR wakes from non-essential AskWindows throttle.
         if (!asks.isEmpty && (plan.reason == WakeReason.PLANNED || plan.reason == WakeReason.FLOOR || plan.reason == WakeReason.BAND_END)) {
             val aboutTitle = ws?.intentions?.firstOrNull { it.aboutId == plan.aboutId }?.about.orEmpty()
@@ -265,6 +267,9 @@ interface ProactiveHost {
     fun snapshot(): com.kbhatiya999.jarvis.core.memory.local.SenseSnapshot
 
     /** Jarvis wanted to talk but could not: a notification showing [shown], a Talk button that starts the talk with [text], and an inline reply. */
+    /** 86/2.1 The platform offers every unprompted talk for a tap instead of speaking it. */
+    val asksFirst: Boolean get() = false
+
     fun offerTalk(text: String, shown: String = text) { offerTalk(text, shown, null) }
 
     /** 42/3.1 Same as [offerTalk], optionally deep-linking notification tap to [openScreen] (e.g. [com.kbhatiya999.jarvis.core.Screens.DAY_PLAN]). */

@@ -339,6 +339,7 @@ internal suspend fun Memory.refreshWorkingSetImpl(): com.kbhatiya999.jarvis.core
         val fresh = com.kbhatiya999.jarvis.core.memory.local.WorkingSetReader.fromRow(row, now, connectionKey(), tz)
         val copy = com.kbhatiya999.jarvis.core.memory.local.PhoneCopy(row, fresh.readAt, fresh.connection, fresh.tz, fresh.sync?.version, fresh.maxUpdatedMs)
         val before = base?.syncVersion
+        val planBefore = baseSet
         val beforeMaxUpd = base?.maxUpdatedMs ?: baseSet?.maxUpdatedMs
         copyStore.save(copy)
         base = copy
@@ -357,6 +358,7 @@ internal suspend fun Memory.refreshWorkingSetImpl(): com.kbhatiya999.jarvis.core
         reconcileDeadlineShifts(ws, forcePlan = forceGraph)
         confirmBasics(ws)
         fillTimezone(ws)
+        planBefore?.let { sayPlanChanges(it, ws) }
         onWorkingSet?.invoke(ws)
         admitSuggestions()
         admitReviews()
@@ -414,4 +416,17 @@ internal suspend fun Memory.refreshHorizonIfStaleImpl(force: Boolean = false) {
     } catch (e: Exception) {
         JarvisLog.w("Memory", "horizon not read: ${e.message}")
     }
+}
+
+/** 86/2.1 A change of plan made elsewhere: one bundled notice, at most [PlanChanges.PER_DAY] a day. The voice waits for a tap. */
+internal fun Memory.sayPlanChanges(before: com.kbhatiya999.jarvis.core.memory.local.WorkingSet, after: com.kbhatiya999.jarvis.core.memory.local.WorkingSet) {
+    if (!settings.proactive || before.connection != after.connection) return
+    val clock = jarvis.agent.clock
+    val day = clock.localDate(now)
+    val own = changes.all().filter { now - it.at < 86_400_000L }.mapNotNull { it.target.id }.toSet()
+    val found = PlanChanges.between(before, after, { clock.localDate(it) == day }, own)
+    if (found.isEmpty() || settings.planChangeCount(day) >= PlanChanges.PER_DAY || wakeRules().isQuiet(clock.hour(now))) return
+    settings.countPlanChange(day)
+    val text = "Your plan changed. " + found.take(3).joinToString("; ") { "${it.title}: ${it.words}" } + if (found.size > 3) "; and ${found.size - 3} more" else ""
+    proactiveHost?.offerTalk(text, text) ?: jarvis.platform.notify("Jarvis", text)
 }

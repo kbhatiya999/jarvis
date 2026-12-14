@@ -84,20 +84,7 @@ internal fun Memory.dailyNoticeImpl(): Boolean {
  * 30/5.1 + 42/1.1 The phone was unlocked (`ACTION_USER_PRESENT` / interactive check on Android). Inside the morning band and outside quiet hours, once a day, it schedules the Morning Check-in in +3 s
  * using a short [MORNING_PENDING_MS] debounce without burning [MemorySettings.morningDay] before actual delivery.
  */
-internal fun Memory.onUnlockedImpl(): Boolean {
-    if (!enabled || !settings.proactive || !settings.neo4jConfigured) return false
-    val clock = jarvis.agent.clock
-    val today = clock.localDate(now)
-    val hour = clock.hour(now)
-    if (!Morning.due(hour, wakeRules().isQuiet(hour), today, settings.morningDay, jarvis.active.morningPlan)) return false
-    if (now < settings.morningPendingUntil) return false
-    settings.morningPendingUntil = now + MORNING_PENDING_MS
-    JarvisLog.i("Wake", "the first unlock of the day: scheduling morning check-in")
-    val plan = WakePlan(now + 3_000, WakeReason.MORNING)
-    jarvis.agent.schedule(WakeFeature.TIMER, plan.at, plan.payload())
-    nextWake.value = plan
-    return true
-}
+internal fun Memory.onUnlockedImpl(): Boolean = false // 86/2.2 no unprompted morning talk: the strip says the day's line instead
 
 /** 42/1.1 + 42/3.3 Marks today's Morning Check-in as delivered once speech starts or its fallback notification is posted. */
 internal fun Memory.markMorningDeliveredImpl() {
@@ -133,14 +120,7 @@ internal fun Memory.onProactiveDelivered(o: com.kbhatiya999.jarvis.core.agent.Ou
 }
 
 /** 42/3.3 Upcoming or active Band-End check-in (null when open essentials and band focus picks are closed or already checked in). */
-internal fun Memory.bandEndCheckIn(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?): BandEnd.CheckIn? {
-    val ws0 = ws ?: return null
-    val clock = jarvis.agent.clock
-    val day = clock.localDate(now)
-    val start = clock.parseLocal("${day}T00:00") ?: return null
-    val nowMin = ((now - start) / 60_000L).toInt().coerceIn(0, 1439)
-    return BandEnd.detect(resolvedBands(), todaySlots(ws0), ws0.deadlines, start, nowMin, settings.bandEndKey, day)
-}
+internal fun Memory.bandEndCheckIn(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?): BandEnd.CheckIn? = null // 86/2.2
 
 /** 42/3.3 Schedules the next Band-End checkpoint only when open essential routines or open band picks remain. */
 internal fun Memory.nextBandEndPlan(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?, rules: WakeRules, log: WakeLog): WakePlan? {
@@ -206,54 +186,25 @@ internal fun Memory.routineOpeningImpl(): RoutineOpening? {
 internal fun Memory.planNextWakeImpl() {
     housekeepNeglect()
     val existing = jarvis.agent.pending().firstOrNull { it.id == WakeFeature.TIMER }
-    val pendingUntil = settings.morningPendingUntil
-    if (pendingUntil > now && existing != null && existing.payload.startsWith(WakeReason.MORNING.name) && existing.at in (now - 10_000L)..pendingUntil) {
-        nextWake.value = WakePlan.parse(existing.at, existing.payload)
-        return
-    }
     val ws = currentWorkingSet()
-    val rules = wakeRules()
+    // 86/2.1 + 86/2.2 Jarvis starts only for what is listed there: no regular look, no attention pitch, no morning, evening or
+    // band-end talk, no ask windows. Planned steps count only for a hard deadline; follow-ups and retries of those stay.
+    val rules = wakeRules().copy(floor = false, morning = false, eveningHour = null)
     val log = settings.wakeLog()
-    val pacer = settings.attentionPacer()
-    val slots = todaySlots(ws)
-    val todayStr = jarvis.agent.clock.localDate(now)
-    val startOfDayMs = jarvis.agent.clock.parseLocal("${todayStr}T00:00") ?: 0L
-    val dm = currentDayMode()
-    val attentionItems = if (rules.enabled) {
-        AttentionDetector.scan(
-            projectedCatalogue(), ws, now, jarvis.agent.clock::describe,
-            slots = slots, day = todayStr, pacer = pacer, neglect = settings.neglect(), startOfDayMs = startOfDayMs, dayMode = dm,
-        )
-    } else emptyList()
-    val attentionAt = if (rules.enabled) {
-        val state = speakState(proactiveHost?.senses(), log)
-        // 79/1.1 + 79/1.2 + 79/review: only pitchable items arm a wake on their own. A voice block passes, so those are looked at again after SHORT_RETRY_MS;
-        // an item held for the day (budget, "not today") arms nothing.
-        val allowed = attentionItems.filter { pitchAllowed(it, state) }
-        val pitchable = allowed.filter { pitchVoiceBlock(it, state) == null }
-        val minAt = listOfNotNull(
-            AttentionPacer.nextEligibleAt(pitchable, pacer, now),
-            CoachingModes.nextWakeAt(slots, todayStr, now, pacer, dayMode = dm),
-            if (pitchable.size < allowed.size) now + AttentionPacer.SHORT_RETRY_MS else null,
-        ).minOrNull()
-        if (attentionItems.isNotEmpty() && pitchable.isEmpty()) minAt?.let { maxOf(it, now + AttentionPacer.SHORT_RETRY_MS) } else minAt
-    } else null
-    val attentionImminentHard = attentionItems.any { AttentionPacer.isFastLaneCutoff(it, now) }
+    val hard = ws?.deadlines.orEmpty().filter { it.hard }.map { it.id }.toSet()
     var plan = WakePlanner.next(
-        now, ws, rules, log, settings.quietUntil, settings.geminiQuotaUntil, jarvis.agent.clock, jarvis.agent.timedReminders.exactMoveIds(),
-        exactTimers = jarvis.agent.timedReminders.exactTimers(), slots = slots, talkedAbout = settings.talkAbout(), ledger = settings.ledger(), asks = effectiveAsks(), derived = derivedRaises(ws),
-        morningDay = settings.morningDay, morningPendingUntil = pendingUntil,
-        bandEnd = nextBandEndPlan(ws, rules, log),
-        attentionAt = attentionAt,
-        attentionImminentHard = attentionImminentHard,
+        now, ws?.copy(intentions = ws.intentions.filter { it.aboutId in hard }), rules, log, settings.quietUntil, settings.geminiQuotaUntil, jarvis.agent.clock,
+        jarvis.agent.timedReminders.exactMoveIds(), exactTimers = jarvis.agent.timedReminders.exactTimers(), talkedAbout = settings.talkAbout(),
+        ledger = settings.ledger(), derived = derivedRaises(ws),
     )
-    nightSortAt(ws)?.let { night -> if (plan != null && night < plan.at) plan = WakePlan(night, WakeReason.NIGHT_SORT) }
-    if (plan == null) {
+    nightSortAt(ws)?.let { night -> if (plan == null || night < plan!!.at) plan = WakePlan(night, WakeReason.NIGHT_SORT) }
+    val next = plan
+    if (next == null) {
         if (existing != null) jarvis.agent.cancel(WakeFeature.TIMER)
-    } else if (existing == null || existing.at != plan.at || existing.payload != plan.payload()) {
-        jarvis.agent.schedule(WakeFeature.TIMER, plan.at, plan.payload())
+    } else if (existing == null || existing.at != next.at || existing.payload != next.payload()) {
+        jarvis.agent.schedule(WakeFeature.TIMER, next.at, next.payload())
     }
-    nextWake.value = plan
+    nextWake.value = next
 }
 
 /** Plan 59 + Small Win #3/#4: Picks 1 eligible [AttentionItem] (filtered by optional [kindFilter]) while respecting sleep/meeting/[AskWindows]. */
