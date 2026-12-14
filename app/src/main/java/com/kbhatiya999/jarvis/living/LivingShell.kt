@@ -493,13 +493,13 @@ private fun TopBar(
 @Composable
 private fun Dock(selected: Workspace, host: LivingHost) {
     val look = LocalLook.current
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally)) {
         Workspace.entries.forEach { w ->
             val on = w == selected
             Box(
                 Modifier.clip(RoundedCornerShape(99.dp)).background(if (on) look.text else Color.Transparent)
-                    .clickable(role = Role.Tab, onClickLabel = w.label) { host.open(LivingRoute.of(w)) }.padding(horizontal = 22.dp, vertical = 11.dp),
-            ) { Text(w.label, fontSize = 14.sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal, color = if (on) look.sky else look.text) }
+                    .clickable(role = Role.Tab, onClickLabel = w.label) { host.open(LivingRoute.of(w)) }.padding(horizontal = 14.dp, vertical = 11.dp),
+            ) { Text(w.label, maxLines = 1, softWrap = false, fontSize = 14.sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal, color = if (on) look.sky else look.text) }
         }
     }
 }
