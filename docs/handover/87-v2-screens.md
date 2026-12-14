@@ -114,7 +114,7 @@ Get Clear (mind sweep, In-Tray to zero or continue anyway), Get Current, Get Cre
 
 # Later
 
-## 87/4.1F Full-screen persona media with sound
+## 4.1F Full-screen persona media with sound, cited as 87/4.1F
 
 > FUTURE DRAFT
 
