@@ -14,9 +14,19 @@ fun Memory.trayContext(text: String): TrayContext.Result =
  * 87/6.1 The AI button: a short summary of [text] from [trayContext] only. Goes through [dev.freellm.FreeLlm] like every model call.
  * Returns the summary, or a plain reason it could not be made (never throws, never a secret).
  */
-suspend fun Memory.summariseTray(text: String): Result<String> {
-    val ctx = trayContext(text)
-    val ask = TrayContext.prompt(text, ctx, jarvis.agent.clock.localDate(jarvis.platform.nowMillis()))
+suspend fun Memory.summariseTray(text: String): Result<String> =
+    ask(TrayContext.prompt(text, trayContext(text), jarvis.agent.clock.localDate(jarvis.platform.nowMillis())))
+
+/** 87/6.1 What one opened item is and is connected to, from the phone copy. */
+fun Memory.trayDetail(id: String): TrayContext.Detail? = TrayContext.detail(id, livingCatalogue().filter { it.visibility != "vault" })
+
+/** 87/6.1 The AI button on an opened item. */
+suspend fun Memory.summariseItem(id: String): Result<String> {
+    val d = trayDetail(id) ?: return Result.failure(IllegalStateException("That item is not on this phone."))
+    return ask(TrayContext.promptItem(d, jarvis.agent.clock.localDate(jarvis.platform.nowMillis())))
+}
+
+private suspend fun Memory.ask(ask: String): Result<String> {
     return try {
         val answer = freeTiers.llm.chat(LlmRequest(
             messages = listOf(ChatMessage.System("You summarise one item of a personal task system. Plain words, no markdown."), ChatMessage.User(ask)),

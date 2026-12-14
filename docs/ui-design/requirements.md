@@ -140,7 +140,9 @@ Current commitments only. **Someday never appears here.**
   that item's title) and what is connected to them: where it lives, what it serves, what it needs first, what is in its way, what is part
   of it. Each row says its kind, how it is connected and its status; no ids. The **AI summary** button writes at most 3 sentences from
   those facts only, says what is unknown, and tells the owner to check it. In Stealth titles are masked and the AI button is hidden.
-  Later, similar items found by embeddings join the same list marked "looks similar".
+  **It is navigable, not a block:** tap any row to open that item (its own facts and its own connections), tap again to go deeper, with no depth
+  limit; **Back** and a breadcrumb climb out. The AI button summarises whatever is open. Later, similar items found by embeddings join
+  the same lists marked "looks similar".
 - Reaching zero is a finishing moment (section 11).
 
 ## 9. Weekly Review, full screen

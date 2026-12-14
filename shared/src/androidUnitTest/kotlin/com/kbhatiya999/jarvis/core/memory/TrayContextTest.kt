@@ -28,6 +28,14 @@ class TrayContextTest {
         assertTrue("Nothing in memory is connected" in TrayContext.prompt("TASK-99 later", r, "2026-12-14"))
     }
 
+    @Test fun anOpenedItemHasItsOwnConnectionsSoTheOwnerCanKeepGoing() {
+        val d = TrayContext.detail("p1", all)!!
+        assertEquals(listOf("Test all stories before UAT"), d.connections.map { it.title })
+        val deeper = TrayContext.detail("t32", all)!!
+        assertEquals(listOf("Release 21 UAT" to "lives in", "Write test plan" to "part of it"), deeper.connections.map { it.title to it.why })
+        assertEquals(null, TrayContext.detail("nope", all))
+    }
+
     @Test fun promptCarriesOnlyTheFacts() {
         val p = TrayContext.prompt("x TASK-32", TrayContext.build("x TASK-32", all), "2026-12-14")
         assertTrue("Test all stories before UAT" in p && "Release 21 UAT" in p && "do not guess" in p)
