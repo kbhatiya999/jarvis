@@ -1,5 +1,7 @@
 package com.kbhatiya999.jarvis.living
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.draw.drawBehind
 import com.kbhatiya999.jarvis.observe
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -91,7 +93,7 @@ fun LivingShell(vm: JarvisViewModel) {
     val still = stealth || StageEnvironment.systemAnimationsOff(context)
     val reveal = rememberRevealState(if (still) RevealStyle.FADE else if (look.stage) RevealStyle.CURTAIN else RevealStyle.IRIS)
     val speed = RevealSpeed.of(settings.revealSpeed)
-    var routeKey by rememberSaveable { mutableStateOf(LivingRoute.Home.key) }
+    var routeKey by rememberSaveable { mutableStateOf(LivingRoute.Calendar.key) }
     val route = LivingRoute.of(routeKey)
     var backKeys by rememberSaveable { mutableStateOf("") }
     var burst by remember { mutableIntStateOf(0) }
@@ -104,6 +106,7 @@ fun LivingShell(vm: JarvisViewModel) {
     remember(vm) { install(vm.jarvis) }
     var settingsOpen by remember { mutableStateOf(false) }
     var peeking by remember { mutableStateOf(false) }
+    var planMode by rememberSaveable { mutableStateOf(false) }
     var doneCount by remember { mutableIntStateOf(LivingData.reads.todayDoneCount()) }
     val scope = rememberCoroutineScope()
     val player = rememberWorldPlayer()
@@ -121,7 +124,6 @@ fun LivingShell(vm: JarvisViewModel) {
             override fun open(route: LivingRoute) {
                 val from = LivingRoute.of(routeKey)
                 backKeys = if (route.isPage) (backKeys.split('|').filter { it.isNotEmpty() } + from.key).takeLast(8).joinToString("|") else ""
-                if (route == LivingRoute.Home) { routeKey = route.key; return }
                 if (from.workspace == route.workspace) { routeKey = route.key; return }
                 scope.launch {
                     reveal.play(RevealKind.SWITCH, speed, LivingLines.switchTo(look, route.workspace), LivingLines.cueFor(route.workspace), stealth, still, speak(LivingLines.cueFor(route.workspace))) { routeKey = route.key }
@@ -130,7 +132,7 @@ fun LivingShell(vm: JarvisViewModel) {
             override fun back() {
                 val stack = backKeys.split('|').filter { it.isNotEmpty() }
                 backKeys = stack.dropLast(1).joinToString("|")
-                routeKey = stack.lastOrNull() ?: LivingRoute.Home.key
+                routeKey = stack.lastOrNull() ?: LivingRoute.of(LivingRoute.of(routeKey).workspace).key
             }
             override fun done(row: TaskRow) {
                 val outcome = actions.done(row.id)
@@ -164,14 +166,14 @@ fun LivingShell(vm: JarvisViewModel) {
             "day-plan" -> LivingRoute.DayPlan
             "review" -> LivingRoute.Review
             "journal" -> LivingRoute.Journal
-            "item" -> vm.inspectedItemId?.let { LivingRoute.Item(it) } ?: LivingRoute.Home
+            "item" -> vm.inspectedItemId?.let { LivingRoute.Item(it) } ?: LivingRoute.Calendar
             "areas", "para" -> vm.paraFocus?.takeIf { it != "archive" }?.let { LivingRoute.Item(it) } ?: LivingRoute.Para
             "lists", "explore", "engage" -> LivingRoute.Engage
             "horizons" -> LivingRoute.Horizons
             "intray", "inbox" -> LivingRoute.InTray
             "chat" -> LivingRoute.Coach
-            "plan", "calendar" -> LivingRoute.Calendar
-            else -> LivingRoute.Home
+            "now", "today", "plan", "calendar", "mind" -> LivingRoute.Calendar
+            else -> LivingRoute.Calendar
         }
         vm.paraFocus = null
         backKeys = ""
@@ -194,7 +196,6 @@ fun LivingShell(vm: JarvisViewModel) {
     }
     // 86/3.3 the voice is told what is in front of them, as words
     LaunchedEffect(route, dataStamp, stealth) {
-        if (route == LivingRoute.Home) return@LaunchedEffect // the focus screen says it itself
         val seen = when (route) {
             LivingRoute.Calendar -> LivingData.reads.calendarDay(todayIso()).let { d -> d.appointments.map { it.title } + (d.missedHardDeadlines + d.hardDeadlines + d.dueTasks).map { it.title } }
             LivingRoute.Engage -> LivingData.reads.list(ListKind.NEXT_ACTIONS).sections.flatMap { s -> s.rows.map { it.title } }
@@ -241,12 +242,13 @@ fun LivingShell(vm: JarvisViewModel) {
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         reveal.play(RevealKind.OPEN, speed, LivingLines.greeting(look, hour), Cue.GREETING, stealth, still, speak(Cue.GREETING))
     }
-    BackHandler(enabled = peeking || route != LivingRoute.Home || captureOpen || queueOpen || sourcesOpen || settingsOpen) {
+    BackHandler(enabled = peeking || route.isPage || captureOpen || queueOpen || sourcesOpen || settingsOpen) {
         when { peeking -> peeking = false; settingsOpen -> settingsOpen = false; sourcesOpen -> sourcesOpen = false; captureOpen -> captureOpen = false; queueOpen -> queueOpen = false; else -> host.back() }
     }
 
     CompositionLocalProvider(LocalLook provides look, LocalStealth provides stealth) {
         BoxWithConstraints(Modifier.fillMaxSize().background(look.sky)) {
+            val wide = maxWidth >= 600.dp
             val posture = rememberPosture()
             val hingeTop = posture.hingeTopPx?.let { with(LocalDensity.current) { it.toDp() } }
             val mood = when {
@@ -271,28 +273,45 @@ fun LivingShell(vm: JarvisViewModel) {
             Box(
                 Modifier.fillMaxSize().let { if (hingeTop != null) it.padding(top = hingeTop) else it }
                     .revealMask(reveal.style) { reveal.progress.value }
-                    .background(if (peeking) Color.Transparent else if (route == LivingRoute.InTray || route == LivingRoute.Review) Color(0xE60B0B0F) else look.work), // 88/2.6 clarifying and reviewing dim the stage
+                    .background(if (peeking) Color.Transparent else look.work),
             ) {
                 if (!peeking) 
-                // the home runs edge to edge (its map must cover everything) and pads itself
-                Column(if (route == LivingRoute.Home) Modifier.fillMaxSize() else Modifier.fillMaxSize().safeDrawingPadding().padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 12.dp)) {
-                    // 88/1.1 no tabs: the home is one thing; a full list or page carries only its name, Close and the mic
-                    CompositionLocalProvider(LocalDataStamp provides dataStamp, LocalPointed provides pointed) {
-                        if (route == LivingRoute.Home) FocusHome(vm, host, stealth, { memory.settings.stealthMode = !stealth }, todayIso(), Modifier.weight(1f))
-                        else {
-                            PageBar(
-                                when (route) {
-                                    LivingRoute.InTray -> "Clarify"
-                                    LivingRoute.Review -> "Weekly review"
-                                    else -> route.workspace.label
-                                },
-                            ) { host.back() }
-                            Spacer(Modifier.height(10.dp))
-                            Pane(route, vm, host, Modifier.weight(1f).fillMaxWidth())
-                            Spacer(Modifier.height(8.dp))
-                            JarvisStrip(vm, host, captureOnly = true)
+                Column(Modifier.fillMaxSize().safeDrawingPadding().padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 12.dp)) {
+                    val barTitle = when {
+                        route == LivingRoute.InTray -> "Clarify"
+                        route == LivingRoute.Review -> "Weekly review"
+                        else -> route.workspace.label
+                    }
+                    TopBar(
+                        title = barTitle,
+                        wideMode = if (wide && !route.fullScreen) planMode else null,
+                        onMode = { planMode = it },
+                        route = route,
+                        vm = vm,
+                        host = host,
+                        stealth = stealth,
+                        onToggleStealth = { memory.settings.stealthMode = !stealth },
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        CompositionLocalProvider(LocalDataStamp provides dataStamp, LocalPointed provides pointed) {
+                            if (wide && !route.fullScreen) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                                // 87/1.3 Do: Calendar and Engage. Plan: PARA and Horizons. A page opens on the right.
+                                val left = if (planMode) LivingRoute.Para else LivingRoute.Calendar
+                                val right = when {
+                                    route.isPage -> route
+                                    planMode -> LivingRoute.Horizons
+                                    else -> LivingRoute.Engage
+                                }
+                                Pane(left, vm, host, Modifier.weight(1f))
+                                Pane(right, vm, host, Modifier.weight(1f))
+                            } else Pane(route, vm, host, Modifier.fillMaxSize())
                         }
                     }
+                    Spacer(Modifier.height(8.dp))
+                    val reflecting = route.fullScreen || route.workspace == Workspace.HORIZONS || (wide && planMode)
+                    CompositionLocalProvider(LocalDataStamp provides dataStamp) { JarvisStrip(vm, host, captureOnly = reflecting) }
+                    if (!route.fullScreen) Dock(route.workspace, host)
                 }
             }
             if (peeking && !stealth) Column(
@@ -352,7 +371,6 @@ private fun todayIso(): String = java.util.Calendar.getInstance().let {
 
 @Composable
 private fun Pane(route: LivingRoute, vm: JarvisViewModel, host: LivingHost, modifier: Modifier) = when (route) {
-    LivingRoute.Home -> Unit // drawn by the shell, which owns Stealth
     LivingRoute.Calendar -> CalendarPane(host, modifier)
     LivingRoute.Engage -> EngagePane(host, modifier)
     LivingRoute.Para -> ParaPane(host, modifier)
@@ -370,13 +388,177 @@ private fun Pane(route: LivingRoute, vm: JarvisViewModel, host: LivingHost, modi
     is LivingRoute.Item -> ItemPane(route.id, vm, host, modifier)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PageBar(title: String, onClose: () -> Unit) {
+private fun TopBar(
+    title: String,
+    route: LivingRoute,
+    vm: JarvisViewModel,
+    host: LivingHost,
+    stealth: Boolean,
+    onToggleStealth: () -> Unit,
+    wideMode: Boolean? = null,
+    onMode: (Boolean) -> Unit = {},
+) {
     val look = LocalLook.current
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = LivingType.title, color = look.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        LivingCompactButton("Close", onClick = onClose)
+    val stamp = LocalDataStamp.current
+    val tray = remember(stamp) { host.reads.inboxCount() }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // 87/1.3 unfolded: the Do / Plan switch takes the title's place
+            if (wideMode != null) Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                LivingFilterChip("Do", selected = !wideMode) { onMode(false) }
+                LivingFilterChip("Plan", selected = wideMode) { onMode(true) }
+            } else Column(Modifier.weight(1f)) {
+                // 89/1.2 title with what this place is for under it
+                Text(title, style = LivingType.title.copy(fontSize = 20.sp), color = look.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                subtitleOf(route)?.let { Text(it, style = LivingType.small, color = look.muted, maxLines = 1) }
+            }
+            // 87/1.1 the In-Tray badge, gone at zero; the sync queue lives inside the In-Tray
+            if (tray > 0 && route != LivingRoute.InTray) Row(
+                Modifier.clip(RoundedCornerShape(99.dp)).background(look.go.copy(alpha = 0.14f)).border(1.dp, look.go.copy(alpha = 0.6f), RoundedCornerShape(99.dp))
+                    .clickable(role = Role.Button, onClickLabel = "Open the In-Tray") { host.open(LivingRoute.InTray) }.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text("In-Tray", style = LivingType.small, color = look.go)
+                Box(Modifier.size(20.dp).clip(CircleShape).background(look.go), contentAlignment = Alignment.Center) { Text("$tray", fontSize = 11.sp, color = look.onGo, fontWeight = FontWeight.Medium) }
+            }
+            if (route.fullScreen) LivingCompactButton("Close") { host.back() }
+            LivingIconPill(
+                onClickLabel = "Search",
+                highlighted = route == LivingRoute.Search,
+                onClick = { host.open(LivingRoute.Search) },
+            ) { fg ->
+                val r = size.minDimension * 0.28f
+                val cx = size.width * 0.42f
+                val cy = size.height * 0.42f
+                drawCircle(fg, radius = r, center = Offset(cx, cy), style = Stroke(width = 1.8.dp.toPx()))
+                drawLine(
+                    fg,
+                    start = Offset(cx + r * 0.72f, cy + r * 0.72f),
+                    end = Offset(size.width * 0.84f, size.height * 0.84f),
+                    strokeWidth = 1.8.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+            }
+            LivingIconPill(
+                onClickLabel = if (stealth) "Show titles" else "Hide titles (Stealth)",
+                highlighted = stealth,
+                onClick = onToggleStealth,
+            ) { fg ->
+                val w = size.width
+                val h = size.height
+                drawOval(
+                    fg,
+                    topLeft = Offset(w * 0.10f, h * 0.26f),
+                    size = androidx.compose.ui.geometry.Size(w * 0.80f, h * 0.48f),
+                    style = Stroke(width = 1.6.dp.toPx()),
+                )
+                drawCircle(fg, radius = w * 0.13f, center = Offset(w * 0.5f, h * 0.5f))
+                if (stealth) {
+                    drawLine(
+                        fg,
+                        start = Offset(w * 0.18f, h * 0.82f),
+                        end = Offset(w * 0.82f, h * 0.18f),
+                        strokeWidth = 1.8.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+            LivingIconPill(
+                onClickLabel = "Settings",
+                onClick = { host.openSettings() },
+            ) { fg ->
+                val cx = size.width * 0.5f
+                val cy = size.height * 0.5f
+                val outerR = size.minDimension * 0.30f
+                drawCircle(fg, radius = outerR, center = Offset(cx, cy), style = Stroke(width = 1.7.dp.toPx()))
+                drawCircle(fg, radius = outerR * 0.35f, center = Offset(cx, cy))
+                for (i in 0 until 6) {
+                    val rad = (i * 60.0) * kotlin.math.PI / 180.0
+                    val cos = kotlin.math.cos(rad).toFloat()
+                    val sin = kotlin.math.sin(rad).toFloat()
+                    drawLine(
+                        fg,
+                        start = Offset(cx + cos * outerR * 0.95f, cy + sin * outerR * 0.95f),
+                        end = Offset(cx + cos * outerR * 1.38f, cy + sin * outerR * 1.38f),
+                        strokeWidth = 1.8.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+        }
+        if (look.stage && !stealth) LivingCompactButton("peek ›", modifier = Modifier.align(Alignment.End)) { host.peek() }
     }
+}
+
+/** 89/1.2 Icon tabs: icon over label; the active one is green with a line above it. */
+@Composable
+private fun Dock(selected: Workspace, host: LivingHost) {
+    val look = LocalLook.current
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp).drawBehind { drawLine(look.line, Offset(0f, 0f), Offset(size.width, 0f), 0.7.dp.toPx()) }) {
+        Workspace.entries.forEach { w ->
+            val on = w == selected
+            val fg = if (on) look.go else look.muted
+            Column(
+                Modifier.weight(1f).clickable(role = Role.Tab, onClickLabel = w.label) { host.open(LivingRoute.of(w)) }
+                    .drawBehind { if (on) drawLine(look.go, Offset(size.width * 0.3f, 1.dp.toPx()), Offset(size.width * 0.7f, 1.dp.toPx()), 2.5.dp.toPx()) }
+                    .padding(top = 9.dp, bottom = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Canvas(Modifier.size(22.dp)) { tabIcon(w, fg) }
+                Text(w.label, maxLines = 1, softWrap = false, fontSize = 12.sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal, color = fg, modifier = Modifier.padding(top = 3.dp))
+            }
+        }
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.tabIcon(w: Workspace, c: Color) {
+    val s = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+    val W = size.width; val H = size.height
+    when (w) {
+        Workspace.CALENDAR -> {
+            drawRoundRect(c, Offset(W * 0.14f, H * 0.2f), androidx.compose.ui.geometry.Size(W * 0.72f, H * 0.66f), androidx.compose.ui.geometry.CornerRadius(W * 0.08f), style = s)
+            drawLine(c, Offset(W * 0.14f, H * 0.4f), Offset(W * 0.86f, H * 0.4f), s.width)
+            drawLine(c, Offset(W * 0.34f, H * 0.1f), Offset(W * 0.34f, H * 0.28f), s.width, StrokeCap.Round)
+            drawLine(c, Offset(W * 0.66f, H * 0.1f), Offset(W * 0.66f, H * 0.28f), s.width, StrokeCap.Round)
+        }
+        Workspace.ENGAGE -> { // a bolt: doing
+            val p = androidx.compose.ui.graphics.Path().apply {
+                moveTo(W * 0.58f, H * 0.08f); lineTo(W * 0.24f, H * 0.56f); lineTo(W * 0.48f, H * 0.56f)
+                lineTo(W * 0.40f, H * 0.92f); lineTo(W * 0.76f, H * 0.42f); lineTo(W * 0.52f, H * 0.42f); close()
+            }
+            drawPath(p, c, style = s)
+        }
+        Workspace.PARA -> { // a tag
+            val p = androidx.compose.ui.graphics.Path().apply {
+                moveTo(W * 0.14f, H * 0.14f); lineTo(W * 0.52f, H * 0.14f); lineTo(W * 0.88f, H * 0.5f)
+                lineTo(W * 0.52f, H * 0.86f); lineTo(W * 0.14f, H * 0.5f); close()
+            }
+            drawPath(p, c, style = s)
+            drawCircle(c, W * 0.06f, Offset(W * 0.32f, H * 0.32f))
+        }
+        Workspace.HORIZONS -> { // a sunrise
+            drawArc(c, 180f, 180f, false, Offset(W * 0.26f, H * 0.36f), androidx.compose.ui.geometry.Size(W * 0.48f, H * 0.48f), style = s)
+            drawLine(c, Offset(W * 0.08f, H * 0.62f), Offset(W * 0.92f, H * 0.62f), s.width, StrokeCap.Round)
+            drawLine(c, Offset(W * 0.5f, H * 0.08f), Offset(W * 0.5f, H * 0.22f), s.width, StrokeCap.Round)
+            drawLine(c, Offset(W * 0.16f, H * 0.3f), Offset(W * 0.24f, H * 0.38f), s.width, StrokeCap.Round)
+            drawLine(c, Offset(W * 0.84f, H * 0.3f), Offset(W * 0.76f, H * 0.38f), s.width, StrokeCap.Round)
+            drawLine(c, Offset(W * 0.3f, H * 0.8f), Offset(W * 0.7f, H * 0.8f), s.width, StrokeCap.Round)
+        }
+    }
+}
+
+private fun subtitleOf(route: LivingRoute): String? = when (route) {
+    LivingRoute.Calendar -> "Hard landscape"
+    LivingRoute.Engage -> "Next actions"
+    LivingRoute.Para -> "Projects, areas, resources"
+    LivingRoute.Horizons -> "Altitude & review"
+    else -> null
 }
 
 private val Workspace.label get() = when (this) {

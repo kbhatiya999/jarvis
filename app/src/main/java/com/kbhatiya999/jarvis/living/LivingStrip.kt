@@ -1,6 +1,7 @@
 package com.kbhatiya999.jarvis.living
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,10 +71,9 @@ fun JarvisStrip(vm: JarvisViewModel, host: LivingHost, captureOnly: Boolean = fa
         val passed = skipped.split('|').toSet()
         host.reads.list(ListKind.NEXT_ACTIONS).sections.asSequence().flatMap { it.rows }.firstOrNull { it.actionable && it.id !in passed }
     }
-    val shape = RoundedCornerShape(26.dp)
+    val shape = RoundedCornerShape(14.dp) // 89/1.3 a bordered Monolith panel
     Column(
-        // 88/2.1 no panel: the strip fades up out of the dark floor
-        Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, look.sky.copy(alpha = 0.85f)))).padding(10.dp),
+        Modifier.fillMaxWidth().clip(shape).background(look.card).border(1.dp, look.line, shape).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open chat") {
@@ -87,8 +87,12 @@ fun JarvisStrip(vm: JarvisViewModel, host: LivingHost, captureOnly: Boolean = fa
                 next == null -> "Nothing waiting. Tap to talk it through."
                 else -> safe(next.title)
             }
-            if (!wake.awake && !captureOnly && next != null) Text("NEXT ACTION" + (contextOf(next.id)?.let { " · $it" } ?: ""), style = LivingType.small, color = look.accent)
-            Text(line, style = LivingType.body.copy(fontWeight = FontWeight.Medium), color = look.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (!wake.awake && !captureOnly && next != null) Text("NEXT ACTION" + (contextOf(next.id)?.let { " · $it" } ?: ""), style = LivingType.small, color = look.muted)
+            // 89/1.3 the coach's line with a live green dot
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(look.go))
+                Text(line, style = LivingType.body.copy(fontWeight = FontWeight.Medium), color = look.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
             val second = when {
                 wake.awake || captureOnly -> null
                 clash != null -> clash
@@ -100,18 +104,19 @@ fun JarvisStrip(vm: JarvisViewModel, host: LivingHost, captureOnly: Boolean = fa
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (next != null && !captureOnly) {
-                LivingButton("Start", primary = true, tone = LivingTone.GO) { host.note(host.actions.move(next.id, "today")); tick++ }
+                LivingButton("Start", primary = true, tone = LivingTone.GO, icon = "▶") { host.note(host.actions.move(next.id, "today")); tick++ }
                 LivingButton("Not this") { notThis = next }
             }
             Spacer(Modifier.weight(1f))
             Box(
-                Modifier.size(48.dp).clip(CircleShape).background(if (wake.awake) look.go else look.accent)
+                // 89/1.3 the mic: a gold ring, filled green while listening
+                Modifier.size(48.dp).clip(CircleShape).background(if (wake.awake) look.go else look.accent.copy(alpha = 0.16f)).border(2.dp, if (wake.awake) look.go else look.accent, CircleShape)
                     .clickable(role = Role.Button, onClickLabel = if (wake.awake) "Stop listening" else "Talk to Jarvis") { wake.onTap() }
                     .semantics { contentDescription = "Microphone" },
                 contentAlignment = Alignment.Center,
-            ) { MicGlyph(look.onAccent) }
+            ) { MicGlyph(if (wake.awake) look.onGo else look.accent) }
             Box(
-                Modifier.size(48.dp).clip(CircleShape).background(look.card).clickable(role = Role.Button, onClickLabel = "Quick capture") { host.capture() },
+                Modifier.size(40.dp).clip(CircleShape).border(1.dp, look.line, CircleShape).clickable(role = Role.Button, onClickLabel = "Quick capture") { host.capture() },
                 contentAlignment = Alignment.Center,
             ) { Text("+", fontSize = 24.sp, color = look.text) }
         }
@@ -125,7 +130,7 @@ fun JarvisStrip(vm: JarvisViewModel, host: LivingHost, captureOnly: Boolean = fa
 }
 
 @Composable
-internal fun MicGlyph(color: Color) = androidx.compose.foundation.Canvas(Modifier.size(22.dp)) {
+private fun MicGlyph(color: Color) = androidx.compose.foundation.Canvas(Modifier.size(22.dp)) {
     val w = size.width
     val h = size.height
     val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)

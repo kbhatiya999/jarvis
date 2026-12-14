@@ -42,6 +42,7 @@ private data class EngageFilter(val maxMinutes: Int? = null, val energy: String?
  * 87/2.2 Engage (GTD · execution): current commitments only, never Someday. Next by the owner's contexts with a Filter sheet, Waiting with
  * Follow up, Checklists with Reset. Rows are calm: a tick to finish, a tap to open; Not this lives on the Jarvis strip.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun EngagePane(host: LivingHost, modifier: Modifier = Modifier) {
     val look = LocalLook.current
@@ -72,18 +73,19 @@ fun EngagePane(host: LivingHost, modifier: Modifier = Modifier) {
         when (EngageView.entries.first { it.label == name }) {
             EngageView.NEXT -> {
                 LayerTag(Layer.NEXT_ACTIONS)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(end = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // 89/1.4 contexts wrap as outlined chips, Filter on the right
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                    androidx.compose.foundation.layout.FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         LivingFilterChip("All", selected = context == null) { context = null }
-                        contexts.forEach { c -> LivingFilterChip(c, selected = context == c) { context = c } }
+                        contexts.forEach { c -> LivingFilterChip("@$c", selected = context == c) { context = c } }
                     }
-                    LivingCompactButton(if (filter.any) "Filter ·" else "Filter", highlighted = filter.any) { filterOpen = true }
+                    LivingCompactButton(if (filter.any) "≡ Filter ·" else "≡ Filter", highlighted = filter.any) { filterOpen = true }
                 }
                 val shown = rows.filter { (context == null || it.context == context) && filter.keeps(it) }
                 if (shown.isEmpty()) LivingCard { Text(if (rows.isEmpty()) "No next actions. Clarify the In-Tray to make some." else "Nothing here for this context.", style = LivingType.body, color = look.muted) }
                 shown.forEach { r ->
                     Row(
-                        Modifier.fillMaxWidth().pointed(r.id).clickable(role = Role.Button) { host.open(LivingRoute.Item(r.id)) }.padding(vertical = 6.dp),
+                        Modifier.fillMaxWidth().pointed(r.id).clickable(role = Role.Button) { host.open(LivingRoute.Item(r.id)) }.hairline(look.line).padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -91,14 +93,12 @@ fun EngagePane(host: LivingHost, modifier: Modifier = Modifier) {
                         Column(Modifier.weight(1f)) {
                             Text(safe(r.title), style = LivingType.body, color = look.text)
                             if (!stealth) {
-                                val meta = listOfNotNull(r.minutes?.let { "$it min" }, r.energy?.let { "$it energy" }, if (r.priority >= 2) "high" else null).joinToString(" · ")
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    // tapping the project tag shows that project only
-                                    r.project?.let { p -> LivingCompactButton(p) { filter = filter.copy(projectId = r.projectId) } }
-                                    if (meta.isNotEmpty()) Text(meta, style = LivingType.small, color = look.muted)
-                                }
+                                val meta = listOfNotNull(r.project, r.minutes?.let { "$it min" }, r.energy?.let { "$it energy" }, if (r.priority >= 2) "high" else null).joinToString(" · ")
+                                if (meta.isNotEmpty()) Text(meta, style = LivingType.small, color = look.muted)
                             }
                         }
+                        // tapping the project tag shows that project only
+                        if (!stealth && r.project != null) LivingCompactButton("Project", highlighted = true) { filter = filter.copy(projectId = r.projectId) }
                     }
                 }
             }

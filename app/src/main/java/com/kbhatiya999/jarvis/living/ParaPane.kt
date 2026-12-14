@@ -54,8 +54,6 @@ fun ParaPane(host: LivingHost, modifier: Modifier = Modifier, openFolder: String
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // 88/2.3 ▢ marks a PARA container, never something to tick
-                Text("▢", style = LivingType.body, color = look.muted)
                 Column(Modifier.weight(1f)) {
                     Text(safe(f.title), style = LivingType.body, color = look.text)
                     if (!stealth) {

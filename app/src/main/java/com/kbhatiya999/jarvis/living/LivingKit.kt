@@ -9,10 +9,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,7 +45,7 @@ import com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry
 
 /*
  * 84/1.2 The shared look of the living UI. Every lane draws with these so the screens read as one system:
- * 88/2.1 zero widgets: no cards, borders, chips or boxed buttons. Words float on the dimmed stage; only the go action is a pill.
+ * a near-opaque work layer, serif headings, quiet cards, pill buttons sized to their words (never full width).
  */
 
 /** Which world and which voice: Default Jarvis (night sky, iris) or a stage persona such as MJ (stadium, curtains). */
@@ -58,12 +57,12 @@ data class LivingLook(
     val work: Color = Color(0x80060810),
     val text: Color = Color(0xFFF4F2EC),
     val muted: Color = Color(0xFFA8A9B4),
-    val card: Color = Color(0x00000000), // 88/2.1 no boxes
-    val line: Color = Color(0x22FFFFFF),
+    val card: Color = Color(0xE6121214), // 89/1.1 Monolith: near-black surfaces
+    val line: Color = Color(0x29FFFFFF),
     val warn: Color = Color(0xFFFF9B8A),
-    val sheet: Color = Color(0xEB0B0B0F), // 88/2.1 a smoked veil, not a grey sheet
-    val go: Color = Color(0xFF66E3A4),
-    val onGo: Color = Color(0xFF071F14),
+    val sheet: Color = Color(0xFF111113),
+    val go: Color = Color(0xFF2FBF71),
+    val onGo: Color = Color(0xFFFFFFFF),
     val move: Color = Color(0xFF8FB8FF),
     val onMove: Color = Color(0xFF081426),
     val onWarn: Color = Color(0xFF280B07),
@@ -128,13 +127,14 @@ fun LivingHeader(title: String, subtitle: String? = null, modifier: Modifier = M
 
 @Composable
 fun LivingCard(modifier: Modifier = Modifier, highlight: Boolean = false, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    // 88/2.1 a group of words in open space: breathing room instead of a box; a highlight is a thin gold thread on the left
+    // 89/1.1 a quiet near-black surface with a hairline border and small corners
     val look = LocalLook.current
+    val shape = RoundedCornerShape(12.dp)
     Column(
-        modifier.fillMaxWidth()
+        modifier.fillMaxWidth().clip(shape).background(look.card)
+            .border(1.dp, if (highlight) look.go.copy(alpha = 0.7f) else look.line, shape)
             .let { if (onClick != null) it.clickable(role = Role.Button, onClick = onClick) else it }
-            .let { if (highlight) it.drawBehind { drawLine(look.accent, Offset(0f, 4.dp.toPx()), Offset(0f, size.height - 4.dp.toPx()), 2.dp.toPx()) }.padding(start = 12.dp) else it }
-            .padding(vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         content = content,
     )
 }
@@ -149,34 +149,30 @@ fun LivingButton(
     primary: Boolean = false,
     tone: LivingTone = LivingTone.NEUTRAL,
     modifier: Modifier = Modifier,
+    icon: String? = null,
     onClick: () -> Unit,
 ) {
-    // 88/2.1 only the primary action is a pill; everything else is a word in its purpose colour
+    // 89/1.1 the main action is a filled pill; the rest are outlined, tinted by purpose
     val look = LocalLook.current
     val colour = when (tone) {
         LivingTone.GO -> look.go
         LivingTone.MOVE -> look.move
         LivingTone.DESTRUCTIVE -> look.warn
-        LivingTone.NEUTRAL -> look.accent
+        LivingTone.NEUTRAL -> if (primary) look.go else look.text
     }
-    val onColour = when (tone) {
-        LivingTone.GO -> look.onGo
-        LivingTone.MOVE -> look.onMove
-        LivingTone.DESTRUCTIVE -> look.onWarn
-        LivingTone.NEUTRAL -> look.onAccent
-    }
-    Box(
-        modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(99.dp))
-            .let { if (primary) it.background(colour) else it }
+    val shape = RoundedCornerShape(8.dp)
+    Row(
+        modifier.heightIn(min = 38.dp).clip(shape)
+            .background(if (primary) colour else look.card)
+            .border(1.dp, if (primary) colour else if (tone == LivingTone.NEUTRAL) look.line else colour.copy(alpha = 0.55f), shape)
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
-            .padding(horizontal = if (primary) 14.dp else 6.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        Text(
-            label,
-            style = LivingType.body.copy(fontSize = 15.sp, fontWeight = if (primary) FontWeight.Medium else FontWeight.Normal),
-            color = if (primary) onColour else if (tone == LivingTone.NEUTRAL) look.text else colour,
-        )
+        val fg = if (primary) (if (tone == LivingTone.NEUTRAL || tone == LivingTone.GO) look.onGo else Color(0xFF0B0B0F)) else if (tone == LivingTone.NEUTRAL) look.text else colour
+        icon?.let { Text(it, style = LivingType.body.copy(fontSize = 15.sp), color = if (primary) fg else if (tone == LivingTone.NEUTRAL) look.muted else colour) }
+        Text(label, style = LivingType.body.copy(fontSize = 14.sp, fontWeight = if (primary) FontWeight.Medium else FontWeight.Normal), color = fg, maxLines = 1)
     }
 }
 
@@ -188,13 +184,18 @@ fun LivingCompactButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    // 88/2.1 a small word, gold when it asks for attention
+    // 89/1.1 small outlined tag; green when it asks for attention
     val look = LocalLook.current
+    val shape = RoundedCornerShape(8.dp)
     Box(
-        modifier.heightIn(min = 36.dp).clickable(role = Role.Button, onClickLabel = label, onClick = onClick).padding(horizontal = 4.dp, vertical = 6.dp),
+        modifier.heightIn(min = 30.dp).clip(shape)
+            .background(if (highlighted) look.go.copy(alpha = 0.14f) else Color.Transparent)
+            .border(1.dp, if (highlighted) look.go.copy(alpha = 0.7f) else look.line, shape)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = LivingType.small.copy(fontWeight = FontWeight.Medium), color = if (highlighted) look.accent else look.muted)
+        Text(label, style = LivingType.small.copy(fontWeight = FontWeight.Medium), color = if (highlighted) look.go else look.text)
     }
 }
 
@@ -231,10 +232,18 @@ fun LivingDatePill(
 ) {
     val look = LocalLook.current
     val shape = RoundedCornerShape(16.dp)
-    val bg = Color.Transparent // 88/2.1 no boxes
-    val borderColor = Color.Transparent
-    val dayFg = if (selected) look.accent else if (isToday) look.text else look.text.copy(alpha = 0.6f)
-    val subFg = if (selected) look.accent else look.muted
+    val bg = when {
+        selected -> look.accent
+        isToday -> look.card
+        else -> Color.Transparent
+    }
+    val borderColor = when {
+        selected -> look.accent
+        isToday -> look.accent.copy(alpha = 0.55f)
+        else -> look.line
+    }
+    val dayFg = if (selected) look.onAccent else look.text
+    val subFg = if (selected) look.onAccent.copy(alpha = 0.85f) else look.muted
     Column(
         Modifier
             .clip(shape)
@@ -253,7 +262,7 @@ fun LivingDatePill(
             Spacer(Modifier.height(4.dp))
             Box(
                 Modifier.size(4.dp).clip(CircleShape)
-                    .background(if (hasItems) look.accent else Color.Transparent),
+                    .background(if (hasItems) (if (selected) look.onAccent else look.accent) else Color.Transparent),
             )
         }
     }
@@ -275,8 +284,8 @@ fun LivingTickCircle(
     ) {
         Canvas(Modifier.size(20.dp)) {
             drawCircle(
-                color = look.go.copy(alpha = 0.85f),
-                style = Stroke(width = 2.dp.toPx()),
+                color = look.text.copy(alpha = 0.7f), // 89/1.1 ○ is a quiet outline
+                style = Stroke(width = 1.6.dp.toPx()),
             )
         }
     }
@@ -310,22 +319,41 @@ fun LivingFilterChip(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    // 88/2.1 a word that glows when picked and sits in mist when not; the picked one gets a light-filament underline
+    // 89/1.1 outlined chip; the picked one glows green
     val look = LocalLook.current
+    val shape = RoundedCornerShape(8.dp)
     Box(
-        modifier.heightIn(min = 36.dp).clickable(role = Role.Tab, onClickLabel = label, onClick = onClick)
-            .drawBehind { if (selected) drawLine(look.accent, Offset(4.dp.toPx(), size.height - 6.dp.toPx()), Offset(size.width - 4.dp.toPx(), size.height - 6.dp.toPx()), 2.dp.toPx()) }
-            .padding(horizontal = 4.dp, vertical = 8.dp),
+        modifier.heightIn(min = 32.dp).clip(shape)
+            .background(if (selected) look.go.copy(alpha = 0.16f) else Color.Transparent)
+            .border(1.dp, if (selected) look.go.copy(alpha = 0.75f) else look.line, shape)
+            .clickable(role = Role.Tab, onClickLabel = label, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            label,
-            style = LivingType.body.copy(fontSize = 14.sp, fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal),
-            color = if (selected) look.text else look.text.copy(alpha = 0.55f),
-            maxLines = 1,
-        )
+        Text(label, style = LivingType.small.copy(fontSize = 13.5.sp, fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal),
+            color = if (selected) look.go else look.text.copy(alpha = 0.85f), maxLines = 1)
     }
 }
+
+/** 89/1.4 Text tabs inside a screen (Next, Waiting, Checklists): the picked one is white with a green line under it. */
+@Composable
+fun LivingSubTabs(names: kotlin.collections.List<String>, selected: Int, onPick: (Int) -> Unit) {
+    val look = LocalLook.current
+    Row(Modifier.fillMaxWidth().drawBehind { drawLine(look.line, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }) {
+        names.forEachIndexed { i, n ->
+            val on = i == selected
+            Box(
+                Modifier.weight(1f).clickable(role = Role.Tab, onClickLabel = n) { onPick(i) }
+                    .drawBehind { if (on) drawLine(look.go, Offset(size.width * 0.15f, size.height - 1.dp.toPx()), Offset(size.width * 0.85f, size.height - 1.dp.toPx()), 2.dp.toPx()) }
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(n, style = LivingType.body.copy(fontSize = 14.sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal), color = if (on) look.text else look.muted) }
+        }
+    }
+}
+
+/** 89/1.4 A hairline under a list row. */
+fun Modifier.hairline(color: Color): Modifier = drawBehind { drawLine(color, Offset(0f, size.height), Offset(size.width, size.height), 0.7.dp.toPx()) }
 
 /** 86/1.4 Tick box for Checklist lines. */
 @Composable
@@ -385,20 +413,8 @@ fun <T> LivingChips(options: kotlin.collections.List<Pair<T, String>>, selected:
 
 /** A text field in the living look. */
 @Composable
-fun LivingField(value: String, onChange: (String) -> Unit, hint: String, lines: Int = 1) {
-    // 88/2.1 a glowing underline, not a box
-    val look = LocalLook.current
-    BasicTextField(
-        value, onChange,
-        Modifier.fillMaxWidth().padding(top = 10.dp)
-            .drawBehind { drawLine(look.accent.copy(alpha = 0.7f), Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
-            .padding(vertical = 8.dp),
-        textStyle = LivingType.body.copy(color = look.text),
-        cursorBrush = SolidColor(look.accent),
-        minLines = lines, maxLines = maxOf(lines, 8), singleLine = lines == 1,
-        decorationBox = { inner -> Box { if (value.isEmpty()) Text(hint, style = LivingType.body, color = look.muted); inner() } },
-    )
-}
+fun LivingField(value: String, onChange: (String) -> Unit, hint: String, lines: Int = 1) =
+    OutlinedTextField(value, onChange, Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = { Text(hint) }, minLines = lines, maxLines = maxOf(lines, 8), singleLine = lines == 1)
 
 /** A scrolling page over a workspace, with Back. */
 @Composable

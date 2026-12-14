@@ -10,13 +10,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -24,8 +25,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 /*
- * 87/5.1 One thing per screen (owner, 2026-12-14): a tab is a stack of pages, swipe up for the next. The row of names says where you
- * are and jumps there; the line at the bottom says what comes next. A page longer than the screen scrolls first, then turns.
+ * 87/5.1 + 89/1.4 A tab holds a few pages (Day, Week, Month; Next, Waiting, Checklists). Text tabs on top say where you are and switch;
+ * a sideways swipe does the same.
  */
 
 @Composable
@@ -33,23 +34,16 @@ fun rememberSwipePages(names: List<String>): PagerState = rememberPagerState(pag
 
 @Composable
 fun SwipePages(names: List<String>, state: PagerState, modifier: Modifier = Modifier, page: @Composable (String) -> Unit) {
-    val look = LocalLook.current
+    // 89/1.4 Monolith: text tabs with a green line under the picked one; pages slide sideways
     val scope = rememberCoroutineScope()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (names.size <= 4) LivingSubTabs(names, state.currentPage) { i -> scope.launch { state.animateScrollToPage(i) } }
+        else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             names.forEachIndexed { i, name -> LivingFilterChip(name, selected = state.currentPage == i) { scope.launch { state.animateScrollToPage(i) } } }
         }
-        VerticalPager(state, Modifier.weight(1f).fillMaxWidth(), key = { names.getOrElse(it) { _ -> "" } }) { i ->
-            val name = names.getOrNull(i) ?: return@VerticalPager
-            Column(Modifier.fillMaxSize()) {
-                Column(Modifier.weight(1f).fillMaxWidth()) { page(name) }
-                names.getOrNull(i + 1)?.let { next ->
-                    Text(
-                        "↑  $next", style = LivingType.small, color = look.muted, textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Next: $next") { scope.launch { state.animateScrollToPage(i + 1) } }.padding(vertical = 8.dp),
-                    )
-                }
-            }
+        HorizontalPager(state, Modifier.weight(1f).fillMaxWidth(), key = { names.getOrElse(it) { _ -> "" } }, verticalAlignment = Alignment.Top) { i ->
+            val name = names.getOrNull(i) ?: return@HorizontalPager
+            Column(Modifier.fillMaxSize()) { page(name) }
         }
     }
 }

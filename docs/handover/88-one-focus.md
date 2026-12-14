@@ -1,5 +1,8 @@
 # 88 One focus: no tabs, one thing on screen (owner, 2026-12-14)
 
+**Replaced the same day by [89](89-monolith.md):** the owner found the empty home did nothing visible and chose the Monolith Neo-Tactile
+style with tabs. All of 88 was reverted in code; this page is kept as the record.
+
 ## 88/1.1 The focus screen and the hidden map
 
 The home is one thing and the mic. Swipe sideways for the place, up or down for the next thing, tap for actions, press and hold for the map,

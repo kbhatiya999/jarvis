@@ -1,20 +1,21 @@
 package com.kbhatiya999.jarvis.living
 
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.border
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.height
-import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
@@ -54,72 +55,75 @@ fun HorizonsPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
     var editing by remember { mutableStateOf<Int?>(null) }
     var draft by remember { mutableStateOf("") }
     var addTo by remember { mutableStateOf<ProjectIndexRow?>(null) }
-    // 88/2.4 one gold thread from H5 to H1: purpose, vision and goals folded, areas and projects open; Someday after the thread
-    val reviewDue = remember(stamp) { host.reads.calendarDay(java.time.LocalDate.now().toString()).reviewDue != null }
+    // 89/1.5 one list, top to bottom: the review, H5 to H1 as rows that open in place, then Someday
+    val reviewDue = remember(stamp) { host.reads.calendarDay(java.time.LocalDate.now().toString()).reviewDue }
     var openAreas by rememberSaveable { mutableStateOf(true) }
     var openProjects by rememberSaveable { mutableStateOf(true) }
-    @Composable fun level(tag: String, name: String, on: Boolean, toggle: () -> Unit, body: @Composable () -> Unit) {
-        Column(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
-            Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = if (on) "Fold $name" else "Open $name", onClick = toggle).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(12.dp).clip(CircleShape).background(if (on) look.accent else look.sky).border(1.5.dp, look.accent, CircleShape))
-                Text(tag, style = LivingType.small, color = look.muted, modifier = Modifier.padding(start = 16.dp, end = 8.dp))
-                Text(name, style = LivingType.body, color = look.text)
+    var openSomeday by rememberSaveable { mutableStateOf(false) }
+    @Composable fun section(name: String, on: Boolean, toggle: () -> Unit, body: @Composable () -> Unit) {
+        Column(Modifier.fillMaxWidth().hairline(look.line)) {
+            Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = if (on) "Fold $name" else "Open $name", onClick = toggle).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(name, style = LivingType.body.copy(fontWeight = FontWeight.Medium), color = look.text, modifier = Modifier.weight(1f))
+                Text(if (on) "⌄" else "+", style = LivingType.body, color = look.muted)
             }
-            androidx.compose.animation.AnimatedVisibility(on) { Column(Modifier.padding(start = 28.dp)) { body() } }
+            if (on) Column(Modifier.padding(start = 14.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { body() }
         }
     }
     Column(modifier.verticalScroll(rememberScrollState())) {
-        LayerTag(Layer.HORIZONS)
-        if (reviewDue) Text("Weekly review due · Start", style = LivingType.body, color = look.amber,
-            modifier = Modifier.clickable(role = Role.Button) { host.open(LivingRoute.Review) }.padding(vertical = 12.dp))
-        else Text("Weekly review", style = LivingType.body, color = look.muted, modifier = Modifier.clickable(role = Role.Button) { host.open(LivingRoute.Review) }.padding(vertical = 12.dp))
-        Column(Modifier.fillMaxWidth().padding(top = 8.dp).drawBehind {
-            drawLine(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(look.accent, look.accent.copy(alpha = 0.15f))), Offset(6.dp.toPx(), 12.dp.toPx()), Offset(6.dp.toPx(), size.height), 1.5.dp.toPx())
-        }) {
-            notes.sortedByDescending { it.level }.forEach { n ->
-                val name = when (n.level) { 5 -> "Purpose"; 4 -> "Vision, 3 to 5 years"; else -> "Goals, 1 to 2 years" }
-                level("H${n.level}", name, n.level in open, { open = if (n.level in open) open - n.level else open + n.level }) {
-                    if (editing == n.level) {
-                        LivingField(draft, { draft = it }, "Write it in your words", lines = 3)
-                        LivingButtons {
-                            LivingButton("Save", primary = true, tone = LivingTone.GO) { host.note(LivingV2.actions.setHorizon(n.level, draft.trim())); editing = null; tick++ }
-                            LivingButton("Cancel") { editing = null }
-                        }
-                    } else {
-                        Text(if (n.text.isBlank()) "Not written yet." else if (stealth) "Task" else n.text, style = LivingType.body, color = look.text.copy(alpha = 0.78f))
-                        LivingCompactButton("Edit") { draft = n.text; editing = n.level }
-                    }
+        LivingCard(onClick = { host.open(LivingRoute.Review) }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Weekly Review", style = LivingType.body.copy(fontWeight = FontWeight.Medium), color = look.text)
+                    Text(if (reviewDue != null) "Due" else "Keeps every list true", style = LivingType.small, color = if (reviewDue != null) look.amber else look.muted)
                 }
+                LivingButton("Start", primary = true, tone = LivingTone.GO) { host.open(LivingRoute.Review) }
             }
-            level("H2", "Areas · ${areas.size}", openAreas, { openAreas = !openAreas }) {
-                areas.forEach { a ->
-                    val when_ = a.reviewedMs?.let { "reviewed " + java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date(it)) } ?: "never reviewed"
-                    Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { host.open(LivingRoute.Area(a.id)) }.padding(vertical = 7.dp)) {
-                        Text(safe(a.title), style = LivingType.body, color = look.text)
-                        Text(listOfNotNull(a.standard?.takeIf { !stealth }, when_).joinToString(" · "), style = LivingType.small, color = look.muted)
-                        if (a.stalled > 0) Text("${a.stalled} stalled", style = LivingType.small, color = look.amber)
+        }
+        Spacer(Modifier.height(6.dp))
+        notes.sortedByDescending { it.level }.forEach { n ->
+            val name = when (n.level) { 5 -> "H5 · Purpose"; 4 -> "H4 · Vision (3–5y)"; else -> "H3 · Goals (1–2y)" }
+            section(name, n.level in open, { open = if (n.level in open) open - n.level else open + n.level }) {
+                if (editing == n.level) {
+                    LivingField(draft, { draft = it }, "Write it in your words", lines = 3)
+                    LivingButtons {
+                        LivingButton("Save", primary = true, tone = LivingTone.GO) { host.note(LivingV2.actions.setHorizon(n.level, draft.trim())); editing = null; tick++ }
+                        LivingButton("Cancel") { editing = null }
                     }
-                }
-            }
-            val focused = projects.count { it.focus }
-            level("H1", "Projects · ${projects.size} · $focused of 8 in focus", openProjects, { openProjects = !openProjects }) {
-                projects.forEach { p ->
-                    Row(Modifier.fillMaxWidth().pointed(p.id).clickable(role = Role.Button) { if (p.hasFolder) host.open(LivingRoute.Project(p.id)) else addTo = p }.padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(if (p.focus) "★" else "☆", color = if (p.focus) look.accent else look.muted, modifier = Modifier.clickable(role = Role.Button, onClickLabel = "Focus") { host.note(LivingV2.actions.setFocus(p.id, !p.focus)); tick++ }.padding(6.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(safe(p.title), style = LivingType.body, color = look.text)
-                            if (p.stalled) Text("Stalled · no next action, waiting or date", style = LivingType.small, color = look.amber)
-                            else if (!stealth) p.next?.let { Text("Next: $it", style = LivingType.small, color = look.muted) }
-                        }
-                    }
+                } else {
+                    Text(if (n.text.isBlank()) "Not written yet." else if (stealth) "Task" else n.text, style = LivingType.body, color = look.muted)
+                    LivingCompactButton("Edit") { draft = n.text; editing = n.level }
                 }
             }
         }
-        LayerTag(Layer.SOMEDAY, Modifier.padding(top = 18.dp))
-        if (someday.isEmpty()) Text("Nothing incubating.", style = LivingType.small, color = look.muted)
-        someday.forEach { LivingRow(it.title, it.detail) { host.open(LivingRoute.Item(it.id)) } }
-        LivingButtons { LivingButton("Journal") { host.open(LivingRoute.Journal) } }
+        section("H2 · Areas of Focus", openAreas, { openAreas = !openAreas }) {
+            areas.forEach { a ->
+                val when_ = a.reviewedMs?.let { "reviewed " + java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date(it)) } ?: "never reviewed"
+                Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { host.open(LivingRoute.Area(a.id)) }) {
+                    Text(safe(a.title), style = LivingType.body, color = look.text)
+                    Text("${a.stalled} stalled · $when_", style = LivingType.small, color = look.muted)
+                }
+            }
+        }
+        val focused = projects.count { it.focus }
+        section("H1 · Projects · $focused of 8 Focused", openProjects, { openProjects = !openProjects }) {
+            projects.forEach { p ->
+                Row(Modifier.fillMaxWidth().pointed(p.id).clickable(role = Role.Button) { if (p.hasFolder) host.open(LivingRoute.Project(p.id)) else addTo = p },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (p.focus) "★" else "☆", color = if (p.focus) look.amber else look.muted, modifier = Modifier.clickable(role = Role.Button, onClickLabel = "Focus") { host.note(LivingV2.actions.setFocus(p.id, !p.focus)); tick++ }.padding(4.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(safe(p.title), style = LivingType.body, color = look.text)
+                        if (!stealth && !p.stalled) p.next?.let { Text("Next: $it", style = LivingType.small, color = look.muted) }
+                    }
+                    if (p.stalled) Text("Stalled · No next action", style = LivingType.small, color = look.amber,
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(look.amber.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 3.dp))
+                }
+            }
+        }
+        section("Someday / Maybe", openSomeday, { openSomeday = !openSomeday }) {
+            if (someday.isEmpty()) Text("Nothing incubating.", style = LivingType.small, color = look.muted)
+            someday.forEach { s -> Text(safe(s.title), style = LivingType.body, color = look.text, modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { host.open(LivingRoute.Item(s.id)) }) }
+            LivingCompactButton("Journal") { host.open(LivingRoute.Journal) }
+        }
     }
     addTo?.let { p ->
         androidx.compose.material3.AlertDialog(
@@ -136,7 +140,7 @@ fun HorizonsPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
     }
 }
 
-private enum class TrayStep { ASK, YES, NO, CONTEXT, CALENDAR, WAITING, PROJECT, TICKLER, TRASH }
+private enum class TrayStep { ASK, YES, NO, CONTEXT, CALENDAR, WAITING, PROJECT, TICKLER, TRASH, REFERENCE }
 
 /**
  * 87/3.1 In-Tray (GTD · capture and clarify), full screen: one item at a time. Actionable? switches between the Yes and No routes at any
@@ -172,44 +176,58 @@ fun InTrayPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
             host.note(LivingV2.actions.clarify(item.id, item.title, how))
             done = done + item.id; step = TrayStep.ASK; a = ""; b = ""
         }
-        // 88/2.6 a thin gold line fills as the In-Tray empties; the capture floats in the dimmed stage
-        val at = items.size - left.size + 1
-        Text("$at of ${items.size}", style = LivingType.small, color = look.muted)
-        Box(Modifier.fillMaxWidth().height(2.dp).background(look.line)) { Box(Modifier.fillMaxWidth(at / items.size.toFloat()).height(2.dp).background(look.accent)) }
-        Column(Modifier.padding(top = 28.dp, bottom = 8.dp)) {
-            Text(safe(item.title), style = LivingType.hero.copy(fontSize = 28.sp, lineHeight = 34.sp), color = look.text)
-            item.detail?.let { Text(it, style = LivingType.small, color = look.muted, modifier = Modifier.padding(top = 8.dp)) }
-        }
+        Text("${items.size - left.size + 1} of ${items.size} to process", style = LivingType.small, color = look.muted)
+        LivingCard { Text(safe(item.title), style = LivingType.title, color = look.text, modifier = Modifier.padding(vertical = 10.dp)); item.detail?.let { Text(it, style = LivingType.small, color = look.muted) } }
         TrayContextBlock(item)
+        // 89/1.6 Monolith clarify: an Actionable / Not actionable switch, then every way out as an outlined button, two per row
+        @Composable fun opt(icon: String, label: String, modifier: Modifier, go: Boolean = false, dim: Boolean = false, onClick: () -> Unit) {
+            val shape = RoundedCornerShape(8.dp)
+            Row(
+                modifier.heightIn(min = 44.dp).clip(shape).background(if (go) look.go.copy(alpha = 0.16f) else look.card)
+                    .border(1.dp, if (go) look.go.copy(alpha = 0.7f) else look.line, shape)
+                    .clickable(role = Role.Button, onClickLabel = label, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                val fg = (if (go) look.go else look.text).copy(alpha = if (dim) 0.4f else 1f)
+                Text(icon, style = LivingType.body, color = if (go) fg else look.muted.copy(alpha = if (dim) 0.4f else 1f))
+                Text(label, style = LivingType.body.copy(fontSize = 14.sp), color = fg, maxLines = 1)
+            }
+        }
+        @Composable fun pair(l: @Composable (Modifier) -> Unit, r: @Composable (Modifier) -> Unit) =
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { l(Modifier.weight(1f)); r(Modifier.weight(1f)) }
         when (step) {
-            TrayStep.ASK -> {
-                Text("Is it actionable?", style = LivingType.title, color = look.text)
-                LivingButtons { LivingButton("Yes", primary = true, tone = LivingTone.GO) { step = TrayStep.YES }; LivingButton("No") { step = TrayStep.NO } }
+            TrayStep.ASK, TrayStep.YES, TrayStep.NO -> {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).border(1.dp, look.line, RoundedCornerShape(10.dp)).padding(3.dp)) {
+                    listOf(TrayStep.YES to "Actionable", TrayStep.NO to "Not Actionable").forEach { (s, label) ->
+                        val on = step == s
+                        Box(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (on) look.go else Color.Transparent)
+                            .clickable(role = Role.Tab, onClickLabel = label) { step = s }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                            Text(label, style = LivingType.body.copy(fontSize = 14.sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal), color = if (on) look.onGo else look.muted)
+                        }
+                    }
+                }
+                val dimYes = step == TrayStep.NO
+                val dimNo = step == TrayStep.YES
+                Text("Actionable Options", style = LivingType.small, color = look.muted)
+                pair({ m -> opt("ϟ", "Do now (2 min)", m, go = !dimYes, dim = dimYes) { route(Clarified(ClarifyRoute.DO_NOW)) } },
+                     { m -> opt("→", "Next Action", m, dim = dimYes) { step = TrayStep.CONTEXT } })
+                pair({ m -> opt("▦", "Calendar", m, dim = dimYes) { step = TrayStep.CALENDAR } },
+                     { m -> opt("⇆", "Waiting For", m, dim = dimYes) { step = TrayStep.WAITING } })
+                opt("▢", "Project (+ Next Action)", Modifier.fillMaxWidth(), dim = dimYes) { a = item.title; step = TrayStep.PROJECT }
+                Text("Organizing Options", style = LivingType.small, color = look.muted, modifier = Modifier.padding(top = 6.dp))
+                pair({ m -> opt("◷", "Tickler (Defer)", m, dim = dimNo) { step = TrayStep.TICKLER } },
+                     { m -> opt("☾", "Someday/Maybe", m, dim = dimNo) { route(Clarified(ClarifyRoute.SOMEDAY)) } })
+                pair({ m -> opt("≣", "Reference", m, dim = dimNo) { step = TrayStep.REFERENCE } },
+                     { m -> opt("✕", "Trash", m, dim = dimNo) { step = TrayStep.TRASH } })
             }
-            TrayStep.YES -> {
-                Row(verticalAlignment = Alignment.CenterVertically) { Text("YES · WHAT IS THE NEXT STEP", style = LivingType.small, color = look.accent, modifier = Modifier.weight(1f)); LivingCompactButton("Not actionable") { step = TrayStep.NO } }
-                LivingButtons {
-                    LivingButton("Do now · 2 min", primary = true, tone = LivingTone.GO) { route(Clarified(ClarifyRoute.DO_NOW)) }
-                    LivingButton("Next action", tone = LivingTone.MOVE) { step = TrayStep.CONTEXT }
-                    LivingButton("Calendar", tone = LivingTone.MOVE) { step = TrayStep.CALENDAR }
-                    LivingButton("Waiting for", tone = LivingTone.MOVE) { step = TrayStep.WAITING }
-                    LivingButton("Project", tone = LivingTone.MOVE) { a = item.title; step = TrayStep.PROJECT }
-                }
-            }
-            TrayStep.NO -> {
-                Row(verticalAlignment = Alignment.CenterVertically) { Text("NO · WHERE DOES IT GO", style = LivingType.small, color = look.accent, modifier = Modifier.weight(1f)); LivingCompactButton("Actionable") { step = TrayStep.YES } }
-                LivingButtons {
-                    LivingButton("Someday") { route(Clarified(ClarifyRoute.SOMEDAY)) }
-                    LivingButton("Defer to date", tone = LivingTone.MOVE) { step = TrayStep.TICKLER }
-                    LivingButton("Trash", tone = LivingTone.DESTRUCTIVE) { step = TrayStep.TRASH }
-                }
-                Text("REFERENCE · FILE TO PARA", style = LivingType.small, color = look.accent)
-                LivingButtons {
-                    LivingButton("Project support") { route(Clarified(ClarifyRoute.REFERENCE, pillar = Pillar.PROJECTS)) }
-                    LivingButton("Area") { route(Clarified(ClarifyRoute.REFERENCE, pillar = Pillar.AREAS)) }
-                    LivingButton("Resource") { route(Clarified(ClarifyRoute.REFERENCE, pillar = Pillar.RESOURCES)) }
-                    LivingButton("Archive") { route(Clarified(ClarifyRoute.REFERENCE, pillar = Pillar.ARCHIVE)) }
-                }
+            TrayStep.REFERENCE -> {
+                Text("File it to", style = LivingType.title, color = look.text)
+                Text("Gemini puts it in the right folder at the next hand-over.", style = LivingType.small, color = look.muted)
+                pair({ m -> opt("▢", "Project support", m) { route(Clarified(ClarifyRoute.REFERENCE, pillar = Pillar.PROJECTS)) } },
+                     { m -> opt("▢", "Area", m) { route(Clarified(ClarifyRoute.REFERENCE, pillar = Pillar.AREAS)) } })
+                pair({ m -> opt("▢", "Resource", m) { route(Clarified(ClarifyRoute.REFERENCE, pillar = Pillar.RESOURCES)) } },
+                     { m -> opt("▢", "Archive", m) { route(Clarified(ClarifyRoute.REFERENCE, pillar = Pillar.ARCHIVE)) } })
+                LivingButtons { LivingButton("Back") { step = TrayStep.NO } }
             }
             TrayStep.CONTEXT -> {
                 Text("Where can it be done?", style = LivingType.title, color = look.text)
