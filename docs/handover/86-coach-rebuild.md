@@ -173,7 +173,7 @@ Built: `what_was_said` searches kept words, talk summaries and captures with the
 ## 86/1.8 No popups that change items
 
 The full-screen popup raised on three or more missed hard deadlines is gone: it told the owner to move the item but offered only Done and Not now. The missed card on Calendar (Do now, New date, Drop) is the one place for it.
-The "missed window" popup is gone too: its highlighted button moved a date in one tap. The calm-recovery stage event keeps its sound and persona picture.
+The "missed window" popup is gone too: its highlighted button moved a date in one tap. The calm-recovery stage event keeps its sound.
 
 # Stage 2: the coach
 
