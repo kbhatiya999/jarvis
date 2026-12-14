@@ -1,0 +1,316 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-14T00:20:00Z"
+ },
+ "title": "Jarvis screen directions",
+ "launch": {
+  "view": "canvas",
+  "page": "v2"
+ },
+ "pages": [
+  {
+   "id": "first",
+   "name": "First six"
+  },
+  {
+   "id": "dc",
+   "name": "D + C"
+  },
+  {
+   "id": "v2",
+   "name": "v2 \u00b7 four tabs"
+  }
+ ],
+ "boards": {
+  "Calendar.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Calendar",
+   "page": "v2",
+   "is_interactive": true
+  },
+  "Lists.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Default \u00b7 Lists",
+   "page": "dc",
+   "is_interactive": true
+  },
+  "Areas.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Default \u00b7 Areas",
+   "page": "dc",
+   "is_interactive": true
+  },
+  "Unfolded.dc.html": {
+   "x": 2700,
+   "y": 0,
+   "w": 840,
+   "h": 820,
+   "title": "Unfolded",
+   "page": "v2",
+   "is_interactive": true
+  },
+  "CalendarMJ.dc.html": {
+   "x": 0,
+   "y": 1000,
+   "w": 390,
+   "h": 844,
+   "title": "MJ \u00b7 Calendar",
+   "page": "v2",
+   "is_interactive": true
+  },
+  "ListsMJ.dc.html": {
+   "x": 470,
+   "y": 1000,
+   "w": 390,
+   "h": 844,
+   "title": "MJ stage \u00b7 Lists",
+   "page": "dc",
+   "is_interactive": true
+  },
+  "AreasMJ.dc.html": {
+   "x": 940,
+   "y": 1000,
+   "w": 390,
+   "h": 844,
+   "title": "MJ stage \u00b7 Areas",
+   "page": "dc",
+   "is_interactive": true
+  },
+  "UnfoldedMJ.dc.html": {
+   "x": 2700,
+   "y": 1000,
+   "w": 840,
+   "h": 820,
+   "title": "MJ \u00b7 Unfolded",
+   "page": "v2",
+   "is_interactive": true
+  },
+  "StateAsk.dc.html": {
+   "x": 0,
+   "y": 2000,
+   "w": 390,
+   "h": 844,
+   "title": "Asks before speaking \u00b7 what changed",
+   "page": "dc",
+   "is_interactive": true
+  },
+  "StateEmpty.dc.html": {
+   "x": 470,
+   "y": 2000,
+   "w": 390,
+   "h": 844,
+   "title": "Empty day",
+   "page": "dc",
+   "is_interactive": true
+  },
+  "StateOffline.dc.html": {
+   "x": 940,
+   "y": 2000,
+   "w": 390,
+   "h": 844,
+   "title": "Offline",
+   "page": "dc",
+   "is_interactive": true
+  },
+  "StateSignedOut.dc.html": {
+   "x": 1410,
+   "y": 2000,
+   "w": 390,
+   "h": 844,
+   "title": "Signed out",
+   "page": "dc",
+   "is_interactive": true
+  },
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "A \u00b7 Daylight sky"
+  },
+  "Tide.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "B \u00b7 Tide, one thing"
+  },
+  "Grove.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "C \u00b7 Grove path"
+  },
+  "Aurora.dc.html": {
+   "x": 0,
+   "y": 1000,
+   "w": 390,
+   "h": 844,
+   "title": "D \u00b7 Aurora"
+  },
+  "Paper.dc.html": {
+   "x": 470,
+   "y": 1000,
+   "w": 390,
+   "h": 844,
+   "title": "E \u00b7 Paper calm"
+  },
+  "Orbit.dc.html": {
+   "x": 940,
+   "y": 1000,
+   "w": 390,
+   "h": 844,
+   "title": "F \u00b7 Orbit clock"
+  },
+  "Engage.dc.html": {
+   "x": 450,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Engage",
+   "page": "v2",
+   "is_interactive": true
+  },
+  "Para.dc.html": {
+   "x": 900,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "PARA",
+   "page": "v2",
+   "is_interactive": true
+  },
+  "Horizons.dc.html": {
+   "x": 1350,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Horizons",
+   "page": "v2",
+   "is_interactive": true
+  },
+  "InTray.dc.html": {
+   "x": 1800,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "In-Tray",
+   "page": "v2",
+   "is_interactive": true
+  },
+  "Review.dc.html": {
+   "x": 2250,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Weekly review",
+   "page": "v2",
+   "is_interactive": true
+  },
+  "EngageMJ.dc.html": {
+   "x": 450,
+   "y": 1000,
+   "w": 390,
+   "h": 844,
+   "title": "MJ \u00b7 Engage",
+   "page": "v2",
+   "is_interactive": true
+  },
+  "ParaMJ.dc.html": {
+   "x": 900,
+   "y": 1000,
+   "w": 390,
+   "h": 844,
+   "title": "MJ \u00b7 PARA",
+   "page": "v2",
+   "is_interactive": true
+  },
+  "HorizonsMJ.dc.html": {
+   "x": 1350,
+   "y": 1000,
+   "w": 390,
+   "h": 844,
+   "title": "MJ \u00b7 Horizons",
+   "page": "v2",
+   "is_interactive": true
+  },
+  "InTrayMJ.dc.html": {
+   "x": 1800,
+   "y": 1000,
+   "w": 390,
+   "h": 844,
+   "title": "MJ \u00b7 In-Tray",
+   "page": "v2",
+   "is_interactive": true
+  },
+  "ReviewMJ.dc.html": {
+   "x": 2250,
+   "y": 1000,
+   "w": 390,
+   "h": 844,
+   "title": "MJ \u00b7 Weekly review",
+   "page": "v2",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Tide.dc.html",
+  "Grove.dc.html",
+  "Aurora.dc.html",
+  "Paper.dc.html",
+  "Orbit.dc.html",
+  "Lists.dc.html",
+  "Areas.dc.html",
+  "ListsMJ.dc.html",
+  "AreasMJ.dc.html",
+  "StateAsk.dc.html",
+  "StateEmpty.dc.html",
+  "StateOffline.dc.html",
+  "StateSignedOut.dc.html",
+  "Calendar.dc.html",
+  "Engage.dc.html",
+  "Para.dc.html",
+  "Horizons.dc.html",
+  "InTray.dc.html",
+  "Review.dc.html",
+  "Unfolded.dc.html",
+  "CalendarMJ.dc.html",
+  "EngageMJ.dc.html",
+  "ParaMJ.dc.html",
+  "HorizonsMJ.dc.html",
+  "InTrayMJ.dc.html",
+  "ReviewMJ.dc.html",
+  "UnfoldedMJ.dc.html"
+ ],
+ "notes": {
+  "t": {
+   "x": 0,
+   "y": -260,
+   "text": "Jarvis Calendar: pick a direction",
+   "kind": "title1",
+   "maxW": 1330
+  },
+  "u": {
+   "x": 0,
+   "y": -260,
+   "text": "D + C: tap, tick, talk, scroll (rows: Default, MJ, states)",
+   "kind": "title1",
+   "maxW": 2250,
+   "page": "dc"
+  }
+ },
+ "designSystems": []
+}

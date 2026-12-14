@@ -2,7 +2,7 @@
 
 What the screens must do, and why. Change this page in the same commit as any screen or mockup change; git history is the record of how
 the requirements moved. Behaviour rules stay in `docs/BEHAVIOR_SPEC.md`, the build plan in `docs/handover/86-coach-rebuild.md`.
-Mockups: `docs/ui-design/mockups/`. The word "owner" means the single user of the app.
+Mockups: `docs/ui-design/mockups/` (v2: `2026-12-14-v2/`). The word "owner" means the single user of the app.
 
 Version 2 (2026-12-14): the owner locked the v2 layout and the seven decisions in section 14, after review by a PARA expert and a GTD expert.
 
