@@ -380,7 +380,7 @@ private fun Pane(route: LivingRoute, vm: JarvisViewModel, host: LivingHost, modi
     is LivingRoute.List -> ListPane(route.kind, host, modifier)
     is LivingRoute.Project -> ProjectPane(route.id, host, modifier)
     LivingRoute.Handover -> HandoverPane(vm, host, modifier)
-    LivingRoute.Review -> ReviewPane(vm, host, modifier)
+    LivingRoute.Review -> WeeklyReviewPane(vm, host, modifier)
     LivingRoute.DayPlan -> DayPlanPane(vm, host, modifier)
     LivingRoute.Journal -> JournalPane(vm, host, modifier)
     is LivingRoute.Item -> ItemPane(route.id, vm, host, modifier)

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -104,12 +105,154 @@ fun HorizonsPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
     }
 }
 
-/** 87/3.1 In-Tray. Frame only: the clarify flow comes in its own step. */
+private enum class TrayStep { ASK, YES, NO, CONTEXT, CALENDAR, WAITING, PROJECT, TICKLER, TRASH }
+
+/**
+ * 87/3.1 In-Tray (GTD · capture and clarify), full screen: one item at a time. Actionable? switches between the Yes and No routes at any
+ * time. A project needs its outcome and a first action before it leaves. The sync queue sits behind the second switch.
+ */
 @Composable
 fun InTrayPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifier) {
-    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val look = LocalLook.current
+    val stamp = LocalDataStamp.current
+    var syncView by remember { mutableStateOf(false) }
+    var done by remember { mutableStateOf(setOf<String>()) }
+    val items = remember(stamp) { LivingV2.reads.trayItems() }
+    val left = items.filter { it.id !in done }
+    val contexts = remember(stamp) { LivingV2.reads.contexts() }
+    var step by remember { mutableStateOf(TrayStep.ASK) }
+    var a by remember { mutableStateOf("") }
+    var b by remember { mutableStateOf("") }
+    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         LayerTag(Layer.IN_TRAY)
-        host.reads.list(ListKind.INBOX).sections.flatMap { it.rows }.forEach { LivingRow(it.title, it.detail) }
-        com.kbhatiya999.jarvis.QueueSheet(vm) {}
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            LivingFilterChip("Clarify", selected = !syncView) { syncView = false }
+            LivingFilterChip("Waiting to sync", selected = syncView) { syncView = true }
+        }
+        if (syncView) { com.kbhatiya999.jarvis.QueueSheet(vm) { syncView = false }; return@Column }
+        val item = left.firstOrNull()
+        if (item == null) {
+            LaunchedEffect(Unit) { if (items.isNotEmpty()) host.react(Cue.CELEBRATION) }
+            Text("In-Tray is clear", style = LivingType.heading, color = look.text)
+            Text("Everything has a place.", style = LivingType.body, color = look.muted)
+            return@Column
+        }
+        fun route(how: Clarified) {
+            host.note(LivingV2.actions.clarify(item.id, item.title, how))
+            done = done + item.id; step = TrayStep.ASK; a = ""; b = ""
+        }
+        Text("${items.size - left.size + 1} of ${items.size}", style = LivingType.small, color = look.muted)
+        LivingCard { Text(safe(item.title), style = LivingType.greeting, color = look.text); item.detail?.let { Text(it, style = LivingType.small, color = look.muted) } }
+        when (step) {
+            TrayStep.ASK -> {
+                Text("Is it actionable?", style = LivingType.title, color = look.text)
+                LivingButtons { LivingButton("Yes", primary = true, tone = LivingTone.GO) { step = TrayStep.YES }; LivingButton("No") { step = TrayStep.NO } }
+            }
+            TrayStep.YES -> {
+                Row(verticalAlignment = Alignment.CenterVertically) { Text("YES · WHAT IS THE NEXT STEP", style = LivingType.small, color = look.accent, modifier = Modifier.weight(1f)); LivingCompactButton("Not actionable") { step = TrayStep.NO } }
+                LivingButtons {
+                    LivingButton("Do now · 2 min", primary = true, tone = LivingTone.GO) { route(Clarified(ClarifyRoute.DO_NOW)) }
+                    LivingButton("Next action", tone = LivingTone.MOVE) { step = TrayStep.CONTEXT }
+                    LivingButton("Calendar", tone = LivingTone.MOVE) { step = TrayStep.CALENDAR }
+                    LivingButton("Waiting for", tone = LivingTone.MOVE) { step = TrayStep.WAITING }
+                    LivingButton("Project", tone = LivingTone.MOVE) { a = item.title; step = TrayStep.PROJECT }
+                }
+            }
+            TrayStep.NO -> {
+                Row(verticalAlignment = Alignment.CenterVertically) { Text("NO · WHERE DOES IT GO", style = LivingType.small, color = look.accent, modifier = Modifier.weight(1f)); LivingCompactButton("Actionable") { step = TrayStep.YES } }
+                LivingButtons {
+                    LivingButton("Someday") { route(Clarified(ClarifyRoute.SOMEDAY)) }
+                    LivingButton("Defer to date", tone = LivingTone.MOVE) { step = TrayStep.TICKLER }
+                    LivingButton("Trash", tone = LivingTone.DESTRUCTIVE) { step = TrayStep.TRASH }
+                }
+                Text("REFERENCE · FILE TO PARA", style = LivingType.small, color = look.accent)
+                LivingButtons {
+                    LivingButton("Project support") { route(Clarified(ClarifyRoute.REFERENCE, pillar = Pillar.PROJECTS)) }
+                    LivingButton("Area") { route(Clarified(ClarifyRoute.REFERENCE, pillar = Pillar.AREAS)) }
+                    LivingButton("Resource") { route(Clarified(ClarifyRoute.REFERENCE, pillar = Pillar.RESOURCES)) }
+                    LivingButton("Archive") { route(Clarified(ClarifyRoute.REFERENCE, pillar = Pillar.ARCHIVE)) }
+                }
+            }
+            TrayStep.CONTEXT -> {
+                Text("Where can it be done?", style = LivingType.title, color = look.text)
+                LivingButtons { contexts.forEach { c -> LivingButton(c, tone = LivingTone.MOVE) { route(Clarified(ClarifyRoute.NEXT_ACTION, context = c)) } } }
+                LivingButtons { LivingButton("Back") { step = TrayStep.YES } }
+            }
+            TrayStep.CALENDAR -> {
+                Text("When?", style = LivingType.title, color = look.text)
+                DateWordsField(System.currentTimeMillis(), 9 * 60) { ms -> route(Clarified(ClarifyRoute.CALENDAR, dateMs = ms)) }
+                LivingButtons { LivingButton("Back") { step = TrayStep.YES } }
+            }
+            TrayStep.TICKLER -> {
+                Text("Bring it back on", style = LivingType.title, color = look.text)
+                Text("It leaves every list until that morning, then returns here.", style = LivingType.small, color = look.muted)
+                DateWordsField(System.currentTimeMillis(), 8 * 60) { ms -> route(Clarified(ClarifyRoute.TICKLER, dateMs = ms)) }
+                LivingButtons { LivingButton("Back") { step = TrayStep.NO } }
+            }
+            TrayStep.WAITING -> {
+                Text("Waiting for whom?", style = LivingType.title, color = look.text)
+                LivingField(a, { a = it }, "Name")
+                LivingButtons {
+                    LivingButton("Save", primary = true, tone = LivingTone.GO) { if (a.isNotBlank()) route(Clarified(ClarifyRoute.WAITING, who = a.trim())) }
+                    LivingButton("Back") { step = TrayStep.YES }
+                }
+            }
+            TrayStep.PROJECT -> {
+                LayerTag(Layer.PROJECT)
+                Text("Desired outcome", style = LivingType.small, color = look.muted)
+                LivingField(a, { a = it }, "Garage cleared and sold")
+                Text("First next action", style = LivingType.small, color = look.muted)
+                LivingField(b, { b = it }, "Photograph the bike")
+                Text("A project needs a next action before it leaves the In-Tray.", style = LivingType.small, color = look.muted)
+                LivingButtons {
+                    LivingButton("Save project", primary = true, tone = LivingTone.GO) { if (a.isNotBlank() && b.isNotBlank()) route(Clarified(ClarifyRoute.PROJECT, outcome = a.trim(), firstAction = b.trim())) }
+                    LivingButton("Back") { step = TrayStep.YES }
+                }
+            }
+            TrayStep.TRASH -> {
+                Text("Throw it away?", style = LivingType.title, color = look.text)
+                LivingButtons {
+                    LivingButton("Yes, trash", primary = true, tone = LivingTone.DESTRUCTIVE) { route(Clarified(ClarifyRoute.TRASH)) }
+                    LivingButton("Keep it") { step = TrayStep.NO }
+                }
+            }
+        }
     }
 }
+
+/**
+ * 87/3.2 Weekly Review, full screen. Get Clear opens with a mind sweep (each line goes to the In-Tray) and asks for the In-Tray at zero,
+ * with Continue anyway; then the review's own stages (Get Clear, Get Current, Get Creative, conclusions with evidence) follow.
+ */
+@Composable
+fun WeeklyReviewPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifier) {
+    val look = LocalLook.current
+    val stamp = LocalDataStamp.current
+    var swept by rememberSaveableBool()
+    var sweep by remember { mutableStateOf("") }
+    if (swept) { ReviewPane(vm, host, modifier); return }
+    val tray = remember(stamp) { host.reads.inboxCount() }
+    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        LayerTag(Layer.WEEKLY_REVIEW)
+        Text("1 Get Clear · mind sweep", style = LivingType.small, color = look.accent)
+        Text("What else is on your mind?", style = LivingType.title, color = look.text)
+        LivingField(sweep, { sweep = it }, "One thing per line. Each goes to the In-Tray.", lines = 4)
+        LivingButtons {
+            LivingButton("Add to In-Tray", tone = LivingTone.GO) {
+                sweep.lines().map { it.trim() }.filter { it.isNotEmpty() }.forEach { host.note(host.actions.capture(it)) }
+                sweep = ""
+            }
+        }
+        LivingCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (tray == 0) "In-Tray is at 0" else "In-Tray · $tray to clarify", style = LivingType.body, color = look.text, modifier = Modifier.weight(1f))
+                if (tray > 0) LivingButton("Clarify") { host.open(LivingRoute.InTray) }
+            }
+        }
+        if (tray > 0) Text("In-Tray is not at 0 yet. Clarify first, or continue anyway.", style = LivingType.small, color = look.amber)
+        LivingButtons { LivingButton(if (tray > 0) "Continue anyway" else "Next step", primary = tray == 0, tone = if (tray == 0) LivingTone.GO else LivingTone.NEUTRAL) { swept = true } }
+    }
+}
+
+@Composable
+private fun rememberSaveableBool() = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
