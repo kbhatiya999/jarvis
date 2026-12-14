@@ -76,9 +76,9 @@ Built: a Do / Plan switch replaces the title when unfolded; Do pairs Calendar an
 
 ## 87/2.1 Calendar
 
-> IN PROGRESS
-
 Day, Week and Month; day information and ticklers at the top of a day; overdue gains Next action (unschedule).
+
+Built in `CalendarPane.kt`: Day, Week and Month switches (Week and Month tap through to a day; ticklers and day information show on their days), a strip of day information and ticklers at the top of a day, and **Next action** on the overdue item, which takes the date off (`V2Actions.unschedule`).
 
 ## 87/2.2 Engage
 

@@ -2,6 +2,7 @@ package com.kbhatiya999.jarvis.living
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -139,6 +140,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
 
     val todayDay = remember { todayLocalDay() }
     var selectedIso by rememberSaveable { mutableStateOf(todayDay.toString()) }
+    var mode by rememberSaveable { mutableStateOf(CalMode.DAY) }
     var refreshTick by remember { mutableIntStateOf(0) }
     val stamp = LocalDataStamp.current
 
@@ -190,8 +192,10 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
     val compact by remember { derivedStateOf { scroll.value > 90 } }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
     LayerTag(Layer.HARD_LANDSCAPE)
-    if (snapshot.isToday) DayHero(snapshot, compact)
-    Column(
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { CalMode.entries.forEach { m -> LivingFilterChip(m.label, selected = mode == m) { mode = m } } }
+    if (mode == CalMode.DAY && snapshot.isToday) DayHero(snapshot, compact)
+    if (mode != CalMode.DAY) CalendarRange(mode, todayDay, host, Modifier.weight(1f)) { picked -> selectedIso = picked.toString(); mode = CalMode.DAY }
+    else Column(
         Modifier.weight(1f).verticalScroll(scroll),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -203,6 +207,14 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
         val changed = snapshot.status.changed
         if (changed > 0) LivingCard(onClick = { host.open(LivingRoute.Handover) }) {
             Text("Gemini changed $changed ${if (changed == 1) "thing" else "things"}. Show", style = LivingType.body, color = look.text)
+        }
+
+        // 87/2.1 day-specific information and ticklers arriving: no tick, never overdue
+        val info = remember(selectedDay, stamp) { LivingV2.reads.dayInfo(selectedDay.toString()) }
+        val back = remember(selectedDay, stamp) { LivingV2.reads.ticklers(selectedDay.toString()) }
+        if (info.isNotEmpty() || back.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            info.forEach { LivingCompactButton(safe(it.title)) {} }
+            back.forEach { t -> LivingCompactButton("Tickler: ${safe(t.title)}") { host.open(LivingRoute.InTray) } }
         }
 
         // Date header (tapping opens month/week jumper) + "+ Appointment" button
@@ -306,6 +318,11 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
                                 if (!row.inFocus) LivingButton("Do now", tone = LivingTone.GO) {
                                     val outcome = host.actions.move(row.id, "today")
                                     host.note(outcome)
+                                    refreshTick++
+                                }
+                                // 87/2.1 most "overdue" items were never real deadlines: take the date off, it goes to Engage
+                                LivingButton("Next action", tone = LivingTone.MOVE) {
+                                    host.note(LivingV2.actions.unschedule(row.id))
                                     refreshTick++
                                 }
                                 LivingButton("New date", tone = LivingTone.MOVE) {
@@ -1019,4 +1036,65 @@ private fun parseHmMinutes(raw: String): Int? {
     val h = m.groupValues[1].toInt()
     val mi = m.groupValues[2].toInt()
     return if (h in 0..23 && mi in 0..59) h * 60 + mi else null
+}
+
+private enum class CalMode(val label: String) { DAY("Day"), WEEK("Week"), MONTH("Month") }
+
+/** 87/2.1 Week: seven compact rows. Month: a grid with a dot on busy days. Tapping a day opens it. Ticklers show on the day they arrive. */
+@Composable
+private fun CalendarRange(mode: CalMode, today: RoutineSchedule.Day, host: LivingHost, modifier: Modifier, onPick: (RoutineSchedule.Day) -> Unit) {
+    val look = LocalLook.current
+    val stamp = LocalDataStamp.current
+    var start by remember { mutableStateOf(today) }
+    val days = remember(mode, start) {
+        if (mode == CalMode.WEEK) (0L until 7L).map { RoutineSchedule.Day.ofEpochDay(start.epochDay + it) }
+        else {
+            val first = RoutineSchedule.Day(start.year, start.month, 1)
+            val next = if (start.month == 12) RoutineSchedule.Day(start.year + 1, 1, 1) else RoutineSchedule.Day(start.year, start.month + 1, 1)
+            (first.epochDay until next.epochDay).map { RoutineSchedule.Day.ofEpochDay(it) }
+        }
+    }
+    val lines = remember(days, stamp) {
+        days.associateWith { d ->
+            val snap = host.reads.calendarDay(d.toString())
+            buildList {
+                LivingV2.reads.dayInfo(d.toString()).forEach { add(it.title) }
+                snap.appointments.forEach { add("${CalendarSchedule.formatHm(it.startMin)} ${it.title}") }
+                (snap.hardDeadlines + snap.dueTasks).forEach { add(it.title) }
+                LivingV2.reads.ticklers(d.toString()).forEach { add("tickler: ${it.title}") }
+            }
+        }
+    }
+    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val canBack = if (mode == CalMode.WEEK) start.epochDay > today.epochDay else (start.year > today.year || start.month > today.month)
+            if (canBack) LivingCompactButton("‹") { start = if (mode == CalMode.WEEK) RoutineSchedule.Day.ofEpochDay(start.epochDay - 7) else RoutineSchedule.Day.ofEpochDay(RoutineSchedule.Day(start.year, start.month, 1).epochDay - 1).let { RoutineSchedule.Day(it.year, it.month, 1) } }
+            Text(if (mode == CalMode.WEEK) "From ${WEEKDAY_SHORT[days.first().isoDow - 1]} ${days.first().day} ${MONTH_SHORT[days.first().month - 1]}" else "${MONTH_FULL[start.month - 1]} ${start.year}", style = LivingType.body, color = look.text, modifier = Modifier.weight(1f))
+            LivingCompactButton("›") { start = if (mode == CalMode.WEEK) RoutineSchedule.Day.ofEpochDay(start.epochDay + 7) else RoutineSchedule.Day.ofEpochDay(days.last().epochDay + 1) }
+        }
+        if (mode == CalMode.WEEK) days.forEach { d ->
+            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onPick(d) }.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("${WEEKDAY_SHORT[d.isoDow - 1]} ${d.day}", style = LivingType.small, color = if (d == today) look.accent else look.muted, modifier = Modifier.width(56.dp))
+                Text(lines[d].orEmpty().map { safe(it) }.joinToString(" · ").ifEmpty { "Free" }, style = LivingType.body, color = look.text, modifier = Modifier.weight(1f))
+            }
+        } else {
+            Row { WEEKDAY_SHORT.forEach { Text(it.take(1), style = LivingType.small, color = look.muted, textAlign = TextAlign.Center, modifier = Modifier.weight(1f)) } }
+            val cells = List(days.first().isoDow - 1) { null } + days
+            cells.chunked(7).forEach { week ->
+                Row {
+                    (week + List(7 - week.size) { null }).forEach { d ->
+                        Column(
+                            Modifier.weight(1f).height(44.dp).let { m -> if (d != null && d.epochDay >= today.epochDay) m.clickable(role = Role.Button) { onPick(d) } else m },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            if (d != null) {
+                                Text(d.day.toString(), style = LivingType.body, color = if (d == today) look.accent else look.text)
+                                if (lines[d].orEmpty().isNotEmpty()) Box(Modifier.width(5.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(look.accent))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
