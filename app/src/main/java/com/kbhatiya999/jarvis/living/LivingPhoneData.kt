@@ -281,7 +281,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
             .sortedWith(compareByDescending<CatalogueEntry> { it.criticality }.thenBy { it.dueMs ?: Long.MAX_VALUE }.thenBy { it.title.lowercase() })
             .map { p ->
                 val open = p.nextActions ?: p.openTasks ?: 0
-                val trailing = if (open == 0) "No next action" else "$open open"
+                val trailing = if (open == 0) "Stalled · no next action" else "$open open"
                 ListRow(
                     id = p.id,
                     title = p.title,
@@ -372,7 +372,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
             .map { p ->
                 val open = p.nextActions ?: p.openTasks ?: 0
                 val trailing = when {
-                    open == 0 -> "No next action"
+                    open == 0 -> "Stalled · no next action"
                     p.dueMs != null -> "$open open · ${shortWhen(p.dueMs!!, nowMs)}"
                     else -> "$open open"
                 }

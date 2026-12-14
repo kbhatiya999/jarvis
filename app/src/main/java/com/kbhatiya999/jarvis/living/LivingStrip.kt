@@ -63,6 +63,8 @@ fun JarvisStrip(vm: JarvisViewModel, host: LivingHost) {
     var skipped by rememberSaveable { mutableStateOf("") }
     var notThis by remember { mutableStateOf<ListRow?>(null) }
     var tick by remember { mutableStateOf(0) }
+    // the context the item sits under in Next actions: why it can be done here
+    fun contextOf(id: String): String? = host.reads.list(ListKind.NEXT_ACTIONS).sections.firstOrNull { s -> s.rows.any { it.id == id } }?.title?.uppercase()
     val next = remember(stamp, skipped, tick) {
         val passed = skipped.split('|').toSet()
         host.reads.list(ListKind.NEXT_ACTIONS).sections.asSequence().flatMap { it.rows }.firstOrNull { it.actionable && it.id !in passed }
@@ -82,6 +84,7 @@ fun JarvisStrip(vm: JarvisViewModel, host: LivingHost) {
                 next == null -> "Nothing waiting. Tap to talk it through."
                 else -> safe(next.title)
             }
+            if (!wake.awake && next != null) Text("NEXT ACTION" + (contextOf(next.id)?.let { " · $it" } ?: ""), style = LivingType.small, color = look.accent)
             Text(line, style = LivingType.body.copy(fontWeight = FontWeight.Medium), color = look.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val second = when {
                 wake.awake -> null

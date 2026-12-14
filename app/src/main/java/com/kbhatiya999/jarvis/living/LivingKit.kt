@@ -95,6 +95,17 @@ object LivingType {
 /** 86/1.1 A new value whenever the phone copy changes, so an open pane (and both panes when unfolded) reads again. */
 val LocalDataStamp = compositionLocalOf<Any> { Unit }
 
+/** 86 Which system a block belongs to (docs/ui-design/requirements.md section 1a). The words live only here. */
+enum class Layer(val label: String) {
+    HARD_LANDSCAPE("GTD · HARD LANDSCAPE"), WEEKLY_REVIEW("GTD · WEEKLY REVIEW"), IN_TRAY("GTD · IN-TRAY"), NEXT_ACTIONS("GTD · NEXT ACTIONS"),
+    WAITING("GTD · WAITING FOR"), SOMEDAY("GTD · SOMEDAY"), CHECKLISTS("GTD · CHECKLISTS"), PROJECTS("PARA · PROJECTS"), AREAS("PARA · AREAS"),
+    REFERENCE("PARA · RESOURCES & ARCHIVE"), PROJECT("PARA · PROJECT"), AREA("PARA · AREA"), ACTION("GTD · NEXT ACTION")
+}
+
+@Composable
+fun LayerTag(layer: Layer, modifier: Modifier = Modifier) =
+    Text(layer.label, modifier, style = LivingType.small.copy(fontWeight = FontWeight.Medium, letterSpacing = 1.sp), color = LocalLook.current.accent)
+
 /** A title as Stealth allows it. */
 @Composable
 fun safe(title: String): String = if (LocalStealth.current) "Task" else title

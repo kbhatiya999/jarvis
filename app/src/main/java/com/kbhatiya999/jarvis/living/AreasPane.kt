@@ -50,6 +50,7 @@ fun AreasPane(host: LivingHost, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text("Focus areas", style = LivingType.small, color = look.muted)
+        LayerTag(Layer.AREAS)
         if (areas.isEmpty()) {
             LivingCard {
                 Text(
@@ -69,7 +70,7 @@ fun AreasPane(host: LivingHost, modifier: Modifier = Modifier) {
         }
 
         Spacer(Modifier.height(2.dp))
-        Text("Resources", style = LivingType.small, color = look.muted)
+        LayerTag(Layer.REFERENCE)
         if (resources.isEmpty()) {
             LivingCard {
                 Text("No resources yet.", style = LivingType.body, color = look.muted)
@@ -174,6 +175,7 @@ fun AreaPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
         modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        LayerTag(Layer.AREA)
         LivingHeader(safe(area.title), area.reason) {
             LivingButton("Back") { host.back() }
         }

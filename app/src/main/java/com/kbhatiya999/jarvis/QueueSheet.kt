@@ -47,6 +47,7 @@ fun QueueSheet(vm: JarvisViewModel, onClose: () -> Unit) {
     val scrub = memory.stealthScrub()
     val actionLabel = memory.settings.activePersonaPlugin().uiCopy?.queueActionLabel?.takeUnless { stealth } ?: "Process"
     Column(Modifier.fillMaxWidth().well(0.dp)) {
+        com.kbhatiya999.jarvis.living.LayerTag(com.kbhatiya999.jarvis.living.Layer.IN_TRAY, Modifier.padding(start = 16.dp, top = 12.dp))
         HorizontalDivider(color = Ui.Line)
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(if (view.any) view.title() else "Nothing queued", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))

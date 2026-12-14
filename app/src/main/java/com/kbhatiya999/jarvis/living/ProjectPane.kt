@@ -68,6 +68,7 @@ fun ProjectPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
         modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        LayerTag(Layer.PROJECT)
         LivingHeader(safe(project.title), subtitle) {
             LivingButton("Back") { host.back() }
         }

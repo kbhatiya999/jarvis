@@ -55,6 +55,7 @@ fun CaptureSheet(host: LivingHost, onClose: () -> Unit, modifier: Modifier = Mod
             .imePadding()
             .padding(20.dp),
     ) {
+        LayerTag(Layer.IN_TRAY)
         Text("Capture to inbox", style = LivingType.small, color = look.accent)
         OutlinedTextField(
             value = text,

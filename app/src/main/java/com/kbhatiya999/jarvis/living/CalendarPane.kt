@@ -189,6 +189,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
     val scroll = rememberScrollState()
     val compact by remember { derivedStateOf { scroll.value > 90 } }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LayerTag(Layer.HARD_LANDSCAPE)
     if (snapshot.isToday) DayHero(snapshot, compact)
     Column(
         Modifier.weight(1f).verticalScroll(scroll),
@@ -261,7 +262,8 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
         if (snapshot.isToday) {
             snapshot.reviewDue?.let { due ->
                 LivingCard(highlight = true, onClick = { host.open(LivingRoute.Review) }) {
-                    Text(due.label, style = LivingType.small, color = look.accent)
+                    LayerTag(Layer.WEEKLY_REVIEW)
+                    Text(due.label, style = LivingType.small, color = look.muted)
                     Spacer(Modifier.height(4.dp))
                     Text(due.detail, style = LivingType.body, color = look.text)
                     LivingButtons {
@@ -728,6 +730,7 @@ private fun DeadlineNewDateSheet(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            LayerTag(Layer.HARD_LANDSCAPE)
             Text("New date · ${safe(row.title)}", style = LivingType.title, color = look.text)
             LivingButtons {
                 LivingButton("Tomorrow", tone = LivingTone.MOVE) {

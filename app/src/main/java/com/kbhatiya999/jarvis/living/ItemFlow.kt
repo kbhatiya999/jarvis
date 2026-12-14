@@ -65,6 +65,15 @@ fun ItemPane(id: String, vm: JarvisViewModel, host: LivingHost, modifier: Modifi
     val status = if (detail.archived) "Archived" else if (detail.paused) "Paused" else detail.status?.replaceFirstChar { it.uppercase() } ?: "Active"
 
     LivingPage(memory.maskedTitle(detail.title), host, modifier, listOfNotNull(detail.code, detail.kind, status).joinToString(" · ")) {
+        LayerTag(
+            when (detail.kind) {
+                "Project" -> Layer.PROJECT
+                "Area" -> Layer.AREA
+                "Appointment" -> Layer.HARD_LANDSCAPE
+                "Task" -> Layer.ACTION
+                else -> Layer.REFERENCE
+            },
+        )
         note?.let { small(scrub(it)) }
         LivingCard {
             detail.homeTitle?.takeIf { it.isNotBlank() }?.let { small("In ${memory.maskedTitle(it)}") }

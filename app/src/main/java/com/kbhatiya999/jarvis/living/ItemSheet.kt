@@ -89,6 +89,7 @@ fun ItemSheet(
                 Box(Modifier.width(36.dp).height(4.dp).clip(RoundedCornerShape(99.dp)).background(look.line))
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                LayerTag(Layer.ACTION)
                 Text(safe(row.title), style = LivingType.title, color = look.text)
                 if (!stealth) {
                     val subtitle = listOfNotNull(row.detail, row.trailing).joinToString(" · ")

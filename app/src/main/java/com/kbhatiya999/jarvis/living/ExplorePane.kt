@@ -74,10 +74,10 @@ fun ExplorePane(host: LivingHost, modifier: Modifier = Modifier) {
         listOf(
             ListsChip.INBOX to "Inbox ($inboxCount)",
             ListsChip.NEXT to "Next",
-            ListsChip.PROJECTS to "Projects",
             ListsChip.WAITING to "Waiting",
             ListsChip.SOMEDAY to "Someday",
             ListsChip.CHECKLISTS to "Checklists",
+            ListsChip.PROJECTS to "Projects",
         )
     }
 
@@ -97,6 +97,17 @@ fun ExplorePane(host: LivingHost, modifier: Modifier = Modifier) {
                 )
             }
         }
+
+        LayerTag(
+            when (selected) {
+                ListsChip.INBOX -> Layer.IN_TRAY
+                ListsChip.NEXT -> Layer.NEXT_ACTIONS
+                ListsChip.WAITING -> Layer.WAITING
+                ListsChip.SOMEDAY -> Layer.SOMEDAY
+                ListsChip.CHECKLISTS -> Layer.CHECKLISTS
+                ListsChip.PROJECTS -> Layer.PROJECTS
+            },
+        )
 
         if (attention.any) {
             ListsAttentionCard(attention) { host.open(LivingRoute.Handover) }
@@ -264,7 +275,7 @@ fun ExplorePane(host: LivingHost, modifier: Modifier = Modifier) {
 
         // Compact More block keeping access to Journal, Weekly review, Reference notes, and Hand over
         LivingCard {
-            Text("More", style = LivingType.small, color = look.muted)
+            LayerTag(Layer.REFERENCE)
             LivingButtons {
                 LivingButton("Journal") { host.open(LivingRoute.Journal) }
                 LivingButton("Weekly review") { host.open(LivingRoute.Review) }
@@ -458,6 +469,7 @@ internal fun NotThisSheet(
             Text(safe(row.title), style = LivingType.title, color = look.text)
             when (step) {
                 NotThisStep.CHOICES -> {
+                    LayerTag(Layer.ACTION)
                     Text(if (stuck) "Passed over three times: smaller, blocked or drop?" else "Not this right now?", style = LivingType.small, color = look.muted)
                     var sure by remember(row.id) { mutableStateOf(false) }
                     if (stuck) LivingButton(if (sure) "Yes, drop it" else "Drop", tone = LivingTone.DESTRUCTIVE) {
