@@ -116,6 +116,13 @@ Built (`WeeklyReviewPane`): the mind sweep (one line per thing, each to the In-T
 
 Each tab is a vertical pager: one thing per screen, swipe up for the next. Built in `SwipePages.kt` (names row, next-page line, `PageScroll`). Calendar: Day, Needs you (missed deadlines, weekly review, Gemini changes; only when non-empty), Week, Month. Engage and PARA: one page per list and pillar. Horizons: Review, Purpose, Areas, Projects, Someday. When Jarvis points at an item, the tab turns to its page. The mockups still show the earlier single-list screens.
 
+## 87/5.2 The v2 writes reach the graph (review, 2026-12-14)
+
+As built in 87/0.2 the inbox wall refused every v2 write and the queue never sent them. Now the statements live in `V2Statements.kt`, are on
+`TieredWall`'s allow-list, are queued as `tier-a` and return their change id. Also: a new project is no longer `:Note`; clarified nodes get
+`clarified_at` and leave the inbox; reference also queues `file_reference` for Gemini; ticklers that came due on any earlier day return;
+trash drops the old `IN` edge. The three most complex statements were planned with `EXPLAIN` on the graph; none has been run.
+
 # Later
 
 ## 4.1F Full-screen persona media with sound, cited as 87/4.1F

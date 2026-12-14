@@ -333,14 +333,14 @@ CALL { MATCH (o:Obstacle)-[:BLOCKS]->(w:Want) WHERE ${Pause.active("w")} AND NOT
 CALL { MATCH (e:Event)-[:ABOUT]->(w) WHERE e.type IN ['done', 'partial', 'missed', 'skipped', 'unsure'] AND e.at >= datetime() - duration('P2D')
   WITH e, w ORDER BY e.at DESC, e.id
   RETURN collect({type: e.type, about: w.title, at_ms: ${ms("e.at")}, vis: coalesce(e.visibility, 'normal')})[..15] AS outcomes }
-CALL { MATCH (e:Event {type: 'said'}) WHERE e.at >= datetime() - duration('P3D') AND e.converted_from IS NULL AND coalesce(e.visibility, 'normal') <> 'vault' AND coalesce(e.tickler_date, '') <= toString(date())
+CALL { MATCH (e:Event {type: 'said'}) WHERE (e.at >= datetime() - duration('P3D') OR (e.tickler_date IS NOT NULL AND e.sorted_at IS NULL)) AND e.converted_from IS NULL AND coalesce(e.visibility, 'normal') <> 'vault' AND coalesce(e.tickler_date, '') <= toString(date())
   WITH e ORDER BY e.at DESC, e.id
   RETURN collect({id: e.id, words: left(e.title, 160), at_ms: ${ms("e.at")}, sorted: e.sorted_at IS NOT NULL OR EXISTS { MATCH (x)-[:FROM]->(e) }, vis: coalesce(e.visibility, 'normal')})[..12] AS fresh }
 CALL { MATCH (e:Event {type: 'said'}) WHERE e.sorted_at IS NULL AND e.converted_from IS NULL AND NOT EXISTS { MATCH (x)-[:FROM]->(e) }
   RETURN count(e) AS unsorted_raw, min(${ms("e.at")}) AS oldest_ms }
-CALL { OPTIONAL MATCH (n:Note) WHERE NOT (n)-[:IN]->() AND n.convert_review IS NULL AND NOT EXISTS { MATCH (:Legacy)-[:BECAME]->(n) } AND NOT coalesce(n.kind, '') IN ['horizon', 'day_info'] AND n.file_to IS NULL AND coalesce(n.tickler_date, '') <= toString(date())
+CALL { OPTIONAL MATCH (n:Note) WHERE NOT (n)-[:IN]->() AND n.convert_review IS NULL AND NOT EXISTS { MATCH (:Legacy)-[:BECAME]->(n) } AND NOT coalesce(n.kind, '') IN ['horizon', 'day_info'] AND n.file_to IS NULL AND coalesce(n.tickler_date, '') <= toString(date()) AND n.clarified_at IS NULL
   RETURN count(n) AS unsorted_inbox }
-CALL { MATCH (n:Note) WHERE NOT (n)-[:IN]->() AND n.convert_review IS NULL AND NOT EXISTS { MATCH (:Legacy)-[:BECAME]->(n) } AND NOT coalesce(n.kind, '') IN ['horizon', 'day_info'] AND n.file_to IS NULL AND coalesce(n.tickler_date, '') <= toString(date()) AND coalesce(n.visibility, 'normal') <> 'vault' AND n.title IS NOT NULL
+CALL { MATCH (n:Note) WHERE NOT (n)-[:IN]->() AND n.convert_review IS NULL AND NOT EXISTS { MATCH (:Legacy)-[:BECAME]->(n) } AND NOT coalesce(n.kind, '') IN ['horizon', 'day_info'] AND n.file_to IS NULL AND coalesce(n.tickler_date, '') <= toString(date()) AND n.clarified_at IS NULL AND coalesce(n.visibility, 'normal') <> 'vault' AND n.title IS NOT NULL
   WITH n ORDER BY n.created_at DESC, n.id
   RETURN collect({id: n.id, title: n.title, vis: coalesce(n.visibility, 'normal'), created_ms: ${ms("n.created_at")}})[..30] AS inbox }
 CALL { MATCH (e:Event {type: 'journal'}) WHERE e.sorted_at IS NULL AND NOT EXISTS { MATCH (x)-[:FROM]->(e) } AND coalesce(e.visibility, 'private') <> 'vault'

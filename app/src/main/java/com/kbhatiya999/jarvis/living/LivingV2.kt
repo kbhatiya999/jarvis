@@ -194,9 +194,11 @@ class V2Phone(private val jarvis: Jarvis) : V2Reads, V2Actions {
     }
 
     override fun trayItems(): List<TrayItem> {
-        val back = ticklers(today()).map { it.copy(tickler = true) }
+        // every tickler that has come due, not only today's: a missed morning must not lose it
+        val due = today()
+        val back = cat().filter { e -> e.ticklerDate?.let { it <= due } == true && e.status in listOf(null, "active") }.map { TrayItem(it.id, it.title, "Back from a tickler", tickler = true) }
         val inbox = LivingData.reads.list(ListKind.INBOX).sections.flatMap { it.rows }.filter { !it.id.startsWith("inbox:") }.map { TrayItem(it.id, it.title, it.detail) }
-        return back + inbox
+        return (back + inbox).distinctBy { it.id }
     }
 
     override fun dayInfo(dateIso: String): List<DayInfo> = cat().filter { it.noteKind == "day_info" && it.onDate == dateIso }.map { DayInfo(it.id, it.title) }

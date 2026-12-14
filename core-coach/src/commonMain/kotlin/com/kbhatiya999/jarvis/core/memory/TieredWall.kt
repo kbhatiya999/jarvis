@@ -218,7 +218,8 @@ object TieredWall {
             statement == DIRECT_CREATE_APPOINTMENT_STATEMENT ||
             statement == DIRECT_MOVE_APPOINTMENT_STATEMENT ||
             statement == DIRECT_CANCEL_APPOINTMENT_STATEMENT ||
-            statement == DIRECT_CHECKLIST_BODY_STATEMENT
+            statement == DIRECT_CHECKLIST_BODY_STATEMENT ||
+            statement in V2Statements.ALL // 87/0.2 the GTD writes of the v2 screens
 
     fun canApplyDirectNode(itemId: String, spec: DirectKnob.Spec, entry: CatalogueEntry?): Boolean {
         if (itemId.isBlank() || !spec.hasAny) return false

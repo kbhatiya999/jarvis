@@ -121,3 +121,4 @@ All optional; none is required at capture. No new label.
 - `:Note {kind: 'day_info', on_date}`: day-specific information; never an appointment or action, never overdue.
 - `:Note {kind: 'horizon', level}`: H5 purpose (5), H4 vision (4), H3 goals (3); text in `body`.
 - A `:Note` with `url` is a link. Support material is notes and links `IN` a Project, Area or Resource; no files.
+- `clarified_at` (datetime) on a Note or Task the phone clarified: it is out of the inbox. `file_to` (`projects`, `areas`, `resources`, `archive`) marks reference waiting for Gemini to file.
