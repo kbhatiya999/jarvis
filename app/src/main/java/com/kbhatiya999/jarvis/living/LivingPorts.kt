@@ -5,8 +5,8 @@ package com.kbhatiya999.jarvis.living
  * lane 5A (84/6.1) puts the real phone copy behind [LivingData.reads] and [LivingData.actions]. Screens only talk to these two.
  */
 
-/** The three workspaces in the dock (Calendar, Lists, Areas). Coach stays reachable as a page. */
-enum class Workspace { CALENDAR, LISTS, AREAS }
+/** 87/1.1 The four tabs (docs/ui-design/requirements.md v2). Coach stays reachable as a page. */
+enum class Workspace { CALENDAR, ENGAGE, PARA, HORIZONS }
 
 /** The seven lists Lists opens (84/4.1 draws them all with one list design). */
 enum class ListKind(val title: String) {
@@ -18,8 +18,11 @@ enum class ListKind(val title: String) {
 sealed interface LivingRoute {
     val key: String
     data object Calendar : LivingRoute { override val key = "calendar" }
-    data object Lists : LivingRoute { override val key = "lists" }
-    data object Areas : LivingRoute { override val key = "areas" }
+    data object Engage : LivingRoute { override val key = "engage" }
+    data object Para : LivingRoute { override val key = "para" }
+    data object Horizons : LivingRoute { override val key = "horizons" }
+    /** 87/3.1 Full screen: one capture at a time. */
+    data object InTray : LivingRoute { override val key = "intray" }
     data class Area(val id: String) : LivingRoute { override val key = "area:$id" }
     data object Coach : LivingRoute { override val key = "coach" }
     data object Search : LivingRoute { override val key = "search" }
@@ -32,19 +35,25 @@ sealed interface LivingRoute {
     data class Item(val id: String) : LivingRoute { override val key = "item:$id" }
 
     /** A page over a workspace: Back leaves it. */
-    val isPage: Boolean get() = this != Calendar && this != Lists && this != Areas
+    val isPage: Boolean get() = this != Calendar && this != Engage && this != Para && this != Horizons
+
+    /** 87 In-Tray and Weekly Review fill the screen: no tabs, and the strip only captures. */
+    val fullScreen: Boolean get() = this == InTray || this == Review
 
     val workspace: Workspace get() = when (this) {
-        Calendar, DayPlan, Handover -> Workspace.CALENDAR
-        Areas, is Area -> Workspace.AREAS
-        else -> Workspace.LISTS
+        Calendar, DayPlan, Handover, InTray -> Workspace.CALENDAR
+        Para, is Area, is Project -> Workspace.PARA
+        Horizons, Review -> Workspace.HORIZONS
+        else -> Workspace.ENGAGE
     }
 
     companion object {
         fun of(key: String?): LivingRoute = when {
             key == null || key == "calendar" || key == "today" -> Calendar
-            key == "lists" || key == "explore" -> Lists
-            key == "areas" -> Areas
+            key == "engage" || key == "lists" || key == "explore" -> Engage
+            key == "para" || key == "areas" -> Para
+            key == "horizons" -> Horizons
+            key == "intray" || key == "inbox" -> InTray
             key.startsWith("area:") -> Area(key.removePrefix("area:"))
             key == "coach" -> Coach
             key == "search" -> Search
@@ -53,14 +62,15 @@ sealed interface LivingRoute {
             key == "dayplan" -> DayPlan
             key == "journal" -> Journal
             key.startsWith("item:") -> Item(key.removePrefix("item:"))
-            key.startsWith("list:") -> runCatching { List(ListKind.valueOf(key.removePrefix("list:"))) }.getOrDefault(Lists)
+            key.startsWith("list:") -> runCatching { List(ListKind.valueOf(key.removePrefix("list:"))) }.getOrDefault(Engage)
             key.startsWith("project:") -> Project(key.removePrefix("project:"))
             else -> Calendar
         }
         fun of(w: Workspace): LivingRoute = when (w) {
             Workspace.CALENDAR -> Calendar
-            Workspace.LISTS -> Lists
-            Workspace.AREAS -> Areas
+            Workspace.ENGAGE -> Engage
+            Workspace.PARA -> Para
+            Workspace.HORIZONS -> Horizons
         }
     }
 }

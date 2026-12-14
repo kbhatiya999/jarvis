@@ -205,7 +205,7 @@ fun ReviewPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
                         item(a.id, a.title, detail, a.visibility == "normal")
                         LivingButtons { LivingButton("Mark reviewed") { run { memory.markAreaReviewed(a.id, "review").text } } }
                     }
-                    LivingButtons { LivingButton("All lists") { host.open(LivingRoute.Lists) } }
+                    LivingButtons { LivingButton("All lists") { host.open(LivingRoute.Engage) } }
                 }
             }
         }

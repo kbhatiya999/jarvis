@@ -40,7 +40,8 @@ import com.kbhatiya999.jarvis.rememberWakeButton
  * Start, Not this, the mic and quick capture. It is on every screen, and the mic never leaves it.
  */
 @Composable
-fun JarvisStrip(vm: JarvisViewModel, host: LivingHost) {
+/** [captureOnly]: 87/1.2 while clarifying or reviewing there is no Start or Not this, only the mic and capture. */
+fun JarvisStrip(vm: JarvisViewModel, host: LivingHost, captureOnly: Boolean = false) {
     val look = LocalLook.current
     val stealth = LocalStealth.current
     val stamp = LocalDataStamp.current
@@ -81,13 +82,14 @@ fun JarvisStrip(vm: JarvisViewModel, host: LivingHost) {
         }.padding(horizontal = 6.dp, vertical = 2.dp)) {
             val line = when {
                 wake.awake -> "Listening. Tap the mic to stop."
+                captureOnly -> "Capture a thought or talk to Jarvis"
                 next == null -> "Nothing waiting. Tap to talk it through."
                 else -> safe(next.title)
             }
-            if (!wake.awake && next != null) Text("NEXT ACTION" + (contextOf(next.id)?.let { " · $it" } ?: ""), style = LivingType.small, color = look.accent)
+            if (!wake.awake && !captureOnly && next != null) Text("NEXT ACTION" + (contextOf(next.id)?.let { " · $it" } ?: ""), style = LivingType.small, color = look.accent)
             Text(line, style = LivingType.body.copy(fontWeight = FontWeight.Medium), color = look.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val second = when {
-                wake.awake -> null
+                wake.awake || captureOnly -> null
                 clash != null -> clash
                 morning -> "Today: ${day.appointments.size} fixed, ${day.dueTasks.size + day.hardDeadlines.size} due, ${day.missedHardDeadlines.size} overdue."
                 stealth -> null
@@ -96,7 +98,7 @@ fun JarvisStrip(vm: JarvisViewModel, host: LivingHost) {
             second?.let { Text(it, style = LivingType.small, color = look.muted, maxLines = if (clash != null) 2 else 1, overflow = TextOverflow.Ellipsis) }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (next != null) {
+            if (next != null && !captureOnly) {
                 LivingButton("Start", primary = true, tone = LivingTone.GO) { host.note(host.actions.move(next.id, "today")); tick++ }
                 LivingButton("Not this") { notThis = next }
             }

@@ -182,7 +182,7 @@ fun ExplorePane(host: LivingHost, modifier: Modifier = Modifier) {
                     LivingCard {
                         Text("No active projects right now.", style = LivingType.body, color = look.muted)
                         LivingButtons {
-                            LivingButton("Areas", tone = LivingTone.MOVE) { host.open(LivingRoute.Areas) }
+                            LivingButton("Areas", tone = LivingTone.MOVE) { host.open(LivingRoute.Para) }
                         }
                     }
                 } else {

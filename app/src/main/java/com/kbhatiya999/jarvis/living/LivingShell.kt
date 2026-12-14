@@ -104,6 +104,7 @@ fun LivingShell(vm: JarvisViewModel) {
     remember(vm) { install(vm.jarvis) }
     var settingsOpen by remember { mutableStateOf(false) }
     var peeking by remember { mutableStateOf(false) }
+    var planMode by rememberSaveable { mutableStateOf(false) }
     var doneCount by remember { mutableIntStateOf(LivingData.reads.todayDoneCount()) }
     val scope = rememberCoroutineScope()
     val player = rememberWorldPlayer()
@@ -164,8 +165,10 @@ fun LivingShell(vm: JarvisViewModel) {
             "review" -> LivingRoute.Review
             "journal" -> LivingRoute.Journal
             "item" -> vm.inspectedItemId?.let { LivingRoute.Item(it) } ?: LivingRoute.Calendar
-            "areas", "para" -> vm.paraFocus?.takeIf { it != "archive" }?.let { LivingRoute.Item(it) } ?: LivingRoute.Areas
-            "lists", "explore" -> LivingRoute.Lists
+            "areas", "para" -> vm.paraFocus?.takeIf { it != "archive" }?.let { LivingRoute.Item(it) } ?: LivingRoute.Para
+            "lists", "explore", "engage" -> LivingRoute.Engage
+            "horizons" -> LivingRoute.Horizons
+            "intray", "inbox" -> LivingRoute.InTray
             "chat" -> LivingRoute.Coach
             "now", "today", "plan", "calendar", "mind" -> LivingRoute.Calendar
             else -> LivingRoute.Calendar
@@ -185,7 +188,7 @@ fun LivingShell(vm: JarvisViewModel) {
         val day = LivingData.reads.calendarDay(todayIso())
         val onCalendar = (day.hardDeadlines + day.dueTasks + day.missedHardDeadlines).any { it.id == id } || day.appointments.any { it.id == id }
         backKeys = ""
-        routeKey = (if (onCalendar) LivingRoute.Calendar else LivingRoute.Lists).key
+        routeKey = (if (onCalendar) LivingRoute.Calendar else LivingRoute.Engage).key
         delay(7000)
         memory.pointAt.value = null
     }
@@ -193,8 +196,8 @@ fun LivingShell(vm: JarvisViewModel) {
     LaunchedEffect(route, dataStamp, stealth) {
         val seen = when (route) {
             LivingRoute.Calendar -> LivingData.reads.calendarDay(todayIso()).let { d -> d.appointments.map { it.title } + (d.missedHardDeadlines + d.hardDeadlines + d.dueTasks).map { it.title } }
-            LivingRoute.Lists -> LivingData.reads.list(ListKind.NEXT_ACTIONS).sections.flatMap { s -> s.rows.map { it.title } }
-            LivingRoute.Areas -> LivingData.reads.areaStatuses().map { it.title }
+            LivingRoute.Engage -> LivingData.reads.list(ListKind.NEXT_ACTIONS).sections.flatMap { s -> s.rows.map { it.title } }
+            LivingRoute.Para -> LivingData.reads.areaStatuses().map { it.title }
             else -> emptyList()
         }
         memory.screenNow = "open: ${route.key}" + if (stealth || seen.isEmpty()) "" else ". On screen: " + seen.take(10).joinToString("; ")
@@ -254,7 +257,8 @@ fun LivingShell(vm: JarvisViewModel) {
             LivingWorld(look, mood, burst, moving = !still, heat = heat)
             if (!stealth) PersonaLayer(
                 personaId, look, reveal.cue, moving = !still, player = player,
-                modifier = Modifier.padding(top = 120.dp, bottom = if (hingeTop != null) 0.dp else 120.dp).let { if (hingeTop != null) it.height(hingeTop) else it },
+                // 87/4.1F room: the persona fills the whole screen behind the work
+                modifier = if (hingeTop != null) Modifier.height(hingeTop) else Modifier,
             )
             reveal.line?.let { line ->
                 Column(Modifier.safeDrawingPadding().padding(horizontal = 24.dp, vertical = 36.dp)) {
@@ -272,13 +276,14 @@ fun LivingShell(vm: JarvisViewModel) {
                 if (!peeking) 
                 Column(Modifier.fillMaxSize().safeDrawingPadding().padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 12.dp)) {
                     val barTitle = when {
-                        wide && (route == LivingRoute.Areas || route is LivingRoute.Area) -> "Calendar · Areas"
-                        wide -> "Calendar · Lists"
-                        !route.isPage -> route.workspace.label
+                        route == LivingRoute.InTray -> "Clarify"
+                        route == LivingRoute.Review -> "Weekly review"
                         else -> route.workspace.label
                     }
                     TopBar(
                         title = barTitle,
+                        wideMode = if (wide && !route.fullScreen) planMode else null,
+                        onMode = { planMode = it },
                         route = route,
                         vm = vm,
                         host = host,
@@ -288,12 +293,13 @@ fun LivingShell(vm: JarvisViewModel) {
                     Spacer(Modifier.height(10.dp))
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         CompositionLocalProvider(LocalDataStamp provides dataStamp, LocalPointed provides pointed) {
-                            if (wide) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                                val left = LivingRoute.Calendar
+                            if (wide && !route.fullScreen) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                                // 87/1.3 Do: Calendar and Engage. Plan: PARA and Horizons. A page opens on the right.
+                                val left = if (planMode) LivingRoute.Para else LivingRoute.Calendar
                                 val right = when {
-                                    route == LivingRoute.Areas || route is LivingRoute.Area -> route
                                     route.isPage -> route
-                                    else -> LivingRoute.Lists
+                                    planMode -> LivingRoute.Horizons
+                                    else -> LivingRoute.Engage
                                 }
                                 Pane(left, vm, host, Modifier.weight(1f))
                                 Pane(right, vm, host, Modifier.weight(1f))
@@ -301,8 +307,9 @@ fun LivingShell(vm: JarvisViewModel) {
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    CompositionLocalProvider(LocalDataStamp provides dataStamp) { JarvisStrip(vm, host) }
-                    Dock(route.workspace, host)
+                    val reflecting = route.fullScreen || route.workspace == Workspace.HORIZONS || (wide && planMode)
+                    CompositionLocalProvider(LocalDataStamp provides dataStamp) { JarvisStrip(vm, host, captureOnly = reflecting) }
+                    if (!route.fullScreen) Dock(route.workspace, host)
                 }
             }
             if (peeking && !stealth) Column(
@@ -363,8 +370,10 @@ private fun todayIso(): String = java.util.Calendar.getInstance().let {
 @Composable
 private fun Pane(route: LivingRoute, vm: JarvisViewModel, host: LivingHost, modifier: Modifier) = when (route) {
     LivingRoute.Calendar -> CalendarPane(host, modifier)
-    LivingRoute.Lists -> ExplorePane(host, modifier)
-    LivingRoute.Areas -> AreasPane(host, modifier)
+    LivingRoute.Engage -> ExplorePane(host, modifier)
+    LivingRoute.Para -> AreasPane(host, modifier)
+    LivingRoute.Horizons -> HorizonsPane(vm, host, modifier)
+    LivingRoute.InTray -> InTrayPane(vm, host, modifier)
     is LivingRoute.Area -> AreaPane(route.id, host, modifier)
     LivingRoute.Coach -> CoachPane(vm, host, modifier)
     LivingRoute.Search -> LivingSearchPane(host, modifier)
@@ -386,16 +395,23 @@ private fun TopBar(
     host: LivingHost,
     stealth: Boolean,
     onToggleStealth: () -> Unit,
+    wideMode: Boolean? = null,
+    onMode: (Boolean) -> Unit = {},
 ) {
     val look = LocalLook.current
-    val pill = UiShellContract.pill(observeQueue(vm))
+    val stamp = LocalDataStamp.current
+    val tray = remember(stamp) { host.reads.inboxCount() }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
+            // 87/1.3 unfolded: the Do / Plan switch takes the title's place
+            if (wideMode != null) Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                LivingFilterChip("Do", selected = !wideMode) { onMode(false) }
+                LivingFilterChip("Plan", selected = wideMode) { onMode(true) }
+            } else Text(
                 title,
                 style = LivingType.title,
                 color = look.text,
@@ -403,7 +419,9 @@ private fun TopBar(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            if (pill.visible) LivingCompactButton(pill.label, highlighted = true) { host.openQueue() }
+            // 87/1.1 the In-Tray badge, gone at zero; the sync queue lives inside the In-Tray
+            if (tray > 0 && route != LivingRoute.InTray) LivingCompactButton("In-Tray $tray", highlighted = true) { host.open(LivingRoute.InTray) }
+            if (route.fullScreen) LivingCompactButton("Close") { host.back() }
             LivingIconPill(
                 onClickLabel = "Search",
                 highlighted = route == LivingRoute.Search,
@@ -488,9 +506,10 @@ private fun Dock(selected: Workspace, host: LivingHost) {
 
 private val Workspace.label get() = when (this) {
     Workspace.CALENDAR -> "Calendar"
-    Workspace.LISTS -> "Lists"
-    Workspace.AREAS -> "Areas"
+    Workspace.ENGAGE -> "Engage"
+    Workspace.PARA -> "PARA"
+    Workspace.HORIZONS -> "Horizons"
 }
 
 /** 84/9.1 + 86/1.1 The routes the living shell answers; the settings and setup forms have their own pages. */
-val LIVING_SCREENS: Set<String?> = setOf(null, "calendar", "lists", "areas", "explore", "chat", "now", "today", "mind", "review", "plan", "para", "journal", "day-plan", "stage", "item", "gemini")
+val LIVING_SCREENS: Set<String?> = setOf(null, "calendar", "engage", "horizons", "intray", "inbox", "lists", "areas", "explore", "chat", "now", "today", "mind", "review", "plan", "para", "journal", "day-plan", "stage", "item", "gemini")

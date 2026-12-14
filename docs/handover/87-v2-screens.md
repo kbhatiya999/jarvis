@@ -56,21 +56,21 @@ Move to Projects, Areas, Resources or Archive (the current pillar cannot be pick
 
 ## 87/1.1 Four tabs and the top bar
 
-> IN PROGRESS
-
 Calendar, Engage, PARA, Horizons; In-Tray (N) in the top bar; Search covers all four pillars with Archive last.
+
+Built: `Workspace` is Calendar, Engage, PARA, Horizons; routes `engage`, `para`, `horizons`, `intray` (old `lists` and `areas` names still open them). The top bar shows In-Tray (N) when the inbox is not empty; the sync queue moved inside the In-Tray. Engage and PARA still show the Lists and Areas screens until 87/2.2 and 87/2.3.
 
 ## 87/1.2 Strip modes
 
-> IN PROGRESS
-
 Start and Not this only on Calendar and Engage; In-Tray, Weekly Review, Horizons and unfolded Plan show only the mic and capture.
+
+Built: `JarvisStrip(captureOnly)` hides Start, Not this and the next-action line in the In-Tray, the Weekly Review, Horizons and unfolded Plan.
 
 ## 87/1.3 Unfolded Do and Plan
 
-> IN PROGRESS
-
 Do: Calendar left, Engage right. Plan: PARA left, Horizons right. No "Today" title.
+
+Built: a Do / Plan switch replaces the title when unfolded; Do pairs Calendar and Engage, Plan pairs PARA and Horizons; an open page takes the right pane. The persona layer is now full-bleed (room for 87/4.1F).
 
 # Stage 2: the four tabs
 

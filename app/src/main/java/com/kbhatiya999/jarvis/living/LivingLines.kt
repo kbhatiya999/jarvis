@@ -18,8 +18,9 @@ object LivingLines {
     }
     fun switchTo(look: LivingLook, to: Workspace) = when (to) {
         Workspace.CALENDAR -> if (look.stage) "Back on your mark." else "Your calendar."
-        Workspace.LISTS -> if (look.stage) "Backstage. It's all here." else "Everything you have, in one place."
-        Workspace.AREAS -> if (look.stage) "The bigger picture." else "Your focus areas."
+        Workspace.ENGAGE -> if (look.stage) "Pick your move." else "What you can do now."
+        Workspace.PARA -> if (look.stage) "Backstage. It's all here." else "Where things live."
+        Workspace.HORIZONS -> if (look.stage) "The bigger picture." else "Why, and keeping it true."
     }
     fun done(look: LivingLook, n: Int) = if (look.stage) "Clean. That's $n today." else "That's $n today. Nicely done."
     fun peek(look: LivingLook) = if (look.stage) "Right here. Keep moving." else "Still here. Carry on."
