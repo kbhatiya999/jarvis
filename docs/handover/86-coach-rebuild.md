@@ -3,6 +3,13 @@
 Approved by the owner on 2026-12-14. It replaces the unbuilt parts of [85-voice-coach-redesign.md](85-voice-coach-redesign.md) (`85/3.1` to
 `85/5.1`, built around a Now card that goes away), which are closed. Work stops at the end of stage 0 with a report before stage 1 starts.
 
+## Full build (owner, 2026-12-14)
+
+The owner asked for every remaining stage to be built without stopping for sign-off, then installed on the Pixel. This waives the stop
+before stage 2 for the voice test: `86/0.6` has **not** been run and is still the owner's to do on the phone.
+
+**The UX will be revised again; that is expected.** Ship working behaviour first and do not polish pixels.
+
 ## Design in brief
 
 - **One graph** (Neo4j Aura Free) holds GTD, PARA and the app's own calendar. The phone calendar is not read. No routine engine. No goals yet.

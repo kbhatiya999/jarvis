@@ -28,10 +28,9 @@ looks like the old one restyled is a fail.
 
 The one place Jarvis talks on screen. On every screen.
 
-- At most **2 lines of text**. Longer text is cut and opens in Chat.
-- Offers **one** next action with **Start** and **Not this**.
-- Controls: tap the text for Chat, mic, **+** quick capture. The strip may collapse; **the mic never disappears**, including over sheets
-  and during Peek.
+- **Two rows.** Row 1: the action or nudge, at most 2 lines of text; tapping it opens Chat. Row 2, on one line: **Start**, **Not this**,
+  mic, **+**.
+- The strip may collapse; **the mic never disappears**, including over sheets and during Peek.
 - While listening or speaking, the strip shows it.
 - Later (stage 2): replan warning ("this no longer fits"), the morning line on the first open of the day, and on the third "Not this"
   for an item: "smaller, blocked or drop?".
@@ -87,9 +86,10 @@ It reacts to real moments; moving scenery alone is not enough.
 - First: **Jarvis talking** (strip and stage respond) and **finishing something** (the path lights, a short celebration).
 - Later: the light shifts as a deadline nears; after a miss or a stall, a 2 to 4 second persona beat with no shame, then Jarvis offers a
   choice (shrink, move, log the blocker).
-- Motion stops for the system "remove animations" setting and in Stealth.
-- Motion also stops in **Battery Saver** (decided 2026-12-14). The phone is often in Battery Saver, so it will often see a still
-  backdrop; reactions to real moments must still read without motion.
+- **System "remove animations" on:** all motion stops.
+- **Battery Saver on** (animations not removed): reactions to real moments stay (the path lighting on completion, the pulse while
+  speaking, Peek); the continuous background loops are slowed right down.
+- **Stealth:** no persona, no motion.
 
 ## 9. Stealth
 
@@ -126,4 +126,9 @@ Nothing.
 
 - "MJ only on app open and peek" (Plan 86, 2026-12-14) → always on, dimmed (2026-12-14).
 - "Screens are view-only; Gemini decides" (2026-12-05) → Calendar and Lists change things directly (Plan 86).
-- "Keep the background moving in Battery Saver" (86/1.10) → still in Battery Saver (2026-12-14). The app still moves until the shell is built.
+- "Keep the background moving in Battery Saver" (86/1.10) → still in Battery Saver → slowed, with event reactions kept (2026-12-14).
+
+---
+
+**Footer (owner, 2026-12-14): the UX will change again. That is expected, not a risk.** Ship a complete, working product first; do not
+spend time polishing pixels.
