@@ -123,6 +123,12 @@ As built in 87/0.2 the inbox wall refused every v2 write and the queue never sen
 `clarified_at` and leave the inbox; reference also queues `file_reference` for Gemini; ticklers that came due on any earlier day return;
 trash drops the old `IN` edge. The three most complex statements were planned with `EXPLAIN` on the graph; none has been run.
 
+## 87/6.1 In-Tray shows what the item is attached to (issue 001, owner 2026-12-14)
+
+Item codes in a capture resolve to titles; a folded "ATTACHED · N" block lists the connected items; an AI button summarises the capture from that context.
+
+Built: `TrayContext.kt` (pure: `codes`, `build`, `prompt`; reads only the offline catalogue: home, serves, needs, advances, in the way, parts, waits on it), `TrayContextOps.kt` (`Memory.trayContext`, `Memory.summariseTray` through `FreeLlm.chat`, light duty, never throws), `V2Reads.trayContext` / `summariseTray`, and `TrayContextBlock` in `HorizonsPane.kt` under the In-Tray card. The block is navigable: rows open that item (`TrayContext.detail`: facts plus its own connections), to any depth, with Back and a breadcrumb; the AI button summarises the open item (`Memory.summariseItem`). Stealth masks titles and facts and hides the AI button. Tests: `TrayContextTest`, `TrayContextGuardTest`. Not yet done: the "item's own actions" offer for a capture about an existing item, the source of a capture (voice or typed), and embedding matches (same list, why = "looks similar"). **Not compiled or run when written** (no Android SDK in the cloud session): build and run the tests before trusting it.
+
 # Later
 
 ## 4.1F Full-screen persona media with sound, cited as 87/4.1F

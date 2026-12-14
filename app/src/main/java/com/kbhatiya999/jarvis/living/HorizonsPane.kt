@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.kbhatiya999.jarvis.core.memory.TrayContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kbhatiya999.jarvis.JarvisViewModel
@@ -159,6 +162,7 @@ fun InTrayPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
         }
         Text("${items.size - left.size + 1} of ${items.size}", style = LivingType.small, color = look.muted)
         LivingCard { Text(safe(item.title), style = LivingType.greeting, color = look.text); item.detail?.let { Text(it, style = LivingType.small, color = look.muted) } }
+        TrayContextBlock(item)
         when (step) {
             TrayStep.ASK -> {
                 Text("Is it actionable?", style = LivingType.title, color = look.text)
@@ -272,3 +276,72 @@ fun WeeklyReviewPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier =
 
 @Composable
 private fun rememberSaveableBool() = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+
+/**
+ * 87/6.1 (issue 001) What the capture names and is attached to, folded under the card, and the AI button that summarises it from that
+ * context. Navigable: tap any row to open that item (its facts and its own connections), tap again to go deeper, Back to climb out;
+ * there is no depth limit. The AI button summarises whatever is open. Stealth: titles are masked and the AI button is hidden.
+ */
+@Composable
+private fun TrayContextBlock(item: TrayItem) {
+    val look = LocalLook.current
+    val stealth = LocalStealth.current
+    val ctx = remember(item.id, item.title) { LivingV2.reads.trayContext(item.title) }
+    var open by remember(item.id) { mutableStateOf(false) }
+    var trail by remember(item.id) { mutableStateOf(listOf<TrayContext.Row>()) }
+    var busy by remember(item.id) { mutableStateOf(false) }
+    var summary by remember(item.id) { mutableStateOf<Pair<String?, String>?>(null) }
+    var failed by remember(item.id) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val count = ctx.mentioned.size + ctx.attached.size
+    val here = trail.lastOrNull()
+    val detail = remember(here?.id) { here?.let { LivingV2.reads.trayDetail(it.id) } }
+    fun rowLine(r: TrayContext.Row) = buildString {
+        append(r.kind).append(" · ").append(r.why)
+        r.where?.let { append(" · in ").append(it) }
+        r.status?.let { append(" · ").append(it) }
+    }
+    fun go(to: List<TrayContext.Row>) { trail = to; summary = null; failed = null }
+    @Composable fun rows(list: List<TrayContext.Row>) = list.forEach { r ->
+        Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open ${if (stealth) "item" else r.title}") { go(trail + r) }) {
+            Row(verticalAlignment = Alignment.CenterVertically) { Text(safe(r.title), style = LivingType.body, color = look.text, modifier = Modifier.weight(1f)); Text("›", style = LivingType.body, color = look.accent) }
+            Text(rowLine(r), style = LivingType.small, color = look.muted)
+        }
+    }
+    LivingCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (count == 0) "Nothing attached yet" else if (open) "ATTACHED · $count" else "ATTACHED · $count  ›",
+                style = LivingType.small, color = look.accent,
+                modifier = Modifier.weight(1f).clickable(enabled = count > 0, role = Role.Button, onClickLabel = if (open) "Hide attached" else "Show attached") { open = !open; go(emptyList()) },
+            )
+            if (!stealth) LivingCompactButton(if (busy) "Thinking..." else "AI summary") {
+                if (!busy) {
+                    busy = true; failed = null
+                    val at = here
+                    scope.launch {
+                        (if (at == null) LivingV2.reads.summariseTray(item.title) else LivingV2.reads.summariseItem(at.id))
+                            .onSuccess { summary = at?.id to it }.onFailure { failed = it.message }
+                        busy = false
+                    }
+                }
+            }
+        }
+        if (open) {
+            if (here == null) rows(ctx.mentioned + ctx.attached)
+            else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LivingCompactButton("‹ Back") { go(trail.dropLast(1)) }
+                    Text(trail.joinToString("  ›  ") { if (stealth) "Task" else it.title }, style = LivingType.small, color = look.muted, modifier = Modifier.weight(1f))
+                }
+                Text(safe(here.title), style = LivingType.title, color = look.text)
+                Text(listOfNotNull(here.kind, here.where?.let { "in $it" }, here.status).joinToString(" · "), style = LivingType.small, color = look.muted)
+                detail?.facts?.forEach { f -> Text(if (stealth) "…" else f, style = LivingType.small, color = look.text) }
+                val more = detail?.connections.orEmpty()
+                if (more.isEmpty()) Text("Nothing further is connected.", style = LivingType.small, color = look.muted) else { Text("CONNECTED", style = LivingType.small, color = look.accent); rows(more) }
+            }
+        }
+        summary?.takeIf { it.first == here?.id }?.let { Text(it.second, style = LivingType.body, color = look.text); Text("AI summary from what is attached. Check it before you decide.", style = LivingType.small, color = look.muted) }
+        failed?.let { Text(it, style = LivingType.small, color = look.muted) }
+    }
+}
