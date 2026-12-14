@@ -1,0 +1,172 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-14T00:20:00Z"
+ },
+ "title": "Jarvis screen directions",
+ "launch": {
+  "view": "canvas",
+  "page": "dc"
+ },
+ "pages": [
+  {
+   "id": "first",
+   "name": "First six"
+  },
+  {
+   "id": "dc",
+   "name": "D + C"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "A \u00b7 Daylight sky"
+  },
+  "Tide.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "B \u00b7 Tide, one thing"
+  },
+  "Grove.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "C \u00b7 Grove path"
+  },
+  "Aurora.dc.html": {
+   "x": 0,
+   "y": 1000,
+   "w": 390,
+   "h": 844,
+   "title": "D \u00b7 Aurora"
+  },
+  "Paper.dc.html": {
+   "x": 470,
+   "y": 1000,
+   "w": 390,
+   "h": 844,
+   "title": "E \u00b7 Paper calm"
+  },
+  "Orbit.dc.html": {
+   "x": 940,
+   "y": 1000,
+   "w": 390,
+   "h": 844,
+   "title": "F \u00b7 Orbit clock"
+  },
+  "Calendar.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Default \u00b7 Calendar",
+   "page": "dc",
+   "is_interactive": true
+  },
+  "Lists.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Default \u00b7 Lists",
+   "page": "dc",
+   "is_interactive": true
+  },
+  "Areas.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Default \u00b7 Areas",
+   "page": "dc",
+   "is_interactive": true
+  },
+  "Unfolded.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 840,
+   "h": 800,
+   "title": "Default \u00b7 Unfolded",
+   "page": "dc",
+   "is_interactive": true
+  },
+  "CalendarMJ.dc.html": {
+   "x": 0,
+   "y": 1000,
+   "w": 390,
+   "h": 844,
+   "title": "MJ stage \u00b7 Calendar",
+   "page": "dc",
+   "is_interactive": true
+  },
+  "ListsMJ.dc.html": {
+   "x": 470,
+   "y": 1000,
+   "w": 390,
+   "h": 844,
+   "title": "MJ stage \u00b7 Lists",
+   "page": "dc",
+   "is_interactive": true
+  },
+  "AreasMJ.dc.html": {
+   "x": 940,
+   "y": 1000,
+   "w": 390,
+   "h": 844,
+   "title": "MJ stage \u00b7 Areas",
+   "page": "dc",
+   "is_interactive": true
+  },
+  "UnfoldedMJ.dc.html": {
+   "x": 1410,
+   "y": 1000,
+   "w": 840,
+   "h": 800,
+   "title": "MJ stage \u00b7 Unfolded",
+   "page": "dc",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Tide.dc.html",
+  "Grove.dc.html",
+  "Aurora.dc.html",
+  "Paper.dc.html",
+  "Orbit.dc.html",
+  "Calendar.dc.html",
+  "Lists.dc.html",
+  "Areas.dc.html",
+  "Unfolded.dc.html",
+  "CalendarMJ.dc.html",
+  "ListsMJ.dc.html",
+  "AreasMJ.dc.html",
+  "UnfoldedMJ.dc.html"
+ ],
+ "notes": {
+  "t": {
+   "x": 0,
+   "y": -260,
+   "text": "Jarvis Calendar: pick a direction",
+   "kind": "title1",
+   "maxW": 1330
+  },
+  "u": {
+   "x": 0,
+   "y": -260,
+   "text": "D + C: tap, tick, talk, scroll",
+   "kind": "title1",
+   "maxW": 2250,
+   "page": "dc"
+  }
+ },
+ "designSystems": []
+}

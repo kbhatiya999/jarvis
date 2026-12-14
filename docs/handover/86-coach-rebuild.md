@@ -14,7 +14,7 @@ Approved by the owner on 2026-12-14. It replaces the unbuilt parts of [85-voice-
   quiet hours or Do Not Disturb. Talks the owner starts need no ask.
 - **Models:** the voice model speaks and makes simple decisions, other API models do other work, the Gemini app works on the graph itself.
   Private items are used by APIs for normal work; deep exploring or bulk sorting of them goes to the Gemini app. Private note text is fetched when needed.
-- **MJ:** app open and peek only, skippable, never over the strip or a voice reply.
+- **MJ:** always on screen, dimmed behind text and the strip, forward on open, peek and key events (changed 2026-12-14). Screen requirements: `docs/ui-design/requirements.md`.
 
 ## Decisions at approval
 
@@ -183,6 +183,10 @@ The "missed window" popup is gone too: its highlighted button moved a date in on
 
 The layer over the drawn world is half as dark, the night sky is brighter and drifts faster, cards carry their own dark fill, and it keeps moving in Battery Saver at about 30 frames a second. Stealth and "animations off" still freeze it.
 
+## 86/1.11 Screen designs kept in the repo
+
+`docs/ui-design/mockups/2026-12-14-d-plus-c/` holds the mockups, not app code, with made-up data: `project/` (the canvas layout and one `.dc.html` per screen) and three still pictures (`phone.png`, `unfolded.png`, `first-six.png`; the first two were taken before two sample project names were changed). The chosen direction is D (aurora sky) with C (day path), in Default and MJ, with the persona layer always on screen. Nothing is built from them yet. `docs/ui-design/mockups/2026-12-14-d-plus-c/review.md` checks them against the requirements and lists the conflicts, breaks and gaps. The `.dc.html` files run inside the Claude design canvas; opened directly in a browser they show unfilled `{{ }}` fields.
+
 # Stage 2: the coach
 
 ## 86/2.1 One speak-up gate
@@ -262,4 +266,4 @@ The review proposes up to 3 conclusions with their evidence; the owner accepts o
 
 > IN PROGRESS
 
-Limit the persona to app open and peek (the reveal after Done goes). Fix "Stage sounds" doing nothing for cues.
+The persona layer stays on screen, dimmed, and steps forward on open, peek and finishing something (`docs/ui-design/requirements.md`). Fix "Stage sounds" doing nothing for cues.

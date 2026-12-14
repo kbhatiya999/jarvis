@@ -12,6 +12,11 @@
 - **Lifting the hold** is the user's decision, once the Android app is successful. Until then, ask before doing
   any iOS work.
 
+## Screen requirements (owner, 2026-12-14)
+
+Read [docs/ui-design/requirements.md](docs/ui-design/requirements.md) before changing any screen or mockup. When a requirement changes,
+change that page in the same commit, and commit often: its history is how the owner follows what moved.
+
 ## Where the code is explained
 
 - **Start at the 4 living docs in `docs/`** (kept tight and guard-tested against the code):
