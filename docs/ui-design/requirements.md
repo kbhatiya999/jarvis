@@ -56,7 +56,7 @@ The one place Jarvis talks on screen. On every screen.
 - **Two rows.** Row 1: the action or nudge, at most 2 lines of text; tapping it opens Chat. Row 2, on one line: **Start**, **Not this**,
   mic, **+**.
 - The strip may collapse; **the mic never disappears**, including over sheets, the full-screen workspaces and Peek.
-- **No Start or Not this while clarifying or reflecting:** in the In-Tray, the Weekly Review and unfolded Plan the strip shows only the mic
+- **No Start or Not this while clarifying or reflecting:** in the In-Tray, the Weekly Review, the Horizons tab and unfolded Plan the strip shows only the mic
   and **+**, so nothing invites doing work in the middle of clarifying or reviewing.
 - While listening or speaking, the strip shows it.
 - Replan warning ("this no longer fits"), the morning line on the first open of the day, and on the third "Not this" for an item:
@@ -64,7 +64,8 @@ The one place Jarvis talks on screen. On every screen.
 
 ## 4. Calendar (GTD · Hard landscape)
 
-- **Switches:** Day, Week, Month. Ticklers show on the days they arrive. Month is a grid with dots; tapping a day opens it. Week is seven rows, one compact line per item.
+- **Switches:** Day, Week, Month. Ticklers show on the days they arrive. Day-specific information is its own kind of entry, never an
+  appointment or an action: no tick, never overdue. Month is a grid with dots; tapping a day opens it. Week is seven rows, one compact line per item.
 - **Day, top to bottom:**
   - A thin strip of **day-specific information** (a flight code, a venue, a holiday) and **ticklers** arriving that day.
   - The next fixed thing, large, shrinking on scroll.
@@ -102,7 +103,10 @@ Current commitments only. **Someday never appears here.**
 - **Areas:** the standard and its notes. **No health counts, checklists or stalled counts here** (those are in Horizons).
 - **Resources:** any number of topics.
 - **Archive:** paused and finished folders, hidden from daily browsing, restorable.
-- **Every folder and note has Move to P / A / R / A.** The move is queued for Gemini and shown on the phone at once as pending.
+- **Every folder and note has Move to P / A / R / A.** The move is queued for Gemini and shown on the phone at once as pending. The
+  current pillar is shown as current and cannot be picked, so no move does nothing.
+- **Complete and extract** routes each chosen note or link on its own (one to an Area, another to a Resource) in the same hand-over that
+  moves the rest of the folder to Archive.
 
 ## 7. Horizons (GTD · Altitude and review)
 
@@ -149,6 +153,17 @@ One scrolling page, top to bottom:
   Coach-written lines are labelled "Jarvis coach line, not a quote". Never song lyrics.
 - Packs: bundled pack at most 5 MB, imported packs up to 300 MB.
 
+### 10a. Full-screen persona media (owner, 2026-12-14; not built yet, the code must leave room for it)
+
+- **Every persona, Default Jarvis included, can fill the whole screen** behind the work with its own moving media: video, animated GIF
+  or WebP, with **its own sound**. Default Jarvis uses material made for Jarvis; a fan persona uses its pack.
+- It is a fan's immersive experience, not decoration: scenes change with the moment (app open, finishing, In-Tray zero, review done,
+  talking, a miss), and the owner can let a scene play out with sound.
+- **Sound rules:** off whenever Jarvis or the owner is speaking, during a call, in Do Not Disturb, quiet hours, Stealth or an
+  appointment; a mute control on screen. Never song lyrics as text; every clip carries its source (section 10).
+- **Room left in the code:** the persona layer is full-bleed (no fixed padding), a pack names a backdrop clip per moment and an optional
+  audio track, and the one player decides sound by the rules above. Until it is built, the drawn world and the current picture stay.
+
 ## 11. Alive
 
 It reacts to real moments; moving scenery alone is not enough.
@@ -187,8 +202,11 @@ usable. Capture still works. Voice talks the owner starts play normally.
 4. **Notes and links only**; no file storage in the database.
 5. **New optional fields:** tickler (defer until a date), day-specific information, and time, energy and priority on actions. None is
    ever required at capture.
-6. **The v2 layout** (passed by the PARA and GTD experts with the fixes above, 2026-12-14) replaces Lists and Areas: four tabs, two full-screen workspaces, the unfolded Do / Plan switch.
+6. **The v2 layout** (passed 100% by the PARA and GTD experts with the fixes above, 2026-12-14) replaces Lists and Areas: four tabs, two full-screen workspaces, the unfolded Do / Plan switch.
 7. Repository baseline at the decision: `21e5f35`.
+
+- A **tickler** keeps its trigger date; until that morning the item is in no list (not Engage, not In-Tray), then it re-enters the
+  In-Tray to be clarified again.
 
 ## 15. Open
 

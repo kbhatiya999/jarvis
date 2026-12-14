@@ -1,0 +1,122 @@
+# 87 v2 screens: four tabs, In-Tray and Weekly Review (2026-12-14, approved by the owner after a PARA and a GTD expert passed the design)
+
+The screens in `docs/ui-design/requirements.md` (v2) with the mockups in `docs/ui-design/mockups/2026-12-14-v2/`. It replaces the Lists and
+Areas tabs of [86-coach-rebuild.md](86-coach-rebuild.md). **The UX will be revised again; ship working behaviour first.**
+
+## Data contract (decided for this plan)
+
+Everything new is optional; nothing is required at capture. No new label: the graph keeps its labels and uses `:Note` kinds.
+
+| What | Where in the graph |
+|---|---|
+| Tickler | `tickler_date` (`YYYY-MM-DD`) on a Task or a capture. Hidden from every list until that local morning, then back in the In-Tray. |
+| Day-specific information | `:Note {kind: 'day_info', on_date: 'YYYY-MM-DD'}`. Never an appointment or action: no tick, never overdue. |
+| Time, energy, priority | On a Task: `minutes` (int), `energy` (`low` or `high`); priority is the existing `criticality`. |
+| H5 Purpose, H4 Vision, H3 Goals | `:Note {kind: 'horizon', level: 5, 4 or 3}`, text only; optional `ADVANCES` links upward. |
+| Focus star | `focus: true` on a Project. |
+| Support material | Notes `IN` a Project, Area or Resource; a link is a Note with `url`. No files. |
+| PARA moves, Complete and extract | Phone changes queued for Gemini; extract names each note's own destination. |
+
+## Rules for every step
+
+- Compile Android and the iOS shared targets; run the existing guard and unit tests. `ios/` is not touched.
+- The phone writes GTD (clarify routes, ticklers, focus). PARA structure is queued for Gemini and shown as pending.
+- The phone is installed to only when the owner asks or the plan's last step is reached. Every write to the live graph by hand is shown
+  first and waits for a go.
+- Screen work is split into lanes (agy writes, the builder reviews every diff and runs the checks).
+
+# Stage 0: data
+
+## 87/0.1 Read the new fields
+
+> IN PROGRESS
+
+The phone copy reads `tickler_date`, `minutes`, `energy`, `focus`, notes and links per folder, day information and horizon notes.
+
+## 87/0.2 Write GTD from the phone
+
+> IN PROGRESS
+
+Phone changes for: clarify a capture into a next action, calendar entry, waiting-for, project (with outcome and first action), someday or
+trash; set or clear a tickler; set focus; unschedule an overdue item into Engage.
+
+## 87/0.3 Queue PARA for Gemini
+
+> IN PROGRESS
+
+Move to Projects, Areas, Resources or Archive (the current pillar cannot be picked) and Complete and extract with a destination per note.
+
+## 87/0.4 Schema page and Gemini skill
+
+> IN PROGRESS
+
+`docs/SCHEMA.md` names every field above; the skill learns the new change kinds and fields. The owner pastes the new skill.
+
+# Stage 1: frame
+
+## 87/1.1 Four tabs and the top bar
+
+> IN PROGRESS
+
+Calendar, Engage, PARA, Horizons; In-Tray (N) in the top bar; Search covers all four pillars with Archive last.
+
+## 87/1.2 Strip modes
+
+> IN PROGRESS
+
+Start and Not this only on Calendar and Engage; In-Tray, Weekly Review, Horizons and unfolded Plan show only the mic and capture.
+
+## 87/1.3 Unfolded Do and Plan
+
+> IN PROGRESS
+
+Do: Calendar left, Engage right. Plan: PARA left, Horizons right. No "Today" title.
+
+# Stage 2: the four tabs
+
+## 87/2.1 Calendar
+
+> IN PROGRESS
+
+Day, Week and Month; day information and ticklers at the top of a day; overdue gains Next action (unschedule).
+
+## 87/2.2 Engage
+
+> IN PROGRESS
+
+Next, Waiting, Checklists; the owner's contexts; Filter for time, energy, priority and project; calm rows.
+
+## 87/2.3 PARA
+
+> IN PROGRESS
+
+Four pillars of flat folders; a folder holds notes and links; Move and Complete and extract.
+
+## 87/2.4 Horizons
+
+> IN PROGRESS
+
+Review card, H5 to H3 folded, H2 areas review, H1 projects with Focus and live Stalled, Someday.
+
+# Stage 3: full-screen workspaces
+
+## 87/3.1 In-Tray
+
+> IN PROGRESS
+
+One item at a time; the Yes and No routes with a switch between them; a project is never left stalled; Waiting to sync.
+
+## 87/3.2 Weekly Review
+
+> IN PROGRESS
+
+Get Clear (mind sweep, In-Tray to zero or continue anyway), Get Current, Get Creative; stop and resume.
+
+# Later
+
+## 87/4.1F Full-screen persona media with sound
+
+> FUTURE DRAFT
+
+Every persona, Default Jarvis included, fills the screen with its own video or animated picture and sound, per moment, with the sound
+rules of the requirements page (section 10a). Not built until the owner says so; stage 1 keeps the persona layer full-bleed so it fits.
