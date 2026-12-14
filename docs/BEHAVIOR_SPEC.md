@@ -145,3 +145,4 @@ When a user runs `user:jarvis` in Gemini Web with Neo4j AuraDB **without** the A
 
 - **Alarms (86/1.3):** appointments of the next 14 days ring at their leave time and hard deadlines at their time (09:00 when only a date is set); each refresh replans all of them. The phone calendar is not read.
 - **"What did I say about X" (86/1.7):** matched by words in kept words, talk summaries and captures; an empty result is said as nothing found.
+- **Do now (86/1.9):** on a missed hard deadline it sets today's focus only; `due_at` is never rewritten.

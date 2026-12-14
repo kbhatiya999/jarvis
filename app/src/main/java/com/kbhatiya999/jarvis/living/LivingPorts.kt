@@ -98,6 +98,8 @@ data class CalendarDeadlineRow(
     val isTask: Boolean,
     val projectId: String?,
     val homeTitle: String?,
+    /** 86/1.9 The owner chose to work on it today; its deadline is untouched. */
+    val inFocus: Boolean = false,
 )
 
 data class CalendarGapRow(

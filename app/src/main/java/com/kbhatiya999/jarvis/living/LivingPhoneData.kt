@@ -183,6 +183,9 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         val todayDay = sources.today
         val expanded = expandCalendar(sources, RoutineSchedule.Day.parse(dateIso) ?: todayDay)
 
+        // 86/1.9 what is already picked for today
+        val focus = memory.livingCatalogue().filter { it.horizon == "today" }.mapTo(HashSet()) { it.id }
+
         val reviewDue = if (expanded.day == todayDay) {
             memory.reviewsVisible().firstOrNull { it.kind == Reviews.Kind.WEEK }?.let { due ->
                 ReviewDueBanner(key = due.key, label = due.title, detail = due.why)
@@ -209,7 +212,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
             },
             hardDeadlines = expanded.hardDeadlines.map { it.toRow() },
             dueTasks = expanded.dueTasks.map { it.toRow() },
-            missedHardDeadlines = expanded.missedHardDeadlines.map { it.toRow() },
+            missedHardDeadlines = expanded.missedHardDeadlines.map { it.toRow().copy(inFocus = it.id in focus) },
             gaps = expanded.gaps.map { CalendarGapRow(it.startMin, it.endMin, it.label) },
             reviewDue = reviewDue,
             status = currentSyncStatus(),

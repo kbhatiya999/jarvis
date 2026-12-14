@@ -283,9 +283,11 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
                                 }.joinToString(" · ")
                                 Text(meta, style = LivingType.small, color = look.muted)
                             }
+                            if (row.inFocus) Text("In focus", style = LivingType.small, color = look.accent)
                             LivingButtons {
-                                LivingButton("Do now", tone = LivingTone.GO) {
-                                    val outcome = host.actions.pickDate(row.id, dayTimeToEpochMs(todayDay, 23 * 60 + 59))
+                                // 86/1.9 focus only: the deadline stays as it was, so it stays missed until done or renegotiated
+                                if (!row.inFocus) LivingButton("Do now", tone = LivingTone.GO) {
+                                    val outcome = host.actions.move(row.id, "today")
                                     host.note(outcome)
                                     refreshTick++
                                 }
