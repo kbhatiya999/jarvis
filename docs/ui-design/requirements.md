@@ -47,7 +47,7 @@ uppercase label. Nothing from one layer is mixed into another.
 - **Bottom:** the Jarvis strip, then the four tabs.
 - **Search** covers everything, all four PARA pillars included; Archive hits come last, marked "Archived", restorable in one tap.
 - **Folded (outer screen):** one column. A big header shrinks to one line on scroll.
-- **Unfolded (inner screen):** a **Do / Plan** switch in the top bar. Do: Calendar left, Engage right. Plan: PARA left, Horizons right.
+- **Unfolded (inner screen):** a **Do / Plan** switch in the top bar, with no "Today" title (the date sits in the Calendar pane). Do: Calendar left, Engage right. Plan: PARA left, Horizons right.
 
 ## 3. Jarvis strip
 
@@ -56,13 +56,15 @@ The one place Jarvis talks on screen. On every screen.
 - **Two rows.** Row 1: the action or nudge, at most 2 lines of text; tapping it opens Chat. Row 2, on one line: **Start**, **Not this**,
   mic, **+**.
 - The strip may collapse; **the mic never disappears**, including over sheets, the full-screen workspaces and Peek.
+- **No Start or Not this while clarifying or reflecting:** in the In-Tray, the Weekly Review and unfolded Plan the strip shows only the mic
+  and **+**, so nothing invites doing work in the middle of clarifying or reviewing.
 - While listening or speaking, the strip shows it.
 - Replan warning ("this no longer fits"), the morning line on the first open of the day, and on the third "Not this" for an item:
   "smaller, blocked or drop?".
 
 ## 4. Calendar (GTD · Hard landscape)
 
-- **Switches:** Day, Week, Month. Month is a grid with dots; tapping a day opens it. Week is seven rows, one compact line per item.
+- **Switches:** Day, Week, Month. Ticklers show on the days they arrive. Month is a grid with dots; tapping a day opens it. Week is seven rows, one compact line per item.
 - **Day, top to bottom:**
   - A thin strip of **day-specific information** (a flight code, a venue, a holiday) and **ticklers** arriving that day.
   - The next fixed thing, large, shrinking on scroll.
@@ -71,7 +73,8 @@ The one place Jarvis talks on screen. On every screen.
   - **Due this day:** day-specific actions and hard deadlines, with a tick, **without a clock time** unless the owner gave one.
 - **No time slots for flexible work.** An undated action never appears at a clock time; it lives in Engage.
 - **Appointments are not ticked off.** They are moved or cancelled. **Add, move, cancel** by hand or by voice.
-- **Overdue:** action buttons (**Do now**, **New date**, **Drop**) on **one** item only; the rest are one row, "N more overdue".
+- **Overdue:** action buttons (**Do now**, **Next action**, **New date**, **Drop**) on **one** item only. **Next action** takes the date off and
+  moves it to Engage: most "overdue" items were never real deadlines; the rest are one row, "N more overdue".
 - **Do now** sets focus. It never changes the deadline.
 - **Weekly review banner** when due; it opens the Weekly Review.
 - **"What changed" card** after a Gemini hand-over: silent, masked in Stealth.
@@ -82,18 +85,19 @@ Current commitments only. **Someday never appears here.**
 
 - **Switches:** Next, Waiting, Checklists.
 - **Next:** a scrolling row of the owner's own contexts (any number), and one **Filter** button that opens a sheet for time, energy,
-  priority and project. Filters only narrow what has the field set; an action with no value still shows. Each row carries a small project
-  tag; tapping it filters to that project.
+  priority (time: 5, 15, 30 min, 1 h+) and project. Filters only narrow what has the field set; an action with no value still shows. Each
+  row carries a small project tag; tapping it filters to that project.
+- **Rows stay calm:** a tick to complete, a tap to open. **Not this** is only on the Jarvis strip, never on each row.
 - **Waiting:** who, since when, and **Follow up**.
 - **Checklists:** tick lines and **Reset** (uncheck all).
-- **Not this** on any next action: smaller, swap, blocked, move.
 
 ## 6. PARA (Information vault)
 
-- **Switches:** Projects, Areas, Resources, Archive. Each is a flat list of folders; a folder opens its items. **Two levels, never deeper.**
+- **Switches:** Projects, Areas, Resources, Archive. Each is a flat list of folders; a folder opens its notes and links. **Two levels, never
+  deeper:** a folder has no folders inside and offers no way to make one.
 - **Support material is notes and links only.** Files live elsewhere (for example a Drive link).
 - **Projects:** only folders that hold material. A short GTD project has no empty folder; one appears when the owner adds a note or link
-  (from Horizons or Engage). A finished project offers **Complete and extract**: archive the folder and optionally promote notes to
+  (from Horizons or Engage). Moving a project to Archive always goes through **Complete and extract**: archive the folder and optionally promote notes to
   Resources or Areas.
 - **Areas:** the standard and its notes. **No health counts, checklists or stalled counts here** (those are in Horizons).
 - **Resources:** any number of topics.
@@ -107,7 +111,9 @@ One scrolling page, top to bottom:
 - **Weekly Review** card: due date and **Start**; opens the Weekly Review.
 - **H5 Purpose, H4 Vision, H3 Goals:** folded by default, simple editable text. Links upward are optional, never required.
 - **H2 Areas review:** each area's standard, stalled project count, last reviewed date.
-- **H1 Projects index:** any number of active projects. **Stalled** = no next action, no waiting-for and no coming calendar entry. An
+- **H1 Projects index:** any number of active projects. Tapping one opens its PARA folder (unfolded: in the left pane), or for a project with
+  no folder offers **Add note** / **Add link**, which creates it. **Stalled** = no next action, no waiting-for and no coming calendar entry, worked out live from those lists; its reason
+  reads "No next action, waiting, or date". An
   optional **Focus** star; Jarvis coaches toward at most 8 focused projects, nothing blocks a ninth.
 - **Someday:** uncommitted ideas, title and thought only. A paused project with material goes to PARA Archive instead (it may be linked
   here for the review).
@@ -115,8 +121,8 @@ One scrolling page, top to bottom:
 ## 8. In-Tray (GTD · Capture and clarify), full screen
 
 - One item at a time, large, over the dimmed stage, with "3 of 12".
-- **Actionable?** No: Someday, PARA (queued for Gemini), Trash, or **Defer to date** (a tickler: gone until that morning, then back in the
-  In-Tray). Yes: **Do now** (two-minute rule), Next action (with context), Calendar (date or time), Waiting (who), or Project.
+- **Actionable?** A one-tap switch flips between the Yes and No routes at any time. No: Someday, Trash, **Defer to date** (a tickler: gone until that morning, then back in the
+  In-Tray), or reference filed in one tap to **Project support**, **Area**, **Resource** or **Archive** (queued for Gemini). Yes: **Do now** (two-minute rule), Next action (with context), Calendar (date or time), Waiting (who), or Project.
 - **Project:** asks for the desired outcome and is not cleared until at least one next action, waiting-for or calendar date exists. A
   project is never created stalled.
 - A second switch shows what is waiting to sync with Gemini.
@@ -126,7 +132,8 @@ One scrolling page, top to bottom:
 
 - A three-step bar: **Get Clear**, **Get Current**, **Get Creative**, with sub-steps inside each that show live lists to act on, so the
   owner never hops between tabs.
-- **Get Clear** opens with a mind sweep: "What else is on your mind?" with a capture box, then the In-Tray.
+- **Get Clear** opens with a mind sweep: "What else is on your mind?" with a capture box, then the In-Tray. While the In-Tray is not at 0
+  the step says so and its button reads **Continue anyway**.
 - **Get Current:** calendar (past 2 weeks, next 4 weeks), Waiting, projects, next actions.
 - **Get Creative:** Someday and Horizons.
 - Up to 3 conclusions with their evidence, accepted or rejected one by one. It can stop and resume; finishing is a finishing moment.
@@ -180,7 +187,7 @@ usable. Capture still works. Voice talks the owner starts play normally.
 4. **Notes and links only**; no file storage in the database.
 5. **New optional fields:** tickler (defer until a date), day-specific information, and time, energy and priority on actions. None is
    ever required at capture.
-6. **The v2 layout** replaces Lists and Areas: four tabs, two full-screen workspaces, the unfolded Do / Plan switch.
+6. **The v2 layout** (passed by the PARA and GTD experts with the fixes above, 2026-12-14) replaces Lists and Areas: four tabs, two full-screen workspaces, the unfolded Do / Plan switch.
 7. Repository baseline at the decision: `21e5f35`.
 
 ## 15. Open
@@ -196,6 +203,7 @@ usable. Capture still works. Voice talks the owner starts play normally.
 - "At most 8 active projects" (2026-12-05 PARA conversation) → no cap; 8 is a Focus guideline (v2).
 - "No goals for now" (2026-12-13) → H3 to H5 as light text bands (v2).
 - Unfolded "Calendar left, Lists right" → Do / Plan switch (v2).
+- "Not this" on every next action (Plan 86) → only on the Jarvis strip (v2 expert review).
 
 ---
 
