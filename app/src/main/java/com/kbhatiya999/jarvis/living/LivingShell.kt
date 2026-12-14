@@ -500,7 +500,7 @@ private fun TopBar(
 @Composable
 private fun Dock(selected: Workspace, host: LivingHost) {
     val look = LocalLook.current
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp).drawBehind { drawLine(look.line, Offset(0f, 0f), Offset(size.width, 0f), 0.7.dp.toPx()) }) {
+    Row(Modifier.padding(top = 6.dp).fillMaxWidth().background(look.card).drawBehind { drawLine(look.line, Offset(0f, 0f), Offset(size.width, 0f), 0.7.dp.toPx()) }) {
         Workspace.entries.forEach { w ->
             val on = w == selected
             val fg = if (on) look.go else look.muted

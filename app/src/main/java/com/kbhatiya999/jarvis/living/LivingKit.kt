@@ -233,17 +233,17 @@ fun LivingDatePill(
     val look = LocalLook.current
     val shape = RoundedCornerShape(16.dp)
     val bg = when {
-        selected -> look.accent
+        selected -> look.go
         isToday -> look.card
         else -> Color.Transparent
     }
     val borderColor = when {
-        selected -> look.accent
+        selected -> look.go
         isToday -> look.accent.copy(alpha = 0.55f)
         else -> look.line
     }
-    val dayFg = if (selected) look.onAccent else look.text
-    val subFg = if (selected) look.onAccent.copy(alpha = 0.85f) else look.muted
+    val dayFg = if (selected) look.onGo else look.text
+    val subFg = if (selected) look.onGo.copy(alpha = 0.85f) else look.muted
     Column(
         Modifier
             .clip(shape)
@@ -262,7 +262,7 @@ fun LivingDatePill(
             Spacer(Modifier.height(4.dp))
             Box(
                 Modifier.size(4.dp).clip(CircleShape)
-                    .background(if (hasItems) (if (selected) look.onAccent else look.accent) else Color.Transparent),
+                    .background(if (hasItems) (if (selected) look.onGo else look.go) else Color.Transparent),
             )
         }
     }

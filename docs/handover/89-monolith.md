@@ -9,7 +9,7 @@ the one-focus home of [88](88-one-focus.md) felt like it did nothing. Built on t
 
 ## 89/1.2 Top bar and icon tabs
 
-`LivingShell.kt`: the title has a line under it saying what the place is for (`subtitleOf`); the In-Tray is a green pill with a count badge; Search, Stealth and Settings are bare icons. `Dock` draws an icon over each label (`tabIcon`, drawn on a Canvas: calendar, bolt, tag, sunrise); the active tab is green with a line above it.
+`LivingShell.kt`: the title has a line under it saying what the place is for (`subtitleOf`); the In-Tray is a green pill with a count badge; Search, Stealth and Settings are bare icons. `Dock` draws an icon over each label (`tabIcon`, drawn on a Canvas: calendar, bolt, tag, sunrise); the active tab is green with a line above it, on a dark floor so the labels read over the video. The selected day in the date strip is green.
 
 ## 89/1.3 The coach strip
 
