@@ -303,14 +303,14 @@ run = "scripts/run.sh ./gradlew --no-daemon lintRelease"
 
 [tasks.test]
 hide = true
-description = "Unit tests of the freellm, core-persona, core-memory, core-coach and shared modules"
+description = "Unit tests of the freellm, core-persona, core-memory, core-coach, core-voice and shared modules"
 depends = ["setup"]
-run = "scripts/run.sh ./gradlew --no-daemon :freellm:testDebugUnitTest :core-persona:testDebugUnitTest :core-memory:testDebugUnitTest :core-coach:testDebugUnitTest :shared:testDebugUnitTest"
+run = "scripts/run.sh ./gradlew --no-daemon :freellm:testDebugUnitTest :core-persona:testDebugUnitTest :core-memory:testDebugUnitTest :core-coach:testDebugUnitTest :core-voice:testDebugUnitTest :shared:testDebugUnitTest"
 
 [tasks."ios:kmp"]
 hide = true
 description = "Verify shared and core-persona KMP iOS Arm64 compilation"
-run = "scripts/run.sh ./gradlew --no-daemon :core-persona:compileKotlinIosArm64 :core-memory:compileKotlinIosArm64 :core-coach:compileKotlinIosArm64 :shared:compileKotlinIosArm64"
+run = "scripts/run.sh ./gradlew --no-daemon :core-persona:compileKotlinIosArm64 :core-memory:compileKotlinIosArm64 :core-coach:compileKotlinIosArm64 :core-voice:compileKotlinIosArm64 :shared:compileKotlinIosArm64"
 
 [tasks.eval]
 hide = true

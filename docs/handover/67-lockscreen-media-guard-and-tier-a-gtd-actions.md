@@ -3,7 +3,7 @@
 ## 67/1.1 · Lock-Screen Media Capture Guard (`Talk`, `LockMediaGuard`, `Inbox`, `LiveSession`, `Memory`, `ActiveModeService`)
 
 - **Core guard (`Talk.kt`, `LiveSession.kt`, `Inbox.kt`, `Memory.kt`):**
-  - Added `passiveLockScreenMedia: Boolean` and `toolCommandUsed: Boolean` on [Talk.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/Talk.kt), set in [LiveSession.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/LiveSession.kt) whenever a non-passive voice tool executes.
+  - Added `passiveLockScreenMedia: Boolean` and `toolCommandUsed: Boolean` on [Talk.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/Talk.kt), set in [LiveSession.kt](../../core-voice/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/LiveSession.kt) whenever a non-passive voice tool executes.
   - Added `LockMediaGuard.hasUserCommandIntent(talk)` and `LockMediaGuard.shouldSuppressCapture(talk)` in [Talk.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/Talk.kt): suppresses `:Capture` creation when `passiveLockScreenMedia` is true unless explicit command intent exists (tool invocation, Rant Mode, mind proposals/asks, or direct `"Jarvis"` / GTD command phrasing).
   - Enforced `LockMediaGuard.shouldSuppressCapture(talk)` inside `Inbox.of` in [Inbox.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/Inbox.kt) and at the entry of `Memory.captureTalk` in [Memory.kt](../../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/Memory.kt) so background audio transcripts never write `:Capture` or trigger `"N changes ready"` tray entries.
 - **Android lock-screen + playback check (`ActiveModeService.kt`):**

@@ -7,9 +7,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /** Functions Gemini may call during a conversation. Main thread only. */
-class Tools internal constructor(private val jarvis: Jarvis) {
+class Tools internal constructor(private val jarvis: Jarvis) : VoiceTools {
     /** What the voice model may call. Read when a session starts: `consult_mind` (16/4.2) is offered only once the memory feature is switched on. */
-    val declarations: JsonArray
+    override val declarations: JsonArray
         get() = JsonArray(listOf(JsonObject(mapOf("functionDeclarations" to JsonArray(functions() + memoryFunctions())))))
 
     internal fun memoryFunctions(enabled: Boolean = jarvis.memory.enabled): List<JsonObject> = if (!enabled) emptyList() else listOf(
@@ -111,7 +111,7 @@ class Tools internal constructor(private val jarvis: Jarvis) {
     fun call(name: String, args: JsonObject, reply: (JsonObject) -> Unit) = call(name, args, null, reply)
 
     /** As above; [talk] is the session's talk, which `consult_mind` gives the mind for context (16/4.2). */
-    fun call(name: String, args: JsonObject, talk: Talk?, reply: (JsonObject) -> Unit) = run(name, args, talk) { reply(current(name, it)) }
+    override fun call(name: String, args: JsonObject, talk: Talk?, reply: (JsonObject) -> Unit) = run(name, args, talk) { reply(current(name, it)) }
 
     /**
      * 85/2.2 A result that changed something carries the new Now brief, so a long talk does not act on how things stood at its start. In
@@ -369,13 +369,13 @@ class Tools internal constructor(private val jarvis: Jarvis) {
         const val READ_BACK = "read_back"
 
         /** Handled by the session itself (it ends the session), not by [call]. */
-        const val END_CONVERSATION = "end_conversation"
+        const val END_CONVERSATION = SessionTools.END_CONVERSATION
 
         /** Handled by the session itself (it mutes Jarvis until the user speaks again), not by [call]. */
         const val STAY_SILENT = ToolNames.STAY_SILENT
 
         /** Large Win #2 (TASK-13): Handled by the session itself to enter/exit silent uninterrupted Rant Mode. */
-        const val SET_RANT_MODE = "set_rant_mode"
+        const val SET_RANT_MODE = SessionTools.SET_RANT_MODE
 
         /** Hand a discussion to the Gemini app: saved and queued first, then a notification opens Gemini (10/4.1). */
         const val HAND_TO_GEMINI = "hand_to_gemini"

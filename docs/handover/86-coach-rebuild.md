@@ -267,4 +267,4 @@ The persona layer stays on screen, dimmed, and steps forward on open, peek and f
 
 The persona layer stays on screen. "Stage sounds" now silences persona cues too. A short persona moment plays on the first look at a day with something missed and on the third "Not this"; the default sky warms as a leave time or hard deadline nears.
 
-Not built: the split of the voice code into a `core-voice` module (`Tools.kt` and `LiveSession.kt` depend on the memory engine).
+The voice session is its own module: `core-voice/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/LiveSession.kt`, behind `VoiceHost.kt`; `:shared` exports it to iOS. The tool handlers (`Tools.kt`) stay in `:shared`.

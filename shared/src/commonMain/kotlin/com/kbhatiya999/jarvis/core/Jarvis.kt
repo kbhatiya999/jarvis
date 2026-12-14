@@ -8,8 +8,10 @@ import kotlinx.coroutines.SupervisorJob
  * Everything Jarvis knows and does, shared by the Android and iOS apps. One instance per app
  * process: call [setUp] once at startup with the platform, then use [shared]. Main thread only.
  */
-class Jarvis private constructor(val platform: Platform) {
-    internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+class Jarvis private constructor(override val platform: Platform) : VoiceHost {
+    override val memoryOn: Boolean get() = memory.enabled
+    override val voiceTools: VoiceTools get() = tools
+    override val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     /** 22/2.2: the chats, one thread each (a voice talk, a typed session, a friend, the Gemini app, background activity). */
     val chats = Chats(platform)
@@ -35,7 +37,7 @@ class Jarvis private constructor(val platform: Platform) {
     var listenModeHost: ListenModeHost? = null
 
     /** 16/3.2: where talks' microphone audio is kept (set by the Android app); null: none is kept. */
-    var talkAudio: TalkAudioStore? = null
+    override var talkAudio: TalkAudioStore? = null
 
     init { memory.resetLimitsOnce() }
 
@@ -50,7 +52,7 @@ class Jarvis private constructor(val platform: Platform) {
     var languageCode: String = "en-IN"
 
     /** The languages the user speaks to Jarvis (default English (India), Hindi): what Gemini hears and speaks. */
-    val languages = Languages(platform.store("jarvis_languages"))
+    override val languages = Languages(platform.store("jarvis_languages"))
 
     /** Called after a message from a contact arrives (e.g. active mode says it out loud). */
     var onMessageArrived: (() -> Unit)? = null

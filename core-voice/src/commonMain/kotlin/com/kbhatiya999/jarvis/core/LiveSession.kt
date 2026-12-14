@@ -21,19 +21,19 @@ import kotlinx.serialization.json.JsonPrimitive
 /**
  * One Gemini Live API session over a WebSocket: streams mic audio (16 kHz PCM) up, plays
  * Jarvis's voice (24 kHz PCM) back, reports transcripts of both sides and runs tool calls.
- * Create with [Jarvis.createSession]. Listener callbacks arrive on the main thread.
+ * Created by `Jarvis.createSession` in `:shared`. Listener callbacks arrive on the main thread.
  */
 /**
  * Mic loudness (RMS, of 32767) that counts as speech; above room noise after echo cancellation. 16/2.7: was 700, but a spoken question on the
  * owner's phone (2026-12-02 09:41) peaked at 675 and counted as no voice at all, while the quiet after it peaked at 61 to 67: 300 sits well between.
  */
-internal const val VOICE_RMS = 300.0
+const val VOICE_RMS = 300.0
 
 /** 16/2.4 Jarvis's voice from Gemini: 24 kHz, 16-bit mono, so 48 bytes a millisecond. */
 private const val OUT_BYTES_PER_MS = 48
 
 /** 16/2.4 How long past the end of the voice it received the session believes the player still has some to play. */
-internal const val HOLD_GRACE_MS = 1_500L
+const val HOLD_GRACE_MS = 1_500L
 
 /** 16/2.4 A line of mic numbers this often while the mic is on. */
 private const val MIC_LOG_MS = 5_000L
@@ -43,8 +43,8 @@ private const val AUDIO_PREFIX = """{"realtimeInput":{"audio"""
 private const val DEAF_VOICE_CHUNKS = 8
 private const val DEAF_AFTER_MS = 8_000L
 
-class LiveSession internal constructor(
-    private val jarvis: Jarvis,
+class LiveSession(
+    private val jarvis: VoiceHost,
     private val apiKey: String,
     private val systemPrompt: String,
     private val listener: Listener,
@@ -149,7 +149,7 @@ class LiveSession internal constructor(
      * 16/2.1: between two connections of one talk. Until the new one is ready, mic audio is held ([early]) and messages wait ([pending]);
      * the words of the turn so far stay ([userTurn]).
      */
-    internal fun prepareResume() {
+    fun prepareResume() {
         resumeAttempts++
         ready = false
         gate = null
@@ -196,7 +196,7 @@ class LiveSession internal constructor(
     }
 
     /** 16/2.1: how a connection ended: a close code and message from the server, or [failed] (the network or the socket broke). */
-    internal class Drop(val code: Int?, val message: String, val failed: String?) {
+    class Drop(val code: Int?, val message: String, val failed: String?) {
         fun describe() = failed?.let { "failed: $it" } ?: "code ${code ?: "none"} $message".trim()
 
         /** What the listener is told when the session ends here: null for a normal close. */
@@ -269,7 +269,7 @@ class LiveSession internal constructor(
 
     /** 16/3.2: opens this talk's audio file once, when there is a store and the memory feature is on (a talk is only captured then). */
     private fun openAudioFile() {
-        if (speakOnly || audioFile != null || talk.audio != null || !jarvis.memory.enabled) return
+        if (speakOnly || audioFile != null || talk.audio != null || !jarvis.memoryOn) return
         val store = jarvis.talkAudio ?: return
         val name = TalkAudio.name(talk.startedAt)
         try {
@@ -505,7 +505,7 @@ class LiveSession internal constructor(
     private fun audioMessage(pcm: ByteArray) =
         """{"realtimeInput":{"audio":{"data":"${B64.std(pcm)}","mimeType":"audio/pcm;rate=16000"}}}"""
 
-    internal fun setupMessage(): JsonObject {
+    fun setupMessage(): JsonObject {
         val setup = mutableMapOf(
             "model" to JsonPrimitive(MODEL),
             "generationConfig" to JsonObject(mapOf(
@@ -519,7 +519,7 @@ class LiveSession internal constructor(
                 )),
             )),
             "systemInstruction" to JsonObject(mapOf("parts" to JsonArray(listOf(JsonObject(mapOf("text" to JsonPrimitive(systemPrompt))))))),
-            "tools" to jarvis.tools.declarations,
+            "tools" to jarvis.voiceTools.declarations,
             // Listen for exactly the user's languages, so Hinglish works and English isn't written down as Chinese or Spanish.
             "inputAudioTranscription" to JsonObject(buildMap {
                 put("languageCodes", JsonArray(jarvis.languages.codes.value.map { JsonPrimitive(it) }))
@@ -540,7 +540,7 @@ class LiveSession internal constructor(
     }
 
     // Runs on the main thread (the session coroutine runs on Jarvis.scope).
-    internal fun handle(raw: String) {
+    fun handle(raw: String) {
         val msg = parseJson(raw) as? JsonObject ?: return
 
         if (msg.containsKey("setupComplete")) {
@@ -589,13 +589,13 @@ class LiveSession internal constructor(
                 val call = c as? JsonObject ?: return@forEach
                 val id = call.str("id")
                 val name = call.str("name")
-                if (name == Tools.STAY_SILENT) {
+                if (name == SessionTools.STAY_SILENT) {
                     // A voice model can't "say nothing": a tool call is how it stays quiet.
                     goSilent("stay_silent")
                     sendToolResponse(id, name, JsonObject(mapOf("result" to JsonPrimitive("Silent. Say nothing; keep waiting."))))
                     return@forEach
                 }
-                if (name == Tools.END_CONVERSATION) {
+                if (name == SessionTools.END_CONVERSATION) {
                     if (rantMode) {
                         sendToolResponse(id, name, JsonObject(mapOf("error" to JsonPrimitive("Rant Mode is active: stay silent and keep listening until released."))))
                         return@forEach
@@ -606,7 +606,7 @@ class LiveSession internal constructor(
                     listener.onEndRequested()
                     return@forEach
                 }
-                if (name == Tools.SET_RANT_MODE) {
+                if (name == SessionTools.SET_RANT_MODE) {
                     val enable = call.obj("args")?.str("active")?.trim()?.equals("true", ignoreCase = true) == true
                     if (enable) {
                         setRantMode(true, "voice_tool")
@@ -623,7 +623,7 @@ class LiveSession internal constructor(
                 talk.toolCommandUsed = true
                 toolsPending++
                 onToolsChanged?.invoke(toolsPending)
-                jarvis.tools.call(name, call.obj("args") ?: JsonObject(emptyMap()), talk) { result ->
+                jarvis.voiceTools.call(name, call.obj("args") ?: JsonObject(emptyMap()), talk) { result ->
                     toolsPending = (toolsPending - 1).coerceAtLeast(0)
                     onToolsChanged?.invoke(toolsPending)
                     if (closed) {
@@ -839,10 +839,10 @@ class LiveSession internal constructor(
          * connection, or any close that is not a normal one (1000).
          */
         /** 16/5.1: the setup was refused (1007, invalid argument) before any connection got ready, and it carried vocabulary: try without. */
-        internal fun dropVocabulary(drop: Drop, everReady: Boolean, hasVocabulary: Boolean): Boolean =
+        fun dropVocabulary(drop: Drop, everReady: Boolean, hasVocabulary: Boolean): Boolean =
             hasVocabulary && !everReady && drop.code == 1007
 
-        internal fun shouldResume(handle: String?, drop: Drop, goAway: Boolean, attempts: Int): Boolean = when {
+        fun shouldResume(handle: String?, drop: Drop, goAway: Boolean, attempts: Int): Boolean = when {
             handle.isNullOrEmpty() -> false
             attempts >= MAX_RESUME_ATTEMPTS -> false
             quotaHit(drop.code, drop.message) -> false
@@ -851,14 +851,14 @@ class LiveSession internal constructor(
             else -> drop.code != 1000
         }
 
-        internal fun isPlaceholder(text: String) =
+        fun isPlaceholder(text: String) =
             PLACEHOLDER.containsMatchIn(text) || text.trim().lowercase().let { it.startsWith("no speech") || it == "silence" }
 
         /**
          * 15/2.2: when Gemini decides a turn is over. Speech starts only on a clear voice (LOW), and a turn ends only after a real silence: low sensitivity to the end of speech and
          * [SILENCE_MS] of quiet, so a pause to think in the middle of a long speech does not hand the turn to Jarvis (it used to be 900 ms).
          */
-        internal fun activityDetection() = JsonObject(mapOf(
+        fun activityDetection() = JsonObject(mapOf(
             "startOfSpeechSensitivity" to JsonPrimitive("START_SENSITIVITY_LOW"),
             "endOfSpeechSensitivity" to JsonPrimitive("END_SENSITIVITY_LOW"),
             "silenceDurationMs" to JsonPrimitive(SILENCE_MS),
@@ -867,9 +867,9 @@ class LiveSession internal constructor(
         const val MODEL = "models/gemini-3.8-live"
         const val VOICE = "Charon"
         private const val TAG = "Live"
-        internal const val SILENCE_MS = 2000 // 15/2.2: a pause of two seconds, not a breath, ends a turn
-        internal const val MAX_RESUME_ATTEMPTS = 3
-        internal const val CUT_IN_WINDOW_MS = 3000L // 16/2.3: talked over this soon after it began, Jarvis came in too early
+        const val SILENCE_MS = 2000 // 15/2.2: a pause of two seconds, not a breath, ends a turn
+        const val MAX_RESUME_ATTEMPTS = 3
+        const val CUT_IN_WINDOW_MS = 3000L // 16/2.3: talked over this soon after it began, Jarvis came in too early
         private const val RESUME_BACKOFF_MS = 500L
         private const val EARLY_CHUNKS = 160 // about 10 s of 64 ms chunks
         private const val URL =
