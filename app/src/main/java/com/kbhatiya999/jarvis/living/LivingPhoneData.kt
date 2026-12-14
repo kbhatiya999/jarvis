@@ -1439,4 +1439,5 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
 fun install(jarvis: Jarvis): LivingPhoneData = LivingPhoneData(jarvis).also {
     LivingData.reads = it
     LivingData.actions = it
+    installV2(jarvis) // 87/0.1
 }

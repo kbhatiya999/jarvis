@@ -63,6 +63,10 @@ data class CatalogueEntry(
     val repeat: String? = null,
     /** 86/1.5 True when the owner marked this `:Area` as fine to stay quiet (`Area.quiet_ok`). */
     val quietOk: Boolean = false,
+    /** 87/0.1 v2 fields, all optional: the note's kind (`day_info`, `horizon`, a link has [url]), its date or horizon level, a tickler date,
+     *  and an action's minutes, energy and a project's focus star. */
+    val noteKind: String? = null, val onDate: String? = null, val level: Int? = null, val url: String? = null,
+    val ticklerDate: String? = null, val minutes: Int? = null, val energy: String? = null, val focus: Boolean = false,
 )
 
 /**
@@ -126,7 +130,9 @@ RETURN n.id AS id,
   CASE WHEN n.waiting_since IS :: ZONED DATETIME THEN n.waiting_since.epochMillis END AS waiting_since_ms,
   CASE WHEN n:Note AND NOT n:Want AND NOT n:Obstacle AND coalesce(n.visibility, 'normal') = 'normal' AND n.body IS NOT NULL THEN left(n.body, 500) END AS body,
   n.repeat AS repeat,
-  coalesce(n.quiet_ok, false) AS quiet_ok
+  coalesce(n.quiet_ok, false) AS quiet_ok,
+  CASE WHEN n:Note THEN n.kind END AS note_kind, n.on_date AS on_date, n.level AS level, n.url AS url,
+  n.tickler_date AS tickler_date, n.minutes AS minutes, n.energy AS energy, coalesce(n.focus, false) AS focus
 LIMIT 5000
 """.trim()
 
@@ -172,6 +178,8 @@ LIMIT 5000
         body = o.str("body"),
         repeat = o.str("repeat"),
         quietOk = o.bool("quiet_ok") == true,
+        noteKind = o.str("note_kind"), onDate = o.str("on_date"), level = o.long("level")?.toInt(), url = o.str("url"),
+        ticklerDate = o.str("tickler_date"), minutes = o.long("minutes")?.toInt(), energy = o.str("energy"), focus = o.bool("focus") == true,
     )
 
     fun save(platform: Platform, entries: List<CatalogueEntry>, readAt: Long, connection: String) {
@@ -204,6 +212,8 @@ LIMIT 5000
                     "body" to JsonPrimitive(e.body),
                     "repeat" to JsonPrimitive(e.repeat),
                     "quiet_ok" to JsonPrimitive(e.quietOk),
+                    "note_kind" to JsonPrimitive(e.noteKind), "on_date" to JsonPrimitive(e.onDate), "level" to JsonPrimitive(e.level), "url" to JsonPrimitive(e.url),
+                    "tickler_date" to JsonPrimitive(e.ticklerDate), "minutes" to JsonPrimitive(e.minutes), "energy" to JsonPrimitive(e.energy), "focus" to JsonPrimitive(e.focus),
                 ))
             }),
         )).toString())

@@ -110,3 +110,14 @@ Carried by `Project`, `Task`, `Routine`, `Appointment`. Shared fields:
 - **Direct Checklist Write (`TieredWall.kt`):**
   - `DIRECT_CHECKLIST_BODY_STATEMENT`: updates `body`, `updated_at`, `phone_applied_at`, and `by: 'phone'` on `:Note {id, kind: 'checklist'}` (non-legacy, unarchived), logs `:PhoneChange {status: 'applied'}`, and bumps `PhoneSync.version`.
   - All direct `TieredWall` writes queue in `WriteQueue` (`TieredWall.KIND`) when offline and project immediately onto the phone's cached copy.
+
+## v2 optional fields (plan 87, 2026-12-14)
+
+All optional; none is required at capture. No new label.
+
+- `tickler_date` (`YYYY-MM-DD`) on a Task or capture: in no list until that local morning, then back in the In-Tray.
+- `minutes` (int) and `energy` (`low`, `high`) on a Task; priority is the existing `criticality`.
+- `focus` (bool) on a Project: the coach's at-most-8 guideline, never a cap.
+- `:Note {kind: 'day_info', on_date}`: day-specific information; never an appointment or action, never overdue.
+- `:Note {kind: 'horizon', level}`: H5 purpose (5), H4 vision (4), H3 goals (3); text in `body`.
+- A `:Note` with `url` is a link. Support material is notes and links `IN` a Project, Area or Resource; no files.

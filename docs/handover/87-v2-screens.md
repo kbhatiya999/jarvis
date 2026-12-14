@@ -29,9 +29,9 @@ Everything new is optional; nothing is required at capture. No new label: the gr
 
 ## 87/0.1 Read the new fields
 
-> IN PROGRESS
-
 The phone copy reads `tickler_date`, `minutes`, `energy`, `focus`, notes and links per folder, day information and horizon notes.
+
+Built: the catalogue query and `CatalogueEntry` carry `note_kind`, `on_date`, `level`, `url`, `tickler_date`, `minutes`, `energy` and `focus` (saved copy too). `LivingV2.kt` is the v2 screen contract (`V2Reads`, `V2Actions`) with a stand-in and the phone reads (`V2Phone`): Engage rows enriched from the catalogue and hidden while a tickler waits, just-in-time project folders, live Stalled (no next action, no waiting-for, no coming appointment), areas review, horizon notes, In-Tray with ticklers that came due, day information.
 
 ## 87/0.2 Write GTD from the phone
 
