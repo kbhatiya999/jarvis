@@ -16,7 +16,7 @@ also TalkBack custom actions; keep the two in step. Not built: the "sync paused"
 
 ## 88/2.1 The kit loses its boxes
 
-`LivingKit.kt`: `LivingCard` is open space (a highlight is a thin gold thread), `LivingButton` is a pill only when primary, `LivingCompactButton`, `LivingIconPill`, `LivingFilterChip` and `LivingDatePill` are words (picked = gold underline), `LivingField` is a gold underline. `look.card` is transparent and `look.sheet` a smoked veil, so every sheet and screen changed with it. Anything new must use these, not Material containers.
+`LivingKit.kt`: `LivingCard` is open space (a highlight is a thin gold thread), `LivingButton` is a pill only when primary, `LivingCompactButton`, `LivingIconPill`, `LivingFilterChip` and `LivingDatePill` are words (picked = gold underline), `LivingField` is a gold underline. `look.card` is transparent and `look.sheet` a smoked veil, so every sheet and screen changed with it. The Jarvis strip (`LivingStrip.kt`) has no panel, only a fade up from the floor. Anything new must use these, not Material containers.
 
 ## 88/2.2 The map as floating words
 

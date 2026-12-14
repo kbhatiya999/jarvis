@@ -72,7 +72,8 @@ fun JarvisStrip(vm: JarvisViewModel, host: LivingHost, captureOnly: Boolean = fa
     }
     val shape = RoundedCornerShape(26.dp)
     Column(
-        Modifier.fillMaxWidth().clip(shape).background(look.sheet.copy(alpha = 0.94f)).padding(10.dp),
+        // 88/2.1 no panel: the strip fades up out of the dark floor
+        Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, look.sky.copy(alpha = 0.85f)))).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open chat") {
