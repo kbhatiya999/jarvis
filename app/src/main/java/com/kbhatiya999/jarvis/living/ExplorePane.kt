@@ -531,25 +531,12 @@ internal fun NotThisSheet(
                             onClose()
                         }
                     }
-                    LivingField(dateText, { dateText = it; error = null }, "YYYY-MM-DD")
-                    error?.let { Text(it, style = LivingType.small, color = look.warn) }
-                    LivingButtons {
-                        LivingButton("Move date", primary = true, tone = LivingTone.MOVE) {
-                            val parsed = RoutineSchedule.Day.parse(dateText.trim())
-                            if (parsed == null) {
-                                error = "Use YYYY-MM-DD"
-                            } else {
-                                val cal = Calendar.getInstance().apply {
-                                    set(parsed.year, parsed.month - 1, parsed.day, 9, 0, 0)
-                                    set(Calendar.MILLISECOND, 0)
-                                }
-                                host.note(host.actions.pickDate(row.id, cal.timeInMillis))
-                                onUpdated()
-                                onClose()
-                            }
-                        }
-                        LivingButton("Back") { step = NotThisStep.CHOICES }
+                    DateWordsField(dayOffsetMs(1, 9), 9 * 60) { ms ->
+                        host.note(host.actions.pickDate(row.id, ms))
+                        onUpdated()
+                        onClose()
                     }
+                    LivingButtons { LivingButton("Back") { step = NotThisStep.CHOICES } }
                 }
             }
             Spacer(Modifier.height(6.dp))

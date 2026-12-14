@@ -101,6 +101,8 @@ usable. Capture still works. Voice talks the owner starts play normally.
 - **Drop** and anything destructive or outward asks first.
 - Reversible changes show **Undo**.
 - Nothing picks a date for the owner: a button that sets a date says which date.
+- **Moving a date** works three ways on the same screen: a quick button, words typed or spoken beside it ("Friday 3pm"), or telling Jarvis
+  through the strip mic. Words are never applied until the owner sees the date.
 - Jarvis asks before speaking when **it** starts: vibration and on-screen text, **Yes / No**, no private words. No answer means a silent
   notification. No voice in sleep, quiet hours, Do Not Disturb, or during an appointment from the Jarvis calendar.
 

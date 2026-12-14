@@ -128,6 +128,8 @@ Built the Calendar screen with a scrollable date strip starting today and a tapp
 
 Also: the next appointment large at the top, Do now / New date / Drop on one missed item with the rest behind "N more overdue", and a "Gemini changed N things" card. The day is drawn as a path (`LivingPath.kt`): a diamond for an appointment (tap for Move or Cancel), a tick for an action; the large header shrinks on scroll. Default Jarvis shows an aurora sky and no drawn figure.
 
+Moving a date (2026-12-14): every date picker takes the quick buttons, or words typed or spoken (`DateWords`, `LivingDateWords.kt`), and the button says the date before it is set. A tapped appointment has the same field in place. By voice, `move_appointment` moves appointments and `set_item_field due_at` task dates.
+
 ## 86/1.3 Alarms and refresh
 
 Native alarms for appointments, deadlines and reminders. A periodic background refresh and a refresh on app resume re-read all upcoming ones, so a

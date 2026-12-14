@@ -78,9 +78,9 @@ object SpatialResolver {
         val screen = Screens.parse(name) ?: return null
         return when (screen) {
             Screens.CHAT -> Destination.Broadsheet(BroadsheetPage.TALK)
-            Screens.NOW, Screens.DAY_PLAN -> Destination.Broadsheet(BroadsheetPage.TODAY)
+            Screens.CALENDAR, Screens.NOW, Screens.DAY_PLAN -> Destination.Broadsheet(BroadsheetPage.TODAY)
             Screens.REVIEW -> Destination.Pensieve()
-            Screens.PARA -> Destination.Landscape
+            Screens.PARA, Screens.AREAS -> Destination.Landscape
             Screens.JOURNAL -> Destination.Journal
             Screens.SETTINGS -> Destination.Settings()
             Screens.HELP -> Destination.Settings(SettingsGroup.HELP_ADVANCED)

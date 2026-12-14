@@ -1212,3 +1212,28 @@ internal fun Memory.livingUpdateChecklistBodyImpl(id: String, body: String, why:
     launchDirectAppointmentWrite(w, t0)
     return true
 }
+
+internal fun Memory.voiceMoveAppointmentImpl(title: String, whenSaid: String): Pair<Boolean, String> {
+    val clock = jarvis.agent.clock
+    val wanted = title.trim()
+    if (wanted.isEmpty()) return false to "Which appointment?"
+    val found = (currentWorkingSet()?.appointments.orEmpty().mapNotNull { a -> a.id?.let { id -> Triple(id, a.title, a.atMs) } } +
+        horizon.value.appointments.map { Triple(it.id, it.title, it.atMs as Long?) })
+        .filter { it.third != null && it.second.contains(wanted, ignoreCase = true) }
+        .distinctBy { it.first }
+    val one = found.singleOrNull()
+        ?: return false to if (found.isEmpty()) "I found no appointment called \"$wanted\"." else "Several match: ${found.joinToString(", ") { it.second }}. Ask which one."
+    val at = one.third!!
+    val today = com.kbhatiya999.jarvis.core.memory.RoutineSchedule.Day.parse(clock.localDate(now)) ?: return false to "I cannot read today's date."
+    val said = com.kbhatiya999.jarvis.core.memory.DateWords.read(whenSaid, today) ?: return false to "I did not get a date from \"$whenSaid\"."
+    val date = said.day?.toString() ?: clock.localDate(at)
+    val dayStart = clock.parseLocal("${date}T00:00") ?: return false to "I cannot read that date."
+    val minute = said.minute ?: ((at - (clock.parseLocal("${clock.localDate(at)}T00:00") ?: at)) / 60_000L).toInt()
+    val starts = dayStart + minute * 60_000L
+    if (starts <= now) return false to "That time has passed."
+    val old = currentWorkingSet()?.appointments.orEmpty().firstOrNull { it.id == one.first }
+    val ends = old?.endMs?.let { end -> old.atMs?.let { starts + (end - it) } }
+    if (!livingMoveAppointment(one.first, starts, ends, old?.repeat, old?.prepLeadMin)) return false to "It was not moved."
+    onAppointmentsMoved?.invoke()
+    return true to "Moved ${one.second} to ${clock.describe(starts)}."
+}

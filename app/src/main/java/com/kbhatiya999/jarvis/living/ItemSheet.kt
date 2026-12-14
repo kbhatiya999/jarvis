@@ -193,57 +193,12 @@ fun ItemSheet(
                         }
                     }
                     LivingCard {
-                        Text("Or enter YYYY-MM-DD", style = LivingType.small, color = look.muted)
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(top = 8.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(look.work)
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                        ) {
-                            if (dateText.isEmpty()) {
-                                Text("YYYY-MM-DD", style = LivingType.body, color = look.muted)
-                            }
-                            BasicTextField(
-                                value = dateText,
-                                onValueChange = {
-                                    dateText = it
-                                    dateError = null
-                                },
-                                singleLine = true,
-                                textStyle = LivingType.body.copy(color = look.text),
-                                cursorBrush = SolidColor(look.accent),
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                keyboardActions = KeyboardActions(onDone = {
-                                    val ms = parseDayMs(dateText)
-                                    if (ms != null) {
-                                        host.note(host.actions.pickDate(row.id, ms))
-                                        onUpdated()
-                                        onClose()
-                                    } else {
-                                        dateError = "Use YYYY-MM-DD, for example ${defaultDateString(1)}."
-                                    }
-                                }),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                        DateWordsField(dayAtHourMs(1, 9), 9 * 60) { ms ->
+                            host.note(host.actions.pickDate(row.id, ms))
+                            onUpdated()
+                            onClose()
                         }
-                        dateError?.let { err ->
-                            Text(err, style = LivingType.small, color = look.warn, modifier = Modifier.padding(top = 6.dp))
-                        }
-                        LivingButtons {
-                            LivingButton("Set date", primary = true) {
-                                val ms = parseDayMs(dateText)
-                                if (ms != null) {
-                                    host.note(host.actions.pickDate(row.id, ms))
-                                    onUpdated()
-                                    onClose()
-                                } else {
-                                    dateError = "Use YYYY-MM-DD, for example ${defaultDateString(1)}."
-                                }
-                            }
-                            LivingButton("Back") { mode = ItemSheetMode.ACTIONS }
-                        }
+                        LivingButtons { LivingButton("Back") { mode = ItemSheetMode.ACTIONS } }
                     }
                 }
 

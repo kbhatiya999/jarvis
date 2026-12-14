@@ -82,6 +82,9 @@ class Tools internal constructor(private val jarvis: Jarvis) : VoiceTools {
             "screen" to "calendar, lists, areas, chat, review, journal, settings, or item.",
             "item" to "Optional item title or code (e.g. TASK-12) when opening an item.",
             "point" to "\"true\" to scroll to the item and highlight it on their list instead of opening it.", optional = setOf("item", "point")),
+        fn(MOVE_APPOINTMENT, "Move an appointment to another date or time (\"move the dentist to Friday at 3\"). Task and deadline dates use set_item_field due_at instead.",
+            "title" to "The appointment's title or a distinctive word of it.",
+            "when" to "The new time, as YYYY-MM-DDTHH:MM, or their words if only a day or only a time changes."),
         fn(OFFER_CHOICES, "Show up to three tappable choices on their screen while you ask out loud. Their tap comes back to you as their answer.",
             "question" to "The question, short.",
             "options" to "Up to three short answers separated by |.",
@@ -322,6 +325,10 @@ class Tools internal constructor(private val jarvis: Jarvis) : VoiceTools {
                     )
                 }
             }
+            MOVE_APPOINTMENT -> {
+                val (moved, words) = jarvis.memory.voiceMoveAppointment(args.str("title"), args.str("when"))
+                reply(if (moved) ok(words) else error(words))
+            }
             OFFER_CHOICES -> {
                 val options = args.str("options").split('|').map { it.trim() }.filter { it.isNotEmpty() }.take(3)
                 if (options.isEmpty()) reply(error("No choices given."))
@@ -390,6 +397,8 @@ class Tools internal constructor(private val jarvis: Jarvis) : VoiceTools {
         const val SHOW_SCREEN = "show_screen"
 
         const val OFFER_CHOICES = "offer_choices"
+
+        const val MOVE_APPOINTMENT = "move_appointment"
 
         /** Off, active or hyper mode, asked for by voice (15/3.1): a free call, no model behind it. */
         const val SET_LISTEN_MODE = "set_listen_mode"

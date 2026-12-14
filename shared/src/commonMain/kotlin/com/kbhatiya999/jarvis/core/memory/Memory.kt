@@ -2214,6 +2214,12 @@ class Memory internal constructor(
         prepLeadMin: Int? = null,
     ): Boolean = livingMoveAppointmentImpl(id, startsMs, endsMs, repeat, prepLeadMin)
 
+    /** 86/1.2 Set by the app: alarms are planned again after the voice moves an appointment. */
+    var onAppointmentsMoved: (() -> Unit)? = null
+
+    /** 86/1.2 The voice moves an appointment by title and a said date. Returns what to tell the person. */
+    fun voiceMoveAppointment(title: String, whenSaid: String): Pair<Boolean, String> = voiceMoveAppointmentImpl(title, whenSaid)
+
     fun livingCancelAppointment(id: String): Boolean = livingCancelAppointmentImpl(id)
 
     suspend fun livingFetchChecklistBodies(ids: List<String>): Map<String, String> = livingFetchChecklistBodiesImpl(ids)

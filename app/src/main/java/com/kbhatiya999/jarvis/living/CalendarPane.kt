@@ -338,6 +338,11 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
                         is TimelineBlock.Appt -> {
                             val appt = block.row
                             AppointmentCard(
+                                onSaid = { startsMs ->
+                                    val length = appt.occurrenceEndMs?.let { it - appt.occurrenceStartMs }
+                                    host.note(host.actions.moveAppointment(appt.id, startsMs, length?.let { startsMs + it }, appt.repeat, appt.prepLeadMin))
+                                    refreshTick++
+                                },
                                 appt = appt,
                                 stealth = stealth,
                                 onMove = { apptForm = ApptFormState.fromExisting(appt) },
@@ -501,6 +506,7 @@ private fun AppointmentCard(
     stealth: Boolean,
     onMove: () -> Unit,
     onCancel: () -> Unit,
+    onSaid: (Long) -> Unit,
 ) {
     val look = LocalLook.current
     val timeRange = buildString {
@@ -523,6 +529,7 @@ private fun AppointmentCard(
             LivingButton("Move", tone = LivingTone.MOVE, onClick = onMove)
             LivingButton("Cancel", tone = LivingTone.DESTRUCTIVE, onClick = onCancel)
         }
+        if (open) DateWordsField(appt.occurrenceStartMs, appt.startMin) { open = false; onSaid(it) }
     }
 }
 
@@ -707,9 +714,6 @@ private fun DeadlineNewDateSheet(
 ) {
     val look = LocalLook.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val defaultDay = remember(todayDay) { RoutineSchedule.Day.ofEpochDay(todayDay.epochDay + 1) }
-    var dateText by remember(row.id) { mutableStateOf(defaultDay.toString()) }
-    var error by remember(row.id) { mutableStateOf<String?>(null) }
 
     ModalBottomSheet(
         onDismissRequest = onClose,
@@ -739,19 +743,8 @@ private fun DeadlineNewDateSheet(
                     onPick(dayTimeToEpochMs(RoutineSchedule.Day.ofEpochDay(todayDay.epochDay + 30), 18 * 60))
                 }
             }
-            LivingField(dateText, { dateText = it; error = null }, "YYYY-MM-DD")
-            error?.let { Text(it, style = LivingType.small, color = look.warn) }
-            LivingButtons {
-                LivingButton("Move date", primary = true, tone = LivingTone.MOVE) {
-                    val parsed = RoutineSchedule.Day.parse(dateText)
-                    if (parsed == null) {
-                        error = "Use YYYY-MM-DD (for example 2026-12-20)"
-                    } else {
-                        onPick(dayTimeToEpochMs(parsed, 18 * 60))
-                    }
-                }
-                LivingButton("Cancel", onClick = onClose)
-            }
+            DateWordsField(row.dueMs, 18 * 60, onPick)
+            LivingButtons { LivingButton("Cancel", onClick = onClose) }
             Spacer(Modifier.height(8.dp))
         }
     }
