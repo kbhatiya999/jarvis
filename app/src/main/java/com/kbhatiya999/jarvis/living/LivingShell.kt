@@ -173,6 +173,15 @@ fun LivingShell(vm: JarvisViewModel) {
     }
 
     CoachingTriggers()
+    // 86/2.3 a change made here can be taken back while it has not left the phone yet
+    var seenChanges by remember { mutableStateOf<Set<String>?>(null) }
+    var undoIds by remember { mutableStateOf(emptyList<String>()) }
+    LaunchedEffect(changes) {
+        val ids = changes.map { it.id }.toSet()
+        seenChanges?.let { before -> (ids - before).toList().takeIf { it.isNotEmpty() }?.let { undoIds = it } }
+        seenChanges = ids
+    }
+    LaunchedEffect(undoIds) { if (undoIds.isNotEmpty()) { delay(8000); undoIds = emptyList() } }
     LaunchedEffect(note) { if (note != null) { delay(2600); note = null } }
     LaunchedEffect(personaId, stealth) {
         if (!stealth) reveal.progress.snapTo(1f)
@@ -263,6 +272,12 @@ fun LivingShell(vm: JarvisViewModel) {
             CoachingWindowHost(vm, host)
             if (settingsOpen) Box(Modifier.align(Alignment.BottomCenter)) { LivingSettingsSheet(vm, { settingsOpen = false }) }
             if (sourcesOpen && !stealth) SourcesPane(personaId) { sourcesOpen = false }
+            if (undoIds.isNotEmpty()) Box(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 190.dp)) {
+                LivingButton("Undo", primary = true) {
+                    undoIds.forEach { memory.undoChange(it) }
+                    undoIds = emptyList()
+                }
+            }
             note?.let { Text(it, style = LivingType.small, color = look.text, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp).clip(RoundedCornerShape(99.dp)).background(Color(0xE0222634)).padding(horizontal = 14.dp, vertical = 8.dp)) }
             AnimatedVisibility(captureOpen, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
                 CaptureSheet(host, onClose = { captureOpen = false })

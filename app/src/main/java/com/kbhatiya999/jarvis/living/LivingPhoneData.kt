@@ -1098,8 +1098,9 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
     // ---- Helpers ----
 
     private fun currentSyncStatus(): SyncStatus {
-        val signedOut = memory.isMemorySignedOut()
-        val offline = signedOut || !memory.settings.neo4jConfigured || !memory.settings.graphReady || !memory.livingCanWriteDirect()
+        // "sign in" only when sign-in is the problem; an unreachable database is "offline"
+        val signedOut = memory.isMemorySignedOut() && !memory.settings.neo4jConfigured
+        val offline = memory.isMemorySignedOut() || !memory.settings.neo4jConfigured || !memory.settings.graphReady || !memory.livingCanWriteDirect()
         val queued = memory.queueView().count
         return SyncStatus(offline = offline, signedOut = signedOut, queued = queued)
     }

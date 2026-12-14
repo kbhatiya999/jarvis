@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -36,25 +37,36 @@ enum class WorldMood { CALM, LISTEN, URGENT, DIM, FOCUS, DAWN, NIGHT, CELEBRATE 
 
 /** 86/1.10 About 30 frames a second is smooth for a background and costs far less than every screen refresh. */
 private const val FRAME_NANOS = 32_000_000L
+private const val SAVER_FRAME_NANOS = 250_000_000L
 
 /** Seconds since the world started, ticking about 30 times a second while [moving]. */
 @Composable
-fun rememberWorldClock(moving: Boolean): () -> Float {
+fun rememberWorldClock(moving: Boolean, busy: () -> Boolean = { false }): () -> Float {
     var t by remember { mutableFloatStateOf(12f) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(moving) {
         if (!moving) return@LaunchedEffect
         val start = withFrameNanos { it } - (t * 1e9f).toLong()
         var drawn = 0L
-        while (true) withFrameNanos { if (it - drawn >= FRAME_NANOS) { drawn = it; t = (it - start) / 1e9f } }
+        val power = context.getSystemService(android.os.PowerManager::class.java)
+        // Battery Saver: the idle scenery crawls, a reaction to a real moment still draws smoothly
+        while (true) withFrameNanos { if (it - drawn >= (if (power?.isPowerSaveMode == true && !busy()) SAVER_FRAME_NANOS else FRAME_NANOS)) { drawn = it; t = (it - start) / 1e9f } }
     }
     return { t }
 }
 
 @Composable
 fun LivingWorld(look: LivingLook, mood: WorldMood, burst: Int, moving: Boolean, modifier: Modifier = Modifier) {
-    val clock = rememberWorldClock(moving)
+    var reacting by remember { mutableStateOf(false) }
+    val clock = rememberWorldClock(moving) { reacting || mood != WorldMood.CALM }
     var burstAt by remember { mutableFloatStateOf(-100f) }
-    LaunchedEffect(burst) { if (burst > 0) burstAt = clock() }
+    LaunchedEffect(burst) {
+        if (burst == 0) return@LaunchedEffect
+        burstAt = clock()
+        reacting = true
+        kotlinx.coroutines.delay(2500)
+        reacting = false
+    }
     Canvas(modifier.fillMaxSize()) {
         val t = clock()
         drawRect(look.sky)
