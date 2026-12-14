@@ -170,6 +170,11 @@ Built so far: routine rows are gone from Lists and Calendar. The routine engine 
 
 Built: `what_was_said` searches kept words, talk summaries and captures with the `event_text`, `talk_text` and `capture_text` indexes, and says when nothing was found. The last two indexes are made by schema upgrade 10, which the new build runs.
 
+## 86/1.8 No popups that change items
+
+The full-screen popup raised on three or more missed hard deadlines is gone: it told the owner to move the item but offered only Done and Not now. The missed card on Calendar (Do now, New date, Drop) is the one place for it.
+The "missed window" popup is gone too: its highlighted button moved a date in one tap. The calm-recovery stage event keeps its sound and persona picture.
+
 # Stage 2: the coach
 
 ## 86/2.1 One speak-up gate

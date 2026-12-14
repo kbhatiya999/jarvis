@@ -48,18 +48,6 @@ sealed class CoachingWindow(
         override val line: String = "One step at a time. Stay with this.",
     ) : CoachingWindow(title, line, Cue.FOCUS)
 
-    data class SlippingNudge(
-        val task: TaskRow? = null,
-        override val title: String = task?.title ?: "Slipping",
-        override val line: String = "This has waited a while. Finish it or move it cleanly.",
-    ) : CoachingWindow(title, line, Cue.URGENT, urgent = true)
-
-    data class DelayedMissed(
-        val task: TaskRow? = null,
-        override val title: String = task?.title ?: "Calm recovery",
-        override val line: String = "Missed a window. Pick a fresh time with no guilt.",
-    ) : CoachingWindow(title, line, Cue.MISSED)
-
     data class DoneCelebration(
         val taskTitle: String? = null,
         val doneToday: Int = 1,
@@ -136,32 +124,6 @@ private fun windowCopy(window: CoachingWindow, look: LivingLook, stealth: Boolea
             secondaryLabel = "Not now",
         )
     }
-    is CoachingWindow.SlippingNudge -> {
-        val maskedTask = window.task?.let { safe(it.title) }
-        WindowCopy(
-            kicker = if (stealth) "Reminder" else look.name,
-            title = maskedTask ?: if (stealth) "Overdue item" else window.title,
-            line = when {
-                stealth -> "Finish now or reschedule."
-                else -> window.line
-            },
-            primaryLabel = if (window.task != null) "Done" else "Take a look",
-            secondaryLabel = "Not now",
-        )
-    }
-    is CoachingWindow.DelayedMissed -> {
-        val maskedTask = window.task?.let { safe(it.title) }
-        WindowCopy(
-            kicker = if (stealth) "Reset" else look.name,
-            title = maskedTask ?: if (stealth) "Reschedule" else window.title,
-            line = when {
-                stealth -> "Pick a fresh time."
-                else -> window.line
-            },
-            primaryLabel = if (window.task != null) "Move to week" else "Reset",
-            secondaryLabel = "Not now",
-        )
-    }
     is CoachingWindow.DoneCelebration -> {
         val maskedTask = window.taskTitle?.let { safe(it) }
         WindowCopy(
@@ -207,16 +169,6 @@ private fun runPrimaryAction(window: CoachingWindow, host: LivingHost) {
         is CoachingWindow.FocusStart -> {
             CoachingWindows.dismiss()
             host.open(LivingRoute.Calendar)
-        }
-        is CoachingWindow.SlippingNudge -> {
-            CoachingWindows.dismiss()
-            val task = window.task
-            if (task != null) host.done(task) else host.open(LivingRoute.Calendar)
-        }
-        is CoachingWindow.DelayedMissed -> {
-            val task = window.task
-            if (task != null) host.note(host.actions.move(task.id, "week")) else host.open(LivingRoute.Calendar)
-            CoachingWindows.dismiss()
         }
         is CoachingWindow.DoneCelebration -> CoachingWindows.dismiss()
         is CoachingWindow.EveningShutdown -> {
