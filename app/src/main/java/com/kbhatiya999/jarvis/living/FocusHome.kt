@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -211,7 +212,7 @@ fun FocusHome(vm: JarvisViewModel, host: LivingHost, stealth: Boolean, onToggleS
     ) {
         AnimatedContent(
             targetState = Triple(place, at, item),
-            modifier = Modifier.align(Alignment.CenterStart).widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 30.dp),
+            modifier = Modifier.align(Alignment.CenterStart).widthIn(max = 560.dp).fillMaxWidth().safeDrawingPadding().padding(horizontal = 30.dp),
             contentKey = { it.first to it.second },
             transitionSpec = {
                 val (x, y) = turned
@@ -236,7 +237,7 @@ fun FocusHome(vm: JarvisViewModel, host: LivingHost, stealth: Boolean, onToggleS
             }
         }
 
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().safeDrawingPadding().padding(bottom = 22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (hint) Text("Swipe to move · tap for actions · hold for the map", style = LivingType.small, color = look.muted, textAlign = TextAlign.Center)
             if (wake.awake) Text("Listening. Tap the mic to stop.", style = LivingType.small, color = look.text)
             Box(contentAlignment = Alignment.TopEnd) {
@@ -280,8 +281,8 @@ private fun FocusMap(
         Text(title, style = LivingType.body, color = if (strong) look.onAccent else look.text, maxLines = 1)
         under?.let { Text(it, style = LivingType.small, color = if (strong) look.onAccent else look.muted, maxLines = 1) }
     }
-    Box(Modifier.fillMaxSize().background(look.sky.copy(alpha = 0.97f)).clickable(onClickLabel = "Close the map", onClick = onClose), contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Box(Modifier.fillMaxSize().background(look.sky.copy(alpha = 1f)).clickable(onClickLabel = "Close the map", onClick = onClose), contentAlignment = Alignment.Center) {
+        Column(Modifier.widthIn(max = 420.dp).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             tile("In-Tray", if (tray > 0) "$tray waiting" else "Empty", Modifier.fillMaxWidth(), strong = tray > 0) { onClose(); host.open(LivingRoute.InTray) }
             Place.entries.chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

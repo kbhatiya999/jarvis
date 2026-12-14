@@ -274,7 +274,8 @@ fun LivingShell(vm: JarvisViewModel) {
                     .background(if (peeking) Color.Transparent else look.work),
             ) {
                 if (!peeking) 
-                Column(Modifier.fillMaxSize().safeDrawingPadding().padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 12.dp)) {
+                // the home runs edge to edge (its map must cover everything) and pads itself
+                Column(if (route == LivingRoute.Home) Modifier.fillMaxSize() else Modifier.fillMaxSize().safeDrawingPadding().padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 12.dp)) {
                     // 88/1.1 no tabs: the home is one thing; a full list or page carries only its name, Close and the mic
                     CompositionLocalProvider(LocalDataStamp provides dataStamp, LocalPointed provides pointed) {
                         if (route == LivingRoute.Home) FocusHome(vm, host, stealth, { memory.settings.stealthMode = !stealth }, todayIso(), Modifier.weight(1f))
