@@ -85,7 +85,8 @@ fun LivingShell(vm: JarvisViewModel) {
     val personaId = settings.activePersonaPluginId
     val stealth = settings.stealthMode
     val look = LivingLook.of(personaId)
-    val still = stealth || StageEnvironment.batterySaver(context) || StageEnvironment.systemAnimationsOff(context)
+    // 86/1.10 the background stays alive in Battery Saver too (drawn at a capped rate); Stealth and "animations off" still freeze it
+    val still = stealth || StageEnvironment.systemAnimationsOff(context)
     val reveal = rememberRevealState(if (still) RevealStyle.FADE else if (look.stage) RevealStyle.CURTAIN else RevealStyle.IRIS)
     val speed = RevealSpeed.of(settings.revealSpeed)
     var routeKey by rememberSaveable { mutableStateOf(LivingRoute.Calendar.key) }

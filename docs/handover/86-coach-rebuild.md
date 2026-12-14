@@ -179,6 +179,10 @@ The "missed window" popup is gone too: its highlighted button moved a date in on
 
 "Do now" on a missed hard deadline puts the item in today's focus (`horizon = today`) and leaves its due date alone. The card then says "In focus"; the focus does not expire at midnight. It stays missed, and its Area red, until it is done, dropped or given a new date.
 
+## 86/1.10 A livelier background
+
+The layer over the drawn world is half as dark, the night sky is brighter and drifts faster, cards carry their own dark fill, and it keeps moving in Battery Saver at about 30 frames a second. Stealth and "animations off" still freeze it.
+
 # Stage 2: the coach
 
 ## 86/2.1 One speak-up gate

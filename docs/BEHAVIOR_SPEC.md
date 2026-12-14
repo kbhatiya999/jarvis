@@ -140,6 +140,7 @@ When a user runs `user:jarvis` in Gemini Web with Neo4j AuraDB **without** the A
 ## Stage backdrop and phone search (81/1.1, 83/1.1)
 
 - With a non-default persona, its art makes one short entrance behind Now when the app wakes or a task is marked done, then stays as a faint backdrop. Nothing in Stealth or Battery Saver.
+- The drawn background and persona picture keep moving in Battery Saver, at about 30 frames a second (86/1.10). Stealth and the system "animations off" setting still freeze them.
 - Phone search ranks with BM25 plus trigram typo matching. Mode `auto` (default) adds synonyms when the plain search finds fewer than 3 results, `hybrid` always adds them, `fast` never does. The search page warns when the usual search takes over 150 ms.
 - Stealth Mode (76/8.1; chat header icon or Settings > Privacy): known and unsynced local titles/captures read "Task" (including Journal, Sync, SearchPane, Limits/AskWindow quotes, memory/convert details, and persona rows), persona art and GIFs are hidden, Speak for me refuses with a note, chimes/stage sounds/proactive talks stay silent (proactive talks fall back to generic notifications), while user-started voice talks play normally and capture still works. It is display and audio only.
 

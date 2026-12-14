@@ -34,14 +34,18 @@ import kotlin.math.sin
 
 enum class WorldMood { CALM, LISTEN, URGENT, DIM, FOCUS, DAWN, NIGHT, CELEBRATE }
 
-/** Seconds since the world started, ticking every frame while [moving]. */
+/** 86/1.10 About 30 frames a second is smooth for a background and costs far less than every screen refresh. */
+private const val FRAME_NANOS = 32_000_000L
+
+/** Seconds since the world started, ticking about 30 times a second while [moving]. */
 @Composable
 fun rememberWorldClock(moving: Boolean): () -> Float {
     var t by remember { mutableFloatStateOf(12f) }
     LaunchedEffect(moving) {
         if (!moving) return@LaunchedEffect
         val start = withFrameNanos { it } - (t * 1e9f).toLong()
-        while (true) withFrameNanos { t = (it - start) / 1e9f }
+        var drawn = 0L
+        while (true) withFrameNanos { if (it - drawn >= FRAME_NANOS) { drawn = it; t = (it - start) / 1e9f } }
     }
     return { t }
 }
@@ -76,8 +80,8 @@ private fun DrawScope.sky(t: Float, mood: WorldMood, look: LivingLook) {
     val w = size.width; val h = size.height
     val pace = if (mood == WorldMood.FOCUS) 0.25f else 1f
     for (i in 0 until 3) softBlob(
-        Offset(w * (0.5f + 0.18f * sin(t * 0.08f * pace + i * 2f)), h * (0.12f + i * 0.22f)), w * 0.55f,
-        (if (i == 1) look.second else look.accent).copy(alpha = if (i == 2) 0.18f else 0.32f), 2.2f, 0.5f,
+        Offset(w * (0.5f + 0.3f * sin(t * 0.3f * pace + i * 2f)), h * (0.12f + i * 0.22f + 0.04f * sin(t * 0.22f * pace + i))), w * 0.55f,
+        (if (i == 1) look.second else look.accent).copy(alpha = if (i == 2) 0.32f else 0.5f), 2.2f, 0.5f,
     )
     val starAlpha = if (mood == WorldMood.DAWN) 0.2f else if (mood == WorldMood.NIGHT) 1f else 0.8f
     for (i in 0 until 48) {
@@ -86,16 +90,16 @@ private fun DrawScope.sky(t: Float, mood: WorldMood, look: LivingLook) {
     }
     val c = Offset(w / 2, h * 0.36f)
     rotate(t * 16f * pace % 360f, c) {
-        drawOval(look.accent.copy(alpha = 0.4f), Offset(c.x - w * 0.47f, c.y - w * 0.14f), Size(w * 0.94f, w * 0.28f), style = Stroke(1.5f * density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f * density, 8f * density))))
+        drawOval(look.accent.copy(alpha = 0.65f), Offset(c.x - w * 0.47f, c.y - w * 0.14f), Size(w * 0.94f, w * 0.28f), style = Stroke(1.5f * density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f * density, 8f * density))))
     }
     rotate(-t * 11f * pace % 360f, c) {
-        drawCircle(look.accent.copy(alpha = 0.22f), w * 0.34f, c, style = Stroke(1f * density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2f * density, 10f * density))))
+        drawCircle(look.accent.copy(alpha = 0.42f), w * 0.34f, c, style = Stroke(1f * density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2f * density, 10f * density))))
     }
     val speed = if (mood == WorldMood.URGENT) 3.5f else pace
     for (i in 0 until 12) {
         val y = (((t * speed * (0.18f + 0.06f * (i % 4)) + hash(i, 3)) % 1.2f) - 0.1f) * h
         val x = w * hash(i, 11)
-        drawLine(look.accent.copy(alpha = 0.35f), Offset(x, y), Offset(x, y + 70f * density), 1.5f * density)
+        drawLine(look.accent.copy(alpha = 0.6f), Offset(x, y), Offset(x, y + 70f * density), 1.5f * density)
     }
     // a shooting star every seven seconds
     val sp = (t % 7f) / 7f

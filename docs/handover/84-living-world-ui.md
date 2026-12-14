@@ -43,6 +43,7 @@ stage persona, a fade when still), shows the line, swaps the screen, closes. A s
 least "peek"; a tap skips; a second switch while one plays skips through. Stealth swaps instantly and never opens it; Battery Saver and
 "remove animations" use a 180 ms fade with no hold. `app/src/main/java/com/kbhatiya999/jarvis/living/LivingLines.kt` holds the lines (Jarvis's and the stage persona's own coach
 words) and `CueAudio`, which plays the pack's audio for the slot only with the ringer on and no other audio playing, never in Stealth.
+Since 86/1.10 the background itself keeps moving in Battery Saver.
 
 ## 84/1.4 Unfolded and tabletop layout
 
