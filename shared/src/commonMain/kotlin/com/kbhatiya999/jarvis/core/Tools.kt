@@ -81,6 +81,11 @@ class Tools internal constructor(private val jarvis: Jarvis) {
         fn(SHOW_SCREEN, "Open a screen of the app or inspect a specific item (\"show calendar\", \"open review\", \"open TASK-12\").",
             "screen" to "calendar, lists, areas, chat, review, journal, settings, or item.",
             "item" to "Optional item title or code (e.g. TASK-12) when opening an item.", optional = setOf("item")),
+        fn(OFFER_CHOICES, "Show up to three tappable choices on their screen while you ask out loud. Their tap comes back to you as their answer.",
+            "question" to "The question, short.",
+            "options" to "Up to three short answers separated by |.",
+            "recommended" to "Number of the one you recommend, 1 to 3.",
+            "why" to "One short reason for it."),
     )
 
     private fun functions(): List<JsonObject> =
@@ -314,6 +319,15 @@ class Tools internal constructor(private val jarvis: Jarvis) {
                     )
                 }
             }
+            OFFER_CHOICES -> {
+                val options = args.str("options").split('|').map { it.trim() }.filter { it.isNotEmpty() }.take(3)
+                if (options.isEmpty()) reply(error("No choices given."))
+                else {
+                    jarvis.memory.choices.value = com.kbhatiya999.jarvis.core.memory.VoiceChoices(
+                        args.str("question"), options, (args.str("recommended").toIntOrNull() ?: 1).coerceIn(1, options.size) - 1, args.str("why"))
+                    reply(ok("Shown on their screen. Ask it out loud too."))
+                }
+            }
             else -> reply(error("Unknown function $name"))
         }
     }
@@ -371,6 +385,8 @@ class Tools internal constructor(private val jarvis: Jarvis) {
 
         /** Show a screen of the app (09/2.5). */
         const val SHOW_SCREEN = "show_screen"
+
+        const val OFFER_CHOICES = "offer_choices"
 
         /** Off, active or hyper mode, asked for by voice (15/3.1): a free call, no model behind it. */
         const val SET_LISTEN_MODE = "set_listen_mode"

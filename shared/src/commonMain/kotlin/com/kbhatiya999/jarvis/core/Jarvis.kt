@@ -71,6 +71,8 @@ class Jarvis private constructor(val platform: Platform) {
         // All reminders go through memory (:Want.next_nudge_at / PhoneChange) when memory is on.
         if (!memory.enabled) append("\nThe current local time is ").append(agent.clock.nowForPrompt()).append('.')
         else append("\nThe current local time is ").append(agent.clock.nowForPrompt()).append('.')
+        if (memory.screenNow.isNotBlank()) append("\n\nTHEIR SCREEN ").append(memory.screenNow)
+        append("\n\nCOACHING: decide and lead. Ask before anything destructive or outward. No \"Sir\" and no set commands. Match their English or Hinglish when talking; store clean English. Ask about speech you did not catch; never act on a guess. When they must pick, call offer_choices with at most three options and your recommendation.")
         memory.voiceContext()?.let {
             append("\n\nNOW BRIEF ").append(it)
         }

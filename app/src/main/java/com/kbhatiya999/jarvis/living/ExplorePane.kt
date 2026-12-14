@@ -431,6 +431,7 @@ internal fun NotThisSheet(
     host: LivingHost,
     onUpdated: () -> Unit,
     onClose: () -> Unit,
+    stuck: Boolean = false,
 ) {
     val look = LocalLook.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -456,7 +457,8 @@ internal fun NotThisSheet(
             Text(safe(row.title), style = LivingType.title, color = look.text)
             when (step) {
                 NotThisStep.CHOICES -> {
-                    Text("Not this right now?", style = LivingType.small, color = look.muted)
+                    Text(if (stuck) "Passed over three times: smaller, blocked or drop?" else "Not this right now?", style = LivingType.small, color = look.muted)
+                    if (stuck) LivingButton("Drop", tone = LivingTone.DESTRUCTIVE) { host.note(host.actions.drop(row.id)); onUpdated(); onClose() }
                     LivingButtons {
                         LivingButton("Make it smaller", tone = LivingTone.NEUTRAL) {
                             host.note(host.actions.makeSmaller(row.id, row.title))

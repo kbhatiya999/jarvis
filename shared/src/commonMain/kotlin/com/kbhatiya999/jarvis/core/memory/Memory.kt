@@ -75,6 +75,9 @@ sealed interface Answer {
     data class WithTalk(val why: String) : Answer
 }
 
+/** 86/3.2 Up to three choices with one recommended. */
+data class VoiceChoices(val question: String, val options: List<String>, val recommended: Int, val why: String)
+
 /**
  * The memory feature of v3 (docs/v3/03-android-thin-client.md): routes each request that might need memory (run the Jarvis skill
  * here on a model, hand it to the Gemini app, answer from voice only, or wait) and runs it. Main thread only, like the rest of
@@ -1794,6 +1797,12 @@ class Memory internal constructor(
     fun sortJournalInGemini(open: Boolean = true): String = sortJournalInGeminiImpl(open)
 
     internal val VOICE_OPS = setOf(ReorgRequest.Op.TERMINATE, ReorgRequest.Op.RETIRE, ReorgRequest.Op.PAUSE, ReorgRequest.Op.RESUME, ReorgRequest.Op.CONVERT, ReorgRequest.Op.MOVE, ReorgRequest.Op.MERGE_AREA, ReorgRequest.Op.RENAME, ReorgRequest.Op.UNDO)
+
+    /** 86/3.3 What the owner is looking at, as the voice model is told it: data, never a screenshot. */
+    var screenNow: String = ""
+
+    /** 86/3.2 Choices the voice offered; a screen shows them and sends the tapped one back into the talk. */
+    val choices = com.kbhatiya999.jarvis.core.Watchable<VoiceChoices?>(null)
 
     /** The screen the app was last asked to show ("open the journal" by voice or typing); the app clears it with [screenRequestHandled] once it has gone there. */
     val screenRequest = com.kbhatiya999.jarvis.core.Watchable<ScreenRequest?>(null)

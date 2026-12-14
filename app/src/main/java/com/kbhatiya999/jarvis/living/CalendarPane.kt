@@ -191,6 +191,12 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
             SyncBannerCard(snapshot.status) { host.openQueue() }
         }
 
+        // 86/2.6 back from Gemini: a silent card, nothing spoken
+        val changed = snapshot.status.changed
+        if (changed > 0) LivingCard(onClick = { host.open(LivingRoute.Handover) }) {
+            Text("Gemini changed $changed ${if (changed == 1) "thing" else "things"}. Show", style = LivingType.body, color = look.text)
+        }
+
         // 86/2.3 the next fixed thing, large
         if (snapshot.isToday) {
             val cal = java.util.Calendar.getInstance()

@@ -147,3 +147,14 @@ When a user runs `user:jarvis` in Gemini Web with Neo4j AuraDB **without** the A
 - **Alarms (86/1.3):** appointments of the next 14 days ring at their leave time and hard deadlines at their time (09:00 when only a date is set); each refresh replans all of them. The phone calendar is not read.
 - **"What did I say about X" (86/1.7):** matched by words in kept words, talk summaries and captures; an empty result is said as nothing found.
 - **Do now (86/1.9):** on a missed hard deadline it sets today's focus only; `due_at` is never rewritten.
+
+## 86 Speak-up and the strip (2026-12-14)
+
+These override anything above about unprompted talks.
+
+- Jarvis never starts speaking by itself. A talk or reminder it wants to start is a notification with **Talk**.
+- It wakes only for: a planned step on a hard deadline, its follow-up or retry, the person's own reminders and alarms, the silent night sort. No
+  regular look, attention pitch, morning, evening or band-end talk, and no ask windows.
+- A plan changed elsewhere (appointment today added, moved, cancelled; hard deadline added or brought forward): one bundled notice, at most 5 a day,
+  none in quiet hours, none for the person's own edits.
+- The strip offers the first next action not passed over. **Start** puts it in today's focus. The third **Not this** asks smaller, blocked or drop.

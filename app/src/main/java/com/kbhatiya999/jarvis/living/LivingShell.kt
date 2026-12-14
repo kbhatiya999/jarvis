@@ -57,6 +57,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kbhatiya999.jarvis.JarvisViewModel
 import com.kbhatiya999.jarvis.QueueSheet
+import com.kbhatiya999.jarvis.ActiveModeService
+import com.kbhatiya999.jarvis.OneJarvis
 import com.kbhatiya999.jarvis.StageEnvironment
 import com.kbhatiya999.jarvis.core.presenter.UiShellContract
 import com.kbhatiya999.jarvis.live
@@ -173,6 +175,8 @@ fun LivingShell(vm: JarvisViewModel) {
     }
 
     CoachingTriggers()
+    val choices = memory.choices.observe()
+    LaunchedEffect(route) { memory.screenNow = "open: ${route.key}" }
     // 86/2.3 a change made here can be taken back while it has not left the phone yet
     var seenChanges by remember { mutableStateOf<Set<String>?>(null) }
     var undoIds by remember { mutableStateOf(emptyList<String>()) }
@@ -276,6 +280,23 @@ fun LivingShell(vm: JarvisViewModel) {
                 LivingButton("Undo", primary = true) {
                     undoIds.forEach { memory.undoChange(it) }
                     undoIds = emptyList()
+                }
+            }
+            choices?.let { c ->
+                Box(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(start = 18.dp, end = 18.dp, bottom = 190.dp)) {
+                    Column(Modifier.clip(RoundedCornerShape(24.dp)).background(look.sheet).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(c.question, style = LivingType.body, color = look.text)
+                        if (c.why.isNotBlank()) Text(c.why, style = LivingType.small, color = look.muted)
+                        LivingButtons {
+                            c.options.forEachIndexed { i, option ->
+                                LivingButton(option, primary = i == c.recommended, tone = if (i == c.recommended) LivingTone.GO else LivingTone.NEUTRAL) {
+                                    memory.choices.value = null
+                                    if (OneJarvis.chat?.let { it.sendText(option); true } != true && !ActiveModeService.say(option)) vm.sendText(option)
+                                }
+                            }
+                            LivingButton("Close") { memory.choices.value = null }
+                        }
+                    }
                 }
             }
             note?.let { Text(it, style = LivingType.small, color = look.text, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp).clip(RoundedCornerShape(99.dp)).background(Color(0xE0222634)).padding(horizontal = 14.dp, vertical = 8.dp)) }

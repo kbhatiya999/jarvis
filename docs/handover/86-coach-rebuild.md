@@ -106,8 +106,6 @@ Say each line in a new talk, then check that only what is described changed. All
 
 ## 86/1.1 Shell
 
-> IN PROGRESS
-
 Calendar, Lists, Areas; Calendar opens first; the unfolded layout; search and Stealth in the top bar. The Now screen goes. Voice "open ..." names
 the new screens.
 
@@ -117,9 +115,9 @@ Replaced the dock tabs with Calendar, Lists, and Areas while moving Chat to a to
 
 An open screen, and both panes when unfolded, reads the phone copy again when it changes (`LocalDataStamp` in `app/src/main/java/com/kbhatiya999/jarvis/living/LivingKit.kt`).
 
-## 86/1.2 Calendar
+Built as the D + C shell: top bar (title, queue, Search, Stealth, Settings), "peek ›" for a stage persona (Peek holds Sources), the Jarvis strip and the three tabs.
 
-> IN PROGRESS
+## 86/1.2 Calendar
 
 Today and future days: appointments, hard deadlines, missed ones with "do now, set a new date, or drop", things due that day, free gaps. Add, move
 and cancel an appointment by hand. No time slots for flexible actions. The weekly review card shows here when due.
@@ -128,9 +126,9 @@ Owner tweak: tapping the date header, or scrolling the date strip, reaches futur
 
 Built the Calendar screen with a scrollable date strip starting today and a tappable date header sheet to jump to future weeks and months, widening phone appointment queries (`P90D`/`P120D` plus repeating appointments) and fetching `repeat` across `WorkingSet`, `Catalogue`, and `Horizon`. Pure shared calendar expansion handles `daily`, `weekdays`, `weekly`, and `monthly` repeats, computes plain free gaps between appointments, surfaces today's due weekly review card and missed hard deadlines (Do now, New date, Drop with confirmation), and displays leave times only when `prep_lead_min` is set with no habits, streaks, or flexible time suggestions. Added direct Tier A appointment create, move, and cancel statements in `TieredWall` with offline `WriteQueue` queuing, immediate local projection, and explicit whole-series notices for repeating appointments.
 
-## 86/1.3 Alarms and refresh
+Also: the next appointment large at the top, Do now / New date / Drop on one missed item with the rest behind "N more overdue", and a "Gemini changed N things" card. Not restyled into the drawn day path.
 
-> IN PROGRESS
+## 86/1.3 Alarms and refresh
 
 Native alarms for appointments, deadlines and reminders. A periodic background refresh and a refresh on app resume re-read all upcoming ones, so a
 missed `updated_at` cannot lose one. Android may delay the periodic run past 15 minutes. The phone calendar reading and its permission are removed.
@@ -140,8 +138,6 @@ Built: `app/src/main/java/com/kbhatiya999/jarvis/CalendarAlarms.kt` replans exac
 The phone copy is read on the main thread once; the 15 days are worked out off it.
 
 ## 86/1.4 Lists
-
-> IN PROGRESS
 
 Inbox, next actions by context, projects, waiting for, someday, checklists (with "uncheck all"). "Not this" on any action: smaller, swap, blocked, move (to a real date
 or to someday). Failed syncs and questions show only when the owner has to act.
@@ -153,8 +149,6 @@ Rebuilt `ExplorePane.kt` as the Lists tab with a horizontally scrollable chip ro
 
 ## 86/1.5 Areas
 
-> IN PROGRESS
-
 Colours computed on the phone: red for a missed hard deadline not yet renegotiated; amber for a project with no next action, or an area with
 nothing added, changed or done for 14 days unless marked "quiet is fine"; green otherwise. Area projects, Resources, Archive.
 
@@ -162,16 +156,14 @@ Added `quiet_ok` to `Catalogue.QUERY` and `CatalogueEntry` (`Catalogue.kt`) and 
 
 ## 86/1.6 Routines out
 
-> IN PROGRESS
-
 The routine code and rows leave the app. Existing routines are archived, not deleted; the owner recreates what is still wanted as an appointment,
 checklist or day tick.
 
 Built so far: routine rows are gone from Lists and Calendar. The routine engine is still in the shared code (voice, wake and the day planner read it) and goes quiet once the routines are archived on install day; deleting that code is not done.
 
-## 86/1.7 Word search
+The routine engine is still in the shared code and the old routines are still unarchived in the graph (owner step).
 
-> IN PROGRESS
+## 86/1.7 Word search
 
 "What did I say about X" matches by words across kept words, captures and talk summaries, and answers with the date or says nothing was found.
 
@@ -198,22 +190,20 @@ The layer over the drawn world is half as dark, the night sky is brighter and dr
 
 ## 86/2.1 One speak-up gate
 
-> IN PROGRESS
-
 The list in "Design in brief" is the only way Jarvis starts. Ask first, delivery rules and the daily limit of 5 for plan changes live in one place.
 A plan change is: an appointment today added, moved or cancelled; a deadline or appointment passing undone; a hard deadline added or brought
 forward; a waiting-for reply or its date arriving; the owner saying something slipped. Close changes are bundled.
 
-## 86/2.2 Old pushes out
+Built: an unprompted talk or reminder is never spoken; it is a notification with Talk. Plan changes made elsewhere (`PlanChanges`) raise one bundled notice, at most 5 a day. Quiet hours hold it. Not built: a separate vibration-only prompt.
 
-> IN PROGRESS
+## 86/2.2 Old pushes out
 
 Evening wrap, band-end check-ins, ask windows, attention pitches, "Talks you planned", progress rings and guessed get-ready nudges go. A prep
 reminder stays only where the owner set a lead time. Quiet hours stay.
 
-## 86/2.3 Jarvis strip
+Built: the planner arms no regular look, attention pitch, morning, evening or band-end talk and no ask window; planned steps only for hard deadlines. Progress rings are not on any screen.
 
-> IN PROGRESS
+## 86/2.3 Jarvis strip
 
 One next action with Start and "Not this"; replan warnings ("this no longer fits"); the morning line on the first open of the day; on the third
 "Not this" of an item, "smaller, blocked or drop?". The mic is always there.
@@ -222,55 +212,57 @@ Owner tweaks: after "Not now" on an ask there is a quiet way to see what changed
 
 Owner note (2026-12-14): an appointment from the built-in Calendar that is going on now still mutes voice (it replaces the meeting signal removed by 86/1.3).
 
-## 86/2.4 Replanning
+Built in `LivingStrip.kt`: one next action with Start and Not this, the mic and quick capture on two rows, a once-a-day line, a "minutes before you move" line, the third "Not this" question, and Undo for changes not yet sent.
 
-> IN PROGRESS
+## 86/2.4 Replanning
 
 When a plan changes, pick again from the time left before the next fixed thing and say what no longer fits. Nothing is shifted into time slots.
 
-## 86/2.5 Voice coach behaviour
+Partly built: only the time warning on the strip and picking past a skipped item. Nothing checks whether an action fits the time left.
 
-> IN PROGRESS
+## 86/2.5 Voice coach behaviour
 
 Decides and leads, asks permission for anything destructive or outward, no "Sir", no set commands. Matches English or Hinglish in talk and stores
 clean linked English (Hinglish only when quoting), writing once it has enough context. Unclear speech is asked about, never acted on. Missing
 context and duration are filled in along the way, with Undo.
 
+Built as a short coaching rule in the voice system prompt (`Jarvis.systemPrompt`). Not yet judged in real speech.
+
 ## 86/2.6 Back from Gemini
 
-> IN PROGRESS
-
 On return the phone pulls what changed, applies it, and shows a silent "here's what changed" card. A change that counts under 86/2.1 speaks up.
+
+Built: the existing refresh applies the changes; Calendar shows a silent card that opens the hand-over page.
 
 # Stage 3: voice drives the app, review, finish
 
 ## 86/3.1 Point
 
-> IN PROGRESS
-
 While the owner is talking to Jarvis it may open a tab, scroll to an item and highlight it. The phone checks the item exists. No jump while the
 owner is typing or scrolling ("Show me" instead). Stealth masks stay.
 
-## 86/3.2 Choose
+Voice can open a screen or an item (`show_screen`). Scrolling to and highlighting a row is not built.
 
-> IN PROGRESS
+## 86/3.2 Choose
 
 Up to 3 choices, one recommended with a short reason, answered by tap or voice. Reversible changes show Undo; destructive or outward ones ask first.
 
-## 86/3.3 See the screen
+Built: `offer_choices` shows up to three buttons, the recommended one green; a tap is sent back into the talk.
 
-> IN PROGRESS
+## 86/3.3 See the screen
 
 The voice model is told the open tab, visible item ids and filter as data, not screenshots, so "move this one" works.
 
-## 86/3.4 Weekly review
+Built: the open screen is named in the system prompt when a talk starts. Visible item ids are not sent.
 
-> IN PROGRESS
+## 86/3.4 Weekly review
 
 The review proposes up to 3 conclusions with their evidence; the owner accepts or rejects each. A skipped review writes nothing.
 
+Not changed: the existing review page shows suggestions with evidence.
+
 ## 86/3.5 MJ and sounds
 
-> IN PROGRESS
-
 The persona layer stays on screen, dimmed, and steps forward on open, peek and finishing something (`docs/ui-design/requirements.md`). Fix "Stage sounds" doing nothing for cues.
+
+The persona layer stays on screen. "Stage sounds" now silences persona cues too.

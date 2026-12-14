@@ -1061,6 +1061,9 @@ class ActiveModeService : Service() {
             }
         }
 
+        /** 86/3.2 A tapped choice goes into the running talk. False when there is none. */
+        fun say(text: String): Boolean = instance?.session?.let { it.sendText(text); true } ?: false
+
         /** The chat screen is starting its conversation: end active mode's, so only one Jarvis talks. Main thread. */
         fun endForChat() {
             val s = instance ?: return

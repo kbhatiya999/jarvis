@@ -43,6 +43,15 @@ fun JarvisStrip(vm: JarvisViewModel, host: LivingHost) {
     val stealth = LocalStealth.current
     val stamp = LocalDataStamp.current
     val wake = rememberWakeButton(vm)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("strip", android.content.Context.MODE_PRIVATE) }
+    val calendar = java.util.Calendar.getInstance()
+    val today = "%04d-%02d-%02d".format(calendar.get(java.util.Calendar.YEAR), calendar.get(java.util.Calendar.MONTH) + 1, calendar.get(java.util.Calendar.DAY_OF_MONTH))
+    val day = remember(stamp, today) { host.reads.calendarDay(today) }
+    // the day's line, once: gone after the first tap on the strip
+    var morning by remember { mutableStateOf(prefs.getString("morning", "") != today) }
+    val nowMin = calendar.get(java.util.Calendar.HOUR_OF_DAY) * 60 + calendar.get(java.util.Calendar.MINUTE)
+    val leave = day.appointments.map { it.leaveMin ?: it.startMin }.filter { it > nowMin }.minOrNull()
     var skipped by rememberSaveable { mutableStateOf("") }
     var notThis by remember { mutableStateOf<ListRow?>(null) }
     var tick by remember { mutableStateOf(0) }
@@ -55,14 +64,25 @@ fun JarvisStrip(vm: JarvisViewModel, host: LivingHost) {
         Modifier.fillMaxWidth().clip(shape).background(look.sheet.copy(alpha = 0.94f)).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open chat") { host.open(LivingRoute.Coach) }.padding(horizontal = 6.dp, vertical = 2.dp)) {
+        Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open chat") {
+            prefs.edit().putString("morning", today).apply()
+            morning = false
+            host.open(LivingRoute.Coach)
+        }.padding(horizontal = 6.dp, vertical = 2.dp)) {
             val line = when {
                 wake.awake -> "Listening. Tap the mic to stop."
                 next == null -> "Nothing waiting. Tap to talk it through."
                 else -> safe(next.title)
             }
             Text(line, style = LivingType.body.copy(fontWeight = FontWeight.Medium), color = look.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (!wake.awake && !stealth) next?.detail?.takeIf { it.isNotBlank() }?.let { Text(it, style = LivingType.small, color = look.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            val second = when {
+                wake.awake -> null
+                morning -> "Today: ${day.appointments.size} fixed, ${day.dueTasks.size + day.hardDeadlines.size} due, ${day.missedHardDeadlines.size} overdue."
+                leave != null && leave - nowMin <= 45 -> "Only ${leave - nowMin} minutes before you move. Pick something that fits."
+                stealth -> null
+                else -> next?.detail?.takeIf { it.isNotBlank() }
+            }
+            second?.let { Text(it, style = LivingType.small, color = look.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (next != null) {
@@ -84,7 +104,8 @@ fun JarvisStrip(vm: JarvisViewModel, host: LivingHost) {
     }
     notThis?.let { row ->
         // whatever the owner picks, this item is not offered again until the app restarts
-        NotThisSheet(row, host, onUpdated = { tick++ }, onClose = { skipped = "$skipped|${row.id}"; notThis = null })
+        val passes = prefs.getInt("not_${row.id}", 0) + 1
+        NotThisSheet(row, host, onUpdated = { tick++ }, onClose = { prefs.edit().putInt("not_${row.id}", passes).apply(); skipped = "$skipped|${row.id}"; notThis = null }, stuck = passes >= 3)
     }
 }
 

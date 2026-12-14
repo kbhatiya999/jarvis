@@ -1102,7 +1102,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         val signedOut = memory.isMemorySignedOut() && !memory.settings.neo4jConfigured
         val offline = memory.isMemorySignedOut() || !memory.settings.neo4jConfigured || !memory.settings.graphReady || !memory.livingCanWriteDirect()
         val queued = memory.queueView().count
-        return SyncStatus(offline = offline, signedOut = signedOut, queued = queued)
+        return SyncStatus(offline = offline, signedOut = signedOut, queued = queued, changed = memory.settings.changesReady().size)
     }
 
     private fun projectIdFor(entry: CatalogueEntry?): String? = when {

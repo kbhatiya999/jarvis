@@ -71,7 +71,7 @@ data class TaskRow(
 )
 
 /** Bad days: offline, signed out, how much waits to sync. */
-data class SyncStatus(val offline: Boolean = false, val signedOut: Boolean = false, val queued: Int = 0)
+data class SyncStatus(val offline: Boolean = false, val signedOut: Boolean = false, val queued: Int = 0, val changed: Int = 0)
 
 data class CalendarAppointmentRow(
     val id: String,
