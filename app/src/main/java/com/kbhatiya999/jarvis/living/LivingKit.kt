@@ -88,7 +88,7 @@ object LivingType {
     val heading = TextStyle(fontFamily = Serif, fontSize = 34.sp, lineHeight = 36.sp)
     val title = TextStyle(fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.Medium)
     val body = TextStyle(fontSize = 15.sp, lineHeight = 21.sp)
-    val small = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
+    val small = TextStyle(fontSize = 13.sp, lineHeight = 17.sp)
 }
 
 /** 86/1.1 A new value whenever the phone copy changes, so an open pane (and both panes when unfolded) reads again. */

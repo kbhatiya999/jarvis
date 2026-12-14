@@ -37,7 +37,7 @@ import java.util.Calendar
 
 private enum class ListsChip { INBOX, NEXT, PROJECTS, WAITING, SOMEDAY, CHECKLISTS }
 
-private enum class NotThisStep { CHOICES, BLOCKED, MOVE }
+internal enum class NotThisStep { CHOICES, BLOCKED, MOVE }
 
 /**
  * 86/1.4 Lists tab: scrollable chip row (Inbox with count, Next by default, Projects, Waiting, Someday, Checklists),
@@ -426,7 +426,7 @@ private fun ChecklistCard(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NotThisSheet(
+internal fun NotThisSheet(
     row: ListRow,
     host: LivingHost,
     onUpdated: () -> Unit,

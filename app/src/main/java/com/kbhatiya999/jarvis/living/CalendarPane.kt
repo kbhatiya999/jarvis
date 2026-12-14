@@ -140,6 +140,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
     val stamp = LocalDataStamp.current
 
     var showMonthPicker by remember { mutableStateOf(false) }
+    var allMissed by remember { mutableStateOf(false) }
     var apptForm by remember { mutableStateOf<ApptFormState?>(null) }
     var confirmCancelAppt by remember { mutableStateOf<CalendarAppointmentRow?>(null) }
     var confirmDropDeadline by remember { mutableStateOf<CalendarDeadlineRow?>(null) }
@@ -188,6 +189,19 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
     ) {
         if (snapshot.status.offline || snapshot.status.signedOut || snapshot.status.queued > 0) {
             SyncBannerCard(snapshot.status) { host.openQueue() }
+        }
+
+        // 86/2.3 the next fixed thing, large
+        if (snapshot.isToday) {
+            val cal = java.util.Calendar.getInstance()
+            val nowMin = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+            snapshot.appointments.firstOrNull { it.startMin >= nowMin }?.let { appt ->
+                Column {
+                    Text("Next, ${CalendarSchedule.formatHm(appt.startMin)}", style = LivingType.small, color = look.accent)
+                    Text(safe(appt.title), style = LivingType.heading, color = look.text)
+                    if (!stealth && appt.leaveMin != null) Text("Leave at ${CalendarSchedule.formatHm(appt.leaveMin)}", style = LivingType.body, color = look.muted)
+                }
+            }
         }
 
         // Date header (tapping opens month/week jumper) + "+ Appointment" button
@@ -269,7 +283,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
                 )
                 Spacer(Modifier.height(6.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    snapshot.missedHardDeadlines.forEach { row ->
+                    (if (allMissed) snapshot.missedHardDeadlines else snapshot.missedHardDeadlines.take(1)).forEach { row ->
                         Column(
                             Modifier
                                 .fillMaxWidth()
@@ -300,6 +314,10 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
                             }
                         }
                     }
+                }
+                if (!allMissed && snapshot.missedHardDeadlines.size > 1) {
+                    Spacer(Modifier.height(8.dp))
+                    LivingCompactButton("${snapshot.missedHardDeadlines.size - 1} more overdue") { allMissed = true }
                 }
             }
         }

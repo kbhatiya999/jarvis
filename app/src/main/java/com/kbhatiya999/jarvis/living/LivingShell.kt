@@ -61,7 +61,6 @@ import com.kbhatiya999.jarvis.StageEnvironment
 import com.kbhatiya999.jarvis.core.presenter.UiShellContract
 import com.kbhatiya999.jarvis.live
 import com.kbhatiya999.jarvis.observeQueue
-import com.kbhatiya999.jarvis.rememberWakeButton
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -101,6 +100,7 @@ fun LivingShell(vm: JarvisViewModel) {
     // 84/6.1 the real phone copy behind every living screen
     remember(vm) { install(vm.jarvis) }
     var settingsOpen by remember { mutableStateOf(false) }
+    var peeking by remember { mutableStateOf(false) }
     var doneCount by remember { mutableIntStateOf(LivingData.reads.todayDoneCount()) }
     val scope = rememberCoroutineScope()
     val player = rememberWorldPlayer()
@@ -144,7 +144,7 @@ fun LivingShell(vm: JarvisViewModel) {
             }
             override fun note(outcome: Outcome) { if (outcome != Outcome.APPLIED) note = outcome.words }
             override fun capture() { captureOpen = true }
-            override fun peek() { if (!stealth) scope.launch { reveal.play(RevealKind.PEEK, speed, LivingLines.peek(look), react.takeIf { it != Cue.IDLE } ?: Cue.PEEK, false, still, speak(Cue.PEEK)); react = Cue.IDLE } }
+            override fun peek() { if (!stealth) { peeking = true; react = Cue.IDLE } }
             override fun openQueue() { queueOpen = true }
             override fun openSettings() { settingsOpen = true }
             override fun react(cue: Cue) { react = cue }
@@ -179,8 +179,8 @@ fun LivingShell(vm: JarvisViewModel) {
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         reveal.play(RevealKind.OPEN, speed, LivingLines.greeting(look, hour), Cue.GREETING, stealth, still, speak(Cue.GREETING))
     }
-    BackHandler(enabled = route.isPage || captureOpen || queueOpen || sourcesOpen || settingsOpen) {
-        when { settingsOpen -> settingsOpen = false; sourcesOpen -> sourcesOpen = false; captureOpen -> captureOpen = false; queueOpen -> queueOpen = false; else -> host.back() }
+    BackHandler(enabled = peeking || route.isPage || captureOpen || queueOpen || sourcesOpen || settingsOpen) {
+        when { peeking -> peeking = false; settingsOpen -> settingsOpen = false; sourcesOpen -> sourcesOpen = false; captureOpen -> captureOpen = false; queueOpen -> queueOpen = false; else -> host.back() }
     }
 
     CompositionLocalProvider(LocalLook provides look, LocalStealth provides stealth) {
@@ -209,8 +209,9 @@ fun LivingShell(vm: JarvisViewModel) {
             Box(
                 Modifier.fillMaxSize().let { if (hingeTop != null) it.padding(top = hingeTop) else it }
                     .revealMask(reveal.style) { reveal.progress.value }
-                    .background(look.work),
+                    .background(if (peeking) Color.Transparent else look.work),
             ) {
+                if (!peeking) 
                 Column(Modifier.fillMaxSize().safeDrawingPadding().padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 12.dp)) {
                     val barTitle = when {
                         wide && (route == LivingRoute.Areas || route is LivingRoute.Area) -> "Calendar · Areas"
@@ -225,7 +226,6 @@ fun LivingShell(vm: JarvisViewModel) {
                         host = host,
                         stealth = stealth,
                         onToggleStealth = { memory.settings.stealthMode = !stealth },
-                        onSources = { sourcesOpen = true },
                     )
                     Spacer(Modifier.height(10.dp))
                     Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -242,8 +242,22 @@ fun LivingShell(vm: JarvisViewModel) {
                             } else Pane(route, vm, host, Modifier.fillMaxSize())
                         }
                     }
-                    Dock(vm, route.workspace, host)
+                    Spacer(Modifier.height(8.dp))
+                    CompositionLocalProvider(LocalDataStamp provides dataStamp) { JarvisStrip(vm, host) }
+                    Dock(route.workspace, host)
                 }
+            }
+            if (peeking && !stealth) Column(
+                Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("Jarvis coach line, not a quote", style = LivingType.small, color = look.muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LivingButton("Back") { peeking = false }
+                    LivingButton("Sources") { sourcesOpen = true }
+                }
+                JarvisStrip(vm, host)
             }
             if (reveal.playing) Box(Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Skip") { reveal.skip() })
             CoachingWindowHost(vm, host)
@@ -287,7 +301,6 @@ private fun TopBar(
     host: LivingHost,
     stealth: Boolean,
     onToggleStealth: () -> Unit,
-    onSources: () -> Unit,
 ) {
     val look = LocalLook.current
     val pill = UiShellContract.pill(observeQueue(vm))
@@ -305,9 +318,7 @@ private fun TopBar(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            LivingCompactButton("Chat", highlighted = route == LivingRoute.Coach) {
-                host.open(LivingRoute.Coach)
-            }
+            if (pill.visible) LivingCompactButton(pill.label, highlighted = true) { host.openQueue() }
             LivingIconPill(
                 onClickLabel = "Search",
                 highlighted = route == LivingRoute.Search,
@@ -372,41 +383,21 @@ private fun TopBar(
                 }
             }
         }
-        if (pill.visible || !stealth) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (pill.visible) LivingCompactButton(pill.label, highlighted = true) { host.openQueue() }
-                if (!stealth) LivingCompactButton("Sources") { onSources() }
-                if (!stealth) LivingCompactButton("Peek") { host.peek() }
-            }
-        }
+        if (look.stage && !stealth) LivingCompactButton("peek ›", modifier = Modifier.align(Alignment.End)) { host.peek() }
     }
 }
 
 @Composable
-private fun Dock(vm: JarvisViewModel, selected: Workspace, host: LivingHost) {
+private fun Dock(selected: Workspace, host: LivingHost) {
     val look = LocalLook.current
-    val wake = rememberWakeButton(vm)
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(
-            Modifier.weight(1f).clip(RoundedCornerShape(99.dp)).background(Color(0x12FFFFFF)).border(0.5.dp, look.line, RoundedCornerShape(99.dp)).padding(5.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
-        ) {
-            Workspace.entries.forEach { w ->
-                val on = w == selected
-                Box(
-                    Modifier.clip(RoundedCornerShape(99.dp)).background(if (on) look.accent else Color.Transparent)
-                        .clickable(role = Role.Tab, onClickLabel = w.label) { host.open(LivingRoute.of(w)) }.padding(horizontal = 16.dp, vertical = 9.dp),
-                ) { Text(w.label, fontSize = 14.sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal, color = if (on) look.onAccent else look.text) }
-            }
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
+        Workspace.entries.forEach { w ->
+            val on = w == selected
+            Box(
+                Modifier.clip(RoundedCornerShape(99.dp)).background(if (on) look.text else Color.Transparent)
+                    .clickable(role = Role.Tab, onClickLabel = w.label) { host.open(LivingRoute.of(w)) }.padding(horizontal = 22.dp, vertical = 11.dp),
+            ) { Text(w.label, fontSize = 14.sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal, color = if (on) look.sky else look.text) }
         }
-        LivingButton(if (wake.awake) "Sleep" else "Wake", primary = wake.awake) { wake.onTap() }
-        Box(
-            Modifier.size(52.dp).clip(CircleShape).background(look.accent).clickable(role = Role.Button, onClickLabel = "Capture") { host.capture() },
-            contentAlignment = Alignment.Center,
-        ) { Text("+", fontSize = 26.sp, color = look.onAccent) }
     }
 }
 
