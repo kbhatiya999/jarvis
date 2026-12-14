@@ -187,7 +187,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
         modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        if (snapshot.status.offline || snapshot.status.signedOut || snapshot.status.queued > 0) {
+        if (snapshot.status.offline || snapshot.status.signedOut) { // a queue alone is the top bar's pill
             SyncBannerCard(snapshot.status) { host.openQueue() }
         }
 

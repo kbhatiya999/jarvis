@@ -458,7 +458,10 @@ internal fun NotThisSheet(
             when (step) {
                 NotThisStep.CHOICES -> {
                     Text(if (stuck) "Passed over three times: smaller, blocked or drop?" else "Not this right now?", style = LivingType.small, color = look.muted)
-                    if (stuck) LivingButton("Drop", tone = LivingTone.DESTRUCTIVE) { host.note(host.actions.drop(row.id)); onUpdated(); onClose() }
+                    var sure by remember(row.id) { mutableStateOf(false) }
+                    if (stuck) LivingButton(if (sure) "Yes, drop it" else "Drop", tone = LivingTone.DESTRUCTIVE) {
+                        if (!sure) sure = true else { host.note(host.actions.drop(row.id)); onUpdated(); onClose() }
+                    }
                     LivingButtons {
                         LivingButton("Make it smaller", tone = LivingTone.NEUTRAL) {
                             host.note(host.actions.makeSmaller(row.id, row.title))
