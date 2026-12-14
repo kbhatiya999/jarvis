@@ -47,7 +47,10 @@ fun EngagePane(host: LivingHost, modifier: Modifier = Modifier) {
     val look = LocalLook.current
     val stealth = LocalStealth.current
     val stamp = LocalDataStamp.current
-    var view by rememberSaveable { mutableStateOf(EngageView.NEXT) }
+    val names = EngageView.entries.map { it.label }
+    val pages = rememberSwipePages(names)
+    val view = EngageView.entries[pages.currentPage.coerceIn(0, EngageView.entries.lastIndex)]
+    val pointed = LocalPointed.current
     var context by rememberSaveable { mutableStateOf<String?>(null) }
     var filter by remember { mutableStateOf(EngageFilter()) }
     var filterOpen by remember { mutableStateOf(false) }
@@ -62,11 +65,11 @@ fun EngagePane(host: LivingHost, modifier: Modifier = Modifier) {
         if (view == EngageView.CHECKLISTS && checklists.isNotEmpty()) { loaded = false; bodies = host.reads.fetchChecklistBodies(checklists.map { it.id }); loaded = true }
     }
 
-    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            EngageView.entries.forEach { v -> LivingFilterChip(v.label, selected = view == v) { view = v } }
-        }
-        when (view) {
+    LaunchedEffect(pointed) { if (pointed != null && rows.any { it.id == pointed }) pages.animateScrollToPage(0) }
+
+    SwipePages(names, pages, modifier) { name ->
+        PageScroll {
+        when (EngageView.entries.first { it.label == name }) {
             EngageView.NEXT -> {
                 LayerTag(Layer.NEXT_ACTIONS)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -121,6 +124,7 @@ fun EngagePane(host: LivingHost, modifier: Modifier = Modifier) {
                     )
                 }
             }
+        }
         }
     }
     if (filterOpen) FilterSheet(filter, rows, { filter = it }, { filterOpen = false })

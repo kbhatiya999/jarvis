@@ -33,16 +33,18 @@ fun ParaPane(host: LivingHost, modifier: Modifier = Modifier, openFolder: String
     val look = LocalLook.current
     val stealth = LocalStealth.current
     val stamp = LocalDataStamp.current
-    var pillar by rememberSaveable { mutableStateOf(Pillar.PROJECTS) }
+    val names = Pillar.entries.map { it.label }
+    val pages = rememberSwipePages(names)
     var tick by remember { mutableIntStateOf(0) }
     var opened by remember(openFolder) { mutableStateOf(openFolder?.let { id -> Pillar.entries.firstNotNullOfOrNull { p -> LivingV2.reads.folders(p).firstOrNull { it.id == id } } }) }
     var moving by remember { mutableStateOf<FolderRow?>(null) }
     var extracting by remember { mutableStateOf<FolderRow?>(null) }
-    val folders = remember(stamp, tick, pillar) { LivingV2.reads.folders(pillar) }
 
-    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { Pillar.entries.forEach { p -> LivingFilterChip(p.label, selected = pillar == p) { pillar = p } } }
-        LivingCard(onClick = { host.open(LivingRoute.Search) }) { Text("Search all four, Archive included", style = LivingType.body, color = look.muted) }
+    SwipePages(names, pages, modifier) { name ->
+        val pillar = Pillar.entries.first { it.label == name }
+        val folders = remember(stamp, tick, pillar) { LivingV2.reads.folders(pillar) }
+        PageScroll {
+        if (pillar == Pillar.PROJECTS) LivingCard(onClick = { host.open(LivingRoute.Search) }) { Text("Search all four, Archive included", style = LivingType.body, color = look.muted) }
         LayerTag(when (pillar) { Pillar.PROJECTS -> Layer.PROJECTS; Pillar.AREAS -> Layer.AREAS; else -> Layer.REFERENCE })
         if (pillar == Pillar.PROJECTS) Text("Only projects with notes or links have a folder.", style = LivingType.small, color = look.muted)
         if (folders.isEmpty()) LivingCard { Text("Nothing here yet.", style = LivingType.body, color = look.muted) }
@@ -62,6 +64,7 @@ fun ParaPane(host: LivingHost, modifier: Modifier = Modifier, openFolder: String
                 }
                 LivingCompactButton("Move") { moving = f }
             }
+        }
         }
     }
     opened?.let { f -> FolderSheet(f, host, onMove = { moving = f; opened = null }, onExtract = { extracting = f; opened = null }, onClose = { opened = null; tick++ }) }

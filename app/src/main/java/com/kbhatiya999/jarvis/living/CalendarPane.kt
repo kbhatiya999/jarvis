@@ -1,5 +1,8 @@
 package com.kbhatiya999.jarvis.living
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -140,7 +143,6 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
 
     val todayDay = remember { todayLocalDay() }
     var selectedIso by rememberSaveable { mutableStateOf(todayDay.toString()) }
-    var mode by rememberSaveable { mutableStateOf(CalMode.DAY) }
     var refreshTick by remember { mutableIntStateOf(0) }
     val stamp = LocalDataStamp.current
 
@@ -190,12 +192,70 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
 
     val scroll = rememberScrollState()
     val compact by remember { derivedStateOf { scroll.value > 90 } }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    // 87/5.1 what needs the owner has its own page, so the day itself stays calm
+    val changed = snapshot.status.changed
+    val missed = if (snapshot.isToday) snapshot.missedHardDeadlines else emptyList()
+    val reviewDue = if (snapshot.isToday) snapshot.reviewDue else null
+    val needCount = missed.size + (if (reviewDue != null) 1 else 0) + (if (changed > 0) 1 else 0)
+    val names = listOfNotNull("Day", "Needs you".takeIf { needCount > 0 }, "Week", "Month")
+    val pages = rememberSwipePages(names)
+    val scope = rememberCoroutineScope()
+    val pointed = LocalPointed.current
+    LaunchedEffect(pointed) {
+        if (pointed == null) return@LaunchedEffect
+        pages.animateScrollToPage(if (missed.any { it.id == pointed }) names.indexOf("Needs you") else 0)
+    }
+    var onNeeds by remember { mutableStateOf(false) }
+    LaunchedEffect(pages.settledPage) { onNeeds = names.getOrNull(pages.settledPage) == "Needs you" }
+    LaunchedEffect(needCount == 0) { if (needCount == 0 && onNeeds) pages.scrollToPage(0) }
+    fun openDay(picked: RoutineSchedule.Day) { selectedIso = picked.toString(); scope.launch { pages.animateScrollToPage(0) } }
+
+    SwipePages(names, pages, modifier) { name ->
+    if (name == "Week") CalendarRange(CalMode.WEEK, todayDay, host, Modifier.fillMaxSize(), ::openDay)
+    else if (name == "Month") CalendarRange(CalMode.MONTH, todayDay, host, Modifier.fillMaxSize(), ::openDay)
+    else if (name == "Needs you") PageScroll {
+        // 86/2.6 back from Gemini: a silent card, nothing spoken
+        if (changed > 0) LivingCard(onClick = { host.open(LivingRoute.Handover) }) {
+            Text("Gemini changed $changed ${if (changed == 1) "thing" else "things"}. Show", style = LivingType.body, color = look.text)
+        }
+        // Missed hard deadlines: actions on one item, the rest behind "N more"
+        if (missed.isNotEmpty()) {
+            PathStop(PathMark.MISSED) {
+                Text("Missed deadlines (${missed.size})", style = LivingType.small, color = look.warn)
+                Spacer(Modifier.height(6.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    (if (allMissed) missed else missed.take(1)).forEach { row ->
+                        MissedRow(
+                            row = row, stealth = stealth, onOpen = { openDeadlineItem(row) },
+                            // 86/1.9 focus only: the deadline stays as it was, so it stays missed until done or renegotiated
+                            onDoNow = { host.note(host.actions.move(row.id, "today")); refreshTick++ },
+                            // 87/2.1 most "overdue" items were never real deadlines: take the date off, it goes to Engage
+                            onNextAction = { host.note(LivingV2.actions.unschedule(row.id)); refreshTick++ },
+                            onNewDate = { rescheduleDeadline = row },
+                            onDrop = { confirmDropDeadline = row },
+                        )
+                    }
+                }
+                if (!allMissed && missed.size > 1) {
+                    Spacer(Modifier.height(8.dp))
+                    LivingCompactButton("${missed.size - 1} more overdue") { allMissed = true }
+                }
+            }
+        }
+        reviewDue?.let { due ->
+            LivingCard(highlight = true, onClick = { host.open(LivingRoute.Review) }) {
+                LayerTag(Layer.WEEKLY_REVIEW)
+                Text(due.label, style = LivingType.small, color = look.muted)
+                Spacer(Modifier.height(4.dp))
+                Text(due.detail, style = LivingType.body, color = look.text)
+                LivingButtons { LivingButton("Review", primary = true, tone = LivingTone.GO) { host.open(LivingRoute.Review) } }
+            }
+        }
+    }
+    else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
     LayerTag(Layer.HARD_LANDSCAPE)
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { CalMode.entries.forEach { m -> LivingFilterChip(m.label, selected = mode == m) { mode = m } } }
-    if (mode == CalMode.DAY && snapshot.isToday) DayHero(snapshot, compact)
-    if (mode != CalMode.DAY) CalendarRange(mode, todayDay, host, Modifier.weight(1f)) { picked -> selectedIso = picked.toString(); mode = CalMode.DAY }
-    else Column(
+    if (snapshot.isToday) DayHero(snapshot, compact)
+    Column(
         Modifier.weight(1f).verticalScroll(scroll),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -203,11 +263,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
             SyncBannerCard(snapshot.status) { host.openQueue() }
         }
 
-        // 86/2.6 back from Gemini: a silent card, nothing spoken
-        val changed = snapshot.status.changed
-        if (changed > 0) LivingCard(onClick = { host.open(LivingRoute.Handover) }) {
-            Text("Gemini changed $changed ${if (changed == 1) "thing" else "things"}. Show", style = LivingType.body, color = look.text)
-        }
+        if (needCount > 0) LivingCompactButton("$needCount need you") { scope.launch { pages.animateScrollToPage(1) } }
 
         // 87/2.1 day-specific information and ticklers arriving: no tick, never overdue
         val info = remember(selectedDay, stamp) { LivingV2.reads.dayInfo(selectedDay.toString()) }
@@ -267,78 +323,6 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
                     hasItems = hasItems,
                     onClick = { selectedIso = d.toString() },
                 )
-            }
-        }
-
-        // Weekly review due card (on today only, using existing review-due logic)
-        if (snapshot.isToday) {
-            snapshot.reviewDue?.let { due ->
-                LivingCard(highlight = true, onClick = { host.open(LivingRoute.Review) }) {
-                    LayerTag(Layer.WEEKLY_REVIEW)
-                    Text(due.label, style = LivingType.small, color = look.muted)
-                    Spacer(Modifier.height(4.dp))
-                    Text(due.detail, style = LivingType.body, color = look.text)
-                    LivingButtons {
-                        LivingButton("Review", primary = true, tone = LivingTone.GO) {
-                            host.open(LivingRoute.Review)
-                        }
-                    }
-                }
-            }
-        }
-
-        // Missed hard deadlines on top of Today
-        if (snapshot.isToday && snapshot.missedHardDeadlines.isNotEmpty()) {
-            PathStop(PathMark.MISSED) {
-                Text(
-                    "Missed deadlines (${snapshot.missedHardDeadlines.size})",
-                    style = LivingType.small,
-                    color = look.warn,
-                )
-                Spacer(Modifier.height(6.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    (if (allMissed) snapshot.missedHardDeadlines else snapshot.missedHardDeadlines.take(1)).forEach { row ->
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .pointed(row.id)
-                                .clickable(role = Role.Button, onClick = { openDeadlineItem(row) }),
-                        ) {
-                            Text(safe(row.title), style = LivingType.body.copy(fontWeight = FontWeight.Medium), color = look.text)
-                            if (!stealth) {
-                                val meta = buildList {
-                                    add("Due ${shortDateText(row.dueMs)}")
-                                    row.homeTitle?.takeIf { it.isNotBlank() }?.let(::add)
-                                }.joinToString(" · ")
-                                Text(meta, style = LivingType.small, color = look.muted)
-                            }
-                            if (row.inFocus) Text("In focus", style = LivingType.small, color = look.accent)
-                            LivingButtons {
-                                // 86/1.9 focus only: the deadline stays as it was, so it stays missed until done or renegotiated
-                                if (!row.inFocus) LivingButton("Do now", tone = LivingTone.GO) {
-                                    val outcome = host.actions.move(row.id, "today")
-                                    host.note(outcome)
-                                    refreshTick++
-                                }
-                                // 87/2.1 most "overdue" items were never real deadlines: take the date off, it goes to Engage
-                                LivingButton("Next action", tone = LivingTone.MOVE) {
-                                    host.note(LivingV2.actions.unschedule(row.id))
-                                    refreshTick++
-                                }
-                                LivingButton("New date", tone = LivingTone.MOVE) {
-                                    rescheduleDeadline = row
-                                }
-                                LivingButton("Drop", tone = LivingTone.DESTRUCTIVE) {
-                                    confirmDropDeadline = row
-                                }
-                            }
-                        }
-                    }
-                }
-                if (!allMissed && snapshot.missedHardDeadlines.size > 1) {
-                    Spacer(Modifier.height(8.dp))
-                    LivingCompactButton("${snapshot.missedHardDeadlines.size - 1} more overdue") { allMissed = true }
-                }
             }
         }
 
@@ -427,6 +411,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
         Spacer(Modifier.height(4.dp))
     }
     }
+    }
 
     if (showMonthPicker) {
         JumpDateSheet(
@@ -496,6 +481,28 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
             },
             onClose = { apptForm = null },
         )
+    }
+}
+
+/** One missed deadline with its four ways out. */
+@Composable
+private fun MissedRow(
+    row: CalendarDeadlineRow, stealth: Boolean, onOpen: () -> Unit, onDoNow: () -> Unit, onNextAction: () -> Unit, onNewDate: () -> Unit, onDrop: () -> Unit,
+) {
+    val look = LocalLook.current
+    Column(Modifier.fillMaxWidth().pointed(row.id).clickable(role = Role.Button, onClick = onOpen)) {
+        Text(safe(row.title), style = LivingType.body.copy(fontWeight = FontWeight.Medium), color = look.text)
+        if (!stealth) {
+            val meta = listOfNotNull("Due ${shortDateText(row.dueMs)}", row.homeTitle?.takeIf { it.isNotBlank() }).joinToString(" · ")
+            Text(meta, style = LivingType.small, color = look.muted)
+        }
+        if (row.inFocus) Text("In focus", style = LivingType.small, color = look.accent)
+        LivingButtons {
+            if (!row.inFocus) LivingButton("Do now", tone = LivingTone.GO, onClick = onDoNow)
+            LivingButton("Next action", tone = LivingTone.MOVE, onClick = onNextAction)
+            LivingButton("New date", tone = LivingTone.MOVE, onClick = onNewDate)
+            LivingButton("Drop", tone = LivingTone.DESTRUCTIVE, onClick = onDrop)
+        }
     }
 }
 

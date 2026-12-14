@@ -14,8 +14,12 @@ GTD lists itself; **PARA structure is decided by Gemini**, which sees the whole 
 Three priorities, in every screen: **interactive**, **immersive** (it feels alive and natural), **spacious and modern**. The persona and
 the feeling that the app is alive are always required.
 
-**Extendable:** every screen has the same shape: a short header with one row of switches, one scrolling list, detail in slide-up sheets.
-A new view is one more switch, never a new crowded block.
+**One thing per screen (owner, 2026-12-14):** each tab is a stack of full pages; **swipe up** for the next. A page holds one thing, so
+nothing else competes for attention. The row of names at the top says where you are and jumps there; a line at the bottom names the
+next page. A page longer than the screen scrolls first, then turns.
+
+**Extendable:** a short header with the row of page names, one page, detail in slide-up sheets. A new view is one more page, never a new
+crowded block.
 
 ## 1a. Layers: the owner always sees which one they are in
 
@@ -64,9 +68,10 @@ The one place Jarvis talks on screen. On every screen.
 
 ## 4. Calendar (GTD · Hard landscape)
 
-- **Switches:** Day, Week, Month. Ticklers show on the days they arrive. Day-specific information is its own kind of entry, never an
+- **Pages:** Day, **Needs you** (only when something does: missed deadlines, the weekly review, what Gemini changed), Week, Month.
+  The Day page shows how many need you and jumps there. Ticklers show on the days they arrive. Day-specific information is its own kind of entry, never an
   appointment or an action: no tick, never overdue. Month is a grid with dots; tapping a day opens it. Week is seven rows, one compact line per item.
-- **Day, top to bottom:**
+- **Day page, top to bottom:**
   - A thin strip of **day-specific information** (a flight code, a venue, a holiday) and **ticklers** arriving that day.
   - The next fixed thing, large, shrinking on scroll.
   - The path: appointments as diamonds at their time, with **Leave at** only when a lead time was set and a repeat label when they
@@ -74,7 +79,7 @@ The one place Jarvis talks on screen. On every screen.
   - **Due this day:** day-specific actions and hard deadlines, with a tick, **without a clock time** unless the owner gave one.
 - **No time slots for flexible work.** An undated action never appears at a clock time; it lives in Engage.
 - **Appointments are not ticked off.** They are moved or cancelled. **Add, move, cancel** by hand or by voice.
-- **Overdue:** action buttons (**Do now**, **Next action**, **New date**, **Drop**) on **one** item only. **Next action** takes the date off and
+- **Overdue (on Needs you):** action buttons (**Do now**, **Next action**, **New date**, **Drop**) on **one** item only. **Next action** takes the date off and
   moves it to Engage: most "overdue" items were never real deadlines; the rest are one row, "N more overdue".
 - **Do now** sets focus. It never changes the deadline.
 - **Weekly review banner** when due; it opens the Weekly Review.
@@ -84,7 +89,7 @@ The one place Jarvis talks on screen. On every screen.
 
 Current commitments only. **Someday never appears here.**
 
-- **Switches:** Next, Waiting, Checklists.
+- **Pages:** Next, Waiting, Checklists.
 - **Next:** a scrolling row of the owner's own contexts (any number), and one **Filter** button that opens a sheet for time, energy,
   priority (time: 5, 15, 30 min, 1 h+) and project. Filters only narrow what has the field set; an action with no value still shows. Each
   row carries a small project tag; tapping it filters to that project.
@@ -94,7 +99,7 @@ Current commitments only. **Someday never appears here.**
 
 ## 6. PARA (Information vault)
 
-- **Switches:** Projects, Areas, Resources, Archive. Each is a flat list of folders; a folder opens its notes and links. **Two levels, never
+- **Pages:** Projects, Areas, Resources, Archive. Each is a flat list of folders; a folder opens its notes and links. **Two levels, never
   deeper:** a folder has no folders inside and offers no way to make one.
 - **Support material is notes and links only.** Files live elsewhere (for example a Drive link).
 - **Projects:** only folders that hold material. A short GTD project has no empty folder; one appears when the owner adds a note or link
@@ -110,7 +115,7 @@ Current commitments only. **Someday never appears here.**
 
 ## 7. Horizons (GTD · Altitude and review)
 
-One scrolling page, top to bottom:
+**Pages**, one per swipe: Review, Purpose, Areas, Projects, Someday.
 
 - **Weekly Review** card: due date and **Start**; opens the Weekly Review.
 - **H5 Purpose, H4 Vision, H3 Goals:** folded by default, simple editable text. Links upward are optional, never required.
@@ -221,6 +226,7 @@ usable. Capture still works. Voice talks the owner starts play normally.
 - "At most 8 active projects" (2026-12-05 PARA conversation) → no cap; 8 is a Focus guideline (v2).
 - "No goals for now" (2026-12-13) → H3 to H5 as light text bands (v2).
 - Unfolded "Calendar left, Lists right" → Do / Plan switch (v2).
+- One scrolling list per screen with switches → swipe-up pages, one thing per screen (owner, 2026-12-14).
 - "Not this" on every next action (Plan 86) → only on the Jarvis strip (v2 expert review).
 
 ---

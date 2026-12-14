@@ -40,14 +40,21 @@ fun HorizonsPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
     var editing by remember { mutableStateOf<Int?>(null) }
     var draft by remember { mutableStateOf("") }
     var addTo by remember { mutableStateOf<ProjectIndexRow?>(null) }
-    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        LivingCard(onClick = { host.open(LivingRoute.Review) }) {
+    val names = listOf("Review", "Purpose", "Areas", "Projects", "Someday")
+    val pages = rememberSwipePages(names)
+    val pointed = LocalPointed.current
+    LaunchedEffect(pointed) { if (pointed != null && projects.any { it.id == pointed }) pages.animateScrollToPage(names.indexOf("Projects")) }
+    SwipePages(names, pages, modifier) { name ->
+        PageScroll {
+        when (name) {
+        "Review" -> LivingCard(onClick = { host.open(LivingRoute.Review) }) {
             LayerTag(Layer.WEEKLY_REVIEW)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Weekly review", style = LivingType.body, color = look.text, modifier = Modifier.weight(1f))
                 LivingButton("Start", primary = true, tone = LivingTone.GO) { host.open(LivingRoute.Review) }
             }
         }
+        "Purpose" -> {
         LayerTag(Layer.HORIZONS)
         notes.forEach { n ->
             val name = when (n.level) { 5 -> "H5 · Purpose"; 4 -> "H4 · Vision, 3 to 5 years"; else -> "H3 · Goals, 1 to 2 years" }
@@ -67,11 +74,15 @@ fun HorizonsPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                 }
             }
         }
+        }
+        "Areas" -> {
         LayerTag(Layer.AREAS_REVIEW)
         areas.forEach { a ->
             val when_ = a.reviewedMs?.let { "reviewed " + java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date(it)) } ?: "never reviewed"
             LivingRow(a.title, listOfNotNull(a.standard?.takeIf { !stealth }, "${a.stalled} stalled · $when_").joinToString(" · ")) { host.open(LivingRoute.Area(a.id)) }
         }
+        }
+        "Projects" -> {
         val focused = projects.count { it.focus }
         Text("H1 · PROJECTS · $focused OF 8 FOCUSED", style = LivingType.small, color = look.accent)
         projects.forEach { p ->
@@ -85,10 +96,15 @@ fun HorizonsPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                 if (p.stalled) LivingCompactButton("Stalled", highlighted = true) {}
             }
         }
+        }
+        else -> {
         LayerTag(Layer.SOMEDAY)
         if (someday.isEmpty()) Text("Nothing incubating.", style = LivingType.small, color = look.muted)
         someday.forEach { LivingRow(it.title, it.detail) { host.open(LivingRoute.Item(it.id)) } }
         LivingButtons { LivingButton("Journal") { host.open(LivingRoute.Journal) } }
+        }
+        }
+        }
     }
     addTo?.let { p ->
         androidx.compose.material3.AlertDialog(

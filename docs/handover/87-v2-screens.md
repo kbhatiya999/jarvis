@@ -112,6 +112,10 @@ Get Clear (mind sweep, In-Tray to zero or continue anyway), Get Current, Get Cre
 
 Built (`WeeklyReviewPane`): the mind sweep (one line per thing, each to the In-Tray) and the In-Tray at zero, or Continue anyway, come first; then the existing review page with its stages and conclusions.
 
+## 87/5.1 Swipe-up pages on the four tabs (owner, 2026-12-14)
+
+Each tab is a vertical pager: one thing per screen, swipe up for the next. Built in `SwipePages.kt` (names row, next-page line, `PageScroll`). Calendar: Day, Needs you (missed deadlines, weekly review, Gemini changes; only when non-empty), Week, Month. Engage and PARA: one page per list and pillar. Horizons: Review, Purpose, Areas, Projects, Someday. When Jarvis points at an item, the tab turns to its page. The mockups still show the earlier single-list screens.
+
 # Later
 
 ## 4.1F Full-screen persona media with sound, cited as 87/4.1F
