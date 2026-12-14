@@ -118,8 +118,8 @@ object V2StandIn : V2Reads, V2Actions {
     override fun setHorizon(level: Int, text: String) = Outcome.SAVED_WILL_SYNC
 }
 
-/** 87/0.1 The v2 reads over the phone copy. Writes arrive with 87/0.2 and 87/0.3; until then they are the stand-in's. */
-class V2Phone(private val jarvis: Jarvis) : V2Reads, V2Actions by V2StandIn {
+/** 87/0.1 to 87/0.3 The v2 reads and writes over the phone copy. */
+class V2Phone(private val jarvis: Jarvis) : V2Reads, V2Actions {
     private val memory get() = jarvis.memory
     private val clock get() = jarvis.agent.clock
     private fun cat(): List<CatalogueEntry> = memory.livingCatalogue().filter { it.visibility != "vault" }
@@ -158,7 +158,7 @@ class V2Phone(private val jarvis: Jarvis) : V2Reads, V2Actions by V2StandIn {
         val support = all.filter { isSupport(it) && !it.archived }.groupBy { it.homeId }
         fun row(e: CatalogueEntry, p: Pillar): FolderRow {
             val items = support[e.id].orEmpty()
-            return FolderRow(e.id, e.title, p, e.standard, items.count { it.url == null }, items.count { it.url != null }, e.status)
+            return FolderRow(e.id, e.title, p, e.standard, items.count { it.url == null }, items.count { it.url != null }, e.status, memory.v2Pending(e.id))
         }
         return when (pillar) {
             // just in time: only projects that hold notes or links have a folder
@@ -203,6 +203,33 @@ class V2Phone(private val jarvis: Jarvis) : V2Reads, V2Actions by V2StandIn {
 
     override fun ticklers(dateIso: String): List<TrayItem> =
         cat().filter { it.ticklerDate == dateIso && it.status in listOf(null, "active") }.map { TrayItem(it.id, it.title, "Back from a tickler") }
+
+    // ---- 87/0.2 GTD writes (direct) and 87/0.3 PARA (queued for Gemini) ----
+    private fun titleOf(id: String) = cat().firstOrNull { it.id == id }?.title ?: id
+    private fun saidIds() = memory.currentWorkingSet()?.list("fresh").orEmpty().mapNotNull { (it["id"] as? kotlinx.serialization.json.JsonPrimitive)?.content }.toSet()
+    private fun result(ok: Boolean) = if (ok && memory.livingCanWriteDirect()) Outcome.APPLIED else Outcome.SAVED_WILL_SYNC
+
+    override fun clarify(itemId: String, title: String, how: Clarified): Outcome {
+        val file = how.pillar?.name?.lowercase()
+        val ok = memory.v2Clarify(itemId, title, com.kbhatiya999.jarvis.core.memory.V2Clarify(how.route.name.lowercase(), how.context, how.dateMs, how.who, how.outcome, how.firstAction, file), itemId in saidIds())
+        return if (file != null) Outcome.QUEUED_FOR_GEMINI else result(ok)
+    }
+    override fun setTickler(id: String, dateIso: String?) = result(true).also { memory.v2SetTickler(id, titleOf(id), dateIso) }
+    override fun setFocus(projectId: String, on: Boolean) = result(true).also { memory.v2SetFocus(projectId, titleOf(projectId), on) }
+    override fun unschedule(id: String) = result(true).also { memory.v2Unschedule(id, titleOf(id)) }
+    override fun moveTo(id: String, to: Pillar): Outcome {
+        val e = cat().firstOrNull { it.id == id }
+        memory.v2Para(id, e?.title ?: id, e?.kinds?.firstOrNull() ?: "Note", "para_move", mapOf(com.kbhatiya999.jarvis.core.memory.local.PhoneChange.TO to to.label), "Move to ${to.label}")
+        return Outcome.QUEUED_FOR_GEMINI
+    }
+    override fun completeAndExtract(projectId: String, keep: Map<String, String>): Outcome {
+        val values = mapOf(com.kbhatiya999.jarvis.core.memory.local.PhoneChange.TO to "Archive", "keep" to keep.entries.joinToString(";") { "${it.key}>${it.value}" })
+        memory.v2Para(projectId, titleOf(projectId), "Project", "complete_extract", values, "Complete and extract: ${keep.size} kept")
+        return Outcome.QUEUED_FOR_GEMINI
+    }
+    override fun addToFolder(folderId: String, title: String, body: String?, url: String?) = result(true).also { memory.v2AddNote(folderId, title, body, url) }
+    override fun setHorizon(level: Int, text: String) = result(true).also { memory.v2SetHorizon(level, text) }
+
 }
 
 fun installV2(jarvis: Jarvis) = V2Phone(jarvis).also { LivingV2.reads = it; LivingV2.actions = it }

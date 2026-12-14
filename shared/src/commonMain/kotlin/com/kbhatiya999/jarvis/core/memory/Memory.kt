@@ -2220,6 +2220,16 @@ class Memory internal constructor(
     /** 86/1.2 The voice moves an appointment by title and a said date. Returns what to tell the person. */
     fun voiceMoveAppointment(title: String, whenSaid: String): Pair<Boolean, String> = voiceMoveAppointmentImpl(title, whenSaid)
 
+    // 87/0.2 and 87/0.3 the v2 writes (V2Ops.kt)
+    fun v2Clarify(itemId: String, title: String, how: V2Clarify, said: Boolean): Boolean = v2ClarifyImpl(itemId, title, how, said)
+    fun v2SetTickler(id: String, title: String, dateIso: String?) = v2SetImpl(id, title, tickler = dateIso, setTickler = true)
+    fun v2SetFocus(id: String, title: String, on: Boolean) = v2SetImpl(id, title, focus = on)
+    fun v2Unschedule(id: String, title: String) = v2SetImpl(id, title, unschedule = true)
+    fun v2AddNote(folderId: String, title: String, body: String?, url: String?) = v2AddNoteImpl(folderId, title, body, url)
+    fun v2SetHorizon(level: Int, text: String) = v2SetHorizonImpl(level, text)
+    fun v2Para(id: String, title: String, kind: String, op: String, values: Map<String, String>, why: String) = v2ParaImpl(id, title, kind, op, values, why)
+    fun v2Pending(id: String): String? = v2PendingImpl(id)
+
     fun livingCancelAppointment(id: String): Boolean = livingCancelAppointmentImpl(id)
 
     suspend fun livingFetchChecklistBodies(ids: List<String>): Map<String, String> = livingFetchChecklistBodiesImpl(ids)

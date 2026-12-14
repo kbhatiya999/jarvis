@@ -35,22 +35,22 @@ Built: the catalogue query and `CatalogueEntry` carry `note_kind`, `on_date`, `l
 
 ## 87/0.2 Write GTD from the phone
 
-> IN PROGRESS
-
 Phone changes for: clarify a capture into a next action, calendar entry, waiting-for, project (with outcome and first action), someday or
 trash; set or clear a tickler; set focus; unschedule an overdue item into Engage.
 
-## 87/0.3 Queue PARA for Gemini
+Built in `V2Ops.kt` (shared): one statement per write, run at once or queued offline, each leaving an applied :PhoneChange (source `v2`). An unfiled note becomes the task in place; spoken words get a new note FROM them and `sorted_at`; a project is made with its outcome and first task together; trash goes IN Archive with status `discarded`; ticklers, focus and unschedule (date off, horizon `week`) are one property write. Not tried against the live graph yet.
 
-> IN PROGRESS
+## 87/0.3 Queue PARA for Gemini
 
 Move to Projects, Areas, Resources or Archive (the current pillar cannot be picked) and Complete and extract with a destination per note.
 
+Built: `para_move` and `complete_extract` are reorganise phone changes (values `to`, `keep` = `noteId>folderId;...`); a folder shows "Moving to … · waiting for Gemini" while one waits. Reference from the In-Tray gets `file_to` and leaves the In-Tray until Gemini files it.
+
 ## 87/0.4 Schema page and Gemini skill
 
-> IN PROGRESS
-
 `docs/SCHEMA.md` names every field above; the skill learns the new change kinds and fields. The owner pastes the new skill.
+
+Built: `docs/SCHEMA.md` lists the fields; skill 26 adds the Gemini-only part `graph.v2` (fields, what the phone writes itself so it is not filed twice, `file_to`, `para_move`, `complete_extract`). The working-set inbox leaves out horizon and day-information notes, reference waiting for Gemini and anything with a tickler in the future. **The owner pastes skill 26**; until then Gemini does not know the new change kinds.
 
 # Stage 1: frame
 
@@ -102,15 +102,15 @@ Built in `HorizonsPane.kt`: review card, H5 to H3 folded and editable, H2 areas 
 
 ## 87/3.1 In-Tray
 
-> IN PROGRESS
-
 One item at a time; the Yes and No routes with a switch between them; a project is never left stalled; Waiting to sync.
+
+Built in `HorizonsPane.kt` (`InTrayPane`): one item at a time with "N of M"; Yes and No routes with a switch both ways; Next action asks the context, Calendar and Defer to date take typed or spoken dates, Waiting asks who, Project asks the outcome and a first action and will not save without both, Trash asks first; reference goes to a pillar in one tap. Zero plays the celebration. The sync queue is behind "Waiting to sync".
 
 ## 87/3.2 Weekly Review
 
-> IN PROGRESS
-
 Get Clear (mind sweep, In-Tray to zero or continue anyway), Get Current, Get Creative; stop and resume.
+
+Built (`WeeklyReviewPane`): the mind sweep (one line per thing, each to the In-Tray) and the In-Tray at zero, or Continue anyway, come first; then the existing review page with its stages and conclusions.
 
 # Later
 
