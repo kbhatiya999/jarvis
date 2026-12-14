@@ -1,6 +1,6 @@
 # 001 Clarify shows a bare item code with no context
 
-**Status:** Open · **Found:** 2026-12-14, on the Pixel/Fold, In-Tray "2 of 2" · **Severity:** High
+**Status:** Partly fixed in 87/6.1 (items 1, 2 and the AI summary; 3 to 5 still open; not yet compiled) · **Found:** 2026-12-14, on the Pixel/Fold, In-Tray "2 of 2" · **Severity:** High
 **Layer:** GTD · In-Tray (requirements section 8) · **Fix plan:** not numbered yet (needs a plan number in `docs/handover`)
 
 ## What the owner saw

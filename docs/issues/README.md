@@ -6,4 +6,4 @@ commit and handover entry, and the page's status line is updated in the same com
 
 | # | Title | Status | Severity |
 |---|-------|--------|----------|
-| [001](001-clarify-shows-bare-item-codes.md) | Clarify shows a bare item code with no context | Open | High (the core clarify step is unusable) |
+| [001](001-clarify-shows-bare-item-codes.md) | Clarify shows a bare item code with no context | Partly fixed (87/6.1) | High (the core clarify step is unusable) |

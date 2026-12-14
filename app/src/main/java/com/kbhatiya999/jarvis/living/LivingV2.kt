@@ -1,7 +1,10 @@
 package com.kbhatiya999.jarvis.living
 
 import com.kbhatiya999.jarvis.core.Jarvis
+import com.kbhatiya999.jarvis.core.memory.TrayContext
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
+import com.kbhatiya999.jarvis.core.memory.summariseTray
+import com.kbhatiya999.jarvis.core.memory.trayContext
 
 /*
  * 87/0.1 What the v2 screens read and write (docs/handover/87-v2-screens.md). Screens talk only to [LivingV2.reads] and
@@ -62,6 +65,10 @@ interface V2Reads {
     fun trayItems(): List<TrayItem>
     fun dayInfo(dateIso: String): List<DayInfo>
     fun ticklers(dateIso: String): List<TrayItem>
+    /** 87/6.1 What the capture names and is attached to (offline). */
+    fun trayContext(text: String): TrayContext.Result
+    /** 87/6.1 The AI button: a short summary of the capture from that context. */
+    suspend fun summariseTray(text: String): Result<String>
 }
 
 interface V2Actions {
@@ -108,6 +115,11 @@ object V2StandIn : V2Reads, V2Actions {
     override fun trayItems() = listOf(TrayItem("c1", "Garage stuff, sell the old bike?"), TrayItem("c2", "Ask Ravi about the invoice"))
     override fun dayInfo(dateIso: String) = emptyList<DayInfo>()
     override fun ticklers(dateIso: String) = emptyList<TrayItem>()
+    override fun trayContext(text: String) = TrayContext.Result(
+        listOf(TrayContext.Row("t1", "Photograph the bike", "Task", "mentioned", "Garage cleared", "active", null)),
+        listOf(TrayContext.Row("p1", "Garage cleared and sold", "Project", "lives in", "Home", "active", null)),
+    )
+    override suspend fun summariseTray(text: String) = Result.success("This is about selling the old bike as part of clearing the garage. Nothing is scheduled yet; decide if it is a next action.")
     override fun clarify(itemId: String, title: String, how: Clarified) = Outcome.SAVED_WILL_SYNC
     override fun setTickler(id: String, dateIso: String?) = Outcome.SAVED_WILL_SYNC
     override fun setFocus(projectId: String, on: Boolean) = Outcome.SAVED_WILL_SYNC
@@ -198,6 +210,9 @@ class V2Phone(private val jarvis: Jarvis) : V2Reads, V2Actions {
         val inbox = LivingData.reads.list(ListKind.INBOX).sections.flatMap { it.rows }.filter { !it.id.startsWith("inbox:") }.map { TrayItem(it.id, it.title, it.detail) }
         return back + inbox
     }
+
+    override fun trayContext(text: String) = memory.trayContext(text)
+    override suspend fun summariseTray(text: String) = memory.summariseTray(text)
 
     override fun dayInfo(dateIso: String): List<DayInfo> = cat().filter { it.noteKind == "day_info" && it.onDate == dateIso }.map { DayInfo(it.id, it.title) }
 

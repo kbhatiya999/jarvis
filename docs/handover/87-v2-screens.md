@@ -118,9 +118,9 @@ Each tab is a vertical pager: one thing per screen, swipe up for the next. Built
 
 ## 87/6.1 In-Tray shows what the item is attached to (issue 001, owner 2026-12-14)
 
-> IN PROGRESS
+Item codes in a capture resolve to titles; a folded "ATTACHED · N" block lists the connected items; an AI button summarises the capture from that context.
 
-Item codes in a capture resolve to titles; an expandable "Attached" block lists the connected nodes; an AI button summarises the item from that context.
+Built: `TrayContext.kt` (pure: `codes`, `build`, `prompt`; reads only the offline catalogue: home, serves, needs, advances, in the way, parts, waits on it), `TrayContextOps.kt` (`Memory.trayContext`, `Memory.summariseTray` through `FreeLlm.chat`, light duty, never throws), `V2Reads.trayContext` / `summariseTray`, and `TrayContextBlock` in `HorizonsPane.kt` under the In-Tray card. Stealth masks titles and hides the AI button. Tests: `TrayContextTest`, `TrayContextGuardTest`. Not yet done: the "item's own actions" offer for a capture about an existing item, the source of a capture (voice or typed), and embedding matches (same list, why = "looks similar"). **Not compiled or run when written** (no Android SDK in the cloud session): build and run the tests before trusting it.
 
 # Later
 

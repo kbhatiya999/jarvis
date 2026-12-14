@@ -135,6 +135,12 @@ Current commitments only. **Someday never appears here.**
 - **Project:** asks for the desired outcome and is not cleared until at least one next action, waiting-for or calendar date exists. A
   project is never created stalled.
 - A second switch shows what is waiting to sync with Gemini.
+- **Context under the card (owner, 2026-12-14, issue 001):** the owner must never face an item without knowing what it is. Under the card
+  a folded **ATTACHED · N** block opens on tap and lists, in plain words, the items the capture names (a code such as TASK-32 shows as
+  that item's title) and what is connected to them: where it lives, what it serves, what it needs first, what is in its way, what is part
+  of it. Each row says its kind, how it is connected and its status; no ids. The **AI summary** button writes at most 3 sentences from
+  those facts only, says what is unknown, and tells the owner to check it. In Stealth titles are masked and the AI button is hidden.
+  Later, similar items found by embeddings join the same list marked "looks similar".
 - Reaching zero is a finishing moment (section 11).
 
 ## 9. Weekly Review, full screen
