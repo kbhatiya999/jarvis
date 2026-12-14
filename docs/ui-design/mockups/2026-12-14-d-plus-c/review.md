@@ -2,6 +2,12 @@
 
 For review against requirements. Mockups only; nothing is built from them.
 
+## Outcome (2026-12-14)
+
+The owner answered: C1 keep Calendar left and Lists right; C2 persona always on; C3 Search, Stealth, Settings, and Peek by tapping the
+figure; C4 purpose colours in every persona. B1 to B7, M1 to M8 and M13 are now drawn (`phone.png`, `unfolded.png`, `states.png`);
+M9 to M12 wait for the later stages. Everything below is the check of the **first** version.
+
 ## Proposal
 
 - Look: D (night sky, one big "next thing") over C (the day as a path). The big header shrinks on scroll.

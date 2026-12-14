@@ -20,6 +20,114 @@
   }
  ],
  "boards": {
+  "Calendar.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Default \u00b7 Calendar",
+   "page": "dc",
+   "is_interactive": true
+  },
+  "Lists.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Default \u00b7 Lists",
+   "page": "dc",
+   "is_interactive": true
+  },
+  "Areas.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Default \u00b7 Areas",
+   "page": "dc",
+   "is_interactive": true
+  },
+  "Unfolded.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 840,
+   "h": 820,
+   "title": "Default \u00b7 Unfolded",
+   "page": "dc",
+   "is_interactive": true
+  },
+  "CalendarMJ.dc.html": {
+   "x": 0,
+   "y": 1000,
+   "w": 390,
+   "h": 844,
+   "title": "MJ stage \u00b7 Calendar",
+   "page": "dc",
+   "is_interactive": true
+  },
+  "ListsMJ.dc.html": {
+   "x": 470,
+   "y": 1000,
+   "w": 390,
+   "h": 844,
+   "title": "MJ stage \u00b7 Lists",
+   "page": "dc",
+   "is_interactive": true
+  },
+  "AreasMJ.dc.html": {
+   "x": 940,
+   "y": 1000,
+   "w": 390,
+   "h": 844,
+   "title": "MJ stage \u00b7 Areas",
+   "page": "dc",
+   "is_interactive": true
+  },
+  "UnfoldedMJ.dc.html": {
+   "x": 1410,
+   "y": 1000,
+   "w": 840,
+   "h": 820,
+   "title": "MJ stage \u00b7 Unfolded",
+   "page": "dc",
+   "is_interactive": true
+  },
+  "StateAsk.dc.html": {
+   "x": 0,
+   "y": 2000,
+   "w": 390,
+   "h": 844,
+   "title": "Asks before speaking \u00b7 what changed",
+   "page": "dc",
+   "is_interactive": true
+  },
+  "StateEmpty.dc.html": {
+   "x": 470,
+   "y": 2000,
+   "w": 390,
+   "h": 844,
+   "title": "Empty day",
+   "page": "dc",
+   "is_interactive": true
+  },
+  "StateOffline.dc.html": {
+   "x": 940,
+   "y": 2000,
+   "w": 390,
+   "h": 844,
+   "title": "Offline",
+   "page": "dc",
+   "is_interactive": true
+  },
+  "StateSignedOut.dc.html": {
+   "x": 1410,
+   "y": 2000,
+   "w": 390,
+   "h": 844,
+   "title": "Signed out",
+   "page": "dc",
+   "is_interactive": true
+  },
   "Main.dc.html": {
    "x": 0,
    "y": 0,
@@ -61,78 +169,6 @@
    "w": 390,
    "h": 844,
    "title": "F \u00b7 Orbit clock"
-  },
-  "Calendar.dc.html": {
-   "x": 0,
-   "y": 0,
-   "w": 390,
-   "h": 844,
-   "title": "Default \u00b7 Calendar",
-   "page": "dc",
-   "is_interactive": true
-  },
-  "Lists.dc.html": {
-   "x": 470,
-   "y": 0,
-   "w": 390,
-   "h": 844,
-   "title": "Default \u00b7 Lists",
-   "page": "dc",
-   "is_interactive": true
-  },
-  "Areas.dc.html": {
-   "x": 940,
-   "y": 0,
-   "w": 390,
-   "h": 844,
-   "title": "Default \u00b7 Areas",
-   "page": "dc",
-   "is_interactive": true
-  },
-  "Unfolded.dc.html": {
-   "x": 1410,
-   "y": 0,
-   "w": 840,
-   "h": 800,
-   "title": "Default \u00b7 Unfolded",
-   "page": "dc",
-   "is_interactive": true
-  },
-  "CalendarMJ.dc.html": {
-   "x": 0,
-   "y": 1000,
-   "w": 390,
-   "h": 844,
-   "title": "MJ stage \u00b7 Calendar",
-   "page": "dc",
-   "is_interactive": true
-  },
-  "ListsMJ.dc.html": {
-   "x": 470,
-   "y": 1000,
-   "w": 390,
-   "h": 844,
-   "title": "MJ stage \u00b7 Lists",
-   "page": "dc",
-   "is_interactive": true
-  },
-  "AreasMJ.dc.html": {
-   "x": 940,
-   "y": 1000,
-   "w": 390,
-   "h": 844,
-   "title": "MJ stage \u00b7 Areas",
-   "page": "dc",
-   "is_interactive": true
-  },
-  "UnfoldedMJ.dc.html": {
-   "x": 1410,
-   "y": 1000,
-   "w": 840,
-   "h": 800,
-   "title": "MJ stage \u00b7 Unfolded",
-   "page": "dc",
-   "is_interactive": true
   }
  },
  "order": [
@@ -149,7 +185,11 @@
   "CalendarMJ.dc.html",
   "ListsMJ.dc.html",
   "AreasMJ.dc.html",
-  "UnfoldedMJ.dc.html"
+  "UnfoldedMJ.dc.html",
+  "StateAsk.dc.html",
+  "StateEmpty.dc.html",
+  "StateOffline.dc.html",
+  "StateSignedOut.dc.html"
  ],
  "notes": {
   "t": {
@@ -162,7 +202,7 @@
   "u": {
    "x": 0,
    "y": -260,
-   "text": "D + C: tap, tick, talk, scroll",
+   "text": "D + C: tap, tick, talk, scroll (rows: Default, MJ, states)",
    "kind": "title1",
    "maxW": 2250,
    "page": "dc"

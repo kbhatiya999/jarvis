@@ -185,7 +185,7 @@ The layer over the drawn world is half as dark, the night sky is brighter and dr
 
 ## 86/1.11 Screen designs kept in the repo
 
-`docs/ui-design/mockups/2026-12-14-d-plus-c/` holds the mockups, not app code, with made-up data: `project/` (the canvas layout and one `.dc.html` per screen) and three still pictures (`phone.png`, `unfolded.png`, `first-six.png`; the first two were taken before two sample project names were changed). The chosen direction is D (aurora sky) with C (day path), in Default and MJ, with the persona layer always on screen. Nothing is built from them yet. `docs/ui-design/mockups/2026-12-14-d-plus-c/review.md` checks them against the requirements and lists the conflicts, breaks and gaps. The `.dc.html` files run inside the Claude design canvas; opened directly in a browser they show unfilled `{{ }}` fields.
+`docs/ui-design/mockups/2026-12-14-d-plus-c/` holds the mockups, not app code, with made-up data: `project/` (the canvas layout and one `.dc.html` per screen) and the script that writes them (`generate.py`) and still pictures (`phone.png`, `unfolded.png`, `states.png`, `first-six.png`). The chosen direction is D (aurora sky) with C (day path), in Default and MJ, with the persona layer always on screen. Nothing is built from them yet. `docs/ui-design/mockups/2026-12-14-d-plus-c/review.md` checks them against the requirements and lists the conflicts, breaks and gaps. The `.dc.html` files run inside the Claude design canvas; opened directly in a browser they show unfilled `{{ }}` fields.
 
 # Stage 2: the coach
 

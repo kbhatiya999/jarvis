@@ -74,7 +74,7 @@ The hard landscape: only what has a real time or is due that day.
 - Each persona has a **world** (backdrop, light, particles, palette). The layout is the same for all, so switching never moves a control.
   Default: night sky and aurora. MJ: midnight stage, spotlight, gold.
 - The persona layer is **always on screen**, under the work, darkened behind text and the strip. It steps forward on app open, on finishing
-  something, and on Peek (**tap the figure or stage**).
+  something, and on Peek (**tap the figure or stage**; Peek also holds **Sources**).
 - The coach is always **Jarvis**, never "MJ coach". The persona motivates; Jarvis gives the action.
 - **Sources:** every picture, clip, sound or quote of a real person has a link and exact citation the fan can open from the screen.
   Coach-written lines are labelled "Jarvis coach line, not a quote". Never song lyrics.
@@ -88,7 +88,8 @@ It reacts to real moments; moving scenery alone is not enough.
 - Later: the light shifts as a deadline nears; after a miss or a stall, a 2 to 4 second persona beat with no shame, then Jarvis offers a
   choice (shrink, move, log the blocker).
 - Motion stops for the system "remove animations" setting and in Stealth.
-- **Battery Saver: open.** See section 12.
+- Motion also stops in **Battery Saver** (decided 2026-12-14). The phone is often in Battery Saver, so it will often see a still
+  backdrop; reactions to real moments must still read without motion.
 
 ## 9. Stealth
 
@@ -113,8 +114,7 @@ usable. Capture still works. Voice talks the owner starts play normally.
 
 ## 12. Open
 
-- **Battery Saver motion.** The owner asked for the background to stay in motion, and the phone is normally in Battery Saver, so 86/1.10
-  keeps it moving. A later review asked to pause it there. Not decided; the app still moves.
+Nothing.
 
 ## 13. When each part is built
 
@@ -126,3 +126,4 @@ usable. Capture still works. Voice talks the owner starts play normally.
 
 - "MJ only on app open and peek" (Plan 86, 2026-12-14) → always on, dimmed (2026-12-14).
 - "Screens are view-only; Gemini decides" (2026-12-05) → Calendar and Lists change things directly (Plan 86).
+- "Keep the background moving in Battery Saver" (86/1.10) → still in Battery Saver (2026-12-14). The app still moves until the shell is built.
