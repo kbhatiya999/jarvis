@@ -90,7 +90,7 @@ fun PersonaLayer(personaId: String, look: LivingLook, cue: Cue, moving: Boolean,
         when {
             clip != null && clip.extension.equals("mp4", true) -> VideoLoop(player, clip, moving)
             clip != null || still != null -> StageArt(still, clip, moving = moving, loop = true, fade = moving, description = if (look.stage) "Persona" else look.name)
-            else -> DrawnPersona(look, cue.pose, moving)
+            look.stage -> DrawnPersona(look, cue.pose, moving)
         }
     }
 }

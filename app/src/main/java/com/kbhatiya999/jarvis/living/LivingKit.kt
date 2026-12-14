@@ -86,6 +86,7 @@ object LivingType {
     val Serif = FontFamily.Serif
     val greeting = TextStyle(fontFamily = Serif, fontSize = 32.sp, lineHeight = 36.sp)
     val heading = TextStyle(fontFamily = Serif, fontSize = 34.sp, lineHeight = 36.sp)
+    val hero = TextStyle(fontSize = 36.sp, lineHeight = 40.sp, fontWeight = FontWeight.Light)
     val title = TextStyle(fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.Medium)
     val body = TextStyle(fontSize = 15.sp, lineHeight = 21.sp)
     val small = TextStyle(fontSize = 13.sp, lineHeight = 17.sp)

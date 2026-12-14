@@ -187,16 +187,26 @@ internal fun Memory.showScreenImpl(name: String, item: String? = null): Boolean 
 }
 
 /** 47/3.1 Resolves [queryOrId] via voice/planning code + title lookup and opens the nested Item detail screen. */
-internal fun Memory.showItemImpl(queryOrId: String): Boolean {
+internal fun Memory.itemIdFor(queryOrId: String): String? {
     val q = queryOrId.trim()
-    if (q.isEmpty()) return false
-    val id = resolvePlanningCandidate(q)?.id
+    if (q.isEmpty()) return null
+    return resolvePlanningCandidate(q)?.id
         ?: resolveVoiceCandidate(q)?.id
         ?: projectedCatalogue().firstOrNull {
             val parsed = WantCode.parse(q)
             it.id == q || (parsed != null && (it.code.equals(parsed, true) || it.altCodes.any { a -> a.equals(parsed, true) }))
         }?.id
-        ?: return false
+}
+
+/** 86/3.1 Points at an item where it stands, without opening it. */
+internal fun Memory.pointItemImpl(queryOrId: String): Boolean {
+    pointAt.value = itemIdFor(queryOrId) ?: return false
+    return true
+}
+
+/** 47/3.1 Opens the item's own page. */
+internal fun Memory.showItemImpl(queryOrId: String): Boolean {
+    val id = itemIdFor(queryOrId) ?: return false
     screenRequest.value = ScreenRequest(Screens.ITEM, ++screenRequestId, itemId = id)
     return true
 }

@@ -332,6 +332,7 @@ private fun NextActionItemRow(
     Row(
         Modifier
             .fillMaxWidth()
+            .pointed(row.id)
             .clickable(role = Role.Button, onClick = onOpen)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

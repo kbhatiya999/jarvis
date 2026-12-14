@@ -14,6 +14,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import com.kbhatiya999.jarvis.core.memory.DayClash
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,7 +53,13 @@ fun JarvisStrip(vm: JarvisViewModel, host: LivingHost) {
     // the day's line, once: gone after the first tap on the strip
     var morning by remember { mutableStateOf(prefs.getString("morning", "") != today) }
     val nowMin = calendar.get(java.util.Calendar.HOUR_OF_DAY) * 60 + calendar.get(java.util.Calendar.MINUTE)
-    val leave = day.appointments.map { it.leaveMin ?: it.startMin }.filter { it > nowMin }.minOrNull()
+    fun minuteOf(ms: Long) = java.util.Calendar.getInstance().apply { timeInMillis = ms }.let { it.get(java.util.Calendar.HOUR_OF_DAY) * 60 + it.get(java.util.Calendar.MINUTE) }
+    val clash = DayClash.warning(
+        nowMin,
+        day.appointments.map { DayClash.Fixed(safe(it.title), it.startMin, it.endMin, it.leaveMin ?: it.startMin) },
+        // a date-only item sits at midnight or the day's last minute: it has no time of its own
+        (day.dueTasks + day.hardDeadlines).map { DayClash.Due(safe(it.title), minuteOf(it.dueMs)) }.filter { it.at in 1..1438 },
+    )
     var skipped by rememberSaveable { mutableStateOf("") }
     var notThis by remember { mutableStateOf<ListRow?>(null) }
     var tick by remember { mutableStateOf(0) }
@@ -77,12 +85,12 @@ fun JarvisStrip(vm: JarvisViewModel, host: LivingHost) {
             Text(line, style = LivingType.body.copy(fontWeight = FontWeight.Medium), color = look.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val second = when {
                 wake.awake -> null
+                clash != null -> clash
                 morning -> "Today: ${day.appointments.size} fixed, ${day.dueTasks.size + day.hardDeadlines.size} due, ${day.missedHardDeadlines.size} overdue."
-                leave != null && leave - nowMin <= 45 -> "Only ${leave - nowMin} minutes before you move. Pick something that fits."
                 stealth -> null
                 else -> next?.detail?.takeIf { it.isNotBlank() }
             }
-            second?.let { Text(it, style = LivingType.small, color = look.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            second?.let { Text(it, style = LivingType.small, color = look.muted, maxLines = if (clash != null) 2 else 1, overflow = TextOverflow.Ellipsis) }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (next != null) {
@@ -105,6 +113,7 @@ fun JarvisStrip(vm: JarvisViewModel, host: LivingHost) {
     notThis?.let { row ->
         // whatever the owner picks, this item is not offered again until the app restarts
         val passes = prefs.getInt("not_${row.id}", 0) + 1
+        LaunchedEffect(row.id) { if (passes >= 3) host.beat("No shame. Shrink it, move it, or say what is in the way.") }
         NotThisSheet(row, host, onUpdated = { tick++ }, onClose = { prefs.edit().putInt("not_${row.id}", passes).apply(); skipped = "$skipped|${row.id}"; notThis = null }, stuck = passes >= 3)
     }
 }

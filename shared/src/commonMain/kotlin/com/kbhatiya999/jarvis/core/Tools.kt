@@ -80,7 +80,8 @@ class Tools internal constructor(private val jarvis: Jarvis) {
             "visibility" to "private (default), normal, or vault.", optional = setOf("mood", "visibility")),
         fn(SHOW_SCREEN, "Open a screen of the app or inspect a specific item (\"show calendar\", \"open review\", \"open TASK-12\").",
             "screen" to "calendar, lists, areas, chat, review, journal, settings, or item.",
-            "item" to "Optional item title or code (e.g. TASK-12) when opening an item.", optional = setOf("item")),
+            "item" to "Optional item title or code (e.g. TASK-12) when opening an item.",
+            "point" to "\"true\" to scroll to the item and highlight it on their list instead of opening it.", optional = setOf("item", "point")),
         fn(OFFER_CHOICES, "Show up to three tappable choices on their screen while you ask out loud. Their tap comes back to you as their answer.",
             "question" to "The question, short.",
             "options" to "Up to three short answers separated by |.",
@@ -305,7 +306,9 @@ class Tools internal constructor(private val jarvis: Jarvis) {
                 val screenArg = args.str("screen")
                 val itemArg = args.str("item")
                 val wantsItem = itemArg.isNotBlank() || Screens.parse(screenArg) == Screens.ITEM || com.kbhatiya999.jarvis.core.memory.WantCode.parse(screenArg) != null
-                if (wantsItem) {
+                if (wantsItem && args.str("point") == "true") {
+                    reply(if (jarvis.memory.enabled && jarvis.memory.pointItem(itemArg.ifBlank { screenArg })) ok("Highlighted on their screen.") else error("I could not find that item."))
+                } else if (wantsItem) {
                     val q = itemArg.ifBlank { screenArg }
                     reply(
                         if (q.isNotBlank() && jarvis.memory.enabled && jarvis.memory.showItem(q)) ok("Asked the app to open that item. It is there when they look at the app.")

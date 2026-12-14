@@ -1801,6 +1801,10 @@ class Memory internal constructor(
     /** 86/3.3 What the owner is looking at, as the voice model is told it: data, never a screenshot. */
     var screenNow: String = ""
 
+    /** 86/3.1 The item the voice is pointing at; the screen scrolls to it, tints it and then clears this. */
+    val pointAt = com.kbhatiya999.jarvis.core.Watchable<String?>(null)
+    fun pointItem(queryOrId: String): Boolean = pointItemImpl(queryOrId)
+
     /** 86/3.2 Choices the voice offered; a screen shows them and sends the tapped one back into the talk. */
     val choices = com.kbhatiya999.jarvis.core.Watchable<VoiceChoices?>(null)
 

@@ -56,7 +56,7 @@ fun rememberWorldClock(moving: Boolean, busy: () -> Boolean = { false }): () -> 
 }
 
 @Composable
-fun LivingWorld(look: LivingLook, mood: WorldMood, burst: Int, moving: Boolean, modifier: Modifier = Modifier) {
+fun LivingWorld(look: LivingLook, mood: WorldMood, burst: Int, moving: Boolean, modifier: Modifier = Modifier, heat: Float = 0f) {
     var reacting by remember { mutableStateOf(false) }
     val clock = rememberWorldClock(moving) { reacting || mood != WorldMood.CALM }
     var burstAt by remember { mutableFloatStateOf(-100f) }
@@ -72,6 +72,7 @@ fun LivingWorld(look: LivingLook, mood: WorldMood, burst: Int, moving: Boolean, 
         drawRect(look.sky)
         if (mood == WorldMood.DAWN) drawRect(Brush.verticalGradient(listOf(Color(0x00000000), Color(0x66FF8A3D))))
         if (look.stage) stadium(t, mood, look) else sky(t, mood, look)
+        if (heat > 0f) drawRect(Brush.verticalGradient(listOf(Color(0xFFFF7A2F).copy(alpha = 0.34f * heat), Color(0x00000000), Color(0xFFD63A3A).copy(alpha = 0.22f * heat))))
         val since = t - burstAt
         if (since in 0f..2.4f || mood == WorldMood.CELEBRATE) burstFx(if (mood == WorldMood.CELEBRATE) t % 2.2f else since, look)
         when (mood) {
@@ -90,48 +91,31 @@ private fun DrawScope.softBlob(center: Offset, radius: Float, color: Color, sx: 
 
 private fun DrawScope.sky(t: Float, mood: WorldMood, look: LivingLook) {
     val w = size.width; val h = size.height
-    val pace = if (mood == WorldMood.FOCUS) 0.25f else 1f
-    for (i in 0 until 3) softBlob(
-        Offset(w * (0.5f + 0.3f * sin(t * 0.3f * pace + i * 2f)), h * (0.12f + i * 0.22f + 0.04f * sin(t * 0.22f * pace + i))), w * 0.55f,
-        (if (i == 1) look.second else look.accent).copy(alpha = if (i == 2) 0.32f else 0.5f), 2.2f, 0.5f,
-    )
-    val starAlpha = if (mood == WorldMood.DAWN) 0.2f else if (mood == WorldMood.NIGHT) 1f else 0.8f
-    for (i in 0 until 48) {
+    val pace = if (mood == WorldMood.FOCUS) 0.25f else if (mood == WorldMood.URGENT) 3f else 1f
+    // the aurora: three slow veils, teal, blue and violet
+    val veils = listOf(Color(0xFF2FD9B0), Color(0xFF3B7BFF), look.second)
+    veils.forEachIndexed { i, colour ->
+        softBlob(
+            Offset(w * (0.5f + 0.32f * sin(t * 0.24f * pace + i * 2.1f)), h * (0.08f + i * 0.13f + 0.03f * sin(t * 0.18f * pace + i))), w * 0.62f,
+            colour.copy(alpha = 0.55f), 2.1f, 0.55f,
+        )
+    }
+    val starAlpha = if (mood == WorldMood.DAWN) 0.2f else 0.85f
+    for (i in 0 until 56) {
         val a = (0.25f + 0.75f * abs(sin(t * 1.1f + i))) * starAlpha
-        drawCircle(Color.White.copy(alpha = a), 1.4f * density, Offset(w * hash(i, 1), h * 0.72f * hash(i, 7)))
+        drawCircle(Color.White.copy(alpha = a), 1.3f * density, Offset(w * hash(i, 1), h * 0.78f * hash(i, 7)))
     }
-    val c = Offset(w / 2, h * 0.36f)
-    rotate(t * 16f * pace % 360f, c) {
-        drawOval(look.accent.copy(alpha = 0.65f), Offset(c.x - w * 0.47f, c.y - w * 0.14f), Size(w * 0.94f, w * 0.28f), style = Stroke(1.5f * density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f * density, 8f * density))))
-    }
-    rotate(-t * 11f * pace % 360f, c) {
-        drawCircle(look.accent.copy(alpha = 0.42f), w * 0.34f, c, style = Stroke(1f * density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2f * density, 10f * density))))
-    }
-    val speed = if (mood == WorldMood.URGENT) 3.5f else pace
-    for (i in 0 until 12) {
-        val y = (((t * speed * (0.18f + 0.06f * (i % 4)) + hash(i, 3)) % 1.2f) - 0.1f) * h
-        val x = w * hash(i, 11)
-        drawLine(look.accent.copy(alpha = 0.6f), Offset(x, y), Offset(x, y + 70f * density), 1.5f * density)
-    }
-    // a shooting star every seven seconds
-    val sp = (t % 7f) / 7f
-    if (sp > 0.85f) { val k = (sp - 0.85f) / 0.15f; val s = Offset(-0.25f * w + k * 1.4f * w, h * 0.08f + k * 0.28f * h); drawLine(Color.White.copy(alpha = 1f - k), s, s - Offset(80f * density, 28f * density), 1.5f * density) }
-    // the city: buildings with windows that light and go dark
-    val base = h; val bw = w / 12f
-    for (b in 0 until 12) {
-        val bh = h * (0.08f + 0.1f * hash(b, 5))
-        drawRect(Color(0xFF02060D), Offset(b * bw, base - bh), Size(bw - 2f, bh))
-        var y = base - bh + 8f * density
-        while (y < base - 6f * density) {
-            var x = b * bw + 4f * density
-            while (x < (b + 1) * bw - 6f * density) {
-                if ((x.toInt() * 7 + y.toInt() * 3) % 5 < 2 && sin(t * 0.6f + x * 0.01f + y * 0.02f) > -0.2f)
-                    drawRect(look.accent.copy(alpha = if (mood == WorldMood.DAWN) 0.3f else 0.8f), Offset(x, y), Size(3f * density, 4f * density))
-                x += 7f * density
-            }
-            y += 12f * density
+    // two ranges of hills
+    fun hills(base: Float, peaks: List<Float>, colour: Color) {
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(0f, h); lineTo(0f, h * base)
+            peaks.forEachIndexed { i, y -> lineTo(w * (i + 1) / (peaks.size + 1), h * y) }
+            lineTo(w, h * base); lineTo(w, h); close()
         }
+        drawPath(path, colour)
     }
+    hills(0.86f, listOf(0.79f, 0.87f, 0.76f, 0.85f, 0.81f), Color(0xFF0A1430))
+    hills(0.92f, listOf(0.88f, 0.94f, 0.86f, 0.93f), Color(0xFF060C1E))
 }
 
 private fun DrawScope.stadium(t: Float, mood: WorldMood, look: LivingLook) {

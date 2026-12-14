@@ -17,4 +17,6 @@ interface LivingHost {
     fun openSettings()
     /** The persona reacts (pushback, listening...) on the next reveal. */
     fun react(cue: Cue)
+    /** 86/3.5 A short persona moment after a miss or a stall; Jarvis then offers the way out. */
+    fun beat(line: String) {}
 }

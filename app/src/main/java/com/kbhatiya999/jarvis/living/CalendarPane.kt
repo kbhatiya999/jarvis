@@ -22,7 +22,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -36,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kbhatiya999.jarvis.core.memory.CalendarSchedule
 import com.kbhatiya999.jarvis.core.memory.RoutineSchedule
@@ -183,8 +186,12 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
         host.open(target)
     }
 
+    val scroll = rememberScrollState()
+    val compact by remember { derivedStateOf { scroll.value > 90 } }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    if (snapshot.isToday) DayHero(snapshot, compact)
     Column(
-        modifier.verticalScroll(rememberScrollState()),
+        Modifier.weight(1f).verticalScroll(scroll),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (snapshot.status.offline || snapshot.status.signedOut) { // a queue alone is the top bar's pill
@@ -195,19 +202,6 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
         val changed = snapshot.status.changed
         if (changed > 0) LivingCard(onClick = { host.open(LivingRoute.Handover) }) {
             Text("Gemini changed $changed ${if (changed == 1) "thing" else "things"}. Show", style = LivingType.body, color = look.text)
-        }
-
-        // 86/2.3 the next fixed thing, large
-        if (snapshot.isToday) {
-            val cal = java.util.Calendar.getInstance()
-            val nowMin = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
-            snapshot.appointments.firstOrNull { it.startMin >= nowMin }?.let { appt ->
-                Column {
-                    Text("Next, ${CalendarSchedule.formatHm(appt.startMin)}", style = LivingType.small, color = look.accent)
-                    Text(safe(appt.title), style = LivingType.heading, color = look.text)
-                    if (!stealth && appt.leaveMin != null) Text("Leave at ${CalendarSchedule.formatHm(appt.leaveMin)}", style = LivingType.body, color = look.muted)
-                }
-            }
         }
 
         // Date header (tapping opens month/week jumper) + "+ Appointment" button
@@ -281,7 +275,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
 
         // Missed hard deadlines on top of Today
         if (snapshot.isToday && snapshot.missedHardDeadlines.isNotEmpty()) {
-            LivingCard(highlight = true) {
+            PathStop(PathMark.MISSED) {
                 Text(
                     "Missed deadlines (${snapshot.missedHardDeadlines.size})",
                     style = LivingType.small,
@@ -293,6 +287,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
                         Column(
                             Modifier
                                 .fillMaxWidth()
+                                .pointed(row.id)
                                 .clickable(role = Role.Button, onClick = { openDeadlineItem(row) }),
                         ) {
                             Text(safe(row.title), style = LivingType.body.copy(fontWeight = FontWeight.Medium), color = look.text)
@@ -334,16 +329,11 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
                 (snapshot.appointments.map(TimelineBlock::Appt) + snapshot.gaps.map(TimelineBlock::Gap))
                     .sortedWith(compareBy<TimelineBlock> { it.startMin }.thenBy { if (it is TimelineBlock.Gap) 1 else 0 })
             }
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column {
                 timeline.forEach { block ->
                     when (block) {
-                        is TimelineBlock.Gap -> {
-                            Text(
-                                block.row.label,
-                                style = LivingType.small,
-                                color = look.muted,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
+                        is TimelineBlock.Gap -> PathStop(PathMark.NONE) {
+                            Text(block.row.label, style = LivingType.small, color = look.muted)
                         }
                         is TimelineBlock.Appt -> {
                             val appt = block.row
@@ -361,9 +351,9 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
 
         // Hard deadlines due on the selected day
         if (snapshot.hardDeadlines.isNotEmpty()) {
-            LivingCard {
+            Column {
                 Text("Hard deadlines", style = LivingType.small, color = look.warn)
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(6.dp))
                 snapshot.hardDeadlines.forEach { row ->
                     DeadlineRowItem(
                         row = row,
@@ -377,9 +367,9 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
 
         // Tasks due that day (tickable)
         if (snapshot.dueTasks.isNotEmpty()) {
-            LivingCard {
-                Text("Due", style = LivingType.small, color = look.accent)
-                Spacer(Modifier.height(4.dp))
+            Column {
+                Text("Due today, any time", style = LivingType.small, color = look.accent)
+                Spacer(Modifier.height(6.dp))
                 snapshot.dueTasks.forEach { row ->
                     DeadlineRowItem(
                         row = row,
@@ -411,6 +401,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
         }
 
         Spacer(Modifier.height(4.dp))
+    }
     }
 
     if (showMonthPicker) {
@@ -523,19 +514,12 @@ private fun AppointmentCard(
             append(it)
         }
     }
-    LivingCard {
-        Text(timeRange, style = LivingType.small, color = look.accent)
-        Spacer(Modifier.height(4.dp))
-        Text(safe(appt.title), style = LivingType.body.copy(fontWeight = FontWeight.Medium), color = look.text)
-        if (!stealth && appt.prepLeadMin != null && appt.leaveMin != null) {
-            Spacer(Modifier.height(2.dp))
-            Text(
-                "Leave at ${CalendarSchedule.formatHm(appt.leaveMin)} (${appt.prepLeadMin}m prep)",
-                style = LivingType.small,
-                color = look.muted,
-            )
-        }
-        LivingButtons {
+    var open by remember(appt.id) { mutableStateOf(false) }
+    PathStop(PathMark.APPOINTMENT, Modifier.pointed(appt.id).clickable(role = Role.Button, onClickLabel = "Move or cancel") { open = !open }) {
+        val leave = if (!stealth && appt.prepLeadMin != null && appt.leaveMin != null) " · leave at ${CalendarSchedule.formatHm(appt.leaveMin)}" else ""
+        Text(timeRange + leave, style = LivingType.small, color = look.muted)
+        Text(safe(appt.title), style = LivingType.title, color = look.text)
+        if (open) LivingButtons {
             LivingButton("Move", tone = LivingTone.MOVE, onClick = onMove)
             LivingButton("Cancel", tone = LivingTone.DESTRUCTIVE, onClick = onCancel)
         }
@@ -550,30 +534,47 @@ private fun DeadlineRowItem(
     onClick: () -> Unit,
 ) {
     val look = LocalLook.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    val name = safe(row.title)
+    PathStop(
+        PathMark.ACTION,
+        Modifier.pointed(row.id).clickable(role = Role.Button, onClick = onClick),
+        tick = onTick?.let { tick -> { LivingTickCircle(onClickLabel = "Mark $name done", onClick = tick) } },
     ) {
-        if (onTick != null) {
-            LivingTickCircle(
-                onClickLabel = "Mark ${safe(row.title)} done",
-                onClick = onTick,
-            )
+        Text(name, style = LivingType.body, color = look.text)
+        if (!stealth) {
+            // a time only when one was given: a date-only item sits at midnight or the day's last minute
+            val minute = localMinuteOf(row.dueMs)
+            val detail = listOfNotNull(
+                if (minute == 0 || minute == 1439) null else CalendarSchedule.formatHm(minute),
+                CalendarSchedule.repeatLabel(row.repeat),
+                row.homeTitle?.takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
+            if (detail.isNotBlank()) Text(detail, style = LivingType.small, color = look.muted)
         }
-        Column(Modifier.weight(1f)) {
-            Text(safe(row.title), style = LivingType.body, color = look.text)
-            if (!stealth) {
-                val detail = buildList {
-                    add(CalendarSchedule.formatHm(localMinuteOf(row.dueMs)))
-                    CalendarSchedule.repeatLabel(row.repeat)?.let(::add)
-                    row.homeTitle?.takeIf { it.isNotBlank() }?.let(::add)
-                }.joinToString(" · ")
-                if (detail.isNotBlank()) Text(detail, style = LivingType.small, color = look.muted)
-            }
+    }
+}
+
+/** The next fixed thing, large; one line once the path is scrolled. With nothing fixed it says how the day stands. */
+@Composable
+private fun DayHero(snapshot: CalendarDaySnapshot, compact: Boolean) {
+    val look = LocalLook.current
+    val calendar = Calendar.getInstance()
+    val nowMin = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
+    val next = snapshot.appointments.firstOrNull { it.startMin >= nowMin }
+    val over = snapshot.missedHardDeadlines.size
+    val title = when {
+        next != null -> safe(next.title)
+        over > 0 -> "$over overdue"
+        else -> "Nothing fixed"
+    }
+    val above = if (next != null) "Next, ${CalendarSchedule.formatHm(next.startMin)}" else "Today"
+    Column(Modifier.fillMaxWidth().animateContentSize()) {
+        if (compact) {
+            Text("$above · $title", style = LivingType.body.copy(fontWeight = FontWeight.Medium), color = look.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } else {
+            Text(above, style = LivingType.small, color = look.accent)
+            Text(title, style = LivingType.hero, color = look.text, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            next?.leaveMin?.let { Text("Leave at ${CalendarSchedule.formatHm(it)}", style = LivingType.body, color = look.muted) }
         }
     }
 }

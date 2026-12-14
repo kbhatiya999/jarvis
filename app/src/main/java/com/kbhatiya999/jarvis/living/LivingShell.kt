@@ -34,6 +34,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -150,6 +151,7 @@ fun LivingShell(vm: JarvisViewModel) {
             override fun openQueue() { queueOpen = true }
             override fun openSettings() { settingsOpen = true }
             override fun react(cue: Cue) { react = cue }
+            override fun beat(line: String) { if (!stealth) scope.launch { reveal.play(RevealKind.SWITCH, speed, line, Cue.DELAYED, stealth, still, speak(Cue.DELAYED)) } }
         }
     }
 
@@ -176,7 +178,50 @@ fun LivingShell(vm: JarvisViewModel) {
 
     CoachingTriggers()
     val choices = memory.choices.observe()
-    LaunchedEffect(route) { memory.screenNow = "open: ${route.key}" }
+    // 86/3.1 go to where the pointed item stands, tint it for a while, then let go
+    val pointed = memory.pointAt.observe()
+    LaunchedEffect(pointed) {
+        val id = pointed ?: return@LaunchedEffect
+        val day = LivingData.reads.calendarDay(todayIso())
+        val onCalendar = (day.hardDeadlines + day.dueTasks + day.missedHardDeadlines).any { it.id == id } || day.appointments.any { it.id == id }
+        backKeys = ""
+        routeKey = (if (onCalendar) LivingRoute.Calendar else LivingRoute.Lists).key
+        delay(7000)
+        memory.pointAt.value = null
+    }
+    // 86/3.3 the voice is told what is in front of them, as words
+    LaunchedEffect(route, dataStamp, stealth) {
+        val seen = when (route) {
+            LivingRoute.Calendar -> LivingData.reads.calendarDay(todayIso()).let { d -> d.appointments.map { it.title } + (d.missedHardDeadlines + d.hardDeadlines + d.dueTasks).map { it.title } }
+            LivingRoute.Lists -> LivingData.reads.list(ListKind.NEXT_ACTIONS).sections.flatMap { s -> s.rows.map { it.title } }
+            LivingRoute.Areas -> LivingData.reads.areaStatuses().map { it.title }
+            else -> emptyList()
+        }
+        memory.screenNow = "open: ${route.key}" + if (stealth || seen.isEmpty()) "" else ". On screen: " + seen.take(10).joinToString("; ")
+    }
+    // 86/3.5 the first look at a day with something missed gets one persona moment
+    LaunchedEffect(Unit) {
+        val prefs = context.getSharedPreferences("strip", android.content.Context.MODE_PRIVATE)
+        val today = todayIso()
+        if (prefs.getString("beat", "") != today && LivingData.reads.calendarDay(today).missedHardDeadlines.isNotEmpty()) {
+            prefs.edit().putString("beat", today).apply()
+            delay(3000) // after the greeting
+            host.beat("Missed is not lost. One small step now.")
+        }
+    }
+    // 86/3.5 the sky warms as the next leave time or hard deadline of today comes near
+    var heat by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(dataStamp) {
+        while (true) {
+            val day = LivingData.reads.calendarDay(todayIso())
+            val now = java.util.Calendar.getInstance().let { it.get(java.util.Calendar.HOUR_OF_DAY) * 60 + it.get(java.util.Calendar.MINUTE) }
+            val leave = day.appointments.map { (it.leaveMin ?: it.startMin) - now }
+            val due = day.hardDeadlines.map { ((it.dueMs - System.currentTimeMillis()) / 60_000L).toInt() }
+            val minutes = (leave + due).filter { it >= 0 }.minOrNull()
+            heat = if (minutes == null) 0f else ((120 - minutes) / 120f).coerceIn(0f, 1f)
+            delay(60_000)
+        }
+    }
     // 86/2.3 a change made here can be taken back while it has not left the phone yet
     var seenChanges by remember { mutableStateOf<Set<String>?>(null) }
     var undoIds by remember { mutableStateOf(emptyList<String>()) }
@@ -206,7 +251,7 @@ fun LivingShell(vm: JarvisViewModel) {
                 reveal.cue == Cue.LISTENING -> WorldMood.LISTEN
                 else -> WorldMood.CALM
             }
-            LivingWorld(look, mood, burst, moving = !still)
+            LivingWorld(look, mood, burst, moving = !still, heat = heat)
             if (!stealth) PersonaLayer(
                 personaId, look, reveal.cue, moving = !still, player = player,
                 modifier = Modifier.padding(top = 120.dp, bottom = if (hingeTop != null) 0.dp else 120.dp).let { if (hingeTop != null) it.height(hingeTop) else it },
@@ -242,7 +287,7 @@ fun LivingShell(vm: JarvisViewModel) {
                     )
                     Spacer(Modifier.height(10.dp))
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                        CompositionLocalProvider(LocalDataStamp provides dataStamp) {
+                        CompositionLocalProvider(LocalDataStamp provides dataStamp, LocalPointed provides pointed) {
                             if (wide) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                                 val left = LivingRoute.Calendar
                                 val right = when {
@@ -309,6 +354,10 @@ fun LivingShell(vm: JarvisViewModel) {
             }
         }
     }
+}
+
+private fun todayIso(): String = java.util.Calendar.getInstance().let {
+    "%04d-%02d-%02d".format(it.get(java.util.Calendar.YEAR), it.get(java.util.Calendar.MONTH) + 1, it.get(java.util.Calendar.DAY_OF_MONTH))
 }
 
 @Composable

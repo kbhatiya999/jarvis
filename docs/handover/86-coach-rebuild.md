@@ -126,7 +126,7 @@ Owner tweak: tapping the date header, or scrolling the date strip, reaches futur
 
 Built the Calendar screen with a scrollable date strip starting today and a tappable date header sheet to jump to future weeks and months, widening phone appointment queries (`P90D`/`P120D` plus repeating appointments) and fetching `repeat` across `WorkingSet`, `Catalogue`, and `Horizon`. Pure shared calendar expansion handles `daily`, `weekdays`, `weekly`, and `monthly` repeats, computes plain free gaps between appointments, surfaces today's due weekly review card and missed hard deadlines (Do now, New date, Drop with confirmation), and displays leave times only when `prep_lead_min` is set with no habits, streaks, or flexible time suggestions. Added direct Tier A appointment create, move, and cancel statements in `TieredWall` with offline `WriteQueue` queuing, immediate local projection, and explicit whole-series notices for repeating appointments.
 
-Also: the next appointment large at the top, Do now / New date / Drop on one missed item with the rest behind "N more overdue", and a "Gemini changed N things" card. Not restyled into the drawn day path.
+Also: the next appointment large at the top, Do now / New date / Drop on one missed item with the rest behind "N more overdue", and a "Gemini changed N things" card. The day is drawn as a path (`LivingPath.kt`): a diamond for an appointment (tap for Move or Cancel), a tick for an action; the large header shrinks on scroll. Default Jarvis shows an aurora sky and no drawn figure.
 
 ## 86/1.3 Alarms and refresh
 
@@ -218,7 +218,7 @@ Built in `LivingStrip.kt`: one next action with Start and Not this, the mic and 
 
 When a plan changes, pick again from the time left before the next fixed thing and say what no longer fits. Nothing is shifted into time slots.
 
-Partly built: only the time warning on the strip and picking past a skipped item. Nothing checks whether an action fits the time left.
+Built from the clock alone (`DayClash`): overlapping appointments, something due during one, and the minutes left before the next one, shown on the strip. Actions have no durations, so no action is judged by length.
 
 ## 86/2.5 Voice coach behaviour
 
@@ -241,7 +241,7 @@ Built: the existing refresh applies the changes; Calendar shows a silent card th
 While the owner is talking to Jarvis it may open a tab, scroll to an item and highlight it. The phone checks the item exists. No jump while the
 owner is typing or scrolling ("Show me" instead). Stealth masks stay.
 
-Voice can open a screen or an item (`show_screen`). Scrolling to and highlighting a row is not built.
+`show_screen` opens a screen or an item, and with `point` scrolls to the item on Calendar or Lists and tints it for 7 seconds.
 
 ## 86/3.2 Choose
 
@@ -253,7 +253,7 @@ Built: `offer_choices` shows up to three buttons, the recommended one green; a t
 
 The voice model is told the open tab, visible item ids and filter as data, not screenshots, so "move this one" works.
 
-Built: the open screen is named in the system prompt when a talk starts. Visible item ids are not sent.
+Built: the open screen and up to 10 item titles on it are named in the system prompt when a talk starts (no titles in Stealth). They are not refreshed during a talk.
 
 ## 86/3.4 Weekly review
 
@@ -265,4 +265,6 @@ Not changed: the existing review page shows suggestions with evidence.
 
 The persona layer stays on screen, dimmed, and steps forward on open, peek and finishing something (`docs/ui-design/requirements.md`). Fix "Stage sounds" doing nothing for cues.
 
-The persona layer stays on screen. "Stage sounds" now silences persona cues too.
+The persona layer stays on screen. "Stage sounds" now silences persona cues too. A short persona moment plays on the first look at a day with something missed and on the third "Not this"; the default sky warms as a leave time or hard deadline nears.
+
+Not built: the split of the voice code into a `core-voice` module (`Tools.kt` and `LiveSession.kt` depend on the memory engine).
