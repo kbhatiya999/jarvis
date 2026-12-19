@@ -80,6 +80,7 @@ class GeminiAccountWatcher : AccessibilityService() {
         var skillBackAt = 0L
         var skillDeleteMenuTappedAt = 0L
         var skillDeleteConfirmTappedAt = 0L
+        var skillBarSwipeAt = 0L
         var skillCreateTappedAt = 0L
         var skillCreateManualTappedAt = 0L
         var skillFieldIdx = 0
@@ -732,6 +733,18 @@ class GeminiAccountWatcher : AccessibilityService() {
         JarvisLog.i("GeminiStep", "scrolled the row menu to reach Delete")
     }
 
+    /** 103/1.6 Swipes the "Skill created/deleted" bar sideways, which closes it. */
+    private fun swipeAway(bar: AccessibilityNodeInfo) {
+        val rect = Rect().also { bar.getBoundsInScreen(it) }
+        if (rect.width() <= 0 || rect.height() <= 0) return
+        val y = rect.exactCenterY()
+        val stroke = GestureDescription.StrokeDescription(Path().apply { moveTo(rect.left + rect.width() * 0.25f, y); lineTo(rect.right - 4f, y) }, 0, 200)
+        val builder = GestureDescription.Builder().addStroke(stroke)
+        if (android.os.Build.VERSION.SDK_INT >= 30) bar.window?.displayId?.let { builder.setDisplayId(it) }
+        dispatchGesture(builder.build(), null, null)
+        JarvisLog.i("GeminiStep", "swiped the skill bar away")
+    }
+
     private fun findDeleteMenuItem(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         val menuOpen = byLabel(root) { it == "Edit manually" || it == "Uninstall" } != null
         if (!menuOpen) return null
@@ -933,7 +946,14 @@ class GeminiAccountWatcher : AccessibilityService() {
     private fun openCreateSkillStep(root: AccessibilityNodeInfo, r: Run, now: Long): Result? {
         if (isSkillFormOpen(root)) return Result(Step.OPEN_CREATE_SKILL, true)
         // 103/1.3 After a delete a "Skill deleted" bar covers the top of the page, where the create "+" is: a tap there lands on the bar. Wait for it to go.
-        if (skillV2 && now - r.stepSince < SKILL_BAR_WAIT_MS && byLabel(root) { t -> listOf("skill deleted", "skill created", "skill saved", "skill added").any { t.contains(it, ignoreCase = true) } } != null) return null
+        if (skillV2 && now - r.stepSince < SKILL_BAR_WAIT_MS) {
+            val bar = byLabel(root) { t -> listOf("skill deleted", "skill created", "skill saved", "skill added").any { t.contains(it, ignoreCase = true) } }
+            if (bar != null) {
+                // 103/1.6 A horizontal swipe on the bar closes it at once (found on the Pixel); until it works the wait above is the fallback.
+                if (now - r.skillBarSwipeAt > 1_500L) { r.skillBarSwipeAt = now; swipeAway(bar) }
+                return null
+            }
+        }
         byLabel(root) { it.equals("Create manually", ignoreCase = true) }?.let { item ->
             // 103/1.3 The menu pops in from the "+": a tap on its item while it is still moving misses, so give it a moment.
             if (skillV2 && r.skillCreateTappedAt != 0L && now - r.skillCreateTappedAt < 900L) return null

@@ -40,3 +40,8 @@ Pixel 10 Pro Fold, Chrome, 2026-12-19, read through `uiautomator dump` and the J
 - The chip records the last reading, so it can be out of date; it never says a skill is right, only that its name is on the list (the text of a skill is not compared).
 - Checked on the Pixel 2026-12-19: "Gemini has all 6 skills." The missing branch was not tried on the phone (it would need a skill deleted by hand); the line it says is covered by `SkillCheckTest`.
 - Tests: `SkillCheckTest`.
+
+### 103/1.6 Swipe the bar away
+
+The owner found that a horizontal swipe closes the "Skill created / deleted" bar. The create step now swipes the bar sideways (every 1.5 s while it is there) instead of only waiting; the 35-second wait stays as the fallback (`GeminiAccountWatcher.swipeAway`). Behind the same new-layout flag. Checked on the Pixel 2026-12-19: Recreate all deleted and recreated all six with no failed create; each create followed its save in about 17 seconds (the bar was swiped away in 1 to 4 tries), and Check in Gemini then read "Gemini has all 6 skills".
+
