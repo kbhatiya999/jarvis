@@ -78,7 +78,7 @@ internal fun StageArt(still: File?, clip: File?, moving: Boolean, loop: Boolean,
             is StageFrame.Moving -> AndroidView(
                 factory = { ImageView(it).apply { scaleType = ImageView.ScaleType.CENTER_CROP; contentDescription = description } },
                 modifier = Modifier.fillMaxSize(),
-                update = { view -> view.setImageDrawable(shown.drawable); (shown.drawable as? AnimatedImageDrawable)?.start() },
+                update = { view -> view.setImageDrawable(shown.drawable); if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) (shown.drawable as? AnimatedImageDrawable)?.start() }, // a Moving frame only exists from API 28
             )
             null -> Unit
         }
