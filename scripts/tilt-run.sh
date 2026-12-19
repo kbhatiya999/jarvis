@@ -5,6 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 scripts/tilt-ensure.sh
+[ -n "${TILT_PIPELINE:-}" ] || scripts/flag.sh record # a pipeline inside Tilt keeps the values its task recorded
 
 field() { tilt get uiresource "$1" -o jsonpath="{$2}" 2>/dev/null || true; }
 

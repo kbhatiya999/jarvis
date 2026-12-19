@@ -1,5 +1,12 @@
 min_version = "2026.1.0"
 
+# Flags. Set one for a single run (JARVIS_SKIP_TESTS=1 mise run tilt:android-dev) or change the default here.
+[env]
+# 1: the unit-test task also runs the live mind eval on a real model (slow, uses the key and read-only Neo4j access from fnox). Off: only tilt:eval runs it.
+JARVIS_LIVE_EVAL = "{{ get_env(name='JARVIS_LIVE_EVAL', default='0') }}"
+# 1: the phone and emulator dev pipelines skip the unit tests, for a faster direct build. Verify and release pipelines never skip them.
+JARVIS_SKIP_TESTS = "{{ get_env(name='JARVIS_SKIP_TESTS', default='0') }}"
+
 # mise provides everything the project needs, including the Android SDK.
 [tools]
 java = "17"
@@ -16,6 +23,7 @@ ffmpeg = "latest" # persona studio media trimming
 ruby = "3.4"
 cmake = "latest" # gollum: builds rugged (libgit2)
 "conda:pkgconf" = "latest" # gollum: rugged needs pkg-config
+"github:xinntao/Real-ESRGAN-ncnn-vulkan" = "0.2.0"
 
 
 # How to use this file
@@ -227,9 +235,44 @@ run = "scripts/tilt-serve.sh gollum \"curl -fsS http://localhost:4567 >/dev/null
 description = "Run Persona Studio (Gradio, plan 77) as a Tilt service on http://127.0.0.1:7860"
 run = "scripts/tilt-serve.sh studio \"curl -fsS http://127.0.0.1:7860 >/dev/null && echo 'Persona Studio running: http://127.0.0.1:7860'\""
 
+[tasks."tilt:studio-stop"]
+description = "Stop the Persona Studio and every process it started, leftovers included"
+run = "scripts/studio.sh stop"
+
+[tasks."tilt:studio-restart"]
+description = "Stop the Persona Studio and its leftovers, then start it with the current code"
+run = "scripts/studio.sh restart"
+
 [tasks."tilt:studio-test"]
 description = "Run the Persona Studio pytest suite"
 run = "scripts/tilt-run.sh studio-test"
+
+[tasks."tilt:studio-validate"]
+description = "Validate a persona pack zip: mise run tilt:studio-validate <pack.zip> [saf|bundled]"
+usage = '''
+arg "<zip>" help="Path to the pack zip"
+arg "[mode]" help="saf or bundled"
+'''
+run = '''
+zip="$(cd "$(dirname "${usage_zip}")" && pwd)/$(basename "${usage_zip}")"
+scripts/tilt-input.sh pack-zip "$zip"
+scripts/tilt-input.sh pack-mode "${usage_mode:-}"
+scripts/tilt-run.sh studio-validate
+'''
+
+[tasks."tilt:studio-distill"]
+description = "Add a voice model zip to the running Studio (Bruno distill flow): mise run tilt:studio-distill [zip] [name]"
+usage = '''
+arg "[zip]" help="Model zip; defaults to model_zip in bruno/environments/local.bru"
+arg "[name]" help="Model name; defaults to model_name there"
+'''
+run = '''
+zip="${usage_zip:-}"
+if [ -n "$zip" ]; then zip="$(cd "$(dirname "$zip")" && pwd)/$(basename "$zip")"; fi
+scripts/tilt-input.sh model-zip "$zip"
+scripts/tilt-input.sh model-name "${usage_name:-}"
+scripts/tilt-run.sh studio-distill
+'''
 
 [tasks."tilt:studio-pack"]
 description = "Build the MJ pack through the running Studio (Bruno flow) and push mj.zip to the phone"
@@ -242,10 +285,26 @@ hide = true
 description = "Persona Studio on 127.0.0.1:7860 (uv environment in tools/persona_studio/.venv)"
 run = "scripts/studio.sh serve"
 
+
+[tasks."studio:api-test"]
+hide = true
+description = "Bruno API checks against a running Persona Studio (STUDIO_URL, default port 7860)"
+run = "scripts/studio.sh api"
+
 [tasks."studio:test"]
 hide = true
 description = "Persona Studio pytest suite"
 run = "scripts/studio.sh test"
+
+[tasks."studio:validate"]
+hide = true
+description = "Validate the pack zip named in .tilt-inputs/pack-zip"
+run = "scripts/studio.sh validate"
+
+[tasks."studio:distill"]
+hide = true
+description = "Bruno flow: upload a voice model zip and add it (Studio must be running)"
+run = "scripts/studio.sh distill"
 
 [tasks."studio:pack"]
 hide = true
@@ -305,7 +364,11 @@ run = "scripts/run.sh ./gradlew --no-daemon lintRelease"
 hide = true
 description = "Unit tests of the freellm, core-persona, core-memory, core-coach, core-voice and shared modules"
 depends = ["setup"]
-run = "scripts/run.sh ./gradlew --no-daemon :freellm:testDebugUnitTest :core-persona:testDebugUnitTest :core-memory:testDebugUnitTest :core-coach:testDebugUnitTest :core-voice:testDebugUnitTest :shared:testDebugUnitTest"
+# fnox gives every run the live mind eval's model and key (MindEvalLiveTest), so they are removed here unless JARVIS_LIVE_EVAL=1; tilt:eval runs it on purpose
+run = '''
+if [ "$(scripts/flag.sh get JARVIS_LIVE_EVAL)" = 1 ]; then drop=(); else drop=(-u JARVIS_EVAL_MODEL -u JARVIS_EVAL_KEY -u JARVIS_EVAL_NEO4J_URL -u JARVIS_EVAL_NEO4J_USER -u JARVIS_EVAL_NEO4J_PASSWORD); fi
+scripts/run.sh env ${drop[@]+"${drop[@]}"} ./gradlew --no-daemon :freellm:testDebugUnitTest :core-persona:testDebugUnitTest :core-memory:testDebugUnitTest :core-coach:testDebugUnitTest :core-voice:testDebugUnitTest :shared:testDebugUnitTest
+'''
 
 [tasks."ios:kmp"]
 hide = true

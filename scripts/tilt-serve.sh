@@ -7,7 +7,12 @@ cd "$(dirname "$0")/.."
 scripts/tilt-ensure.sh
 r="$1"; ready="$2"
 tilt enable "$r" >/dev/null 2>&1 || true
-tilt trigger "$r" >/dev/null
+# a resource that was just enabled refuses triggers for a moment
+for i in $(seq 1 20); do
+  tilt trigger "$r" >/dev/null 2>&1 && break
+  [ "$i" = 20 ] && tilt trigger "$r" >/dev/null
+  sleep 1
+done
 for _ in $(seq 1 300); do
   if out="$(bash -c "$ready" 2>/dev/null)" && [ -n "$out" ]; then printf '%s\n' "$out"; exit 0; fi
   sleep 1

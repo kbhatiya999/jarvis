@@ -43,7 +43,7 @@ def pipeline(name, mode, steps, token=''):
     args = mode + ((' ' + token) if token else '') + ' ' + ' '.join(steps)
     local_resource(
         res,
-        cmd=logged(res, 'scripts/tilt-pipeline.sh ' + args),
+        cmd=logged(res, 'TILT_PIPELINE=1 scripts/tilt-pipeline.sh ' + args),
         labels=[name, 'pipelines'],
         trigger_mode=TRIGGER_MODE_MANUAL,
         auto_init=False,
@@ -136,12 +136,15 @@ local_resource(
 local_resource(
     'studio',
     serve_cmd=logged('studio', 'mise run -q studio:serve'),
+    serve_env={'STUDIO_VIA_TILT': '1'},
     labels=['persona'],
     links=[link('http://127.0.0.1:7860', 'Persona Studio')],
     trigger_mode=TRIGGER_MODE_MANUAL,
     auto_init=False,
 )
 task_step('studio-test', 'studio:test', ['persona'])
+task_step('studio-validate', 'studio:validate', ['persona'])
+task_step('studio-distill', 'studio:distill', ['persona'])
 task_step('studio-pack', 'studio:pack', ['persona'])
 
 # ---- confirmation & input buttons
