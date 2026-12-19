@@ -1,0 +1,560 @@
+"""Distill handlers (plan 101). Everything that runs a process or touches the network goes through the module-level
+runners below, which tests replace."""
+from __future__ import annotations
+
+import functools
+import json
+import tempfile
+import os
+import shutil
+import signal
+import subprocess
+import time
+import urllib.request
+from pathlib import Path
+
+import gradio as gr
+
+from core import distill, voice
+from studio import ledger, paths
+from studio.filelog import FileLog
+
+FEATURE = "distill"
+
+
+def root() -> Path:
+    return paths.WORK_DIR / "distill"
+
+
+# ---- runners (tests replace these)
+
+def _env(extra: dict[str, str]) -> dict[str, str]:
+    env = {**os.environ, **{k: v for k, v in extra.items() if k != "PATH_PREPEND"}}
+    if extra.get("PATH_PREPEND"):
+        env["PATH"] = extra["PATH_PREPEND"] + os.pathsep + env.get("PATH", "")
+    return env
+
+
+def _run(cmd: list[str], env: dict[str, str], cwd: str):
+    try:
+        return subprocess.run(cmd, env=_env(env), cwd=cwd, capture_output=True, text=True)
+    except OSError as exc:
+        raise distill.DistillError(f"Could not start {cmd[0]}: {exc}") from exc
+
+
+_STREAMING: dict[subprocess.Popen, list[str]] = {}  # processes this studio started and is reading from
+
+
+def _stream(cmd: list[str], env: dict[str, str], cwd: str):
+    """Yield the process's output lines; a non-zero exit raises with the last lines. Stopping the iteration kills it."""
+    try:
+        proc = subprocess.Popen(cmd, env=_env(env), cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    except OSError as exc:
+        raise distill.DistillError(f"Could not start {cmd[0]}: {exc}") from exc
+    _STREAMING[proc] = cmd
+    tail: list[str] = []
+    try:
+        for line in proc.stdout:
+            tail = [*tail[-20:], line.rstrip()]
+            yield line.rstrip()
+        if proc.wait() != 0:
+            raise distill.DistillError(f"Exit {proc.returncode} from: {voice.format_command(cmd, {})}\n" + "\n".join(tail))
+    finally:
+        _STREAMING.pop(proc, None)
+        if proc.poll() is None:
+            proc.terminate()
+
+
+def _fetch(url: str, dest: Path) -> None:
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "persona-studio"}), timeout=60) as r, dest.open("wb") as fh:
+        shutil.copyfileobj(r, fh, 1 << 20)
+
+
+_CHILDREN: dict[int, subprocess.Popen] = {}
+
+
+def _spawn(cmd: list[str], env: dict[str, str], cwd: str, log: Path) -> int:
+    with log.open("a", encoding="utf-8") as fh:
+        proc = subprocess.Popen(cmd, env=_env(env), cwd=cwd, stdout=fh, stderr=subprocess.STDOUT, start_new_session=True)
+    _CHILDREN[proc.pid] = proc
+    return proc.pid
+
+
+def _command_of(pid: int) -> str:
+    child = _CHILDREN.get(pid)
+    if child is not None and child.poll() is not None:
+        return ""
+    out = subprocess.run(["ps", "-ww", "-o", "command=", "-p", str(pid)], capture_output=True, text=True)
+    return out.stdout.strip()
+
+
+def _kill(pid: int) -> None:
+    os.killpg(pid, signal.SIGTERM)  # the group is the one this studio started for that training (start_new_session)
+
+
+RUN, STREAM, FETCH, SPAWN, COMMAND_OF, KILL = _run, _stream, _fetch, _spawn, _command_of, _kill
+
+
+def guard(fn):
+    """Refusals and failures become a message in the UI."""
+    if fn.__code__.co_flags & 0x20:  # a generator
+        @functools.wraps(fn)
+        def gen(*a, **kw):
+            try:
+                yield from fn(*a, **kw)
+            except (voice.VoiceError, OSError) as exc:
+                raise gr.Error(str(exc), duration=None) from exc
+        return gen
+
+    @functools.wraps(fn)
+    def call(*a, **kw):
+        try:
+            return fn(*a, **kw)
+        except (voice.VoiceError, OSError) as exc:
+            raise gr.Error(str(exc), duration=None) from exc
+    return call
+
+
+def stamp() -> str:
+    return time.strftime("%Y%m%d-%H%M%S") + f"-{time.time_ns() % 1000000:06d}"
+
+
+def dropdown(kind: str):
+    found = distill.names(root(), kind)
+    return gr.update(choices=found, value=found[-1] if found else None)
+
+
+# ---- 1 Engine
+
+def engine_report() -> str:
+    lines = [distill.UNVERIFIED, ""]
+    for engine, what in (("rvc", "RVC v2 conversion"), ("piper", "Piper training")):
+        lines.append(f"{what}: {distill.engine_status(root(), engine).upper()}  ({root() / (engine + '-venv')})")
+    base = root() / distill.BASE_CKPT
+    lines.append(f"Piper base checkpoint: {'present' if base.is_file() else 'not downloaded'}  ({base})")
+    for d in distill.RVC_FILES:
+        p = root() / d.dest
+        lines.append(f"{d.name}: {'present' if p.is_file() else 'not downloaded'}  ({p})")
+    return "\n".join(lines)
+
+
+def commands_text(engine: str) -> str:
+    lines = [distill.show_step(s) for s in distill.setup_steps(root(), engine)]
+    if engine == "rvc":
+        lines += [f"# then fetch and verify {d.url}\n#   -> {root() / d.dest}" for d in distill.RVC_FILES]
+    return "\n".join(lines)
+
+
+def file_rows(files) -> list[list]:
+    return [[d.name, distill.human(d.size), d.licence, d.url, str(root() / d.dest)] for d in files]
+
+
+@guard
+def setup_engine(engine: str):
+    """Run the shown commands, then (rvc) fetch the pinned base files."""
+    r = root()
+    files = distill.RVC_FILES if engine == "rvc" else ()
+    clone = (r / "piper1-gpl", "Piper source clone (the folder; its files are not listed one by one)") if engine == "piper" else None
+    yield from run_setup(engine, distill.setup_steps(r, engine), files, FETCH, clone)
+
+
+def run_setup(engine: str, steps, files, fetch, clone=None):
+    """Run the setup: the shown commands, then the pinned files, then the ready marker."""
+    log = FileLog(FEATURE)
+    r = root()
+    r.mkdir(parents=True, exist_ok=True)
+    logfile = r / "logs" / f"setup-{engine}-{stamp()}.log"
+    logfile.parent.mkdir(parents=True, exist_ok=True)
+    logfile.write_text("", encoding="utf-8")
+    log("create", logfile, f"setup log of the {engine} environment")
+    distill.ready_marker(r, engine).unlink(missing_ok=True)
+    seen: list[str] = []
+
+    def say(line: str) -> str:
+        seen.append(line)
+        with logfile.open("a", encoding="utf-8") as fh:
+            fh.write(line + "\n")
+        return "\n".join(seen[-30:])
+
+    for step in steps:
+        yield say(f"$ {distill.show_step(step)}")
+        for line in STREAM(step.cmd, step.env, step.cwd):
+            yield say(line)
+    for d in files:
+        yield say(f"fetching {d.url} ({distill.human(d.size)})")
+        for line in distill.download_files(r, (d,), fetch, log):
+            yield say(line)
+    if clone:
+        log("create", *clone)
+    log("create", r / f"{engine}-venv", f"{engine} environment (the folder; its files are not listed one by one)")
+    distill.write_json(distill.ready_marker(r, engine), {"finished": time.strftime("%Y-%m-%d %H:%M:%S")}, log, "setup finished")
+    yield say(log.result(f"Setup of {engine} finished."))
+
+
+# ---- 2 Voice model
+
+@guard
+def add_model(name, pth_upload, pth_path, index_upload, index_path, zip_upload=None):
+    prov = distill.provenance()
+    pth = pth_upload or (pth_path or "").strip()
+    index = index_upload or (index_path or "").strip()
+    if not pth and not zip_upload:
+        raise distill.DistillError("Upload a zip or a .pth file, or type the .pth's full path.")
+    if pth and zip_upload:
+        raise distill.DistillError("Give either a zip or a .pth, not both.")
+    log = FileLog(FEATURE)
+    with tempfile.TemporaryDirectory(prefix="distill-zip-") as tmp:  # removed afterwards; import_model keeps its own copy
+        if zip_upload:
+            pth, index = distill.unpack_model_zip(Path(str(zip_upload)), Path(tmp))
+        folder = distill.import_model(root(), name, pth, index, prov, RUN, log)
+    return log.result(f"Model saved in {folder}. It loaded with weights_only=True."), dropdown("models")
+
+
+def model_info(name) -> str:
+    if not name:
+        return "No model selected."
+    try:
+        folder = distill.child(root(), "models", name)
+        return f"{folder}\n" + json.dumps(distill.load_provenance(folder), indent=2)
+    except distill.DistillError as exc:
+        return str(exc)
+
+
+# ---- 3 and 4: conversion
+
+TRY_COUNT = 10
+
+
+def source_choices() -> list[str]:
+    return [str(paths.VOICE_DATASET), str(paths.VOICE_RECORDINGS)]
+
+
+def _prepare(model, source, pitch, index_rate, f0_method):
+    if not model:
+        raise distill.DistillError("Pick a voice model (add one on step 3). None is preselected.")
+    pth, idx, prov = distill.model_files(root(), model)
+    if str(source) not in source_choices():
+        raise distill.DistillError("The source folder must be one of the two listed voice folders.")
+    clips = distill.source_clips(Path(source))
+    if not clips:
+        raise distill.DistillError(f"No clips with text in {source} (it needs metadata.csv and the wav files).")
+    return pth, idx, prov, clips, distill.settings(Path(source), model, prov, pitch, index_rate, f0_method)
+
+
+def show_convert(model, source, pitch, index_rate, f0_method) -> str:
+    cmd = distill.convert_command(root(), root() / "<output folder>" / "jobs.json")
+    return (voice.format_command(cmd, {}) + f"\n\nsource: {source}\nmodel: {root() / 'models' / str(model or '<pick one>')}\n"
+            f"settings in jobs.json: pitch={int(pitch or 0)} index_rate={index_rate} f0_method={f0_method} output=22050 Hz mono 16-bit")
+
+
+def _convert(folder: Path, pth, idx, cfg, clips, prov, log: FileLog):
+    """Convert the clips that have no output yet; yields (done, total, last path). Metadata is kept current."""
+    r = root()
+    todo = [(wav, folder / "wavs" / f"{s}.wav") for s, wav, _ in clips if not (folder / "wavs" / f"{s}.wav").is_file()]
+    done = len(clips) - len(todo)
+    yield done, len(clips), ""
+    if not todo:
+        return
+    distill.require_engine(r, "rvc")
+    distill.require_base_files(r)
+    distill.write_json(folder / "provenance.json", prov, log, "copy of the provenance record")
+    jobs = distill.write_json(folder / "jobs.json", distill.jobs_payload(r, pth, idx, cfg, todo), log, "conversion job list")
+    expected = {str(b) for _, b in todo}
+    try:
+        for line in STREAM(distill.convert_command(r, jobs), {}, str(r)):
+            if not line.startswith("STUDIO-DONE "):
+                continue
+            out = json.loads(line[len("STUDIO-DONE "):])["out"]
+            if out in expected:
+                expected.discard(out)
+                log("create", out, "converted clip")
+                done += 1
+                distill.write_metadata(folder, clips)
+                yield done, len(clips), out
+    finally:
+        if folder.is_dir():
+            existed = (folder / "metadata.csv").is_file()
+            distill.write_metadata(folder, clips)
+            log("update" if existed else "create", folder / "metadata.csv", "rows for the converted clips")
+    if expected:
+        raise distill.DistillError(f"The converter finished but {len(expected)} clip(s) were not produced. Run again to retry them.")
+
+
+def _pair_updates(pairs: list[tuple[Path, Path]]) -> list:
+    out = []
+    for i in range(TRY_COUNT):
+        a, b = pairs[i] if i < len(pairs) else (None, None)
+        out += [gr.update(visible=a is not None, value=str(a) if a else None, label=f"source: {a}" if a else "source"),
+                gr.update(visible=b is not None, value=str(b) if b else None, label=f"converted: {b}" if b else "converted")]
+    return out
+
+
+@guard
+def try_ten(model, source, pitch, index_rate, f0_method):
+    pth, idx, prov, clips, cfg = _prepare(model, source, pitch, index_rate, f0_method)
+    clips = clips[:TRY_COUNT]
+    log = FileLog(FEATURE)
+    folder = root() / "tries" / stamp()
+    distill.require_engine(root(), "rvc")
+    distill.require_base_files(root())
+    (folder / "wavs").mkdir(parents=True)
+    distill.write_json(folder / "convert.json", cfg, log, "settings of this try")
+    blank = _pair_updates([])
+    for done, total, _ in _convert(folder, pth, idx, cfg, clips, prov, log):
+        yield [f"converting {done} of {total} into {folder}", *blank]
+    pairs = [(wav, folder / "wavs" / f"{s}.wav") for s, wav, _ in clips]
+    yield [log.result(f"Converted {len(pairs)} clips into {folder}."), *_pair_updates(pairs)]
+
+
+@guard
+def convert_all(name, model, source, pitch, index_rate, f0_method):
+    pth, idx, prov, clips, cfg = _prepare(model, source, pitch, index_rate, f0_method)
+    folder = distill.converted_folder(root(), name, cfg)
+    distill.require_engine(root(), "rvc")
+    distill.require_base_files(root())
+    log = FileLog(FEATURE)
+    (folder / "wavs").mkdir(parents=True, exist_ok=True)
+    if not (folder / "convert.json").is_file():
+        distill.write_json(folder / "convert.json", cfg, log, "settings of this dataset")
+    done = total = 0
+    for done, total, last in _convert(folder, pth, idx, cfg, clips, prov, log):
+        yield f"{done} of {total} clips  ({folder})\n{last}", gr.update()
+    yield log.result(f"Dataset complete: {done} of {total} clips in {folder}. The source folder was not changed."), dropdown("converted")
+
+
+def stop_conversion() -> str:
+    """Terminate the converter processes this studio started (by their own handles). Finished clips stay."""
+    mine = [p for p, cmd in list(_STREAMING.items()) if str(distill.RVC_SCRIPT) in cmd and p.poll() is None]
+    for p in mine:
+        p.terminate()
+    ids = ", ".join(str(p.pid) for p in mine)
+    return f"Stopped converter process id {ids}. Run again to resume." if mine else "No conversion is running."
+
+
+# ---- 5 Train
+
+@guard
+def download_base():
+    log = FileLog(FEATURE)
+    lines = distill.download_files(root(), distill.PIPER_FILES, FETCH, log)
+    return log.result("\n".join(lines))
+
+
+def _dataset(name) -> tuple[Path, dict]:
+    if not name:
+        raise distill.DistillError("Pick a converted dataset (make one on step 5).")
+    folder = distill.child(root(), "converted", name)
+    return folder, distill.load_provenance(folder)
+
+
+@guard
+def check_dataset(name):
+    folder, _ = _dataset(name)
+    return distill.dataset_check(folder)
+
+
+def _run_state(run: Path) -> dict:
+    try:
+        return json.loads((run / "train.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def is_running(run: Path) -> bool:
+    pid = _run_state(run).get("pid")
+    return bool(pid) and str(run) in COMMAND_OF(int(pid))  # a reused process id does not carry this run's folder
+
+
+def require_no_training() -> None:
+    """One training at a time, of either kind."""
+    for kind in ("train", "myvoice"):
+        for other in distill.names(root(), kind):
+            if is_running(root() / kind / other):
+                raise distill.DistillError(f"Training '{other}' is already running. Stop it first.")
+
+
+def _command(dataset, run_name, epochs, batch, accelerator) -> tuple[Path, list[str]]:
+    folder, _ = _dataset(dataset)
+    run = root() / "train" / distill.safe_name(run_name)
+    last = [c for c in distill.checkpoints(run) if c.name.startswith("last")] if run.is_dir() else []
+    return run, distill.train_command(root(), folder, run, run.name, epochs, batch, accelerator, last[0] if last else None)
+
+
+@guard
+def show_train(dataset, run_name, epochs, batch, accelerator) -> str:
+    run, cmd = _command(dataset, run_name, epochs, batch, accelerator)
+    return (voice.format_command(cmd, distill.TRAIN_ENV) + f"\n\nworking folder and log: {run}\n"
+            "Training runs only on this Mac; nothing is uploaded.")
+
+
+@guard
+def start_training(dataset, run_name, epochs, batch, accelerator):
+    run, cmd = _command(dataset, run_name, epochs, batch, accelerator)
+    folder, prov = _dataset(dataset)
+    distill.require_engine(root(), "piper")
+    base = root() / distill.BASE_CKPT
+    if not base.is_file() or base.stat().st_size != distill.PIPER_FILES[0].size:
+        raise distill.DistillError(f"Download the base checkpoint first ({base}).")
+    report = distill.dataset_check(folder)
+    if not report["ok"]:
+        raise distill.DistillError("The dataset is not ready: " + "; ".join(report["problems"]))
+    require_no_training()
+    state = _run_state(run)
+    if state and state.get("dataset") != str(folder):
+        raise distill.DistillError(f"{run} was started on {state.get('dataset')}. Use a new run name for another dataset.")
+    log = FileLog(FEATURE)
+    run.mkdir(parents=True, exist_ok=True)
+    distill.write_json(run / "provenance.json", prov, log, "copy of the provenance record")
+    logfile = run / "train.log"
+    log("update" if logfile.exists() else "create", logfile, "training log (the trainer appends to it)")
+    with logfile.open("a", encoding="utf-8") as fh:
+        fh.write(f"$ {voice.format_command(cmd, distill.TRAIN_ENV)}\n")
+    pid = SPAWN(cmd, distill.TRAIN_ENV, str(run), logfile)
+    distill.write_json(run / "train.json", {"pid": pid, "dataset": str(folder), "command": cmd, "seen": state.get("seen", [])},
+                       log, "process id and command of the training")
+    return log.result(f"Training started, process id {pid}.")
+
+
+def _sync_files(run: Path) -> None:
+    """The trainer writes and rotates files by itself: put what appeared or vanished since last time in the ledger."""
+    state = _run_state(run)
+    if not state:
+        return
+    now = {str(p) for p in distill.checkpoints(run)}
+    now |= {str(p) for p in (run / "config.json", run / "cache") if p.exists()}
+    seen = set(state.get("seen", []))
+    for p in sorted(now - seen):
+        ledger.record("create", p, feature=FEATURE, note="written by the trainer")
+    for p in sorted(seen - now):
+        ledger.record("delete", p, feature=FEATURE, note="removed by the trainer (checkpoint rotation)")
+    if now != seen:
+        (run / "train.json").write_text(json.dumps({**state, "seen": sorted(now)}, indent=2) + "\n", encoding="utf-8")
+
+
+def train_status(run_name) -> tuple[str, str]:
+    """(state line, last lines of the log)."""
+    try:
+        run = root() / "train" / distill.safe_name(run_name)
+    except distill.DistillError:
+        return "No run selected.", ""
+    logfile = run / "train.log"
+    if not logfile.is_file():
+        return f"Not started ({run}).", ""
+    _sync_files(run)
+    head, tail = log_state(run, logfile)
+    ckpts = distill.checkpoints(run)
+    return f"{head}\nlog: {logfile}\ncheckpoints: {len(ckpts)}" + (f", newest {ckpts[0]}" if ckpts else ""), tail
+
+
+def log_state(run: Path, logfile: Path) -> tuple[str, str]:
+    """(running, finished or not; the last lines of the log)."""
+    with logfile.open("rb") as fh:
+        fh.seek(max(0, logfile.stat().st_size - 8000))
+        tail = "\n".join(fh.read().decode("utf-8", "replace").replace("\r", "\n").splitlines()[-40:])
+    if is_running(run):
+        head = f"RUNNING, process id {_run_state(run).get('pid')}"
+    else:
+        last = tail.rfind("STUDIO-FINISHED train ")
+        head = "FINISHED" if last >= 0 and tail[last:].startswith("STUDIO-FINISHED train ok") else "NOT RUNNING (stopped or failed: read the log)"
+    return head, tail
+
+
+@guard
+def stop_training(run_name):
+    run = root() / "train" / distill.safe_name(run_name)
+    if not is_running(run):
+        return "Nothing to stop: that run has no live process."
+    pid = int(_run_state(run)["pid"])
+    KILL(pid)
+    return f"Sent stop to process id {pid} (the training of {run}). Start again to resume from the last checkpoint."
+
+
+# ---- 6 Test and export
+
+def checkpoint_choices(run_name):
+    try:
+        found = [str(p) for p in distill.checkpoints(distill.child(root(), "train", run_name))]
+    except distill.DistillError:
+        found = []
+    return gr.update(choices=found, value=found[0] if found else None)
+
+
+@guard
+def export(run_name, ckpt):
+    run = distill.child(root(), "train", run_name)
+    prov = distill.load_provenance(run)
+    if not ckpt or Path(ckpt) not in distill.checkpoints(run):
+        raise distill.DistillError("Pick a checkpoint of that run.")
+    if is_running(run):
+        raise distill.DistillError("Stop the training (or wait for it) before exporting.")
+    distill.require_engine(root(), "piper")
+    if not (run / "config.json").is_file():
+        raise distill.DistillError(f"Missing {run / 'config.json'} (the trainer writes it).")
+    out = root() / "export" / run.name
+    onnx, cfg = out / f"{run.name}.onnx", out / f"{run.name}.onnx.json"
+    out.mkdir(parents=True, exist_ok=True)
+    existed = {p: p.exists() for p in (onnx, cfg)}
+    part = out / f"{run.name}.part.onnx"
+    cmd = distill.export_command(root(), Path(ckpt), part)
+    proc = RUN(cmd, {}, str(out))
+    if proc.returncode != 0 or not part.is_file():
+        part.unlink(missing_ok=True)
+        raise distill.DistillError(f"Export failed (exit {proc.returncode}): {voice._text_tail(proc.stderr)}")
+    part.replace(onnx)
+    shutil.copyfile(run / "config.json", cfg)
+    log = FileLog(FEATURE)
+    for p in (onnx, cfg):
+        log("update" if existed[p] else "create", p, f"exported from {ckpt}")
+    distill.write_json(out / "provenance.json", {**prov, "checkpoint": str(ckpt)}, log, "copy of the provenance record")
+    return log.result(f"Exported. Command: {voice.format_command(cmd, {})}"), dropdown("export")
+
+
+@guard
+def synthesize(voice_name, text):
+    text = " ".join((text or "").split())
+    if not text:
+        raise distill.DistillError("Type a line to say.")
+    if not voice_name:
+        raise distill.DistillError("Export a voice first.")
+    out = distill.child(root(), "export", voice_name)
+    distill.load_provenance(out)
+    onnx = out / f"{out.name}.onnx"
+    if not onnx.is_file() or not Path(f"{onnx}.json").is_file():
+        raise distill.DistillError(f"Missing {onnx} or its .json. Export again.")
+    distill.require_engine(root(), "piper")
+    name = stamp()
+    wav, txt = out / "tries" / f"{name}.wav", out / "tries" / f"{name}.txt"
+    txt.parent.mkdir(exist_ok=True)
+    txt.write_text(text + "\n", encoding="utf-8")
+    log = FileLog(FEATURE)
+    log("create", txt, "the typed line")
+    cmd = distill.synth_command(root(), onnx, txt, wav)
+    proc = RUN(cmd, {}, str(out))
+    if proc.returncode != 0 or not wav.is_file():
+        raise distill.DistillError(f"Synthesis failed (exit {proc.returncode}): {voice._text_tail(proc.stderr)}")
+    log("create", wav, "synthesized line (AI voice)")
+    return str(wav), log.result(f"voice: {onnx}\nconfig: {onnx}.json\ncommand: {voice.format_command(cmd, {})}")
+
+
+# ---- delete (asks first)
+
+@guard
+def delete_preview(kind: str, name):
+    if not name:
+        return "Pick what to delete.", gr.update(value=False)
+    files = distill.delete_listing(root(), kind, name)
+    shown = [str(f) for f in files[:200]] + ([f"... and {len(files) - 200} more"] if len(files) > 200 else [])
+    return f"Would delete {len(files)} file(s) and {root() / kind / name}:\n" + "\n".join(shown), gr.update(value=False)
+
+
+@guard
+def delete(kind: str, name, confirmed: bool):
+    if confirmed is not True:
+        raise distill.DistillError("Refused: list the files, then tick 'I confirm'.")
+    if not name:
+        raise distill.DistillError("Pick what to delete.")
+    if kind in ("train", "myvoice") and is_running(distill.child(root(), kind, name)):
+        raise distill.DistillError("Stop that training first.")
+    log = FileLog(FEATURE)
+    n = distill.delete_folder(root(), kind, name, log)
+    return log.result(f"Deleted {n} file(s)."), dropdown(kind), gr.update(value=False)

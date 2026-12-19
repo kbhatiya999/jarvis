@@ -1,0 +1,36 @@
+meta {
+  name: add distill voice model from zip
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{studio}}/gradio_api/call/ui_distill_add_model
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "data": [
+      "{{model_name}}",
+      null,
+      "",
+      null,
+      "",
+      {"path": "{{uploaded_zip}}", "meta": {"_type": "gradio.FileData"}}
+    ]
+  }
+}
+
+script:pre-request {
+  bru.setVar("model_name", bru.getEnvVar("model_name") || "kashish");
+}
+
+script:post-response {
+  bru.setVar("event_id", res.getBody().event_id);
+}
+
+tests {
+  test("accepted", function () { expect(res.getStatus()).to.equal(200); });
+}

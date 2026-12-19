@@ -1,0 +1,25 @@
+meta {
+  name: distill engines status
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{studio}}/gradio_api/call/ui_distill_status
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "data": []
+  }
+}
+
+script:post-response {
+  bru.setVar("event_id", res.getBody().event_id);
+}
+
+tests {
+  test("accepted", function () { expect(res.getStatus()).to.equal(200); });
+}

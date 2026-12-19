@@ -1,0 +1,19 @@
+meta {
+  name: where things live: result
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{studio}}/gradio_api/call/ui_activity_places/{{event_id}}
+  body: none
+  auth: none
+}
+
+tests {
+  test("where things live", function () {
+    const body = String(res.getBody());
+    expect(body).to.match(/event: complete/);
+    expect(body).to.match(/voice/i);
+  });
+}

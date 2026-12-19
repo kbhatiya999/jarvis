@@ -1,14 +1,47 @@
 #!/usr/bin/env bash
 # Persona Studio (plan 77) steps that Tilt runs through mise tasks studio:serve and studio:test.
 #   scripts/studio.sh serve   run the Gradio app on http://127.0.0.1:7860
+#   scripts/studio.sh api     run the Bruno API checks (bruno/api) against a running Studio; STUDIO_URL picks the server
+#   scripts/studio.sh stop    stop the Tilt studio service and every process a Studio left
+#   scripts/studio.sh restart stop, then start again
 #   scripts/studio.sh test    run the pytest suite
+#   scripts/studio.sh validate check one pack zip
+#   scripts/studio.sh distill add a voice model zip to a running Studio (bruno/distill)
 #   scripts/studio.sh pack    run the Bruno flow against the running Studio and push mj.zip to the phone
 # uv and ffmpeg come from mise; the virtualenv lives in tools/persona_studio/.venv.
 set -euo pipefail
 cd "$(dirname "$0")/../tools/persona_studio"
 case "${1:-}" in
-  serve) export GRADIO_SERVER_NAME=127.0.0.1 GRADIO_SERVER_PORT=7860; exec uv run python app.py ;;
+  serve)
+    # 102/1.7 only Tilt runs the Studio; nothing it started outlives it
+    [ -n "${STUDIO_VIA_TILT:-}" ] || { echo "Start the Studio with: mise run tilt:studio" >&2; exit 1; }
+    export GRADIO_SERVER_NAME=127.0.0.1 GRADIO_SERVER_PORT=7860
+    sweep() { uv run python -m core.processes; }
+    sweep
+    trap 'trap - EXIT INT TERM HUP; sweep' EXIT INT TERM HUP
+    uv run python app.py & wait $! ;;
+  api) cd bruno && exec bru run api -r --env local --env-var "studio=${STUDIO_URL:-http://127.0.0.1:7860}" ;;
+  stop | restart)
+    # 102/1.7 stop the Tilt service, then end anything a Studio left behind
+    ( cd ../.. && scripts/tilt-ensure.sh && tilt disable studio >/dev/null )
+    for _ in $(seq 1 15); do curl -fsS http://127.0.0.1:7860 >/dev/null 2>&1 || break; sleep 1; done
+    uv run python -m core.processes
+    [ "$1" = stop ] && exit 0
+    cd ../.. && exec scripts/tilt-serve.sh studio "curl -fsS http://127.0.0.1:7860 >/dev/null && echo 'Persona Studio restarted: http://127.0.0.1:7860'" ;;
   test) exec uv run pytest -q ;;
+  validate)
+    # 97/1.7 check one pack zip (the path and mode come from tilt:studio-validate)
+    zip="$(cat ../../.tilt-inputs/pack-zip 2>/dev/null || true)"
+    mode="$(cat ../../.tilt-inputs/pack-mode 2>/dev/null || true)"
+    [ -f "$zip" ] || { echo "No pack zip: mise run tilt:studio-validate <pack.zip>" >&2; exit 1; }
+    exec uv run python validate.py "$zip" ${mode:+"--$mode"} ;;
+  distill)
+    # 97/1.8 add a voice model zip to the running Studio (bruno/distill: upload, add, result)
+    curl -fsS http://127.0.0.1:7860 >/dev/null || { echo "The Studio is not running: mise run tilt:studio" >&2; exit 1; }
+    zip="$(cat ../../.tilt-inputs/model-zip 2>/dev/null || true)"
+    name="$(cat ../../.tilt-inputs/model-name 2>/dev/null || true)"
+    [ -z "$zip" ] || [ -f "$zip" ] || { echo "No such zip: $zip" >&2; exit 1; }
+    cd bruno && exec bru run distill --env local ${zip:+--env-var "model_zip=$zip"} ${name:+--env-var "model_name=$name"} ;;
   pack)
     # 77/1.7 build the MJ pack through the running Studio (bruno/pack), then put it in Downloads and on the phone
     curl -fsS http://127.0.0.1:7860 >/dev/null || { echo "The Studio is not running: mise run tilt:studio" >&2; exit 1; }
@@ -22,5 +55,5 @@ case "${1:-}" in
     phone="$("$adb" devices | awk 'NR>1 && $2=="device" && $1 !~ /^emulator-/ {print $1; exit}')"
     if [ -n "$phone" ]; then "$adb" -s "$phone" push "$zip" /sdcard/Download/mj.zip
     else echo "No phone connected, so nothing was pushed (mise run tilt:phone-connect)." >&2; exit 1; fi ;;
-  *) echo "usage: scripts/studio.sh serve|test|pack" >&2; exit 2 ;;
+  *) echo "usage: scripts/studio.sh serve|stop|restart|test|api|validate|distill|pack" >&2; exit 2 ;;
 esac

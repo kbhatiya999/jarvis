@@ -1,0 +1,25 @@
+meta {
+  name: voice references
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{studio}}/gradio_api/call/ui_voice_ref_list
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "data": []
+  }
+}
+
+script:post-response {
+  bru.setVar("event_id", res.getBody().event_id);
+}
+
+tests {
+  test("accepted", function () { expect(res.getStatus()).to.equal(200); });
+}

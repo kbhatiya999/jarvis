@@ -1,0 +1,250 @@
+"""The Distill page (plan 101): seven steps, each usable and checkable on its own."""
+from __future__ import annotations
+
+import gradio as gr
+
+from core import distill
+from features.distill import handlers as h
+from features.distill import myvoice as mine
+from core import myvoice
+from studio import paths
+from studio.layout import Section, sectioned
+from studio.ui_kit import ledger_panel, path_box, result_box
+
+NAMES_HEADERS = ["file", "size", "licence", "from", "saved to"]
+
+
+def delete_block(kind: str, dd: gr.Dropdown) -> None:
+    with gr.Accordion("Delete", open=False):
+        preview_btn = gr.Button("List what would be deleted")
+        preview = path_box("Would delete", lines=4)
+        confirm = gr.Checkbox(value=False, label="I confirm: delete these files")
+        btn = gr.Button("Delete", variant="stop")
+        out = result_box()
+    preview_btn.click(lambda n: h.delete_preview(kind, n), dd, [preview, confirm], api_name=False)
+    btn.click(lambda n, c: h.delete(kind, n, c), [dd, confirm], [out, dd, confirm], api_name=f"ui_distill_delete_{kind}")
+    dd.change(lambda: ("", False), None, [preview, confirm], api_name=False)
+
+
+def picker(demo_load: list, kind: str, label: str, value: str | None = None) -> gr.Dropdown:
+    """A list of the folders of one kind, filled on page load and on Refresh. Nothing is preselected."""
+    with gr.Row():
+        dd = gr.Dropdown([], value=value, label=label, scale=4)
+        refresh = gr.Button("Refresh", scale=1)
+    update = lambda: gr.update(choices=distill.names(h.root(), kind))  # noqa: E731
+    refresh.click(update, None, dd, api_name=False)
+    demo_load.append((update, dd))
+    return dd
+
+
+def table(files) -> None:
+    gr.Dataframe(value=lambda: h.file_rows(files), headers=NAMES_HEADERS, interactive=False, wrap=True, max_chars=None)
+
+
+def build(ctx) -> None:
+    loads: list = []
+    gr.Markdown(f"Everything is written under `{h.root()}`. {distill.UNVERIFIED}")
+
+    def engine():
+        status = path_box("What exists now", lines=8)
+        refresh = gr.Button("Check again")
+        refresh.click(h.engine_report, None, status, api_name="ui_distill_status")
+        loads.append((h.engine_report, status))
+        for name, title in (("rvc", "Conversion environment (RVC v2 inference)"), ("piper", "Training environment (Piper)")):
+            with gr.Accordion(title, open=False):
+                gr.Markdown("**Packages** (from PyPI and GitHub). " + distill.ENGINE_SIZE_NOTE)
+                gr.Dataframe(value=distill.PACKAGE_NOTES[name], headers=["package", "licence", "download", "note"],
+                             interactive=False, wrap=True, max_chars=None)
+                cmds = path_box("Exact commands, in order", lines=8)
+                loads.append((lambda name=name: h.commands_text(name), cmds))
+                if name == "rvc":
+                    gr.Markdown("**Base model files** (size and hash checked before use):")
+                    table(distill.RVC_FILES)
+                go = gr.Button("Run the setup", variant="primary")
+                out = result_box("Setup output", lines=12)
+                go.click(h.setup_engine, gr.State(name), out, api_name=f"ui_distill_setup_{name}")
+
+    def my_voice():
+        gr.Markdown("Train a voice conversion model (RVC v2) on your OWN voice. " + myvoice.UNVERIFIED)
+        rate = gr.Dropdown(list(myvoice.SAMPLE_RATES), value=40000, label="Sample rate (setup, slicing and training)")
+        with gr.Accordion("Training engine setup", open=False):
+            state = path_box("What exists now", lines=4)
+            check = gr.Button("Check again")
+            check.click(mine.engine_line, None, state, api_name="ui_distill_trainer_status")
+            loads.append((mine.engine_line, state))
+            gr.Markdown("**Source and packages** (from GitHub and PyPI). " + distill.ENGINE_SIZE_NOTE)
+            gr.Dataframe(value=myvoice.PACKAGE_NOTES, headers=["package", "licence", "download", "note"],
+                         interactive=False, wrap=True, max_chars=None)
+            cmds = path_box("Exact commands, in order", lines=8)
+            gr.Markdown("**Pretrained files** (size and hash checked before use):")
+            files = gr.Dataframe(headers=NAMES_HEADERS, interactive=False, wrap=True, max_chars=None)
+            for c, fn in ((cmds, mine.commands_text), (files, mine.file_rows)):
+                rate.change(fn, rate, c, api_name=False)
+                loads.append((lambda fn=fn: fn(40000), c))
+            go = gr.Button("Run the setup", variant="primary")
+            setup_out = result_box("Setup output", lines=12)
+            go.click(mine.setup_trainer, rate, setup_out, api_name="ui_distill_setup_rvctrain")
+
+        gr.Markdown("**1. Collect the audio.** Your mic takes and/or files or a zip you upload here. About 10 minutes of clean "
+                    "speech is suggested. Studio-made clips are refused.")
+        name = gr.Textbox(label="Name of this voice (letters, digits, - and _)")
+        use = gr.Checkbox(value=True, label=f"Include my mic takes in {paths.VOICE_RECORDINGS}")
+        uploads = gr.File(label="Upload my recordings (audio files or a .zip)", file_count="multiple",
+                          file_types=[".zip", *myvoice.AUDIO_SUFFIXES], type="filepath")
+        collect = gr.Button("Collect the audio", variant="primary")
+        collected = result_box(lines=6)
+        dd = picker(loads, "myvoice", "My voices")
+        info = path_box("Selected voice", lines=4)
+        collect.click(mine.collect, [name, use, uploads], [collected, dd], api_name="ui_distill_collect_voice")
+        dd.change(mine.voice_info, dd, info, api_name=False)
+
+        gr.Markdown("**2. Prepare.**")
+        acc = gr.Dropdown(["mps", "cpu"], value="mps", label="Accelerator (mps is unverified)")
+        with gr.Row():
+            slice_btn = gr.Button("Slice and resample")
+            extract_btn = gr.Button("Extract pitch and features")
+        prepared = result_box(lines=10)
+        slice_btn.click(mine.preprocess, [dd, rate], prepared, api_name="ui_distill_preprocess")
+        extract_btn.click(mine.extract, [dd, rate, acc], prepared, api_name="ui_distill_extract")
+
+        gr.Markdown("**3. Train.** Stopping loses the epochs since the last save.")
+        with gr.Row():
+            epochs = gr.Number(value=200, precision=0, minimum=1, label="Epochs (total, including resumed)")
+            batch = gr.Number(value=4, precision=0, minimum=1, label="Batch size")
+            every = gr.Number(value=10, precision=0, minimum=1, label="Save every N epochs")
+        inputs = [dd, rate, epochs, batch, every, acc]
+        show = gr.Button("Show the exact command")
+        cmd = path_box("Training command", lines=8)
+        show.click(mine.show_train, inputs, cmd, api_name="ui_distill_show_voice_train")
+        with gr.Row():
+            start = gr.Button("Start or resume training", variant="primary")
+            stop = gr.Button("Stop training", variant="stop")
+        out = result_box()
+        running = path_box("State", lines=3)
+        log = gr.Textbox(label="Log tail (refreshes every 3 seconds)", lines=14, max_lines=14, interactive=False, autoscroll=True)
+        start.click(mine.start_training, inputs, out, api_name="ui_distill_start_voice_train")
+        stop.click(mine.stop_training, dd, out, api_name="ui_distill_stop_voice_train")
+        gr.Timer(3).tick(mine.train_status, dd, [running, log], api_name=False, show_progress="hidden")
+
+        gr.Markdown("**4. Build the index and save the model** (needs the conversion environment from step 1).")
+        build_btn = gr.Button("Build index and save the model", variant="primary")
+        built = result_box(lines=8)
+        build_btn.click(mine.build_model, dd, built, api_name="ui_distill_build_voice_model")
+        delete_block("myvoice", dd)
+
+    def model():
+        gr.Markdown("No model is preselected. The file is copied, then opened only inside the conversion environment with "
+                    "`torch.load(weights_only=True)`; anything else is refused. Set up that environment first. A voice trained on step 2 is already listed here. "
+                    "Upload a zip holding one `.pth` (and optionally one `.index`), or give the files separately.")
+        name = gr.Textbox(label="Short name for this model (letters, digits, - and _)")
+        zip_up = gr.File(label="Upload a .zip with the .pth and .index", file_types=[".zip"], type="filepath")
+        with gr.Row():
+            with gr.Column():
+                pth_up = gr.File(label="Upload the .pth", file_types=[".pth"], type="filepath")
+                pth_path = gr.Textbox(label="or its full path")
+            with gr.Column():
+                idx_up = gr.File(label="Upload the .index (optional)", file_types=[".index"], type="filepath")
+                idx_path = gr.Textbox(label="or its full path")
+        add = gr.Button("Check and save the model", variant="primary")
+        out = result_box()
+        dd = picker(loads, "models", "Saved models")
+        info = path_box("Record of the selected model", lines=8)
+        add.click(h.add_model, [name, pth_up, pth_path, idx_up, idx_path, zip_up], [out, dd], api_name="ui_distill_add_model")
+        dd.change(h.model_info, dd, info, api_name=False)
+        delete_block("models", dd)
+
+    def settings_row():
+        model_dd = picker(loads, "models", "Voice model")
+        source = gr.Dropdown(h.source_choices(), value=None, label="Source folder (never modified)")
+        with gr.Row():
+            pitch = gr.Slider(-24, 24, value=0, step=1, label="Pitch shift (semitones)")
+            rate = gr.Slider(0, 1, value=0.5, step=0.05, label="Index rate (needs an .index)")
+            f0 = gr.Dropdown(list(distill.F0_METHODS), value="rmvpe", label="f0 method")
+        inputs = [model_dd, source, pitch, rate, f0]
+        cmd = path_box("Exact command and settings", lines=5)
+        for c in inputs:
+            c.change(h.show_convert, inputs, cmd, api_name=False)
+        return inputs
+
+    def try_ten():
+        inputs = settings_row()
+        go = gr.Button("Convert 10 clips", variant="primary")
+        out = result_box(lines=6)
+        players = []
+        for _ in range(h.TRY_COUNT):
+            with gr.Row():
+                players += [gr.Audio(type="filepath", visible=False), gr.Audio(type="filepath", visible=False)]
+        go.click(h.try_ten, inputs, [out, *players], api_name="ui_distill_try")
+        delete_block("tries", picker(loads, "tries", "Earlier tries"))
+
+    def convert():
+        gr.Markdown("Resumable: run again with the same name and settings and only the missing clips are converted.")
+        name = gr.Textbox(label="Name of the new dataset")
+        inputs = settings_row()
+        with gr.Row():
+            go = gr.Button("Convert all", variant="primary")
+            stop = gr.Button("Stop (keeps what is done)")
+        out = result_box(lines=8)
+        dd = picker(loads, "converted", "Converted datasets")
+        go.click(h.convert_all, [name, *inputs], [out, dd], api_name="ui_distill_convert_all")
+        stop.click(h.stop_conversion, None, out, api_name="ui_distill_stop_convert")
+        delete_block("converted", dd)
+
+    def train():
+        gr.Markdown("Base checkpoint: needed once.")
+        table(distill.PIPER_FILES)
+        get = gr.Button("Download the base checkpoint")
+        got = result_box()
+        get.click(h.download_base, None, got, api_name="ui_distill_download_base")
+        dataset = picker(loads, "converted", "Converted dataset")
+        check = gr.Button("Check the dataset")
+        report = gr.JSON(label="Dataset check")
+        check.click(h.check_dataset, dataset, report, api_name="ui_distill_check_dataset")
+        name = gr.Textbox(label="Name of this training run (the same name resumes it)")
+        with gr.Row():
+            epochs = gr.Number(value=200, precision=0, minimum=1, label="Epochs (total, including resumed)")
+            batch = gr.Number(value=16, precision=0, minimum=1, label="Batch size")
+            acc = gr.Dropdown(["mps", "cpu"], value="mps", label="Accelerator (mps is unverified for Piper)")
+        inputs = [dataset, name, epochs, batch, acc]
+        show = gr.Button("Show the exact command")
+        cmd = path_box("Training command", lines=8)
+        show.click(h.show_train, inputs, cmd, api_name="ui_distill_show_train")
+        with gr.Row():
+            start = gr.Button("Start training", variant="primary")
+            stop = gr.Button("Stop training", variant="stop")
+        out = result_box()
+        state = path_box("State", lines=3)
+        log = gr.Textbox(label="Log tail (refreshes every 3 seconds)", lines=14, max_lines=14, interactive=False, autoscroll=True)
+        start.click(h.start_training, inputs, out, api_name="ui_distill_start_train")
+        stop.click(h.stop_training, name, out, api_name="ui_distill_stop_train")
+        gr.Timer(3).tick(h.train_status, name, [state, log], api_name=False, show_progress="hidden")
+        delete_block("train", picker(loads, "train", "Training runs"))
+
+    def test():
+        gr.Markdown("Export a checkpoint to ONNX, then type a line and listen. The files stay on this Mac; nothing is installed on the phone.")
+        run = picker(loads, "train", "Training run")
+        ckpt = gr.Dropdown([], value=None, label="Checkpoint (newest first)")
+        run.change(h.checkpoint_choices, run, ckpt, api_name=False)
+        go = gr.Button("Export to ONNX")
+        out = result_box()
+        voices = picker(loads, "export", "Exported voice")
+        go.click(h.export, [run, ckpt], [out, voices], api_name="ui_distill_export")
+        line = gr.Textbox(label="Line to say", value="Good morning. Let's pick one clear thing to do next.")
+        say = gr.Button("Synthesize", variant="primary")
+        player = gr.Audio(label="Result (AI voice)", type="filepath")
+        said = result_box("Files and command", lines=6)
+        say.click(h.synthesize, [voices, line], [player, said], api_name="ui_distill_synthesize")
+        delete_block("export", voices)
+
+    sectioned([
+        Section("distill_engine", "1 Engine", "Prepare", engine, "What is installed, and exactly what installing would fetch."),
+        Section("distill_myvoice", "2 Train my voice", "Prepare", my_voice, "Train a conversion model on your own voice."),
+        Section("distill_model", "3 Voice model", "Prepare", model, "Pick or upload a .pth/.index or .zip."),
+        Section("distill_try", "4 Try 10 clips", "Convert", try_ten, "Listen before converting everything."),
+        Section("distill_all", "5 Convert all", "Convert", convert, "Write a new dataset in the converted voice."),
+        Section("distill_train", "6 Train", "Build", train, "Train the small voice on this Mac."),
+        Section("distill_test", "7 Test and export", "Build", test, "Export to ONNX and hear it."),
+    ], ["Prepare", "Convert", "Build"], nav_width=170)
+    ledger_panel("distill")
+    for fn, out in loads:
+        ctx.demo.load(fn, None, out, api_name=False)

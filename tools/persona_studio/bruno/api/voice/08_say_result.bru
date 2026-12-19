@@ -1,0 +1,19 @@
+meta {
+  name: say a line in the owner's own voice: result
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{studio}}/gradio_api/call/ui_voice_render/{{event_id}}
+  body: none
+  auth: none
+}
+
+tests {
+  test("say a line in the owner's own voice", function () {
+    const body = String(res.getBody());
+    expect(body).to.match(/event: complete/);
+    expect(body).to.match(/\.wav/i);
+  });
+}

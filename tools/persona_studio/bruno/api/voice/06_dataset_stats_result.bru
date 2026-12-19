@@ -1,0 +1,19 @@
+meta {
+  name: voice dataset totals: result
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{studio}}/gradio_api/call/ui_voice_stats/{{event_id}}
+  body: none
+  auth: none
+}
+
+tests {
+  test("voice dataset totals", function () {
+    const body = String(res.getBody());
+    expect(body).to.match(/event: complete/);
+    expect(body).to.match(/clips/i);
+  });
+}

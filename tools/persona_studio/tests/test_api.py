@@ -7,15 +7,16 @@ import pytest
 from PIL import Image
 
 import api
-import app
+from studio import paths
+from studio.shell import build_app
 
 
 @pytest.fixture()
 def personas(tmp_path, monkeypatch):
     root = tmp_path / "personas"
-    shutil.copytree(app.HERE / "personas" / "mj", root / "mj")
-    monkeypatch.setattr(app, "PERSONAS", root)
-    monkeypatch.setattr(app, "WORK", tmp_path / "work")
+    shutil.copytree(paths.HERE / "personas" / "mj", root / "mj")
+    monkeypatch.setattr(paths, "PERSONAS", root)
+    monkeypatch.setattr(paths, "WORK", tmp_path / "work")
     return root
 
 
@@ -38,18 +39,5 @@ def test_ids_outside_the_personas_folder_and_non_local_targets_are_refused(perso
 
 
 def test_every_endpoint_has_a_stable_name():
-    names = {d.get("api_name") for d in app.build_app().config["dependencies"]}
+    names = {d.get("api_name") for d in build_app().config["dependencies"]}
     assert {f.__name__ for f in api.ENDPOINTS} <= names
-
-
-def test_a_rate_limited_download_waits_and_tries_again(tmp_path, monkeypatch):
-    import httpx
-
-    from core import sources
-
-    waits, answers = [], [httpx.Response(429, headers={"retry-after": "7"}), httpx.Response(200, content=b"abc")]
-    monkeypatch.setattr(sources.time, "sleep", waits.append)
-    client = httpx.Client(transport=httpx.MockTransport(lambda request: answers.pop(0)))
-    asset = sources.download(sources.Asset("a", url="https://upload.wikimedia.org/x/a.jpg?utm=1"), tmp_path, client)
-    assert waits == [7] and asset.path.endswith("a.jpg")
-    assert sources.download(asset, tmp_path, client).path == asset.path  # the second time the file is reused, no request

@@ -1,0 +1,22 @@
+meta {
+  name: add distill voice model from zip: result
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{studio}}/gradio_api/call/ui_distill_add_model/{{event_id}}
+  body: none
+  auth: none
+}
+
+script:post-response {
+  const text = String(res.getBody());
+  const ok = /event: complete/.test(text);
+  bru.setVar("call_ok", ok);
+  if (!ok) console.log(text);
+}
+
+tests {
+  test("ui_distill_add_model completed", function () { expect(bru.getVar("call_ok")).to.equal(true); });
+}
