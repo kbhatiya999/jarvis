@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import com.kbhatiya999.jarvis.core.theme.ThemeResult
 import com.kbhatiya999.jarvis.core.theme.ThemeSpec
 import com.kbhatiya999.jarvis.core.theme.Themes
+import com.kbhatiya999.jarvis.living.LocalLook
 
 /** The row on Settings: the theme in use, in a few words. */
 internal fun themeSummary(): String = if (ThemeStore.selectedId == Themes.SYSTEM) "Matches the phone (${ThemeStore.current.name})" else ThemeStore.current.name
@@ -35,6 +36,7 @@ internal fun themeSummary(): String = if (ThemeStore.selectedId == Themes.SYSTEM
  */
 @Composable
 fun AppearanceScreen(vm: JarvisViewModel) {
+    val look = LocalLook.current
     val context = LocalContext.current
     val selected = ThemeStore.selectedId
     val custom = ThemeStore.custom
@@ -44,7 +46,7 @@ fun AppearanceScreen(vm: JarvisViewModel) {
         // 76/6.3 and 6.5: how much the persona stage moves, and whether it may make sounds (both calm by default)
         val stageSettings = vm.jarvis.memory.settings.live()
         Block("Stage") {
-            Text("Motion")
+            Text("Motion", color = look.text, fontWeight = FontWeight.Medium)
             PrefChoice(listOf(com.kbhatiya999.jarvis.core.stage.MotionTier.FULL to "Full", com.kbhatiya999.jarvis.core.stage.MotionTier.REDUCED to "Reduced", com.kbhatiya999.jarvis.core.stage.MotionTier.STILL to "Still"), stageSettings.stageMotion) { stageSettings.stageMotion = it }
             Hint("Reduced is one short pulse. The phone's Remove animations setting and Battery Saver always make it Still.")
             PrefSwitch("Stage sounds", if (stageSettings.stageSound) "Short sounds on stage cues; never during a call or a voice session" else "Off", stageSettings.stageSound) { stageSettings.stageSound = it }
@@ -52,7 +54,7 @@ fun AppearanceScreen(vm: JarvisViewModel) {
         }
         // 84/1.1 how long a workspace switch shows the persona
         Block("Reveal") {
-            Text("Reveal on a workspace switch")
+            Text("Reveal on a workspace switch", color = look.text, fontWeight = FontWeight.Medium)
             PrefChoice(listOf("quick" to "Quick", "peek" to "Peek", "linger" to "Linger"), stageSettings.revealSpeed) { stageSettings.revealSpeed = it }
             Hint("Opening the app, Done and Peek always show the persona for a moment. Tap the screen to skip. Stealth never opens the work layer.")
         }
@@ -80,7 +82,7 @@ fun AppearanceScreen(vm: JarvisViewModel) {
                     is ThemeResult.Failed -> { failed = true; message = r.message }
                 }
             }
-            message?.let { Hint(it, if (failed) Ui.Bad else Ui.Muted) }
+            message?.let { Hint(it, if (failed) look.red else look.muted) }
         }
     }
 }
@@ -88,11 +90,12 @@ fun AppearanceScreen(vm: JarvisViewModel) {
 /** One theme: its name, what it is, a few of its colours, and (for one the person pasted in) a way to remove it. */
 @Composable
 private fun ThemeCard(title: String, note: String, themes: List<ThemeSpec>, on: Boolean, remove: (() -> Unit)?, onClick: () -> Unit) {
+    val look = LocalLook.current
     Column(Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                Text(note, color = Ui.Muted, fontSize = 13.sp)
+                Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = look.text)
+                Text(note, color = look.muted, fontSize = 13.sp)
             }
             if (on) Chip("In use", ChipKind.Ok)
         }
@@ -106,5 +109,5 @@ private fun ThemeCard(title: String, note: String, themes: List<ThemeSpec>, on: 
 /** A round dot of a colour, set in a ring so a white or pale one still shows on a card. */
 @Composable
 private fun Swatch(color: Color) {
-    Box(Modifier.size(30.dp).background(Ui.Line, CircleShape), contentAlignment = Alignment.Center) { Box(Modifier.size(26.dp).background(color, CircleShape)) }
+    Box(Modifier.size(30.dp).background(LocalLook.current.line, CircleShape), contentAlignment = Alignment.Center) { Box(Modifier.size(26.dp).background(color, CircleShape)) }
 }

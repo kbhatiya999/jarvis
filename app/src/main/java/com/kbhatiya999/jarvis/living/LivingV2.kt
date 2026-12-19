@@ -166,22 +166,37 @@ class V2Phone(private val jarvis: Jarvis) : V2Reads, V2Actions {
 
     override fun waitingItems(): List<WaitingItem> {
         val byId = cat().associateBy { it.id }
+        val wfById = memory.currentWorkingSet()?.waitingFor.orEmpty().associateBy { it.id }
         return LivingData.reads.list(ListKind.WAITING).sections.flatMap { it.rows }.map { r ->
             val e = byId[r.id]
-            WaitingItem(r.id, r.title, e?.waitingOn ?: r.detail, e?.waitingSinceMs)
+            val wf = wfById[r.id]
+            // 92/3.24 pull person/waitingOn and sinceMs from WorkingSet.waitingFor too so Engage -> Waiting shows "since <date>"
+            val who = wf?.person?.ifBlank { null }
+                ?: wf?.waitingOn?.ifBlank { null }
+                ?: e?.waitingOn?.ifBlank { null }
+                ?: r.detail?.removePrefix("Waiting on ")?.substringBefore(" · ")?.ifBlank { null }
+            WaitingItem(r.id, r.title, who, wf?.sinceMs ?: e?.waitingSinceMs)
         }
     }
 
     override fun folders(pillar: Pillar): List<FolderRow> {
         val all = cat()
-        val support = all.filter { isSupport(it) && !it.archived }.groupBy { it.homeId }
+        // 92/3.31 Archive folders include archived support notes/links in their counts
+        val support = all.filter { isSupport(it) && (pillar == Pillar.ARCHIVE || !it.archived) }.groupBy { it.homeId }
         fun row(e: CatalogueEntry, p: Pillar): FolderRow {
             val items = support[e.id].orEmpty()
-            return FolderRow(e.id, e.title, p, e.standard, items.count { it.url == null }, items.count { it.url != null }, e.status, memory.v2Pending(e.id))
+            // 92/3.24 + 92/3.31 Archive folders use only paused / done / dropped / archived
+            val status = if (p == Pillar.ARCHIVE) when (e.status) {
+                "waiting", "paused" -> "paused"
+                "done" -> "done"
+                "dropped", "declined", "lapsed" -> "dropped"
+                else -> "archived"
+            } else e.status
+            return FolderRow(e.id, e.title, p, e.standard, items.count { it.url == null }, items.count { it.url != null }, status, memory.v2Pending(e.id))
         }
         return when (pillar) {
             // just in time: only projects that hold notes or links have a folder
-            Pillar.PROJECTS -> all.filter { "Project" in it.kinds && !it.archived && it.status in listOf(null, "active", "waiting") && support[it.id].orEmpty().isNotEmpty() }.map { row(it, pillar) }
+            Pillar.PROJECTS -> all.filter { "Project" in it.kinds && !it.archived && it.status in listOf(null, "active", "waiting") && it.waitingOn != "paused" && support[it.id].orEmpty().isNotEmpty() }.map { row(it, pillar) }
             Pillar.AREAS -> all.filter { "Area" in it.kinds && !it.archived }.map { row(it, pillar) }
             Pillar.RESOURCES -> all.filter { "Resource" in it.kinds && !it.archived }.map { row(it, pillar) }
             Pillar.ARCHIVE -> all.filter { it.archived && it.kinds.any { k -> k in setOf("Project", "Area", "Resource") } }.map { row(it, pillar) }
@@ -196,20 +211,31 @@ class V2Phone(private val jarvis: Jarvis) : V2Reads, V2Actions {
         return listOf(5, 4, 3).map { level -> notes.firstOrNull { it.level == level }.let { HorizonNote(level, it?.id, it?.body ?: it?.title.orEmpty()) } }
     }
 
-    override fun projectIndex(): List<ProjectIndexRow> {
+    // 92/3.24 single source for H1 project rows and H2 area stalled counts (Projects link to Areas via SERVES, not p.home)
+    private fun projectIndexAndStalledByArea(): Pair<List<ProjectIndexRow>, Map<String, Int>> {
         val all = cat()
         val now = jarvis.platform.nowMillis()
+        val areas = all.filter { "Area" in it.kinds && !it.archived }
+        val areaTitleById = areas.associate { it.id to it.title }
+        val areaIdByTitle = areas.associate { it.title to it.id }
         val supportHomes = all.filter { isSupport(it) }.mapNotNull { it.homeId }.toSet()
         val dated = all.filter { "Appointment" in it.kinds && (it.startsMs ?: 0) > now }.mapNotNull { it.homeId }.toSet()
-        return all.filter { "Project" in it.kinds && !it.archived && it.status in listOf(null, "active", "waiting") }.map { p ->
+        val stalledByArea = HashMap<String, Int>()
+        val rows = all.filter { "Project" in it.kinds && !it.archived && it.status in listOf(null, "active", "waiting") }.map { p ->
+            val areaId = p.servesId ?: p.homeId ?: p.home?.let(areaIdByTitle::get)
+            val areaTitle = areaId?.let(areaTitleById::get) ?: p.home
             val stalled = (p.nextActions ?: p.openTasks ?: 0) == 0 && p.waitingOn == null && p.id !in dated
-            ProjectIndexRow(p.id, p.title, p.home, p.nextTask, p.focus, stalled, p.id in supportHomes)
+            if (stalled && areaId != null) stalledByArea[areaId] = (stalledByArea[areaId] ?: 0) + 1
+            ProjectIndexRow(p.id, p.title, areaTitle, p.nextTask, p.focus, stalled, p.id in supportHomes)
         }.sortedWith(compareByDescending<ProjectIndexRow> { it.focus }.thenByDescending { it.stalled }.thenBy { it.title.lowercase() })
+        return rows to stalledByArea
     }
 
+    override fun projectIndex(): List<ProjectIndexRow> = projectIndexAndStalledByArea().first
+
     override fun areaReviews(): List<AreaReview> {
-        val stalledByArea = projectIndex().filter { it.stalled }.groupingBy { it.area }.eachCount()
-        return cat().filter { "Area" in it.kinds && !it.archived }.map { AreaReview(it.id, it.title, it.standard, stalledByArea[it.title] ?: 0, it.reviewedMs) }
+        val stalledByArea = projectIndexAndStalledByArea().second
+        return cat().filter { "Area" in it.kinds && !it.archived }.map { AreaReview(it.id, it.title, it.standard, stalledByArea[it.id] ?: 0, it.reviewedMs) }
     }
 
     override fun trayItems(): List<TrayItem> {

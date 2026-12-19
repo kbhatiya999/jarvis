@@ -32,7 +32,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
@@ -54,7 +56,7 @@ data class LivingLook(
     val accent: Color,
     val second: Color,
     val sky: Color,
-    val work: Color = Color(0x80060810),
+    val work: Color = Color(0xC7060810), // 92/3.25 ~0.78 reading veil over list area
     val text: Color = Color(0xFFF4F2EC),
     val muted: Color = Color(0xFFA8A9B4),
     val card: Color = Color(0xE6121214), // 89/1.1 Monolith: near-black surfaces
@@ -72,6 +74,18 @@ data class LivingLook(
     /** The operational coach is always Jarvis; a persona is only the motivational picture and its moments. */
     val name: String get() = "Jarvis"
     val onAccent: Color get() = Color(0xFF12100A)
+    /** 92/3.25 Reading veil: keeps the persona visible at the top, ~0.78 over the list area, and ~0.88 in the bright bottom third. */
+    val workVeil: Brush
+        get() = Brush.verticalGradient(
+            0.00f to work.copy(alpha = 0.62f),
+            0.22f to work.copy(alpha = 0.78f),
+            0.66f to work.copy(alpha = 0.78f),
+            0.80f to work.copy(alpha = 0.88f),
+            1.00f to work.copy(alpha = 0.88f),
+        )
+    /** 92/3.29 Uniform darker reading veil on Search (~0.88 alpha) so dense results stay legible. */
+    val searchVeil: Brush
+        get() = SolidColor(work.copy(alpha = 0.88f))
 
     companion object {
         val Default = LivingLook(stage = false, accent = Color(0xFF5FD4FF), second = Color(0xFF7A5CFF), sky = Color(0xFF050D1C))
@@ -105,9 +119,11 @@ enum class Layer(val label: String) {
     HORIZONS("GTD · HORIZONS"), AREAS_REVIEW("H2 · AREAS REVIEW")
 }
 
+/** 91/1.2 hidden while [BARE] is on. */
 @Composable
-fun LayerTag(layer: Layer, modifier: Modifier = Modifier) =
-    Text(layer.label, modifier, style = LivingType.small.copy(fontWeight = FontWeight.Medium, letterSpacing = 1.sp), color = LocalLook.current.accent)
+fun LayerTag(layer: Layer, modifier: Modifier = Modifier) {
+    if (!BARE) Text(layer.label, modifier, style = LivingType.small.copy(fontWeight = FontWeight.Medium, letterSpacing = 1.sp), color = LocalLook.current.accent)
+}
 
 /** A title as Stealth allows it. */
 @Composable
@@ -355,6 +371,19 @@ fun LivingSubTabs(names: kotlin.collections.List<String>, selected: Int, onPick:
 /** 89/1.4 A hairline under a list row. */
 fun Modifier.hairline(color: Color): Modifier = drawBehind { drawLine(color, Offset(0f, size.height), Offset(size.width, size.height), 0.7.dp.toPx()) }
 
+/** 89/1.6 + 90/1.2 A shape's 1 dp outline in [color], clipped to [shape]: the kit's one way for a screen to outline its own piece. */
+fun Modifier.livingOutline(color: Color, shape: androidx.compose.ui.graphics.Shape): Modifier = clip(shape).border(1.dp, color, shape)
+
+/** 90/2.1 Dark text on [LivingLook.amber]. */
+val LivingLook.onAmber: Color get() = Color(0xFF412402)
+
+/** 90/2.1 An amber frame around what needs the owner (the Needs you spotlight). */
+@Composable
+fun LivingFrame(content: @Composable ColumnScope.() -> Unit) {
+    val look = LocalLook.current
+    Column(Modifier.fillMaxWidth().livingOutline(look.amber, RoundedCornerShape(12.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+}
+
 /** 86/1.4 Tick box for Checklist lines. */
 @Composable
 fun LivingCheckbox(
@@ -414,7 +443,7 @@ fun <T> LivingChips(options: kotlin.collections.List<Pair<T, String>>, selected:
 /** A text field in the living look. */
 @Composable
 fun LivingField(value: String, onChange: (String) -> Unit, hint: String, lines: Int = 1) =
-    OutlinedTextField(value, onChange, Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = { Text(hint) }, minLines = lines, maxLines = maxOf(lines, 8), singleLine = lines == 1)
+    OutlinedTextField(value, onChange, Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = { Text(hint) }, minLines = lines, maxLines = maxOf(lines, 8), singleLine = false, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Default)) // 92/3.19 the key is a new line
 
 /** A scrolling page over a workspace, with Back. */
 @Composable

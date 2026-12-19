@@ -50,6 +50,14 @@ fun LivingSettingsSheet(vm: JarvisViewModel, onClose: () -> Unit, modifier: Modi
             }
         }
 
+        // 92/3.2 + 92/3.10 hold then drag moves the orb or orbit; two fingers resize and rotate the orbit; this puts both back
+        val context = androidx.compose.ui.platform.LocalContext.current
+        LivingCard {
+            Text("Orb and orbit", style = LivingType.body, color = look.text)
+            Text("To move the orb or the orbit line, hold until it buzzes, then drag. With two fingers on the orbit line, pinch to resize and twist to rotate.", style = LivingType.small, color = look.muted)
+            if (OrbSpot.changes.intValue >= 0 && OrbSpot.moved(context)) LivingButtons { LivingButton("Put it back") { OrbSpot.reset(context) } }
+        }
+
         LivingButtons {
             LivingButton("More settings", primary = true) {
                 onClose()

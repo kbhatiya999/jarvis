@@ -10,7 +10,7 @@ object GeminiDrive {
         companion object { fun of(s: String?): Mode = entries.firstOrNull { it.name.equals(s, ignoreCase = true) } ?: OFF }
     }
 
-    enum class Step { SWITCH_TASK, FILL, SEND, LIVE, CHECK_ACCOUNT, WAIT_PAGE, WAIT_REPLY, READ_REPLY, NEW_CHAT, SPEAK, MIC, WAIT_SKILLS_PAGE, DELETE_SKILL, OPEN_CREATE_SKILL, FILL_SKILL, SAVE_SKILL, WAIT_AURA_PAGE, AURA_SIGN_IN }
+    enum class Step { SWITCH_TASK, FILL, SEND, LIVE, CHECK_ACCOUNT, WAIT_PAGE, WAIT_REPLY, READ_REPLY, NEW_CHAT, SPEAK, MIC, WAIT_SKILLS_PAGE, DELETE_SKILL, OPEN_CREATE_SKILL, FILL_SKILL, SAVE_SKILL, WAIT_AURA_PAGE, AURA_SIGN_IN, CHECK_SKILLS }
 
     /**
      * The steps for an open of the Gemini app, in order. [hasPrompt]: something would be typed (none for "just open" or "talk"); [live] starts Gemini Live instead of typing; [checkAccount] reads which account it is on.
@@ -47,6 +47,9 @@ object GeminiDrive {
 
     /** 14/9.1 The mic button on Gemini web: wait for the page, then tap the page's dictate button. */
     fun planMicWeb(): List<Step> = listOf(Step.WAIT_PAGE, Step.MIC)
+
+    /** 103/1.5 Reads Gemini's Skills list and compares it with the skills Jarvis knows: nothing is changed. */
+    fun planCheckSkillsWeb(): List<Step> = listOf(Step.WAIT_SKILLS_PAGE, Step.CHECK_SKILLS)
 
     /**
      * 13/3.1 + 46/1.1 The steps for a hand-off on **Gemini web** in Chrome, in order: wait for the Gemini page, read which account it is on, switch to Task mode, put the prompt in the composer,
@@ -138,6 +141,7 @@ object GeminiDrive {
                 else -> "Filled Name, Description, and Instructions: review and tap Create or Save."
             }
         }
+        by[Step.CHECK_SKILLS]?.let { parts += it.note.ifBlank { if (it.ok) "Gemini has the skills." else "I could not read Gemini's skills." } }
         by[Step.WAIT_AURA_PAGE]?.takeIf { !it.ok }?.let { parts += "I could not reach Aura's sign-in page (${it.note.ifBlank { "it did not show up" }})." }
         by[Step.AURA_SIGN_IN]?.let { parts += if (it.ok) "Finished Aura sign-in in Chrome." else "Could not finish Aura sign-in automatically (${it.note.ifBlank { "finish in Chrome" }})." }
         accountLine?.let { parts += it }

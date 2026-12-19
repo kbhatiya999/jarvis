@@ -102,13 +102,44 @@ class MainActivity : ComponentActivity() {
                     val vm: JarvisViewModel = viewModel()
                     // Any text on any screen can be selected and copied (long-press); the chat list scopes it per message (see ChatScreen).
                     // Jarvis opens once it has a key for every required provider (Gemini; Groq, OpenRouter, and NVIDIA are optional): this screen asks for each missing one, with the page that makes it.
-                    val keyScreen = vm.jarvis.apiKey.observe().isNullOrBlank() || vm.editingKey || vm.jarvis.memory.settings.live().missingKeys().isNotEmpty()
+                    val keySettings = vm.jarvis.memory.settings.live()
+                    val keyScreen = vm.jarvis.apiKey.observe().isNullOrBlank() || vm.editingKey || keySettings.missingKeys().isNotEmpty()
                     androidx.compose.runtime.CompositionLocalProvider(
+                        com.kbhatiya999.jarvis.living.LocalLook provides com.kbhatiya999.jarvis.living.LivingLook.of(keySettings.activePersonaPluginId),
+                        com.kbhatiya999.jarvis.living.LocalStealth provides keySettings.stealthMode,
                         LocalManageAccounts provides (if (keyScreen) null else ({ vm.open("google-account", vm.screen) })),
                         LocalPageScrollKey provides vm.screen,
                         LocalPageScrollStore provides vm.pageScrollOffsets,
                     ) {
                     SelectionContainer {
+                    // 72/1.7 One-time optional prompt to grant overlay permission for the corner status dot.
+                    if (!keyScreen && A11yState.showOverlayPrompt) {
+                        val promptLook = com.kbhatiya999.jarvis.living.LocalLook.current
+                        AlertDialog(
+                            onDismissRequest = { A11yState.dismissOverlayPrompt(this@MainActivity) },
+                            containerColor = promptLook.sheet,
+                            titleContentColor = promptLook.text,
+                            textContentColor = promptLook.text,
+                            title = { Text("Accessibility status dot") },
+                            text = {
+                                Text(
+                                    "Show a small dot so you can always see whether Jarvis accessibility is on. Optional.",
+                                    color = promptLook.muted,
+                                )
+                            },
+                            confirmButton = {
+                                AppButton("Allow", ButtonKind.Done, compact = true) {
+                                    A11yState.dismissOverlayPrompt(this@MainActivity)
+                                    openOverlaySettings(this@MainActivity)
+                                }
+                            },
+                            dismissButton = {
+                                AppButton("Not now", ButtonKind.Text, compact = true) {
+                                    A11yState.dismissOverlayPrompt(this@MainActivity)
+                                }
+                            },
+                        )
+                    }
                     // 84/9.1 one shell: the living UI, with the settings and setup forms over it
                     when {
                         keyScreen -> KeyScreen(vm)
@@ -203,7 +234,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        GeminiAccountWatcher.syncIndicator(this)
+        // 72/1.3, 72/1.7 Reconcile observed accessibility state and check one-time overlay prompt.
+        A11yState.onMainResumed(this)
         val jarvis = AndroidPlatform.jarvis(this)
         jarvis.relay.pollAsync()
         // v3: run what was waiting, and see what the Gemini app wrote since a hand-off.
@@ -254,13 +286,17 @@ class MainActivity : ComponentActivity() {
             attentionKindOnResume = null
             jarvis.memory.triggerAttentionNow(kindFilter)
         }
-        // 36/3.1 + 42/3.1 "gemini" -> Gemini tab, "day-plan" -> nested DayPlanScreen from Morning notification tap, others -> requested screen
+        // 36/3.1 + 42/3.1 "gemini" -> Gemini tab, "day-plan" -> nested DayPlanScreen from Morning notification tap, "screen:Page" -> showPage, others -> requested screen
         openOnResume?.let {
             val vm = ViewModelProvider(this)[JarvisViewModel::class.java]
             when (it) {
                 "gemini" -> vm.go("gemini")
                 "day-plan" -> vm.open("day-plan", "now")
-                else -> vm.open(it, "settings")
+                else -> {
+                    val sep = it.indexOf(':')
+                    if (sep > 0 && sep < it.lastIndex) vm.showPage(it.substring(0, sep), it.substring(sep + 1))
+                    else vm.open(it, "settings")
+                }
             }
         }
         openOnResume = null
@@ -278,7 +314,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun KeyScreen(vm: JarvisViewModel) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val look = com.kbhatiya999.jarvis.living.LocalLook.current
     var key by remember { mutableStateOf("") }
     var show by remember { mutableStateOf(false) }
     val current = vm.jarvis.apiKey.observe()
@@ -289,11 +325,12 @@ private fun KeyScreen(vm: JarvisViewModel) {
     val nextOther = others.firstOrNull()
 
     // 41/5.1 One-screen key setup: paste box + Save immediately, optional helper collapsed inside KeyPlaybook.
+    MonolithTheme {
     Column(
-        Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(24.dp),
+        Modifier.fillMaxSize().background(look.sheet).safeDrawingPadding().imePadding().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
     ) {
-        Text("J.A.R.V.I.S.", color = Ui.Accent, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Text("J.A.R.V.I.S.", color = look.go, fontSize = 30.sp, fontWeight = FontWeight.Bold)
         if (needGemini) run {
         // Which Google user Gemini and AI Studio open as: required here once so Gemini Connectors, Skills, and API key links open in the right account.
         var email by remember { mutableStateOf(keySettings.googleEmail) }
@@ -316,12 +353,14 @@ private fun KeyScreen(vm: JarvisViewModel) {
                 OutlinedTextField(
                     value = email, onValueChange = { email = it }, label = { Text("Google email") }, placeholder = { Text("you@gmail.com") }, singleLine = true,
                     isError = email.isNotBlank() && !emailValid,
+                    colors = monolithFieldColors(),
+                    shape = RoundedCornerShape(8.dp),
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email), modifier = Modifier.fillMaxWidth(),
                 )
                 if (email.isNotBlank() && !emailValid) {
-                    Text("Enter a valid Google email so Gemini links open in the right account.", fontSize = 12.sp, color = Ui.Bad)
+                    Text("Enter a valid Google email so Gemini links open in the right account.", fontSize = 12.sp, color = look.red)
                 } else {
-                    Text("Required so AI Studio, Gemini Skills, and Connectors open in your Google account.", fontSize = 12.sp, color = Ui.Muted)
+                    Text("Required so AI Studio, Gemini Skills, and Connectors open in your Google account.", fontSize = 12.sp, color = look.muted)
                 }
                 com.kbhatiya999.jarvis.core.memory.GeminiLinks.studioKeys(email.trim().takeIf { emailValid })
                     .let { WebButton(WebSite.AI_STUDIO, "Get free Gemini key", it) }
@@ -329,23 +368,27 @@ private fun KeyScreen(vm: JarvisViewModel) {
                     value = key, onValueChange = { key = it }, label = { Text("API key") }, placeholder = { Text("AIza... or AQ....") }, singleLine = true,
                     visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = { AppButton(if (show) "Hide" else "Show", ButtonKind.Text, compact = true) { show = !show } },
+                    colors = monolithFieldColors(),
+                    shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (key.isNotBlank() && !com.kbhatiya999.jarvis.core.memory.ProviderLinks.looksRight(dev.freellm.Provider.GEMINI, key)) {
-                    Text("A Gemini key starts with ${com.kbhatiya999.jarvis.core.memory.ProviderLinks.keyStartHint(dev.freellm.Provider.GEMINI)} — check you copied the right one.", fontSize = 12.sp, color = Ui.Warn)
+                    Text("A Gemini key starts with ${com.kbhatiya999.jarvis.core.memory.ProviderLinks.keyStartHint(dev.freellm.Provider.GEMINI)} — check you copied the right one.", fontSize = 12.sp, color = look.amber)
                 }
-                Text(if (current != null) "Current key ends in ...${current.takeLast(4)}. Stored only on this device, encrypted." else "Stored only on this device, encrypted.", fontSize = 12.sp, color = Ui.Muted)
+                Text(if (current != null) "Current key ends in ...${current.takeLast(4)}. Stored only on this device, encrypted." else "Stored only on this device, encrypted.", fontSize = 12.sp, color = look.muted)
             },
         )
         } else if (nextOther != null) {
             OtherKeyBlock(vm, nextOther)
         }
     }
+    }
 }
 
 /** One required key that is still missing: the page that makes it (a button, and the address in words), a paste field, and Save. Saved, the block goes away. */
 @Composable
 private fun OtherKeyBlock(vm: JarvisViewModel, p: dev.freellm.Provider) {
+    val look = com.kbhatiya999.jarvis.living.LocalLook.current
     val settings = vm.jarvis.memory.settings.live()
     var key by remember(p) { mutableStateOf("") }
     var show by remember(p) { mutableStateOf(false) }
@@ -357,12 +400,14 @@ private fun OtherKeyBlock(vm: JarvisViewModel, p: dev.freellm.Provider) {
                 value = key, onValueChange = { key = it }, label = { Text("${p.label} API key") }, placeholder = { Text(com.kbhatiya999.jarvis.core.memory.ProviderLinks.keyStart(p) + "...") }, singleLine = true,
                 visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = { AppButton(if (show) "Hide" else "Show", ButtonKind.Text, compact = true) { show = !show } },
+                colors = monolithFieldColors(),
+                shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
             if (key.isNotBlank() && !com.kbhatiya999.jarvis.core.memory.ProviderLinks.looksRight(p, key)) {
-                Text("A ${p.label} key starts with ${com.kbhatiya999.jarvis.core.memory.ProviderLinks.keyStartHint(p)} — check you copied the right one.", fontSize = 12.sp, color = Ui.Warn)
+                Text("A ${p.label} key starts with ${com.kbhatiya999.jarvis.core.memory.ProviderLinks.keyStartHint(p)} — check you copied the right one.", fontSize = 12.sp, color = look.amber)
             }
-            Text("Stored only on this device, encrypted.", fontSize = 12.sp, color = Ui.Muted)
+            Text("Stored only on this device, encrypted.", fontSize = 12.sp, color = look.muted)
         },
     )
 }

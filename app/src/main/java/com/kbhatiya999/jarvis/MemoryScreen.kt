@@ -49,6 +49,7 @@ import com.kbhatiya999.jarvis.core.memory.Route
 import com.kbhatiya999.jarvis.core.memory.Source
 import com.kbhatiya999.jarvis.core.memory.TaskClass
 import com.kbhatiya999.jarvis.core.memory.Tier
+import com.kbhatiya999.jarvis.living.LocalLook
 
 
 /**
@@ -66,7 +67,7 @@ internal fun MemorySettings.live(): MemorySettings {
 @Composable
 internal fun LiveSwitch(settings: MemorySettings, read: MemorySettings.() -> Boolean, write: MemorySettings.(Boolean) -> Unit) {
     settings.live()
-    Switch(checked = settings.read(), onCheckedChange = { settings.write(it) })
+    Switch(checked = settings.read(), onCheckedChange = { settings.write(it) }, colors = monolithSwitchColors())
 }
 
 /** One detail page of Settings: a Back button to Settings and a title, then [content], which is made of blocks (37/2.7) and puts the [intro] line inside its first one. */
@@ -94,6 +95,7 @@ fun MemoryExportScreen(vm: JarvisViewModel) = DetailPage(
 
 @Composable
 private fun ExportSection(vm: JarvisViewModel, intro: String) {
+    val look = LocalLook.current
     val context = LocalContext.current
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
@@ -105,12 +107,13 @@ private fun ExportSection(vm: JarvisViewModel, intro: String) {
 
     Block("Export memory") {
         Hint(intro)
+        val look = LocalLook.current
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text("Include private items")
+                Text("Include private items", color = look.text)
                 Note("Off: private and vault items stay out. Turn it on for a full backup.")
             }
-            androidx.compose.material3.Switch(checked = includePrivate, onCheckedChange = { includePrivate = it })
+            androidx.compose.material3.Switch(checked = includePrivate, onCheckedChange = { includePrivate = it }, colors = monolithSwitchColors())
         }
         AppButton(if (busy) "Exporting…" else "Export to Downloads", ButtonKind.Primary, enabled = settings.neo4jConfigured && !busy) {
                 busy = true; error = null; saved = null; status = "Reading…"
@@ -134,19 +137,19 @@ private fun ExportSection(vm: JarvisViewModel, intro: String) {
                 }
             }
         val scrub = memory.stealthScrub() // 76/8.1
-        if (!settings.neo4jConfigured) Note("Connect memory first (Settings, Memory connection).", Ui.Warn)
-        status?.let { Text(scrub(it), fontSize = 13.sp, color = Ui.Muted) }
-        error?.let { Text("Failed: ${scrub(it)}", fontSize = 13.sp, color = Ui.Bad) }
+        if (!settings.neo4jConfigured) Note("Connect memory first (Settings, Memory connection).", look.amber)
+        status?.let { Text(scrub(it), fontSize = 13.sp, color = look.muted) }
+        error?.let { Text("Failed: ${scrub(it)}", fontSize = 13.sp, color = look.red) }
         saved?.let { uri -> AppButton("Share…", ButtonKind.Secondary) { ExportFiles.share(context, uri) } }
-        Note("The file is plain text: anyone you share it with can read it.", Ui.Warn)
+        Note("The file is plain text: anyone you share it with can read it.", look.amber)
     }
 }
 
 @Composable
-internal fun Title(text: String) = Text(text, color = Ui.Accent, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+internal fun Title(text: String) = Text(text, color = LocalLook.current.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
 
 @Composable
-internal fun Note(text: String, color: Color = Ui.Muted) = Text(text, color = color, fontSize = 12.sp)
+internal fun Note(text: String, color: Color = Color.Unspecified) = Text(text, color = if (color == Color.Unspecified) LocalLook.current.muted else color, fontSize = 12.sp)
 
 /** Neo4j Aura's console, opened only when a button is tapped. */
 internal const val AURA_CONSOLE_URL = "https://console.neo4j.io"
@@ -159,12 +162,13 @@ internal fun openPage(context: android.content.Context, url: String) =
  */
 @Composable
 internal fun FirstTimeSetupGuide(startOpen: Boolean, onOpenSetup: (() -> Unit)? = null) {
+    val look = LocalLook.current
     var open by remember(startOpen) { mutableStateOf(startOpen) }
     Block("First-time setup guide (10 steps)") {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 if (open) "Hide the initial Aura + Gemini setup wizard." else "Returning user? Collapsed — expand only when setting up a new database.",
-                fontSize = 13.sp, color = Ui.Muted, modifier = Modifier.weight(1f),
+                fontSize = 13.sp, color = look.muted, modifier = Modifier.weight(1f),
             )
             AppButton(if (open) "Hide guide" else "Show guide", ButtonKind.Text, compact = true) { open = !open }
         }
@@ -199,6 +203,7 @@ internal fun FirstTimeSetupGuide(startOpen: Boolean, onOpenSetup: (() -> Unit)? 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NeoSection(vm: JarvisViewModel, intro: String) {
+    val look = LocalLook.current
     val context = LocalContext.current
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
@@ -222,7 +227,7 @@ private fun NeoSection(vm: JarvisViewModel, intro: String) {
                     },
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (settings.neo4jConfigured) Ui.Ok else Ui.Warn,
+                    color = if (settings.neo4jConfigured) look.go else look.amber,
                     modifier = Modifier.weight(1f),
                 )
                 Chip(if (settings.neo4jConfigured) "Ready" else "Reconnect", if (settings.neo4jConfigured) ChipKind.Ok else ChipKind.Warn)
@@ -286,9 +291,9 @@ private fun NeoSection(vm: JarvisViewModel, intro: String) {
                     scrub(msg),
                     fontSize = 13.sp,
                     color = when {
-                        msg.startsWith("Failed") || msg.startsWith("Sign-in failed") || quickOk == false -> Ui.Bad
-                        quickOk == true || msg.startsWith("Signed in to Aura") -> Ui.Ok
-                        else -> Ui.Muted
+                        msg.startsWith("Failed") || msg.startsWith("Sign-in failed") || quickOk == false -> look.red
+                        quickOk == true || msg.startsWith("Signed in to Aura") -> look.go
+                        else -> look.muted
                     },
                 )
             }
@@ -303,7 +308,7 @@ private fun NeoSection(vm: JarvisViewModel, intro: String) {
     }
     if (oauth) {
         Block("Database check & setup") {
-            if (settings.graphReady) Text("Database is set up ✓", fontSize = 13.sp, color = Ui.Ok, fontWeight = FontWeight.SemiBold)
+            if (settings.graphReady) Text("Database is set up ✓", fontSize = 13.sp, color = look.go, fontWeight = FontWeight.SemiBold)
             CheckAndSetUp(vm, canRun = settings.oauthSignedIn)
         }
     }
@@ -314,6 +319,7 @@ private fun NeoSection(vm: JarvisViewModel, intro: String) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OAuthFields(vm: JarvisViewModel) {
+    val look = LocalLook.current
     val context = LocalContext.current
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
@@ -339,10 +345,10 @@ private fun OAuthFields(vm: JarvisViewModel) {
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             color = when {
-                dirty -> Ui.Warn
-                signedIn -> Ui.Ok
-                savedUrl.isNotBlank() -> Ui.Warn
-                else -> Ui.Muted
+                dirty -> look.amber
+                signedIn -> look.go
+                savedUrl.isNotBlank() -> look.amber
+                else -> look.muted
             },
             modifier = Modifier.weight(1f),
         )
@@ -355,13 +361,15 @@ private fun OAuthFields(vm: JarvisViewModel) {
         label = { Text("Edit MCP address") },
         placeholder = { Text("https://xxxx.mcp-instances.neo4j.io") },
         singleLine = true,
+        colors = monolithFieldColors(),
+        shape = RoundedCornerShape(8.dp),
         modifier = Modifier.fillMaxWidth(),
     )
     if (dirty) {
         Note(
             if (signedIn) "Saving a new MCP address clears the previous sign-in so you can sign in to the new address."
             else "Tap Save MCP to keep this address, or Verify MCP to test it without saving first.",
-            Ui.Warn,
+            look.amber,
         )
     } else {
         Note("Only a sign-in token Aura can revoke is kept here. The same address goes in Gemini's connector.")
@@ -441,9 +449,9 @@ private fun OAuthFields(vm: JarvisViewModel) {
             memory.stealthScrub()(msg),
             fontSize = 13.sp,
             color = when {
-                msg.startsWith("Failed") || msg.startsWith("Sign-in failed") || resultOk == false -> Ui.Bad
-                resultOk == true || msg.startsWith("Signed in to Aura") -> Ui.Ok
-                else -> Ui.Muted
+                msg.startsWith("Failed") || msg.startsWith("Sign-in failed") || resultOk == false -> look.red
+                resultOk == true || msg.startsWith("Signed in to Aura") -> look.go
+                else -> look.muted
             },
         )
     }
@@ -458,14 +466,14 @@ private fun PasswordBlock(vm: JarvisViewModel) {
     var password by remember { mutableStateOf(settings.neo4jPassword) }
     var database by remember(settings.neo4jDatabase) { mutableStateOf(settings.neo4jDatabase) }
     Note("The address is on the AuraDB page. The password stays encrypted on this phone. It is the database's own login, with full control of it.")
-    OutlinedTextField(url, { url = it }, label = { Text("Address") }, placeholder = { Text("neo4j+s://xxxx.databases.neo4j.io") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(url, { url = it }, label = { Text("Address") }, placeholder = { Text("neo4j+s://xxxx.databases.neo4j.io") }, singleLine = true, colors = monolithFieldColors(), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth())
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(user, { user = it }, label = { Text("User") }, singleLine = true, modifier = Modifier.weight(1f))
-        OutlinedTextField(database, { database = it }, label = { Text("Database") }, singleLine = true, modifier = Modifier.weight(1f))
+        OutlinedTextField(user, { user = it }, label = { Text("User") }, singleLine = true, colors = monolithFieldColors(), shape = RoundedCornerShape(8.dp), modifier = Modifier.weight(1f))
+        OutlinedTextField(database, { database = it }, label = { Text("Database") }, singleLine = true, colors = monolithFieldColors(), shape = RoundedCornerShape(8.dp), modifier = Modifier.weight(1f))
     }
     OutlinedTextField(
         password, { password = it }, label = { Text("Password") }, singleLine = true,
-        visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
+        visualTransformation = PasswordVisualTransformation(), colors = monolithFieldColors(), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth(),
     )
     CheckAndSetUp(vm, canRun = url.isNotBlank() && password.isNotEmpty()) {
         settings.neo4jUrl = url; settings.neo4jUser = user; settings.neo4jPassword = password; settings.neo4jDatabase = database
@@ -510,6 +518,7 @@ private fun CheckAndSetUp(vm: JarvisViewModel, canRun: Boolean, beforeRun: () ->
             }
         }
     }
-    result?.let { Text(memory.stealthScrub()(it), fontSize = 13.sp, color = if (it.startsWith("Failed") || it.startsWith("Setup stopped")) Ui.Bad else Ui.Muted) }
+    val look = LocalLook.current
+    result?.let { Text(memory.stealthScrub()(it), fontSize = 13.sp, color = if (it.startsWith("Failed") || it.startsWith("Setup stopped")) look.red else look.muted) }
     Note("Set up memory adds the labels, indexes, Archive, moment slots and your profile node. It is safe to run twice and never deletes or changes anything else.")
 }

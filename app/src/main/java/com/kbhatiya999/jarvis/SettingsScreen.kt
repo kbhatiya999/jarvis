@@ -11,6 +11,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import com.kbhatiya999.jarvis.core.presenter.SettingsGroup
+import com.kbhatiya999.jarvis.living.LocalLook
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +41,7 @@ fun SettingsScreen(vm: JarvisViewModel) {
     val ws = vm.jarvis.memory.workingSet.observe()?.takeIf { vm.jarvis.memory.currentWorkingSet() != null }
     val steps = rememberSetupSteps(vm)
     val (done, total) = SetupGuide.progress(steps)
+    val look = LocalLook.current
     var query by remember { mutableStateOf("") }
     val q = query.trim()
     Page("Settings", onBack = { vm.closeScreen() }) {
@@ -48,6 +50,8 @@ fun SettingsScreen(vm: JarvisViewModel) {
             onValueChange = { query = it },
             placeholder = { Text("Search settings…") },
             singleLine = true,
+            colors = monolithFieldColors(),
+            shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth(),
         )
         if (q.isNotEmpty()) {
@@ -56,9 +60,9 @@ fun SettingsScreen(vm: JarvisViewModel) {
         }
         if (!SetupGuide.complete(steps)) {
             Block(tone = CardTone.Highlight) {
-                Text("Finish setting up", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                LinearProgressIndicator(progress = { done.toFloat() / total }, modifier = Modifier.fillMaxWidth())
-                Text("$done of $total done. Next: ${SetupGuide.current(steps)?.title ?: "the last step"}.", color = Ui.Text, fontSize = 14.sp)
+                Text("Finish setting up", fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = look.text)
+                LinearProgressIndicator(progress = { done.toFloat() / total }, modifier = Modifier.fillMaxWidth(), color = look.go, trackColor = look.line)
+                Text("$done of $total done. Next: ${SetupGuide.current(steps)?.title ?: "the last step"}.", color = look.muted, fontSize = 14.sp)
                 AppButton("Continue setup", ButtonKind.Open, compact = true) { vm.open("setup", "settings") }
             }
         }
@@ -71,7 +75,7 @@ fun SettingsScreen(vm: JarvisViewModel) {
         val expired = vm.jarvis.memory.setupExpired()
         if (expired.isNotEmpty()) {
             Block(tone = CardTone.Highlight) {
-                Text("Needs your attention", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                Text("Needs your attention", fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = look.amber)
                 expired.forEach { e ->
                     PrefRow(e.cause, e.group.label, onClick = { e.route?.let { vm.open(it, "settings") } }) { Chip("Fix", ChipKind.Warn) }
                 }
@@ -122,7 +126,7 @@ fun SettingsScreen(vm: JarvisViewModel) {
         Group(title(SettingsGroup.HELP_ADVANCED)) {
             PrefRow("Help", "How Jarvis works in everyday moments", onClick = { vm.open("help", "settings") })
             // The Advanced fold starts closed: Usage, Logs, Phone copy snapshot, Run setup again, Custom model entry (SettingsGroup.ADVANCED_ENTRIES)
-            PrefRow("Advanced", SettingsGroup.ADVANCED_ENTRIES.joinToString(", "), onClick = { advancedOpen = !advancedOpen }, last = !advancedOpen) { Text(if (advancedOpen) "▾" else "▸", color = Ui.Muted) }
+            PrefRow("Advanced", SettingsGroup.ADVANCED_ENTRIES.joinToString(", "), onClick = { advancedOpen = !advancedOpen }, last = !advancedOpen) { Text(if (advancedOpen) "▾" else "▸", color = look.muted) }
             if (advancedOpen) {
                 PrefRow("Usage", "Model call prompts, token sizes, and recent calls", onClick = { vm.open("calls", "settings") })
                 PrefRow("Logs", "What Jarvis did, to read or share", onClick = { vm.open("logs", "settings") })
@@ -189,6 +193,7 @@ private fun SettingsSearchResults(
 @Composable
 private fun VoiceRoutineTriggersCard(vm: JarvisViewModel, settings: MemorySettings) {
     settings.live()
+    val look = LocalLook.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     fun copyText(label: String) {
@@ -214,7 +219,7 @@ private fun VoiceRoutineTriggersCard(vm: JarvisViewModel, settings: MemorySettin
     }
 
     Block {
-        Text("Voice & Routine Triggers", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+        Text("Voice & Routine Triggers", fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = look.text)
         androidx.compose.foundation.layout.Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -222,13 +227,14 @@ private fun VoiceRoutineTriggersCard(vm: JarvisViewModel, settings: MemorySettin
         ) {
             Text(
                 "Auto-start Active Mode when Jarvis opens",
-                color = Ui.Text,
+                color = look.text,
                 fontSize = 14.sp,
                 modifier = Modifier.weight(1f).padding(end = 8.dp),
             )
             androidx.compose.material3.Switch(
                 checked = settings.wakeActiveOnOpen,
                 onCheckedChange = { settings.wakeActiveOnOpen = it },
+                colors = monolithSwitchColors(),
             )
         }
         var routineStarter by remember { mutableStateOf("Activate listener") }
@@ -237,6 +243,8 @@ private fun VoiceRoutineTriggersCard(vm: JarvisViewModel, settings: MemorySettin
             onValueChange = { routineStarter = it },
             label = { Text("Google Home starter phrase") },
             singleLine = true,
+            colors = monolithFieldColors(),
+            shape = RoundedCornerShape(8.dp),
             modifier = Modifier.fillMaxWidth(),
         )
         androidx.compose.foundation.layout.FlowRow(
@@ -253,7 +261,7 @@ private fun VoiceRoutineTriggersCard(vm: JarvisViewModel, settings: MemorySettin
         AppButton("Auto-Setup Google Home Wake (Accessibility)", ButtonKind.Primary, compact = true) {
             GoogleHomeRoutineSetupAutomator.start(context, routineStarter)
         }
-        Text("Tap to copy Gemini test phrases:", color = Ui.Muted, fontSize = 12.sp)
+        Text("Tap to copy Gemini test phrases:", color = look.muted, fontSize = 12.sp)
         androidx.compose.foundation.layout.FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -272,7 +280,7 @@ private fun VoiceRoutineTriggersCard(vm: JarvisViewModel, settings: MemorySettin
         }
         Text(
             "Google Home Personal Routine: add non-persona starter \"Activate listener\" → action Open app → Jarvis.",
-            color = Ui.Muted,
+            color = look.muted,
             fontSize = 12.sp,
         )
     }
@@ -293,8 +301,12 @@ internal fun PhoneCopyRows(vm: JarvisViewModel) {
         note?.let { GroupNote(it) }
     }
     if (confirmClean) {
+        val look = LocalLook.current
         AlertDialog(
             onDismissRequest = { confirmClean = false },
+            containerColor = look.sheet,
+            titleContentColor = look.text,
+            textContentColor = look.text,
             title = { Text("Clean my phone copy?") },
             text = { Text("This drops what the phone changed that was not seen, withdraws what it has not applied, cancels the phone's reminders for those and reads your memory again.") },
             confirmButton = { AppButton("Yes, clean my copy", ButtonKind.Danger) { confirmClean = false; note = "Cleaning…"; scope.launch { note = memory.cleanPhoneCopy() } } },
@@ -395,11 +407,12 @@ internal fun KeysChip(settings: MemorySettings) {
  */
 @Composable
 fun PrivacyScreen(vm: JarvisViewModel) {
+    val look = LocalLook.current
     var confirmForget by remember { mutableStateOf(false) }
     val privacy = vm.jarvis.memory.settings.live()
     Page("Privacy", onBack = { vm.closeScreen() }) {
         Group("Shared spaces") {
-            PrefRow("Stealth mode", if (privacy.stealthMode) "On: titles, art, sound and notification text are hidden" else "Off", onClick = { privacy.stealthMode = !privacy.stealthMode }, last = true) { Text(if (privacy.stealthMode) "On" else "Off", color = Ui.Muted) }
+            PrefRow("Stealth mode", if (privacy.stealthMode) "On: titles, art, sound and notification text are hidden" else "Off", onClick = { privacy.stealthMode = !privacy.stealthMode }, last = true) { Text(if (privacy.stealthMode) "On" else "Off", color = if (privacy.stealthMode) look.go else look.muted) }
         }
         Group("Talk recordings") {
             GroupNote("What this phone keeps, and how to delete it. Recordings and chats never go into your Neo4j memory or a backup.")
@@ -412,6 +425,9 @@ fun PrivacyScreen(vm: JarvisViewModel) {
     if (confirmForget) {
         AlertDialog(
             onDismissRequest = { confirmForget = false },
+            containerColor = look.sheet,
+            titleContentColor = look.text,
+            textContentColor = look.text,
             title = { Text("Clear all Jarvis chats?") },
             text = { Text("Every talk and typed chat with Jarvis is deleted from this phone. Friends' chats and your Neo4j memory are not touched. This can't be undone.") },
             confirmButton = { AppButton("Clear", ButtonKind.Danger) { confirmForget = false; vm.clearMemory(); vm.closeScreen() } },
@@ -435,6 +451,7 @@ internal fun MemoryChip(settings: MemorySettings) {
 
 @Composable
 fun AdvancedScreen(vm: JarvisViewModel) {
+    val look = LocalLook.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
@@ -454,7 +471,7 @@ fun AdvancedScreen(vm: JarvisViewModel) {
         // 83/1.1
         Group("Search on this phone") {
             val modes = listOf("auto" to "Auto", "fast" to "Fast", "hybrid" to "Hybrid")
-            PrefRow("Search mode", "Hybrid also matches synonyms. Tap to change", onClick = { settings.searchMode = modes[(modes.indexOfFirst { it.first == settings.searchMode } + 1) % modes.size].first }, last = true) { Text(modes.first { it.first == settings.searchMode }.second, color = Ui.Muted) }
+            PrefRow("Search mode", "Hybrid also matches synonyms. Tap to change", onClick = { settings.searchMode = modes[(modes.indexOfFirst { it.first == settings.searchMode } + 1) % modes.size].first }, last = true) { Text(modes.first { it.first == settings.searchMode }.second, color = look.muted) }
         }
         // 41/3.1 Moved off Today ("What it knows") into Diagnostics.
         Block("Phone copy snapshot") {
@@ -465,7 +482,7 @@ fun AdvancedScreen(vm: JarvisViewModel) {
             )
             if (ws != null) {
                 AppButton(if (details) "Hide what it knows" else "Everything it knows", ButtonKind.Text) { details = !details }
-                if (details) Text(com.kbhatiya999.jarvis.core.memory.local.WorkingSetReader.render(ws, clock::describe, privateAllowed = true), fontSize = 13.sp, modifier = Modifier.well().padding(10.dp))
+                if (details) Text(com.kbhatiya999.jarvis.core.memory.local.WorkingSetReader.render(ws, clock::describe, privateAllowed = true), fontSize = 13.sp, color = look.text, modifier = Modifier.well().padding(10.dp))
             }
         }
     }

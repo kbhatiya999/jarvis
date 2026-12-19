@@ -49,13 +49,13 @@ class PersonaPluginRegistryTest {
     @Test fun anInvalidOrReservedPackIsIgnoredWhenListingAndACustomOneIsAdded() {
         val ids = reg.all(listOf("not json", """{"id":"mj","displayName":"Fake MJ"}""", hero)).map { it.id }
         assertEquals(listOf("default", "mj", "hero"), ids)
-        assertEquals("Michael Jackson", reg.all(listOf("""{"id":"mj","displayName":"Fake MJ"}""")).first { it.id == "mj" }.displayName)
+        assertEquals("Martin James", reg.all(listOf("""{"id":"mj","displayName":"Fake MJ"}""")).first { it.id == "mj" }.displayName)
     }
 
     // ---- the strict matcher for typed switch commands
 
     @Test fun explicitSwitchCommandsSelectThePersona() {
-        for (q in listOf("turn on MJ mode", "MJ mode", "Michael Jackson mode.", "switch persona to mj", "enable michael jackson mode!", "Switch to Michael Jackson"))
+        for (q in listOf("turn on MJ mode", "MJ mode", "Martin James mode.", "switch persona to mj", "enable martin james mode!", "Switch to Martin James"))
             assertEquals("mj", reg.matchSwitchCommand(q)?.id, q)
         for (q in listOf("turn off MJ mode", "default persona", "Normal Jarvis.", "reset persona", "switch to default persona"))
             assertEquals("default", reg.matchSwitchCommand(q)?.id, q)
@@ -64,7 +64,7 @@ class PersonaPluginRegistryTest {
     @Test fun theStrictMatcherNeverHijacksAnOrdinaryRequest() {
         assertNull(reg.matchSwitchCommand(""))
         assertNull(reg.matchSwitchCommand("turn on the lights"))
-        assertNull(reg.matchSwitchCommand("what should I do about the Michael Jackson documentary?"))
+        assertNull(reg.matchSwitchCommand("what should I do about the Martin James documentary?"))
     }
 
     @Test fun aCommandOverSeventyTwoCharactersIsASentenceNotACommand() {
@@ -83,9 +83,9 @@ class PersonaPluginRegistryTest {
     // ---- the loose matcher (voice tool)
 
     @Test fun theVoiceMatcherTakesANameATriggerOrAPhraseThatContainsOne() {
-        assertEquals("mj", reg.matchByNameOrPhrase("Michael Jackson")?.id)
+        assertEquals("mj", reg.matchByNameOrPhrase("Martin James")?.id)
         assertEquals("mj", reg.matchByNameOrPhrase("mj")?.id)
-        assertEquals("mj", reg.matchByNameOrPhrase("switch it to michael jackson please")?.id)
+        assertEquals("mj", reg.matchByNameOrPhrase("switch it to martin james please")?.id)
         assertEquals("default", reg.matchByNameOrPhrase("off")?.id)
         assertEquals("default", reg.matchByNameOrPhrase("turn off mj")?.id)
         assertNull(reg.matchByNameOrPhrase("   "))

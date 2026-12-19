@@ -184,7 +184,8 @@ fun CoachPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifi
                         color = look.text,
                         modifier = Modifier.weight(1f),
                     )
-                    LivingButton("Sort") { host.open(LivingRoute.List(ListKind.INBOX)) }
+                    // 92/3.24 open the v2 In-Tray whose item count inboxCount matches
+                    LivingButton("Sort") { host.open(LivingRoute.InTray) }
                 }
             }
         }

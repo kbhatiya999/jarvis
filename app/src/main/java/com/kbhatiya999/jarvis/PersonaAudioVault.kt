@@ -13,10 +13,9 @@ import com.kbhatiya999.jarvis.core.persona.PersonaAudioSpec
 import java.io.File
 
 /**
- * Plan 75 (#32): 3-Tier Persona Audio Vault:
- * 1) Tier 1: Zero-login Internet Archive (`advancedsearch.php`) + Wikimedia Commons (`filetype:audio`) clips cached locally.
- * 2) Tier 2: SAF local audio folder (`.mp3`, `.ogg`, `.wav`, `.m4a`) with optional `startMs`/`endMs` trim playback.
- * 3) Tier 3: On-device Android `TextToSpeech` tuned with plugin `ttsRate` & `ttsPitch` (e.g. `1.05x` / `1.06x` for `mj`).
+ * Plan 75 (#32): Persona Audio Vault:
+ * 1) SAF local audio folder (`.mp3`, `.ogg`, `.wav`, `.m4a`) with optional `startMs`/`endMs` trim playback.
+ * 2) On-device Android `TextToSpeech` tuned with plugin `ttsRate` & `ttsPitch` (e.g. `1.05x` / `1.06x` for `mj`).
  */
 object PersonaAudioVault {
     private const val TAG = "PersonaAudio"

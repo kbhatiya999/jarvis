@@ -44,6 +44,7 @@ import com.kbhatiya999.jarvis.core.persona.PersonaGifPurpose
 import com.kbhatiya999.jarvis.core.persona.PersonaImportResult
 import com.kbhatiya999.jarvis.core.persona.PersonaPlugin
 import com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry
+import com.kbhatiya999.jarvis.living.LocalLook
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -56,12 +57,13 @@ internal fun personaSummary(settings: MemorySettings): String {
 
 /**
  * Plan 75 (#32): Extensible Multi-Persona Plugin manager (`PersonaPlugin` + `PersonaPluginRegistry`),
- * featuring built-in `default` and `mj` (Michael Jackson Stage) plugins, Wikimedia/SAF rotating visuals,
+ * featuring built-in `default` and `mj` (Martin James Stage) plugins, SAF rotating visuals,
  * 3-tier Audio Vault, and JSON/SAF plugin pack import.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PersonaPluginsScreen(vm: JarvisViewModel) {
+    val look = LocalLook.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings = vm.jarvis.memory.settings
@@ -222,11 +224,11 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(if (stealth) "Persona ${idx + 1}" else p.displayName, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                            Text(if (stealth) "Persona ${idx + 1}" else p.displayName, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = look.text)
                             if (!stealth) p.badgeLabel?.let { Chip(it, ChipKind.Warn) }
                             if (isCurrent) Chip("Active", ChipKind.Ok)
                         }
-                        Text(if (stealth) (if (isCurrent) "Active persona" else "Installed persona") else p.subtitle, fontSize = 12.sp, color = Ui.Muted)
+                        Text(if (stealth) (if (isCurrent) "Active persona" else "Installed persona") else p.subtitle, fontSize = 12.sp, color = look.muted)
                     }
                     if (!isCurrent) {
                         AppButton("Use", ButtonKind.Done, compact = true) { activatePlugin(p) }
@@ -239,7 +241,7 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
                     }
                 }
             }
-            statusMessage?.let { Hint(if (stealth) "Updated." else it, Ui.Accent) }
+            statusMessage?.let { Hint(if (stealth) "Updated." else it, look.go) }
         }
 
         if (active.photo != null) {
@@ -329,6 +331,8 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
                         onValueChange = { startMsText = it.filter { ch -> ch.isDigit() } },
                         label = { Text("Trim start ms") },
                         singleLine = true,
+                        colors = monolithFieldColors(),
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
@@ -336,6 +340,8 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
                         onValueChange = { endMsText = it.filter { ch -> ch.isDigit() } },
                         label = { Text("Trim end ms") },
                         singleLine = true,
+                        colors = monolithFieldColors(),
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.weight(1f),
                     )
                     AppButton("Save trim", ButtonKind.Done, compact = true) {
@@ -422,9 +428,9 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
                 if (stealth) {
                     Hint("Hidden in Stealth Mode (${promptSpec.decisionLenses.size} lenses).")
                 } else {
-                    Text(promptSpec.styleInstructions, fontSize = 13.sp, color = Ui.Text)
+                    Text(promptSpec.styleInstructions, fontSize = 13.sp, color = look.text)
                     promptSpec.decisionLenses.forEach { lens ->
-                        Text("• $lens", fontSize = 12.sp, color = Ui.Muted)
+                        Text("• $lens", fontSize = 12.sp, color = look.muted)
                     }
                 }
             }
@@ -432,7 +438,7 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
 
 
         Block("+ Import Persona Plugin") {
-            Hint("Import a JSON persona pack via file picker or clipboard (theme palette, Wikimedia/Archive queries, TTS rate/pitch, cadence, and decision lenses).")
+            Hint("Import a JSON persona pack via file picker or clipboard (theme palette, TTS rate/pitch, cadence, and decision lenses).")
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),

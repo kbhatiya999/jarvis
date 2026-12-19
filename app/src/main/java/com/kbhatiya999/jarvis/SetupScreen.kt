@@ -37,6 +37,7 @@ import com.kbhatiya999.jarvis.core.memory.SetupStepId
 import com.kbhatiya999.jarvis.core.memory.StepState
 import com.kbhatiya999.jarvis.core.setup.SetupLine
 import com.kbhatiya999.jarvis.core.setup.SetupRegistry
+import com.kbhatiya999.jarvis.living.LocalLook
 import dev.freellm.Provider
 
 /** The setup steps for the current state of this phone: what is done, what to do now, and what waits. See [SetupGuide]. */
@@ -100,12 +101,13 @@ private fun Overview(vm: JarvisViewModel, steps: List<SetupStep>, open: (SetupSt
             },
             key = "setup-overview", showNav = false, startAt = steps.indexOfFirst { it.state == StepState.CURRENT }.coerceAtLeast(0),
         )
-        val context = LocalContext.current
+        val look = LocalLook.current
+    val context = LocalContext.current
         val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
         var skipVoiceTriggers by remember { mutableStateOf(false) }
         if (!skipVoiceTriggers) {
             Block {
-                Text("Voice & Routine Triggers (optional)", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Text("Voice & Routine Triggers (optional)", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = LocalLook.current.text)
                 Hint("Set up Gemini / Google Home voice triggers to wake Jarvis hands-free.")
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     AppButton("Auto-Setup Google Home Wake", ButtonKind.Primary, compact = true) {
@@ -148,12 +150,13 @@ private fun PartScreen(vm: JarvisViewModel, id: SetupStepId, back: () -> Unit) {
 /** One line under the playbook: each thing that has to be true, ticked or not, and what the sign-in last said. Nothing when the part has nothing to check. */
 @Composable
 private fun PartStatus(list: List<Step>) {
+    val look = LocalLook.current
     val checks = list.flatMap { it.checks() }
     val said = SignInStatus.message
     if (checks.isEmpty() && said == null) return
     Block {
-        if (checks.isNotEmpty()) Hint(checks.joinToString("  ") { (if (it.second) "✓ " else "○ ") + it.first }, if (checks.all { it.second }) Ui.Ok else Ui.Text)
-        said?.let { Hint(it, if (it.startsWith("Failed") || it.startsWith("Sign-in failed") || it.startsWith("Signed in, but")) Ui.Bad else Ui.Muted) }
+        if (checks.isNotEmpty()) Hint(checks.joinToString("  ") { (if (it.second) "✓ " else "○ ") + it.first }, if (checks.all { it.second }) look.go else look.text)
+        said?.let { Hint(it, if (it.startsWith("Failed") || it.startsWith("Sign-in failed") || it.startsWith("Signed in, but")) look.red else look.muted) }
     }
 }
 
@@ -170,6 +173,7 @@ private fun finish(vm: JarvisViewModel, id: SetupStepId) {
 
 @Composable
 private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
+    val look = LocalLook.current
     val context = LocalContext.current
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
@@ -183,9 +187,10 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
                 OutlinedTextField(
                     email, { email = it; if (com.kbhatiya999.jarvis.core.memory.GeminiLinks.isEmail(it)) settings.googleEmail = it }, label = { Text("Google email") }, placeholder = { Text("you@gmail.com") }, singleLine = true,
                     isError = !valid,
+                    colors = monolithFieldColors(), shape = RoundedCornerShape(8.dp),
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email), modifier = Modifier.fillMaxWidth(),
                 )
-                if (!valid) Hint("Enter a valid email address.", Ui.Bad)
+                if (!valid) Hint("Enter a valid email address.", look.red)
                 Hint(dev.freellm.Provider.entries.joinToString("   ") { p -> (if (settings.keyUsable(p)) "✓ " else "• ") + p.label + if (settings.key(p) == null && p.optional) " (optional)" else "" })
             },
         )
@@ -207,10 +212,10 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
                 fun use(v: String) { typed = v; settings.mcpUrl = v.trim(); if (v.isNotBlank()) settings.connectionMode = ConnectionMode.OAUTH }
                 val clip = remember { clipboardAddress(context) }
                 if (clip != null && typed != clip) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("In your clipboard: $clip", fontSize = 12.sp, color = Ui.Muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text("In your clipboard: $clip", fontSize = 12.sp, color = look.muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     AppButton("Use it", ButtonKind.Done, compact = true) { use(clip) }
                 }
-                OutlinedTextField(typed, { use(it) }, label = { Text("MCP address") }, placeholder = { Text("https://xxxx.mcp-instances.neo4j.io") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(typed, { use(it) }, label = { Text("MCP address") }, placeholder = { Text("https://xxxx.mcp-instances.neo4j.io") }, singleLine = true, colors = monolithFieldColors(), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth())
             },
             Step(line("sign_in.tool-authentication"), content = auraSite),
             Step(line("sign_in.sign-in"), ready = { settings.oauthSignedIn && settings.graphConnected },
@@ -267,7 +272,7 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
             Step(line("test.send-the-test")) {
                 var note by remember { mutableStateOf<String?>(null) }
                 ToGeminiTab(vm) // 36/2.3 the test is sent from the Gemini tab
-                note?.let { Hint(it, Ui.Bad) }
+                note?.let { Hint(it, look.red) }
             },
             Step(line("test.allow-then-check")) {
                 var result by remember { mutableStateOf<String?>(null) }
@@ -275,7 +280,7 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
                     result = "Checking…"
                     memory.checkGeminiTestAsync { ok, error -> result = when { ok == true -> "Gemini wrote to your memory. It works."; ok == false -> "Nothing yet. Approve in Gemini, then check again."; else -> "Could not check: $error" } }
                 }
-                result?.let { Hint(it, if (it.startsWith("Could not")) Ui.Bad else if (it.startsWith("Gemini wrote")) Ui.Ok else Ui.Muted) }
+                result?.let { Hint(it, if (it.startsWith("Could not")) look.red else if (it.startsWith("Gemini wrote")) look.go else look.muted) }
             },
         )
         SetupStepId.CONVERT -> listOf(Step(line("convert.convert-your-earlier-memory")) {})
@@ -285,6 +290,7 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
 /** The database step's body: what the database holds and the one thing to do about it, as compact buttons. */
 @Composable
 private fun DatabaseContent(vm: JarvisViewModel) {
+    val look = LocalLook.current
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
     var busy by remember { mutableStateOf(false) }
@@ -300,9 +306,9 @@ private fun DatabaseContent(vm: JarvisViewModel) {
             busy = true; result = "Checking…"; memory.checkGraph { _, error -> busy = false; result = error?.let { "Failed: $it" } }
         }
     }
-    if (settings.graphLayout == "OLD") Hint("It holds your earlier Jarvis memory in the old layout. Nothing was deleted or changed.", Ui.Warn)
-    if (settings.graphLayout == "OTHER") Hint("It holds other data. The new layout needs an empty database of its own.", Ui.Warn)
-    result?.let { Hint(it, if (it.startsWith("Failed") || it.startsWith("Setup stopped")) Ui.Bad else Ui.Muted) }
+    if (settings.graphLayout == "OLD") Hint("It holds your earlier Jarvis memory in the old layout. Nothing was deleted or changed.", look.amber)
+    if (settings.graphLayout == "OTHER") Hint("It holds other data. The new layout needs an empty database of its own.", look.amber)
+    result?.let { Hint(it, if (it.startsWith("Failed") || it.startsWith("Setup stopped")) look.red else look.muted) }
 }
 
 /** An address that looks like an Aura MCP address in the clipboard, or null. Reading the clipboard is only done when this step is shown. */

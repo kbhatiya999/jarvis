@@ -1,10 +1,21 @@
 package com.kbhatiya999.jarvis.living
 
+import androidx.compose.foundation.background
+
+import androidx.compose.ui.draw.clip
+
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.style.TextOverflow
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -39,32 +50,73 @@ fun ParaPane(host: LivingHost, modifier: Modifier = Modifier, openFolder: String
     var opened by remember(openFolder) { mutableStateOf(openFolder?.let { id -> Pillar.entries.firstNotNullOfOrNull { p -> LivingV2.reads.folders(p).firstOrNull { it.id == id } } }) }
     var moving by remember { mutableStateOf<FolderRow?>(null) }
     var extracting by remember { mutableStateOf<FolderRow?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // 92/2.4 every opened folder goes to the front of the recent list the arc's ring 3 shows
+    androidx.compose.runtime.LaunchedEffect(opened?.id) { opened?.id?.let { RecentFolders.add(context, it) } }
+    // 92/2.4 a folder asked for from ring 3 ("Folder:id"): its pillar's page, then the folder itself
+    val ask = LocalPageAsk.current
+    androidx.compose.runtime.LaunchedEffect(ask?.id) {
+        val a = ask ?: return@LaunchedEffect
+        if (!a.name.startsWith("Folder:")) return@LaunchedEffect
+        val id = a.name.removePrefix("Folder:")
+        val f = Pillar.entries.firstNotNullOfOrNull { p -> LivingV2.reads.folders(p).firstOrNull { it.id == id } }
+        a.done()
+        if (f != null) { pages.scrollToPage(Pillar.entries.indexOf(f.pillar)); opened = f }
+    }
 
-    SwipePages(names, pages, modifier) { name ->
-        val pillar = Pillar.entries.first { it.label == name }
-        val folders = remember(stamp, tick, pillar) { LivingV2.reads.folders(pillar) }
-        PageScroll {
-        if (pillar == Pillar.PROJECTS) LivingCard(onClick = { host.open(LivingRoute.Search) }) { Text("Search all four, Archive included", style = LivingType.body, color = look.muted) }
-        LayerTag(when (pillar) { Pillar.PROJECTS -> Layer.PROJECTS; Pillar.AREAS -> Layer.AREAS; else -> Layer.REFERENCE })
-        if (pillar == Pillar.PROJECTS) Text("Only projects with notes or links have a folder.", style = LivingType.small, color = look.muted)
-        if (folders.isEmpty()) LivingCard { Text("Nothing here yet.", style = LivingType.body, color = look.muted) }
-        folders.forEach { f ->
+    androidx.compose.foundation.layout.Box(modifier) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // 92/3.27 one vault-level search row above the four-pillar pager (not floating over Areas standards, not repeated per pillar)
+            val searchShape = RoundedCornerShape(24.dp)
             Row(
-                Modifier.fillMaxWidth().clickable(role = Role.Button) { opened = f }.padding(vertical = 8.dp),
+                Modifier
+                    .clip(searchShape)
+                    .background(look.card)
+                    .livingOutline(look.line, searchShape)
+                    .clickable(role = Role.Button, onClickLabel = "Search PARA") { host.open(LivingRoute.Search) }
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text(safe(f.title), style = LivingType.body, color = look.text)
-                    if (!stealth) {
-                        val sub = listOfNotNull(f.standard?.let { "Standard: $it" }, "${f.notes} notes".takeIf { f.notes > 0 }, "${f.links} links".takeIf { f.links > 0 }, f.status?.takeIf { pillar == Pillar.ARCHIVE }).joinToString(" · ")
-                        if (sub.isNotEmpty()) Text(sub, style = LivingType.small, color = look.muted)
-                        f.pending?.let { Text(it, style = LivingType.small, color = look.amber) }
-                    }
-                }
-                LivingCompactButton("Move") { moving = f }
+                Text("🔍", style = LivingType.small)
+                Text("Search all four, Archive included", style = LivingType.body, color = look.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-        }
+            SwipePages(names, pages, Modifier.weight(1f).fillMaxWidth()) { name ->
+                val pillar = Pillar.entries.first { it.label == name }
+                val folders = remember(stamp, tick, pillar) { LivingV2.reads.folders(pillar) }
+                PageScroll {
+                    LayerTag(when (pillar) { Pillar.PROJECTS -> Layer.PROJECTS; Pillar.AREAS -> Layer.AREAS; else -> Layer.REFERENCE })
+                    if (pillar == Pillar.PROJECTS) Text("Only projects with notes or links have a folder.", style = LivingType.small, color = look.muted)
+                    if (folders.isEmpty()) LivingCard { Text("Nothing here yet.", style = LivingType.body, color = look.muted) }
+                    folders.forEach { f ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable(role = Role.Button) { opened = f }.padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(safe(f.title), style = LivingType.body, color = look.text)
+                                if (!stealth) {
+                                    // 92/3.24 + 92/3.31 Archive folders use only paused / done / dropped / archived
+                                    val archiveBadge = if (pillar == Pillar.ARCHIVE) when (f.status) {
+                                        "waiting", "paused" -> "paused"
+                                        "done" -> "done"
+                                        "dropped", "declined", "lapsed" -> "dropped"
+                                        else -> "archived"
+                                    } else null
+                                    val sub = listOfNotNull(f.standard?.let { "Standard: $it" }, "${f.notes} notes".takeIf { f.notes > 0 }, "${f.links} links".takeIf { f.links > 0 }, archiveBadge).joinToString(" · ")
+                                    if (sub.isNotEmpty()) Text(sub, style = LivingType.small, color = look.muted)
+                                    f.pending?.let { Text(it, style = LivingType.small, color = look.amber) }
+                                }
+                            }
+                            LivingCompactButton("Move") { moving = f }
+                        }
+                    }
+                    // 92/3.27 shrink bottom spacer now that the floating pill is gone, keeping orb clearance below PageScroll's PILL_ROOM
+                    Spacer(Modifier.height(24.dp))
+                }
+            }
         }
     }
     opened?.let { f -> FolderSheet(f, host, onMove = { moving = f; opened = null }, onExtract = { extracting = f; opened = null }, onClose = { opened = null; tick++ }) }
@@ -120,8 +172,9 @@ private fun FolderSheet(f: FolderRow, host: LivingHost, onMove: () -> Unit, onEx
     }
 }
 
+// 92/3.29 internal so LivingSearchPane can open the same PARA move sheet on archived folder hits
 @Composable
-private fun MoveSheet(f: FolderRow, onPick: (Pillar) -> Unit, onClose: () -> Unit) {
+internal fun MoveSheet(f: FolderRow, onPick: (Pillar) -> Unit, onClose: () -> Unit) {
     val look = LocalLook.current
     ParaSheet(onClose) {
         LayerTag(Layer.REFERENCE)

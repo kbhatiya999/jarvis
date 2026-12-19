@@ -39,6 +39,14 @@ interface HandOffHost {
     /** 54/1.1 Opens Gemini Skills on the web as the chosen account and runs Accessibility automation to delete (if installed) and recreate the skill with [name], [description], and [instructions]. */
     fun recreateSkillOnWeb(name: String, description: String, instructions: String): String = "This device cannot open Gemini."
 
+    /** 103/1.3 Recreates several skills one after another in the same Chrome page; each one's outcome is kept in the settings (`skillRecreate`), so one that fails can be run again alone. */
+    fun recreateSkillsOnWeb(items: List<SkillItem>): String = "This device cannot open Gemini."
+
+    /** 103/1.5 Opens Gemini Skills in Chrome and reads which of [names] are installed (MemorySettings.skillInGemini); changes nothing. */
+    fun checkSkillsOnWeb(names: List<String>): String = "This device cannot open Gemini."
+
+    data class SkillItem(val name: String, val description: String, val instructions: String)
+
     /** 36/3.1 Offers the Gemini tab instead of opening Gemini (a notification whose tap opens the tab, where the one hand-off action is); [waiting] is how many requests wait. Returns one line to tell the person. */
     fun offerTab(waiting: Int): String = "This device cannot open Gemini."
 

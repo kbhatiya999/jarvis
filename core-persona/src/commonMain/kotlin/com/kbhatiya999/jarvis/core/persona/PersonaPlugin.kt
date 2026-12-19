@@ -13,7 +13,7 @@ import kotlinx.serialization.json.intOrNull
 
 /**
  * Plan 75 (#32): Extensible multi-persona plugin contract.
- * Each plugin bundles visual theme tokens, rotating visual query config, 3-tier audio vault + TTS prosody,
+ * Each plugin bundles visual theme tokens, local visual rotation config, Audio Vault + TTS prosody,
  * speaking cadence + motivational decision lenses, and voice-switch triggers.
  */
 data class PersonaThemeSpec(
@@ -26,14 +26,11 @@ data class PersonaThemeSpec(
 }
 
 data class PersonaPhotoSpec(
-    val wikimediaQuery: String? = null,
     val rotationSeconds: Int = 60,
     val fallbackLabel: String = "Stage",
 )
 
 data class PersonaAudioSpec(
-    val archiveQuery: String? = null,
-    val wikimediaAudioQuery: String? = null,
     val ttsRate: Float = 1.0f,
     val ttsPitch: Float = 1.0f,
     val sampleCatchphrases: List<String> = emptyList(),
@@ -141,21 +138,21 @@ object PersonaPluginRegistry {
         builtIn = true,
     )
 
-    /** Built-in Plugin #1: Michael Jackson ("mj") — Midnight Stage palette, Commons rotator, 3-tier Audio Vault, and 5-lens showman coaching filter. */
+    /** Built-in Plugin #1: Martin James ("mj") — Midnight Stage palette, local visuals, Audio Vault, and 5-lens showman coaching filter. */
     val MJ = PersonaPlugin(
         id = MJ_ID,
-        displayName = "Michael Jackson",
+        displayName = "Martin James",
         badgeLabel = "MJ MODE",
-        subtitle = "Midnight Stage theme, Wikimedia visuals, 3-tier Audio Vault, & 5-lens showman coaching",
+        subtitle = "Midnight Stage theme, local visuals, Audio Vault, & 5-lens showman coaching",
         voiceTriggers = listOf(
             "mj mode",
             "turn on mj mode",
             "enable mj mode",
             "activate mj mode",
-            "michael jackson mode",
-            "michael jackson",
+            "martin james mode",
+            "martin james",
             "switch persona to mj",
-            "switch persona to michael jackson",
+            "switch persona to martin james",
         ),
         theme = PersonaThemeSpec(
             id = "persona-mj-stage",
@@ -187,13 +184,10 @@ object PersonaPluginRegistry {
             ),
         ),
         photo = PersonaPhotoSpec(
-            wikimediaQuery = "Michael Jackson filetype:bitmap",
             rotationSeconds = 60,
             fallbackLabel = "MJ Stage",
         ),
         audio = PersonaAudioSpec(
-            archiveQuery = "Michael Jackson interview OR Moonwalk OR Thriller",
-            wikimediaAudioQuery = "Michael Jackson filetype:audio",
             ttsRate = 1.05f,
             ttsPitch = 1.06f,
             sampleCatchphrases = listOf(
@@ -204,7 +198,7 @@ object PersonaPluginRegistry {
             ),
         ),
         prompt = PersonaPromptSpec(
-            styleInstructions = "Adopt a gentle, humble, soft-spoken perfectionist showman cadence (light natural warmth and stage craft metaphors only when natural). You are an AI coach, never Michael Jackson: do not imitate his exclamations, do not claim his memories, and never present a sentence as something he said. Keep wake-up and shutdown replies strictly 1-2 words max. NEVER invent facts, and preserve ALL exact graph node codes (e.g. TASK-12, PROJECT-10, ROUTINE-1) and verbatim [said] Event quotes untouched.",
+            styleInstructions = "Adopt a gentle, humble, soft-spoken perfectionist showman cadence (light natural warmth and stage craft metaphors only when natural). You are an AI coach, never Martin James: do not imitate his exclamations, do not claim his memories, and never present a sentence as something he said. Keep wake-up and shutdown replies strictly 1-2 words max. NEVER invent facts, and preserve ALL exact graph node codes (e.g. TASK-12, PROJECT-10, ROUTINE-1) and verbatim [said] Event quotes untouched.",
             decisionLenses = listOf(
                 "Mastery & Rehearsal: treat daily reps and routines as rehearsals before showtime.",
                 "Showtime Polish vs. Low-Stakes Delegation: spend perfectionism on high-leverage work; keep low-stakes chores lightweight or parked.",
@@ -214,14 +208,6 @@ object PersonaPluginRegistry {
             ),
         ),
         gifs = PersonaGifSpec(
-            buckets = mapOf(
-                PersonaGifPurpose.WAKE_GREETING to listOf("Michael Jackson filetype:gif", "dance hat tip filetype:gif"),
-                PersonaGifPurpose.CELEBRATION_DONE to listOf("moonwalk filetype:gif", "stage dance celebration filetype:gif"),
-                PersonaGifPurpose.URGENCY_NUDGE to listOf("clock ticking hourglass filetype:gif", "Thriller filetype:gif"),
-                PersonaGifPurpose.FOCUS_REHEARSAL to listOf("stage spotlight rehearsal filetype:gif", "microphone stage filetype:gif"),
-                PersonaGifPurpose.CALM_RECOVERY to listOf("candlelight peaceful filetype:gif", "stars night calm filetype:gif"),
-                PersonaGifPurpose.RANDOM_STAGE to listOf("Michael Jackson filetype:gif", "moonwalk filetype:gif", "stage spotlight filetype:gif"),
-            ),
             randomIntervalSec = 45,
         ),
         uiCopy = PersonaUiCopySpec(
@@ -233,41 +219,7 @@ object PersonaPluginRegistry {
             nowBannerTag = "Showtime Ready",
             queueActionLabel = "Cue the Stage",
         ),
-        seedVideoNotes = listOf(
-            VideoClipNote(
-                id = "mj-oxford-union",
-                title = "Oxford Union Address (Heart & Curiosity)",
-                videoUrlOrUri = "https://archive.org/search?query=Michael+Jackson+Oxford+Union+mediatype%3Amovies",
-                startMs = 12_000L,
-                endMs = 20_000L,
-                focusType = VideoClipFocus.INTERVIEW,
-                purposeTag = PersonaGifPurpose.CALM_RECOVERY,
-                note = "Close-up vulnerable reflection on listening, healing, and childlike wonder.",
-                builtIn = true,
-            ),
-            VideoClipNote(
-                id = "mj-stage-moonwalk",
-                title = "Live Stage Moonwalk Spin Cue",
-                videoUrlOrUri = "https://archive.org/search?query=Michael+Jackson+live+stage+mediatype%3Amovies",
-                startMs = 45_000L,
-                endMs = 51_000L,
-                focusType = VideoClipFocus.DANCE,
-                purposeTag = PersonaGifPurpose.CELEBRATION_DONE,
-                note = "Toe-stand & spin punctuation for task completion celebration GIF.",
-                builtIn = true,
-            ),
-            VideoClipNote(
-                id = "mj-fedora-lean",
-                title = "Spotlight Fedora Tip Greeting",
-                videoUrlOrUri = "https://commons.wikimedia.org/w/index.php?search=Michael+Jackson+filetype:video",
-                startMs = 2_000L,
-                endMs = 6_500L,
-                focusType = VideoClipFocus.FACE,
-                purposeTag = PersonaGifPurpose.WAKE_GREETING,
-                note = "Portrait close-up wake greeting clip before handing off to Jarvis.",
-                builtIn = true,
-            ),
-        ),
+        seedVideoNotes = emptyList(),
         builtIn = true,
     )
 
@@ -319,7 +271,7 @@ object PersonaPluginRegistry {
 
     /**
      * Plan 75 (#32): Strict matcher for typed Chat persona-switch commands inside `Memory.askNow`.
-     * Matches explicit switch commands (e.g. `"turn on MJ mode"`, `"Michael Jackson mode"`,
+     * Matches explicit switch commands (e.g. `"turn on MJ mode"`, `"Martin James mode"`,
      * `"switch persona to mj"`, `"turn off MJ mode"`, `"default persona"`) without hijacking
      * unrelated longer questions.
      */
@@ -411,7 +363,6 @@ object PersonaPluginRegistry {
 
         val photo = (obj["photo"] as? JsonObject)?.let { pObj ->
             PersonaPhotoSpec(
-                wikimediaQuery = pObj.strOrNull("wikimediaQuery")?.trim()?.takeIf { it.isNotEmpty() },
                 rotationSeconds = ((pObj["rotationSeconds"] as? JsonPrimitive)?.intOrNull ?: 60).coerceIn(10, 600),
                 fallbackLabel = pObj.strOrNull("fallbackLabel")?.trim()?.takeIf { it.isNotEmpty() } ?: displayName,
             )
@@ -419,8 +370,6 @@ object PersonaPluginRegistry {
 
         val audio = (obj["audio"] as? JsonObject)?.let { aObj ->
             PersonaAudioSpec(
-                archiveQuery = aObj.strOrNull("archiveQuery")?.trim()?.takeIf { it.isNotEmpty() },
-                wikimediaAudioQuery = aObj.strOrNull("wikimediaAudioQuery")?.trim()?.takeIf { it.isNotEmpty() },
                 ttsRate = ((aObj["ttsRate"] as? JsonPrimitive)?.floatOrNull ?: 1.0f).coerceIn(0.6f, 1.6f),
                 ttsPitch = ((aObj["ttsPitch"] as? JsonPrimitive)?.floatOrNull ?: 1.0f).coerceIn(0.6f, 1.6f),
                 sampleCatchphrases = (aObj["sampleCatchphrases"] as? JsonArray)

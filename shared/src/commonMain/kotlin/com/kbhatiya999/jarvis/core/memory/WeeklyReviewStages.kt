@@ -44,7 +44,7 @@ object WeeklyReviewStages {
         }
 
         val currentDetails = buildList {
-            add("Projects List: $activeProjects / $projectCap active ($stalledProjectsCount Stalled)")
+            add("Projects List: $activeProjects active ($stalledProjectsCount Stalled)")
             add("Waiting For: $waitingForCount")
             if (stuckCount > 0) add("Slipped Hard Landscape deadlines: $stuckCount")
             if (migrateCount > 0) add("Repeatedly deferred (>=3x): $migrateCount")

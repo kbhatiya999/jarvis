@@ -29,6 +29,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
+import com.kbhatiya999.jarvis.living.LocalLook
 
 /** Settings › Self-check: a tick or a cross for each link the "Hey Google" wake needs, with how to fix it. */
 @Composable
@@ -71,18 +72,19 @@ fun CheckScreen(vm: JarvisViewModel) {
     // 37/2.8 one page of two blocks: the checks (a tick line each, a failing one with its fix) and the test notification.
     Page("Self-check", onBack = { vm.closeScreen() }) {
         // 35/2.5: a check that works is one tick line; only a check that fails shows its detail and its fix, as a compact button at the right of its row.
+        val look = LocalLook.current
         val failing = checks.count { it.ok == false }
         Block("Checks") {
-            Text(if (failing == 0) "Every link \"Hey Google\" needs works." else "$failing to fix. The list updates when you come back.", color = if (failing == 0) Ui.Ok else Ui.Warn, fontSize = 14.sp)
+            Text(if (failing == 0) "Every link \"Hey Google\" needs works." else "$failing to fix. The list updates when you come back.", color = if (failing == 0) look.go else look.amber, fontSize = 14.sp)
             checks.forEach { c ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             "${when (c.ok) { true -> "✓"; false -> "✗"; null -> "•" }}  ${c.title}",
                             fontWeight = FontWeight.Bold, fontSize = 14.sp,
-                            color = when (c.ok) { true -> Ui.Ok; false -> Ui.Bad; null -> Ui.Muted },
+                            color = when (c.ok) { true -> look.go; false -> look.red; null -> look.muted },
                         )
-                        if (c.ok != true) Text(c.detail, color = Ui.Muted, fontSize = 13.sp)
+                        if (c.ok != true) Text(c.detail, color = look.muted, fontSize = 13.sp)
                     }
                     if (c.ok != true && c.fix != null && c.fixLabel != null) AppButton(c.fixLabel, ButtonKind.Secondary, compact = true, onClick = c.fix)
                 }
@@ -90,7 +92,7 @@ fun CheckScreen(vm: JarvisViewModel) {
         }
         Block("Test notification") {
             AppButton(if (testing) "Testing…" else "Run test", ButtonKind.Primary, enabled = !testing, compact = true) { testResult = null; testing = true }
-            testResult?.let { Text(it, color = Ui.Muted, fontSize = 13.sp) }
+            testResult?.let { Text(it, color = look.muted, fontSize = 13.sp) }
             Hint("Results are also in the log (Settings › Logs).")
         }
     }

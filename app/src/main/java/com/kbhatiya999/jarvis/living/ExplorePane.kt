@@ -273,13 +273,12 @@ fun ExplorePane(host: LivingHost, modifier: Modifier = Modifier) {
             }
         }
 
-        // Compact More block keeping access to Journal, Weekly review, Reference notes, and Hand over
+        // 92/3.24 Compact More block keeping access to Journal, Weekly review, and Hand over (Reference removed from normal nav)
         LivingCard {
             LayerTag(Layer.REFERENCE)
             LivingButtons {
                 LivingButton("Journal") { host.open(LivingRoute.Journal) }
                 LivingButton("Weekly review") { host.open(LivingRoute.Review) }
-                LivingButton("Reference notes") { host.open(LivingRoute.List(ListKind.REFERENCE)) }
                 LivingButton("Hand over", tone = LivingTone.MOVE) { host.open(LivingRoute.Handover) }
             }
         }
@@ -557,7 +556,7 @@ internal fun NotThisSheet(
 }
 
 /**
- * 84/4.1 Shared list page (still used for `Reference notes` via `LivingRoute.List(ListKind.REFERENCE)`).
+ * 84/4.1 Shared list page. 92/3.31: `ListKind.REFERENCE` is retired and unreachable from navigation; kept so existing code compiles.
  */
 @Composable
 fun ListPane(kind: ListKind, host: LivingHost, modifier: Modifier = Modifier) {
@@ -572,7 +571,7 @@ fun ListPane(kind: ListKind, host: LivingHost, modifier: Modifier = Modifier) {
     val itemCount = remember(sections) { sections.sumOf { it.rows.size } }
 
     Column(
-        modifier.verticalScroll(rememberScrollState()),
+        modifier.verticalScroll(rememberScrollState()).padding(top = 12.dp), // 92/3.25 match shell top padding so heading is never clipped
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         LivingHeader(

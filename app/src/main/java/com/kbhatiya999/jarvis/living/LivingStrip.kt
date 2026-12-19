@@ -102,6 +102,17 @@ fun JarvisStrip(vm: JarvisViewModel, host: LivingHost, captureOnly: Boolean = fa
             }
             second?.let { Text(it, style = LivingType.small, color = look.muted, maxLines = if (clash != null) 2 else 1, overflow = TextOverflow.Ellipsis) }
         }
+        // 90/3.1 Jarvis offers the zoom that fits the moment; one tap opens it, Not now hides it for the day
+        val offer = viewOffer(calendar)
+        var offerGone by remember(today, offer) { mutableStateOf(offer == null || prefs.getBoolean("offer_${today}_${offer.second}", false)) }
+        if (offer != null && !offerGone && !wake.awake && !captureOnly) {
+            fun gone() { prefs.edit().putBoolean("offer_${today}_${offer.second}", true).apply(); offerGone = true }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(offer.first, style = LivingType.small, color = look.muted, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                LivingCompactButton("Show ${offer.second.lowercase()}", highlighted = true) { gone(); vm.showPage(com.kbhatiya999.jarvis.core.Screens.CALENDAR, offer.second) }
+                LivingCompactButton("Not now") { gone() }
+            }
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (next != null && !captureOnly) {
                 LivingButton("Start", primary = true, tone = LivingTone.GO, icon = "▶") { host.note(host.actions.move(next.id, "today")); tick++ }
@@ -126,6 +137,19 @@ fun JarvisStrip(vm: JarvisViewModel, host: LivingHost, captureOnly: Boolean = fa
         val passes = prefs.getInt("not_${row.id}", 0) + 1
         LaunchedEffect(row.id) { if (passes >= 3) host.beat("No shame. Shrink it, move it, or say what is in the way.") }
         NotThisSheet(row, host, onUpdated = { tick++ }, onClose = { prefs.edit().putInt("not_${row.id}", passes).apply(); skipped = "$skipped|${row.id}"; notThis = null }, stuck = passes >= 3)
+    }
+}
+
+/** 90/3.1 The calendar zoom worth offering now, as the line and the page: the week from Sunday 5 pm to Monday noon, the month on its last two days and its first. */
+internal fun viewOffer(now: java.util.Calendar): Pair<String, String>? {
+    val dow = now.get(java.util.Calendar.DAY_OF_WEEK)
+    val hour = now.get(java.util.Calendar.HOUR_OF_DAY)
+    val dom = now.get(java.util.Calendar.DAY_OF_MONTH)
+    val last = now.getActualMaximum(java.util.Calendar.DAY_OF_MONTH)
+    return when {
+        (dow == java.util.Calendar.SUNDAY && hour >= 17) || (dow == java.util.Calendar.MONDAY && hour < 12) -> "A new week. Look at it whole?" to "Week"
+        dom >= last - 1 || dom == 1 -> "The month is turning. See the month?" to "Month"
+        else -> null
     }
 }
 

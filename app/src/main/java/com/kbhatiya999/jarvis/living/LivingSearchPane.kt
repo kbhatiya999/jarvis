@@ -1,13 +1,16 @@
 package com.kbhatiya999.jarvis.living
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -23,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
@@ -49,13 +53,21 @@ fun LivingSearchPane(host: LivingHost, modifier: Modifier = Modifier) {
     var refreshTick by remember { mutableIntStateOf(0) }
     val stamp = LocalDataStamp.current
     var activeRow by remember { mutableStateOf<ListRow?>(null) }
+    var movingFolder by remember { mutableStateOf<FolderRow?>(null) }
+    var capturedQuery by remember { mutableStateOf<String?>(null) }
 
     val trimmed = query.trim()
     val results = remember(trimmed, refreshTick, stamp) {
         if (trimmed.isEmpty()) emptyList() else host.reads.search(trimmed)
     }
+    // 92/3.29 single sync-blocker check shared with Calendar, plus archived PARA folders for Move
+    val syncBlocker = remember(refreshTick, stamp, stealth) { syncBlocked(host.reads, stealth = stealth) }
+    val archiveFolders = remember(results, refreshTick, stamp) {
+        if (results.none { it.archived }) emptyMap()
+        else LivingV2.reads.folders(Pillar.ARCHIVE).associateBy { it.id }
+    }
 
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    // 92/3.19 no keyboard until the field is tapped
 
     Column(
         modifier.verticalScroll(rememberScrollState()),
@@ -73,14 +85,14 @@ fun LivingSearchPane(host: LivingHost, modifier: Modifier = Modifier) {
             ) {
                 Box(Modifier.weight(1f)) {
                     if (query.isEmpty()) {
-                        Text("Search titles, tasks, notes…", style = LivingType.body, color = look.muted)
+                        Text("Search titles, tasks, notes, Archive…", style = LivingType.body, color = look.muted)
                     }
                     BasicTextField(
                         value = query,
-                        onValueChange = { query = it },
+                        onValueChange = { query = it; capturedQuery = null },
                         singleLine = true,
                         textStyle = LivingType.body.copy(color = look.text),
-                        cursorBrush = SolidColor(look.accent),
+                        cursorBrush = SolidColor(look.text),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                         modifier = Modifier
@@ -91,6 +103,7 @@ fun LivingSearchPane(host: LivingHost, modifier: Modifier = Modifier) {
                 if (query.isNotEmpty()) {
                     LivingButton("Clear") {
                         query = ""
+                        capturedQuery = null
                         focusManager.clearFocus()
                     }
                 }
@@ -100,17 +113,41 @@ fun LivingSearchPane(host: LivingHost, modifier: Modifier = Modifier) {
         if (trimmed.isEmpty()) {
             LivingCard {
                 Text(
-                    "Type a word or code to search across your cached tasks, projects, appointments and notes.",
+                    // 92/3.28 empty state copy naming all searchable kinds + voice
+                    "Search tasks, projects, calendar, notes, and Archive, or ask by voice.",
                     style = LivingType.body,
                     color = look.muted,
                 )
             }
         } else if (results.isEmpty()) {
+            // 92/3.28 + 92/3.29 zero-results copy in Jarvis's voice (sync-blocker aware, stealth-safe) + direct In-Tray capture
+            val shownQuery = if (stealth) "your search" else "\"$trimmed\""
+            val emptyMessage = if (syncBlocker != null) {
+                "No local match for $shownQuery. Sync is paused ($syncBlocker), so newer memory items are not here yet."
+            } else {
+                "Nothing matched $shownQuery in active items or Archive. Capture it to In-Tray?"
+            }
             LivingCard {
-                Text("Nothing matches \"$trimmed\".", style = LivingType.body, color = look.muted)
+                Text(emptyMessage, style = LivingType.body, color = look.muted)
+                if (capturedQuery == trimmed) {
+                    Text(
+                        "Captured to In-Tray.",
+                        style = LivingType.small,
+                        color = look.go,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
                 LivingButtons {
+                    if (capturedQuery != trimmed) {
+                        LivingButton("Capture") {
+                            host.note(host.actions.capture(trimmed))
+                            capturedQuery = trimmed
+                            focusManager.clearFocus()
+                        }
+                    }
                     LivingButton("Clear search") {
                         query = ""
+                        capturedQuery = null
                         focusManager.clearFocus()
                     }
                 }
@@ -120,14 +157,17 @@ fun LivingSearchPane(host: LivingHost, modifier: Modifier = Modifier) {
                 Text(
                     "${results.size} ${if (results.size == 1) "match" else "matches"}",
                     style = LivingType.small,
-                    color = look.accent,
+                    color = look.muted,
                     modifier = Modifier.padding(bottom = 2.dp),
                 )
                 results.forEach { row ->
+                    val archivedFolder = if (row.archived) archiveFolders[row.id] else null
                     HighlightedSearchRow(
                         row = row,
                         query = trimmed,
                         stealth = stealth,
+                        pendingMove = if (stealth) null else archivedFolder?.pending,
+                        onMove = archivedFolder?.let { folder -> { movingFolder = folder } },
                         onClick = {
                             if (row.opensProject) host.open(LivingRoute.Project(row.id))
                             else activeRow = row
@@ -146,6 +186,20 @@ fun LivingSearchPane(host: LivingHost, modifier: Modifier = Modifier) {
             onClose = { activeRow = null },
         )
     }
+
+    movingFolder?.let { f ->
+        MoveSheet(
+            f = f,
+            onPick = { to ->
+                movingFolder = null
+                if (to != f.pillar) {
+                    host.note(LivingV2.actions.moveTo(f.id, to))
+                    refreshTick++
+                }
+            },
+            onClose = { movingFolder = null },
+        )
+    }
 }
 
 @Composable
@@ -153,12 +207,10 @@ private fun HighlightedSearchRow(
     row: ListRow,
     query: String,
     stealth: Boolean,
+    pendingMove: String? = null,
+    onMove: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
-    if (stealth) {
-        LivingRow(row.title, null, row.trailing, onClick)
-        return
-    }
     val look = LocalLook.current
     val tokens = remember(query) {
         query.split(Regex("\\s+")).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
@@ -166,25 +218,56 @@ private fun HighlightedSearchRow(
     val hasHit = remember(row.title, row.detail, tokens) {
         tokens.any { row.title.contains(it, ignoreCase = true) || (row.detail?.contains(it, ignoreCase = true) == true) }
     }
-    if (!hasHit) {
+    if (!stealth && !hasHit && !row.archived) {
         LivingRow(row.title, row.detail, row.trailing, onClick)
         return
     }
-    val style = SpanStyle(color = look.accent, fontWeight = FontWeight.Medium)
+    val style = SpanStyle(color = look.text, fontWeight = FontWeight.Bold)
+    val titleText = if (!stealth && hasHit) highlightMatches(row.title, tokens, style) else AnnotatedString(safe(row.title))
+    val detailText = if (stealth) null else row.detail?.let { if (hasHit) highlightMatches(it, tokens, style) else AnnotatedString(it) }
     Row(
         Modifier
             .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onClick)
             .padding(vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Text(highlightMatches(row.title, tokens, style), style = LivingType.body, color = look.text)
-            row.detail?.let { d ->
-                Text(highlightMatches(d, tokens, style), style = LivingType.small, color = look.muted)
-            }
+            Text(titleText, style = LivingType.body, color = look.text)
+            detailText?.let { Text(it, style = LivingType.small, color = look.muted) }
+            pendingMove?.let { Text(it, style = LivingType.small, color = look.amber) }
+        }
+        // 92/3.24 distinct badge for archived search hits
+        if (row.archived) {
+            Text(
+                "Archived",
+                style = LivingType.small,
+                color = look.amber,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(99.dp))
+                    .background(look.amber.copy(alpha = 0.14f))
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            )
         }
         row.trailing?.let { Text(it, style = LivingType.body, color = look.muted) }
+        // 92/3.29 + 92/3.31 quiet borderless Move for archived PARA folders (reuses MoveSheet; non-folders show no Move; >= 40dp touch target)
+        if (row.archived && onMove != null) {
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 40.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(role = Role.Button, onClickLabel = "Move") { onMove() }
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "Move",
+                    style = LivingType.small.copy(fontWeight = FontWeight.Medium),
+                    color = look.muted,
+                )
+            }
+        }
     }
 }
 

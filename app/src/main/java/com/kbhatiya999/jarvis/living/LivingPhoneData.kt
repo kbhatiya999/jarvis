@@ -344,6 +344,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                 trailing = ParaTree.kindOf(a),
                 actionable = false,
                 body = a.body,
+                archived = true,
             )
         }
 
@@ -358,9 +359,25 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         )
     }
 
-    override fun inboxCount(): Int {
-        val ws = memory.currentWorkingSet()
-        return maxOf(inboxRows(ws).size, (ws?.unsortedRaw ?: 0) + (ws?.unsortedInbox ?: 0))
+    // 92/3.24 single source for In-Tray count across InTrayPane, TopBar, Arc Clarify badge, Coach and ReviewStepper
+    override fun inboxCount(): Int =
+        (LivingV2.reads as? V2Phone)?.trayItems()?.size
+            ?: inboxRows(memory.currentWorkingSet()).count { !it.id.startsWith("inbox:") }
+
+    // 92/3.24 single source for the Stage 1 ("Get Clear") summary shown on Coach and Review lists
+    private fun clearSummary(nowMs: Long): String {
+        val trayCount = inboxCount()
+        val overdueCount = calendarDay(clock.localDate(nowMs)).missedHardDeadlines.size
+        val staleCount = memory.staleClarifyItems().size
+        return if (trayCount == 0 && overdueCount == 0 && staleCount == 0) {
+            "In-Tray clear"
+        } else {
+            listOfNotNull(
+                "$trayCount in In-Tray",
+                "$overdueCount overdue".takeIf { overdueCount > 0 },
+                "$staleCount stale".takeIf { staleCount > 0 },
+            ).joinToString(" · ")
+        }
     }
 
     override fun projectsList(): List<ListRow> {
@@ -444,8 +461,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         val cat = memory.livingCatalogue().filter { !it.archived }
         val snoozed = activeSnoozeIds(nowMs)
 
-        val inboxRows = inboxRows(ws)
-        val inboxCount = maxOf(inboxRows.size, (ws?.unsortedRaw ?: 0) + (ws?.unsortedInbox ?: 0))
+        val inboxCount = inboxCount()
 
         val activeTasks = activeNextActionEntries(cat, snoozed)
         val deskCount = activeTasks.count { it.fit == "desk" }
@@ -464,11 +480,8 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         val projects = cat.filter { "Project" in it.kinds && it.status in listOf(null, "active", "waiting") }
         val areas = cat.filter { "Area" in it.kinds }
 
-        val reviewStages = memory.weeklyReviewStages()
+        val clearDetail = clearSummary(nowMs)
         val reviewAttention = memory.readinessItems().size + memory.decideCards().size
-
-        val refEntries = referenceEntries(cat)
-        val journalCount = memory.journalEntries.value.size
 
         val nextDetail = when {
             activeTasks.isEmpty() -> "Nothing waiting"
@@ -476,6 +489,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         }
         val calDetail = if (datedCount == 0) "No dates" else "$datedCount dated"
 
+        // 92/3.24 Reference omitted from normal hub navigation; In-Tray and overdue counts use one source each
         return listOf(
             HubRow(ListKind.INBOX, inboxCount, if (inboxCount == 0) "Clear" else "$inboxCount to sort"),
             HubRow(ListKind.NEXT_ACTIONS, activeTasks.size, nextDetail),
@@ -485,12 +499,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
             HubRow(
                 ListKind.REVIEW,
                 reviewAttention.takeIf { it > 0 },
-                reviewStages.stages.firstOrNull()?.summary ?: "3-stage GTD check",
-            ),
-            HubRow(
-                ListKind.REFERENCE,
-                refEntries.size + journalCount,
-                "${refEntries.size} notes · $journalCount journal",
+                clearDetail,
             ),
         )
     }
@@ -658,7 +667,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                     ListRow(
                         id = "review:stage:$idx",
                         title = s.title,
-                        detail = s.summary,
+                        detail = if (idx == 0) clearSummary(nowMs) else s.summary,
                         trailing = null,
                     )
                 }
@@ -847,7 +856,8 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         val nowMs = jarvis.platform.nowMillis()
         val catById = memory.livingCatalogue().associateBy { it.id }
         val seen = HashSet<String>()
-        return memory.searchHere(q, privateAllowed = true, limit = 25).mapNotNull { hit ->
+        // 92/3.31 fetch 50 so many archived hits cannot crowd out active ones before keeping top 25
+        return memory.searchHere(q, privateAllowed = true, limit = 50).mapNotNull { hit ->
             val doc = hit.doc
             val id = doc.id ?: "hit:${doc.kind}:${doc.title.hashCode()}"
             if (!seen.add(id)) return@mapNotNull null
@@ -857,17 +867,19 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
             val detail = entry?.let {
                 listOfNotNull(it.home, it.dueMs?.let { ms -> shortWhen(ms, nowMs) }).joinToString(" · ").ifBlank { null }
             } ?: doc.text.takeIf { it.isNotBlank() && it != doc.title }?.take(80)
+            val isArchived = entry?.archived == true
             ListRow(
                 id = id,
                 title = doc.title,
                 detail = detail,
                 trailing = trailing,
                 opensProject = opensProject,
-                actionable = entry?.kinds?.any { it == "Task" || it == "Routine" || it == "Appointment" } == true,
+                actionable = !isArchived && entry?.kinds?.any { it == "Task" || it == "Routine" || it == "Appointment" } == true,
                 body = entry?.body,
                 matchedWords = hit.matchedWords,
+                archived = isArchived,
             )
-        }
+        }.sortedBy { it.archived }.take(25)
     }
 
     // ---- LivingActions ----

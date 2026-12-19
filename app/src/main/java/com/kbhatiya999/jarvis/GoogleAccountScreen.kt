@@ -8,7 +8,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import com.kbhatiya999.jarvis.living.LocalLook
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +37,7 @@ fun GoogleAccountScreen(vm: JarvisViewModel) {
 /** The Google users (the list, the default, add one, the guide): the page above and a section of Accounts (11/2.2). */
 @Composable
 internal fun GoogleUsersBlock(vm: JarvisViewModel) {
+    val look = LocalLook.current
     val settings = vm.jarvis.memory.settings.live()
     var email by remember { mutableStateOf("") }
     val valid = email.isBlank() || GeminiLinks.isEmail(email)
@@ -49,8 +52,8 @@ internal fun GoogleUsersBlock(vm: JarvisViewModel) {
                 if (i > 0) BlockDivider()
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f)) {
-                        Text(e, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                        if (default) Text("Default: Gemini opens as this account", color = Ui.Muted, fontSize = 13.sp)
+                        Text(e, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = look.text)
+                        if (default) Text("Default: Gemini opens as this account", color = look.muted, fontSize = 13.sp)
                     }
                     if (default) Chip("Default", ChipKind.Ok)
                 }
@@ -63,9 +66,10 @@ internal fun GoogleUsersBlock(vm: JarvisViewModel) {
             BlockTitle("Add a Google user")
             OutlinedTextField(
                 value = email, onValueChange = { email = it }, label = { Text("Email") }, placeholder = { Text("you@gmail.com") }, singleLine = true, isError = !valid,
+                colors = monolithFieldColors(), shape = RoundedCornerShape(8.dp),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth(),
             )
-            if (!valid) Hint("That does not look like an email address.", Ui.Bad)
+            if (!valid) Hint("That does not look like an email address.", look.red)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppButton("Add", ButtonKind.Done, enabled = email.isNotBlank() && valid) { if (settings.addGoogleEmail(email)) email = "" }
             }

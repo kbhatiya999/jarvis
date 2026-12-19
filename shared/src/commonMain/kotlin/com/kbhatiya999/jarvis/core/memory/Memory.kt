@@ -622,6 +622,23 @@ class Memory internal constructor(
         return host.recreateSkillOnWeb(spec.name, spec.description, instructions)
     }
 
+    private fun skillInstructions(spec: GeminiSkill.SkillSpec): String =
+        if (spec.name == GeminiSkill.NAME && (settings.convertStage == "FORMING" || settings.convertStage == "CHECKING")) GeminiSkill.convertInstructions() else spec.instructions()
+
+    /** 103/1.5 Reads Gemini's Skills page in Chrome and records which registered skills are installed there. */
+    fun checkSkillsInGemini(): String {
+        val host = handOffHost ?: return "This device cannot open Gemini."
+        return host.checkSkillsOnWeb(GeminiSkill.registry().map { it.name })
+    }
+
+    /** 103/1.3 Recreates every registered skill in Chrome, one after another; the outcome of each is in [MemorySettings.skillRecreate]. */
+    fun recreateAllSkills(): String {
+        val host = handOffHost ?: return "This device cannot open Gemini."
+        val specs = GeminiSkill.registry()
+        specs.forEach { settings.setSkillRecreate(it.name, "queued") }
+        return host.recreateSkillsOnWeb(specs.map { HandOffHost.SkillItem(it.name, it.description, skillInstructions(it)) })
+    }
+
     /** "Ask Gemini" with nothing pending: opens a new Gemini chat. */
     fun openGeminiEmpty(): String = copyWaiting(interactive = true)
 

@@ -35,6 +35,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.kbhatiya999.jarvis.StageArt
+import com.kbhatiya999.jarvis.cueEnergy
 import com.kbhatiya999.jarvis.persona.PersonaPacks
 import java.io.File
 import kotlin.math.abs
@@ -69,6 +70,9 @@ enum class Pose(val arms: FloatArray) {
     CALM(floatArrayOf(-28f, -72f, 28f, 72f)), DANCE(floatArrayOf(70f, -30f, -165f, -20f)),
 }
 
+/** 95/1.4 True while the persona's pictures are static stills that the stage moves in code (see [livingStill]). */
+const val STILLS_FIRST = true
+
 /** One player for the whole session, so the persona never restarts or blinks when the work layer changes. */
 @OptIn(UnstableApi::class)
 @Composable
@@ -84,12 +88,14 @@ fun PersonaLayer(personaId: String, look: LivingLook, cue: Cue, moving: Boolean,
     val context = LocalContext.current
     val art = remember(personaId, cue) { PersonaPacks.art(context, personaId, cue.purpose) }
     val idle = remember(personaId) { PersonaPacks.art(context, personaId, Cue.IDLE.purpose) }
-    val clip = art.clip ?: idle.clip
     val still = art.still ?: idle.still
+    // 95/1.4 Until the AI clips exist, the pack's still with motion in code is the persona; a pack clip plays only for the special move.
+    // Set STILLS_FIRST to false when the AI-made clips are installed and they should win again.
+    val clip = (art.clip ?: idle.clip)?.takeIf { !(STILLS_FIRST && still != null && cue != Cue.SPECIAL_MOVE) }
     Box(modifier.fillMaxSize().semantics { contentDescription = "${if (look.stage) "Persona" else look.name}, ${cue.name.lowercase().replace('_', ' ')}" }) {
         when {
             clip != null && clip.extension.equals("mp4", true) -> VideoLoop(player, clip, moving)
-            clip != null || still != null -> StageArt(still, clip, moving = moving, loop = true, fade = moving, description = if (look.stage) "Persona" else look.name)
+            clip != null || still != null -> StageArt(still, clip, moving = moving, loop = true, fade = moving, description = if (look.stage) "Persona" else look.name, energy = cueEnergy(cue), beatKey = cue)
             look.stage -> DrawnPersona(look, cue.pose, moving)
         }
     }

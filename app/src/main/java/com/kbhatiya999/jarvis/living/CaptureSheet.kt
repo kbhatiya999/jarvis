@@ -75,9 +75,8 @@ fun CaptureSheet(host: LivingHost, onClose: () -> Unit, modifier: Modifier = Mod
             shape = RoundedCornerShape(16.dp),
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Sentences,
-                imeAction = ImeAction.Done,
+                imeAction = ImeAction.Default, // 92/3.19 the key is a new line; Save is the button
             ),
-            keyboardActions = KeyboardActions(onDone = { submit() }),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = look.text,
                 unfocusedTextColor = look.text,

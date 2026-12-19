@@ -3,6 +3,9 @@ package com.kbhatiya999.jarvis.living
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -13,6 +16,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import com.kbhatiya999.jarvis.ANCHOR_KIND_ORDER
 import com.kbhatiya999.jarvis.AnchorDraft
 import com.kbhatiya999.jarvis.BandRoutineRow
@@ -20,10 +24,8 @@ import com.kbhatiya999.jarvis.JarvisViewModel
 import com.kbhatiya999.jarvis.PLAN_BANDS
 import com.kbhatiya999.jarvis.bandForAnchor
 import com.kbhatiya999.jarvis.bandForMinute
-import com.kbhatiya999.jarvis.codeTag
 import com.kbhatiya999.jarvis.core.memory.Basics
 import com.kbhatiya999.jarvis.core.memory.Candidate
-import com.kbhatiya999.jarvis.core.memory.Contract
 import com.kbhatiya999.jarvis.core.memory.LivingDay
 import com.kbhatiya999.jarvis.core.memory.Lookahead
 import com.kbhatiya999.jarvis.core.memory.RoutineSchedule
@@ -54,6 +56,7 @@ fun DayPlanPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
     var note by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableIntStateOf(0) }
     var draft by remember { mutableStateOf<AnchorDraft?>(null) }
+    var showOverlaps by remember { mutableStateOf(false) } // 92/3.25
     val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) vm.startDayPlanTalk() }
 
     val anchors = remember(tick, ws, settings) { memory.effectiveAnchors() }
@@ -101,6 +104,8 @@ fun DayPlanPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
     val hurdles = ws?.hurdles.orEmpty()
 
     fun run(action: suspend () -> String) { scope.launch { note = action(); tick++ } }
+    // 92/3.25 hide raw internal codes (like ROUTINE-22); keep only a pending-sync note for unsynced local items
+    fun pendingTag(id: String?): String? = if (id?.startsWith("phone:") == true) "Pending sync" else null
     @Composable fun small(text: String, warn: Boolean = false) = Text(text, style = LivingType.small, color = if (warn) look.warn else look.muted)
     @Composable fun kicker(text: String) = Text(text, style = LivingType.small, color = look.accent)
     @Composable fun hurdle(h: WorkingSet.Hurdle?) {
@@ -188,26 +193,39 @@ fun DayPlanPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
             val ds = picks.filter { it.second == band }.map { it.first }
             LivingCard {
                 kicker(band.label + window?.let { " (${LivingDay.hhmm(it.startMin)}–${LivingDay.hhmm(it.endMin)})" }.orEmpty())
-                if (band == LivingDay.TimeBand.MORNING) warnings.forEach { (_, flag) ->
-                    val kind = flag.kind.noun.replaceFirstChar { it.uppercase() }
-                    small(scrub(if (flag.kind == Lookahead.FlagKind.OVERLOAD) "$kind: heavy stack planned for today" else "$kind: ${flag.text}"), true)
+                if (band == LivingDay.TimeBand.MORNING) {
+                    // 92/3.25 collapse overlap warnings into one expandable summary line
+                    val (overlaps, otherWarnings) = warnings.partition { it.second.kind == Lookahead.FlagKind.CONFLICT }
+                    otherWarnings.forEach { (_, flag) ->
+                        val kind = flag.kind.noun.replaceFirstChar { it.uppercase() }
+                        small(scrub(if (flag.kind == Lookahead.FlagKind.OVERLOAD) "$kind: heavy stack planned for today" else "$kind: ${flag.text}"), true)
+                    }
+                    if (overlaps.isNotEmpty()) {
+                        val n = overlaps.size
+                        Text(
+                            "$n ${if (n == 1) "overlap" else "overlaps"} in today's plan" + if (showOverlaps) " ▾" else " · Tap to show",
+                            style = LivingType.small,
+                            color = look.warn,
+                            modifier = Modifier.clickable(role = Role.Button) { showOverlaps = !showOverlaps }.padding(vertical = 2.dp),
+                        )
+                        if (showOverlaps) overlaps.forEach { (_, flag) -> small(scrub(flag.text), true) }
+                    }
                 }
                 if (rs.isEmpty() && appts.isEmpty() && ds.isEmpty()) small("Nothing scheduled in the ${band.label.lowercase()}.")
                 appts.forEach { a ->
                     val time = a.atMs?.let { s -> clock.describe(s) + a.endMs?.takeIf { it > s }?.let { "–${memory.hhmmOf(it)}" }.orEmpty() }
-                    LivingRow(memory.maskedTitle(a.title), listOfNotNull(codeTag(a.code, a.id), "Appointment", time).joinToString(" · "), null, a.id?.let { id -> { host.open(LivingRoute.Item(id)) } })
+                    LivingRow(memory.maskedTitle(a.title), listOfNotNull(pendingTag(a.id), "Appointment", time).joinToString(" · "), null, a.id?.let { id -> { host.open(LivingRoute.Item(id)) } })
                     hurdle(hurdles.firstOrNull { it.matches(a.id, a.title) })
                 }
                 rs.forEach { r ->
-                    val closed = r.reported != null && r.reported in Contract.CLOSING_RESULTS
-                    val meta = listOfNotNull(codeTag(r.code, r.id), "Routine", if (r.essential) "Essential" else null, r.timeText, r.reported).joinToString(" · ")
+                    // 92/3.25 hide internal ids and remove Done buttons for routines (checklists belong in Engage › Checklists)
+                    val meta = listOfNotNull(pendingTag(r.id), "Routine", if (r.essential) "Essential" else null, r.timeText, r.reported).joinToString(" · ")
                     LivingRow(memory.maskedTitle(r.title), meta, null) { host.open(LivingRoute.Item(r.id)) }
                     hurdle(hurdles.firstOrNull { it.matches(r.id, r.title) })
-                    if (!closed) LivingButtons { LivingButton("Done") { run { memory.tick(Candidate(r.id, "routine", r.title, null, r.visibility)).text } } }
                 }
                 ds.forEach { d ->
                     val sub = listOfNotNull(
-                        codeTag(d.code, d.id),
+                        pendingTag(d.id),
                         d.fit?.takeIf { it.isNotBlank() }?.let { "@${it.lowercase()}" },
                         d.dueMs?.let { if (d.hard) "Due ${clock.describe(it)} (firm)" else "Target ${clock.describe(it)}" },
                         d.nextNudgeMs?.let { "Nudge: ${clock.describe(it)}" },
@@ -227,10 +245,10 @@ fun DayPlanPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
             kicker("Add next actions to today")
             if (week.isEmpty() && projects.isEmpty() && stalled.isEmpty()) small("No week candidates or project tasks waiting.")
             week.forEach { e ->
-                pick(e.id, e.title, listOfNotNull(codeTag(e.code, e.id), "This week", e.fit?.takeIf { it.isNotBlank() }?.let { "@${it.lowercase()}" }, e.dueMs?.let { "Due ${clock.describe(it)}" }).joinToString(" · "))
+                pick(e.id, e.title, listOfNotNull(pendingTag(e.id), "This week", e.fit?.takeIf { it.isNotBlank() }?.let { "@${it.lowercase()}" }, e.dueMs?.let { "Due ${clock.describe(it)}" }).joinToString(" · "))
             }
             projects.forEach { e ->
-                pick(e.id, e.title, listOfNotNull(codeTag(e.code, e.id), e.nextTask?.let { "Next: ${memory.maskedTitle(it)}" }, e.dueMs?.let { "Due ${clock.describe(it)}" }).joinToString(" · "))
+                pick(e.id, e.title, listOfNotNull(pendingTag(e.id), e.nextTask?.let { "Next: ${memory.maskedTitle(it)}" }, e.dueMs?.let { "Due ${clock.describe(it)}" }).joinToString(" · "))
             }
             stalled.forEach { p -> LivingRow(memory.maskedTitle(p.title), "Stalled · 0 open tasks", null) { host.open(LivingRoute.Item(p.id)) } }
         }

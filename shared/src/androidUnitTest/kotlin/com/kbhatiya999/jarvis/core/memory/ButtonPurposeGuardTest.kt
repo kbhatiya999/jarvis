@@ -14,14 +14,11 @@ class ButtonPurposeGuardTest {
     @Test fun eachPurposeHasItsOwnFill() {
         val kit = AppSources.file("UiKit.kt").readText()
         assertTrue("enum class ButtonKind { Primary, Secondary, Open, Text, Danger, Done }" in kit)
-        val fills = listOf("Primary" to "Ui.Accent", "Secondary" to "Ui.Secondary", "Open" to "Ui.Open", "Danger" to "Ui.Bad", "Done" to "Ui.Ok")
-        for ((kind, fill) in fills) assertTrue(Regex("""ButtonKind\.$kind -> $fill to """).containsMatchIn(kit), "$kind is filled with $fill")
-        assertEquals(fills.size, fills.map { it.second }.toSet().size, "no two purposes share a fill")
-        assertTrue("if (primary) Ui.Accent else Ui.Open" in kit, "a link to a website is an Open button")
-        for (t in listOf(Themes.LIGHT, Themes.DARK)) {
-            val f = listOf("accent", "secondary", "chart3", "bad", "ok").map { t.color(it) }
-            assertEquals(f.size, f.toSet().size, "${t.id}: the five button fills differ")
-        }
+        // 95/1.2 The Settings restyle maps each purpose to a LivingTone. Primary (the main thing) and Done (the yes) are both GO now;
+        // the other three purposes keep their own tone, and a link to a website is still an Open (MOVE) button.
+        val tones = listOf("Primary" to "GO", "Secondary" to "NEUTRAL", "Open" to "MOVE", "Danger" to "DESTRUCTIVE", "Done" to "GO")
+        for ((kind, tone) in tones) assertTrue(Regex("""ButtonKind\.$kind -> (true|false) to LivingTone\.$tone""").containsMatchIn(kit), "$kind is toned $tone")
+        assertTrue("tone = if (primary) LivingTone.GO else LivingTone.MOVE" in kit, "a link to a website is an Open button")
     }
 
     // 35/4.2
@@ -39,7 +36,7 @@ class ButtonPurposeGuardTest {
         val doc = kit.substring(kit.indexOf("What a button is for"), kit.indexOf("enum class ButtonKind"))
         for (word in listOf("[Primary] blue", "the one main thing", "[Done] green", "commits", "turns something on", "Save", "Add", "Accept", "Turn on", "Sign in", "One blue button at most in a block"))
             assertTrue(word in doc, "37/3.1: the ButtonKind rule says \"$word\"")
-        assertTrue("ButtonKind.Done -> Ui.Ok to Ui.OnOk" in kit && "ButtonKind.Primary -> Ui.Accent to Ui.OnAccent" in kit, "37/3.1: blue and green are two fills")
+        assertTrue("ButtonKind.Done -> true to LivingTone.GO" in kit && "ButtonKind.Primary -> true to LivingTone.GO" in kit, "95/1.2: after the restyle the main thing and the yes share the GO tone")
         assertTrue("finishLabel, ButtonKind.Done" in kit, "37/3.1: the last step of a playbook is the yes, so it is green; Next stays blue")
         assertTrue(Regex("""AppButton\("Next", ButtonKind\.Primary""").containsMatchIn(kit), "37/3.1: Next stays blue")
         assertTrue(Regex("""AppButton\("Copy", ButtonKind\.Secondary""").containsMatchIn(kit), "37/3.1: Copy is slate, so a block of copy rows holds no row of blue buttons")

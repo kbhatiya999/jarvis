@@ -217,6 +217,22 @@
         <receiver
             android:name=".AccessibilityDisableReceiver"
             android:exported="false" />
+        <!-- 72/1.4, 72/1.6 Accessibility OFF notification actions and inexact reminder alarms. -->
+        <receiver
+            android:name=".A11yOffReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".A11yReminderReceiver"
+            android:exported="false" />
+        <!-- 72/1.8 Re-syncs accessibility status dot, standing notification, and alarms after boot or app update. -->
+        <receiver
+            android:name=".A11yRearmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <receiver
             android:name=".GoogleHomeSetupCancelReceiver"
             android:exported="false" />

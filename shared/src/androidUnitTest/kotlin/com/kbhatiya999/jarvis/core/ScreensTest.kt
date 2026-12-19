@@ -28,7 +28,7 @@ class ScreensTest {
     @Test fun everyDeclaredScreenMapsDirectlyToARoute() {
         assertEquals("chat", Screens.route(Screens.CHAT))
         assertEquals("journal", Screens.route(Screens.JOURNAL))
-        assertEquals(listOf("calendar", "lists", "areas", "chat", "review", "journal", "settings", "help"), Screens.ALL)
+        assertEquals(listOf("calendar", "lists", "areas", "chat", "review", "journal", "settings", "help", "horizons", "intray"), Screens.ALL)
         assertEquals("the journal", Screens.label(Screens.JOURNAL))
         assertEquals("item", Screens.ITEM)
         assertEquals("item", Screens.route(Screens.ITEM))
@@ -41,5 +41,20 @@ class ScreensTest {
     @Test fun everyScreenHasANameAndALabel() {
         for (s in Screens.ALL) assertEquals(s, Screens.parse(s), s)
         for (s in Screens.ALL) assert(Screens.label(s).isNotBlank())
+    }
+
+    /** 90/4.1 Pages inside a screen, the way a person asks for them. */
+    @Test fun aPageIsFoundInsideItsScreen() {
+        assertEquals(Screens.CALENDAR to "Week", Screens.page("show my week"))
+        assertEquals(Screens.CALENDAR to "Month", Screens.page("calendar month"))
+        assertEquals(Screens.CALENDAR to Screens.NEEDS_YOU, Screens.page("what needs me"))
+        assertEquals(Screens.CALENDAR to "Day:4", Screens.page("Thursday"))
+        assertEquals(Screens.LISTS to "Waiting", Screens.page("waiting for"))
+        assertEquals(Screens.AREAS to "Projects", Screens.page("open projects"))
+        assertEquals(Screens.HORIZONS, Screens.parse("my goals"))
+        assertEquals(Screens.INTRAY, Screens.parse("the in-tray"))
+        assertNull(Screens.page("open the journal"))
+        assertEquals("Thursday", Screens.pageLabel("Day:4"))
+        assertEquals("Week", Screens.pageLabel("Week"))
     }
 }

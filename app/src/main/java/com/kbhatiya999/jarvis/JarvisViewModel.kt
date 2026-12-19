@@ -74,6 +74,17 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         inspectedItemId = backItems.removeLastOrNull()
     }
 
+    /** 90/4.1 A page asked for inside a screen ("Week", "Waiting", `Day:4`); the screen showing it clears it. */
+    class PageRequest(val page: String, val id: Long)
+    var pageAsk by mutableStateOf<PageRequest?>(null)
+    private var pageAskId = 0L
+
+    /** 90/3.1 Opens [screen] at [page] from the app itself (the strip's offer), the way a voice request does. */
+    fun showPage(screen: String, page: String) {
+        pageAsk = PageRequest(page, -(++pageAskId))
+        go(screen)
+    }
+
     /** Goes to a top-level place from the bottom bar: Chat (null), Today or Settings. Nothing to go back through. */
     fun go(tab: String?) {
         back.clear()
@@ -155,6 +166,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             if (request.screen == Screens.ITEM && request.itemId != null) {
                 openItem(request.itemId!!)
             } else {
+                pageAsk = request.page?.let { PageRequest(it, request.id) }
                 go(Screens.route(request.screen))
             }
             jarvis.memory.screenRequestHandled(request)

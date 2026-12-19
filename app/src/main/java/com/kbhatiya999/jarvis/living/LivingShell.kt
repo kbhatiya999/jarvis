@@ -49,6 +49,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -105,6 +107,7 @@ fun LivingShell(vm: JarvisViewModel) {
     // 84/6.1 the real phone copy behind every living screen
     remember(vm) { install(vm.jarvis) }
     var settingsOpen by remember { mutableStateOf(false) }
+    val orbScreen = remember { OrbScreen() }
     var peeking by remember { mutableStateOf(false) }
     var planMode by rememberSaveable { mutableStateOf(false) }
     var doneCount by remember { mutableIntStateOf(LivingData.reads.todayDoneCount()) }
@@ -163,15 +166,26 @@ fun LivingShell(vm: JarvisViewModel) {
         val asked = vm.screen ?: return@LaunchedEffect
         val target = when (asked) {
             "gemini" -> LivingRoute.Handover
+            "handover" -> LivingRoute.Handover
             "day-plan" -> LivingRoute.DayPlan
+            "dayplan" -> LivingRoute.DayPlan
             "review" -> LivingRoute.Review
             "journal" -> LivingRoute.Journal
+            "projects" -> LivingRoute.Projects
+            "someday" -> LivingRoute.Someday
+            "search" -> LivingRoute.Search
+            // 92/3.31 Reference list is retired; route to PARA Resources
+            "reference" -> {
+                vm.showPage(com.kbhatiya999.jarvis.core.Screens.AREAS, Pillar.RESOURCES.label)
+                LivingRoute.Para
+            }
             "item" -> vm.inspectedItemId?.let { LivingRoute.Item(it) } ?: LivingRoute.Calendar
             "areas", "para" -> vm.paraFocus?.takeIf { it != "archive" }?.let { LivingRoute.Item(it) } ?: LivingRoute.Para
             "lists", "explore", "engage" -> LivingRoute.Engage
             "horizons" -> LivingRoute.Horizons
             "intray", "inbox" -> LivingRoute.InTray
             "chat" -> LivingRoute.Coach
+            "coach" -> LivingRoute.Coach
             "now", "today", "plan", "calendar", "mind" -> LivingRoute.Calendar
             else -> LivingRoute.Calendar
         }
@@ -181,6 +195,33 @@ fun LivingShell(vm: JarvisViewModel) {
         vm.go(null)
     }
 
+    // 90/4.1 a page asked for by voice or the strip, handed to whichever screen has a page of that name
+    val asked = vm.pageAsk
+    val pageAsk = remember(asked) { asked?.let { a -> PageAsk(a.page, a.id) { if (vm.pageAsk === a) vm.pageAsk = null } } }
+    // 92/1.2 the arc: the GTD verbs, then PARA and Jarvis; each sector's first place is where a bare release lands
+    val wake = com.kbhatiya999.jarvis.rememberWakeButton(vm)
+    val crumbs = remember { Crumbs() }
+    val orbSectors = remember(dataStamp, stealth, routeKey) {
+        val S = com.kbhatiya999.jarvis.core.Screens
+        fun page(screen: String, name: String, subs: kotlin.collections.List<ArcItem> = emptyList()) = ArcItem(name, subs) { vm.showPage(screen, name) }
+        fun place(label: String, route: LivingRoute) = ArcItem(label) { host.open(route) }
+        // 92/2.1 ring 3: contexts under Next, the five levels under Horizons, recently opened folders under each pillar
+        val contexts = LivingV2.reads.contexts().map { c -> ArcItem("@$c") { vm.showPage(S.LISTS, "Next:$c") } }
+        val levels = listOf(5 to "H5 Purpose", 4 to "H4 Vision", 3 to "H3 Goals", 2 to "H2 Areas", 1 to "H1 Projects").map { (n, l) -> ArcItem(l) { vm.showPage(S.HORIZONS, "H$n") } }
+        val recent = RecentFolders.ids(context)
+        fun recentIn(p: Pillar) = LivingV2.reads.folders(p).filter { it.id in recent }.sortedBy { recent.indexOf(it.id) }.take(5)
+            .map { f -> ArcItem(if (stealth) "Folder" else f.title.take(22)) { vm.showPage(S.AREAS, "Folder:${f.id}") } }
+        listOf(
+            ArcSector("Engage", 0, listOf(page(S.LISTS, "Next", contexts), page(S.LISTS, "Waiting"), page(S.LISTS, "Checklists"), page(S.CALENDAR, "Week"), page(S.CALENDAR, "Month"))),
+            ArcSector("Clarify", LivingData.reads.inboxCount(), listOf(place("In-Tray", LivingRoute.InTray), place("Gemini changes", LivingRoute.Handover), ArcItem("Sync queue") { host.openQueue() })),
+            ArcSector("Reflect", LivingV2.reads.projectIndex().count { it.stalled }, listOf(
+                place("Weekly review", LivingRoute.Review), place("Projects", LivingRoute.Projects), ArcItem("Horizons", levels) { host.open(LivingRoute.Horizons) },
+                place("Someday", LivingRoute.Someday), place("Day plan", LivingRoute.DayPlan), place("Journal", LivingRoute.Journal),
+            )),
+            ArcSector("PARA", 0, Pillar.entries.map { p -> page(S.AREAS, p.label, recentIn(p)) }),
+            ArcSector("Jarvis", 0, listOfNotNull(place("Chat", LivingRoute.Coach), place("Search", LivingRoute.Search), ArcItem("Settings") { settingsOpen = true }, if (stealth) null else ArcItem("Sources") { sourcesOpen = true })),
+        )
+    }
     CoachingTriggers()
     val choices = memory.choices.observe()
     // 86/3.1 go to where the pointed item stands, tint it for a while, then let go
@@ -242,12 +283,28 @@ fun LivingShell(vm: JarvisViewModel) {
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         reveal.play(RevealKind.OPEN, speed, LivingLines.greeting(look, hour), Cue.GREETING, stealth, still, speak(Cue.GREETING))
     }
-    BackHandler(enabled = peeking || route.isPage || captureOpen || queueOpen || sourcesOpen || settingsOpen) {
-        when { peeking -> peeking = false; settingsOpen -> settingsOpen = false; sourcesOpen -> sourcesOpen = false; captureOpen -> captureOpen = false; queueOpen -> queueOpen = false; else -> host.back() }
+    // 91/2.2 bare: with no tabs, Back from another screen comes home to the Day
+    val homeOnBack = BARE && !route.isPage && route != LivingRoute.Calendar
+    BackHandler(enabled = peeking || route.isPage || captureOpen || queueOpen || sourcesOpen || settingsOpen || homeOnBack) {
+        when {
+            peeking -> peeking = false; settingsOpen -> settingsOpen = false; sourcesOpen -> sourcesOpen = false; captureOpen -> captureOpen = false; queueOpen -> queueOpen = false
+            homeOnBack -> { backKeys = ""; routeKey = LivingRoute.Calendar.key }
+            else -> host.back()
+        }
     }
 
     CompositionLocalProvider(LocalLook provides look, LocalStealth provides stealth) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(look.sky)) {
+        // 92/3.9 the orbit's touches are caught here, above every screen, so taps under the line still reach the screen
+        val orbit = remember { OrbitState() }
+        // 92/3.17 a finger resting on the orbit line belongs to the orbit: text and rows under it must not long-press first
+        val touch = androidx.compose.ui.platform.LocalViewConfiguration.current
+        val guarded = remember(touch, orbit) {
+            object : androidx.compose.ui.platform.ViewConfiguration by touch {
+                override val longPressTimeoutMillis get() = if (orbit.onLine) 60_000L else touch.longPressTimeoutMillis
+            }
+        }
+        CompositionLocalProvider(androidx.compose.ui.platform.LocalViewConfiguration provides guarded) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(look.sky).onGloballyPositioned { orbit.shellOrigin = it.positionInRoot() }.let { if (BARE) it.orbitCatch(orbit, orbScreen) else it }) {
             val wide = maxWidth >= 600.dp
             val posture = rememberPosture()
             val hingeTop = posture.hingeTopPx?.let { with(LocalDensity.current) { it.toDp() } }
@@ -256,9 +313,11 @@ fun LivingShell(vm: JarvisViewModel) {
                 reveal.cue == Cue.LISTENING -> WorldMood.LISTEN
                 else -> WorldMood.CALM
             }
-            LivingWorld(look, mood, burst, moving = !still, heat = heat)
+            // 92/3.29 freeze the persona and world backdrop while reading Search results
+            val backdropStill = still || route == LivingRoute.Search
+            LivingWorld(look, mood, burst, moving = !backdropStill, heat = heat)
             if (!stealth) PersonaLayer(
-                personaId, look, reveal.cue, moving = !still, player = player,
+                personaId, look, reveal.cue, moving = !backdropStill, player = player,
                 // 87/4.1F room: the persona fills the whole screen behind the work
                 modifier = if (hingeTop != null) Modifier.height(hingeTop) else Modifier,
             )
@@ -273,7 +332,7 @@ fun LivingShell(vm: JarvisViewModel) {
             Box(
                 Modifier.fillMaxSize().let { if (hingeTop != null) it.padding(top = hingeTop) else it }
                     .revealMask(reveal.style) { reveal.progress.value }
-                    .background(if (peeking) Color.Transparent else look.work),
+                    .let { if (peeking) it else it.background(if (route == LivingRoute.Search) look.searchVeil else look.workVeil) }, // 92/3.25, 92/3.29
             ) {
                 if (!peeking) 
                 Column(Modifier.fillMaxSize().safeDrawingPadding().padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 12.dp)) {
@@ -282,7 +341,7 @@ fun LivingShell(vm: JarvisViewModel) {
                         route == LivingRoute.Review -> "Weekly review"
                         else -> route.workspace.label
                     }
-                    TopBar(
+                    if (!BARE) TopBar(
                         title = barTitle,
                         wideMode = if (wide && !route.fullScreen) planMode else null,
                         onMode = { planMode = it },
@@ -292,9 +351,13 @@ fun LivingShell(vm: JarvisViewModel) {
                         stealth = stealth,
                         onToggleStealth = { memory.settings.stealthMode = !stealth },
                     )
-                    Spacer(Modifier.height(10.dp))
+                    if (!BARE) Spacer(Modifier.height(10.dp))
+                    // 92/3.19 the trail: where this page sits in the arc's own names; the earlier names go there when tapped
+                    if (BARE) Breadcrumb(trailOf(route, crumbs.page, crumbs.detail)) { name ->
+                        orbSectors.firstOrNull { it.label == name }?.items?.firstOrNull()?.go?.invoke()
+                    }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                        CompositionLocalProvider(LocalDataStamp provides dataStamp, LocalPointed provides pointed) {
+                        CompositionLocalProvider(LocalDataStamp provides dataStamp, LocalPointed provides pointed, LocalPageAsk provides pageAsk, LocalOrbScreen provides orbScreen, LocalCrumbs provides crumbs) {
                             if (wide && !route.fullScreen) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                                 // 87/1.3 Do: Calendar and Engage. Plan: PARA and Horizons. A page opens on the right.
                                 val left = if (planMode) LivingRoute.Para else LivingRoute.Calendar
@@ -308,10 +371,12 @@ fun LivingShell(vm: JarvisViewModel) {
                             } else Pane(route, vm, host, Modifier.fillMaxSize())
                         }
                     }
+                    if (!BARE) {
                     Spacer(Modifier.height(8.dp))
                     val reflecting = route.fullScreen || route.workspace == Workspace.HORIZONS || (wide && planMode)
                     CompositionLocalProvider(LocalDataStamp provides dataStamp) { JarvisStrip(vm, host, captureOnly = reflecting) }
                     if (!route.fullScreen) Dock(route.workspace, host)
+                    }
                 }
             }
             if (peeking && !stealth) Column(
@@ -328,6 +393,28 @@ fun LivingShell(vm: JarvisViewModel) {
             }
             if (reveal.playing) Box(Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Skip") { reveal.skip() })
             CoachingWindowHost(vm, host)
+            // 92/1.1 the orb replaces the dock, the strip's mic and capture, and the 91 navigator
+            if (BARE && !peeking) CompositionLocalProvider(LocalOrbScreen provides orbScreen) {
+                ThumbOrbLayer(
+                    orbit = orbit,
+                    sectors = orbSectors,
+                    listening = wake.awake,
+                    wide = wide,
+                    onTalk = { wake.onTap() },
+                    onSearch = { host.open(LivingRoute.Search) },
+                    onCapture = { host.capture() },
+                    onBack = {
+                        // 92/1.3 the screen steps back first (Week → Day, another day → today), then the shell: a page → its screen → Today
+                        if (orbScreen.back?.invoke() != true) {
+                            val now = LivingRoute.of(routeKey)
+                            when {
+                                now.isPage -> host.back()
+                                now != LivingRoute.Calendar -> { backKeys = ""; routeKey = LivingRoute.Calendar.key }
+                            }
+                        }
+                    },
+                )
+            }
             if (settingsOpen) Box(Modifier.align(Alignment.BottomCenter)) { LivingSettingsSheet(vm, { settingsOpen = false }) }
             if (sourcesOpen && !stealth) SourcesPane(personaId) { sourcesOpen = false }
             if (undoIds.isNotEmpty()) Box(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 190.dp)) {
@@ -362,6 +449,7 @@ fun LivingShell(vm: JarvisViewModel) {
                 Box(Modifier.align(Alignment.BottomCenter)) { QueueSheet(vm) { queueOpen = false } }
             }
         }
+        }
     }
 }
 
@@ -385,10 +473,18 @@ private fun Pane(route: LivingRoute, vm: JarvisViewModel, host: LivingHost, modi
     LivingRoute.Review -> WeeklyReviewPane(vm, host, modifier)
     LivingRoute.DayPlan -> DayPlanPane(vm, host, modifier)
     LivingRoute.Journal -> JournalPane(vm, host, modifier)
+    LivingRoute.Projects -> ProjectsPane(host, modifier)
+    LivingRoute.Someday -> SomedayPane(host, modifier)
     is LivingRoute.Item -> ItemPane(route.id, vm, host, modifier)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
+/**
+ * 91/1.1 Temporary (owner, 2026-12-14): the top bar (with In-Tray, Search, Stealth, Settings and peek), the dock, the Jarvis strip (next
+ * action, Start, Not this, mic, capture) and Calendar's "N need you" are hidden so only the day shows. Set false to bring them all back.
+ */
+internal const val BARE = true
+
 @Composable
 private fun TopBar(
     title: String,
@@ -569,4 +665,4 @@ private val Workspace.label get() = when (this) {
 }
 
 /** 84/9.1 + 86/1.1 The routes the living shell answers; the settings and setup forms have their own pages. */
-val LIVING_SCREENS: Set<String?> = setOf(null, "calendar", "engage", "horizons", "intray", "inbox", "lists", "areas", "explore", "chat", "now", "today", "mind", "review", "plan", "para", "journal", "day-plan", "stage", "item", "gemini")
+val LIVING_SCREENS: Set<String?> = setOf(null, "calendar", "engage", "horizons", "intray", "inbox", "lists", "areas", "explore", "chat", "coach", "now", "today", "mind", "review", "plan", "para", "projects", "someday", "search", "journal", "day-plan", "dayplan", "stage", "item", "gemini", "handover")

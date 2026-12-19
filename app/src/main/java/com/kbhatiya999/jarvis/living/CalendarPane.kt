@@ -4,6 +4,15 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -193,27 +202,92 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
     val scroll = rememberScrollState()
     val compact by remember { derivedStateOf { scroll.value > 90 } }
     // 87/5.1 what needs the owner has its own page, so the day itself stays calm
-    val changed = snapshot.status.changed
-    val missed = if (snapshot.isToday) snapshot.missedHardDeadlines else emptyList()
-    val reviewDue = if (snapshot.isToday) snapshot.reviewDue else null
+    // 90/2.1 what needs the owner is today's, whichever day is shown
+    val today = remember(todayDay, refreshTick, stamp) { if (snapshot.isToday) snapshot else host.reads.calendarDay(todayDay.toString()) }
+    val changed = today.status.changed
+    val missed = today.missedHardDeadlines
+    val reviewDue = today.reviewDue
     val needCount = missed.size + (if (reviewDue != null) 1 else 0) + (if (changed > 0) 1 else 0)
-    val names = listOfNotNull("Day", "Needs you".takeIf { needCount > 0 }, "Week", "Month")
+    // 90/2.1 Needs you is no longer a page: an amber count beside the title; tapped, it lights those things on the Day and dims the rest
+    val names = listOf("Day", "Week", "Month")
     val pages = rememberSwipePages(names)
     val scope = rememberCoroutineScope()
+    var spotlight by rememberSaveable { mutableStateOf(false) }
     val pointed = LocalPointed.current
     LaunchedEffect(pointed) {
         if (pointed == null) return@LaunchedEffect
-        pages.animateScrollToPage(if (missed.any { it.id == pointed }) names.indexOf("Needs you") else 0)
+        if (missed.any { it.id == pointed }) { selectedIso = todayDay.toString(); spotlight = true }
+        pages.animateScrollToPage(0)
     }
-    var onNeeds by remember { mutableStateOf(false) }
-    LaunchedEffect(pages.settledPage) { onNeeds = names.getOrNull(pages.settledPage) == "Needs you" }
-    LaunchedEffect(needCount == 0) { if (needCount == 0 && onNeeds) pages.scrollToPage(0) }
+    LaunchedEffect(needCount == 0) { if (needCount == 0) spotlight = false }
+    // 90/4.1 "what needs me" and "show Thursday" by voice; Day, Week and Month themselves are found by SwipePages
+    val ask = LocalPageAsk.current
+    LaunchedEffect(ask?.id) {
+        val a = ask ?: return@LaunchedEffect
+        when {
+            a.name == "Needs you" -> { selectedIso = todayDay.toString(); spotlight = needCount > 0; pages.animateScrollToPage(0); a.done() }
+            a.name.startsWith("Day:") -> {
+                a.name.removePrefix("Day:").toIntOrNull()?.let { dow -> selectedIso = nextDayWithDow(todayDay, dow).toString() }
+                pages.animateScrollToPage(0); a.done()
+            }
+        }
+    }
+    // 91/2.2 bare: Back from Week or Month comes to the Day
+    androidx.activity.compose.BackHandler(enabled = BARE && pages.currentPage != 0) { scope.launch { pages.animateScrollToPage(0) } }
+    // 92/1.3 the orb's sideways moves the day (lifting the thumb: weeks, then months), never before today; its back comes to the Day, then to today
+    OrbAnswers(
+        along = { n, scale ->
+            val from = java.time.LocalDate.ofEpochDay(selectedDay.epochDay)
+            val to = when (scale) { 2 -> from.plusMonths(n.toLong()); 1 -> from.plusWeeks(n.toLong()); else -> from.plusDays(n.toLong()) }
+            val day = RoutineSchedule.Day.ofEpochDay(maxOf(to.toEpochDay(), todayDay.epochDay))
+            selectedIso = day.toString()
+            if (pages.currentPage != 0) scope.launch { pages.scrollToPage(0) }
+            if (day == todayDay) "Today" else formatHeaderDay(day, todayDay)
+        },
+        back = {
+            when {
+                pages.currentPage != 0 -> { scope.launch { pages.animateScrollToPage(0) }; true }
+                selectedDay != todayDay -> { selectedIso = todayDay.toString(); true }
+                else -> false
+            }
+        },
+    )
     fun openDay(picked: RoutineSchedule.Day) { selectedIso = picked.toString(); scope.launch { pages.animateScrollToPage(0) } }
+    val dim = if (spotlight) 0.3f else 1f
 
-    SwipePages(names, pages, modifier) { name ->
+    SwipePages(
+        names, pages, modifier, pinch = true, along = false,
+        trailing = if (needCount == 0 || BARE) null else ({
+            NeedsYouPill(needCount, on = spotlight) {
+                spotlight = !spotlight
+                if (spotlight) { selectedIso = todayDay.toString(); scope.launch { pages.animateScrollToPage(0) } }
+            }
+        }),
+    ) { name ->
     if (name == "Week") CalendarRange(CalMode.WEEK, todayDay, host, Modifier.fillMaxSize(), ::openDay)
     else if (name == "Month") CalendarRange(CalMode.MONTH, todayDay, host, Modifier.fillMaxSize(), ::openDay)
-    else if (name == "Needs you") PageScroll {
+    else Box(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LayerTag(Layer.HARD_LANDSCAPE)
+    if (snapshot.isToday) Box(Modifier.alpha(dim)) { DayHero(snapshot, compact) }
+    // 92/2.6 from 18:00 on Today: an offer to look at tomorrow's hard landscape (appointments and day-specific actions only, no to-do list)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("orb", android.content.Context.MODE_PRIVATE) }
+    val offerKey = "plan_tomorrow_${todayDay}"
+    var offered by remember(offerKey) { mutableStateOf(!prefs.getBoolean(offerKey, false)) }
+    if (snapshot.isToday && offered && java.time.LocalTime.now().hour >= 18) Row(
+        Modifier.fillMaxWidth().alpha(dim), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("Plan tomorrow?", style = LivingType.body, color = look.text, modifier = Modifier.weight(1f))
+        LivingCompactButton("Show tomorrow", highlighted = true) { prefs.edit().putBoolean(offerKey, true).apply(); offered = false; selectedIso = RoutineSchedule.Day.ofEpochDay(todayDay.epochDay + 1).toString() }
+        LivingCompactButton("Not now") { prefs.edit().putBoolean(offerKey, true).apply(); offered = false }
+    }
+    Column(
+        Modifier.weight(1f).verticalScroll(scroll),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        // 90/2.1 the spotlight: what needs the owner, in an amber frame, above the dimmed day
+        if (spotlight && needCount > 0) LivingFrame {
         // 86/2.6 back from Gemini: a silent card, nothing spoken
         if (changed > 0) LivingCard(onClick = { host.open(LivingRoute.Handover) }) {
             Text("Gemini changed $changed ${if (changed == 1) "thing" else "things"}. Show", style = LivingType.body, color = look.text)
@@ -251,19 +325,13 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
                 LivingButtons { LivingButton("Review", primary = true, tone = LivingTone.GO) { host.open(LivingRoute.Review) } }
             }
         }
-    }
-    else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-    LayerTag(Layer.HARD_LANDSCAPE)
-    if (snapshot.isToday) DayHero(snapshot, compact)
-    Column(
-        Modifier.weight(1f).verticalScroll(scroll),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        if (snapshot.status.offline || snapshot.status.signedOut) { // a queue alone is the top bar's pill
-            SyncBannerCard(snapshot.status) { host.openQueue() }
         }
-
-        if (needCount > 0) LivingCompactButton("$needCount need you") { scope.launch { pages.animateScrollToPage(1) } }
+        Column(Modifier.alpha(dim), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // 92/3.29 surface any real sync blocker (signed out, auth issue, skill mismatch, failed writes) via syncBlocked
+        val blocked = remember(refreshTick, stamp, snapshot.status, stealth) { syncBlocked(host.reads, snapshot.status, stealth) }
+        if (blocked != null || snapshot.status.offline) { // a queue alone is the top bar's pill
+            SyncBannerCard(snapshot.status, blocked) { host.openQueue() }
+        }
 
         // 87/2.1 day-specific information and ticklers arriving: no tick, never overdue
         val info = remember(selectedDay, stamp) { LivingV2.reads.dayInfo(selectedDay.toString()) }
@@ -382,6 +450,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
                     DeadlineRowItem(
                         row = row,
                         stealth = stealth,
+                        showTime = false, // 92/3.25 "Due today, any time" rows have no appointment time
                         onTick = { tickTask(row) },
                         onClick = { openDeadlineItem(row) },
                     )
@@ -408,7 +477,9 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
             }
         }
 
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(PILL_ROOM))
+        }
+    }
     }
     }
     }
@@ -484,6 +555,25 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
     }
 }
 
+/** 90/2.1 The amber count beside the title; [on] while the spotlight is lit, when it offers to show the whole day again. */
+@Composable
+private fun NeedsYouPill(count: Int, on: Boolean, onClick: () -> Unit) {
+    val look = LocalLook.current
+    val shape = RoundedCornerShape(14.dp)
+    Text(
+        if (on) "Show all" else "$count need you",
+        style = LivingType.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
+        color = if (on) look.amber else look.onAmber,
+        modifier = Modifier.clip(shape).background(if (on) Color.Transparent else look.amber).livingOutline(look.amber, shape)
+            .clickable(role = Role.Button, onClickLabel = if (on) "Show the whole day" else "Show what needs you") { onClick() }
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    )
+}
+
+/** 90/4.1 The first day from [today] on (today included) that falls on ISO weekday [dow] (1 Monday … 7 Sunday). */
+internal fun nextDayWithDow(today: RoutineSchedule.Day, dow: Int): RoutineSchedule.Day =
+    RoutineSchedule.Day.ofEpochDay(today.epochDay + ((dow - today.isoDow) % 7 + 7) % 7)
+
 /** One missed deadline with its four ways out. */
 @Composable
 private fun MissedRow(
@@ -507,10 +597,10 @@ private fun MissedRow(
 }
 
 @Composable
-private fun SyncBannerCard(status: SyncStatus, onOpenQueue: () -> Unit) {
+private fun SyncBannerCard(status: SyncStatus, blocked: String?, onOpenQueue: () -> Unit) {
     val look = LocalLook.current
     val msg = when {
-        status.signedOut -> "Sync paused · sign in via Settings"
+        blocked != null -> "Sync paused · $blocked"
         status.offline && status.queued > 0 -> "Offline · ${status.queued} waiting to sync"
         status.offline -> "Offline · changes stay on this phone"
         status.queued > 0 -> "${status.queued} waiting to sync"
@@ -564,6 +654,7 @@ private fun DeadlineRowItem(
     row: CalendarDeadlineRow,
     stealth: Boolean,
     onTick: (() -> Unit)?,
+    showTime: Boolean = row.hard,
     onClick: () -> Unit,
 ) {
     val look = LocalLook.current
@@ -575,10 +666,10 @@ private fun DeadlineRowItem(
     ) {
         Text(name, style = LivingType.body, color = look.text)
         if (!stealth) {
-            // a time only when one was given: a date-only item sits at midnight or the day's last minute
+            // 92/3.25 a time only for timed hard deadlines; "Due today, any time" and date-only items omit clock times
             val minute = localMinuteOf(row.dueMs)
             val detail = listOfNotNull(
-                if (minute == 0 || minute == 1439) null else CalendarSchedule.formatHm(minute),
+                if (!showTime || minute == 0 || minute == 1439) null else CalendarSchedule.formatHm(minute),
                 CalendarSchedule.repeatLabel(row.repeat),
                 row.homeTitle?.takeIf { it.isNotBlank() },
             ).joinToString(" · ")

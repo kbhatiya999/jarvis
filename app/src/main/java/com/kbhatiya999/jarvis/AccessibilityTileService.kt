@@ -16,25 +16,34 @@ import android.service.quicksettings.TileService
  */
 class AccessibilityTileService : TileService() {
     override fun onStartListening() {
-        val on = GeminiAccountWatcher.isEnabled(this)
-        if (!on) GeminiAccountWatcher.cancelActiveNotification(this)
-        applyTileState(on)
+        // 72/1.8 Reconcile observed state, dot, notification, and alarms when tile starts listening.
+        A11yState.reconcile(this)
+        applyTileState(A11yState.current)
     }
 
     override fun onClick() {
         if (GeminiAccountWatcher.isEnabled(this)) {
+            // 72/1.9 Mark Pending and wait for observer confirmation; never show Off first.
             GeminiAccountWatcher.disable(this)
-            applyTileState(false)
+            applyTileState(A11yState.current)
             return
         }
         if (isLocked) unlockAndRun { openA11ySettings() } else openA11ySettings()
     }
 
-    private fun applyTileState(on: Boolean) {
+    private fun applyTileState(ui: A11yUi) {
         qsTile?.apply {
-            state = if (on) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+            state = if (ui is A11yUi.Off) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                subtitle = if (on) "On · Tap to turn off" else "Off · Tap to turn on"
+                subtitle = when (ui) {
+                    A11yUi.On -> "On · Tap to turn off"
+                    is A11yUi.Pending -> "Turning off…"
+                    A11yUi.StuckOn -> "Still on · Try again"
+                    is A11yUi.Off -> {
+                        val mins = ((System.currentTimeMillis() - ui.sinceMs).coerceAtLeast(0L) / 60_000L)
+                        "Off $mins min"
+                    }
+                }
             }
             updateTile()
         }

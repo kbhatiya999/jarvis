@@ -42,7 +42,7 @@ fun SourcesPane(personaId: String, onClose: () -> Unit) {
             Text("Words", style = LivingType.small, color = look.accent)
             Text(
                 "Every line on the stage and in Coach is written by Jarvis (the app or its AI). None of it is a quote" +
-                    (if (look.stage) " from Michael Jackson." else "."),
+                    (if (look.stage) " from Martin James." else "."),
                 style = LivingType.body, color = look.text,
             )
         }

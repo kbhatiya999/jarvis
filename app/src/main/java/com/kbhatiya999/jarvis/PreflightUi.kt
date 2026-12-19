@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.kbhatiya999.jarvis.core.memory.Preflight
 import com.kbhatiya999.jarvis.core.memory.Preflight.Fix
 import com.kbhatiya999.jarvis.core.memory.Preflight.Target
+import com.kbhatiya999.jarvis.living.LocalLook
 
 private tailrec fun Context.preflightActivity(): Activity? = when (this) {
     is Activity -> this
@@ -181,6 +182,7 @@ private fun PreflightDialog(
     onRefresh: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val look = LocalLook.current
     val context = LocalContext.current
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
@@ -191,6 +193,9 @@ private fun PreflightDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = look.sheet,
+        titleContentColor = look.text,
+        textContentColor = look.text,
         title = {
             Text(if (autoApply) "Required before turning on ${target.title}" else "${target.title} requirements")
         },
@@ -200,7 +205,7 @@ private fun PreflightDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (hard.isNotEmpty()) {
-                    Text("Missing required items:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Ui.Bad)
+                    Text("Missing required items:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = look.red)
                     hard.forEach { item ->
                         PreflightItemRow(
                             vm = vm,
@@ -231,7 +236,7 @@ private fun PreflightDialog(
                     }
                 }
                 if (soft.isNotEmpty()) {
-                    Text("Recommended:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Ui.Warn)
+                    Text("Recommended:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = look.amber)
                     soft.forEach { item ->
                         PreflightItemRow(
                             vm = vm,
@@ -261,10 +266,10 @@ private fun PreflightDialog(
                     Text(
                         "Turns on automatically once all required items are ready.",
                         fontSize = 12.sp,
-                        color = Ui.Muted,
+                        color = look.muted,
                     )
                 }
-                vm.wakeError?.let { Text(it, fontSize = 12.sp, color = Ui.Bad) }
+                vm.wakeError?.let { Text(it, fontSize = 12.sp, color = look.red) }
             }
         },
         confirmButton = {
@@ -282,6 +287,7 @@ private fun PreflightItemRow(
     onFixApplied: () -> Unit,
     onNavigateAway: () -> Unit,
 ) {
+    val look = LocalLook.current
     val context = LocalContext.current
     Row(
         Modifier.fillMaxWidth(),
@@ -289,8 +295,8 @@ private fun PreflightItemRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(item.fix.label, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-            Text(item.detail, fontSize = 12.sp, color = Ui.Muted)
+            Text(item.fix.label, fontWeight = FontWeight.Medium, fontSize = 14.sp, color = look.text)
+            Text(item.detail, fontSize = 12.sp, color = look.muted)
         }
         when (item.fix) {
             Fix.MIC -> AppButton("Allow Mic", ButtonKind.Done, compact = true) { onRequestMic() }
@@ -298,7 +304,7 @@ private fun PreflightItemRow(
             Fix.SPEECH_MODEL -> {
                 val p = vm.wakeDownload
                 if (p != null) {
-                    Text("${(p * 100).toInt()}%", fontSize = 13.sp, color = Ui.Accent, fontWeight = FontWeight.SemiBold)
+                    Text("${(p * 100).toInt()}%", fontSize = 13.sp, color = look.go, fontWeight = FontWeight.SemiBold)
                 } else {
                     AppButton("Download", ButtonKind.Done, compact = true) { vm.downloadModel() }
                 }
@@ -328,6 +334,7 @@ private fun PreflightItemRow(
  */
 @Composable
 internal fun PreflightInlineWarning(target: Target, gate: PreflightGate) {
+    val look = LocalLook.current
     val items = Preflight.evaluate(target, gate.snapshot)
     if (items.isEmpty()) return
     val hard = items.filter { it.hard }
@@ -340,7 +347,7 @@ internal fun PreflightInlineWarning(target: Target, gate: PreflightGate) {
     ) {
         Text(
             prefix + shown.joinToString(", ") { it.fix.label },
-            color = if (hard.isNotEmpty()) Ui.Bad else Ui.Warn,
+            color = if (hard.isNotEmpty()) look.red else look.amber,
             fontSize = 12.sp,
             modifier = Modifier.weight(1f),
         )

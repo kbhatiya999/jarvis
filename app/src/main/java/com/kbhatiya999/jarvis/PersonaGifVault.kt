@@ -42,9 +42,7 @@ import java.io.File
 
 /**
  * Plan 75b (#34): Purpose-mapped & random animated GIF vault for PersonaPlugins.
- * Fetches & caches Wikimedia Commons `filetype:gif` animations per purpose bucket (`wake_greeting`,
- * `celebration_done`, `urgency_nudge`, `focus_rehearsal`, `calm_recovery`, `random_stage`),
- * scans optional SAF local GIF folders, animates via `ImageDecoder` / `AnimatedImageDrawable`
+ * Scans optional SAF local GIF folders, animates via `ImageDecoder` / `AnimatedImageDrawable`
  * on API 28+, and falls back cleanly to static downsampled frames / cached photos when offline,
  * on `isLowRamDevice`, or when Battery Saver is active.
  */

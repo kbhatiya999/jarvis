@@ -632,9 +632,15 @@ internal fun Memory.planningCandidatesImpl(filter: String? = null): String {
 }
 
 /** 42/3.2 + 56/1.2 Active Projects with zero active/waiting Task or Routine next actions from cached Catalogue. */
-internal fun Memory.stalledProjectsImpl(): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> = projectedCatalogue()
-    .filter { !it.archived && it.status == "active" && "Project" in it.kinds && (it.nextActions ?: it.openTasks) == 0 }
-    .sortedWith(compareByDescending<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> { it.criticality }.thenBy { it.dueMs ?: Long.MAX_VALUE }.thenBy { it.title.lowercase() })
+internal fun Memory.stalledProjectsImpl(): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> {
+    val all = projectedCatalogue()
+    val now = jarvis.platform.nowMillis()
+    // 96/2.7 the one stalled rule: no open next action, no open waiting-for, no upcoming linked calendar event
+    val dated = all.filter { "Appointment" in it.kinds && (it.startsMs ?: 0) > now }.mapNotNull { it.homeId }.toSet()
+    return all
+        .filter { !it.archived && it.status == "active" && "Project" in it.kinds && (it.nextActions ?: it.openTasks) == 0 && it.waitingOn == null && it.id !in dated }
+        .sortedWith(compareByDescending<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> { it.criticality }.thenBy { it.dueMs ?: Long.MAX_VALUE }.thenBy { it.title.lowercase() })
+}
 
 /** 56/1.2 Non-archived items flagged with `audit_mark` in Neo4j for calm visibility on Review & Item Detail. */
 internal fun Memory.auditMarkedItemsImpl(privateAllowed: Boolean = true): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> = projectedCatalogue()

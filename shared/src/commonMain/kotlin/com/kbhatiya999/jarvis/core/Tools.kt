@@ -79,7 +79,7 @@ class Tools internal constructor(private val jarvis: Jarvis) : VoiceTools {
             "mood" to "Optional comma-separated mood words.",
             "visibility" to "private (default), normal, or vault.", optional = setOf("mood", "visibility")),
         fn(SHOW_SCREEN, "Open a screen of the app or inspect a specific item (\"show calendar\", \"open review\", \"open TASK-12\").",
-            "screen" to "calendar, lists, areas, chat, review, journal, settings, or item.",
+            "screen" to "calendar, lists, areas, chat, review, journal, settings, or item; or a page: day, week, month, needs you, a weekday, next, waiting, checklists, projects, resources, archive, horizons, in-tray.",
             "item" to "Optional item title or code (e.g. TASK-12) when opening an item.",
             "point" to "\"true\" to scroll to the item and highlight it on their list instead of opening it.", optional = setOf("item", "point")),
         fn(MOVE_APPOINTMENT, "Move an appointment to another date or time (\"move the dentist to Friday at 3\"). Task and deadline dates use set_item_field due_at instead.",
@@ -101,8 +101,8 @@ class Tools internal constructor(private val jarvis: Jarvis) : VoiceTools {
                 "mode" to "off, active or hyper."),
             fn(SET_GEMINI_TARGET, "Switch Gemini hand-off target between app and web (it does not open Gemini or hand anything over).",
                 "target" to "app or web."),
-            fn(SET_PERSONA_PLUGIN, "Switch Jarvis's active persona plugin (e.g. \"turn on MJ mode\", \"Michael Jackson mode\", \"turn off MJ mode\", \"default persona\", or \"switch persona to ...\").",
-                "persona" to "Persona id, display name, or trigger phrase (e.g. 'mj', 'Michael Jackson', 'default')."),
+            fn(SET_PERSONA_PLUGIN, "Switch Jarvis's active persona plugin (e.g. \"turn on MJ mode\", \"Martin James mode\", \"turn off MJ mode\", \"default persona\", or \"switch persona to ...\").",
+                "persona" to "Persona id, display name, or trigger phrase (e.g. 'mj', 'Martin James', 'default')."),
             fn(STAY_SILENT, "Say nothing when speech was not addressed to Jarvis (TV, other people, background noise)."),
             fn(SET_RANT_MODE, "Enter or exit Uninterrupted Long-Rant Mode. Pass active=\"true\" when the user says \"let me rant\", \"hold on, listen\", \"don't interrupt\", or \"long rant\"; stay silent and never cut them off until released.",
                 "active" to "\"true\" to listen continuously without interrupting; \"false\" when they say \"done, process that\", \"over to you Jarvis\", or \"that's all\"."),
@@ -318,10 +318,13 @@ class Tools internal constructor(private val jarvis: Jarvis) : VoiceTools {
                         else error("I could not find an item matching \"$q\"."),
                     )
                 } else {
-                    val screen = Screens.parse(screenArg)
+                    // 90/4.1 a page inside a screen ("week", "waiting", "Thursday") is passed as said, so the page survives
+                    val page = Screens.page(screenArg)
+                    val screen = page?.first ?: Screens.parse(screenArg)
+                    val asked = if (page != null) screenArg else screen
                     reply(
-                        if (screen != null && jarvis.memory.enabled && jarvis.memory.showScreen(screen)) ok("Asked the app to open ${Screens.label(screen)}. It is there when they look at the app.")
-                        else error("I do not have that screen. They are: calendar, lists, areas, chat, review, journal and settings."),
+                        if (screen != null && asked != null && jarvis.memory.enabled && jarvis.memory.showScreen(asked)) ok("Asked the app to open ${page?.let { Screens.pageLabel(it.second) } ?: Screens.label(screen)}. It is there when they look at the app.")
+                        else error("I do not have that screen. They are: calendar, lists, areas, chat, review, journal, settings, horizons and the in-tray, and the pages day, week, month, next, waiting, checklists, projects, resources and archive."),
                     )
                 }
             }

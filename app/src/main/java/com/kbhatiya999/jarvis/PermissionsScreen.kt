@@ -87,6 +87,19 @@ internal fun openAccessibilitySettings(context: Context) {
     context.startActivity(Intent(AndroidSettings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
+// 72/1.7 Opens system "Display over other apps" settings for this package.
+internal fun openOverlaySettings(context: Context) {
+    val intent = Intent(
+        AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION,
+        Uri.parse("package:${context.packageName}"),
+    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        context.startActivity(intent)
+    } catch (_: Exception) {
+        openAppDetails(context)
+    }
+}
+
 internal fun areNotificationsEnabled(context: Context): Boolean =
     (Build.VERSION.SDK_INT < 33 || granted(context, Manifest.permission.POST_NOTIFICATIONS)) &&
         NotificationManagerCompat.from(context).areNotificationsEnabled()
@@ -101,6 +114,7 @@ internal data class PermissionStatus(
     val defaultAssistant: Boolean,
     val notificationAccess: Boolean,
     val accessibility: Boolean,
+    val overlay: Boolean = false,
 ) {
     val all: List<Boolean>
         get() = listOf(
@@ -115,24 +129,27 @@ internal data class PermissionStatus(
     val missingCount: Int get() = all.size - grantedCount
 }
 
-internal fun readPermissionStatus(context: Context): PermissionStatus = PermissionStatus(
+internal fun readPermissionStatus(context: Context, accessibilityOn: Boolean = GeminiAccountWatcher.isEnabled(context)): PermissionStatus = PermissionStatus(
     microphone = granted(context, Manifest.permission.RECORD_AUDIO),
     notifications = areNotificationsEnabled(context),
     batteryUnrestricted = isBatteryUnrestricted(context),
     defaultAssistant = isAssistantRoleHeld(context),
     notificationAccess = RoutineListener.hasAccess(context),
-    accessibility = GeminiAccountWatcher.isEnabled(context),
+    accessibility = accessibilityOn,
+    overlay = AndroidSettings.canDrawOverlays(context),
 )
 
 @Composable
 internal fun rememberPermissionStatus(): Pair<PermissionStatus, () -> Unit> {
     val context = LocalContext.current
+    // 72/1.3 Observe live accessibility state instead of reading once on resume.
+    val a11yOn = rememberA11yOn()
     var tick by remember { mutableLongStateOf(0L) }
     LifecycleResumeEffect(Unit) {
         tick++
         onPauseOrDispose {}
     }
-    val status = remember(tick) { readPermissionStatus(context) }
+    val status = remember(tick, a11yOn) { readPermissionStatus(context, accessibilityOn = a11yOn) }
     return status to { tick++ }
 }
 
@@ -157,6 +174,7 @@ fun PermissionsScreen(vm: JarvisViewModel) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val (status, refresh) = rememberPermissionStatus()
+    val a11yUi = rememberA11yUi()
 
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         refresh()
@@ -207,7 +225,11 @@ fun PermissionsScreen(vm: JarvisViewModel) {
             )
             PermissionRow(
                 title = "Accessibility — Jarvis",
-                detail = "Active mode app wake, Gemini helper, and status indicator",
+                detail = when (a11yUi) {
+                    is A11yUi.Pending -> "Turning off…"
+                    A11yUi.StuckOn -> "Still on · Try again"
+                    else -> "Active mode app wake, Gemini helper, and status indicator"
+                },
                 on = status.accessibility,
                 last = true,
                 onClick = { openAccessibilitySettings(context) },
@@ -228,16 +250,39 @@ fun PermissionsScreen(vm: JarvisViewModel) {
             GroupActions {
                 AppButton("Open Assistant Settings", ButtonKind.Open, compact = true) { openAssistantSettings(context) }
             }
+            BlockDivider()
+            // 72/1.7 Permanent Status dot row with On/Off chip and Allow action when missing.
+            PrefRow(
+                "Status dot",
+                if (status.overlay) "Shows a corner dot with accessibility status."
+                else "No dot. Using the notification instead.",
+                onClick = { openOverlaySettings(context) },
+                last = true,
+            ) {
+                androidx.compose.foundation.layout.Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    Chip(if (status.overlay) "On" else "Off", if (status.overlay) ChipKind.Ok else ChipKind.Neutral)
+                    if (!status.overlay) {
+                        AppButton("Allow", ButtonKind.Done, compact = true) { openOverlaySettings(context) }
+                    }
+                }
+            }
         }
         Block("Payment apps & quick toggle") {
             Hint("When Jarvis accessibility is on, a standing status-bar icon is shown. Turn on the \"Jarvis\" Accessibility shortcut or add the \"Jarvis accessibility\" Quick Settings tile to toggle it off fast before banking or payment apps.")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppButton(if (status.accessibility) "Manage in Accessibility" else "Turn on in Accessibility", ButtonKind.Open) { openAccessibilitySettings(context) }
-                if (status.accessibility) {
-                    AppButton("Turn off now", ButtonKind.Secondary) {
+                when (a11yUi) {
+                    is A11yUi.Pending -> AppButton("Turning off…", ButtonKind.Secondary, enabled = false) {}
+                    A11yUi.StuckOn -> AppButton("Still on · Try again", ButtonKind.Secondary) {
                         GeminiAccountWatcher.disable(context)
-                        refresh()
                     }
+                    A11yUi.On -> AppButton("Turn off now", ButtonKind.Secondary) {
+                        GeminiAccountWatcher.disable(context)
+                    }
+                    is A11yUi.Off -> Unit
                 }
             }
         }

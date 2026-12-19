@@ -43,7 +43,10 @@ class GeminiAccountWatcher : AccessibilityService() {
     /** 54/1.2 Payload for automating Gemini Skills creation/recreation on the web. */
     data class SkillSpec(val name: String, val description: String, val instructions: String)
 
-    private class Run(val steps: ArrayDeque<Step>, val prompt: String?, val expected: String?, var until: Long, val web: Boolean = false, val switchAccount: Boolean = false, val sendUnreadable: Boolean = true, val skill: SkillSpec? = null, val auraLogin: Boolean = false, val autoReturn: Boolean = false) {
+    /** 103/1.3 One piece of a batch: [phase] 1 deletes the skill, 2 creates it, 0 does both (a single recreate). */
+    class SkillJob(val spec: SkillSpec, val phase: Int)
+
+    private class Run(val steps: ArrayDeque<Step>, val prompt: String?, val expected: String?, var until: Long, val web: Boolean = false, val switchAccount: Boolean = false, val sendUnreadable: Boolean = true, val skill: SkillSpec? = null, val auraLogin: Boolean = false, val autoReturn: Boolean = false, val skillUiV2: Boolean = true, val queue: ArrayDeque<SkillJob> = ArrayDeque(), val batchTotal: Int = 1, val batchLog: ArrayList<Pair<String, String>> = ArrayList(), val phase: Int = 0, val skip: HashSet<String> = HashSet(), val checkNames: List<String>? = null) {
         val results = ArrayList<Result>()
         var stepSince = 0L
         var tapped = 0L
@@ -73,6 +76,8 @@ class GeminiAccountWatcher : AccessibilityService() {
         var speaking = false
         /** 54/1.2 Skill delete/recreate sub-step state. */
         var skillMoreTappedAt = 0L
+        var skillMenuScrollAt = 0L
+        var skillBackAt = 0L
         var skillDeleteMenuTappedAt = 0L
         var skillDeleteConfirmTappedAt = 0L
         var skillCreateTappedAt = 0L
@@ -103,9 +108,8 @@ class GeminiAccountWatcher : AccessibilityService() {
     override fun onServiceConnected() {
         instance = this
         if (run != null) setActiveServiceInfo() else setIdleServiceInfo()
-        showActiveNotification(this)
-        refreshTile(this)
-        A11yFloatingDot.sync(this, enabled = true)
+        // 72/1.3, 72/1.4 Reconcile observed state, clear off-since/alarms, show ON notification & dot.
+        A11yState.onServiceConnected(this)
         if (run != null) kick()
     }
 
@@ -113,9 +117,8 @@ class GeminiAccountWatcher : AccessibilityService() {
         if (instance === this) instance = null
         handler.removeCallbacks(tick)
         syncWatchJob?.cancel()
-        cancelActiveNotification(this)
-        refreshTile(this)
-        A11yFloatingDot.sync(this, enabled = false)
+        // 72/1.4, 72/1.8 Persist off-since stamp and sync off notification, alarms, tile, and dot.
+        A11yState.onServiceStopped(this)
         return super.onUnbind(intent)
     }
 
@@ -123,8 +126,9 @@ class GeminiAccountWatcher : AccessibilityService() {
         if (instance === this) instance = null
         handler.removeCallbacks(tick)
         syncWatchJob?.cancel()
-        cancelActiveNotification(this)
-        refreshTile(this)
+        // 72/1.4, 72/1.8 Persist off-since stamp on destroy and sync dot to off.
+        A11yState.onServiceStopped(this)
+        A11yFloatingDot.sync(this, enabled = false)
         super.onDestroy()
     }
 
@@ -176,7 +180,7 @@ class GeminiAccountWatcher : AccessibilityService() {
         val onExpectedPage = if (r.auraLogin) {
             GeminiDrive.isAuraLoginPage(urlBar(root), hasAuraLoginUi(root))
         } else {
-            GeminiDrive.isGeminiPage(urlBar(root), webComposer(root) != null || (r.skill != null && isSkillsUi(root)))
+            GeminiDrive.isGeminiPage(urlBar(root), webComposer(root) != null || ((r.skill != null || r.checkNames != null) && isSkillsUi(root)))
         }
         if (r.web && !onExpectedPage) { skip(r, if (r.auraLogin) "not an Aura sign-in page" else "not the Gemini page"); return }
         r.skipLogged = false
@@ -202,6 +206,7 @@ class GeminiAccountWatcher : AccessibilityService() {
             Step.OPEN_CREATE_SKILL -> openCreateSkillStep(root, r, now)
             Step.FILL_SKILL -> fillSkillStep(root, r, now)
             Step.SAVE_SKILL -> saveSkillStep(root, r, now)
+            Step.CHECK_SKILLS -> checkSkillsStep(root, r, now)
             Step.WAIT_AURA_PAGE -> waitAuraPageStep(root, r, now)
             Step.AURA_SIGN_IN -> auraSignInStep(root, r, now)
         }
@@ -211,7 +216,8 @@ class GeminiAccountWatcher : AccessibilityService() {
             Step.CHECK_ACCOUNT -> ACCOUNT_MS
             Step.SPEAK -> SPEAK_MS
             Step.SWITCH_TASK -> if (r.web) TASK_SWITCH_MS else STEP_MS
-            Step.DELETE_SKILL, Step.OPEN_CREATE_SKILL, Step.SAVE_SKILL -> SKILL_STEP_MS
+            Step.OPEN_CREATE_SKILL -> if (r.skillUiV2) SKILL_BAR_WAIT_MS + SKILL_STEP_MS else SKILL_STEP_MS
+            Step.DELETE_SKILL, Step.SAVE_SKILL -> SKILL_STEP_MS
             Step.FILL_SKILL -> SKILL_FILL_MS
             Step.AURA_SIGN_IN -> AURA_LOGIN_STEP_MS
             else -> STEP_MS
@@ -569,6 +575,13 @@ class GeminiAccountWatcher : AccessibilityService() {
 
     // ---- 54/1.2 Chrome Skills page automation (gemini.google.com/skills -> /customize/skills)
 
+    /**
+     * 103/1.1 The Skills page changed in Chrome (read from a Pixel, 2026-12-19): a skill row is one Button "name, description" with an unlabelled "more" Button at its right; the create "+" is
+     * unlabelled; the form's back Button is "Skills" and its save Button is "Create" (it was "Back to Skills" and "Save skill"). MemorySettings.geminiSkillsUiV2 (default on) picks these
+     * matches; off keeps the earlier ones exactly as they were.
+     */
+    private val skillV2: Boolean get() = run?.skillUiV2 ?: true
+
     private fun isSkillsUi(root: AccessibilityNodeInfo): Boolean =
         byLabel(root) { it == "Back to Skills" || it == "Save skill" || it == "Create manually" || it == "Skills" } != null
 
@@ -577,7 +590,7 @@ class GeminiAccountWatcher : AccessibilityService() {
         fun walk(n: AccessibilityNodeInfo?, depth: Int) {
             if (n == null || depth > 60) return
             val id = n.viewIdResourceName.orEmpty()
-            if (id != URL_BAR_ID && !id.endsWith(":id/search_box_text") && n.isEditable) out += n
+            if (id != URL_BAR_ID && !id.endsWith(":id/search_box_text") && (n.isEditable || (skillV2 && n.className?.toString()?.endsWith("EditText") == true))) out += n
             for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
         }
         walk(root, 0)
@@ -599,6 +612,7 @@ class GeminiAccountWatcher : AccessibilityService() {
     }
 
     private fun findCreateButton(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        if (skillV2 && isSkillFormOpen(root)) return null // on the form "Create" is the save button, not the list's create
         findButtonByLabel(root, "Create")?.let { return it }
         // Pixel Chrome can leave the top-right "+" create button unlabelled directly beside "Search".
         val search = findButtonByLabel(root, "Search") ?: return null
@@ -621,13 +635,33 @@ class GeminiAccountWatcher : AccessibilityService() {
     }
 
     private fun isSkillFormOpen(root: AccessibilityNodeInfo): Boolean =
-        byLabel(root) { it == "Save skill" || it == "Back to Skills" } != null && webEditTexts(root).size >= 3
+        // 103/1.1 "Add files" only exists on the form, so with the new layout it alone says the form is open: the create step must never press "Create" while it is, and the fill step waits for the fields.
+        if (skillV2) byLabel(root) { it == "Add files" } != null
+        else byLabel(root) { it == "Save skill" || it == "Back to Skills" } != null && webEditTexts(root).size >= 3
+
+    /** 103/1.1 The form's back Button: "Skills" (a Button here; on the list "Skills" is a tab View), or "Back to Skills" before the change. */
+    private fun findSkillFormBack(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        if (!skillV2) return byLabel(root) { it == "Back to Skills" }
+        fun walk(n: AccessibilityNodeInfo?, depth: Int): AccessibilityNodeInfo? {
+            if (n == null || depth > 60) return null
+            val t = nodeText(n)
+            if (n.className?.toString()?.endsWith("Button") == true && (t == "Skills" || t == "Back to Skills")) return n
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)?.let { return it }
+            return null
+        }
+        return walk(root, 0)
+    }
+
+    /** 103/1.1 The form's save Button: "Create" now (it is "Save skill" with the flag off). Only meaningful while the form is open. */
+    private fun findSkillSave(root: AccessibilityNodeInfo): AccessibilityNodeInfo? =
+        findButtonByLabel(root, if (skillV2) "Create" else "Save skill")
 
     private fun findInstalledSkillRow(root: AccessibilityNodeInfo, skillName: String): AccessibilityNodeInfo? =
         byLabel(root) { it == skillName || (it.startsWith("$skillName,") && !it.startsWith("Add ")) }
 
     /** Finds the `More options` button on the same row container as [skillName]. */
     private fun findInstalledMoreOptions(root: AccessibilityNodeInfo, skillName: String): AccessibilityNodeInfo? {
+        if (skillV2) return findInstalledMoreOptionsV2(root, skillName)
         var rowLabel: AccessibilityNodeInfo? = null
         fun findRow(n: AccessibilityNodeInfo?, depth: Int): AccessibilityNodeInfo? {
             if (n == null || depth > 60) return null
@@ -662,6 +696,42 @@ class GeminiAccountWatcher : AccessibilityService() {
         }
     }
 
+    /** 103/1.1 The row is one Button "name, description"; its "more" Button has no label and sits at the row's right, on the same line. */
+    private fun findInstalledMoreOptionsV2(root: AccessibilityNodeInfo, skillName: String): AccessibilityNodeInfo? {
+        var rowBtn: AccessibilityNodeInfo? = null
+        val buttons = ArrayList<AccessibilityNodeInfo>()
+        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || depth > 60) return
+            if (n.className?.toString()?.endsWith("Button") == true && n.isClickable) {
+                buttons += n
+                val t = nodeText(n)
+                if (rowBtn == null && (t == skillName || t.startsWith("$skillName,")) && !t.startsWith("Add ")) rowBtn = n
+            }
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+        }
+        walk(root, 0)
+        val row = Rect().also { (rowBtn ?: return null).getBoundsInScreen(it) }
+        return buttons.filter { b ->
+            val br = Rect().also { b.getBoundsInScreen(it) }
+            nodeText(b).let { it.isEmpty() || it == "More options" } &&
+                br.width() > 0 && br.height() > 0 &&
+                br.centerY() in row.top..row.bottom && br.left >= row.right - 40
+        }.minByOrNull { Rect().also { r -> it.getBoundsInScreen(r) }.left }
+    }
+
+    /** 103/1.1 A vertical swipe up inside the open row menu, starting on its "Uninstall" item (visible whenever the menu is). */
+    private fun swipeInMenu(root: AccessibilityNodeInfo) {
+        val anchor = byLabel(root) { it == "Uninstall" } ?: byLabel(root) { it == "Edit manually" } ?: return
+        val rect = Rect().also { anchor.getBoundsInScreen(it) }
+        if (rect.width() <= 0 || rect.height() <= 0) return
+        val x = rect.exactCenterX()
+        val stroke = GestureDescription.StrokeDescription(Path().apply { moveTo(x, rect.exactCenterY()); lineTo(x, rect.exactCenterY() - 450f) }, 0, 250)
+        val builder = GestureDescription.Builder().addStroke(stroke)
+        if (android.os.Build.VERSION.SDK_INT >= 30) anchor.window?.displayId?.let { builder.setDisplayId(it) }
+        dispatchGesture(builder.build(), null, null)
+        JarvisLog.i("GeminiStep", "scrolled the row menu to reach Delete")
+    }
+
     private fun findDeleteMenuItem(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         val menuOpen = byLabel(root) { it == "Edit manually" || it == "Uninstall" } != null
         if (!menuOpen) return null
@@ -674,6 +744,17 @@ class GeminiAccountWatcher : AccessibilityService() {
             if (n == null || depth > 60) return null
             if (n.className?.toString()?.endsWith("Dialog") == true && nodeText(n).startsWith("Delete skill")) return n
             for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)?.let { return it }
+            return null
+        }
+        if (skillV2) {
+            // 103/1.1 The title is a TextView with the Cancel and Delete buttons beside it, not inside it: climb until a Delete button is below it.
+            var cur: AccessibilityNodeInfo? = byLabel(root) { it.startsWith("Delete skill") }
+            var up = 0
+            while (cur != null && up < 6) {
+                findButtonByLabel(cur, "Delete")?.let { return it }
+                cur = cur.parent
+                up++
+            }
             return null
         }
         val dialog = walk(root, 0) ?: byLabel(root) { it.startsWith("Delete skill") }?.parent ?: return null
@@ -751,7 +832,15 @@ class GeminiAccountWatcher : AccessibilityService() {
         val url = urlBar(root)?.lowercase()
         if (url != null && "skills" !in url) return null
         if (isSkillFormOpen(root)) {
-            if (now - r.stepSince > 1_000L) byLabel(root) { it == "Back to Skills" }?.let { press(it) }
+            if (now - r.stepSince > 1_000L) {
+                val back = findSkillFormBack(root)
+                if (back != null) press(back)
+                else if (skillV2) {
+                    // 103/1.3 A form left open and scrolled down has its header out of the tree: scroll up, and after a while use the system Back, which leaves the form.
+                    scrollUpWebView(root, r, now)
+                    if (now - r.stepSince > 6_000L && r.skillBackAt == 0L) { r.skillBackAt = now; performGlobalAction(GLOBAL_ACTION_BACK) }
+                }
+            }
             return null
         }
         // Require the list sections ("Installed (" or "All (") so we never inspect before skills data loads.
@@ -774,6 +863,7 @@ class GeminiAccountWatcher : AccessibilityService() {
                 r.skillDeleteConfirmTappedAt = 0L
                 r.skillDeleteMenuTappedAt = 0L
                 r.skillMoreTappedAt = 0L
+                r.skillMenuScrollAt = 0L
                 return null
             }
             if (now - r.skillDeleteConfirmTappedAt > 3_000L) nudgeWebView(root, r, now)
@@ -794,9 +884,19 @@ class GeminiAccountWatcher : AccessibilityService() {
             if (now - r.skillDeleteMenuTappedAt < 3_000L) return null
             r.skillDeleteMenuTappedAt = 0L
             r.skillMoreTappedAt = 0L
+            r.skillMenuScrollAt = 0L
             return null
         }
         findDeleteMenuItem(root)?.let { delItem ->
+            if (skillV2) {
+                // 103/1.1 The menu is a scrollable popup and Delete is its last item: for a row low on the page it starts below the popup's edge. Scroll the popup once, then tap where Delete now is.
+                if (r.skillMenuScrollAt == 0L) {
+                    r.skillMenuScrollAt = now
+                    swipeInMenu(root)
+                    return null
+                }
+                if (now - r.skillMenuScrollAt < 900L) return null
+            }
             r.skillDeleteMenuTappedAt = now
             JarvisLog.i("GeminiStep", "tapping Delete menu item")
             press(delItem)
@@ -806,6 +906,7 @@ class GeminiAccountWatcher : AccessibilityService() {
         if (r.skillMoreTappedAt != 0L) {
             if (now - r.skillMoreTappedAt < 2_500L) return null
             r.skillMoreTappedAt = 0L
+            r.skillMenuScrollAt = 0L
             return null
         }
         findInstalledMoreOptions(root, spec.name)?.let { more ->
@@ -831,7 +932,11 @@ class GeminiAccountWatcher : AccessibilityService() {
 
     private fun openCreateSkillStep(root: AccessibilityNodeInfo, r: Run, now: Long): Result? {
         if (isSkillFormOpen(root)) return Result(Step.OPEN_CREATE_SKILL, true)
+        // 103/1.3 After a delete a "Skill deleted" bar covers the top of the page, where the create "+" is: a tap there lands on the bar. Wait for it to go.
+        if (skillV2 && now - r.stepSince < SKILL_BAR_WAIT_MS && byLabel(root) { t -> listOf("skill deleted", "skill created", "skill saved", "skill added").any { t.contains(it, ignoreCase = true) } } != null) return null
         byLabel(root) { it.equals("Create manually", ignoreCase = true) }?.let { item ->
+            // 103/1.3 The menu pops in from the "+": a tap on its item while it is still moving misses, so give it a moment.
+            if (skillV2 && r.skillCreateTappedAt != 0L && now - r.skillCreateTappedAt < 900L) return null
             if (r.skillCreateManualTappedAt == 0L || now - r.skillCreateManualTappedAt > 2_500L) {
                 r.skillCreateManualTappedAt = now
                 if (r.keyboardHiddenAt == 0L) {
@@ -859,6 +964,28 @@ class GeminiAccountWatcher : AccessibilityService() {
         return null
     }
 
+    /** 103/1.5 Which of the skills Jarvis knows are on Gemini's Skills list: read, and recorded in MemorySettings.skillInGemini. Nothing on the page is touched. */
+    private fun checkSkillsStep(root: AccessibilityNodeInfo, r: Run, now: Long): Result? {
+        val names = r.checkNames ?: return Result(Step.CHECK_SKILLS, false, "no skills to look for")
+        if (now - r.stepSince < 1_500L) return null // the rows come after the "Installed (n)" heading
+        val header = byLabel(root) { it.startsWith("Installed (") }?.let { nodeText(it) }
+        val expected = header?.substringAfter('(')?.substringBefore(')')?.toIntOrNull()
+        val labels = ArrayList<String>()
+        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || depth > 60) return
+            if (n.className?.toString()?.endsWith("Button") == true && n.isClickable) labels += nodeText(n)
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+        }
+        walk(root, 0)
+        val found = names.filter { name -> labels.any { (it == name || it.startsWith("$name,")) && !it.startsWith("Add ") } }
+        // The count in the heading says how many rows to expect; wait for them (a few seconds at most) before saying one is missing.
+        if (expected != null && found.size < expected && found.size < names.size && now - r.stepSince < 6_000L) return null
+        val settings = AndroidPlatform.jarvis(this).memory.settings
+        names.forEach { settings.setSkillInGemini(it, if (it in found) "yes" else "no") }
+        val missing = names - found.toSet()
+        return Result(Step.CHECK_SKILLS, missing.isEmpty(), if (missing.isEmpty()) "Gemini has all ${names.size} skills." else "Gemini is missing: ${missing.joinToString()}. Recreate them from the Skill screen.")
+    }
+
     private fun skillPlaceholder(idx: Int, text: String): Boolean {
         val t = text.trim()
         if (t.isEmpty()) return true
@@ -878,7 +1005,7 @@ class GeminiAccountWatcher : AccessibilityService() {
             1 -> w.take(24) in current && current.length >= minOf(w.length, 40)
             else -> {
                 val head = w.take(24)
-                head in current && current.length >= minOf((w.length - 300).coerceAtLeast((w.length * 7) / 10), 20_000)
+                head in current && current.length >= minOf((w.length - 300).coerceAtLeast((w.length * 7) / 10), if (skillV2) SKILL_TEXT_READ_MAX else 20_000) // Chrome gives accessibility at most 10,000 characters of a field
             }
         }
     }
@@ -958,10 +1085,10 @@ class GeminiAccountWatcher : AccessibilityService() {
 
     private fun saveSkillStep(root: AccessibilityNodeInfo, r: Run, now: Long): Result? {
         val spec = r.skill ?: return Result(Step.SAVE_SKILL, false, "no skill spec")
-        val saveBtn = findButtonByLabel(root, "Save skill")
+        val saveBtn = findSkillSave(root)
         if (r.skillSaveTappedAt != 0L) {
             if (now - r.skillSaveTappedAt < 800L) return null
-            val backOnList = byLabel(root) { it == "Back to Skills" } == null &&
+            val backOnList = (if (skillV2) !isSkillFormOpen(root) else byLabel(root) { it == "Back to Skills" } == null) &&
                 findCreateButton(root) != null &&
                 findInstalledSkillRow(root, spec.name) != null
             val savedInPlace = saveBtn != null && isVisibleInWebView(root, saveBtn) && !saveBtn.isEnabled && now - r.skillSaveTappedAt >= 1_500L
@@ -990,7 +1117,7 @@ class GeminiAccountWatcher : AccessibilityService() {
         }
         if (now - r.stepSince < 700L) return null
         if (saveBtn == null || !isVisibleInWebView(root, saveBtn)) {
-            findButtonByLabel(root, "Back to Skills")?.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
+            findSkillFormBack(root)?.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
             saveBtn?.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
             scrollUpWebView(root, r, now)
             return null
@@ -999,7 +1126,7 @@ class GeminiAccountWatcher : AccessibilityService() {
         val saveRect = Rect().also { saveBtn.getBoundsInScreen(it) }
         r.skillSaveTappedAt = now
         r.skillSaveTries = 1
-        JarvisLog.i("GeminiStep", "tapping Save skill at ${saveRect.centerX()},${saveRect.centerY()}")
+        JarvisLog.i("GeminiStep", "tapping ${if (skillV2) "Create (save)" else "Save skill"} at ${saveRect.centerX()},${saveRect.centerY()}")
         press(saveBtn)
         return null
     }
@@ -1292,6 +1419,7 @@ class GeminiAccountWatcher : AccessibilityService() {
         handler.removeCallbacks(tick)
         if (run == null) setIdleServiceInfo()
         if (silent) return
+        if (afterSkillRun(r, timedOut)) return
         val said = (GeminiDrive.summary(r.results, r.accountLine) + (r.stop?.let { " $it" } ?: "")).trim()
         val memory = AndroidPlatform.jarvis(this).memory
         r.reply?.takeIf { it.isNotBlank() }?.let { memory.geminiAnswered(it, web = r.web) }
@@ -1306,7 +1434,70 @@ class GeminiAccountWatcher : AccessibilityService() {
         if (r.stop != null) comeBack() // 14/10.2 a wrong account sends nothing and brings the person back to Jarvis
     }
 
+    /** 103/1.3 How a skill run went: "ok" when it saved, else "failed: " and the step that did not work. */
+    private fun skillOutcome(r: Run, timedOut: Boolean): String {
+        if (r.results.lastOrNull { it.step == Step.SAVE_SKILL }?.ok == true) return "ok"
+        val bad = r.results.firstOrNull { !it.ok && it.step != Step.CHECK_ACCOUNT } // a failed account check alone is only a warning
+        val why = when {
+            bad != null -> bad.step.name.lowercase().replace('_', ' ') + if (bad.note.isNotBlank()) " (${bad.note})" else ""
+            r.stop != null -> r.stop!!
+            timedOut -> "timed out at " + (r.steps.firstOrNull()?.name?.lowercase()?.replace('_', ' ') ?: "the end")
+            else -> "stopped"
+        }
+        return "failed: $why"
+    }
+
+    /**
+     * 103/1.3 A skill run ended: keep its outcome (MemorySettings.skillRecreate), then start the next skill of the batch in the same page. A skill that fails does not stop the others, only a wrong account does.
+     * Returns true when this run belonged to a batch of several and the batch's own line was said (or the next skill started), so the single-run line is not said as well.
+     */
+    private fun afterSkillRun(r: Run, timedOut: Boolean): Boolean {
+        val spec = r.skill ?: return false
+        val settings = AndroidPlatform.jarvis(this).memory.settings
+        if (r.phase == 1) {
+            // A batch deletes every skill first and creates them after, so the page is not changed between a delete and its create. A skill that could not be deleted is not created twice.
+            if (r.results.lastOrNull { it.step == Step.DELETE_SKILL }?.ok == true) settings.setSkillRecreate(spec.name, "deleted")
+            else skillOutcome(r, timedOut).let { settings.setSkillRecreate(spec.name, it); r.skip += spec.name; r.batchLog += spec.name to it }
+        } else {
+            val outcome = skillOutcome(r, timedOut)
+            settings.setSkillRecreate(spec.name, outcome)
+            r.batchLog += spec.name to outcome
+        }
+        var next = if (r.stop == null) r.queue.removeFirstOrNull() else null
+        while (next != null && next.phase == 2 && next.spec.name in r.skip) next = r.queue.removeFirstOrNull()
+        if (next != null) {
+            settings.setSkillRecreate(next.spec.name, if (next.phase == 1) "deleting" else "running")
+            run = Run(
+                steps = ArrayDeque(stepsFor(next.phase, checkAccount = false)), prompt = null, expected = r.expected,
+                until = System.currentTimeMillis() + SKILL_WINDOW_MS, web = true, skill = next.spec, skillUiV2 = r.skillUiV2,
+                queue = r.queue, batchTotal = r.batchTotal, batchLog = r.batchLog, phase = next.phase, skip = r.skip,
+            )
+            JarvisLog.i("GeminiStep", "next ${if (next.phase == 1) "delete" else "create"} ${next.spec.name} (${r.queue.size} left)")
+            setActiveServiceInfo()
+            kick()
+            return true
+        }
+        r.queue.forEach { settings.setSkillRecreate(it.spec.name, "failed: not run (${r.stop})") }
+        r.queue.clear()
+        if (r.batchTotal <= 1) return false
+        val failed = r.batchLog.filter { it.second != "ok" }
+        val line = "Recreated ${r.batchTotal - failed.size} of ${r.batchTotal} skills." +
+            if (failed.isEmpty()) "" else " Not done: ${failed.joinToString { it.first }}. Open the Skill screen and tap Recreate again on each."
+        AndroidPlatform.jarvis(this).memory.geminiHelperSaid(line)
+        say(this, line)
+        return true
+    }
+
     companion object {
+        /** 103/1.3 The steps of one job: phase 1 is the delete half of a recreate, phase 2 the create half, 0 all of it. */
+        private fun stepsFor(phase: Int, checkAccount: Boolean): List<Step> = GeminiDrive.planRecreateSkillWeb(checkAccount).filter { st ->
+            when (phase) {
+                1 -> st != Step.OPEN_CREATE_SKILL && st != Step.FILL_SKILL && st != Step.SAVE_SKILL
+                2 -> st != Step.CHECK_ACCOUNT && st != Step.DELETE_SKILL
+                else -> true
+            }
+        }
+
         private val APP_PACKAGES = setOf("com.google.android.googlequicksearchbox", "com.google.android.apps.bard")
         /** 13/4.1 Chrome only: no other browser is read. */
         private val WEB_PACKAGES = setOf("com.android.chrome")
@@ -1338,6 +1529,10 @@ class GeminiAccountWatcher : AccessibilityService() {
         private const val STREAMING_ID = "com.google.android.googlequicksearchbox:id/assistant_robin_response_streaming_status_a11y"
         private const val TICK_MS = 500L
         private const val SKILL_STEP_MS = 25_000L
+        /** 103/1.3 How long the create step waits for the "Skill created / deleted" bar to leave: it stays up for about 20 seconds. */
+        private const val SKILL_BAR_WAIT_MS = 35_000L
+        /** 103/1.1 The most of a long field's text that Chrome shows to accessibility is 10,000 characters (seen on the Pixel), so a long paste is judged by this much. */
+        private const val SKILL_TEXT_READ_MAX = 9_000
         private const val SKILL_FILL_MS = 35_000L
         private const val SKILL_WINDOW_MS = 120_000L
         private const val AURA_LOGIN_STEP_MS = 45_000L
@@ -1406,24 +1601,19 @@ class GeminiAccountWatcher : AccessibilityService() {
 
         private const val HOME_SETUP_NOTIFICATION_ID = 4303
 
-        /** Turns off the unified Accessibility service immediately (for payment apps, etc.) and clears status indicators. */
+        /** 72/1.9 Marks Pending and requests service disable; confirms OFF only when the observer reports it off. */
         fun disable(context: Context): Boolean {
             val inst = instance
             run = null
             inst?.handler?.removeCallbacks(inst.tick)
+            A11yState.markPending(context)
             inst?.disableSelf()
-            cancelActiveNotification(context)
-            refreshTile(context)
-            A11yFloatingDot.sync(context, enabled = false)
             return inst != null
         }
 
-        /** Reconciles the standing status-bar notification, Quick Settings tile, and floating dot with live OS Accessibility state. */
+        /** 72/1.3 Reconciles the standing status-bar notification, Quick Settings tile, alarms, and floating dot with live OS Accessibility state. */
         fun syncIndicator(context: Context) {
-            val enabled = isEnabled(context)
-            if (enabled) showActiveNotification(context) else cancelActiveNotification(context)
-            refreshTile(context)
-            A11yFloatingDot.sync(context, enabled = enabled)
+            A11yState.reconcile(context)
         }
 
         internal fun showActiveNotification(context: Context) {
@@ -1465,7 +1655,7 @@ class GeminiAccountWatcher : AccessibilityService() {
             context.getSystemService(NotificationManager::class.java)?.cancel(A11Y_NOTIFICATION_ID)
         }
 
-        private fun refreshTile(context: Context) {
+        internal fun refreshTile(context: Context) {
             try {
                 TileService.requestListeningState(context, ComponentName(context, AccessibilityTileService::class.java))
             } catch (_: Exception) {
@@ -1488,18 +1678,48 @@ class GeminiAccountWatcher : AccessibilityService() {
             return true
         }
 
+        /** 103/1.5 Starts the read-only run that checks Gemini's Skills list against [names]. */
+        fun startSkillCheck(context: Context, email: String?, names: List<String>): Boolean {
+            val steps = GeminiDrive.planCheckSkillsWeb()
+            if (names.isEmpty() || !isEnabled(context)) return false
+            JarvisLog.i("GeminiStep", "start skillCheck steps=$steps skills=$names")
+            run = Run(ArrayDeque(steps), prompt = null, expected = email, until = System.currentTimeMillis() + SKILL_WINDOW_MS, web = true, checkNames = names)
+            instance?.let {
+                it.setActiveServiceInfo()
+                it.kick()
+            }
+            return true
+        }
+
+        /** 103/1.3 True while a skill recreate run (one skill or a batch) is going. */
+        fun skillRunActive(): Boolean = run?.skill != null
+
         /** 54/1.2 Starts the Chrome Accessibility run to delete (if present) and recreate [name] in Gemini Skills. */
-        fun startSkillRecreate(context: Context, email: String?, name: String, description: String, instructions: String): Boolean {
-            val steps = GeminiDrive.planRecreateSkillWeb(checkAccount = true)
-            if (steps.isEmpty() || !isEnabled(context)) return false
-            JarvisLog.i("GeminiStep", "start skillRecreate steps=$steps")
+        fun startSkillRecreate(context: Context, email: String?, name: String, description: String, instructions: String): Boolean =
+            startSkillRecreateAll(context, email, listOf(SkillSpec(name, description, instructions)))
+
+        /** 103/1.3 Recreates [specs] one after another in the same Skills page; each outcome lands in MemorySettings.skillRecreate. */
+        fun startSkillRecreateAll(context: Context, email: String?, specs: List<SkillSpec>): Boolean {
+            val jobs = if (specs.size == 1) listOf(SkillJob(specs[0], 0)) else specs.map { SkillJob(it, 1) } + specs.map { SkillJob(it, 2) }
+            val steps = if (jobs.isEmpty()) emptyList() else stepsFor(jobs.first().phase, checkAccount = true)
+            val settings = AndroidPlatform.jarvis(context).memory.settings
+            if (specs.isEmpty() || steps.isEmpty() || !isEnabled(context)) {
+                specs.forEach { settings.setSkillRecreate(it.name, "") }
+                return false
+            }
+            JarvisLog.i("GeminiStep", "start skillRecreate steps=$steps skills=${specs.map { it.name }}")
+            settings.setSkillRecreate(specs.first().name, if (jobs.first().phase == 1) "deleting" else "running")
             run = Run(
                 steps = ArrayDeque(steps),
                 prompt = null,
                 expected = email,
                 until = System.currentTimeMillis() + SKILL_WINDOW_MS,
                 web = true,
-                skill = SkillSpec(name, description, instructions),
+                skill = specs.first(),
+                queue = ArrayDeque(jobs.drop(1)),
+                batchTotal = specs.size,
+                phase = jobs.first().phase,
+                skillUiV2 = AndroidPlatform.jarvis(context).memory.settings.geminiSkillsUiV2,
             )
             instance?.let {
                 it.setActiveServiceInfo()

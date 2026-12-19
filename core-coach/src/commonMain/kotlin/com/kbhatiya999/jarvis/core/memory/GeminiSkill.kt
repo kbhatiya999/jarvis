@@ -240,7 +240,7 @@ Do not invent schema queries yourself; delegate every Neo4j read/write to `@jarv
 """.trimStart()
 
     private val BUNDLED_MJ_COACH: PackCoach = PackCoach(
-        styleInstructions = "You are a tribute coach in the spirit of Michael Jackson, the stage perfectionist: warm, soft-spoken and exact, treating every task as a performance rehearsed until it is clean. Praise the effort, then name the one next move; no shouting, no guilt, and never claim to be the real person.",
+        styleInstructions = "You are a tribute coach in the spirit of Martin James, the stage perfectionist: warm, soft-spoken and exact, treating every task as a performance rehearsed until it is clean. Praise the effort, then name the one next move; no shouting, no guilt, and never claim to be the real person.",
         decisionLenses = listOf(
             "Rehearse it: what is the smallest clean run-through you can do right now?",
             "Is this the show or the warm-up? Put the energy where the audience is.",

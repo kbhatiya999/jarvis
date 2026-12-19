@@ -27,12 +27,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kbhatiya999.jarvis.core.LogLevel
+import com.kbhatiya999.jarvis.living.LocalLook
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LogsScreen(vm: JarvisViewModel) {
+    val look = LocalLook.current
     val context = LocalContext.current
     var setting by remember { mutableStateOf(AppLog.setting()) }
     var bytes by remember { mutableLongStateOf(0L) }
@@ -48,9 +50,9 @@ fun LogsScreen(vm: JarvisViewModel) {
                 "Jarvis keeps a short log on this phone (about 1 MB, oldest lines dropped) so a problem can be traced. " +
                     "It never holds your API key or your contacts. At Debug it also holds the first few words of what you " +
                     "and Jarvis said. Nothing leaves the phone unless you tap Share.",
-                color = Ui.Muted, fontSize = 13.sp,
+                color = look.muted, fontSize = 13.sp,
             )
-            Text("Log file: ${if (bytes < 1024) "$bytes bytes" else "${bytes / 1024} KB"}", color = Ui.Muted)
+            Text("Log file: ${if (bytes < 1024) "$bytes bytes" else "${bytes / 1024} KB"}", color = look.muted)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppButton("Share logs", ButtonKind.Primary) {
                     val intent = AppLog.shareIntent(context)
@@ -59,7 +61,7 @@ fun LogsScreen(vm: JarvisViewModel) {
                 AppButton("Clear", ButtonKind.Secondary) { AppLog.clear(); refresh++ }
                 AppButton("Refresh", ButtonKind.Text) { refresh++ }
             }
-            if (nothingToShare) Text("Nothing logged yet.", color = Ui.Muted)
+            if (nothingToShare) Text("Nothing logged yet.", color = look.muted)
         }
         Block("Detail") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -68,7 +70,7 @@ fun LogsScreen(vm: JarvisViewModel) {
                     ChoiceChip(level.label(), setting == level.name.lowercase()) { setting = level.name.lowercase(); AppLog.setSetting(setting) }
                 }
             }
-            Text("Default follows what this version of Jarvis was built to log.", color = Ui.Muted, fontSize = 12.sp)
+            Text("Default follows what this version of Jarvis was built to log.", color = look.muted, fontSize = 12.sp)
         }
     }
 }

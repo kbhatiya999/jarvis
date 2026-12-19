@@ -172,6 +172,7 @@ private val COACH_SAY_HINTS = listOf(
     "What is on today?",
     "Remind me in 20 minutes",
     "Move it to next Friday",
+    "Find my notes on…", // 92/3.28 retrieval hint
     "Hold on, listen",
 )
 
@@ -192,7 +193,9 @@ internal fun CoachYouCanSayCard(onPick: (String) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             COACH_SAY_HINTS.forEach { hint ->
-                LivingButton(hint) { onPick(hint) }
+                // 92/3.28 keep the chip label with ellipsis, but strip trailing '…' when drafting into input
+                val draft = if (hint.endsWith("…")) "${hint.dropLast(1)} " else hint
+                LivingButton(hint) { onPick(draft) }
             }
         }
     }

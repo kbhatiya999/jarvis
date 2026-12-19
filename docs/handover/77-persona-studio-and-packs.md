@@ -1,17 +1,16 @@
 # Plan 77: Persona Studio and persona packs
 
-Plan 77 (owner decision, 2026-12-12) builds the Gradio Persona Studio (`tools/persona_studio/`) that makes persona packs, and the Android side that imports and plays them. The `mj` persona is Michael Jackson; every bundled asset needs an open licence and a credit.
+Plan 77 (owner decision, 2026-12-12) builds the Gradio Persona Studio (`tools/persona_studio/`) that makes persona packs, and the Android side that imports and plays them. The `mj` persona is Martin James; every bundled asset needs an open licence and a credit.
 
 **Pack contract (locked 2026-12-12):** `tools/persona_studio/schema/manifest.v2.json`. Stills 9:16 or 4:5 (WebP/PNG/JPG, at most 120 KB), animated WebP clips for six purposes (`wake_greeting`, `celebration_done`, `urgency_nudge`, `focus_rehearsal`, `calm_recovery`, `random_stage`; at most 480 px, 15 fps, 800 KB each), `.ogg` Opus audio bites (-16 LUFS, at most 80 KB), one optional open-licence `.ttf` (at most 150 KB). Bundled pack at most 5 MB zipped (8 MB hard cap for its APK footprint); SAF import at most 25 MB. Licences `CC0`, `PD`, `CC-BY-4.0`, `CC-BY-SA-4.0` may be bundled; `user-local` only on the phone.
 
 Step 1 is the studio (built by a subagent in its own worktree); step 2 is the Android importer and the bundled starter pack.
 
-## 77/1.1 Sources: Wikimedia Commons, Internet Archive and local files, credit and licence enforced
+## 77/1.1 Sources: local files, credit and licence enforced
 
-`tools/persona_studio/core/sources.py` finds and imports media. `search_commons` calls the MediaWiki API (file namespace, `imageinfo` with `extmetadata`) and `search_archive` calls Internet Archive `advancedsearch` (only items that carry a `licenseurl`). Both take an injectable `httpx.Client`; tests use `httpx.MockTransport`, so nothing in the suite touches the network.
+`tools/persona_studio/core/sources.py` imports local media files and validates provenance.
 
-- **Asset record:** `Asset` carries `credit`, `license`, `source_url` (written to the manifest as `sourceUrl`), the download `url` and the local `path`. Commons credit is the `Artist` (else `Credit`) field with HTML stripped.
-- **Licence mapping:** `map_commons_license` and `map_archive_license` give only the schema enum `CC0`, `PD`, `CC-BY-4.0`, `CC-BY-SA-4.0`. Anything else (CC BY 3.0, NC, GFDL, unknown) maps to an empty string; the app hides such results, so they cannot be added.
+- **Asset record:** `Asset` carries `credit`, `license`, `source_url` (written to the manifest as `sourceUrl`), and the local `path`.
 - **Local files:** `import_local` always yields `user-local` with `sourceUrl` `local:<name>`; the packer refuses it for the bundled pack (77/1.2).
 - **Enforcement:** `require_provenance` raises `ProvenanceError` when credit, licence or sourceUrl is missing; `tools/persona_studio/core/pack.py` and the app call the same check before any asset is written or exported.
 - Tests: `tools/persona_studio/tests/test_sources.py`.
@@ -23,7 +22,7 @@ Step 1 is the studio (built by a subagent in its own worktree); step 2 is the An
 - **Two stages:** structure first (codes `ZIP_SLIP`, `BAD_NAME`, `SYMLINK`, `BAD_EXTENSION`, `TOO_LARGE`, `BOMB`, `TOO_MANY_ENTRIES`, `ZIP_TOO_LARGE`, `NOT_ZIP`); only when clean, the manifest (`NO_MANIFEST`, `BAD_MANIFEST` from the JSON Schema, `MISSING_FILE`, `ASSET_TOO_BIG` for still 120 KB, clip 800 KB, audio 80 KB, font 150 KB, `BAD_ASPECT` from the real image size within 2 percent of 9:16 or 4:5, `USER_LOCAL_BUNDLED`). So each fixture yields exactly one code.
 - **Schema:** unchanged (no meaning change, no syntax fix needed; `Draft202012Validator.check_schema` passes in a test).
 - `tools/persona_studio/core/pack.py` builds the zip from a persona folder (`persona.json` plus `assets/`): adds `schema: 2` and real `bytes`, refuses missing credit, licence or sourceUrl and `user-local` when `bundled=True`, validates a temporary zip and only then writes the output (deterministic bytes: fixed timestamps, sorted entries). `budget_report` prints counts and sizes per kind and the zip size against the limit; the bundled `mj` target is about 12 stills, 3 clips, 12 audio bites, optional font, at most 5 MiB zipped.
-- Persona folders: `tools/persona_studio/personas/_template/persona.json` (empty valid shape) and `tools/persona_studio/personas/mj/persona.json` (Michael Jackson tribute coach text, tokens, five decision lenses). The `mj` `assets` folder is empty on purpose: no media is committed and no licence is claimed until assets are added through the studio.
+- Persona folders: `tools/persona_studio/personas/_template/persona.json` (empty valid shape) and `tools/persona_studio/personas/mj/persona.json` (Martin James tribute coach text, tokens, five decision lenses). The `mj` `assets` folder is empty on purpose: no media is committed and no licence is claimed until assets are added through the studio.
 - Tests: `tools/persona_studio/tests/test_validate.py`, `tools/persona_studio/tests/test_pack.py`.
 
 ## 77/1.3 Media pipeline: stills, animated WebP clips, Opus audio bites
@@ -39,7 +38,7 @@ Step 1 is the studio (built by a subagent in its own worktree); step 2 is the An
 
 `tools/persona_studio/app.py`: `build_app()` returns the Gradio 6 `Blocks` without launching; running the file launches on `GRADIO_SERVER_NAME` (default 127.0.0.1) and `GRADIO_SERVER_PORT` (default 7860), which `scripts/studio.sh` sets. Handlers are plain functions so tests call them directly (`tools/persona_studio/tests/test_app.py`).
 
-- **Sources tab:** search Commons or Internet Archive (results with unsupported licences are hidden), download a result by row number into a temporary workbench, or import local files as `user-local`. Internet Archive results have no direct file URL; import the file locally for those.
+- **Sources tab:** import local files as `user-local` onto the temporary workbench.
 - **Media tab:** pick a workbench asset, kind (still, clip, audio, font), aspect, crop focus, trim start and duration, purpose; "Process and add to persona" encodes with `tools/persona_studio/core/media.py` and registers the record in the persona's `persona.json`; preview shows the image or audio.
 - **Manifest tab:** tokens (dark, colours as JSON, body style, display font, shape), `coach.styleInstructions`, `coach.decisionLenses` (one per line, at most 5, enforced) and `coach.linesByPurpose` (JSON, keys limited to the six purposes).
 - **Export tab:** validate, show the size budget, download the zip; "Bundled" (default on) uses the 5 MiB limit and refuses `user-local`.
@@ -74,10 +73,9 @@ The environment is `uv` (project `tools/persona_studio/pyproject.toml`, lock `to
 
 ## 77/1.7 Studio automation: stable API endpoints, Bruno flow and `studio:pack`
 
-- `tools/persona_studio/api.py`: stateless endpoints (`api_search`, `api_fetch_commons`, `api_import_local`, `api_process`, `api_prepare`, `api_export`) registered with `gr.api`; the UI's own handlers have `ui_` names. Only personas in the folder and Wikimedia or Internet Archive URLs are accepted; the server listens on 127.0.0.1.
-- `tools/persona_studio/bruno/pack` is the flow `mise run tilt:studio-pack` runs through `scripts/studio.sh`: copy `mj` to the git-ignored `mj-local`, fetch the files listed under `assets` in `tools/persona_studio/bruno/environments/local.bru` (two photos and one sound; each line says its kind, purpose, crop focus and trim; a video line with kind `clip` makes the animated clip, and there is none yet because Wikimedia rate-limited the download), export version 3 as `mj.zip` (not bundled), save it to Downloads and push it to the phone. `tools/persona_studio/bruno/local` adds one local file (run with `bru run local --env local` and the `file`, `credit`, `kind`, `purpose`, `start` and `duration` variables).
+- `tools/persona_studio/api.py`: stateless endpoints (`api_import_local`, `api_process`, `api_prepare`, `api_export`, `api_flow_clips`) registered with `gr.api`; the UI's own handlers have `ui_` names. Only personas in the folder are accepted; the server listens on 127.0.0.1.
+- `tools/persona_studio/bruno/pack` is the flow `mise run tilt:studio-pack` runs through `scripts/studio.sh`: copy `mj` to the git-ignored `mj-local`, export `mj.zip`, save it to Downloads and push it to the phone. `tools/persona_studio/bruno/local` adds one local file (run with `bru run local --env local` and the `file`, `credit`, `kind`, `purpose`, `start` and `duration` variables).
 - Gradio answers in two steps (a POST gives an `event_id`, a GET gives a server-sent event), so each action is a pair of `.bru` files.
-- A download that gets HTTP 429 waits and retries, and a file already fetched is reused.
 - The phone does not take a pack with the same version again: raise `version` in the environment file before a rebuild meant to replace it.
 - Tests: `tools/persona_studio/tests/test_api.py`.
 
@@ -139,7 +137,7 @@ Persona packs would be published as versioned .zip GitHub Release assets alongsi
 
 Desktop Studio only. **Nothing here has been run against Google Flow: the page selectors and the refusal, sign-in, CAPTCHA and credit texts in `tools/persona_studio/core/flow.py` are unverified.** Only a Python parse check was done.
 
-- **Template:** `tools/persona_studio/templates/persona_prompt.json` holds, with `{field}` placeholders, the pack persona (coach style, lenses, lines per purpose), the app's custom-persona JSON (voice triggers, prompt, catchphrases, stage GIF queries, UI copy) and one 9:16 clip prompt per purpose. `tools/persona_studio/templates/mj.values.json` is the worked example. A new persona is `templates/<id>.values.json` with the same fields; `tools/persona_studio/core/persona_template.py` fills it into the git-ignored `personas/<id>-flow-local/` (media and version already there are kept). The MJ `performer`, `wardrobe`, `stage` and `action_*` fields describe Michael Jackson directly in expressive stage and rehearsal scenes (sequinned jacket, fedora, the Smooth Criminal lean, moonwalk rehearsal).
+- **Template:** `tools/persona_studio/templates/persona_prompt.json` holds, with `{field}` placeholders, the pack persona (coach style, lenses, lines per purpose), the app's custom-persona JSON (voice triggers, prompt, catchphrases, stage GIF queries, UI copy) and one 9:16 clip prompt per purpose. `tools/persona_studio/templates/mj.values.json` is the worked example. A new persona is `templates/<id>.values.json` with the same fields; `tools/persona_studio/core/persona_template.py` fills it into the git-ignored `personas/<id>-flow-local/` (media and version already there are kept). The MJ `performer`, `wardrobe`, `stage` and `action_*` fields describe Martin James in expressive stage and rehearsal scenes (sequinned jacket, fedora, forward lean, stage glide rehearsal).
 - **Helper:** it attaches only to a Chrome the person started with `--remote-debugging-port` (default 9222, 127.0.0.1) and a non-default `--user-data-dir`, with one Flow project tab open, signed in, set to 9:16 and one output per prompt. It types the prompt, presses the one create button and saves the new video. It stops, saying what to do, on sign-in, a CAPTCHA, any dialog, missing credits, a refusal (never reworded or retried) or a page it does not recognise. A clip saved for the same prompt is reused.
 - **Use:** with the Studio running (`mise run tilt:studio`), from `tools/persona_studio/bruno`: `bru run flow --env local` is a dry run that prints the prompts; add `--env-var confirm=true` to generate (costs credits) and build `<id>.zip` (the printed `PACK` path). Options: `--env-var flow_persona=<id>`, `purposes=wake_greeting,calm_recovery`, `cdp_port=`, `flow_version=`. The endpoint is `api_flow_clips` in `tools/persona_studio/api.py`; new dependency `playwright` (no browser download needed).
 - **Licence:** clips are `user-local`, so the validator refuses them in a bundled pack; generated videos and browser profiles are git-ignored.

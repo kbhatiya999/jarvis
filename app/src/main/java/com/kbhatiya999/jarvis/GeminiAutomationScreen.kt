@@ -1,12 +1,7 @@
 package com.kbhatiya999.jarvis
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.compose.LifecycleResumeEffect
 
 /**
  * Gemini automation (route: `gemini-automation`): experimental Gemini helper (Accessibility),
@@ -16,11 +11,9 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 fun GeminiAutomationScreen(vm: JarvisViewModel) {
     val context = LocalContext.current
     vm.jarvis.memory.settings.live()
-    var helperOn by remember { mutableStateOf(GeminiAccountWatcher.isEnabled(context)) }
-    LifecycleResumeEffect(Unit) {
-        helperOn = GeminiAccountWatcher.isEnabled(context)
-        onPauseOrDispose {}
-    }
+    // 72/1.3, 72/1.9 Observe live accessibility state including Pending and StuckOn.
+    val a11yUi = rememberA11yUi()
+    val helperOn = a11yUi !is A11yUi.Off
 
     Page("Automation", onBack = { vm.closeScreen() }) {
         Group("Memory rules") {
@@ -43,18 +36,28 @@ fun GeminiAutomationScreen(vm: JarvisViewModel) {
             if (helperOn) {
                 PrefRow(
                     "Turn off accessibility fast",
-                    "Pause Jarvis accessibility before opening banking or payment apps",
+                    when (a11yUi) {
+                        is A11yUi.Pending -> "Turning off…"
+                        A11yUi.StuckOn -> "Still on · Try again"
+                        else -> "Pause Jarvis accessibility before opening banking or payment apps"
+                    },
                     last = true,
                 ) {
-                    AppButton("Turn off", ButtonKind.Secondary, compact = true) {
-                        GeminiAccountWatcher.disable(context)
-                        helperOn = false
+                    when (a11yUi) {
+                        is A11yUi.Pending -> AppButton("Turning off…", ButtonKind.Secondary, enabled = false, compact = true) {}
+                        A11yUi.StuckOn -> AppButton("Try again", ButtonKind.Secondary, compact = true) {
+                            GeminiAccountWatcher.disable(context)
+                        }
+                        else -> AppButton("Turn off", ButtonKind.Secondary, compact = true) {
+                            GeminiAccountWatcher.disable(context)
+                        }
                     }
                 }
             }
             GroupNote("Works in both the Gemini Android app and Chrome web. A Gemini UI update can change selectors.")
             SettingRow("gemini-fill", vm)
-            SettingRow("gemini-read-reply", vm, last = true)
+            SettingRow("gemini-read-reply", vm)
+            SettingRow("gemini-skills-ui", vm, last = true)
         }
         Group("Gemini app only (experimental)") {
             GroupNote("Gemini app only: requires \"Open Gemini in the browser\" Off and the Gemini Android app installed.")

@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.kbhatiya999.jarvis.core.RoutineTrigger
 import com.kbhatiya999.jarvis.core.RoutineWake
 import com.kbhatiya999.jarvis.core.WakeOutcome
+import com.kbhatiya999.jarvis.living.LocalLook
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -46,6 +47,7 @@ internal fun openNotificationAccess(context: Context) {
  */
 @Composable
 fun RoutineScreen(vm: JarvisViewModel) {
+    val look = LocalLook.current
     val context = LocalContext.current
     val activeSwitch = rememberActiveSwitch(vm)
     var tick by remember { mutableLongStateOf(0L) }
@@ -71,7 +73,7 @@ fun RoutineScreen(vm: JarvisViewModel) {
                     }
                 }
             }
-            GroupNote(if (ready) "All set on this phone. If it still does not wake, the routine in Google Home is the part to check." else "Fix each red line; this list updates by itself when you come back.", if (ready) Ui.Muted else Ui.Warn)
+            GroupNote(if (ready) "All set on this phone. If it still does not wake, the routine in Google Home is the part to check." else "Fix each red line; this list updates by itself when you come back.", if (ready) look.muted else look.amber)
             if (checks.first().ok == false) {
                 GroupNote("Greyed out? Android blocks this for apps from outside the Play Store: App info, ⋮, Allow restricted settings, then try again.")
                 GroupActions {

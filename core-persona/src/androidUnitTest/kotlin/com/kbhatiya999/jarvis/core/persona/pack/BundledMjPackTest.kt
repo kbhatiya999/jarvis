@@ -65,7 +65,7 @@ class BundledMjPackTest {
     @Test fun bundledMjPackUpgradesInstalledVersion3() {
         val z = bundledZip()
         val installer = PackInstaller(root())
-        val v3Manifest = """{"schema":2,"id":"mj","name":"Michael Jackson","version":3,"aspects":["9:16"],"stills":[],""" +
+        val v3Manifest = """{"schema":2,"id":"mj","name":"Martin James","version":3,"aspects":["9:16"],"stills":[],""" +
             """"tokens":{"dark":true,"colors":{"primary":"#FFFFFF"},"typography":{"bodyStyle":"sans"},"shape":{"r":4}},""" +
             """"coach":{"styleInstructions":"s","decisionLenses":[],"linesByPurpose":{}}}"""
         val v3Zip = zipBytes("manifest.json" to v3Manifest.toByteArray())

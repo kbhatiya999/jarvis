@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kbhatiya999.jarvis.core.memory.ConnectionMode
 import com.kbhatiya999.jarvis.core.memory.MemoryState
+import com.kbhatiya999.jarvis.living.LocalLook
 
 /**
  * Memory: the Neo4j database Jarvis remembers in. The screen shows what a person needs now and nothing else: how the connection stands with the one action that state asks for, and the
@@ -28,6 +29,7 @@ import com.kbhatiya999.jarvis.core.memory.MemoryState
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MemoryScreen(vm: JarvisViewModel) {
+    val look = LocalLook.current
     val context = LocalContext.current
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
@@ -62,7 +64,7 @@ fun MemoryScreen(vm: JarvisViewModel) {
                             MemoryState.UNTESTED -> "Signed in, not checked yet"
                             MemoryState.READY -> "Signed in, in Jarvis's layout, ready to use"
                         },
-                        color = if (state == MemoryState.READY) Ui.Ok else if (hasConfig && state == MemoryState.NO_LOGIN) Ui.Warn else Ui.Muted,
+                        color = if (state == MemoryState.READY) look.go else if (hasConfig && state == MemoryState.NO_LOGIN) look.amber else look.muted,
                         fontSize = 14.sp,
                         fontWeight = if (hasConfig) FontWeight.SemiBold else FontWeight.Normal,
                     )
@@ -138,16 +140,16 @@ fun MemoryScreen(vm: JarvisViewModel) {
                 }
             }
             if (converting) {
-                Hint("A conversion of your earlier memory is not finished.", Ui.Warn)
+                Hint("A conversion of your earlier memory is not finished.", look.amber)
                 AppButton("Open the conversion", ButtonKind.Open) { vm.open("memory-convert", "memory") }
             }
             (SignInStatus.message ?: result)?.let { msg ->
                 Hint(
                     scrub(msg),
                     when {
-                        msg.startsWith("Failed") || msg.startsWith("Sign-in failed") || msg.startsWith("Setup stopped") || resultOk == false -> Ui.Bad
-                        resultOk == true || msg.startsWith("Signed in to Aura") -> Ui.Ok
-                        else -> Ui.Muted
+                        msg.startsWith("Failed") || msg.startsWith("Sign-in failed") || msg.startsWith("Setup stopped") || resultOk == false -> look.red
+                        resultOk == true || msg.startsWith("Signed in to Aura") -> look.go
+                        else -> look.muted
                     },
                 )
             }

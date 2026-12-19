@@ -1,5 +1,7 @@
 package com.kbhatiya999.jarvis.living
 
+import kotlinx.coroutines.launch
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -42,7 +44,6 @@ private data class EngageFilter(val maxMinutes: Int? = null, val energy: String?
  * 87/2.2 Engage (GTD · execution): current commitments only, never Someday. Next by the owner's contexts with a Filter sheet, Waiting with
  * Follow up, Checklists with Reset. Rows are calm: a tick to finish, a tap to open; Not this lives on the Jarvis strip.
  */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun EngagePane(host: LivingHost, modifier: Modifier = Modifier) {
     val look = LocalLook.current
@@ -67,15 +68,52 @@ fun EngagePane(host: LivingHost, modifier: Modifier = Modifier) {
     }
 
     LaunchedEffect(pointed) { if (pointed != null && rows.any { it.id == pointed }) pages.animateScrollToPage(0) }
+    var choosing by remember { mutableStateOf<EngageRow?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // 92/2.1 a context asked for from ring 3 ("Next:desk")
+    val ask = LocalPageAsk.current
+    LaunchedEffect(ask?.id) {
+        val a = ask ?: return@LaunchedEffect
+        if (a.name.startsWith("Next:")) { context = a.name.removePrefix("Next:").takeIf { it in contexts }; pages.animateScrollToPage(0); a.done() }
+    }
+    // 92/2.5 the orb's sideways walks the contexts on Next (All, then each), the pages elsewhere; back clears the context, then goes to Next
+    val walk = listOf<String?>(null) + contexts
+    OrbAnswers(
+        along = { n, _ ->
+            if (pages.currentPage == 0) {
+                val i = (walk.indexOf(context) + n).coerceIn(0, walk.lastIndex)
+                context = walk[i]
+                context?.let { "@$it" } ?: "All"
+            } else {
+                val to = (pages.currentPage + n).coerceIn(0, names.lastIndex)
+                if (to == pages.currentPage) null else { scope.launch { pages.animateScrollToPage(to) }; names[to] }
+            }
+        },
+        back = {
+            when {
+                pages.currentPage == 0 && context != null -> { context = null; true }
+                pages.currentPage != 0 -> { scope.launch { pages.animateScrollToPage(0) }; true }
+                else -> false
+            }
+        },
+    )
 
-    SwipePages(names, pages, modifier) { name ->
+    SwipePages(names, pages, modifier, along = false) { name ->
         PageScroll {
         when (EngageView.entries.first { it.label == name }) {
             EngageView.NEXT -> {
                 LayerTag(Layer.NEXT_ACTIONS)
-                // 89/1.4 contexts wrap as outlined chips, Filter on the right
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                    androidx.compose.foundation.layout.FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                // 92/3.24 single horizontally scrolling row of context chips with Filter fixed at the right
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         LivingFilterChip("All", selected = context == null) { context = null }
                         contexts.forEach { c -> LivingFilterChip("@$c", selected = context == c) { context = c } }
                     }
@@ -85,7 +123,10 @@ fun EngagePane(host: LivingHost, modifier: Modifier = Modifier) {
                 if (shown.isEmpty()) LivingCard { Text(if (rows.isEmpty()) "No next actions. Clarify the In-Tray to make some." else "Nothing here for this context.", style = LivingType.body, color = look.muted) }
                 shown.forEach { r ->
                     Row(
-                        Modifier.fillMaxWidth().pointed(r.id).clickable(role = Role.Button) { host.open(LivingRoute.Item(r.id)) }.hairline(look.line).padding(vertical = 8.dp),
+                        Modifier.fillMaxWidth().pointed(r.id)
+                            // 92/2.5 thumb sideways on a row: right is done, left gives it a real place (never a snooze)
+                            .thumbSwipe(onRight = { host.done(TaskRow(r.id, r.title, dueMs = r.dueMs, projectId = r.projectId)); tick++ }, onLeft = { choosing = r })
+                            .clickable(role = Role.Button) { host.open(LivingRoute.Item(r.id)) }.hairline(look.line).padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -108,7 +149,8 @@ fun EngagePane(host: LivingHost, modifier: Modifier = Modifier) {
                 waiting.forEach { w ->
                     LivingCard(onClick = { host.open(LivingRoute.Item(w.id)) }) {
                         Text(safe(w.title), style = LivingType.body, color = look.text)
-                        if (!stealth) Text(listOfNotNull(w.who, w.sinceMs?.let { "since ${shortDay(it)}" }).joinToString(" · "), style = LivingType.small, color = look.muted)
+                        val meta = listOfNotNull(w.who, w.sinceMs?.let { "since ${shortDay(it)}" }).joinToString(" · ")
+                        if (!stealth && meta.isNotEmpty()) Text(meta, style = LivingType.small, color = look.muted)
                         LivingButtons { LivingButton("Follow up", tone = LivingTone.MOVE) { host.open(LivingRoute.Item(w.id)) } }
                     }
                 }
@@ -128,6 +170,7 @@ fun EngagePane(host: LivingHost, modifier: Modifier = Modifier) {
         }
     }
     if (filterOpen) FilterSheet(filter, rows, { filter = it }, { filterOpen = false })
+    choosing?.let { r -> GtdChoicesSheet(r.id, r.title, host) { choosing = null; tick++ } }
 }
 
 private fun shortDay(ms: Long): String = java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date(ms))

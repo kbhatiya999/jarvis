@@ -37,18 +37,33 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CheckboxColors
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextFieldColors
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.composed
+import com.kbhatiya999.jarvis.living.LivingButton
+import com.kbhatiya999.jarvis.living.LivingCard
+import com.kbhatiya999.jarvis.living.LivingFilterChip
+import com.kbhatiya999.jarvis.living.LivingTone
+import com.kbhatiya999.jarvis.living.LivingType
+import com.kbhatiya999.jarvis.living.LocalLook
+import com.kbhatiya999.jarvis.living.livingOutline
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -144,38 +159,144 @@ enum class ButtonKind { Primary, Secondary, Open, Text, Danger, Done }
  * The one button. Every button in the app is this, so none is drawn on its own: a screen picks a [kind] (what it is for, see [ButtonKind]: blue main, slate another action, violet goes somewhere, red
  * removes, green confirms or turns on, text a small move) and nothing else about how it looks. A button that cannot be pressed has faded text and a dull block (a Text one has none). A button is **never full width** (35/1.3): it is as wide as its label, so no caller passes `fillMaxWidth`; [compact] (36 dp, 13 sp) is the size a playbook uses. No outlines. The colours are the theme's (Theme.kt). `AppButtonGuardTest` fails for a screen that uses a Material button or chip directly.
  */
+/** Monolith Neo-Tactile dark Material theme for Settings and form screens (green selection/go, dark floor, hairline outlines). */
+@Composable
+internal fun MonolithTheme(content: @Composable () -> Unit) {
+    val look = LocalLook.current
+    val scheme = darkColorScheme(
+        primary = look.go,
+        onPrimary = look.onGo,
+        secondary = look.move,
+        onSecondary = look.onMove,
+        background = look.sheet,
+        onBackground = look.text,
+        surface = look.sheet,
+        onSurface = look.text,
+        surfaceVariant = look.card,
+        onSurfaceVariant = look.muted,
+        surfaceContainer = look.card,
+        surfaceContainerHigh = look.card,
+        surfaceContainerHighest = look.card,
+        outline = look.line,
+        outlineVariant = look.line,
+        error = look.red,
+        onError = look.onWarn,
+    )
+    MaterialTheme(colorScheme = scheme) {
+        CompositionLocalProvider(LocalContentColor provides look.text, content = content)
+    }
+}
+
+@Composable
+internal fun monolithSwitchColors(): SwitchColors {
+    val look = LocalLook.current
+    return SwitchDefaults.colors(
+        checkedThumbColor = look.onGo,
+        checkedTrackColor = look.go,
+        checkedBorderColor = look.go,
+        uncheckedThumbColor = look.muted,
+        uncheckedTrackColor = look.sheet,
+        uncheckedBorderColor = look.line,
+        disabledCheckedThumbColor = look.muted,
+        disabledCheckedTrackColor = look.line,
+        disabledUncheckedThumbColor = look.muted.copy(alpha = 0.5f),
+        disabledUncheckedTrackColor = look.sheet,
+        disabledUncheckedBorderColor = look.line,
+    )
+}
+
+@Composable
+internal fun monolithCheckboxColors(): CheckboxColors {
+    val look = LocalLook.current
+    return CheckboxDefaults.colors(
+        checkedColor = look.go,
+        uncheckedColor = look.muted,
+        checkmarkColor = look.onGo,
+        disabledCheckedColor = look.line,
+        disabledUncheckedColor = look.line,
+    )
+}
+
+@Composable
+internal fun monolithFieldColors(): TextFieldColors {
+    val look = LocalLook.current
+    return OutlinedTextFieldDefaults.colors(
+        focusedTextColor = look.text,
+        unfocusedTextColor = look.text,
+        cursorColor = look.go,
+        focusedBorderColor = look.go,
+        unfocusedBorderColor = look.line,
+        focusedContainerColor = look.card,
+        unfocusedContainerColor = look.card,
+        focusedPlaceholderColor = look.muted,
+        unfocusedPlaceholderColor = look.muted,
+        focusedLabelColor = look.go,
+        unfocusedLabelColor = look.muted,
+        errorBorderColor = look.red,
+        errorLabelColor = look.red,
+        errorCursorColor = look.red,
+    )
+}
+
 @Composable
 fun AppButton(text: String, kind: ButtonKind = ButtonKind.Primary, enabled: Boolean = true, modifier: Modifier = Modifier, compact: Boolean = false, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
-    val m = modifier.heightIn(min = if (compact) 36.dp else 48.dp)
-    val (container, content) = when (kind) {
-        ButtonKind.Primary -> Ui.Accent to Ui.OnAccent
-        ButtonKind.Secondary -> Ui.Secondary to Ui.OnSecondary
-        ButtonKind.Open -> Ui.Open to Ui.OnOpen
-        ButtonKind.Danger -> Ui.Bad to Ui.OnBad
-        ButtonKind.Done -> Ui.Ok to Ui.OnOk
-        ButtonKind.Text -> Color.Transparent to Ui.Accent
+    val look = LocalLook.current
+    val (isPrimary, tone) = when (kind) {
+        ButtonKind.Primary -> true to LivingTone.GO
+        ButtonKind.Secondary -> false to LivingTone.NEUTRAL
+        ButtonKind.Open -> false to LivingTone.MOVE
+        ButtonKind.Danger -> false to LivingTone.DESTRUCTIVE
+        ButtonKind.Done -> true to LivingTone.GO
+        ButtonKind.Text -> false to LivingTone.NEUTRAL
     }
-    val dullBlock = kind != ButtonKind.Text
-    Button(
-        onClick, m, enabled, shape = shape,
-        colors = ButtonDefaults.buttonColors(containerColor = container, contentColor = content, disabledContainerColor = if (dullBlock) Ui.Surface2 else Color.Transparent, disabledContentColor = Ui.Muted),
-        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
-        contentPadding = if (compact) androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 4.dp) else ButtonDefaults.ContentPadding,
-    ) { Text(text, color = if (enabled) content else Ui.Muted.copy(alpha = 0.7f), fontWeight = FontWeight.Bold, fontSize = if (compact) 13.sp else androidx.compose.ui.unit.TextUnit.Unspecified) }
+    if (kind == ButtonKind.Text) {
+        val shape = RoundedCornerShape(8.dp)
+        Box(
+            modifier
+                .heightIn(min = if (compact) 32.dp else 38.dp)
+                .clip(shape)
+                .let { if (enabled) it.clickable(role = Role.Button, onClickLabel = text, onClick = onClick) else it }
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text,
+                style = LivingType.body.copy(fontSize = if (compact) 13.sp else 14.sp, fontWeight = FontWeight.Medium),
+                color = if (enabled) look.text.copy(alpha = 0.85f) else look.muted.copy(alpha = 0.45f),
+                maxLines = 1,
+            )
+        }
+        return
+    }
+    if (!enabled) {
+        val shape = RoundedCornerShape(8.dp)
+        Row(
+            modifier
+                .heightIn(min = if (compact) 34.dp else 38.dp)
+                .clip(shape)
+                .background(look.card)
+                .border(1.dp, look.line, shape)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text,
+                style = LivingType.body.copy(fontSize = if (compact) 13.sp else 14.sp),
+                color = look.muted.copy(alpha = 0.55f),
+                maxLines = 1,
+            )
+        }
+        return
+    }
+    LivingButton(label = text, primary = isPrimary, tone = tone, modifier = modifier, onClick = onClick)
 }
 
 /**
- * One choice among a few that are not a segmented row ([PrefChoice]): a pill, filled with the accent when it is the chosen one and a solid quiet block when it is not. A list of these
- * wraps. It is for picking or for a quick "add this" suggestion, never for an action ([AppButton]).
+ * One choice among a few that are not a segmented row ([PrefChoice]): a Monolith filter chip, green when selected and hairline-outlined when not.
  */
 @Composable
 fun ChoiceChip(label: String, selected: Boolean = false, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(50)
-    Box(
-        Modifier.heightIn(min = 40.dp).clip(shape).background(if (selected) Ui.Accent else Ui.Quiet, shape).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(label, color = if (selected) Ui.OnAccent else Ui.OnQuiet, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+    LivingFilterChip(label = label, selected = selected, onClick = onClick)
 }
 
 /**
@@ -207,46 +328,43 @@ fun keySite(p: dev.freellm.Provider) = when (p) {
 @Composable
 fun WebButton(site: WebSite, label: String, url: String, modifier: Modifier = Modifier, primary: Boolean = false, note: String? = null) {
     val context = LocalContext.current
-    val shape = RoundedCornerShape(12.dp)
-    // [primary]: the link IS the next thing to do (a setup step that starts on a website): the accent fill of the page's one main button. 35/1.3: as wide as its label, never full width; [note] is only
-    // what a screen reader says (where it goes), not a second line on screen.
-    val fill = if (primary) Ui.Accent else Ui.Open
-    val on = if (primary) Ui.OnAccent else Ui.OnOpen
-    Row(
-        modifier.heightIn(min = 40.dp).clip(shape).background(fill, shape)
-            .clickable(role = Role.Button, onClickLabel = note ?: "Opens ${site.displayName} (${site.host}) in your browser") { GeminiHandOff.openInBrowser(context, url) }.padding(horizontal = 14.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    LivingButton(
+        label = label,
+        primary = primary,
+        tone = if (primary) LivingTone.GO else LivingTone.MOVE,
+        modifier = modifier,
+        icon = "↗",
     ) {
-        Text(label, color = on, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text("↗", color = on, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        GeminiHandOff.openInBrowser(context, url)
     }
 }
 
-/** How a card is filled: [Plain] for most, [Highlight] (a solid tint of the accent) for the one card on a page that asks you to do something. */
+/** How a card is filled: [Plain] for most, [Highlight] (green hairline) for a block that asks you to do something. */
 enum class CardTone { Plain, Highlight }
 
 /**
- * The one card: a solid fill with rounded corners and room inside, and nothing else. Never an outline, so there is no frame with the page showing through and things floating in it:
- * the fill is the card. Every panel in the app is this ([onClick] makes the whole card tappable). `AppButtonGuardTest` fails for a border or a hand-made card in a screen.
+ * The one card: delegates to [LivingCard] (quiet near-black surface, 1 dp hairline border, 12 dp corners).
  */
 @Composable
 fun AppCard(modifier: Modifier = Modifier, tone: CardTone = CardTone.Plain, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
-    Column(
-        modifier.fillMaxWidth().clip(shape).background(if (tone == CardTone.Highlight) Ui.Highlight else Ui.Surface, shape)
-            .let { if (onClick != null) it.clickable(role = Role.Button, onClick = onClick) else it }.padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp), content = content,
-    )
+    LivingCard(modifier = modifier, highlight = tone == CardTone.Highlight, onClick = onClick) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+    }
 }
 
-/** The fill behind a chat bubble or a block of text: a solid second surface with rounded corners. It is not a card (a card is [AppCard]); the theme's colours, never one of its own. */
-fun Modifier.well(radius: androidx.compose.ui.unit.Dp = 8.dp, strong: Boolean = true): Modifier = this.background(if (strong) Ui.Surface2 else Ui.Surface, RoundedCornerShape(radius))
+/** The fill behind a chat bubble or a block of text: a quiet Monolith surface with hairline border and small corners. */
+fun Modifier.well(radius: androidx.compose.ui.unit.Dp = 8.dp, strong: Boolean = true): Modifier = composed {
+    val look = LocalLook.current
+    val shape = RoundedCornerShape(radius)
+    this.clip(shape).background(if (strong) look.sheet else look.card).border(1.dp, look.line, shape)
+}
 
 /** A card that explains something: a bold title over a muted paragraph. */
 @Composable
 fun InfoCard(title: String, text: String, modifier: Modifier = Modifier) = AppCard(modifier) {
-    Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-    Text(text, color = Ui.Muted, fontSize = 14.sp)
+    val look = LocalLook.current
+    Text(title, style = LivingType.body.copy(fontWeight = FontWeight.SemiBold), color = look.text)
+    Text(text, style = LivingType.small, color = look.muted)
 }
 
 /**
@@ -259,15 +377,16 @@ fun CopyBlock(
     modifier: Modifier = Modifier, onCopied: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val look = LocalLook.current
     var copied by remember(label, value) { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { delay(60_000); copied = false } }
-    Row(modifier.fillMaxWidth().well(12.dp).padding(start = 10.dp, top = 6.dp, bottom = 6.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (number != null) Box(Modifier.size(22.dp).background(Ui.Accent, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) { Text("$number", color = Ui.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+    Row(modifier.fillMaxWidth().well(8.dp).padding(start = 10.dp, top = 6.dp, bottom = 6.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (number != null) Box(Modifier.size(22.dp).background(look.go, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) { Text("$number", color = look.onGo, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
         Column(Modifier.weight(1f)) {
-            Text(label + if (long && enabled) " · ${value.length} characters" else "", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label + if (long && enabled) " · ${value.length} characters" else "", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = look.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 if (enabled) value.replace('\n', ' ') else "Not available yet",
-                fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = Ui.Muted, maxLines = previewLines, overflow = TextOverflow.Ellipsis,
+                fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = look.muted, maxLines = previewLines, overflow = TextOverflow.Ellipsis,
             )
         }
         if (copied) AppButton("Copied ✓", ButtonKind.Done, compact = true) { copyText(context, value, sensitive); onCopied() }
@@ -305,27 +424,28 @@ fun Playbook(
     var furthest by androidx.compose.runtime.saveable.rememberSaveable(key = "$key/furthest") { mutableStateOf(index) }
     val i = index.coerceIn(0, steps.lastIndex)
     val step = steps[i]
+    val look = LocalLook.current
     var why by remember(key, i) { mutableStateOf(false) }
     var picture by remember(key, i) { mutableStateOf(false) }
     AppCard(modifier) {
         if (title != null) BlockTitle(title) // 37/1.2 a playbook is a block: it can carry the short title of what it is for
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Step ${i + 1} of ${steps.size}", color = Ui.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text("Step ${i + 1} of ${steps.size}", color = look.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 steps.forEachIndexed { n, _ ->
                     Box(Modifier.weight(1f).heightIn(min = 24.dp).clickable(enabled = n <= furthest && n != i, role = Role.Button) { index = n }, contentAlignment = Alignment.Center) {
-                        Box(Modifier.fillMaxWidth().heightIn(min = 5.dp, max = 5.dp).background(if (n == i) Ui.Accent else if (n < i || n < furthest) Ui.Ok else Ui.Line, RoundedCornerShape(3.dp)))
+                        Box(Modifier.fillMaxWidth().heightIn(min = 5.dp, max = 5.dp).background(if (n == i) look.go else if (n < i || n < furthest) look.go.copy(alpha = 0.55f) else look.line, RoundedCornerShape(3.dp)))
                     }
                 }
             }
         }
-        Text((if (i < furthest && i < steps.lastIndex) "✓ " else "") + step.title, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        Text(step.line, fontSize = 14.sp)
+        Text((if (i < furthest && i < steps.lastIndex) "✓ " else "") + step.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = look.text)
+        Text(step.line, fontSize = 14.sp, color = look.text)
         if (step.more != null || step.image != null) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (step.more != null) AppButton(if (why) "Hide" else "Why?", ButtonKind.Text, compact = true) { why = !why }
             if (step.image != null) AppButton(if (picture) "Hide picture" else "Picture", ButtonKind.Text, compact = true) { picture = !picture }
         }
-        if (why && step.more != null) Text(step.more, color = Ui.Muted, fontSize = 13.sp)
+        if (why && step.more != null) Text(step.more, color = look.muted, fontSize = 13.sp)
         if (picture && step.image != null) androidx.compose.foundation.Image(
             androidx.compose.ui.res.painterResource(step.image), contentDescription = step.title, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
             modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).clip(RoundedCornerShape(10.dp)),
@@ -362,17 +482,19 @@ fun Block(title: String? = null, modifier: Modifier = Modifier, tone: CardTone =
 /** 37/1.2 The short title of a [Block] or [Group]: small, bold, muted, one line. */
 @Composable
 fun BlockTitle(text: String, modifier: Modifier = Modifier) =
-    Text(text, color = Ui.Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
+    Text(text, style = LivingType.small.copy(fontWeight = FontWeight.SemiBold), color = LocalLook.current.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
 
-/** 37/1.2 A thin line between two items inside one [Block] (two suggestions, two entries), so they stay one block and do not nest cards. */
+/** 37/1.2 A hairline divider between two items inside one [Block]. */
 @Composable
-fun BlockDivider() = HorizontalDivider(color = Ui.Line)
+fun BlockDivider() = HorizontalDivider(color = LocalLook.current.line, thickness = 0.7.dp)
 
-/** A block of rows with thin lines between them, under an optional short [title] (37/1.2: the block of a list of [PrefRow]). */
+/** A Monolith hairline-bordered block of rows, under an optional short [title]. */
 @Composable
 fun Group(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Ui.Surface, RoundedCornerShape(16.dp))) {
-        if (title != null) BlockTitle(title, Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 2.dp))
+    val look = LocalLook.current
+    val shape = RoundedCornerShape(12.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(look.card).livingOutline(look.line, shape)) {
+        if (title != null) BlockTitle(title, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp))
         content()
     }
 }
@@ -389,11 +511,15 @@ fun GroupDetail(content: @Composable ColumnScope.() -> Unit) =
 
 /** 37/1.2 A line of explanation inside a [Group], lined up with its rows. */
 @Composable
-fun GroupNote(text: String, color: Color = Ui.Muted) = Text(text, color = color, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+fun GroupNote(text: String, color: Color = Color.Unspecified) {
+    val c = if (color == Color.Unspecified) LocalLook.current.muted else color
+    Text(text, color = c, style = LivingType.small, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+}
 
 /** A row: the title, one line under it, then what shows its state; a tap opens its page when [onClick] is given. 40/2.2 [chip] is the small label of what the item is and where it lives ([ItemChip]). */
 @Composable
 fun PrefRow(title: String, subtitle: String? = null, onClick: (() -> Unit)? = null, last: Boolean = false, leading: (@Composable () -> Unit)? = null, chip: String? = null, chipNote: String? = null, under: (@Composable RowScope.() -> Unit)? = null, trailing: @Composable () -> Unit = {}) {
+    val look = LocalLook.current
     var noteExpanded by remember(chipNote) { mutableStateOf(false) }
     Column {
         Row(
@@ -402,8 +528,8 @@ fun PrefRow(title: String, subtitle: String? = null, onClick: (() -> Unit)? = nu
         ) {
             leading?.invoke()
             Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                if (subtitle != null) Text(subtitle, color = Ui.Muted, fontSize = 13.sp)
+                Text(title, style = LivingType.body.copy(fontWeight = FontWeight.Medium), color = look.text)
+                if (subtitle != null) Text(subtitle, color = look.muted, style = LivingType.small)
                 if (chip != null || under != null) {
                     Spacer(Modifier.size(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -413,7 +539,7 @@ fun PrefRow(title: String, subtitle: String? = null, onClick: (() -> Unit)? = nu
                 }
                 if (chipNote != null) Text(
                     chipNote,
-                    color = Ui.Muted,
+                    color = look.muted,
                     fontSize = 12.sp,
                     maxLines = if (noteExpanded) Int.MAX_VALUE else 1,
                     overflow = TextOverflow.Ellipsis,
@@ -421,13 +547,13 @@ fun PrefRow(title: String, subtitle: String? = null, onClick: (() -> Unit)? = nu
                 ) // 41/5.2 compact 1-line summary by default; tap to expand
             }
             trailing()
-            if (onClick != null) Text("›", color = Ui.Muted, fontSize = 20.sp)
+            if (onClick != null) Text("›", color = look.muted, fontSize = 20.sp)
         }
-        if (!last) HorizontalDivider(color = Ui.Line)
+        if (!last) HorizontalDivider(color = look.line, thickness = 0.7.dp)
     }
 }
 
-/** A switch row: a title, one line saying what the current state means, the switch. The whole row is tappable. */
+/** A switch row: a title, one line saying what the current state means, the green Monolith switch. The whole row is tappable. */
 @Composable
 fun PrefSwitch(
     title: String,
@@ -438,24 +564,26 @@ fun PrefSwitch(
     below: (@Composable () -> Unit)? = null,
     onChange: (Boolean) -> Unit,
 ) {
+    val look = LocalLook.current
     Column {
         Row(
             Modifier.fillMaxWidth().clickable { onChange(!checked) }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (locked) Ui.Muted else Ui.Text)
-                Text(state, color = Ui.Muted, fontSize = 13.sp)
+                Text(title, style = LivingType.body.copy(fontWeight = FontWeight.Medium), color = if (locked) look.muted else look.text)
+                Text(state, color = look.muted, style = LivingType.small)
             }
             // Locked: greyed out; a tap on the row asks for the code instead.
-            Switch(checked = checked, onCheckedChange = onChange, enabled = !locked)
+            Switch(checked = checked, onCheckedChange = onChange, enabled = !locked, colors = monolithSwitchColors())
         }
         below?.invoke()
-        if (!last) HorizontalDivider(color = Ui.Line)
+        if (!last) HorizontalDivider(color = look.line, thickness = 0.7.dp)
     }
 }
 
-/** A choice of options: compact horizontal pills for short labels, or vertical full-width rows so longer options never truncate. */
+/** A choice of options: compact [LivingFilterChip] pills for short labels, or hairline-bordered full-width rows in green when selected. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun <T> PrefChoice(
     options: List<Pair<T, String>>,
@@ -464,40 +592,46 @@ fun <T> PrefChoice(
     vertical: Boolean = options.sumOf { it.second.length } > 24 || (options.size >= 3 && options.any { it.second.length > 9 }),
     onSelect: (T) -> Unit,
 ) {
+    val look = LocalLook.current
     if (vertical) {
-        Column(
-            modifier.fillMaxWidth().background(Ui.Surface2, RoundedCornerShape(12.dp)).padding(4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
+        Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             options.forEach { (value, label) ->
                 val on = value == selected
+                val shape = RoundedCornerShape(8.dp)
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 42.dp).background(if (on) Ui.Accent else Color.Transparent, RoundedCornerShape(10.dp)).clickable { onSelect(value) }.padding(horizontal = 12.dp, vertical = 8.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 42.dp).clip(shape)
+                        .background(if (on) look.go.copy(alpha = 0.16f) else Color.Transparent)
+                        .border(1.dp, if (on) look.go.copy(alpha = 0.75f) else look.line, shape)
+                        .clickable(role = Role.Tab, onClickLabel = label) { onSelect(value) }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(label, color = if (on) Ui.OnAccent else Ui.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    if (on) Text("✓", color = Ui.OnAccent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        label,
+                        color = if (on) look.go else look.text,
+                        style = LivingType.small.copy(fontSize = 14.sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal),
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (on) Text("✓", color = look.go, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
     } else {
-        Row(modifier.fillMaxWidth().background(Ui.Surface2, RoundedCornerShape(12.dp)).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        androidx.compose.foundation.layout.FlowRow(
+            modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             options.forEach { (value, label) ->
-                val on = value == selected
-                Box(
-                    Modifier.weight(1f).heightIn(min = 40.dp).background(if (on) Ui.Accent else Color.Transparent, RoundedCornerShape(10.dp)).clickable { onSelect(value) }.padding(horizontal = 4.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text(label, color = if (on) Ui.OnAccent else Ui.Muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                LivingFilterChip(label = label, selected = value == selected) { onSelect(value) }
             }
         }
     }
 }
 
 /**
- * Tabs for the providers (Gemini, Groq, OpenRouter, NVIDIA): one list or card per tab, so a list of models is never four lists stacked. The row scrolls sideways when the tabs do not fit. [all]: a first tab, "All", for the whole list in
- * its real order. A provider with no key is dimmed; its tab still opens and says what is missing. [greyedOut]: a provider whose free limit is small and shared by all its models is greyed
- * (dimmer still): it still opens and says why.
+ * Tabs for the providers (Gemini, Groq, OpenRouter, NVIDIA): Monolith hairline chips, green when picked.
  */
 @Composable
 fun ProviderTabs(
@@ -505,20 +639,33 @@ fun ProviderTabs(
     dot: (dev.freellm.Provider) -> Color? = { null }, greyedOut: (dev.freellm.Provider) -> Boolean = { false },
     onSelect: (dev.freellm.Provider?) -> Unit,
 ) {
+    val look = LocalLook.current
     val tabs: List<dev.freellm.Provider?> = (if (all) listOf(null) else emptyList()) + dev.freellm.Provider.entries
-    Row(Modifier.fillMaxWidth().background(Ui.Surface2, RoundedCornerShape(12.dp)).padding(3.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+    val shape = RoundedCornerShape(8.dp)
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         tabs.forEach { p ->
             val on = p == selected
             Box(
-                Modifier.heightIn(min = 40.dp).background(if (on) Ui.Accent else Color.Transparent, RoundedCornerShape(10.dp)).clickable { onSelect(p) }.padding(horizontal = 14.dp),
+                Modifier.heightIn(min = 34.dp).clip(shape)
+                    .background(if (on) look.go.copy(alpha = 0.16f) else Color.Transparent)
+                    .border(1.dp, if (on) look.go.copy(alpha = 0.75f) else look.line, shape)
+                    .clickable(role = Role.Tab, onClickLabel = p?.label ?: "All") { onSelect(p) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    // A dot says how the provider's key is doing (green works, amber some models fail, red failing); no dot: no key, or not tested.
-                    p?.let(dot)?.let { Box(Modifier.size(8.dp).background(it, CircleShape).border(1.dp, Ui.OnAccent.copy(alpha = 0.35f), CircleShape)) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    p?.let(dot)?.let { Box(Modifier.size(8.dp).clip(CircleShape).background(it)) }
                     Text(
-                        p?.label ?: "All", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
-                        color = when { on -> Ui.OnAccent; p != null && greyedOut(p) -> Ui.Muted.copy(alpha = 0.4f); p != null && !hasKey(p) -> Ui.Muted.copy(alpha = 0.55f); else -> Ui.Muted },
+                        p?.label ?: "All",
+                        style = LivingType.small.copy(fontSize = 13.5.sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal),
+                        maxLines = 1,
+                        softWrap = false,
+                        color = when {
+                            on -> look.go
+                            p != null && greyedOut(p) -> look.muted.copy(alpha = 0.45f)
+                            p != null && !hasKey(p) -> look.muted.copy(alpha = 0.6f)
+                            else -> look.text.copy(alpha = 0.85f)
+                        },
                     )
                 }
             }
@@ -528,19 +675,25 @@ fun ProviderTabs(
 
 /** A line of explanation under a control. */
 @Composable
-fun Hint(text: String, color: Color = Ui.Muted) = Text(text, color = color, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 4.dp))
+fun Hint(text: String, color: Color = Color.Unspecified) {
+    val c = if (color == Color.Unspecified) LocalLook.current.muted else color
+    Text(text, color = c, style = LivingType.small, modifier = Modifier.padding(horizontal = 4.dp))
+}
 
 /**
- * A screen with a top bar: the bar and the strip under the status icons share one solid surface that is not the page's colour, so it is clear where the screen's controls end and its content
- * begins. [bar] is what goes in the band; [body] is the page below it. Every screen is made with this, through [Page] or on its own (the chat).
+ * A screen with a top bar on the dark Monolith floor ([LivingLook.sheet]) with a hairline divider below the bar.
  */
 @Composable
 fun TopBarFrame(bar: @Composable ColumnScope.() -> Unit, body: @Composable ColumnScope.() -> Unit) {
-    Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().background(Ui.Surface).statusBarsPadding()) // nothing here when something above already took the status bar
-        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-            Column(Modifier.fillMaxWidth().background(Ui.Surface), content = bar)
-            body()
+    val look = LocalLook.current
+    MonolithTheme {
+        Box(Modifier.fillMaxSize().background(look.sheet)) {
+            Box(Modifier.fillMaxWidth().background(look.sheet).statusBarsPadding())
+            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+                Column(Modifier.fillMaxWidth().background(look.sheet), content = bar)
+                HorizontalDivider(color = look.line, thickness = 0.7.dp)
+                body()
+            }
         }
     }
 }
@@ -557,9 +710,10 @@ fun MemorySignedOutBanner(vm: JarvisViewModel, originScreen: String?) {
     val context = LocalContext.current
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
+    val look = LocalLook.current
     var busy by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().background(Ui.BadBg).height(IntrinsicSize.Min)) {
-        Box(Modifier.width(4.dp).fillMaxHeight().background(Ui.Bad))
+    Row(Modifier.fillMaxWidth().background(look.red.copy(alpha = 0.14f)).height(IntrinsicSize.Min)) {
+        Box(Modifier.width(4.dp).fillMaxHeight().background(look.red))
         Row(
             Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -567,7 +721,7 @@ fun MemorySignedOutBanner(vm: JarvisViewModel, originScreen: String?) {
         ) {
             Text(
                 "Memory signed out — changes stay local until you sign in",
-                color = Ui.Text,
+                color = look.text,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
@@ -591,13 +745,14 @@ fun MemorySignedOutBanner(vm: JarvisViewModel, originScreen: String?) {
             }
         }
     }
-    HorizontalDivider(color = Ui.Line)
+    HorizontalDivider(color = look.line, thickness = 0.7.dp)
 }
 
 /** A page: the band with a back arrow, a title and an optional [action] at the right, optional pinned [banner], then [content], which scrolls, then an optional [bottom] that stays put under it (a message bar). */
 @Composable
 fun Page(title: String, onBack: (() -> Unit)?, action: (@Composable () -> Unit)? = null, banner: (@Composable () -> Unit)? = null, bottom: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     if (onBack != null) BackHandler(onBack = onBack)
+    val look = LocalLook.current
     val route = LocalPageScrollKey.current
     val store = LocalPageScrollStore.current
     val scrollKey = route?.let { "$it:$title" }
@@ -609,9 +764,12 @@ fun Page(title: String, onBack: (() -> Unit)?, action: (@Composable () -> Unit)?
         }
     }
     TopBarFrame(bar = {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) Box(Modifier.size(48.dp).clickable(onClick = onBack), contentAlignment = Alignment.Center) { Text("←", fontSize = 22.sp) } else Spacer(Modifier.size(16.dp))
-            Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (onBack != null) Box(
+                Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClickLabel = "Back", onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) { Text("←", fontSize = 20.sp, color = look.text) } else Spacer(Modifier.size(12.dp))
+            Text(title, style = LivingType.title.copy(fontSize = 20.sp), color = look.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             action?.let { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { it() } }
         }
     }) {
@@ -622,15 +780,15 @@ fun Page(title: String, onBack: (() -> Unit)?, action: (@Composable () -> Unit)?
 }
 
 /**
- * The three dots: a menu for what is not needed on the screen all the time. A solid round button at the right of a top bar; [content] is its items ([MenuItem]), each given a way to close
- * the menu. Put the things a person rarely needs here, and what they need now on the screen.
+ * The three dots: a menu for what is not needed on the screen all the time.
  */
 @Composable
 fun OverflowMenu(modifier: Modifier = Modifier, content: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
+    val look = LocalLook.current
     var open by remember { mutableStateOf(false) }
     Box(modifier.padding(end = 4.dp)) {
-        Box(Modifier.size(44.dp).clip(CircleShape).background(Ui.Quiet, CircleShape).clickable(role = Role.Button) { open = true }, contentAlignment = Alignment.Center) {
-            Text("⋮", color = Ui.OnQuiet, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Box(Modifier.size(40.dp).clip(CircleShape).background(look.card).border(1.dp, look.line, CircleShape).clickable(role = Role.Button) { open = true }, contentAlignment = Alignment.Center) {
+            Text("⋮", color = look.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) { content { open = false } }
     }
@@ -642,7 +800,7 @@ fun MenuItem(label: String, enabled: Boolean = true, onClick: () -> Unit) = Drop
 
 /** 24/2.1 A line between the menu's actions and the way out of it (Settings). */
 @Composable
-fun MenuDivider() = HorizontalDivider(color = Ui.Line)
+fun MenuDivider() = HorizontalDivider(color = LocalLook.current.line, thickness = 0.7.dp)
 
 
 // ---- the bottom bar: Chat, Today, Structure, Wake, Gemini, Journal, Settings
@@ -674,20 +832,26 @@ private val CheckIcon = navIcon("done", "M5.5 12.5l4.2 4.2L18.5 7.5")
 /** Asks for a short code (digits). [onDone] gets what was typed, or null when it was cancelled. A speed bump in front of something that spends the free allowances, not security. */
 @Composable
 fun CodeDialog(title: String, message: String, wrong: Boolean, onDone: (String?) -> Unit) {
+    val look = LocalLook.current
     var code by remember { mutableStateOf("") }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = { onDone(null) },
+        containerColor = look.sheet,
+        titleContentColor = look.text,
+        textContentColor = look.text,
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(message, fontSize = 13.sp, color = Ui.Muted)
+                Text(message, fontSize = 13.sp, color = look.muted)
                 androidx.compose.material3.OutlinedTextField(
                     value = code, onValueChange = { code = it.filter(Char::isDigit).take(8) }, singleLine = true,
                     visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword),
                     isError = wrong,
+                    colors = monolithFieldColors(),
+                    shape = RoundedCornerShape(8.dp),
                 )
-                if (wrong) Text("That is not the code.", fontSize = 12.sp, color = Ui.Bad)
+                if (wrong) Text("That is not the code.", fontSize = 12.sp, color = look.red)
             }
         },
         confirmButton = { AppButton("Unlock", ButtonKind.Done, enabled = code.isNotEmpty()) { onDone(code) } },
@@ -810,19 +974,21 @@ fun QuietIconButton(memory: com.kbhatiya999.jarvis.core.memory.Memory, describe:
 /** Compact single-line top-bar warning pill for an outdated or missing Gemini skill. */
 @Composable
 fun SkillWarnPill(label: String, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(50)
+    val look = LocalLook.current
+    val shape = RoundedCornerShape(8.dp)
     Box(
         Modifier
             .heightIn(min = 32.dp)
             .clip(shape)
-            .background(Ui.WarnBg, shape)
+            .background(look.amber.copy(alpha = 0.14f))
+            .border(1.dp, look.amber.copy(alpha = 0.65f), shape)
             .clickable(role = Role.Button, onClickLabel = "Open Skill setup", onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
-            color = Ui.Warn,
+            color = look.amber,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,

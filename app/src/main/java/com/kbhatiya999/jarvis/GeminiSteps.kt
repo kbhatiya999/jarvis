@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kbhatiya999.jarvis.core.memory.GeminiSkill
+import com.kbhatiya999.jarvis.living.LocalLook
 
 
 /**
@@ -69,7 +70,7 @@ internal fun SkillStep(vm: JarvisViewModel, showSkip: Boolean = true) {
  */
 @Composable
 internal fun GeminiOwnMemoryNote() {
-    Note("Gemini has its own memory (past chats, saved info). In its progress list, “Memory” steps are Gemini's own; Reading your profile and Querying your graph database are Jarvis's. To keep them apart, turn off Past chats or Memory in Gemini's Personal Intelligence settings (names vary). It applies to all of Gemini.", Ui.Warn)
+    Note("Gemini has its own memory (past chats, saved info). In its progress list, “Memory” steps are Gemini's own; Reading your profile and Querying your graph database are Jarvis's. To keep them apart, turn off Past chats or Memory in Gemini's Personal Intelligence settings (names vary). It applies to all of Gemini.", LocalLook.current.amber)
 }
 
 /** A "done" button that shows it was pressed: the app cannot see Gemini, so it says what it was told, and the person can take it back. */
@@ -77,7 +78,7 @@ internal fun GeminiOwnMemoryNote() {
 internal fun Marked(done: Boolean, label: String, doneText: String, set: (Boolean) -> Unit) {
     if (done) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("✓ $doneText", color = Ui.Ok, fontSize = 13.sp)
+            Text("✓ $doneText", color = LocalLook.current.go, fontSize = 13.sp)
             AppButton("Undo", ButtonKind.Text, compact = true) { set(false) }
         }
     } else {
@@ -94,13 +95,14 @@ internal val LocalManageAccounts = androidx.compose.runtime.compositionLocalOf<(
  */
 @Composable
 internal fun AccountPicker(settings: com.kbhatiya999.jarvis.core.memory.MemorySettings) {
+    val look = LocalLook.current
     settings.live()
     val manage = LocalManageAccounts.current
     val email = settings.googleEmail
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("Google account")
-            Text(if (email.isBlank()) "Not set. Tell Jarvis the email Gemini is signed in with" else email, fontSize = 13.sp, color = if (email.isBlank()) Ui.Warn else Ui.Muted)
+            Text("Google account", color = look.text)
+            Text(if (email.isBlank()) "Not set. Tell Jarvis the email Gemini is signed in with" else email, fontSize = 13.sp, color = if (email.isBlank()) look.amber else look.muted)
         }
         manage?.let { AppButton(if (email.isBlank()) "Set" else "Change", ButtonKind.Text, onClick = it) }
     }

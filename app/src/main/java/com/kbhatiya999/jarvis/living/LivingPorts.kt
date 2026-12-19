@@ -8,10 +8,12 @@ package com.kbhatiya999.jarvis.living
 /** 87/1.1 The four tabs (docs/ui-design/requirements.md v2). Coach stays reachable as a page. */
 enum class Workspace { CALENDAR, ENGAGE, PARA, HORIZONS }
 
-/** The seven lists Lists opens (84/4.1 draws them all with one list design). */
+/** The lists Lists opens (84/4.1 draws them all with one list design). [REFERENCE] is retired (92/3.31). */
 enum class ListKind(val title: String) {
     INBOX("Inbox"), NEXT_ACTIONS("Next actions"), CALENDAR("Calendar"), WAITING("Waiting"),
-    HORIZONS("Horizons"), REVIEW("Weekly review"), REFERENCE("Reference"),
+    HORIZONS("Horizons"), REVIEW("Weekly review"),
+    // 92/3.31 retired from navigation; kept so existing code/tests compile
+    REFERENCE("Reference"),
 }
 
 /** Where the work layer is. Saved as [key] so a rotation or fold keeps the place. */
@@ -32,6 +34,10 @@ sealed interface LivingRoute {
     data object Review : LivingRoute { override val key = "review" }
     data object DayPlan : LivingRoute { override val key = "dayplan" }
     data object Journal : LivingRoute { override val key = "journal" }
+    /** 92/2.3 Reflect: every active GTD project, flat (not PARA folders). */
+    data object Projects : LivingRoute { override val key = "projects" }
+    /** 92/2.3 Reflect: Someday / Maybe on its own. */
+    data object Someday : LivingRoute { override val key = "someday" }
     data class Item(val id: String) : LivingRoute { override val key = "item:$id" }
 
     /** A page over a workspace: Back leaves it. */
@@ -43,7 +49,7 @@ sealed interface LivingRoute {
     val workspace: Workspace get() = when (this) {
         Calendar, DayPlan, Handover, InTray -> Workspace.CALENDAR
         Para, is Area, is Project -> Workspace.PARA
-        Horizons, Review -> Workspace.HORIZONS
+        Horizons, Review, Projects, Someday -> Workspace.HORIZONS
         else -> Workspace.ENGAGE
     }
 
@@ -61,7 +67,11 @@ sealed interface LivingRoute {
             key == "review" -> Review
             key == "dayplan" -> DayPlan
             key == "journal" -> Journal
+            key == "projects" -> Projects
+            key == "someday" -> Someday
             key.startsWith("item:") -> Item(key.removePrefix("item:"))
+            // 92/3.31 Reference list is retired; coerce any saved list:REFERENCE route to Para
+            key == "list:${ListKind.REFERENCE.name}" -> Para
             key.startsWith("list:") -> runCatching { List(ListKind.valueOf(key.removePrefix("list:"))) }.getOrDefault(Engage)
             key.startsWith("project:") -> Project(key.removePrefix("project:"))
             else -> Calendar
@@ -191,6 +201,8 @@ data class HubRow(val kind: ListKind, val count: Int?, val detail: String)
 data class ListRow(val id: String, val title: String, val detail: String? = null, val trailing: String? = null, val opensProject: Boolean = false,
     /** False for things with no actions (inbox captures, reference notes, journal, archive): the sheet only shows them. */
     val actionable: Boolean = true, val body: String? = null, val matchedWords: kotlin.collections.List<String> = emptyList(),
+    // 92/3.24 marks archived search hits so LivingSearchPane can badge them distinctly
+    val archived: Boolean = false,
 )
 data class ListSection(val title: String?, val rows: kotlin.collections.List<ListRow>)
 data class ListPage(val kind: ListKind, val sections: kotlin.collections.List<ListSection>, val empty: String)
@@ -224,6 +236,36 @@ interface LivingReads {
     fun list(kind: ListKind): ListPage
     fun project(id: String): ProjectDetail?
     fun search(query: String): List<ListRow>
+}
+
+/**
+ * 92/3.29 Single source for whether sync is blocked, returning a short reason or null.
+ * Covers every sync blocker reachable from [LivingReads]: auth issues, signed out,
+ * skill/version mismatch ([ListsAttention.skillWarning]), and failed local writes.
+ */
+fun syncBlocked(
+    reads: LivingReads,
+    status: SyncStatus? = null,
+    stealth: Boolean = false,
+): String? {
+    val attention = reads.listsAttention()
+    val syncStatus = status ?: reads.calendarDay(todayIsoLocal()).status
+    return when {
+        attention.authIssues.isNotEmpty() -> if (stealth) "sign in needed" else attention.authIssues.first().trim().ifEmpty { "sign in needed" }
+        syncStatus.signedOut || attention.signedOut -> if (stealth) "sign in needed" else "sign in via Settings"
+        !attention.skillWarning.isNullOrBlank() -> if (stealth) "skill setup needed" else attention.skillWarning.trim()
+        attention.failedWrites > 0 -> "${attention.failedWrites} failed sync${if (attention.failedWrites == 1) "" else "s"}"
+        else -> null
+    }
+}
+
+private fun todayIsoLocal(): String {
+    val c = java.util.Calendar.getInstance()
+    return "%04d-%02d-%02d".format(
+        c.get(java.util.Calendar.YEAR),
+        c.get(java.util.Calendar.MONTH) + 1,
+        c.get(java.util.Calendar.DAY_OF_MONTH),
+    )
 }
 
 interface LivingActions {
@@ -318,7 +360,7 @@ object StandIn : LivingReads, LivingActions {
     )
 
     override fun archiveItems(): List<ListRow> = listOf(
-        ListRow("x1", "Old flat", "Task", "Archived", actionable = false),
+        ListRow("x1", "Old flat", "Task", "Archived", actionable = false, archived = true),
     )
 
     override fun listsAttention(): ListsAttention = ListsAttention()
@@ -331,11 +373,11 @@ object StandIn : LivingReads, LivingActions {
     override suspend fun fetchChecklistBodies(ids: List<String>): Map<String, String> =
         checklists().filter { it.id in ids }.mapNotNull { c -> c.body?.let { c.id to it } }.toMap()
 
+    // 92/3.24 Reference omitted from normal hub navigation
     override fun hub() = listOf(
         HubRow(ListKind.INBOX, 2, "2 to clarify"), HubRow(ListKind.NEXT_ACTIONS, 14, "By place, time and energy"),
         HubRow(ListKind.CALENDAR, 2, "2 dated"), HubRow(ListKind.WAITING, 2, "Oldest 9 days"),
         HubRow(ListKind.HORIZONS, 11, "6 projects, 5 areas"), HubRow(ListKind.REVIEW, null, "Due Sunday"),
-        HubRow(ListKind.REFERENCE, 48, "Notes and journal"),
     )
 
     override fun list(kind: ListKind): ListPage = when (kind) {

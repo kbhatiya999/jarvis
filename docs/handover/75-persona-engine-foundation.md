@@ -7,7 +7,7 @@ Written after the code (baseline checkpoint before the multi-module restructure,
 > Since plan 76 (`76/2.1`) these two files live in the `core-persona` module, not in `shared/`; the package names are unchanged.
 
 - **`core/persona/PersonaPlugin.kt`:** `PersonaPlugin` (id, displayName, badgeLabel, subtitle, voiceTriggers, theme, photo, audio, gifs, uiCopy, prompt, seedVideoNotes, builtIn), the spec types (`PersonaThemeSpec`, `PersonaPhotoSpec`, `PersonaAudioSpec`, `PersonaGifSpec`, `PersonaUiCopySpec`, `PersonaPromptSpec`, `VideoClipNote`), `PersonaGifPurpose` (six purposes: `wake_greeting`, `celebration_done`, `urgency_nudge`, `focus_rehearsal`, `calm_recovery`, `random_stage`), `VideoClipFocus`, `PersonaImportResult`, and `PersonaPluginRegistry` (ids `default` and `mj`, JSON pack parsing, name/phrase matching, switch-command matching, activation confirmation). Pure `commonMain`, no Android APIs, so the iOS targets still compile.
-- Built-in plugins: `default` (the standard Jarvis) and `mj` (Michael Jackson, "MJ MODE"). Imported packs are JSON, at most 12 stored.
+- Built-in plugins: `default` (the standard Jarvis) and `mj` (Martin James, "MJ MODE"). Imported packs are JSON, at most 12 stored.
 
 ## 75/1.2 Active persona, switching, theme override
 
@@ -46,6 +46,6 @@ Written after the code (baseline checkpoint before the multi-module restructure,
 ## 75/3.1 Tests and traps
 
 - **Tests:** persona registry tests were added in `76/2.1` (`PersonaPluginRegistryTest` in `core-persona`). Still untested: `Prompts.personaInjection`, the media vaults, the screens and the Stage Alert.
-- **Trap, captions:** the Persona plugins photo caption shows the raw Wikimedia file title (for example "George H W Bush with Michael Jacks"), which can name another person; plan 77 requires a curated caption and focus point per photo.
+- **Trap, captions:** the Persona plugins photo caption shows the raw local file title, which can be messy; plan 77 uses a curated caption and focus point per photo.
 - **Trap, empty media:** a fresh install has no photos, GIFs or clips until fetched; the 2026-12-12 phone audit saw 11 photos, 0 audio clips and 0 Wake GIFs cached.
 - **Trap, duplicated persona UI:** each screen draws its own persona piece; plan 76 replaces that with one shell-owned persona slot.

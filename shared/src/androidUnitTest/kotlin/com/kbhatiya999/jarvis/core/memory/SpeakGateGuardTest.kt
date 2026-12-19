@@ -57,6 +57,7 @@ class SpeakGateGuardTest {
             "CalendarAlarms.kt" to "own: the person's own appointments, deadlines and reminders (86/1.3), which notify at once",
             "GeminiHandOff.kt" to "gated: offer() asks; changesReady is called only after Memory.changesReady asked",
             "GeminiAccountWatcher.kt" to "gated: say() asks; own: standing Accessibility status notification",
+            "A11yReminders.kt" to "own: the accessibility-off reminders (72/1.4, 72/1.6): the person turned it off, and a forgotten off is the risk; capped, silent, never at night",
             "SelfCheck.kt" to "own: the test-notification button",
             "VoiceChatService.kt" to "own: the foreground notification of a chat the person started",
         )

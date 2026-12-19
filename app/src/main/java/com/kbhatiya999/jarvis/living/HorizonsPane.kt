@@ -60,6 +60,14 @@ fun HorizonsPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
     var openAreas by rememberSaveable { mutableStateOf(true) }
     var openProjects by rememberSaveable { mutableStateOf(true) }
     var openSomeday by rememberSaveable { mutableStateOf(false) }
+    // 92/2.1 a level asked for from ring 3 ("H5" … "H1"): that level opens and the others fold, so it is the one in view
+    val ask = LocalPageAsk.current
+    LaunchedEffect(ask?.id) {
+        val a = ask ?: return@LaunchedEffect
+        val n = a.name.removePrefix("H").toIntOrNull() ?: return@LaunchedEffect
+        a.done()
+        open = if (n >= 3) setOf(n) else emptySet(); openAreas = n == 2; openProjects = n == 1; openSomeday = false
+    }
     @Composable fun section(name: String, on: Boolean, toggle: () -> Unit, body: @Composable () -> Unit) {
         Column(Modifier.fillMaxWidth().hairline(look.line)) {
             Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = if (on) "Fold $name" else "Open $name", onClick = toggle).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -179,17 +187,23 @@ fun InTrayPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
         Text("${items.size - left.size + 1} of ${items.size} to process", style = LivingType.small, color = look.muted)
         LivingCard { Text(safe(item.title), style = LivingType.title, color = look.text, modifier = Modifier.padding(vertical = 10.dp)); item.detail?.let { Text(it, style = LivingType.small, color = look.muted) } }
         TrayContextBlock(item)
+        // 92/2.2 forward only: the orb's sideways does nothing here (no skipping, no going back to an earlier item); down steps out of a
+        // sub-step (When?, Where?, Waiting for whom?) to the choices, and only from the choices leaves the In-Tray
+        OrbAnswers(along = { _, _ -> null }, back = { when {
+            step in setOf(TrayStep.ASK, TrayStep.YES, TrayStep.NO) -> false
+            else -> { step = TrayStep.ASK; true }
+        } })
         // 89/1.6 Monolith clarify: an Actionable / Not actionable switch, then every way out as an outlined button, two per row
-        @Composable fun opt(icon: String, label: String, modifier: Modifier, go: Boolean = false, dim: Boolean = false, onClick: () -> Unit) {
+        @Composable fun opt(icon: String, label: String, modifier: Modifier, go: Boolean = false, onClick: () -> Unit) {
             val shape = RoundedCornerShape(8.dp)
             Row(
                 modifier.heightIn(min = 44.dp).clip(shape).background(if (go) look.go.copy(alpha = 0.16f) else look.card)
-                    .border(1.dp, if (go) look.go.copy(alpha = 0.7f) else look.line, shape)
+                    .livingOutline(if (go) look.go.copy(alpha = 0.7f) else look.line, shape)
                     .clickable(role = Role.Button, onClickLabel = label, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp),
             ) {
-                val fg = (if (go) look.go else look.text).copy(alpha = if (dim) 0.4f else 1f)
-                Text(icon, style = LivingType.body, color = if (go) fg else look.muted.copy(alpha = if (dim) 0.4f else 1f))
+                val fg = if (go) look.go else look.text
+                Text(icon, style = LivingType.body, color = if (go) fg else look.muted)
                 Text(label, style = LivingType.body.copy(fontSize = 14.sp), color = fg, maxLines = 1)
             }
         }
@@ -197,37 +211,51 @@ fun InTrayPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { l(Modifier.weight(1f)); r(Modifier.weight(1f)) }
         when (step) {
             TrayStep.ASK, TrayStep.YES, TrayStep.NO -> {
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).border(1.dp, look.line, RoundedCornerShape(10.dp)).padding(3.dp)) {
+                // 92/3.24 binary Actionable / Not Actionable switch: choosing nothing shows only the toggle
+                Row(Modifier.fillMaxWidth().livingOutline(look.line, RoundedCornerShape(10.dp)).padding(3.dp)) {
                     listOf(TrayStep.YES to "Actionable", TrayStep.NO to "Not Actionable").forEach { (s, label) ->
                         val on = step == s
                         Box(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (on) look.go else Color.Transparent)
-                            .clickable(role = Role.Tab, onClickLabel = label) { step = s }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                            .clickable(role = Role.Tab, onClickLabel = label) { step = if (on) TrayStep.ASK else s }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
                             Text(label, style = LivingType.body.copy(fontSize = 14.sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal), color = if (on) look.onGo else look.muted)
                         }
                     }
                 }
-                val dimYes = step == TrayStep.NO
-                val dimNo = step == TrayStep.YES
-                Text("Actionable Options", style = LivingType.small, color = look.muted)
-                pair({ m -> opt("ϟ", "Do now (2 min)", m, go = !dimYes, dim = dimYes) { route(Clarified(ClarifyRoute.DO_NOW)) } },
-                     { m -> opt("→", "Next Action", m, dim = dimYes) { step = TrayStep.CONTEXT } })
-                pair({ m -> opt("▦", "Calendar", m, dim = dimYes) { step = TrayStep.CALENDAR } },
-                     { m -> opt("⇆", "Waiting For", m, dim = dimYes) { step = TrayStep.WAITING } })
-                opt("▢", "Project (+ Next Action)", Modifier.fillMaxWidth(), dim = dimYes) { a = item.title; step = TrayStep.PROJECT }
-                Text("Organizing Options", style = LivingType.small, color = look.muted, modifier = Modifier.padding(top = 6.dp))
-                pair({ m -> opt("◷", "Tickler (Defer)", m, dim = dimNo) { step = TrayStep.TICKLER } },
-                     { m -> opt("☾", "Someday/Maybe", m, dim = dimNo) { route(Clarified(ClarifyRoute.SOMEDAY)) } })
-                pair({ m -> opt("≣", "Reference", m, dim = dimNo) { step = TrayStep.REFERENCE } },
-                     { m -> opt("✕", "Trash", m, dim = dimNo) { step = TrayStep.TRASH } })
+                if (step == TrayStep.YES) {
+                    Text("Actionable Options", style = LivingType.small, color = look.muted)
+                    // 92/2.2 the two-minute rule comes first: done now, it leaves with nothing to track
+                    opt("ϟ", "Do it now · under 2 min, then done", Modifier.fillMaxWidth(), go = true) { route(Clarified(ClarifyRoute.DO_NOW)) }
+                    pair({ m -> opt("→", "Next Action", m) { step = TrayStep.CONTEXT } },
+                         { m -> opt("▦", "Calendar", m) { step = TrayStep.CALENDAR } })
+                    pair({ m -> opt("⇆", "Waiting For", m) { step = TrayStep.WAITING } },
+                         { m -> opt("▢", "Project + action", m) { a = item.title; step = TrayStep.PROJECT } })
+                }
+                if (step == TrayStep.NO) {
+                    Text("Organizing Options", style = LivingType.small, color = look.muted, modifier = Modifier.padding(top = 6.dp))
+                    pair({ m -> opt("◷", "Tickler (Defer)", m) { step = TrayStep.TICKLER } },
+                         { m -> opt("☾", "Someday/Maybe", m) { route(Clarified(ClarifyRoute.SOMEDAY)) } })
+                    // 92/3.24 replaced "Reference" with "File to PARA"
+                    pair({ m -> opt("≣", "File to PARA", m) { step = TrayStep.REFERENCE } },
+                         { m -> opt("✕", "Trash", m) { step = TrayStep.TRASH } })
+                }
             }
             TrayStep.REFERENCE -> {
-                Text("File it to", style = LivingType.title, color = look.text)
-                Text("Gemini puts it in the right folder at the next hand-over.", style = LivingType.small, color = look.muted)
-                pair({ m -> opt("▢", "Project support", m) { route(Clarified(ClarifyRoute.REFERENCE, pillar = Pillar.PROJECTS)) } },
-                     { m -> opt("▢", "Area", m) { route(Clarified(ClarifyRoute.REFERENCE, pillar = Pillar.AREAS)) } })
-                pair({ m -> opt("▢", "Resource", m) { route(Clarified(ClarifyRoute.REFERENCE, pillar = Pillar.RESOURCES)) } },
-                     { m -> opt("▢", "Archive", m) { route(Clarified(ClarifyRoute.REFERENCE, pillar = Pillar.ARCHIVE)) } })
-                LivingButtons { LivingButton("Back") { step = TrayStep.NO } }
+                Text("File to PARA", style = LivingType.title, color = look.text)
+                Text("Choose a pillar. Queues for Gemini at hand-over.", style = LivingType.small, color = look.muted)
+                // 92/3.24 + 92/3.31 compact pillar buttons; the write takes the pillar only (no folderId on V2Clarify), and the folder is chosen later with Move
+                LivingButtons {
+                    listOf(
+                        Pillar.PROJECTS to "Project support",
+                        Pillar.AREAS to "Area",
+                        Pillar.RESOURCES to "Resource",
+                        Pillar.ARCHIVE to "Archive",
+                    ).forEach { (pillar, label) ->
+                        LivingButton(label) {
+                            route(Clarified(ClarifyRoute.REFERENCE, pillar = pillar))
+                        }
+                    }
+                    LivingButton("Back") { step = TrayStep.NO }
+                }
             }
             TrayStep.CONTEXT -> {
                 Text("Where can it be done?", style = LivingType.title, color = look.text)
@@ -276,39 +304,9 @@ fun InTrayPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
     }
 }
 
-/**
- * 87/3.2 Weekly Review, full screen. Get Clear opens with a mind sweep (each line goes to the In-Tray) and asks for the In-Tray at zero,
- * with Continue anyway; then the review's own stages (Get Clear, Get Current, Get Creative, conclusions with evidence) follow.
- */
+/** 87/3.2, replaced by 92/3.1: the Weekly Review is the stepper ([ReviewStepper]); the old three stages are its "Jarvis's checks". */
 @Composable
-fun WeeklyReviewPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifier) {
-    val look = LocalLook.current
-    val stamp = LocalDataStamp.current
-    var swept by rememberSaveableBool()
-    var sweep by remember { mutableStateOf("") }
-    if (swept) { ReviewPane(vm, host, modifier); return }
-    val tray = remember(stamp) { host.reads.inboxCount() }
-    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        LayerTag(Layer.WEEKLY_REVIEW)
-        Text("1 Get Clear · mind sweep", style = LivingType.small, color = look.accent)
-        Text("What else is on your mind?", style = LivingType.title, color = look.text)
-        LivingField(sweep, { sweep = it }, "One thing per line. Each goes to the In-Tray.", lines = 4)
-        LivingButtons {
-            LivingButton("Add to In-Tray", tone = LivingTone.GO) {
-                sweep.lines().map { it.trim() }.filter { it.isNotEmpty() }.forEach { host.note(host.actions.capture(it)) }
-                sweep = ""
-            }
-        }
-        LivingCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (tray == 0) "In-Tray is at 0" else "In-Tray · $tray to clarify", style = LivingType.body, color = look.text, modifier = Modifier.weight(1f))
-                if (tray > 0) LivingButton("Clarify") { host.open(LivingRoute.InTray) }
-            }
-        }
-        if (tray > 0) Text("In-Tray is not at 0 yet. Clarify first, or continue anyway.", style = LivingType.small, color = look.amber)
-        LivingButtons { LivingButton(if (tray > 0) "Continue anyway" else "Next step", primary = tray == 0, tone = if (tray == 0) LivingTone.GO else LivingTone.NEUTRAL) { swept = true } }
-    }
-}
+fun WeeklyReviewPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifier) = ReviewStepper(vm, host, modifier)
 
 @Composable
 private fun rememberSaveableBool() = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }

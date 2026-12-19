@@ -181,8 +181,10 @@ internal fun Memory.showScreenImpl(name: String, item: String? = null): Boolean 
     if (!item.isNullOrBlank()) return showItem(item)
     val trimmed = name.trim()
     if (WantCode.parse(trimmed) != null) return showItem(trimmed)
-    val screen = Screens.parse(trimmed) ?: return false
-    screenRequest.value = ScreenRequest(screen, ++screenRequestId)
+    // 90/4.1 a page inside a screen wins over the screen ("calendar week" is the Week)
+    val page = Screens.page(trimmed)
+    val screen = page?.first ?: Screens.parse(trimmed) ?: return false
+    screenRequest.value = ScreenRequest(screen, ++screenRequestId, page = page?.second)
     return true
 }
 

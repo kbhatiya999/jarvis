@@ -47,6 +47,17 @@ class VoiceJournalTest {
         assertNull(jarvis.memory.screenRequest.value)
     }
 
+    /** 90/4.1 "show my week": the request carries the page, and the reply names it. */
+    @Test fun aPageIsAskedForInsideItsScreen() {
+        on()
+        val r = voiceCall("show_screen", "screen" to "week")
+        assertTrue((r["result"] as JsonPrimitive).content.startsWith("Asked the app to open Week"), r.toString())
+        val req = assertNotNull(jarvis.memory.screenRequest.value)
+        assertEquals("calendar", req.screen)
+        assertEquals("Week", req.page)
+        jarvis.memory.screenRequestHandled(req)
+    }
+
     @Test fun anUnknownScreenIsRefusedInWords() {
         on()
         val r = voiceCall("show_screen", "screen" to "the moon")

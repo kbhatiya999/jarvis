@@ -14,8 +14,35 @@ GTD lists itself; **PARA structure is decided by Gemini**, which sees the whole 
 Three priorities, in every screen: **interactive**, **immersive** (it feels alive and natural), **spacious and modern**. The persona and
 the feeling that the app is alive are always required.
 
-**Pages inside a tab (owner, 2026-12-14; 89/1.4):** a tab holds a few pages (Day, Week, Month; Next, Waiting, Checklists; the four
-pillars). Text tabs on top say where you are and switch; a sideways swipe does the same. Horizons is one list.
+**Pages inside a tab (owner, 2026-12-14; 89/1.4, 90/1.1–1.3):** a tab holds a few pages (Day, Week, Month; Next, Waiting, Checklists;
+the four pillars). No tab row: the page's name is the title, and tapping it ("Day ▾") lists the others. A small pill in the corner
+(D W M) switches too and fades while the page scrolls. A sideways swipe still works. On Calendar, pinch steps through the zoom levels:
+fingers together go Day → Week → Month, apart go back. Horizons is one list.
+
+**One thumb (owner, 2026-12-14; plan 92):** everything you touch lives in the bottom third, and the top of the screen is for reading.
+One orb sits low on the right, under a right thumb, above Android's gesture bar: **tap** talk, **double-tap** search all four PARA pillars
+(Archive too), **hold** capture, **slide up** the arc, **slide down** back (page → screen → Today; on Calendar Week/Month → Day → today),
+**slide sideways** move along (days on Calendar, lifting the thumb for weeks then months; pages elsewhere). The arc's ring 1 is the GTD
+verbs plus PARA and Jarvis, with counts (In-Tray, stalled projects); sliding further shows a sector's places; the arc turns to fit wherever the orb is, so no place is cut off (92/3.12), and its places stay above the flat band: only a nearly flat slide (within 20°) moves along, anything steeper is the arc (up) or back (down) (92/3.13); release to land, back to the
+orb to cancel; a sector reopens where you last were. Once the thumb is past ring 1 its sector is locked; back toward the orb to change it
+(92/3.3). The orb sits about a thumb's width above the gesture bar; hold it until it buzzes and drag to move it, and Settings can put it
+back (92/3.2). **The orbit (92/3.10, 3.11):** moving along (days, pages, contexts, review steps) is done by sliding the orb
+sideways (lift for weeks, then months) or along a thin arc (92/3.11), which travels with the orb even after you move it. By default it runs from edge to edge across the screen and passes just above the orb.
+One finger slides along it (clockwise forward, counter-clockwise back; pull out past the line for weeks, then months). Hold one finger
+on the line until it buzzes and drag to move it; two fingers on the line pinch to resize it and twist to rotate it. It stays where you
+leave it, and Settings can put it back. Taps and drags across the line still reach the screen. Every step ticks. Down is always back, never "up a level"; altitude links (Project →
+Area → Goal) are taps on the item. **Ring 3 (92/2.1):** rest on a place with a list (`›`) and the list stands beside it; up and
+down scrub it: contexts under Engage › Next, H5–H1 under Reflect › Horizons, recently opened folders under each PARA pillar.
+**Reflect** holds Weekly review, Projects (every active project flat: ★ focus, Stalled with "+ Next action", Add note makes the PARA
+folder, filters at the bottom), Horizons, Someday, Day plan (anchors, free windows and fixed appointments; overlap warnings collapse to one tappable summary line, internal ids stay hidden, and routines have no Done buttons — those live in Engage › Checklists; 92/3.25) and Journal (92/2.3). **In-Tray** is forward only and "Do it now · under 2 min"
+comes first (92/2.2). **PARA** has one compact "Search all four, Archive included" row above the four-pillar pager (not floating beside the orb; 92/3.27). **Engage:** sideways walks the contexts; a row slid right is
+done, slid left gets a real place (Tickler, Someday, Waiting, Calendar), never a snooze (92/2.5). **Today** from 18:00 offers "Plan
+tomorrow?", which shows tomorrow's hard landscape (92/2.6). **Weekly review** is a stepper (92/3.1): GTD's eleven
+steps one at a time, each showing the real list it reviews, Back / Next and dots by the thumb, orb sideways between steps, resumes where
+you left it that week. Still to build: the arc on an unfolded Fold.
+
+**Voice opens any screen or page (90/4.1):** "show my week", "what needs me", "Thursday", "waiting for", "projects", "horizons", "in-tray".
+Jarvis names the page it opened.
 
 **Extendable:** a short header with the row of page names, one page, detail in slide-up sheets. A new view is one more page, never a new
 crowded block.
@@ -24,7 +51,7 @@ crowded block.
 surfaces with a hairline border and small corners. Selection and "go" are green (filled pill with an icon for the main action, green
 outline for a picked chip or option); the mic is gold. Lists are rows with a hairline divider; ○ marks something to do. Tabs at the bottom
 carry an icon and a label; the active one is green with a line above it. Secondary actions are outlined buttons with an icon, sized to
-their words, laid out two per row when there are many.
+their words, laid out two per row when there are many. Settings and setup use the same kit and look (`92/3.21`).
 
 ## 1a. Layers: the owner always sees which one they are in
 
@@ -53,8 +80,9 @@ uppercase label. Nothing from one layer is mixed into another.
 - **Top bar:** title, **In-Tray (N)** (hidden at 0; opens the In-Tray), Search, Stealth, Settings. Nothing else.
 - **Visible breakage:** when the owner can fix something (sign-in, sync, permission), one slim line says what and offers the fix, for
   example "Sync paused · Fix". The words must match the real cause: "sign in" only when sign-in is the problem.
+- **Accessibility state indicator (`72/1.3`–`72/1.9`):** pass-through top-right status dot (full colour ON; grey + white/amber/red slash and 14/18 dp dot on a 0–10–60 min OFF ladder; hollow ring while turning off; amber-to-red ring if stuck ON), paired with a silent standing notification (`a11y-off-v1`) and capped quiet-hour-aware inexact reminders (`a11y-remind-v1`); no `living/` marker yet.
 - **Bottom:** the Jarvis strip, then the four tabs.
-- **Search** covers everything, all four PARA pillars included; Archive hits come last, marked "Archived", restorable in one tap.
+- **Search** covers everything, all four PARA pillars included; Archive hits come last, marked "Archived", and archived PARA folder hits show a quiet borderless **Move** action (opening `MoveSheet` to reactivate into Projects, Areas, or Resources; non-folder hits show no Move). While Search is open, the work layer uses a darker uniform veil (`0.88` alpha) and freezes persona/world backdrop motion (Stealth keeps hiding the persona). Empty state invites searching tasks, projects, calendar, notes, and Archive or asking by voice; zero results offer a one-tap **Capture** to In-Tray (or name the real sync blocker from `syncBlocked` when sync is paused), using "your search" in Stealth (`92/3.28`, `92/3.29`).
 - **Folded (outer screen):** one column. A big header shrinks to one line on scroll.
 - **Unfolded (inner screen):** a **Do / Plan** switch in the top bar, with no "Today" title (the date sits in the Calendar pane). Do: Calendar left, Engage right. Plan: PARA left, Horizons right.
 
@@ -70,11 +98,15 @@ The one place Jarvis talks on screen. On every screen.
 - While listening or speaking, the strip shows it.
 - Replan warning ("this no longer fits"), the morning line on the first open of the day, and on the third "Not this" for an item:
   "smaller, blocked or drop?".
+- **Coach ("You can say" chips):** includes `"Find my notes on…"` as a retrieval hint, drafting `"Find my notes on "` into the composer without a trailing ellipsis (`92/3.28`).
 
 ## 4. Calendar (GTD · Hard landscape)
 
-- **Pages:** Day, **Needs you** (only when something does: missed deadlines, the weekly review, what Gemini changed), Week, Month.
-  The Day page shows how many need you and jumps there. Ticklers show on the days they arrive. Day-specific information is its own kind of entry, never an
+- **Pages:** Day, Week, Month. **Needs you** is not a page (90/2.1): when something does (missed deadlines, the weekly review, what
+  Gemini changed), an amber "N need you" sits beside the title. Tapped, it lights those things in an amber frame at the top of today and
+  dims the rest; "Show all" turns it off.
+- **Jarvis offers the view (90/3.1):** from Sunday 5 pm to Monday noon the strip offers the week, on the month's last two days and its
+  first it offers the month. One tap opens it; "Not now" hides it for the day. Ticklers show on the days they arrive. Day-specific information is its own kind of entry, never an
   appointment or an action: no tick, never overdue. Month is a grid with dots; tapping a day opens it. Week is seven rows, one compact line per item.
 - **Day page, top to bottom:**
   - A thin strip of **day-specific information** (a flight code, a venue, a holiday) and **ticklers** arriving that day.
@@ -84,11 +116,12 @@ The one place Jarvis talks on screen. On every screen.
   - **Due this day:** day-specific actions and hard deadlines, with a tick, **without a clock time** unless the owner gave one.
 - **No time slots for flexible work.** An undated action never appears at a clock time; it lives in Engage.
 - **Appointments are not ticked off.** They are moved or cancelled. **Add, move, cancel** by hand or by voice.
-- **Overdue (on Needs you):** action buttons (**Do now**, **Next action**, **New date**, **Drop**) on **one** item only. **Next action** takes the date off and
+- **Overdue (in the Needs you spotlight):** action buttons (**Do now**, **Next action**, **New date**, **Drop**) on **one** item only. **Next action** takes the date off and
   moves it to Engage: most "overdue" items were never real deadlines; the rest are one row, "N more overdue".
 - **Do now** sets focus. It never changes the deadline.
 - **Weekly review banner** when due; it opens the Weekly Review.
 - **"What changed" card** after a Gemini hand-over: silent, masked in Stealth.
+- **Sync / offline banner:** uses the shared `syncBlocked` check (signed out, auth issues, skill/version mismatch, failed local writes) for `"Sync paused · …"`, falling back to offline/queued status when not blocked (`92/3.29`).
 
 ## 5. Engage (GTD · Execution)
 
@@ -111,7 +144,7 @@ Current commitments only. **Someday never appears here.**
   (from Horizons or Engage). Moving a project to Archive always goes through **Complete and extract**: archive the folder and optionally promote notes to
   Resources or Areas.
 - **Areas:** the standard and its notes. **No health counts, checklists or stalled counts here** (those are in Horizons).
-- **Resources:** any number of topics.
+- **Resources:** any number of topics. There is no separate Reference list screen; any `reference` route lands on PARA Resources (`92/3.31`).
 - **Archive:** paused and finished folders, hidden from daily browsing, restorable.
 - **Every folder and note has Move to P / A / R / A.** The move is queued for Gemini and shown on the phone at once as pending. The
   current pillar is shown as current and cannot be picked, so no move does nothing.
@@ -135,8 +168,7 @@ Current commitments only. **Someday never appears here.**
 ## 8. In-Tray (GTD · Capture and clarify), full screen
 
 - One item at a time, large, over the dimmed stage, with "3 of 12".
-- **Actionable?** A one-tap switch flips between the Yes and No routes at any time. No: Someday, Trash, **Defer to date** (a tickler: gone until that morning, then back in the
-  In-Tray), or reference filed in one tap to **Project support**, **Area**, **Resource** or **Archive** (queued for Gemini). Yes: **Do now** (two-minute rule), Next action (with context), Calendar (date or time), Waiting (who), or Project.
+- **Actionable?** A one-tap toggle picks **Actionable** or **Not Actionable** (nothing chosen shows only the toggle) and reveals only that side's options. Not Actionable: **Tickler (Defer)** (gone until that morning, then back in the In-Tray), **Someday/Maybe**, **File to PARA** (compact choice of **Project support**, **Area**, **Resource**, or **Archive**, queued for Gemini — pillar only; the folder is chosen later with Move), or **Trash**. Actionable: **Do it now** (two-minute rule), **Next Action** (with context), **Calendar** (date or time), **Waiting For** (who), or **Project + action**.
 - **Project:** asks for the desired outcome and is not cleared until at least one next action, waiting-for or calendar date exists. A
   project is never created stalled.
 - A second switch shows what is waiting to sync with Gemini.
@@ -166,6 +198,7 @@ Current commitments only. **Someday never appears here.**
   Default: night sky and aurora. MJ: midnight stage, spotlight, gold.
 - The persona layer is **always on screen**, under the work, darkened behind text and the strip. It steps forward on app open, on finishing
   something, and on Peek (**tap the figure or stage**; Peek also holds **Sources**).
+- **Static pictures move.** A persona still is not frozen: it breathes, drifts and sways slowly, and gives a short beat when the cue changes (more for celebrating, less when calm). When a real clip exists it plays instead, with no layout change. In the Still tier, Battery Saver, animations-off and Stealth the picture is flat (`95/1.1`).
 - The coach is always **Jarvis**, never "MJ coach". The persona motivates; Jarvis gives the action.
 - **Sources:** every picture, clip, sound or quote of a real person has a link and exact citation the fan can open from the screen.
   Coach-written lines are labelled "Jarvis coach line, not a quote". Never song lyrics.
@@ -241,6 +274,7 @@ usable. Capture still works. Voice talks the owner starts play normally.
 - Unfolded "Calendar left, Lists right" → Do / Plan switch (v2).
 - One scrolling list per screen with switches → swipe-up pages (87/5.1) → text tabs with sideways pages (89/1.4).
 - One focus with no tabs, then zero widgets (plan 88, 2026-12-14) → Monolith Neo-Tactile with icon tabs (plan 89, same day).
+- Text tabs over a tab's pages and a Needs you page (89/1.4) → title switch, ghost pill, pinch and a Needs you spotlight (plan 90, same day).
 - "Not this" on every next action (Plan 86) → only on the Jarvis strip (v2 expert review).
 
 ---
@@ -250,3 +284,9 @@ spend time polishing pixels.
 
 **Merged 2026-12-14:** cloud branch `main-hlxhm2` (`87/6.1`, the In-Tray "Attached" block and AI summary) is merged into `main`.
 Issue [001](../issues/001-clarify-shows-bare-item-codes.md) is partly fixed; its items 3 to 5 are still open.
+
+**Removed for now (owner, 2026-12-14; 91/1.1):** only the day shows. Hidden, not deleted, behind one switch (`BARE` in `LivingShell.kt`):
+the top bar (title, In-Tray, Search, Stealth, Settings and **peek**), the bottom bar (Calendar, Engage, PARA, Horizons), the Jarvis
+strip (**next action**, Start, Not this, mic, quick capture), Calendar's **"N need you"** and the **"GTD · …" layer labels** such as
+GTD · HARD LANDSCAPE (91/1.2), the **"Day ▾" title and the D W M pill**, and sliding between Day, Week and Month (91/1.4). The orb (plan 92) now does their jobs: talk,
+capture, search and going anywhere.

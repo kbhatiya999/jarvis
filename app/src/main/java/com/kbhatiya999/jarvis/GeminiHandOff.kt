@@ -94,6 +94,36 @@ class GeminiHandOff(
         }
     }
 
+    /** 103/1.5 Opens Gemini Skills in Chrome and reads which of [names] are installed. */
+    override fun checkSkillsOnWeb(names: List<String>): String = try {
+        prepareForLaunch()
+        openInBrowser(context, GeminiLinks.skills(email()))
+        if (GeminiAccountWatcher.startSkillCheck(context, email(), names)) "Opening Gemini Skills in Chrome to read which skills are installed; stay on that page."
+        else "Opened Gemini Skills. Turn on \"Jarvis\" in Accessibility settings to read the list for you."
+    } catch (e: Exception) {
+        JarvisLog.w("HandOff", "could not open Gemini Skills", e)
+        "Gemini Skills would not open (${e.message})."
+    }
+
+    /** 103/1.3 Opens Gemini Skills in Chrome once and recreates every skill in [items], one after another. */
+    override fun recreateSkillsOnWeb(items: List<HandOffHost.SkillItem>): String {
+        if (items.isEmpty()) return "There are no skills to recreate."
+        copyText(context, items.first().instructions, sensitive = false)
+        return try {
+            prepareForLaunch()
+            openInBrowser(context, GeminiLinks.skills(email()))
+            if (GeminiAccountWatcher.startSkillRecreateAll(context, email(), items.map { GeminiAccountWatcher.SkillSpec(it.name, it.description, it.instructions) })) {
+                "Opening Gemini Skills in Chrome to recreate ${items.size} skills one after another; stay on that page. A skill that fails can be recreated alone."
+            } else {
+                "Opened Gemini Skills. Turn on \"Jarvis\" in Accessibility settings to automate recreating the skills."
+            }
+        } catch (e: Exception) {
+            JarvisLog.w("HandOff", "could not open Gemini Skills", e)
+            items.forEach { AndroidPlatform.jarvis(context).memory.settings.setSkillRecreate(it.name, "") }
+            "Gemini Skills would not open (${e.message})."
+        }
+    }
+
     /** 46/1.2 Copies [prompt] to clipboard only without launching Gemini app or browser. */
     override fun copyOnly(prompt: String): String {
         copyText(context, prompt, sensitive = true)

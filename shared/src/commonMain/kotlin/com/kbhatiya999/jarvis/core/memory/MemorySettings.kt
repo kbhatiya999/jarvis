@@ -196,6 +196,22 @@ class MemorySettings(
     fun skillLocalVersion(name: String): Int =
         store.get("skill_local_v_$name")?.toIntOrNull() ?: 0
 
+    /** 103/1.3 How the last Recreate of this skill went: "" (never), "queued", "running", "ok", or "failed: why". */
+    fun skillRecreate(name: String): String = store.get("skill_recreate_$name").orEmpty()
+
+    fun setSkillRecreate(name: String, status: String) {
+        store.set("skill_recreate_$name", status.ifEmpty { null })
+        bump()
+    }
+
+    /** 103/1.5 Whether Gemini's Skills page listed this skill the last time it was read: "" (never read), "yes" or "no". */
+    fun skillInGemini(name: String): String = store.get("skill_in_gemini_$name").orEmpty()
+
+    fun setSkillInGemini(name: String, status: String) {
+        store.set("skill_in_gemini_$name", status.ifEmpty { null })
+        bump()
+    }
+
     fun setSkillLocalVersion(name: String, version: Int) {
         store.set("skill_local_v_$name", if (version <= 0) null else version.toString())
         bump()
@@ -817,6 +833,11 @@ class MemorySettings(
         set(v) { store.set("quiet_until", v.toString()); bump() }
 
     // ---- speaking up on its own (the wake-ups)
+    /** 103/1.1 On by default: "Recreate skill" in Chrome reads Gemini's Skills page as it looks since December 2026. Off: the earlier labels, kept for a phone still showing the old page. */
+    var geminiSkillsUiV2: Boolean
+        get() = store.get("gemini_skills_ui_v2") != "false"
+        set(v) { store.set("gemini_skills_ui_v2", v.toString()); bump() }
+
     /** 13/5.1 Experimental, off by default: after Jarvis typed into Gemini on the web, wait for the answer and show it in the chat (not saved). */
     var geminiReadReply: Boolean
         get() = store.get("gemini_read_reply") == "true"

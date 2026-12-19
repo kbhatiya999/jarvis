@@ -1,0 +1,86 @@
+package com.kbhatiya999.jarvis.living
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+
+/*
+ * 92/3.19 Where you are, on every page: "Reflect › Projects", the same names as the arc. Screens with pages (SwipePages) say which page
+ * is in front, the Weekly review says which step; the shell works out the rest from the route and draws the trail above the page.
+ */
+
+/** What a screen tells the trail: its page (Next, Week, Archive) and a detail (a review step). */
+class Crumbs {
+    var page by mutableStateOf<String?>(null)
+    var detail by mutableStateOf<String?>(null)
+}
+
+val LocalCrumbs = staticCompositionLocalOf { Crumbs() }
+
+/** Says [page] (and [detail]) to the trail while this is composed. */
+@Composable
+fun CrumbAnswers(page: String?, detail: String? = null) {
+    val crumbs = LocalCrumbs.current
+    DisposableEffect(crumbs, page, detail) {
+        if (page != null) crumbs.page = page
+        crumbs.detail = detail
+        onDispose { if (crumbs.page == page) crumbs.page = null; if (crumbs.detail == detail) crumbs.detail = null }
+    }
+}
+
+/** The trail of [route] as (name, opens): every name but the last can be tapped to go there. */
+internal fun trailOf(route: LivingRoute, page: String?, detail: String?): List<String> {
+    val tail = listOfNotNull(detail)
+    return when (route) {
+        LivingRoute.Calendar -> if (page == "Week" || page == "Month") listOf("Engage", page) else listOf("Today")
+        LivingRoute.Engage -> listOf("Engage", page ?: "Next")
+        LivingRoute.InTray -> listOf("Clarify", "In-Tray")
+        LivingRoute.Handover -> listOf("Clarify", "Gemini changes")
+        LivingRoute.Review -> listOf("Reflect", "Weekly review") + tail
+        LivingRoute.Projects -> listOf("Reflect", "Projects")
+        LivingRoute.Horizons -> listOf("Reflect", "Horizons")
+        LivingRoute.Someday -> listOf("Reflect", "Someday")
+        LivingRoute.DayPlan -> listOf("Reflect", "Day plan")
+        LivingRoute.Journal -> listOf("Reflect", "Journal")
+        LivingRoute.Para -> listOf("PARA") + listOfNotNull(page)
+        is LivingRoute.Area -> listOf("PARA", "Area")
+        is LivingRoute.Project -> listOf("PARA", "Project")
+        is LivingRoute.Item -> listOf("Item")
+        is LivingRoute.List -> listOf("List")
+        LivingRoute.Coach -> listOf("Jarvis", "Chat")
+        LivingRoute.Search -> listOf("Jarvis", "Search")
+    }
+}
+
+/** The trail row; [onOpen] is told which earlier name was tapped. */
+@Composable
+fun Breadcrumb(trail: List<String>, modifier: Modifier = Modifier, onOpen: (String) -> Unit) {
+    val look = LocalLook.current
+    Row(modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        trail.forEachIndexed { i, name ->
+            val last = i == trail.lastIndex
+            if (i > 0) Text("›", style = LivingType.small, color = look.muted)
+            Text(
+                name,
+                style = LivingType.small.copy(fontWeight = if (last) FontWeight.Medium else FontWeight.Normal),
+                color = if (last) look.text else look.muted,
+                maxLines = 1,
+                modifier = if (last) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = "Go to $name") { onOpen(name) }.padding(vertical = 4.dp),
+            )
+        }
+    }
+}

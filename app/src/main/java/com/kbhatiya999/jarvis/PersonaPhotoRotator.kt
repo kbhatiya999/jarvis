@@ -10,7 +10,7 @@ import com.kbhatiya999.jarvis.core.persona.PersonaPhotoSpec
 import java.io.File
 
 /**
- * Plan 75 (#32): Rotating visual loader for PersonaPlugins (default Plugin #1: Michael Jackson 'mj').
+ * Plan 75 (#32): Rotating visual loader for PersonaPlugins (default Plugin #1: Martin James 'mj').
  * - Tier A: SAF local image folder (if configured for this plugin).
  * - Nothing is downloaded (84/9.7): pictures come from the user's own folder or an imported pack.
  */

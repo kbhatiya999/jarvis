@@ -97,6 +97,6 @@ internal fun Memory.v2ParaImpl(id: String, title: String, kind: String, op: Stri
 }
 
 /** The PARA move waiting for Gemini on [id], as words for the screen, or null. */
-internal fun Memory.v2PendingImpl(id: String): String? = changes.active().lastOrNull { it.target.id == id && it.values[PhoneChange.OP] in setOf("para_move", "complete_extract") }?.let {
+internal fun Memory.v2PendingImpl(id: String): String? = changes.active().lastOrNull { it.target.id == id && it.values[PhoneChange.OP] in setOf("para_move", "complete_extract", "file_reference") }?.let {
     "Moving to ${it.values[PhoneChange.TO] ?: "Archive"} · waiting for Gemini"
 }

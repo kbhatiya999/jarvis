@@ -35,6 +35,7 @@ import kotlinx.coroutines.launch
 import com.kbhatiya999.jarvis.core.memory.CallRecord
 import dev.freellm.PingKind
 import com.kbhatiya999.jarvis.core.memory.SliceGroup
+import com.kbhatiya999.jarvis.living.LocalLook
 import java.io.File
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -59,6 +60,7 @@ fun CallsScreen(vm: JarvisViewModel) {
 
 @Composable
 private fun CallList(vm: JarvisViewModel, calls: List<CallRecord>, open: (CallRecord) -> Unit) {
+    val look = LocalLook.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     Group("Model calls") {
@@ -95,6 +97,7 @@ private fun OutcomeChip(c: CallRecord) {
 
 @Composable
 private fun CallDetail(c: CallRecord) {
+    val look = LocalLook.current
     val context = LocalContext.current
     Group("Call") {
         PrefRow("${c.purpose.label}${if (c.round > 1) ", round ${c.round}" else ""}", "${c.model.provider.label} ${c.model.id} · ${whenText(c.at)} · took ${seconds(c.ms)}", last = c.route == null) { OutcomeChip(c) }
@@ -120,7 +123,7 @@ private fun CallDetail(c: CallRecord) {
     }
 
     if (!c.ok && c.error != null) {
-        Block("What the provider said") { Text(c.error!!, fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = Ui.Bad) }
+        Block("What the provider said") { Text(c.error!!, fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = look.red) }
     }
 
     val slices = c.slices()
@@ -131,15 +134,15 @@ private fun CallDetail(c: CallRecord) {
         shown.forEachIndexed { i, s ->
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row {
-                    Text(s.label, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                    Text("${num(s.chars)} · ${(s.chars * 100L / total)}%", fontSize = 13.sp, color = Ui.Muted)
+                    Text(s.label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = look.text, modifier = Modifier.weight(1f))
+                    Text("${num(s.chars)} · ${(s.chars * 100L / total)}%", fontSize = 13.sp, color = look.muted)
                 }
-                Box(Modifier.fillMaxWidth().height(6.dp).background(Ui.Line, RoundedCornerShape(3.dp))) {
+                Box(Modifier.fillMaxWidth().height(6.dp).background(look.line, RoundedCornerShape(3.dp))) {
                     Box(Modifier.fillMaxWidth((s.chars.toFloat() / total).coerceIn(0.01f, 1f)).fillMaxHeight().background(groupColor(s.group), RoundedCornerShape(3.dp)))
                 }
-                Text(s.group.label + (c.tokensFor(s.chars)?.let { " · about ${num(it)} tokens" } ?: ""), fontSize = 12.sp, color = Ui.Muted)
+                Text(s.group.label + (c.tokensFor(s.chars)?.let { " · about ${num(it)} tokens" } ?: ""), fontSize = 12.sp, color = look.muted)
             }
-            if (i < shown.lastIndex || slices.size > shown.size) HorizontalDivider(color = Ui.Line)
+            if (i < shown.lastIndex || slices.size > shown.size) HorizontalDivider(color = look.line, thickness = 0.7.dp)
         }
         if (slices.size > 10) PrefRow(if (all) "Show only the biggest 10" else "Show all ${slices.size} parts", onClick = { all = !all }, last = true)
         GroupNote(
@@ -168,17 +171,18 @@ private fun CallDetail(c: CallRecord) {
 /** A row that opens to show a long text, selectable. */
 @Composable
 private fun TextRow(title: String, sub: String, text: String, last: Boolean) {
+    val look = LocalLook.current
     var open by remember(title, text.length) { mutableStateOf(false) }
     Column {
-        PrefRow(title, sub, onClick = { open = !open }, last = last && !open) { Text(if (open) "Hide" else "Read", color = Ui.Accent, fontSize = 13.sp) }
+        PrefRow(title, sub, onClick = { open = !open }, last = last && !open) { Text(if (open) "Hide" else "Read", color = look.go, fontSize = 13.sp) }
         if (open) {
             SelectionContainer {
                 Text(
-                    text, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = Ui.Text, lineHeight = 15.sp,
+                    text, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = look.text, lineHeight = 15.sp,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).well(8.dp).padding(10.dp),
                 )
             }
-            if (!last) HorizontalDivider(color = Ui.Line)
+            if (!last) HorizontalDivider(color = look.line, thickness = 0.7.dp)
         }
     }
 }

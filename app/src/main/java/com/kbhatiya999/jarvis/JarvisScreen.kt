@@ -25,6 +25,7 @@ import com.kbhatiya999.jarvis.core.memory.AskWindows
 import com.kbhatiya999.jarvis.core.memory.MemorySettings
 import com.kbhatiya999.jarvis.core.memory.Tuning
 import com.kbhatiya999.jarvis.core.memory.Weekly
+import com.kbhatiya999.jarvis.living.LocalLook
 
 /** 12/3.1 The limits that are on, in a few words ("no limits" when none is): for the Settings summary. */
 internal fun limitsLabel(settings: MemorySettings, active: ActiveMode): String {
@@ -44,6 +45,7 @@ internal fun limitsLabel(settings: MemorySettings, active: ActiveMode): String {
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun SpeakUpScreen(vm: JarvisViewModel) {
+    val look = LocalLook.current
     val context = LocalContext.current
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
@@ -77,7 +79,7 @@ fun SpeakUpScreen(vm: JarvisViewModel) {
                 quietRanges.forEachIndexed { i, r ->
                     PrefRow(r.label(), if (r.isEmpty) "Same hour twice: this covers nothing" else null) {
                         HourPicker(r.from) { h -> quietRanges = quietRanges.toMutableList().also { it[i] = r.copy(from = h) }; active.quietRanges = quietRanges; memory.planNextWake() }
-                        Text("to")
+                        Text("to", color = look.muted)
                         HourPicker(r.to) { h -> quietRanges = quietRanges.toMutableList().also { it[i] = r.copy(to = h) }; active.quietRanges = quietRanges; memory.planNextWake() }
                         AppButton("Remove", ButtonKind.Danger) { quietRanges = quietRanges.filterIndexed { j, _ -> j != i }; active.quietRanges = quietRanges; memory.planNextWake() }
                     }
@@ -111,7 +113,7 @@ fun SpeakUpScreen(vm: JarvisViewModel) {
             ) { evening = it; active.eveningLookBack = it; memory.planNextWake() }
             SettingRow("sort-time", vm)
             GroupDetail {
-                Text("Look around every")
+                Text("Look around every", color = look.text)
                 PrefChoice(listOf(2, 3, 4, 6, 8).map { it to "$it h" }, settings.floorHours.takeIf { it in listOf(2, 3, 4, 6, 8) } ?: -1) { settings.floorHours = it; memory.planNextWake() }
                 Hint("Not a limit: how often Jarvis checks what it knows when nothing is planned. Each look is a model request.")
             }
@@ -122,10 +124,10 @@ fun SpeakUpScreen(vm: JarvisViewModel) {
             SettingRow("speak-locked", vm)
             SettingRow("speak-no-headphones", vm, last = true)
             GroupDetail {
-                Text("Private things out loud")
+                Text("Private things out loud", color = look.text)
                 PrefChoice(listOf(ActiveMode.PRIVATE_HEADPHONES to "Headphones only", ActiveMode.PRIVATE_ALWAYS to "Always", ActiveMode.PRIVATE_NEVER to "Never"), privateAloud) { privateAloud = it; active.privateAloud = it }
                 Hint("A talk about a private thing that stays off the speaker arrives as a notification that does not show what it is about.")
-                Text("If it cannot speak right now")
+                Text("If it cannot speak right now", color = look.text)
                 PrefChoice(listOf(ActiveMode.CANNOT_NOTIFY to "Notify me", ActiveMode.CANNOT_WAIT to "Wait", ActiveMode.CANNOT_DROP to "Drop it"), ifCannot) { ifCannot = it; active.ifCannotSpeak = it }
                 Hint("Do Not Disturb, silent mode and a ringing phone always hold it back. That is not a setting.")
             }
@@ -233,14 +235,15 @@ fun CoachingLimitsScreen(vm: JarvisViewModel) {
  */
 @Composable
 fun TalkingScreen(vm: JarvisViewModel) {
+    val look = LocalLook.current
     val context = LocalContext.current
     val active = vm.jarvis.active
     vm.jarvis.memory.settings.live()
     var minBattery by remember { mutableStateOf(active.wakeMinBattery) }
-    var watcherOn by remember { mutableStateOf(GeminiAccountWatcher.isEnabled(context)) }
+    // 72/1.3 Observe live accessibility state instead of reading once on resume.
+    val watcherOn = rememberA11yOn()
     var assistantOn by remember { mutableStateOf(JarvisAssistant.isDefault(context)) }
     LifecycleResumeEffect(Unit) {
-        watcherOn = GeminiAccountWatcher.isEnabled(context)
         assistantOn = JarvisAssistant.isDefault(context)
         onPauseOrDispose {}
     }
@@ -267,7 +270,7 @@ fun TalkingScreen(vm: JarvisViewModel) {
             SettingRow("wake-mode", vm)
             GroupNote("Offline, on the phone; nothing leaves it. It rests in quiet hours, and on a low battery unless charging. Only the word “Jarvis” wakes it; after it, say anything.")
             if (vm.wakeMode == ActiveMode.WAKE_ALWAYS) GroupDetail {
-                Text("Rest below this battery")
+                Text("Rest below this battery", color = look.text)
                 PrefChoice(listOf(0, 15, 20, 30, 50).map { it to if (it == 0) "Never" else "$it%" }, listOf(0, 15, 20, 30, 50).minBy { kotlin.math.abs(it - minBattery) }) { minBattery = it; active.wakeMinBattery = it; ActiveModeService.refreshWake(context) }
             }
             PrefRow(
@@ -281,10 +284,10 @@ fun TalkingScreen(vm: JarvisViewModel) {
                 Chip(if (watcherOn) "Allowed" else "Allow", if (watcherOn) ChipKind.Ok else ChipKind.Warn)
             }
             PrefRow("Speech model", if (vm.wakeModelReady) "Downloaded (40 MB, once)" else "Needed for the word “Jarvis”", last = true) {
-                if (vm.wakeDownload != null) Text("${(vm.wakeDownload!! * 100).toInt()}%")
+                if (vm.wakeDownload != null) Text("${(vm.wakeDownload!! * 100).toInt()}%", color = look.go)
                 else if (vm.wakeModelReady) Chip("Ready", ChipKind.Ok) else AppButton("Download", ButtonKind.Primary) { vm.downloadModel() }
             }
-            vm.wakeError?.let { GroupNote(it, Ui.Bad) }
+            vm.wakeError?.let { GroupNote(it, look.red) }
         }
     }
 }

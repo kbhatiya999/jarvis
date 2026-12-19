@@ -34,6 +34,7 @@ import com.kbhatiya999.jarvis.core.memory.PageTweak
 import com.kbhatiya999.jarvis.core.memory.PingResult
 import dev.freellm.Provider
 import com.kbhatiya999.jarvis.core.memory.ProviderLinks
+import com.kbhatiya999.jarvis.living.LocalLook
 
 
 /** "3 min ago": how long since a key last worked or failed. */
@@ -66,6 +67,7 @@ internal fun KeyStatusChip(h: KeyHealth?) {
  */
 @Composable
 internal fun KeyPageButton(p: Provider, settings: MemorySettings, keyId: String? = null, label: String? = null) {
+    val look = LocalLook.current
     settings.live()
     WebButton(keySite(p), label ?: "Create an API key", settings.keyPage(p, keyId))
 }
@@ -73,6 +75,7 @@ internal fun KeyPageButton(p: Provider, settings: MemorySettings, keyId: String?
 /** AI Studio's projects page (a key's billing tier), as a link row. */
 @Composable
 internal fun StudioProjectsButton(settings: MemorySettings) {
+    val look = LocalLook.current
     settings.live()
     WebButton(WebSite.AI_STUDIO, "Billing tier of your project", com.kbhatiya999.jarvis.core.memory.GeminiLinks.studioProjects(settings.studioEmail()))
 }
@@ -84,6 +87,7 @@ internal fun StudioProjectsButton(settings: MemorySettings) {
  */
 @Composable
 internal fun GoogleUserPicker(vm: JarvisViewModel, settings: MemorySettings, keyId: String) {
+    val look = LocalLook.current
     settings.live()
     var open by remember { mutableStateOf(false) }
     val emails = settings.googleEmails()
@@ -92,15 +96,15 @@ internal fun GoogleUserPicker(vm: JarvisViewModel, settings: MemorySettings, key
     fun choose(email: String?) { settings.setPageTweak(Provider.GEMINI, keyId, PageTweak(email, page.url)); open = false }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f)) {
-            Text("Opens Google as", color = Ui.Muted, fontSize = 13.sp)
-            Text(shown ?: "the browser's own account", fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Opens Google as", color = look.muted, fontSize = 13.sp)
+            Text(shown ?: "the browser's own account", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = look.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Box {
             AppButton("Change ▾", ButtonKind.Secondary) { open = true }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 emails.forEach { e -> DropdownMenuItem(text = { Text(e + if (e == page.email) "  ✓" else "") }, onClick = { choose(e) }) }
                 if (page.email != null) DropdownMenuItem(text = { Text("Use the default" + (settings.webEmail()?.let { " ($it)" } ?: "")) }, onClick = { choose(null) })
-                DropdownMenuItem(text = { Text("Add an email…", color = Ui.Accent) }, onClick = { open = false; vm.open("google-account") })
+                DropdownMenuItem(text = { Text("Add an email…", color = look.go) }, onClick = { open = false; vm.open("google-account") })
             }
         }
     }

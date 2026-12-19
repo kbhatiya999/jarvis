@@ -17,11 +17,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.kbhatiya999.jarvis.core.ListenMode
 import com.kbhatiya999.jarvis.core.ActiveMode
 import com.kbhatiya999.jarvis.core.TalkAudio
 import com.kbhatiya999.jarvis.core.memory.Offload
 import com.kbhatiya999.jarvis.core.memory.Preflight
+import com.kbhatiya999.jarvis.living.LivingType
+import com.kbhatiya999.jarvis.living.LocalLook
 
 /**
  * A setting that can be shown in more than one place. Most settings live on one page; the few used every day also show under "Every day" at the top of Settings (24/3.1), a list of the person's own choosing.
@@ -50,16 +53,17 @@ internal fun <T> ChoiceRow(
     below: (@Composable () -> Unit)? = null,
     onSelect: (T) -> Unit,
 ) {
+    val look = LocalLook.current
     Column {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Column {
-                Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                if (hint != null) Text(hint, color = Ui.Muted, fontSize = 13.sp)
+                Text(title, style = LivingType.body.copy(fontWeight = FontWeight.Medium), color = look.text)
+                if (hint != null) Text(hint, color = look.muted, style = LivingType.small)
             }
             PrefChoice(options, selected, onSelect = onSelect)
         }
         below?.invoke()
-        if (!last) HorizontalDivider(color = Ui.Line)
+        if (!last) HorizontalDivider(color = look.line, thickness = 0.7.dp)
     }
 }
 
@@ -337,8 +341,12 @@ internal object SettingCatalog {
                 last = last,
             )
             if (confirm && store != null) {
+                val look = LocalLook.current
                 androidx.compose.material3.AlertDialog(
                     onDismissRequest = { confirm = false },
+                    containerColor = look.sheet,
+                    titleContentColor = look.text,
+                    textContentColor = look.text,
                     title = { Text("Delete the recordings?") },
                     text = { Text("Every kept talk recording (${TalkAudio.sizeText(bytes)}) is deleted from this phone. What was written to your memory is not touched. This can't be undone.") },
                     confirmButton = { AppButton("Delete", ButtonKind.Danger) { confirm = false; TalkAudio.deleteAll(store); bytes = 0L } },
@@ -450,14 +458,17 @@ internal object SettingCatalog {
             var email by remember { mutableStateOf("") }
             val valid = email.isBlank() || com.kbhatiya999.jarvis.core.memory.GeminiLinks.isEmail(email)
             val emails = settings.googleEmails()
+            val look = LocalLook.current
             PrefRow("Gemini account", settings.webEmail() ?: "Not set: type the email you use with Gemini")
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 androidx.compose.material3.OutlinedTextField(
                     value = email, onValueChange = { email = it }, singleLine = true, isError = !valid, modifier = Modifier.fillMaxWidth(),
                     label = { Text("Email") }, placeholder = { Text(settings.webEmail() ?: "you@gmail.com") },
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email),
+                    colors = monolithFieldColors(),
+                    shape = RoundedCornerShape(8.dp),
                 )
-                if (!valid) Hint("That does not look like an email address.", Ui.Bad)
+                if (!valid) Hint("That does not look like an email address.", look.red)
                 AppButton("Save", ButtonKind.Done, enabled = email.isNotBlank() && valid) {
                     if (settings.addGoogleEmail(email)) { settings.googleEmail = email; email = "" }
                 }
@@ -478,6 +489,15 @@ internal object SettingCatalog {
                 if (mode == "off") settings.geminiFillMode = mode
                 else gate.checkAndApply(Preflight.Target.GEMINI_FILL) { settings.geminiFillMode = mode }
             }
+        },
+        SettingEntry("gemini-skills-ui", "Gemini", "Gemini Skills page: new layout", GEMINI) { vm, last ->
+            val settings = vm.jarvis.memory.settings.live()
+            PrefSwitch(
+                "Gemini Skills page: new layout",
+                if (settings.geminiSkillsUiV2) "On: Recreate skill reads Chrome's current Skills page (Create, Skills, unlabelled menu)" else "Off: reads the earlier page (Save skill, Back to Skills, More options)",
+                settings.geminiSkillsUiV2,
+                last,
+            ) { want -> settings.geminiSkillsUiV2 = want }
         },
         SettingEntry("gemini-read-reply", "Gemini", "Bring Gemini's answer back", GEMINI) { vm, last ->
             val settings = vm.jarvis.memory.settings.live()
