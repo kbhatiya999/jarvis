@@ -57,32 +57,6 @@ internal fun openBatterySettings(context: Context) {
     }
 }
 
-internal fun openAssistantSettings(context: Context) {
-    try {
-        context.startActivity(Intent(AndroidSettings.ACTION_VOICE_INPUT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    } catch (_: Exception) {
-        try {
-            context.startActivity(Intent(AndroidSettings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (_: Exception) {
-            context.startActivity(Intent(AndroidSettings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
-    }
-}
-
-private fun isAssistantRoleHeld(context: Context): Boolean {
-    val roleHeld = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        try {
-            context.getSystemService(android.app.role.RoleManager::class.java)
-                ?.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT) == true
-        } catch (_: Exception) {
-            false
-        }
-    } else {
-        false
-    }
-    return roleHeld || JarvisAssistant.isDefault(context)
-}
-
 internal fun openAccessibilitySettings(context: Context) {
     context.startActivity(Intent(AndroidSettings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
@@ -111,7 +85,6 @@ internal data class PermissionStatus(
     val microphone: Boolean,
     val notifications: Boolean,
     val batteryUnrestricted: Boolean,
-    val defaultAssistant: Boolean,
     val notificationAccess: Boolean,
     val accessibility: Boolean,
     val overlay: Boolean = false,
@@ -133,7 +106,6 @@ internal fun readPermissionStatus(context: Context, accessibilityOn: Boolean = G
     microphone = granted(context, Manifest.permission.RECORD_AUDIO),
     notifications = areNotificationsEnabled(context),
     batteryUnrestricted = isBatteryUnrestricted(context),
-    defaultAssistant = isAssistantRoleHeld(context),
     notificationAccess = RoutineListener.hasAccess(context),
     accessibility = accessibilityOn,
     overlay = AndroidSettings.canDrawOverlays(context),
@@ -236,21 +208,6 @@ fun PermissionsScreen(vm: JarvisViewModel) {
             )
         }
         Group("Optional") {
-            PrefRow(
-                "Default Digital Assistant",
-                "Optional: enables lock-screen power-button wake without unlocking (replaces Gemini on power-button gesture).",
-                onClick = { openAssistantSettings(context) },
-                last = true,
-            ) {
-                androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Chip("Optional", ChipKind.Neutral)
-                    Chip(if (status.defaultAssistant) "On" else "Off", if (status.defaultAssistant) ChipKind.Ok else ChipKind.Neutral)
-                }
-            }
-            GroupActions {
-                AppButton("Open Assistant Settings", ButtonKind.Open, compact = true) { openAssistantSettings(context) }
-            }
-            BlockDivider()
             // 72/1.7 Permanent Status dot row with On/Off chip and Allow action when missing.
             PrefRow(
                 "Status dot",

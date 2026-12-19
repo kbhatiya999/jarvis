@@ -183,25 +183,6 @@
             </intent-filter>
         </service>
 
-        <!-- Jarvis as the phone's assistant app: power-button hold or corner swipe wakes it, no Google needed. -->
-        <service
-            android:name=".JarvisAssistantService"
-            android:enabled="@bool/assistant_app"
-            android:exported="true"
-            android:label="@string/app_name"
-            android:permission="android.permission.BIND_VOICE_INTERACTION">
-            <intent-filter>
-                <action android:name="android.service.voice.VoiceInteractionService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.voice_interaction"
-                android:resource="@xml/assistant" />
-        </service>
-        <service
-            android:name=".JarvisAssistantSessionService"
-            android:enabled="@bool/assistant_app"
-            android:exported="true"
-            android:permission="android.permission.BIND_VOICE_INTERACTION" />
 
         <service
             android:name=".AccessibilityTileService"

@@ -172,3 +172,10 @@ never meets a screen without controls. An installed pack with a built-in persona
 - **Decision:** Allowlist direct Appointment create, move, and cancel statements in `TieredWall.kt` (`DIRECT_CREATE_APPOINTMENT_STATEMENT`, `DIRECT_MOVE_APPOINTMENT_STATEMENT`, `DIRECT_CANCEL_APPOINTMENT_STATEMENT`), allocating `APPOINTMENT-N` codes from `:Counter {id: 'codes'}`, logging `:PhoneChange {status: 'applied'}`, bumping `PhoneSync.version`, and queuing through `WriteQueue` when offline while updating the local copy at once.
 - **Why:** Calendar management requires immediate add, move, and cancel responses without waiting for a Gemini hand-off, while keeping all graph mutations behind the inbox wall's exact allowlisted statements and phone-sync audit trail.
 - **Retired:** Treating calendar appointments on the phone as read-only until Gemini updates them.
+
+### ADR-021 · Jarvis is no longer the phone's digital assistant app (`104/1.4`)
+- **Date:** 2026-12-19
+- **Decision:** Remove Jarvis as a selectable Digital assistant app: the voice-interaction service and its session service (`JarvisAssistant.kt`), their manifest entries, `assistant.xml` and the `assistant_app` flag, the self-check line, the Permissions and Talking & voice rows, the Preflight "Default Digital Assistant" fix, and the setup step "Make Jarvis the phone's assistant". Wake is by the word "Jarvis" (Active mode) and by the Google Home routine.
+- **Why:** The owner will not use it; "Hey Google, hey Jarvis" and the wake word cover the same need, and the assistant role replaced Gemini on the power-button hold.
+- **Retired:** Power-button hold and corner swipe waking Jarvis; the optional "Default Digital Assistant" setting. The rule that background talks need Accessibility *or* the assistant role is now Accessibility alone.
+

@@ -833,6 +833,16 @@ class MemorySettings(
         set(v) { store.set("quiet_until", v.toString()); bump() }
 
     // ---- speaking up on its own (the wake-ups)
+    /** 104/1.1 On by default: a "Finish setup" page stands in front of the app while a required permission is off. Off: the page never shows (the Permissions screen still lists them). */
+    var setupGate: Boolean
+        get() = store.get("setup_gate") != "false"
+        set(v) { store.set("setup_gate", v.toString()); bump() }
+
+    /** 104/1.3 The owner said Gemini may control Google Home on this phone (the app cannot read that setting, so it is only what they confirmed on the Finish setup page). */
+    var geminiHomeConfirmed: Boolean
+        get() = store.get("gemini_home_confirmed") == "true"
+        set(v) { store.set("gemini_home_confirmed", v.toString()); bump() }
+
     /** 103/1.1 On by default: "Recreate skill" in Chrome reads Gemini's Skills page as it looks since December 2026. Off: the earlier labels, kept for a phone still showing the old page. */
     var geminiSkillsUiV2: Boolean
         get() = store.get("gemini_skills_ui_v2") != "false"

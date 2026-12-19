@@ -51,7 +51,6 @@ object SetupRegistry {
             s(DEVICE_WAKE, "battery", "Let Jarvis run in the background", AutomationMode.AUTO_INTENT, ReadyProbe.SettingFlag("device:battery"), route = "permissions", intent = IntentKind.IGNORE_BATTERY_OPTIMIZATIONS),
             s(DEVICE_WAKE, "accessibility", "Turn on the accessibility service", AutomationMode.AUTO_INTENT, ReadyProbe.SettingFlag("device:accessibility"), route = "permissions", intent = IntentKind.ACCESSIBILITY_SETTINGS),
             s(DEVICE_WAKE, "notifications", "Allow Jarvis to show notifications", AutomationMode.AUTO_INTENT, ReadyProbe.SettingFlag("device:notifications"), route = "permissions", intent = IntentKind.NOTIFICATION_SETTINGS),
-            s(DEVICE_WAKE, "assistant", "Make Jarvis the phone's assistant", AutomationMode.AUTO_INTENT, ReadyProbe.SettingFlag("device:assistant"), route = "permissions", intent = IntentKind.ASSISTANT_SETTINGS),
             s(DEVICE_WAKE, "home-routine", "Make the Google Home wake routine", AutomationMode.AUTO_ACCESSIBILITY, ReadyProbe.AccessibilityCheck("home-routine"), route = "permissions", drivePlan = "app:GoogleHomeRoutineSetupAutomator"),
             s(DEVICE_WAKE, "verify-wake", "Verify wake", AutomationMode.AUTO_ACCESSIBILITY, ReadyProbe.AccessibilityCheck("verify-wake"), route = "permissions", drivePlan = "app:GoogleHomeRoutineSetupAutomator"),
         ),

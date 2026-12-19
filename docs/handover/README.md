@@ -65,6 +65,7 @@ This folder holds numbered plans currently in progress under `AGENTS.md`. Histor
 | [100-studio-layout.md](100-studio-layout.md) | Studio layout: grouped navigation, a context pane, the Voice Lab as steps with split panes (`100/1.1`-`100/1.2`). |
 | [101-distill.md](101-distill.md) | Distill: an RVC v2 voice model converts the speech clips, then a small Piper voice is trained on this Mac, step by step in the studio (`101/1.1`-`101/1.4`). |
 | [102-studio-one-flow.md](102-studio-one-flow.md) | Persona Studio as one flow: no wipe or downgrade by the pack task, and pack work in the file ledger (`102/1.1`, `102/1.3`); the rest drafted. |
+| [104-setup-gate.md](104-setup-gate.md) | A "Finish setup" page while a required permission is off (`104/1.1`). |
 | [103-skills-page-chrome.md](103-skills-page-chrome.md) | Recreate skill follows Chrome's new Skills page behind `geminiSkillsUiV2`, new layout by default (`103/1.1`, `103/1.2`). |
 
 ## Path prefixes used in Plan 42

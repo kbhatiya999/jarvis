@@ -30,7 +30,7 @@ object SelfCheck {
 
     fun run(context: Context): List<Check> {
         val checks = listOf(
-            micCheck(context), serviceCheck(context), accessCheck(context), batteryCheck(context), assistantCheck(context),
+            micCheck(context), serviceCheck(context), accessCheck(context), batteryCheck(context),
             googleCheck(context), homeCheck(context),
         )
         JarvisLog.i("Check", checks.joinToString("; ") { "${it.title}=${when (it.ok) { true -> "ok"; false -> "FAIL"; null -> "info" }}" })
@@ -88,20 +88,6 @@ object SelfCheck {
         }
     }
 
-    private fun assistantCheck(c: Context): Check {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            return Check("Jarvis as the phone's assistant", null, "Needs Android 12 or newer. Use the Hey Google routine or \"All the time\" listening.")
-        }
-        val ok = JarvisAssistant.isDefault(c)
-        return Check("Jarvis as the phone's assistant", ok,
-            if (ok) "Holding the power button or swiping from a bottom corner wakes Jarvis, with no Google needed, also on the lock screen."
-            else "Optional but the most reliable wake: choose Jarvis as the Digital assistant app. Then the power-button hold or corner swipe wakes it without Google.",
-            if (ok) null else "Choose Jarvis") {
-            try { c.startActivity(JarvisAssistant.settingsIntent()) }
-            catch (e: Exception) { c.startActivity(Intent(AndroidSettings.ACTION_SETTINGS)) }
-        }
-    }
-
     private fun googleCheck(c: Context): Check {
         val gemini = installed(c, GEMINI)
         val google = installed(c, GOOGLE_APP)
@@ -118,6 +104,11 @@ object SelfCheck {
         val ok = installed(c, HOME)
         return Check("Google Home app", ok, if (ok) "Installed." else "The wake routine is made in Google Home, which isn't installed.")
     }
+
+    /** 104/1.2 Gemini or the Google app (Assistant) is installed. */
+    fun assistantAppInstalled(c: Context) = installed(c, GEMINI) || installed(c, GOOGLE_APP)
+
+    fun homeAppInstalled(c: Context) = installed(c, HOME)
 
     private fun installed(c: Context, pkg: String) = try {
         c.packageManager.getPackageInfo(pkg, 0); true

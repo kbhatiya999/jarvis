@@ -103,6 +103,10 @@ class MainActivity : ComponentActivity() {
                     // Any text on any screen can be selected and copied (long-press); the chat list scopes it per message (see ChatScreen).
                     // Jarvis opens once it has a key for every required provider (Gemini; Groq, OpenRouter, and NVIDIA are optional): this screen asks for each missing one, with the page that makes it.
                     val keySettings = vm.jarvis.memory.settings.live()
+                    // 104/1.1 A required permission that is off puts "Finish setup" in front of everything (after the keys); "Skip for now" lasts until the app is closed.
+                    val (gateStatus, gateRefresh) = rememberPermissionStatus()
+                    var gateSkipped by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                    val gateMissing = if (gateSkipped) emptyList() else setupGateMissing(this@MainActivity, keySettings.setupGate, keySettings.geminiHomeConfirmed, gateStatus)
                     val keyScreen = vm.jarvis.apiKey.observe().isNullOrBlank() || vm.editingKey || keySettings.missingKeys().isNotEmpty()
                     androidx.compose.runtime.CompositionLocalProvider(
                         com.kbhatiya999.jarvis.living.LocalLook provides com.kbhatiya999.jarvis.living.LivingLook.of(keySettings.activePersonaPluginId),
@@ -143,6 +147,7 @@ class MainActivity : ComponentActivity() {
                     // 84/9.1 one shell: the living UI, with the settings and setup forms over it
                     when {
                         keyScreen -> KeyScreen(vm)
+                        gateMissing.isNotEmpty() -> SetupGateScreen(gateMissing, gateRefresh, openRoutine = { gateSkipped = true; vm.open("routine", "settings") }, confirmGeminiHome = { vm.jarvis.memory.settings.geminiHomeConfirmed = true }) { gateSkipped = true }
                         vm.screen in com.kbhatiya999.jarvis.living.LIVING_SCREENS -> com.kbhatiya999.jarvis.living.LivingShell(vm)
                         vm.screen == "settings" -> SettingsScreen(vm)
                         vm.screen == "essentials-edit" -> EssentialsEditScreen(vm)

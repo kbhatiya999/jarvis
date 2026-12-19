@@ -30,7 +30,7 @@ sealed interface ReAuthTrigger {
 }
 
 /** What the phone does for an [AutomationMode.AUTO_INTENT] step: one system screen or prompt. */
-enum class IntentKind { REQUEST_PERMISSIONS, IGNORE_BATTERY_OPTIMIZATIONS, ACCESSIBILITY_SETTINGS, NOTIFICATION_SETTINGS, ASSISTANT_SETTINGS, OAUTH_SIGN_IN }
+enum class IntentKind { REQUEST_PERMISSIONS, IGNORE_BATTERY_OPTIMIZATIONS, ACCESSIBILITY_SETTINGS, NOTIFICATION_SETTINGS, OAUTH_SIGN_IN }
 
 /**
  * One thing to set up. [route] is the screen of the app that hosts the step (a one-tap jump); [drivePlan] names what an

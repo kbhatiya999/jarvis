@@ -12,6 +12,7 @@ import com.kbhatiya999.jarvis.core.WakeOutcome
 object RoutineWakeStore {
     private const val FILE = "jarvis_routine_wake"
     private const val KEY = "log"
+    private const val WOKE_ONCE = "woke_once"
 
     fun read(context: Context): List<WakeAttempt> =
         RoutineWakeLog.decode(context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY, "").orEmpty())
@@ -20,8 +21,11 @@ object RoutineWakeStore {
     fun record(context: Context, packageName: String, outcome: WakeOutcome, detail: String = "", atMs: Long = System.currentTimeMillis()) {
         val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         val log = RoutineWakeLog.decode(prefs.getString(KEY, "").orEmpty())
-        prefs.edit().putString(KEY, RoutineWakeLog.encode(RoutineWakeLog.add(log, WakeAttempt(atMs, packageName, outcome, detail)))).apply()
+        prefs.edit().putString(KEY, RoutineWakeLog.encode(RoutineWakeLog.add(log, WakeAttempt(atMs, packageName, outcome, detail)))).also { if (outcome == WakeOutcome.WOKE) it.putBoolean(WOKE_ONCE, true) }.apply()
     }
+
+    /** 104/1.2 True once the routine has woken Jarvis on this phone (kept even when the list is cleared): the proof that the Hey Google routine is set up. */
+    fun everWoke(context: Context): Boolean = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(WOKE_ONCE, false)
 
     fun clear(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().remove(KEY).apply()
 }

@@ -10,7 +10,6 @@ class PreflightTest {
         notificationsEnabled = true,
         batteryUnrestricted = true,
         accessibilityEnabled = true,
-        assistantDefault = true,
         wakeModelReady = true,
         activeRunning = true,
         proactiveEnabled = true,
@@ -78,7 +77,7 @@ class PreflightTest {
     }
 
     @Test fun softWarningsSurfaceConnectorSkillAndBatteryWithoutBlocking() {
-        val partialActive = base().copy(batteryUnrestricted = false, accessibilityEnabled = false, assistantDefault = false)
+        val partialActive = base().copy(batteryUnrestricted = false, accessibilityEnabled = false)
         assertEquals(emptyList(), Preflight.hardMissing(Preflight.Target.ACTIVE_MODE, partialActive))
         assertEquals(listOf(Preflight.Fix.BATTERY, Preflight.Fix.ACCESSIBILITY), Preflight.softMissing(Preflight.Target.ACTIVE_MODE, partialActive).map { it.fix })
         val partialGemini = base().copy(connectorAdded = false, skillAdded = false)

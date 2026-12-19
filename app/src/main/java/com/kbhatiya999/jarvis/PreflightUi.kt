@@ -72,7 +72,6 @@ internal fun rememberPreflightSnapshot(vm: JarvisViewModel): Pair<Preflight.Snap
             notificationsEnabled = areNotificationsEnabled(context),
             batteryUnrestricted = isBatteryUnrestricted(context),
             accessibilityEnabled = GeminiAccountWatcher.isEnabled(context),
-            assistantDefault = JarvisAssistant.isDefault(context),
             wakeModelReady = wakeReady,
             activeRunning = vm.settings.activeEnabled && running,
             proactiveEnabled = settings.proactive,
@@ -311,7 +310,6 @@ private fun PreflightItemRow(
             }
             Fix.BATTERY -> AppButton("Unrestrict battery", ButtonKind.Open, compact = true) { openBatterySettings(context) }
             Fix.ACCESSIBILITY -> AppButton("Accessibility", ButtonKind.Open, compact = true) { openAccessibilitySettings(context) }
-            Fix.ASSISTANT -> AppButton("Assistant", ButtonKind.Open, compact = true) { openAssistantSettings(context) }
             Fix.GOOGLE_EMAIL -> AppButton("Set email", ButtonKind.Open, compact = true) { onNavigateAway(); vm.open("google-account", vm.screen) }
             Fix.GEMINI_CONNECTOR -> AppButton("Connector", ButtonKind.Open, compact = true) { onNavigateAway(); vm.open("gemini-connector", vm.screen) }
             Fix.GEMINI_SKILL -> AppButton("Skill", ButtonKind.Open, compact = true) { onNavigateAway(); vm.open("gemini-skill", vm.screen) }

@@ -72,13 +72,11 @@ class AccountsGuardTest {
             "\"Microphone\"",
             "\"Notifications\"",
             "\"Battery unrestricted\"",
-            "\"Default Digital Assistant\"",
             "\"Notification access\"",
             "\"Accessibility — Jarvis\"",
         )) assertTrue(title in perms, "PermissionsScreen lists $title")
         assertTrue("\"Turn off now\"" in perms, "PermissionsScreen includes Turn off now for payment apps")
         val talking = code("JarvisScreen.kt")
-        assertTrue("\"Default Digital Assistant\"" in talking, "Default Digital Assistant is surfaced in Talking & voice")
         assertTrue("vm.open(\"now\", \"jarvis\")" in talking && "vm.open(\"today\", \"jarvis\")" !in talking, "Next look around opens now instead of legacy today")
         val controls = code("SettingControls.kt")
         val reachMe = controls.substringAfter("SettingEntry(\"reach-me\"").substringBefore("SettingEntry(\"wait-between-talks\"")

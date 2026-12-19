@@ -11,7 +11,6 @@ object Preflight {
         NOTIFICATIONS("Notifications"),
         BATTERY("Battery unrestricted"),
         ACCESSIBILITY("Accessibility — Jarvis"),
-        ASSISTANT("Default Digital Assistant"),
         SPEECH_MODEL("Offline speech model (40 MB)"),
         ACTIVE_MODE("Active mode service"),
         ENABLE_TYPING("Fill Gemini for me"),
@@ -36,7 +35,6 @@ object Preflight {
         val notificationsEnabled: Boolean,
         val batteryUnrestricted: Boolean,
         val accessibilityEnabled: Boolean,
-        val assistantDefault: Boolean,
         val wakeModelReady: Boolean,
         val activeRunning: Boolean,
         val proactiveEnabled: Boolean,
@@ -72,8 +70,8 @@ object Preflight {
                 if (!s.micGranted) add(Item(Fix.MIC, hard = true, "Needed so Jarvis can listen to your voice."))
                 if (!s.notificationsEnabled) add(Item(Fix.NOTIFICATIONS, hard = true, "Needed to keep Active mode running as a foreground service."))
                 if (!s.batteryUnrestricted) add(Item(Fix.BATTERY, hard = false, "Recommended so Android doesn't kill Active mode in the background."))
-                if (!s.accessibilityEnabled && !s.assistantDefault) {
-                    add(Item(Fix.ACCESSIBILITY, hard = false, "Recommended (or set Default Assistant) to restart voice talks from the background."))
+                if (!s.accessibilityEnabled) {
+                    add(Item(Fix.ACCESSIBILITY, hard = false, "Recommended to restart voice talks from the background."))
                 }
             }
 
@@ -82,8 +80,8 @@ object Preflight {
                 if (!s.notificationsEnabled) add(Item(Fix.NOTIFICATIONS, hard = true, "Needed to keep Hyper listening alive in the background."))
                 if (!s.wakeModelReady) add(Item(Fix.SPEECH_MODEL, hard = true, "Hyper listening requires downloading the 40 MB offline speech model."))
                 if (!s.batteryUnrestricted) add(Item(Fix.BATTERY, hard = false, "Recommended so always-on wake listening isn't stopped by battery optimization."))
-                if (!s.accessibilityEnabled && !s.assistantDefault) {
-                    add(Item(Fix.ACCESSIBILITY, hard = false, "Recommended (or set Default Assistant) for background wake reliability."))
+                if (!s.accessibilityEnabled) {
+                    add(Item(Fix.ACCESSIBILITY, hard = false, "Recommended for background wake reliability."))
                 }
             }
 
@@ -98,8 +96,8 @@ object Preflight {
                 if (!s.wakeModelReady) add(Item(Fix.SPEECH_MODEL, hard = true, "Offline \"Jarvis\" wake word requires the 40 MB speech model."))
                 if (!s.activeRunning) add(Item(Fix.ACTIVE_MODE, hard = true, "Active mode must be ON for always-on \"Jarvis\" wake listening."))
                 if (!s.batteryUnrestricted) add(Item(Fix.BATTERY, hard = false, "Recommended so Android doesn't pause wake listening."))
-                if (!s.accessibilityEnabled && !s.assistantDefault) {
-                    add(Item(Fix.ACCESSIBILITY, hard = false, "Recommended (or set Default Assistant) to recover if Android stops the service."))
+                if (!s.accessibilityEnabled) {
+                    add(Item(Fix.ACCESSIBILITY, hard = false, "Recommended to recover if Android stops the service."))
                 }
             }
 
@@ -107,8 +105,8 @@ object Preflight {
                 if (!s.micGranted) add(Item(Fix.MIC, hard = true, "Needed for spoken conversations."))
                 if (!s.notificationsEnabled) add(Item(Fix.NOTIFICATIONS, hard = true, "Needed for Active mode and fallback notifications."))
                 if (!s.batteryUnrestricted) add(Item(Fix.BATTERY, hard = false, "Recommended so Android keeps Active mode alive."))
-                if (!s.accessibilityEnabled && !s.assistantDefault) {
-                    add(Item(Fix.ACCESSIBILITY, hard = false, "Recommended (or set Default Assistant) so Jarvis can speak up from the background."))
+                if (!s.accessibilityEnabled) {
+                    add(Item(Fix.ACCESSIBILITY, hard = false, "Recommended so Jarvis can speak up from the background."))
                 }
             }
 

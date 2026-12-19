@@ -242,11 +242,6 @@ fun TalkingScreen(vm: JarvisViewModel) {
     var minBattery by remember { mutableStateOf(active.wakeMinBattery) }
     // 72/1.3 Observe live accessibility state instead of reading once on resume.
     val watcherOn = rememberA11yOn()
-    var assistantOn by remember { mutableStateOf(JarvisAssistant.isDefault(context)) }
-    LifecycleResumeEffect(Unit) {
-        assistantOn = JarvisAssistant.isDefault(context)
-        onPauseOrDispose {}
-    }
 
     Page("Voice", onBack = { vm.closeScreen() }) {
         Group("Listening mode") {
@@ -272,13 +267,6 @@ fun TalkingScreen(vm: JarvisViewModel) {
             if (vm.wakeMode == ActiveMode.WAKE_ALWAYS) GroupDetail {
                 Text("Rest below this battery", color = look.text)
                 PrefChoice(listOf(0, 15, 20, 30, 50).map { it to if (it == 0) "Never" else "$it%" }, listOf(0, 15, 20, 30, 50).minBy { kotlin.math.abs(it - minBattery) }) { minBattery = it; active.wakeMinBattery = it; ActiveModeService.refreshWake(context) }
-            }
-            PrefRow(
-                "Default Digital Assistant",
-                if (assistantOn) "On: holding the power button or swiping a bottom corner wakes Jarvis" else "Choose Jarvis as Digital assistant app for power-button or corner-swipe wake",
-                onClick = { openAssistantSettings(context) },
-            ) {
-                Chip(if (assistantOn) "On" else "Off", if (assistantOn) ChipKind.Ok else ChipKind.Warn)
             }
             PrefRow("Start talks from the background", if (watcherOn) "Jarvis accessibility is allowed" else "Needs Jarvis accessibility permission", onClick = { openAccessibilitySettings(context) }) {
                 Chip(if (watcherOn) "Allowed" else "Allow", if (watcherOn) ChipKind.Ok else ChipKind.Warn)

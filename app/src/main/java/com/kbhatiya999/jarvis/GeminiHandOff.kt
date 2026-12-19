@@ -54,7 +54,7 @@ class GeminiHandOff(
         if ((nm?.currentInterruptionFilter ?: NotificationManager.INTERRUPTION_FILTER_ALL) > NotificationManager.INTERRUPTION_FILTER_ALL) return false
         val audio = context.getSystemService(AudioManager::class.java)
         if (audio != null && (audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_RINGTONE)) return false
-        return MainActivity.inForeground || AppWatcher.isEnabled(context) || GeminiAccountWatcher.isEnabled(context) || JarvisAssistant.isDefault(context)
+        return MainActivity.inForeground || AppWatcher.isEnabled(context) || GeminiAccountWatcher.isEnabled(context)
     }
 
     /** 42/1.3 Releases active voice mic & wake listener on the main thread right before launching Gemini. */

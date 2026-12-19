@@ -38,7 +38,6 @@ class AndroidAutomationRunner(private val context: Context) : AutomationRunner {
             IntentKind.IGNORE_BATTERY_OPTIMIZATIONS -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
             IntentKind.ACCESSIBILITY_SETTINGS -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             IntentKind.NOTIFICATION_SETTINGS -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-            IntentKind.ASSISTANT_SETTINGS -> Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)
             IntentKind.REQUEST_PERMISSIONS, IntentKind.OAUTH_SIGN_IN -> null
         }
     }

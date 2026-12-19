@@ -70,7 +70,7 @@ private fun startTalkFromBackground(context: Context, o: com.kbhatiya999.jarvis.
     if (AndroidPlatform.stealth) return false // 76/8.1 proactive talks never open or speak in Stealth Mode: fall back to a notification
     if (ActiveModeService.running) return false // it refused for a reason (busy, quiet hours, silent): respect it
     if (!Settings(context).activeEnabled) return false
-    if (!(AppWatcher.isEnabled(context) || JarvisAssistant.isDefault(context))) return false
+    if (!AppWatcher.isEnabled(context)) return false
     if (context.getSystemService(android.os.PowerManager::class.java)?.isInteractive != true) return false
     val locked = context.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
     if (locked && !Settings(context).speakWhenLocked) return false
