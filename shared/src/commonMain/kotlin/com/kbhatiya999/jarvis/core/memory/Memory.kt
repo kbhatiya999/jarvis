@@ -2697,7 +2697,7 @@ class Memory internal constructor(
     /** 139/1.1 O2 shadow record store (bounded in age, count, and size; never applied to memory). */
     val outboxShadow: OutboxShadowStore by lazy { OutboxShadowStore(jarvis.platform) { now } }
 
-    private fun recordOutboxShadow(talk: Talk, endedAt: Long) {
+    private fun recordOutboxShadow(talk: com.kbhatiya999.jarvis.core.Talk, endedAt: Long) {
         try {
             val catalogueIds = catalogue.value.items.map { it.id }.toSet()
             val today = RoutineSchedule.Day.parse(jarvis.agent.clock.localDate(endedAt))
