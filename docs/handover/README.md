@@ -103,3 +103,4 @@ This folder holds numbered plans currently in progress under `AGENTS.md`. Histor
 | [127-test-cut.md](127-test-cut.md) | The test suite cut to core behaviour (`127/1.1`). |
 | [128-removals.md](128-removals.md) | Dead panes, disabled persona line sound path, and extra settings screens/rows removed (`128/1.1`). |
 | [129-needs-you.md](129-needs-you.md) | One "Needs you" list by the orb and all quiet ranges counted (`129/1.1`). |
+| [130-command-ports.md](130-command-ports.md) | Write commands move behind domain ports with Neo4j adapters in one package (`130/1.1`). |

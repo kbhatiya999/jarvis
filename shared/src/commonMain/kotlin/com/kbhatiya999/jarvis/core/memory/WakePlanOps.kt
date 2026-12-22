@@ -112,32 +112,31 @@ internal suspend fun Memory.persistDirectDayMode(mode: DayMode, today: String, s
     if (!settings.neo4jConfigured || !settings.graphReady) return null
     val t0 = jarvis.platform.nowMillis()
     val expiresMs = (jarvis.agent.clock.parseLocal("${today}T23:59") ?: t0) + 60_000L
-    val w = TieredWall.buildDirectDayModeWrite(
-        changeId = "tier-a:day_mode:${today}:$t0",
-        mode = mode,
-        dateStr = today,
-        source = source,
-        reason = reason,
-        nowMs = t0,
-        expiresMs = expiresMs,
-    )
-    return try {
-        val res = graph.run(w.statement, w.params, write = true)
-        val dt = (jarvis.platform.nowMillis() - t0).coerceAtLeast(1L)
-        if (res.rows.isNotEmpty()) {
-            val syncVer = (res.rows.firstOrNull()?.getOrNull(1) as? kotlinx.serialization.json.JsonPrimitive)?.longOrNull
-            JarvisLog.i("TieredWall", "Tier A DayMode=${mode.id} saved in ${dt}ms (sync=$syncVer) -> :State + :PhoneChange(applied)")
+    return when (
+        val res = tierACommands.setDayMode(
+            changeId = "tier-a:day_mode:${today}:$t0",
+            modeId = mode.id,
+            modeLabel = mode.label,
+            dateStr = today,
+            source = source,
+            reason = reason,
+            nowMs = t0,
+            expiresMs = expiresMs,
+        )
+    ) {
+        is com.kbhatiya999.jarvis.domain.CommandResult.Applied -> {
+            val dt = (jarvis.platform.nowMillis() - t0).coerceAtLeast(1L)
+            JarvisLog.i("TieredWall", "Tier A DayMode=${mode.id} saved in ${dt}ms (sync=${res.syncVersion}) -> :State + :PhoneChange(applied)")
             dt
-        } else null
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        if (e is GraphException && !e.unreachable && e.message == WalledGraph.REFUSAL) null
-        else {
-            queue.add(w)
-            JarvisLog.w("TieredWall", "Tier A DayMode=${mode.id} offline; queued direct write", e)
+        }
+        is com.kbhatiya999.jarvis.domain.CommandResult.Queued -> {
+            JarvisLog.w("TieredWall", "Tier A DayMode=${mode.id} offline; queued direct write (${res.errorMessage})")
             null
         }
+        com.kbhatiya999.jarvis.domain.CommandResult.NotFound,
+        com.kbhatiya999.jarvis.domain.CommandResult.Refused,
+        is com.kbhatiya999.jarvis.domain.CommandResult.Failed,
+        -> null
     }
 }
 
@@ -212,19 +211,9 @@ internal fun Memory.savePhoneAnchorsImpl(anchors: List<Basics.Anchor>): String {
     }
     val json = if (anchors.isEmpty()) "[]" else Basics.anchorsToJson(anchors)
     if (!wall) {
-        val cypher = "MERGE (p:Person {id: 'me'}) SET p.anchors = \$anchors, p.updated_at = datetime({epochMillis: \$at}) RETURN p.id AS id"
-        val params = kotlinx.serialization.json.buildJsonObject {
-            put("anchors", JsonPrimitive(json))
-            put("at", JsonPrimitive(now))
-        }
+        val at = now
         scope.launch {
-            try {
-                graph.run(cypher, params, write = true)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                queue.add(com.kbhatiya999.jarvis.core.memory.local.QueuedWrite("person-anchors", "person-anchors", cypher, params, now))
-            }
+            planningCommands.saveAnchors(json, at)
         }
         return "Saved ${anchors.size} daily anchor(s) and updated memory."
     }

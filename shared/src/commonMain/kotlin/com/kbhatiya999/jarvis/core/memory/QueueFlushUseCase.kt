@@ -5,6 +5,7 @@ import com.kbhatiya999.jarvis.core.Watchable
 import com.kbhatiya999.jarvis.core.memory.local.GraphWriteOutboxFlusher
 import com.kbhatiya999.jarvis.core.memory.local.JournalEntry
 import com.kbhatiya999.jarvis.core.memory.local.WriteQueue
+import com.kbhatiya999.jarvis.domain.MemoryWritePort
 import com.kbhatiya999.jarvis.domain.WriteOutboxFlusherPort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -18,6 +19,7 @@ import kotlinx.coroutines.launch
 internal class QueueFlushUseCase(
     private val graph: GraphStore,
     private val queue: WriteQueue,
+    private val memoryWrites: MemoryWritePort,
     private val journalEntries: Watchable<List<JournalEntry>>,
     private val isGraphReady: () -> Boolean,
     private val isWall: () -> Boolean,
@@ -53,7 +55,7 @@ internal class QueueFlushUseCase(
     suspend fun heartbeat() {
         val at = now()
         if (!isGraphReady() || at - lastHeartbeatMs() < PhoneSync.HEARTBEAT_EVERY_MS) return
-        if (graph.run(PhoneSync.HEARTBEAT, write = true).rows.isNotEmpty()) setLastHeartbeatMs(now())
+        if (memoryWrites.sendHeartbeat()) setLastHeartbeatMs(now())
     }
 
     /** The network came back: send what waited, then run what was deferred. */

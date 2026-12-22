@@ -228,17 +228,14 @@ internal suspend fun Memory.captureImpl(text: String, source: Source, idWhenQueu
     val words = if (source == Source.VOICE && !verbatim) recentUserWords() ?: text else text
     // Memory has had these words now (or will, from the queue): a conversation digest does not need them again.
     jarvis.chats.markSaidDigested(jarvis.chats.runThread ?: jarvis.chats.voiceThread() ?: jarvis.chats.peekTyped(), words)
-    val w = com.kbhatiya999.jarvis.core.memory.local.SaidWords.said(
-        com.kbhatiya999.jarvis.core.memory.local.SaidWords.newId(), words, now, source.name.lowercase(),
-    )
-    return try {
-        if (graph.run(w.statement, w.params, write = true).rows.isNotEmpty()) w.id else { queue.add(w); w.id.takeIf { idWhenQueued } }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: GraphException) {
-        if (e.unreachable) graphDownAt = now
-        queue.add(w)
-        w.id.takeIf { idWhenQueued }
+    val id = com.kbhatiya999.jarvis.core.memory.local.SaidWords.newId()
+    return when (val res = memoryWrites.recordSaidWords(id, words, now, source.name.lowercase())) {
+        is com.kbhatiya999.jarvis.domain.CommandResult.Applied -> id
+        is com.kbhatiya999.jarvis.domain.CommandResult.Queued -> {
+            if (res.unreachable) graphDownAt = now
+            id.takeIf { idWhenQueued }
+        }
+        else -> id.takeIf { idWhenQueued }
     }
 }
 

@@ -1,6 +1,8 @@
 package com.kbhatiya999.jarvis.core.memory
 
 import com.kbhatiya999.jarvis.core.memory.Memory.Companion.WAKE_SOURCE
+import com.kbhatiya999.jarvis.core.memory.neo4j.toDomainPatch
+import com.kbhatiya999.jarvis.domain.CommandResult
 import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
 import com.kbhatiya999.jarvis.core.memory.local.Intention
 import com.kbhatiya999.jarvis.core.memory.local.ChangeStatus
@@ -252,56 +254,9 @@ internal suspend fun Memory.applyDirectKnobUpdateImpl(
     val vis = catEntry?.visibility ?: "normal"
     if (TieredWall.canApplyDirectNode(itemId, spec, catEntry) && settings.neo4jConfigured && settings.graphReady) {
         val t0 = jarvis.platform.nowMillis()
-        val w = TieredWall.buildDirectNodeWrite(
-            changeId = "tier-a:${itemId}:$t0",
-            itemId = itemId,
-            title = label,
-            targetKind = targetKind,
-            visibility = vis,
-            source = if (fromVoice) "voice" else "review",
-            why = spec.summary,
-            spec = spec,
-            nowMs = t0,
-        )
         var fallbackToTierB = false
-        try {
-            val res = graph.run(w.statement, w.params, write = true)
-            val elapsedMs = (jarvis.platform.nowMillis() - t0).coerceAtLeast(1L)
-            if (res.rows.isNotEmpty()) {
-                val syncVer = (res.rows.firstOrNull()?.getOrNull(1) as? JsonPrimitive)?.longOrNull
-                JarvisLog.i("TieredWall", "Tier A direct write $itemId (${spec.summary}) in ${elapsedMs}ms (sync=$syncVer) -> :PhoneChange(applied)")
-                jarvis.chats.note(Message.ROUTE, "tier A direct write · ${code ?: label} · ${spec.summary} (${elapsedMs}ms)")
-                val okMsg = "Saved ${spec.summary} directly in ${elapsedMs}ms."
-                if (fromVoice) {
-                    onVoiceReady?.invoke("Updated ${spec.summary} directly in Neo4j (${elapsedMs}ms). Confirm briefly aloud to the user and continue.")
-                }
-                return okMsg
-            }
-            fallbackToTierB = true
-            JarvisLog.w("TieredWall", "Tier A target $itemId not found in Neo4j; falling back to Tier B Chrome dispatch")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (e is GraphException && !e.unreachable && e.message == WalledGraph.REFUSAL) {
-                fallbackToTierB = true
-                JarvisLog.w("TieredWall", "Tier A blocked by wall for $itemId; falling back to Tier B")
-            } else {
-                queue.add(w)
-                val dt = (jarvis.platform.nowMillis() - t0).coerceAtLeast(1L)
-                JarvisLog.w("TieredWall", "Tier A offline for $itemId after ${dt}ms; queued direct write", e)
-                jarvis.chats.note(Message.ROUTE, "tier A queued offline · ${code ?: label} · ${spec.summary}")
-                val offlineMsg = "Saved locally and queued ${spec.summary} for direct Neo4j sync."
-                if (fromVoice) {
-                    onVoiceReady?.invoke("Updated ${spec.summary} locally and queued for direct sync (offline). Confirm briefly aloud.")
-                }
-                return offlineMsg
-            }
-        }
-        if (!fallbackToTierB) return "Saved ${spec.summary}."
-    } else if (TieredWall.canApplyDirectNode(itemId, spec, catEntry)) {
-        val t0 = jarvis.platform.nowMillis()
-        queue.add(
-            TieredWall.buildDirectNodeWrite(
+        when (
+            val res = tierACommands.updateItemFields(
                 changeId = "tier-a:${itemId}:$t0",
                 itemId = itemId,
                 title = label,
@@ -309,9 +264,59 @@ internal suspend fun Memory.applyDirectKnobUpdateImpl(
                 visibility = vis,
                 source = if (fromVoice) "voice" else "review",
                 why = spec.summary,
-                spec = spec,
+                patch = spec.toDomainPatch(),
                 nowMs = t0,
-            ),
+                sendNow = true,
+                queueOnFailure = true,
+            )
+        ) {
+            is CommandResult.Applied -> {
+                val elapsedMs = (jarvis.platform.nowMillis() - t0).coerceAtLeast(1L)
+                JarvisLog.i("TieredWall", "Tier A direct write $itemId (${spec.summary}) in ${elapsedMs}ms (sync=${res.syncVersion}) -> :PhoneChange(applied)")
+                jarvis.chats.note(Message.ROUTE, "tier A direct write · ${code ?: label} · ${spec.summary} (${elapsedMs}ms)")
+                val okMsg = "Saved ${spec.summary} directly in ${elapsedMs}ms."
+                if (fromVoice) {
+                    onVoiceReady?.invoke("Updated ${spec.summary} directly in Neo4j (${elapsedMs}ms). Confirm briefly aloud to the user and continue.")
+                }
+                return okMsg
+            }
+            CommandResult.NotFound -> {
+                fallbackToTierB = true
+                JarvisLog.w("TieredWall", "Tier A target $itemId not found in Neo4j; falling back to Tier B Chrome dispatch")
+            }
+            CommandResult.Refused -> {
+                fallbackToTierB = true
+                JarvisLog.w("TieredWall", "Tier A blocked by wall for $itemId; falling back to Tier B")
+            }
+            is CommandResult.Queued -> {
+                val dt = (jarvis.platform.nowMillis() - t0).coerceAtLeast(1L)
+                JarvisLog.w("TieredWall", "Tier A offline for $itemId after ${dt}ms; queued direct write (${res.errorMessage})")
+                jarvis.chats.note(Message.ROUTE, "tier A queued offline · ${code ?: label} · ${spec.summary}")
+                val offlineMsg = "Saved locally and queued ${spec.summary} for direct Neo4j sync."
+                if (fromVoice) {
+                    onVoiceReady?.invoke("Updated ${spec.summary} locally and queued for direct sync (offline). Confirm briefly aloud.")
+                }
+                return offlineMsg
+            }
+            is CommandResult.Failed -> {
+                fallbackToTierB = true
+            }
+        }
+        if (!fallbackToTierB) return "Saved ${spec.summary}."
+    } else if (TieredWall.canApplyDirectNode(itemId, spec, catEntry)) {
+        val t0 = jarvis.platform.nowMillis()
+        tierACommands.updateItemFields(
+            changeId = "tier-a:${itemId}:$t0",
+            itemId = itemId,
+            title = label,
+            targetKind = targetKind,
+            visibility = vis,
+            source = if (fromVoice) "voice" else "review",
+            why = spec.summary,
+            patch = spec.toDomainPatch(),
+            nowMs = t0,
+            sendNow = false,
+            queueOnFailure = true,
         )
         JarvisLog.i("TieredWall", "Tier A queued locally (Neo4j unready) for $itemId (${spec.summary})")
         val queuedLocalMsg = "Saved locally and queued ${spec.summary} for direct Neo4j sync."
