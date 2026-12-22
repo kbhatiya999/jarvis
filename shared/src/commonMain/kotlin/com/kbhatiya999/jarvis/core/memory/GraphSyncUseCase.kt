@@ -21,6 +21,7 @@ import com.kbhatiya999.jarvis.core.memory.local.Horizon
 import com.kbhatiya999.jarvis.core.memory.local.JournalEntry
 import com.kbhatiya999.jarvis.core.memory.local.Overlay
 import com.kbhatiya999.jarvis.core.memory.local.PhoneChange
+import com.kbhatiya999.jarvis.core.memory.local.PhoneChangeDeps
 import com.kbhatiya999.jarvis.core.memory.local.PhoneChangeLog
 import com.kbhatiya999.jarvis.core.memory.local.PhoneCopy
 import com.kbhatiya999.jarvis.core.memory.local.PhoneCopyStore
@@ -328,25 +329,79 @@ internal class GraphSyncUseCase(
         return "Dropped ${dropped.size} change${if (dropped.size == 1) "" else "s"}" + (if (sent.isNotEmpty()) ", withdrew ${sent.size} that Gemini had not applied" else "") + ", and read your memory again."
     }
 
-    /** 21/5.3 Withdraws one change Gemini has not applied (a conflict or an orphan, or one the person no longer wants). */
+    /** 21/5.3 + 141/1.1 Withdraws one change Gemini has not applied together with every pending change that depends on an item it created (never silently dropping dependents). */
     suspend fun withdrawChange(id: String) {
         val c = changes.get(id) ?: return
         // 140/1.1 Withdrawing a PROPOSED entry rejects it locally and never sends WITHDRAW to Gemini.
         if (c.status == ChangeStatus.PROPOSED) { rejectReviewChange(id); return }
-        if (changes.undo(id)) { queue.remove("phone-changes:$id"); recomputeView(); return }
         if (c.settled) return
-        changes.add(PhoneChange(SaidWords.newId(), now(), ChangeKind.WITHDRAW, ChangeTarget(null, "log", "withdrawn entry"), mapOf(PhoneChange.IDS to id), "withdrawn on the phone", "today"))
+        val deps = PhoneChangeDeps.dependentsOf(id, changes.all())
+        val toRemoveIds = HashSet<String>()
+        val toWithdrawIds = ArrayList<String>()
+        val toRejectProposedIds = ArrayList<String>()
+        val toCancel = ArrayList<PhoneChange>()
+        if (changes.undo(id)) {
+            queue.remove("phone-changes:$id")
+            toCancel += c
+        } else {
+            toWithdrawIds += id
+        }
+        for (d in deps) {
+            when {
+                d.status == ChangeStatus.PROPOSED -> toRejectProposedIds += d.id
+                d.status == ChangeStatus.UNSENT && !d.queued && d.transport != Transport.CAPTURE -> {
+                    toRemoveIds += d.id
+                    toCancel += d
+                }
+                d.transport == Transport.PHONE_CHANGE -> {
+                    toWithdrawIds += d.id
+                }
+            }
+        }
+        if (toRemoveIds.isNotEmpty()) {
+            changes.remove { it.id in toRemoveIds }
+            for (removedId in toRemoveIds) queue.remove("phone-changes:$removedId")
+        }
+        for (entry in toCancel) {
+            val alarmId = when {
+                entry.kind == ChangeKind.REMIND && entry.target.id == null -> ChangeTarget.phoneIdFor(entry.id)
+                entry.kind == ChangeKind.REMIND || entry.kind == ChangeKind.LATER || entry.kind == ChangeKind.WORKING_ON_IT || entry.kind == ChangeKind.FOLLOW_UP -> entry.target.id
+                else -> null
+            }
+            alarmId?.let(cancelForAbout)
+        }
+        for (propId in toRejectProposedIds) {
+            rejectReviewChange(propId)
+        }
+        if (toWithdrawIds.isNotEmpty()) {
+            changes.add(PhoneChange(SaidWords.newId(), now(), ChangeKind.WITHDRAW, ChangeTarget(null, "log", "withdrawn entry"), mapOf(PhoneChange.IDS to toWithdrawIds.joinToString(",")), "withdrawn on the phone", "today"))
+        }
         recomputeView()
-        sendPhoneChanges()
+        if (toWithdrawIds.isNotEmpty()) sendPhoneChanges()
+        planNextWake()
     }
 
-    /** 21/3.1 Takes an unsent entry back (Undo on Today). True when it was still unsent. */
+    /** 21/3.1 + 141/1.1 Takes an unsent entry back (Undo on Today). Refuses if any dependent is already sent, queued, or proposed for review (use [withdrawChange]); otherwise removes unsent dependents together. */
     fun undoChange(id: String): Boolean {
-        val c = changes.get(id)
+        val c = changes.get(id) ?: return false
+        val deps = PhoneChangeDeps.dependentsOf(id, changes.all())
+        if (deps.any { it.status != ChangeStatus.UNSENT || it.queued || it.transport == Transport.CAPTURE }) return false
         val ok = changes.undo(id)
         if (ok) {
             queue.remove("phone-changes:$id")
-            c?.target?.id?.takeIf { c.kind == ChangeKind.REMIND || c.kind == ChangeKind.LATER || c.kind == ChangeKind.WORKING_ON_IT || c.kind == ChangeKind.FOLLOW_UP }?.let { cancelForAbout(it) }
+            if (deps.isNotEmpty()) {
+                val depIds = deps.mapTo(HashSet()) { it.id }
+                changes.remove { it.id in depIds }
+                for (depId in depIds) queue.remove("phone-changes:$depId")
+            }
+            for (entry in listOf(c) + deps) {
+                val alarmId = when {
+                    entry.kind == ChangeKind.REMIND && entry.target.id == null -> ChangeTarget.phoneIdFor(entry.id)
+                    entry.kind == ChangeKind.REMIND || entry.kind == ChangeKind.LATER || entry.kind == ChangeKind.WORKING_ON_IT || entry.kind == ChangeKind.FOLLOW_UP -> entry.target.id
+                    else -> null
+                }
+                alarmId?.let(cancelForAbout)
+            }
             recomputeView()
             planNextWake()
         }

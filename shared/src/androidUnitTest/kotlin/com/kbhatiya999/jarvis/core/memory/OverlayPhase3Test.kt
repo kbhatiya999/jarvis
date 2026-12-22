@@ -92,13 +92,13 @@ class OverlayPhase3Test {
         assertEquals(70_000L, a1Row.atMs)
         assertEquals(110_000L, a1Row.endMs)
 
-        assertTrue(ws.deadlines.any { it.id == "phone:c4" && it.title == "Draft copy" && it.fit == "calls" && it.timeAnchor == "morning" })
+        assertTrue(ws.deadlines.any { it.id == "task:c4" && it.title == "Draft copy" && it.fit == "calls" && it.timeAnchor == "morning" })
 
         val catAfter = Overlay.projectCatalogue(baseCat(), log, now)
         val p1After = catAfter.first { it.id == "p1" }
         assertEquals(1, p1After.openTasks)
         assertEquals("Draft copy", p1After.nextTask)
-        val child = catAfter.first { it.id == "phone:c4" }
+        val child = catAfter.first { it.id == "task:c4" }
         assertEquals("p1", child.homeId)
         assertEquals("calls", child.fit)
 

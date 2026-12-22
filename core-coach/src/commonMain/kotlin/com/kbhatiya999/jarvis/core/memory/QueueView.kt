@@ -3,6 +3,7 @@ package com.kbhatiya999.jarvis.core.memory
 import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
 import com.kbhatiya999.jarvis.core.memory.local.ChangeStatus
 import com.kbhatiya999.jarvis.core.memory.local.PhoneChange
+import com.kbhatiya999.jarvis.core.memory.local.PhoneChangeDeps
 import com.kbhatiya999.jarvis.core.memory.local.PhoneChangeText
 import com.kbhatiya999.jarvis.core.memory.local.Transport
 
@@ -24,7 +25,18 @@ object QueueView {
     enum class Action { NONE, UNDO, DROP, WITHDRAW }
 
     /** One line. [id] is the change id (UNDO), the tray id (DROP) or the Capture id (talk). [n] is how many items the line stands for (the graph's other talks are one line). */
-    data class Entry(val kind: Kind, val id: String, val text: String, val at: Long, val action: Action, val n: Int = 1, val age: String = "")
+    data class Entry(
+        val kind: Kind,
+        val id: String,
+        val text: String,
+        val at: Long,
+        val action: Action,
+        val n: Int = 1,
+        val age: String = "",
+        /** 141/1.1 Pending changes targeting items created by this change (withdrawn/rejected together). */
+        val dependentIds: List<String> = emptyList(),
+        val dependentLabels: List<String> = emptyList(),
+    )
 
     data class AuthIssue(val stepId: String, val line: String, val route: String?)
 
@@ -38,6 +50,9 @@ object QueueView {
         val quote: String?,
         val at: Long,
         val age: String = "",
+        /** 141/1.1 Pending changes targeting items created by this proposal (rejected together). */
+        val dependentIds: List<String> = emptyList(),
+        val dependentLabels: List<String> = emptyList(),
     )
 
     /** 140/1.1 Proposals from one held talk, grouped so the whole talk can be given back to Gemini before the first approval. */
@@ -120,18 +135,23 @@ object QueueView {
         }
         val unnamed = (graphWaiting - ready.size - preserved.size).coerceAtLeast(0)
         val more = if (unnamed > 0) listOf(Entry(Kind.TALK, "graph", "$unnamed more in your memory's inbox", graphOldestMs ?: 0L, Action.NONE, unnamed)) else emptyList()
-        val withdrawn = changes.filter { it.kind == ChangeKind.WITHDRAW }
-            .flatMap { it.values[PhoneChange.IDS].orEmpty().split(',') }
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .toSet()
+        val withdrawn = PhoneChangeDeps.withdrawnIds(changes)
         val phone = changes.filter { it.forGemini && it.id !in withdrawn }.map {
             val action = when {
                 undoable(it) -> Action.UNDO
                 withdrawable(it) -> Action.WITHDRAW
                 else -> Action.NONE
             }
-            Entry(Kind.CHANGE, it.id, PhoneChangeText.describe(it, describe).replaceFirstChar { c -> c.uppercase() }, it.at, action)
+            val deps = PhoneChangeDeps.dependentsOf(it.id, changes)
+            Entry(
+                Kind.CHANGE,
+                it.id,
+                PhoneChangeText.describe(it, describe).replaceFirstChar { c -> c.uppercase() },
+                it.at,
+                action,
+                dependentIds = deps.map { d -> d.id },
+                dependentLabels = deps.map { d -> PhoneChangeText.describe(d, describe).replaceFirstChar { c -> c.uppercase() } },
+            )
         }
         val requests = tray.filterNot { it.text.startsWith(ChangesReady.REQUEST) || it.text.startsWith(PhoneRequest.TEXT) }
             .map { Entry(Kind.REQUEST, it.id, it.text.replace('\n', ' ').take(90), it.at, Action.DROP) }
@@ -216,7 +236,7 @@ object QueueView {
                 val at = sorted.minOf { it.at }
                 ReviewTalk(
                     captureId = captureId,
-                    entries = sorted.map { c -> reviewEntry(c, describe, nowMs) },
+                    entries = sorted.map { c -> reviewEntry(c, changes, describe, nowMs) },
                     canGiveToGemini = captureId !in approvedCaptures,
                     at = at,
                     age = age(at, nowMs),
@@ -225,7 +245,7 @@ object QueueView {
             .sortedBy { it.at }
     }
 
-    private fun reviewEntry(c: PhoneChange, describe: (Long) -> String, nowMs: Long): ReviewEntry {
+    private fun reviewEntry(c: PhoneChange, allChanges: List<PhoneChange>, describe: (Long) -> String, nowMs: Long): ReviewEntry {
         val title = c.target.title.replace('\n', ' ').take(60)
         val op = c.values[PhoneChange.OP]?.let { ReorgRequest.Op.parse(it) }
         val (text, newVal) = when (c.kind) {
@@ -256,6 +276,7 @@ object QueueView {
             }
             else -> PhoneChangeText.describe(c, describe).replaceFirstChar { it.uppercase() } to c.values[PhoneChange.TO]
         }
+        val deps = PhoneChangeDeps.dependentsOf(c.id, allChanges)
         return ReviewEntry(
             id = c.id,
             captureId = c.capture ?: c.id,
@@ -265,6 +286,8 @@ object QueueView {
             quote = c.values[PhoneChange.QUOTE]?.takeIf { it.isNotBlank() },
             at = c.at,
             age = age(c.at, nowMs),
+            dependentIds = deps.map { it.id },
+            dependentLabels = deps.map { d -> PhoneChangeText.describe(d, describe).replaceFirstChar { ch -> ch.uppercase() } },
         )
     }
 

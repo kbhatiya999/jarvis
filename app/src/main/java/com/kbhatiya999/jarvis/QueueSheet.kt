@@ -104,6 +104,9 @@ fun QueueSheet(vm: JarvisViewModel, onClose: () -> Unit) {
                                 }
                                 if (diff != null) Text(diff, fontSize = 13.sp, color = look.text.copy(alpha = 0.85f))
                                 r.quote?.let { Text("“$it”", fontSize = 13.sp, color = look.muted) }
+                                if (r.dependentLabels.isNotEmpty()) {
+                                    Text("Also rejects: ${r.dependentLabels.joinToString("; ")}", fontSize = 13.sp, color = look.muted)
+                                }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     AppButton("Approve", ButtonKind.Done, compact = true) {
                                         scope.launch {
@@ -134,14 +137,19 @@ fun QueueSheet(vm: JarvisViewModel, onClose: () -> Unit) {
                 }
             }
             view.entries.forEach { e ->
-                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${e.kind.label}: ${e.text}", fontSize = 13.sp, color = look.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
-                    if (e.age.isNotEmpty()) Text(e.age, fontSize = 12.sp, color = look.muted)
-                    when (e.action) {
-                        QueueView.Action.DROP -> AppButton("Drop", ButtonKind.Text, compact = true) { queue.dropWaiting(e.id) }
-                        QueueView.Action.UNDO -> AppButton("Undo", ButtonKind.Text, compact = true) { queue.undoChange(e.id) }
-                        QueueView.Action.WITHDRAW -> AppButton("Withdraw", ButtonKind.Text, compact = true) { scope.launch { queue.withdrawChange(e.id) } }
-                        QueueView.Action.NONE -> {}
+                Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("${e.kind.label}: ${e.text}", fontSize = 13.sp, color = look.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+                        if (e.age.isNotEmpty()) Text(e.age, fontSize = 12.sp, color = look.muted)
+                        when (e.action) {
+                            QueueView.Action.DROP -> AppButton("Drop", ButtonKind.Text, compact = true) { queue.dropWaiting(e.id) }
+                            QueueView.Action.UNDO -> AppButton("Undo", ButtonKind.Text, compact = true) { queue.undoChange(e.id) }
+                            QueueView.Action.WITHDRAW -> AppButton("Withdraw", ButtonKind.Text, compact = true) { scope.launch { queue.withdrawChange(e.id) } }
+                            QueueView.Action.NONE -> {}
+                        }
+                    }
+                    if (e.dependentLabels.isNotEmpty()) {
+                        Text("Also removes: ${e.dependentLabels.joinToString("; ")}", fontSize = 12.sp, color = look.muted, modifier = Modifier.padding(bottom = 6.dp))
                     }
                 }
             }

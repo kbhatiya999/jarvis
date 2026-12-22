@@ -253,12 +253,12 @@ class OutboxReviewTest {
         assertTrue("t1" in res.view.changedOnPhone)
         assertTrue("t1" in res.view.proposedOnPhone)
         assertTrue(res.view.intentions.any { it.aboutId == "${ChangeTarget.PHONE_PREFIX}${pRemindNew.id}" }, "additive new REMIND applies")
-        assertTrue(res.view.deadlines.any { it.id == "${ChangeTarget.PHONE_PREFIX}${pAddTask.id}" }, "additive add_task applies")
+        assertTrue(res.view.deadlines.any { it.id == ChangeTarget.taskIdFor(pAddTask.id) }, "additive add_task applies with task:<changeId>")
 
         val projected = Overlay.projectCatalogue(cat, listOf(pDone, pDrop, pRemindExisting, pRemindNew, pAddTask), t0)
         assertEquals("active", projected.first { it.id == "t1" }.status, "projectCatalogue leaves non-additive PROPOSED target active")
         assertTrue(projected.any { it.id == "${ChangeTarget.PHONE_PREFIX}${pRemindNew.id}" })
-        assertTrue(projected.any { it.id == "${ChangeTarget.PHONE_PREFIX}${pAddTask.id}" })
+        assertTrue(projected.any { it.id == ChangeTarget.taskIdFor(pAddTask.id) })
     }
 
     @Test fun approvingTwiceSendsOnceAndCleanCopyReleasesCaptureBeforeDeleting() = runBlocking {

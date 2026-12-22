@@ -155,6 +155,9 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                                 }
                                 if (diff != null) Text(diff, style = LivingType.small, color = look.text.copy(alpha = 0.85f))
                                 entry.quote?.let { q -> Text("“$q”", style = LivingType.small, color = look.muted) }
+                                if (entry.dependentLabels.isNotEmpty()) {
+                                    Text("Also rejects: ${entry.dependentLabels.joinToString("; ")}", style = LivingType.small, color = look.muted)
+                                }
                                 LivingButtons {
                                     LivingButton("Approve", primary = true, tone = LivingTone.GO) {
                                         scope.launch {
@@ -212,6 +215,9 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                             )
                             if (entry.age.isNotEmpty()) {
                                 Text(entry.age, style = LivingType.small, color = look.muted)
+                            }
+                            if (entry.dependentLabels.isNotEmpty()) {
+                                Text("Also removes: ${entry.dependentLabels.joinToString("; ")}", style = LivingType.small, color = look.muted)
                             }
                         }
                         when (entry.action) {

@@ -9,7 +9,9 @@ import com.kbhatiya999.jarvis.core.memory.local.ChangeStatus
 import com.kbhatiya999.jarvis.core.memory.local.ChangeTarget
 import com.kbhatiya999.jarvis.core.memory.local.Intention
 import com.kbhatiya999.jarvis.core.memory.local.PhoneChange
+import com.kbhatiya999.jarvis.core.memory.local.PhoneChangeDeps
 import com.kbhatiya999.jarvis.core.memory.local.PhoneChangeLog
+import com.kbhatiya999.jarvis.core.memory.local.SaidWords
 import com.kbhatiya999.jarvis.core.memory.local.Transport
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
 import com.kbhatiya999.jarvis.core.memory.local.WriteQueue
@@ -420,36 +422,117 @@ internal class OutboxReviewUseCase(
     }
 
     /**
-     * Rejects one [ChangeStatus.PROPOSED] entry: deletes it locally, cancels any alarm it created,
-     * transitions the held Capture to `'filed'` (if any sibling was approved) or `'discarded'`, and replans.
+     * Rejects one [ChangeStatus.PROPOSED] entry together with every pending change that depends on
+     * an item it creates (`PROPOSED` / undoable `UNSENT` dependents are removed locally; any
+     * already-sent / `NEEDS_ASKING` / queued dependents are withdrawn via `WITHDRAW`, never dropped
+     * silently). Transitions all touched held Captures and replans.
      */
     suspend fun reject(id: String): Boolean {
         val c = changes.get(id) ?: return false
         if (c.status != ChangeStatus.PROPOSED) return false
-        val captureId = c.capture
+        val deps = PhoneChangeDeps.dependentsOf(id, changes.all())
         val at = now()
-        changes.remove { it.id == id }
-        cancelProposalAlarm(c)
-        if (captureId != null) finishCaptureIfDecided(captureId, at)
+        val touchedCaptures = LinkedHashSet<String>()
+        c.capture?.let { touchedCaptures += it }
+        val toRemoveIds = HashSet<String>()
+        val toWithdrawIds = ArrayList<String>()
+        val toCancel = ArrayList<PhoneChange>()
+        toRemoveIds += c.id
+        toCancel += c
+        for (d in deps) {
+            when {
+                d.status == ChangeStatus.PROPOSED -> {
+                    toRemoveIds += d.id
+                    toCancel += d
+                    d.capture?.let { touchedCaptures += it }
+                }
+                d.status == ChangeStatus.UNSENT && !d.queued && d.transport != Transport.CAPTURE -> {
+                    toRemoveIds += d.id
+                    toCancel += d
+                }
+                d.transport == Transport.PHONE_CHANGE -> {
+                    toWithdrawIds += d.id
+                }
+            }
+        }
+        changes.remove { it.id in toRemoveIds }
+        for (removedId in toRemoveIds) queue.remove("phone-changes:$removedId")
+        for (entry in toCancel) cancelProposalAlarm(entry)
+        if (toWithdrawIds.isNotEmpty()) {
+            changes.add(
+                PhoneChange(
+                    SaidWords.newId(),
+                    at,
+                    ChangeKind.WITHDRAW,
+                    ChangeTarget(null, "log", "withdrawn dependent entries"),
+                    mapOf(PhoneChange.IDS to toWithdrawIds.joinToString(",")),
+                    "dependent on rejected $id",
+                    "review",
+                ),
+            )
+        }
+        for (capId in touchedCaptures) finishCaptureIfDecided(capId, at)
         recomputeView()
+        if (toWithdrawIds.isNotEmpty()) schedulePhoneSend()
         planNextWake()
         return true
     }
 
     /**
      * Hands a held talk back to Gemini before its first approval: releases the Capture as `'new'`,
-     * cancels any alarm created by proposed reminders, and deletes its `PROPOSED` entries.
+     * cancels any alarm created by proposed reminders, and deletes its `PROPOSED` entries together
+     * with any pending dependents targeting items those proposals created.
      */
     suspend fun giveToGemini(captureId: String): Boolean {
-        val entries = changes.all().filter { it.capture == captureId }
+        val allNow = changes.all()
+        val entries = allNow.filter { it.capture == captureId }
         val proposed = entries.filter { it.status == ChangeStatus.PROPOSED }
         if (proposed.isEmpty()) return false
         if (entries.any { it.status != ChangeStatus.PROPOSED && it.values[PhoneChange.APPROVED_AT] != null }) return false
-        releaseCaptureAsNew(captureId, now())
-        for (c in proposed) cancelProposalAlarm(c)
+        val at = now()
         val ids = proposed.mapTo(HashSet()) { it.id }
+        val touchedCaptures = LinkedHashSet<String>()
+        val toWithdrawIds = LinkedHashSet<String>()
+        val toCancel = ArrayList<PhoneChange>(proposed)
+        for (p in proposed) {
+            for (d in PhoneChangeDeps.dependentsOf(p.id, allNow)) {
+                if (d.id in ids) continue
+                when {
+                    d.status == ChangeStatus.PROPOSED -> {
+                        ids += d.id
+                        toCancel += d
+                        d.capture?.let { if (it != captureId) touchedCaptures += it }
+                    }
+                    d.status == ChangeStatus.UNSENT && !d.queued && d.transport != Transport.CAPTURE -> {
+                        ids += d.id
+                        toCancel += d
+                    }
+                    d.transport == Transport.PHONE_CHANGE -> {
+                        toWithdrawIds += d.id
+                    }
+                }
+            }
+        }
+        releaseCaptureAsNew(captureId, at)
+        for (entry in toCancel) cancelProposalAlarm(entry)
         changes.remove { it.id in ids }
+        for (removedId in ids) queue.remove("phone-changes:$removedId")
+        if (toWithdrawIds.isNotEmpty()) {
+            changes.add(
+                PhoneChange(
+                    SaidWords.newId(),
+                    at,
+                    ChangeKind.WITHDRAW,
+                    ChangeTarget(null, "log", "withdrawn dependent entries"),
+                    mapOf(PhoneChange.IDS to toWithdrawIds.joinToString(",")),
+                    "dependent on released talk $captureId",
+                    "review",
+                ),
+            )
+        }
+        for (capId in touchedCaptures) finishCaptureIfDecided(capId, at)
         recomputeView()
+        if (toWithdrawIds.isNotEmpty()) schedulePhoneSend()
         planNextWake()
         return true
     }
@@ -481,7 +564,9 @@ internal class OutboxReviewUseCase(
 
     private fun cancelProposalAlarm(c: PhoneChange) {
         if (c.kind == ChangeKind.REMIND && c.target.id == null) {
-            cancelForAbout("${ChangeTarget.PHONE_PREFIX}${c.id}")
+            cancelForAbout(ChangeTarget.phoneIdFor(c.id))
+        } else if (c.kind in setOf(ChangeKind.REMIND, ChangeKind.FOLLOW_UP, ChangeKind.LATER, ChangeKind.WORKING_ON_IT)) {
+            c.target.id?.let(cancelForAbout)
         }
     }
 }

@@ -17,10 +17,696 @@ import kotlinx.serialization.json.contentOrNull
  *
  * Each kind sets a value (never adds to one), so an entry is idempotent over a base that already holds the same change (Gemini applied it but has not settled it yet). Entries are applied in
  * the order they were made. Settled entries (applied, rejected) are history and change nothing; entries named by a `WITHDRAW` are skipped; `HIDE` is local and hides the item from the view.
+ *
+ * 141/1.1 Both [apply] and [projectCatalogue] share [decideReorg] so every `REORG` (and `NOTE` carrying [PhoneChange.OP]) makes the exact same conflict checks, cascades, and tree changes,
+ * mirroring `SkillParts.SHAPE_APPLY_REORG_*`. Created `ADD_TASK` items use `task:<changeId>` (the id the apply script mints) with `phone:<changeId>` aliased to it.
  */
 object Overlay {
     /** The view, the entries whose item the real records changed after the entry was made, the entries whose item is gone, the `NEEDS_ASKING` entries waiting for the person, and the `PROPOSED` entries waiting for review (`140/1.1`). */
     data class Result(val view: WorkingSet, val conflicts: Set<String>, val orphans: Set<String>, val needsAsking: Set<String> = emptySet(), val proposed: Set<String> = emptySet())
+
+    internal data class PendingStep(
+        val aboutId: String,
+        val title: String,
+        val atMs: Long,
+        val action: String,
+        val reason: String,
+        val moveId: String,
+        val visibility: String,
+        val createdMs: Long,
+        val windowEndMs: Long? = null,
+        val fit: String = "",
+    )
+
+    internal data class ScheduleUpdate(val days: List<Int>, val winStart: Long?, val winEnd: Long?)
+
+    internal sealed class CatMutation {
+        data class Patch(val id: String, val transform: (CatalogueEntry) -> CatalogueEntry) : CatMutation()
+        data class Add(val entry: CatalogueEntry) : CatMutation()
+    }
+
+    /** 141/1.1 Pure decision describing what one `REORG` (or `NOTE` with `op`) does to both the catalogue tree and the working set. */
+    internal sealed class ReorgDecision {
+        data object NoOp : ReorgDecision()
+        data object Conflict : ReorgDecision()
+        data class Apply(
+            val op: ReorgRequest.Op,
+            val targetId: String,
+            val catMutations: List<CatMutation> = emptyList(),
+            val hideIds: Set<String> = emptySet(),
+            val removeDeadlineIds: Set<String> = emptySet(),
+            val removeRoutineIds: Set<String> = emptySet(),
+            val removeWaitingIds: Set<String> = emptySet(),
+            val clearStepIds: Set<String> = emptySet(),
+            val upsertDeadline: JsonObject? = null,
+            val upsertWaiting: JsonObject? = null,
+            val upsertStep: PendingStep? = null,
+            val synthesizeDeadlineFromCatId: String? = null,
+            val moveStepToMs: Long? = null,
+            val moveStepId: String? = null,
+            val updateDueMs: Long? = null,
+            val updateDueKind: String? = null,
+            val updateEndMs: Long? = null,
+            val clearDue: Boolean = false,
+            val updateFit: String? = null,
+            val updateHorizon: String? = null,
+            val updateBand: String? = null,
+            val updateTitle: String? = null,
+            val updateSchedule: ScheduleUpdate? = null,
+        ) : ReorgDecision()
+    }
+
+    private val ACTIVE_WAITING_FORMING = setOf("active", "waiting", "forming")
+    private val ENDED_STATUSES = setOf("done", "dropped")
+    private val HOME_KINDS = setOf("Area", "Project", "Resource")
+    private val WANT_KINDS = setOf("Task", "Project", "Routine", "Appointment")
+    private val VALID_HORIZONS = setOf("today", "week", "month", "future")
+    private val VALID_FITS = setOf("desk", "home", "calls", "anywhere")
+
+    private fun isWant(e: CatalogueEntry): Boolean = e.kinds.any { it in WANT_KINDS }
+
+    private fun rotatedAltCodes(e: CatalogueEntry): List<String> =
+        if (e.code == null || e.code in e.altCodes) e.altCodes else e.altCodes + e.code
+
+    private fun parseIds(raw: String?): Set<String> =
+        raw.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+
+    private fun idListed(id: String, listed: Set<String>): Boolean =
+        id in listed || (id.startsWith(ChangeTarget.TASK_PREFIX) && ChangeTarget.phoneIdFor(id.removePrefix(ChangeTarget.TASK_PREFIX)) in listed)
+
+    /** 140/1.1 Only additive `PROPOSED` entries (new targetless `REMIND` or `REORG op=add_task`) apply before approval. */
+    private fun isAdditiveProposal(c: PhoneChange, op: ReorgRequest.Op?): Boolean =
+        (c.kind == ChangeKind.REMIND && c.target.id == null) ||
+            (c.kind == ChangeKind.REORG && op == ReorgRequest.Op.ADD_TASK)
+
+    /** 141/1.1 Maps legacy `phone:<changeId>` references to `task:<changeId>` whenever the corresponding task id is known. */
+    private fun resolveItemId(raw: String?, knownTaskIds: Set<String>): String? {
+        if (raw == null) return null
+        if (raw.startsWith(ChangeTarget.PHONE_PREFIX)) {
+            val asTask = ChangeTarget.taskIdFor(raw.removePrefix(ChangeTarget.PHONE_PREFIX))
+            if (asTask in knownTaskIds) return asTask
+        }
+        return raw
+    }
+
+    private fun applyCatMutations(catState: LinkedHashMap<String, CatalogueEntry>, mutations: List<CatMutation>) {
+        for (m in mutations) {
+            when (m) {
+                is CatMutation.Add -> if (m.entry.id !in catState) catState[m.entry.id] = m.entry
+                is CatMutation.Patch -> catState[m.id]?.let { cur -> catState[m.id] = m.transform(cur) }
+            }
+        }
+    }
+
+    private fun decrementProjectTaskCounts(projectId: String, markDone: Boolean): CatMutation.Patch =
+        CatMutation.Patch(projectId) { p ->
+            p.copy(
+                openTasks = p.openTasks?.let { (it - 1).coerceAtLeast(0) },
+                nextActions = p.nextActions?.let { (it - 1).coerceAtLeast(0) },
+                doneTasks = if (markDone) p.doneTasks?.plus(1) else p.doneTasks,
+            )
+        }
+
+    private fun incrementProjectTaskCounts(projectId: String, taskTitle: String): CatMutation.Patch =
+        CatMutation.Patch(projectId) { p ->
+            p.copy(
+                openTasks = (p.openTasks ?: 0) + 1,
+                nextActions = p.nextActions?.plus(1),
+                nextTask = p.nextTask ?: taskTitle,
+            )
+        }
+
+    /**
+     * 141/1.1 Single pure decision function for any `REORG` entry (or `NOTE` carrying [PhoneChange.OP]),
+     * mirroring `SkillParts.SHAPE_APPLY_REORG_*` conflict checks and cascades.
+     */
+    internal fun decideReorg(
+        c: PhoneChange,
+        targetId: String,
+        catState: Map<String, CatalogueEntry>,
+        rawCatById: Map<String, CatalogueEntry>,
+        base: WorkingSet?,
+        now: Long,
+        resolveId: (String?) -> String?,
+    ): ReorgDecision {
+        val op = ReorgRequest.Op.parse(c.values[PhoneChange.OP]) ?: return ReorgDecision.NoOp
+        if (c.transport != Transport.LOCAL && conflicted(c, base, rawCatById, targetId, resolveId)) {
+            return ReorgDecision.Conflict
+        }
+        val currentCat = catState[targetId]
+        val currentValues = catState.values
+
+        return when (op) {
+            ReorgRequest.Op.TERMINATE, ReorgRequest.Op.RETIRE, ReorgRequest.Op.DROP -> {
+                if (currentCat == null) {
+                    return ReorgDecision.Apply(
+                        op = op,
+                        targetId = targetId,
+                        hideIds = setOf(targetId),
+                        removeWaitingIds = setOf(targetId),
+                    )
+                }
+                if (currentCat.archived || currentCat.status == "dropped") return ReorgDecision.NoOp
+                if (currentCat.status != null && currentCat.status !in ACTIVE_WAITING_FORMING) return ReorgDecision.Conflict
+
+                val cascade = c.values[PhoneChange.CASCADE]?.trim()?.lowercase()
+                val kids = if (cascade == "close") {
+                    currentValues.filter { !it.archived && it.homeId == targetId }
+                } else {
+                    emptyList()
+                }
+                if (cascade == "close" && kids.isNotEmpty()) {
+                    val listed = parseIds(c.values[PhoneChange.IDS])
+                    if (kids.any { k -> !idListed(k.id, listed) }) return ReorgDecision.Conflict
+                }
+                val mutations = ArrayList<CatMutation>()
+                mutations += CatMutation.Patch(targetId) {
+                    it.copy(
+                        status = "dropped",
+                        archived = true,
+                        homeId = null,
+                        home = null,
+                        homeKind = null,
+                        servesId = null,
+                        nudgeMs = null,
+                    )
+                }
+                for (k in kids) {
+                    val newStatus = when {
+                        "Obstacle" in k.kinds && (k.status == null || k.status == "open") -> "resolved"
+                        k.status in ACTIVE_WAITING_FORMING -> "dropped"
+                        else -> k.status
+                    }
+                    mutations += CatMutation.Patch(k.id) {
+                        it.copy(
+                            status = newStatus,
+                            archived = true,
+                            homeId = null,
+                            home = null,
+                            homeKind = null,
+                            servesId = null,
+                            nudgeMs = null,
+                        )
+                    }
+                }
+                // Single task dropped out of a live Project decrements the Project's open counts.
+                if (cascade != "close" && "Task" in currentCat.kinds && currentCat.homeKind == "Project" && currentCat.homeId != null && currentCat.status in ACTIVE_WAITING_FORMING) {
+                    mutations += decrementProjectTaskCounts(currentCat.homeId!!, markDone = false)
+                }
+                val hideIds = buildSet {
+                    add(targetId)
+                    kids.forEach { add(it.id) }
+                }
+                ReorgDecision.Apply(
+                    op = op,
+                    targetId = targetId,
+                    catMutations = mutations,
+                    hideIds = hideIds,
+                    removeWaitingIds = hideIds,
+                )
+            }
+
+            ReorgRequest.Op.PAUSE -> {
+                val to = c.long(PhoneChange.TO)
+                // 31/5.3 a pause hides the item until it ends; after that the phone shows it again whether or not Gemini has applied it
+                if (to != null && to <= now) return ReorgDecision.NoOp
+                if (currentCat == null) {
+                    return ReorgDecision.Apply(
+                        op = op,
+                        targetId = targetId,
+                        hideIds = setOf(targetId),
+                        removeWaitingIds = setOf(targetId),
+                    )
+                }
+                if (currentCat.archived) return ReorgDecision.Conflict
+                if (currentCat.status == "waiting" && currentCat.waitingOn == "paused") return ReorgDecision.NoOp
+                if (currentCat.status != null && currentCat.status != "active") return ReorgDecision.Conflict
+
+                val kids = currentValues.filter { !it.archived && it.homeId == targetId && isWant(it) && it.status == "active" }
+                if (PhoneChange.IDS in c.values && kids.isNotEmpty()) {
+                    val listed = parseIds(c.values[PhoneChange.IDS])
+                    if (kids.any { k -> !idListed(k.id, listed) }) return ReorgDecision.Conflict
+                }
+                val affected = listOf(targetId) + kids.map { it.id }
+                val mutations = affected.map { id ->
+                    CatMutation.Patch(id) {
+                        it.copy(status = "waiting", waitingOn = "paused", wakeAtMs = to, nudgeMs = null)
+                    }
+                }
+                val hideIds = affected.toSet()
+                ReorgDecision.Apply(
+                    op = op,
+                    targetId = targetId,
+                    catMutations = mutations,
+                    hideIds = hideIds,
+                    removeWaitingIds = hideIds,
+                )
+            }
+
+            ReorgRequest.Op.RESUME -> {
+                if (currentCat == null) return ReorgDecision.NoOp
+                if (currentCat.archived) return ReorgDecision.Conflict
+                if (currentCat.status == "active") return ReorgDecision.NoOp
+                if (currentCat.status != "waiting" || currentCat.waitingOn != "paused") return ReorgDecision.Conflict
+
+                val kids = currentValues.filter {
+                    !it.archived && it.homeId == targetId && isWant(it) && it.status == "waiting" && it.waitingOn == "paused"
+                }
+                val affected = listOf(targetId) + kids.map { it.id }
+                val mutations = affected.map { id ->
+                    CatMutation.Patch(id) {
+                        it.copy(status = "active", waitingOn = null, waitingSinceMs = null, wakeAtMs = null, nudgeMs = null)
+                    }
+                }
+                ReorgDecision.Apply(
+                    op = op,
+                    targetId = targetId,
+                    catMutations = mutations,
+                    removeWaitingIds = affected.toSet(),
+                )
+            }
+
+            ReorgRequest.Op.MOVE -> {
+                val rawTo = c.values[PhoneChange.TO]?.trim()?.takeIf { it.isNotEmpty() } ?: return ReorgDecision.NoOp
+                if (currentCat == null) return ReorgDecision.NoOp
+                val destId = resolveId(rawTo) ?: return ReorgDecision.NoOp
+                val dest = catState[destId]
+                if (dest == null) {
+                    return if (catState.isNotEmpty()) ReorgDecision.Conflict else ReorgDecision.NoOp
+                }
+                val destKind = dest.kinds.firstOrNull { it in HOME_KINDS } ?: return ReorgDecision.Conflict
+                if (currentCat.id == dest.id || currentCat.archived || dest.archived) return ReorgDecision.Conflict
+                if ("Project" in currentCat.kinds && destKind != "Area") return ReorgDecision.Conflict
+
+                val mutations = ArrayList<CatMutation>()
+                if ("Project" in currentCat.kinds) {
+                    mutations += CatMutation.Patch(targetId) {
+                        it.copy(servesId = dest.id, homeId = null, homeKind = null, home = dest.title)
+                    }
+                } else {
+                    val oldProjectId = currentCat.homeId?.takeIf { currentCat.homeKind == "Project" && it != dest.id }
+                    val newProjectId = dest.id.takeIf { destKind == "Project" && it != currentCat.homeId }
+                    mutations += CatMutation.Patch(targetId) {
+                        it.copy(homeId = dest.id, homeKind = destKind, home = dest.title, servesId = null)
+                    }
+                    if ("Task" in currentCat.kinds && currentCat.status !in ENDED_STATUSES) {
+                        oldProjectId?.let { mutations += decrementProjectTaskCounts(it, markDone = false) }
+                        newProjectId?.let { mutations += incrementProjectTaskCounts(it, currentCat.title) }
+                    }
+                }
+                ReorgDecision.Apply(op = op, targetId = targetId, catMutations = mutations)
+            }
+
+            ReorgRequest.Op.RENAME -> {
+                val newTitle = c.values[PhoneChange.TO]?.trim()?.takeIf { it.isNotEmpty() } ?: return ReorgDecision.NoOp
+                val mutations = ArrayList<CatMutation>()
+                if (currentCat != null) {
+                    mutations += CatMutation.Patch(targetId) { it.copy(title = newTitle) }
+                }
+                for (child in currentValues) {
+                    if (child.homeId == targetId) {
+                        mutations += CatMutation.Patch(child.id) { it.copy(home = newTitle) }
+                    }
+                }
+                ReorgDecision.Apply(
+                    op = op,
+                    targetId = targetId,
+                    catMutations = mutations,
+                    updateTitle = newTitle,
+                )
+            }
+
+            ReorgRequest.Op.CONVERT -> {
+                val to = c.values[PhoneChange.TO]?.trim()?.lowercase() ?: return ReorgDecision.NoOp
+                if (currentCat == null) return ReorgDecision.NoOp
+                if (currentCat.archived || (currentCat.status != null && currentCat.status !in ACTIVE_WAITING_FORMING)) {
+                    return ReorgDecision.Conflict
+                }
+                val how = when {
+                    "Routine" in currentCat.kinds && to == "task" -> "r2t"
+                    "Project" in currentCat.kinds && to == "task" && currentValues.none { !it.archived && it.homeId == targetId } -> "p2t"
+                    "Task" in currentCat.kinds && to == "project" && currentCat.homeKind != "Project" -> "t2p"
+                    else -> return ReorgDecision.Conflict
+                }
+                val mutation = when (how) {
+                    "r2t" -> CatMutation.Patch(targetId) { e ->
+                        val kinds = e.kinds.filterNot { it == "Routine" }.let { if ("Task" in it) it else listOf("Task") + it }
+                        e.copy(
+                            kinds = kinds,
+                            winStart = null,
+                            winEnd = null,
+                            timeAnchor = null,
+                            hasSchedule = false,
+                            hasQuota = false,
+                            essential = false,
+                            repeat = null,
+                            prepLeadMin = null,
+                            altCodes = rotatedAltCodes(e),
+                            code = null,
+                        )
+                    }
+                    "p2t" -> {
+                        val area = currentCat.servesId?.let { catState[it] }
+                        CatMutation.Patch(targetId) { e ->
+                            val kinds = e.kinds.filterNot { it == "Project" }.let { if ("Task" in it) it else listOf("Task") + it }
+                            e.copy(
+                                kinds = kinds,
+                                outcome = null,
+                                homeId = area?.id,
+                                homeKind = area?.let { "Area" },
+                                home = area?.title,
+                                servesId = null,
+                                altCodes = rotatedAltCodes(e),
+                                code = null,
+                            )
+                        }
+                    }
+                    else -> {
+                        val area = currentCat.homeId?.takeIf { currentCat.homeKind == "Area" }?.let { catState[it] }
+                        CatMutation.Patch(targetId) { e ->
+                            val kinds = e.kinds.filterNot { it == "Task" }.let { if ("Project" in it) it else listOf("Project") + it }
+                            e.copy(
+                                kinds = kinds,
+                                outcome = e.outcome ?: e.title,
+                                servesId = area?.id,
+                                homeId = null,
+                                homeKind = null,
+                                home = area?.title,
+                                altCodes = rotatedAltCodes(e),
+                                code = null,
+                            )
+                        }
+                    }
+                }
+                ReorgDecision.Apply(
+                    op = op,
+                    targetId = targetId,
+                    catMutations = listOf(mutation),
+                    removeRoutineIds = if (how == "r2t") setOf(targetId) else emptySet(),
+                )
+            }
+
+            ReorgRequest.Op.MERGE_AREA -> {
+                val rawTo = c.values[PhoneChange.TO]?.trim()?.takeIf { it.isNotEmpty() }
+                if (currentCat == null) {
+                    return if (rawTo == null) {
+                        ReorgDecision.Apply(
+                            op = op,
+                            targetId = targetId,
+                            hideIds = setOf(targetId),
+                            removeWaitingIds = setOf(targetId),
+                        )
+                    } else {
+                        ReorgDecision.NoOp
+                    }
+                }
+                if (currentCat.archived) return ReorgDecision.NoOp
+                if ("Area" !in currentCat.kinds || rawTo == null) return ReorgDecision.Conflict
+                val destId = resolveId(rawTo) ?: return ReorgDecision.Conflict
+                val dest = catState[destId] ?: return ReorgDecision.Conflict
+                if (dest.id == targetId || "Area" !in dest.kinds) return ReorgDecision.Conflict
+
+                val inItems = currentValues.filter { !it.archived && it.homeId == targetId }
+                val projects = currentValues.filter { !it.archived && it.servesId == targetId }
+                val maxCount = c.long(PhoneChange.COUNT)
+                if (maxCount != null && (inItems.size + projects.size) > maxCount) {
+                    return ReorgDecision.Conflict
+                }
+
+                val mutations = ArrayList<CatMutation>()
+                for (item in inItems) {
+                    mutations += CatMutation.Patch(item.id) {
+                        it.copy(homeId = dest.id, homeKind = "Area", home = dest.title)
+                    }
+                }
+                for (proj in projects) {
+                    mutations += CatMutation.Patch(proj.id) {
+                        it.copy(servesId = dest.id)
+                    }
+                }
+                mutations += CatMutation.Patch(targetId) {
+                    it.copy(status = "archived", archived = true, homeId = null, homeKind = null, home = null, nudgeMs = null)
+                }
+                // Re-homed children stay visible under the receiving Area; only the merged source Area is hidden.
+                ReorgDecision.Apply(
+                    op = op,
+                    targetId = targetId,
+                    catMutations = mutations,
+                    hideIds = setOf(targetId),
+                    removeWaitingIds = setOf(targetId),
+                )
+            }
+
+            ReorgRequest.Op.ONLY_REMINDER -> {
+                if (currentCat != null && currentCat.status != null && currentCat.status !in ACTIVE_WAITING_FORMING) {
+                    return ReorgDecision.Conflict
+                }
+                ReorgDecision.Apply(
+                    op = op,
+                    targetId = targetId,
+                    catMutations = listOf(CatMutation.Patch(targetId) { it.copy(dueMs = null, dueKind = "none") }),
+                    removeDeadlineIds = setOf(targetId),
+                    clearStepIds = setOf(targetId),
+                )
+            }
+
+            ReorgRequest.Op.MOVE_DATE -> {
+                val toMs = c.long(PhoneChange.TO)
+                val endMs = c.long(PhoneChange.END)
+                val dueKind = c.values[PhoneChange.DUE_KIND]?.trim()?.lowercase()
+                if (toMs == null && dueKind != "none") return ReorgDecision.NoOp
+                if (currentCat != null && currentCat.status != null && currentCat.status !in ACTIVE_WAITING_FORMING) {
+                    return ReorgDecision.Conflict
+                }
+                val isAppt = base?.appointments?.any { it.id == targetId } == true || currentCat?.kinds?.contains("Appointment") == true
+                val mutations = if (currentCat != null) {
+                    listOf(
+                        CatMutation.Patch(targetId) { e ->
+                            when {
+                                isAppt -> e.copy(startsMs = toMs ?: e.startsMs, endsMs = endMs ?: e.endsMs)
+                                dueKind == "none" && toMs == null -> e.copy(dueMs = null, dueKind = "none")
+                                else -> e.copy(dueMs = toMs ?: e.dueMs, dueKind = dueKind ?: e.dueKind)
+                            }
+                        },
+                    )
+                } else {
+                    emptyList()
+                }
+                ReorgDecision.Apply(
+                    op = op,
+                    targetId = targetId,
+                    catMutations = mutations,
+                    synthesizeDeadlineFromCatId = if (!isAppt && toMs != null && currentCat != null) targetId else null,
+                    updateDueMs = toMs,
+                    updateDueKind = dueKind,
+                    updateEndMs = endMs,
+                    clearDue = !isAppt && dueKind == "none" && toMs == null,
+                )
+            }
+
+            ReorgRequest.Op.MOVE_STEP -> {
+                val toMs = c.long(PhoneChange.TO) ?: return ReorgDecision.NoOp
+                if (currentCat != null && currentCat.status != null && currentCat.status !in ACTIVE_WAITING_FORMING) {
+                    return ReorgDecision.Conflict
+                }
+                ReorgDecision.Apply(
+                    op = op,
+                    targetId = targetId,
+                    catMutations = listOf(CatMutation.Patch(targetId) { it.copy(nudgeMs = toMs) }),
+                    moveStepToMs = toMs,
+                    moveStepId = c.values["step"],
+                )
+            }
+
+            ReorgRequest.Op.RESCHEDULE -> {
+                val rawTo = c.values[PhoneChange.TO] ?: return ReorgDecision.NoOp
+                val days = rawTo.split(',').mapNotNull { it.trim().toIntOrNull() }
+                val winStart = c.long("win_start")
+                val winEnd = c.long("win_end")
+                if (currentCat != null) {
+                    if ("Routine" !in currentCat.kinds || (currentCat.status != null && currentCat.status !in setOf("active", "waiting"))) {
+                        return ReorgDecision.Conflict
+                    }
+                }
+                val mutations = if (currentCat != null) {
+                    listOf(
+                        CatMutation.Patch(targetId) {
+                            it.copy(
+                                winStart = winStart ?: it.winStart,
+                                winEnd = winEnd ?: it.winEnd,
+                                hasSchedule = true,
+                                hasQuota = false,
+                            )
+                        },
+                    )
+                } else {
+                    emptyList()
+                }
+                ReorgDecision.Apply(
+                    op = op,
+                    targetId = targetId,
+                    catMutations = mutations,
+                    updateSchedule = ScheduleUpdate(days, winStart, winEnd),
+                )
+            }
+
+            ReorgRequest.Op.SET_HORIZON -> {
+                val toHorizon = c.values[PhoneChange.TO]?.trim()?.lowercase()?.takeIf { it in VALID_HORIZONS } ?: return ReorgDecision.NoOp
+                val band = c.values["band"]?.trim()?.lowercase()?.takeIf { LivingDay.TimeBand.parse(it) != null }
+                val stepAt = c.untilMs ?: c.long("win_end")
+                if (currentCat != null && currentCat.status != null && currentCat.status !in ACTIVE_WAITING_FORMING) {
+                    return ReorgDecision.Conflict
+                }
+                val step = if (band != null && stepAt != null && toHorizon != "future") {
+                    PendingStep(
+                        aboutId = targetId,
+                        title = currentCat?.title ?: c.target.title,
+                        atMs = stepAt,
+                        action = "check-in",
+                        reason = c.why.ifBlank { band },
+                        moveId = "phone:${c.id}",
+                        visibility = currentCat?.visibility ?: c.target.visibility,
+                        createdMs = c.at,
+                        windowEndMs = c.long("win_end"),
+                        fit = currentCat?.fit ?: c.values["fit"] ?: "",
+                    )
+                } else {
+                    null
+                }
+                ReorgDecision.Apply(
+                    op = op,
+                    targetId = targetId,
+                    catMutations = listOf(
+                        CatMutation.Patch(targetId) {
+                            it.copy(
+                                horizon = toHorizon,
+                                timeAnchor = if (toHorizon == "future") null else band ?: it.timeAnchor,
+                                nudgeMs = if (toHorizon == "future") null else stepAt ?: it.nudgeMs,
+                            )
+                        },
+                    ),
+                    removeDeadlineIds = if (toHorizon == "future") setOf(targetId) else emptySet(),
+                    clearStepIds = if (toHorizon == "future") setOf(targetId) else emptySet(),
+                    upsertStep = step,
+                    updateHorizon = toHorizon,
+                    updateBand = band,
+                )
+            }
+
+            ReorgRequest.Op.SET_FIT -> {
+                val fit = c.values[PhoneChange.TO]?.trim()?.lowercase()?.takeIf { it in VALID_FITS } ?: return ReorgDecision.NoOp
+                if (currentCat != null && currentCat.status != null && currentCat.status !in ACTIVE_WAITING_FORMING) {
+                    return ReorgDecision.Conflict
+                }
+                ReorgDecision.Apply(
+                    op = op,
+                    targetId = targetId,
+                    catMutations = listOf(CatMutation.Patch(targetId) { it.copy(fit = fit) }),
+                    updateFit = fit,
+                )
+            }
+
+            ReorgRequest.Op.WAIT_FOR -> {
+                if (PhoneChange.TO !in c.values) return ReorgDecision.NoOp
+                val who = c.values[PhoneChange.TO]?.trim().orEmpty().ifBlank { currentCat?.waitingOn.orEmpty() }
+                if (who.isEmpty()) return ReorgDecision.NoOp
+                if (currentCat != null && currentCat.status != null && currentCat.status !in ACTIVE_WAITING_FORMING) {
+                    return ReorgDecision.Conflict
+                }
+                val existingWait = base?.list("waiting_for")?.firstOrNull { it.str("id") == targetId }
+                val waitRow = JsonObject(
+                    buildMap {
+                        put("id", JsonPrimitive(targetId))
+                        put("title", JsonPrimitive(currentCat?.title ?: c.target.title))
+                        put("waiting_on", JsonPrimitive(who))
+                        c.untilMs?.let { put("wake_ms", JsonPrimitive(it)) }
+                        currentCat?.code?.let { put("code", JsonPrimitive(it)) }
+                        put("since_ms", JsonPrimitive(existingWait?.long("since_ms") ?: currentCat?.waitingSinceMs ?: c.at))
+                        put("vis", JsonPrimitive(currentCat?.visibility ?: c.target.visibility))
+                    },
+                )
+                ReorgDecision.Apply(
+                    op = op,
+                    targetId = targetId,
+                    catMutations = listOf(
+                        CatMutation.Patch(targetId) {
+                            it.copy(
+                                status = "waiting",
+                                waitingOn = who,
+                                waitingSinceMs = it.waitingSinceMs ?: c.at,
+                                wakeAtMs = c.untilMs,
+                                nudgeMs = null,
+                            )
+                        },
+                    ),
+                    removeDeadlineIds = setOf(targetId),
+                    clearStepIds = setOf(targetId),
+                    upsertWaiting = waitRow,
+                )
+            }
+
+            ReorgRequest.Op.ADD_TASK -> {
+                val taskTitle = (c.values[PhoneChange.TEXT] ?: c.values[PhoneChange.TO])?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: return ReorgDecision.NoOp
+                if (currentCat != null && (currentCat.archived || "Project" !in currentCat.kinds)) {
+                    return ReorgDecision.Conflict
+                }
+                val childId = ChangeTarget.taskIdFor(c.id)
+                val horizon = c.values["horizon"]?.trim()?.lowercase() ?: "today"
+                val fit = c.values[PhoneChange.FIT]?.trim()?.lowercase() ?: "anywhere"
+                val band = c.values["band"]?.trim()?.lowercase()
+                val vis = currentCat?.visibility ?: c.target.visibility
+                val mutations = ArrayList<CatMutation>()
+                mutations += CatMutation.Add(
+                    CatalogueEntry(
+                        id = childId,
+                        kinds = listOf("Task"),
+                        title = taskTitle,
+                        home = currentCat?.title ?: c.target.title,
+                        status = "active",
+                        visibility = vis,
+                        homeId = targetId,
+                        homeKind = "Project",
+                        createdMs = c.at,
+                        dueKind = "none",
+                        horizon = horizon,
+                        fit = fit,
+                        timeAnchor = band,
+                    ),
+                )
+                if (currentCat != null && childId !in catState) {
+                    mutations += incrementProjectTaskCounts(targetId, taskTitle)
+                }
+                val deadlineRow = if (horizon != "future") {
+                    val rowMap = linkedMapOf<String, JsonElement>(
+                        "id" to JsonPrimitive(childId),
+                        "title" to JsonPrimitive(taskTitle),
+                        "due_ms" to JsonNull,
+                        "hard" to JsonPrimitive(false),
+                        "crit" to JsonPrimitive(0),
+                        "essential" to JsonPrimitive(false),
+                        "horizon" to JsonPrimitive(horizon),
+                        "vis" to JsonPrimitive(vis),
+                        "upd_ms" to JsonPrimitive(c.at),
+                        "fit" to JsonPrimitive(fit),
+                    )
+                    band?.let { rowMap["time_anchor"] = JsonPrimitive(it) }
+                    JsonObject(rowMap)
+                } else {
+                    null
+                }
+                ReorgDecision.Apply(
+                    op = op,
+                    targetId = targetId,
+                    catMutations = mutations,
+                    upsertDeadline = deadlineRow,
+                )
+            }
+
+            // Undo requires Neo4j `:Event {group}` snapshot JSON not stored on the phone.
+            ReorgRequest.Op.UNDO -> ReorgDecision.NoOp
+        }
+    }
 
     /** The routine row's `reports` with [day]'s [type] report set to [count] (and the other rows kept). */
     private fun reportsWith(o: JsonObject, day: String, type: String, count: Int): JsonArray {
@@ -51,14 +737,39 @@ object Overlay {
         apply(base, log, now, emptyList(), localDate)
 
     /**
-     * Overload carrying [catalogue] so `SET_HORIZON` can synthesize a `deadlines` row immediately for undated catalogue items promoted to `today` and guard against stale concurrent writes.
+     * Overload carrying [catalogue] so `SET_HORIZON` can synthesize a `deadlines` row immediately for undated catalogue items promoted to `today` and both views share [decideReorg].
      */
     fun apply(base: WorkingSet, log: List<PhoneChange>, now: Long, catalogue: List<CatalogueEntry>, localDate: ((Long) -> String)? = null): Result {
-        val withdrawn = log.filter { it.kind == ChangeKind.WITHDRAW }.flatMap { it.values[PhoneChange.IDS].orEmpty().split(',') }.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        val withdrawn = PhoneChangeDeps.withdrawnIds(log)
         // 33/4.2 + 138/1.1 Keep NEEDS_ASKING entries in the view (marked in `Result.needsAsking` and `WorkingSet.needsAsking`) so Gemini's question never disappears silently.
         val entries = log.filter { !it.settled && it.kind != ChangeKind.WITHDRAW && !it.bookkeeping && it.id !in withdrawn }.sortedBy { it.at }
         if (entries.isEmpty()) return Result(base.copy(changedOnPhone = emptySet(), needsAsking = emptySet(), proposedOnPhone = emptySet()), emptySet(), emptySet(), emptySet(), emptySet())
-        val known = itemIds(base) + entries.filter { it.kind == ChangeKind.REMIND }.mapNotNull { it.target.id }
+
+        val rawCatById = LinkedHashMap<String, CatalogueEntry>(catalogue.size)
+        val catState = LinkedHashMap<String, CatalogueEntry>(catalogue.size)
+        for (e in catalogue) {
+            rawCatById[e.id] = e
+            catState[e.id] = e
+        }
+        val baseIds = itemIds(base)
+        val knownTaskIds = buildSet {
+            addAll(baseIds)
+            addAll(rawCatById.keys)
+            for (e in entries) {
+                if (e.kind == ChangeKind.REORG && ReorgRequest.Op.parse(e.values[PhoneChange.OP]) == ReorgRequest.Op.ADD_TASK) {
+                    add(ChangeTarget.taskIdFor(e.id))
+                }
+            }
+        }
+        val resolveId: (String?) -> String? = { raw -> resolveItemId(raw, knownTaskIds) }
+        val known = buildSet {
+            addAll(baseIds)
+            for (e in entries) {
+                for (cid in ChangeTarget.createdIds(e)) add(cid)
+                if (e.kind == ChangeKind.REMIND) resolveId(e.target.id)?.let(::add)
+            }
+        }
+
         var intentions = base.intentions
         var routines = base.list("routines")
         var ruleRoutines = base.list("routine_rules")
@@ -88,206 +799,184 @@ object Overlay {
             routines = routines.filterNot { it.str("id") == id }
             ruleRoutines = ruleRoutines.filterNot { it.str("id") == id }
             deadlines = deadlines.filterNot { it.str("id") == id }
-            appointments = appointments.filterNot { it.str("id") == id }; hurdles = hurdles.filterNot { it.str("id") == id }
+            appointments = appointments.filterNot { it.str("id") == id }
+            hurdles = hurdles.filterNot { it.str("id") == id }
         }
         fun step(c: PhoneChange, id: String, action: String, atMs: Long, reason: String, windowEndMs: Long? = null, fit: String = "", title: String = c.target.title, visibility: String = c.target.visibility) {
             intentions = (intentions.filterNot { it.aboutId == id } + Intention(id, title, atMs, action, reason, "phone:${c.id}", visibility, "phone", c.at, windowEndMs, fit)).sortedBy { it.dueMs }
         }
-        fun applySetHorizon(c: PhoneChange, id: String) {
-            val toHorizon = c.values[PhoneChange.TO]?.trim()?.lowercase() ?: return
-            val band = c.values["band"]?.trim()?.lowercase()?.takeIf { LivingDay.TimeBand.parse(it) != null }
-            val existing = deadlines.firstOrNull { it.str("id") == id }
-            val cat = catalogue.firstOrNull { it.id == id }
-            when (toHorizon) {
-                "future" -> {
-                    deadlines = deadlines.filterNot { it.str("id") == id }
-                    without(id)
-                }
-                "week", "month" -> {
-                    if (existing != null) {
-                        if (existing.long("due_ms") == null) {
-                            deadlines = deadlines.filterNot { it.str("id") == id }
-                            without(id)
-                        } else {
-                            deadlines = deadlines.map { o -> if (o.str("id") == id) JsonObject(o + ("horizon" to JsonPrimitive(toHorizon))) else o }
-                        }
+        fun applyReorgDecision(c: PhoneChange, id: String): Boolean {
+            return when (val d = decideReorg(c, id, catState, rawCatById, base, now, resolveId)) {
+                ReorgDecision.NoOp -> false
+                ReorgDecision.Conflict -> true
+                is ReorgDecision.Apply -> {
+                    val beforeCat = catState[id]
+                    applyCatMutations(catState, d.catMutations)
+                    for (hid in d.hideIds) hideItem(hid)
+                    for (wid in d.removeWaitingIds) waitingFor = waitingFor.filterNot { it.str("id") == wid }
+                    for (did in d.removeDeadlineIds) deadlines = deadlines.filterNot { it.str("id") == did }
+                    for (rid in d.removeRoutineIds) {
+                        routines = routines.filterNot { it.str("id") == rid }
+                        ruleRoutines = ruleRoutines.filterNot { it.str("id") == rid }
                     }
-                }
-                "today" -> {
-                    if (existing != null) {
-                        deadlines = deadlines.map { o ->
-                            if (o.str("id") != id) o
-                            else JsonObject(o + buildMap {
-                                put("horizon", JsonPrimitive("today"))
-                                if (band != null) put("time_anchor", JsonPrimitive(band))
-                            })
-                        }
-                    } else {
-                        val rowMap = linkedMapOf<String, JsonElement>(
-                            "id" to JsonPrimitive(id),
-                            "title" to JsonPrimitive(cat?.title ?: c.values[PhoneChange.TEXT] ?: c.target.title),
-                            "due_ms" to ((cat?.dueMs ?: c.long("due_ms"))?.let { JsonPrimitive(it) } ?: JsonNull),
-                            "hard" to JsonPrimitive(cat?.dueKind == "hard" || c.values["hard"] == "true"),
-                            "crit" to JsonPrimitive(cat?.criticality ?: c.long("crit")?.toInt() ?: 0),
-                            "essential" to JsonPrimitive(cat?.essential ?: false),
-                            "horizon" to JsonPrimitive("today"),
-                            "vis" to JsonPrimitive(cat?.visibility ?: c.target.visibility),
-                            "upd_ms" to JsonPrimitive(c.at),
-                        )
-                        cat?.leadDays?.let { rowMap["lead_days"] = JsonPrimitive(it) }
-                        (cat?.fit ?: c.values["fit"])?.let { rowMap["fit"] = JsonPrimitive(it) }
-                        band?.let { rowMap["time_anchor"] = JsonPrimitive(it) }
-                        deadlines = deadlines + JsonObject(rowMap)
+                    for (sid in d.clearStepIds) without(sid)
+
+                    d.updateTitle?.let { newTitle ->
+                        deadlines = deadlines.map { o -> if (o.str("id") == id) JsonObject(o + ("title" to JsonPrimitive(newTitle))) else o }
+                        mapRoutines { o -> if (o.str("id") == id) JsonObject(o + ("title" to JsonPrimitive(newTitle))) else o }
+                        appointments = appointments.map { o -> if (o.str("id") == id) JsonObject(o + ("title" to JsonPrimitive(newTitle))) else o }
+                        waitingFor = waitingFor.map { o -> if (o.str("id") == id) JsonObject(o + ("title" to JsonPrimitive(newTitle))) else o }
+                        intentions = intentions.map { if (it.aboutId == id) it.copy(about = newTitle) else it }
                     }
-                }
-            }
-            val stepAt = c.untilMs ?: c.long("win_end")
-            if (band != null && stepAt != null && toHorizon != "future") {
-                step(
-                    c = c,
-                    id = id,
-                    action = "check-in",
-                    atMs = stepAt,
-                    reason = c.why.ifBlank { band },
-                    windowEndMs = c.long("win_end"),
-                    fit = cat?.fit ?: c.values["fit"] ?: "",
-                    title = cat?.title ?: c.target.title,
-                    visibility = cat?.visibility ?: c.target.visibility,
-                )
-            }
-        }
-        fun reorgEffect(c: PhoneChange, id: String?) {
-            val op = ReorgRequest.Op.parse(c.values[PhoneChange.OP])
-            if (op == null || id == null) return
-            val to = c.long(PhoneChange.TO)
-            val cat = catalogue.firstOrNull { it.id == id }
-            when {
-                op == ReorgRequest.Op.MOVE_DATE -> {
-                    val dueKind = c.values[PhoneChange.DUE_KIND]?.trim()?.lowercase()
-                    val endMs = c.long(PhoneChange.END)
-                    val isAppt = appointments.any { it.str("id") == id } || cat?.kinds?.contains("Appointment") == true
-                    if (isAppt) {
-                        if (to != null || endMs != null) {
-                            appointments = appointments.map { o ->
-                                if (o.str("id") != id) o
-                                else JsonObject(o + buildMap {
-                                    to?.let { put("at_ms", JsonPrimitive(it)) }
-                                    endMs?.let { put("end_ms", JsonPrimitive(it)) }
-                                })
-                            }
-                        }
-                    } else if (dueKind == "none" && to == null) {
+
+                    if (d.clearDue) {
                         deadlines = deadlines.map { o ->
                             if (o.str("id") != id) o
                             else JsonObject(o + mapOf("due_ms" to JsonNull, "hard" to JsonPrimitive(false)))
                         }
-                    } else if (to != null) {
-                        val existing = deadlines.firstOrNull { it.str("id") == id }
-                        if (existing != null) {
-                            deadlines = deadlines.map { o ->
+                    } else if (d.updateDueMs != null || d.updateEndMs != null) {
+                        val isAppt = appointments.any { it.str("id") == id } || beforeCat?.kinds?.contains("Appointment") == true
+                        if (isAppt) {
+                            appointments = appointments.map { o ->
                                 if (o.str("id") != id) o
-                                else JsonObject(o + buildMap {
-                                    put("due_ms", JsonPrimitive(to))
-                                    dueKind?.let { put("hard", JsonPrimitive(it == "hard")) }
-                                })
+                                else JsonObject(
+                                    o + buildMap {
+                                        d.updateDueMs?.let { put("at_ms", JsonPrimitive(it)) }
+                                        d.updateEndMs?.let { put("end_ms", JsonPrimitive(it)) }
+                                    },
+                                )
                             }
-                        } else if (cat != null) {
-                            val rowMap = linkedMapOf<String, JsonElement>(
-                                "id" to JsonPrimitive(id),
-                                "title" to JsonPrimitive(cat.title),
-                                "due_ms" to JsonPrimitive(to),
-                                "hard" to JsonPrimitive(dueKind == "hard" || cat.dueKind == "hard"),
-                                "crit" to JsonPrimitive(cat.criticality),
-                                "essential" to JsonPrimitive(cat.essential),
-                                "horizon" to JsonPrimitive(cat.horizon ?: "today"),
-                                "vis" to JsonPrimitive(cat.visibility),
-                                "upd_ms" to JsonPrimitive(c.at),
-                            )
-                            cat.code?.let { rowMap["code"] = JsonPrimitive(it) }
-                            cat.fit?.let { rowMap["fit"] = JsonPrimitive(it) }
-                            cat.timeAnchor?.let { rowMap["time_anchor"] = JsonPrimitive(it) }
-                            deadlines = deadlines + JsonObject(rowMap)
+                        } else if (d.updateDueMs != null) {
+                            val existing = deadlines.firstOrNull { it.str("id") == id }
+                            if (existing != null) {
+                                deadlines = deadlines.map { o ->
+                                    if (o.str("id") != id) o
+                                    else JsonObject(
+                                        o + buildMap {
+                                            put("due_ms", JsonPrimitive(d.updateDueMs))
+                                            d.updateDueKind?.let { put("hard", JsonPrimitive(it == "hard")) }
+                                        },
+                                    )
+                                }
+                            } else if (d.synthesizeDeadlineFromCatId != null) {
+                                val cat = catState[d.synthesizeDeadlineFromCatId]
+                                if (cat != null) {
+                                    val rowMap = linkedMapOf<String, JsonElement>(
+                                        "id" to JsonPrimitive(id),
+                                        "title" to JsonPrimitive(cat.title),
+                                        "due_ms" to JsonPrimitive(d.updateDueMs),
+                                        "hard" to JsonPrimitive(d.updateDueKind == "hard" || cat.dueKind == "hard"),
+                                        "crit" to JsonPrimitive(cat.criticality),
+                                        "essential" to JsonPrimitive(cat.essential),
+                                        "horizon" to JsonPrimitive(cat.horizon ?: "today"),
+                                        "vis" to JsonPrimitive(cat.visibility),
+                                        "upd_ms" to JsonPrimitive(c.at),
+                                    )
+                                    cat.code?.let { rowMap["code"] = JsonPrimitive(it) }
+                                    cat.fit?.let { rowMap["fit"] = JsonPrimitive(it) }
+                                    cat.timeAnchor?.let { rowMap["time_anchor"] = JsonPrimitive(it) }
+                                    deadlines = deadlines + JsonObject(rowMap)
+                                }
+                            }
                         }
                     }
-                }
-                op == ReorgRequest.Op.SET_FIT -> {
-                    val fit = c.values[PhoneChange.TO]?.trim()?.lowercase()?.takeIf { it in setOf("desk", "home", "calls", "anywhere") }
-                    if (fit != null) {
+
+                    d.updateFit?.let { fit ->
                         deadlines = deadlines.map { o -> if (o.str("id") != id) o else JsonObject(o + ("fit" to JsonPrimitive(fit))) }
                         intentions = intentions.map { if (it.aboutId == id) it.copy(fit = fit) else it }
                     }
-                }
-                op == ReorgRequest.Op.WAIT_FOR -> {
-                    if (PhoneChange.TO in c.values) {
-                        val who = c.values[PhoneChange.TO]?.trim().orEmpty().ifBlank { cat?.waitingOn.orEmpty() }
-                        without(id)
-                        deadlines = deadlines.filterNot { it.str("id") == id }
-                        val existingWait = waitingFor.firstOrNull { it.str("id") == id }
-                        val waitRow = buildMap<String, JsonElement> {
-                            put("id", JsonPrimitive(id))
-                            put("title", JsonPrimitive(cat?.title ?: c.target.title))
-                            put("waiting_on", JsonPrimitive(who))
-                            c.untilMs?.let { put("wake_ms", JsonPrimitive(it)) }
-                            cat?.code?.let { put("code", JsonPrimitive(it)) }
-                            put("since_ms", JsonPrimitive(existingWait?.long("since_ms") ?: cat?.waitingSinceMs ?: c.at))
-                            put("vis", JsonPrimitive(cat?.visibility ?: c.target.visibility))
+
+                    d.updateHorizon?.let { toHorizon ->
+                        val existing = deadlines.firstOrNull { it.str("id") == id }
+                        val cat = catState[id]
+                        when (toHorizon) {
+                            "week", "month" -> if (existing != null) {
+                                if (existing.long("due_ms") == null) {
+                                    deadlines = deadlines.filterNot { it.str("id") == id }
+                                    without(id)
+                                } else {
+                                    deadlines = deadlines.map { o -> if (o.str("id") == id) JsonObject(o + ("horizon" to JsonPrimitive(toHorizon))) else o }
+                                }
+                            }
+                            "today" -> if (existing != null) {
+                                deadlines = deadlines.map { o ->
+                                    if (o.str("id") != id) o
+                                    else JsonObject(
+                                        o + buildMap {
+                                            put("horizon", JsonPrimitive("today"))
+                                            d.updateBand?.let { put("time_anchor", JsonPrimitive(it)) }
+                                        },
+                                    )
+                                }
+                            } else {
+                                val rowMap = linkedMapOf<String, JsonElement>(
+                                    "id" to JsonPrimitive(id),
+                                    "title" to JsonPrimitive(cat?.title ?: c.values[PhoneChange.TEXT] ?: c.target.title),
+                                    "due_ms" to ((cat?.dueMs ?: c.long("due_ms"))?.let { JsonPrimitive(it) } ?: JsonNull),
+                                    "hard" to JsonPrimitive(cat?.dueKind == "hard" || c.values["hard"] == "true"),
+                                    "crit" to JsonPrimitive(cat?.criticality ?: c.long("crit")?.toInt() ?: 0),
+                                    "essential" to JsonPrimitive(cat?.essential ?: false),
+                                    "horizon" to JsonPrimitive("today"),
+                                    "vis" to JsonPrimitive(cat?.visibility ?: c.target.visibility),
+                                    "upd_ms" to JsonPrimitive(c.at),
+                                )
+                                cat?.leadDays?.let { rowMap["lead_days"] = JsonPrimitive(it) }
+                                (cat?.fit ?: c.values["fit"])?.let { rowMap["fit"] = JsonPrimitive(it) }
+                                d.updateBand?.let { rowMap["time_anchor"] = JsonPrimitive(it) }
+                                deadlines = deadlines + JsonObject(rowMap)
+                            }
                         }
-                        waitingFor = waitingFor.filterNot { it.str("id") == id } + JsonObject(waitRow)
                     }
-                }
-                op == ReorgRequest.Op.ADD_TASK -> {
-                    val title = (c.values[PhoneChange.TEXT] ?: c.values[PhoneChange.TO])?.trim()?.takeIf { it.isNotEmpty() }
-                    val horizon = c.values["horizon"]?.trim()?.lowercase() ?: "today"
-                    if (title != null && horizon == "today") {
-                        val rowMap = linkedMapOf<String, JsonElement>(
-                            "id" to JsonPrimitive("${ChangeTarget.PHONE_PREFIX}${c.id}"),
-                            "title" to JsonPrimitive(title),
-                            "due_ms" to JsonNull,
-                            "hard" to JsonPrimitive(false),
-                            "crit" to JsonPrimitive(0),
-                            "essential" to JsonPrimitive(false),
-                            "horizon" to JsonPrimitive("today"),
-                            "vis" to JsonPrimitive(cat?.visibility ?: c.target.visibility),
-                            "upd_ms" to JsonPrimitive(c.at),
-                        )
-                        c.values[PhoneChange.FIT]?.let { rowMap["fit"] = JsonPrimitive(it) }
-                        c.values["band"]?.let { rowMap["time_anchor"] = JsonPrimitive(it) }
-                        deadlines = deadlines.filterNot { it.str("id") == "${ChangeTarget.PHONE_PREFIX}${c.id}" } + JsonObject(rowMap)
+
+                    d.updateSchedule?.let { sched ->
+                        mapRoutines { o ->
+                            if (o.str("id") != id) o
+                            else JsonObject(
+                                o + mapOf(
+                                    "days" to JsonArray(sched.days.map { JsonPrimitive(it) }),
+                                    "win_start" to (sched.winStart?.let { JsonPrimitive(it) } ?: JsonNull),
+                                    "win_end" to (sched.winEnd?.let { JsonPrimitive(it) } ?: JsonNull),
+                                    "rrule" to JsonNull,
+                                ),
+                            )
+                        }
                     }
-                }
-                op == ReorgRequest.Op.ONLY_REMINDER -> { without(id); deadlines = deadlines.filterNot { it.str("id") == id } }
-                // 31/5.3 a pause hides the item until it ends; after that the phone shows it again whether or not Gemini has applied it
-                op == ReorgRequest.Op.PAUSE -> if (to == null || to > now) {
-                    hideItem(id)
-                    waitingFor = waitingFor.filterNot { it.str("id") == id }
-                }
-                op == ReorgRequest.Op.RESCHEDULE -> mapRoutines { o ->
-                    if (o.str("id") != id) o else JsonObject(o + mapOf(
-                        "days" to JsonArray((c.values[PhoneChange.TO] ?: "").split(',').mapNotNull { it.trim().toIntOrNull() }.map { JsonPrimitive(it) }),
-                        "win_start" to (c.long("win_start")?.let { JsonPrimitive(it) } ?: JsonPrimitive(null as String?)), "win_end" to (c.long("win_end")?.let { JsonPrimitive(it) } ?: JsonPrimitive(null as String?)),
-                        "rrule" to JsonPrimitive(null as String?),
-                    ))
-                }
-                op == ReorgRequest.Op.MOVE_STEP -> to?.let { t -> intentions = intentions.map { if (it.aboutId == id && (c.values["step"] == null || it.moveId == c.values["step"])) it.copy(dueMs = t) else it }.sortedBy { it.dueMs } }
-                op == ReorgRequest.Op.SET_HORIZON -> applySetHorizon(c, id)
-                op.hides -> {
-                    hideItem(id)
-                    waitingFor = waitingFor.filterNot { it.str("id") == id }
+
+                    d.upsertDeadline?.let { row ->
+                        val rowId = row.str("id")
+                        deadlines = deadlines.filterNot { it.str("id") == rowId } + row
+                    }
+
+                    d.upsertWaiting?.let { row ->
+                        val rowId = row.str("id")
+                        waitingFor = waitingFor.filterNot { it.str("id") == rowId } + row
+                    }
+
+                    d.upsertStep?.let { s ->
+                        intentions = (
+                            intentions.filterNot { it.aboutId == s.aboutId } +
+                                Intention(s.aboutId, s.title, s.atMs, s.action, s.reason, s.moveId, s.visibility, "phone", s.createdMs, s.windowEndMs, s.fit)
+                            ).sortedBy { it.dueMs }
+                    }
+
+                    d.moveStepToMs?.let { t ->
+                        intentions = intentions.map {
+                            if (it.aboutId == id && (d.moveStepId == null || it.moveId == d.moveStepId)) it.copy(dueMs = t) else it
+                        }.sortedBy { it.dueMs }
+                    }
+
+                    false
                 }
             }
         }
 
         for (c in entries) {
-            val id = c.target.id
+            val id = resolveId(c.target.id)
             val isProposed = c.status == ChangeStatus.PROPOSED
             val opParsed = if (c.kind == ChangeKind.REORG) ReorgRequest.Op.parse(c.values[PhoneChange.OP]) else null
             // 140/1.1 Proposed entries only apply when additive (new REMIND with no target, or REORG add_task).
             // Non-additive proposals (DONE, drop, move_date, LATER, target-bearing REMIND) only mark changedOnPhone/proposedOnPhone.
-            val isAdditiveProposed = isProposed && (
-                (c.kind == ChangeKind.REMIND && id == null) ||
-                    (c.kind == ChangeKind.REORG && opParsed == ReorgRequest.Op.ADD_TASK)
-                )
-            if (isProposed && !isAdditiveProposed) {
+            if (isProposed && !isAdditiveProposal(c, opParsed)) {
                 proposedEntries += c.id
                 if (id != null) {
                     changed += id
@@ -296,120 +985,161 @@ object Overlay {
                 continue
             }
             val needsItem = c.kind !in setOf(ChangeKind.REMIND, ChangeKind.JOURNAL, ChangeKind.NOTE, ChangeKind.TIMED_REMINDER, ChangeKind.REORG)
-            if (needsItem && id != null && id !in known) { if (c.transport != Transport.LOCAL) orphans += c.id; continue }
-            val isConflict = id != null && c.transport != Transport.LOCAL && conflicted(c, base, catalogue)
-            if (isConflict) conflicts += c.id
-            when (c.kind) {
-                ChangeKind.DONE, ChangeKind.SKIPPED, ChangeKind.PARTIAL, ChangeKind.MISSED -> {
-                    val outcome = c.kind.wire
-                    if (id != null) {
-                        val forDate = c.values[PhoneChange.FOR_DATE]
-                        val today = localDate?.invoke(now)
-                        val forToday = forDate == null || today == null || forDate == today
-                        val day = forDate ?: today
-                        mapRoutines { o ->
-                            if (o.str("id") != id) o else {
-                                var n = o
-                                if (forToday) n = JsonObject(n + ("reported" to JsonPrimitive(outcome)))
-                                if (day != null) n = JsonObject(n + ("reports" to reportsWith(n, day, outcome, entries.filter { x -> x.kind == c.kind && x.target.id == id && (x.values[PhoneChange.FOR_DATE] ?: today) == day && x.at <= c.at }.let { same -> maxOf(same.size, same.maxOfOrNull { it.long(PhoneChange.COUNT)?.toInt() ?: 1 } ?: 1) })))
-                                n
-                            }
-                        }
-                        if (c.kind == ChangeKind.DONE) {
-                            deadlines = deadlines.filterNot { it.str("id") == id }
-                            waitingFor = waitingFor.filterNot { it.str("id") == id }
-                        }
-                        if (c.kind == ChangeKind.DONE || c.kind == ChangeKind.SKIPPED) without(id)
-                    }
-                }
-                ChangeKind.ACK_STEP, ChangeKind.CANCEL_STEP -> if (!isConflict) id?.let { without(it) }
-                ChangeKind.LATER -> if (!isConflict && id != null && c.untilMs != null) {
-                    val fallbackEnd = deadlines.firstOrNull { it.str("id") == id }?.let { if (it.bool("hard") == true) it.long("due_ms") else it.long("win_ms") }
-                    step(c, id, intentions.firstOrNull { it.aboutId == id }?.action ?: c.values[PhoneChange.ACTION] ?: "check-in", c.untilMs!!, c.why, windowEndMs = c.long(PhoneChange.WINDOW_END) ?: fallbackEnd)
-                }
-                ChangeKind.WORKING_ON_IT -> if (!isConflict && id != null && c.untilMs != null) {
-                    val fallbackEnd = deadlines.firstOrNull { it.str("id") == id }?.let { if (it.bool("hard") == true) it.long("due_ms") else it.long("win_ms") }
-                    step(c, id, "check-in", c.untilMs!!, c.why, windowEndMs = c.long(PhoneChange.WINDOW_END) ?: fallbackEnd)
-                }
-                ChangeKind.REMIND, ChangeKind.FOLLOW_UP -> if (!isConflict) {
-                    val on = id ?: "${ChangeTarget.PHONE_PREFIX}${c.id}"
-                    val at = c.long(PhoneChange.AT) ?: c.untilMs
-                    val isHard = c.values[PhoneChange.DUE_KIND]?.equals("hard", ignoreCase = true) == true
-                    val dueMs = c.long(PhoneChange.DUE) ?: if (isHard) at else null
-                    val winEnd = c.long(PhoneChange.WINDOW_END) ?: dueMs
-                    if (at != null) step(c, on, "remind", at, c.values[PhoneChange.TEXT] ?: c.why.ifBlank { c.target.title }, windowEndMs = winEnd)
-                    if (c.kind == ChangeKind.REMIND && isHard && dueMs != null) {
-                        val cat = catalogue.firstOrNull { it.id == on }
-                        val existing = deadlines.firstOrNull { it.str("id") == on }
-                        if (existing != null) {
-                            deadlines = deadlines.map { o ->
-                                if (o.str("id") != on) o
-                                else JsonObject(o + buildMap {
-                                    put("due_ms", JsonPrimitive(dueMs))
-                                    put("hard", JsonPrimitive(true))
-                                    put("due_kind", JsonPrimitive("hard"))
-                                    if (at != null) put("nudge_ms", JsonPrimitive(at))
-                                    if (winEnd != null) put("win_ms", JsonPrimitive(winEnd))
-                                })
-                            }
-                        } else {
-                            val rowMap = linkedMapOf<String, JsonElement>(
-                                "id" to JsonPrimitive(on),
-                                "title" to JsonPrimitive(cat?.title ?: c.values[PhoneChange.TEXT] ?: c.target.title),
-                                "due_ms" to JsonPrimitive(dueMs),
-                                "hard" to JsonPrimitive(true),
-                                "due_kind" to JsonPrimitive("hard"),
-                                "crit" to JsonPrimitive(cat?.criticality ?: 0),
-                                "essential" to JsonPrimitive(cat?.essential ?: false),
-                                "horizon" to JsonPrimitive(cat?.horizon ?: "today"),
-                                "vis" to JsonPrimitive(cat?.visibility ?: c.target.visibility),
-                                "upd_ms" to JsonPrimitive(c.at),
-                            )
-                            if (at != null) rowMap["nudge_ms"] = JsonPrimitive(at)
-                            if (winEnd != null) rowMap["win_ms"] = JsonPrimitive(winEnd)
-                            deadlines = deadlines + JsonObject(rowMap)
-                        }
-                    }
-                }
-                ChangeKind.RAISED -> id?.let { without(it, c.at + RAISED_GRACE_MS) }
-                ChangeKind.JOURNAL -> if (c.target.visibility != "vault") { unsortedJournal++; lastJournal = maxOf(lastJournal ?: 0L, c.at) }
-                ChangeKind.NOTE -> {
+            if (needsItem && id != null && id !in known) {
+                if (c.transport != Transport.LOCAL) orphans += c.id
+                continue
+            }
+            var isConflict = false
+            if (c.kind == ChangeKind.REORG || (c.kind == ChangeKind.NOTE && PhoneChange.OP in c.values)) {
+                if (c.kind == ChangeKind.NOTE) {
                     unsortedInbox++
-                    val noteTitle = c.values[PhoneChange.TEXT]?.trim()?.takeIf { it.isNotEmpty() }
-                    if (PhoneChange.OP !in c.values && c.target.id == null && noteTitle != null) {
-                        val entryId = "${ChangeTarget.PHONE_PREFIX}${c.id}"
-                        if (inbox.none { it.str("id") == entryId }) {
-                            inbox = listOf(
-                                JsonObject(
-                                    mapOf(
-                                        "id" to JsonPrimitive(entryId),
-                                        "title" to JsonPrimitive(noteTitle),
-                                        "vis" to JsonPrimitive(c.target.visibility),
-                                        "created_ms" to JsonPrimitive(c.at),
-                                    ),
-                                ),
-                            ) + inbox
+                }
+                if (id != null) isConflict = applyReorgDecision(c, id)
+                if (isConflict) conflicts += c.id
+            } else {
+                isConflict = id != null && c.transport != Transport.LOCAL && conflicted(c, base, rawCatById, id, resolveId)
+                if (isConflict) conflicts += c.id
+                when (c.kind) {
+                    ChangeKind.DONE, ChangeKind.SKIPPED, ChangeKind.PARTIAL, ChangeKind.MISSED -> {
+                        val outcome = c.kind.wire
+                        if (id != null) {
+                            val forDate = c.values[PhoneChange.FOR_DATE]
+                            val today = localDate?.invoke(now)
+                            val forToday = forDate == null || today == null || forDate == today
+                            val day = forDate ?: today
+                            mapRoutines { o ->
+                                if (o.str("id") != id) o else {
+                                    var n = o
+                                    if (forToday) n = JsonObject(n + ("reported" to JsonPrimitive(outcome)))
+                                    if (day != null) n = JsonObject(n + ("reports" to reportsWith(n, day, outcome, entries.filter { x -> x.kind == c.kind && resolveId(x.target.id) == id && (x.values[PhoneChange.FOR_DATE] ?: today) == day && x.at <= c.at }.let { same -> maxOf(same.size, same.maxOfOrNull { it.long(PhoneChange.COUNT)?.toInt() ?: 1 } ?: 1) })))
+                                    n
+                                }
+                            }
+                            if (c.kind == ChangeKind.DONE) {
+                                deadlines = deadlines.filterNot { it.str("id") == id }
+                                waitingFor = waitingFor.filterNot { it.str("id") == id }
+                                val item = catState[id]
+                                if (item != null && item.status != "done" && !item.archived) {
+                                    catState[id] = item.copy(status = "done", nudgeMs = null, waitingSinceMs = null)
+                                    val projectId = item.homeId?.takeIf { item.homeKind == "Project" }
+                                    if (projectId != null) applyCatMutations(catState, listOf(decrementProjectTaskCounts(projectId, markDone = true)))
+                                }
+                            }
+                            if (c.kind == ChangeKind.DONE || c.kind == ChangeKind.SKIPPED) without(id)
                         }
                     }
-                    // 31/2.3 a reorganise request in words: what it asks is shown at once (the item leaves the lists, a deadline moves or stops being one); Gemini applies it later.
-                    if (!isConflict) reorgEffect(c, id)
+                    ChangeKind.ACK_STEP, ChangeKind.CANCEL_STEP -> if (!isConflict) id?.let {
+                        without(it)
+                        catState[it]?.let { cur -> catState[it] = cur.copy(nudgeMs = null) }
+                    }
+                    ChangeKind.LATER -> if (!isConflict && id != null && c.untilMs != null) {
+                        val fallbackEnd = deadlines.firstOrNull { it.str("id") == id }?.let { if (it.bool("hard") == true) it.long("due_ms") else it.long("win_ms") }
+                        step(c, id, intentions.firstOrNull { it.aboutId == id }?.action ?: c.values[PhoneChange.ACTION] ?: "check-in", c.untilMs!!, c.why, windowEndMs = c.long(PhoneChange.WINDOW_END) ?: fallbackEnd)
+                        catState[id]?.let { cur -> catState[id] = cur.copy(nudgeMs = c.untilMs) }
+                    }
+                    ChangeKind.WORKING_ON_IT -> if (!isConflict && id != null && c.untilMs != null) {
+                        val fallbackEnd = deadlines.firstOrNull { it.str("id") == id }?.let { if (it.bool("hard") == true) it.long("due_ms") else it.long("win_ms") }
+                        step(c, id, "check-in", c.untilMs!!, c.why, windowEndMs = c.long(PhoneChange.WINDOW_END) ?: fallbackEnd)
+                        catState[id]?.let { cur -> catState[id] = cur.copy(nudgeMs = c.untilMs) }
+                    }
+                    ChangeKind.REMIND, ChangeKind.FOLLOW_UP -> if (!isConflict) {
+                        val on = id ?: ChangeTarget.phoneIdFor(c.id)
+                        val at = c.long(PhoneChange.AT) ?: c.untilMs
+                        val isHard = c.values[PhoneChange.DUE_KIND]?.equals("hard", ignoreCase = true) == true
+                        val dueMs = c.long(PhoneChange.DUE) ?: if (isHard) at else null
+                        val winEnd = c.long(PhoneChange.WINDOW_END) ?: dueMs
+                        if (at != null) step(c, on, "remind", at, c.values[PhoneChange.TEXT] ?: c.why.ifBlank { c.target.title }, windowEndMs = winEnd)
+                        if (c.kind == ChangeKind.REMIND) {
+                            val existingCat = catState[on]
+                            if (existingCat != null) {
+                                if (at != null) catState[on] = existingCat.copy(nudgeMs = at)
+                            } else {
+                                catState[on] = CatalogueEntry(
+                                    id = on,
+                                    kinds = listOf("Task"),
+                                    title = c.values[PhoneChange.TEXT]?.trim()?.ifEmpty { null } ?: c.target.title,
+                                    home = null,
+                                    status = "active",
+                                    visibility = c.target.visibility,
+                                    createdMs = c.at,
+                                    dueKind = if (isHard && dueMs != null) "hard" else "none",
+                                    dueMs = if (isHard) dueMs else null,
+                                    nudgeMs = at,
+                                    horizon = "today",
+                                    fit = "anywhere",
+                                )
+                            }
+                        }
+                        if (c.kind == ChangeKind.REMIND && isHard && dueMs != null) {
+                            val cat = catState[on]
+                            val existing = deadlines.firstOrNull { it.str("id") == on }
+                            if (existing != null) {
+                                deadlines = deadlines.map { o ->
+                                    if (o.str("id") != on) o
+                                    else JsonObject(
+                                        o + buildMap {
+                                            put("due_ms", JsonPrimitive(dueMs))
+                                            put("hard", JsonPrimitive(true))
+                                            put("due_kind", JsonPrimitive("hard"))
+                                            if (at != null) put("nudge_ms", JsonPrimitive(at))
+                                            if (winEnd != null) put("win_ms", JsonPrimitive(winEnd))
+                                        },
+                                    )
+                                }
+                            } else {
+                                val rowMap = linkedMapOf<String, JsonElement>(
+                                    "id" to JsonPrimitive(on),
+                                    "title" to JsonPrimitive(cat?.title ?: c.values[PhoneChange.TEXT] ?: c.target.title),
+                                    "due_ms" to JsonPrimitive(dueMs),
+                                    "hard" to JsonPrimitive(true),
+                                    "due_kind" to JsonPrimitive("hard"),
+                                    "crit" to JsonPrimitive(cat?.criticality ?: 0),
+                                    "essential" to JsonPrimitive(cat?.essential ?: false),
+                                    "horizon" to JsonPrimitive(cat?.horizon ?: "today"),
+                                    "vis" to JsonPrimitive(cat?.visibility ?: c.target.visibility),
+                                    "upd_ms" to JsonPrimitive(c.at),
+                                )
+                                if (at != null) rowMap["nudge_ms"] = JsonPrimitive(at)
+                                if (winEnd != null) rowMap["win_ms"] = JsonPrimitive(winEnd)
+                                deadlines = deadlines + JsonObject(rowMap)
+                            }
+                        }
+                    }
+                    ChangeKind.RAISED -> id?.let { without(it, c.at + RAISED_GRACE_MS) }
+                    ChangeKind.JOURNAL -> if (c.target.visibility != "vault") { unsortedJournal++; lastJournal = maxOf(lastJournal ?: 0L, c.at) }
+                    ChangeKind.NOTE -> {
+                        unsortedInbox++
+                        val noteTitle = c.values[PhoneChange.TEXT]?.trim()?.takeIf { it.isNotEmpty() }
+                        if (PhoneChange.OP !in c.values && c.target.id == null && noteTitle != null) {
+                            val entryId = ChangeTarget.phoneIdFor(c.id)
+                            if (inbox.none { it.str("id") == entryId }) {
+                                inbox = listOf(
+                                    JsonObject(
+                                        mapOf(
+                                            "id" to JsonPrimitive(entryId),
+                                            "title" to JsonPrimitive(noteTitle),
+                                            "vis" to JsonPrimitive(c.target.visibility),
+                                            "created_ms" to JsonPrimitive(c.at),
+                                        ),
+                                    ),
+                                ) + inbox
+                            }
+                        }
+                    }
+                    ChangeKind.TIMED_REMINDER -> {}
+                    ChangeKind.HIDE -> if (!isConflict) id?.let { hideItem(it) }
+                    ChangeKind.REORG, ChangeKind.WITHDRAW, ChangeKind.SPOKE, ChangeKind.LAPSED -> {}
                 }
-                // 31/5.1 the same effects for the one change kind: the person's own tap, applied by Gemini's script
-                // 42/2.2 skip stale REORG mutations when conflicted so Gemini's newer Neo4j write wins cleanly.
-                ChangeKind.REORG -> if (!isConflict) reorgEffect(c, id)
-                ChangeKind.TIMED_REMINDER -> {}
-                ChangeKind.HIDE -> if (!isConflict) id?.let { hideItem(it) }
-                ChangeKind.WITHDRAW, ChangeKind.SPOKE, ChangeKind.LAPSED -> {}
             }
             val skippedConflicted = isConflict && c.kind !in OUTCOME_KINDS
-            val itemId = id ?: if (c.kind == ChangeKind.REMIND) "${ChangeTarget.PHONE_PREFIX}${c.id}" else null
+            val itemId = id ?: if (c.kind == ChangeKind.REMIND) ChangeTarget.phoneIdFor(c.id) else null
             if (c.status == ChangeStatus.NEEDS_ASKING) {
                 needsAskingEntries += c.id
                 itemId?.let { needsAskingItems += it }
             }
             if (isProposed) {
                 proposedEntries += c.id
-                val synthId = if (c.kind == ChangeKind.REORG && opParsed == ReorgRequest.Op.ADD_TASK) "${ChangeTarget.PHONE_PREFIX}${c.id}" else null
+                val synthId = if (!isConflict && c.kind == ChangeKind.REORG && opParsed == ReorgRequest.Op.ADD_TASK) ChangeTarget.taskIdFor(c.id) else null
                 itemId?.let { proposedItems += it; changed += it }
                 synthId?.let { proposedItems += it; changed += it }
             }
@@ -434,22 +1164,26 @@ object Overlay {
 
     /**
      * The real records changed this entry's item after the entry was made (a step planned later, a deadline updated later), other than by doing exactly what the entry says.
-     * 30/2.2 "Exactly what the entry says" is a step at the minute the entry asked for ([ReminderIdentity.minute]): whoever wrote it, stamped or not. Before, only a step stamped `gemini*` could be the
-     * same, and no step in the graph carries a stamp, so every step Gemini applied was flagged as a conflict.
+     * 30/2.2 "Exactly what the entry says" is a step at the minute the entry asked for ([ReminderIdentity.minute]): whoever wrote it, stamped or not.
      */
-    private fun conflicted(c: PhoneChange, base: WorkingSet, catalogue: List<CatalogueEntry> = emptyList()): Boolean {
-        val id = c.target.id ?: return false
-        val step = base.intentions.firstOrNull { it.aboutId == id }
+    private fun conflicted(
+        c: PhoneChange,
+        base: WorkingSet?,
+        rawCatById: Map<String, CatalogueEntry>,
+        resolvedId: String,
+        resolveId: (String?) -> String?,
+    ): Boolean {
+        val step = base?.intentions?.firstOrNull { it.aboutId == resolvedId }
         if (step?.createdMs != null && step.createdMs!! > c.at && c.kind in STEP_KINDS && !doesWhatTheEntrySays(c, step)) return true
-        val deadline = base.list("deadlines").firstOrNull { it.str("id") == id }
-        val baseRoutine = base.list("routines").firstOrNull { it.str("id") == id } ?: base.list("routine_rules").firstOrNull { it.str("id") == id }
+        val deadline = base?.list("deadlines")?.firstOrNull { it.str("id") == resolvedId }
+        val baseRoutine = base?.list("routines")?.firstOrNull { it.str("id") == resolvedId } ?: base?.list("routine_rules")?.firstOrNull { it.str("id") == resolvedId }
         if (deadline != null && (deadline.long("upd_ms") ?: 0L) > c.at && c.kind in OUTCOME_KINDS) return true
-        if (c.kind == ChangeKind.REORG) {
+        if (c.kind == ChangeKind.REORG || (c.kind == ChangeKind.NOTE && PhoneChange.OP in c.values)) {
             val op = ReorgRequest.Op.parse(c.values[PhoneChange.OP]) ?: return false
-            val cat = catalogue.firstOrNull { it.id == id }
+            val cat = rawCatById[resolvedId]
             val remoteUpd = maxOf(deadline?.long("upd_ms") ?: 0L, baseRoutine?.long("upd_ms") ?: 0L, cat?.updatedMs ?: 0L)
-            when {
-                op == ReorgRequest.Op.SET_HORIZON -> {
+            when (op) {
+                ReorgRequest.Op.SET_HORIZON -> {
                     val toHorizon = c.values[PhoneChange.TO]?.trim()?.lowercase()
                     val toBand = c.values["band"]?.trim()?.lowercase()
                     if (deadline != null && (deadline.long("upd_ms") ?: 0L) > c.at) {
@@ -457,49 +1191,78 @@ object Overlay {
                         val bandMatches = toBand == null || deadline.str("time_anchor")?.lowercase() == toBand
                         if (!(horizonMatches && bandMatches)) return true
                     } else if (cat != null && cat.updatedMs > c.at) {
-                        if (toHorizon != null && cat.horizon?.lowercase() != toHorizon) return true
+                        val horizonMatches = toHorizon == null || cat.horizon?.lowercase() == toHorizon
+                        val bandMatches = toBand == null || cat.timeAnchor?.lowercase() == toBand
+                        if (!(horizonMatches && bandMatches)) return true
                     }
                 }
-                op == ReorgRequest.Op.SET_FIT && remoteUpd > c.at -> {
+                ReorgRequest.Op.SET_FIT -> if (remoteUpd > c.at) {
                     val toFit = c.values[PhoneChange.TO]?.trim()?.lowercase()
                     val baseFit = deadline?.str("fit") ?: cat?.fit
                     if (toFit != null && baseFit?.lowercase() != toFit) return true
                 }
-                op == ReorgRequest.Op.WAIT_FOR && remoteUpd > c.at -> {
+                ReorgRequest.Op.WAIT_FOR -> if (remoteUpd > c.at) {
                     val toWait = c.values[PhoneChange.TO]?.trim()
                     if (cat?.status != "waiting" || (toWait != null && cat.waitingOn != toWait)) return true
                 }
-                op == ReorgRequest.Op.MOVE_DATE && remoteUpd > c.at -> {
+                ReorgRequest.Op.MOVE_DATE -> if (remoteUpd > c.at) {
                     val toMs = c.long(PhoneChange.TO)
                     val dueKind = c.values[PhoneChange.DUE_KIND]?.trim()?.lowercase()
-                    val baseDue = deadline?.long("due_ms") ?: cat?.dueMs
+                    val isAppt = cat?.kinds?.contains("Appointment") == true
+                    val baseDue = if (isAppt) cat?.startsMs else (deadline?.long("due_ms") ?: cat?.dueMs)
                     if (dueKind == "none" && toMs == null) {
                         if (baseDue != null) return true
                     } else if (toMs == null || baseDue == null || ReminderIdentity.minute(baseDue) != ReminderIdentity.minute(toMs)) return true
                 }
-                op == ReorgRequest.Op.MOVE_STEP -> {
+                ReorgRequest.Op.MOVE_STEP -> {
                     val toMs = c.long(PhoneChange.TO)
-                    val targetStep = c.values["step"]?.let { s -> base.intentions.firstOrNull { it.aboutId == id && it.moveId == s } } ?: step
+                    val targetStep = c.values["step"]?.let { s -> base?.intentions?.firstOrNull { it.aboutId == resolvedId && it.moveId == s } } ?: step
                     val stepNewer = targetStep?.createdMs != null && targetStep.createdMs!! > c.at
                     if ((stepNewer || remoteUpd > c.at) && (targetStep == null || toMs == null || ReminderIdentity.minute(targetStep.dueMs) != ReminderIdentity.minute(toMs))) return true
                 }
-                op == ReorgRequest.Op.ONLY_REMINDER && remoteUpd > c.at -> if (deadline != null) return true
-                op == ReorgRequest.Op.RESCHEDULE && remoteUpd > c.at -> {
+                ReorgRequest.Op.ONLY_REMINDER -> if (remoteUpd > c.at) {
+                    if (deadline != null || (cat != null && cat.dueMs != null)) return true
+                }
+                ReorgRequest.Op.RESCHEDULE -> if (remoteUpd > c.at) {
                     val toDays = (c.values[PhoneChange.TO] ?: "").split(',').mapNotNull { it.trim().toIntOrNull() }.toSet()
                     val toWinStart = c.long("win_start")
                     val toWinEnd = c.long("win_end")
                     val baseDays = ((baseRoutine?.get("days") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toInt() } ?: emptyList()).toSet()
                     val remoteHasRrule = baseRoutine?.str("rrule") != null
-                    val daysMatch = !remoteHasRrule && baseRoutine != null && baseDays == toDays
-                    val startMatch = toWinStart == null || baseRoutine?.long("win_start") == toWinStart
-                    val endMatch = toWinEnd == null || baseRoutine?.long("win_end") == toWinEnd
+                    val daysMatch = if (baseRoutine != null) !remoteHasRrule && baseDays == toDays else true
+                    val baseWinStart = baseRoutine?.long("win_start") ?: cat?.winStart
+                    val baseWinEnd = baseRoutine?.long("win_end") ?: cat?.winEnd
+                    val startMatch = toWinStart == null || baseWinStart == toWinStart
+                    val endMatch = toWinEnd == null || baseWinEnd == toWinEnd
                     if (!(daysMatch && startMatch && endMatch)) return true
                 }
-                op == ReorgRequest.Op.PAUSE && remoteUpd > c.at -> if (cat?.status != "waiting" && (deadline != null || baseRoutine != null || cat != null)) return true
-                op.hides && remoteUpd > c.at -> {
+                ReorgRequest.Op.PAUSE -> if (remoteUpd > c.at) {
+                    if (cat?.status != "waiting" && (deadline != null || baseRoutine != null || cat != null)) return true
+                }
+                ReorgRequest.Op.RESUME -> if (remoteUpd > c.at) {
+                    if (cat != null && cat.status != "active") return true
+                }
+                ReorgRequest.Op.MOVE -> if (remoteUpd > c.at) {
+                    val toId = resolveId(c.values[PhoneChange.TO]?.trim())
+                    val currentHome = if (cat != null && "Project" in cat.kinds) cat.servesId else cat?.homeId
+                    if (cat != null && toId != null && currentHome != toId) return true
+                }
+                ReorgRequest.Op.RENAME -> if (remoteUpd > c.at) {
+                    val toTitle = c.values[PhoneChange.TO]?.trim()
+                    if (cat != null && toTitle != null && cat.title != toTitle) return true
+                }
+                ReorgRequest.Op.CONVERT -> if (remoteUpd > c.at) {
+                    val toKind = c.values[PhoneChange.TO]?.trim()?.lowercase()
+                    if (cat != null && toKind != null && cat.kinds.none { it.equals(toKind, ignoreCase = true) }) return true
+                }
+                ReorgRequest.Op.ADD_TASK -> if (remoteUpd > c.at) {
+                    if (cat != null && !cat.archived) return true
+                }
+                ReorgRequest.Op.TERMINATE, ReorgRequest.Op.RETIRE, ReorgRequest.Op.DROP, ReorgRequest.Op.MERGE_AREA -> if (remoteUpd > c.at) {
                     val gone = cat != null && (cat.archived || cat.status == "dropped")
                     if (!gone && (deadline != null || baseRoutine != null || step != null || cat != null)) return true
                 }
+                ReorgRequest.Op.UNDO -> {}
             }
         }
         return false
@@ -516,175 +1279,97 @@ object Overlay {
     private val OUTCOME_KINDS = setOf(ChangeKind.DONE, ChangeKind.SKIPPED, ChangeKind.PARTIAL, ChangeKind.MISSED)
 
     /**
-     * 47/3.2 Projects unsettled local [PhoneChange] entries onto cached [CatalogueEntry] rows so `Structure`, `Review`, `DayPlan`, and
-     * `ItemDetailScreen` reflect everyday GTD edits (`set_horizon`, `set_fit`, `wait_for`, `move_date`, `pause`/`resume`, `add_task`, `done`, nudges)
-     * immediately before Neo4j sync.
+     * 47/3.2 + 141/1.1 Projects unsettled local [PhoneChange] entries onto cached [CatalogueEntry] rows so `Structure`, `Review`, `DayPlan`, and
+     * `ItemDetailScreen` match [apply] via [decideReorg] (including conflict checks, cascades, `move`/`rename`/`convert`/`reschedule`, and `merge_area`).
      */
-    fun projectCatalogue(base: List<CatalogueEntry>, log: List<PhoneChange>, now: Long): List<CatalogueEntry> {
-        val withdrawn = log.filter { it.kind == ChangeKind.WITHDRAW }
-            .flatMap { it.values[PhoneChange.IDS].orEmpty().split(',') }
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .toSet()
+    fun projectCatalogue(base: List<CatalogueEntry>, log: List<PhoneChange>, now: Long, workingSet: WorkingSet? = null): List<CatalogueEntry> {
+        val withdrawn = PhoneChangeDeps.withdrawnIds(log)
         val entries = log.filter {
             !it.settled && it.kind != ChangeKind.WITHDRAW && !it.bookkeeping && it.id !in withdrawn
         }.sortedBy { it.at }
         if (entries.isEmpty()) return base
 
-        val out = base.toMutableList()
-        fun idxOf(id: String) = out.indexOfFirst { it.id == id }
-        fun updateItem(id: String, f: (CatalogueEntry) -> CatalogueEntry) {
-            val i = idxOf(id)
-            if (i >= 0) out[i] = f(out[i])
+        val rawCatById = LinkedHashMap<String, CatalogueEntry>(base.size)
+        val catState = LinkedHashMap<String, CatalogueEntry>(base.size)
+        for (e in base) {
+            rawCatById[e.id] = e
+            catState[e.id] = e
         }
+        val knownTaskIds = buildSet {
+            workingSet?.let { addAll(itemIds(it)) }
+            addAll(rawCatById.keys)
+            for (e in entries) {
+                if (e.kind == ChangeKind.REORG && ReorgRequest.Op.parse(e.values[PhoneChange.OP]) == ReorgRequest.Op.ADD_TASK) {
+                    add(ChangeTarget.taskIdFor(e.id))
+                }
+            }
+        }
+        val resolveId: (String?) -> String? = { raw -> resolveItemId(raw, knownTaskIds) }
 
         for (c in entries) {
-            val id = c.target.id
+            val id = resolveId(c.target.id)
+            val opParsed = if (c.kind == ChangeKind.REORG) ReorgRequest.Op.parse(c.values[PhoneChange.OP]) else null
             // 140/1.1 In projectCatalogue, only additive PROPOSED entries (new REMIND with no target, or REORG add_task) apply.
-            if (c.status == ChangeStatus.PROPOSED) {
-                val isAdditive = (c.kind == ChangeKind.REMIND && id == null) ||
-                    (c.kind == ChangeKind.REORG && ReorgRequest.Op.parse(c.values[PhoneChange.OP]) == ReorgRequest.Op.ADD_TASK)
-                if (!isAdditive) continue
+            if (c.status == ChangeStatus.PROPOSED && !isAdditiveProposal(c, opParsed)) continue
+
+            if (c.kind == ChangeKind.REORG || (c.kind == ChangeKind.NOTE && PhoneChange.OP in c.values)) {
+                if (id != null) {
+                    val decision = decideReorg(c, id, catState, rawCatById, workingSet, now, resolveId)
+                    if (decision is ReorgDecision.Apply) {
+                        applyCatMutations(catState, decision.catMutations)
+                    }
+                }
+                continue
             }
+
             when (c.kind) {
                 ChangeKind.DONE -> if (id != null) {
-                    val item = idxOf(id).takeIf { it >= 0 }?.let { out[it] }
-                    updateItem(id) { it.copy(status = "done", nudgeMs = null, waitingSinceMs = null) }
-                    val projectId = item?.homeId?.takeIf { item.homeKind == "Project" }
-                    if (projectId != null) {
-                        updateItem(projectId) { p ->
-                            val open = p.openTasks?.let { (it - 1).coerceAtLeast(0) }
-                            val actions = p.nextActions?.let { (it - 1).coerceAtLeast(0) }
-                            val done = p.doneTasks?.plus(1)
-                            p.copy(openTasks = open, nextActions = actions, doneTasks = done)
+                    val item = catState[id]
+                    if (item != null && item.status != "done" && !item.archived) {
+                        catState[id] = item.copy(status = "done", nudgeMs = null, waitingSinceMs = null)
+                        val projectId = item.homeId?.takeIf { item.homeKind == "Project" }
+                        if (projectId != null) {
+                            applyCatMutations(catState, listOf(decrementProjectTaskCounts(projectId, markDone = true)))
                         }
                     }
                 }
                 ChangeKind.LATER, ChangeKind.WORKING_ON_IT, ChangeKind.FOLLOW_UP -> if (id != null) {
+                    val isConflict = c.transport != Transport.LOCAL && conflicted(c, workingSet, rawCatById, id, resolveId)
                     val at = c.untilMs ?: c.long(PhoneChange.AT)
-                    if (at != null) updateItem(id) { it.copy(nudgeMs = at) }
+                    if (!isConflict && at != null) catState[id]?.let { catState[id] = it.copy(nudgeMs = at) }
                 }
                 ChangeKind.CANCEL_STEP, ChangeKind.ACK_STEP -> if (id != null) {
-                    updateItem(id) { it.copy(nudgeMs = null) }
+                    val isConflict = c.transport != Transport.LOCAL && conflicted(c, workingSet, rawCatById, id, resolveId)
+                    if (!isConflict) catState[id]?.let { catState[id] = it.copy(nudgeMs = null) }
                 }
                 ChangeKind.REMIND -> {
-                    val synthId = id ?: "${ChangeTarget.PHONE_PREFIX}${c.id}"
-                    val at = c.long(PhoneChange.AT) ?: c.untilMs
-                    val existing = idxOf(synthId)
-                    if (existing >= 0) {
-                        if (at != null) out[existing] = out[existing].copy(nudgeMs = at)
-                    } else {
-                        out += CatalogueEntry(
-                            id = synthId,
-                            kinds = listOf("Task"),
-                            title = c.values[PhoneChange.TEXT]?.trim()?.ifEmpty { null } ?: c.target.title,
-                            home = null,
-                            status = "active",
-                            visibility = c.target.visibility,
-                            createdMs = c.at,
-                            dueKind = "none",
-                            nudgeMs = at,
-                            horizon = "today",
-                            fit = "anywhere",
-                        )
-                    }
-                }
-                ChangeKind.REORG -> if (id != null) {
-                    when (val op = ReorgRequest.Op.parse(c.values[PhoneChange.OP])) {
-                        ReorgRequest.Op.SET_HORIZON -> {
-                            val toH = c.values[PhoneChange.TO]?.trim()?.lowercase()
-                            val band = c.values["band"]?.trim()?.lowercase()?.takeIf { LivingDay.TimeBand.parse(it) != null }
-                            val stepAt = c.untilMs ?: c.long("win_end")
-                            updateItem(id) {
-                                it.copy(
-                                    horizon = toH ?: it.horizon,
-                                    timeAnchor = if (toH == "future") null else band ?: it.timeAnchor,
-                                    nudgeMs = if (toH == "future") null else stepAt ?: it.nudgeMs,
-                                )
-                            }
-                        }
-                        ReorgRequest.Op.SET_FIT -> {
-                            val fit = c.values[PhoneChange.TO]?.trim()?.lowercase()
-                            if (fit != null) updateItem(id) { it.copy(fit = fit) }
-                        }
-                        ReorgRequest.Op.WAIT_FOR -> {
-                            if (PhoneChange.TO in c.values) {
-                                val who = c.values[PhoneChange.TO]?.trim().orEmpty()
-                                updateItem(id) {
-                                    it.copy(
-                                        status = "waiting",
-                                        waitingOn = who.ifBlank { it.waitingOn },
-                                        waitingSinceMs = it.waitingSinceMs ?: c.at,
-                                        wakeAtMs = c.untilMs,
-                                        nudgeMs = null,
-                                    )
-                                }
-                            }
-                        }
-                        ReorgRequest.Op.PAUSE -> {
-                            val wake = c.long(PhoneChange.TO)
-                            if (wake == null || wake > now) {
-                                updateItem(id) { it.copy(status = "waiting", waitingOn = "paused", wakeAtMs = wake, nudgeMs = null) }
-                            }
-                        }
-                        ReorgRequest.Op.RESUME -> updateItem(id) { it.copy(status = "active", waitingOn = null, waitingSinceMs = null, wakeAtMs = null) }
-                        ReorgRequest.Op.MOVE_DATE -> {
-                            val toMs = c.long(PhoneChange.TO)
-                            val endMs = c.long(PhoneChange.END)
-                            val dueKind = c.values[PhoneChange.DUE_KIND]?.trim()?.lowercase()
-                            updateItem(id) { e ->
-                                if ("Appointment" in e.kinds) {
-                                    e.copy(startsMs = toMs ?: e.startsMs, endsMs = endMs ?: e.endsMs)
-                                } else if (dueKind == "none" && toMs == null) {
-                                    e.copy(dueMs = null, dueKind = "none")
-                                } else {
-                                    e.copy(dueMs = toMs ?: e.dueMs, dueKind = dueKind ?: e.dueKind)
-                                }
-                            }
-                        }
-                        ReorgRequest.Op.ONLY_REMINDER -> updateItem(id) { it.copy(dueMs = null, dueKind = "none") }
-                        ReorgRequest.Op.MOVE_STEP -> c.long(PhoneChange.TO)?.let { t -> updateItem(id) { it.copy(nudgeMs = t) } }
-                        ReorgRequest.Op.ADD_TASK -> {
-                            val taskTitle = (c.values[PhoneChange.TEXT] ?: c.values[PhoneChange.TO])?.trim()?.takeIf { it.isNotEmpty() }
-                            if (taskTitle != null) {
-                                val parent = idxOf(id).takeIf { it >= 0 }?.let { out[it] }
-                                val childId = "${ChangeTarget.PHONE_PREFIX}${c.id}"
-                                if (idxOf(childId) < 0) {
-                                    out += CatalogueEntry(
-                                        id = childId,
-                                        kinds = listOf("Task"),
-                                        title = taskTitle,
-                                        home = parent?.title ?: c.target.title,
-                                        status = "active",
-                                        visibility = parent?.visibility ?: c.target.visibility,
-                                        homeId = id,
-                                        homeKind = "Project",
-                                        createdMs = c.at,
-                                        dueKind = "none",
-                                        horizon = c.values["horizon"]?.trim()?.lowercase() ?: "today",
-                                        fit = c.values[PhoneChange.FIT]?.trim()?.lowercase() ?: "anywhere",
-                                        timeAnchor = c.values["band"]?.trim()?.lowercase(),
-                                    )
-                                }
-                                if (parent != null) {
-                                    updateItem(id) { p ->
-                                        p.copy(
-                                            openTasks = (p.openTasks ?: 0) + 1,
-                                            nextActions = p.nextActions?.plus(1),
-                                            nextTask = p.nextTask ?: taskTitle,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        else -> if (op != null && op.hides) {
-                            updateItem(id) { it.copy(status = "dropped", archived = true, nudgeMs = null) }
+                    val synthId = id ?: ChangeTarget.phoneIdFor(c.id)
+                    val isConflict = id != null && c.transport != Transport.LOCAL && conflicted(c, workingSet, rawCatById, synthId, resolveId)
+                    if (!isConflict) {
+                        val at = c.long(PhoneChange.AT) ?: c.untilMs
+                        val existing = catState[synthId]
+                        if (existing != null) {
+                            if (at != null) catState[synthId] = existing.copy(nudgeMs = at)
+                        } else {
+                            catState[synthId] = CatalogueEntry(
+                                id = synthId,
+                                kinds = listOf("Task"),
+                                title = c.values[PhoneChange.TEXT]?.trim()?.ifEmpty { null } ?: c.target.title,
+                                home = null,
+                                status = "active",
+                                visibility = c.target.visibility,
+                                createdMs = c.at,
+                                dueKind = "none",
+                                nudgeMs = at,
+                                horizon = "today",
+                                fit = "anywhere",
+                            )
                         }
                     }
                 }
                 else -> {}
             }
         }
-        return out
+        return catState.values.toList()
     }
 }

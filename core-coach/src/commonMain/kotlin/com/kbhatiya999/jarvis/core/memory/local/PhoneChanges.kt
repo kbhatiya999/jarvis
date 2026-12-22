@@ -54,11 +54,64 @@ enum class Transport { PHONE_CHANGE, CAPTURE, LOCAL }
 /** Where an entry is: proposed for on-phone review (`140/1.1`), waiting on the phone, sent, or settled by Gemini (applied, rejected, or needs the person's answer). */
 enum class ChangeStatus { UNSENT, SENT, APPLIED, REJECTED, NEEDS_ASKING, PROPOSED }
 
-/** What an entry is about: the item's id (or `phone:<changeId>` for something the phone made), its kind, title and visibility. */
+/** What an entry is about: the item's id (or `phone:<changeId>` / `task:<changeId>` for something the phone made), its kind, title and visibility. */
 data class ChangeTarget(val id: String?, val kind: String, val title: String, val visibility: String = "normal") {
     val isPhoneItem get() = id?.startsWith(PHONE_PREFIX) == true
 
-    companion object { const val PHONE_PREFIX = "phone:" }
+    companion object {
+        const val PHONE_PREFIX = "phone:"
+        /** 141/1.1 Prefix `SkillParts.SHAPE_APPLY_REORG_ADD_TASK` mints (`id: 'task:' + p.id`). */
+        const val TASK_PREFIX = "task:"
+
+        fun phoneIdFor(changeId: String): String = "$PHONE_PREFIX$changeId"
+        fun taskIdFor(changeId: String): String = "$TASK_PREFIX$changeId"
+
+        /** 141/1.1 Every item id [c] creates (primary id first, followed by any legacy alias). */
+        fun createdIds(c: PhoneChange): List<String> = when {
+            c.kind == ChangeKind.REMIND && c.target.id == null -> listOf(phoneIdFor(c.id))
+            c.kind == ChangeKind.REORG && c.values[PhoneChange.OP] == "add_task" -> listOf(taskIdFor(c.id), phoneIdFor(c.id))
+            c.kind == ChangeKind.NOTE && PhoneChange.OP !in c.values && c.target.id == null && !c.values[PhoneChange.TEXT].isNullOrBlank() ->
+                listOf(phoneIdFor(c.id))
+            else -> emptyList()
+        }
+    }
+}
+
+/** 141/1.1 Pure dependency lookup for pending phone changes that target items created by earlier changes. */
+object PhoneChangeDeps {
+    fun withdrawnIds(log: List<PhoneChange>): Set<String> =
+        log.filter { it.kind == ChangeKind.WITHDRAW }
+            .flatMap { it.values[PhoneChange.IDS].orEmpty().split(',') }
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+
+    /** Returns every pending (unsettled, non-withdrawn, non-bookkeeping) change that depends on [rootId] transitively. */
+    fun dependentsOf(rootId: String, log: List<PhoneChange>): List<PhoneChange> {
+        val withdrawn = withdrawnIds(log)
+        val active = log.filter { !it.settled && it.kind != ChangeKind.WITHDRAW && !it.bookkeeping && it.id !in withdrawn }
+        val root = active.firstOrNull { it.id == rootId } ?: return emptyList()
+        val seen = HashSet<String>()
+        seen += root.id
+        val queue = mutableListOf(root)
+        var idx = 0
+        val deps = ArrayList<PhoneChange>()
+        while (idx < queue.size) {
+            val curr = queue[idx++]
+            val created = ChangeTarget.createdIds(curr).toSet()
+            if (created.isEmpty()) continue
+            for (other in active) {
+                if (other.id in seen) continue
+                val tId = other.target.id ?: continue
+                if (tId in created) {
+                    seen += other.id
+                    deps += other
+                    queue += other
+                }
+            }
+        }
+        return deps.sortedWith(compareBy({ it.at }, { it.id }))
+    }
 }
 
 /**
