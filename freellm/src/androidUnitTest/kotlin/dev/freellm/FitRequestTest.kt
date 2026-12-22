@@ -49,7 +49,8 @@ class FitRequestTest {
         assertSame(msgs[6], sent[6])
         assertSame(msgs[8], sent[8])
         assertTrue((sent[4] as ChatMessage.ToolResult).text.length < 500)
-        assertSame(msgs, ToolResults.compact(msgs.take(4), start = 2))
+        val one = listOf(ChatMessage.System("s"), ChatMessage.User("q"), call("c1"), result("c1", 9_000))
+        assertSame(one, ToolResults.compact(one, start = 2))
     }
 
     @Test fun limitTextAndRateHeadersParsing() {
@@ -58,7 +59,7 @@ class FitRequestTest {
             Triple(Provider.GROQ, "on input tokens per minute (ITPM): Limit 7000, Used 4605, Requested 6078", listOf(LearnedLimit(Window.ITPM, 7_000))),
             Triple(Provider.GROQ, "on tokens per day (TPD): Limit 200000, Used 199000, Requested 4000", listOf(LearnedLimit(Window.TPD, 200_000))),
             Triple(Provider.GROQ, "on requests per day (RPD): Limit 1000, Used 1000, Requested 1", listOf(LearnedLimit(Window.RPD, 1_000))),
-            Triple(Provider.GEMINI, "limit: 20, model: gemini-3.6-flash (GenerateRequestsPerDayPerProjectPerModel-FreeTier)", listOf(LearnedLimit(Window.RPD, 20))),
+            Triple(Provider.GEMINI, "Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.6-flash (GenerateRequestsPerDayPerProjectPerModel-FreeTier).", listOf(LearnedLimit(Window.RPD, 20))),
             Triple(Provider.GEMINI, "limit: 20", emptyList()),
             Triple(Provider.GEMINI, "on input tokens per minute (ITPM): Limit 7000", emptyList()),
             Triple(Provider.NVIDIA, "Too Many Requests", emptyList()),
@@ -80,7 +81,7 @@ class FitRequestTest {
         assertEquals(TokenUse(5000, 40, 5040, cached = 4096), reply.usage)
     }
 
-    @Test fun wrapLeasesChoosesAccountLearnsLimitAndDefaultBudgets() = runBlocking {
+    @Test fun wrapLeasesChoosesAccountLearnsLimitAndDefaultBudgets(): Unit = runBlocking {
         var t = 12 * 3_600_000L
         val keys = mapOf(Provider.GROQ to listOf(KeyOption("a", "Groq A", "org:1"), KeyOption("b", "Groq B", "org:2")))
         val active = HashMap<Provider, String>()
@@ -105,6 +106,7 @@ class FitRequestTest {
             override suspend fun chat(model: ModelRef, messages: List<ChatMessage>, tools: List<ToolDef>, timeoutMs: Long): ChatReply =
                 throw OpenAiCompatClient.failure(Provider.GROQ, groq.id, 429, "in organization `org_01abc` on tokens per minute (TPM): Limit 5000, Used 0, Requested 9000.")
         })
+        t += 120_000 // both accounts' minute windows are free again
         assertFailsWith<LlmException> { refusing.chat(groq, ask, emptyList()) }
         assertEquals(5_000, llm.ledger.learned(Account(Provider.GROQ, "org:2"), groq).tpm)
         assertTrue(orgs.isNotEmpty() && orgs.none { "org_" in it })

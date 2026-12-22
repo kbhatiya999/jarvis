@@ -243,7 +243,7 @@ class McpGraphTest {
         assertTrue(assertFailsWith<GraphException> { graph(aura, o).run("RETURN 1") }.signedOut)
         assertFalse(o.isSignedIn(MCP))
 
-        val dead = McpGraph(HttpClient(MockEngine { throw java.io.IOException("connection refused") }), { MCP }, o)
+        val dead = McpGraph(HttpClient(MockEngine { throw java.io.IOException("connection refused") }), { MCP }, signedIn(FakeAura()))
         assertTrue(assertFailsWith<GraphException> { dead.run("RETURN 1") }.unreachable)
     }
 

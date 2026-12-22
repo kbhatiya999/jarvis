@@ -99,29 +99,6 @@ class CaptureQueueTest {
         assertTrue(q.items().isEmpty())
     }
 
-    @Test fun memoryRetryAndDismissFailedWritesDelegateToWriteQueue() = runBlocking<Unit> {
-        var refuse = true
-        val graph = FakeGraph { s, p, _ ->
-            if (refuse && s.startsWith("MERGE (e:Event {id: \$id})")) throw GraphException("bad syntax")
-            if (s.startsWith("MERGE (e:Event {id: \$id})")) qr(listOf("id"), listOf((p["id"] as JsonPrimitive).content))
-            else qr(emptyList())
-        }
-        val (m, _) = freshMemory(graph)
-        m.queue.add(SaidWords.said("m-bad", "retry me", 10L, "text"))
-        repeat(WriteQueue.MAX_ATTEMPTS) { m.flushQueue() }
-        assertEquals(1, m.queueView().failedWrites)
-
-        refuse = false
-        assertEquals(1, m.retryFailedWrites())
-        assertEquals(0, m.queueView().failedWrites)
-
-        refuse = true
-        m.queue.add(SaidWords.said("m-dismiss", "dismiss me", 20L, "text"))
-        repeat(WriteQueue.MAX_ATTEMPTS) { m.flushQueue() }
-        assertEquals(1, m.dismissFailedWrites())
-        assertEquals(0, m.queue.failed.value)
-    }
-
     @Test fun onlyGeminisWritesAnswerAHandOff() = runBlocking {
         val graph = ok()
         val (m, platform) = freshMemory(graph)

@@ -1,5 +1,7 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
 import com.kbhatiya999.jarvis.core.FakePlatform
 import com.kbhatiya999.jarvis.core.Jarvis
 import com.kbhatiya999.jarvis.core.memory.local.JournalEntry
@@ -20,6 +22,7 @@ class JournalTest {
     private fun memory(graph: FakeGraph = FakeGraph { _, _, w -> if (w) qr(listOf("id"), listOf("cap-1")) else qr(emptyList()) }, ready: Boolean = true, host: FakeHost? = null): Pair<Memory, FakeGraph> {
         val jarvis = Jarvis.fresh(FakePlatform())
         val m = Memory(jarvis, graph, FakeChat()).also { it.settings.inboxWall = true }
+        m.scope = CoroutineScope(Dispatchers.Unconfined)
         m.handOffHost = host
         m.settings.apply {
             connectionMode = ConnectionMode.PASSWORD

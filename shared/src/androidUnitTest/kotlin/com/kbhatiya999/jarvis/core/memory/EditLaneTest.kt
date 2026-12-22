@@ -1,5 +1,7 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
 import com.kbhatiya999.jarvis.core.FakePlatform
 import com.kbhatiya999.jarvis.core.Jarvis
 import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
@@ -26,6 +28,7 @@ class EditLaneTest {
     private fun memory(chat: FakeChat, graph: FakeGraph = FakeGraph(), host: FakeHost = FakeHost()): Triple<Jarvis, Memory, FakeGraph> {
         val jarvis = Jarvis.fresh(FakePlatform())
         val m = Memory(jarvis, graph, chat).also { it.settings.inboxWall = true }
+        m.scope = CoroutineScope(Dispatchers.Unconfined)
         m.handOffHost = host
         m.settings.apply {
             connectionMode = ConnectionMode.PASSWORD

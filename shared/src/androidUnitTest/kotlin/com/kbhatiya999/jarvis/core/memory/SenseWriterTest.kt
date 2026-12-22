@@ -1,5 +1,8 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.memory.local.SenseMark
+import com.kbhatiya999.jarvis.core.memory.local.SenseSnapshot
+import com.kbhatiya999.jarvis.core.memory.local.SenseWriter
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.Test

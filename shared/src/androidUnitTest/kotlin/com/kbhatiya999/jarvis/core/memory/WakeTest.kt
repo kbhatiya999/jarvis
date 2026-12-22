@@ -358,9 +358,10 @@ class WakeTest {
         val (_, p, m) = env(FakeChat(), rowOf(emptyList()))
         m.recordTimerSaid("w-form", "Submit the form", p.now, "r1")
         assertEquals(0, m.settings.ledger().spent(p.now - p.now.mod(86_400_000L)))
+        p.now += 3_600_000L + 1 // the timer above already used this hour
         assertIs<SpeakPolicy.Decision.Notify>(m.admit(SpeakPolicy.Origin.CHANGES_READY, "changes-ready", "2 changes"))
         assertIs<SpeakPolicy.Decision.Digest>(m.admit(SpeakPolicy.Origin.CHANGES_READY, "changes-ready", "3 changes"))
-        assertIs<SpeakPolicy.Decision.Notify>(m.admit(SpeakPolicy.Origin.OPEN_GEMINI))
+        assertIs<SpeakPolicy.Decision.Digest>(m.admit(SpeakPolicy.Origin.OPEN_GEMINI)) // no hand-off is under way, so there is nothing to open
         m.settings.quietUntil = p.now + 3_600_000L
         assertIs<SpeakPolicy.Decision.Digest>(m.admit(SpeakPolicy.Origin.CHANGES_READY, "other-notice", "x"))
     }

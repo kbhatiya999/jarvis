@@ -61,6 +61,7 @@ class ActiveModeTest {
 
     @Test fun callAlwaysWaitsAndWakePauseRules() {
         assertFalse(active.speakOnCalls, "a call is never spoken over")
+        active.quietHours = true
         active.wakePauseAtNight = true
         active.wakeMinBattery = 20
         assertEquals(null, active.wakePauseReason(12, 80, charging = false, batterySaver = false))

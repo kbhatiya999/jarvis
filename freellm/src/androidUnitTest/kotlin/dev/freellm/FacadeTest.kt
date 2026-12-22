@@ -66,7 +66,7 @@ class FacadeTest {
     private fun heavy() = LlmRequest(ask, duty = Duty.HEAVY, needsTools = false)
     private val busy = LlmException("high demand", status = 503, unavailable = true)
 
-    @Test fun picksByDutyAndRespectsKeysProvidersPinsAllowDeny() = runBlocking {
+    @Test fun picksByDutyAndRespectsKeysProvidersPinsAllowDeny(): Unit = runBlocking {
         val fake = Fake { reply() }
         val llm = llm(fake)
         assertEquals(g38, llm.chat(heavy()).model)
@@ -91,7 +91,7 @@ class FacadeTest {
         assertEquals(listOf(g120), llm.plan(heavy()).models)
     }
 
-    @Test fun ownerOrderAndRequestSizeFiltering() = runBlocking {
+    @Test fun ownerOrderAndRequestSizeFiltering(): Unit = runBlocking {
         var list = listOf(g120, g38)
         val fake = Fake { reply() }
         assertEquals(g120, llm(fake).chat(heavy().copy(order = { list })).model)
@@ -102,7 +102,7 @@ class FacadeTest {
         assertTrue(bigPlan.models.none { it.provider == Provider.GROQ })
     }
 
-    @Test fun failedModelFallsOverAndRecordsUsage() = runBlocking {
+    @Test fun failedModelFallsOverAndRecordsUsage(): Unit = runBlocking {
         val fake = Fake { m -> if (m == g38) throw busy else reply(2_000, 100) }
         val llm = llm(fake)
         val a = llm.chat(heavy(), onEvent = { events += it })
@@ -115,7 +115,7 @@ class FacadeTest {
         assertEquals(0, u.leased)
     }
 
-    @Test fun keyLimitRotatesToNextKeyOnSameModelAtOnce() = runBlocking {
+    @Test fun keyLimitRotatesToNextKeyOnSameModelAtOnce(): Unit = runBlocking {
         keyList.remove(Provider.GEMINI)
         val used = ArrayList<String>()
         val fake = Fake { m ->
@@ -134,13 +134,16 @@ class FacadeTest {
         assertTrue(health.any { it.startsWith("GROQ/a/false") } && health.any { it.startsWith("GROQ/b/true") })
     }
 
-    @Test fun quotaHoldsProviderAndRerouteThrowsWithState() = runBlocking {
+    @Test fun quotaHoldsProviderAndRerouteThrowsWithState(): Unit = runBlocking {
         val fake = Fake { m -> if (m.provider == Provider.GEMINI) throw LlmException("quota", status = 429, quota = true, retryAfterMs = 3_600_000L) else reply() }
         val a = llm(fake).chat(heavy(), onEvent = { events += it })
         assertEquals(Provider.GROQ, a.model.provider)
         assertEquals(t + 3_600_000L, holds[Provider.GEMINI])
         assertEquals(1, fake.called.count { it.provider == Provider.GEMINI })
+    }
 
+    @Test fun withRerouteTheCallerDecidesAgainAfterAProviderIsHeld(): Unit = runBlocking {
+        val fake = Fake { m -> if (m.provider == Provider.GEMINI) throw LlmException("quota", status = 429, quota = true, retryAfterMs = 3_600_000L) else reply() }
         val state = RunState()
         val e = assertFailsWith<LlmExhausted> {
             runBlocking { llm(fake).run(heavy(), state, RunPolicy(reroute = true)) { c -> fake.chat(c.model, ask, emptyList(), 1) } }
@@ -149,7 +152,7 @@ class FacadeTest {
         assertEquals(1, state.failures.size)
     }
 
-    @Test fun refusedKeyCondemnsProviderAndRestsADay() = runBlocking {
+    @Test fun refusedKeyCondemnsProviderAndRestsADay(): Unit = runBlocking {
         val fake = Fake { m -> if (m.provider == Provider.GEMINI) throw LlmException("bad key", status = 401, keyRejected = true) else reply() }
         val a = llm(fake).chat(heavy())
         assertEquals(Provider.GROQ, a.model.provider)
@@ -157,7 +160,7 @@ class FacadeTest {
         assertTrue((rests[Provider.GEMINI to "g"] ?: 0L) >= t + LlmFacadeConstants.DAY - 1)
     }
 
-    @Test fun shortRestWaitsOnceAndExhaustedErrorOmitsOrgId() = runBlocking {
+    @Test fun shortRestWaitsOnceAndExhaustedErrorOmitsOrgId(): Unit = runBlocking {
         keyList.remove(Provider.GEMINI)
         keyList[Provider.GROQ] = listOf(KeyOption("a", "Groq A", "org:1"))
         var calls = 0
@@ -181,7 +184,7 @@ class FacadeTest {
         assertFailsWith<IllegalStateException> { runBlocking { llm(Fake { throw IllegalStateException("graph down") }).chat(heavy()) } }
     }
 
-    @Test fun walkTriesInOrderAndChatCompactsEarlierToolResults() = runBlocking {
+    @Test fun walkTriesInOrderAndChatCompactsEarlierToolResults(): Unit = runBlocking {
         val tried = ArrayList<ModelRef>()
         val r = llm(Fake { reply() }).walk(heavy(), limit = 3) { c -> tried += c.model; if (tried.size < 2) throw busy else c.model }
         assertEquals(2, tried.size)

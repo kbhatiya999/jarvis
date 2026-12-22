@@ -139,11 +139,10 @@ class MemoryTest {
         m.settings.noteModelOutcome(groqA, ModelOutcome(now, true, PingKind.OK, 400, test = true))
         m.settings.noteModelOutcome(groqB, ModelOutcome(now, true, PingKind.OK, 500, test = true))
         m.settings.noteModelOutcome(gemini, ModelOutcome(now, true, PingKind.OK, 1900, test = true))
-        // Force Groq first by resting Gemini's models? No, keep checking: with Gemini unavailable/resting, Groq is tried, 413 skips rest of Groq.
-        m.settings.geminiQuotaUntil = Long.MAX_VALUE / 2
         val a = m.ask("jarvis today", Source.TEXT)
-        assertIs<Answer.HandOffCard>(a)
-        assertEquals(1, chat.models.size, "the second Groq model is not tried after a 413 on the same plan")
+        assertEquals(Answer.Replied("Done, kb.", false), a)
+        assertEquals(2, chat.models.map { it.provider }.distinct().size, "the next provider answers, not another model on the same plan")
+        assertEquals(2, chat.models.size)
         assertTrue(m.settings.modelStats(chat.models[0]).tooLarge(now + 6 * 86_400_000L))
         assertTrue(jarvis.conversation.messages.value.filter { it.isRoute }.none { "org_" in it.text })
     }

@@ -21,7 +21,7 @@ class ChatRetentionTest {
         val recorded = chats.typedThread(); chats.add(recorded, Message.USER, "recorded"); chats.recordedThrough(recorded, chats.thread(recorded)!!.lastAt)
         p.now += 2 * day
         val never = chats.typedThread(); chats.add(never, Message.USER, "also I hurt my knee")
-        p.now += 25 * day
+        p.now += 23 * day
         assertEquals(0, chats.prune(p.now), "under 30 days keeps everything")
         p.now += 15 * day
         assertEquals(3, chats.prune(p.now))

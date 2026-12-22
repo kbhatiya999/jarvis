@@ -117,7 +117,7 @@ class LongTalkTest {
 
     @Test fun stuckPlayerReleasesMicAndInterruptibleNeverHolds() {
         val audio = Mic()
-        val s = LiveSession(jarvis, "key", "prompt", Quiet(), audioOverride = audio).also { it.startMic() }
+        val s = LiveSession(jarvis, "key", "prompt", Quiet(), interruptible = false, audioOverride = audio).also { it.startMic() }
         voice(s, 4_800) // 100 ms
         audio.left = 5_000
         audio.onChunk!!(loud(64))

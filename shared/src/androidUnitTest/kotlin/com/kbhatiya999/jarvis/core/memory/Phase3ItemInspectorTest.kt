@@ -56,7 +56,13 @@ class Phase3ItemInspectorTest {
     }
 
     @Test fun toolsShowScreenResolvesItemCodeViaShowItem() {
-        val (jarvis, m) = setup()
+        val jarvis = Jarvis.setUp(FakePlatform(1_000_000_000_000L)) // Tools reads the shared Jarvis's own memory
+        val m = jarvis.memory
+        m.settings.apply {
+            connectionMode = ConnectionMode.PASSWORD
+            neo4jUrl = "neo4j+s://test.databases.neo4j.io"; neo4jDatabase = "neo4j"; neo4jUser = "neo4j"; neo4jPassword = "pw"; graphReady = true
+        }
+        m.catalogue.value = Catalogue.Saved(items = listOf(CatalogueEntry("t12", listOf("Task"), "File quarterly taxes", "Work", "active", code = "TASK-12")), readAt = jarvis.platform.nowMillis(), connection = conn)
         val tools = Tools(jarvis)
         var out: JsonObject? = null
         tools.call(Tools.SHOW_SCREEN, buildJsonObject {

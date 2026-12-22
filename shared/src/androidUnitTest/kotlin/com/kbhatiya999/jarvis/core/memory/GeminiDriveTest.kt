@@ -1,5 +1,7 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
 import com.kbhatiya999.jarvis.core.FakePlatform
 import com.kbhatiya999.jarvis.core.Jarvis
 import com.kbhatiya999.jarvis.core.memory.GeminiDrive as D
@@ -27,6 +29,7 @@ class GeminiDriveTest {
         val jarvis = Jarvis.fresh(FakePlatform())
         val graph = FakeGraph { _, _, w -> if (w) qr(listOf("id"), listOf("cap-1")) else qr(emptyList()) }
         val m = Memory(jarvis, graph, FakeChat()).also { it.settings.inboxWall = true }
+        m.scope = CoroutineScope(Dispatchers.Unconfined)
         m.settings.apply {
             clearWaiting()
             connectionMode = ConnectionMode.PASSWORD; neo4jUrl = "neo4j+s://test.databases.neo4j.io"; neo4jUser = "neo4j"; neo4jPassword = "pw"
@@ -37,7 +40,7 @@ class GeminiDriveTest {
         assertEquals("Kept in your inbox: Gemini files it.", line)
         val write = graph.calls.single { it.third && it.first == Inbox.STATEMENT }
         val transcript = (write.second["transcript"] as JsonPrimitive).content
-        assertTrue(transcript.length <= D.SHARED_MAX_CHARS + 20, "trimmed to limit: ${transcript.length}")
+        assertTrue(transcript.count { it == 'x' } < D.SHARED_MAX_CHARS, "trimmed to the limit, plus only the capture's own heading: ${transcript.length}")
         assertTrue(m.settings.waiting().isEmpty())
     }
 

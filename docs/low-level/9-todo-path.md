@@ -14,7 +14,7 @@ Everything below builds for Android and the iOS shared targets. **No test was co
 | D5 | Reads and the write outbox are behind ports (`122/1.1`, `124/1.1`); commands still carry database statements |
 | D6 | First slices only: journal, cards, queue flush (`126/1.1`) |
 | D7 | Only `freellm` (`125/1.1`); `core-coach` is not split |
-| D8 | Not started |
+| D8 | Mostly done (`127/1.1`): the text-pinning tests are removed or remade; 8 files still read files as text |
 | H1–H3, M1, S1–S3 | Done (`114/1.1`–`118/1.1`, `121/1.1`); M1 covers microphone and notifications |
 | G1–G4 | Done (`120/1.1`); the "Reach me" and "Run on this phone" rows remain |
 | P2 | One "Needs you" item on the coach screen (`117/1.1`) |

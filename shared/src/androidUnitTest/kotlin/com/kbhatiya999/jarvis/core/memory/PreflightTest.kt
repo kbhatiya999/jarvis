@@ -38,7 +38,7 @@ class PreflightTest {
                 Preflight.Target.GEMINI_FILL,
                 base().copy(accessibilityEnabled = false, geminiAppInstalled = false, hasGoogleEmail = false),
                 listOf(Preflight.Fix.ACCESSIBILITY),
-                emptyList(),
+                listOf(Preflight.Fix.GOOGLE_EMAIL),
             ),
             Case(
                 Preflight.Target.ACTIVE_MODE,

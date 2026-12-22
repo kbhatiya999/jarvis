@@ -100,3 +100,4 @@ This folder holds numbered plans currently in progress under `AGENTS.md`. Histor
 | [124-storage-port-rest.md](124-storage-port-rest.md) | Readers and the write outbox go through domain ports. (`124/1.1`). |
 | [125-module-leaks.md](125-module-leaks.md) | Modules stop re-exporting their adapters. (`125/1.1`). |
 | [126-memory-use-cases.md](126-memory-use-cases.md) | The first use cases move out of the one Memory object (`126/1.1`). |
+| [127-test-cut.md](127-test-cut.md) | The test suite cut to core behaviour (`127/1.1`). |

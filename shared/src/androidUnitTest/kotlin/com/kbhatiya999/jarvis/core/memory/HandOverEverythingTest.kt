@@ -109,7 +109,7 @@ class HandOverEverythingTest {
     }
 
     @Test fun whatDoesNotFitStaysInTheTrayAndIsReported() = runBlocking<Unit> {
-        val r = rig(raw = 3, journal = 1, basicsAtMs = 1L)
+        val r = rig(raw = 3, journal = 1, basicsAtMs = FakePlatform().now - 60_000L)
         repeat(105) { r.m.settings.addWaiting(TrayItem("t$it", "ask number $it", r.t0 + it, Source.TEXT, "deep", emptyList(), null)) }
         val note = r.m.handOffBacklog()
         val left = r.m.settings.waiting()
