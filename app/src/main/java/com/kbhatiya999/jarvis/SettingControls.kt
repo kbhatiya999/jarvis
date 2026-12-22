@@ -136,28 +136,66 @@ internal object SettingCatalog {
                 SettingsMerged.SpeakAloud.entries.map { it to it.label }, now, last,
             ) { now = it; active.speakAloud = it }
         },
-        // 111/1.8 Stopgap Martin James voice (on-device voice converter, models pushed to voice-rvc).
+        // 111/1.8, 111/1.11 Martin James voice: fast direct voice (sherpa-onnx Piper/VITS) or slower voice converter.
         SettingEntry("martin-voice", "Proactive", "Martin James voice", "Quiet & voice") { vm, last ->
             val context = LocalContext.current
             var on by remember { mutableStateOf(MartinVoice.enabled(context)) }
-            val filesReady = remember { RvcEngine.available(context) }
+            var mode by remember { mutableStateOf(Speaker.mode(context)) }
+            val voices = remember { DirectVoice.voices(context) }
+            var selectedVoice by remember { mutableStateOf(DirectVoice.selectedVoice(context) ?: "") }
+            val directReady = voices.isNotEmpty()
+            val converterReady = remember { RvcEngine.available(context) }
             val look = LocalLook.current
             PrefSwitch(
                 "Martin James voice",
-                "Speak in the Martin James voice. Needs the voice files on this phone; otherwise the normal voice is used.",
+                "Speak with a local voice. Fast mode uses a direct streaming voice; Converted uses the on-device voice converter.",
                 on,
                 last,
                 below = {
                     var heard by remember { mutableStateOf("") }
                     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ChoiceRow(
+                            "Voice engine",
+                            null,
+                            listOf(
+                                Speaker.MODE_DIRECT to "Fast (direct voice)",
+                                Speaker.MODE_CONVERTED to "Converted (slower)",
+                            ),
+                            mode,
+                            last = false,
+                        ) {
+                            mode = it
+                            Speaker.setMode(context, it)
+                        }
+                        if (mode == Speaker.MODE_DIRECT && voices.isNotEmpty()) {
+                            ChoiceRow(
+                                "Voice",
+                                null,
+                                voices.map { it to it },
+                                selectedVoice,
+                                last = false,
+                            ) {
+                                selectedVoice = it
+                                DirectVoice.setSelectedVoice(context, it)
+                            }
+                        }
                         Text(
-                            if (filesReady) "Voice files found on this phone."
-                            else "Voice files not found on this phone (voice-rvc).",
+                            if (mode == Speaker.MODE_DIRECT) {
+                                if (directReady) "Direct voice files found (${voices.joinToString(", ")})."
+                                else "Direct voice files not found on this phone (voice-direct)."
+                            } else {
+                                if (converterReady) "Voice converter files found on this phone (voice-rvc)."
+                                else "Voice converter files not found on this phone (voice-rvc)."
+                            },
                             color = look.muted,
                             style = LivingType.small,
                         )
                         AppButton("Hear it now", ButtonKind.Secondary, compact = true) {
-                            heard = "Working… if the Martin James voice is on, the first time loads about 490 MB and can take a while."
+                            heard = if (on && mode == Speaker.MODE_CONVERTED) {
+                                "Working… the voice converter loads about 490 MB the first time and can take a while."
+                            } else {
+                                "Working…"
+                            }
                             Speaker.say(context, "Good morning. Let us pick one clear thing to do next.") { ok, note ->
                                 heard = (if (ok) "Played. " else "Did not play cleanly: ") + note
                             }

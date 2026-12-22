@@ -49,3 +49,6 @@ tools/persona_studio/work/
 
 # the generated on-device voice (a trained Piper model): bundled in the owner's own build, never committed
 app/src/main/assets/voice-local/
+
+# third-party binaries fetched for the on-device voice (111/1.11): never committed
+third_party/

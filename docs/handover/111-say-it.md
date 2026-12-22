@@ -107,4 +107,26 @@ Improves perceived responsiveness and playback warmth for the existing on-device
   - `event=gap gen=<n> idx=<i> gap_ms=<ms>` between the end of sentence N playback and the start of N+1.
 - **Still expensive & next step:** the dominant costs remain ContentVec fp32 (378 MB) and full-sentence system-voice synthesis before conversion begins. The next step is a direct streaming voice, which requires model downloads and the owner's explicit yes. Nothing in this change was compiled, run, or tested.
 
+## 1.11 A direct streaming voice, cited as 111/1.11
+
+The owner measured the voice-converter chain at 4.5 s first audio, about real time, and 1.3 GB RAM. This adds a direct streaming voice powered by sherpa-onnx v2.0.4 (`OfflineTts`, Piper/VITS int8) alongside the converter as a selectable mode behind the existing `Speaker` seam.
+
+- **Build (`app/build.gradle.kts`):** depends on local `third_party/sherpa/sherpa-onnx-2.0.4.aar` (git-ignored; throws a `GradleException` at configuration time if missing, pointing here). Bumped `com.microsoft.onnxruntime:onnxruntime-android` from `1.20.0` to `1.28.0` to match the AAR's bundled `libonnxruntime.so` (1.28.2), and added `packaging { jniLibs { pickFirsts += "**/libonnxruntime.so" } }`. Existing `abiFilters` (`arm64-v8a`, `armeabi-v7a`) stay unchanged.
+- **Direct backend (`SpeechBackend.kt`, `DirectVoice.kt`):**
+  - `SpeechBackend.kt` defines the shared `speak` / `beginStream` / `enqueue` / `endStream` / `stop` / `busyMs` interface implemented by both `DirectVoice.kt` and `MartinVoice.kt`, plus the shared `extractReadySentences` helper.
+  - `DirectVoice.kt` loads `OfflineTts` lazily from `context.getExternalFilesDir("voice-direct")/<voiceName>/` (`*.onnx`, `tokens.txt`, `espeak-ng-data/`) with `lengthScale = 1.15f`, `noiseScale = 0.5f`, `noiseScaleW = 0.6f`, `numThreads = availableProcessors.coerceIn(2, 4)`, `provider = "cpu"`.
+  - Streams each chunk from `generateWithCallback` directly into an `AudioTrack` (`MODE_STREAM`, `USAGE_ASSISTANT` / `CONTENT_TYPE_SPEECH`) through a stateful one-pole low-pass (~7 kHz) and fixed gain (`0.9f`), appending 250 ms of silence after each sentence. `stop()` returns `0` from the callback to halt generation immediately and flushes/stops the track.
+  - Logs key=value timings under tag `DirectVoice` (`event=stream_start`, `t_enqueue`, `cold_load_ms`, `t_first_chunk`, `first_audio_ms`, `audio_ms`, `gen_ms`, `rtf`, `gap_ms`), and falls back silently to `SystemVoice.kt` with the reason in the done note on any failure.
+  - `JarvisApp.kt` calls `DirectVoice.release()` from `onTrimMemory` on urgent memory pressure (or background when `!Speaker.active`).
+- **Seam & settings (`Speaker.kt`, `SpeakerAudio.kt`, `SettingControls.kt`):**
+  - Stored prefs in `SharedPreferences("jarvis_voice")`: `martin_voice_mode` (`"direct"` default, or `"converted"`) and `martin_voice_direct` (folder name, defaulting to the first folder alphabetically).
+  - `Speaker.selectedBackend` picks `DirectVoice.kt` when enabled, mode is `"direct"`, and `DirectVoice.available` is true; else `MartinVoice.kt` when enabled and `RvcEngine.available` is true; else `SystemVoice.kt`. `SpeakerAudio.kt` caches the chosen backend per turn and reports `maxOf(inner.remainingMs(), DirectVoice.busyMs(), MartinVoice.busyMs())`.
+  - Extended the existing `martin-voice` entry in `SettingControls.kt` with a `ChoiceRow` "Voice engine" (`Fast (direct voice)` / `Converted (slower)`), a `ChoiceRow` "Voice" listing `DirectVoice.voices(context)` in Fast mode, a status line showing files found for the selected engine, and "Hear it now" calling `Speaker.say`.
+- **Downloads & push (`third_party/` is git-ignored):**
+  - `https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar` (58,117,176 bytes) -> `third_party/sherpa/sherpa-onnx-2.0.4.aar`.
+  - `https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-<kristin|norman|kusal>-medium-int8.tar.bz2` (20,882,061, 20,987,233, and 21,044,470 bytes) extracted under `third_party/voices/<kristin|norman|kusal>/`.
+  - Push to the phone with `mise run tilt:voices-push` (`scripts/voices-push.sh`, `mise.toml`, `Tiltfile`). Copies each voice as `model.onnx`, `tokens.txt`, and `espeak-ng-data/` into `/sdcard/Android/data/com.kbhatiya999.jarvis/files/voice-direct/<name>/`.
+- **Licences:** sherpa-onnx is Apache-2.0. Each Piper voice carries its own training-data licence (unchecked). `espeak-ng-data` is GPL-3.0, so this is only for the owner's own build.
+- **Status:** nothing was compiled, run, or tested; the first-audio target of under 0.5 s is unmeasured.
+
 Measured on the Pixel (2026-12-22, first test after 1.10, from `jarvis.log`): one 42-character line took `first_audio_ms=4508` (system voice render 860 ms, converter load 1.1 s once per process, convert 3.5 s for 2.4 s of audio, so a real-time factor of about 1.5 cold and about 1.0 warm in the earlier test). The converter runs at about real time, so sentence after sentence cannot stay ahead of playback; resident memory is about 1.3 GB (PSS). Conclusion: a direct streaming voice is needed for low latency (the plan in 1.11, awaiting the owner's yes to the downloads). The app writes `MartinVoice` lines to its own log file (`files/logs/jarvis.log` in the app's folder), not to logcat.
