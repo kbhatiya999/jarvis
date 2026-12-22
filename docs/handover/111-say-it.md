@@ -137,3 +137,7 @@ The owner wants to hear the final product before building it so they can lock th
 ## 1.14 The reference recording on the Audition page, cited as 111/1.14
 
 The Audition page (`tools/persona_studio/features/audio/ui.py`) now has a fourth player, "Reference", first in the row: the audio of the sample video the owner shared, played as it is (no model made it), so the three voices can be heard against the feel to aim for. The file is `tools/persona_studio/reference/reference_speech.wav` (mono, 44.1 kHz, 58 s, extracted with ffmpeg) and the folder is git-ignored: it is a recording of a real person and is never committed or used as training data. If the file is missing the column says where to put it. Nothing run or tested beyond compiling.
+
+## 1.15 The stock-voice engine is removed, cited as 111/1.15
+
+The owner does not want public stock voices: the voice must come from their own voice model. Commit b5a663b (1.11: sherpa-onnx, three stock Piper voices, a Fast/Converted engine choice, `scripts/voices-push.sh`) was reverted, the downloaded files under `third_party/` were deleted and the `voice-direct` folder on the phone was removed. The converter route (1.8 to 1.10) stays. Where 1.10 and the paragraph on the app side of 1.7 mention a direct engine, read them as superseded: nothing from 1.11 exists now.
