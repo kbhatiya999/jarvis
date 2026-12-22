@@ -42,6 +42,10 @@ case "${1:-}" in
     name="$(cat ../../.tilt-inputs/model-name 2>/dev/null || true)"
     [ -z "$zip" ] || [ -f "$zip" ] || { echo "No such zip: $zip" >&2; exit 1; }
     cd bruno && exec bru run distill --env local ${zip:+--env-var "model_zip=$zip"} ${name:+--env-var "model_name=$name"} ;;
+  voice-dataset)
+    # 111/1.3 make a voice dataset from typed lines through the running Studio (bruno/voice): plain voice, then the voice model
+    curl -fsS http://127.0.0.1:7860 >/dev/null || { echo "The Studio is not running: mise run tilt:studio" >&2; exit 1; }
+    cd bruno && exec bru run voice --env local ;;
   pack)
     # 77/1.7 build the MJ pack through the running Studio (bruno/pack), then put it in Downloads and on the phone
     curl -fsS http://127.0.0.1:7860 >/dev/null || { echo "The Studio is not running: mise run tilt:studio" >&2; exit 1; }

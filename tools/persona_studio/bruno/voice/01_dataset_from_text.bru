@@ -1,0 +1,26 @@
+meta {
+  name: make a voice dataset from the starter lines
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{studio}}/gradio_api/call/ui_distill_dataset_from_text
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "data": ["{{dataset_name}}", "{{model_name}}", "{{base_voice}}", 0, 0.5, "rmvpe", ""]
+  }
+}
+
+script:pre-request {
+  bru.setVar("dataset_name", bru.getEnvVar("dataset_name") || "coach_en");
+  bru.setVar("base_voice", bru.getEnvVar("base_voice") || "Samantha  (en_US)");
+}
+
+script:post-response {
+  bru.setVar("event_id", res.getBody().event_id);
+}

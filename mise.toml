@@ -274,6 +274,10 @@ scripts/tilt-input.sh model-name "${usage_name:-}"
 scripts/tilt-run.sh studio-distill
 '''
 
+[tasks."tilt:studio-voice-dataset"]
+description = "Make a voice dataset from the starter lines through the running Studio (Bruno voice flow; uses model_name, dataset_name, base_voice from bruno/environments/local.bru)"
+run = "scripts/tilt-run.sh studio-voice-dataset"
+
 [tasks."tilt:studio-pack"]
 description = "Build the MJ pack through the running Studio (Bruno flow) and push mj.zip to the phone"
 run = "scripts/tilt-run.sh studio-pack"
@@ -305,6 +309,11 @@ run = "scripts/studio.sh validate"
 hide = true
 description = "Bruno flow: upload a voice model zip and add it (Studio must be running)"
 run = "scripts/studio.sh distill"
+
+[tasks."studio:voice-dataset"]
+hide = true
+description = "Bruno flow: make a voice dataset from typed lines (Studio must be running)"
+run = "scripts/studio.sh voice-dataset"
 
 [tasks."studio:pack"]
 hide = true

@@ -188,6 +188,19 @@ def build(ctx) -> None:
         dd = picker(loads, "converted", "Converted datasets")
         go.click(h.convert_all, [name, *inputs], [out, dd], api_name="ui_distill_convert_all")
         stop.click(h.stop_conversion, None, out, api_name="ui_distill_stop_convert")
+        with gr.Accordion("Or make a dataset from typed lines (no recordings needed)", open=False):
+            gr.Markdown("A plain voice on this Mac reads each line, then the voice model re-speaks it. One line per clip. The starter lines are original coach sentences. Piper voices are usually tuned on 1000 clips or more, so add more lines for a better voice.")
+            tname = gr.Textbox(label="Name of the new dataset")
+            tmodel = picker(loads, "models", "Voice model")
+            tbase = gr.Dropdown(h.mac_voices(), value=None, label="Plain voice that reads the lines (this Mac's own voices)")
+            with gr.Row():
+                tpitch = gr.Number(value=0, precision=0, label="Pitch shift (semitones)")
+                tindex = gr.Slider(0.0, 1.0, value=0.5, step=0.05, label="Index rate")
+                tf0 = gr.Dropdown(list(distill.F0_METHODS), value=distill.F0_METHODS[0], label="Pitch method")
+            tlines = gr.Textbox(label="Lines (one per clip)", lines=10, value=h.starter_text())
+            tgo = gr.Button("Make the dataset", variant="primary")
+            tout = result_box()
+            tgo.click(h.dataset_from_text, [tname, tmodel, tbase, tpitch, tindex, tf0, tlines], [tout, dd], api_name="ui_distill_dataset_from_text")
         delete_block("converted", dd)
 
     def train():

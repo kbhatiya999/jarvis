@@ -643,6 +643,70 @@ def say_in_voice(model, text, base, pitch, index_rate, f0_method):
     return str(plain), str(out), log.result(f"model: {pth}\nconverted with: {voice.format_command(distill.convert_command(root(), jobs), {})}")
 
 
+# ---- 5b A dataset from typed lines: plain voice reads each line, the voice model re-speaks it (no recordings needed)
+
+CORPUS = Path(__file__).resolve().parents[2] / "voice" / "corpus_coach_en.txt"
+
+
+def starter_text() -> str:
+    try:
+        return CORPUS.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+@guard
+def dataset_from_text(name, model, base, pitch, index_rate, f0_method, lines):
+    """One line per clip. Writes converted/<name>/ (wavs, metadata.csv) like Convert all, so it can be checked and trained on (step 6)."""
+    rows = [" ".join(x.split()) for x in ((lines or "").strip() or starter_text()).splitlines()]  # empty = the starter lines (the Bruno flow sends none)
+    rows = [x for x in rows if x]
+    if len(rows) < distill.MIN_CLIPS:
+        raise distill.DistillError(f"Give at least {distill.MIN_CLIPS} lines (one per line). Piper voices need far more for a good result.")
+    if not model:
+        raise distill.DistillError("Pick a voice model (add one on step 3). None is preselected.")
+    if not base:
+        raise distill.DistillError("Pick the plain voice that reads the lines first.")
+    pth, idx, prov = distill.model_files(root(), model)
+    cfg = {**distill.settings(root() / "models" / model, model, prov, pitch, index_rate, f0_method), "source": "typed lines", "base_voice": base.split("  (")[0]}
+    folder = root() / "converted" / distill.safe_name(name)
+    record = folder / "convert.json"
+    if folder.exists():
+        try:
+            old = json.loads(record.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise distill.DistillError(f"{folder} exists but has no convert.json. Pick another name.") from None
+        if old != cfg:
+            raise distill.DistillError(f"{folder} was made with different settings ({record}). Pick another name, so voices are not mixed.")
+    distill.require_engine(root(), "rvc")
+    distill.require_base_files(root())
+    log = FileLog(FEATURE)
+    (folder / "wavs").mkdir(parents=True, exist_ok=True)
+    (folder / "plain").mkdir(exist_ok=True)
+    if not record.is_file():
+        distill.write_json(record, cfg, log, "settings of this dataset")
+    distill.write_json(folder / "text.json", {"lines": rows}, log, "the typed lines")
+    clips = []
+    for i, text in enumerate(rows, 1):
+        stem = f"line_{i:04d}"
+        plain = folder / "plain" / f"{stem}.wav"
+        clips.append((stem, plain, text))
+        if plain.is_file() or (folder / "wavs" / f"{stem}.wav").is_file():
+            continue
+        tmp = folder / "plain" / f"{stem}.txt"
+        tmp.write_text(text + "\n", encoding="utf-8")
+        cmd = ["say", "-v", cfg["base_voice"], "-o", str(plain), "--file-format=WAVE", "--data-format=LEI16@22050", "-f", str(tmp)]
+        proc = RUN(cmd, {}, str(folder))
+        tmp.unlink(missing_ok=True)
+        if proc.returncode != 0 or not plain.is_file():
+            raise distill.DistillError(f"The Mac could not read line {i} (exit {proc.returncode}): {voice._text_tail(proc.stderr)}")
+        log("create", plain, f"line {i} read by the plain voice")
+        yield f"reading line {i} of {len(rows)}", gr.update()
+    done = total = 0
+    for done, total, last in _convert(folder, pth, idx, cfg, clips, prov, log):
+        yield f"converting {done} of {total}  ({folder})", gr.update()
+    yield log.result(f"Dataset complete: {done} of {total} clips in {folder}. Next: step 6, check it and train."), dropdown("converted")
+
+
 # ---- delete (asks first)
 
 @guard

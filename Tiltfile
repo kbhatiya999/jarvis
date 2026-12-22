@@ -145,6 +145,7 @@ local_resource(
 task_step('studio-test', 'studio:test', ['persona'])
 task_step('studio-validate', 'studio:validate', ['persona'])
 task_step('studio-distill', 'studio:distill', ['persona'])
+task_step('studio-voice-dataset', 'studio:voice-dataset', ['persona'])
 task_step('studio-pack', 'studio:pack', ['persona'])
 
 # ---- confirmation & input buttons
