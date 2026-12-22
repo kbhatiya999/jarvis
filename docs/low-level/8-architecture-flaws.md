@@ -9,18 +9,27 @@ screens are adapters that depend on the domain, through ports the domain defines
 
 | # | Flaw | Evidence | Why it hurts | Status |
 |---|---|---|---|---|
-| A1 | **The domain is not protected at the core** | `core-coach`, where the rules live, depends on `freellm`, Ktor and cryptography, and holds `Neo4jClient`, `McpOAuth` and Gemini code. 91 of its files mention Gemini, 26 Neo4j | A vendor change reaches into the rules; the rules cannot be read or changed alone | Open |
-| A2 | **No domain model of its own** | 35 of 100 files in `core-coach/.../memory` handle `JsonObject`; the vocabulary is strings in `Contract` | The shape of storage is the shape of the rules | Open |
+| A1 | **The domain is not protected at the core** | `core-coach`, where the rules live, depends on `freellm`, Ktor and cryptography; 10 of its files import the model library and 4 import Ktor. It holds `Neo4jClient`, `McpOAuth` and Gemini code | A vendor change reaches into the rules; the rules cannot be read or changed alone | Open |
+| A2 | **No domain model of its own** | 35 of 112 files in `core-coach/.../memory` handle `JsonObject`; the vocabulary is strings in `Contract` | The shape of storage is the shape of the rules | Open |
 | A3 | **The storage port leaks** | `GraphStore.run(statement, params: JsonObject, write)` takes Cypher. Callers write database queries | Not a port: swapping or faking the store means understanding Cypher | Open |
 | A4 | **One object does everything** | `Memory.kt` is 2,345 lines, with about 350 `fun Memory.x` extensions in 19 files | No boundary between use cases; any part can touch any state | Open |
 | A5 | **Screens reach inside** | 51 files in `app` call `Memory` or its settings directly. The new `OrbPanel` does too | No application layer; each screen repeats the rule | Open |
 | A6 | **Speaking has no single way out** | The voice checks sit in `senses`, `cantSpeak`, `allowedNow` and `startTalkFromBackground` | One path gets missed: "Headphones only" does not hold reminders | Open |
-| A7 | **Tests pin the text of the code** | 41 test files read source files as strings | Moving code to fix A1 to A5 fails tests although behaviour is the same | Open |
+| A7 | **Tests pin the text of the code** | At least 41 test files read source files as strings | Moving code to fix the others fails tests although behaviour is the same | Open |
+| A8 | **Skill knowledge is written as database queries** | `SkillParts.kt` (789 lines) states PARA and GTD rules inside Cypher statements sent to Gemini | The domain cannot be read, checked or reused without Neo4j and Gemini | Open |
+| A9 | **One catch-all module, and it leaks** | `core-coach` holds memory, agent, prompts, setup and stage code; `shared` re-exports every module as `api`, so `MemoryScreen` calls `McpOAuth` directly | Nothing stops a screen or adapter from depending on anything | Open |
+
+## What counts as the domain
+
+| Part | Standing |
+|---|---|
+| The skills: PARA, GTD, what may be written and how | **Agreed** (owner: "after all that is also the domain"). Packaging and sending them to Gemini is an adapter |
+| Graph vocabulary (`Contract`), now-ranking and anchor math, readiness checks, review triage, when Jarvis may speak, privacy rules, coaching rules inside prompts | Proposed |
 
 ## What is already right
 
-`NowPicker`, `Methodology` and `AttentionDetector` import no HTTP, database or vendor code. Ports exist (`Platform`, `KeyValueStore`,
-`Scheduler`, `ProactiveHost`, `HandOffHost`). The work is to finish the boundary, not to start again.
+`Methodology` and `AttentionDetector` import no HTTP, database or vendor code. `NowPicker` imports none directly, but it takes `WorkingSet`,
+which imports `GraphStore` and JSON. Ports exist (`Platform`, `KeyValueStore`, `Scheduler`, `ProactiveHost`, `HandOffHost`).
 
 ## A direction to discuss (not agreed)
 
@@ -32,8 +41,15 @@ screens are adapters that depend on the domain, through ports the domain defines
              domain: GTD, PARA, coaching rules, own types   (no Ktor, no JSON, no vendor)
 ```
 
-First step would be a `domain` module with no dependencies, starting with `NowPicker` and its types. The compiler then keeps the boundary.
+**First step (revised after review):** free `NowPicker` where it stands. Give it its own small input types in place of `WorkingSet`,
+`ReadyChecks.Source` and `Contract`, with a mapper beside the store. Only then move it into a `domain` module with no dependencies, so the
+compiler keeps the boundary. Moving it first would drag JSON and the store along.
 
 ## Questions open with you
 
-1. What counts as the domain: GTD, PARA and coaching only, or also the memory rules (what Gemini may write, what is private)?
+1. Should each skill rule be written once in the domain, with the Gemini skill text and the app's checks both generated from it?
+
+## Reviews
+
+- 2026-12-22, agy (read-only): confirmed A1 to A7, corrected the counts in A1, A2 and A7, found that `NowPicker` is less free than claimed,
+  and added A9. It puts privacy and write rules in the domain, enforced by the adapters.
