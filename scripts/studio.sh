@@ -62,6 +62,26 @@ case "${1:-}" in
     # 111/1.6 write the exported voice's phone files into the app's git-ignored assets (bruno/voice-phone)
     curl -fsS http://127.0.0.1:7860 >/dev/null || { echo "The Studio is not running: mise run tilt:studio" >&2; exit 1; }
     cd bruno && exec bru run voice-phone --env local ;;
+  voice-rvc)
+    # 111/1.7 export the voice converter and ContentVec to ONNX under work/distill/phone/rvc (bruno/voice-rvc)
+    curl -fsS http://127.0.0.1:7860 >/dev/null || { echo "The Studio is not running: mise run tilt:studio" >&2; exit 1; }
+    cd bruno && exec bru run voice-rvc --env local ;;
+  voice-rvc-push)
+    # 111/1.7 push the exported voice converter files to the phone's app folder (adb)
+    src="work/distill/phone/rvc"
+    dest="/sdcard/Android/data/com.kbhatiya999.jarvis/files/voice-rvc"
+    for f in generator.onnx contentvec.onnx rvc.json; do
+      [ -f "$src/$f" ] || { echo "Missing $src/$f: run mise run tilt:studio-voice-rvc first." >&2; exit 1; }
+    done
+    adb="${ANDROID_HOME:?run via mise}/platform-tools/adb"
+    phone="$("$adb" devices | awk 'NR>1 && $2=="device" && $1 !~ /^emulator-/ {print $1; exit}')"
+    [ -n "$phone" ] || { echo "No phone connected, so nothing was pushed (mise run tilt:phone-connect)." >&2; exit 1; }
+    "$adb" -s "$phone" shell mkdir -p "$dest"
+    for f in generator.onnx contentvec.onnx rvc.json; do
+      "$adb" -s "$phone" push "$src/$f" "$dest/$f" >/dev/null
+      size="$(wc -c < "$src/$f" | tr -d ' ')"
+      echo "$f: $size bytes"
+    done ;;
   pack)
     # 77/1.7 build the MJ pack through the running Studio (bruno/pack), then put it in Downloads and on the phone
     curl -fsS http://127.0.0.1:7860 >/dev/null || { echo "The Studio is not running: mise run tilt:studio" >&2; exit 1; }
@@ -75,5 +95,5 @@ case "${1:-}" in
     phone="$("$adb" devices | awk 'NR>1 && $2=="device" && $1 !~ /^emulator-/ {print $1; exit}')"
     if [ -n "$phone" ]; then "$adb" -s "$phone" push "$zip" /sdcard/Download/mj.zip
     else echo "No phone connected, so nothing was pushed (mise run tilt:phone-connect)." >&2; exit 1; fi ;;
-  *) echo "usage: scripts/studio.sh serve|stop|restart|test|api|validate|distill|pack" >&2; exit 2 ;;
+  *) echo "usage: scripts/studio.sh serve|stop|restart|test|api|validate|distill|voice-dataset|voice-base|voice-train|voice-export|voice-phone|voice-rvc|voice-rvc-push|pack" >&2; exit 2 ;;
 esac

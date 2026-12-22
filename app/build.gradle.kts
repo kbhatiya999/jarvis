@@ -79,4 +79,6 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
     implementation("androidx.window:window:1.3.0")
+    // 111/1.8 On-device voice converter runtime (models are pushed separately, never bundled in the APK).
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
 }

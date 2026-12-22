@@ -288,6 +288,12 @@ def build(ctx) -> None:
             pgo = gr.Button("Prepare for the app")
             pout = result_box()
             pgo.click(lambda v: h.prepare_phone(v, "Martin James"), voices, pout, api_name="ui_distill_prepare_phone")
+        with gr.Accordion("Put the voice converter on the phone (stopgap)", open=False):
+            gr.Markdown("Exports the selected voice model and ContentVec embedder to ONNX under `work/distill/phone/rvc/` (git-ignored). ContentVec in fp32 is roughly 360 MB, so push it to the phone's app folder instead of bundling it in the APK.")
+            rmodel = picker(loads, "models", "Voice model")
+            rgo = gr.Button("Export voice converter for the phone")
+            rout = result_box()
+            rgo.click(h.prepare_phone_rvc, rmodel, rout, api_name="ui_distill_prepare_phone_rvc")
         with gr.Accordion("Bring in a Piper voice made elsewhere", open=False):
             gr.Markdown("A Piper voice is two files, a .onnx and its .json. They are copied into the studio's export folder; the originals are not changed.")
             name = gr.Textbox(label="Name (letters, digits, - and _)")

@@ -294,6 +294,14 @@ run = "scripts/tilt-run.sh studio-voice-export"
 description = "Write the exported voice's phone files into app/src/main/assets/voice-local (git-ignored) through the running Studio (Bruno voice-phone flow)"
 run = "scripts/tilt-run.sh studio-voice-phone"
 
+[tasks."tilt:studio-voice-rvc"]
+description = "Export the voice converter and ContentVec to ONNX under tools/persona_studio/work/distill/phone/rvc/ (git-ignored) through the running Studio (Bruno voice-rvc flow)"
+run = "scripts/tilt-run.sh studio-voice-rvc"
+
+[tasks."tilt:studio-voice-rvc-push"]
+description = "Push generator.onnx, contentvec.onnx and rvc.json from tools/persona_studio/work/distill/phone/rvc/ to the phone's app folder"
+run = "scripts/tilt-run.sh studio-voice-rvc-push"
+
 [tasks."tilt:studio-pack"]
 description = "Build the MJ pack through the running Studio (Bruno flow) and push mj.zip to the phone"
 run = "scripts/tilt-run.sh studio-pack"
@@ -350,6 +358,16 @@ run = "scripts/studio.sh voice-export"
 hide = true
 description = "Bruno flow: prepare the voice for the phone app (Studio must be running)"
 run = "scripts/studio.sh voice-phone"
+
+[tasks."studio:voice-rvc"]
+hide = true
+description = "Bruno flow: export the voice converter to ONNX (Studio must be running)"
+run = "scripts/studio.sh voice-rvc"
+
+[tasks."studio:voice-rvc-push"]
+hide = true
+description = "Push the exported voice converter files to the phone's app folder via adb"
+run = "scripts/studio.sh voice-rvc-push"
 
 [tasks."studio:pack"]
 hide = true

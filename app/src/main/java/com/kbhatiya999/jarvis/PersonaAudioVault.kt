@@ -24,6 +24,7 @@ object PersonaAudioVault {
     private var player: MediaPlayer? = null
     private var stopRunnable: Runnable? = null
     private var tts: TextToSpeech? = null
+    private var martinActive = false
     private var clipIndex = 0
 
     data class AudioClip(
@@ -114,6 +115,15 @@ object PersonaAudioVault {
     }
 
     private fun speakTts(context: Context, text: String, rate: Float, pitch: Float, onStatus: (String) -> Unit) {
+        if (MartinVoice.enabled(context) && RvcEngine.available(context)) {
+            martinActive = true
+            onStatus("Martin James voice: \"$text\"")
+            MartinVoice.speak(context, text) { ok, note ->
+                martinActive = false
+                onStatus(if (ok) "Martin James voice: \"$text\"" else "Martin James voice fallback ($note): \"$text\"")
+            }
+            return
+        }
         tts?.shutdown()
         tts = TextToSpeech(context.applicationContext) { status ->
             val engine = tts ?: return@TextToSpeech
@@ -142,6 +152,10 @@ object PersonaAudioVault {
             try { it.release() } catch (_: Exception) {}
         }
         player = null
+        if (martinActive) {
+            martinActive = false
+            MartinVoice.stop()
+        }
     }
 
     private fun scanLocalAudio(context: Context, treeUriStr: String): List<AudioClip> = try {

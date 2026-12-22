@@ -67,6 +67,7 @@ fun SpeakUpScreen(vm: JarvisViewModel) {
             SettingRow("active-mode", vm)
             SettingRow("pace", vm)
             SettingRow("speak-aloud", vm)
+            SettingRow("martin-voice", vm)
             SettingRow("my-day", vm, last = true)
         }
 

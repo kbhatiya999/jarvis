@@ -714,6 +714,8 @@ def dataset_from_text(name, model, base, pitch, index_rate, f0_method, lines):
 
 PHONE_ASSETS = Path(__file__).resolve().parents[4] / "app" / "src" / "main" / "assets" / "voice-local"
 PREPARE_PHONE = Path(__file__).resolve().parents[2] / "voice" / "prepare_phone.py"
+EXPORT_RVC_ONNX = Path(__file__).resolve().parents[2] / "voice" / "export_rvc_onnx.py"
+PHONE_RVC_FILES = ("generator.onnx", "contentvec.onnx", "rvc.json")
 
 
 @guard
@@ -738,6 +740,32 @@ def prepare_phone(voice_name, display_name):
         log("update", out / name, f"prepared from {onnx.name} for the phone app")
     log("update", out / "espeak-ng-data", "copied from the Piper install (folder)")
     return log.result(f"Ready for the app build: {out}\nsize of model.onnx: {(out / 'model.onnx').stat().st_size} bytes. It is git-ignored; the next app build bundles it.")
+
+
+@guard
+def prepare_phone_rvc(model_name):
+    """Export the selected RVC v2 voice model and ContentVec embedder to ONNX under work/distill/phone/rvc/ (git-ignored)."""
+    if not model_name:
+        raise distill.DistillError("Pick a voice model (add one on step 3). None is preselected.")
+    r = root()
+    pth, _, _ = distill.model_files(r, model_name)
+    distill.require_engine(r, "rvc")
+    distill.require_base_files(r)
+    out = r / "phone" / "rvc"
+    out.mkdir(parents=True, exist_ok=True)
+    existed = {name: (out / name).exists() for name in PHONE_RVC_FILES}
+    cmd = [str(distill.venv_python(r, "rvc")), str(EXPORT_RVC_ONNX), "export", str(pth), str(r / "engine"), str(out)]
+    proc = RUN(cmd, {}, str(r))
+    missing = [name for name in PHONE_RVC_FILES if not (out / name).is_file()]
+    if proc.returncode != 0 or missing:
+        raise distill.DistillError(f"Export failed (exit {proc.returncode}): {voice._text_tail(proc.stderr or proc.stdout)}")
+    log = FileLog(FEATURE)
+    lines = ["Ready for phone push (under work/, git-ignored):"]
+    for name in PHONE_RVC_FILES:
+        p = out / name
+        log("update" if existed[name] else "create", p, "exported ONNX voice converter file for the phone")
+        lines.append(f"{name}: {p.stat().st_size} bytes")
+    return log.result("\n".join(lines))
 
 
 # ---- delete (asks first)

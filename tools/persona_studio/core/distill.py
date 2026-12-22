@@ -72,6 +72,7 @@ PIPER_FILES = (
 )
 
 RVC_PACKAGES = ("torch==2.7.1", "torchaudio==2.7.1", "transformers>=4.44,<5", "numpy>=1.23,<2.4", "librosa>=0.10,<0.12",
+                "onnx==1.17.0", "onnxruntime==1.20.1",  # 111/1.7 the phone export of the voice converter
                 f"fast-rvc-inference @ git+https://github.com/danielcimento/fast-rvc-inference@{FASTRVC_REV}")
 PIPER_BUILD_PACKAGES = ("torch==2.7.1", "scikit-build<1", "cmake<4", "ninja", "setuptools", "wheel", "cython>=3,<4")
 

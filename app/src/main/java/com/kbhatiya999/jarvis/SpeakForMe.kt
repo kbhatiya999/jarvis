@@ -20,15 +20,23 @@ object SpeakForMe {
     fun speak(context: Context, text: String, done: (Boolean, String) -> Unit) {
         if (text.isBlank()) { done(false, "nothing to say"); return }
         var finished = false
+        var usedMartin = false
         fun end(ok: Boolean, note: String) = main.post {
             if (finished) return@post
             finished = true
+            if (usedMartin && !ok) MartinVoice.stop()
             ActiveModeService.holdListener(false)
             tts?.shutdown(); tts = null
             JarvisLog.i("GeminiSpeak", "${if (ok) "spoke" else "did not speak"}: $note")
             done(ok, note)
         }
         ActiveModeService.holdListener(true)
+        if (MartinVoice.enabled(context) && RvcEngine.available(context)) {
+            usedMartin = true
+            MartinVoice.speak(context, text) { ok, note -> end(ok, note) }
+            main.postDelayed({ end(false, "it took too long") }, 60_000L)
+            return
+        }
         tts?.shutdown()
         tts = TextToSpeech(context.applicationContext) { status ->
             val t = tts

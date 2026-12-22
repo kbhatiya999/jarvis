@@ -564,6 +564,14 @@ class ActiveModeService : Service() {
             JarvisLog.i(TAG, "${o.source} told inside the ${if (s === session) "active mode" else "chat"} conversation")
             return true
         }
+        if (!isOpeningTrackSource(o.source) && o.fallbackText.isNotBlank() && MartinVoice.enabled(this) && RvcEngine.available(this)) {
+            ActiveModeService.holdListener(true)
+            MartinVoice.speak(this, o.fallbackText) { ok, note ->
+                ActiveModeService.holdListener(false)
+                JarvisLog.i(TAG, "${o.source} Martin James voice: ${if (ok) "spoke" else "fallback"} ($note)")
+            }
+            return true
+        }
         startSession(o.prompt, o.cue, countsForCooldown = false, source = o.source, outcome = o)
         return true
     }

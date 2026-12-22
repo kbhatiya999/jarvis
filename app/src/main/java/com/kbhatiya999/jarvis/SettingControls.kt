@@ -136,6 +136,31 @@ internal object SettingCatalog {
                 SettingsMerged.SpeakAloud.entries.map { it to it.label }, now, last,
             ) { now = it; active.speakAloud = it }
         },
+        // 111/1.8 Stopgap Martin James voice (on-device voice converter, models pushed to voice-rvc).
+        SettingEntry("martin-voice", "Proactive", "Martin James voice", "Quiet & voice") { vm, last ->
+            val context = LocalContext.current
+            var on by remember { mutableStateOf(MartinVoice.enabled(context)) }
+            val filesReady = remember { RvcEngine.available(context) }
+            val look = LocalLook.current
+            PrefSwitch(
+                "Martin James voice",
+                "Speak in the Martin James voice. Needs the voice files on this phone; otherwise the normal voice is used.",
+                on,
+                last,
+                below = {
+                    Text(
+                        if (filesReady) "Voice files found on this phone."
+                        else "Voice files not found on this phone (voice-rvc).",
+                        color = look.muted,
+                        style = LivingType.small,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                    )
+                },
+            ) {
+                on = it
+                MartinVoice.setEnabled(context, it)
+            }
+        },
         SettingEntry("my-day", "Proactive", "My day", "Quiet & voice") { vm, last ->
             val active = vm.jarvis.active
             val settings = vm.jarvis.memory.settings.live()
