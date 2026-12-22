@@ -14,8 +14,13 @@ import android.widget.Toast
 class ShareReceiverActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val text = intent?.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
         val app = applicationContext
+        if (AndroidPlatform.paymentOn(app)) { // 115/1.1 Payment mode: refuse explicitly so nothing is lost silently
+            Toast.makeText(app, "Payment mode is on: shared text was not saved.", Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
+        val text = intent?.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
         AndroidPlatform.jarvis(app).memory.keepSharedAsync(text) { line ->
             Handler(Looper.getMainLooper()).post { Toast.makeText(app, line, Toast.LENGTH_LONG).show() }
         }

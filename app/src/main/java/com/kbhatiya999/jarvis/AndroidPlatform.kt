@@ -10,9 +10,12 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import com.kbhatiya999.jarvis.core.JarvisLog
 import androidx.core.app.NotificationCompat
+import com.kbhatiya999.jarvis.core.AppModes
 import com.kbhatiya999.jarvis.core.AudioIO
+import com.kbhatiya999.jarvis.core.Capability
 import com.kbhatiya999.jarvis.core.Jarvis
 import com.kbhatiya999.jarvis.core.KeyValueStore
+import com.kbhatiya999.jarvis.core.Mode
 import com.kbhatiya999.jarvis.core.Platform
 import java.io.File
 import java.security.KeyStore
@@ -111,7 +114,7 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
     }
 
     override fun notify(title: String, text: String) {
-        if (payment) return // 107/1.1 Payment mode: nothing is posted
+        if (denied(Capability.NOTIFY, context) != null) return // 115/1.1 blocked by active mode
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Messages from other Jarvises", NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(context, 2, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
@@ -209,6 +212,18 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
 
         /** 107/1.1 `PaymentSwitch` sets this the moment it changes the setting, so what runs next already sees it. */
         fun setPaymentNow(on: Boolean) { payment = on }
+
+        /** 115/1.1 Active app-wide modes as of the last loaded state. */
+        fun activeModes(): Set<Mode> = if (payment) setOf(Mode.PAYMENT) else emptySet()
+
+        /** 115/1.1 The active mode that denies [capability], or null when allowed. Reads already-loaded state only (safe off the main thread / cold wake alarm). */
+        fun denied(capability: Capability): Mode? = AppModes.denying(activeModes(), capability)
+
+        /** 115/1.1 Same as [denied], but loads saved Payment mode first if the platform has not started yet. Call on the main thread when cold. */
+        fun denied(capability: Capability, context: Context): Mode? {
+            if (!paymentWatched) jarvis(context)
+            return denied(capability)
+        }
 
         @Volatile private var networkWatched = false
 

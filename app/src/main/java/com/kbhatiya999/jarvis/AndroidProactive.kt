@@ -18,6 +18,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
 import androidx.work.Data
@@ -27,6 +28,7 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import com.kbhatiya999.jarvis.core.Capability
 import com.kbhatiya999.jarvis.core.JarvisLog
 import com.kbhatiya999.jarvis.core.memory.Memory
 import com.kbhatiya999.jarvis.core.memory.Presence
@@ -163,7 +165,7 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
         allowFullScreenStage: Boolean = false,
         explicitPurpose: com.kbhatiya999.jarvis.core.persona.PersonaGifPurpose? = null,
     ) {
-        if (AndroidPlatform.paymentOn(context)) return // 107/1.1 Payment mode: nothing is posted
+        if (AndroidPlatform.denied(Capability.NOTIFY, context) != null) return // 115/1.1 blocked by active mode
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Jarvis speaking up", NotificationManager.IMPORTANCE_HIGH))
         val open = tap ?: PendingIntent.getActivity(
@@ -230,7 +232,7 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
             title: String,
             body: String,
         ) {
-            if (AndroidPlatform.paymentOn(context)) return // 107/1.1 Payment mode: nothing is posted
+            if (AndroidPlatform.denied(Capability.NOTIFY, context) != null) return // 115/1.1 blocked by active mode
             AndroidProactive(context).notify(
                 NOTE_TALK,
                 title,
@@ -248,6 +250,10 @@ class WakeReplyReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(AndroidProactive.KEY_REPLY)?.toString()?.trim().orEmpty()
         if (text.isEmpty()) return
+        if (AndroidPlatform.paymentOn(context)) { // 115/1.1 Payment mode: tell the user instead of dropping silently in ReplyWorker
+            Toast.makeText(context.applicationContext, "Payment mode is on: reply was not sent.", Toast.LENGTH_LONG).show()
+            return
+        }
         // Show at once that it was taken, so the notification's spinner stops.
         AndroidProactive(context).answer("Working on it…")
         WorkManager.getInstance(context).enqueue(

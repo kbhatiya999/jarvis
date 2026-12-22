@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import androidx.core.app.NotificationCompat
+import com.kbhatiya999.jarvis.core.Capability
 import com.kbhatiya999.jarvis.core.JarvisLog
 import com.kbhatiya999.jarvis.living.LivingPhoneData
 import com.kbhatiya999.jarvis.core.memory.RoutineSchedule
@@ -81,7 +82,7 @@ object CalendarAlarms {
     }
 
     private fun plan(context: Context, reads: LivingPhoneData, sources: LivingPhoneData.CalendarSources) {
-        if (AndroidPlatform.payment) return // 107/1.1 Payment mode: nothing is posted
+        if (AndroidPlatform.denied(Capability.NOTIFY) != null) return // 115/1.1 blocked by active mode
         val zone = ZoneId.systemDefault()
         val now = sources.nowMs
         val wanted = LinkedHashMap<String, Alarm>()
@@ -116,7 +117,7 @@ object CalendarAlarms {
 
     /** An alarm went off: show it on the calendar's own channel, so it can be made louder or quieter by itself. */
     fun fire(context: Context, id: String) {
-        if (AndroidPlatform.paymentOn(context)) return // 107/1.1 Payment mode: nothing is posted
+        if (AndroidPlatform.denied(Capability.NOTIFY, context) != null) return // 115/1.1 blocked by active mode
         val saved = context.getSharedPreferences(STORE, Context.MODE_PRIVATE).getString(id, null) ?: return
         val parts = saved.split('\n', limit = 3)
         if (parts.size != 3) return
@@ -136,7 +137,7 @@ object CalendarAlarms {
 
     /** After a restart or a clock change Android has dropped the alarms: set the saved ones again. */
     fun rearm(context: Context) {
-        if (AndroidPlatform.paymentOn(context)) return // 107/1.1 Payment mode: nothing is posted
+        if (AndroidPlatform.denied(Capability.NOTIFY, context) != null) return // 115/1.1 blocked by active mode
         val now = System.currentTimeMillis()
         val scheduler = AlarmScheduler(context)
         context.getSharedPreferences(STORE, Context.MODE_PRIVATE).all.forEach { (id, v) ->
