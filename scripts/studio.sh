@@ -63,6 +63,9 @@ case "${1:-}" in
   clean-reference)
     # 111/1.17 isolate the voice in reference/reference_speech.wav (UVR MDX vocal model, 66,762,490 bytes, cached in reference/separator-cache), trim to where speech starts
     exec uv run --with audio-separator[cpu] --with audioread python voice/clean_reference.py ;;
+  dereverb-reference)
+    # 111/1.42 remove room reverb from reference/reference_clean.wav (UVR De-Reverb, 58,928,133 bytes in models/audio-cleanup); writes reference_clean_dereverb.wav
+    exec uv run --with audio-separator[cpu] --with audioread python voice/dereverb_reference.py ;;
   transcribe-reference)
     # 111/1.16 write the words spoken in reference/reference_clean.wav to reference/reference_words.txt (local Whisper base.en, 145 MB model cached in reference/whisper-cache)
     exec uv run --with faster-whisper python voice/transcribe_reference.py ;;
@@ -152,5 +155,5 @@ case "${1:-}" in
     phone="$("$adb" devices | awk 'NR>1 && $2=="device" && $1 !~ /^emulator-/ {print $1; exit}')"
     if [ -n "$phone" ]; then "$adb" -s "$phone" push "$zip" /sdcard/Download/mj.zip
     else echo "No phone connected, so nothing was pushed (mise run tilt:phone-connect)." >&2; exit 1; fi ;;
-  *) echo "usage: scripts/studio.sh serve|stop|restart|test|api|validate|distill|audio-audition|audio-small-status|reference-build|audio-autotune|audio-prepare-phone|voice-phone-push|tts-say|tts-fetch|clean-reference|transcribe-reference|voice-dataset|voice-base|voice-train|voice-export|voice-phone|voice-rvc|voice-rvc-push|pack" >&2; exit 2 ;;
+  *) echo "usage: scripts/studio.sh serve|stop|restart|test|api|validate|distill|audio-audition|audio-small-status|reference-build|audio-autotune|audio-prepare-phone|voice-phone-push|tts-say|tts-fetch|clean-reference|dereverb-reference|transcribe-reference|voice-dataset|voice-base|voice-train|voice-export|voice-phone|voice-rvc|voice-rvc-push|pack" >&2; exit 2 ;;
 esac

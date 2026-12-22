@@ -294,6 +294,10 @@ run = "scripts/tilt-run.sh studio-tts-say"
 description = "Download the expressive voice model (Qwen3-TTS 1.7B, 3.08 GB) into tools/persona_studio/models/expressive-tts"
 run = "scripts/tilt-run.sh studio-tts-fetch"
 
+[tasks."tilt:studio-dereverb-reference"]
+description = "Remove room reverb from the cleaned reference (local de-reverb model); writes a second file and keeps the original"
+run = "scripts/tilt-run.sh studio-dereverb-reference"
+
 [tasks."tilt:studio-clean-reference"]
 description = "Remove the music from the reference recording (local vocal separator) and trim to where the voice starts"
 run = "scripts/tilt-run.sh studio-clean-reference"
@@ -399,6 +403,10 @@ run = "scripts/studio.sh tts-say"
 hide = true
 description = "Fetch the expressive TTS model"
 run = "scripts/studio.sh tts-fetch"
+
+[tasks."studio:dereverb-reference"]
+description = "Hidden step: remove room reverb from the cleaned reference"
+run = "scripts/studio.sh dereverb-reference"
 
 [tasks."studio:clean-reference"]
 hide = true
