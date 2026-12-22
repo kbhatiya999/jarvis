@@ -3,7 +3,12 @@ from __future__ import annotations
 
 import gradio as gr
 
+from pathlib import Path
+
 from features.audio import handlers as ah
+
+# 111/1.14 the owner's own reference recording (audio of a sample video), git-ignored, played as it is
+REFERENCE = Path(__file__).resolve().parents[2] / "reference" / "reference_speech.wav"
 
 
 def build(ctx) -> None:
@@ -13,9 +18,17 @@ def build(ctx) -> None:
             btn = gr.Button(label, size="sm")
             btn.click(lambda t=preset_text: t, None, line, api_name=False)
 
-    play = gr.Button("Play all three", variant="primary", size="lg")
+    play = gr.Button("Play the three voices", variant="primary", size="lg")
 
     with gr.Row(equal_height=True):
+        with gr.Column():
+            gr.Markdown("### Reference")
+            gr.Markdown("Your sample recording, played as it is. No model made it. This is the feel to aim for.")
+            if REFERENCE.is_file():
+                gr.Audio(value=str(REFERENCE), label="Reference (your sample)", type="filepath", interactive=False)
+            else:
+                gr.Markdown("_No reference found. Put the sample's audio at `tools/persona_studio/reference/reference_speech.wav`._")
+
         with gr.Column():
             gr.Markdown("### Plain voice")
             gr.Markdown("The Mac's own voice, what a normal voice sounds like.")
