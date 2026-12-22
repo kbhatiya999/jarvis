@@ -110,3 +110,4 @@ This folder holds numbered plans currently in progress under `AGENTS.md`. Histor
 | [134-screen-facade.md](134-screen-facade.md) | Small application facade (`core.app`) with narrow per-screen-area interfaces over `Memory` (`134/1.1`). |
 | [135-read-ports.md](135-read-ports.md) | Read queries in `shared/` move behind domain ports with Neo4j adapters in one package (`135/1.1`). |
 | [136-screen-facade-rest.md](136-screen-facade-rest.md) | Remaining 8 screen/UI files move onto `core.app` facades (`ModelsFacade` + `SetupFacade`/`AppChoices` extensions) (`136/1.1`). |
+| [137-adapter-module.md](137-adapter-module.md) | Neo4j transport and port adapters move out of `:core-coach` into `:adapter-neo4j`, added as `implementation` in `:shared` (`137/1.1`). |

@@ -524,18 +524,18 @@ run = "scripts/run.sh ./gradlew --no-daemon lintRelease"
 
 [tasks.test]
 hide = true
-description = "Unit tests of the freellm, core-persona, core-memory, core-coach, core-voice and shared modules"
+description = "Unit tests of the freellm, core-persona, core-memory, core-coach, adapter-neo4j, core-voice and shared modules"
 depends = ["setup"]
 # fnox gives every run the live mind eval's model and key (MindEvalLiveTest), so they are removed here unless JARVIS_LIVE_EVAL=1; tilt:eval runs it on purpose
 run = '''
 if [ "$(scripts/flag.sh get JARVIS_LIVE_EVAL)" = 1 ]; then drop=(); else drop=(-u JARVIS_EVAL_MODEL -u JARVIS_EVAL_KEY -u JARVIS_EVAL_NEO4J_URL -u JARVIS_EVAL_NEO4J_USER -u JARVIS_EVAL_NEO4J_PASSWORD); fi
-scripts/run.sh env ${drop[@]+"${drop[@]}"} ./gradlew --no-daemon :freellm:testDebugUnitTest :domain:testDebugUnitTest :core-persona:testDebugUnitTest :core-memory:testDebugUnitTest :core-coach:testDebugUnitTest :core-voice:testDebugUnitTest :shared:testDebugUnitTest
+scripts/run.sh env ${drop[@]+"${drop[@]}"} ./gradlew --no-daemon :freellm:testDebugUnitTest :domain:testDebugUnitTest :core-persona:testDebugUnitTest :core-memory:testDebugUnitTest :core-coach:testDebugUnitTest :adapter-neo4j:testDebugUnitTest :core-voice:testDebugUnitTest :shared:testDebugUnitTest
 '''
 
 [tasks."ios:kmp"]
 hide = true
 description = "Verify shared and core-persona KMP iOS Arm64 compilation"
-run = "scripts/run.sh ./gradlew --no-daemon :domain:compileKotlinIosArm64 :core-persona:compileKotlinIosArm64 :core-memory:compileKotlinIosArm64 :core-coach:compileKotlinIosArm64 :core-voice:compileKotlinIosArm64 :shared:compileKotlinIosArm64"
+run = "scripts/run.sh ./gradlew --no-daemon :domain:compileKotlinIosArm64 :core-persona:compileKotlinIosArm64 :core-memory:compileKotlinIosArm64 :core-coach:compileKotlinIosArm64 :adapter-neo4j:compileKotlinIosArm64 :core-voice:compileKotlinIosArm64 :shared:compileKotlinIosArm64"
 
 [tasks.eval]
 hide = true

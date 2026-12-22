@@ -60,6 +60,7 @@ One shell, `app/src/main/java/com/kbhatiya999/jarvis/living/LivingShell.kt`; **C
 ## Modules
 
 `:app` (Android) and the iOS app use `:shared`, the umbrella: memory, tools and `Jarvis`. Behind it: `:core-coach` (pure engines),
+`:adapter-neo4j` (Neo4j Query API, Aura MCP OAuth/transport, and `memory.neo4j` port adapters; `implementation`-only in `:shared` and not exported, `137/1.1`),
 `:core-voice` (the Gemini Live session, `LiveSession`, which reaches the app only through `VoiceHost` and `VoiceTools`), `:core-memory`,
 `:core-persona`, `:freellm`. The voice tool handlers stay in `:shared` with the memory they write to.
 

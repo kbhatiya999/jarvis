@@ -86,9 +86,9 @@ pipeline('ios-release', 'release', ['01-release-check', '03-test', '04-ios-kmp-c
 # ---- shared pipeline steps (multi-label: run once, green across linked pipelines)
 task_step('01-skill-verify', 'skill:verify', ['verify'])
 task_step('01-release-check', 'release:check', ['android-release', 'ios-release'])
-task_step('02-lint', 'lint', ['verify', 'android-release'], deps=['app/src', 'shared/src', 'freellm/src', 'domain/src', 'core-persona/src', 'core-memory/src', 'core-coach/src', 'core-voice/src'])
-task_step('03-test', 'test', ['verify', 'android-dev', 'android-emu', 'android-release', 'ios-release'], deps=['shared/src', 'freellm/src', 'domain/src', 'core-persona/src', 'core-memory/src', 'core-coach/src', 'core-voice/src'])
-task_step('04-ios-kmp-compile', 'ios:kmp', ['verify', 'android-release', 'ios-release'], deps=['shared/src', 'domain/src', 'core-persona/src', 'core-memory/src', 'core-coach/src', 'core-voice/src'])
+task_step('02-lint', 'lint', ['verify', 'android-release'], deps=['app/src', 'shared/src', 'freellm/src', 'domain/src', 'core-persona/src', 'core-memory/src', 'core-coach/src', 'adapter-neo4j/src', 'core-voice/src'])
+task_step('03-test', 'test', ['verify', 'android-dev', 'android-emu', 'android-release', 'ios-release'], deps=['shared/src', 'freellm/src', 'domain/src', 'core-persona/src', 'core-memory/src', 'core-coach/src', 'adapter-neo4j/src', 'core-voice/src'])
+task_step('04-ios-kmp-compile', 'ios:kmp', ['verify', 'android-release', 'ios-release'], deps=['shared/src', 'domain/src', 'core-persona/src', 'core-memory/src', 'core-coach/src', 'adapter-neo4j/src', 'core-voice/src'])
 task_step('05-android-build', 'build', ['verify', 'android-dev', 'android-emu', 'android-release'])
 
 # ---- platform-specific build, device & gated publish steps
