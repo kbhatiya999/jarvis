@@ -5,6 +5,11 @@ Back to [the overview](README.md). Opened 2026-12-22. Read from the code; an ent
 **The rule we hold it to:** hexagonal architecture. The domain sits in the middle and depends on nothing. Databases, models, Android and the
 screens are adapters that depend on the domain, through ports the domain defines.
 
+**Agreed (owner, 2026-12-22): the memory store is replaceable.** It may be deleted and created again at any time, so nothing core goes in
+it: no rules, no definitions, no setting the app cannot work without. It holds your data; the rules live in the domain code.
+Checked the same day: schema and seed are applied from code (`MemorySchema.apply`, "Set up the database"). Deleting it still loses the
+data itself, including ask windows, daily anchors, principles and per-area privacy choices.
+
 ## Open flaws
 
 | # | Flaw | Evidence | Why it hurts | Status |
@@ -47,7 +52,7 @@ compiler keeps the boundary. Moving it first would drag JSON and the store along
 
 ## Questions open with you
 
-1. Should each skill rule be written once in the domain, with the Gemini skill text and the app's checks both generated from it?
+1. Should each skill rule be written once, in domain code (not in the database), with the Gemini skill text and the app's checks both generated from it?
 
 ## Reviews
 
