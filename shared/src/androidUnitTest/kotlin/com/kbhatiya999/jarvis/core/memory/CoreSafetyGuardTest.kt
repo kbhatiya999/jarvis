@@ -117,4 +117,14 @@ class CoreSafetyGuardTest {
         val xml = File(res, "xml/gemini_account_watcher.xml").readText()
         assertTrue("com.android.chrome" in xml && "firefox" !in xml && "brave" !in xml)
     }
+
+    @Test fun aChoiceWhoseSwitchWasRemovedGoesBackToTheDefaultOnce() {
+        val platform = com.kbhatiya999.jarvis.core.FakePlatform()
+        val settings = MemorySettings(platform, { null }) {}
+        settings.proactive = false
+        settings.powerful = true
+        settings.resetLimitsOnce()
+        kotlin.test.assertTrue(settings.proactive)
+        kotlin.test.assertFalse(settings.powerful)
+    }
 }

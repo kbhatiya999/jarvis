@@ -939,8 +939,18 @@ class MemorySettings(
      * one wait between talks in `ActiveMode.cooldownSeconds` now, so the old value is dropped.
      */
     fun resetLimitsOnce() {
+        dropRemovedChoicesOnce()
         if (store.get("limits_reset") == "1") return
         store.set("limits_reset", "1") // 110/1.2 the limits are one choice now (Pace); nothing is reset to none any more
+    }
+
+    /** 128/1.2 "Reach me" and "Run on this phone" have no switch any more: a stored non-default choice goes back to the default, once, so nobody is stuck with it. */
+    private fun dropRemovedChoicesOnce() {
+        if (store.get("removed_choices_reset") == "1") return
+        store.set("removed_choices_reset", "1")
+        if (store.get("proactive") == "false") store.set("proactive", "true")
+        if (store.get("powerful") == "true") store.set("powerful", "false")
+        bump()
     }
 
     /** Jarvis looks around at least every this many hours, even with nothing planned. */

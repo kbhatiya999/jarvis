@@ -25,3 +25,9 @@ functions, the disabled persona line sound path, and extra settings screens and 
 - `MemorySettings.proactive`, `MemorySettings.powerful`, `powerUnlocked`, `unlockPower`, `lockPowerOnce`, and `PowerLockTest.kt` stay in place because `RoutingPolicy` and 15+ existing unit tests read/assign them; their defaults are already constants in `SettingsDefaults` (`DEFAULT_PROACTIVE = true`, `DEFAULT_POWERFUL = false`) and stored keys remain harmless.
 - `core-coach/.../CoachingGlossary.kt` and `shared/.../FreeTierReport.kt` (no longer called by any screen) were left untouched as domain files; `FreeTierKit`, `UsageLedger`, and `FreeTiers` stay untouched because model routing uses them.
 - `core-coach/.../stage/StageKit.kt` and `StageKitTest.kt` stay untouched because they are pure domain rules for stage cues.
+
+### 128/1.2
+
+The review of `128/1.1` found that two stored values lost their only switch: a phone with "Wait for me" (`proactive=false`) or "Run everything on this phone"
+(`powerful=true`) would have stayed that way. Both now go back to the default once, at the first start (`MemorySettings.dropRemovedChoicesOnce`), so the note that the
+stored keys are harmless is true only after that. Someone who had chosen "Wait for me" gets Jarvis starting talks again; Quiet still silences it.
