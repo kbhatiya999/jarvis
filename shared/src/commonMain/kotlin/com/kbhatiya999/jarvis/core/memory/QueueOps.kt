@@ -154,13 +154,16 @@ internal fun Memory.recentUserWords(): String? = (jarvis.chats.runThread ?: jarv
     ?.takeIf { now - it.time < 3 * 60_000L && it.text.isNotBlank() }?.text
 
 /** Sends the phone's queued writes when the memory is reachable and set up. Never throws. */
-internal suspend fun Memory.flushQueueImpl() {
+internal suspend fun Memory.flushQueueImpl(
+    flusher: com.kbhatiya999.jarvis.domain.WriteOutboxFlusherPort =
+        com.kbhatiya999.jarvis.core.memory.local.GraphWriteOutboxFlusher(queue, graph),
+) {
     if (!settings.neo4jConfigured || !settings.graphReady) return
     // 21/4.1: behind the wall the phone's change log goes out first (as one write), then what waited in the queue.
     if (wall) sendPhoneChanges()
     if (queue.pending.value == 0) return
     // 16/3.3: behind the wall only Captures and (21/4.2) the phone's changes leave the queue; older writes wait (not lost) in case the wall is switched off.
-    val r = queue.flush(graph, only = if (wall) setOf(Inbox.KIND, PhoneSync.KIND, TieredWall.KIND) else null)
+    val r = flusher.flushPending(only = if (wall) setOf(Inbox.KIND, PhoneSync.KIND, TieredWall.KIND) else null)
     if (wall) markQueuedSent()
     if (r.stoppedBecause != null) graphDownAt = now
     // Journal entries that waited for the graph have now been sent: the Journal screen stops saying "waiting".

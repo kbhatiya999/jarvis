@@ -5,6 +5,7 @@ import com.kbhatiya999.jarvis.core.memory.GraphStore
 import com.kbhatiya999.jarvis.core.memory.QueryResult
 import com.kbhatiya999.jarvis.domain.JournalCachePort
 import com.kbhatiya999.jarvis.domain.JournalRecord
+import com.kbhatiya999.jarvis.domain.JournalRepositoryPort
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -156,3 +157,9 @@ fun JournalRecord.toJournalEntry(): JournalEntry = JournalEntry(
     id = id, text = text, atMs = atMs, mood = mood, visibility = visibility,
     sorted = sorted, filedAs = filedAs, reading = reading, pending = pending,
 )
+
+/** [JournalRepositoryPort] backed by [JournalReader.read] on [graph]. */
+class GraphJournalRepository(private val graph: GraphStore) : JournalRepositoryPort {
+    override suspend fun readRecent(): List<JournalRecord> =
+        JournalReader.read(graph).map { it.toDomainRecord() }
+}

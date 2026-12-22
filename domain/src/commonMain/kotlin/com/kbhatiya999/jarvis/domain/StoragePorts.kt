@@ -160,3 +160,37 @@ interface WriteOutboxPort {
     suspend fun dismissFailed(): Int
     suspend fun dropKind(kind: String): Int
 }
+
+// ---- Remote repository & flush ports (no Cypher, no JSON, no database names)
+
+/** Remote repository port for reading recent journal entries. */
+interface JournalRepositoryPort {
+    suspend fun readRecent(): List<JournalRecord>
+}
+
+/** Remote repository port for reading filed catalogue summaries. */
+interface CatalogueRepositoryPort {
+    suspend fun readSummaries(): List<CatalogueSummary>
+}
+
+/** Remote repository port for reading the lookahead horizon snapshot. */
+interface HorizonRepositoryPort {
+    suspend fun readSnapshot(nowMs: Long, sourceKey: String): HorizonSnapshot
+}
+
+/** Remote repository port for reading the working set summary. */
+interface WorkingSetRepositoryPort {
+    suspend fun readSummary(
+        timeZone: String,
+        trackedCaptureIds: List<String> = emptyList(),
+        sentChangeIds: List<String> = emptyList(),
+        nowMs: Long,
+        sourceKey: String,
+    ): WorkingSetSummary?
+}
+
+/** Port for flushing pending local writes to the remote store without exposing statements or JSON. */
+interface WriteOutboxFlusherPort {
+    /** Sends queued writes (all, or only those whose kind is in [only]), oldest first. Never throws. */
+    suspend fun flushPending(only: Set<String>? = null): WriteFlushSummary
+}

@@ -7,6 +7,7 @@ import com.kbhatiya999.jarvis.core.memory.GraphException
 import com.kbhatiya999.jarvis.core.memory.GraphStore
 import com.kbhatiya999.jarvis.domain.PendingWriteSummary
 import com.kbhatiya999.jarvis.domain.WriteFlushSummary
+import com.kbhatiya999.jarvis.domain.WriteOutboxFlusherPort
 import com.kbhatiya999.jarvis.domain.WriteOutboxPort
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -209,3 +210,12 @@ fun QueuedWrite.toPendingSummary(): PendingWriteSummary =
 
 fun FlushResult.toDomainSummary(): WriteFlushSummary =
     WriteFlushSummary(sent = sent, left = left, stoppedBecause = stoppedBecause)
+
+/** [WriteOutboxFlusherPort] backed by [WriteQueue.flush] over [graph]. */
+class GraphWriteOutboxFlusher(
+    private val queue: WriteQueue,
+    private val graph: GraphStore,
+) : WriteOutboxFlusherPort {
+    override suspend fun flushPending(only: Set<String>?): WriteFlushSummary =
+        queue.flush(graph, only = only).toDomainSummary()
+}
