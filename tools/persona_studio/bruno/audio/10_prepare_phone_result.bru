@@ -1,0 +1,21 @@
+meta {
+  name: prepare small voice for phone (int8): result
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{studio}}/gradio_api/call/ui_audio_prepare_phone/{{prepare_phone_event_id}}
+  body: none
+  auth: none
+}
+
+script:post-response {
+  const text = String(res.getBody());
+  bru.setVar("prepare_phone_ok", /event: complete/.test(text));
+  console.log(text.replace(/event: heartbeat\ndata: null\n\n/g, "").slice(-800));
+}
+
+tests {
+  test("ui_audio_prepare_phone completed", function () { expect(bru.getVar("prepare_phone_ok")).to.equal(true); });
+}

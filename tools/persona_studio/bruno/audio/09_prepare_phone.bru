@@ -1,0 +1,19 @@
+meta {
+  name: prepare small voice for phone (int8)
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{studio}}/gradio_api/call/ui_audio_prepare_phone
+  body: json
+  auth: none
+}
+
+body:json {
+  { "data": ["Small"] }
+}
+
+script:post-response {
+  bru.setVar("prepare_phone_event_id", res.getBody().event_id);
+}

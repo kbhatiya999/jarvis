@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import gradio as gr
 
-from features.audio import handlers as ah
+from features.audio import handlers as ah, phone_handlers as ph
 from features.audio import small_voice_handlers as svh
 
 
@@ -148,6 +148,14 @@ def build(ctx) -> None:
             headers=["Trial", "Size", "Epoch", "Recipe", "When"],
             interactive=False,
         )
+        with gr.Row():
+            prepare_phone_btn = gr.Button("Prepare for the phone", size="sm")
+        prepare_phone_status = gr.Textbox(
+            label="Phone package status",
+            interactive=False,
+            lines=4,
+            max_lines=8,
+        )
 
     # Wiring
     def _lines_changed(text: str | None, selected_size: str | None):
@@ -242,6 +250,12 @@ def build(ctx) -> None:
         [after_audio, hear_result],
         api_name=False,
         show_progress="hidden",
+    )
+    prepare_phone_btn.click(
+        ph.prepare_phone_small,
+        size,
+        prepare_phone_status,
+        api_name="ui_audio_prepare_phone",
     )
 
     detail_outputs = [

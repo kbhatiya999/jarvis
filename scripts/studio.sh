@@ -82,6 +82,36 @@ case "${1:-}" in
     # 111/1.28 auto-tune a recipe from reference measurements through the running Studio (bruno/audio/07_autotune.bru)
     curl -fsS http://127.0.0.1:7860 >/dev/null || { echo "The Studio is not running: mise run tilt:studio" >&2; exit 1; }
     cd bruno && exec bru run audio/07_autotune.bru audio/08_autotune_result.bru --env local ;;
+  audio-prepare-phone)
+    # 111/1.30 prepare fp32 + int8 small voice for Android through the running Studio (bruno/audio/09_prepare_phone.bru)
+    curl -fsS http://127.0.0.1:7860 >/dev/null || { echo "The Studio is not running: mise run tilt:studio" >&2; exit 1; }
+    cd bruno && exec bru run audio/09_prepare_phone.bru audio/10_prepare_phone_result.bru --env local ;;
+  voice-phone-push)
+    # 111/1.30 push the int8 small voice package to the phone's app folder (adb; prints names and sizes only)
+    req_size="$(cat ../../.tilt-inputs/phone-size 2>/dev/null || true)"
+    size="${req_size:-small}"
+    src="generated/phone/${size}"
+    if [ ! -d "$src" ] && [ -d "generated/phone" ]; then
+      newest="$(ls -1t generated/phone 2>/dev/null | head -1 || true)"
+      [ -n "$newest" ] && src="generated/phone/${newest}"
+    fi
+    for f in model_int8.onnx tokens.txt voice.json; do
+      [ -f "$src/$f" ] || { echo "Missing $src/$f: run mise run tilt:studio-audio-prepare-phone first." >&2; exit 1; }
+    done
+    [ -d "$src/espeak-ng-data" ] || { echo "Missing $src/espeak-ng-data: run mise run tilt:studio-audio-prepare-phone first." >&2; exit 1; }
+    dest="/sdcard/Android/data/com.kbhatiya999.jarvis/files/voice-direct/martin"
+    adb="${ANDROID_HOME:?run via mise}/platform-tools/adb"
+    phone="$("$adb" devices | awk 'NR>1 && $2=="device" && $1 !~ /^emulator-/ {print $1; exit}')"
+    [ -n "$phone" ] || { echo "No phone connected, so nothing was pushed (mise run tilt:phone-connect)." >&2; exit 1; }
+    "$adb" -s "$phone" shell mkdir -p "$dest"
+    "$adb" -s "$phone" push "$src/model_int8.onnx" "$dest/model.onnx" >/dev/null
+    echo "model.onnx: $(wc -c < "$src/model_int8.onnx" | tr -d ' ') bytes (int8)"
+    for f in tokens.txt voice.json; do
+      "$adb" -s "$phone" push "$src/$f" "$dest/$f" >/dev/null
+      echo "$f: $(wc -c < "$src/$f" | tr -d ' ') bytes"
+    done
+    "$adb" -s "$phone" push "$src/espeak-ng-data" "$dest/" >/dev/null
+    echo "espeak-ng-data/: pushed ($(find "$src/espeak-ng-data" -type f | wc -l | tr -d ' ') files)" ;;
   voice-export)
     # 111/1.5 export the newest checkpoint to ONNX and speak a line with it, through the running Studio (bruno/voice-export)
     curl -fsS http://127.0.0.1:7860 >/dev/null || { echo "The Studio is not running: mise run tilt:studio" >&2; exit 1; }
@@ -123,5 +153,5 @@ case "${1:-}" in
     phone="$("$adb" devices | awk 'NR>1 && $2=="device" && $1 !~ /^emulator-/ {print $1; exit}')"
     if [ -n "$phone" ]; then "$adb" -s "$phone" push "$zip" /sdcard/Download/mj.zip
     else echo "No phone connected, so nothing was pushed (mise run tilt:phone-connect)." >&2; exit 1; fi ;;
-  *) echo "usage: scripts/studio.sh serve|stop|restart|test|api|validate|distill|audio-audition|audio-small-status|reference-build|audio-autotune|tts-say|tts-fetch|clean-reference|transcribe-reference|voice-dataset|voice-base|voice-train|voice-export|voice-phone|voice-rvc|voice-rvc-push|pack" >&2; exit 2 ;;
+  *) echo "usage: scripts/studio.sh serve|stop|restart|test|api|validate|distill|audio-audition|audio-small-status|reference-build|audio-autotune|audio-prepare-phone|voice-phone-push|tts-say|tts-fetch|clean-reference|transcribe-reference|voice-dataset|voice-base|voice-train|voice-export|voice-phone|voice-rvc|voice-rvc-push|pack" >&2; exit 2 ;;
 esac

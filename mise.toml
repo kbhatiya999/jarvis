@@ -318,6 +318,15 @@ run = "scripts/tilt-run.sh studio-reference-build"
 description = "Auto-tune a named recipe from measured reference numbers through the running Studio (Bruno audio flow)"
 run = "scripts/tilt-run.sh studio-audio-autotune"
 
+[tasks."tilt:studio-audio-prepare-phone"]
+description = "Prepare the exported small voice (fp32 + int8) for Android through the running Studio (Bruno audio flow)"
+run = "scripts/tilt-run.sh studio-audio-prepare-phone"
+
+[tasks."tilt:studio-voice-phone-push"]
+description = "Push the int8 small voice package (generated/phone/<size>/) to the phone's app folder via adb"
+usage = 'arg "[size]" help="quick, small (default), or large"'
+run = 'scripts/tilt-input.sh phone-size "${usage_size:-}" && scripts/tilt-run.sh studio-voice-phone-push'
+
 [tasks."tilt:studio-voice-export"]
 description = "Export the trained voice to ONNX and speak a test line through the running Studio (Bruno voice-export flow; training must be finished)"
 run = "scripts/tilt-run.sh studio-voice-export"
@@ -420,6 +429,16 @@ run = "scripts/studio.sh reference-build"
 hide = true
 description = "Bruno flow: auto-tune a named recipe from reference measurements (Studio must be running)"
 run = "scripts/studio.sh audio-autotune"
+
+[tasks."studio:audio-prepare-phone"]
+hide = true
+description = "Bruno flow: prepare fp32 + int8 small voice for Android (Studio must be running)"
+run = "scripts/studio.sh audio-prepare-phone"
+
+[tasks."studio:voice-phone-push"]
+hide = true
+description = "Push the int8 small voice package from generated/phone/<size>/ to the phone via adb"
+run = "scripts/studio.sh voice-phone-push"
 
 [tasks."studio:voice-export"]
 hide = true

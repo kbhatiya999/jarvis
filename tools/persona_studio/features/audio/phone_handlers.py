@@ -1,0 +1,119 @@
+"""Audio -> Phone preparation handler (plan 111/1.30): export fp32 + int8 Piper voice for Android."""
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+from core import distill, voice
+from features.audio import handlers as ah, paths as ap, small_voice_handlers as svh
+from features.distill import handlers as h
+from studio.filelog import FileLog
+
+FEATURE = "audio"
+PHONE_ASSETS = Path(__file__).resolve().parents[4] / "app" / "src" / "main" / "assets" / "voice-local" / "martin"
+PREPARE_PHONE_SCRIPT = ap.STUDIO_ROOT / "voice" / "prepare_phone.py"
+
+
+def _human_mb(num_bytes: int) -> str:
+    return f"{num_bytes / 1e6:.1f} MB ({num_bytes:,} bytes)"
+
+
+def _pick_export_for_size(r: Path, size: str | None) -> tuple[str | None, str, str]:
+    """Return (export_name, size_slug, note). Picks chosen size export, else newest export."""
+    sz = svh.normalize_size(size or "Small")
+    slug = sz.lower()
+    target_name = svh.size_run_name(sz)
+    available = distill.names(r, "export")
+    if target_name in available:
+        return target_name, slug, ""
+    latest = ah.newest_export(r)
+    if latest is not None:
+        return latest[0], slug, f"(no {sz} export yet; used newest export `{latest[0]}`)"
+    return None, slug, ""
+
+
+def _copy_prepared_tree(src: Path, dst: Path) -> None:
+    dst.mkdir(parents=True, exist_ok=True)
+    for name in ("model.onnx", "model_int8.onnx", "tokens.txt", "voice.json"):
+        s = src / name
+        if s.is_file():
+            shutil.copyfile(s, dst / name)
+    espeak_src = src / "espeak-ng-data"
+    espeak_dst = dst / "espeak-ng-data"
+    if espeak_src.is_dir():
+        if espeak_dst.exists():
+            shutil.rmtree(espeak_dst)
+        shutil.copytree(espeak_src, espeak_dst)
+
+
+def prepare_phone_small(size: str | None = "Small") -> str:
+    """Prepare the exported Piper voice (fp32 + int8) for Android assets and generated/phone/<size>/."""
+    r = h.root()
+    export_name, slug, note = _pick_export_for_size(r, size)
+    if not export_name:
+        return "No exported small voice exists yet. Export one in step 4 (Tune and hear) first."
+
+    try:
+        src = distill.child(r, "export", export_name)
+        distill.load_provenance(src)
+    except distill.DistillError as exc:
+        return ah._sanitize(str(exc))
+
+    onnx = src / f"{src.name}.onnx"
+    cfg = Path(f"{onnx}.json")
+    if not onnx.is_file() or not cfg.is_file():
+        return f"Missing {onnx.name} or its .json config. Export again."
+
+    try:
+        distill.require_engine(r, "piper")
+    except distill.DistillError as exc:
+        return str(exc)
+
+    espeak = r / "piper1-gpl" / "src" / "piper_tts" / "espeak-ng-data"
+    if not espeak.is_dir():
+        return f"Missing espeak-ng-data ({espeak}). Run the Piper setup on Distill -> V1 Prepare."
+
+    cmd = [
+        str(distill.venv_python(r, "piper")),
+        str(PREPARE_PHONE_SCRIPT),
+        "prepare",
+        str(onnx),
+        str(cfg),
+        str(PHONE_ASSETS),
+        str(espeak),
+        "--int8",
+    ]
+    try:
+        proc = h.RUN(cmd, {}, str(r))
+    except (voice.VoiceError, OSError) as exc:
+        return f"Could not prepare voice for phone: {ah._sanitize(str(exc))}"
+
+    fp32_file = PHONE_ASSETS / "model.onnx"
+    int8_file = PHONE_ASSETS / "model_int8.onnx"
+    if getattr(proc, "returncode", 1) != 0 or not fp32_file.is_file() or not int8_file.is_file():
+        tail = ah._sanitize(voice._text_tail(getattr(proc, "stderr", "") or getattr(proc, "stdout", "")))
+        return f"Preparing failed (exit {getattr(proc, 'returncode', 1)}). {tail}".strip()
+
+    gen_out = ap.GENERATED_DIR / "phone" / slug
+    try:
+        _copy_prepared_tree(PHONE_ASSETS, gen_out)
+    except OSError as exc:
+        return f"Prepared assets, but could not copy to {gen_out}: {ah._sanitize(str(exc))}"
+
+    log = FileLog(FEATURE)
+    for name in ("model.onnx", "model_int8.onnx", "tokens.txt", "voice.json"):
+        log("update", PHONE_ASSETS / name, f"prepared from {onnx.name} (fp32+int8)")
+        log("update", gen_out / name, f"copy for adb push ({slug})")
+
+    fp32_size = fp32_file.stat().st_size
+    int8_size = int8_file.stat().st_size
+    extra = f" {note}" if note else ""
+    return (
+        f"Ready from `{export_name}`{extra}.\n"
+        f"fp32 model.onnx: {_human_mb(fp32_size)}\n"
+        f"int8 model_int8.onnx: {_human_mb(int8_size)}\n"
+        f"Assets: {PHONE_ASSETS}\n"
+        f"Push folder: {gen_out}\n"
+        f"Push to phone with: mise run tilt:studio-voice-phone-push {slug}\n"
+        "Accuracy of int8 is unverified until heard on the phone."
+    )
