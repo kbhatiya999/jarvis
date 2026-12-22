@@ -32,6 +32,8 @@ Defined in `.agents/agents/` (listed by `agy agents` or `list_agents` with `cwd`
 | `gtd-auditor` | inbox processing, Next Actions, Waiting For, Calendar, Projects list, stalled rule, Someday/Maybe, Tickler, Weekly Review, `NowPicker` and engage logic |
 | `para-auditor` | PARA screens and schema, folder depth, Archive, unified search, inbox filing, complete-and-extract |
 | `ux-motion-architect` | any screen, navigation, coach strip or orb, persona stage, scrims, animation, colour firewall; defer to `docs/ui-design/requirements.md` |
+| `edge-tts-expert` | speech output, a voice model, the `Speaker`/`SystemVoice`/`MartinVoice` seam, ONNX export, quantisation, TTS licences |
+| `edge-solution-architect` | a model or AI workload moved onto the phone, model delivery, memory/battery/thermal budgets, on-device versus cloud |
 
 - Pick the agent by the layer the change touches; for a change that crosses layers, run each relevant one and let the GTD and PARA auditors rule on methodology and the UX agent on layout and motion.
 - All three audit only: they return a verdict and fixes, and you apply the edits.
