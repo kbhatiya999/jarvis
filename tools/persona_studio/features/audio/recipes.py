@@ -90,6 +90,10 @@ def build_recipe_dict(
     index_rate: float,
     f0_method: str,
     small_voice_option: str,
+    protect: float = 0.33,
+    treble_db: float = 0.0,
+    tail_s: float = 0.0,
+    fade_ms: float = 0.0,
 ) -> dict:
     """Build a canonical recipe dictionary keeping only the settings belonging to each selected option."""
     plain_settings = {"mac_voice": mac_voice} if plain_option == "mac_say" else {}
@@ -107,6 +111,10 @@ def build_recipe_dict(
             "pitch": int(pitch),
             "index_rate": round(float(index_rate), 2),
             "f0_method": f0_method,
+            "protect": round(max(0.0, min(0.5, float(protect))), 3),
+            "treble_db": round(float(treble_db), 2),
+            "tail_s": round(max(0.0, float(tail_s)), 3),
+            "fade_ms": round(max(0.0, float(fade_ms)), 1),
         }
     else:
         vm_settings = {}
@@ -158,7 +166,27 @@ def migrate_legacy_settings(
         return None
 
 
+_CLARITY_DEFAULTS = {
+    "protect": 0.33,
+    "treble_db": 0.0,
+    "tail_s": 0.0,
+    "fade_ms": 0.0,
+}
+
+
+def _normalize_stages_for_diff(stages: dict) -> dict:
+    out = dict(stages or {})
+    vm = out.get("voice_model")
+    if isinstance(vm, dict) and vm.get("option") == "rvc":
+        s = dict(vm.get("settings") or {})
+        for k, default in _CLARITY_DEFAULTS.items():
+            if k not in s or s[k] is None:
+                s[k] = default
+        out["voice_model"] = {**vm, "settings": s}
+    return out
+
+
 def recipes_differ(current: dict, saved: dict | None) -> bool:
     if not saved:
         return True
-    return (current.get("stages") or {}) != (saved.get("stages") or {})
+    return _normalize_stages_for_diff(current.get("stages") or {}) != _normalize_stages_for_diff(saved.get("stages") or {})

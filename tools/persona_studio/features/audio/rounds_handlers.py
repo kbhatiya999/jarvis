@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 from core import distill, voice
-from features.audio import catalogue, handlers as ah, paths as ap, reference_handlers as rh, rounds, small_voice_handlers as svh
+from features.audio import catalogue, handlers as ah, paths as ap, recipes, reference_handlers as rh, rounds, small_voice_handlers as svh
 from features.distill import handlers as h
 from studio.filelog import FileLog
 
@@ -91,7 +91,11 @@ def rounds_table_html() -> str:
         st = rounds.round_status(data, r, is_training_fn=h.is_running)
         meas = rounds.load_round_measure(rid).get("metrics") or {}
         c_f0, c_rate, c_pause, c_rng = rounds.format_compare_cells(meas, ref_m)
-        note_esc = html_lib.escape(str(data.get("note") or ""))
+        clarity_bits = _clarity_summary_bits(_resolve_clarity(data))
+        hover_note = str(data.get("note") or "").strip()
+        if clarity_bits:
+            hover_note = (f"{hover_note} | " if hover_note else "") + "Clarity: " + ", ".join(clarity_bits)
+        note_esc = html_lib.escape(hover_note)
         body_rows.append(
             f'<tr title="{note_esc}">'
             f'<td style="padding:6px;border-bottom:1px solid #8882"><code>{html_lib.escape(rid)}</code></td>'
@@ -114,6 +118,40 @@ def rounds_table_html() -> str:
     return header + "".join(body_rows) + "</tbody></table>" + legend
 
 
+def _resolve_clarity(data: dict, recipe_name: str | None = None) -> dict:
+    """Resolve clarity levers: explicit recipe values win over round values, which win over defaults."""
+    rname = str(recipe_name if recipe_name is not None else (data.get("recipe") or "")).strip()
+    raw_recipe = recipes.load_recipe(rname) if rname else None
+    vm_s = ((raw_recipe or {}).get("stages") or {}).get("voice_model", {}).get("settings") or {}
+
+    def pick(key: str, default: float) -> float:
+        if key in vm_s and vm_s[key] not in (None, ""):
+            return float(vm_s[key])
+        if key in data and data[key] not in (None, ""):
+            return float(data[key])
+        return default
+
+    return {
+        "protect": round(ah._clamp_float(pick("protect", 0.33), 0.33, 0.0, 0.5), 3),
+        "treble_db": round(pick("treble_db", 0.0), 2),
+        "tail_s": round(max(0.0, pick("tail_s", 0.0)), 3),
+        "fade_ms": round(max(0.0, pick("fade_ms", 0.0)), 1),
+    }
+
+
+def _clarity_summary_bits(clarity: dict) -> list[str]:
+    bits: list[str] = []
+    if abs(clarity["protect"] - 0.33) >= 1e-4:
+        bits.append(f"protect {clarity['protect']:.2f}")
+    if abs(clarity["treble_db"]) >= 1e-4:
+        bits.append(f"treble {clarity['treble_db']:+.1f} dB")
+    if clarity["tail_s"] > 0.0:
+        bits.append(f"tail {clarity['tail_s']:.2f} s")
+    if clarity["fade_ms"] > 0.0:
+        bits.append(f"fade {clarity['fade_ms']:.0f} ms")
+    return bits
+
+
 def selected_round_summary(round_id: str | None) -> str:
     data = rounds.load_round(round_id)
     if not data:
@@ -121,11 +159,13 @@ def selected_round_summary(round_id: str | None) -> str:
     st = rounds.round_status(data, h.root(), is_training_fn=h.is_running)
     note = str(data.get("note") or "").strip()
     lines_list = ", ".join(data.get("lines_files") or [])
+    clarity_bits = _clarity_summary_bits(_resolve_clarity(data))
+    clarity_line = f" · Clarity: `{', '.join(clarity_bits)}`" if clarity_bits else ""
     return (
         f"**{data['id']} — {data.get('title', '')}** · {st['label']}\n\n"
         f"Size: `{data.get('size', 'Small')}` · Recipe: `{data.get('recipe', '')}` · "
         f"Epochs: `{data.get('epochs', 100)}` · Pace: `{data.get('pace', 1.0)}` · "
-        f"Variation: `{data.get('variation', 0.667)}` · Lines: `{lines_list}`\n\n"
+        f"Variation: `{data.get('variation', 0.667)}` · Lines: `{lines_list}`{clarity_line}\n\n"
         f"{note}"
     )
 
@@ -149,6 +189,7 @@ def _round_metrics_caption(round_id: str | None) -> str:
 
 def copy_round_to_editor(round_id: str | None):
     data = rounds.load_round(round_id) or rounds.ADOPTED_ROUNDS["round-2"]
+    clarity = _resolve_clarity(data)
     return (
         f"{data.get('title', 'New round')} (copy)",
         str(data.get("note") or ""),
@@ -158,6 +199,10 @@ def copy_round_to_editor(round_id: str | None):
         float(data.get("pace", 1.0)),
         float(data.get("variation", 0.667)),
         int(data.get("epochs", 100)),
+        clarity["protect"],
+        clarity["treble_db"],
+        clarity["tail_s"],
+        clarity["fade_ms"],
         f"Copied from `{data.get('id', 'round-2')}`. Edit fields and click **Save round**.",
     )
 
@@ -171,6 +216,10 @@ def save_new_round(
     pace: float | None,
     variation: float | None,
     epochs: float | int | None,
+    protect: float | None = 0.33,
+    treble_db: float | None = 0.0,
+    tail_s: float | None = 0.0,
+    fade_ms: float | None = 0.0,
 ):
     clean_title = str(title or "").strip()
     if not clean_title:
@@ -183,6 +232,18 @@ def save_new_round(
         ep = max(1, int(round(float(epochs))) if epochs not in (None, "") else int(svh.size_spec(sz)["epochs"]))
     except (TypeError, ValueError):
         ep = int(svh.size_spec(sz)["epochs"])
+    try:
+        treble_val = round(float(treble_db if treble_db not in (None, "") else 0.0), 2)
+    except (TypeError, ValueError):
+        treble_val = 0.0
+    try:
+        tail_val = round(max(0.0, float(tail_s if tail_s not in (None, "") else 0.0)), 3)
+    except (TypeError, ValueError):
+        tail_val = 0.0
+    try:
+        fade_val = round(max(0.0, float(fade_ms if fade_ms not in (None, "") else 0.0)), 1)
+    except (TypeError, ValueError):
+        fade_val = 0.0
     payload = {
         "id": rid,
         "title": clean_title,
@@ -193,6 +254,10 @@ def save_new_round(
         "pace": round(ah._clamp_float(pace, 1.0, 0.8, 1.8), 2),
         "variation": round(ah._clamp_float(variation, 0.667, 0.3, 0.9), 3),
         "epochs": ep,
+        "protect": round(ah._clamp_float(protect, 0.33, 0.0, 0.5), 3),
+        "treble_db": treble_val,
+        "tail_s": tail_val,
+        "fade_ms": fade_val,
         "created_at": time.strftime("%Y-%m-%d %H:%M", time.localtime()),
         "dataset_name": folder_name,
         "run_name": folder_name,
@@ -373,6 +438,7 @@ def _round_worker(data: dict) -> None:
         (ds_dir / "lines.txt").write_text("\n".join(all_rows) + "\n", encoding="utf-8")
         job_lines.write_text("\n".join(target_rows) + "\n", encoding="utf-8")
 
+        clarity = _resolve_clarity(data, recipe_name)
         cfg = {
             **distill.settings(r / "models" / model, model, prov, int(recipe["pitch"]), float(recipe["index_rate"]), str(recipe["f0_method"])),
             "source": "expressive lines",
@@ -381,6 +447,10 @@ def _round_worker(data: dict) -> None:
             "expressive_voice": str(recipe["expressive_voice"]),
             "expressive_style": str(recipe["expressive_style"]),
             "expressive_speed": float(recipe["expressive_speed"]),
+            "protect": clarity["protect"],
+            "treble_db": clarity["treble_db"],
+            "tail_s": clarity["tail_s"],
+            "fade_ms": clarity["fade_ms"],
         }
         _write_json(ds_dir / "convert.json", cfg)
         _write_json(ds_dir / "provenance.json", prov)
@@ -403,6 +473,10 @@ def _round_worker(data: dict) -> None:
             "expressive_voice": cfg["expressive_voice"],
             "expressive_style": cfg["expressive_style"],
             "expressive_speed": cfg["expressive_speed"],
+            "protect": cfg["protect"],
+            "treble_db": cfg["treble_db"],
+            "tail_s": cfg["tail_s"],
+            "fade_ms": cfg["fade_ms"],
         })
 
         clip_log = ds_dir / "clip_job.log"
@@ -440,7 +514,14 @@ def _round_worker(data: dict) -> None:
         h.start_training(dataset_name, run_name, epochs, svh.DEFAULT_BATCH, svh.DEFAULT_ACCELERATOR)
         run_dir = r / "train" / run_name
         if run_dir.is_dir():
-            _write_json(run_dir / "recipe.json", {"recipe": cfg["recipe"], "round_id": rid})
+            _write_json(run_dir / "recipe.json", {
+                "recipe": cfg["recipe"],
+                "round_id": rid,
+                "protect": cfg["protect"],
+                "treble_db": cfg["treble_db"],
+                "tail_s": cfg["tail_s"],
+                "fade_ms": cfg["fade_ms"],
+            })
 
         while True:
             if _STOP_REQUESTED:

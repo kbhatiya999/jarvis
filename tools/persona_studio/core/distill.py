@@ -368,9 +368,13 @@ def settings(source: Path, model: str, prov: dict, pitch, index_rate, f0_method:
 
 
 def jobs_payload(root: Path, pth: Path, idx: Path | None, cfg: dict, pairs: list[tuple[Path, Path]]) -> dict:
-    return {"model": str(pth), "index": str(idx) if idx else "", "engine_dir": str(root / "engine"), "pitch": cfg["pitch"],
-            "index_rate": cfg["index_rate"], "f0_method": cfg["f0_method"], "sample_rate": 22050,
-            "jobs": [{"src": str(a), "out": str(b)} for a, b in pairs]}
+    payload = {"model": str(pth), "index": str(idx) if idx else "", "engine_dir": str(root / "engine"), "pitch": cfg["pitch"],
+               "index_rate": cfg["index_rate"], "f0_method": cfg["f0_method"], "sample_rate": 22050,
+               "jobs": [{"src": str(a), "out": str(b)} for a, b in pairs]}
+    for key in ("protect", "treble_db", "tail_s", "fade_ms"):
+        if key in cfg and cfg[key] is not None:
+            payload[key] = float(cfg[key])
+    return payload
 
 
 def convert_command(root: Path, jobs_file: Path) -> list[str]:

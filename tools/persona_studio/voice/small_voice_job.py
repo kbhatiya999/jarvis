@@ -255,7 +255,11 @@ def main(argv: list[str] | None = None) -> int:
             _write_state(state_file, state)
             print(f"Phase 2: converting clips through your voice model ({conv_done} of {total} already done).", flush=True)
             jobs_file = dataset_dir / "jobs.json"
-            payload = distill.jobs_payload(root, model_pth, model_idx, cfg, todo)
+            job_cfg = dict(cfg)
+            for key in ("protect", "treble_db", "tail_s", "fade_ms"):
+                if key not in job_cfg and key in spec and spec[key] is not None:
+                    job_cfg[key] = float(spec[key])
+            payload = distill.jobs_payload(root, model_pth, model_idx, job_cfg, todo)
             jobs_file.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
             last_conv_t = time.monotonic()

@@ -746,6 +746,10 @@ def _prepare_resumable_folders(
         "expressive_voice": str(recipe["expressive_voice"]),
         "expressive_style": str(recipe["expressive_style"]),
         "expressive_speed": float(recipe["expressive_speed"]),
+        "protect": float(recipe.get("protect", 0.33)),
+        "treble_db": float(recipe.get("treble_db", 0.0)),
+        "tail_s": float(recipe.get("tail_s", 0.0)),
+        "fade_ms": float(recipe.get("fade_ms", 0.0)),
     }
     record = d / "convert.json"
     old_cfg = _read_json(record)
@@ -761,6 +765,10 @@ def _prepare_resumable_folders(
         or old_cfg.get("pitch") != cfg["pitch"]
         or old_cfg.get("index_rate") != cfg["index_rate"]
         or old_cfg.get("f0_method") != cfg["f0_method"]
+        or float(old_cfg.get("protect", 0.33)) != cfg["protect"]
+        or float(old_cfg.get("treble_db", 0.0)) != cfg["treble_db"]
+        or float(old_cfg.get("tail_s", 0.0)) != cfg["tail_s"]
+        or float(old_cfg.get("fade_ms", 0.0)) != cfg["fade_ms"]
     )
     if expr_changed:
         for p in ed.glob("*.wav"):
@@ -851,6 +859,10 @@ def start_clips(lines_text: str | None, size: str | None, recipe_name: str | Non
         "expressive_voice": cfg["expressive_voice"],
         "expressive_style": cfg["expressive_style"],
         "expressive_speed": cfg["expressive_speed"],
+        "protect": cfg["protect"],
+        "treble_db": cfg["treble_db"],
+        "tail_s": cfg["tail_s"],
+        "fade_ms": cfg["fade_ms"],
     }
     spec_path = _job_spec_file(r)
     spec_path.write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")

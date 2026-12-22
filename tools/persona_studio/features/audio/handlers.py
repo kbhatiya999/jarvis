@@ -487,11 +487,24 @@ def format_recipe_summary(settings: dict) -> str:
         parts.append("Voice model: None")
     else:
         model_label = "your voice model" if settings.get("model") else "your voice model (not set)"
-        parts.append(
-            f"{model_label} (pitch {int(settings.get('pitch', 0)):+d}, "
-            f"strength {float(settings.get('index_rate', MODEL_INDEX_RATE)):.2f}, "
-            f"{settings.get('f0_method', MODEL_F0_METHOD)})"
-        )
+        vm_bits = [
+            f"pitch {int(settings.get('pitch', 0)):+d}",
+            f"strength {float(settings.get('index_rate', MODEL_INDEX_RATE)):.2f}",
+            f"{settings.get('f0_method', MODEL_F0_METHOD)}",
+        ]
+        protect = float(settings.get("protect", 0.33))
+        treble_db = float(settings.get("treble_db", 0.0))
+        tail_s = float(settings.get("tail_s", 0.0))
+        fade_ms = float(settings.get("fade_ms", 0.0))
+        if abs(protect - 0.33) >= 1e-4:
+            vm_bits.append(f"protect {protect:.2f}")
+        if abs(treble_db) >= 1e-4:
+            vm_bits.append(f"treble {treble_db:+.1f} dB")
+        if tail_s > 0.0:
+            vm_bits.append(f"tail {tail_s:.2f} s")
+        if fade_ms > 0.0:
+            vm_bits.append(f"fade {fade_ms:.0f} ms")
+        parts.append(f"{model_label} ({', '.join(vm_bits)})")
     return " · ".join(parts)
 
 
@@ -519,6 +532,10 @@ def load_recipe_for_small_voice(recipe_name: str | None) -> dict:
             "pitch": 0,
             "index_rate": MODEL_INDEX_RATE,
             "f0_method": MODEL_F0_METHOD,
+            "protect": 0.33,
+            "treble_db": 0.0,
+            "tail_s": 0.0,
+            "fade_ms": 0.0,
         }
     stages = data.get("stages") or {}
     expr = stages.get("expressive") or {}
@@ -540,6 +557,10 @@ def load_recipe_for_small_voice(recipe_name: str | None) -> dict:
         "pitch": _normalize_pitch(vm_s.get("pitch")),
         "index_rate": round(_clamp_float(vm_s.get("index_rate"), MODEL_INDEX_RATE, 0.0, 1.0), 2),
         "f0_method": _normalize_f0(vm_s.get("f0_method")),
+        "protect": round(_clamp_float(vm_s.get("protect"), 0.33, 0.0, 0.5), 3),
+        "treble_db": round(float(vm_s.get("treble_db") if vm_s.get("treble_db") not in (None, "") else 0.0), 2),
+        "tail_s": round(max(0.0, float(vm_s.get("tail_s") if vm_s.get("tail_s") not in (None, "") else 0.0)), 3),
+        "fade_ms": round(max(0.0, float(vm_s.get("fade_ms") if vm_s.get("fade_ms") not in (None, "") else 0.0)), 1),
     }
 
 

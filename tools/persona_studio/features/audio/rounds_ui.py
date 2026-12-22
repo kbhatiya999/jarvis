@@ -95,6 +95,15 @@ def build(ctx) -> None:
             ed_pace = gr.Slider(0.8, 1.8, value=1.0, step=0.05, label="Pace")
             ed_var = gr.Slider(0.3, 0.9, value=0.667, step=0.01, label="Variation")
         ed_lines = gr.CheckboxGroup(choices=corpora, value=rounds.DEFAULT_CORPORA, label="Lines files")
+        with gr.Accordion("Advanced (clarity)", open=False):
+            gr.Markdown(
+                "_Optional clip-conversion settings. Defaults match earlier rounds; explicit values saved in the chosen recipe override these._"
+            )
+            with gr.Row():
+                ed_protect = gr.Number(value=0.33, minimum=0.0, maximum=0.5, step=0.01, label="Protect (0-0.5)")
+                ed_treble = gr.Number(value=0.0, step=0.5, label="Treble boost (dB)")
+                ed_tail = gr.Number(value=0.0, minimum=0.0, step=0.05, label="Tail decay (s)")
+                ed_fade = gr.Number(value=0.0, minimum=0.0, step=5, label="Fade (ms)")
         with gr.Row():
             save_round_btn = gr.Button("Save round", variant="primary", size="sm")
             save_status = gr.Markdown("")
@@ -140,12 +149,12 @@ def build(ctx) -> None:
     copy_btn.click(
         rdh.copy_round_to_editor,
         selected_round,
-        [ed_title, ed_note, ed_size, ed_recipe, ed_lines, ed_pace, ed_var, ed_epochs, save_status],
+        [ed_title, ed_note, ed_size, ed_recipe, ed_lines, ed_pace, ed_var, ed_epochs, ed_protect, ed_treble, ed_tail, ed_fade, save_status],
         api_name=False,
     )
     save_round_btn.click(
         rdh.save_new_round,
-        [ed_title, ed_note, ed_size, ed_recipe, ed_lines, ed_pace, ed_var, ed_epochs],
+        [ed_title, ed_note, ed_size, ed_recipe, ed_lines, ed_pace, ed_var, ed_epochs, ed_protect, ed_treble, ed_tail, ed_fade],
         [table_html, selected_round, round_a, round_b, save_status],
         api_name=False,
     )
