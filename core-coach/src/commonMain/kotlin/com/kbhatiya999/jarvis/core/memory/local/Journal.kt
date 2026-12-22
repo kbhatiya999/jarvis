@@ -3,6 +3,8 @@ package com.kbhatiya999.jarvis.core.memory.local
 import com.kbhatiya999.jarvis.core.Platform
 import com.kbhatiya999.jarvis.core.memory.GraphStore
 import com.kbhatiya999.jarvis.core.memory.QueryResult
+import com.kbhatiya999.jarvis.domain.JournalCachePort
+import com.kbhatiya999.jarvis.domain.JournalRecord
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -91,7 +93,12 @@ ORDER BY e.at DESC LIMIT ${'$'}limit
 }
 
 /** The last read of the journal, kept in a file so the Journal screen opens at once, offline too. Only for the database it was read from. */
-class JournalStore(private val platform: Platform) {
+class JournalStore(private val platform: Platform) : JournalCachePort {
+    override fun loadEntries(sourceKey: String): List<JournalRecord> = entries(sourceKey).map { it.toDomainRecord() }
+
+    override fun saveEntries(entries: List<JournalRecord>, readAt: Long, sourceKey: String) =
+        save(entries.map { it.toJournalEntry() }, readAt, sourceKey)
+
     private fun load(): JsonObject? = try {
         Json.parseToJsonElement(platform.readFile(FILE) ?: return null) as? JsonObject
     } catch (e: Exception) {
@@ -106,7 +113,7 @@ class JournalStore(private val platform: Platform) {
     }
 
     /** When it was read (0 when never), so the screen can tell when to read again. */
-    fun readAt(): Long = load()?.long("readAt") ?: 0L
+    override fun readAt(): Long = load()?.long("readAt") ?: 0L
 
     fun save(entries: List<JournalEntry>, readAt: Long, connection: String) {
         fun strings(l: List<String>) = JsonArray(l.map { JsonPrimitive(it) })
@@ -125,7 +132,7 @@ class JournalStore(private val platform: Platform) {
         )
     }
 
-    fun clear() = platform.deleteFile(FILE)
+    override fun clear() = platform.deleteFile(FILE)
 
     private fun entry(o: JsonObject): JournalEntry? {
         fun list(k: String) = (o[k] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
@@ -139,3 +146,13 @@ class JournalStore(private val platform: Platform) {
         const val FILE = "journal.json"
     }
 }
+
+fun JournalEntry.toDomainRecord(): JournalRecord = JournalRecord(
+    id = id, text = text, atMs = atMs, mood = mood, visibility = visibility,
+    sorted = sorted, filedAs = filedAs, reading = reading, pending = pending,
+)
+
+fun JournalRecord.toJournalEntry(): JournalEntry = JournalEntry(
+    id = id, text = text, atMs = atMs, mood = mood, visibility = visibility,
+    sorted = sorted, filedAs = filedAs, reading = reading, pending = pending,
+)

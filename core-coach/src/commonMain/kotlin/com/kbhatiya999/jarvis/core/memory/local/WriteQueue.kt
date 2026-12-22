@@ -5,6 +5,9 @@ import com.kbhatiya999.jarvis.core.Platform
 import com.kbhatiya999.jarvis.core.Watchable
 import com.kbhatiya999.jarvis.core.memory.GraphException
 import com.kbhatiya999.jarvis.core.memory.GraphStore
+import com.kbhatiya999.jarvis.domain.PendingWriteSummary
+import com.kbhatiya999.jarvis.domain.WriteFlushSummary
+import com.kbhatiya999.jarvis.domain.WriteOutboxPort
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
@@ -29,7 +32,7 @@ data class FlushResult(val sent: Int, val left: Int, val stoppedBecause: String?
  * an unreachable graph stops the flush (try again later); an item the graph keeps refusing is set aside after [MAX_ATTEMPTS] in a second file, so
  * it neither blocks the rest nor disappears.
  */
-class WriteQueue(private val platform: Platform) {
+class WriteQueue(private val platform: Platform) : WriteOutboxPort {
     private val lock = Mutex()
 
     /** How many writes are waiting: the screens show it. */
@@ -37,6 +40,13 @@ class WriteQueue(private val platform: Platform) {
 
     /** How many writes were set aside after [MAX_ATTEMPTS] refusals: the screens show it. */
     val failed = Watchable(load(FAILED).size)
+
+    override fun pendingCount(): Int = pending.value
+    override fun failedCount(): Int = failed.value
+    override fun pendingWrites(): List<PendingWriteSummary> = items().map { it.toPendingSummary() }
+    override fun failedWrites(): List<PendingWriteSummary> = setAside().map { it.toPendingSummary() }
+    override suspend fun retryFailed(): Int = retrySetAside()
+    override suspend fun dismissFailed(): Int = dismissSetAside()
 
     fun items(): List<QueuedWrite> = load(FILE)
 
@@ -70,7 +80,7 @@ class WriteQueue(private val platform: Platform) {
     }
 
     /** Purges any queued or failed writes matching [kind] (e.g. legacy inbox-wall-blocked `knob` writes). */
-    suspend fun dropKind(kind: String): Int = lock.withLock {
+    override suspend fun dropKind(kind: String): Int = lock.withLock {
         var removed = 0
         val cur = load(FILE)
         val keptCur = cur.filterNot { it.kind == kind }
@@ -96,7 +106,7 @@ class WriteQueue(private val platform: Platform) {
     }
 
     /** Takes a waiting write out (an entry deleted before it was ever sent). True when it was there. */
-    fun remove(id: String): Boolean {
+    override fun remove(id: String): Boolean {
         val before = load(FILE)
         val list = before.filterNot { it.id == id }
         if (list.size == before.size) return false
@@ -193,3 +203,9 @@ class WriteQueue(private val platform: Platform) {
         const val MAX_ATTEMPTS = 8
     }
 }
+
+fun QueuedWrite.toPendingSummary(): PendingWriteSummary =
+    PendingWriteSummary(id = id, kind = kind, atMs = at, attempts = attempts)
+
+fun FlushResult.toDomainSummary(): WriteFlushSummary =
+    WriteFlushSummary(sent = sent, left = left, stoppedBecause = stoppedBecause)

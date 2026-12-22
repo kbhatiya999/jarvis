@@ -100,10 +100,12 @@ internal fun Memory.reconcileDeadlineShiftsImpl(
 }
 
 /** Retries local writes set aside in [WriteQueue.FAILED] by moving them back to the outbox and flushing. */
-internal suspend fun Memory.retryFailedWritesImpl(): Int = queue.retrySetAside().also { if (it > 0) flushQueue() }
+internal suspend fun Memory.retryFailedWritesImpl(outbox: com.kbhatiya999.jarvis.domain.WriteOutboxPort = queue): Int =
+    outbox.retryFailed().also { if (it > 0) flushQueue() }
 
 /** Discards local writes set aside in [WriteQueue.FAILED]. */
-internal suspend fun Memory.dismissFailedWritesImpl(): Int = queue.dismissSetAside()
+internal suspend fun Memory.dismissFailedWritesImpl(outbox: com.kbhatiya999.jarvis.domain.WriteOutboxPort = queue): Int =
+    outbox.dismissFailed()
 
 /** Small Win #9: Legacy `:Basics` is only consulted when neither `Person {id:'me'}.anchors` nor local phone anchors exist. */
 internal fun Memory.legacyBasicsNeeded(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet): Boolean =

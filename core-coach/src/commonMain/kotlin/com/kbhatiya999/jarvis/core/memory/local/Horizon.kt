@@ -3,6 +3,11 @@ package com.kbhatiya999.jarvis.core.memory.local
 import com.kbhatiya999.jarvis.core.Platform
 import com.kbhatiya999.jarvis.core.memory.GraphStore
 import com.kbhatiya999.jarvis.core.memory.Pause
+import com.kbhatiya999.jarvis.domain.HorizonAppointmentRecord
+import com.kbhatiya999.jarvis.domain.HorizonCachePort
+import com.kbhatiya999.jarvis.domain.HorizonRoutineSummary
+import com.kbhatiya999.jarvis.domain.HorizonSnapshot
+import com.kbhatiya999.jarvis.domain.HorizonStepRecord
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -129,4 +134,30 @@ RETURN routines, steps, appointments
             "appointments" to JsonArray(h.appointments.map { a -> JsonObject(mapOf("id" to p(a.id), "title" to p(a.title), "at_ms" to p(a.atMs), "end_ms" to p(a.endMs), "repeat" to p(a.repeat), "prep_lead_min" to p(a.prepLeadMin), "vis" to p(a.visibility))) }),
         )
     }
+}
+
+fun Horizon.HRoutine.toDomainSummary(): HorizonRoutineSummary = HorizonRoutineSummary(
+    id = routine.id, title = routine.title, essential = routine.essential,
+    winStart = routine.winStart, winEnd = routine.winEnd, visibility = routine.visibility,
+    done60 = done60, lastDoneMs = lastDoneMs,
+)
+
+fun Horizon.HStep.toDomain(): HorizonStepRecord = HorizonStepRecord(
+    id = id, action = action, aboutId = aboutId, about = about, dueMs = dueMs, visibility = visibility,
+)
+
+fun Horizon.HAppointment.toDomain(): HorizonAppointmentRecord = HorizonAppointmentRecord(
+    id = id, title = title, atMs = atMs, endMs = endMs, visibility = visibility, repeat = repeat, prepLeadMin = prepLeadMin,
+)
+
+fun Horizon.toDomainSnapshot(): HorizonSnapshot = HorizonSnapshot(
+    readAt = readAt, sourceKey = connection,
+    routines = routines.map { it.toDomainSummary() },
+    steps = steps.map { it.toDomain() },
+    appointments = appointments.map { it.toDomain() },
+)
+
+/** [HorizonCachePort] backed by [Horizon.load] on [platform]. */
+class HorizonStore(private val platform: Platform) : HorizonCachePort {
+    override fun loadSnapshot(): HorizonSnapshot = Horizon.load(platform).toDomainSnapshot()
 }

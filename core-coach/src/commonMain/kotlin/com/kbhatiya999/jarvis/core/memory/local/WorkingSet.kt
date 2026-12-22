@@ -18,6 +18,8 @@ import com.kbhatiya999.jarvis.core.memory.ReminderIdentity
 import com.kbhatiya999.jarvis.core.memory.Slipping
 import com.kbhatiya999.jarvis.core.memory.SpeakPolicy
 import com.kbhatiya999.jarvis.core.memory.Urgency
+import com.kbhatiya999.jarvis.domain.WorkingSetCachePort
+import com.kbhatiya999.jarvis.domain.WorkingSetSummary
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -520,7 +522,9 @@ RETURN ready, p.name AS name, p.pronoun_subject AS pronoun_subject, p.pronoun_ob
 }
 
 /** Keeps the working set in a file, so a cold start already knows something. */
-class WorkingSetStore(private val platform: Platform) {
+class WorkingSetStore(private val platform: Platform) : WorkingSetCachePort {
+    override fun loadSummary(): WorkingSetSummary? = load()?.toDomainSummary()
+
     fun load(): WorkingSet? = try {
         val o = Json.parseToJsonElement(platform.readFile(FILE) ?: return null) as? JsonObject ?: return null
         val row = (o["row"] as? JsonObject) ?: return null
@@ -536,12 +540,18 @@ class WorkingSetStore(private val platform: Platform) {
         )).toString())
     }
 
-    fun clear() = platform.deleteFile(FILE)
+    override fun clear() = platform.deleteFile(FILE)
 
     companion object {
         const val FILE = "working_set.json"
     }
 }
+
+fun WorkingSet.toDomainSummary(): WorkingSetSummary = WorkingSetSummary(
+    readAt = readAt, sourceKey = connection, timeZone = tz, ready = ready, profile = profile,
+    unsortedRaw = unsortedRaw, unsortedInbox = unsortedInbox, unsortedJournal = unsortedJournal,
+    lastJournalMs = lastJournalMs, maxUpdatedMs = maxUpdatedMs,
+)
 
 /**
  * 86/0.4 Builds `talks` (last 2 days, max 10) and `history` (last 14 days, excluding vault) from the phone's own records

@@ -2,6 +2,9 @@ package com.kbhatiya999.jarvis.core.memory.local
 
 import com.kbhatiya999.jarvis.core.Platform
 import com.kbhatiya999.jarvis.core.memory.GraphStore
+import com.kbhatiya999.jarvis.domain.CatalogueCachePort
+import com.kbhatiya999.jarvis.domain.CatalogueSnapshot
+import com.kbhatiya999.jarvis.domain.CatalogueSummary
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -238,4 +241,21 @@ LIMIT 5000
             ).joinToString(", "),
         )
     }
+}
+
+fun CatalogueEntry.toDomainSummary(): CatalogueSummary = CatalogueSummary(
+    id = id, kinds = kinds, title = title, home = home, status = status,
+    visibility = visibility, updatedMs = updatedMs, archived = archived,
+)
+
+/** [CatalogueCachePort] backed by [Catalogue.load] on [platform]. */
+class CatalogueStore(private val platform: Platform) : CatalogueCachePort {
+    override fun loadSnapshot(): CatalogueSnapshot {
+        val saved = Catalogue.load(platform)
+        return CatalogueSnapshot(items = saved.items.map { it.toDomainSummary() }, readAt = saved.readAt, sourceKey = saved.connection)
+    }
+
+    override fun summaries(): List<CatalogueSummary> = Catalogue.load(platform).items.map { it.toDomainSummary() }
+    override fun readAt(): Long = Catalogue.load(platform).readAt
+    override fun sourceKey(): String = Catalogue.load(platform).connection
 }

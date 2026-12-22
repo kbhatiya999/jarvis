@@ -327,8 +327,9 @@ internal suspend fun Memory.refreshWorkingSetImpl(): com.kbhatiya999.jarvis.core
     if (!settings.neo4jConfigured || !settings.graphReady) return null
     val tz = currentWorkingSet()?.tz ?: jarvis.agent.clock.zoneName()
     return try {
-        if (queue.items().any { it.kind == "knob" } || queue.setAside().any { it.kind == "knob" }) {
-            val dropped = queue.dropKind("knob")
+        val outbox: com.kbhatiya999.jarvis.domain.WriteOutboxPort = queue
+        if (outbox.pendingWrites().any { it.kind == "knob" } || outbox.failedWrites().any { it.kind == "knob" }) {
+            val dropped = outbox.dropKind("knob")
             if (dropped > 0) JarvisLog.i("Memory", "cleared $dropped stale inboxWall-blocked knob write(s)")
         }
         val tracked = (changes.all().mapNotNull { it.capture } + settings.changesReady().map { it.capture } + settings.handedOverReady().map { it.capture }).distinct().takeLast(200)
