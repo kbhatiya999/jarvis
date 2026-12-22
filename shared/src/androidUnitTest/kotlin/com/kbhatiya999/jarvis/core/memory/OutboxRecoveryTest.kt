@@ -27,6 +27,7 @@ class OutboxRecoveryTest {
         val jarvis = Jarvis.fresh(platform)
         return Memory(jarvis, graph, FakeChat()).also {
             it.settings.inboxWall = wall
+            it.settings.connectionMode = ConnectionMode.PASSWORD
             it.settings.neo4jUrl = "neo4j+s://test.databases.neo4j.io"
             it.settings.neo4jUser = "neo4j"
             it.settings.neo4jPassword = "pw"
