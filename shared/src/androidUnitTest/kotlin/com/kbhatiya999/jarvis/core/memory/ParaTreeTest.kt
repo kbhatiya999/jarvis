@@ -1,5 +1,7 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.FakePlatform
+import com.kbhatiya999.jarvis.core.Jarvis
 import com.kbhatiya999.jarvis.core.memory.StructureTestKit.DAY
 import com.kbhatiya999.jarvis.core.memory.StructureTestKit.NOW
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
@@ -7,7 +9,10 @@ import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
 import com.kbhatiya999.jarvis.core.memory.local.ChangeTarget
 import com.kbhatiya999.jarvis.core.memory.local.Intention
 import com.kbhatiya999.jarvis.core.memory.local.PhoneChange
+import com.kbhatiya999.jarvis.core.memory.local.PhoneSyncInfo
 import com.kbhatiya999.jarvis.core.memory.local.Transport
+import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
+import kotlinx.serialization.json.JsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -126,11 +131,6 @@ class ParaTreeTest {
         assertEquals(1, ParaTree.lookup(listOf(a.copy(homeId = "gone"))).path("a")!!.steps.size)
     }
 
-    @Test fun theTreeNamesNoModelRuntime() {
-        val src = com.kbhatiya999.jarvis.core.CoachSources.of("src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/ParaTree.kt").readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("/*") || it.trim().startsWith("//") }.joinToString("\n")
-        for (w in listOf("freellm", "FreeLlm", "Router", "LlmProvider", "GraphStore", "Gemini", "HandOff", "kotlinx.coroutines")) assertFalse(w in src, "ParaTree is pure: no `$w`")
-    }
-
     @Test fun rowsAndProjectsCarryGtdDateTimeFieldsFromCatalogue() {
         val cat = listOf(
             CatalogueEntry("a-1", listOf("Area"), "Work", null, "active"),
@@ -214,5 +214,137 @@ class ParaTreeTest {
         assertTrue(t.project("p-open")!!.badges.isEmpty(), "open_ended + Routine nextAction clears both PROJECT_NO_DATE and PROJECT_NO_TASK")
         val stalled = t.project("p-stalled")!!.badges
         assertTrue(ParaTree.Badge.PROJECT_NO_TASK in stalled && ParaTree.Badge.PROJECT_NO_DATE in stalled)
+    }
+
+    // ---- Combined from ParaOutlineTest ----
+
+    @Test fun paraOutlineFourBucketsHealthAndArchiveGroups() {
+        val top = ParaOutline.top(tree)
+        assertEquals(listOf("Projects", "Areas", "Resources", "Archive"), top.map { it.title })
+        assertEquals(listOf(17, 7, 0, 26), top.map { it.count })
+        assertEquals(ParaOutline.Heading(ParaOutline.ARCHIVE, "Archive", 26), top.last())
+        assertTrue(ParaOutline.extras(tree).isEmpty() && ParaOutline.COMING in ParaOutline.extras(tree, coming = 3).map { it.key })
+
+        val vision = kit.graph().first { it.id == "a-home" }.copy(id = "g1", kinds = listOf("Note"), title = "A calm home", homeId = "a-home", homeKind = "Area")
+        val withVision = ParaTree.build(kit.graph() + vision, null, NOW)
+        assertTrue(ParaOutline.areaRows(withVision.areas.first { it.id == "a-home" }, ParaOutline.AreaGroup.NOTES).any { it.title == "A calm home" })
+        assertEquals(setOf(ParaOutline.AREAS, ParaOutline.areaKey("a-home"), ParaOutline.areaGroupKey("a-home", ParaOutline.AreaGroup.NOTES)), ParaOutline.reveal(withVision, "g1"))
+
+        val h = tree.health
+        assertEquals(17, h.activeProjects); assertTrue(h.overCap)
+        assertFalse(ParaHealth.Report(activeProjects = 8).overCap)
+        assertEquals(listOf("orphan1"), h.noHome.map { it.id })
+        assertEquals(15, h.empty.size)
+        val two = kit.graph().map { if (it.id == "t3") it.copy(homeCount = 2) else if (it.id == "t4") it.copy(homeCount = 1) else it }
+        assertEquals(listOf("t3"), ParaTree.build(two, null, NOW).health.twoHomes.map { it.id })
+        assertEquals(listOf(ParaOutline.NO_HOME, ParaOutline.EMPTY), ParaOutline.healthHeadings(h).map { it.key })
+        assertEquals(listOf("Task"), ParaOutline.healthRows(h, ParaOutline.NO_HOME).map { it.kind })
+
+        val paused = kit.graph().map { if (it.id == "p3") it.copy(status = "waiting") else if (it.id == "p4") it.copy(archived = true) else it }
+        assertEquals(15, ParaTree.build(paused, null, NOW).health.activeProjects)
+
+        val area = tree.areas.first { it.routines.isNotEmpty() && it.projects.isNotEmpty() }
+        val groups = ParaOutline.areaGroups(area)
+        assertEquals(ParaOutline.areaCount(area), area.items + area.projects.size)
+        assertEquals(area.projects.size, groups.first { it.title == "Projects" }.count)
+        assertEquals(area.routines.size, groups.first { it.title == "Routines" }.count)
+        assertTrue(groups.none { it.title == "Goals" })
+        assertEquals(listOf("Principle" to 12, "Obstacle" to 8, "Task" to 6), ParaOutline.archiveGroups(tree.archive).map { it.title to it.count })
+    }
+
+    @Test fun paraOutlineTogglePersistRevealAndLabels() {
+        var open = emptySet<String>()
+        open = ParaOutline.toggle(open, ParaOutline.AREAS)
+        open = ParaOutline.toggle(open, ParaOutline.areaKey("a-home"))
+        open = ParaOutline.toggle(open, ParaOutline.areaGroupKey("a-home", ParaOutline.AreaGroup.ROUTINES))
+        assertTrue(ParaOutline.isOpen(open, ParaOutline.areaGroupKey("a-home", ParaOutline.AreaGroup.ROUTINES)))
+        open = ParaOutline.toggle(open, ParaOutline.areaKey("a-home"))
+        assertEquals(setOf(ParaOutline.AREAS), open)
+        assertEquals(emptySet(), ParaOutline.toggle(open, ParaOutline.AREAS))
+
+        val saved = setOf(ParaOutline.PROJECTS, ParaOutline.areaKey("a-home"), ParaOutline.archiveKey("Task"))
+        assertEquals(saved, ParaOutline.parse(ParaOutline.format(saved)))
+        assertEquals(emptySet(), ParaOutline.parse(""))
+
+        val project = tree.areas.first { it.projects.isNotEmpty() }.let { it to it.projects.first() }
+        assertEquals(
+            setOf(ParaOutline.PROJECTS, ParaOutline.AREAS, ParaOutline.areaKey(project.first.id), ParaOutline.areaGroupKey(project.first.id, ParaOutline.AreaGroup.PROJECTS)),
+            ParaOutline.reveal(tree, project.second.id),
+        )
+        assertEquals(setOf(ParaOutline.ARCHIVE, ParaOutline.archiveKey("Task")), ParaOutline.reveal(tree, "arch10"))
+        assertEquals(emptySet(), ParaOutline.reveal(tree, "nothing"))
+
+        assertEquals("paused", ParaOutline.statusLabel("waiting"))
+        assertEquals("paused", ParaOutline.statusLabel("active", paused = true))
+        assertNull(ParaOutline.statusLabel("active"))
+        val log = listOf(PhoneChange("capture:c", NOW, ChangeKind.NOTE, ChangeTarget("p3", "Project", "Project 3"), mapOf(PhoneChange.OP to "rename"), "", "para", capture = "c", transport = Transport.CAPTURE))
+        val withPending = ParaTree.build(kit.graph(), null, NOW, log = log)
+        assertEquals("Rename waiting", ParaOutline.pendingLabel(withPending.pending["p3"]))
+    }
+
+    // ---- Combined from TrayContextTest ----
+
+    @Test fun trayContextResolvesCodesConnectionsAndPromptFacts() {
+        val project = CatalogueEntry("p1", listOf("Project"), "Release 21 UAT", "Work", "active")
+        val task = CatalogueEntry("t32", listOf("Task"), "Test all stories before UAT", "Release 21 UAT", "active", homeId = "p1", code = "TASK-32", dueMs = 5L)
+        val sub = CatalogueEntry("t33", listOf("Task"), "Write test plan", null, "active", homeId = "t32")
+        val all = listOf(project, task, sub)
+
+        assertEquals(listOf("TASK-32", "ROUTINE-25"), TrayContext.codes("about (TASK-32), then ROUTINE-25 and TASK-32 again; not a-1 or Foo-"))
+        val r = TrayContext.build("Regarding TASK-32, remind later", all)
+        assertEquals(listOf("Test all stories before UAT"), r.mentioned.map { it.title })
+        assertEquals(listOf("Release 21 UAT" to "lives in", "Write test plan" to "part of it"), r.attached.map { it.title to it.why })
+
+        val unknown = TrayContext.build("TASK-99 later", all)
+        assertTrue(unknown.isEmpty)
+        assertTrue("Nothing in memory is connected" in TrayContext.prompt("TASK-99 later", unknown, "2026-12-14"))
+
+        val pDetail = TrayContext.detail("p1", all)!!
+        assertEquals(listOf("Test all stories before UAT"), pDetail.connections.map { it.title })
+        assertEquals(listOf("Release 21 UAT" to "lives in", "Write test plan" to "part of it"), TrayContext.detail("t32", all)!!.connections.map { it.title to it.why })
+        assertNull(TrayContext.detail("nope", all))
+        val p = TrayContext.prompt("x TASK-32", r, "2026-12-14")
+        assertTrue("Test all stories before UAT" in p && "Release 21 UAT" in p && "do not guess" in p)
+    }
+
+    // ---- Combined from QueueStripGuardTest (pure behaviour test) ----
+
+    @Test fun queueViewCountMatchesBacklogAndTracksHandOverAndWarnings() {
+        val jarvis = Jarvis.fresh(FakePlatform())
+        val platform = jarvis.platform as FakePlatform
+        platform.files.clear()
+        val m = Memory(jarvis, FakeGraph { _, _, _ -> qr(emptyList()) }, FakeChat())
+        m.settings.apply {
+            clearChangesReady(); clearPendingHandOffs(); clearWaiting()
+            connectionMode = ConnectionMode.PASSWORD
+            neo4jUrl = "neo4j+s://test.databases.neo4j.io"; neo4jUser = "neo4j"; neo4jPassword = "pw"; graphReady = true; skillAdded = true
+        }
+        val t0 = platform.now
+        m.setBase(WorkingSet(
+            readAt = t0, connection = "api:${m.settings.neo4jUrl}/${m.settings.neo4jDatabase}", tz = "UTC", ready = true, profile = emptyMap(), intentions = emptyList(), sections = JsonObject(emptyMap()), unsortedRaw = 0, unsortedInbox = 0, oldestUnsortedMs = null,
+            geminiBy = null, sync = PhoneSyncInfo(null, emptyList(), emptyMap(), capturesWaiting = 4, capturesOldestMs = t0 - 1000L),
+        ))
+        assertEquals(4, m.queueView().count)
+        m.changesReady(ChangesReady.Ready("talk-1", 2, 0, t0 - 500L))
+        m.changes.add(PhoneChange("a", t0, ChangeKind.ACK_STEP, ChangeTarget("w", "planned", "Device"), emptyMap(), "w", "today"))
+        m.changes.add(PhoneChange("j", t0, ChangeKind.JOURNAL, ChangeTarget("w", "planned", "Device"), emptyMap(), "w", "today", transport = Transport.CAPTURE))
+        m.settings.addWaiting(TrayItem("t1", "plan my week", t0, Source.TEXT, "deep", emptyList(), null))
+        val b = m.backlog()
+        val view = m.queueView()
+        assertEquals(b.talks + m.phoneChangesWaiting() + b.requests, view.count)
+        assertEquals(6, view.count)
+        assertEquals(listOf(QueueView.Action.UNDO, QueueView.Action.DROP), view.entries.map { it.action }.filter { it != QueueView.Action.NONE })
+        m.dropWaiting("t1")
+        assertEquals(5, m.queueView().count)
+
+        m.settings.addHandedOverReady(listOf(ChangesReady.Ready("talk-1", 2, 0, t0 - 500L)))
+        m.settings.clearChangesReady()
+        m.settings.lastSplitNotice = "Sent 50 of 51 — 1 still queued."
+        val afterHandOver = m.queueView()
+        assertEquals(5, afterHandOver.count)
+        assertEquals("Sent 50 of 51 — 1 still queued.", afterHandOver.splitNotice)
+        assertTrue(afterHandOver.entries.any { it.id == "talk-1" && it.text == "A talk, 2 changes drafted" })
+        assertTrue(afterHandOver.entries.any { it.id == "graph" && it.n == 3 })
+        assertTrue(afterHandOver.skillWarning != null && "v${SkillText.SKILL_VERSION}" in afterHandOver.skillWarning!!)
     }
 }

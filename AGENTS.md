@@ -48,5 +48,3 @@ change that page in the same commit, and commit often: its history is how the ow
   marked `> FUTURE DRAFT` (never `> IN PROGRESS`) that describes work planned for later and not built. The current handover says what
   exists; the F drafts say what is planned, so `grep -rn "^> IN PROGRESS" docs/handover` still means unfinished current work. Building a
   draft drops the F and gives it a real number in a plan. Do not build an F item without the owner's word.
-- `HandoverGuardTest` fails the build on a link or file path in `docs/handover` that does not resolve; `FutureDraftGuardTest` fails it on an
-  F heading without `> FUTURE DRAFT` or a `> FUTURE DRAFT` under a heading with no F.
