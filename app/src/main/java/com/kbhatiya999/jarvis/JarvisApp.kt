@@ -10,6 +10,8 @@ class JarvisApp : Application() {
         AppLog.init(this)
         // 72/1.3, 72/1.6, 72/1.8 Register accessibility observer + unlock receiver and sync dot/notification/alarms.
         A11yState.init(this)
+        // 111/1.38 Copy the bundled small voice into app storage off the main thread when missing or updated.
+        BundledVoice.ensureAsync(this)
     }
 
     override fun onTrimMemory(level: Int) {

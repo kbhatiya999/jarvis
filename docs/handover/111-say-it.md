@@ -351,3 +351,25 @@ Wires our own trained small synthetic voice ("Martin James", labelled AI) into t
   2. Run `mise run tilt:studio-audio-prepare-phone` to export and quantize the voice with the saved `small_voice_tune.json` pace and variation.
   3. Run `mise run tilt:studio-voice-phone-push` to push `model.onnx` (int8), `tokens.txt`, `voice.json`, and `espeak-ng-data/` to `/sdcard/Android/data/com.kbhatiya999.jarvis/files/voice-direct/martin/`.
 - **Verification:** nothing was compiled, built, run, or tested in this lane (only `javap` on the AAR `classes.jar` and `python3 -m py_compile` on `tools/persona_studio/features/audio/phone_handlers.py`).
+
+## 1.38 Ship the small voice inside the APK, cited as 111/1.38
+
+Bundles the trained small voice inside the APK under `app/src/main/assets/voice-local/martin/` so users do not download anything, and shrinks the APK by dropping the duplicate int8 model and 32-bit native libraries.
+
+- **What is bundled and sizes:** `model.onnx` (fp32, about 64 MB; local file is 63,516,181 bytes), `espeak-ng-data/` (about 19 MB, 373 files), `tokens.txt` (under 1 KB), and `voice.json` (includes `"bundle_id"`).
+- **First-run copy and `bundle_id` rule (`BundledVoice.kt`, `DirectVoice.kt`, `JarvisApp.kt`):**
+  - `BundledVoice.ensureAsync` runs off the main thread on a single daemon executor (`bundled-voice-copy`), started from `JarvisApp.kt` (`onCreate`) and also triggered lazily from `DirectVoice.kt` (`available` and `status`). At most one check/copy runs per process (retries on a later call only if `getExternalFilesDir` returned `null`).
+  - If `assets/voice-local/martin/` is absent or lacks required files (`model.onnx`, `tokens.txt`, `espeak-ng-data`), it logs `event=bundle_absent` and does nothing.
+  - Otherwise it copies the asset folder recursively into `getExternalFilesDir("voice-direct")/martin/` **only** when the installed folder is missing/incomplete or its `voice.json` `"bundle_id"` differs from the asset `voice.json` `"bundle_id"`. A copy pushed by `mise run tilt:studio-voice-phone-push` without `"bundle_id"` counts as differing, so the bundled voice replaces it once on the next app start.
+  - Copies into a sibling `.tmp` directory first, verifies completeness, swaps via `.old` backup and rename so readers never see a half-copied folder, deletes `.old` (or restores it if the final rename fails), and logs `event=bundle_copied`, `bundle_id`, `bytes`, and `copy_ms` via `JarvisLog` under tag `DirectVoice`. While copying, `DirectVoice.kt` falls back to `SystemVoice.kt`.
+- **Single model file and `bundle_id` (`tools/persona_studio/voice/prepare_phone.py`, `tools/persona_studio/features/audio/phone_handlers.py`, `scripts/studio.sh`):**
+  - Only one `model.onnx` (fp32) is produced and bundled; `model_int8.onnx` is no longer built by default or copied (int8 saved only ~0.4 MB / on the local export was 63,898,880 bytes vs 63,516,181 bytes for fp32). The `--int8` code path remains in `tools/persona_studio/voice/prepare_phone.py` defaulting OFF, and stale `model_int8.onnx` files are removed from both `app/src/main/assets/voice-local/martin/` and `generated/phone/<size>/` on prepare.
+  - `tools/persona_studio/voice/prepare_phone.py` computes `bundle_id` as the first 12 hex characters of SHA-256 over `model.onnx` bytes followed by `tokens.txt` bytes and writes it into `voice.json` (preserved when `prepare_phone_small` applies `small_voice_tune.json`).
+  - `scripts/studio.sh` (`voice-phone-push`) now pushes `model.onnx` (instead of `model_int8.onnx`) along with `tokens.txt`, `voice.json`, and `espeak-ng-data/`. The Studio Prepare button and Bruno flow (`tools/persona_studio/bruno/audio/09_prepare_phone.bru`, `tools/persona_studio/bruno/audio/10_prepare_phone_result.bru`) keep working unchanged.
+- **arm64-v8a only (`app/build.gradle.kts`):** `ndk { abiFilters += listOf("arm64-v8a") }`. 32-bit phones (`armeabi-v7a`) are no longer supported; saves about 40 MB. Keeps `pickFirsts += "**/libonnxruntime.so"` harmlessly and keeps the `GradleException` for missing `third_party/sherpa/sherpa-onnx-static-link-onnxruntime-1.13.8.aar`.
+- **Docs (`docs/ui-design/requirements.md`):** Martin James voice line states the small voice is bundled in the APK and nothing is downloaded.
+- **Caveats and licences:**
+  - **CI caveat:** `app/src/main/assets/voice-local/` is git-ignored (`.gitignore`), so a GitHub Actions build has no voice unless the files are supplied.
+  - **What never ships:** the voice converter files (`voice-rvc`) and the owner's voice model (`tools/persona_studio/work/`) never ship.
+  - **Licence note:** `espeak-ng-data/` carries GPL terms (alongside Piper's GPL-3.0 note in `111/1.6`); review before distributing the APK beyond the owner's phone.
+- **Verification:** nothing was compiled, built, run, or tested (only `python3 -m py_compile` on `tools/persona_studio/voice/prepare_phone.py` and `tools/persona_studio/features/audio/phone_handlers.py`).

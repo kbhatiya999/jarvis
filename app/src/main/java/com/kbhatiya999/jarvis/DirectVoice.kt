@@ -129,10 +129,14 @@ object DirectVoice : SpeechBackend {
         rootDir(context)?.let { File(it, VOICE_NAME) }
 
     /** True when the fixed `voice-direct/martin` folder has its required files on the phone. */
-    fun available(context: Context): Boolean = hasRequiredFiles(voiceDir(context))
+    fun available(context: Context): Boolean {
+        BundledVoice.ensureAsync(context)
+        return hasRequiredFiles(voiceDir(context))
+    }
 
     /** Returns file presence, `model.onnx` size, and optional `voice.json` label for settings UI. */
     fun status(context: Context): Status {
+        BundledVoice.ensureAsync(context)
         val voice = resolveVoiceFiles(context) ?: return Status(available = false, modelBytes = 0L, label = null)
         return Status(available = true, modelBytes = voice.onnx.length(), label = voice.label)
     }

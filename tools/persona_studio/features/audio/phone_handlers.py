@@ -1,4 +1,4 @@
-"""Audio -> Phone preparation handler (plan 111/1.30, 111/1.31): export fp32 + int8 Piper voice for Android."""
+"""Audio -> Phone preparation handler (plan 111/1.30, 111/1.31, 111/1.38): export single fp32 Piper model.onnx for Android."""
 from __future__ import annotations
 
 import json
@@ -36,7 +36,9 @@ def _pick_export_for_size(r: Path, size: str | None) -> tuple[str | None, str, s
 
 def _copy_prepared_tree(src: Path, dst: Path) -> None:
     dst.mkdir(parents=True, exist_ok=True)
-    for name in ("model.onnx", "model_int8.onnx", "tokens.txt", "voice.json"):
+    # 111/1.38 keep only a single model.onnx (remove any stale model_int8.onnx from earlier runs).
+    (dst / "model_int8.onnx").unlink(missing_ok=True)
+    for name in ("model.onnx", "tokens.txt", "voice.json"):
         s = src / name
         if s.is_file():
             shutil.copyfile(s, dst / name)
@@ -49,7 +51,7 @@ def _copy_prepared_tree(src: Path, dst: Path) -> None:
 
 
 def prepare_phone_small(size: str | None = "Small") -> str:
-    """Prepare the exported Piper voice (fp32 + int8) for Android assets and generated/phone/<size>/."""
+    """Prepare the exported Piper voice (single model.onnx) for Android assets and generated/phone/<size>/."""
     r = h.root()
     export_name, slug, note = _pick_export_for_size(r, size)
     if not export_name:
@@ -75,6 +77,7 @@ def prepare_phone_small(size: str | None = "Small") -> str:
     if not espeak.is_dir():
         return f"Missing espeak-ng-data ({espeak}). Run the Piper setup on Distill -> V1 Prepare."
 
+    # 111/1.38 Default OFF for --int8 (saved only ~0.4 MB): bundle one model.onnx only.
     cmd = [
         str(distill.venv_python(r, "piper")),
         str(PREPARE_PHONE_SCRIPT),
@@ -83,7 +86,6 @@ def prepare_phone_small(size: str | None = "Small") -> str:
         str(cfg),
         str(PHONE_ASSETS),
         str(espeak),
-        "--int8",
     ]
     try:
         proc = h.RUN(cmd, {}, str(r))
@@ -91,13 +93,16 @@ def prepare_phone_small(size: str | None = "Small") -> str:
         return f"Could not prepare voice for phone: {ah._sanitize(str(exc))}"
 
     fp32_file = PHONE_ASSETS / "model.onnx"
-    int8_file = PHONE_ASSETS / "model_int8.onnx"
-    if getattr(proc, "returncode", 1) != 0 or not fp32_file.is_file() or not int8_file.is_file():
+    if getattr(proc, "returncode", 1) != 0 or not fp32_file.is_file():
         tail = ah._sanitize(voice._text_tail(getattr(proc, "stderr", "") or getattr(proc, "stdout", "")))
         return f"Preparing failed (exit {getattr(proc, 'returncode', 1)}). {tail}".strip()
 
+    # 111/1.38 Remove any stale model_int8.onnx so assets contain exactly one model.onnx.
+    (PHONE_ASSETS / "model_int8.onnx").unlink(missing_ok=True)
+
     # 111/1.31 Apply saved Small voice pace/variation from small_voice_tune.json (defaults 1.0 / 0.667).
     voice_json = PHONE_ASSETS / "voice.json"
+    bundle_id = "none"
     if voice_json.is_file():
         try:
             tune = ah.load_small_voice_tune()
@@ -105,6 +110,9 @@ def prepare_phone_small(size: str | None = "Small") -> str:
             if isinstance(meta, dict):
                 meta["length_scale"] = tune["length_scale"]
                 meta["noise_scale"] = tune["noise_scale"]
+                raw_bid = meta.get("bundle_id")
+                if isinstance(raw_bid, str) and raw_bid.strip():
+                    bundle_id = raw_bid.strip()
                 part = voice_json.with_name(voice_json.name + ".part")
                 part.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
                 os.replace(part, voice_json)
@@ -118,19 +126,17 @@ def prepare_phone_small(size: str | None = "Small") -> str:
         return f"Prepared assets, but could not copy to {gen_out}: {ah._sanitize(str(exc))}"
 
     log = FileLog(FEATURE)
-    for name in ("model.onnx", "model_int8.onnx", "tokens.txt", "voice.json"):
-        log("update", PHONE_ASSETS / name, f"prepared from {onnx.name} (fp32+int8)")
+    for name in ("model.onnx", "tokens.txt", "voice.json"):
+        log("update", PHONE_ASSETS / name, f"prepared from {onnx.name} (fp32)")
         log("update", gen_out / name, f"copy for adb push ({slug})")
 
     fp32_size = fp32_file.stat().st_size
-    int8_size = int8_file.stat().st_size
     extra = f" {note}" if note else ""
     return (
         f"Ready from `{export_name}`{extra}.\n"
-        f"fp32 model.onnx: {_human_mb(fp32_size)}\n"
-        f"int8 model_int8.onnx: {_human_mb(int8_size)}\n"
+        f"model.onnx: {_human_mb(fp32_size)}\n"
+        f"bundle_id: {bundle_id}\n"
         f"Assets: {PHONE_ASSETS}\n"
         f"Push folder: {gen_out}\n"
-        f"Push to phone with: mise run tilt:studio-voice-phone-push {slug}\n"
-        "Accuracy of int8 is unverified until heard on the phone."
+        f"Push to phone with: mise run tilt:studio-voice-phone-push {slug}"
     )

@@ -28,9 +28,9 @@ android {
         versionCode = appVersionCode
         versionName = appVersion
         buildConfigField("String", "LOG_LEVEL", "\"$logLevel\"")
-        // Phones only: the speech engine (Vosk) is ~10 MB per CPU type; x86 and MIPS builds would add ~25 MB.
-        // Emulators on Apple Silicon Macs are ARM too.
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        // 111/1.38 arm64-v8a only: 32-bit phones are no longer supported; saves about 40 MB.
+        // Emulators on Apple Silicon Macs are arm64 too.
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
 
     // The same key must sign every release, otherwise Android refuses the update.

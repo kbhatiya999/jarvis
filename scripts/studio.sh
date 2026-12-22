@@ -83,11 +83,11 @@ case "${1:-}" in
     curl -fsS http://127.0.0.1:7860 >/dev/null || { echo "The Studio is not running: mise run tilt:studio" >&2; exit 1; }
     cd bruno && exec bru run audio/07_autotune.bru audio/08_autotune_result.bru --env local ;;
   audio-prepare-phone)
-    # 111/1.30 prepare fp32 + int8 small voice for Android through the running Studio (bruno/audio/09_prepare_phone.bru)
+    # 111/1.30, 111/1.38 prepare the small voice (model.onnx) for Android through the running Studio (bruno/audio/09_prepare_phone.bru)
     curl -fsS http://127.0.0.1:7860 >/dev/null || { echo "The Studio is not running: mise run tilt:studio" >&2; exit 1; }
     cd bruno && exec bru run audio/09_prepare_phone.bru audio/10_prepare_phone_result.bru --env local ;;
   voice-phone-push)
-    # 111/1.30 push the int8 small voice package to the phone's app folder (adb; prints names and sizes only)
+    # 111/1.30, 111/1.38 push the small voice package (model.onnx) to the phone's app folder (adb; prints names and sizes only)
     req_size="$(cat ../../.tilt-inputs/phone-size 2>/dev/null || true)"
     size="${req_size:-small}"
     src="generated/phone/${size}"
@@ -95,7 +95,7 @@ case "${1:-}" in
       newest="$(ls -1t generated/phone 2>/dev/null | head -1 || true)"
       [ -n "$newest" ] && src="generated/phone/${newest}"
     fi
-    for f in model_int8.onnx tokens.txt voice.json; do
+    for f in model.onnx tokens.txt voice.json; do
       [ -f "$src/$f" ] || { echo "Missing $src/$f: run mise run tilt:studio-audio-prepare-phone first." >&2; exit 1; }
     done
     [ -d "$src/espeak-ng-data" ] || { echo "Missing $src/espeak-ng-data: run mise run tilt:studio-audio-prepare-phone first." >&2; exit 1; }
@@ -104,9 +104,7 @@ case "${1:-}" in
     phone="$("$adb" devices | awk 'NR>1 && $2=="device" && $1 !~ /^emulator-/ {print $1; exit}')"
     [ -n "$phone" ] || { echo "No phone connected, so nothing was pushed (mise run tilt:phone-connect)." >&2; exit 1; }
     "$adb" -s "$phone" shell mkdir -p "$dest"
-    "$adb" -s "$phone" push "$src/model_int8.onnx" "$dest/model.onnx" >/dev/null
-    echo "model.onnx: $(wc -c < "$src/model_int8.onnx" | tr -d ' ') bytes (int8)"
-    for f in tokens.txt voice.json; do
+    for f in model.onnx tokens.txt voice.json; do
       "$adb" -s "$phone" push "$src/$f" "$dest/$f" >/dev/null
       echo "$f: $(wc -c < "$src/$f" | tr -d ' ') bytes"
     done
