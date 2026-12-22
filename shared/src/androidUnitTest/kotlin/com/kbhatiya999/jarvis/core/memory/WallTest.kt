@@ -71,11 +71,11 @@ class WallTest {
         assertEquals(2, inner.calls.size, "settingsActionGraph reaches the underlying graph without the wall")
     }
 
-    /** 21/4.2: exactly two writes get out: the Capture and the phone's change log. */
+    /** 21/4.2 + 140/1.1: Capture, held-review Capture status transition, and the phone's change log get through. */
     @Test fun exactlyTheCaptureAndThePhoneChangesGetThrough() {
-        val statements = listOf(Inbox.STATEMENT, PhoneSync.STATEMENT, WalledGraph.REFUSAL, "MERGE (p:PhoneChange {id: 'x'}) RETURN p.id AS id", "MATCH (n) DETACH DELETE n", "MERGE (s:PhoneSync {id: 'phone'}) SET s.version = 9 RETURN s.version")
-        assertEquals(listOf(Inbox.STATEMENT, PhoneSync.STATEMENT), statements.filter { WalledGraph.allowed(it) })
-        assertTrue(Cypher.writesData(PhoneSync.STATEMENT) && Cypher.writesData(Inbox.STATEMENT))
+        val statements = listOf(Inbox.STATEMENT, Inbox.SET_STATUS_STATEMENT, PhoneSync.STATEMENT, WalledGraph.REFUSAL, "MERGE (p:PhoneChange {id: 'x'}) RETURN p.id AS id", "MATCH (n) DETACH DELETE n", "MERGE (s:PhoneSync {id: 'phone'}) SET s.version = 9 RETURN s.version")
+        assertEquals(listOf(Inbox.STATEMENT, Inbox.SET_STATUS_STATEMENT, PhoneSync.STATEMENT), statements.filter { WalledGraph.allowed(it) })
+        assertTrue(Cypher.writesData(PhoneSync.STATEMENT) && Cypher.writesData(Inbox.STATEMENT) && Cypher.writesData(Inbox.SET_STATUS_STATEMENT))
         assertEquals(setOf(Inbox.KIND, PhoneSync.KIND), setOf("capture", "phone-change"))
     }
 }

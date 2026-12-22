@@ -33,7 +33,7 @@ Carried by `Project`, `Task`, `Routine`, `Appointment`. Shared fields:
 ### Runtime & Sync Bus Labels (`MemorySchema.upgrades`)
 - **`Basics`** `{id: 'basics', as_of, by, scope, payload, visibility}` — compacted JSON snapshot (`max 8000` chars).
 - **`Talk`** `{id, started_at, ended_at, source, summary, lines, request, visibility, by}` — conversation transcript (`(Talk)-[:ABOUT]->(item)`).
-- **`Capture`** `{id, transcript, started_at, ended_at, where, notes, proposals, status, asking, settled_at, by, visibility}` — unclarified phone inbox item.
+- **`Capture`** `{id, transcript, started_at, ended_at, where, notes, proposals, status, asking, settled_at, by, visibility}` — unclarified phone inbox item (`status = 'review'` holds a talk exclusively for on-phone proposal review, `140/1.1`; Gemini reads only `'new'` and `'needs-asking'`).
 - **`PhoneChange`** `{id, status, by: 'phone', kind, target, target_title, target_kind, values, why, source, capture, at, visibility, note, settled_at, settled_by}` — phone outbox mutation (`raised` stays local on the phone for 14 days and is never sent; `spoke` is no longer queued). Apply scripts never delete settled `:PhoneChange` nodes; `WorkingSetReader.QUERY` matches `p.id IN $sent` for `applied`/`rejected`/`needs-asking` so the phone settles entries only with per-id evidence (`138/1.1`).
 - **`PhoneSync`** `{id: 'phone', version, at, by, heartbeat_at}` — monotonic sync counter bumped by Gemini when applying a batch; `heartbeat_at` is the phone's daily keep-awake write and moves nothing else.
 - **`AskWindow`** `{id, title, days, ranges, per_go, per_day, topic, status, visibility}` — proactive voice schedule constraints (`(AskWindow)-[:GOVERNS]->(want)`).
@@ -61,7 +61,7 @@ Carried by `Project`, `Task`, `Routine`, `Appointment`. Shared fields:
 | `MOVE_ACTIONS` | `remind`, `coach-toward`, `check-in`, `encourage`, `seek-context`, `rescue`, `connect-people`, `just-talk`, `hold` |
 | `MOVE_ORIGINS` | `prompted`, `noticed` |
 | `MOVE_OUTCOMES` | `pending`, `acted`, `snoozed`, `ignored`, `dismissed`, `unknown` |
-| `Capture.status` | `new`, `filed`, `discarded`, `needs-asking` |
+| `Capture.status` | `new`, `filed`, `discarded`, `needs-asking`, `review` |
 | `PhoneChange.status` | `new`, `applied`, `rejected`, `needs-asking` |
 | `PhoneChange.kind` | `done`, `skipped`, `partial`, `missed`, `ack_step`, `later`, `cancel_step`, `working_on_it`, `remind`, `raised`, `follow_up`, `journal`, `note`, `timed_reminder`, `withdraw`, `spoke`, `lapsed`, `reorg` |
 | `Experience.kind` | `health_dip`, `purchase_obs`, `life_event` |

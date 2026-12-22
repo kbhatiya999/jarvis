@@ -51,8 +51,8 @@ enum class ChangeKind {
 /** How an entry reaches Gemini: a `PhoneChange` node, the Capture of its words, or not at all. */
 enum class Transport { PHONE_CHANGE, CAPTURE, LOCAL }
 
-/** Where an entry is: waiting on the phone, sent, or settled by Gemini (applied, rejected, or needs the person's answer). */
-enum class ChangeStatus { UNSENT, SENT, APPLIED, REJECTED, NEEDS_ASKING }
+/** Where an entry is: proposed for on-phone review (`140/1.1`), waiting on the phone, sent, or settled by Gemini (applied, rejected, or needs the person's answer). */
+enum class ChangeStatus { UNSENT, SENT, APPLIED, REJECTED, NEEDS_ASKING, PROPOSED }
 
 /** What an entry is about: the item's id (or `phone:<changeId>` for something the phone made), its kind, title and visibility. */
 data class ChangeTarget(val id: String?, val kind: String, val title: String, val visibility: String = "normal") {
@@ -81,8 +81,10 @@ data class PhoneChange(
      * 38/2.1 + 67/2: "changes Gemini must apply" excludes bookkeeping (`SPOKE`, `LAPSED`) and passive `RAISED` check-in telemetry so QueueView never inflates.
      */
     val forGemini get() = waiting && transport == Transport.PHONE_CHANGE && kind != ChangeKind.RAISED
-    /** 33/4.2 + 138/1.1 Sent more than [PhoneChangeLog.STALE_MS] ago and nobody settled it: shown as "Gemini has not applied this". Never deleted by age; discard with `WITHDRAW`. */
-    fun stale(now: Long) = status == ChangeStatus.SENT && transport == Transport.PHONE_CHANGE && now - at > PhoneChangeLog.STALE_MS
+    /** 140/1.1 Timestamp used for stale/prune age checks: approval time when approved from review, else [at]. */
+    val ageAt: Long get() = long(APPROVED_AT) ?: at
+    /** 33/4.2 + 138/1.1 + 140/1.1 Sent more than [PhoneChangeLog.STALE_MS] ago (from [ageAt]) and nobody settled it: shown as "Gemini has not applied this". Never deleted by age; discard with `WITHDRAW`. */
+    fun stale(now: Long) = status == ChangeStatus.SENT && transport == Transport.PHONE_CHANGE && now - ageAt > PhoneChangeLog.STALE_MS
 
     companion object {
         const val UNTIL = "until"; const val AT = "at"; const val TEXT = "text"; const val ABOUT = "about"; const val EVERY = "every"; const val LEFT = "left"
@@ -97,6 +99,9 @@ data class PhoneChange(
         const val COUNT = "count"
         /** 47/2.4 Optional fields for `move_date` (`due_kind`, Appointment `end`), `set_fit` / `add_task` (`fit`), and 70/1 (`window_end`). */
         const val DUE_KIND = "due_kind"; const val END = "end"; const val FIT = "fit"; const val WINDOW_END = "window_end"
+        /** 140/1.1 Outbox review metadata: approval timestamp (ages count from it while `at` stays talk time), quoted sentence, old value for display, and target snapshot fields for rechecking before approval. */
+        const val APPROVED_AT = "approved_at"; const val QUOTE = "quote"; const val OLD_VALUE = "old_value"
+        const val BASE_UPDATED = "base_updated"; const val BASE_STATUS = "base_status"; const val BASE_DUE = "base_due"; const val BASE_STEP = "base_step"
     }
 }
 
@@ -117,10 +122,10 @@ class PhoneChangeLog(private val platform: Platform) {
 
     fun get(id: String) = entries.value.firstOrNull { it.id == id }
 
-    /** Adds [c] (an entry with that id is replaced only while it is still unsent). */
+    /** Adds [c] (an entry with that id is replaced only while it is still unsent or proposed for review). */
     fun add(c: PhoneChange) {
         val have = get(c.id)
-        if (have != null && have.status != ChangeStatus.UNSENT) return
+        if (have != null && have.status != ChangeStatus.UNSENT && have.status != ChangeStatus.PROPOSED) return
         set(entries.value.filterNot { it.id == c.id } + c)
     }
 
@@ -160,17 +165,19 @@ class PhoneChangeLog(private val platform: Platform) {
         if (kept.size != entries.value.size) set(kept)
     }
 
-    /** Settled entries beyond the history, local ones older than a day, and bookkeeping entries go. 138/1.1 SENT and NEEDS_ASKING phone changes never expire by age. Called after every read of the real records. */
+    /** Settled entries beyond the history, local ones older than a day, and bookkeeping entries go. 138/1.1 SENT and NEEDS_ASKING phone changes never expire by age. 140/1.1 PROPOSED entries never expire and ages count from [PhoneChange.ageAt]. Called after every read of the real records. */
     fun prune(now: Long) {
         // 31/5.4 an applied reorganisation stays for 30 days so it can be undone, beyond the last 50 settled entries
-        val keep = history().map { it.id }.toSet() + entries.value.filter { it.kind == ChangeKind.REORG && it.status == ChangeStatus.APPLIED && now - it.at <= 30 * 86_400_000L }.map { it.id }
+        val keep = history().map { it.id }.toSet() + entries.value.filter { it.kind == ChangeKind.REORG && it.status == ChangeStatus.APPLIED && now - it.ageAt <= 30 * 86_400_000L }.map { it.id }
         remove {
+            // 140/1.1 Proposed review entries stay until the person approves, rejects, or gives the talk to Gemini.
+            if (it.status == ChangeStatus.PROPOSED) false
             // 86/0.4 RAISED stays on the phone for 14 days whatever its status, then rolls off.
-            if (it.kind == ChangeKind.RAISED) now - it.at > RAISED_MAX_AGE_MS
+            else if (it.kind == ChangeKind.RAISED) now - it.ageAt > RAISED_MAX_AGE_MS
             else (it.settled && it.id !in keep) ||
-                (it.transport == Transport.LOCAL && now - it.at > LOCAL_MAX_AGE_MS) ||
-                (it.bookkeeping && now - it.at > BOOKKEEPING_MAX_AGE_MS) ||
-                (it.bookkeeping && it.status == ChangeStatus.UNSENT && now - it.at > BOOKKEEPING_UNSENT_MAX_AGE_MS)
+                (it.transport == Transport.LOCAL && now - it.ageAt > LOCAL_MAX_AGE_MS) ||
+                (it.bookkeeping && now - it.ageAt > BOOKKEEPING_MAX_AGE_MS) ||
+                (it.bookkeeping && it.status == ChangeStatus.UNSENT && now - it.ageAt > BOOKKEEPING_UNSENT_MAX_AGE_MS)
         }
     }
 

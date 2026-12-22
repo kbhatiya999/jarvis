@@ -38,6 +38,7 @@ import com.kbhatiya999.jarvis.core.memory.Memory.QuietFor
 import com.kbhatiya999.jarvis.core.memory.Memory.WakeBurn
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
 import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
+import com.kbhatiya999.jarvis.core.memory.local.ChangeStatus
 import com.kbhatiya999.jarvis.core.memory.local.ChangeTarget
 import com.kbhatiya999.jarvis.core.memory.local.Intention
 import com.kbhatiya999.jarvis.core.memory.local.PhoneChange
@@ -700,7 +701,7 @@ internal class WakeLifecycleUseCase(
         }
         val start = settings.neglectStart.takeIf { it > 0 } ?: t.also { settings.neglectStart = it }
         val seen = settings.postponedSeen()
-        val fresh = changes.all().filter { it.kind == ChangeKind.LATER && it.id !in seen && it.at >= start && !it.id.startsWith("heavy-later:") && it.target.id != null && !it.target.isPhoneItem }
+        val fresh = changes.all().filter { it.status != ChangeStatus.PROPOSED && it.kind == ChangeKind.LATER && it.id !in seen && it.at >= start && !it.id.startsWith("heavy-later:") && it.target.id != null && !it.target.isPhoneItem }
         if (fresh.isNotEmpty()) {
             settings.addPostponedSeen(fresh.map { it.id })
             fresh.forEach { n = n.postponed(it.target.id!!, it.target.title, it.at, it.target.visibility) }

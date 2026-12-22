@@ -178,6 +178,7 @@ Current commitments only. **Someday never appears here.**
 - **Project:** asks for the desired outcome and is not cleared until at least one next action, waiting-for or calendar date exists. A
   project is never created stalled.
 - A second switch shows what is waiting to sync with Gemini.
+- **For your review in the queue / "Waiting for Gemini" sheet (`140/1.1`):** when a talk is held for on-phone review, a **For your review (N)** group sits above the queued Gemini items (and its count appears beside the waiting count in the sheet header and pill). Each proposal shows the change in plain words, the old value beside the new one, the owner's quoted sentence, and compact content-sized purpose-coloured **Approve** (green) and **Reject** (red/warn) buttons. Each talk offers **Give to Gemini** (blue) only before its first approval.
 - **Context under the card (owner, 2026-12-14, issue 001):** the owner must never face an item without knowing what it is. Under the card
   a folded **ATTACHED · N** block opens on tap and lists, in plain words, the items the capture names (a code such as TASK-32 shows as
   that item's title) and what is connected to them: where it lives, what it serves, what it needs first, what is in its way, what is part

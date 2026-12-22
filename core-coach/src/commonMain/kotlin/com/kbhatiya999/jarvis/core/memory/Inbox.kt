@@ -15,11 +15,12 @@ import kotlinx.serialization.json.JsonPrimitive
  * `ON CREATE` only), so a retried write from the queue changes nothing that is there.
  */
 object Inbox {
-    /** The statuses a Capture can have. The app writes [NEW]; the others are Gemini's. */
+    /** The statuses a Capture can have. The app writes [NEW] (or [REVIEW] when held for on-phone review, `140/1.1`); Gemini reads only `new` and `needs-asking`. */
     const val NEW = "new"
     const val FILED = "filed"
     const val DISCARDED = "discarded"
     const val NEEDS_ASKING = "needs-asking"
+    const val REVIEW = "review"
 
     /** One talk as the inbox keeps it. [proposals] is the mind's list as JSON text (16/4.3, `Proposals.toJson`, secret-looking text withheld), `[]` when it wrote none. */
     data class Capture(
@@ -36,10 +37,16 @@ object Inbox {
         val audioSeconds: Int = 0,
     )
 
-    const val STATEMENT = "MERGE (c:Capture {id: \$id}) ON CREATE SET c.status = '$NEW', c.by = 'phone', " +
+    const val STATEMENT = "MERGE (c:Capture {id: \$id}) ON CREATE SET c.status = \$status, c.by = 'phone', " +
         "c.started_at = datetime({epochMillis: \$started}), c.ended_at = datetime({epochMillis: \$ended}), " +
         "c.transcript = \$transcript, c.where = \$where, c.notes = \$notes, c.proposals = \$proposals, c.audio = \$audio, c.audio_seconds = \$audioSeconds, " +
         "c.resumes = \$resumes, c.cut_ins = \$cutIns, c.visibility = 'normal' RETURN c.id AS id"
+
+    /** 140/1.1 The one status update the phone may make: moving a held `'review'` Capture to `'new'` (give to Gemini), `'filed'` or `'discarded'`. */
+    const val SET_STATUS_STATEMENT =
+        "MATCH (c:Capture {id: \$id}) WHERE c.status = 'review' AND \$status IN ['new', 'filed', 'discarded'] " +
+            "SET c.status = \$status, c.settled_at = CASE WHEN \$status = 'new' THEN null ELSE datetime({epochMillis: \$at}) END " +
+            "RETURN c.id AS id"
 
     /**
      * The Capture of [talk], ended at [endedAt], or null when the user said nothing in it (a talk Jarvis started and nobody answered is not
@@ -94,26 +101,49 @@ object Inbox {
     }
 
     /** The one write the app makes into the inbox: the queue holds it when the graph cannot be reached. */
-    fun write(c: Capture): QueuedWrite = QueuedWrite(
-        c.id, KIND, STATEMENT,
-        JsonObject(mapOf(
-            "id" to JsonPrimitive(c.id),
-            "started" to JsonPrimitive(c.startedAt),
-            "ended" to JsonPrimitive(c.endedAt),
-            "transcript" to JsonPrimitive(c.transcript),
-            "where" to JsonPrimitive(c.where),
-            "notes" to (c.notes?.let { JsonPrimitive(it) } ?: JsonNull),
-            "proposals" to JsonPrimitive(c.proposals),
-            "audio" to (c.audio?.let { JsonPrimitive(it) } ?: JsonNull),
-            "resumes" to JsonPrimitive(c.resumes),
-            "cutIns" to JsonPrimitive(c.cutIns),
-            "audioSeconds" to JsonPrimitive(c.audioSeconds),
-        )),
-        c.endedAt,
-    )
+    fun write(c: Capture, status: String = NEW): QueuedWrite {
+        require(status == NEW || status == REVIEW) { "Capture status written by phone must be '$NEW' or '$REVIEW', got '$status'" }
+        return QueuedWrite(
+            c.id, KIND, STATEMENT,
+            JsonObject(mapOf(
+                "id" to JsonPrimitive(c.id),
+                "status" to JsonPrimitive(status),
+                "started" to JsonPrimitive(c.startedAt),
+                "ended" to JsonPrimitive(c.endedAt),
+                "transcript" to JsonPrimitive(c.transcript),
+                "where" to JsonPrimitive(c.where),
+                "notes" to (c.notes?.let { JsonPrimitive(it) } ?: JsonNull),
+                "proposals" to JsonPrimitive(c.proposals),
+                "audio" to (c.audio?.let { JsonPrimitive(it) } ?: JsonNull),
+                "resumes" to JsonPrimitive(c.resumes),
+                "cutIns" to JsonPrimitive(c.cutIns),
+                "audioSeconds" to JsonPrimitive(c.audioSeconds),
+            )),
+            c.endedAt,
+        )
+    }
+
+    /** 140/1.1 Queueable write transitioning a held `'review'` Capture to `'new'`, `'filed'`, or `'discarded'`. */
+    fun setStatusWrite(captureId: String, status: String, atMs: Long): QueuedWrite {
+        require(status in setOf(NEW, FILED, DISCARDED)) { "Invalid review capture transition: '$status'" }
+        return QueuedWrite(
+            "capture-status:$captureId",
+            STATUS_KIND,
+            SET_STATUS_STATEMENT,
+            JsonObject(mapOf(
+                "id" to JsonPrimitive(captureId),
+                "status" to JsonPrimitive(status),
+                "at" to JsonPrimitive(atMs),
+            )),
+            atMs,
+        )
+    }
 
     /** The queue's kind for a Capture. */
     const val KIND = "capture"
+
+    /** 140/1.1 The queue's kind for transitioning a held `'review'` Capture. */
+    const val STATUS_KIND = "capture-status"
 
     /** About two hours of talk; a longer one is cut at the end rather than refused. */
     const val MAX_TRANSCRIPT_CHARS = 120_000

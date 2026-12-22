@@ -19,7 +19,7 @@ interface MemoryReader {
 interface CaptureWriter {
     enum class Added { WRITTEN, QUEUED }
 
-    suspend fun add(c: Inbox.Capture): Added
+    suspend fun add(c: Inbox.Capture, status: String = Inbox.NEW): Added
 }
 
 /** [MemoryReader] on a graph. */
@@ -32,8 +32,8 @@ class GraphReader(private val graph: GraphStore) : MemoryReader {
 
 /** [CaptureWriter] on a graph: written now, or kept in [queue] when the graph cannot be reached or does not answer with its id. */
 class InboxWriter(private val graph: GraphStore, private val queue: WriteQueue) : CaptureWriter {
-    override suspend fun add(c: Inbox.Capture): CaptureWriter.Added {
-        val w = Inbox.write(c)
+    override suspend fun add(c: Inbox.Capture, status: String): CaptureWriter.Added {
+        val w = Inbox.write(c, status)
         return try {
             if (graph.run(w.statement, w.params, write = true).rows.isNotEmpty()) CaptureWriter.Added.WRITTEN
             else { queue.add(w); CaptureWriter.Added.QUEUED }
@@ -61,7 +61,12 @@ class WalledGraph(private val inner: GraphStore, private val wallUp: () -> Boole
     companion object {
         const val REFUSAL = "Refused by the inbox wall: only Gemini writes memory; this phone only adds Captures and its change log."
 
-        /** The writes the wall lets through: Capture, PhoneChange log, and allowlisted Tier A scalar updates ([TieredWall]). */
-        fun allowed(statement: String) = statement == Inbox.STATEMENT || statement == PhoneSync.STATEMENT || statement == PhoneSync.HEARTBEAT || TieredWall.allowed(statement)
+        /** The writes the wall lets through: Capture, held-review Capture status transition, PhoneChange log, and allowlisted Tier A scalar updates ([TieredWall]). */
+        fun allowed(statement: String) =
+            statement == Inbox.STATEMENT ||
+                statement == Inbox.SET_STATUS_STATEMENT ||
+                statement == PhoneSync.STATEMENT ||
+                statement == PhoneSync.HEARTBEAT ||
+                TieredWall.allowed(statement)
     }
 }

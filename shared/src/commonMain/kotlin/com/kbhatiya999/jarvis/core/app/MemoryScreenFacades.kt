@@ -78,6 +78,9 @@ internal class MemoryQueueFacade(private val memory: Memory) : QueueFacade {
     override fun dropWaiting(id: String) = memory.dropWaiting(id)
     override fun undoChange(id: String): Boolean = memory.undoChange(id)
     override suspend fun withdrawChange(id: String) = memory.withdrawChange(id)
+    override suspend fun approveReviewChange(id: String): String? = memory.approveReviewChange(id)
+    override suspend fun rejectReviewChange(id: String): Boolean = memory.rejectReviewChange(id)
+    override suspend fun giveReviewTalkToGemini(captureId: String): Boolean = memory.giveReviewTalkToGemini(captureId)
     override suspend fun retryFailedWrites(): Int = memory.retryFailedWrites()
     override suspend fun dismissFailedWrites(): Int = memory.dismissFailedWrites()
 }
@@ -219,6 +222,9 @@ internal class MemoryHandoverFacade(private val memory: Memory) : HandoverFacade
     override fun dropWaiting(id: String) = memory.dropWaiting(id)
     override fun undoChange(id: String): Boolean = memory.undoChange(id)
     override suspend fun withdrawChange(id: String) = memory.withdrawChange(id)
+    override suspend fun approveReviewChange(id: String): String? = memory.approveReviewChange(id)
+    override suspend fun rejectReviewChange(id: String): Boolean = memory.rejectReviewChange(id)
+    override suspend fun giveReviewTalkToGemini(captureId: String): Boolean = memory.giveReviewTalkToGemini(captureId)
     override suspend fun retryFailedWrites(): Int = memory.retryFailedWrites()
     override suspend fun dismissFailedWrites(): Int = memory.dismissFailedWrites()
     override suspend fun handOffBacklog(target: GeminiTarget, interactive: Boolean, copyOnly: Boolean, autoReturn: Boolean): String =

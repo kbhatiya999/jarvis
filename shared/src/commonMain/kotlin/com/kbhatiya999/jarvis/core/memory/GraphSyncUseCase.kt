@@ -91,6 +91,8 @@ internal class GraphSyncUseCase(
     private val admitReviews: () -> Unit,
     private val wakeRules: () -> WakeRules,
     private val offerOrNotifyPlanChange: (String) -> Unit,
+    private val rejectReviewChange: suspend (String) -> Boolean = { false },
+    private val releaseReviewCapture: suspend (String) -> Unit = {},
 ) {
     /** The working set (the view: the base and the phone's changes), if it was read from the database the phone uses now. */
     fun currentWorkingSet(): WorkingSet? = workingSet.value?.takeIf { it.connection == connectionKey() }
@@ -191,12 +193,13 @@ internal class GraphSyncUseCase(
         // 33/4.3 `sorted` is what older skills wrote for a filed Capture
         fun map(s: String) = when (s) { "applied", "filed", "sorted" -> ChangeStatus.APPLIED; "rejected", "discarded" -> ChangeStatus.REJECTED; "needs-asking" -> ChangeStatus.NEEDS_ASKING; else -> null }
         for (x in info.settled) {
-            if (changes.get(x.id)?.kind == ChangeKind.RAISED) continue // 86/0.4 RAISED stays unsettled on the phone for 14 days
+            val existing = changes.get(x.id)
+            if (existing?.kind == ChangeKind.RAISED || existing?.status == ChangeStatus.PROPOSED) continue // 86/0.4 RAISED stays unsettled; 140/1.1 PROPOSED waits for on-phone review
             map(x.status)?.let { changes.settle(x.id, it, x.note) }
         }
         for (c in changes.all()) {
             val st = c.capture?.let { info.captures[it] }?.let(::map) ?: continue
-            if (c.transport == Transport.CAPTURE) changes.settle(c.id, st, if (st == ChangeStatus.REJECTED) "Gemini found nothing to keep" else c.note)
+            if (c.transport == Transport.CAPTURE && c.status != ChangeStatus.PROPOSED) changes.settle(c.id, st, if (st == ChangeStatus.REJECTED) "Gemini found nothing to keep" else c.note)
         }
         val settledCaptures = info.captures.filterValues { map(it) in setOf(ChangeStatus.APPLIED, ChangeStatus.REJECTED) }.keys
         val hasSyncEvidence = info.version != null || info.captures.isNotEmpty()
@@ -299,7 +302,17 @@ internal class GraphSyncUseCase(
     suspend fun cleanPhoneCopy(): String {
         val all = changes.all().filter { !it.settled }
         val sent = all.filter { it.status == ChangeStatus.SENT || it.status == ChangeStatus.NEEDS_ASKING || it.queued }.filter { it.transport == Transport.PHONE_CHANGE && it.kind != ChangeKind.WITHDRAW }
-        for (c in all) if (c.kind == ChangeKind.REMIND || c.kind == ChangeKind.FOLLOW_UP || c.kind == ChangeKind.LATER || c.kind == ChangeKind.WORKING_ON_IT) c.target.id?.let { cancelForAbout(it) }
+        // 140/1.1 Release held 'review' Captures back to 'new' before deleting their PROPOSED entries so Gemini picks them up.
+        val approvedCaptures = changes.all().filter { it.status != ChangeStatus.PROPOSED && it.values[PhoneChange.APPROVED_AT] != null }
+            .mapNotNullTo(HashSet()) { it.capture }
+        val reviewCaptures = all.filter { it.status == ChangeStatus.PROPOSED }.mapNotNull { it.capture }.distinct().filter { it !in approvedCaptures }
+        for (capId in reviewCaptures) releaseReviewCapture(capId)
+        for (c in all) {
+            if (c.kind == ChangeKind.REMIND || c.kind == ChangeKind.FOLLOW_UP || c.kind == ChangeKind.LATER || c.kind == ChangeKind.WORKING_ON_IT) {
+                val alarmId = c.target.id ?: if (c.kind == ChangeKind.REMIND) "${ChangeTarget.PHONE_PREFIX}${c.id}" else null
+                alarmId?.let { cancelForAbout(it) }
+            }
+        }
         val dropped = all.filter { it.id !in sent.map { s -> s.id } && it.transport != Transport.CAPTURE }
         changes.remove { it.id in dropped.map { d -> d.id } }
         for (c in dropped) queue.remove("phone-changes:${c.id}")
@@ -318,6 +331,8 @@ internal class GraphSyncUseCase(
     /** 21/5.3 Withdraws one change Gemini has not applied (a conflict or an orphan, or one the person no longer wants). */
     suspend fun withdrawChange(id: String) {
         val c = changes.get(id) ?: return
+        // 140/1.1 Withdrawing a PROPOSED entry rejects it locally and never sends WITHDRAW to Gemini.
+        if (c.status == ChangeStatus.PROPOSED) { rejectReviewChange(id); return }
         if (changes.undo(id)) { queue.remove("phone-changes:$id"); recomputeView(); return }
         if (c.settled) return
         changes.add(PhoneChange(SaidWords.newId(), now(), ChangeKind.WITHDRAW, ChangeTarget(null, "log", "withdrawn entry"), mapOf(PhoneChange.IDS to id), "withdrawn on the phone", "today"))
@@ -447,7 +462,7 @@ internal class GraphSyncUseCase(
         val c = clock()
         val at = now()
         val day = c.localDate(at)
-        val own = changes.all().filter { at - it.at < 86_400_000L }.mapNotNull { it.target.id }.toSet()
+        val own = changes.all().filter { it.status != ChangeStatus.PROPOSED && at - it.ageAt < 86_400_000L }.mapNotNull { it.target.id }.toSet()
         val found = PlanChanges.between(before, after, { c.localDate(it) == day }, own)
         if (found.isEmpty() || settings.planChangeCount(day) >= PlanChanges.PER_DAY || wakeRules().isQuiet(c.hour(at))) return
         settings.countPlanChange(day)

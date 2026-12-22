@@ -19,8 +19,8 @@ import kotlinx.serialization.json.contentOrNull
  * the order they were made. Settled entries (applied, rejected) are history and change nothing; entries named by a `WITHDRAW` are skipped; `HIDE` is local and hides the item from the view.
  */
 object Overlay {
-    /** The view, the entries whose item the real records changed after the entry was made, the entries whose item is gone, and the `NEEDS_ASKING` entries waiting for the person. */
-    data class Result(val view: WorkingSet, val conflicts: Set<String>, val orphans: Set<String>, val needsAsking: Set<String> = emptySet())
+    /** The view, the entries whose item the real records changed after the entry was made, the entries whose item is gone, the `NEEDS_ASKING` entries waiting for the person, and the `PROPOSED` entries waiting for review (`140/1.1`). */
+    data class Result(val view: WorkingSet, val conflicts: Set<String>, val orphans: Set<String>, val needsAsking: Set<String> = emptySet(), val proposed: Set<String> = emptySet())
 
     /** The routine row's `reports` with [day]'s [type] report set to [count] (and the other rows kept). */
     private fun reportsWith(o: JsonObject, day: String, type: String, count: Int): JsonArray {
@@ -57,7 +57,7 @@ object Overlay {
         val withdrawn = log.filter { it.kind == ChangeKind.WITHDRAW }.flatMap { it.values[PhoneChange.IDS].orEmpty().split(',') }.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         // 33/4.2 + 138/1.1 Keep NEEDS_ASKING entries in the view (marked in `Result.needsAsking` and `WorkingSet.needsAsking`) so Gemini's question never disappears silently.
         val entries = log.filter { !it.settled && it.kind != ChangeKind.WITHDRAW && !it.bookkeeping && it.id !in withdrawn }.sortedBy { it.at }
-        if (entries.isEmpty()) return Result(base.copy(changedOnPhone = emptySet(), needsAsking = emptySet()), emptySet(), emptySet(), emptySet())
+        if (entries.isEmpty()) return Result(base.copy(changedOnPhone = emptySet(), needsAsking = emptySet(), proposedOnPhone = emptySet()), emptySet(), emptySet(), emptySet(), emptySet())
         val known = itemIds(base) + entries.filter { it.kind == ChangeKind.REMIND }.mapNotNull { it.target.id }
         var intentions = base.intentions
         var routines = base.list("routines")
@@ -70,6 +70,8 @@ object Overlay {
         val changed = HashSet<String>()
         val needsAskingItems = HashSet<String>()
         val needsAskingEntries = HashSet<String>()
+        val proposedItems = HashSet<String>()
+        val proposedEntries = HashSet<String>()
         var unsortedJournal = base.unsortedJournal
         var lastJournal = base.lastJournalMs
         var unsortedInbox = base.unsortedInbox
@@ -277,6 +279,22 @@ object Overlay {
 
         for (c in entries) {
             val id = c.target.id
+            val isProposed = c.status == ChangeStatus.PROPOSED
+            val opParsed = if (c.kind == ChangeKind.REORG) ReorgRequest.Op.parse(c.values[PhoneChange.OP]) else null
+            // 140/1.1 Proposed entries only apply when additive (new REMIND with no target, or REORG add_task).
+            // Non-additive proposals (DONE, drop, move_date, LATER, target-bearing REMIND) only mark changedOnPhone/proposedOnPhone.
+            val isAdditiveProposed = isProposed && (
+                (c.kind == ChangeKind.REMIND && id == null) ||
+                    (c.kind == ChangeKind.REORG && opParsed == ReorgRequest.Op.ADD_TASK)
+                )
+            if (isProposed && !isAdditiveProposed) {
+                proposedEntries += c.id
+                if (id != null) {
+                    changed += id
+                    proposedItems += id
+                }
+                continue
+            }
             val needsItem = c.kind !in setOf(ChangeKind.REMIND, ChangeKind.JOURNAL, ChangeKind.NOTE, ChangeKind.TIMED_REMINDER, ChangeKind.REORG)
             if (needsItem && id != null && id !in known) { if (c.transport != Transport.LOCAL) orphans += c.id; continue }
             val isConflict = id != null && c.transport != Transport.LOCAL && conflicted(c, base, catalogue)
@@ -389,6 +407,12 @@ object Overlay {
                 needsAskingEntries += c.id
                 itemId?.let { needsAskingItems += it }
             }
+            if (isProposed) {
+                proposedEntries += c.id
+                val synthId = if (c.kind == ChangeKind.REORG && opParsed == ReorgRequest.Op.ADD_TASK) "${ChangeTarget.PHONE_PREFIX}${c.id}" else null
+                itemId?.let { proposedItems += it; changed += it }
+                synthId?.let { proposedItems += it; changed += it }
+            }
             if (c.kind != ChangeKind.HIDE && c.kind != ChangeKind.RAISED && c.transport != Transport.LOCAL && !skippedConflicted) {
                 itemId?.let { changed += it }
             }
@@ -403,8 +427,8 @@ object Overlay {
             "inbox" to JsonArray(inbox),
         ))
         return Result(
-            base.copy(intentions = intentions, sections = sections, unsortedJournal = unsortedJournal, lastJournalMs = lastJournal, unsortedInbox = unsortedInbox, changedOnPhone = changed, needsAsking = needsAskingItems),
-            conflicts, orphans, needsAskingEntries,
+            base.copy(intentions = intentions, sections = sections, unsortedJournal = unsortedJournal, lastJournalMs = lastJournal, unsortedInbox = unsortedInbox, changedOnPhone = changed, needsAsking = needsAskingItems, proposedOnPhone = proposedItems),
+            conflicts, orphans, needsAskingEntries, proposedEntries,
         )
     }
 
@@ -516,6 +540,12 @@ object Overlay {
 
         for (c in entries) {
             val id = c.target.id
+            // 140/1.1 In projectCatalogue, only additive PROPOSED entries (new REMIND with no target, or REORG add_task) apply.
+            if (c.status == ChangeStatus.PROPOSED) {
+                val isAdditive = (c.kind == ChangeKind.REMIND && id == null) ||
+                    (c.kind == ChangeKind.REORG && ReorgRequest.Op.parse(c.values[PhoneChange.OP]) == ReorgRequest.Op.ADD_TASK)
+                if (!isAdditive) continue
+            }
             when (c.kind) {
                 ChangeKind.DONE -> if (id != null) {
                     val item = idxOf(id).takeIf { it >= 0 }?.let { out[it] }

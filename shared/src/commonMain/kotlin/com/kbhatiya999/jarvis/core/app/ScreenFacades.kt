@@ -70,6 +70,9 @@ interface QueueFacade {
     fun dropWaiting(id: String)
     fun undoChange(id: String): Boolean
     suspend fun withdrawChange(id: String)
+    suspend fun approveReviewChange(id: String): String?
+    suspend fun rejectReviewChange(id: String): Boolean
+    suspend fun giveReviewTalkToGemini(captureId: String): Boolean
     suspend fun retryFailedWrites(): Int
     suspend fun dismissFailedWrites(): Int
 }
@@ -199,6 +202,9 @@ interface HandoverFacade {
     fun dropWaiting(id: String)
     fun undoChange(id: String): Boolean
     suspend fun withdrawChange(id: String)
+    suspend fun approveReviewChange(id: String): String?
+    suspend fun rejectReviewChange(id: String): Boolean
+    suspend fun giveReviewTalkToGemini(captureId: String): Boolean
     suspend fun retryFailedWrites(): Int
     suspend fun dismissFailedWrites(): Int
     suspend fun handOffBacklog(target: GeminiTarget = GeminiTarget.DEFAULT, interactive: Boolean = true, copyOnly: Boolean = false, autoReturn: Boolean = false): String

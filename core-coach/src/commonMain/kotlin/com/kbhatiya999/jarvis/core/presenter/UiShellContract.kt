@@ -86,12 +86,15 @@ object UiShellContract {
     /** The pill for a queue view; hidden when nothing needs attention. Process is one tap away only when it is red. */
     fun pill(view: QueueView.View): QueuePill {
         val hasAuth = view.authIssues.isNotEmpty()
-        val level = if (!view.any && !hasAuth && view.failedWrites == 0 && view.splitNotice == null) QueueView.AttentionLevel.HIDDEN else view.attentionLevel
+        val hasReview = view.reviewCount > 0
+        val level = if (!view.any && !hasReview && !hasAuth && view.failedWrites == 0 && view.splitNotice == null) QueueView.AttentionLevel.HIDDEN else view.attentionLevel
         val label = when {
-            !view.any && hasAuth -> "Sign-in needed: ${view.authIssues.size}"
+            !view.any && !hasReview && hasAuth -> "Sign-in needed: ${view.authIssues.size}"
+            view.any && hasReview -> "${view.reviewCount} to review · ${view.count} queued"
+            hasReview -> "${view.reviewCount} to review"
             view.any -> "${view.count} queued"
             else -> "Needs a look"
         }
-        return QueuePill(level, view.count, label, processOneTap = level == QueueView.AttentionLevel.URGENT && view.any)
+        return QueuePill(level, view.totalCount, label, processOneTap = level == QueueView.AttentionLevel.URGENT && view.any)
     }
 }

@@ -206,3 +206,9 @@ them and they arrive as notifications. A requested quiet did not retire anything
 Owner, 2026-12-22: reminders show over other apps with the persona. This partly reverses ADR-022, which removed all drawing over other
 apps because payment apps object to it. The window exists only while a reminder is on screen and never in Payment mode. The risk that
 remains: some payment apps object to the permission being granted at all, and it is the person's choice to grant it.
+
+### ADR-026 · One owner per talk for on-phone outbox review (`140/1.1`, O3)
+- **Date:** 2026-12-23
+- **Decision:** Introduce `Capture.status = 'review'` with a single walled, queueable transition (`WHERE c.status = 'review' SET c.status = $status` for `new|filed|discarded`) and `ChangeStatus.PROPOSED` entries (`talk:<captureId>:<n>`). Hold a talk for the person only when all proposals validate, map by target type to supported changes with handshake support, no `forGemini` questions exist, it is not a typed thread, and no `PhoneChange` was created during the talk. Keep non-additive proposals strictly non-destructive in `Overlay` so alarms and deadlines remain live until approved.
+- **Why:** Prevents double-application between the phone and Gemini without changing Gemini's skill queries (Gemini reads only `new|needs-asking`), and protects reminders/deadlines from unreviewed model guesses while keeping additive new reminders and tasks immediately visible.
+- **Tradeoff:** Mixed talks containing even one unmappable or uncertain proposal fall back whole to Gemini unchanged until O4 expands the operation set.

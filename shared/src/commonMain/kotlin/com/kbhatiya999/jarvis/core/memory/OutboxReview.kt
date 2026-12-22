@@ -1,0 +1,487 @@
+package com.kbhatiya999.jarvis.core.memory
+
+import com.kbhatiya999.jarvis.core.JarvisLog
+import com.kbhatiya999.jarvis.core.Talk
+import com.kbhatiya999.jarvis.core.agent.AgentClock
+import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
+import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
+import com.kbhatiya999.jarvis.core.memory.local.ChangeStatus
+import com.kbhatiya999.jarvis.core.memory.local.ChangeTarget
+import com.kbhatiya999.jarvis.core.memory.local.Intention
+import com.kbhatiya999.jarvis.core.memory.local.PhoneChange
+import com.kbhatiya999.jarvis.core.memory.local.PhoneChangeLog
+import com.kbhatiya999.jarvis.core.memory.local.Transport
+import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
+import com.kbhatiya999.jarvis.core.memory.local.WriteQueue
+import com.kbhatiya999.jarvis.domain.ParsedDate
+import com.kbhatiya999.jarvis.domain.TypedChange
+import com.kbhatiya999.jarvis.domain.TypedChangeOp
+import com.kbhatiya999.jarvis.domain.TypedChangeOutcome
+import com.kbhatiya999.jarvis.domain.TypedChangeValidator
+import kotlinx.coroutines.CancellationException
+
+/**
+ * 140/1.1 O3 outbox review planner: decides whether a finished talk is held for the person on the phone
+ * (`Capture.status = 'review'` + `ChangeStatus.PROPOSED` entries) or goes to Gemini unchanged (`'new'`).
+ * Pure: reads nothing and writes nothing.
+ */
+object OutboxReview {
+    const val TYPED_WHERE = "chat (typed)"
+    private const val DEFAULT_MINUTE_OF_DAY = 9 * 60
+
+    fun changeId(captureId: String, index: Int): String = "talk:$captureId:$index"
+
+    /**
+     * Returns the list of [PhoneChange] entries (status [ChangeStatus.PROPOSED]) when the talk can be held
+     * exclusively for the person, or `null` when it must go to Gemini unchanged.
+     */
+    fun planHold(
+        captureId: String,
+        talk: Talk,
+        endedAt: Long,
+        isTypedThread: Boolean,
+        catalogue: List<CatalogueEntry>,
+        intentions: List<Intention>,
+        handshake: Contract.Handshake?,
+        existingChanges: List<PhoneChange>,
+        clock: AgentClock,
+    ): List<PhoneChange>? {
+        if (talk.proposals.isEmpty()) return null
+        if (talk.forGemini.isNotEmpty()) return null
+        if (isTypedThread || talk.where == TYPED_WHERE) return null
+
+        val madeDuringTalk = existingChanges.any {
+            it.at in talk.startedAt..endedAt &&
+                it.transport == Transport.PHONE_CHANGE &&
+                !it.bookkeeping &&
+                it.kind != ChangeKind.RAISED &&
+                it.status != ChangeStatus.PROPOSED
+        }
+        if (madeDuringTalk) return null
+
+        val saidText = talk.turns.filter { it.user.isNotBlank() }.joinToString(" ") { it.user }.trim()
+        val catById = catalogue.associateBy { it.id }
+        val today = RoutineSchedule.Day.parse(clock.localDate(endedAt)) ?: return null
+
+        val mapped = ArrayList<PhoneChange>(talk.proposals.size)
+        for ((index, proposal) in talk.proposals.withIndex()) {
+            val outcome = TypedChangeValidator.validate(
+                OutboxShadow.candidateOf(proposal, today),
+                catalogueIds = catById.keys,
+                saidText = saidText,
+            )
+            if (outcome !is TypedChangeOutcome.Accepted) return null
+            val entry = mapChange(
+                id = changeId(captureId, index),
+                captureId = captureId,
+                change = outcome.change,
+                talkAtMs = endedAt,
+                today = today,
+                catalogue = catalogue,
+                catById = catById,
+                intentions = intentions,
+                handshake = handshake,
+                clock = clock,
+            ) ?: return null
+            mapped += entry
+        }
+        return mapped
+    }
+
+    /**
+     * Translates one validated [TypedChange] strictly by its target's type (never using
+     * `ReorgRequest.Op.RESCHEDULE` rhythm ops). Returns `null` when unmapped or unsupported by [handshake].
+     */
+    internal fun mapChange(
+        id: String,
+        captureId: String,
+        change: TypedChange,
+        talkAtMs: Long,
+        today: RoutineSchedule.Day,
+        catalogue: List<CatalogueEntry>,
+        catById: Map<String, CatalogueEntry>,
+        intentions: List<Intention>,
+        handshake: Contract.Handshake?,
+        clock: AgentClock,
+    ): PhoneChange? {
+        val targetEntry = change.targetId?.let { catById[it] }
+        if (targetEntry?.archived == true) return null
+        val targetKind = targetEntry?.let(ParaTree::kindOf) ?: "Item"
+        val isAppointment = targetEntry != null && "Appointment" in targetEntry.kinds
+        val isProject = targetEntry != null && "Project" in targetEntry.kinds
+        val isTaskOnly = targetEntry != null &&
+            "Task" in targetEntry.kinds &&
+            "Routine" !in targetEntry.kinds &&
+            "Project" !in targetEntry.kinds &&
+            "Appointment" !in targetEntry.kinds
+        val isDatedTask = isTaskOnly && (targetEntry?.dueMs != null || targetEntry?.dueKind in setOf("hard", "soft"))
+        val plannedStep = change.targetId?.let { tid -> intentions.firstOrNull { it.aboutId == tid } }
+        val hasPlannedStep = plannedStep != null || targetEntry?.nudgeMs != null
+
+        val reviewBase = buildMap<String, String> {
+            put(PhoneChange.QUOTE, change.quote)
+        }
+
+        return when (change.op) {
+            TypedChangeOp.COMPLETE -> {
+                val e = targetEntry ?: return null
+                val forDate = change.date?.let { d ->
+                    val y = d.year
+                    val m = d.month
+                    val day = d.day
+                    if (y != null && m != null && day != null) RoutineSchedule.Day(y, m, day).toString() else null
+                }
+                if (forDate != null && !Contract.supports(handshake, Contract.F_RESULT_FOR_DATE)) return null
+                val values = buildMap<String, String> {
+                    put(PhoneChange.OUTCOME, "done")
+                    if (forDate != null) put(PhoneChange.FOR_DATE, forDate)
+                    putAll(reviewBase)
+                    put(PhoneChange.OLD_VALUE, e.status ?: "active")
+                    put(PhoneChange.BASE_UPDATED, e.updatedMs.toString())
+                    put(PhoneChange.BASE_STATUS, e.status.orEmpty())
+                }
+                PhoneChange(
+                    id = id,
+                    at = talkAtMs,
+                    kind = ChangeKind.DONE,
+                    target = ChangeTarget(e.id, targetKind, e.title, e.visibility),
+                    values = values,
+                    why = change.what.take(300),
+                    source = "talk",
+                    capture = captureId,
+                    transport = Transport.PHONE_CHANGE,
+                    status = ChangeStatus.PROPOSED,
+                )
+            }
+
+            TypedChangeOp.DROP -> {
+                val e = targetEntry ?: return null
+                if (!isTaskOnly) return null
+                if (!Contract.supports(handshake, ReorgRequest.Op.DROP.feature)) return null
+                val preview = ReorgRequest.preview(
+                    ReorgRequest.Op.DROP,
+                    ReorgRequest.Target(e.id, e.title, targetKind),
+                    catalogue,
+                    describe = clock::describe,
+                )
+                val reorg = ReorgRequest.change(preview, talkAtMs, id, e.visibility)
+                reorg.copy(
+                    source = "talk",
+                    capture = captureId,
+                    status = ChangeStatus.PROPOSED,
+                    values = reorg.values + reviewBase + mapOf(
+                        PhoneChange.OLD_VALUE to (e.status ?: "active"),
+                        PhoneChange.BASE_UPDATED to e.updatedMs.toString(),
+                        PhoneChange.BASE_STATUS to e.status.orEmpty(),
+                    ),
+                )
+            }
+
+            TypedChangeOp.RESCHEDULE -> {
+                val e = targetEntry ?: return null
+                val toMs = resolveEpochMs(change.date, today, clock) ?: return null
+                when {
+                    isAppointment || isDatedTask -> {
+                        if (!Contract.supports(handshake, ReorgRequest.Op.MOVE_DATE.feature)) return null
+                        val start0 = e.startsMs
+                        val end0 = e.endsMs
+                        val endMs = if (isAppointment && start0 != null && end0 != null && end0 > start0) {
+                            toMs + (end0 - start0)
+                        } else {
+                            null
+                        }
+                        val dueKind = if (isAppointment) null else e.dueKind?.takeIf { it in setOf("hard", "soft") }
+                        val preview = ReorgRequest.preview(
+                            ReorgRequest.Op.MOVE_DATE,
+                            ReorgRequest.Target(e.id, e.title, targetKind),
+                            catalogue,
+                            ReorgRequest.Arg(atMs = toMs, dueKind = dueKind, endMs = endMs),
+                            describe = clock::describe,
+                        )
+                        val oldDueMs = if (isAppointment) e.startsMs else e.dueMs
+                        val reorg = ReorgRequest.change(preview, talkAtMs, id, e.visibility)
+                        reorg.copy(
+                            source = "talk",
+                            capture = captureId,
+                            status = ChangeStatus.PROPOSED,
+                            values = reorg.values + reviewBase + mapOf(
+                                PhoneChange.OLD_VALUE to (oldDueMs?.let(clock::describe) ?: "no date"),
+                                PhoneChange.BASE_UPDATED to e.updatedMs.toString(),
+                                PhoneChange.BASE_STATUS to e.status.orEmpty(),
+                                PhoneChange.BASE_DUE to (oldDueMs?.toString().orEmpty()),
+                            ),
+                        )
+                    }
+
+                    hasPlannedStep -> {
+                        val oldStepMs = plannedStep?.dueMs ?: e.nudgeMs
+                        val values = buildMap<String, String> {
+                            put(PhoneChange.UNTIL, toMs.toString())
+                            plannedStep?.action?.let { put(PhoneChange.ACTION, it) }
+                            putAll(reviewBase)
+                            put(PhoneChange.OLD_VALUE, oldStepMs?.let(clock::describe) ?: "no reminder")
+                            put(PhoneChange.BASE_UPDATED, e.updatedMs.toString())
+                            put(PhoneChange.BASE_STEP, oldStepMs?.toString().orEmpty())
+                        }
+                        PhoneChange(
+                            id = id,
+                            at = talkAtMs,
+                            kind = ChangeKind.LATER,
+                            target = ChangeTarget(e.id, targetKind, e.title, e.visibility),
+                            values = values,
+                            why = change.what.take(300),
+                            source = "talk",
+                            capture = captureId,
+                            transport = Transport.PHONE_CHANGE,
+                            status = ChangeStatus.PROPOSED,
+                        )
+                    }
+
+                    else -> null
+                }
+            }
+
+            TypedChangeOp.CREATE -> {
+                val title = change.what.trim().takeIf { it.isNotEmpty() } ?: return null
+                when {
+                    change.targetId == null -> {
+                        val atMs = resolveEpochMs(change.date, today, clock) ?: return null
+                        PhoneChange(
+                            id = id,
+                            at = talkAtMs,
+                            kind = ChangeKind.REMIND,
+                            target = ChangeTarget(null, "reminder", title.take(120), "normal"),
+                            values = mapOf(
+                                PhoneChange.TEXT to title.take(200),
+                                PhoneChange.AT to atMs.toString(),
+                            ) + reviewBase,
+                            why = title.take(300),
+                            source = "talk",
+                            capture = captureId,
+                            transport = Transport.PHONE_CHANGE,
+                            status = ChangeStatus.PROPOSED,
+                        )
+                    }
+
+                    isProject -> {
+                        val e = targetEntry ?: return null
+                        if (!Contract.supports(handshake, ReorgRequest.Op.ADD_TASK.feature)) return null
+                        val preview = ReorgRequest.preview(
+                            ReorgRequest.Op.ADD_TASK,
+                            ReorgRequest.Target(e.id, e.title, "Project"),
+                            catalogue,
+                            ReorgRequest.Arg(title = title),
+                            describe = clock::describe,
+                        )
+                        val reorg = ReorgRequest.change(preview, talkAtMs, id, e.visibility)
+                        reorg.copy(
+                            source = "talk",
+                            capture = captureId,
+                            status = ChangeStatus.PROPOSED,
+                            values = reorg.values + reviewBase + mapOf(
+                                PhoneChange.BASE_UPDATED to e.updatedMs.toString(),
+                                PhoneChange.BASE_STATUS to e.status.orEmpty(),
+                            ),
+                        )
+                    }
+
+                    else -> null
+                }
+            }
+
+            else -> null
+        }
+    }
+
+    /** Converts a [ParsedDate] to local epoch millis (09:00 when only a calendar day was said). */
+    internal fun resolveEpochMs(date: ParsedDate?, today: RoutineSchedule.Day, clock: AgentClock): Long? {
+        if (date == null || (!date.hasDay && !date.hasTime)) return null
+        val y = date.year
+        val m = date.month
+        val d = date.day
+        val day = if (y != null && m != null && d != null) RoutineSchedule.Day(y, m, d) else today
+        val minute = date.minuteOfDay ?: DEFAULT_MINUTE_OF_DAY
+        val hh = (minute / 60).toString().padStart(2, '0')
+        val mm = (minute % 60).toString().padStart(2, '0')
+        return clock.parseLocal("${day}T$hh:$mm")
+    }
+
+    /**
+     * Rechecks that [change]'s target still exists and has not changed since the talk was held.
+     * Returns `null` when safe to approve, or a plain human reason when approval must be refused.
+     */
+    fun verifyTargetUnchanged(
+        change: PhoneChange,
+        catalogue: List<CatalogueEntry>,
+        baseIntentions: List<Intention>,
+    ): String? {
+        val targetId = change.target.id ?: return null // New reminder has no existing target.
+        val entry = catalogue.firstOrNull { it.id == targetId }
+            ?: return "This item is no longer in your memory. Reject this change or give the talk to Gemini."
+        if (entry.archived) {
+            return "This item was archived since the talk. Reject this change or give the talk to Gemini."
+        }
+        val op = change.values[PhoneChange.OP]?.let { ReorgRequest.Op.parse(it) }
+        if (change.kind == ChangeKind.REORG && op == ReorgRequest.Op.ADD_TASK) {
+            if (entry.status in setOf("done", "dropped")) {
+                return "This project is no longer open. Reject this change or give the talk to Gemini."
+            }
+            return null
+        }
+        val baseUpdated = change.long(PhoneChange.BASE_UPDATED)
+        if (baseUpdated != null && entry.updatedMs > baseUpdated) {
+            return "This item changed since the talk. Reject this change or give the talk to Gemini."
+        }
+        val baseStatus = change.values[PhoneChange.BASE_STATUS]
+        if (baseStatus != null && entry.status.orEmpty() != baseStatus) {
+            return "This item's status changed since the talk. Reject this change or give the talk to Gemini."
+        }
+        val baseDue = change.values[PhoneChange.BASE_DUE]
+        if (baseDue != null) {
+            val isAppt = "Appointment" in entry.kinds
+            val currentDue = (if (isAppt) entry.startsMs else entry.dueMs)?.toString().orEmpty()
+            if (currentDue != baseDue) {
+                return "This item's date changed since the talk. Reject this change or give the talk to Gemini."
+            }
+        }
+        val baseStep = change.values[PhoneChange.BASE_STEP]
+        if (baseStep != null) {
+            val currentStep = (baseIntentions.firstOrNull { it.aboutId == targetId }?.dueMs ?: entry.nudgeMs)?.toString().orEmpty()
+            if (currentStep != baseStep) {
+                return "This item's reminder changed since the talk. Reject this change or give the talk to Gemini."
+            }
+        }
+        return null
+    }
+}
+
+/**
+ * 140/1.1 Orchestrates holding talks for on-phone review, approving/rejecting proposed entries,
+ * releasing talks back to Gemini, and transitioning held `'review'` Captures through the walled
+ * queueable [Inbox.SET_STATUS_STATEMENT]. Never calls `patchWs` or `patchCatalogue`.
+ */
+internal class OutboxReviewUseCase(
+    private val changes: PhoneChangeLog,
+    private val graph: GraphStore,
+    private val queue: WriteQueue,
+    private val catalogueItems: () -> List<CatalogueEntry>,
+    private val baseSet: () -> WorkingSet?,
+    private val clock: () -> AgentClock,
+    private val now: () -> Long,
+    private val cancelForAbout: (String) -> Unit,
+    private val recomputeView: () -> Unit,
+    private val schedulePhoneSend: () -> Unit,
+    private val planNextWake: () -> Unit,
+) {
+    /**
+     * Evaluates [talk] for holding. When eligible, writes the proposed entries after the caller
+     * records the `'review'` Capture — returning the planned entries so the caller writes the Capture first.
+     */
+    fun planHold(captureId: String, talk: Talk, endedAt: Long, isTypedThread: Boolean): List<PhoneChange>? =
+        OutboxReview.planHold(
+            captureId = captureId,
+            talk = talk,
+            endedAt = endedAt,
+            isTypedThread = isTypedThread,
+            catalogue = catalogueItems(),
+            intentions = baseSet()?.intentions.orEmpty(),
+            handshake = baseSet()?.handshake,
+            existingChanges = changes.all(),
+            clock = clock(),
+        )
+
+    /** Stores held [entries] after the `'review'` Capture has been written or queued, then refreshes view and wake alarms. */
+    fun commitHeld(entries: List<PhoneChange>) {
+        for (entry in entries) changes.add(entry)
+        recomputeView()
+        planNextWake()
+    }
+
+    /**
+     * Approves one [ChangeStatus.PROPOSED] entry. Returns `null` on success (or if already decided so a
+     * double tap never sends twice), or a plain error message when the target disappeared or changed.
+     */
+    suspend fun approve(id: String): String? {
+        val c = changes.get(id) ?: return "This proposed change is no longer here."
+        if (c.status != ChangeStatus.PROPOSED) return null
+        val conflict = OutboxReview.verifyTargetUnchanged(c, catalogueItems(), baseSet()?.intentions.orEmpty())
+        if (conflict != null) return conflict
+        val approvedAt = now()
+        val approved = c.copy(
+            status = ChangeStatus.UNSENT,
+            values = c.values + (PhoneChange.APPROVED_AT to approvedAt.toString()),
+        )
+        changes.add(approved)
+        c.capture?.let { capId -> finishCaptureIfDecided(capId, approvedAt) }
+        recomputeView()
+        schedulePhoneSend()
+        planNextWake()
+        return null
+    }
+
+    /**
+     * Rejects one [ChangeStatus.PROPOSED] entry: deletes it locally, cancels any alarm it created,
+     * transitions the held Capture to `'filed'` (if any sibling was approved) or `'discarded'`, and replans.
+     */
+    suspend fun reject(id: String): Boolean {
+        val c = changes.get(id) ?: return false
+        if (c.status != ChangeStatus.PROPOSED) return false
+        val captureId = c.capture
+        val at = now()
+        changes.remove { it.id == id }
+        cancelProposalAlarm(c)
+        if (captureId != null) finishCaptureIfDecided(captureId, at)
+        recomputeView()
+        planNextWake()
+        return true
+    }
+
+    /**
+     * Hands a held talk back to Gemini before its first approval: releases the Capture as `'new'`,
+     * cancels any alarm created by proposed reminders, and deletes its `PROPOSED` entries.
+     */
+    suspend fun giveToGemini(captureId: String): Boolean {
+        val entries = changes.all().filter { it.capture == captureId }
+        val proposed = entries.filter { it.status == ChangeStatus.PROPOSED }
+        if (proposed.isEmpty()) return false
+        if (entries.any { it.status != ChangeStatus.PROPOSED && it.values[PhoneChange.APPROVED_AT] != null }) return false
+        releaseCaptureAsNew(captureId, now())
+        for (c in proposed) cancelProposalAlarm(c)
+        val ids = proposed.mapTo(HashSet()) { it.id }
+        changes.remove { it.id in ids }
+        recomputeView()
+        planNextWake()
+        return true
+    }
+
+    /** Releases a held `'review'` Capture back to `'new'` (or queues the transition when unreachable). */
+    suspend fun releaseCaptureAsNew(captureId: String, atMs: Long = now()) {
+        writeCaptureStatus(captureId, Inbox.NEW, atMs)
+    }
+
+    private suspend fun finishCaptureIfDecided(captureId: String, atMs: Long) {
+        val remaining = changes.all().filter { it.capture == captureId }
+        if (remaining.any { it.status == ChangeStatus.PROPOSED }) return
+        val anyApproved = remaining.any { it.values[PhoneChange.APPROVED_AT] != null }
+        writeCaptureStatus(captureId, if (anyApproved) Inbox.FILED else Inbox.DISCARDED, atMs)
+    }
+
+    private suspend fun writeCaptureStatus(captureId: String, status: String, atMs: Long) {
+        val w = Inbox.setStatusWrite(captureId, status, atMs)
+        try {
+            val res = graph.run(w.statement, w.params, write = true)
+            if (res.rows.isEmpty()) queue.add(w)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            JarvisLog.w("OutboxReview", "capture status $status queued for $captureId: ${e.message}")
+            queue.add(w)
+        }
+    }
+
+    private fun cancelProposalAlarm(c: PhoneChange) {
+        if (c.kind == ChangeKind.REMIND && c.target.id == null) {
+            cancelForAbout("${ChangeTarget.PHONE_PREFIX}${c.id}")
+        }
+    }
+}

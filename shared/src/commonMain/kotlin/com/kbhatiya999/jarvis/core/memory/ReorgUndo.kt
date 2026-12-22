@@ -28,8 +28,8 @@ object ReorgUndo {
 
     /** The reorganisations Gemini applied in the last [DAYS] days that nobody undid (an undo that is waiting or applied takes the offer away; a rejected one gives it back), newest first. */
     fun offered(log: List<PhoneChange>, now: Long): List<Offer> {
-        val undone = log.filter { it.kind == ChangeKind.REORG && it.values[PhoneChange.OP] == ReorgRequest.Op.UNDO.wire && it.status != ChangeStatus.REJECTED }.mapNotNull { it.values[PhoneChange.GROUP] }.toSet()
-        return log.filter { it.kind == ChangeKind.REORG && it.status == ChangeStatus.APPLIED && now - it.at <= WINDOW_MS && it.id !in undone }
+        val undone = log.filter { it.kind == ChangeKind.REORG && it.values[PhoneChange.OP] == ReorgRequest.Op.UNDO.wire && it.status != ChangeStatus.REJECTED && it.status != ChangeStatus.PROPOSED }.mapNotNull { it.values[PhoneChange.GROUP] }.toSet()
+        return log.filter { it.kind == ChangeKind.REORG && it.status == ChangeStatus.APPLIED && now - it.ageAt <= WINDOW_MS && it.id !in undone }
             .mapNotNull { c -> ReorgRequest.Op.parse(c.values[PhoneChange.OP])?.takeIf { it != ReorgRequest.Op.UNDO }?.let { op -> Offer(c, "${PAST[op] ?: op.title} “${c.target.title.take(60)}”") } }
             .sortedByDescending { it.change.at }
     }

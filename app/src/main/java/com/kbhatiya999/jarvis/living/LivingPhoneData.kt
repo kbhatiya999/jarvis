@@ -16,6 +16,7 @@ import com.kbhatiya999.jarvis.core.memory.TieredWall
 import com.kbhatiya999.jarvis.core.memory.Urgency
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
 import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
+import com.kbhatiya999.jarvis.core.memory.local.ChangeStatus
 import com.kbhatiya999.jarvis.core.memory.local.PhoneChange
 import com.kbhatiya999.jarvis.core.memory.local.StepOrder
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
@@ -1164,7 +1165,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
             if (r.reported == "done") doneKeys += "title:${r.title.lowercase()}"
         }
         memory.changes.all().forEach { c ->
-            if (c.kind == ChangeKind.DONE && !c.settled && c.at >= startOfDayMs) {
+            if (c.kind == ChangeKind.DONE && !c.settled && c.status != ChangeStatus.PROPOSED && c.at >= startOfDayMs) {
                 val title = c.target.id?.let { catById[it]?.title } ?: c.target.title
                 doneKeys += "title:${title.trim().lowercase()}"
             }
@@ -1212,7 +1213,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
             }
         }
         memory.changes.all().asReversed().forEach { c ->
-            if (c.settled || c.kind != ChangeKind.NOTE || PhoneChange.OP in c.values) return@forEach
+            if (c.settled || c.status == ChangeStatus.PROPOSED || c.kind != ChangeKind.NOTE || PhoneChange.OP in c.values) return@forEach
             val text = c.values[PhoneChange.TEXT]?.trim()?.takeIf { it.isNotEmpty() } ?: return@forEach
             if (seenTitles.add(text.lowercase())) {
                 out += ListRow(
@@ -1271,7 +1272,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
             }
         }
         memory.changes.all().forEach { c ->
-            if (!c.settled) bump(c.target.id, c.at)
+            if (!c.settled && c.status != ChangeStatus.PROPOSED) bump(c.target.id, c.at)
         }
         return out
     }

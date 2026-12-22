@@ -355,7 +355,7 @@ class Memory internal constructor(
      * 16/3.1: a talk ended: it goes into the inbox as one `:Capture` ([Inbox]), straight to the graph or into the queue when the graph cannot be
      * reached. A talk where the user said nothing is not captured. Not when the memory feature is off or the graph is not set up.
      */
-    fun captureTalk(talk: com.kbhatiya999.jarvis.core.Talk): Boolean = captureUseCase.captureTalk(talk)
+    fun captureTalk(talk: com.kbhatiya999.jarvis.core.Talk, isTypedThread: Boolean = false): Boolean = captureUseCase.captureTalk(talk, isTypedThread)
 
     /**
      * 16/6.2: a talk was captured (written, or queued to be written): it joins the talks waiting for Gemini, and the phone says how many changes
@@ -454,6 +454,15 @@ class Memory internal constructor(
      * alarms the phone entries set are cancelled, and the copy is read again from the real records (the base, the catalogue and the journal). Returns what was done in one line.
      */
     suspend fun cleanPhoneCopy(): String = graphSyncUseCase.cleanPhoneCopy()
+
+    /** 140/1.1 Approves one proposed change from on-phone review; returns null on success/already-decided or an error line. */
+    suspend fun approveReviewChange(id: String): String? = outboxReviewUseCase.approve(id)
+
+    /** 140/1.1 Rejects one proposed change from on-phone review and cancels any alarm it created. */
+    suspend fun rejectReviewChange(id: String): Boolean = outboxReviewUseCase.reject(id)
+
+    /** 140/1.1 Releases a held review talk back to Gemini as `'new'` before its first approval and removes its proposals. */
+    suspend fun giveReviewTalkToGemini(captureId: String): Boolean = outboxReviewUseCase.giveToGemini(captureId)
 
     /** 21/5.3 Withdraws one change Gemini has not applied (a conflict or an orphan, or one the person no longer wants). */
     suspend fun withdrawChange(id: String) = graphSyncUseCase.withdrawChange(id)
@@ -979,14 +988,14 @@ class Memory internal constructor(
         val raisedAction = if (wall) changes.all().lastOrNull { it.kind == ChangeKind.RAISED && it.target.id == aboutId }?.values?.get(PhoneChange.ACTION) else null
         val action = intention?.action ?: raisedAction
         if (action != null && action != "remind") return
-        if (wall && changes.active().any { it.target.id == aboutId && it.kind in setOf(ChangeKind.DONE, ChangeKind.SKIPPED, ChangeKind.ACK_STEP, ChangeKind.CANCEL_STEP, ChangeKind.WORKING_ON_IT) && it.at > settings.wakeLog().lastSpokeAt - 60_000L }) return
+        if (wall && changes.active().any { it.status != ChangeStatus.PROPOSED && it.target.id == aboutId && it.kind in setOf(ChangeKind.DONE, ChangeKind.SKIPPED, ChangeKind.ACK_STEP, ChangeKind.CANCEL_STEP, ChangeKind.WORKING_ON_IT) && it.at > settings.wakeLog().lastSpokeAt - 60_000L }) return
         val facts = planFacts(aboutId) ?: return
         if (facts.gone != null) return
         val every = facts.repeatEveryMin ?: return
         val title = facts.title ?: intention?.about ?: return
         val cutoffMs = ws?.deadlines?.firstOrNull { it.id == aboutId }?.let { if (it.hard) it.dueMs else it.nudgeWindowMs ?: it.dueMs }
             ?: intention?.windowEndMs
-            ?: changes.all().lastOrNull { it.target.id == aboutId }?.let { it.long(PhoneChange.WINDOW_END) ?: it.long(PhoneChange.DUE) }
+            ?: changes.all().lastOrNull { it.status != ChangeStatus.PROPOSED && it.target.id == aboutId }?.let { it.long(PhoneChange.WINDOW_END) ?: it.long(PhoneChange.DUE) }
         val next = ReminderFollowUp.afterAnswer(
             ReminderFollowUp.Reply.UNANSWERED,
             now,
@@ -2697,6 +2706,23 @@ class Memory internal constructor(
     /** 139/1.1 O2 shadow record store (bounded in age, count, and size; never applied to memory). */
     val outboxShadow: OutboxShadowStore by lazy { OutboxShadowStore(jarvis.platform) { now } }
 
+    /** 140/1.1 O3 on-phone review coordinator for held talks (`Capture.status = 'review'`, `ChangeStatus.PROPOSED`). */
+    internal val outboxReviewUseCase: OutboxReviewUseCase by lazy {
+        OutboxReviewUseCase(
+            changes = changes,
+            graph = graph,
+            queue = queue,
+            catalogueItems = { catalogueItems() },
+            baseSet = { baseSet },
+            clock = { jarvis.agent.clock },
+            now = { now },
+            cancelForAbout = { jarvis.agent.timedReminders.cancelForAbout(it) },
+            recomputeView = { recomputeView() },
+            schedulePhoneSend = { schedulePhoneSend() },
+            planNextWake = { planNextWake() },
+        )
+    }
+
     private fun recordOutboxShadow(talk: com.kbhatiya999.jarvis.core.Talk, endedAt: Long) {
         try {
             val catalogueIds = catalogue.value.items.map { it.id }.toSet()
@@ -2747,6 +2773,8 @@ class Memory internal constructor(
             handOffStarted = { handOffStarted() },
             scheduleFollowUp = { scheduleFollowUp() },
             shadowRecord = { talk, endedAt -> recordOutboxShadow(talk, endedAt) },
+            planReviewHold = { captureId, talk, endedAt, isTypedThread -> outboxReviewUseCase.planHold(captureId, talk, endedAt, isTypedThread) },
+            commitReviewHold = { entries -> outboxReviewUseCase.commitHeld(entries) },
         )
     }
 
@@ -2801,6 +2829,8 @@ class Memory internal constructor(
             admitReviews = { admitReviews() },
             wakeRules = { wakeRules() },
             offerOrNotifyPlanChange = { text -> proactiveHost?.offerTalk(text, text) ?: jarvis.platform.notify("Jarvis", text) },
+            rejectReviewChange = { id -> outboxReviewUseCase.reject(id) },
+            releaseReviewCapture = { capId -> outboxReviewUseCase.releaseCaptureAsNew(capId) },
         )
     }
 

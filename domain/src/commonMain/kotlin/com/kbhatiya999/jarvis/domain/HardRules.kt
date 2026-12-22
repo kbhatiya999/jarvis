@@ -146,8 +146,8 @@ object HardRules {
     /** Nudge outcome states. */
     val MOVE_OUTCOMES = listOf("pending", "acted", "snoozed", "ignored", "dismissed", "unknown")
 
-    /** `Capture.status`: the phone writes `new`, only the skill settles it. */
-    val CAPTURE_STATUSES = listOf("new", "filed", "discarded", "needs-asking")
+    /** `Capture.status`: the phone writes `new` (or `review` for held talks, `140/1.1`), only the skill settles `new`/`needs-asking`. */
+    val CAPTURE_STATUSES = listOf("new", "filed", "discarded", "needs-asking", "review")
 
     /** `PhoneChange.status`: `new` is the phone's, the other three are the skill's settle. */
     val PHONE_CHANGE_STATUSES = listOf("new", "applied", "rejected", "needs-asking")

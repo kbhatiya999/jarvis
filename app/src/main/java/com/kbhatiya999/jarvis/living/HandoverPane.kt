@@ -60,7 +60,10 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
     val view = observeQueue(vm)
     val handover = vm.jarvis.app.handover
     val scope = rememberCoroutineScope()
+    var reviewError by remember { mutableStateOf<String?>(null) }
     val subtitle = when {
+        view.reviewCount > 0 && view.count > 0 -> "${view.reviewCount} to review · ${view.count} queued"
+        view.reviewCount > 0 -> "${view.reviewCount} to review"
         !view.any -> "Nothing waiting"
         view.attentionLevel == QueueView.AttentionLevel.URGENT -> "${view.count} queued · needs attention"
         else -> "${view.count} queued"
@@ -119,6 +122,67 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                 }
                 if (view.failedWrites > 0) {
                     Text("${view.failedWrites} failed local write${if (view.failedWrites == 1) "" else "s"}", style = LivingType.small, color = look.warn)
+                }
+            }
+        }
+
+        if (view.reviewTalks.isNotEmpty()) {
+            LivingCard {
+                Text(
+                    "For your review (${view.reviewCount})",
+                    style = LivingType.small,
+                    color = look.go,
+                )
+                reviewError?.let { err ->
+                    Text(err, style = LivingType.small, color = look.warn, modifier = Modifier.padding(top = 6.dp))
+                }
+                view.reviewTalks.forEach { talk ->
+                    Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        talk.entries.forEach { entry ->
+                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(entry.text, style = LivingType.body, color = look.text, modifier = Modifier.weight(1f))
+                                    if (entry.age.isNotEmpty()) Text(entry.age, style = LivingType.small, color = look.muted)
+                                }
+                                val diff = when {
+                                    entry.oldValue != null && entry.newValue != null -> "${entry.oldValue} → ${entry.newValue}"
+                                    entry.newValue != null -> "New: ${entry.newValue}"
+                                    else -> entry.oldValue
+                                }
+                                if (diff != null) Text(diff, style = LivingType.small, color = look.text.copy(alpha = 0.85f))
+                                entry.quote?.let { q -> Text("“$q”", style = LivingType.small, color = look.muted) }
+                                LivingButtons {
+                                    LivingButton("Approve", primary = true, tone = LivingTone.GO) {
+                                        scope.launch {
+                                            val err = handover.approveReviewChange(entry.id)
+                                            reviewError = err
+                                            if (err == null) host.note(Outcome.APPLIED)
+                                        }
+                                    }
+                                    LivingButton("Reject", tone = LivingTone.DESTRUCTIVE) {
+                                        scope.launch {
+                                            reviewError = null
+                                            if (handover.rejectReviewChange(entry.id)) host.note(Outcome.APPLIED)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (talk.canGiveToGemini) {
+                            LivingButtons {
+                                LivingButton("Give to Gemini", tone = LivingTone.MOVE) {
+                                    scope.launch {
+                                        reviewError = null
+                                        if (handover.giveReviewTalkToGemini(talk.captureId)) host.note(Outcome.APPLIED)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

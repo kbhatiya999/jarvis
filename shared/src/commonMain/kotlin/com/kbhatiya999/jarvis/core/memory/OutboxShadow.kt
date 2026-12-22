@@ -50,6 +50,36 @@ object OutboxShadow {
         val rejectedCount: Int,
     )
 
+    /** Shared candidate translation for O2 shadow measurement and O3 on-phone review (`140/1.1`). */
+    internal fun candidateOf(proposal: Proposals.Proposal, today: RoutineSchedule.Day?): TypedChangeCandidate {
+        val rawOp = when (proposal.action) {
+            Proposals.Action.ADD -> "create"
+            else -> proposal.action.word
+        }
+        val targetId = proposal.target?.substringBefore(':')?.trim()?.takeIf { it.isNotEmpty() }
+        val whenText = proposal.whenText?.trim()?.takeIf { it.isNotEmpty() }
+        val parsedDate = if (whenText != null && today != null) {
+            DateWords.read(whenText, today)?.let { said ->
+                ParsedDate(
+                    year = said.day?.year,
+                    month = said.day?.month,
+                    day = said.day?.day,
+                    minuteOfDay = said.minute,
+                )
+            }
+        } else {
+            null
+        }
+        return TypedChangeCandidate(
+            rawOp = rawOp,
+            what = proposal.what,
+            targetId = targetId,
+            whenText = whenText,
+            parsedDate = parsedDate,
+            quote = proposal.quote,
+        )
+    }
+
     /**
      * Evaluates [talk.proposals] against [catalogueIds], [today] (via [DateWords.read]), and the owner's words.
      * Returns null when the talk has neither proposals nor spoken words.
@@ -64,33 +94,8 @@ object OutboxShadow {
         if (saidText.isEmpty() && talk.proposals.isEmpty()) return null
 
         val entries = talk.proposals.map { proposal ->
-            val rawOp = when (proposal.action) {
-                Proposals.Action.ADD -> "create"
-                else -> proposal.action.word
-            }
-            val targetId = proposal.target?.substringBefore(':')?.trim()?.takeIf { it.isNotEmpty() }
-            val whenText = proposal.whenText?.trim()?.takeIf { it.isNotEmpty() }
-            val parsedDate = if (whenText != null && today != null) {
-                DateWords.read(whenText, today)?.let { said ->
-                    ParsedDate(
-                        year = said.day?.year,
-                        month = said.day?.month,
-                        day = said.day?.day,
-                        minuteOfDay = said.minute,
-                    )
-                }
-            } else {
-                null
-            }
             val outcome = TypedChangeValidator.validate(
-                TypedChangeCandidate(
-                    rawOp = rawOp,
-                    what = proposal.what,
-                    targetId = targetId,
-                    whenText = whenText,
-                    parsedDate = parsedDate,
-                    quote = proposal.quote,
-                ),
+                candidateOf(proposal, today),
                 catalogueIds = catalogueIds,
                 saidText = saidText,
             )

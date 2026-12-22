@@ -47,7 +47,8 @@ internal class HandOverBacklogUseCase(
         settings.lastSplitNotice = null
         for (c in changes.all()) {
             // 86/0.4 RAISED stays unsettled on the phone for 14 days and never waits on Gemini.
-            if (!c.settled && c.kind != ChangeKind.RAISED) changes.settle(c.id, ChangeStatus.APPLIED, c.note)
+            // 140/1.1 PROPOSED review entries wait for the person on the phone, never Gemini.
+            if (!c.settled && c.kind != ChangeKind.RAISED && c.status != ChangeStatus.PROPOSED) changes.settle(c.id, ChangeStatus.APPLIED, c.note)
         }
         changes.prune(now())
         recomputeView()

@@ -28,6 +28,27 @@ object QueueView {
 
     data class AuthIssue(val stepId: String, val line: String, val route: String?)
 
+    /** 140/1.1 One proposed change waiting for the person's approval on the phone. */
+    data class ReviewEntry(
+        val id: String,
+        val captureId: String,
+        val text: String,
+        val oldValue: String?,
+        val newValue: String?,
+        val quote: String?,
+        val at: Long,
+        val age: String = "",
+    )
+
+    /** 140/1.1 Proposals from one held talk, grouped so the whole talk can be given back to Gemini before the first approval. */
+    data class ReviewTalk(
+        val captureId: String,
+        val entries: List<ReviewEntry>,
+        val canGiveToGemini: Boolean,
+        val at: Long,
+        val age: String = "",
+    )
+
     data class View(
         val entries: List<Entry>,
         val splitNotice: String? = null,
@@ -41,11 +62,22 @@ object QueueView {
         val attentionLevel: AttentionLevel = AttentionLevel.HIDDEN,
         /** 78/1.3 Setup steps that need doing again (a refused sign-in or key): they make the strip urgent and each line jumps to its [AuthIssue.route]. */
         val authIssues: List<AuthIssue> = emptyList(),
+        /** 140/1.1 Held talks with `PROPOSED` changes waiting for on-phone review. */
+        val reviewTalks: List<ReviewTalk> = emptyList(),
     ) {
-        /** The number the strip shows: the card's talks + the phone's changes + requests. */
+        /** The number queued for Gemini: the card's talks + the phone's changes + requests. */
         val count: Int get() = entries.sumOf { it.n }
+        /** 140/1.1 How many `PROPOSED` changes wait for on-phone review. */
+        val reviewCount: Int get() = reviewTalks.sumOf { it.entries.size }
+        /** Total items shown in the queue sheet (for your review + queued for Gemini). */
+        val totalCount: Int get() = count + reviewCount
         val any: Boolean get() = count > 0
-        fun title(): String = "Queued for Gemini: $count"
+        val hasAny: Boolean get() = any || reviewCount > 0
+        fun title(): String = when {
+            reviewCount > 0 && count > 0 -> "For your review: $reviewCount · Queued for Gemini: $count"
+            reviewCount > 0 -> "For your review: $reviewCount"
+            else -> "Queued for Gemini: $count"
+        }
     }
 
     private const val FOUR_HOURS_MS = 4 * 3_600_000L
@@ -106,6 +138,8 @@ object QueueView {
         val allEntries = (talks + preserved + more + phone + requests).sortedBy { it.at }
             .map { it.copy(age = age(it.at, nowMs)) }
         val totalCount = allEntries.sumOf { it.n }
+        val reviewTalks = buildReviewTalks(changes, describe, nowMs)
+        val reviewCount = reviewTalks.sumOf { it.entries.size }
         val oldestAt = (
             ready.map { it.at } +
                 preserved.map { it.at } +
@@ -115,10 +149,10 @@ object QueueView {
             ).filter { it > 0L }.minOrNull()
         val oldestAgeMs = if (totalCount > 0 && nowMs > 0L && oldestAt != null) (nowMs - oldestAt).coerceAtLeast(0L) else 0L
         val level = when {
-            totalCount == 0 -> AttentionLevel.HIDDEN
+            totalCount == 0 && reviewCount == 0 -> AttentionLevel.HIDDEN
             // 76/4.1 Rule 26: red for overdue or hard-cutoff items, failed syncs, or 10 or more queued; gold for 5 to 9 (or an old or unanswered one); neutral for 1 to 4.
             totalCount >= URGENT_COUNT || oldestAgeMs >= TWELVE_HOURS_MS || hasHardDeadline || failedWrites > 0 -> AttentionLevel.URGENT
-            totalCount in WARM_COUNT until URGENT_COUNT || oldestAgeMs >= FOUR_HOURS_MS || needsAskingCount >= 1 -> AttentionLevel.WARM
+            totalCount in WARM_COUNT until URGENT_COUNT || oldestAgeMs >= FOUR_HOURS_MS || needsAskingCount >= 1 || reviewCount >= 1 -> AttentionLevel.WARM
             else -> AttentionLevel.CALM
         }
         return View(
@@ -132,6 +166,7 @@ object QueueView {
             needsAskingCount = needsAskingCount,
             hasHardDeadline = hasHardDeadline,
             attentionLevel = level,
+            reviewTalks = reviewTalks,
         )
     }
 
@@ -168,6 +203,70 @@ object QueueView {
     }
 
     private const val PREVIEW_CHARS = 60
+
+    private fun buildReviewTalks(changes: List<PhoneChange>, describe: (Long) -> String, nowMs: Long): List<ReviewTalk> {
+        val proposed = changes.filter { it.status == ChangeStatus.PROPOSED }
+        if (proposed.isEmpty()) return emptyList()
+        val approvedCaptures = changes.filter { it.status != ChangeStatus.PROPOSED && it.values[PhoneChange.APPROVED_AT] != null }
+            .mapNotNullTo(HashSet()) { it.capture }
+        return proposed.groupBy { it.capture ?: it.id }
+            .entries
+            .map { (captureId, list) ->
+                val sorted = list.sortedBy { it.id }
+                val at = sorted.minOf { it.at }
+                ReviewTalk(
+                    captureId = captureId,
+                    entries = sorted.map { c -> reviewEntry(c, describe, nowMs) },
+                    canGiveToGemini = captureId !in approvedCaptures,
+                    at = at,
+                    age = age(at, nowMs),
+                )
+            }
+            .sortedBy { it.at }
+    }
+
+    private fun reviewEntry(c: PhoneChange, describe: (Long) -> String, nowMs: Long): ReviewEntry {
+        val title = c.target.title.replace('\n', ' ').take(60)
+        val op = c.values[PhoneChange.OP]?.let { ReorgRequest.Op.parse(it) }
+        val (text, newVal) = when (c.kind) {
+            ChangeKind.DONE -> {
+                val forDate = c.values[PhoneChange.FOR_DATE]
+                "Mark “$title” done" to (if (forDate != null) "done ($forDate)" else "done")
+            }
+            ChangeKind.LATER -> {
+                val whenText = c.untilMs?.let(describe) ?: "later"
+                "Move reminder for “$title”" to whenText
+            }
+            ChangeKind.REMIND -> {
+                val label = c.values[PhoneChange.TEXT]?.replace('\n', ' ')?.take(60) ?: title
+                val whenText = c.long(PhoneChange.AT)?.let(describe)
+                "New reminder “$label”" to whenText
+            }
+            ChangeKind.REORG -> when (op) {
+                ReorgRequest.Op.DROP -> "Drop “$title”" to "dropped"
+                ReorgRequest.Op.MOVE_DATE -> {
+                    val toMs = c.long(PhoneChange.TO)?.let(describe)
+                    "Move “$title”" to toMs
+                }
+                ReorgRequest.Op.ADD_TASK -> {
+                    val taskTitle = (c.values[PhoneChange.TEXT] ?: c.values[PhoneChange.TO] ?: "").replace('\n', ' ').take(60)
+                    "Add task “$taskTitle” to “$title”" to taskTitle.takeIf { it.isNotBlank() }
+                }
+                else -> PhoneChangeText.describe(c, describe).replaceFirstChar { it.uppercase() } to c.values[PhoneChange.TO]
+            }
+            else -> PhoneChangeText.describe(c, describe).replaceFirstChar { it.uppercase() } to c.values[PhoneChange.TO]
+        }
+        return ReviewEntry(
+            id = c.id,
+            captureId = c.capture ?: c.id,
+            text = text,
+            oldValue = c.values[PhoneChange.OLD_VALUE]?.takeIf { it.isNotBlank() },
+            newValue = newVal?.takeIf { it.isNotBlank() },
+            quote = c.values[PhoneChange.QUOTE]?.takeIf { it.isNotBlank() },
+            at = c.at,
+            age = age(c.at, nowMs),
+        )
+    }
 
     private fun talkText(r: ChangesReady.Ready, words: String?): String {
         val drafted = if (r.changes > 0) "${r.changes} change${if (r.changes == 1) "" else "s"} drafted" else null

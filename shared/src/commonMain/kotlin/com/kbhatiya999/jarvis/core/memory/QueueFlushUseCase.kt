@@ -40,8 +40,8 @@ internal class QueueFlushUseCase(
         // 21/4.1: behind the wall the phone's change log goes out first (as one write), then what waited in the queue.
         if (isWall()) sendPhoneChanges()
         if (queue.pending.value == 0) return
-        // 16/3.3: behind the wall only Captures and (21/4.2) the phone's changes leave the queue; older writes wait (not lost) in case the wall is switched off.
-        val r = flusher.flushPending(only = if (isWall()) setOf(Inbox.KIND, PhoneSync.KIND, TieredWall.KIND) else null)
+        // 16/3.3: behind the wall only Captures, review status updates (140/1.1), and (21/4.2) the phone's changes leave the queue; older writes wait (not lost) in case the wall is switched off.
+        val r = flusher.flushPending(only = if (isWall()) setOf(Inbox.KIND, Inbox.STATUS_KIND, PhoneSync.KIND, TieredWall.KIND) else null)
         if (isWall()) markQueuedSent()
         if (r.stoppedBecause != null) onGraphUnreachable(now())
         // Journal entries that waited for the graph have now been sent: the Journal screen stops saying "waiting".

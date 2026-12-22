@@ -73,6 +73,8 @@ internal class CaptureUseCase(
     private val handOffStarted: () -> Unit,
     private val scheduleFollowUp: () -> Unit,
     private val shadowRecord: ((Talk, Long) -> Unit)? = null,
+    private val planReviewHold: ((captureId: String, talk: Talk, endedAt: Long, isTypedThread: Boolean) -> List<com.kbhatiya999.jarvis.core.memory.local.PhoneChange>?)? = null,
+    private val commitReviewHold: ((List<com.kbhatiya999.jarvis.core.memory.local.PhoneChange>) -> Unit)? = null,
 ) {
     fun input(source: Source, taskClass: TaskClass): RouteInput {
         val snapshot = routingSnapshot()
@@ -207,7 +209,7 @@ internal class CaptureUseCase(
                 flush()
                 typedMade.remove(t.id)?.takeIf { it.isNotEmpty() }?.let { notes = "Changes this chat made on the phone (PhoneChange ids, applied by you from the change log): ${it.joinToString(", ")}" }
             }
-            if (captureTalk(talk)) {
+            if (captureTalk(talk, isTypedThread = true)) {
                 chats.markDigested(t.id, lines.map { it.uid }.toSet())
                 chats.captured(t.id, id)
             }
@@ -251,7 +253,7 @@ internal class CaptureUseCase(
      * 16/3.1: a talk ended: it goes into the inbox as one `:Capture` ([Inbox]), straight to the graph or into the queue when the graph cannot be
      * reached. A talk where the user said nothing is not captured. Not when the memory feature is off or the graph is not set up.
      */
-    fun captureTalk(talk: Talk): Boolean {
+    fun captureTalk(talk: Talk, isTypedThread: Boolean = false): Boolean {
         if (!enabled() || !isGraphReady()) return false
         if (talk.rantDispatched) return true
         if (LockMediaGuard.shouldSuppressCapture(talk)) {
@@ -272,6 +274,14 @@ internal class CaptureUseCase(
             // 139/1.1: O2 shadow record — validate talk.proposals without applying anything or touching :Capture.
             shadowRecord?.invoke(talk, endedAt)
             val c = Inbox.of(talk, endedAt) ?: return@launch
+            // 140/1.1: O3 outbox review — hold talk solely for the person when every proposal validates and maps cleanly.
+            val heldEntries = if (wall()) planReviewHold?.invoke(c.id, talk, endedAt, isTypedThread) else null
+            if (!heldEntries.isNullOrEmpty()) {
+                val added = captures.add(c, Inbox.REVIEW)
+                commitReviewHold?.invoke(heldEntries)
+                JarvisLog.i("Memory", "talk held for review (${heldEntries.size} proposal(s), ${c.transcript.length} chars): ${added.name.lowercase()}")
+                return@launch
+            }
             val added = captures.add(c)
             JarvisLog.i("Memory", "talk captured into the inbox (${c.transcript.length} characters, ${talk.turns.size} turns): ${added.name.lowercase()}")
             // 16/6.3: a talk with a question for Gemini goes there now, with its notes; otherwise it waits as "N changes ready" (16/6.2).

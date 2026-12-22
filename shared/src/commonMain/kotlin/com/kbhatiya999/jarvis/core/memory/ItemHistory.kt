@@ -123,6 +123,7 @@ object ItemHistory {
                     !c.bookkeeping &&
                     c.kind != ChangeKind.WITHDRAW &&
                     c.status != ChangeStatus.NEEDS_ASKING &&
+                    c.status != ChangeStatus.PROPOSED &&
                     c.id !in withdrawn &&
                     (c.target.id == itemId || itemId == "${ChangeTarget.PHONE_PREFIX}${c.id}")
             }
