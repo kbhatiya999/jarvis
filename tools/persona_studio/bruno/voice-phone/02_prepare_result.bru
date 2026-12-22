@@ -1,0 +1,21 @@
+meta {
+  name: prepare the trained voice for the phone app: result
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{studio}}/gradio_api/call/ui_distill_prepare_phone/{{event_id}}
+  body: none
+  auth: none
+}
+
+script:post-response {
+  const text = String(res.getBody());
+  bru.setVar("call_ok", /event: complete/.test(text));
+  console.log(text.replace(/event: heartbeat\ndata: null\n\n/g, "").slice(-700));
+}
+
+tests {
+  test("ui_distill_prepare_phone completed", function () { expect(bru.getVar("call_ok")).to.equal(true); });
+}

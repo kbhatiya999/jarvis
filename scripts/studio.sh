@@ -58,6 +58,10 @@ case "${1:-}" in
     # 111/1.5 export the newest checkpoint to ONNX and speak a line with it, through the running Studio (bruno/voice-export)
     curl -fsS http://127.0.0.1:7860 >/dev/null || { echo "The Studio is not running: mise run tilt:studio" >&2; exit 1; }
     cd bruno && exec bru run voice-export --env local ;;
+  voice-phone)
+    # 111/1.6 write the exported voice's phone files into the app's git-ignored assets (bruno/voice-phone)
+    curl -fsS http://127.0.0.1:7860 >/dev/null || { echo "The Studio is not running: mise run tilt:studio" >&2; exit 1; }
+    cd bruno && exec bru run voice-phone --env local ;;
   pack)
     # 77/1.7 build the MJ pack through the running Studio (bruno/pack), then put it in Downloads and on the phone
     curl -fsS http://127.0.0.1:7860 >/dev/null || { echo "The Studio is not running: mise run tilt:studio" >&2; exit 1; }

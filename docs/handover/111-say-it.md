@@ -33,3 +33,15 @@ Not done: the Piper base checkpoint (845,889,993 bytes) is not downloaded, so no
 Owner approved the download on 2026-12-22. `mise run tilt:studio-voice-base` (Bruno `tools/persona_studio/bruno/voice-base/`, Tilt `studio-voice-base`) fetched the pinned Piper base checkpoint (845,889,993 bytes, size and SHA-256 checked) and its model card. `mise run tilt:studio-voice-train` (Bruno `bruno/voice-train/`, Tilt `studio-voice-train`) checks the dataset (81 clips, 3.9 minutes, no problems) and starts training; `dataset_name`, `run_name`, `epochs`, `accelerator` come from `bruno/environments/local.bru` (defaults coach_en, coach_en_run, 200, mps).
 
 First run: run `coach_en_run`, 200 epochs, batch 16, mps. mps works for Piper here (an epoch takes about 15 to 20 seconds, so about an hour). Piper itself warns that 200 epochs on this little data gives only about 26 vocoder passes and "tends to underfit"; the likely fix is many more epochs or many more lines. Not verified: the quality, the export to ONNX, and anything on the phone.
+
+## 1.5 Export and speak flow, cited as 111/1.5
+
+`mise run tilt:studio-voice-export` (Bruno `bruno/voice-export/`): stops the training if one is running (checkpoints are kept), exports the newest checkpoint to ONNX (`export` now defaults to it), and speaks a test line. Resume training with `mise run tilt:studio-voice-train` (same run name resumes). First export: epoch about 80, a 63.5 MB ONNX, a 2.8 s sample at 22.05 kHz. Owner heard it: "too AI like", so it is a stopgap voice (the plan is a better-sounding voice later). A studio restart stops a running training, so restart only after stopping it on purpose.
+
+## 1.6 Stopgap: the voice on the phone, cited as 111/1.6
+
+Owner decision (2026-12-22): as a stopgap, the generated voice may ship inside Jarvis, replacing the Android system voice; only the trained Piper voice, never the confidential voice-converter model.
+
+Built so far (studio side only): `mise run tilt:studio-voice-phone` (Bruno `bruno/voice-phone/`, handler `prepare_phone`, script `tools/persona_studio/voice/prepare_phone.py`) writes `app/src/main/assets/voice-local/martin/` with `model.onnx` plus the metadata sherpa-onnx wants (`model_type`, `comment=piper`, `has_espeak`, `n_speakers`, `sample_rate`), `tokens.txt` from the voice config, `espeak-ng-data` copied from the local Piper install, and `voice.json`. That folder is git-ignored (`.gitignore`), so the 63 MB model rides in the owner's own APK build and is never committed.
+
+Not done: the app side (a speech engine on sherpa-onnx, a voice choice with the system voice as fallback, every Android `TextToSpeech` use routed through it) needs the sherpa-onnx Android libraries and Kotlin sources, which have not been downloaded (awaiting the owner's yes). Piper is GPL-3.0: a licence decision before the app is shared beyond the owner's phone. Nothing here was tested.

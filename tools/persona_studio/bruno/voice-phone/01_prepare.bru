@@ -1,0 +1,19 @@
+meta {
+  name: prepare the trained voice for the phone app
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{studio}}/gradio_api/call/ui_distill_prepare_phone
+  body: json
+  auth: none
+}
+
+body:json {
+  { "data": ["{{run_name}}"] }
+}
+
+script:post-response {
+  bru.setVar("event_id", res.getBody().event_id);
+}

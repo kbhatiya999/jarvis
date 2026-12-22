@@ -710,6 +710,36 @@ def dataset_from_text(name, model, base, pitch, index_rate, f0_method, lines):
     yield log.result(f"Dataset complete: {done} of {total} clips in {folder}. Next: step 6, check it and train."), dropdown("converted")
 
 
+# ---- 9 Put the voice in the phone app: the files the on-device engine reads, written into the app's git-ignored assets
+
+PHONE_ASSETS = Path(__file__).resolve().parents[4] / "app" / "src" / "main" / "assets" / "voice-local"
+PREPARE_PHONE = Path(__file__).resolve().parents[2] / "voice" / "prepare_phone.py"
+
+
+@guard
+def prepare_phone(voice_name, display_name):
+    """model.onnx (+ metadata), tokens.txt, espeak-ng-data and voice.json under app/src/main/assets/voice-local/<id>/. That folder is git-ignored: the voice rides in the owner's own APK build only."""
+    src = distill.child(root(), "export", voice_name)
+    prov = distill.load_provenance(src)
+    onnx = src / f"{src.name}.onnx"
+    if not onnx.is_file() or not Path(f"{onnx}.json").is_file():
+        raise distill.DistillError(f"Missing {onnx} or its .json. Export first.")
+    distill.require_engine(root(), "piper")
+    espeak = root() / "piper1-gpl" / "src" / "piper_tts" / "espeak-ng-data"
+    if not espeak.is_dir():
+        raise distill.DistillError(f"Missing {espeak}: run the step 1 setup for the Piper engine.")
+    out = PHONE_ASSETS / "martin"
+    log = FileLog(FEATURE)
+    cmd = [str(distill.venv_python(root(), "piper")), str(PREPARE_PHONE), "prepare", str(onnx), f"{onnx}.json", str(out), str(espeak)]
+    proc = RUN(cmd, {}, str(root()))
+    if proc.returncode != 0 or not (out / "model.onnx").is_file():
+        raise distill.DistillError(f"Preparing failed (exit {proc.returncode}): {voice._text_tail(proc.stderr)}")
+    for name in ("model.onnx", "tokens.txt", "voice.json"):
+        log("update", out / name, f"prepared from {onnx.name} for the phone app")
+    log("update", out / "espeak-ng-data", "copied from the Piper install (folder)")
+    return log.result(f"Ready for the app build: {out}\nsize of model.onnx: {(out / 'model.onnx').stat().st_size} bytes. It is git-ignored; the next app build bundles it.")
+
+
 # ---- delete (asks first)
 
 @guard

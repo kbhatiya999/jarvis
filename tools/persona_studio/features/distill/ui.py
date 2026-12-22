@@ -283,6 +283,11 @@ def build(ctx) -> None:
                 vout = gr.Audio(label="Voice model (AI voice)", type="filepath")
             vsaid = result_box("Files and command", lines=6)
             vgo.click(h.say_in_voice, [vmodel, vline, base, vpitch, vindex, vf0], [vplain, vout, vsaid], api_name="ui_distill_say_in_voice")
+        with gr.Accordion("Put this voice in the phone app", open=False):
+            gr.Markdown("Writes the files the app's on-device engine reads into `app/src/main/assets/voice-local/martin/` (git-ignored, so the voice is bundled only in your own app build). Run it after exporting, then build and install the app.")
+            pgo = gr.Button("Prepare for the app")
+            pout = result_box()
+            pgo.click(lambda v: h.prepare_phone(v, "Martin James"), voices, pout, api_name="ui_distill_prepare_phone")
         with gr.Accordion("Bring in a Piper voice made elsewhere", open=False):
             gr.Markdown("A Piper voice is two files, a .onnx and its .json. They are copied into the studio's export folder; the originals are not changed.")
             name = gr.Textbox(label="Name (letters, digits, - and _)")

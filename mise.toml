@@ -290,6 +290,10 @@ run = "scripts/tilt-run.sh studio-voice-train"
 description = "Export the trained voice to ONNX and speak a test line through the running Studio (Bruno voice-export flow; training must be finished)"
 run = "scripts/tilt-run.sh studio-voice-export"
 
+[tasks."tilt:studio-voice-phone"]
+description = "Write the exported voice's phone files into app/src/main/assets/voice-local (git-ignored) through the running Studio (Bruno voice-phone flow)"
+run = "scripts/tilt-run.sh studio-voice-phone"
+
 [tasks."tilt:studio-pack"]
 description = "Build the MJ pack through the running Studio (Bruno flow) and push mj.zip to the phone"
 run = "scripts/tilt-run.sh studio-pack"
@@ -341,6 +345,11 @@ run = "scripts/studio.sh voice-train"
 hide = true
 description = "Bruno flow: export the trained voice and speak a line (Studio must be running)"
 run = "scripts/studio.sh voice-export"
+
+[tasks."studio:voice-phone"]
+hide = true
+description = "Bruno flow: prepare the voice for the phone app (Studio must be running)"
+run = "scripts/studio.sh voice-phone"
 
 [tasks."studio:pack"]
 hide = true
