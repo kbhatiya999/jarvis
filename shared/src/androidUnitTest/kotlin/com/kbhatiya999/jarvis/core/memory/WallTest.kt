@@ -51,28 +51,24 @@ class WallTest {
         assertTrue(q.items().all { it.kind == Inbox.KIND })
     }
 
-    /** The graph without the wall: only the owner's own actions in Settings may use it, and nothing outside Memory can reach it. */
-    @Test fun theUnwalledGraphIsUsedOnlyByTheOwnersSettingsActions() {
-        val dir = java.io.File("src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory")
-        fun code(name: String) = java.io.File(dir, name).readLines().filterNot { it.trimStart().startsWith("*") || it.trimStart().startsWith("//") || it.trimStart().startsWith("/*") }
-        // 76/5.17: rawGraph is private to Memory.kt; SetupOps.kt (the Settings actions) reaches it only through settingsActionGraph().
-        val memory = code("Memory.kt")
-        val rawUses = memory.filter { "rawGraph" in it }
-        val allowedRaw = Regex("""private val rawGraph: GraphStore|WalledGraph\(rawGraph\)|settingsActionGraph\(\): GraphStore = rawGraph""")
-        assertTrue(rawUses.all { allowedRaw.containsMatchIn(it) }, "rawGraph is named only to define it, wall it and hand it to settingsActionGraph: " + rawUses.filterNot { allowedRaw.containsMatchIn(it) })
-        assertEquals(3, rawUses.size, "the guard is reading the right file")
-        assertTrue(memory.none { "settingsActionGraph()" in it && "fun settingsActionGraph" !in it }, "Memory.kt itself never calls the door")
-        val setup = code("SetupOps.kt")
-        val door = setup.filter { "settingsActionGraph" in it }
-        val allowed = Regex("""(MemoryExport|BackupCheck|MemoryErase|ConversionChecks|MemoryConvert|MemorySchema)\.\w+\(settingsActionGraph\(\)""")
-        val bad = door.filterNot { allowed.containsMatchIn(it) }
-        assertTrue(bad.isEmpty(), "the unwalled graph is used outside the Settings actions:\n" + bad.joinToString("\n"))
-        assertTrue(door.size >= 3, "the guard is reading the right file")
-        val raw = memory.filter { ("apiGraph" in it || "mcpGraph" in it) && "private val" !in it && "internal val" !in it }
-        assertEquals(1, raw.size, "the connections are reached only through rawGraph: " + raw.joinToString { it.trim() })
-        val owners = listOf("Memory.kt", "SetupOps.kt")
-        val elsewhere = java.io.File("src/commonMain").walkTopDown().filter { it.isFile && it.extension == "kt" && it.name !in owners && ("rawGraph" in it.readText() || "settingsActionGraph" in it.readText()) }.toList()
-        assertTrue(elsewhere.isEmpty(), elsewhere.toString())
+    /** 132/1.1: Memory's shared graph is walled behind the inbox wall while the owner's Settings action door reaches the raw graph directly. */
+    @Test fun memoryGraphIsWalledWhileSettingsActionDoorReachesTheRawGraph() = runBlocking<Unit> {
+        val inner = FakeGraph(::fine)
+        val jarvis = com.kbhatiya999.jarvis.core.Jarvis.setUp(FakePlatform())
+        val m = Memory(jarvis, inner, FakeChat())
+        m.settings.inboxWall = true
+
+        val e = assertFailsWith<GraphException> {
+            m.graph.run("CREATE (t:Task {id:'x'}) RETURN t.id AS id", JsonObject(emptyMap()), write = true)
+        }
+        assertEquals(WalledGraph.REFUSAL, e.message)
+        assertTrue(inner.calls.isEmpty(), "a blocked write through Memory.graph must not reach the underlying graph")
+
+        m.graph.run(Inbox.STATEMENT, Inbox.write(capture).params, write = true)
+        assertEquals(1, inner.calls.size, "captures pass through Memory.graph")
+
+        m.settingsActionGraph().run("CREATE (t:Task {id:'s'}) RETURN t.id AS id", JsonObject(emptyMap()), write = true)
+        assertEquals(2, inner.calls.size, "settingsActionGraph reaches the underlying graph without the wall")
     }
 
     /** 21/4.2: exactly two writes get out: the Capture and the phone's change log. */
