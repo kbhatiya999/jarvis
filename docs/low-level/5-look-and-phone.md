@@ -26,8 +26,9 @@ flowchart TD
   o -->|slide down| back["back"]
   o -->|slide sideways| along["next day, page or step"]
   arc -->|let go on X or on nothing| no["cancel"]
+  sw["Show all switch"] -->|tap| panel["panel: every verb and daily setting"]
   m["Second orb"] -->|tap| card["quiet · listening · payment mode"]
   card --> q["QuietMode, ActiveSwitch, PaymentDialog"]
 ```
 
-Code: `living/ThumbOrb.kt`, `living/ModeOrb.kt`, verbs and places in `LivingShell.kt` (`orbSectors`).
+Code: `living/ThumbOrb.kt`, `living/ModeOrb.kt`, `living/OrbPanel.kt`, verbs and places in `LivingShell.kt` (`orbSectors`).

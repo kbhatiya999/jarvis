@@ -43,8 +43,9 @@ Jarvis is a **zero-server**, offline-first personal assistant built on **Kotlin 
 ## 3. Navigation Map (Android UI)
 
 ```text
-Dock:    Calendar · Lists · Areas · [Wake] · [+ Capture]
-Top bar: Title · Chat · Search · Settings (+ Queue pill · Sources · Peek)
+Orb:        tap talk · double-tap search · hold capture · slide up: verbs, then places · down back · sideways along
+Show all:   switch under the orb: the same places and the daily settings as one list (OrbPanel)
+Second orb: quiet and listening
 ```
 
 One shell, `app/src/main/java/com/kbhatiya999/jarvis/living/LivingShell.kt`; **Calendar** opens first, **Lists** holds the Explore list hub, and **Areas** holds the areas list. **Coach** (`Chat`), **Search**, **Weekly review**, **Journal**, **Day plan**, **Project**, **Item**, and **Hand-over** open as pages with Back navigation. Unfolded (`600 dp` and wider) shows Calendar on the left and Lists (or Areas with one tap, or the active page) on the right. Settings and setup are separate form pages reached from the living settings sheet. Old and voice route names (`now`, `today`, `plan` -> Calendar; `para` -> Areas; `review` -> Review; `chat` -> Coach; plus `lists`, `journal`, `day-plan`, `item`, `gemini`) are mapped by `Screens.kt`, `Tools.kt`, `JarvisViewModel.kt`, and `LivingShell.kt`. Planning with Gemini is allowed from the day plan and weekly review; every other hand-over is in the hand-over pane.

@@ -108,6 +108,7 @@ fun LivingShell(vm: JarvisViewModel) {
     // 84/6.1 the real phone copy behind every living screen
     remember(vm) { install(vm.jarvis) }
     var settingsOpen by remember { mutableStateOf(false) }
+    var panelOpen by remember { mutableStateOf(false) } // 92/3.35 "Show all"
     val orbScreen = remember { OrbScreen() }
     var peeking by remember { mutableStateOf(false) }
     var planMode by rememberSaveable { mutableStateOf(false) }
@@ -404,6 +405,7 @@ fun LivingShell(vm: JarvisViewModel) {
                     onTalk = { wake.onTap() },
                     onSearch = { host.open(LivingRoute.Search) },
                     onCapture = { host.capture() },
+                    onShowAll = { panelOpen = true },
                     onBack = {
                         // 92/1.3 the screen steps back first (Week → Day, another day → today), then the shell: a page → its screen → Today
                         if (orbScreen.back?.invoke() != true) {
@@ -417,6 +419,8 @@ fun LivingShell(vm: JarvisViewModel) {
                 )
                 // 92/3.34 the second orb: quiet and listening, apart from the orb you navigate with
                 ModeOrb(vm, orbit, wide, onPayment = { paymentOpen = true })
+                // 92/3.35 over both orbs, so nothing under it can be touched by mistake
+                if (panelOpen) OrbPanel(vm, host, orbSectors, onPayment = { paymentOpen = true }, onClose = { panelOpen = false })
             }
             if (settingsOpen) Box(Modifier.align(Alignment.BottomCenter)) { LivingSettingsSheet(vm, { settingsOpen = false }) }
             // 107/1.1 Payment mode: a quiet chip while it is on (tap for Exit and +30 min), and the one question

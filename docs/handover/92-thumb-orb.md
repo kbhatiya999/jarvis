@@ -355,3 +355,13 @@ The owner wanted to quieten Jarvis in an office or a public place without going 
   (`ActiveModeService.chime`), no coach lines (`CueAudio`), and nothing spoken unasked (`cantSpeak`, `allowedNow`), so your own reminders
   arrive as notifications. A talk you start yourself is still answered aloud. A quiet set by voice counts the same.
 - **Test:** `QuietModeGuardTest`.
+
+## 92/3.35 Show all: the orb as a panel
+
+The owner asked to see and reach everything, above all what changes often, without holding a gesture. A **Show all** switch travels under the
+orb. It opens `OrbPanel.kt` over the screen: a straight vertical list on the right (Capture, Now, the five arc verbs, Quiet, Listening,
+Speak aloud, Jarvis starts, My day, Stop everything, Setup), each row showing its current value. Touching or sliding down the list opens
+that row's choices on the left; a choice with its own list (`›`) replaces them, with "‹ Back". Changing a setting keeps the panel open;
+going somewhere closes it, as do "Hide all", a tap outside and Back. Rows thin out on a short screen rather than scroll. The arc, both
+orbs and every settings screen are unchanged; nothing was removed. Code: `OrbPanel.kt`, `ThumbOrb.kt` (`onShowAll`), `LivingShell.kt`.
+Proposal: `docs/low-level/7-keep-simplify-remove.md`.

@@ -457,6 +457,7 @@ fun ThumbOrbLayer(
     onSearch: () -> Unit,
     onCapture: () -> Unit,
     onBack: () -> Unit,
+    onShowAll: () -> Unit,
 ) {
     val look = LocalLook.current
     val view = LocalView.current
@@ -655,6 +656,13 @@ fun ThumbOrbLayer(
         fun clampDp(x: androidx.compose.ui.unit.Dp, y: androidx.compose.ui.unit.Dp) = Offset(x.coerceIn(minDx, maxDx).value, y.coerceIn(minDy, maxDy).value)
         val shown = with(density) { clampDp(spot.x.dp + dragPx.x.toDp(), spot.y.dp + dragPx.y.toDp()) }
         val clampNow by rememberUpdatedState(::clampDp)
+        // 92/3.35 the preview switch travels just under the orb, and stays above the gesture bar when the orb sits low
+        if (mode == OrbMode.IDLE) OrbPanelSwitch(
+            "Show all",
+            Modifier.align(Alignment.BottomStart).padding(start = baseX - 46.dp).navigationBarsPadding().padding(bottom = ORB_LIFT - 42.dp)
+                .offset(shown.x.dp, minOf(shown.y.dp, ORB_LIFT - 44.dp)),
+            onShowAll,
+        )
         Box(
             Modifier.align(Alignment.BottomStart).padding(start = baseX - ORB / 2).navigationBarsPadding().padding(bottom = ORB_LIFT)
                 .offset(shown.x.dp, shown.y.dp)

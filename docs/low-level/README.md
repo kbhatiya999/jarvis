@@ -26,4 +26,3 @@ these pages are a map from a setting to the code. Nothing checks them against th
 2. **Persona coach sounds are switched off in code.** `MemorySettings.stageSound` is always `false`, so `CueAudio.play` returns at once.
 3. **Only the first quiet range counts** for the values derived from quiet hours (evening time, ask hours, sleep length):
    `MergedChoices.quiet` takes `firstOrNull()`.
-4. [ARCHITECTURE](../ARCHITECTURE.md) section 3 still describes the dock and top bar, which the orb replaced.
