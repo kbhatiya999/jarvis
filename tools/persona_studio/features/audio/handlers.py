@@ -199,9 +199,12 @@ def _run_expressive(text: str) -> tuple[str | None, str]:
         txt.write_text(text + "\n", encoding="utf-8")
         log = FileLog(FEATURE)
         log("create", txt, "the typed line for the expressive voice (audition)")
-        cmd = [uv, "run", "--with", "mlx-audio", "python", QWEN_SCRIPT, str(txt.resolve()), str(out.resolve())]
+        # the packages are already cached: try offline first so no internet is needed, then online as a fallback
+        base = [uv, "run", "{net}", "--with", "mlx-audio", "python", QWEN_SCRIPT, str(txt.resolve()), str(out.resolve())]
         t0 = time.monotonic()
-        proc = h.RUN(cmd, {}, str(STUDIO_ROOT))
+        proc = h.RUN([a for a in base if a != "{net}"][:2] + ["--offline"] + base[3:], {}, str(STUDIO_ROOT))
+        if getattr(proc, "returncode", 1) != 0 or not out.is_file():
+            proc = h.RUN([a for a in base if a != "{net}"], {}, str(STUDIO_ROOT))
         elapsed = time.monotonic() - t0
         rc = getattr(proc, "returncode", 1)
         if rc != 0 or not out.is_file():
