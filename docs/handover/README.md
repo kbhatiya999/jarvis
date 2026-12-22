@@ -96,3 +96,6 @@ This folder holds numbered plans currently in progress under `AGENTS.md`. Histor
 | [120-settings-diet.md](120-settings-diet.md) | Constants, state and choices separate; thirteen choices stay. (`120/1.1`). |
 | [121-gemini-session.md](121-gemini-session.md) | A temporary conversation held by Jarvis over the Gemini API, deleted once settled. (`121/1.1`). |
 | [122-storage-port.md](122-storage-port.md) | Storage ports in domain words with the database behind them. (`122/1.1`). |
+| [123-rules-once.md](123-rules-once.md) | Each hard rule lives once in the domain and the skill text is checked against it. (`123/1.1`). |
+| [124-storage-port-rest.md](124-storage-port-rest.md) | Readers and the write outbox go through domain ports. (`124/1.1`). |
+| [125-module-leaks.md](125-module-leaks.md) | Modules stop re-exporting their adapters. (`125/1.1`). |
