@@ -133,6 +133,20 @@ def main(argv: list[str] | None = None) -> int:
     cfg: dict = spec["cfg"]
     uv = str(spec["uv"])
     qwen_script = str(spec["qwen_script"])
+    expr_model = str(spec.get("expressive_model") or "").strip()
+    expr_voice = str(spec.get("expressive_voice") or "").strip()
+    expr_style = str(spec.get("expressive_style") or "").strip()
+    expr_speed = spec.get("expressive_speed")
+
+    qwen_extra: list[str] = []
+    if expr_model:
+        qwen_extra += ["--model", expr_model]
+    if expr_voice:
+        qwen_extra += ["--voice", expr_voice]
+    if expr_style:
+        qwen_extra += ["--instruct", expr_style]
+    if isinstance(expr_speed, (int, float)) and abs(float(expr_speed) - 1.0) > 1e-6:
+        qwen_extra += ["--speed", f"{float(expr_speed):.2f}"]
 
     clean = _sanitize_builder([
         model_name,
@@ -206,14 +220,14 @@ def main(argv: list[str] | None = None) -> int:
                 state.update(expressive_done=expr_done, avg_expr_sec=avg_expr_sec)
                 _write_state(state_file, state)
 
-            base_cmd = [uv, "run", "--offline", "--with", "mlx-audio", "python", qwen_script, "--batch", str(lines_file.resolve()), str(expr_dir.resolve())]
+            base_cmd = [uv, "run", "--offline", "--with", "mlx-audio", "python", qwen_script, "--batch", str(lines_file.resolve()), str(expr_dir.resolve()), *qwen_extra]
             rc, tail = _run_stream(base_cmd, STUDIO_ROOT, clean, on_expr_line)
             if _STOPPING:
                 return finalize("stopped", rc=0)
             expr_done = _count_wavs(expr_dir, total)
             if rc != 0 or expr_done < total:
                 print("Offline expressive voice run incomplete; retrying without --offline.", flush=True)
-                online_cmd = [uv, "run", "--with", "mlx-audio", "python", qwen_script, "--batch", str(lines_file.resolve()), str(expr_dir.resolve())]
+                online_cmd = [uv, "run", "--with", "mlx-audio", "python", qwen_script, "--batch", str(lines_file.resolve()), str(expr_dir.resolve()), *qwen_extra]
                 rc, tail = _run_stream(online_cmd, STUDIO_ROOT, clean, on_expr_line)
                 if _STOPPING:
                     return finalize("stopped", rc=0)

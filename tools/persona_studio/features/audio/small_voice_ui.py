@@ -1,4 +1,4 @@
-"""The Audio -> Small voice page (plan 111/1.21): one screen to iterate on the small on-device voice."""
+"""The Audio -> Small voice page (plan 111/1.21, 111/1.22): one screen to iterate on the small on-device voice."""
 from __future__ import annotations
 
 import gradio as gr
@@ -10,7 +10,6 @@ from features.audio import small_voice_handlers as svh
 def build(ctx) -> None:
     initial_lines = svh.initial_lines_text()
     initial_size = svh.DEFAULT_SIZE
-    model_choices, model_default = ah.model_dropdown_choices()
     ref_audio_init, _ = ah._run_reference()
     t_status_init, t_epoch_init, t_state_init, t_last_init = svh.train_block_info(size=initial_size)
 
@@ -30,6 +29,11 @@ def build(ctx) -> None:
     with gr.Group():
         gr.Markdown("### 1. Lines")
         lines_status = gr.Markdown(svh.lines_status())
+        gr.Markdown(svh.reference_lines_note())
+        gr.Markdown(
+            "_Note: training on only the reference sentences makes the small voice good at those exact sentences (overfitting). "
+            "To speak new text well it needs many more lines. Quick, Small, and Large cover the first N lines, so keep the reference sentences first._"
+        )
         lines_box = gr.Textbox(
             label="Lines (one sentence per line)",
             value=initial_lines,
@@ -48,22 +52,8 @@ def build(ctx) -> None:
             label="Size (applies to steps 2 to 4)",
         )
         size_desc = gr.Markdown(svh.size_description(initial_size, initial_lines))
-        clips_status = gr.Markdown(svh.clips_status(model_name=model_default, size=initial_size))
-        with gr.Row():
-            model = gr.Dropdown(
-                choices=model_choices,
-                value=model_default,
-                label="Voice model",
-                allow_custom_value=True,
-            )
-            pitch = gr.Number(
-                value=0,
-                minimum=-12,
-                maximum=12,
-                step=1,
-                precision=0,
-                label="Pitch (semitones)",
-            )
+        recipe_summary = gr.Markdown(svh.recipe_summary_text())
+        clips_status = gr.Markdown(svh.clips_status(size=initial_size))
         with gr.Row():
             make_clips_btn = gr.Button("Make the clips", variant="primary")
             stop_clips_btn = gr.Button("Stop", variant="stop")
@@ -123,11 +113,11 @@ def build(ctx) -> None:
         )
         with gr.Row(equal_height=True):
             with gr.Column():
+                ref_audio = gr.Audio(value=ref_audio_init, label="Reference", type="filepath", interactive=False)
+            with gr.Column():
                 before_audio = gr.Audio(label="Expressive input (before)", type="filepath", interactive=False)
             with gr.Column():
                 after_audio = gr.Audio(label="Small voice (after)", type="filepath", interactive=False)
-            with gr.Column():
-                ref_audio = gr.Audio(value=ref_audio_init, label="Reference", type="filepath", interactive=False)
         gr.Markdown("**Last 5 exports**")
         history = gr.Dataframe(
             value=svh.trial_rows(),
@@ -155,10 +145,11 @@ def build(ctx) -> None:
 
     size.change(
         svh.on_size_change,
-        [size, lines_box, model],
+        [size, lines_box],
         [
             summary,
             size_desc,
+            recipe_summary,
             clips_status,
             clips_progress,
             train_status,
@@ -174,8 +165,8 @@ def build(ctx) -> None:
 
     make_clips_btn.click(
         svh.start_clips,
-        [lines_box, size, model, pitch],
-        [lines_status, lines_count, size_desc, clips_status, clips_progress, summary],
+        [lines_box, size],
+        [lines_status, lines_count, size_desc, recipe_summary, clips_status, clips_progress, summary],
         api_name=False,
     )
     stop_clips_btn.click(
@@ -208,9 +199,9 @@ def build(ctx) -> None:
     detail_outputs = [
         lines_status,
         size_desc,
+        recipe_summary,
         clips_status,
         clips_progress,
-        model,
         train_status,
         train_epoch,
         train_state,
@@ -235,8 +226,8 @@ def build(ctx) -> None:
 
     gr.Timer(3).tick(
         svh.poll_progress,
-        [size, model],
-        [summary, clips_status, clips_progress, train_status, train_epoch, train_state, train_last_log, hear_status],
+        size,
+        [summary, recipe_summary, clips_status, clips_progress, train_status, train_epoch, train_state, train_last_log, hear_status],
         api_name=False,
         show_progress="hidden",
     )

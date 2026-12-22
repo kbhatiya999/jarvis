@@ -68,8 +68,7 @@ DEFAULT_EPOCHS = SIZES["Large"]["epochs"]
 DEFAULT_BATCH = 16
 DEFAULT_ACCELERATOR = "mps"
 
-# Hidden conversion defaults (matches Audio -> Audition).
-EXPRESSIVE_SOURCE = "qwen3_aiden"
+# Hidden fallback expression label (actual values come from reference/audition_settings.json).
 JOB_SCRIPT = ah.STUDIO_ROOT / "voice" / "small_voice_job.py"
 EST_EXPR_SEC = 10.0
 EST_CONV_SEC = 8.0
@@ -198,11 +197,39 @@ def size_description(size: str | None, lines_text: str | None = None, r: Path | 
     return f"**{label}:** {lines_part}, {epochs} training epochs. Estimate: {spec['estimate']}."
 
 
+def split_sentences(text: str | None) -> list[str]:
+    cleaned = " ".join((text or "").split())
+    if not cleaned:
+        return []
+    return [part.strip() for part in re.split(r"(?<=[.!?])\s+", cleaned) if part.strip()]
+
+
+def reference_sentences() -> list[str]:
+    return split_sentences(ah.REFERENCE_WORDS)
+
+
+def default_lines() -> list[str]:
+    return reference_sentences() + parse_lines(h.starter_text())
+
+
+def reference_lines_note() -> str:
+    n = len(reference_sentences())
+    if n > 0:
+        return f"The first {n} lines are the reference words, so you can compare the small voice with the original."
+    return "No reference words found yet; using the starter coach lines."
+
+
 def initial_lines_text(r: Path | None = None) -> str:
     existing = saved_lines(r)
     if existing:
         return "\n".join(existing)
-    return h.starter_text()
+    return "\n".join(default_lines())
+
+
+def recipe_summary_text(r: Path | None = None) -> str:
+    base = root() if r is None else r
+    recipe = ah.load_audition_settings(base)
+    return f"**Recipe:** {ah.format_recipe_summary(recipe)} — change it on Audition."
 
 
 def _write_lines(r: Path, rows: list[str], log: FileLog) -> Path:
@@ -497,16 +524,21 @@ def clip_progress_text(r: Path | None = None, size: str | None = DEFAULT_SIZE) -
     return f"No clips made yet for {sz}."
 
 
-def _clip_prereq_problem(r: Path, model_name: str | None = None) -> str | None:
-    if not ah.QWEN_MODEL_DIR.is_dir():
-        return ah.EXPRESSIVE_MISSING
+def _clip_prereq_problem(r: Path) -> str | None:
+    recipe = ah.load_audition_settings(r)
+    expr_model = str(recipe.get("expressive_model") or ah.DEFAULT_EXPRESSIVE_MODEL)
+    if ah.expressive_model_dir(expr_model) is None:
+        available, _ = ah.expressive_model_choices()
+        if not available:
+            return ah.EXPRESSIVE_MISSING
+        return f"Expressive model `{expr_model}` was not found under `models/expressive-tts/`."
     if not shutil.which("uv"):
         return "Could not find `uv` to run the expressive voice."
-    _, err, _ = ah._check_rvc(r, model_name)
+    _, err, _ = ah._check_rvc(r, recipe.get("model"))
     return err
 
 
-def clips_status(r: Path | None = None, model_name: str | None = None, size: str | None = DEFAULT_SIZE) -> str:
+def clips_status(r: Path | None = None, size: str | None = DEFAULT_SIZE) -> str:
     base = root() if r is None else r
     sz = normalize_size(size)
     if is_clip_job_running(base):
@@ -520,7 +552,7 @@ def clips_status(r: Path | None = None, model_name: str | None = None, size: str
         return f"Done — {done:,} of {target_n:,} clips ready for {sz}."
     if _other_training_running(base, sz) or h.is_running(run_dir(base, sz)):
         return "Waiting — stop the running training before making clips."
-    problem = _clip_prereq_problem(base, model_name)
+    problem = _clip_prereq_problem(base)
     if problem:
         return f"Waiting — {problem}"
     if done > 0:
@@ -606,10 +638,10 @@ def _prepare_resumable_folders(
     size: str,
     model: str,
     prov: dict,
-    pitch: int,
+    recipe: dict,
     log: FileLog,
-) -> tuple[dict, bool]:
-    """Compare full saved lines and settings against disk; never delete clips outside a smaller size prefix."""
+) -> tuple[dict, bool, bool]:
+    """Compare full saved lines and Audition recipe against disk; never delete clips outside a smaller size prefix."""
     d = dataset_dir(r)
     ed = _expr_dir(r)
     wd = _wav_dir(r)
@@ -629,21 +661,39 @@ def _prepare_resumable_folders(
             (wd / f"{i:06d}.wav").unlink(missing_ok=True)
 
     cfg = {
-        **distill.settings(r / "models" / model, model, prov, pitch, ah.MODEL_INDEX_RATE, ah.MODEL_F0_METHOD),
+        **distill.settings(
+            r / "models" / model,
+            model,
+            prov,
+            int(recipe["pitch"]),
+            float(recipe["index_rate"]),
+            str(recipe["f0_method"]),
+        ),
         "source": "expressive lines",
-        "expressive_voice": EXPRESSIVE_SOURCE,
+        "expressive_model": str(recipe.get("expressive_model") or ah.DEFAULT_EXPRESSIVE_MODEL),
+        "expressive_voice": str(recipe["expressive_voice"]),
+        "expressive_style": str(recipe["expressive_style"]),
+        "expressive_speed": float(recipe["expressive_speed"]),
     }
     record = d / "convert.json"
     old_cfg = _read_json(record)
-    settings_changed = bool(old_cfg) and (
+    expr_changed = bool(old_cfg) and (
+        old_cfg.get("expressive_model", ah.DEFAULT_EXPRESSIVE_MODEL) != cfg["expressive_model"]
+        or old_cfg.get("expressive_voice") != cfg["expressive_voice"]
+        or old_cfg.get("expressive_style", ah.DEFAULT_EXPRESSIVE_STYLE) != cfg["expressive_style"]
+        or float(old_cfg.get("expressive_speed", ah.DEFAULT_EXPRESSIVE_SPEED)) != cfg["expressive_speed"]
+    )
+    conv_changed = bool(old_cfg) and (
         old_cfg.get("model") != cfg["model"]
         or old_cfg.get("model_sha256") != cfg["model_sha256"]
         or old_cfg.get("pitch") != cfg["pitch"]
         or old_cfg.get("index_rate") != cfg["index_rate"]
         or old_cfg.get("f0_method") != cfg["f0_method"]
-        or old_cfg.get("expressive_voice") != cfg["expressive_voice"]
     )
-    if settings_changed:
+    if expr_changed:
+        for p in ed.glob("*.wav"):
+            p.unlink(missing_ok=True)
+    if expr_changed or conv_changed:
         for p in wd.glob("*.wav"):
             p.unlink(missing_ok=True)
         (d / "metadata.csv").unlink(missing_ok=True)
@@ -654,19 +704,21 @@ def _prepare_resumable_folders(
     distill.write_json(record, cfg, log, "settings of the small voice dataset")
     distill.write_json(d / "provenance.json", prov, log, "copy of the provenance record")
     _write_size_metadata(r, all_rows, size)
-    return cfg, settings_changed
+    return cfg, conv_changed, expr_changed
 
 
-def start_clips(lines_text: str | None, size: str | None, model_choice: str | None, pitch: float | int | None):
-    """Save lines and start (or resume) the background clip-maker job for the chosen size prefix."""
+def start_clips(lines_text: str | None, size: str | None):
+    """Save lines and start (or resume) the background clip-maker job using the saved Audition recipe."""
     r = root()
     sz = normalize_size(size)
+    recipe_md = recipe_summary_text(r)
     if is_clip_job_running(r):
         return (
             lines_status(r),
             line_count_text(lines_text),
             size_description(sz, lines_text, r),
-            clips_status(r, model_choice, sz),
+            recipe_md,
+            clips_status(r, sz),
             clip_progress_text(r, sz),
             summary_line(sz, r),
         )
@@ -674,42 +726,46 @@ def start_clips(lines_text: str | None, size: str | None, model_choice: str | No
         h.require_no_training()
     except distill.DistillError as exc:
         msg = ah._sanitize(str(exc))
-        return lines_status(r), line_count_text(lines_text), size_description(sz, lines_text, r), f"Waiting — {msg}", msg, summary_line(sz, r)
+        return lines_status(r), line_count_text(lines_text), size_description(sz, lines_text, r), recipe_md, f"Waiting — {msg}", msg, summary_line(sz, r)
 
     all_rows = parse_lines(lines_text)
     target_rows = size_lines(all_rows, sz)
     if len(target_rows) < distill.MIN_CLIPS:
         msg = f"Save at least {distill.MIN_CLIPS} lines in step 1 first."
-        return lines_status(r), line_count_text(lines_text), size_description(sz, lines_text, r), f"Waiting — {msg}", msg, summary_line(sz, r)
+        return lines_status(r), line_count_text(lines_text), size_description(sz, lines_text, r), recipe_md, f"Waiting — {msg}", msg, summary_line(sz, r)
 
-    if not ah.QWEN_MODEL_DIR.is_dir():
+    recipe = ah.load_audition_settings(r)
+    expr_model = str(recipe.get("expressive_model") or ah.DEFAULT_EXPRESSIVE_MODEL)
+    if ah.expressive_model_dir(expr_model) is None:
+        available, _ = ah.expressive_model_choices()
+        msg = ah.EXPRESSIVE_MISSING if not available else f"Expressive model `{expr_model}` was not found under `models/expressive-tts/`."
         return (
             lines_status(r),
             line_count_text(lines_text),
             size_description(sz, lines_text, r),
-            f"Waiting — {ah.EXPRESSIVE_MISSING}",
-            ah.EXPRESSIVE_MISSING,
+            recipe_md,
+            f"Waiting — {msg}",
+            msg,
             summary_line(sz, r),
         )
     uv = shutil.which("uv")
     if not uv:
         msg = "Could not find `uv` to run the expressive voice."
-        return lines_status(r), line_count_text(lines_text), size_description(sz, lines_text, r), f"Waiting — {msg}", msg, summary_line(sz, r)
+        return lines_status(r), line_count_text(lines_text), size_description(sz, lines_text, r), recipe_md, f"Waiting — {msg}", msg, summary_line(sz, r)
 
-    model, err, _ = ah._check_rvc(r, model_choice)
+    model, err, _ = ah._check_rvc(r, recipe.get("model"))
     if err or not model:
         msg = err or "No voice model is added yet. Add one on Distill -> V1 Prepare."
-        return lines_status(r), line_count_text(lines_text), size_description(sz, lines_text, r), f"Waiting — {msg}", msg, summary_line(sz, r)
+        return lines_status(r), line_count_text(lines_text), size_description(sz, lines_text, r), recipe_md, f"Waiting — {msg}", msg, summary_line(sz, r)
 
     try:
         pth, idx, prov = distill.model_files(r, model)
     except (voice.VoiceError, OSError) as exc:
         msg = ah._sanitize(str(exc), model)
-        return lines_status(r), line_count_text(lines_text), size_description(sz, lines_text, r), f"Waiting — {msg}", msg, summary_line(sz, r)
+        return lines_status(r), line_count_text(lines_text), size_description(sz, lines_text, r), recipe_md, f"Waiting — {msg}", msg, summary_line(sz, r)
 
-    shift = ah._normalize_pitch(pitch)
     log = FileLog(FEATURE)
-    cfg, settings_changed = _prepare_resumable_folders(r, all_rows, target_rows, sz, model, prov, shift, log)
+    cfg, conv_changed, expr_changed = _prepare_resumable_folders(r, all_rows, target_rows, sz, model, prov, recipe, log)
 
     spec = {
         "root": str(r),
@@ -723,6 +779,10 @@ def start_clips(lines_text: str | None, size: str | None, model_choice: str | No
         "cfg": cfg,
         "uv": uv,
         "qwen_script": ah.QWEN_SCRIPT,
+        "expressive_model": cfg["expressive_model"],
+        "expressive_voice": cfg["expressive_voice"],
+        "expressive_style": cfg["expressive_style"],
+        "expressive_speed": cfg["expressive_speed"],
     }
     spec_path = _job_spec_file(r)
     spec_path.write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
@@ -747,13 +807,19 @@ def start_clips(lines_text: str | None, size: str | None, model_choice: str | No
         "error": "",
     }
     _job_state_file(r).write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
-    note = " (settings changed, keeping expressive voice and re-converting)" if settings_changed else ""
+    if expr_changed:
+        note = " (expressive recipe changed, regenerating clips)"
+    elif conv_changed:
+        note = " (recipe changed, keeping expressive voice and re-converting)"
+    else:
+        note = ""
     progress = f"[{sz}] Starting… {state['converted_done']:,} of {len(target_rows):,} clips{note}"
     joined = "\n".join(all_rows)
     return (
         lines_status(r),
         line_count_text(joined),
         size_description(sz, joined, r),
+        recipe_md,
         f"Running — {progress}",
         progress,
         summary_line(sz, r),
@@ -831,15 +897,24 @@ def stop_small_training(size: str | None = DEFAULT_SIZE):
 # ---- Block 4 actions: Hear it (cached Qwen3-TTS + export newest checkpoint + say + trial history)
 
 def _expressive_preview_cached(text: str, r: Path) -> tuple[str | None, str]:
+    recipe = ah.load_audition_settings(r)
+    expr_model = str(recipe.get("expressive_model") or ah.DEFAULT_EXPRESSIVE_MODEL)
+    expr_voice = str(recipe["expressive_voice"])
+    expr_style = str(recipe["expressive_style"])
+    expr_speed = float(recipe["expressive_speed"])
     cache_dir = _preview_cache_dir(r)
-    key = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+    raw_key = f"{expr_model}|{expr_voice}|{expr_speed:.2f}|{expr_style}|{text}"
+    key = hashlib.sha256(raw_key.encode("utf-8")).hexdigest()[:16]
     cached_wav = cache_dir / f"{key}.wav"
     if cached_wav.is_file() and cached_wav.stat().st_size > 0:
         dur = ah._format_duration(cached_wav)
         return str(cached_wav), f"{dur} (cached)" if dur else "Ready (cached)"
 
-    if not ah.QWEN_MODEL_DIR.is_dir():
-        return None, ah.EXPRESSIVE_MISSING
+    if ah.expressive_model_dir(expr_model) is None:
+        available, _ = ah.expressive_model_choices()
+        if not available:
+            return None, ah.EXPRESSIVE_MISSING
+        return None, f"Expressive model `{expr_model}` was not found under `models/expressive-tts/`."
     uv = shutil.which("uv")
     if not uv:
         return None, "Could not find `uv` to run the expressive voice."
@@ -851,7 +926,8 @@ def _expressive_preview_cached(text: str, r: Path) -> tuple[str | None, str]:
         txt.write_text(text + "\n", encoding="utf-8")
         log = FileLog(FEATURE)
         log("create", txt, "line for cached expressive preview")
-        base_cmd = [uv, "run", "{net}", "--with", "mlx-audio", "python", ah.QWEN_SCRIPT, str(txt.resolve()), str(part.resolve())]
+        extra = ah._qwen_extra_args(expr_voice, expr_style, expr_speed, expr_model)
+        base_cmd = [uv, "run", "{net}", "--with", "mlx-audio", "python", ah.QWEN_SCRIPT, str(txt.resolve()), str(part.resolve()), *extra]
         t0 = time.monotonic()
         proc = h.RUN([a for a in base_cmd if a != "{net}"][:2] + ["--offline"] + base_cmd[3:], {}, str(ah.STUDIO_ROOT))
         if getattr(proc, "returncode", 1) != 0 or not part.is_file():
@@ -931,14 +1007,15 @@ def hear_small_voice(line: str | None, size: str | None = DEFAULT_SIZE):
 
 # ---- timer, size change & page refresh
 
-def on_size_change(size: str | None, lines_text: str | None, model_choice: str | None = None):
+def on_size_change(size: str | None, lines_text: str | None):
     r = root()
     sz = normalize_size(size)
     t_status, ep_text, t_state, t_last = train_block_info(r, sz)
     return (
         summary_line(sz, r),
         size_description(sz, lines_text, r),
-        clips_status(r, model_choice, sz),
+        recipe_summary_text(r),
+        clips_status(r, sz),
         clip_progress_text(r, sz),
         t_status,
         ep_text,
@@ -949,29 +1026,28 @@ def on_size_change(size: str | None, lines_text: str | None, model_choice: str |
     )
 
 
-def poll_progress(size: str | None = DEFAULT_SIZE, model_choice: str | None = None):
-    """Called every 3 s by gr.Timer to refresh clip progress and training status."""
+def poll_progress(size: str | None = DEFAULT_SIZE):
+    """Called every 3 s by gr.Timer to refresh clip progress, recipe summary, and training status."""
     r = root()
     sz = normalize_size(size)
-    c_status = clips_status(r, model_choice, sz)
+    c_status = clips_status(r, sz)
     c_prog = clip_progress_text(r, sz)
     t_status, ep_text, t_state, t_last = train_block_info(r, sz)
-    return summary_line(sz, r), c_status, c_prog, t_status, ep_text, t_state, t_last, hear_status(r, sz)
+    return summary_line(sz, r), recipe_summary_text(r), c_status, c_prog, t_status, ep_text, t_state, t_last, hear_status(r, sz)
 
 
 def refresh_details(size: str | None = DEFAULT_SIZE, lines_text: str | None = None):
-    """Refresh all block statuses, model dropdown, reference player, and trial history."""
+    """Refresh all block statuses, saved recipe summary, reference player, and trial history."""
     r = root()
     sz = normalize_size(size)
-    choices, default = ah.model_dropdown_choices(r)
     ref_audio, _ = ah._run_reference()
     t_status, ep_text, t_state, t_last = train_block_info(r, sz)
     return (
         lines_status(r),
         size_description(sz, lines_text, r),
-        clips_status(r, default, sz),
+        recipe_summary_text(r),
+        clips_status(r, sz),
         clip_progress_text(r, sz),
-        gr.update(choices=choices, value=default),
         t_status,
         ep_text,
         t_state,
