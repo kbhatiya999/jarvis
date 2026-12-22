@@ -28,3 +28,5 @@ What still remains for later slices:
 - Enqueueing writes through domain commands instead of `QueuedWrite(statement, params)`.
 - Switching remaining callers (`Memory.kt`, `Templates.kt`, `PhoneSync.kt`, `Wall.kt`, and remaining direct `JournalReader` / `WriteQueue` uses in `JournalOps.kt` / `QueueOps.kt`) once decoupled from `Watchable`, `JsonObject`, and `GraphStore`.
 - Adding direct unit tests for the new repository/flusher adapters and verifying compilation on Android and iOS targets (no builds/tests were run in this step).
+
+The working-set adapter is in `shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/local/WorkingSetRepository.kt`, beside `PhoneCopy`.

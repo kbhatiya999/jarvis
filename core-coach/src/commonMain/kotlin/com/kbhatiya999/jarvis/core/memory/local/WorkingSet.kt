@@ -19,7 +19,6 @@ import com.kbhatiya999.jarvis.core.memory.Slipping
 import com.kbhatiya999.jarvis.core.memory.SpeakPolicy
 import com.kbhatiya999.jarvis.core.memory.Urgency
 import com.kbhatiya999.jarvis.domain.WorkingSetCachePort
-import com.kbhatiya999.jarvis.domain.WorkingSetRepositoryPort
 import com.kbhatiya999.jarvis.domain.WorkingSetSummary
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -553,34 +552,6 @@ fun WorkingSet.toDomainSummary(): WorkingSetSummary = WorkingSetSummary(
     unsortedRaw = unsortedRaw, unsortedInbox = unsortedInbox, unsortedJournal = unsortedJournal,
     lastJournalMs = lastJournalMs, maxUpdatedMs = maxUpdatedMs,
 )
-
-/** One working-set read bundled with its [PhoneCopy] so callers never handle raw JSON row maps. */
-data class WorkingSetRead(val copy: PhoneCopy, val workingSet: WorkingSet)
-
-/** [WorkingSetRepositoryPort] backed by [WorkingSetReader.readRow] on [graph]. */
-class GraphWorkingSetRepository(private val graph: GraphStore) : WorkingSetRepositoryPort {
-    override suspend fun readSummary(
-        timeZone: String,
-        trackedCaptureIds: List<String>,
-        sentChangeIds: List<String>,
-        nowMs: Long,
-        sourceKey: String,
-    ): WorkingSetSummary? = readCopy(timeZone, trackedCaptureIds, sentChangeIds, nowMs, sourceKey)?.workingSet?.toDomainSummary()
-
-    /** Lossless read returning both the parsed [WorkingSet] and the raw [PhoneCopy] for local persistence. */
-    suspend fun readCopy(
-        timeZone: String,
-        trackedCaptureIds: List<String> = emptyList(),
-        sentChangeIds: List<String> = emptyList(),
-        nowMs: Long,
-        sourceKey: String,
-    ): WorkingSetRead? {
-        val row = WorkingSetReader.readRow(graph, timeZone, trackedCaptureIds, sentChangeIds) ?: return null
-        val fresh = WorkingSetReader.fromRow(row, nowMs, sourceKey, timeZone)
-        val copy = PhoneCopy(row, fresh.readAt, fresh.connection, fresh.tz, fresh.sync?.version, fresh.maxUpdatedMs)
-        return WorkingSetRead(copy, fresh)
-    }
-}
 
 /**
  * 86/0.4 Builds `talks` (last 2 days, max 10) and `history` (last 14 days, excluding vault) from the phone's own records
