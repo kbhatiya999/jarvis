@@ -1,0 +1,19 @@
+meta {
+  name: audition all three voices
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{studio}}/gradio_api/call/ui_audio_audition
+  body: json
+  auth: none
+}
+
+body:json {
+  { "data": ["Good morning. Let us pick one clear thing to do next."] }
+}
+
+script:post-response {
+  bru.setVar("event_id", res.getBody().event_id);
+}

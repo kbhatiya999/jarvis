@@ -286,6 +286,10 @@ run = "scripts/tilt-run.sh studio-voice-base"
 description = "Check the voice dataset and start Piper training through the running Studio (Bruno voice-train flow; dataset_name, run_name, epochs, accelerator from bruno/environments/local.bru)"
 run = "scripts/tilt-run.sh studio-voice-train"
 
+[tasks."tilt:studio-audio-audition"]
+description = "Generate the three Audition clips (plain voice, your voice model, small voice) through the running Studio (Bruno audio flow)"
+run = "scripts/tilt-run.sh studio-audio-audition"
+
 [tasks."tilt:studio-voice-export"]
 description = "Export the trained voice to ONNX and speak a test line through the running Studio (Bruno voice-export flow; training must be finished)"
 run = "scripts/tilt-run.sh studio-voice-export"
@@ -352,6 +356,11 @@ run = "scripts/studio.sh voice-base"
 hide = true
 description = "Bruno flow: check the dataset and start Piper training (Studio must be running)"
 run = "scripts/studio.sh voice-train"
+
+[tasks."studio:audio-audition"]
+hide = true
+description = "Bruno flow: run the Audio Audition page on a line (Studio must be running)"
+run = "scripts/studio.sh audio-audition"
 
 [tasks."studio:voice-export"]
 hide = true

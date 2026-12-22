@@ -9,7 +9,7 @@ from studio.layout import Section, sectioned
 from studio.personas import persona_ids
 from studio.registry import discover
 
-GROUP_ORDER = ["Assets", "Pack", "Voice Lab", "System"]
+GROUP_ORDER = ["Audio", "Assets", "Pack", "Voice Lab", "System"]
 CSS = """
 .studio-group { margin: 14px 0 2px 2px; opacity: .65; letter-spacing: .08em; font-size: 12px; }
 .studio-group p { margin: 0; }
