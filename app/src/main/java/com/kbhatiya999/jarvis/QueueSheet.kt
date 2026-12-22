@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import com.kbhatiya999.jarvis.core.memory.QueueView
 import com.kbhatiya999.jarvis.core.presenter.UiShellContract
 import com.kbhatiya999.jarvis.living.LocalLook
+import kotlinx.coroutines.launch
 
 /** Watches what the queue view reads, so the pill and the sheet redraw when the queue changes. */
 @Composable
@@ -45,6 +47,7 @@ fun QueueSheet(vm: JarvisViewModel, onClose: () -> Unit) {
     val look = LocalLook.current
     val queue = vm.jarvis.app.queue
     val view = observeQueue(vm)
+    val scope = rememberCoroutineScope()
     val actionLabel = vm.jarvis.app.choices.activePersonaPlugin().uiCopy?.queueActionLabel ?: "Process"
     Column(Modifier.fillMaxWidth().well(0.dp)) {
         com.kbhatiya999.jarvis.living.LayerTag(com.kbhatiya999.jarvis.living.Layer.IN_TRAY, Modifier.padding(start = 16.dp, top = 12.dp))
@@ -77,6 +80,7 @@ fun QueueSheet(vm: JarvisViewModel, onClose: () -> Unit) {
                     when (e.action) {
                         QueueView.Action.DROP -> AppButton("Drop", ButtonKind.Text, compact = true) { queue.dropWaiting(e.id) }
                         QueueView.Action.UNDO -> AppButton("Undo", ButtonKind.Text, compact = true) { queue.undoChange(e.id) }
+                        QueueView.Action.WITHDRAW -> AppButton("Withdraw", ButtonKind.Text, compact = true) { scope.launch { queue.withdrawChange(e.id) } }
                         QueueView.Action.NONE -> {}
                     }
                 }

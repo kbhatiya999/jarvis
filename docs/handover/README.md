@@ -111,3 +111,4 @@ This folder holds numbered plans currently in progress under `AGENTS.md`. Histor
 | [135-read-ports.md](135-read-ports.md) | Read queries in `shared/` move behind domain ports with Neo4j adapters in one package (`135/1.1`). |
 | [136-screen-facade-rest.md](136-screen-facade-rest.md) | Remaining 8 screen/UI files move onto `core.app` facades (`ModelsFacade` + `SetupFacade`/`AppChoices` extensions) (`136/1.1`). |
 | [137-adapter-module.md](137-adapter-module.md) | Neo4j transport and port adapters move out of `:core-coach` into `:adapter-neo4j`, added as `implementation` in `:shared` (`137/1.1`). |
+| [138-outbox-pending-safe.md](138-outbox-pending-safe.md) | Stop losing pending phone changes: never prune `SENT`/`NEEDS_ASKING` by age, add `Withdraw` in queue UI, settle only on per-id `info.settled` evidence, and keep `NEEDS_ASKING` in `Overlay` (`138/1.1`). |

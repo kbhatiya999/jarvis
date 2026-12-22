@@ -88,6 +88,8 @@ data class WorkingSet(
     val personAnchorsJson: String? = null,
     /** 52/1.2 Maximum `updated_at` across active non-vault graph nodes, used to force instant Catalogue/Horizon refresh after ad-hoc Gemini redesigns. */
     val maxUpdatedMs: Long? = null,
+    /** 138/1.1 The ids of items with a `NEEDS_ASKING` phone change waiting for the person's answer: only the view has any (the base never does). */
+    val needsAsking: Set<String> = emptySet(),
 ) {
     /** 30/6.3 One closed step of the graph's history: what Jarvis planned ([action]), who it was about, when it was due and made, and what the person did ([outcome]: acted, ignored, snoozed, dismissed). No words. */
     data class History(val action: String, val outcome: String, val aboutId: String, val dueMs: Long?, val atMs: Long?)

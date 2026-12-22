@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
 import com.kbhatiya999.jarvis.core.memory.local.ChangeStatus
 import com.kbhatiya999.jarvis.core.memory.local.PhoneChange
 import com.kbhatiya999.jarvis.core.memory.local.PhoneChangeText
@@ -19,8 +20,8 @@ object QueueView {
 
     enum class AttentionLevel { HIDDEN, CALM, WARM, URGENT }
 
-    /** What the person can do to an entry from the strip: nothing, take a phone change back, or drop a tray request. */
-    enum class Action { NONE, UNDO, DROP }
+    /** What the person can do to an entry from the strip: nothing, take an unsent phone change back, withdraw a sent phone change, or drop a tray request. */
+    enum class Action { NONE, UNDO, DROP, WITHDRAW }
 
     /** One line. [id] is the change id (UNDO), the tray id (DROP) or the Capture id (talk). [n] is how many items the line stands for (the graph's other talks are one line). */
     data class Entry(val kind: Kind, val id: String, val text: String, val at: Long, val action: Action, val n: Int = 1, val age: String = "")
@@ -87,8 +88,18 @@ object QueueView {
         }
         val unnamed = (graphWaiting - ready.size - preserved.size).coerceAtLeast(0)
         val more = if (unnamed > 0) listOf(Entry(Kind.TALK, "graph", "$unnamed more in your memory's inbox", graphOldestMs ?: 0L, Action.NONE, unnamed)) else emptyList()
-        val phone = changes.filter { it.forGemini }.map {
-            Entry(Kind.CHANGE, it.id, PhoneChangeText.describe(it, describe).replaceFirstChar { c -> c.uppercase() }, it.at, if (undoable(it)) Action.UNDO else Action.NONE)
+        val withdrawn = changes.filter { it.kind == ChangeKind.WITHDRAW }
+            .flatMap { it.values[PhoneChange.IDS].orEmpty().split(',') }
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+        val phone = changes.filter { it.forGemini && it.id !in withdrawn }.map {
+            val action = when {
+                undoable(it) -> Action.UNDO
+                withdrawable(it) -> Action.WITHDRAW
+                else -> Action.NONE
+            }
+            Entry(Kind.CHANGE, it.id, PhoneChangeText.describe(it, describe).replaceFirstChar { c -> c.uppercase() }, it.at, action)
         }
         val requests = tray.filterNot { it.text.startsWith(ChangesReady.REQUEST) || it.text.startsWith(PhoneRequest.TEXT) }
             .map { Entry(Kind.REQUEST, it.id, it.text.replace('\n', ' ').take(90), it.at, Action.DROP) }
@@ -140,6 +151,9 @@ object QueueView {
 
     /** The same rule as Today's Undo: still unsent, travels as a PhoneChange and not in the outbox. */
     fun undoable(c: PhoneChange) = c.status == ChangeStatus.UNSENT && c.transport == Transport.PHONE_CHANGE && !c.queued
+
+    /** 138/1.1 A sent (or needs-asking) phone change that is not itself a withdrawal can be discarded via `WITHDRAW`. */
+    fun withdrawable(c: PhoneChange) = (c.status == ChangeStatus.SENT || c.status == ChangeStatus.NEEDS_ASKING) && c.transport == Transport.PHONE_CHANGE && c.kind != ChangeKind.WITHDRAW
 
     /** 74/3.1 "now", "12m", "3h" or "2d"; empty when either time is unknown. */
     fun age(at: Long, now: Long): String {

@@ -203,17 +203,8 @@ internal class GraphSyncUseCase(
         settings.settleHandedOverReady(settledCaptures, clearAll = info.capturesWaiting == 0)
         settings.settleChangesReady(settledCaptures, clearAll = info.capturesWaiting == 0 && hasSyncEvidence)
         val bumped = info.version != null && info.version != before
-        // 46/1.3 + 67/2 If Neo4j reports zero unsettled :PhoneChange nodes, settle any local SENT changes (and sent-era UNSENT LAPSED) no longer waiting in the graph.
-        // 86/0.4 RAISED and SPOKE are never marked settled because of the graph; RAISED stays on the phone for 14 days.
-        if (info.unsettledChanges == 0) {
-            val sendOkAt = lastPhoneSendOkAt()
-            for (c in changes.all()) {
-                if (c.kind == ChangeKind.RAISED || c.kind == ChangeKind.SPOKE) continue
-                if (c.status == ChangeStatus.SENT || (c.kind == ChangeKind.LAPSED && c.status == ChangeStatus.UNSENT && sendOkAt > 0L && c.at <= sendOkAt)) {
-                    changes.settle(c.id, ChangeStatus.APPLIED, c.note)
-                }
-            }
-        }
+        // 138/1.1 Settle SENT entries only when info.settled explicitly reports applied/rejected/needs-asking for that entry's id.
+        // An unknown id (e.g. a recreated database or missing write) stays SENT.
         if (info.capturesWaiting == 0 && info.unsettledChanges == 0 && hasSyncEvidence) {
             settings.clearResolvedWaiting(settledCaptures, clearAll = true, bumped = bumped)
         }

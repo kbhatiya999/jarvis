@@ -25,7 +25,7 @@ class QueueViewTest {
         )
         assertEquals(listOf("t1", "a", "b", "c1"), v.entries.map { it.id })
         assertEquals(listOf(QueueView.Kind.REQUEST, QueueView.Kind.CHANGE, QueueView.Kind.CHANGE, QueueView.Kind.TALK), v.entries.map { it.kind })
-        assertEquals(listOf(QueueView.Action.DROP, QueueView.Action.UNDO, QueueView.Action.NONE, QueueView.Action.NONE), v.entries.map { it.action }, "Drop for the tray, Undo only for an unsent change")
+        assertEquals(listOf(QueueView.Action.DROP, QueueView.Action.UNDO, QueueView.Action.WITHDRAW, QueueView.Action.NONE), v.entries.map { it.action }, "Drop for the tray, Undo for an unsent change, Withdraw for a sent change")
         assertEquals("A talk, 2 changes drafted", v.entries.last().text)
         assertEquals("Queued for Gemini: 4", v.title())
     }
@@ -77,5 +77,13 @@ class QueueViewTest {
         assertEquals(maxOf(ready.size, 3) + 1 + 1, full.count)
         assertFalse(full.entries.any { it.id == "graph" })
         assertEquals(listOf("a", "c1", "c2", "c3", "t1"), full.entries.map { it.id })
+    }
+
+    @Test fun withdrawnSentChangeLeavesQueueAndWithdrawEntryIsNotWithdrawable() {
+        val sent = change("b", 10, status = ChangeStatus.SENT)
+        val withdraw = PhoneChange("w1", 20, ChangeKind.WITHDRAW, ChangeTarget(null, "log", "withdrawn entry"), mapOf(PhoneChange.IDS to "b"), status = ChangeStatus.SENT)
+        val v = QueueView.of(emptyList(), listOf(sent, withdraw), emptyList())
+        assertEquals(listOf("w1"), v.entries.map { it.id })
+        assertEquals(QueueView.Action.NONE, v.entries.single().action)
     }
 }

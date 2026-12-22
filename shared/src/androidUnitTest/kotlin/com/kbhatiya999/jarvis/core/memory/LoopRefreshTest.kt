@@ -31,18 +31,21 @@ class LoopRefreshTest {
 
     // 33/4.3
 
-    // 33/4.2
-    @Test fun anUnsettledEntryIsStaleAfterThreeDaysAndLeavesAfterFourteen() {
+    // 33/4.2 + 138/1.1
+    @Test fun anUnsettledEntryIsStaleAfterThreeDaysAndNeverLeavesByAge() {
         val log = PhoneChangeLog(FakePlatform())
         log.add(entry("fresh", now - day, ChangeStatus.UNSENT)); log.markSent(listOf("fresh"))
         log.add(entry("stale", now - 4 * day, ChangeStatus.UNSENT)); log.markSent(listOf("stale"))
         log.add(entry("old", now - 15 * day, ChangeStatus.UNSENT)); log.markSent(listOf("old"))
         log.add(entry("asked", now - 15 * day, ChangeStatus.UNSENT)); log.markSent(listOf("asked")); log.settle("asked", ChangeStatus.NEEDS_ASKING, "which bank?")
         log.add(entry("words", now - 30 * day, ChangeStatus.UNSENT, Transport.CAPTURE))
+        log.add(PhoneChange("spoke-old", now - 15 * day, ChangeKind.SPOKE, ChangeTarget("w1", "task", "Call the bank"), status = ChangeStatus.SENT))
+        log.add(PhoneChange("lapsed-old", now - 15 * day, ChangeKind.LAPSED, ChangeTarget("w1", "task", "Call the bank"), status = ChangeStatus.UNSENT))
+        log.add(PhoneChange("raised-old", now - 15 * day, ChangeKind.RAISED, ChangeTarget("w1", "task", "Call the bank"), transport = Transport.LOCAL, status = ChangeStatus.UNSENT))
         assertFalse(log.get("fresh")!!.stale(now))
         assertTrue(log.get("stale")!!.stale(now))
         log.prune(now)
-        assertEquals(setOf("fresh", "stale", "words"), log.all().map { it.id }.toSet(), "sent or asked entries older than 14 days go; a Capture's words stay")
+        assertEquals(setOf("fresh", "stale", "old", "asked", "words"), log.all().map { it.id }.toSet(), "138/1.1 sent and needs-asking phone changes and Capture words never expire by age; spoke, lapsed and raised still do")
     }
 
     // 33/6.1

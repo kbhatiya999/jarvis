@@ -114,4 +114,23 @@ class OverlayTest {
         assertEquals(t0 + 60_000, res.view.intentions.single { it.aboutId == "w2" }.dueMs, "conflicted LATER skipped cleanly")
         assertTrue(res.view.deadlines.isEmpty(), "explicit outcome DONE still preserved locally despite conflict flag")
     }
+
+    @Test fun needsAskingStaysInTheViewMarkedAsNeedingThePerson() {
+        val b = base()
+        val asked = change(ChangeKind.DONE, "r1", status = ChangeStatus.NEEDS_ASKING).copy(note = "Which gym session?")
+        val res = view(b, asked)
+        assertEquals("done", reported(res.view, "r1"), "138/1.1 NEEDS_ASKING stays laid over the view instead of disappearing")
+        assertEquals(setOf(asked.id), res.needsAsking)
+        assertEquals(setOf("r1"), res.view.needsAsking)
+        assertTrue("r1" in res.view.changedOnPhone)
+
+        val withdrawn = view(b, asked, change(ChangeKind.WITHDRAW, null, PhoneChange.IDS to asked.id))
+        assertEquals(null, reported(withdrawn.view, "r1"), "WITHDRAW still skips a NEEDS_ASKING entry")
+        assertTrue(withdrawn.needsAsking.isEmpty())
+        assertTrue(withdrawn.view.needsAsking.isEmpty())
+
+        val cat = listOf(com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry("r1", listOf("Routine"), "Gym", null, "active", "normal"))
+        val projected = Overlay.projectCatalogue(cat, listOf(asked), t0)
+        assertEquals("done", projected.single().status, "138/1.1 projectCatalogue also keeps NEEDS_ASKING entries")
+    }
 }

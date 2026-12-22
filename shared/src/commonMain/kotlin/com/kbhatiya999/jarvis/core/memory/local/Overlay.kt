@@ -19,8 +19,8 @@ import kotlinx.serialization.json.contentOrNull
  * the order they were made. Settled entries (applied, rejected) are history and change nothing; entries named by a `WITHDRAW` are skipped; `HIDE` is local and hides the item from the view.
  */
 object Overlay {
-    /** The view, the entries whose item the real records changed after the entry was made, and the entries whose item is gone. */
-    data class Result(val view: WorkingSet, val conflicts: Set<String>, val orphans: Set<String>)
+    /** The view, the entries whose item the real records changed after the entry was made, the entries whose item is gone, and the `NEEDS_ASKING` entries waiting for the person. */
+    data class Result(val view: WorkingSet, val conflicts: Set<String>, val orphans: Set<String>, val needsAsking: Set<String> = emptySet())
 
     /** The routine row's `reports` with [day]'s [type] report set to [count] (and the other rows kept). */
     private fun reportsWith(o: JsonObject, day: String, type: String, count: Int): JsonArray {
@@ -55,9 +55,9 @@ object Overlay {
      */
     fun apply(base: WorkingSet, log: List<PhoneChange>, now: Long, catalogue: List<CatalogueEntry>, localDate: ((Long) -> String)? = null): Result {
         val withdrawn = log.filter { it.kind == ChangeKind.WITHDRAW }.flatMap { it.values[PhoneChange.IDS].orEmpty().split(',') }.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-        // 33/4.2 needs-asking is Gemini's answer (a question), not a change still on its way: it is no longer laid over the base
-        val entries = log.filter { !it.settled && it.status != ChangeStatus.NEEDS_ASKING && it.kind != ChangeKind.WITHDRAW && !it.bookkeeping && it.id !in withdrawn }.sortedBy { it.at }
-        if (entries.isEmpty()) return Result(base.copy(changedOnPhone = emptySet()), emptySet(), emptySet())
+        // 33/4.2 + 138/1.1 Keep NEEDS_ASKING entries in the view (marked in `Result.needsAsking` and `WorkingSet.needsAsking`) so Gemini's question never disappears silently.
+        val entries = log.filter { !it.settled && it.kind != ChangeKind.WITHDRAW && !it.bookkeeping && it.id !in withdrawn }.sortedBy { it.at }
+        if (entries.isEmpty()) return Result(base.copy(changedOnPhone = emptySet(), needsAsking = emptySet()), emptySet(), emptySet(), emptySet())
         val known = itemIds(base) + entries.filter { it.kind == ChangeKind.REMIND }.mapNotNull { it.target.id }
         var intentions = base.intentions
         var routines = base.list("routines")
@@ -68,6 +68,8 @@ object Overlay {
         var waitingFor = base.list("waiting_for")
         var inbox = base.list("inbox")
         val changed = HashSet<String>()
+        val needsAskingItems = HashSet<String>()
+        val needsAskingEntries = HashSet<String>()
         var unsortedJournal = base.unsortedJournal
         var lastJournal = base.lastJournalMs
         var unsortedInbox = base.unsortedInbox
@@ -382,8 +384,13 @@ object Overlay {
                 ChangeKind.WITHDRAW, ChangeKind.SPOKE, ChangeKind.LAPSED -> {}
             }
             val skippedConflicted = isConflict && c.kind !in OUTCOME_KINDS
+            val itemId = id ?: if (c.kind == ChangeKind.REMIND) "${ChangeTarget.PHONE_PREFIX}${c.id}" else null
+            if (c.status == ChangeStatus.NEEDS_ASKING) {
+                needsAskingEntries += c.id
+                itemId?.let { needsAskingItems += it }
+            }
             if (c.kind != ChangeKind.HIDE && c.kind != ChangeKind.RAISED && c.transport != Transport.LOCAL && !skippedConflicted) {
-                (id ?: if (c.kind == ChangeKind.REMIND) "${ChangeTarget.PHONE_PREFIX}${c.id}" else null)?.let { changed += it }
+                itemId?.let { changed += it }
             }
         }
         val sections = JsonObject(base.sections + mapOf(
@@ -396,8 +403,8 @@ object Overlay {
             "inbox" to JsonArray(inbox),
         ))
         return Result(
-            base.copy(intentions = intentions, sections = sections, unsortedJournal = unsortedJournal, lastJournalMs = lastJournal, unsortedInbox = unsortedInbox, changedOnPhone = changed),
-            conflicts, orphans,
+            base.copy(intentions = intentions, sections = sections, unsortedJournal = unsortedJournal, lastJournalMs = lastJournal, unsortedInbox = unsortedInbox, changedOnPhone = changed, needsAsking = needsAskingItems),
+            conflicts, orphans, needsAskingEntries,
         )
     }
 
@@ -496,7 +503,7 @@ object Overlay {
             .filter { it.isNotEmpty() }
             .toSet()
         val entries = log.filter {
-            !it.settled && it.status != ChangeStatus.NEEDS_ASKING && it.kind != ChangeKind.WITHDRAW && !it.bookkeeping && it.id !in withdrawn
+            !it.settled && it.kind != ChangeKind.WITHDRAW && !it.bookkeeping && it.id !in withdrawn
         }.sortedBy { it.at }
         if (entries.isEmpty()) return base
 

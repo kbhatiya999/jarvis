@@ -68,6 +68,7 @@ interface QueueFacade {
     fun backlog(): GeminiBacklog.Backlog
     fun dropWaiting(id: String)
     fun undoChange(id: String): Boolean
+    suspend fun withdrawChange(id: String)
     suspend fun retryFailedWrites(): Int
     suspend fun dismissFailedWrites(): Int
 }
@@ -196,6 +197,7 @@ interface HandoverFacade {
     fun loopHealth(): LoopHealth.Report
     fun dropWaiting(id: String)
     fun undoChange(id: String): Boolean
+    suspend fun withdrawChange(id: String)
     suspend fun retryFailedWrites(): Int
     suspend fun dismissFailedWrites(): Int
     suspend fun handOffBacklog(target: GeminiTarget = GeminiTarget.DEFAULT, interactive: Boolean = true, copyOnly: Boolean = false, autoReturn: Boolean = false): String

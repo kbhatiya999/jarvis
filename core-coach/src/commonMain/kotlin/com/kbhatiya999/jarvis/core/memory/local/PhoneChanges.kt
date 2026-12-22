@@ -81,7 +81,7 @@ data class PhoneChange(
      * 38/2.1 + 67/2: "changes Gemini must apply" excludes bookkeeping (`SPOKE`, `LAPSED`) and passive `RAISED` check-in telemetry so QueueView never inflates.
      */
     val forGemini get() = waiting && transport == Transport.PHONE_CHANGE && kind != ChangeKind.RAISED
-    /** 33/4.2 Sent more than [PhoneChangeLog.STALE_MS] ago and nobody settled it: shown as "Gemini has not applied this", and dropped at [PhoneChangeLog.UNSETTLED_MAX_AGE_MS]. */
+    /** 33/4.2 + 138/1.1 Sent more than [PhoneChangeLog.STALE_MS] ago and nobody settled it: shown as "Gemini has not applied this". Never deleted by age; discard with `WITHDRAW`. */
     fun stale(now: Long) = status == ChangeStatus.SENT && transport == Transport.PHONE_CHANGE && now - at > PhoneChangeLog.STALE_MS
 
     companion object {
@@ -160,19 +160,17 @@ class PhoneChangeLog(private val platform: Platform) {
         if (kept.size != entries.value.size) set(kept)
     }
 
-    /** Settled entries beyond the history, and local ones older than a day, go. Called after every read of the real records. */
+    /** Settled entries beyond the history, local ones older than a day, and bookkeeping entries go. 138/1.1 SENT and NEEDS_ASKING phone changes never expire by age. Called after every read of the real records. */
     fun prune(now: Long) {
         // 31/5.4 an applied reorganisation stays for 30 days so it can be undone, beyond the last 50 settled entries
         val keep = history().map { it.id }.toSet() + entries.value.filter { it.kind == ChangeKind.REORG && it.status == ChangeStatus.APPLIED && now - it.at <= 30 * 86_400_000L }.map { it.id }
-        // 33/4.2 an entry sent (or asked about) and never settled leaves the log after two weeks: the graph keeps it, and Gemini still finds it
         remove {
             // 86/0.4 RAISED stays on the phone for 14 days whatever its status, then rolls off.
             if (it.kind == ChangeKind.RAISED) now - it.at > RAISED_MAX_AGE_MS
             else (it.settled && it.id !in keep) ||
                 (it.transport == Transport.LOCAL && now - it.at > LOCAL_MAX_AGE_MS) ||
                 (it.bookkeeping && now - it.at > BOOKKEEPING_MAX_AGE_MS) ||
-                (it.bookkeeping && it.status == ChangeStatus.UNSENT && now - it.at > BOOKKEEPING_UNSENT_MAX_AGE_MS) ||
-                (it.transport == Transport.PHONE_CHANGE && (it.status == ChangeStatus.SENT || it.status == ChangeStatus.NEEDS_ASKING) && now - it.at > UNSETTLED_MAX_AGE_MS)
+                (it.bookkeeping && it.status == ChangeStatus.UNSENT && now - it.at > BOOKKEEPING_UNSENT_MAX_AGE_MS)
         }
     }
 
@@ -201,7 +199,7 @@ class PhoneChangeLog(private val platform: Platform) {
         const val BOOKKEEPING_UNSENT_MAX_AGE_MS = 7 * 86_400_000L
         /** 33/4.2 A sent entry with no settlement after this long is shown as stale. */
         const val STALE_MS = 3 * 86_400_000L
-        /** 33/4.2 A sent or needs-asking entry with no settlement after this long leaves the log. */
+        /** 33/4.2 Retained for reference only; 138/1.1 stopped pruning `SENT`/`NEEDS_ASKING` `PHONE_CHANGE` entries by age. */
         const val UNSETTLED_MAX_AGE_MS = 14 * 86_400_000L
 
         fun toJson(c: PhoneChange) = JsonObject(mapOf(

@@ -59,6 +59,7 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
     val look = LocalLook.current
     val view = observeQueue(vm)
     val handover = vm.jarvis.app.handover
+    val scope = rememberCoroutineScope()
     val subtitle = when {
         !view.any -> "Nothing waiting"
         view.attentionLevel == QueueView.AttentionLevel.URGENT -> "${view.count} queued · needs attention"
@@ -157,6 +158,12 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                             QueueView.Action.UNDO -> LivingButton("Undo") {
                                 handover.undoChange(entry.id)
                                 host.note(Outcome.APPLIED)
+                            }
+                            QueueView.Action.WITHDRAW -> LivingButton("Withdraw") {
+                                scope.launch {
+                                    handover.withdrawChange(entry.id)
+                                    host.note(Outcome.APPLIED)
+                                }
                             }
                             QueueView.Action.NONE -> Unit
                         }

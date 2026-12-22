@@ -127,9 +127,21 @@ class HandOverEverythingTest {
         assertEquals(ChangeStatus.SENT, r.m.changes.all().single { it.id == "ch1" }.status)
         assertEquals(1, r.m.settings.handedOverReady().size)
 
+        var reportSettled = false
         val m2 = Memory(Jarvis.fresh(FakePlatform()), FakeGraph { s, _, w ->
-            if (!w && "captures_waiting" in s) qr(listOf("ready", "captures_waiting", "unsettled_changes", "sync_version"), listOf("1", 0, 0, 9))
-            else qr(emptyList())
+            if (!w && "captures_waiting" in s) {
+                if (reportSettled) {
+                    val settledRows = kotlinx.serialization.json.JsonArray(listOf(
+                        kotlinx.serialization.json.JsonObject(mapOf(
+                            "id" to kotlinx.serialization.json.JsonPrimitive("ch1"),
+                            "status" to kotlinx.serialization.json.JsonPrimitive("applied"),
+                        )),
+                    ))
+                    qr(listOf("ready", "captures_waiting", "unsettled_changes", "sync_version", "settled"), listOf("1", 0, 0, 9, settledRows))
+                } else {
+                    qr(listOf("ready", "captures_waiting", "unsettled_changes", "sync_version"), listOf("1", 0, 0, 9))
+                }
+            } else qr(emptyList())
         }, FakeChat()).also {
             it.handOffHost = FakeHost()
             it.scope = CoroutineScope(Dispatchers.Unconfined)
@@ -142,12 +154,19 @@ class HandOverEverythingTest {
             it.settings.addHandedOverReady(listOf(ChangesReady.Ready("talk-1", 1, 0, r.t0)))
             it.settings.addPendingHandOff(PendingHandOff("file my talks", r.t0))
         }
+        // 138/1.1 unsettled_changes == 0 alone must NOT mark ch1 APPLIED without per-id evidence.
         m2.refreshWorkingSet()
-        assertEquals(0, m2.queueView().count)
-        assertFalse(m2.backlog().any)
+        assertEquals(ChangeStatus.SENT, m2.changes.all().single { it.id == "ch1" }.status)
+        assertEquals(1, m2.queueView().count)
         assertEquals(null, m2.settings.lastSplitNotice)
         assertTrue(m2.settings.handedOverReady().isEmpty())
         assertTrue(m2.settings.pendingHandOffs().isEmpty())
+
+        // Once Neo4j explicitly reports ch1 as applied in settled, it transitions to APPLIED and drains.
+        reportSettled = true
+        m2.refreshWorkingSet()
+        assertEquals(0, m2.queueView().count)
+        assertFalse(m2.backlog().any)
         assertEquals(ChangeStatus.APPLIED, m2.changes.all().single { it.id == "ch1" }.status)
     }
 }
