@@ -145,3 +145,7 @@ The owner does not want public stock voices: the voice must come from their own 
 ## 1.16 The reference words, cited as 111/1.16
 
 `mise run tilt:studio-transcribe-reference` runs local Whisper (`faster-whisper`, model `base.en`, 145,216,508 bytes, cached in the git-ignored `tools/persona_studio/reference/whisper-cache`, owner approved the download 2026-12-22) over `reference_clean.wav` and writes `tools/persona_studio/reference/reference_words.txt` through `tools/persona_studio/voice/transcribe_reference.py`. The Audition page uses those words as its default line, so the reference and the three voices say the same thing. The words are a real speaker's own words (an AI voice saying them is labelled AI; no invented words). Whisper may mishear over the music. Nothing else tested.
+
+## 1.17 Music removed from the reference, cited as 111/1.17
+
+`mise run tilt:studio-clean-reference` (script `tools/persona_studio/voice/clean_reference.py`, Python packages `audio-separator` 0.49.1 and `audioread`, model `UVR-MDX-NET-Voc_FT.onnx`, 66,762,490 bytes, owner approved 2026-12-22) isolates the voice of `reference_speech.wav`, trims to where it starts and writes `reference_clean.wav` (55.5 s) for the Audition page. The model is cached in the git-ignored `tools/persona_studio/reference/separator-cache`; it is a private tool for the owner's reference clip and is not shipped. The transcription was run again on the cleaned file (only punctuation differences from the first run). Not listened to.

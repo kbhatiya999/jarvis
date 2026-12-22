@@ -286,6 +286,10 @@ run = "scripts/tilt-run.sh studio-voice-base"
 description = "Check the voice dataset and start Piper training through the running Studio (Bruno voice-train flow; dataset_name, run_name, epochs, accelerator from bruno/environments/local.bru)"
 run = "scripts/tilt-run.sh studio-voice-train"
 
+[tasks."tilt:studio-clean-reference"]
+description = "Remove the music from the reference recording (local vocal separator) and trim to where the voice starts"
+run = "scripts/tilt-run.sh studio-clean-reference"
+
 [tasks."tilt:studio-transcribe-reference"]
 description = "Write the words of the reference recording to tools/persona_studio/reference/reference_words.txt (local Whisper)"
 run = "scripts/tilt-run.sh studio-transcribe-reference"
@@ -356,6 +360,11 @@ run = "scripts/studio.sh voice-base"
 hide = true
 description = "Bruno flow: check the dataset and start Piper training (Studio must be running)"
 run = "scripts/studio.sh voice-train"
+
+[tasks."studio:clean-reference"]
+hide = true
+description = "Local vocal separation of the reference recording"
+run = "scripts/studio.sh clean-reference"
 
 [tasks."studio:transcribe-reference"]
 hide = true
