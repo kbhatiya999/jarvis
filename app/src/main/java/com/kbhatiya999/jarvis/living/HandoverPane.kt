@@ -1,5 +1,10 @@
 package com.kbhatiya999.jarvis.living
 
+import android.app.Activity
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -12,12 +17,18 @@ import com.kbhatiya999.jarvis.GeminiLink
 import com.kbhatiya999.jarvis.core.memory.Basics
 import com.kbhatiya999.jarvis.core.memory.Contract
 import com.kbhatiya999.jarvis.GeminiPage
+import com.kbhatiya999.jarvis.core.memory.GeminiHandoverSession
 import com.kbhatiya999.jarvis.core.memory.GeminiTarget
 import com.kbhatiya999.jarvis.core.memory.HandOverHelp
 import com.kbhatiya999.jarvis.core.memory.Memory
 import com.kbhatiya999.jarvis.core.memory.MemoryState
 import com.kbhatiya999.jarvis.core.memory.Offload
 import com.kbhatiya999.jarvis.core.memory.SkillUpdate
+import com.kbhatiya999.jarvis.core.memory.buildHandoverSessionTopic
+import com.kbhatiya999.jarvis.core.memory.createHandoverSession
+import com.kbhatiya999.jarvis.domain.HandoverSessionRef
+import com.kbhatiya999.jarvis.domain.HandoverState
+import com.kbhatiya999.jarvis.domain.HandoverTurn
 import com.kbhatiya999.jarvis.live
 import com.kbhatiya999.jarvis.observe
 import com.kbhatiya999.jarvis.openAccessibilitySettings
@@ -177,6 +188,23 @@ private fun SyncCards(vm: JarvisViewModel) {
     var reading by remember { mutableStateOf(false) }
     var help by remember { mutableStateOf(false) }
     var helperOn by remember { mutableStateOf(GeminiAccountWatcher.isEnabled(context)) }
+    val handoverSession = remember(memory) { memory.createHandoverSession() }
+    var sessionRef by remember { mutableStateOf<HandoverSessionRef?>(null) }
+    var sessionLines by remember { mutableStateOf<List<Pair<Boolean, String>>>(emptyList()) }
+    var sessionBusy by remember { mutableStateOf(false) }
+    var sessionError by remember { mutableStateOf<String?>(null) }
+    var sessionNotice by remember { mutableStateOf<String?>(null) }
+    var filterNote by remember { mutableStateOf<String?>(null) }
+    var replyDraft by remember { mutableStateOf("") }
+    var noSpeech by remember { mutableStateOf(false) }
+    var turnCounter by remember { mutableStateOf(0) }
+    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { spoken ->
+                replyDraft = if (replyDraft.isBlank()) spoken else "${replyDraft.trimEnd()} $spoken"
+            }
+        }
+    }
     LifecycleResumeEffect(Unit) {
         helperOn = GeminiAccountWatcher.isEnabled(context)
         onPauseOrDispose {}
@@ -233,10 +261,140 @@ private fun SyncCards(vm: JarvisViewModel) {
                 }
             }
         }
+        val startSession = {
+            if (!sessionBusy) {
+                if (settings.paymentMode) {
+                    sessionError = GeminiHandoverSession.PAYMENT_MODE_BLOCK
+                } else {
+                    sessionBusy = true
+                    sessionError = null
+                    sessionNotice = null
+                    scope.launch {
+                        try {
+                            sessionRef?.let { handoverSession.delete(it) }
+                            val topic = memory.buildHandoverSessionTopic()
+                            val ref = handoverSession.open(topic)
+                            if (ref.state == HandoverState.FAILED) {
+                                sessionError = ref.failureReason ?: "Could not open session."
+                            } else {
+                                sessionRef = ref
+                                val firstText = topic.context.ifBlank { topic.title }
+                                val filteredPreview = GeminiHandoverSession.filterForHandover(firstText).text
+                                sessionLines = listOf(true to filteredPreview)
+                                val turn = handoverSession.send(
+                                    ref,
+                                    HandoverTurn(
+                                        id = "t-${++turnCounter}",
+                                        text = firstText,
+                                        createdAtMs = clock.now(),
+                                    ),
+                                )
+                                filterNote = handoverSession.filterSummary(ref.id)
+                                if (turn.state == HandoverState.FAILED) {
+                                    sessionError = turn.failureReason ?: "Could not get a reply."
+                                } else {
+                                    val latest = handoverSession.replies(ref).lastOrNull()
+                                    if (latest != null) sessionLines = sessionLines + (false to latest.text)
+                                }
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            sessionError = e.message ?: "Could not start session."
+                        }
+                        sessionBusy = false
+                    }
+                }
+            }
+        }
+        val sendReply = {
+            val ref = sessionRef
+            val text = replyDraft.trim()
+            if (ref != null && text.isNotEmpty() && !sessionBusy) {
+                if (settings.paymentMode) {
+                    sessionError = GeminiHandoverSession.PAYMENT_MODE_BLOCK
+                } else {
+                    sessionBusy = true
+                    sessionError = null
+                    replyDraft = ""
+                    scope.launch {
+                        try {
+                            val preview = GeminiHandoverSession.filterForHandover(text).text
+                            sessionLines = sessionLines + (true to preview.ifBlank { "[filtered]" })
+                            val turn = handoverSession.send(
+                                ref,
+                                HandoverTurn(
+                                    id = "t-${++turnCounter}",
+                                    text = text,
+                                    createdAtMs = clock.now(),
+                                ),
+                            )
+                            filterNote = handoverSession.filterSummary(ref.id)
+                            if (turn.state == HandoverState.FAILED) {
+                                sessionError = turn.failureReason ?: "Could not send reply."
+                            } else {
+                                val latest = handoverSession.replies(ref).lastOrNull()
+                                if (latest != null) sessionLines = sessionLines + (false to latest.text)
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            sessionError = e.message ?: "Could not send reply."
+                        }
+                        sessionBusy = false
+                    }
+                }
+            }
+        }
+        val settleAndDelete = {
+            val ref = sessionRef
+            if (ref != null && !sessionBusy) {
+                sessionBusy = true
+                scope.launch {
+                    val settled = handoverSession.settle(ref)
+                    handoverSession.delete(settled)
+                    sessionRef = null
+                    sessionLines = emptyList()
+                    filterNote = null
+                    replyDraft = ""
+                    sessionError = null
+                    sessionNotice = "Settled and deleted locally."
+                    sessionBusy = false
+                }
+            }
+        }
+        small("Temporary conversation (deleted locally when settled). It cannot change memory — read-only search and capture-to-inbox only.")
+        if (settings.paymentMode) small(GeminiHandoverSession.PAYMENT_MODE_BLOCK, true)
         LivingButtons {
-            LivingButton(if (handing) "Handing over..." else "Hand over", primary = true) { launch() }
+            LivingButton(if (sessionBusy && sessionRef == null) "Starting..." else if (sessionRef != null) "Restart session" else "Start session", primary = true) { startSession() }
+            LivingButton(if (handing) "Opening..." else "Open Gemini app/web") { launch() }
             LivingButton("What this does") { help = !help }
         }
+        if (sessionRef != null) {
+            sessionLines.forEach { (fromUser, text) ->
+                Text(
+                    if (fromUser) "You: $text" else "Gemini: $text",
+                    style = LivingType.small,
+                    color = if (fromUser) look.text else look.accent,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+            filterNote?.let { small("Filtered before sending: $it.", true) }
+            LivingField(replyDraft, { replyDraft = it }, "Reply in this temporary chat")
+            LivingButtons {
+                LivingButton(if (sessionBusy) "Sending..." else "Send", primary = true) { sendReply() }
+                LivingButton("Speak", tone = LivingTone.NEUTRAL) {
+                    val ask = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        .putExtra(RecognizerIntent.EXTRA_PROMPT, "Reply to Gemini")
+                    noSpeech = runCatching { speechLauncher.launch(ask) }.isFailure
+                }
+                LivingButton("Settled") { settleAndDelete() }
+            }
+            if (noSpeech) small("This phone has no speech input. Type your reply instead.", true)
+        }
+        sessionError?.let { small(it, true) }
+        sessionNotice?.let { small(it) }
         if (help) HandOverHelp.LINES.forEach { small(it) }
         note?.let { small(it) }
     }
