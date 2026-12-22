@@ -86,7 +86,7 @@ object Overlay {
     private fun isWant(e: CatalogueEntry): Boolean = e.kinds.any { it in WANT_KINDS }
 
     private fun rotatedAltCodes(e: CatalogueEntry): List<String> =
-        if (e.code == null || e.code in e.altCodes) e.altCodes else e.altCodes + e.code
+        e.code?.let { if (it in e.altCodes) e.altCodes else e.altCodes + it } ?: e.altCodes
 
     private fun parseIds(raw: String?): Set<String> =
         raw.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
