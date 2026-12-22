@@ -324,3 +324,34 @@ While the orb is listening (it fills green) a green ring now pulses outward arou
 - **Search ranking & Move touch target (`app/src/main/java/com/kbhatiya999/jarvis/living/LivingPhoneData.kt`, `app/src/main/java/com/kbhatiya999/jarvis/living/LivingSearchPane.kt`):** `search()` fetches up to 50 hits from `memory.searchHere`, places non-archived hits before archived hits (preserving order within each group), and truncates to 25; the archived folder's borderless `Move` text sits in a 40 dp minimum-height touch target.
 - **`app/src/main/java/com/kbhatiya999/jarvis/living/AreasPane.kt`:** left in place (no non-shell repo-wide search available in this edit-only pass to verify every reference across tests and handover docs).
 - Not compiled or run here (file edits only).
+
+## 92/3.32 Places open inward, and a clear way to leave
+
+The owner: the slide went out and then further out; it should go out and then come back in, and there was no obvious way to leave. Replaces
+the ring 1 / ring 2 geometry of 1.2 and 2.1 and the sector lock of 3.3. `ThumbOrb.kt`:
+- **Verbs** stand on the outer ring (`VERB_R`, 252 dp). Past `VERB_PICK` (214 dp) the thumb picks one.
+- **Places** of the picked verb stand between the verbs and the orb in a grid two wide (`placesAt`), so chips cannot overlap. Coming back in
+  keeps the verb and lights the place nearest the thumb (within 58 dp). To change verb, go back out.
+- **Landing:** letting go on a lit place opens it; letting go still out on a verb opens the place last used there.
+- **Leaving:** the orb shows ✕ while the arc is open. Letting go on it (60 dp), or anywhere nothing is lit, does nothing. The top line says
+  which of the two a release will do.
+- **Lists (2.1):** resting on a place with `›` swaps the arc for its list, stacked above the orb; up scrubs it, a slide 76 dp to the side
+  returns to the places.
+
+## 92/3.33 A longer hold before anything moves
+
+The owner moved the orb by mistake. A hold still captures from 450 ms (first buzz), but the orb moves only after `MOVE_HOLD_MS` (1.2 s, second
+buzz). A pause and then a slide before the second buzz is an ordinary slide (arc, back or along). The orbit line needs 1 s (was 350 ms,
+`ORBIT_HOLD_MS`). Code: `ThumbOrb.kt`.
+
+## 92/3.34 A second orb for quiet and listening modes
+
+The owner wanted to quieten Jarvis in an office or a public place without going through the arc.
+- **The orb (`ModeOrb.kt`):** 48 dp on the left, level with the main orb, labelled Off, Active, Hyper or Quiet. A tap opens a card: quiet for
+  1 hour, till 6 pm or till 7 am (or Sound on), Listening Off / Active / Hyper, Payment mode, Close. Tapping outside or Back also leaves it
+  unchanged; a slide on the orb does nothing. It moves like the main orb (second buzz), saved as `mode_dx` / `mode_dy`; "Put it back" resets
+  it. It hides while the arc is open.
+- **What quiet holds (`QuietMode.kt`):** choosing it cuts off what is sounding and ends an open talk. While it lasts there are no chimes
+  (`ActiveModeService.chime`), no coach lines (`CueAudio`), and nothing spoken unasked (`cantSpeak`, `allowedNow`), so your own reminders
+  arrive as notifications. A talk you start yourself is still answered aloud. A quiet set by voice counts the same.
+- **Test:** `QuietModeGuardTest`.

@@ -365,7 +365,7 @@ class ActiveModeService : Service() {
 
     /** Plays [kind] unless chimes are turned off; [done] runs either way. */
     private fun chime(kind: Chime.Kind, done: () -> Unit = {}) {
-        if (jarvis.active.chimes) Chime.play(kind, done) else done()
+        if (jarvis.active.chimes && !QuietMode.on(this)) Chime.play(kind, done) else done() // 92/3.34
     }
 
     /**
@@ -582,6 +582,7 @@ class ActiveModeService : Service() {
     private fun cantSpeak(): String? {
         if (jarvis.apiKey.value == null) return "no API key"
         if (AndroidPlatform.payment) return "payment mode is on" // 107/1.1 Payment mode: nothing listens
+        if (QuietMode.on(this)) return "you asked for quiet" // 92/3.34 not aloud: the agent notifies instead
         val audio = getSystemService(AudioManager::class.java)
         val inCall = CallPath.otherCall(audio)
         if (audio.mode == AudioManager.MODE_RINGTONE || (inCall && !jarvis.active.speakOnCalls)) {
@@ -680,6 +681,7 @@ class ActiveModeService : Service() {
             return false
         }
         if (AndroidPlatform.payment) return no("payment mode is on") // 107/1.1 Payment mode: nothing listens
+        if (QuietMode.on(this)) return no("you asked for quiet") // 92/3.34
         if (!jarvis.active.allowed(Calendar.getInstance().get(Calendar.HOUR_OF_DAY), ignoreCooldown)) return no("cooldown, quiet hours or turned off")
         // Android-only checks: calls, silent mode, Do Not Disturb, lock screen, the phone app itself.
         val audio = getSystemService(AudioManager::class.java)

@@ -415,6 +415,8 @@ fun LivingShell(vm: JarvisViewModel) {
                         }
                     },
                 )
+                // 92/3.34 the second orb: quiet and listening, apart from the orb you navigate with
+                ModeOrb(vm, orbit, wide, onPayment = { paymentOpen = true })
             }
             if (settingsOpen) Box(Modifier.align(Alignment.BottomCenter)) { LivingSettingsSheet(vm, { settingsOpen = false }) }
             // 107/1.1 Payment mode: a quiet chip while it is on (tap for Exit and +30 min), and the one question

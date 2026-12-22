@@ -191,3 +191,9 @@ never meets a screen without controls. An installed pack with a built-in persona
 - **Why:** Payment and banking apps misbehave while Jarvis listens, reads windows or draws. The owner wants one clear way to make it harmless, and one gate for turning things back on.
 - **Retired:** Nothing yet. Stealth mode is to be unmade after this (`107/2.1F`). The Google routine is not an exit from Payment mode.
 
+
+### ADR-024 · Quiet means no sound of Jarvis's own (`92/3.34`)
+- **Date:** 2026-12-22
+- **Decision:** A requested quiet also holds chimes, coach lines and spoken reminders the person set (they arrive as notifications). A talk the person starts is still answered aloud. It has its own orb, separate from the navigation orb.
+- **Why:** The owner needs one tap that is safe in an office or a public place; before, quiet only held unprompted talks.
+- **Retired:** Reminders speaking aloud during a requested quiet.

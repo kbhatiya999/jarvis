@@ -32,6 +32,7 @@ object CueAudio {
 
     fun play(context: Context, personaId: String, cue: Cue) {
         if (!com.kbhatiya999.jarvis.AndroidPlatform.jarvis(context).memory.settings.stageSound) return
+        if (com.kbhatiya999.jarvis.QuietMode.on(context)) return // 92/3.34
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL || audio.isMusicActive) return
         val file = PersonaPacks.art(context, personaId, cue.purpose).audio ?: return
@@ -39,5 +40,10 @@ object CueAudio {
             player?.release()
             player = MediaPlayer().apply { setDataSource(file.absolutePath); setOnCompletionListener { it.release(); if (player === it) player = null }; prepare(); start() }
         }
+    }
+
+    fun stop() {
+        runCatching { player?.release() }
+        player = null
     }
 }

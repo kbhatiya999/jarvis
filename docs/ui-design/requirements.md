@@ -23,16 +23,20 @@ fingers together go Day → Week → Month, apart go back. Horizons is one list.
 One orb sits low on the right, under a right thumb, above Android's gesture bar: **tap** talk, **double-tap** search all four PARA pillars
 (Archive too), **hold** capture, **slide up** the arc, **slide down** back (page → screen → Today; on Calendar Week/Month → Day → today),
 **slide sideways** move along (days on Calendar, lifting the thumb for weeks then months; pages elsewhere). The arc's ring 1 is the GTD
-verbs plus PARA and Jarvis, with counts (In-Tray, stalled projects); sliding further shows a sector's places; the arc turns to fit wherever the orb is, so no place is cut off (92/3.12), and its places stay above the flat band: only a nearly flat slide (within 20°) moves along, anything steeper is the arc (up) or back (down) (92/3.13); release to land, back to the
-orb to cancel; a sector reopens where you last were. Once the thumb is past ring 1 its sector is locked; back toward the orb to change it
-(92/3.3). The orb sits about a thumb's width above the gesture bar; hold it until it buzzes and drag to move it, and Settings can put it
-back (92/3.2). **The orbit (92/3.10, 3.11):** moving along (days, pages, contexts, review steps) is done by sliding the orb
+verbs plus PARA and Jarvis, with counts (In-Tray, stalled projects). **Out, then in (92/3.32):** slide out to a verb and its places open
+between it and the orb; come back in onto one and release. Releasing out on the verb opens the place last used there; releasing on the orb
+(it shows ✕), or where nothing is lit, leaves. The arc turns to fit wherever the orb is, so no verb is cut off (92/3.12), and the verbs stay
+above the flat band: only a nearly flat slide (within 20°) moves along, anything steeper is the arc (up) or back (down) (92/3.13). The orb
+sits about a thumb's width above the gesture bar; hold it to the **second** buzz and drag to move it (92/3.33), and Settings can put it back
+(92/3.2). **A second orb (92/3.34)** on the left holds quiet and listening: a tap opens a card (quiet 1 hour / till 6 pm / till 7 am, Off /
+Active / Hyper, Payment mode), and tapping outside leaves it unchanged. Quiet means no sound of Jarvis's own: no chimes, coach lines or
+anything spoken unasked; reminders become notifications. **The orbit (92/3.10, 3.11):** moving along (days, pages, contexts, review steps) is done by sliding the orb
 sideways (lift for weeks, then months) or along a thin arc (92/3.11), which travels with the orb even after you move it. By default it runs from edge to edge across the screen and passes just above the orb.
 One finger slides along it (clockwise forward, counter-clockwise back; pull out past the line for weeks, then months). Hold one finger
 on the line until it buzzes and drag to move it; two fingers on the line pinch to resize it and twist to rotate it. It stays where you
 leave it, and Settings can put it back. Taps and drags across the line still reach the screen. Every step ticks. Down is always back, never "up a level"; altitude links (Project →
-Area → Goal) are taps on the item. **Ring 3 (92/2.1):** rest on a place with a list (`›`) and the list stands beside it; up and
-down scrub it: contexts under Engage › Next, H5–H1 under Reflect › Horizons, recently opened folders under each PARA pillar.
+Area → Goal) are taps on the item. **Lists (92/2.1):** rest on a place with a list (`›`) and the list takes over above the orb; up
+scrubs it: contexts under Engage › Next, H5–H1 under Reflect › Horizons, recently opened folders under each PARA pillar.
 **Reflect** holds Weekly review, Projects (every active project flat: ★ focus, Stalled with "+ Next action", Add note makes the PARA
 folder, filters at the bottom), Horizons, Someday, Day plan (anchors, free windows and fixed appointments; overlap warnings collapse to one tappable summary line, internal ids stay hidden, and routines have no Done buttons — those live in Engage › Checklists; 92/3.25) and Journal (92/2.3). **In-Tray** is forward only and "Do it now · under 2 min"
 comes first (92/2.2). **PARA** has one compact "Search all four, Archive included" row above the four-pillar pager (not floating beside the orb; 92/3.27). **Engage:** sideways walks the contexts; a row slid right is
