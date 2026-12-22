@@ -196,6 +196,18 @@ class Memory internal constructor(
 
     /** 16/3.4: the app's one write, a Capture into the inbox. */
     val captures: CaptureWriter = InboxWriter(graph, queue)
+
+    /** 130/1.1 Write-command ports (D5 / A3), backed by the Neo4j adapters over the walled [graph] and [queue]. */
+    internal val tierACommands: com.kbhatiya999.jarvis.domain.TierACommandPort =
+        com.kbhatiya999.jarvis.core.memory.neo4j.Neo4jTierACommands(graph, queue)
+    internal val v2Commands: com.kbhatiya999.jarvis.domain.V2GtdCommandPort =
+        com.kbhatiya999.jarvis.core.memory.neo4j.Neo4jV2GtdCommands(graph, queue)
+    internal val itemMutationCommands: com.kbhatiya999.jarvis.domain.ItemMutationCommandPort =
+        com.kbhatiya999.jarvis.core.memory.neo4j.Neo4jItemMutationCommands(graph, queue)
+    internal val planningCommands: com.kbhatiya999.jarvis.domain.PlanningCommandPort =
+        com.kbhatiya999.jarvis.core.memory.neo4j.Neo4jPlanningCommands(graph, queue)
+    internal val memoryWrites: com.kbhatiya999.jarvis.domain.MemoryWritePort =
+        com.kbhatiya999.jarvis.core.memory.neo4j.Neo4jMemoryWrites(graph, queue)
     // Every call to a model leaves a record (time, answered or why not): the ranking follows what was seen.
     /** The last model calls with their whole prompts and sizes, to read what filled a request (Settings, Help, Model calls). */
     val callLog = CallLog(jarvis.platform)
@@ -458,6 +470,7 @@ class Memory internal constructor(
         QueueFlushUseCase(
             graph = graph,
             queue = queue,
+            memoryWrites = memoryWrites,
             journalEntries = journalEntries,
             isGraphReady = { settings.neo4jConfigured && settings.graphReady },
             isWall = { wall },
@@ -808,11 +821,17 @@ class Memory internal constructor(
             val id = com.kbhatiya999.jarvis.core.memory.local.SaidWords.newId()
             val about = settings.talkAbout().filter { it.second >= g.first().at - Talks.GAP_MS && it.second <= g.last().at + Talks.IDLE_MS }.map { it.first }.distinct()
             val source = hint ?: if (t.kind == ThreadKind.VOICE) (if (g.first().fromUser) "voice" else "wake") else Talks.source(g)
-            val b = Templates.bind(
-                SkillParts.SHAPE_TALK, currentWorkingSet()?.tz ?: jarvis.agent.clock.zoneName(), "phone",
-                mapOf("started" to g.first().at, "ended" to g.last().at, "source" to source, "summary" to Talks.summary(g), "lines" to Talks.linesOf(g), "about" to about), ids = listOf(id),
+            memoryWrites.recordTalkTranscript(
+                id = id,
+                timeZone = currentWorkingSet()?.tz ?: jarvis.agent.clock.zoneName(),
+                startedMs = g.first().at,
+                endedMs = g.last().at,
+                source = source,
+                summary = Talks.summary(g),
+                lines = Talks.linesOf(g),
+                aboutIds = about,
+                nowMs = now,
             )
-            queue.add(com.kbhatiya999.jarvis.core.memory.local.QueuedWrite(id, "talk", b.statement, b.params, now))
             jarvis.chats.recordedThrough(t.id, g.last().at)
             settings.talksWrittenUntil = maxOf(settings.talksWrittenUntil, g.last().at)
             lastTalkId = id; lastTalkEnd = g.last().at; wrote = true

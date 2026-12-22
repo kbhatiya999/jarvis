@@ -1,6 +1,8 @@
 package com.kbhatiya999.jarvis.core.memory
 
 import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
+import com.kbhatiya999.jarvis.core.memory.neo4j.toDomainPatch
+import com.kbhatiya999.jarvis.domain.CommandResult
 import com.kbhatiya999.jarvis.core.memory.local.Intention
 import com.kbhatiya999.jarvis.core.memory.local.ChangeStatus
 import com.kbhatiya999.jarvis.core.memory.local.ChangeTarget
@@ -87,21 +89,10 @@ internal fun Memory.blockItemImpl(id: String, title: String, blocker: String, do
     scope.launch {
         val msg = "Blocked on “$title” (id $id): create Obstacle \"$what\" and link (Obstacle)-[:BLOCKS]->(w)."
         if (!wall && settings.neo4jConfigured && settings.graphReady) {
-            try {
-                graph.run(
-                    "MATCH (w:Want {id: \$id}) CREATE (o:Obstacle:Note {id: randomUUID(), title: \$what, status: 'active', created_at: datetime({timezone: \$tz}), updated_at: datetime({timezone: \$tz}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) CREATE (o)-[:BLOCKS]->(w) CREATE (ev:Event {id: randomUUID(), type: 'transition', title: 'blocked by: ' + \$what, at: datetime({timezone: \$tz}), created_at: datetime({timezone: \$tz}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) CREATE (ev)-[:ABOUT]->(w) RETURN o.id AS id",
-                    kotlinx.serialization.json.buildJsonObject {
-                        put("id", JsonPrimitive(id))
-                        put("what", JsonPrimitive(what))
-                        put("tz", JsonPrimitive(currentWorkingSet()?.tz ?: jarvis.agent.clock.zoneName()))
-                    },
-                )
+            val tz = currentWorkingSet()?.tz ?: jarvis.agent.clock.zoneName()
+            if (planningCommands.recordBlocker(id, what, tz)) {
                 done("Noted blocker for “$title”: “$what”.")
                 return@launch
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Fall back cleanly to queuing a Note if Neo4j is unreachable.
             }
         }
         val capId = capture(msg, Source.TEXT, idWhenQueued = true)
@@ -409,37 +400,15 @@ internal suspend fun Memory.setHorizonImpl(itemQueryOrId: String, horizon: Strin
     }
 
     if (!wall) {
-        val sets = buildList {
-            add("w.horizon = \$to")
-            if (effectiveBand != null) add("w.time_anchor = \$band")
-            if (atMs != null && atMs > now) {
-                add("w.next_nudge_at = datetime({epochMillis: \$atMs})")
-                if (bandEndMs != null) add("w.window_end = datetime({epochMillis: \$winEnd})")
-            }
-            add("w.updated_at = datetime({epochMillis: \$now})")
-        }.joinToString(", ")
-        val nudgeClause = if (atMs != null && atMs > now) {
-            " CREATE (ne:Event {id: randomUUID(), type: 'nudge_planned', action: coalesce(w.nudge_action, 'check-in'), title: coalesce(\$band, \$to), due_at: datetime({epochMillis: \$atMs}), at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) CREATE (ne)-[:ABOUT]->(w)"
-        } else ""
-        val cypher = "MATCH (w:Want {id: \$id}) SET $sets CREATE (ev:Event {id: randomUUID(), type: 'transition', title: \$why, at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) CREATE (ev)-[:ABOUT]->(w)$nudgeClause RETURN w.id AS id"
-        val params = kotlinx.serialization.json.buildJsonObject {
-            put("id", JsonPrimitive(candidate.id))
-            put("to", JsonPrimitive(toHorizon))
-            put("why", JsonPrimitive(why))
-            effectiveBand?.let { put("band", JsonPrimitive(it.wire)) }
-            if (atMs != null && atMs > now) {
-                put("atMs", JsonPrimitive(atMs))
-                bandEndMs?.let { put("winEnd", JsonPrimitive(it)) }
-            }
-            put("now", JsonPrimitive(now))
-        }
-        try {
-            graph.run(cypher, params, write = true)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            queue.add(com.kbhatiya999.jarvis.core.memory.local.QueuedWrite("horizon:${candidate.id}", "horizon", cypher, params, now))
-        }
+        planningCommands.moveHorizonWithBand(
+            itemId = candidate.id,
+            toHorizon = toHorizon,
+            band = effectiveBand?.wire,
+            atMs = atMs,
+            bandEndMs = bandEndMs,
+            why = why,
+            nowMs = now,
+        )
         val synth = PhoneChange(changeId, now, ChangeKind.REORG, target, values, why, sourceLabel)
         patchWs { cur ->
             com.kbhatiya999.jarvis.core.memory.local.Overlay.apply(cur, listOf(synth), now, catalogueItems(), jarvis.agent.clock::localDate).view
@@ -494,24 +463,27 @@ private suspend fun Memory.writeHorizonDirect(
     val spec = DirectKnob.Spec(summary = why, newHorizon = horizon)
     if (!TieredWall.canApplyDirectNode(itemId, spec, entry)) return false
     val t0 = now
-    val w = TieredWall.buildDirectNodeWrite(
-        changeId = "tier-a:horizon:$itemId:$t0",
-        itemId = itemId,
-        title = title,
-        targetKind = ParaTree.kindOf(entry),
-        visibility = entry.visibility,
-        source = source,
-        why = why,
-        spec = spec,
-        nowMs = t0,
-    )
-    return try {
-        graph.run(w.statement, w.params, write = true).rows.isNotEmpty()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        JarvisLog.w("TieredWall", "Tier A horizon write failed for $itemId; kept for Gemini", e)
-        false
+    return when (
+        val res = tierACommands.updateItemFields(
+            changeId = "tier-a:horizon:$itemId:$t0",
+            itemId = itemId,
+            title = title,
+            targetKind = ParaTree.kindOf(entry),
+            visibility = entry.visibility,
+            source = source,
+            why = why,
+            patch = spec.toDomainPatch(),
+            nowMs = t0,
+            sendNow = true,
+            queueOnFailure = false,
+        )
+    ) {
+        is CommandResult.Applied -> true
+        is CommandResult.Failed -> {
+            JarvisLog.w("TieredWall", "Tier A horizon write failed for $itemId; kept for Gemini (${res.errorMessage})")
+            false
+        }
+        CommandResult.NotFound, CommandResult.Refused, is CommandResult.Queued -> false
     }
 }
 
@@ -527,14 +499,7 @@ internal fun Memory.voiceSetHorizonImpl(itemQueryOrId: String, horizon: String, 
 internal suspend fun Memory.backfillWantCodesImpl(): Int {
     if (!settings.neo4jConfigured || !settings.graphReady) return 0
     val tz = currentWorkingSet()?.tz ?: jarvis.agent.clock.zoneName()
-    var total = 0
-    val params = buildJsonObject { put("tz", JsonPrimitive(tz)) }
-    for (q in WantCode.backfillQueries()) {
-        val r = graph.run(q, params, write = true)
-        val n = r.rows.firstOrNull()?.let { row -> r.fields.zip(row).toMap()["assigned"] as? JsonPrimitive }?.contentOrNull?.toIntOrNull() ?: 0
-        total += n
-    }
-    return total
+    return planningCommands.backfillItemCodes(tz)
 }
 
 /**
@@ -826,43 +791,33 @@ internal fun Memory.livingApplyDirectImpl(
     if (cancelTimer || markDone) {
         jarvis.agent.timedReminders.cancelForAbout(cleanId)
     }
-    val w = TieredWall.buildDirectNodeWrite(
-        changeId = changeId,
-        itemId = cleanId,
-        title = e.title,
-        targetKind = kind,
-        visibility = e.visibility,
-        source = "living",
-        why = spec.summary,
-        spec = spec,
-        nowMs = t0,
-    )
     recomputeView()
     planNextWake()
     scope.launch {
-        if (!settings.neo4jConfigured || !settings.graphReady) {
-            queue.add(w)
-            return@launch
-        }
-        try {
-            val res = graph.run(w.statement, w.params, write = true)
-            if (res.rows.isEmpty() && synth != null) {
+        val sendNow = settings.neo4jConfigured && settings.graphReady
+        when (
+            val res = tierACommands.updateItemFields(
+                changeId = changeId,
+                itemId = cleanId,
+                title = e.title,
+                targetKind = kind,
+                visibility = e.visibility,
+                source = "living",
+                why = spec.summary,
+                patch = spec.toDomainPatch(),
+                nowMs = t0,
+                sendNow = sendNow,
+                queueOnFailure = true,
+            )
+        ) {
+            is CommandResult.Applied, is CommandResult.Failed -> Unit
+            CommandResult.NotFound, CommandResult.Refused -> if (synth != null) {
                 changes.add(synth)
                 recomputeView()
                 schedulePhoneSend()
             }
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (ex: Exception) {
-            if (ex is GraphException && !ex.unreachable && ex.message == WalledGraph.REFUSAL) {
-                if (synth != null) {
-                    changes.add(synth)
-                    recomputeView()
-                    schedulePhoneSend()
-                }
-            } else {
-                if (ex is GraphException && ex.unreachable) graphDownAt = t0
-                queue.add(w)
+            is CommandResult.Queued -> if (sendNow && res.unreachable) {
+                graphDownAt = t0
             }
         }
     }
@@ -971,18 +926,6 @@ internal fun Memory.livingCreateAppointmentImpl(
     val cleanRepeat = CalendarSchedule.normalizeRepeat(repeat)
     val cleanPrep = prepLeadMin?.takeIf { it > 0 }
     val changeId = "tier-a:appt:create:$apptId:$t0"
-    val w = TieredWall.buildCreateAppointmentWrite(
-        changeId = changeId,
-        appointmentId = apptId,
-        title = cleanTitle,
-        startsMs = startsMs,
-        endsMs = cleanEnds,
-        repeat = cleanRepeat,
-        prepLeadMin = cleanPrep,
-        visibility = "normal",
-        source = "calendar",
-        nowMs = t0,
-    )
     val rowObj = appointmentJsonObj(apptId, cleanTitle, startsMs, cleanEnds, cleanPrep, cleanRepeat, "normal", null)
     patchWs { cur ->
         val existing = cur.list("appointments").filterNot { apptIdOf(it) == apptId }
@@ -1015,7 +958,21 @@ internal fun Memory.livingCreateAppointmentImpl(
     ))
     recomputeView()
     planNextWake()
-    launchDirectAppointmentWrite(w, t0)
+    launchDirectTierACommand(t0) { sendNow ->
+        tierACommands.createAppointment(
+            changeId = changeId,
+            appointmentId = apptId,
+            title = cleanTitle,
+            startsMs = startsMs,
+            endsMs = cleanEnds,
+            repeat = cleanRepeat,
+            prepLeadMin = cleanPrep,
+            visibility = "normal",
+            source = "calendar",
+            nowMs = t0,
+            sendNow = sendNow,
+        )
+    }
     return apptId
 }
 
@@ -1038,18 +995,6 @@ internal fun Memory.livingMoveAppointmentImpl(
     val cleanRepeat = CalendarSchedule.normalizeRepeat(repeat)
     val cleanPrep = prepLeadMin?.takeIf { it > 0 }
     val changeId = "tier-a:appt:move:$cleanId:$t0"
-    val w = TieredWall.buildMoveAppointmentWrite(
-        changeId = changeId,
-        appointmentId = cleanId,
-        title = title,
-        startsMs = startsMs,
-        endsMs = cleanEnds,
-        repeat = cleanRepeat,
-        prepLeadMin = cleanPrep,
-        visibility = vis,
-        source = "calendar",
-        nowMs = t0,
-    )
     val rowObj = appointmentJsonObj(cleanId, title, startsMs, cleanEnds, cleanPrep, cleanRepeat, vis, wsAppt?.code)
     patchWs { cur ->
         val existing = cur.list("appointments").filterNot { apptIdOf(it) == cleanId }
@@ -1072,7 +1017,21 @@ internal fun Memory.livingMoveAppointmentImpl(
     ))
     recomputeView()
     planNextWake()
-    launchDirectAppointmentWrite(w, t0)
+    launchDirectTierACommand(t0) { sendNow ->
+        tierACommands.moveAppointment(
+            changeId = changeId,
+            appointmentId = cleanId,
+            title = title,
+            startsMs = startsMs,
+            endsMs = cleanEnds,
+            repeat = cleanRepeat,
+            prepLeadMin = cleanPrep,
+            visibility = vis,
+            source = "calendar",
+            nowMs = t0,
+            sendNow = sendNow,
+        )
+    }
     return true
 }
 
@@ -1086,14 +1045,6 @@ internal fun Memory.livingCancelAppointmentImpl(id: String): Boolean {
     val vis = cat?.visibility ?: wsAppt?.visibility ?: hAppt?.visibility ?: "normal"
     val t0 = jarvis.platform.nowMillis()
     val changeId = "tier-a:appt:cancel:$cleanId:$t0"
-    val w = TieredWall.buildCancelAppointmentWrite(
-        changeId = changeId,
-        appointmentId = cleanId,
-        title = title,
-        visibility = vis,
-        source = "calendar",
-        nowMs = t0,
-    )
     patchWs { cur ->
         val kept = cur.list("appointments").filterNot { apptIdOf(it) == cleanId }
         cur.copy(sections = JsonObject(cur.sections + ("appointments" to kotlinx.serialization.json.JsonArray(kept))))
@@ -1108,7 +1059,17 @@ internal fun Memory.livingCancelAppointmentImpl(id: String): Boolean {
     jarvis.agent.timedReminders.cancelForAbout(cleanId)
     recomputeView()
     planNextWake()
-    launchDirectAppointmentWrite(w, t0)
+    launchDirectTierACommand(t0) { sendNow ->
+        tierACommands.cancelAppointment(
+            changeId = changeId,
+            appointmentId = cleanId,
+            title = title,
+            visibility = vis,
+            source = "calendar",
+            nowMs = t0,
+            sendNow = sendNow,
+        )
+    }
     return true
 }
 
@@ -1147,24 +1108,15 @@ private fun Memory.updateHorizonAppointment(
     com.kbhatiya999.jarvis.core.memory.local.Horizon.saveHorizon(jarvis.platform, nextHorizon)
 }
 
-private fun Memory.launchDirectAppointmentWrite(
-    w: com.kbhatiya999.jarvis.core.memory.local.QueuedWrite,
+private fun Memory.launchDirectTierACommand(
     t0: Long,
+    send: suspend (sendNow: Boolean) -> CommandResult,
 ) {
     scope.launch {
-        if (!settings.neo4jConfigured || !settings.graphReady) {
-            queue.add(w)
-            return@launch
-        }
-        try {
-            graph.run(w.statement, w.params, write = true)
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (ex: Exception) {
-            if (ex is GraphException && ex.unreachable) graphDownAt = t0
-            if (!(ex is GraphException && !ex.unreachable && ex.message == WalledGraph.REFUSAL)) {
-                queue.add(w)
-            }
+        val sendNow = settings.neo4jConfigured && settings.graphReady
+        val res = send(sendNow)
+        if (sendNow && res is CommandResult.Queued && res.unreachable) {
+            graphDownAt = t0
         }
     }
 }
@@ -1201,21 +1153,23 @@ internal fun Memory.livingUpdateChecklistBodyImpl(id: String, body: String, why:
     val entry = projectedCatalogue().firstOrNull { it.id == cleanId } ?: return false
     if (!TieredWall.canApplyDirectChecklist(cleanId, entry)) return false
     val t0 = jarvis.platform.nowMillis()
-    val w = TieredWall.buildDirectChecklistBodyWrite(
-        changeId = "tier-a:checklist:$cleanId:$t0",
-        noteId = cleanId,
-        title = entry.title,
-        body = body,
-        visibility = entry.visibility,
-        source = "lists",
-        why = why,
-        nowMs = t0,
-    )
     patchCatalogue { cur ->
         cur.map { c -> if (c.id == cleanId) c.copy(body = body.take(500), updatedMs = t0) else c }
     }
     recomputeView()
-    launchDirectAppointmentWrite(w, t0)
+    launchDirectTierACommand(t0) { sendNow ->
+        tierACommands.updateChecklistBody(
+            changeId = "tier-a:checklist:$cleanId:$t0",
+            noteId = cleanId,
+            title = entry.title,
+            body = body,
+            visibility = entry.visibility,
+            source = "lists",
+            why = why,
+            nowMs = t0,
+            sendNow = sendNow,
+        )
+    }
     return true
 }
 

@@ -1,6 +1,8 @@
 package com.kbhatiya999.jarvis.core.memory
 
 import com.kbhatiya999.jarvis.core.memory.Memory.EditNowResult
+import com.kbhatiya999.jarvis.core.memory.neo4j.toDomainPatch
+import com.kbhatiya999.jarvis.domain.CommandResult
 import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
 import com.kbhatiya999.jarvis.core.memory.local.Intention
 import com.kbhatiya999.jarvis.core.memory.local.ChangeStatus
@@ -244,42 +246,39 @@ internal suspend fun Memory.setItemFitImpl(id: String, fit: String): EditNowResu
     val spec = DirectKnob.Spec(summary = "context @$cleanFit", fit = cleanFit)
     if (wall && TieredWall.canApplyDirectNode(id, spec, entry) && settings.neo4jConfigured && settings.graphReady && entry != null) {
         val t0 = jarvis.platform.nowMillis()
-        val w = TieredWall.buildDirectNodeWrite(
-            changeId = "tier-a:fit:$id:$t0",
-            itemId = id,
-            title = entry.title,
-            targetKind = ParaTree.kindOf(entry),
-            visibility = entry.visibility,
-            source = "app",
-            why = spec.summary,
-            spec = spec,
-            nowMs = t0,
-        )
         var fallbackToTierB = false
-        try {
-            val res = graph.run(w.statement, w.params, write = true)
-            val elapsedMs = (jarvis.platform.nowMillis() - t0).coerceAtLeast(1L)
-            if (res.rows.isNotEmpty()) {
+        when (
+            val res = tierACommands.updateItemFields(
+                changeId = "tier-a:fit:$id:$t0",
+                itemId = id,
+                title = entry.title,
+                targetKind = ParaTree.kindOf(entry),
+                visibility = entry.visibility,
+                source = "app",
+                why = spec.summary,
+                patch = spec.toDomainPatch(),
+                nowMs = t0,
+                sendNow = true,
+                queueOnFailure = true,
+            )
+        ) {
+            is CommandResult.Applied -> {
+                val elapsedMs = (jarvis.platform.nowMillis() - t0).coerceAtLeast(1L)
                 patchLocalNodeFit(id, cleanFit, t0)
                 recomputeView()
                 planNextWake()
-                val syncVer = (res.rows.firstOrNull()?.getOrNull(1) as? JsonPrimitive)?.longOrNull
-                JarvisLog.i("TieredWall", "Tier A set_fit $id -> @$cleanFit in ${elapsedMs}ms (sync=$syncVer) -> :PhoneChange(applied)")
+                JarvisLog.i("TieredWall", "Tier A set_fit $id -> @$cleanFit in ${elapsedMs}ms (sync=${res.syncVersion}) -> :PhoneChange(applied)")
                 jarvis.chats.note(Message.ROUTE, "tier A direct write · ${entry.code ?: entry.title} · @$cleanFit (${elapsedMs}ms)")
                 return EditNowResult(true, "Updated context of “${entry.title}” to @$cleanFit (${elapsedMs}ms).")
             }
-            fallbackToTierB = true
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (e is GraphException && !e.unreachable && e.message == WalledGraph.REFUSAL) {
+            CommandResult.NotFound, CommandResult.Refused, is CommandResult.Failed -> {
                 fallbackToTierB = true
-            } else {
+            }
+            is CommandResult.Queued -> {
                 patchLocalNodeFit(id, cleanFit, t0)
                 recomputeView()
                 planNextWake()
-                queue.add(w)
-                JarvisLog.w("TieredWall", "Tier A set_fit offline for $id; queued direct write", e)
+                JarvisLog.w("TieredWall", "Tier A set_fit offline for $id; queued direct write (${res.errorMessage})")
                 jarvis.chats.note(Message.ROUTE, "tier A queued offline · ${entry.code ?: entry.title} · @$cleanFit")
                 return EditNowResult(true, "Saved @$cleanFit locally and queued direct sync.")
             }
@@ -294,16 +293,7 @@ internal suspend fun Memory.setItemFitImpl(id: String, fit: String): EditNowResu
         arg = ReorgRequest.Arg(fit = cleanFit),
         why = "context @$cleanFit",
         fallbackFeature = Contract.F_ITEM_CODES,
-        queueKind = "set_fit",
-        directCypher = "MATCH (w:Want {id: \$id}) SET w.fit = \$to, w.updated_at = datetime({epochMillis: \$now}) " +
-            "CREATE (ev:Event {id: randomUUID(), type: 'transition', title: \$why, at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) " +
-            "CREATE (ev)-[:ABOUT]->(w) RETURN w.id AS id",
-        directParams = kotlinx.serialization.json.buildJsonObject {
-            put("id", JsonPrimitive(id))
-            put("to", JsonPrimitive(cleanFit))
-            put("why", JsonPrimitive("context @$cleanFit"))
-            put("now", JsonPrimitive(now))
-        },
+        directWrite = { itemMutationCommands.setFit(id, cleanFit, "context @$cleanFit", now) },
         replyText = "Updated context of “%s” to @$cleanFit.",
     )
 }
@@ -320,43 +310,40 @@ internal suspend fun Memory.markAreaReviewedImpl(areaId: String, source: String 
     if (!TieredWall.canApplyDirectAreaReviewed(areaId, entry)) {
         return EditNowResult(false, "Area cannot be stamped right now.")
     }
-    val w = TieredWall.buildDirectAreaReviewedWrite(
-        changeId = "tier-a:area-review:$areaId:$t0",
-        areaId = areaId,
-        title = entry.title,
-        visibility = entry.visibility,
-        source = source,
-        why = "Area “${entry.title}” marked reviewed",
-        nowMs = t0,
-    )
-    if (!settings.neo4jConfigured || !settings.graphReady) {
-        queue.add(w)
-        JarvisLog.i("TieredWall", "Tier A mark_area_reviewed queued locally (Neo4j unready) for $areaId")
-        return EditNowResult(true, "Marked “${entry.title}” reviewed locally and queued direct sync.")
-    }
-    return try {
-        val res = graph.run(w.statement, w.params, write = true)
-        val elapsedMs = (jarvis.platform.nowMillis() - t0).coerceAtLeast(1L)
-        if (res.rows.isNotEmpty()) {
-            val syncVer = (res.rows.firstOrNull()?.getOrNull(1) as? JsonPrimitive)?.longOrNull
-            JarvisLog.i("TieredWall", "Tier A mark_area_reviewed $areaId in ${elapsedMs}ms (sync=$syncVer) -> :PhoneChange(applied)")
+    val sendNow = settings.neo4jConfigured && settings.graphReady
+    return when (
+        val res = tierACommands.markAreaReviewed(
+            changeId = "tier-a:area-review:$areaId:$t0",
+            areaId = areaId,
+            title = entry.title,
+            visibility = entry.visibility,
+            source = source,
+            why = "Area “${entry.title}” marked reviewed",
+            nowMs = t0,
+            sendNow = sendNow,
+        )
+    ) {
+        is CommandResult.Applied -> {
+            val elapsedMs = (jarvis.platform.nowMillis() - t0).coerceAtLeast(1L)
+            JarvisLog.i("TieredWall", "Tier A mark_area_reviewed $areaId in ${elapsedMs}ms (sync=${res.syncVersion}) -> :PhoneChange(applied)")
             jarvis.chats.note(Message.ROUTE, "tier A area reviewed · ${entry.title} (${elapsedMs}ms)")
             EditNowResult(true, "Marked “${entry.title}” reviewed (${elapsedMs}ms).")
-        } else {
-            EditNowResult(false, "Area “${entry.title}” was not found in Neo4j.")
         }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        if (e is GraphException && !e.unreachable && e.message == WalledGraph.REFUSAL) {
-            JarvisLog.w("TieredWall", "Tier A mark_area_reviewed blocked by wall for $areaId", e)
+        CommandResult.NotFound -> EditNowResult(false, "Area “${entry.title}” was not found in Neo4j.")
+        CommandResult.Refused -> {
+            JarvisLog.w("TieredWall", "Tier A mark_area_reviewed blocked by wall for $areaId")
             EditNowResult(false, "Could not mark “${entry.title}” reviewed right now.")
-        } else {
-            queue.add(w)
-            JarvisLog.w("TieredWall", "Tier A mark_area_reviewed offline for $areaId; queued direct write", e)
-            jarvis.chats.note(Message.ROUTE, "tier A queued offline · ${entry.title} · mark_area_reviewed")
+        }
+        is CommandResult.Queued -> {
+            if (!sendNow) {
+                JarvisLog.i("TieredWall", "Tier A mark_area_reviewed queued locally (Neo4j unready) for $areaId")
+            } else {
+                JarvisLog.w("TieredWall", "Tier A mark_area_reviewed offline for $areaId; queued direct write (${res.errorMessage})")
+                jarvis.chats.note(Message.ROUTE, "tier A queued offline · ${entry.title} · mark_area_reviewed")
+            }
             EditNowResult(true, "Marked “${entry.title}” reviewed locally and queued direct sync.")
         }
+        is CommandResult.Failed -> EditNowResult(false, "Could not mark “${entry.title}” reviewed right now.")
     }
 }
 
@@ -382,17 +369,6 @@ internal suspend fun Memory.setItemDueImpl(id: String, dueMs: Long?, dueKind: St
         )
         if (entry != null && TieredWall.canApplyDirectNode(id, spec, entry) && settings.neo4jConfigured && settings.graphReady) {
             val t0 = jarvis.platform.nowMillis()
-            val w = TieredWall.buildDirectNodeWrite(
-                changeId = "tier-a:due:$id:$t0",
-                itemId = id,
-                title = entry.title,
-                targetKind = ParaTree.kindOf(entry),
-                visibility = entry.visibility,
-                source = "item",
-                why = spec.summary,
-                spec = spec,
-                nowMs = t0,
-            )
             val synth = PhoneChange(
                 "tier-a:due:$id:$t0",
                 t0,
@@ -406,9 +382,22 @@ internal suspend fun Memory.setItemDueImpl(id: String, dueMs: Long?, dueKind: St
                 spec.summary,
                 "item",
             )
-            try {
-                val res = graph.run(w.statement, w.params, write = true)
-                if (res.rows.isNotEmpty()) {
+            when (
+                val res = tierACommands.updateItemFields(
+                    changeId = "tier-a:due:$id:$t0",
+                    itemId = id,
+                    title = entry.title,
+                    targetKind = ParaTree.kindOf(entry),
+                    visibility = entry.visibility,
+                    source = "item",
+                    why = spec.summary,
+                    patch = spec.toDomainPatch(),
+                    nowMs = t0,
+                    sendNow = true,
+                    queueOnFailure = true,
+                )
+            ) {
+                is CommandResult.Applied -> {
                     patchWs { cur ->
                         com.kbhatiya999.jarvis.core.memory.local.Overlay.apply(cur, listOf(synth), t0, catalogueItems(), jarvis.agent.clock::localDate).view
                     }
@@ -419,22 +408,19 @@ internal suspend fun Memory.setItemDueImpl(id: String, dueMs: Long?, dueKind: St
                     planNextWake()
                     return EditNowResult(true, "Updated timing for “${entry.title}”.")
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (!(e is GraphException && !e.unreachable && e.message == WalledGraph.REFUSAL)) {
-                    if (e is GraphException && e.unreachable) graphDownAt = t0
+                is CommandResult.Queued -> {
+                    if (res.unreachable) graphDownAt = t0
                     patchWs { cur ->
                         com.kbhatiya999.jarvis.core.memory.local.Overlay.apply(cur, listOf(synth), t0, catalogueItems(), jarvis.agent.clock::localDate).view
                     }
                     patchCatalogue { cur ->
                         com.kbhatiya999.jarvis.core.memory.local.Overlay.projectCatalogue(cur, listOf(synth), t0)
                     }
-                    queue.add(w)
                     recomputeView()
                     planNextWake()
                     return EditNowResult(true, "Saved timing locally and queued direct sync.")
                 }
+                CommandResult.NotFound, CommandResult.Refused, is CommandResult.Failed -> Unit
             }
         }
     }
@@ -443,28 +429,6 @@ internal suspend fun Memory.setItemDueImpl(id: String, dueMs: Long?, dueKind: St
         cleanKind == "none" && dueMs == null -> "cleared deadline"
         else -> "due ${dueMs?.let(jarvis.agent.clock::describe).orEmpty()} ($cleanKind)".trim()
     }
-    val directCypher = if (detail.kind == "Appointment") {
-        val sets = buildList {
-            if (dueMs != null) add("w.starts_at = datetime({epochMillis: \$to})")
-            if (endMs != null) add("w.ends_at = datetime({epochMillis: \$endMs})")
-            add("w.updated_at = datetime({epochMillis: \$now})")
-        }.joinToString(", ")
-        "MATCH (w:Appointment {id: \$id}) SET $sets " +
-            "CREATE (ev:Event {id: randomUUID(), type: 'transition', title: \$why, at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) " +
-            "CREATE (ev)-[:ABOUT]->(w) RETURN w.id AS id"
-    } else {
-        "MATCH (w:Want {id: \$id}) SET w.due_at = CASE WHEN \$dueKind = 'none' AND \$to IS NULL THEN null WHEN \$to IS NOT NULL THEN datetime({epochMillis: \$to}) ELSE w.due_at END, w.due_kind = \$dueKind, w.updated_at = datetime({epochMillis: \$now}) " +
-            "CREATE (ev:Event {id: randomUUID(), type: 'transition', title: \$why, at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) " +
-            "CREATE (ev)-[:ABOUT]->(w) RETURN w.id AS id"
-    }
-    val directParams = kotlinx.serialization.json.buildJsonObject {
-        put("id", JsonPrimitive(id))
-        put("to", dueMs?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull)
-        put("endMs", endMs?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull)
-        put("dueKind", JsonPrimitive(cleanKind))
-        put("why", JsonPrimitive(why))
-        put("now", JsonPrimitive(now))
-    }
     val reply = if (cleanKind == "none" && dueMs == null) "Cleared deadline on “%s”." else "Updated timing for “%s”."
     return runItemMutation(
         id = id,
@@ -472,9 +436,13 @@ internal suspend fun Memory.setItemDueImpl(id: String, dueMs: Long?, dueKind: St
         arg = ReorgRequest.Arg(atMs = dueMs, dueKind = cleanKind, endMs = endMs),
         why = why,
         fallbackFeature = Contract.F_REORG,
-        queueKind = "move_date",
-        directCypher = directCypher,
-        directParams = directParams,
+        directWrite = {
+            if (detail.kind == "Appointment") {
+                itemMutationCommands.setAppointmentTiming(id, dueMs, endMs, cleanKind, why, now)
+            } else {
+                itemMutationCommands.setDue(id, dueMs, cleanKind, why, now)
+            }
+        },
         replyText = reply,
     )
 }
@@ -494,17 +462,6 @@ internal suspend fun Memory.waitForItemImpl(id: String, waitingOn: String, wakeM
         )
         if (entry != null && TieredWall.canApplyDirectNode(id, spec, entry)) {
             val t0 = jarvis.platform.nowMillis()
-            val w = TieredWall.buildDirectNodeWrite(
-                changeId = "tier-a:wait:$id:$t0",
-                itemId = id,
-                title = entry.title,
-                targetKind = ParaTree.kindOf(entry),
-                visibility = entry.visibility,
-                source = "item",
-                why = spec.summary,
-                spec = spec,
-                nowMs = t0,
-            )
             val synth = PhoneChange(
                 "tier-a:wait:$id:$t0",
                 t0,
@@ -514,9 +471,22 @@ internal suspend fun Memory.waitForItemImpl(id: String, waitingOn: String, wakeM
                 spec.summary,
                 "item",
             )
-            try {
-                val res = graph.run(w.statement, w.params, write = true)
-                if (res.rows.isNotEmpty()) {
+            when (
+                val res = tierACommands.updateItemFields(
+                    changeId = "tier-a:wait:$id:$t0",
+                    itemId = id,
+                    title = entry.title,
+                    targetKind = ParaTree.kindOf(entry),
+                    visibility = entry.visibility,
+                    source = "item",
+                    why = spec.summary,
+                    patch = spec.toDomainPatch(),
+                    nowMs = t0,
+                    sendNow = true,
+                    queueOnFailure = true,
+                )
+            ) {
+                is CommandResult.Applied -> {
                     patchWs { cur ->
                         com.kbhatiya999.jarvis.core.memory.local.Overlay.apply(cur, listOf(synth), t0, catalogueItems(), jarvis.agent.clock::localDate).view
                     }
@@ -528,35 +498,22 @@ internal suspend fun Memory.waitForItemImpl(id: String, waitingOn: String, wakeM
                     planNextWake()
                     return EditNowResult(true, "Marked “${entry.title}” as waiting on $who.")
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (!(e is GraphException && !e.unreachable && e.message == WalledGraph.REFUSAL)) {
-                    if (e is GraphException && e.unreachable) graphDownAt = t0
+                is CommandResult.Queued -> {
+                    if (res.unreachable) graphDownAt = t0
                     patchWs { cur ->
                         com.kbhatiya999.jarvis.core.memory.local.Overlay.apply(cur, listOf(synth), t0, catalogueItems(), jarvis.agent.clock::localDate).view
                     }
                     patchCatalogue { cur ->
                         com.kbhatiya999.jarvis.core.memory.local.Overlay.projectCatalogue(cur, listOf(synth), t0)
                     }
-                    queue.add(w)
                     jarvis.agent.timedReminders.cancelForAbout(id)
                     recomputeView()
                     planNextWake()
                     return EditNowResult(true, "Saved waiting status locally and queued direct sync.")
                 }
+                CommandResult.NotFound, CommandResult.Refused, is CommandResult.Failed -> Unit
             }
         }
-    }
-    val directCypher = "MATCH (w:Want {id: \$id}) SET w.status = 'waiting', w.waiting_on = \$to, w.waiting_since = coalesce(w.waiting_since, datetime({epochMillis: \$now})), w.wake_at = CASE WHEN \$wake IS NOT NULL THEN datetime({epochMillis: \$wake}) ELSE null END, w.next_nudge_at = null, w.window_end = null, w.updated_at = datetime({epochMillis: \$now}) " +
-        "CREATE (ev:Event {id: randomUUID(), type: 'transition', title: \$why, at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) " +
-        "CREATE (ev)-[:ABOUT]->(w) RETURN w.id AS id"
-    val directParams = kotlinx.serialization.json.buildJsonObject {
-        put("id", JsonPrimitive(id))
-        put("to", JsonPrimitive(who))
-        put("wake", wakeMs?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull)
-        put("why", JsonPrimitive("waiting on $who"))
-        put("now", JsonPrimitive(now))
     }
     return runItemMutation(
         id = id,
@@ -564,58 +521,35 @@ internal suspend fun Memory.waitForItemImpl(id: String, waitingOn: String, wakeM
         arg = ReorgRequest.Arg(waitingOn = who, atMs = wakeMs),
         why = "waiting on $who",
         fallbackFeature = Contract.F_ITEM_CODES,
-        queueKind = "wait_for",
-        directCypher = directCypher,
-        directParams = directParams,
+        directWrite = { itemMutationCommands.waitFor(id, who, wakeMs, "waiting on $who", now) },
         replyText = "Marked “%s” as waiting on $who.",
     )
 }
 
 /** 47/3.2 Pauses [id] until [wakeMs]. */
 internal suspend fun Memory.pauseItemImpl(id: String, wakeMs: Long): EditNowResult {
-    val directCypher = "MATCH (w:Want {id: \$id}) SET w.status = 'waiting', w.waiting_on = 'paused', w.wake_at = datetime({epochMillis: \$wake}), w.next_nudge_at = null, w.window_end = null, w.updated_at = datetime({epochMillis: \$now}) " +
-        "CREATE (ev:Event {id: randomUUID(), type: 'transition', title: \$why, at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) " +
-        "CREATE (ev)-[:ABOUT]->(w) RETURN w.id AS id"
-    val directParams = kotlinx.serialization.json.buildJsonObject {
-        put("id", JsonPrimitive(id))
-        put("wake", JsonPrimitive(wakeMs))
-        put("why", JsonPrimitive("paused until ${jarvis.agent.clock.describe(wakeMs)}"))
-        put("now", JsonPrimitive(now))
-    }
+    val why = "paused until ${jarvis.agent.clock.describe(wakeMs)}"
     return runItemMutation(
         id = id,
         op = ReorgRequest.Op.PAUSE,
         arg = ReorgRequest.Arg(atMs = wakeMs),
-        why = "paused until ${jarvis.agent.clock.describe(wakeMs)}",
+        why = why,
         fallbackFeature = Contract.F_PAUSE,
-        queueKind = "pause",
-        directCypher = directCypher,
-        directParams = directParams,
+        directWrite = { itemMutationCommands.pause(id, wakeMs, why, now) },
         replyText = "Paused “%s” until ${jarvis.agent.clock.describe(wakeMs)}.",
     )
 }
 
 /** 47/3.2 Resumes a paused/waiting item back to active. */
-internal suspend fun Memory.resumeItemImpl(id: String): EditNowResult {
-    val directCypher = "MATCH (w:Want {id: \$id}) SET w.status = 'active', w.waiting_on = null, w.wake_at = null, w.updated_at = datetime({epochMillis: \$now}) " +
-        "CREATE (ev:Event {id: randomUUID(), type: 'transition', title: 'resumed', at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) " +
-        "CREATE (ev)-[:ABOUT]->(w) RETURN w.id AS id"
-    val directParams = kotlinx.serialization.json.buildJsonObject {
-        put("id", JsonPrimitive(id))
-        put("now", JsonPrimitive(now))
-    }
-    return runItemMutation(
-        id = id,
-        op = ReorgRequest.Op.RESUME,
-        arg = ReorgRequest.Arg(),
-        why = "resumed",
-        fallbackFeature = Contract.F_PAUSE,
-        queueKind = "resume",
-        directCypher = directCypher,
-        directParams = directParams,
-        replyText = "Resumed “%s”.",
-    )
-}
+internal suspend fun Memory.resumeItemImpl(id: String): EditNowResult = runItemMutation(
+    id = id,
+    op = ReorgRequest.Op.RESUME,
+    arg = ReorgRequest.Arg(),
+    why = "resumed",
+    fallbackFeature = Contract.F_PAUSE,
+    directWrite = { itemMutationCommands.resume(id, now) },
+    replyText = "Resumed “%s”.",
+)
 
 /** 47/3.2 Adds a child next-action Task under [projectId] with immediate local projection and atomic `:Counter` allocation when `!wall`. */
 internal suspend fun Memory.addProjectNextActionImpl(
@@ -629,32 +563,25 @@ internal suspend fun Memory.addProjectNextActionImpl(
     val cleanBand = band?.trim()?.lowercase()?.takeIf { LivingDay.TimeBand.parse(it) != null }
     val cleanFit = fit?.trim()?.lowercase()?.takeIf { it in setOf("desk", "home", "calls", "anywhere") } ?: "anywhere"
     val taskId = SaidWords.newId()
-    val directCypher = "MATCH (pr:Project {id: \$id}) MERGE (ctr:Counter {id: 'codes'}) ON CREATE SET ctr.project = 0, ctr.task = 0, ctr.routine = 0, ctr.appointment = 0 SET ctr.task = coalesce(ctr.task, 0) + 1 " +
-        "WITH pr, ctr.task AS seq " +
-        "CREATE (se:Event {id: \$saidId, type: 'said', title: \$title, at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(pr.visibility, 'normal')}) " +
-        "CREATE (t:Task:Want:Note {id: \$taskId, code: 'TASK-' + toString(seq), title: \$title, status: 'active', due_kind: 'none', horizon: 'today', time_anchor: \$band, fit: \$fit, created_at: datetime({epochMillis: \$now}), updated_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(pr.default_visibility, pr.visibility, 'normal')}) " +
-        "CREATE (t)-[:IN]->(pr) CREATE (t)-[:FROM]->(se) " +
-        "CREATE (ev:Event {id: randomUUID(), type: 'transition', title: \$why, at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(pr.visibility, 'normal')}) " +
-        "CREATE (ev)-[:ABOUT]->(pr) RETURN t.id AS id"
-    val directParams = kotlinx.serialization.json.buildJsonObject {
-        put("id", JsonPrimitive(projectId))
-        put("taskId", JsonPrimitive(taskId))
-        put("saidId", JsonPrimitive("said:$taskId"))
-        put("title", JsonPrimitive(cleanTitle))
-        put("band", cleanBand?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull)
-        put("fit", JsonPrimitive(cleanFit))
-        put("why", JsonPrimitive("added next action: $cleanTitle"))
-        put("now", JsonPrimitive(now))
-    }
+    val why = "added next action: $cleanTitle"
     return runItemMutation(
         id = projectId,
         op = ReorgRequest.Op.ADD_TASK,
         arg = ReorgRequest.Arg(title = cleanTitle, horizon = "today", band = cleanBand, fit = cleanFit),
-        why = "added next action: $cleanTitle",
+        why = why,
         fallbackFeature = Contract.F_ITEM_CODES,
-        queueKind = "add_task",
-        directCypher = directCypher,
-        directParams = directParams,
+        directWrite = {
+            itemMutationCommands.addProjectNextAction(
+                projectId = projectId,
+                taskId = taskId,
+                saidId = "said:$taskId",
+                title = cleanTitle,
+                band = cleanBand,
+                fit = cleanFit,
+                why = why,
+                nowMs = now,
+            )
+        },
         replyText = "Added “$cleanTitle” to “%s”.",
     )
 }
@@ -666,9 +593,7 @@ internal suspend fun Memory.runItemMutation(
     arg: ReorgRequest.Arg,
     why: String,
     fallbackFeature: String,
-    queueKind: String,
-    directCypher: String,
-    directParams: JsonObject,
+    directWrite: suspend () -> CommandResult,
     replyText: String,
 ): EditNowResult = runLock.withLock {
     val detail = itemDetail(id) ?: return@withLock EditNowResult(false, "I could not find that item in memory.")
@@ -688,13 +613,7 @@ internal suspend fun Memory.runItemMutation(
     val synth = PhoneChange(changeId, now, ChangeKind.REORG, target, preview.values, why, "item")
 
     if (!wall) {
-        try {
-            graph.run(directCypher, directParams, write = true)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            queue.add(com.kbhatiya999.jarvis.core.memory.local.QueuedWrite("$queueKind:${detail.id}:$now", queueKind, directCypher, directParams, now))
-        }
+        directWrite()
         patchWs { cur ->
             com.kbhatiya999.jarvis.core.memory.local.Overlay.apply(cur, listOf(synth), now, catSnapshot, jarvis.agent.clock::localDate).view
         }

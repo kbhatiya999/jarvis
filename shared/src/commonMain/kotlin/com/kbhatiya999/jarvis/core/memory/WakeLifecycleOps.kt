@@ -506,11 +506,7 @@ internal suspend fun Memory.lastTalkMove(since: Long): String? = if (wall) null 
 /** Records, on the talk's Move, what the phone saw after speaking (only while the skill has not recorded an outcome itself). */
 internal fun Memory.recordTalkOutcome(move: String, outcome: String) {
     if (wall) return // 21/3.5 the outcome is a RAISED entry in the change log behind the wall
-    queue.add(com.kbhatiya999.jarvis.core.memory.local.QueuedWrite(
-        "outcome:$move:$outcome", "outcome",
-        "MATCH (m:Move {id: \$id}) SET m.outcome = CASE WHEN m.outcome = 'pending' THEN \$outcome ELSE m.outcome END, m.seen_by = 'phone' RETURN m.id AS id",
-        buildJsonObject { put("id", move); put("outcome", outcome) }, now,
-    ))
+    memoryWrites.recordTalkOutcome(move, outcome, now)
 }
 
 /** The visibility of an item as the phone's copy has it (a private item's title stays out of what is said to Gemini), `normal` when unknown. */
