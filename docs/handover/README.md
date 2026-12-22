@@ -99,3 +99,4 @@ This folder holds numbered plans currently in progress under `AGENTS.md`. Histor
 | [123-rules-once.md](123-rules-once.md) | Each hard rule lives once in the domain and the skill text is checked against it. (`123/1.1`). |
 | [124-storage-port-rest.md](124-storage-port-rest.md) | Readers and the write outbox go through domain ports. (`124/1.1`). |
 | [125-module-leaks.md](125-module-leaks.md) | Modules stop re-exporting their adapters. (`125/1.1`). |
+| [126-memory-use-cases.md](126-memory-use-cases.md) | The first use cases move out of the one Memory object (`126/1.1`). |
