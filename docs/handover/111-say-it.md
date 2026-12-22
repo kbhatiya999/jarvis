@@ -325,3 +325,29 @@ Adds dynamic int8 quantization to phone packaging so the exported Piper voice (a
 - **Handler, UI, and API (`tools/persona_studio/features/audio/phone_handlers.py`, `tools/persona_studio/features/audio/small_voice_ui.py`):** adds `prepare_phone_small` (`ui_audio_prepare_phone`, leaving `ui_distill_prepare_phone` unchanged). Picks the chosen size's export (default `Small`, falling back to the newest export), runs `prepare_phone.py` with `--int8` into the git-ignored `app/src/main/assets/voice-local/martin/` folder, copies the same package into `tools/persona_studio/generated/` (under `phone/<size>`), and returns both byte sizes plus the push command. Adds a `Prepare for the phone` button and status box under block 4 of the `Small voice` screen.
 - **Bruno and push task:** added `tools/persona_studio/bruno/audio/09_prepare_phone.bru` and `tools/persona_studio/bruno/audio/10_prepare_phone_result.bru`, cases `audio-prepare-phone` and `voice-phone-push` in `scripts/studio.sh`, `tilt:studio-audio-prepare-phone`, `studio:audio-prepare-phone`, `tilt:studio-voice-phone-push`, and `studio:voice-phone-push` in `mise.toml`, and corresponding steps in `Tiltfile`. Pushing uses `adb push` inside `scripts/studio.sh` to copy `model_int8.onnx` (renamed to `model.onnx`), `tokens.txt`, `voice.json`, and `espeak-ng-data` to `/sdcard/Android/data/com.kbhatiya999.jarvis/files/voice-direct/martin/`, printing only file names and sizes and exiting 1 if no phone is connected.
 - **Verification:** only `python3 -m py_compile` was run on the changed and created Python files; nothing else was run or tested.
+
+## 1.31 The small voice on the phone, cited as 111/1.31
+
+Wires our own trained small synthetic voice ("Martin James", labelled AI) into the restored streaming sherpa-onnx path behind the `Speaker.kt` seam, removing the obsolete stock multi-voice picker.
+
+- **Direct streaming engine (`DirectVoice.kt`):**
+  - Fixed voice folder `context.getExternalFilesDir("voice-direct")/martin/` (`model.onnx`, `tokens.txt`, `espeak-ng-data/`, and optional `voice.json`). Removed the voice list/picker (`voices`, `selectedVoice`, `setSelectedVoice`) and the `martin_voice_direct` preference; if required files are missing, `DirectVoice.available` returns `false` and speech falls back to `SystemVoice.kt` with the reason logged.
+  - Reads `length_scale`, `noise_scale`, `noise_scale_w` (defaults `1.0`, `0.667`, `0.8`) and `label` from `voice.json`, invalidating the cached `OfflineTts` when `model.onnx`, `voice.json`, or those parameters change.
+  - Removed the 7 kHz one-pole low-pass filter; keeps a fixed `0.9f` output gain to avoid clipping, sentence splitting (`SpeechBackend.kt`), `180 ms` trailing silence per sentence, `stop()`, `busyMs()`, `release()` from `JarvisApp.kt` `onTrimMemory`, and fallback to `SystemVoice.kt`.
+  - Logs `cold_load_ms`, `first_audio_ms`, `rtf`, and process memory after cold load (`mem_pss_kb`, `java_used_kb`, `java_max_kb`) via `JarvisLog` under tag `DirectVoice`. Exposes `lastFirstAudioMs` (cleared on each stream start and recorded on the first direct audio chunk).
+- **Seam and settings UI (`Speaker.kt`, `SpeakerAudio.kt`, `MartinVoice.kt`, `SettingControls.kt`, `docs/ui-design/requirements.md`):**
+  - Keeps the `martin-voice` toggle ("Martin James voice") and routing (`DirectVoice.kt` -> `MartinVoice.kt` -> `SystemVoice.kt`).
+  - Engine choices are plain: `"Small voice (fast, default)"` and `"Converted (slower, needs the big model files)"`. Removed the voice `ChoiceRow`.
+  - Status line reports whether the small voice files exist (`model.onnx` size in MB) and the `voice.json` AI label, or states that it falls back to the normal voice when missing.
+  - `"Hear it now"` speaks `"Good morning. Let us pick one clear thing to do next."` through `Speaker.say` and appends `(first_audio_ms=...)` when the direct small voice ran and recorded a value.
+- **Studio packaging (`tools/persona_studio/features/audio/phone_handlers.py`):**
+  - `prepare_phone_small` now updates `voice.json` atomically with `length_scale` and `noise_scale` from `tools/persona_studio/reference/small_voice_tune.json` (defaults `1.0` / `0.667`) before copying to `generated/phone/<size>/`.
+- **Gradle and AAR check (`app/build.gradle.kts`):**
+  - Uses `com.microsoft.onnxruntime:onnxruntime-android:1.28.0`, `pickFirsts += "**/libonnxruntime.so"`, and existing `abiFilters` (`arm64-v8a`, `armeabi-v7a`, unchanged; both are present in the AAR).
+  - Fails fast with `GradleException` if the AAR is absent: `"Missing third_party/sherpa/sherpa-onnx-2.0.4.aar: see docs/handover/111-say-it.md 1.31"`.
+  - Verified with `javap` on `classes.jar` extracted from `third_party/sherpa/sherpa-onnx-2.0.4.aar`: `OfflineTts`, `OfflineTtsConfig`, `OfflineTtsModelConfig`, `OfflineTtsVitsModelConfig`, `generateWithCallback`, `sampleRate`, and `release` match `DirectVoice.kt`.
+- **How to get the files:**
+  1. Download `https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar` (`58117176` bytes) into `third_party/sherpa/` (already present locally; git-ignored).
+  2. Run `mise run tilt:studio-audio-prepare-phone` to export and quantize the voice with the saved `small_voice_tune.json` pace and variation.
+  3. Run `mise run tilt:studio-voice-phone-push` to push `model.onnx` (int8), `tokens.txt`, `voice.json`, and `espeak-ng-data/` to `/sdcard/Android/data/com.kbhatiya999.jarvis/files/voice-direct/martin/`.
+- **Verification:** nothing was compiled, built, run, or tested in this lane (only `javap` on the AAR `classes.jar` and `python3 -m py_compile` on `tools/persona_studio/features/audio/phone_handlers.py`).

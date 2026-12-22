@@ -1,6 +1,8 @@
-"""Audio -> Phone preparation handler (plan 111/1.30): export fp32 + int8 Piper voice for Android."""
+"""Audio -> Phone preparation handler (plan 111/1.30, 111/1.31): export fp32 + int8 Piper voice for Android."""
 from __future__ import annotations
 
+import json
+import os
 import shutil
 from pathlib import Path
 
@@ -93,6 +95,21 @@ def prepare_phone_small(size: str | None = "Small") -> str:
     if getattr(proc, "returncode", 1) != 0 or not fp32_file.is_file() or not int8_file.is_file():
         tail = ah._sanitize(voice._text_tail(getattr(proc, "stderr", "") or getattr(proc, "stdout", "")))
         return f"Preparing failed (exit {getattr(proc, 'returncode', 1)}). {tail}".strip()
+
+    # 111/1.31 Apply saved Small voice pace/variation from small_voice_tune.json (defaults 1.0 / 0.667).
+    voice_json = PHONE_ASSETS / "voice.json"
+    if voice_json.is_file():
+        try:
+            tune = ah.load_small_voice_tune()
+            meta = json.loads(voice_json.read_text(encoding="utf-8"))
+            if isinstance(meta, dict):
+                meta["length_scale"] = tune["length_scale"]
+                meta["noise_scale"] = tune["noise_scale"]
+                part = voice_json.with_name(voice_json.name + ".part")
+                part.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+                os.replace(part, voice_json)
+        except (OSError, ValueError) as exc:
+            return f"Prepared assets, but could not update voice.json: {ah._sanitize(str(exc))}"
 
     gen_out = ap.GENERATED_DIR / "phone" / slug
     try:

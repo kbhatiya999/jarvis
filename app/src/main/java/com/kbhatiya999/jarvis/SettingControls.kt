@@ -26,6 +26,7 @@ import com.kbhatiya999.jarvis.core.TalkAudio
 import com.kbhatiya999.jarvis.core.memory.Preflight
 import com.kbhatiya999.jarvis.living.LivingType
 import com.kbhatiya999.jarvis.living.LocalLook
+import java.util.Locale
 
 /**
  * A setting that can be shown in more than one place. Most settings live on one page; the few used every day also show under "Every day" at the top of Settings (24/3.1), a list of the person's own choosing.
@@ -136,30 +137,65 @@ internal object SettingCatalog {
                 SettingsMerged.SpeakAloud.entries.map { it to it.label }, now, last,
             ) { now = it; active.speakAloud = it }
         },
-        // 111/1.8 Stopgap Martin James voice (on-device voice converter, models pushed to voice-rvc).
+        // 111/1.8, 111/1.31 Martin James voice: our own small Piper/VITS voice (default) or slower voice converter.
         SettingEntry("martin-voice", "Proactive", "Martin James voice", "Quiet & voice") { vm, last ->
             val context = LocalContext.current
             var on by remember { mutableStateOf(MartinVoice.enabled(context)) }
-            val filesReady = remember { RvcEngine.available(context) }
+            var mode by remember { mutableStateOf(Speaker.mode(context)) }
+            val smallStatus = remember { DirectVoice.status(context) }
+            val converterReady = remember { RvcEngine.available(context) }
             val look = LocalLook.current
+            val modelSizeText = "%.1f MB".format(Locale.US, smallStatus.modelBytes / 1_000_000.0)
             PrefSwitch(
                 "Martin James voice",
-                "Speak in the Martin James voice. Needs the voice files on this phone; otherwise the normal voice is used.",
+                "Speak with our local synthetic voice (AI). Small voice is fast and default; Converted is slower and needs the big model files.",
                 on,
                 last,
                 below = {
                     var heard by remember { mutableStateOf("") }
                     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ChoiceRow(
+                            "Voice engine",
+                            null,
+                            listOf(
+                                Speaker.MODE_DIRECT to "Small voice (fast, default)",
+                                Speaker.MODE_CONVERTED to "Converted (slower, needs the big model files)",
+                            ),
+                            mode,
+                            last = false,
+                        ) {
+                            mode = it
+                            Speaker.setMode(context, it)
+                        }
                         Text(
-                            if (filesReady) "Voice files found on this phone."
-                            else "Voice files not found on this phone (voice-rvc).",
+                            if (mode == Speaker.MODE_DIRECT) {
+                                if (smallStatus.available) {
+                                    "Small voice files found (model.onnx $modelSizeText)." +
+                                        (smallStatus.label?.let { " $it" } ?: "")
+                                } else {
+                                    "Small voice files not found on this phone (voice-direct/martin); falls back to the normal voice."
+                                }
+                            } else {
+                                if (converterReady) {
+                                    "Voice converter files found on this phone (voice-rvc)."
+                                } else {
+                                    "Voice converter files not found on this phone (voice-rvc); falls back to the normal voice."
+                                }
+                            },
                             color = look.muted,
                             style = LivingType.small,
                         )
                         AppButton("Hear it now", ButtonKind.Secondary, compact = true) {
-                            heard = "Working… if the Martin James voice is on, the first time loads about 490 MB and can take a while."
+                            val backendWasDirect = Speaker.selectedBackend(context) === DirectVoice
+                            heard = if (on && mode == Speaker.MODE_CONVERTED && converterReady) {
+                                "Working… the voice converter loads about 490 MB the first time and can take a while."
+                            } else {
+                                "Working…"
+                            }
                             Speaker.say(context, "Good morning. Let us pick one clear thing to do next.") { ok, note ->
-                                heard = (if (ok) "Played. " else "Did not play cleanly: ") + note
+                                val firstAudio = if (backendWasDirect) DirectVoice.lastFirstAudioMs else null
+                                val timing = if (firstAudio != null) " (first_audio_ms=$firstAudio)" else ""
+                                heard = (if (ok) "Played. " else "Did not play cleanly: ") + note + timing
                             }
                         }
                         if (heard.isNotBlank()) Text(heard, color = look.muted, style = LivingType.small)
