@@ -141,3 +141,7 @@ The Audition page (`tools/persona_studio/features/audio/ui.py`) now has a fourth
 ## 1.15 The stock-voice engine is removed, cited as 111/1.15
 
 The owner does not want public stock voices: the voice must come from their own voice model. Commit b5a663b (1.11: sherpa-onnx, three stock Piper voices, a Fast/Converted engine choice, `scripts/voices-push.sh`) was reverted, the downloaded files under `third_party/` were deleted and the `voice-direct` folder on the phone was removed. The converter route (1.8 to 1.10) stays. Where 1.10 and the paragraph on the app side of 1.7 mention a direct engine, read them as superseded: nothing from 1.11 exists now.
+
+## 1.16 The reference words, cited as 111/1.16
+
+`mise run tilt:studio-transcribe-reference` runs local Whisper (`faster-whisper`, model `base.en`, 145,216,508 bytes, cached in the git-ignored `tools/persona_studio/reference/whisper-cache`, owner approved the download 2026-12-22) over `reference_clean.wav` and writes `tools/persona_studio/reference/reference_words.txt` through `tools/persona_studio/voice/transcribe_reference.py`. The Audition page uses those words as its default line, so the reference and the three voices say the same thing. The words are a real speaker's own words (an AI voice saying them is labelled AI; no invented words). Whisper may mishear over the music. Nothing else tested.

@@ -14,7 +14,10 @@ from studio.filelog import FileLog
 
 FEATURE = "audio"
 
-DEFAULT_LINE = "Good morning. Let us pick one clear thing to do next."
+_WORDS = Path(__file__).resolve().parents[2] / "reference" / "reference_words.txt"
+# 111/1.16 the words spoken in the owner's reference recording (local Whisper), so every voice says the same thing
+REFERENCE_WORDS = _WORDS.read_text().strip() if _WORDS.is_file() else ""
+DEFAULT_LINE = REFERENCE_WORDS or "Good morning. Let us pick one clear thing to do next."
 PRESETS: tuple[tuple[str, str], ...] = (
     ("Alarm", "Time to wrap up. Stand up, take a breath, and start your next block."),
     ("Encouragement", "You are doing fine. One small step right now is enough."),

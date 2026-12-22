@@ -54,6 +54,9 @@ case "${1:-}" in
     # 111/1.4 check the dataset and start Piper training through the running Studio (bruno/voice-train); training runs in the background
     curl -fsS http://127.0.0.1:7860 >/dev/null || { echo "The Studio is not running: mise run tilt:studio" >&2; exit 1; }
     cd bruno && exec bru run voice-train --env local ;;
+  transcribe-reference)
+    # 111/1.16 write the words spoken in reference/reference_clean.wav to reference/reference_words.txt (local Whisper base.en, 145 MB model cached in reference/whisper-cache)
+    exec uv run --with faster-whisper python voice/transcribe_reference.py ;;
   audio-audition)
     # 111/1.13 generate the three Audition clips through the running Studio (bruno/audio)
     curl -fsS http://127.0.0.1:7860 >/dev/null || { echo "The Studio is not running: mise run tilt:studio" >&2; exit 1; }
@@ -99,5 +102,5 @@ case "${1:-}" in
     phone="$("$adb" devices | awk 'NR>1 && $2=="device" && $1 !~ /^emulator-/ {print $1; exit}')"
     if [ -n "$phone" ]; then "$adb" -s "$phone" push "$zip" /sdcard/Download/mj.zip
     else echo "No phone connected, so nothing was pushed (mise run tilt:phone-connect)." >&2; exit 1; fi ;;
-  *) echo "usage: scripts/studio.sh serve|stop|restart|test|api|validate|distill|audio-audition|voice-dataset|voice-base|voice-train|voice-export|voice-phone|voice-rvc|voice-rvc-push|pack" >&2; exit 2 ;;
+  *) echo "usage: scripts/studio.sh serve|stop|restart|test|api|validate|distill|audio-audition|transcribe-reference|voice-dataset|voice-base|voice-train|voice-export|voice-phone|voice-rvc|voice-rvc-push|pack" >&2; exit 2 ;;
 esac

@@ -286,6 +286,10 @@ run = "scripts/tilt-run.sh studio-voice-base"
 description = "Check the voice dataset and start Piper training through the running Studio (Bruno voice-train flow; dataset_name, run_name, epochs, accelerator from bruno/environments/local.bru)"
 run = "scripts/tilt-run.sh studio-voice-train"
 
+[tasks."tilt:studio-transcribe-reference"]
+description = "Write the words of the reference recording to tools/persona_studio/reference/reference_words.txt (local Whisper)"
+run = "scripts/tilt-run.sh studio-transcribe-reference"
+
 [tasks."tilt:studio-audio-audition"]
 description = "Generate the three Audition clips (plain voice, your voice model, small voice) through the running Studio (Bruno audio flow)"
 run = "scripts/tilt-run.sh studio-audio-audition"
@@ -352,6 +356,11 @@ run = "scripts/studio.sh voice-base"
 hide = true
 description = "Bruno flow: check the dataset and start Piper training (Studio must be running)"
 run = "scripts/studio.sh voice-train"
+
+[tasks."studio:transcribe-reference"]
+hide = true
+description = "Local Whisper transcription of the reference recording"
+run = "scripts/studio.sh transcribe-reference"
 
 [tasks."studio:audio-audition"]
 hide = true
