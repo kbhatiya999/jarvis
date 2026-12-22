@@ -1,0 +1,21 @@
+meta {
+  name: say a line in the exported voice: result
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{studio}}/gradio_api/call/ui_distill_synthesize/{{event_id}}
+  body: none
+  auth: none
+}
+
+script:post-response {
+  const text = String(res.getBody());
+  bru.setVar("call_ok", /event: complete/.test(text));
+  console.log(text.replace(/event: heartbeat\ndata: null\n\n/g, "").slice(-900));
+}
+
+tests {
+  test("ui_distill_synthesize completed", function () { expect(bru.getVar("call_ok")).to.equal(true); });
+}

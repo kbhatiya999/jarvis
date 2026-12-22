@@ -1,0 +1,19 @@
+meta {
+  name: say a line in the exported voice
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{studio}}/gradio_api/call/ui_distill_synthesize
+  body: json
+  auth: none
+}
+
+body:json {
+  { "data": ["{{run_name}}", "Good morning. Let us pick one clear thing to do next."] }
+}
+
+script:post-response {
+  bru.setVar("event_id", res.getBody().event_id);
+}

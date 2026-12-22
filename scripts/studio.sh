@@ -54,6 +54,10 @@ case "${1:-}" in
     # 111/1.4 check the dataset and start Piper training through the running Studio (bruno/voice-train); training runs in the background
     curl -fsS http://127.0.0.1:7860 >/dev/null || { echo "The Studio is not running: mise run tilt:studio" >&2; exit 1; }
     cd bruno && exec bru run voice-train --env local ;;
+  voice-export)
+    # 111/1.5 export the newest checkpoint to ONNX and speak a line with it, through the running Studio (bruno/voice-export)
+    curl -fsS http://127.0.0.1:7860 >/dev/null || { echo "The Studio is not running: mise run tilt:studio" >&2; exit 1; }
+    cd bruno && exec bru run voice-export --env local ;;
   pack)
     # 77/1.7 build the MJ pack through the running Studio (bruno/pack), then put it in Downloads and on the phone
     curl -fsS http://127.0.0.1:7860 >/dev/null || { echo "The Studio is not running: mise run tilt:studio" >&2; exit 1; }

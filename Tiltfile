@@ -148,6 +148,7 @@ task_step('studio-distill', 'studio:distill', ['persona'])
 task_step('studio-voice-dataset', 'studio:voice-dataset', ['persona'])
 task_step('studio-voice-base', 'studio:voice-base', ['persona'])
 task_step('studio-voice-train', 'studio:voice-train', ['persona'])
+task_step('studio-voice-export', 'studio:voice-export', ['persona'])
 task_step('studio-pack', 'studio:pack', ['persona'])
 
 # ---- confirmation & input buttons

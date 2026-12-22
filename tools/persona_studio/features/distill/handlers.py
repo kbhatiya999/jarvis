@@ -483,7 +483,10 @@ def checkpoint_choices(run_name):
 def export(run_name, ckpt):
     run = distill.child(root(), "train", run_name)
     prov = distill.load_provenance(run)
-    if not ckpt or Path(ckpt) not in distill.checkpoints(run):
+    found = distill.checkpoints(run)
+    if not ckpt and found:
+        ckpt = str(found[0])  # empty = the newest (the Bruno flow sends none)
+    if not ckpt or Path(ckpt) not in found:
         raise distill.DistillError("Pick a checkpoint of that run.")
     if is_running(run):
         raise distill.DistillError("Stop the training (or wait for it) before exporting.")
