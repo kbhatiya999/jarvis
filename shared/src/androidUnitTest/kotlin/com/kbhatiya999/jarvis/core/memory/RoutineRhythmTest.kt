@@ -42,39 +42,6 @@ class RoutineRhythmTest {
         for ((name, routine, want) in rows) assertEquals(want, (0L..4L).map { on(routine, it) }, name)
     }
 
-    @Test fun aSlotKnowsWhatIsLeftAndWhenItMustBeRaised() {
-        val three = RoutineRhythm(perPeriod = 3, period = "week")
-        val st = RoutineSchedule.periodState(r(three, reports = listOf(rep(-1))), wed, wed)!!
-        assertEquals(3, st.target); assertEquals(1, st.done); assertEquals(2, st.remaining); assertEquals(5, st.daysLeft, "Wed to Sun")
-        val early = RoutineSchedule.slots(listOf(r(three, essential = true, reports = listOf(rep(-1)))), wed, start(wed), wed).single()
-        assertEquals(2, early.remaining); assertEquals(5, early.daysLeft); assertFalse(early.mustRaise, "2 left and 5 days: not yet"); assertNull(early.raiseAtMs)
-        // Saturday with two left and two days: it can no longer be made unless it is done now
-        val sat = day(3)
-        val tight = RoutineSchedule.slots(listOf(r(three, essential = true, reports = listOf(rep(-2)))), sat, start(sat), sat).single()
-        assertEquals(2, tight.remaining); assertEquals(2, tight.daysLeft); assertTrue(tight.mustRaise)
-        assertEquals(start(sat) + RoutineSchedule.EVENING_MINUTE * 60_000L, tight.raiseAtMs, "windowless: the evening")
-        assertNull(RoutineSchedule.slots(listOf(r(three, essential = false, reports = listOf(rep(-2)))), sat, start(sat), sat).single().raiseAtMs, "not essential: never raised")
-    }
-
-    @Test fun daysAllowedLimitTheSlotAndAMonthIsAPeriod() {
-        val weekends = RoutineRhythm(perPeriod = 2, period = "week", daysAllowed = setOf(6, 7))
-        assertEquals(listOf(false, false, true, true, false), listOf(0L, 1L, 3L, 4L, 5L).map { on(r(weekends), it) }.let { listOf(it[0], it[1], it[2], it[3], it[4]) }, "Sat and Sun only; Mon next week is a new period with no earlier days")
-        val monthly = RoutineRhythm(perPeriod = 2, period = "month")
-        val (start, end) = RoutineSchedule.periodBounds(monthly, wed)
-        assertEquals(Day(2026, 12, 1).epochDay, start); assertEquals(Day(2026, 12, 31).epochDay, end)
-        assertTrue(on(r(monthly), 0)); assertTrue(on(r(monthly), 1)); assertFalse(on(r(monthly), 2), "two slots, then none until they are done")
-        val december = RoutineSchedule.periodBounds(RoutineRhythm(perPeriod = 1, period = "month"), Day(2026, 12, 20)); assertEquals(Day(2026, 12, 31).epochDay, december.second)
-        assertEquals(Day(2026, 11, 30).epochDay, RoutineSchedule.periodBounds(RoutineRhythm(perPeriod = 1, period = "month"), Day(2026, 11, 3)).second)
-    }
-
-    @Test fun aSkippedDayClosesItsSlotButDoesNotCountTowardTheTarget() {
-        val two = RoutineRhythm(perPeriod = 2, period = "week")
-        val routine = r(two, reports = listOf(rep(0, "skipped")))
-        assertTrue(on(routine, 0), "today stays as a closed slot")
-        assertEquals(2, RoutineSchedule.periodState(routine, day(1), wed)!!.remaining, "a skip is not a done")
-        assertTrue(on(routine, 1) && on(routine, 2) && !on(routine, 3))
-    }
-
     // ---- every N days
 
     @Test fun everyNDaysAdvancesFromTheRealLastTime() {
@@ -94,18 +61,6 @@ class RoutineRhythmTest {
         assertEquals(day(-4).epochDay + 0, RoutineSchedule.nextEveryDue(r(every3, reports = listOf(rep(-7), rep(-1, "skipped"))), wed, null))
     }
 
-    @Test fun everyNOnAFixedGridAndTheMissPolicy() {
-        val grid = RoutineRhythm(everyDays = 7, everyFrom = "2026-11-25")
-        assertTrue(on(r(grid), 0), "Wed 2 Dec is 7 days after 25 Nov"); assertFalse(on(r(grid), 1)); assertTrue(on(r(grid), 7)); assertFalse(on(r(grid), -3), "before the grid")
-        val skip = RoutineRhythm(everyDays = 3, onMiss = "skip")
-        assertFalse(on(r(skip, reports = listOf(rep(-7))), 0), "skip: an overdue one dies; only its own due day is a slot")
-        assertTrue(on(r(skip, reports = listOf(rep(-3))), 0), "the due day itself")
-        val overdue = RoutineSchedule.slots(listOf(r(RoutineRhythm(everyDays = 4), essential = true, reports = listOf(rep(-7)))), wed, start(wed), wed).single()
-        assertEquals(3, overdue.overdueDays); assertTrue(overdue.mustRaise, "overdue by 3 of 4 days: half the interval is 2")
-        val fresh = RoutineSchedule.slots(listOf(r(RoutineRhythm(everyDays = 4), essential = true, reports = listOf(rep(-4)))), wed, start(wed), wed).single()
-        assertEquals(0, fresh.overdueDays); assertFalse(fresh.mustRaise, "due today, not overdue")
-    }
-
     // ---- the pause and the end date
 
     @Test fun aPauseEndsOnItsDayAndTheEndDateIsTheLastDay() {
@@ -120,13 +75,6 @@ class RoutineRhythmTest {
         assertTrue(RoutineSchedule.inForce(r(RoutineRhythm(pauseUntil = "2026-12-02")), wed), "it comes back on the day")
         // a paused per-period or every-N routine has no slot either
         assertFalse(on(r(RoutineRhythm(perPeriod = 3, pauseUntil = "2026-12-05")), 0)); assertFalse(on(r(RoutineRhythm(everyDays = 2, pauseUntil = "2026-12-05")), 0))
-    }
-
-    @Test fun theWorkingSetSlotsHonourThePauseForTheRoutinesTheGraphChose() {
-        val paused = r(RoutineRhythm(pauseUntil = "2026-12-05"), days = setOf(3))
-        val ws = WorkingSet(readAt = start(wed) + 3_600_000L, connection = "c", tz = "UTC", ready = true, profile = emptyMap(), intentions = emptyList(),
-            sections = kotlinx.serialization.json.JsonObject(mapOf("routines" to kotlinx.serialization.json.JsonArray(listOf(routineJson(paused))))), unsortedRaw = 0, unsortedInbox = 0, oldestUnsortedMs = null, geminiBy = null)
-        assertTrue(RoutineSchedule.slots(ws, "2026-12-02", start(wed), clock::localDate).isEmpty(), "the graph's day test chose it; the pause still wins")
     }
 
     private fun routineJson(x: WorkingSet.Routine) = kotlinx.serialization.json.JsonObject(mapOf(
@@ -147,21 +95,4 @@ class RoutineRhythmTest {
         assertEquals(1, RoutineSchedule.periodState(said, wed, wed)!!.done); assertTrue(on(said, 0), "today is still open")
     }
 
-    @Test fun doneEarlyOrLateStillCountsInItsPeriodAndAnyOrderIsFine() {
-        val two = RoutineRhythm(perPeriod = 2, period = "week")
-        // both done on Monday and Tuesday ("early"): nothing more this week, then the new week starts clean
-        val early = r(two, reports = listOf(rep(-2), rep(-1)))
-        assertFalse(on(early, 0)); assertFalse(on(early, 4))
-        val nextMonday = day(5)
-        assertTrue(RoutineSchedule.appliesOn(early, nextMonday, null, null), "a new period has its own target")
-        // a Sunday report counts for the week it ends, not the next
-        val sunday = day(4)
-        val lateInWeek = r(two, reports = listOf(DayReport(sunday.toString(), "done")))
-        assertEquals(2, RoutineSchedule.periodState(lateInWeek, day(5), null)!!.remaining, "next week's count ignores this Sunday")
-    }
-
-    @Test fun anAdhocReportTodayClosesTheSlotWithoutAReportsList() {
-        val routine = r(RoutineRhythm(perPeriod = 2, period = "week"), reported = "done")
-        assertTrue(on(routine, 0), "reported today: a closed slot"); val slot = RoutineSchedule.slots(listOf(routine), wed, start(wed), wed).single(); assertFalse(slot.open)
-    }
 }

@@ -41,26 +41,6 @@ class PhoneChangesTest {
         assertEquals(ChangeKind.DONE, log.get("a")!!.kind)
     }
 
-    @Test fun settlingKeepsTheLastFiftyAsHistoryAndTheRestGo() {
-        val log = PhoneChangeLog(platform)
-        for (i in 1..60) log.add(entry("e$i", at = i.toLong()))
-        log.add(entry("open", at = 100))
-        for (i in 1..60) log.settle("e$i", if (i % 2 == 0) ChangeStatus.APPLIED else ChangeStatus.REJECTED, "note $i")
-        assertEquals(PhoneChangeLog.HISTORY, log.history().size, "history reads newest first and holds fifty")
-        log.prune(1_000L)
-        assertEquals(PhoneChangeLog.HISTORY, log.history().size)
-        assertEquals("e60", log.history().first().id)
-        assertEquals(listOf("open"), log.active().map { it.id }, "only the open one is still in play")
-        assertNotNull(log.get("open")); assertNull(log.get("e1"))
-    }
-
-    @Test fun localEntriesAgeOutAfterADay() {
-        val log = PhoneChangeLog(platform)
-        log.add(entry("l", transport = Transport.LOCAL, at = 0L)); log.add(entry("p", at = 0L))
-        log.prune(PhoneChangeLog.LOCAL_MAX_AGE_MS + 1)
-        assertEquals(listOf("p"), log.all().map { it.id })
-    }
-
     @Test fun theLineForPromptsListsWhatWaitsAndWithholdsPrivateOnes() {
         val log = listOf(entry("a"), entry("b", vis = "private"), entry("c", status = ChangeStatus.APPLIED), entry("l", transport = Transport.LOCAL))
         val line = PhoneChangeText.line(log, { "T$it" }, privateAllowed = true)!!

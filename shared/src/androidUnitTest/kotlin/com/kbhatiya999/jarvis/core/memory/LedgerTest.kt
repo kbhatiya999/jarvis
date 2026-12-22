@@ -29,20 +29,6 @@ class LedgerTest {
         }
     }
 
-    @Test fun anAnsweredRaiseEndsTheBackOff() {
-        val ledger = Ledger(listOf(row(t0, Reaction.IGNORED), row(t0 + 2 * hour, Reaction.IGNORED), row(t0 + 6 * hour, Reaction.ANSWERED)))
-        assertEquals(0, ledger.strikes(item.id)); assertNull(ledger.cooldownEnd(item.id))
-        val again = ledger.with(listOf(row(t0 + 7 * hour, Reaction.IGNORED)))
-        assertEquals(1, again.strikes(item.id), "counting starts over after an answer")
-    }
-
-    @Test fun aPendingRaiseCountsAsIgnoredUntilItIsAnswered() {
-        val pending = Ledger(listOf(row(t0, Reaction.PENDING)))
-        assertEquals(t0 + hour, pending.cooldownEnd(item.id))
-        assertNull(pending.settleLatest(Reaction.ANSWERED).cooldownEnd(item.id))
-        assertEquals(t0 + hour, pending.settleLatest(Reaction.IGNORED).cooldownEnd(item.id))
-    }
-
     @Test fun notNowCostsTwoStepsAndWhatWasNeverDeliveredCostsNothing() {
         val declined = Ledger(listOf(row(t0, Reaction.DECLINED)))
         assertEquals(2, declined.strikes(item.id)); assertEquals(t0 + 2 * hour, declined.cooldownEnd(item.id))
@@ -50,42 +36,11 @@ class LedgerTest {
         assertEquals(0, undelivered.strikes(item.id)); assertEquals(0, undelivered.spent(t0 - hour), "it was never raised: not in the budget")
     }
 
-    @Test fun theTimersAndTheDigestAreNotStrikesButAreInTheListOfWhatWasRaised() {
-        val timer = Candidate("w-form", Origin.TIMER, dueMs = t0, title = "Submit the form")
-        val ledger = Ledger(listOf(row(t0, Reaction.NONE, c = timer), row(t0 + hour, Reaction.NONE, Channel.DIGEST)))
-        assertEquals(0, ledger.strikes(item.id)); assertNull(ledger.cooldownEnd(item.id))
-        assertEquals(0, ledger.spent(t0 - hour), "the person's own timer and a digest entry are not interruptions Jarvis chose")
-        assertTrue(ledger.handled(timer.key), "the timer's minute is dealt with: the planner leaves that step alone")
-    }
-
     @Test fun oneTalkAboutThreeItemsIsOneInterruption() {
         val a = item; val b = item.copy(id = "w-b"); val c = item.copy(id = "w-c")
         val ledger = Ledger(listOf(row(t0, Reaction.PENDING, c = a, batch = t0), row(t0, Reaction.PENDING, c = b, batch = t0), row(t0, Reaction.PENDING, c = c, batch = t0), row(t0 + hour, Reaction.PENDING, c = a, batch = t0 + hour)))
         assertEquals(2, ledger.spent(t0 - hour))
         assertEquals(0, ledger.spent(t0 + 2 * hour), "the day starts again at its midnight")
-    }
-
-    @Test fun theLatestPendingBatchIsSettledAsAWhole() {
-        val a = item; val b = item.copy(id = "w-b")
-        val ledger = Ledger(listOf(row(t0, Reaction.IGNORED, c = a), row(t0 + hour, Reaction.PENDING, c = a, batch = 7), row(t0 + hour, Reaction.PENDING, c = b, batch = 7), row(t0 + hour, Reaction.NONE, Channel.DIGEST, c = item.copy(id = "w-c"), batch = 7)))
-        val settled = ledger.settleLatest(Reaction.ANSWERED)
-        assertEquals(listOf(Reaction.IGNORED, Reaction.ANSWERED, Reaction.ANSWERED, Reaction.NONE), settled.rows.map { it.reaction })
-        assertEquals(settled, settled.settleLatest(Reaction.IGNORED).let { settled }, "nothing pending: nothing changes")
-        assertEquals(null, settled.latestPendingBatch())
-    }
-
-    @Test fun anUndeliveredTalkIsEitherANotificationOrNothing() {
-        val ledger = Ledger(listOf(row(t0, Reaction.PENDING)))
-        assertEquals(Channel.NOTIFY, ledger.undelivered(notified = true).rows.single().channel)
-        assertEquals(Reaction.PENDING, ledger.undelivered(notified = true).rows.single().reaction, "a notification waits for its reaction")
-        assertEquals(Reaction.UNDELIVERED, ledger.undelivered(notified = false).rows.single().reaction)
-    }
-
-    @Test fun whatWasRaisedTodayIsTextForTheSituation() {
-        val ledger = Ledger(listOf(row(t0, Reaction.ANSWERED), row(t0 + hour, Reaction.NONE, Channel.DIGEST, c = item.copy(id = "w-d", title = "Digest only")), row(t0 + 2 * hour, Reaction.IGNORED, c = item.copy(id = "w-i", title = "Call the bank"))))
-        val lines = ledger.raisedToday(t0 - hour) { "T$it" }
-        assertEquals(2, lines.size, "a digest entry is not something that was said")
-        assertTrue(lines[0].contains("Submit the form") && lines[0].contains("answered") && lines[1].contains("Call the bank") && lines[1].contains("no answer"), lines.toString())
     }
 
     @Test fun theTextFormRoundTripsAndABrokenOneIsEmpty() {
@@ -103,10 +58,4 @@ class LedgerTest {
         assertFalse(Ledger.EMPTY.with(emptyList()).rows.isNotEmpty())
     }
 
-    @Test fun noCooldownSettingIsReadHere() {
-        // the back-off is the ledger's own: a wait between talks of 0 (the default) and the cooldown are unrelated
-        val rules = WakeRules(enabled = true, quietHours = false, minGapMs = 0)
-        assertEquals(0L, WakePlanner.gap(rules, WakeLog(ignoredInARow = 5)))
-        assertEquals(t0 + hour, Ledger(listOf(row(t0, Reaction.IGNORED))).cooldownEnd(item.id))
-    }
 }

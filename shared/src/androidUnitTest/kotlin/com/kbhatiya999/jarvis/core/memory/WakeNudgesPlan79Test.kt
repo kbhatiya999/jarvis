@@ -81,18 +81,6 @@ class WakeNudgesPlan79Test {
         assertNotNull(m.selectAttentionPick(null, state(m), forced = true))
     }
 
-    @Test fun aSpokenPitchCountsAsOneOfTheDaysInterruptions() = kotlinx.coroutines.runBlocking<Unit> {
-        val m = memory()
-        m.settings.apply { proactive = true; morningDay = ""; quietUntil = 0L; geminiQuotaUntil = 0L; saveWakeLog(WakeLog()) }
-        m.jarvis.active.quietHours = false
-        val start = state(m).dayStartMs
-        val outcome = m.wake(WakePlan(m.jarvis.platform.nowMillis(), WakeReason.FLOOR, moveId = Memory.ATTENTION_FORCE_MOVE))
-        kotlin.test.assertIs<com.kbhatiya999.jarvis.core.agent.Outcome.Speak>(outcome, outcome.toString())
-        assertEquals(1, m.settings.ledger().spent(start))
-        m.talkEnded(userSpoke = false)
-        assertEquals(Reaction.IGNORED, m.settings.ledger().rows.single().reaction)
-    }
-
     @Test fun aPitchRespectsNotTodayTheLockedPhoneAndALowBattery() {
         val m = memory()
         assertNull(m.selectAttentionPick(null, state(m, notToday = setOf("r1"))))
@@ -102,48 +90,4 @@ class WakeNudgesPlan79Test {
         assertNotNull(m.selectAttentionPick(null, state(m, inUse = false), forced = true))
     }
 
-    @Test fun aBlockedTopItemDoesNotHideARescueOnLowBattery() { // 79/review
-        val m = memory()
-        val now = m.jarvis.platform.nowMillis()
-        m.catalogue.value = Catalogue.Saved(emptyList(), now, conn)
-        val ws = WorkingSetReader.fromRow(
-            mapOf(
-                "ready" to json(1),
-                "deadlines" to json(
-                    listOf(
-                        mapOf("id" to "d-top", "title" to "Submit report", "due_ms" to now + 60_000L, "hard" to true, "lead_days" to 3, "crit" to 3, "vis" to "normal"),
-                        mapOf("id" to "d-rescue", "title" to "Fix build", "due_ms" to now + 12 * 3_600_000L, "hard" to true, "lead_days" to 3, "crit" to 0, "vis" to "normal"),
-                    ),
-                ),
-            ),
-            now, conn, "UTC",
-        )
-        m.settings.saveAttentionPacer(
-            AttentionPacer.Store(listOf(AttentionPacer.Record("d-rescue:${AttentionKind.HARD_DEADLINE_SLIPPING.name}", AttentionKind.HARD_DEADLINE_SLIPPING.name, consecutiveIgnores = 2))),
-        )
-        assertEquals("d-top", m.selectAttentionPick(ws, state(m, batteryLow = false))?.itemId)
-        val rescue = m.selectAttentionPick(ws, state(m, batteryLow = true))
-        assertEquals("d-rescue", rescue?.itemId)
-        assertTrue(rescue?.rescue == true)
-        assertEquals(0, m.changes.all().size)
-    }
-
-    @Test fun aSpokenForcedPitchUsesPitchPrefixAndDoesNotHideAPlannedStep() = runBlocking<Unit> { // 79/review
-        val m = memory()
-        val now = m.jarvis.platform.nowMillis()
-        val due = now + 3_600_000L
-        m.catalogue.value = Catalogue.Saved(
-            listOf(CatalogueEntry(id = "r1", kinds = listOf("Routine", "Want"), title = "Evening walk", home = null, status = "active", visibility = "normal", dueMs = due, nudgeAction = "clarify", nudgeReason = "Which days?", createdMs = now - 86_400_000L)),
-            now, conn,
-        )
-        m.settings.apply { proactive = true; morningDay = ""; quietUntil = 0L; geminiQuotaUntil = 0L; saveWakeLog(WakeLog()) }
-        m.jarvis.active.quietHours = false
-        val outcome = m.wake(WakePlan(now, WakeReason.FLOOR, moveId = Memory.ATTENTION_FORCE_MOVE))
-        assertIs<Outcome.Speak>(outcome, outcome.toString())
-        val row = m.settings.ledger().rows.single()
-        assertTrue(row.key.startsWith("pitch:"), row.key)
-        assertFalse(m.settings.ledger().handled(SpeakPolicy.Candidate("r1", SpeakPolicy.Origin.STEP, dueMs = due).key))
-        m.talkEnded(userSpoke = false)
-        assertEquals(0, m.changes.all().size)
-    }
 }

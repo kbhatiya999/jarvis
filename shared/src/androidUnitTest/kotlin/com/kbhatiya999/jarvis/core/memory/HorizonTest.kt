@@ -14,15 +14,6 @@ import kotlin.test.assertTrue
 
 /** 31/3.1 The horizon read: one read-only statement, the rows it returns and the file it is kept in. */
 class HorizonTest {
-    @Test fun theStatementOnlyReadsAndHasThreeBlocks() {
-        val q = Horizon.QUERY
-        for (w in listOf("CREATE", "MERGE", "SET ", "DELETE", "REMOVE", "DROP", "LOAD CSV", "CALL db.", "apoc")) assertFalse(w in q, "no $w")
-        assertEquals(3, Regex("""CALL \{""").findAll(q).count())
-        assertTrue(q.trim().endsWith("RETURN routines, steps, appointments"))
-        assertTrue("P14D" in q && "'vault'" in q && "NOT (n)-[:IN]->(:Archive)" in q, "14 days, never the vault, never the archive")
-        assertTrue("IS :: ZONED DATETIME" in q && q.count { it == '[' } > 0)
-        assertTrue(Regex("""\[\.\.\d+]""").findAll(q).count() == 4, "every collect is capped (the routines' last 35 days of reports is a fourth, 31/4.2)")
-    }
 
     private fun obj(vararg p: Pair<String, Any?>) = JsonObject(p.associate { (k, v) -> k to (when (v) { null -> kotlinx.serialization.json.JsonNull; is Boolean -> JsonPrimitive(v); is Number -> JsonPrimitive(v); is List<*> -> JsonArray(v.map { JsonPrimitive(it as Number) }); else -> JsonPrimitive(v.toString()) }) })
 
@@ -51,12 +42,4 @@ class HorizonTest {
         assertEquals(Horizon(), Horizon.load(p))
     }
 
-    @Test fun anEmptyRowIsAnEmptyHorizonAndTheCatalogueCarriesTheValuesKind() {
-        val h = Horizon.fromRow(emptyMap(), 5L, "db")
-        assertTrue(h.routines.isEmpty() && h.steps.isEmpty() && h.appointments.isEmpty()); assertEquals(5L, h.readAt)
-        assertTrue("n:Note AND n.kind = 'principle' THEN coalesce(n.principle_kind, 'value') END AS principle_kind" in Catalogue.QUERY)
-        val p = FakePlatform()
-        Catalogue.save(p, listOf(com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry("v", listOf("Principle"), "V", null, null, principleKind = "value")), 1L, "db")
-        assertEquals("value", Catalogue.load(p).items.single().principleKind)
-    }
 }

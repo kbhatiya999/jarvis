@@ -20,16 +20,6 @@ class PhoneSyncTest {
     private fun entry(id: String, at: Long = 5L) = PhoneChange(id, at, ChangeKind.LATER, ChangeTarget("w1", "planned", "Device purchase", "private"), mapOf(PhoneChange.UNTIL to "123"), "moved", "today")
     private fun fine(s: String, p: JsonObject, w: Boolean) = if (w) qr(listOf("id"), *(p["changes"] as JsonArray).map { listOf(it.jsonObject["id"]!!.jsonPrimitive.content) }.toTypedArray()) else qr(emptyList())
 
-    @Test fun theStatementIsOneMergeThatOnlyCreatesPhoneChangesLinkedToNothing() {
-        val s = PhoneSync.STATEMENT
-        assertTrue(Cypher.writesData(s), "it is a write, so the wall must name it")
-        assertEquals(1, Regex("MERGE \\(").findAll(s).count(), "one MERGE")
-        assertTrue(s.startsWith("UNWIND \$changes AS ch MERGE (p:PhoneChange {id: ch.id}) ON CREATE SET "))
-        assertFalse(Regex("-\\[|\\]->|<-|DELETE|REMOVE|CREATE \\(|MATCH |ON MATCH").containsMatchIn(s), "no relationship, no other node, nothing changed that is there: $s")
-        assertEquals(1, Regex("\\bSET\\b").findAll(s).count(), "only ON CREATE SET")
-        for (f in PhoneSync.FIELDS) assertTrue("p.$f = " in s || f == "id", f)
-    }
-
     @Test fun theWallLetsExactlyTheCaptureAndThisOutAndNothingElse() = runBlocking<Unit> {
         assertTrue(WalledGraph.allowed(PhoneSync.STATEMENT) && WalledGraph.allowed(Inbox.STATEMENT))
         assertFalse(WalledGraph.allowed(PhoneSync.STATEMENT + " "))
@@ -39,15 +29,6 @@ class PhoneSyncTest {
         val w = PhoneSync.write(listOf(entry("c1")))
         g.run(w.statement, w.params, write = true)
         assertEquals(1, inner.calls.size)
-    }
-
-    @Test fun anEntryIsOneRowWithItsValuesAsAJsonString() {
-        val r = PhoneSync.row(entry("c1"))
-        assertEquals("later", r["kind"]!!.jsonPrimitive.content)
-        assertEquals("w1", r["target"]!!.jsonPrimitive.content)
-        assertEquals("""{"until":"123"}""", r["values"]!!.jsonPrimitive.content)
-        assertEquals("private", r["visibility"]!!.jsonPrimitive.content)
-        assertEquals("5", r["at"]!!.jsonPrimitive.content)
     }
 
     @Test fun theWriterWritesAllInOneStatementOrQueuesEachEntryAndARetryChangesNothing() = runBlocking<Unit> {

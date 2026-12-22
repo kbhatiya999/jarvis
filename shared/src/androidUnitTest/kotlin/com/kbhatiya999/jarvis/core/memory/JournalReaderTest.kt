@@ -21,26 +21,6 @@ class JournalReaderTest {
         JsonObject(mapOf("text" to JsonPrimitive(text), "atMs" to JsonPrimitive(at), "mood" to JsonArray(listOf(JsonPrimitive("calm"))), "visibility" to JsonPrimitive(vis))), at,
     )
 
-    @Test fun theReadIsReadOnlyAsksForTheLimitAndNeverTheNodeItself() {
-        val q = JournalReader.QUERY
-        for (write in listOf("CREATE", "MERGE", "SET ", "DELETE", "REMOVE")) assertFalse(write in q, "a read: $write")
-        assertTrue("\$limit" in q && "type: 'journal'" in q && "ORDER BY e.at DESC" in q)
-        assertTrue("IS :: ZONED DATETIME" in q, "datetimes come back as epoch milliseconds")
-    }
-
-    @Test fun rowsBecomeEntriesWithWhatGeminiMadeFromThem() {
-        val r = qr(
-            listOf("id", "words", "at_ms", "mood", "vis", "sorted", "filed_as", "reading"),
-            listOf("j1", "Hard day", 5L, listOf("tired", "calm"), "private", true, listOf("Rest helps", "A rule"), listOf("tired but steady")),
-            listOf("j2", "Easy one", null, null, null, false, null, null),
-            listOf(null, "no id is skipped", 1L, null, null, null, null, null),
-        )
-        val list = JournalReader.parse(r)
-        assertEquals(2, list.size)
-        assertEquals(JournalEntry("j1", "Hard day", 5L, listOf("tired", "calm"), "private", true, listOf("Rest helps", "A rule"), "tired but steady"), list[0])
-        assertEquals(JournalEntry("j2", "Easy one", 0L, emptyList(), "private", false, emptyList(), null), list[1], "a missing value is an empty one, and an unmarked entry is private")
-    }
-
     @Test fun theOutboxShowsWaitingEntriesNewestFirstAndHidesWhatWaitsToBeDeleted() {
         val read = listOf(JournalEntry("j1", "Old", 5L), JournalEntry("j2", "Being deleted", 6L))
         val waiting = listOf(

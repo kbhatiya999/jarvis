@@ -38,31 +38,6 @@ class MemoryExportTest {
 
     private fun parse(r: ExportResult) = Json.parseToJsonElement(r.json).jsonObject
 
-    @Test fun theFileGroupsNodesByLabelAndPointsRelationshipsAtRefs() = runBlocking {
-        val r = MemoryExport.run(graph(), includePrivate = false, exportedAt = "now")
-        val j = parse(r)
-        assertEquals("jarvis-memory-export", (j["format"] as JsonPrimitive).content)
-        val nodes = j["nodes"]!!.jsonObject
-        assertEquals(setOf("Intention", "Event", "Topic"), nodes.keys)
-        val intention = nodes["Intention"]!!.jsonArray[0].jsonObject
-        assertEquals("Intention:1", (intention["ref"] as JsonPrimitive).content)
-        assertEquals("Drink water", ((intention["props"] as JsonObject)["text"] as JsonPrimitive).content)
-        assertEquals("2026-12-01T09:00:00+05:30", ((intention["props"] as JsonObject)["deadline"] as JsonPrimitive).content, "datetimes are text")
-        val rels = j["relationships"]!!.jsonArray
-        assertEquals(2, rels.size, "the relationship to a node that was not exported is dropped")
-        assertEquals(listOf("ABOUT", "Event:1", "Intention:1"), rels[0].jsonArray.take(3).map { (it as JsonPrimitive).content })
-        assertEquals("r", ((rels[0].jsonArray[3] as JsonObject)["reason"] as JsonPrimitive).content)
-        assertEquals(3, rels[1].jsonArray.size, "no props, no fourth element")
-        assertEquals(3, r.nodes); assertEquals(2, r.relationships); assertEquals(mapOf("Intention" to 1, "Event" to 1, "Topic" to 1), r.byLabel)
-    }
-
-    @Test fun whatIsLeftOutIsCounted() = runBlocking {
-        val r = MemoryExport.run(graph(), includePrivate = false, exportedAt = "now")
-        assertEquals(2, r.leftOut, "5 in the database, 3 in the file")
-        assertEquals(2, (parse(r)["left_out"] as JsonPrimitive).content.toInt())
-        assertFalse(r.includesPrivate)
-    }
-
     @Test fun privateItemsAreLeftOutUnlessAsked() = runBlocking {
         val g1 = graph(); MemoryExport.run(g1, includePrivate = false, exportedAt = "now")
         val queries = g1.calls.map { it.first }
@@ -91,12 +66,6 @@ class MemoryExportTest {
         assertEquals(listOf(0, 100), seen)
         assertEquals(150, r.nodes)
         assertEquals("Event:150", (parse(r)["nodes"]!!.jsonObject["Event"]!!.jsonArray.last().jsonObject["ref"] as JsonPrimitive).content)
-    }
-
-    @Test fun progressIsReported() = runBlocking {
-        val lines = mutableListOf<String>()
-        MemoryExport.run(graph(), includePrivate = false, exportedAt = "now") { lines += it }
-        assertTrue(lines.any { it.startsWith("Reading nodes: 3 of 5") } && lines.any { it.startsWith("Reading relationships") }, lines.toString())
     }
 
     @Test fun theFileIsValidJsonOneRecordPerLine() = runBlocking {

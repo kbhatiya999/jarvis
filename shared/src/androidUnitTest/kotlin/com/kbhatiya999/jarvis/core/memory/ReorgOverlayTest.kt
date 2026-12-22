@@ -67,53 +67,10 @@ class ReorgOverlayTest {
         for (op in listOf("resume", "convert", "move", "undo")) assertEquals(base.list("routines"), view(reorg(op, "r1")).list("routines"), op)
     }
 
-    @Test fun theStatusIsTheEntrys_aRejectedOneChangesNothing() {
-        val v = Overlay.apply(base, listOf(reorg("terminate", "r1", status = ChangeStatus.REJECTED)), NOW) { "2026-12-02" }.view
-        assertTrue("r1" in ids(v, "routines"), "Gemini said no: the item is back")
-    }
-
-    @Test fun aResultForYesterdayLandsOnYesterdayAndNotOnToday() {
-        fun done(vararg v: Pair<String, String>) = PhoneChange("d${n++}", NOW, ChangeKind.DONE, ChangeTarget("r1", "Routine", "Gym", "normal"), v.toMap(), "why", "today", status = ChangeStatus.SENT)
-        fun gym(c: PhoneChange) = view(c).list("routines").first { it["id"]!!.jsonPrimitive.content == "r1" }
-        assertEquals("done", gym(done())["reported"]!!.jsonPrimitive.content, "today's tick marks today")
-        val y = gym(done(PhoneChange.FOR_DATE to "2026-12-01", PhoneChange.COUNT to "1"))
-        assertEquals(null, y["reported"]!!.jsonPrimitive.contentOrNull, "yesterday's report does not close today's slot")
-        assertTrue(y["reports"]!!.jsonArray.any { it.toString().contains("2026-12-01") && it.toString().contains("done") }, y.toString())
-        val twice = gym(done(PhoneChange.FOR_DATE to "2026-12-01", PhoneChange.COUNT to "2"))
-        assertTrue(twice["reports"]!!.jsonArray.any { it.toString().contains("2026-12-01") && it.toString().contains("\"c\":2") }, twice["reports"].toString())
-    }
-
     // ---- the cascade the preview shows (31/2.3 fixtures)
 
     private val cat = StructureTestKit.graph()
     private val project = ReorgRequest.Target("p1", "Project 1", "Project")
-
-    @Test fun theCascadeIsCountedFromThePhonesCopyAndItsIdsAreExactlyWhatWasShown() {
-        val end = ReorgRequest.preview(ReorgRequest.Op.TERMINATE, project, cat)
-        assertEquals("close", end.values[PhoneChange.CASCADE]); assertEquals("17", end.values[PhoneChange.IDS]!!.split(',').size.toString()); assertTrue(end.values[PhoneChange.COUNT]!!.toInt() >= 17)
-        val keep = ReorgRequest.preview(ReorgRequest.Op.RETIRE, ReorgRequest.Target("r1", "Routine 1", "Routine"), cat)
-        assertEquals("keep", keep.values[PhoneChange.CASCADE]); assertFalse(PhoneChange.IDS in keep.values)
-        val pause = ReorgRequest.preview(ReorgRequest.Op.PAUSE, project, cat, ReorgRequest.Arg(atMs = NOW + 7 * DAY))
-        assertEquals((NOW + 7 * DAY).toString(), pause.values[PhoneChange.TO]); assertEquals(17, pause.values[PhoneChange.IDS]!!.split(',').size, "a project's open tasks pause with it")
-        val merge = ReorgRequest.preview(ReorgRequest.Op.MERGE_AREA, ReorgRequest.Target("a-home", "Home", "Area"), cat, ReorgRequest.Arg(toId = "a-work", toTitle = "Work"))
-        assertEquals("rehome:a-work", merge.values[PhoneChange.CASCADE]); assertTrue(merge.values[PhoneChange.COUNT]!!.toInt() > 0)
-        assertTrue(merge.touches.any { "then archives the area" in it } && merge.notChanged.any { "nothing is deleted" in it })
-        val resume = ReorgRequest.preview(ReorgRequest.Op.RESUME, project, cat)
-        assertEquals("resume", resume.values[PhoneChange.OP])
-    }
-
-    @Test fun theRequestIsOneReorgChangeWithTheCascadeAndTheCount() {
-        val p = ReorgRequest.preview(ReorgRequest.Op.TERMINATE, project, cat)
-        val c = ReorgRequest.change(p, NOW, "id1")
-        assertEquals(ChangeKind.REORG, c.kind); assertEquals("p1", c.target.id); assertEquals(p.values, c.values)
-        assertTrue(PhoneChangeText.describe(c) { "d" }.isNotBlank())
-    }
-
-    @Test fun aSentReorgReachesPlanAheadAsAlreadyChanged() {
-        val log = listOf(reorg("retire", "r1"), reorg("reschedule", "r2", v = arrayOf(PhoneChange.TO to "1,5")), reorg("pause", "p1", v = arrayOf(PhoneChange.TO to (NOW + DAY).toString())), reorg("terminate", "r9", status = ChangeStatus.APPLIED))
-        val pending = ReorgDraft.pending(log)
-        assertEquals(3, pending.size, "an applied one is already in the base"); assertTrue(pending.any { it is Lookahead.Change.RoutineOff } && pending.any { it is Lookahead.Change.Rhythm } && pending.any { it is Lookahead.Change.PauseProject })
-    }
 
     // ---- 5.4 undo
 

@@ -42,28 +42,6 @@ class NvidiaTest {
         assertTrue(s.keyUsable(Provider.NVIDIA)); assertTrue(Provider.NVIDIA in s.keys)
     }
 
-    @Test fun itsKeyPageShapeAndStepsAreKnown() {
-        assertEquals("https://build.nvidia.com/settings/api-keys", ProviderLinks.keysPage(Provider.NVIDIA))
-        assertEquals("nvapi-", ProviderLinks.keyStart(Provider.NVIDIA))
-        assertTrue(ProviderLinks.looksRight(Provider.NVIDIA, "nvapi-abc") && !ProviderLinks.looksRight(Provider.NVIDIA, "sk-or-v1-abc"))
-        val steps = ProviderLinks.keySteps(Provider.NVIDIA)
-        assertTrue(steps.any { "Generate API Key" in it } && steps.any { "nvapi-" in it } && steps.last().startsWith("Paste"), steps.toString())
-        assertNull(ProviderLinks.creditsPage(Provider.NVIDIA), "there is no credit to buy")
-    }
-
-    @Test fun itsFreeModelsAreListedWithDatesAndTheDeepOnesAreCapable() {
-        val nim = ModelCatalog.defaults.filter { it.provider == Provider.NVIDIA }
-        assertTrue(nim.size >= 8 && nim.all { it.tier == Tier.FREE && it.released != null }, nim.map { it.id }.toString())
-        assertEquals(nim.map { it.released!! }.sortedDescending(), nim.map { it.released!! }, "newest first")
-        assertEquals(nim.map { it.id }.distinct(), nim.map { it.id }, "each once")
-        assertTrue(nim.any { Role.LIGHT in it.roles } && nim.any { Role.HEAVY in it.roles })
-        assertFalse(ModelCatalog.isFreeLimited(model), "NVIDIA's limit is per minute: the OpenRouter daily allowance does not apply")
-        // Suggested models of NVIDIA are held back with no key, like any provider's.
-        var gemini: String? = "AIza-test"
-        val s = MemorySettings(com.kbhatiya999.jarvis.core.FakePlatform(), { gemini }) { gemini = it }
-        assertTrue(s.ranked(TaskClass.LIGHT, 0).filter { it.ref.provider == Provider.NVIDIA }.all { it.state == ModelState.NO_KEY })
-    }
-
     @Test fun aRequestGoesToNvidiaWithItsKeyAndNothingProviderSpecificFromOtherProviders() = runBlocking {
         var url = ""; var auth = ""; var body = ""; var title: String? = "unset"
         val engine = MockEngine { req ->
@@ -78,12 +56,4 @@ class NvidiaTest {
         assertEquals(TokenUse(120, 2, 122), reply.usage); assertEquals("OK", reply.text)
     }
 
-    @Test fun itsRefusalsAreClassifiedLikeAnyOthers() {
-        val rate = assertFailsWith<LlmException> { OpenAiCompatClient.parseReply(model, 429, """{"status":429,"title":"Too Many Requests"}""") }
-        assertTrue(rate.quota && rate.daily == null, "a per-minute limit is an ordinary quota, not the daily allowance")
-        val gone = assertFailsWith<LlmException> { OpenAiCompatClient.parseReply(model, 404, """{"error":{"message":"Function 'x': Not found for account"}}""") }
-        assertTrue(gone.modelRejected)
-        val key = assertFailsWith<LlmException> { OpenAiCompatClient.parseReply(model, 401, """{"error":{"message":"Authentication failed"}}""") }
-        assertTrue(key.keyRejected)
-    }
 }

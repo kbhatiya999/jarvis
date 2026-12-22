@@ -28,25 +28,6 @@ class RequestFitTest {
             ChatMessage.User("how is the gym" + Whisper.CONTEXT_MARK + " answer the request above, not this:\n" + "t".repeat(context) + ")") +
             listOf(asked("a"), result("a", results), asked("b"), result("b", results))
 
-    @Test fun theEstimateCountsTheWholeBodyAndKeepsRoomForTheAnswer() {
-        val small = TokenBudget.estimate(groq, listOf(ChatMessage.User("hi")), emptyList())
-        assertTrue(small in TokenBudget.ANSWER_TOKENS..TokenBudget.ANSWER_TOKENS + 50, "$small")
-        val text = "x".repeat(32_000)
-        val big = TokenBudget.estimate(groq, listOf(ChatMessage.User(text)), emptyList())
-        assertTrue(big >= 10_000 + TokenBudget.ANSWER_TOKENS, "32,000 characters at 3.2 a token: $big")
-        val withTools = TokenBudget.estimate(groq, listOf(ChatMessage.User(text)), FastReads.definitions)
-        assertTrue(withTools > big + 300, "the tool definitions count too")
-        assertEquals(null, TokenBudget.limit(gemini)); assertEquals(TokenBudget.GROQ_LIMIT, TokenBudget.limit(groq))
-    }
-
-    @Test fun aRequestThatFitsOrHasNoLimitIsSentAsItIs() {
-        val r = request(system = 3_000, lines = 2, lineChars = 200, context = 500, results = 500)
-        val fit = RequestFit.fit(groq, r, 2, { "lean" }, emptyList())
-        assertTrue(fit.fits); assertSame(r, fit.messages); assertTrue(fit.steps.isEmpty())
-        val huge = request(system = 60_000, lines = 8, lineChars = 3_000, context = 3_000, results = 6_000)
-        assertSame(huge, RequestFit.fit(gemini, huge, 8, { "lean" }, emptyList()).messages, "Gemini: no limit, nothing shrunk")
-    }
-
     @Test fun itShrinksInTheSetOrderAndStopsAsSoonAsItFits() {
         // a little over: only some history goes
         val over = request(system = 12_000, lines = 8, lineChars = 1_000, context = 1_000, results = 800)

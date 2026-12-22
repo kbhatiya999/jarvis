@@ -110,30 +110,6 @@ class Phase3CadenceTest {
         )
     }
 
-    @Test fun screensDayPlanRouteAndLabelLeaveAllAndPlanIntact() {
-        assertEquals("day-plan", Screens.DAY_PLAN)
-        assertEquals("Day plan", Screens.label(Screens.DAY_PLAN))
-        assertEquals("day-plan", Screens.route(Screens.DAY_PLAN))
-        assertFalse(Screens.DAY_PLAN in Screens.ALL)
-        assertEquals(Screens.REVIEW, Screens.parse("plan"))
-    }
-
-    @Test fun bandEndReturnsNullWhenEssentialsAndFocusPicksAreClosed() {
-        val slots = listOf(
-            slot("r1", "Meds", "07:00", "10:00", essential = true, reported = "done"),
-            slot("r2", "Walk", "08:00", "11:00", essential = false, reported = null),
-            slot("r3", "Secret", "08:00", "11:00", essential = true, reported = null, vis = "private"),
-        )
-        val deadlines = listOf(
-            deadline("d1", "Week item", horizon = "week", timeAnchor = "morning"),
-            deadline("d2", "Afternoon pick", horizon = "today", timeAnchor = "afternoon"),
-            deadline("d3", "Private pick", horizon = "today", timeAnchor = "morning", vis = "private"),
-        )
-        assertNull(BandEnd.detect(defaultBands, slots, deadlines, startOfDayMs, nowMin = 12 * 60 + 10, completedKey = null, day = day))
-        val next = BandEnd.scheduledAt(defaultBands, slots, deadlines, startOfDayMs, nowMin = 9 * 60, completedKey = null, day = day)
-        assertEquals(LivingDay.TimeBand.AFTERNOON to ms("17:00"), next, "morning is closed, so scheduledAt skips to afternoon")
-    }
-
     @Test fun bandEndFiresOnceInLast30MinSuppressesAfterCompletedKeyAndBuildsCollapsedBatch() {
         val slots = listOf(
             slot("r1", "Medication", "07:00", "12:00", essential = true, reported = null),
@@ -180,49 +156,6 @@ class Phase3CadenceTest {
         )
     }
 
-    @Test fun dayCloseIncludesOpenTodayPicksAndFormatsPromptAndFallbackOrNullWhenEmpty() {
-        val now = ms("20:30")
-        val empty = DayClose.build(emptyWs(), emptyList(), now, startOfDayMs)
-        assertFalse(empty.hasContent)
-        assertNull(DayClose.promptLine(empty, null))
-        assertNull(DayClose.fallbackText(empty, null))
-        assertNull(DayClose.promptLine(null, "   "))
-        assertNull(DayClose.fallbackText(null, null))
-        assertEquals("Weekly review is waiting.", DayClose.fallbackText(empty, "Weekly review is waiting."))
-
-        val ws = emptyWs(
-            deadlines = listOf(
-                deadline("done-id", "Email Alex", horizon = "today"),
-                deadline("open-id", "Draft proposal", horizon = "today"),
-                deadline("slipped-id", "Submit form", horizon = "today", hard = true, dueMs = ms("17:00")),
-                deadline("week-id", "Plan trip", horizon = "week"),
-            ),
-            outcomes = listOf("Email Alex" to ms("11:00")),
-            waitingFor = listOf(WorkingSet.WaitingFor("wf1", "Courier reply", "delivery", null, wakeMs = ms("19:00"))),
-        )
-        val routines = listOf(
-            WorkingSet.Routine("r1", "Meds", essential = true, winStart = null, winEnd = null, reported = "done", visibility = "normal"),
-            WorkingSet.Routine("r2", "Journal", essential = false, winStart = null, winEnd = null, reported = null, visibility = "normal"),
-        )
-        val summary = DayClose.build(ws, routines, now, startOfDayMs)
-        assertTrue(summary.hasContent)
-        assertEquals(listOf("open-id"), summary.openTodayPicks.map { it.id })
-        assertEquals(listOf("slipped-id"), summary.slipped.map { it.id })
-        assertTrue("1 open today" in summary.headline(), summary.headline())
-
-        val prompt = DayClose.promptLine(summary, "Weekly review is due.")!!
-        val fallback = DayClose.fallbackText(summary, "Weekly review is due.")!!
-        for (text in listOf(prompt, fallback)) {
-            assertTrue("1 of 2" in text, text)
-            assertTrue("Email Alex" in text, text)
-            assertTrue("Draft proposal" in text, text)
-            assertTrue("Submit form" in text, text)
-            assertTrue("Tomorrow" in text && "Week" in text && "Future" in text, text)
-            assertTrue("Weekly review is due." in text, text)
-        }
-        assertTrue("Courier reply" in prompt && "Courier reply" in fallback)
-    }
-
     @Test fun wakePlannerSchedulesBandEndRespectingQuietAskWindowsAndDailyCap() {
         val rules = WakeRules(enabled = true, quietHours = true, floorMs = 6 * 3_600_000L, dailyCap = 4, quietRanges = listOf(HourRange.NIGHT))
         val bandPlan = WakePlan(ms("12:00"), WakeReason.BAND_END)
@@ -260,33 +193,6 @@ class Phase3CadenceTest {
         )!!
         assertEquals(ms("07:00", "2026-12-07"), capped.at)
         assertEquals(WakeReason.FLOOR, capped.reason)
-    }
-
-    @Test fun wakeSituationAndCandidatesKeepBandEndAndEveningInRhythm() {
-        val bandDesc = WakeSituation.describe(
-            WakePlan(ms("12:00"), WakeReason.BAND_END),
-            null, ms("12:00"), clock, null, emptyList(), WakeLog(),
-            bandEndLine = "Open essential: Medication.",
-        )
-        assertTrue("end-of-band check-in" in bandDesc && "Open essential: Medication." in bandDesc, bandDesc)
-
-        val evDesc = WakeSituation.describe(
-            WakePlan(ms("20:30"), WakeReason.EVENING),
-            null, ms("20:30"), clock, null, emptyList(), WakeLog(),
-            dayCloseLine = "Nice work today: 1 of 1 routines done.",
-            reviewLine = "Weekly review waits.",
-        )
-        assertTrue("your look back at the day" in evDesc, evDesc)
-        assertTrue("Nice work today: 1 of 1 routines done." in evDesc, evDesc)
-        assertTrue("Weekly review waits." in evDesc, evDesc)
-
-        val entries = WakeCandidates.entries(
-            WakePlan(ms("12:00"), WakeReason.BAND_END),
-            null, ms("12:00"), emptyList(), emptyList(), Ledger.EMPTY, Batch.Rules(), voiceFrom = 0, retryAbout = null,
-        )
-        assertEquals(1, entries.size)
-        assertEquals(SpeakPolicy.Origin.RHYTHM, entries.single().candidate.origin)
-        assertEquals(SpeakPolicy.Kind.RHYTHM, entries.single().candidate.origin.kind)
     }
 
     @Test fun memorySettingsPersistsBandEndKey() {

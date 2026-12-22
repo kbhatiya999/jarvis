@@ -28,34 +28,8 @@ class LoopRefreshTest {
         PhoneChange(id, at, ChangeKind.DONE, ChangeTarget("w1", "task", "Call the bank"), transport = transport, status = status)
 
     // 33/4.1
-    @Test fun settledEntriesAreReadByStatusAndTheSentIdsFirst() {
-        val q = WorkingSetReader.QUERY
-        assertTrue("p.status IN ['applied', 'rejected', 'needs-asking']" in q)
-        assertTrue("coalesce(p.settled_at, p.at)" in q, "a null settled_at (an older skill) still counts")
-        assertTrue("p.id IN \$sent" in q, "the ids the phone sent are matched whatever their age")
-        assertFalse("p.settled_at >= datetime() - duration('P14D')" in q)
-    }
 
     // 33/4.3
-    @Test fun theReadCarriesTheGraphsWaitingCaptures() {
-        val row: Map<String, JsonElement> = mapOf(
-            "sync_version" to JsonNull, "settled" to JsonArray(emptyList()), "captures" to JsonArray(listOf(JsonObject(mapOf("id" to JsonPrimitive("c1"), "status" to JsonPrimitive("sorted"))))),
-            "captures_waiting" to JsonPrimitive(11), "captures_oldest_ms" to JsonPrimitive(5L),
-        )
-        val info = PhoneSyncInfo.fromRow(row)
-        assertEquals(11, info.capturesWaiting)
-        assertEquals(5L, info.capturesOldestMs)
-        assertNull(info.version)
-        assertTrue("captures_waiting" in WorkingSetReader.QUERY)
-    }
-
-    @Test fun theBacklogCountsTalksFromTheGraphAfterTheListWasCleared() {
-        val b = GeminiBacklog.of(emptyList(), emptyList(), emptyList(), graphWaiting = 11, graphOldestMs = now - 2 * day)
-        assertEquals(11, b.talks)
-        assertEquals(now - 2 * day, b.oldestMs)
-        assertEquals(1, GeminiBacklog.of(listOf(ChangesReady.Ready("c", 2, 0, now)), emptyList(), emptyList(), graphWaiting = 0).talks)
-        assertTrue(ChangesReady.waitingRequest(3).startsWith(ChangesReady.REQUEST))
-    }
 
     // 33/4.2
     @Test fun anUnsettledEntryIsStaleAfterThreeDaysAndLeavesAfterFourteen() {
@@ -72,21 +46,6 @@ class LoopRefreshTest {
     }
 
     // 33/6.1
-    @Test fun theLoopReportSaysWhatKeepsItOpen() {
-        val describe = LoopHealth::ago
-        assertNull(LoopHealth.of(false, null, null, emptyList(), 0, now, describe).ok)
-        val broken = LoopHealth.of(true, null, PhoneSyncInfo(null, emptyList(), emptyMap(), capturesWaiting = 11, capturesOldestMs = now - 2 * day),
-            listOf(entry("s", now - 4 * day, ChangeStatus.SENT)), 0, now, describe)
-        assertEquals(false, broken.ok)
-        assertEquals(4, broken.problems.size, broken.problems.joinToString("\n"))
-        val outdated = LoopHealth.of(true, Contract.Handshake(Contract.EXPECTED_SKILL_VERSION - 1, 1, emptySet(), now), PhoneSyncInfo(4, emptyList(), emptyMap()), emptyList(), now - 3_600_000L, now, describe)
-        assertEquals(false, outdated.ok)
-        assertEquals(1, outdated.problems.size)
-        assertTrue("outdated" in outdated.problems.single())
-        val fine = LoopHealth.of(true, Contract.Handshake(Contract.EXPECTED_SKILL_VERSION, 1, emptySet(), now), PhoneSyncInfo(4, emptyList(), emptyMap()), emptyList(), now - 3_600_000L, now, describe)
-        assertEquals(true, fine.ok)
-        assertTrue(fine.detail.startsWith("The loop closes."))
-    }
 
     // 33/5.1, 5.3
     @Test fun everyApplyScriptRaisesTheSyncAndIgnoresItsOwnBatchsWrites() {

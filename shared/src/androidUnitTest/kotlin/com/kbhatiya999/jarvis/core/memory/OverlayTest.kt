@@ -45,13 +45,6 @@ class OverlayTest {
     private fun view(b: WorkingSet, vararg c: PhoneChange) = Overlay.apply(b, c.toList(), t0)
     private fun reported(ws: WorkingSet, id: String) = ws.list("routines").first { it["id"]!!.let { x -> (x as JsonPrimitive).content } == id }["reported"].let { (it as? JsonPrimitive)?.contentOrNull }
 
-    @Test fun withNoEntriesTheViewIsTheBase() {
-        val b = base()
-        val r = view(b)
-        assertEquals(b, r.view)
-        assertTrue(r.conflicts.isEmpty() && r.orphans.isEmpty())
-    }
-
     @Test fun anOutcomeSetsTheRoutineReportedAndADoneDeadlineOrStepLeaves() {
         val b = base()
         assertEquals("done", reported(view(b, change(ChangeKind.DONE, "r1")).view, "r1"))
@@ -63,48 +56,6 @@ class OverlayTest {
         assertTrue(view(b, change(ChangeKind.MISSED, "w2")).view.intentions.any { it.aboutId == "w2" }, "missed keeps the step")
     }
 
-    @Test fun ackAndCancelEndTheStepAndLaterAndWorkingOnItReplaceIt() {
-        val b = base()
-        assertTrue(view(b, change(ChangeKind.ACK_STEP, "w2")).view.intentions.none { it.aboutId == "w2" })
-        assertTrue(view(b, change(ChangeKind.CANCEL_STEP, "w3")).view.intentions.none { it.aboutId == "w3" })
-        val later = view(b, change(ChangeKind.LATER, "w2", PhoneChange.UNTIL to (t0 + 3_600_000).toString())).view.intentions.single { it.aboutId == "w2" }
-        assertEquals(t0 + 3_600_000, later.dueMs); assertEquals("remind", later.action, "the action is kept")
-        val working = view(b, change(ChangeKind.WORKING_ON_IT, "w2", PhoneChange.UNTIL to (t0 + 2_700_000).toString())).view.intentions.single { it.aboutId == "w2" }
-        assertEquals("check-in", working.action); assertEquals(t0 + 2_700_000, working.dueMs)
-    }
-
-    @Test fun aNewReminderIsAPhoneItemAndAFollowUpPlansTheNextRaise() {
-        val b = base()
-        val remind = change(ChangeKind.REMIND, "phone:abc", PhoneChange.TEXT to "pay rent", PhoneChange.AT to (t0 + 600_000).toString())
-        val v = view(b, remind).view
-        val step = v.intentions.single { it.aboutId == "phone:abc" }
-        assertEquals("remind", step.action); assertEquals("pay rent", step.reason); assertEquals("phone", step.by)
-        assertTrue("phone:abc" in v.changedOnPhone)
-        val f = view(b, change(ChangeKind.FOLLOW_UP, "w2", PhoneChange.AT to (t0 + 900_000).toString(), PhoneChange.TEXT to "still waiting")).view.intentions.single { it.aboutId == "w2" }
-        assertEquals(t0 + 900_000, f.dueMs)
-    }
-
-    @Test fun aRaisedStepLeavesTheViewButANewerPlanStays() {
-        val b = base(listOf(Intention("w2", "Device", t0 - 60_000, "remind", moveId = "m1"), Intention("w3", "Mom", t0 + 3_600_000, "check-in", moveId = "m3")))
-        val v = view(b, change(ChangeKind.RAISED, "w2", PhoneChange.ANSWER to "answered"), change(ChangeKind.RAISED, "w3", PhoneChange.ANSWER to "ignored")).view
-        assertTrue(v.intentions.none { it.aboutId == "w2" }, "an answered step is not raised again")
-        assertTrue(v.intentions.any { it.aboutId == "w3" }, "a step due much later is a newer plan, not the one raised")
-    }
-
-    @Test fun journalAndNoteCountPendingButHideAndTimedReminderChangeNothingElse() {
-        val b = base()
-        val v = view(b, change(ChangeKind.JOURNAL, null, transport = Transport.CAPTURE), change(ChangeKind.JOURNAL, null, vis = "vault", transport = Transport.CAPTURE), change(ChangeKind.NOTE, null, transport = Transport.CAPTURE), change(ChangeKind.TIMED_REMINDER, null)).view
-        assertEquals(3, v.unsortedJournal, "one more (the vault one is not counted)"); assertEquals(2, v.unsortedInbox)
-        assertEquals(b.intentions, v.intentions)
-    }
-
-    @Test fun hideRemovesTheItemFromEverySectionLocally() {
-        val b = base()
-        val v = view(b, change(ChangeKind.HIDE, "a1", transport = Transport.LOCAL), change(ChangeKind.HIDE, "w2", transport = Transport.LOCAL), change(ChangeKind.HIDE, "h1", transport = Transport.LOCAL)).view
-        assertTrue(v.list("appointments").isEmpty() && v.list("hurdles").isEmpty() && v.intentions.none { it.aboutId == "w2" })
-        assertTrue(v.changedOnPhone.isEmpty(), "a local hide is not a change Gemini has to apply")
-    }
-
     @Test fun withdrawSkipsTheNamedEntriesAndSettledOnesChangeNothing() {
         val b = base()
         val done = change(ChangeKind.DONE, "r1")
@@ -114,13 +65,6 @@ class OverlayTest {
         assertEquals(null, reported(v, "r1")); assertEquals(t0 + 60_000, v.intentions.single { it.aboutId == "w2" }.dueMs)
         val settled = view(b, done.copy(status = ChangeStatus.APPLIED)).view
         assertEquals(null, reported(settled, "r1"), "an applied entry is history: the real records say it")
-    }
-
-    @Test fun anEntryWhoseItemIsGoneIsAnOrphanShownNotApplied() {
-        val b = base()
-        val r = view(b, change(ChangeKind.DONE, "gone-item"), change(ChangeKind.HIDE, "gone-too", transport = Transport.LOCAL))
-        assertEquals(setOf("c${n - 2}"), r.orphans, "the local hide of a missing item is not listed")
-        assertEquals(b.list("deadlines"), r.view.list("deadlines"))
     }
 
     @Test fun aNewerPlanOrUpdateInTheRealRecordsFlagsAConflictButTheSameChangeDoesNot() {

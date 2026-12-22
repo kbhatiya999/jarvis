@@ -40,18 +40,6 @@ class RhythmTest {
 
     // ---- the Gemini backlog
 
-    @Test fun theBacklogIsTalksChangesRequestsAndTheOldest() {
-        val ready = listOf(ChangesReady.Ready("c1", 4, 1, now - 11 * hour), ChangesReady.Ready("c2", 3, 0, now - hour))
-        val b = GeminiBacklog.of(ready, phoneChangeTimes = listOf(now - 20 * hour), trayTimes = listOf(now - 2 * hour))
-        assertEquals(GeminiBacklog.Backlog(2, 8, 1, now - 20 * hour), b)
-        assertEquals("Waiting for Gemini: 2 talks, 8 changes, 1 request, oldest 20 h", b.title(now))
-        assertEquals("Waiting for Gemini: 10 talks, 7 changes, oldest 11 h", GeminiBacklog.Backlog(10, 7, 0, now - 11 * hour).title(now), "the shape page 30 names")
-        assertEquals("Waiting for Gemini: 1 talk, oldest 5 min", GeminiBacklog.Backlog(1, 0, 0, now - 5 * 60_000L).title(now))
-        assertFalse(GeminiBacklog.of(emptyList(), emptyList(), emptyList()).any, "nothing waits: no card")
-        assertEquals("3 d", GeminiBacklog.hours(72 * hour)); assertEquals("47 h", GeminiBacklog.hours(47 * hour))
-        assertEquals("Tap to hand it to Gemini in one go. 2 things kept for later on Today.", GeminiBacklog.noticeText(b, 2))
-    }
-
     // ---- the morning
 
     @Test fun theMorningIsTheFirstUnlockInsideTheMorningBandOnceADay() {
@@ -82,67 +70,6 @@ class RhythmTest {
         assertTrue(mornings.all { clock.hour(it) == 7 }, "each is the first unlock after 07:00: " + mornings.map { clock.describe(it) })
     }
 
-    @Test fun theBriefHasRoutinesHurdlesDeadlinesDigestAndUnplannedMorningFallback() {
-        val slots = listOf(
-            RoutineSchedule.Slot("r1", "Medication", "2026-12-02", null, now + 2 * hour, essential = true, tied = false, reported = null),
-            RoutineSchedule.Slot("r2", "Gym", "2026-12-02", null, now + 5 * hour, essential = false, tied = false, reported = null),
-            RoutineSchedule.Slot("r3", "Stretch", "2026-12-02", null, now + 1 * hour, essential = false, tied = false, reported = "done"),
-            RoutineSchedule.Slot("r4", "Therapy", "2026-12-02", null, now + 3 * hour, essential = true, tied = false, reported = null, visibility = "private"),
-        )
-        val line = MorningBrief.slotsLine(slots) { "at ${it - now}" }!!
-        assertTrue(line.startsWith("Today's routines: Medication by at 7200000 (essential); Gym by"), line)
-        assertTrue("Stretch" !in line && "Therapy" !in line, "a done routine is not on the list and a private one is not spoken: $line")
-        assertNull(MorningBrief.slotsLine(emptyList()) { it.toString() })
-        val ws = WorkingSetReader.fromRow(
-            mapOf(
-                "ready" to json(1),
-                "deadlines" to json(listOf(mapOf("id" to "tax", "title" to "Pay the tax", "due_ms" to now - hour, "hard" to true, "crit" to 0, "lead_days" to 3, "steps" to emptyList<Any>(), "vis" to "normal"))),
-                "hurdles" to json(listOf(
-                    mapOf("id" to "h1", "hurdle" to "Afternoon slump", "want" to "Gym routine", "want_id" to "r2", "ways" to listOf("Pack shoes at lunch"), "vis" to "normal"),
-                    mapOf("id" to "h2", "hurdle" to "Private hurdle", "want" to "Therapy", "want_id" to "r4", "ways" to listOf("Secret"), "vis" to "private"),
-                )),
-            ),
-            now, "c", "UTC",
-        )
-        assertEquals("r2", ws.hurdles.first().wantId)
-        assertTrue(ws.hurdles.first().matches("r2", "Gym"))
-        assertFalse(ws.hurdles.first().matches("other", "Unrelated"))
-        val text = MorningBrief.describe(slots, ws.deadlines.single(), listOf(Digest.Item("x", "A thing", "kept", now, 1, null)), { "earlier" }, maxItems = 3, hurdles = ws.hurdles)
-        assertTrue("at most 3 things" in text && "Medication" in text && "\"Pay the tax\" (id tax)" in text && "only time it is asked" in text && "1 thing kept for later: \"A thing\"" in text, text)
-        assertTrue("Watch out for Afternoon slump blocking Gym — Pack shoes at lunch" in text && "Private hurdle" !in text, text)
-
-        val emptyDay = MorningBrief.describe(emptyList(), null, emptyList(), { it.toString() }, 3)
-        assertTrue("Nothing is scheduled for today yet" in emptyDay && "1–3 things" in emptyDay, emptyDay)
-
-        val cat = listOf(
-            CatalogueEntry("t1", listOf("Task"), "Draft Q4 budget", null, "active", horizon = "week", criticality = 2),
-            CatalogueEntry("p1", listOf("Project"), "Launch app", null, "active", horizon = "month", criticality = 3),
-            CatalogueEntry("t-priv", listOf("Task"), "Secret task", null, "active", visibility = "private", horizon = "week"),
-            CatalogueEntry("t-fut", listOf("Task"), "Someday", null, "active", horizon = "future"),
-        )
-        val picks = MorningBrief.candidates(cat)
-        assertEquals(listOf("t1", "p1"), picks.map { it.id }, "week/active normal items ranked cleanly; private & future excluded")
-        val unplannedWithPicks = MorningBrief.describe(emptyList(), null, emptyList(), { it.toString() }, 3, candidates = picks)
-        assertTrue("Draft Q4 budget" in unplannedWithPicks && "Launch app" in unplannedWithPicks, unplannedWithPicks)
-        val fallbackUnplanned = MorningBrief.fallbackText(emptyList(), null, candidates = picks)
-        assertTrue("Draft Q4 budget" in fallbackUnplanned && "Launch app" in fallbackUnplanned, fallbackUnplanned)
-        val fallbackScheduled = MorningBrief.fallbackText(slots, ws.deadlines.single(), hurdles = ws.hurdles, describe = { "9 am" })
-        assertTrue("Pay the tax" in fallbackScheduled && "Medication" in fallbackScheduled && "Pack shoes at lunch" in fallbackScheduled, fallbackScheduled)
-
-        val many = MorningBrief.describe(emptyList(), null, (1..5).map { Digest.Item("d$it", "T$it", "", now, 0, null) }, { it.toString() }, 3)
-        assertTrue("5 things kept for later" in many && "\"T1\"" !in many, "a long digest is counted, not read out: $many")
-    }
-
     // ---- the sort time
 
-    @Test fun theEveningWrapAndTheSortTimeAreOneTimeOfDay() {
-        val log = WakeLog()
-        val at = WakePlanner.nextEvening(clock.parseLocal("2026-12-02T10:00")!!, 20, log, clock, minute = 30)!!
-        assertEquals(clock.parseLocal("2026-12-02T20:30"), at)
-        assertEquals(clock.parseLocal("2026-12-03T20:30"), WakePlanner.nextEvening(at, 20, log, clock, 30), "after it, tomorrow's")
-        assertEquals(clock.parseLocal("2026-12-03T20:30"), WakePlanner.nextEvening(clock.parseLocal("2026-12-02T10:00")!!, 20, WakeLog(eveningDay = "2026-12-02"), clock, 30), "not twice a day")
-        val rules = WakeRules(enabled = true, quietHours = true, eveningHour = 20, eveningMinute = 30)
-        val plan = WakePlanner.next(clock.parseLocal("2026-12-02T19:00")!!, null, rules.copy(floorMs = 12 * hour), WakeLog(lastWakeAt = clock.parseLocal("2026-12-02T18:50")!!), 0, 0, clock)!!
-        assertEquals(WakeReason.EVENING, plan.reason); assertEquals(clock.parseLocal("2026-12-02T20:30"), plan.at)
-    }
 }

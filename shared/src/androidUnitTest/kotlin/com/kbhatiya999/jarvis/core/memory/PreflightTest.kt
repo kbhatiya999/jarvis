@@ -2,7 +2,6 @@ package com.kbhatiya999.jarvis.core.memory
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 class PreflightTest {
     private fun base() = Preflight.Snapshot(
@@ -19,32 +18,44 @@ class PreflightTest {
         skillAdded = true,
     )
 
-    @Test fun hyperHardGatesMissingSpeechModelMicAndNotifications() {
-        val blocked = base().copy(micGranted = false, notificationsEnabled = false, wakeModelReady = false, batteryUnrestricted = false)
-        val hard = Preflight.hardMissing(Preflight.Target.HYPER_MODE, blocked).map { it.fix }
-        assertEquals(listOf(Preflight.Fix.MIC, Preflight.Fix.NOTIFICATIONS, Preflight.Fix.SPEECH_MODEL), hard)
-        val soft = Preflight.softMissing(Preflight.Target.HYPER_MODE, blocked).map { it.fix }
-        assertEquals(listOf(Preflight.Fix.BATTERY), soft)
-    }
-
-    @Test fun wakeAlwaysHardGatesActiveModeAndModel() {
-        val blocked = base().copy(wakeModelReady = false, activeRunning = false)
-        val hard = Preflight.hardMissing(Preflight.Target.WAKE_ALWAYS, blocked).map { it.fix }
-        assertEquals(listOf(Preflight.Fix.SPEECH_MODEL, Preflight.Fix.ACTIVE_MODE), hard)
-        assertEquals(emptyList(), Preflight.evaluate(Preflight.Target.WAKE_ALWAYS, base()))
-    }
-
-    @Test fun automationRequiresAccessibility() {
-        val off = base().copy(accessibilityEnabled = false, geminiAppInstalled = false, hasGoogleEmail = false)
-        assertEquals(listOf(Preflight.Fix.ACCESSIBILITY), Preflight.hardMissing(Preflight.Target.GEMINI_FILL, off).map { it.fix })
-    }
-
-    @Test fun softWarningsSurfaceConnectorSkillAndBatteryWithoutBlocking() {
-        val partialActive = base().copy(batteryUnrestricted = false, accessibilityEnabled = false)
-        assertEquals(emptyList(), Preflight.hardMissing(Preflight.Target.ACTIVE_MODE, partialActive))
-        assertEquals(listOf(Preflight.Fix.BATTERY, Preflight.Fix.ACCESSIBILITY), Preflight.softMissing(Preflight.Target.ACTIVE_MODE, partialActive).map { it.fix })
-        val partialGemini = base().copy(connectorAdded = false, skillAdded = false)
-        assertEquals(emptyList(), Preflight.hardMissing(Preflight.Target.GEMINI_FILL, partialGemini))
-        assertEquals(listOf(Preflight.Fix.GEMINI_CONNECTOR, Preflight.Fix.GEMINI_SKILL), Preflight.softMissing(Preflight.Target.GEMINI_FILL, partialGemini).map { it.fix })
+    @Test fun hardGatesAndSoftWarningsTable() {
+        data class Case(val target: Preflight.Target, val snap: Preflight.Snapshot, val hard: List<Preflight.Fix>, val soft: List<Preflight.Fix>)
+        val cases = listOf(
+            Case(
+                Preflight.Target.HYPER_MODE,
+                base().copy(micGranted = false, notificationsEnabled = false, wakeModelReady = false, batteryUnrestricted = false),
+                listOf(Preflight.Fix.MIC, Preflight.Fix.NOTIFICATIONS, Preflight.Fix.SPEECH_MODEL),
+                listOf(Preflight.Fix.BATTERY),
+            ),
+            Case(
+                Preflight.Target.WAKE_ALWAYS,
+                base().copy(wakeModelReady = false, activeRunning = false),
+                listOf(Preflight.Fix.SPEECH_MODEL, Preflight.Fix.ACTIVE_MODE),
+                emptyList(),
+            ),
+            Case(Preflight.Target.WAKE_ALWAYS, base(), emptyList(), emptyList()),
+            Case(
+                Preflight.Target.GEMINI_FILL,
+                base().copy(accessibilityEnabled = false, geminiAppInstalled = false, hasGoogleEmail = false),
+                listOf(Preflight.Fix.ACCESSIBILITY),
+                emptyList(),
+            ),
+            Case(
+                Preflight.Target.ACTIVE_MODE,
+                base().copy(batteryUnrestricted = false, accessibilityEnabled = false),
+                emptyList(),
+                listOf(Preflight.Fix.BATTERY, Preflight.Fix.ACCESSIBILITY),
+            ),
+            Case(
+                Preflight.Target.GEMINI_FILL,
+                base().copy(connectorAdded = false, skillAdded = false),
+                emptyList(),
+                listOf(Preflight.Fix.GEMINI_CONNECTOR, Preflight.Fix.GEMINI_SKILL),
+            ),
+        )
+        for (c in cases) {
+            assertEquals(c.hard, Preflight.hardMissing(c.target, c.snap).map { it.fix }, "${c.target} hard")
+            assertEquals(c.soft, Preflight.softMissing(c.target, c.snap).map { it.fix }, "${c.target} soft")
+        }
     }
 }

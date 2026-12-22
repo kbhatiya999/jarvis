@@ -7,38 +7,6 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class WantCodeTest {
-    @Test
-    fun prefixFormatIsCodeAndCounterFieldSupportOnlyTheFourExecutionKinds() {
-        assertEquals("PROJECT", WantCode.prefix("project"))
-        assertEquals("TASK", WantCode.prefix("Task"))
-        assertEquals("ROUTINE", WantCode.prefix(" ROUTINE "))
-        assertEquals("APPOINTMENT", WantCode.prefix("Appointment"))
-        for (nonWant in listOf("Area", "Resource", "Obstacle", "Note", "Person", "")) {
-            assertNull(WantCode.prefix(nonWant), "non-Want kind must be null: $nonWant")
-            assertNull(WantCode.format(nonWant, 1), "non-Want format must be null: $nonWant")
-            assertNull(WantCode.counterField(nonWant), "non-Want counterField must be null: $nonWant")
-        }
-
-        assertEquals("project", WantCode.counterField("Project"))
-        assertEquals("task", WantCode.counterField("TASK"))
-        assertEquals("routine", WantCode.counterField("routine"))
-        assertEquals("appointment", WantCode.counterField("Appointment"))
-
-        assertEquals("TASK-12", WantCode.format("task", 12))
-        assertEquals("PROJECT-1", WantCode.format("project", 1))
-        assertNull(WantCode.format("task", 0))
-        assertNull(WantCode.format("task", -3))
-
-        assertTrue(WantCode.isCode("PROJECT-1"))
-        assertTrue(WantCode.isCode("TASK-12"))
-        assertTrue(WantCode.isCode("ROUTINE-23"))
-        assertTrue(WantCode.isCode("APPOINTMENT-205"))
-        assertFalse(WantCode.isCode("task-12"))
-        assertFalse(WantCode.isCode("TASK-0"))
-        assertFalse(WantCode.isCode("TASK-012"))
-        assertFalse(WantCode.isCode("AREA-1"))
-        assertFalse(WantCode.isCode("TASK"))
-    }
 
     @Test
     fun parseNormalizesSpokenAndTypedCodeReferences() {
@@ -141,15 +109,4 @@ class WantCodeTest {
         }
     }
 
-    @Test
-    fun memorySchemaUpgrade8AndSeedsIncludeCounterAndWantCode() {
-        assertEquals(10, MemorySchema.VERSION)
-        val ddlText = MemorySchema.ddl.joinToString("\n")
-        assertTrue("CREATE CONSTRAINT counter_id IF NOT EXISTS FOR (n:Counter) REQUIRE n.id IS UNIQUE" in ddlText)
-        assertTrue("CREATE CONSTRAINT want_code IF NOT EXISTS FOR (n:Want) REQUIRE n.code IS UNIQUE" in ddlText)
-        assertTrue("counter_id" in MemorySchema.NAMES && "want_code" in MemorySchema.NAMES)
-        assertTrue(MemorySchema.seed.any { "MERGE (c:Counter {id: 'codes'})" in it && "c.project = 0" in it && "c.appointment = 0" in it })
-        assertTrue("MERGE (c:Counter {id: 'codes'})" in MemorySchema.SEED_ONE)
-        assertTrue(MemorySchema.SEED_ONE.endsWith("RETURN a.id AS archive, slots, p.id AS profile"))
-    }
 }

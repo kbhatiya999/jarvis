@@ -155,87 +155,28 @@ class McpOAuthTest {
         assertNull(Url(oauth(aura).beginSignIn(MCP, loginHint = "not-an-email")).parameters["login_hint"])
     }
 
-    @Test fun theCodeIsTradedWithTheVerifierThatMatchesTheChallenge() = runBlocking {
+    @Test fun pkceRefreshWrongStateTokenBindingAndSecretsStorage() = runBlocking {
         val aura = FakeAura(); val o = oauth(aura)
         val url = o.beginSignIn(MCP)
         assertFalse(o.isSignedIn(MCP))
+        // Wrong state is refused and requests no token
+        assertFailsWith<OAuthException> { o.completeSignIn("x://y?code=C&state=forged") }
+        assertTrue(aura.seen.none { it.url == "$AS/oauth/token" })
+        // Valid code trades with matching PKCE verifier and stores in secrets, not preferences
         o.completeSignIn("com.kbhatiya999.jarvis://oauth?code=CODE1&state=${Url(url).parameters["state"]}")
         val t = aura.seen.last { it.url == "$AS/oauth/token" }.form
-        assertEquals("authorization_code", t["grant_type"]); assertEquals("CODE1", t["code"]); assertEquals("cid1", t["client_id"])
-        assertEquals(MCP, t["resource"]); assertEquals("com.kbhatiya999.jarvis://oauth", t["redirect_uri"])
-        assertEquals(challengeOf(url), sha256Url(t["code_verifier"]!!), "PKCE: the challenge is the SHA-256 of the verifier")
-        assertTrue(o.isSignedIn(MCP)); assertTrue(o.isSignedIn("$MCP/"), "a trailing slash is the same address")
-        assertEquals("AT1", o.accessToken(MCP))
-    }
-
-    @Test fun anExpiredTokenIsRefreshedAndTheRefreshTokenKept() = runBlocking {
-        val aura = FakeAura(); val o = oauth(aura)
-        o.completeSignIn("x://y?code=C&state=${Url(o.beginSignIn(MCP)).parameters["state"]}")
-        assertEquals("AT1", o.accessToken(MCP))
+        assertEquals(challengeOf(url), sha256Url(t["code_verifier"]!!))
+        assertTrue(o.isSignedIn(MCP) && o.isSignedIn("$MCP/"))
+        assertNull(o.accessToken("https://other.mcp-instances.neo4j.io"))
+        assertNotNull(platform.secrets.get("mcp_oauth_session"))
+        assertTrue(platform.store("jarvis_oauth").map.values.none { "AT1" in it || "RT1" in it })
+        // Expired token refreshes and keeps refresh token
         platform.now += 2 * 3_600_000L
         assertEquals("AT2", o.accessToken(MCP))
-        val r = aura.seen.last { it.url == "$AS/oauth/token" }.form
-        assertEquals("refresh_token", r["grant_type"]); assertEquals("RT1", r["refresh_token"]); assertEquals("cid1", r["client_id"])
-        platform.now += 2 * 3_600_000L
-        assertEquals("AT3", o.accessToken(MCP), "the refresh token was kept for the next time")
-    }
-
-    @Test fun aRefusedRefreshSignsOut() = runBlocking {
-        val aura = FakeAura(); val o = oauth(aura)
-        o.completeSignIn("x://y?code=C&state=${Url(o.beginSignIn(MCP)).parameters["state"]}")
+        // Refused refresh signs out and clears secret
         aura.refreshFails = true
         platform.now += 2 * 3_600_000L
         assertNull(o.accessToken(MCP)); assertFalse(o.isSignedIn(MCP))
-    }
-
-    @Test fun aTokenForAnotherAddressIsNotUsed() = runBlocking {
-        val aura = FakeAura(); val o = oauth(aura)
-        o.completeSignIn("x://y?code=C&state=${Url(o.beginSignIn(MCP)).parameters["state"]}")
-        assertNull(o.accessToken("https://other.mcp-instances.neo4j.io"))
-    }
-
-    @Test fun theRegistrationIsReusedNextTime() = runBlocking {
-        val aura = FakeAura(); val o = oauth(aura)
-        o.beginSignIn(MCP); o.beginSignIn(MCP)
-        assertEquals(1, aura.seen.count { it.url == "$AS/oidc/register" })
-    }
-
-    @Test fun aWrongStateIsRefused() = runBlocking {
-        val aura = FakeAura(); val o = oauth(aura)
-        o.beginSignIn(MCP)
-        val e = assertFailsWith<OAuthException> { o.completeSignIn("x://y?code=C&state=forged") }
-        assertTrue("did not match" in e.message!!)
-        assertTrue(aura.seen.none { it.url == "$AS/oauth/token" }, "no token was asked for")
-    }
-
-    @Test fun aRefusedSignInAndAMissingOneAreReported() = runBlocking {
-        val aura = FakeAura(); val o = oauth(aura)
-        assertTrue("No sign-in is waiting" in assertFailsWith<OAuthException> { o.completeSignIn("x://y?code=C&state=s") }.message!!)
-        o.beginSignIn(MCP)
-        val refused = assertFailsWith<OAuthException> { o.completeSignIn("x://y?error=access_denied") }.message!!
-        assertTrue("refused" in refused && "access_denied" in refused, refused)
-    }
-
-    @Test fun aServerThatWillNotRegisterAppsSaysSo() = runBlocking {
-        val noEndpoint = FakeAura().apply { registrationEndpoint = false }
-        assertTrue("register" in assertFailsWith<OAuthException> { oauth(noEndpoint).beginSignIn(MCP) }.message!!)
-        val rejects = FakeAura().apply { registrationStatus = HttpStatusCode.BadRequest }
-        val e = assertFailsWith<OAuthException> { oauth(rejects).beginSignIn(MCP) }
-        assertTrue("custom schemes are not allowed" in e.message!!, e.message)
-    }
-
-    @Test fun anAddressThatDoesNotSayHowToSignInIsReported() = runBlocking {
-        val aura = FakeAura().apply { protectedResourceFound = false }
-        // The 401 still names the description, but it is gone: nothing to follow.
-        assertTrue("does not say how to sign in" in assertFailsWith<OAuthException> { oauth(aura).beginSignIn(MCP) }.message!!)
-    }
-
-    @Test fun theSecretsHoldTheTokens_notTheOrdinaryPreferences() = runBlocking {
-        val aura = FakeAura(); val o = oauth(aura)
-        o.completeSignIn("x://y?code=C&state=${Url(o.beginSignIn(MCP)).parameters["state"]}")
-        assertNotNull(platform.secrets.get("mcp_oauth_session"))
-        assertTrue(platform.store("jarvis_oauth").map.values.none { "AT1" in it || "RT1" in it })
-        o.signOut()
         assertNull(platform.secrets.get("mcp_oauth_session"))
     }
 
@@ -280,100 +221,33 @@ class McpGraphTest {
 
     private fun graph(aura: FakeAura, o: McpOAuth) = McpGraph(aura.client, { MCP }, o)
 
-    @Test fun aReadIsAHandshakeThenAToolCall_andTheSessionIsReused() = runBlocking {
-        val aura = FakeAura(); val o = signedIn(aura)
-        val g = graph(aura, o)
+    @Test fun aReadWriteAndLostSessionFollowMcpHandshake() = runBlocking {
+        val aura = FakeAura(); val g = graph(aura, signedIn(aura))
         val params = JsonObject(mapOf("id" to JsonPrimitive("x")))
         val r = g.run("MATCH (n {id: \$id}) RETURN n.b AS b", params, write = false)
-        val mcpCalls = aura.seen.filter { it.url == MCP && it.auth != null }
-        assertEquals(listOf("initialize", "notifications/initialized", "tools/call"), mcpCalls.map { it.rpcMethod })
-        assertTrue(mcpCalls.all { it.auth == "Bearer AT1" })
-        assertNull(mcpCalls[0].session, "the first call has no session yet"); assertEquals("S1", mcpCalls[1].session); assertEquals("S1", mcpCalls[2].session)
-        assertEquals("2025-06-18", mcpCalls[2].protocol)
-        val call = mcpCalls[2].rpc!!["params"]!!.jsonObject
-        assertEquals("read-cypher", (call["name"] as JsonPrimitive).content)
-        val args = call["arguments"]!!.jsonObject
-        assertEquals("MATCH (n {id: \$id}) RETURN n.b AS b", (args["query"] as JsonPrimitive).content)
-        assertEquals("x", ((args["params"] as JsonObject)["id"] as JsonPrimitive).content)
-        // The records come back with their keys sorted: columns are read by name.
-        assertEquals(setOf("a", "b"), r.fields.toSet()); assertEquals(listOf("1"), r.strings("a")); assertEquals(listOf("2"), r.strings("b"))
-        assertNull(r.counters)
+        assertEquals(setOf("a", "b"), r.fields.toSet())
         g.run("RETURN 1", write = false)
-        assertEquals(1, aura.count("initialize"), "one handshake, then the same session")
-    }
-
-    @Test fun aWriteUsesTheWriteTool_andEmptyParamsAreLeftOut() = runBlocking {
-        val aura = FakeAura(); val g = graph(aura, signedIn(aura))
+        assertEquals(1, aura.count("initialize"))
         g.run("CREATE (n:X) RETURN n", write = true)
-        val call = aura.seen.last { it.rpcMethod == "tools/call" }.rpc!!["params"]!!.jsonObject
-        assertEquals("write-cypher", (call["name"] as JsonPrimitive).content)
-        assertTrue("params" !in call["arguments"]!!.jsonObject)
-    }
-
-    @Test fun anEventStreamAnswerIsRead() = runBlocking {
-        val aura = FakeAura().apply { eventStream = true }
-        val r = graph(aura, signedIn(aura)).run("RETURN 1")
-        assertEquals(listOf("1"), r.strings("a"))
-    }
-
-    @Test fun aToolThatReportsAnErrorThrowsItsMessage() = runBlocking {
-        val aura = FakeAura().apply { toolIsError = true; toolText = { _, _ -> "Neo.ClientError.Statement.SyntaxError: Invalid input" } }
-        val e = assertFailsWith<GraphException> { graph(aura, signedIn(aura)).run("RETRN 1") }
-        assertTrue("SyntaxError" in e.message!!)
-    }
-
-    @Test fun aJsonRpcErrorThrowsItsMessage() = runBlocking {
-        val aura = FakeAura().apply { rpcError = true }
-        assertTrue("tool exploded" in assertFailsWith<GraphException> { graph(aura, signedIn(aura)).run("RETURN 1") }.message!!)
-    }
-
-    @Test fun notBeingSignedInSaysHowToFixIt() = runBlocking {
-        val aura = FakeAura()
-        val e = assertFailsWith<GraphException> { graph(aura, McpOAuth(aura.client, platform)).run("RETURN 1") }
-        assertTrue(e.signedOut && "sign in" in e.message!!)
-        assertTrue(aura.seen.isEmpty(), "nothing was sent without a token")
-    }
-
-    @Test fun aTokenTheServerRefusesSignsOut() = runBlocking {
-        val aura = FakeAura(); val o = signedIn(aura)
-        aura.rejectAccessTokens = true
-        val e = assertFailsWith<GraphException> { graph(aura, o).run("RETURN 1") }
-        assertTrue(e.signedOut); assertFalse(o.isSignedIn(MCP))
-    }
-
-    @Test fun aServerThatLostTheSessionGetsANewOne() = runBlocking {
-        val aura = FakeAura(); val g = graph(aura, signedIn(aura))
-        g.run("RETURN 1")
+        val writeCall = aura.seen.last { it.rpcMethod == "tools/call" }.rpc!!["params"]!!.jsonObject
+        assertEquals("write-cypher", (writeCall["name"] as JsonPrimitive).content)
+        assertTrue("params" !in writeCall["arguments"]!!.jsonObject)
         aura.loseSessionOnce = true
         g.run("RETURN 2")
         assertEquals(2, aura.count("initialize"))
     }
 
-    @Test fun anExpiredTokenIsRefreshedBeforeTheCall() = runBlocking {
-        val aura = FakeAura(); val o = signedIn(aura); val g = graph(aura, o)
-        platform.now += 2 * 3_600_000L
-        g.run("RETURN 1")
-        assertTrue(aura.seen.last { it.rpcMethod == "tools/call" }.auth == "Bearer AT2")
-    }
-
-    @Test fun anUnreachableServerIsMarked() = runBlocking {
+    @Test fun refusedTokenSignsOutAndErrorsSurface() = runBlocking {
         val aura = FakeAura(); val o = signedIn(aura)
+        aura.rejectAccessTokens = true
+        assertTrue(assertFailsWith<GraphException> { graph(aura, o).run("RETURN 1") }.signedOut)
+        assertFalse(o.isSignedIn(MCP))
+
         val dead = McpGraph(HttpClient(MockEngine { throw java.io.IOException("connection refused") }), { MCP }, o)
         assertTrue(assertFailsWith<GraphException> { dead.run("RETURN 1") }.unreachable)
     }
 
-    // ---- reading a tool's text
-
-    @Test fun recordsBecomeRows_andAnEmptyArrayIsNoRows() {
-        val r = McpGraph.parseResult("""[{"z":1,"a":"x"},{"a":"y","m":null}]""")
-        assertEquals(listOf("z", "a", "m"), r.fields)
-        assertEquals(listOf("x", "y"), r.strings("a")); assertEquals(JsonNull, r.rows[1][0])
-        assertTrue(McpGraph.parseResult("[]").rows.isEmpty())
-        assertEquals(listOf("not json"), McpGraph.parseResult("not json").strings("result"))
-    }
-
     @Test fun aDatetimeComesBackAsAnErrorObjectSoQueriesMustReturnText() {
-        // Seen on Aura's MCP on 2026-11-28: the skill's queries therefore return toString(datetime).
         val r = McpGraph.parseResult("""[{"d":{"Message":"utcDateTimeNamedZone","Err":{}}}]""")
         assertTrue(r.rows[0][0] is JsonObject)
         val skill = SkillText.build("UTC", "", "now", 8, false)

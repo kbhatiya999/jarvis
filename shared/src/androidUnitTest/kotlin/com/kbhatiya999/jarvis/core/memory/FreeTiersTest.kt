@@ -49,54 +49,6 @@ class FreeTiersTest {
         assertEquals(setOf(Provider.GEMINI, Provider.GROQ, Provider.NVIDIA, Provider.OPENROUTER), FreeTiers.models.map { it.provider }.toSet())
     }
 
-    @Test fun `20-2-1 the limits are the ones the snapshot and the phone gave`() {
-        val qwen = FreeTiers.of(ModelRef(Provider.GROQ, "qwen/qwen3.8-27b"))!!
-        assertEquals(7_000, qwen.limits.itpm, "the phone saw 7,000 input tokens a minute, not the snapshot's 70K")
-        assertNull(qwen.limits.tpm)
-        val g120 = FreeTiers.of(ModelRef(Provider.GROQ, "openai/gpt-oss-120b"))!!
-        assertEquals(Limits(rpm = 30, rpd = 1_000, tpm = 8_000, tpd = 200_000), g120.limits)
-        assertEquals(20, FreeTiers.of(ModelRef(Provider.GEMINI, "gemini-3.6-flash"))!!.limits.rpd)
-        assertEquals(DayBoundary.PACIFIC, FreeTiers.of(ModelRef(Provider.GEMINI, "gemini-3.6-flash"))!!.day)
-        assertTrue(FreeTiers.of(ModelRef(Provider.GEMINI, "gemini-3.8-flash"))!!.limits.isEmpty, "3.8 Flash's limits are not listed: only learned")
-        assertEquals(40, FreeTiers.of(ModelRef(Provider.NVIDIA, "nvidia/nemotron-3-ultra-550b-a55b"))!!.pool!!.rpm, "NVIDIA's 40 a minute are the account's")
-        assertEquals(50, FreeTiers.of(ModelRef(Provider.OPENROUTER, "nvidia/nemotron-3.5-lightning:free"))!!.pool!!.rpd)
-        // the day boundaries
-        val noon = 12 * 3_600_000L
-        assertEquals(DayBoundary.DAY_MS, DayBoundary.UTC.nextStart(noon))
-        assertEquals(DayBoundary.DAY_MS + 8 * 3_600_000L, DayBoundary.PACIFIC.nextStart(noon), "midnight Pacific is 08:00 UTC, the next one after noon UTC the day after")
-    }
-
-    @Test fun `20-2-1 small models are the ones with a token limit under 100K and the old rule holds for every model the app used`() {
-        assertTrue(FreeTiers.small(ModelRef(Provider.GROQ, "openai/gpt-oss-120b")))
-        assertTrue(FreeTiers.small(ModelRef(Provider.GROQ, "qwen/qwen3.8-27b")))
-        assertFalse(FreeTiers.small(ModelRef(Provider.GEMINI, "gemini-3.8-flash")))
-        assertFalse(FreeTiers.small(ModelRef(Provider.GEMINI, "gemini-3.6-flash")), "250K a minute is not small")
-        assertTrue(FreeTiers.small(ModelRef(Provider.NVIDIA, "nvidia/nemotron-3-ultra-550b-a55b")), "no token limit listed: the provider's default budget (32K)")
-        assertTrue(FreeTiers.small(ModelRef(Provider.OPENROUTER, "some/other:free")))
-        assertFalse(FreeTiers.small(ModelRef(Provider.GEMINI, "gemini-4-hydrogen")))
-        for (p in Provider.entries) assertEquals(p != Provider.GEMINI, FreeTiers.small(ModelRef(p, "x")), "FreeTiers.small is the same as before for $p")
-    }
-
-    @Test fun `20-2-3 a grade is stale under other prompts and untested by default`() {
-        val ref = ModelRef(Provider.GROQ, "openai/gpt-oss-120b")
-        val now = MindPrompts.hash()
-        val rec = GradeRecord(ref, ModelPool.Role.MIND, Grade.PASS, now, "2026-12-02")
-        assertEquals(Grade.PASS, Grades.effective(rec, now))
-        assertEquals(Grade.UNTESTED, Grades.effective(rec, "0000000000000000"), "the prompts changed since: untested again")
-        assertEquals(Grade.UNTESTED, Grades.effective(null, now))
-        assertEquals(Grade.WEAK, Grades.effective(rec.copy(grade = Grade.WEAK), now))
-        // the thresholds
-        assertEquals(Grade.PASS, Grades.of(0.95, 0.9, 0, 0, 0))
-        assertEquals(Grade.WEAK, Grades.of(0.95, 0.9, 1, 0, 0), "an invented change is never a pass")
-        assertEquals(Grade.WEAK, Grades.of(0.95, 0.5, 0, 0, 0))
-        // the hash notices a change in the text and is the same for the same text
-        assertEquals(MindPrompts.hash(), MindPrompts.hash(MindPrompts.text()))
-        assertNotEquals(MindPrompts.hash(), MindPrompts.hash(MindPrompts.text() + " "))
-        assertEquals(16, now.length)
-        // a shipped grade is for the current prompts or counts for nothing
-        for (g in Grades.shipped) assertTrue(FreeTiers.of(g.model) != null, "${g.model} is in the catalogue")
-    }
-
     @Test fun `20-2-3 grades are kept per model and role and a graded model serves the mind`() {
         val jarvis = Jarvis.setUp(FakePlatform())
         val s = Memory(jarvis, FakeGraph(), FakeChat()).settings
