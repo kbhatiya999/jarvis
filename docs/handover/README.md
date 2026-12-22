@@ -86,3 +86,6 @@ This folder holds numbered plans currently in progress under `AGENTS.md`. Histor
 | [111-say-it.md](111-say-it.md) | Persona Studio step 8, Say it: type a line and hear it in any exported or brought-in Piper voice (`111/1.1`). |
 | [111-say-it.md](111-say-it.md) | Voice converter ONNX export for the phone (stopgap, not run): `export_rvc_onnx.py`, Studio/Bruno/Tilt `voice-rvc` and `voice-rvc-push` (`111/1.7`). |
 | [112-reminder-card.md](112-reminder-card.md) | Reminders show a card over other apps with a stored persona picture, clip and voice (`112/1.1`). |
+| [113-domain-module.md](113-domain-module.md) | NowPicker and the hard rules move into a module that depends on nothing. (`113/1.1`). |
+| [114-conversation-feed.md](114-conversation-feed.md) | Every voice publishes to one feed; subtitles above the orb. (`114/1.1`). |
+| [115-app-modes.md](115-app-modes.md) | Payment mode and Quiet take capabilities away; microphone and notifications go through ports. (`115/1.1`). |
