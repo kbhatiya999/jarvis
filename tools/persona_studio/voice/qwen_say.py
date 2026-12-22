@@ -1,11 +1,14 @@
-"""111/1.19 Speak text with Qwen3-TTS (built-in voice Aiden, no cloning).
+"""111/1.19, 111/1.21 Speak text with Qwen3-TTS (built-in voice Aiden, no cloning).
 
 Usage:
-    qwen_say.py <text_file> <out_wav>   write one wav to out_wav and print "seconds: N"
-    qwen_say.py                         say the first three reference sentences to reference/qwen/
+    qwen_say.py <text_file> <out_wav>              write one wav to out_wav and print "seconds: N"
+    qwen_say.py --batch <lines_file> <out_dir>     load the model once and write 000001.wav ... into out_dir (skips existing)
+    qwen_say.py                                    say the first three reference sentences to reference/qwen/
 """
 from __future__ import annotations
 
+import json
+import os
 import re
 import shutil
 import sys
@@ -93,13 +96,75 @@ def _run_cli(text_file: Path, out_wav: Path) -> int:
     return 0
 
 
+def _run_batch(lines_file: Path, out_dir: Path) -> int:
+    if not lines_file.is_file():
+        print(f"lines file not found: {lines_file}", file=sys.stderr)
+        return 2
+    if not MODEL.is_dir():
+        print(f"model folder not found: {MODEL}", file=sys.stderr)
+        return 2
+
+    rows = [" ".join(line.split()) for line in lines_file.read_text(encoding="utf-8").splitlines()]
+    rows = [line for line in rows if line]
+    if not rows:
+        print("lines file is empty", file=sys.stderr)
+        return 2
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    todo: list[tuple[int, str, Path]] = []
+    for idx, text in enumerate(rows, 1):
+        out_wav = out_dir / f"{idx:06d}.wav"
+        if out_wav.is_file() and out_wav.stat().st_size > 0:
+            continue
+        todo.append((idx, text, out_wav))
+
+    if not todo:
+        print(f"STUDIO-BATCH-COMPLETE {json.dumps({'done': len(rows), 'total': len(rows)})}", flush=True)
+        return 0
+
+    from mlx_audio.tts.generate import generate_audio
+    from mlx_audio.tts.utils import load_model
+
+    model = load_model(model_path=str(MODEL))
+    for idx, text, out_wav in todo:
+        t0 = time.time()
+        with tempfile.TemporaryDirectory(prefix="qwen-batch-") as tmp:
+            tmp_dir = Path(tmp)
+            generate_audio(
+                text=text,
+                model=model,
+                voice=VOICE,
+                lang_code=LANG_CODE,
+                instruct=INSTRUCT,
+                output_path=str(tmp_dir),
+                file_prefix="out",
+                join_audio=True,
+                save=True,
+                verbose=False,
+            )
+            produced = _find_wav(tmp_dir, "out")
+            if produced is None:
+                print(f"generate_audio produced no wav file for line {idx}", file=sys.stderr, flush=True)
+                return 1
+            part = out_wav.with_name(out_wav.name + ".part")
+            shutil.move(str(produced), str(part))
+            os.replace(part, out_wav)
+        elapsed = round(time.time() - t0, 2)
+        print("STUDIO-DONE " + json.dumps({"index": idx, "out": str(out_wav), "seconds": elapsed}), flush=True)
+
+    print(f"STUDIO-BATCH-COMPLETE {json.dumps({'done': len(rows), 'total': len(rows)})}", flush=True)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     if len(args) == 0:
         return _run_default()
     if len(args) == 2:
         return _run_cli(Path(args[0]), Path(args[1]))
-    print("usage: qwen_say.py [<text_file> <out_wav>]", file=sys.stderr)
+    if len(args) == 3 and args[0] == "--batch":
+        return _run_batch(Path(args[1]), Path(args[2]))
+    print("usage: qwen_say.py [<text_file> <out_wav> | --batch <lines_file> <out_dir>]", file=sys.stderr)
     return 2
 
 

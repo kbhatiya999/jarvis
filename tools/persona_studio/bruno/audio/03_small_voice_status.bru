@@ -1,0 +1,19 @@
+meta {
+  name: small voice status
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{studio}}/gradio_api/call/ui_audio_small_status
+  body: json
+  auth: none
+}
+
+body:json {
+  { "data": ["Quick"] }
+}
+
+script:post-response {
+  bru.setVar("small_status_event_id", res.getBody().event_id);
+}

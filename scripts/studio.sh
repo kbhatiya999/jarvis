@@ -70,6 +70,10 @@ case "${1:-}" in
     # 111/1.13 generate the three Audition clips through the running Studio (bruno/audio)
     curl -fsS http://127.0.0.1:7860 >/dev/null || { echo "The Studio is not running: mise run tilt:studio" >&2; exit 1; }
     cd bruno && exec bru run audio --env local ;;
+  audio-small-status)
+    # 111/1.21 read the Small voice summary line through the running Studio (bruno/audio/03_small_voice_status.bru)
+    curl -fsS http://127.0.0.1:7860 >/dev/null || { echo "The Studio is not running: mise run tilt:studio" >&2; exit 1; }
+    cd bruno && exec bru run audio/03_small_voice_status.bru audio/04_small_voice_status_result.bru --env local ;;
   voice-export)
     # 111/1.5 export the newest checkpoint to ONNX and speak a line with it, through the running Studio (bruno/voice-export)
     curl -fsS http://127.0.0.1:7860 >/dev/null || { echo "The Studio is not running: mise run tilt:studio" >&2; exit 1; }
@@ -111,5 +115,5 @@ case "${1:-}" in
     phone="$("$adb" devices | awk 'NR>1 && $2=="device" && $1 !~ /^emulator-/ {print $1; exit}')"
     if [ -n "$phone" ]; then "$adb" -s "$phone" push "$zip" /sdcard/Download/mj.zip
     else echo "No phone connected, so nothing was pushed (mise run tilt:phone-connect)." >&2; exit 1; fi ;;
-  *) echo "usage: scripts/studio.sh serve|stop|restart|test|api|validate|distill|audio-audition|tts-say|tts-fetch|clean-reference|transcribe-reference|voice-dataset|voice-base|voice-train|voice-export|voice-phone|voice-rvc|voice-rvc-push|pack" >&2; exit 2 ;;
+  *) echo "usage: scripts/studio.sh serve|stop|restart|test|api|validate|distill|audio-audition|audio-small-status|tts-say|tts-fetch|clean-reference|transcribe-reference|voice-dataset|voice-base|voice-train|voice-export|voice-phone|voice-rvc|voice-rvc-push|pack" >&2; exit 2 ;;
 esac

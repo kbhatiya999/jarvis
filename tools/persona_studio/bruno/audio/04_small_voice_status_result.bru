@@ -1,0 +1,21 @@
+meta {
+  name: small voice status: result
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{studio}}/gradio_api/call/ui_audio_small_status/{{small_status_event_id}}
+  body: none
+  auth: none
+}
+
+script:post-response {
+  const text = String(res.getBody());
+  bru.setVar("small_status_ok", /event: complete/.test(text));
+  console.log(text.replace(/event: heartbeat\ndata: null\n\n/g, "").slice(-500));
+}
+
+tests {
+  test("ui_audio_small_status completed", function () { expect(bru.getVar("small_status_ok")).to.equal(true); });
+}
