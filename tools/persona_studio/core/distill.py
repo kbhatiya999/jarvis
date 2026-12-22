@@ -464,9 +464,31 @@ def export_command(root: Path, ckpt: Path, onnx: Path) -> list[str]:
     return [str(venv_python(root, "piper")), str(PIPER_SCRIPT), "export", "--checkpoint", str(ckpt), "--output-file", str(onnx)]
 
 
-def synth_command(root: Path, onnx: Path, text_file: Path, out: Path) -> list[str]:
-    return [str(venv_python(root, "piper")), "-m", "piper_tts", "-m", str(onnx), "-c", f"{onnx}.json",
-            "-i", str(text_file), "-f", str(out)]
+def synth_command(root: Path, onnx: Path, text_file: Path, out: Path, speed: float = 1.0, noise: float | None = None, noise_w: float | None = None, pause: float = 0.0) -> list[str]:
+    """`speed` is how fast it talks (1.0 normal); Piper's own flag is the inverse, `--length-scale`. Flags are added only when they differ from the voice's own defaults."""
+    cmd = [str(venv_python(root, "piper")), "-m", "piper_tts", "-m", str(onnx), "-c", f"{onnx}.json", "-i", str(text_file), "-f", str(out)]
+    if speed and abs(speed - 1.0) > 1e-6:
+        cmd += ["--length-scale", f"{1.0 / max(0.25, min(4.0, speed)):.3f}"]
+    if noise is not None:
+        cmd += ["--noise-scale", f"{noise:.3f}"]
+    if noise_w is not None:
+        cmd += ["--noise-w-scale", f"{noise_w:.3f}"]
+    if pause and pause > 0:
+        cmd += ["--sentence-silence", f"{pause:.2f}"]
+    return cmd
+
+
+def check_onnx_pair(onnx: Path, cfg: Path) -> None:
+    """A Piper voice is two files; refuse anything else before it is copied (the .json must name an audio sample rate)."""
+    if onnx.suffix.lower() != ".onnx" or not onnx.is_file():
+        raise DistillError("The voice must be a .onnx file.")
+    try:
+        d = json.loads(cfg.read_text(encoding="utf-8"))
+        ok = isinstance(d, dict) and isinstance(d.get("audio", {}).get("sample_rate"), int)
+    except (OSError, ValueError):
+        ok = False
+    if not ok:
+        raise DistillError("The .json is not a Piper voice config (it has no audio sample rate).")
 
 
 # ---- delete

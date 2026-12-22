@@ -536,6 +536,60 @@ def synthesize(voice_name, text):
     return str(wav), log.result(f"voice: {onnx}\nconfig: {onnx}.json\ncommand: {voice.format_command(cmd, {})}")
 
 
+# ---- 8 Say it: type a line, hear it, with any exported or imported Piper voice
+
+@guard
+def import_voice(name, onnx_upload, cfg_upload, onnx_path, cfg_path):
+    """Bring in a Piper voice made elsewhere (a .onnx and its .json) so it can be used here and in Say it. Copied, never moved."""
+    onnx = Path(str(onnx_upload or (onnx_path or "").strip() or ""))
+    cfg = Path(str(cfg_upload or (cfg_path or "").strip() or f"{onnx}.json"))
+    if not str(onnx).strip(". "):
+        raise distill.DistillError("Upload a .onnx or type its full path.")
+    distill.check_onnx_pair(onnx, cfg)
+    folder = root() / "export" / distill.safe_name(name)
+    if folder.exists():
+        raise distill.DistillError(f"{folder} already exists. Pick another name, or delete that voice first.")
+    log = FileLog(FEATURE)
+    folder.mkdir(parents=True)
+    dest = folder / f"{folder.name}.onnx"
+    shutil.copyfile(onnx, dest)
+    log("create", dest, f"copied from {onnx}")
+    shutil.copyfile(cfg, Path(f"{dest}.json"))
+    log("create", Path(f"{dest}.json"), f"copied from {cfg}")
+    distill.write_json(folder / "provenance.json", {
+        "synthetic": True, "label": "AI voice (a Piper voice brought in from elsewhere), not a real recording",
+        "imported_from": str(onnx), "onnx_sha256": distill.sha256(dest),
+    }, log, "provenance of the imported voice")
+    return log.result(f"Voice saved in {folder}."), dropdown("export")
+
+
+@guard
+def say(voice_name, text, speed, noise, noise_w, pause):
+    text = " ".join((text or "").split())
+    if not text:
+        raise distill.DistillError("Type a line to say.")
+    if not voice_name:
+        raise distill.DistillError("Pick a voice: one you exported in step 7, or bring one in below.")
+    out = distill.child(root(), "export", voice_name)
+    distill.load_provenance(out)
+    onnx = out / f"{out.name}.onnx"
+    if not onnx.is_file() or not Path(f"{onnx}.json").is_file():
+        raise distill.DistillError(f"Missing {onnx} or its .json. Export or bring the voice in again.")
+    distill.require_engine(root(), "piper")
+    name = stamp()
+    wav, txt = out / "tries" / f"{name}.wav", out / "tries" / f"{name}.txt"
+    txt.parent.mkdir(exist_ok=True)
+    txt.write_text(text + "\n", encoding="utf-8")
+    log = FileLog(FEATURE)
+    log("create", txt, "the typed line")
+    cmd = distill.synth_command(root(), onnx, txt, wav, speed=float(speed or 1.0), noise=noise, noise_w=noise_w, pause=float(pause or 0))
+    proc = RUN(cmd, {}, str(out))
+    if proc.returncode != 0 or not wav.is_file():
+        raise distill.DistillError(f"Speech failed (exit {proc.returncode}): {voice._text_tail(proc.stderr)}")
+    log("create", wav, "spoken line (AI voice)")
+    return str(wav), log.result(f"voice: {onnx}\ncommand: {voice.format_command(cmd, {})}")
+
+
 # ---- delete (asks first)
 
 @guard

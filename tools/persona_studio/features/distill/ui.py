@@ -236,6 +236,39 @@ def build(ctx) -> None:
         say.click(h.synthesize, [voices, line], [player, said], api_name="ui_distill_synthesize")
         delete_block("export", voices)
 
+    def say():
+        gr.Markdown("Straight to speech: type a line and hear it in a Piper voice. The voice is one you exported in step 7, or any Piper voice (.onnx and its .json) you bring in below. No training run is needed. The files stay on this Mac.")
+        voices = picker(loads, "export", "Voice")
+        line = gr.Textbox(label="Line to say", lines=3, value="Good morning. Let's pick one clear thing to do next.")
+        with gr.Accordion("Speed, expression and pauses (the defaults are the voice's own)", open=False):
+            with gr.Row():
+                speed = gr.Slider(0.5, 2.0, value=1.0, step=0.05, label="Speed (1 is normal)")
+                pause = gr.Slider(0.0, 2.0, value=0.0, step=0.1, label="Pause between sentences (seconds)")
+            with gr.Row():
+                use_noise = gr.Checkbox(value=False, label="Set the expression below")
+                noise = gr.Slider(0.0, 1.5, value=0.667, step=0.01, label="Variation (noise scale)")
+                noise_w = gr.Slider(0.0, 1.5, value=0.8, step=0.01, label="Rhythm variation (noise width)")
+        go = gr.Button("Say it", variant="primary")
+        player = gr.Audio(label="Result (AI voice)", type="filepath")
+        said = result_box("Files and command", lines=6)
+
+        def run(v, t, sp, p, on, n, nw):
+            return h.say(v, t, sp, None if not on else n, None if not on else nw, p)
+        go.click(run, [voices, line, speed, pause, use_noise, noise, noise_w], [player, said], api_name="ui_distill_say")
+        with gr.Accordion("Bring in a Piper voice made elsewhere", open=False):
+            gr.Markdown("A Piper voice is two files, a .onnx and its .json. They are copied into the studio's export folder; the originals are not changed.")
+            name = gr.Textbox(label="Name (letters, digits, - and _)")
+            with gr.Row():
+                with gr.Column():
+                    onnx_up = gr.File(label=".onnx", file_types=[".onnx"], type="filepath")
+                    onnx_path = gr.Textbox(label="or its full path")
+                with gr.Column():
+                    cfg_up = gr.File(label=".json (optional: the .onnx.json next to it is used)", file_types=[".json"], type="filepath")
+                    cfg_path = gr.Textbox(label="or its full path")
+            add = gr.Button("Bring it in")
+            out = result_box()
+            add.click(h.import_voice, [name, onnx_up, cfg_up, onnx_path, cfg_path], [out, voices], api_name="ui_distill_import_voice")
+
     sectioned([
         Section("distill_engine", "1 Engine", "Prepare", engine, "What is installed, and exactly what installing would fetch."),
         Section("distill_myvoice", "2 Train my voice", "Prepare", my_voice, "Train a conversion model on your own voice."),
@@ -244,6 +277,7 @@ def build(ctx) -> None:
         Section("distill_all", "5 Convert all", "Convert", convert, "Write a new dataset in the converted voice."),
         Section("distill_train", "6 Train", "Build", train, "Train the small voice on this Mac."),
         Section("distill_test", "7 Test and export", "Build", test, "Export to ONNX and hear it."),
+        Section("distill_say", "8 Say it", "Build", say, "Type a line, hear it in any Piper voice."),
     ], ["Prepare", "Convert", "Build"], nav_width=170)
     ledger_panel("distill")
     for fn, out in loads:
