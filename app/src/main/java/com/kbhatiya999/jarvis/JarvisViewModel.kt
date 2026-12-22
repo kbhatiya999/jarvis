@@ -421,10 +421,11 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun endSession() {
+        val hadSession = session != null
         currentToken = Any()
         jarvis.memory.updateRantUi(false)
         // A voice talk on the chat screen ended: what was said that never reached memory is kept by a digest a minute later.
-        if (session != null) jarvis.memory.conversationEnded()
+        if (hadSession) jarvis.memory.conversationEnded()
         session?.close()
         if (OneJarvis.chat === session) OneJarvis.chat = null
         session = null
@@ -433,6 +434,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         listening = false
         writer?.closeTurn()
         writer = null
+        if (hadSession) com.kbhatiya999.jarvis.core.ConversationFeed.endTalk()
     }
 
     /** Opened from the Quick Settings tile: start listening if not already. */
@@ -479,6 +481,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
                 else -> "chat screen"
             } // 16/3.1; 22/3.1 the thread's origin
             writer = jarvis.chats.writerFor(it.talk) // 22/3.1
+            com.kbhatiya999.jarvis.core.ConversationFeed.startTalk(com.kbhatiya999.jarvis.core.ConversationState.Listening)
             it.connect()
         }
     }
@@ -493,22 +496,61 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
                 listening -> "Listening"
                 else -> "Online"
             }
+            if (listening || session?.rantMode == true) {
+                com.kbhatiya999.jarvis.core.ConversationFeed.setState(com.kbhatiya999.jarvis.core.ConversationState.Listening)
+            }
         }
-        override fun onUserText(delta: String) { if (live()) writer?.userDelta(delta) }
-        override fun onJarvisText(delta: String) { if (live()) writer?.jarvisDelta(delta) }
+        override fun onUserText(delta: String) {
+            if (!live()) return
+            writer?.userDelta(delta)
+            com.kbhatiya999.jarvis.core.ConversationFeed.delta(
+                com.kbhatiya999.jarvis.core.SpeakerWho.YOU,
+                delta,
+                state = com.kbhatiya999.jarvis.core.ConversationState.Listening,
+            )
+        }
+        override fun onJarvisText(delta: String) {
+            if (!live()) return
+            writer?.jarvisDelta(delta)
+            com.kbhatiya999.jarvis.core.ConversationFeed.delta(
+                com.kbhatiya999.jarvis.core.SpeakerWho.JARVIS,
+                delta,
+                state = com.kbhatiya999.jarvis.core.ConversationState.Speaking,
+            )
+        }
         override fun onTurnComplete() {
             if (!live()) return
             writer?.closeTurn()
+            com.kbhatiya999.jarvis.core.ConversationFeed.finishTurn(
+                cutOff = false,
+                nextState = if (listening || session?.rantMode == true) {
+                    com.kbhatiya999.jarvis.core.ConversationState.Listening
+                } else {
+                    com.kbhatiya999.jarvis.core.ConversationState.Idle
+                },
+            )
             if (endAfterTurn) {
                 val wait = session?.playbackRemainingMs() ?: 0
                 main.postDelayed({ if (live()) { endSession(); status = "" } }, wait + 300)
             }
         }
         override fun onEndRequested() { if (live()) endAfterTurn = true }
-        override fun onInterrupted() { if (live()) writer?.closeTurn() }
+        override fun onInterrupted() {
+            if (!live()) return
+            writer?.closeTurn()
+            com.kbhatiya999.jarvis.core.ConversationFeed.finishTurn(
+                cutOff = true,
+                nextState = com.kbhatiya999.jarvis.core.ConversationState.Listening,
+            )
+        }
         override fun onClosed(reason: String?) {
             if (!live()) return
             writer?.closeTurn()
+            if (reason != null) {
+                com.kbhatiya999.jarvis.core.ConversationFeed.cannot(reason)
+            } else {
+                com.kbhatiya999.jarvis.core.ConversationFeed.endTalk()
+            }
             if (OneJarvis.chat === session) OneJarvis.chat = null
             session = null
             connected = false

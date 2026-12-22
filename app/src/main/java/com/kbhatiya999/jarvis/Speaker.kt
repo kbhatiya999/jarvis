@@ -4,6 +4,8 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.os.Handler
 import android.os.Looper
+import com.kbhatiya999.jarvis.core.ConversationFeed
+import com.kbhatiya999.jarvis.core.ConversationState
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -85,11 +87,15 @@ object Speaker {
             activeBackend = backend
             speaking = true
             activeCallback = onDone
-            if (holdListener) {
+            ConversationFeed.sayLine(text)
+
+        if (holdListener) {
                 listenerHeld = true
             }
             t
         }
+
+        ConversationFeed.sayLine(text)
 
         if (holdListener) {
             ActiveModeService.holdListener(true)
@@ -151,12 +157,16 @@ object Speaker {
             listenerHeld = false
             activeCallback = null
             StopPlan(
+                wasSpeaking = wasSpeaking,
                 cb = callback,
                 releaseHold = wasHold,
                 backendToStop = backend,
                 stopAllCustom = true,
                 stopSystem = wasSpeaking && backend == null,
             )
+        }
+        if (plan.wasSpeaking) {
+            ConversationFeed.finishLine(cutOff = true, nextState = ConversationState.Idle)
         }
         if (plan.stopAllCustom) {
             if (plan.backendToStop === DirectVoice || DirectVoice.busyMs() > 0L) DirectVoice.stop()
@@ -183,6 +193,7 @@ object Speaker {
             listenerHeld = false
             activeCallback = null
             StopPlan(
+                wasSpeaking = true,
                 cb = callback,
                 releaseHold = wasHold,
                 backendToStop = if (stopEngine) backend else null,
@@ -190,6 +201,7 @@ object Speaker {
                 stopSystem = stopEngine && backend == null,
             )
         }
+        ConversationFeed.finishLine(cutOff = !ok, nextState = ConversationState.Idle)
         plan.backendToStop?.stop()
         if (plan.stopSystem) SystemVoice.stop()
         if (plan.releaseHold) ActiveModeService.holdListener(false)
@@ -197,6 +209,7 @@ object Speaker {
     }
 
     private data class StopPlan(
+        val wasSpeaking: Boolean,
         val cb: ((Boolean, String) -> Unit)?,
         val releaseHold: Boolean,
         val backendToStop: SpeechBackend?,
