@@ -174,3 +174,9 @@ speak-up gate (call, Do Not Disturb, silent, "Notifications only", headphones ru
 - **Fixed inbox wall & pure policy (`RoutingPolicy`):** Routing treats the inbox wall as fixed `true` and asks `RoutingPolicy` over a `RoutingSnapshot` (`keys`, `geminiQuotaHit`, `powerful`, `poolProviders`). Filter rules remove providers (and models) in order, each with a plain reason: not in `ModelPool.PROVIDERS`, no key for the provider, or Gemini's free limit hit.
 - **"Run everything on this phone" (`powerful`):** Does not restrict the provider set behind the wall (Gemini, Groq, OpenRouter, and NVIDIA with keys may all answer). It still controls `briefTaskClass` (`HEAVY` vs `LIGHT`), `allowsNightSort`, and `runOnPhone` when no Groq key is present.
 - **Allowed models display (`AllowedModelsScreen`):** Shows the actual `RoutingPolicy` result and removal reason instead of hiding non-Gemini providers when `powerful` is off.
+
+## Temporary Hand-over Session (`121/1.1`)
+
+- **Local-only session over existing free Gemini API key (`GeminiHandoverSession`):** Runs stateless `chat/completions` through `FreeLlm` (`providers = setOf(Provider.GEMINI)`), storing turns and replies strictly in memory and dropping them on `delete()`. Uses no server-side stored-interaction feature.
+- **Inbox wall preserved:** Exposes only read-only `search_memory` (`privateAllowed = false`) and `capture_to_inbox` (existing `Memory.capture(...)` behind the inbox wall). Cannot edit, move, or delete memory nodes, and says so on the hand-over screen.
+- **Payment mode & filtering:** Nothing is sent while Payment mode is on. Before sending (or saving via `capture_to_inbox`), lines marked `visibility=private` / `visibility:vault` / `[private]` / `[vault]` are dropped and `MemoryConvert.secretShaped` lines (`password` or 12+ consecutive digits) are replaced with `[secret withheld]`. The UI displays a summary of filtered counts.
