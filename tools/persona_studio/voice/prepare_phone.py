@@ -65,6 +65,10 @@ def prepare(onnx_path, cfg_path, out_dir, espeak_dir, *, int8: bool = False):
 
     with (out / "tokens.txt").open("w", encoding="utf-8") as fh:
         for symbol, ids in cfg["phoneme_id_map"].items():
+            if len(symbol) != 1:
+                # 111/1.35 sherpa-onnx (ReadPiperTokens) rejects multi-character symbols such as "aɪ": the first phone test stopped with
+                # "Error when reading tokens at Line aɪ 161" and produced no audio. espeak output is mapped one character at a time, so these are never used.
+                continue
             fh.write(f"{symbol} {ids[0]}\n")
     dest = out / "espeak-ng-data"
     if dest.exists():
