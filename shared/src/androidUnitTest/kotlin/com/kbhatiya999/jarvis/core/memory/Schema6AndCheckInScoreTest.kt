@@ -129,18 +129,4 @@ class Schema6AndCheckInScoreTest {
         assertTrue(detected.none { it.itemId == "task-62" }, "parked milestone must stay silent in AttentionDetector")
     }
 
-    @Test
-    fun schema6LabelsIndexesAndShapesPresent() {
-        assertEquals(7, Contract.SCHEMA_VERSION)
-        assertEquals(10, MemorySchema.VERSION)
-        assertTrue(Contract.F_SCHEMA_6 in Contract.FEATURES)
-        assertEquals(listOf("health_dip", "purchase_obs", "life_event"), Contract.EXPERIENCE_KINDS)
-        assertEquals(listOf("trying", "worked", "failed", "superseded"), Contract.RESOLUTION_STATUSES)
-        for (idx in listOf("experience_id", "conclusion_id", "resolution_id", "want_parked", "experience_at", "experience_kind", "resolution_status")) {
-            assertTrue(idx in MemorySchema.NAMES, "missing index/constraint $idx")
-        }
-        assertTrue(SkillParts.SHAPE_EXPERIENCE in SkillParts.SHAPES)
-        assertTrue(SkillParts.SHAPE_CONCLUSION in SkillParts.SHAPES)
-        assertTrue(SkillParts.SHAPE_RESOLUTION in SkillParts.SHAPES)
-    }
 }

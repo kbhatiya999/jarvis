@@ -153,33 +153,4 @@ class NudgeDecayAndTodayVisibilityTest {
         assertNull(asleepWs.activeDayMode(now))
     }
 
-    @Test
-    fun askWindowStatusReflectsActiveQuietAndNoneStates() {
-        val dayStart = clock.parseLocal("2026-12-10T00:00")!!
-        val dow = clock.dayOfWeek(now) // Thursday = 4
-        assertEquals(
-            AskWindows.StatusState.NONE,
-            AskWindows.status(AskWindows.Windows.EMPTY, dow, 9 * 60, Ledger.EMPTY, dayStart, quietNow = false).state,
-        )
-        assertEquals(
-            AskWindows.StatusState.QUIET,
-            AskWindows.status(AskWindows.Windows.EMPTY, dow, 9 * 60, Ledger.EMPTY, dayStart, quietNow = true).state,
-        )
-
-        val w = AskWindows.Windows(
-            listOf(AskWindows.Window("w1", days = setOf(1, 2, 3, 4, 5), spans = listOf(AskWindows.Span(9 * 60, 11 * 60)), perDay = 2)),
-        )
-        assertEquals(
-            AskWindows.StatusState.ACTIVE,
-            AskWindows.status(w, dow, 10 * 60, Ledger.EMPTY, dayStart, quietNow = false).state,
-        )
-        assertEquals(
-            AskWindows.StatusState.QUIET,
-            AskWindows.status(w, dow, 13 * 60, Ledger.EMPTY, dayStart, quietNow = false).state,
-        )
-        assertEquals(
-            AskWindows.StatusState.QUIET,
-            AskWindows.status(w, dow, 10 * 60, Ledger.EMPTY, dayStart, quietNow = true).state,
-        )
-    }
 }

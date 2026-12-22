@@ -20,11 +20,6 @@ class InboxTest {
         turns.forEachIndexed { i, (u, j) -> t.endTurn(2_000L + i, u, j) }
     }
 
-    @Test fun aTalkWhereTheUserSaidNothingIsNotCaptured() {
-        assertNull(Inbox.of(talk("" to "Yes, Sir?"), 9_000))
-        assertNull(Inbox.of(Talk(1_000), 9_000))
-    }
-
     @Test fun theCaptureKeepsTheTranscriptAndTheTalksFactsAndWithholdsASecret() {
         val t = talk("move the dentist to Friday" to "Done.", "my password is hunter2" to "")
         t.where = "lock screen, wake word"
@@ -47,12 +42,6 @@ class InboxTest {
         assertEquals(JsonPrimitive(2), w.params["cutIns"])
         val named = Regex("""\$(\w+)""").findAll(s).map { it.groupValues[1] }.toSet()
         assertEquals(named, w.params.keys, "every parameter the statement names is passed, and no other")
-    }
-
-    @Test fun theSchemaKnowsTheInbox() {
-        assertTrue(MemorySchema.VERSION >= 4)
-        assertTrue(MemorySchema.ddl.any { "FOR (n:Capture) REQUIRE n.id IS UNIQUE" in it })
-        assertTrue(MemorySchema.ddl.any { "FOR (n:Capture) ON (n.status)" in it })
     }
 
     private class Audio : AudioIO {

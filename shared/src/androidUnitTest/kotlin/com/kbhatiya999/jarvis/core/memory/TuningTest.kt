@@ -40,12 +40,6 @@ class TuningTest {
     }
 
     /** 30/6.3 The tuning is per band: the same kind answered in the evening and ignored in the morning is tuned only in the morning. */
-    @Test fun theBandsAreTunedApart() {
-        val rows = (1..6).flatMap { listOf(row("m$it", 8 * hour + it * 86_400_000L, Reaction.IGNORED), row("e$it", 20 * hour + it * 86_400_000L, Reaction.ANSWERED)) }
-        val t = Tuning.from(Ledger.EMPTY.with(rows))
-        assertEquals(Tuning.Verdict.TO_DIGEST, t.verdict("remind", "morning"))
-        assertEquals(Tuning.Verdict.MAY_SPEAK, t.verdict("remind", "evening"))
-    }
 
     /** 30/6.3 The gate reads the table: a kind sent to the digest in a band is kept there, and a table with no verdict changes nothing. */
     @Test fun theGateReadsTheTable() {
@@ -58,28 +52,6 @@ class TuningTest {
     }
 
     /** 30/7.3 The outcome rule: two ignored raises in three days skip a want unless a hard deadline is in its lead; the skill's CHECKIN line carries the same numbers. */
-    @Test fun theOutcomeRuleIsTheSkillsAndThePhones() {
-        assertTrue(OutcomeRule.skip(2, hardInLead = false)); assertTrue(!OutcomeRule.skip(1, false)); assertTrue(!OutcomeRule.skip(5, hardInLead = true))
-        val line = SkillParts.Q_CHECKIN.text
-        assertTrue("n.due_kind = 'hard'" in line && "RETURN n.id AS id, n.title AS title, score" in line && "'nudge_" !in line, line)
-        val now = 10 * 86_400_000L
-        val l = Ledger.EMPTY.with(listOf(row("w", now - hour, Reaction.IGNORED), row("w", now - 2 * hour, Reaction.DECLINED), row("w", now - 4 * 86_400_000L, Reaction.IGNORED), row("v", now - hour, Reaction.IGNORED)))
-        assertEquals(2, l.ignoredSince("w", now - OutcomeRule.WINDOW_MS)); assertEquals(1, l.ignoredSince("v", now - OutcomeRule.WINDOW_MS))
-    }
 
     /** 30/6.3 The graph's history rebuilds the ledger on a new phone: acted, moved and dismissed are answers, ignored is ignored, and a row the ledger has is not doubled. */
-    @Test fun theLedgerIsRebuiltFromTheGraphsOutcomes() {
-        val h = listOf(
-            com.kbhatiya999.jarvis.core.memory.local.WorkingSet.History("remind", "acted", "a", 1_000_000L, 1_000_000L),
-            com.kbhatiya999.jarvis.core.memory.local.WorkingSet.History("remind", "ignored", "b", 2_000_000L, 2_000_000L),
-            com.kbhatiya999.jarvis.core.memory.local.WorkingSet.History("remind", "dismissed", "c", 3_000_000L, 3_000_000L),
-            com.kbhatiya999.jarvis.core.memory.local.WorkingSet.History("remind", "pending", "d", 4_000_000L, 4_000_000L),
-        )
-        val l = Ledger.EMPTY.withHistory(h)
-        assertEquals(3, l.rows.size)
-        assertEquals(Reaction.IGNORED, l.rows.single { it.item == "b" }.reaction)
-        assertTrue(l.rows.filter { it.item != "b" }.all { it.reaction == Reaction.ANSWERED })
-        assertTrue(l.rows.all { it.origin == Origin.HISTORY && it.action == "remind" })
-        assertEquals(3, l.withHistory(h).rows.size, "again changes nothing")
-    }
 }

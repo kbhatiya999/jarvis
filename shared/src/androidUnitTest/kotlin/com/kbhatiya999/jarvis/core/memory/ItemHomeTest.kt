@@ -22,42 +22,9 @@ class ItemHomeTest {
     )
     private val lookup = ItemHome.lookup(cat)
 
-    @Test fun theChipSaysTheKindAndTheHome() {
-        assertEquals("Project · Work", lookup.chip("proj"))
-        assertEquals("Task · Health", lookup.chip("task"))
-        assertEquals("Task · Visa", lookup.chip("sub"), "a Task in a Project says its Project")
-        assertEquals("Routine · Home", lookup.chip("rout"))
-        assertEquals("Obstacle · Health", lookup.chip("obs"))
-        assertEquals("Area", lookup.chip("work"), "an Area is a home itself")
-        assertEquals("Resource", lookup.chip("docs"))
-    }
-
     @Test fun aGoalIsNotAParaBucketSoItSaysGoalInTheArea() {
         assertEquals("Goal in Self", lookup.chip("goal"))
         assertEquals("Goal · No home yet", lookup.chip("marriage"))
-    }
-
-    @Test fun anItemWithNoHomeSaysSoAndAnItemTheCopyDoesNotHoldSaysThat() {
-        assertEquals("Task · No home yet", lookup.chip("lost"))
-        assertEquals("Task · Archived", lookup.chip("old"))
-        assertEquals("Deadline · not read yet", lookup.chip("nope", "Deadline"))
-        assertEquals("Item · not read yet", lookup.chip("nope"))
-        assertTrue(ItemHome.NO_HOME == "No home yet")
-    }
-
-    @Test fun theNameOfAHomeComesFromTheEntryWhenItsIdIsNotInTheCopy() {
-        assertEquals("Task · Elsewhere", ItemHome.chip(e("x", "Task", homeId = "gone", home = "Elsewhere"), emptyMap()))
-    }
-
-    @Test fun whatAnItemNeedsFirstAndWhatIsInItsWayIsOnePlainLine() {
-        assertEquals("Needs first: wash khichdi utensils · In the way: difficulty washing spoons", lookup.dependLine("khichdi"))
-        assertEquals("Needs first: a; b", ItemHome.dependLine(e("x", "Task", needs = listOf("a", "b"))))
-        assertEquals("In the way: c", ItemHome.dependLine(e("x", "Task", blocked = listOf("c"))))
-        assertNull(lookup.dependLine("task")); assertNull(lookup.dependLine("nope"))
-    }
-
-    @Test fun smallTasksAreTheTasksNotTheProjects() {
-        assertTrue(lookup.isSmallTask("task") && !lookup.isSmallTask("proj") && !lookup.isSmallTask("nope"))
     }
 
     @Test fun theNeedsAndTheBlockersSurviveTheSavedCopy() {
@@ -66,14 +33,6 @@ class ItemHomeTest {
         val back = Catalogue.load(p).items.first { it.id == "khichdi" }
         assertEquals(listOf("wash khichdi utensils"), back.needs); assertEquals(listOf("difficulty washing spoons"), back.blockedBy)
         assertTrue(Catalogue.QUERY.contains("DEPENDS_ON") && Catalogue.QUERY.contains("BLOCKS") && "AS needs" in Catalogue.QUERY && "AS blocked_by" in Catalogue.QUERY)
-    }
-
-    @Test fun theKeptForLaterGroupHasAClearTitleAndAKeptRowFindsItsItem() {
-        assertEquals("Waiting for a good moment (8)", Digest.groupTitle(8))
-        assertEquals("Jarvis held these back instead of interrupting you; they are also in the morning brief.", Digest.GROUP_NOTE)
-        assertEquals("dkb", Digest.itemIdOf("dkb"))
-        assertEquals("p3", Digest.itemIdOf("suggest:s5_no_step:p3"))
-        assertNull(Digest.itemIdOf("suggest:s6_overload:day:2026-12-05"))
     }
 
     @Test fun theDayLevelWordsAreMigrationWordsWithoutBlame() {

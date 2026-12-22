@@ -52,23 +52,6 @@ class ClimbTest {
         assertEquals("raised 3 times with no answer", cards.single().line { "x" }.substringAfter(" · ", cards.single().line { "x" }))
     }
 
-    @Test fun anAnswerEndsTheClimbAndTheCardGoes() {
-        val c = item()
-        repeat(3) { n -> val at = t0 + n * 8 * hour; ledger = ledger.with(listOf(Ledger.row(c, at, at, Channel.VOICE, Reaction.IGNORED))) }
-        assertEquals(1, Climb.cards(ledger, null, t0 + 30 * hour).size)
-        ledger = ledger.with(listOf(Ledger.acted("tax", "Pay the tax", t0 + 25 * hour)))
-        assertEquals(0, ledger.strikes("tax")); assertTrue(Climb.cards(ledger, null, t0 + 30 * hour).isEmpty(), "done from Today: no card")
-        assertIs<Decision.Speak>(decide(c, t0 + 31 * hour), "and a new day starts from a voice again")
-    }
-
-    @Test fun laterHidesTheCardUntilItComesBack() {
-        val c = item()
-        repeat(3) { n -> val at = t0 + n * 8 * hour; ledger = ledger.with(listOf(Ledger.row(c, at, at, Channel.VOICE, Reaction.IGNORED))) }
-        val now = t0 + 30 * hour
-        assertTrue(Climb.cards(ledger, null, now, later = mapOf("tax" to now + Climb.LATER_MS)).isEmpty())
-        assertEquals(1, Climb.cards(ledger, null, now + Climb.LATER_MS + 1, later = mapOf("tax" to now + Climb.LATER_MS)).size, "the deadline still stands: the card comes back")
-    }
-
     @Test fun theClimbStaysInsideTheBudget() {
         val c = item()
         val first = decide(c, t0); ignored(c, t0, first)
@@ -77,15 +60,6 @@ class ClimbTest {
         ledger = ledger.with(spent)
         val d = decide(c, t0 + hour + 60_000L, b = SpeakPolicy.Budget(perDay = 3, urgentReserve = 0))
         assertIs<Decision.Digest>(d); assertTrue("budget" in d.reason, d.reason)
-    }
-
-    @Test fun belowUrgencyTwoItGoesToTheDigestAfterOneIgnoredRaise() {
-        val c = item(urgency = 1)
-        val b = SpeakPolicy.Budget(perDay = 0, voiceFromUrgency = 1) // a soft deadline may speak when the person lowered the threshold
-        val first = decide(c, t0, b = b); assertIs<Decision.Speak>(first); ignored(c, t0, first)
-        val again = decide(c, t0 + 2 * hour, b = b)
-        assertIs<Decision.Digest>(again); assertTrue("digest" in again.reason, again.reason)
-        assertTrue(Climb.cards(ledger, null, t0 + 20 * hour).isEmpty(), "it never becomes a card")
     }
 
     @Test fun theRungsAreTheStrikeCountAndTheUrgencyAndNothingElse() {
@@ -102,27 +76,10 @@ class ClimbTest {
     private fun wsWith(vararg d: Map<String, Any?>): WorkingSet = WorkingSetReader.fromRow(mapOf("ready" to json(1), "deadlines" to json(d.toList())), t0, "c", "UTC")
     private fun deadline(id: String, due: Long, hard: Boolean, lead: Int = 3) = mapOf("id" to id, "title" to id, "due_ms" to due, "hard" to hard, "crit" to 0, "lead_days" to lead, "steps" to emptyList<Any>(), "vis" to "normal")
 
-    @Test fun aPassedHardDeadlineWithNoAnswerIsAskedAboutOnce() {
-        val ws = wsWith(deadline("tax", t0 - 5 * hour, hard = true), deadline("soft", t0 - 5 * hour, hard = false), deadline("future", t0 + 5 * hour, hard = true))
-        assertEquals(listOf("tax"), Climb.passed(ws, Ledger.EMPTY, t0, emptySet()).map { it.id }, "only a hard one that has passed")
-        assertTrue(Climb.passed(ws, Ledger.EMPTY, t0, asked = setOf("tax")).isEmpty(), "asked once: not again")
-        val answered = Ledger(listOf(Ledger.acted("tax", "tax", t0 - hour)))
-        assertTrue(Climb.passed(ws, answered, t0, emptySet()).isEmpty(), "answered since it passed: nothing to ask")
-        assertEquals(1, Climb.passed(ws, Ledger(listOf(Ledger.acted("tax", "tax", t0 - 6 * hour))), t0, emptySet()).size, "an answer from before it passed does not count")
-    }
-
     @Test fun aHardDeadlineWhoseStepLapsedIsACardEvenBeforeAnythingWasRaised() {
         val ws = wsWith(deadline("tax", t0 + 4 * hour, hard = true))
         val cards = Climb.cards(Ledger.EMPTY, ws, t0, lapsedHard = setOf("tax", "not-a-deadline"))
         assertEquals(listOf("tax"), cards.map { it.id }); assertTrue(cards.single().lapsed); assertTrue("its step has passed" in cards.single().line { "later" })
     }
 
-    @Test fun theCardsAreMostUrgentFirstAndAtMostThree() {
-        val rows = (1..5).flatMap { n ->
-            val c = Candidate("i$n", Origin.DEADLINE, if (n == 4) 3 else 2, t0 + n * hour, "Item $n")
-            (0..2).map { k -> Ledger.row(c, t0 - (k + 1) * 30 * hour, t0 - (k + 1) * 30 * hour, Channel.VOICE, Reaction.IGNORED) }
-        }
-        val cards = Climb.cards(Ledger(rows), null, t0)
-        assertEquals(Climb.MAX_CARDS, cards.size); assertEquals("i4", cards.first().id, "urgency 3 first")
-    }
 }

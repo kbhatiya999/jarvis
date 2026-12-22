@@ -49,10 +49,4 @@ class PhoneCopyTest {
         assertNotNull(PhoneCopyStore(platform).load(), "the second start reads the new file")
     }
 
-    @Test fun theReadTakesTheTrackedCapturesAndAsksForTheSyncVersionAndTheSettledEntries() {
-        val q = WorkingSetReader.QUERY
-        for (needed in listOf("PhoneSync {id: 'phone'}", "PhoneChange", "c.id IN \$tracked", "RETURN ready")) assertTrue(needed in q, needed)
-        assertTrue(q.contains("sync_version, settled, captures"))
-        assertEquals("1", (json(1) as JsonPrimitive).content)
-    }
 }

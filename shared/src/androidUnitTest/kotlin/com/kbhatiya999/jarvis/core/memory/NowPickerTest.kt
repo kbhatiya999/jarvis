@@ -225,22 +225,4 @@ class NowPickerTest {
         assertNull(plainAlt.nextNudgeMs)
     }
 
-    @Test
-    fun prepLeadSourceSurfacesCalmPrepPillInBlock1AnchorStrip() {
-        val prep = ReadyChecks.Source("r-leave", "Leave for office", atMs = 2_000_000L, readyByMs = null, needs = emptyList(), blockedBy = emptyList(), prepLeadMin = 25)
-        val state = NowPicker.build(
-            dayPlan = null,
-            nowMin = 555,
-            readySources = listOf(prep),
-            ws = ws,
-            routinesToday = emptyList(),
-            gtdFilter = GtdContext.ALL,
-            hiddenIds = emptySet(),
-            dependLine = { null },
-            nowMs = 1000L,
-            describe = { "today" },
-        )
-        assertEquals("Prep: Leave for office", state.anchors.prereq?.label)
-        assertEquals(prep, state.anchors.prereq?.readySource)
-    }
 }

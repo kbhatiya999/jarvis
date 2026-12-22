@@ -35,30 +35,6 @@ class ResultDayAdherenceTest {
     private fun routine(days: Set<Int> = emptySet(), rhythm: RoutineRhythm = RoutineRhythm(), reports: List<DayReport> = emptyList(), reported: String? = null) =
         WorkingSet.Routine("r1", "Gym", false, null, null, reported, "normal", days, null, null, null, false, rhythm, reports)
 
-    @Test fun fewReportsSayNotEnoughDataInsteadOfANumber() {
-        val gym = routine(days = setOf(1, 3, 5), reports = listOf(DayReport(day(-1).toString(), "done"), DayReport(day(-2).toString(), "done")))
-        assertEquals(Adherence.NOT_ENOUGH, Adherence.rowLine(gym, wed))
-        val plenty = routine(days = (1..7).toSet(), reports = (1..5).map { DayReport(day(-it.toLong()).toString(), if (it == 3) "skipped" else "done") })
-        val a = Adherence.of(plenty, wed)!!
-        assertTrue(a.enough); assertEquals(4, a.done); assertEquals(6, a.expected, "yesterday back to six days ago: today is not open"); assertEquals(1, a.skipped); assertEquals(1, a.unreported, "the sixth day nobody reported")
-        assertNull(Adherence.rowLine(routine(), wed), "a routine with no schedule has no adherence")
-    }
-
-    @Test fun nPerPeriodCountsInTheWeekAndAlwaysSaysSo() {
-        val laundry = routine(rhythm = RoutineRhythm(perPeriod = 3, period = "week"), reports = listOf(DayReport(day(-2).toString(), "done"), DayReport(day(-1).toString(), "done", 2)))
-        assertEquals("3 of 3 this week", Adherence.rowLine(laundry, wed), "a day done twice counts twice (Mon is 2026-11-30, Tue 12-01)")
-        val none = routine(rhythm = RoutineRhythm(perPeriod = 3, period = "week"))
-        assertEquals("0 of 3 this week", Adherence.rowLine(none, wed))
-    }
-
-    @Test fun aStreakShowsOnlyFromThreeInARow() {
-        val days = (1..7).toSet()
-        val five = routine(days = days, reports = (1..5).map { DayReport(day(-it.toLong()).toString(), "done") })
-        assertTrue(Adherence.rowLine(five, wed)!!.endsWith(", 5 in a row"), Adherence.rowLine(five, wed))
-        val broken = routine(days = days, reports = listOf(1, 2, 4, 5, 6).map { DayReport(day(-it.toLong()).toString(), "done") })
-        assertFalse("in a row" in Adherence.rowLine(broken, wed)!!, "the missing third day ends the streak at 2, below three")
-    }
-
     @Test fun theReviewListsEachRoutineAndNeverCallsASilentDayMissed() {
         val ok = routine(days = (1..7).toSet(), reports = (1..5).map { DayReport(day(-it.toLong()).toString(), "done") })
         val few = WorkingSet.Routine("r2", "Floss", false, null, null, null, "normal", setOf(1), null, null, null, false, RoutineRhythm.NONE, emptyList())

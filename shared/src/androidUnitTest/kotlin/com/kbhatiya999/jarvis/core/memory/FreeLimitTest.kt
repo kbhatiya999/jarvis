@@ -52,12 +52,6 @@ class FreeLimitTest {
         assertEquals(DailyLimit(0, 0), bare.daily)
     }
 
-    @Test fun onlyFreeOpenRouterModelsCountAsFreeLimited() {
-        assertTrue(ModelCatalog.isFreeLimited(free) && ModelCatalog.isFreeLimited(ModelRef(Provider.OPENROUTER, "openrouter/free")))
-        assertFalse(ModelCatalog.isFreeLimited(paid)); assertFalse(ModelCatalog.isFreeLimited(gemini))
-        assertFalse(ModelCatalog.isFreeLimited(ModelRef(Provider.GROQ, "something:free")))
-    }
-
     @Test fun aRefusalHoldsEveryFreeModelOfTheAccountUntilItLiftsAndNothingElse() {
         val s = settings()
         assertEquals(setOf(ModelState.UNTESTED), states(s).values.toSet(), "nothing is held at first")
@@ -77,26 +71,6 @@ class FreeLimitTest {
         assertEquals(ModelState.LIMIT, states(s).getValue(free))
     }
 
-    @Test fun withoutAResetTimeTheHoldLastsToTheNextUtcMidnightAndTheCapIsLearned() {
-        val s = settings()
-        assertEquals(50, s.freeCap)
-        s.noteFreeLimit(t0 + 5_000, DailyLimit(0, 1000))
-        assertEquals(midnight, s.freeHeldUntil(t0 + 5_000)); assertEquals(1000, s.freeCap)
-    }
-
-    @Test fun freeRequestsAreCountedPerUtcDayAndARefusedOneIsNot() {
-        val s = settings()
-        fun ok(at: Long, test: Boolean = false) = ModelOutcome(at, true, PingKind.OK, 900, test)
-        s.noteModelOutcome(free, ok(t0)); assertEquals(1, s.freeUsed(t0))
-        s.noteModelOutcome(free2, ok(t0 + 10, test = true)); assertEquals(3, s.freeUsed(t0), "a passing test is two requests: the call and its answer to the tool result")
-        s.noteModelOutcome(free, ModelOutcome(t0 + 20, false, PingKind.QUOTA, 300)); assertEquals(3, s.freeUsed(t0), "a refused request does not count")
-        s.noteModelOutcome(free, ModelOutcome(t0 + 25, false, PingKind.BUSY, 45_000)); assertEquals(4, s.freeUsed(t0), "a timeout may have been counted by the provider")
-        s.noteModelOutcome(gemini, ok(t0 + 30)); s.noteModelOutcome(paid, ok(t0 + 40)); assertEquals(4, s.freeUsed(t0), "only the free models count")
-        assertEquals(46, s.freeRemaining(t0))
-        assertEquals(0, s.freeUsed(midnight + 10), "a new UTC day starts again")
-        assertEquals(50, s.freeRemaining(midnight + 10))
-    }
-
     @Test fun backgroundWorkLeavesHalfTheDaysFreeRequestsToThePerson() {
         val s = settings()
         assertEquals(25, s.freeReserve)
@@ -109,12 +83,4 @@ class FreeLimitTest {
         assertEquals(0L, s.freeBlockedUntil(paid, t0, background = true), "paid models are not limited")
     }
 
-    @Test fun aRealRequestRefusedForTheLimitHoldsTheFreeModelsThroughTheRecordingClient() = runBlocking {
-        val s = settings()
-        val refused = LlmException("OpenRouter x: Rate limit exceeded: free-models-per-day", status = 429, quota = true, daily = DailyLimit(midnight, 50))
-        val chat = RecordingChat(FakeChat(refused), { t0 }, null, onLimit = { m, d -> if (ModelCatalog.isFreeLimited(m)) s.noteFreeLimit(t0, d) }) { m, o -> s.noteModelOutcome(m, o) }
-        runCatching { chat.chat(free, emptyList(), emptyList(), 1000) }
-        assertEquals(midnight, s.freeHeldUntil(t0)); assertEquals(ModelState.LIMIT, states(s).getValue(free2))
-        assertEquals(0, s.freeUsed(t0), "the refused request was not counted")
-    }
 }

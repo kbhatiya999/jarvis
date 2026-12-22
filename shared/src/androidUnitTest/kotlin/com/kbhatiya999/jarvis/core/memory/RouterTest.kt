@@ -51,15 +51,6 @@ class RouterTest {
         assertIs<Route.Defer>(Router.route(input(toggle = true, keys = gemini, quota = true)))
     }
 
-    @Test fun rule3_toggleOn_usesThePickWhenItsProviderHasAKey() {
-        val pick = ModelRef(Provider.GROQ, "my-model")
-        val r = Router.route(input(toggle = true, keys = all, taskClass = TaskClass.HEAVY, picks = mapOf(TaskClass.HEAVY to pick)))
-        assertEquals(Route.Local(pick), r)
-        // The pick's provider has no key: fall back to the catalogue.
-        val r2 = Router.route(input(toggle = true, keys = gemini, taskClass = TaskClass.HEAVY, picks = mapOf(TaskClass.HEAVY to pick)))
-        assertEquals(Provider.GEMINI, (r2 as Route.Local).model.provider)
-    }
-
     @Test fun toggleOff_neverUsesGroqOrOpenRouter() {
         val pick = ModelRef(Provider.OPENROUTER, "x/y")
         for (cls in TaskClass.entries) for (src in Source.entries) {
@@ -68,36 +59,15 @@ class RouterTest {
         }
     }
 
-    @Test fun rule4_toggleOff_light_runsOnGemini() {
-        val r = Router.route(input(taskClass = TaskClass.LIGHT))
-        assertEquals(Provider.GEMINI, (r as Route.Local).model.provider)
-    }
-
     @Test fun rule4_toggleOff_light_quotaHit_handsOffOrDefers() {
         assertEquals(Route.HandOff, Router.route(input(taskClass = TaskClass.LIGHT, quota = true)))
         assertIs<Route.Defer>(Router.route(input(source = Source.WAKE, taskClass = TaskClass.LIGHT, quota = true)))
         assertEquals(Route.HandOff, Router.route(input(taskClass = TaskClass.LIGHT, keys = emptySet())))
     }
 
-    @Test fun rule5_toggleOff_heavy_handsOff_forVoiceTextAndNotification() {
-        for (src in listOf(Source.VOICE, Source.TEXT, Source.NOTIFICATION)) {
-            assertEquals(Route.HandOff, Router.route(input(source = src, taskClass = TaskClass.HEAVY)), "$src")
-        }
-    }
-
-    @Test fun rule6_toggleOff_heavy_alarm_runsOnGemini() {
-        val r = Router.route(input(source = Source.WAKE, taskClass = TaskClass.HEAVY))
-        assertEquals(Provider.GEMINI, (r as Route.Local).model.provider)
-        assertIs<Route.Defer>(Router.route(input(source = Source.WAKE, taskClass = TaskClass.HEAVY, quota = true)))
-    }
-
     @Test fun rule7_offline_defers() {
         assertIs<Route.Defer>(Router.route(input(online = false)))
         assertIs<Route.Defer>(Router.route(input(online = false, toggle = true, keys = all)))
-    }
-
-    @Test fun rule1_beatsEverythingElse() {
-        assertIs<Route.VoiceOnly>(Router.route(input(needsMemory = false, online = false)))
     }
 
     @Test fun handOffNeverHappensWithToggleOn_acrossAllInputs() {

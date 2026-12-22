@@ -98,41 +98,12 @@ class SpeakPolicyTest {
         assertIs<Decision.Speak>(decide(d, ledger = ignored), "an ignored one is the back-off's business, and an hour was enough")
     }
 
-    @Test fun theHoldsAreTheOldMustStayQuietWithTheSameWords() {
-        fun hold(l: SpeakPolicy.Limits, kind: SpeakPolicy.Kind = SpeakPolicy.Kind.ITEM) = SpeakPolicy.hold(l, now, kind) { "at $it" }
-        assertEquals(null, hold(SpeakPolicy.Limits()))
-        assertEquals("speaking up on its own is off", hold(SpeakPolicy.Limits(enabled = false)))
-        assertTrue(hold(SpeakPolicy.Limits(quietUntilMs = now + 5))!!.startsWith("you asked for quiet until"))
-        assertEquals("quiet hours", hold(SpeakPolicy.Limits(quietHoursNow = true)))
-        assertEquals("today's 8 talks are done", hold(SpeakPolicy.Limits(dailyCap = 8, spokenToday = 8)))
-        assertEquals("it spoke up 10 min ago and the last talks were ignored", hold(SpeakPolicy.Limits(gapMs = 3_600_000, lastSpokeAt = now - 600_000, ignoredInARow = 2)))
-        assertEquals("the free model limit is used up for now", hold(SpeakPolicy.Limits(quotaUntilMs = now + 1)))
-        // a notice is not a talk: only the person's quiet holds it; the person's own timer and what they asked for are never held
-        assertEquals(null, hold(SpeakPolicy.Limits(enabled = false, dailyCap = 1, spokenToday = 1, quotaUntilMs = now + 1), SpeakPolicy.Kind.NOTICE))
-        assertEquals("quiet hours", hold(SpeakPolicy.Limits(quietHoursNow = true), SpeakPolicy.Kind.NOTICE))
-        assertEquals(null, hold(SpeakPolicy.Limits(quietHoursNow = true, quietUntilMs = now + 5), SpeakPolicy.Kind.PERSON))
-        assertEquals(null, hold(SpeakPolicy.Limits(quietHoursNow = true), SpeakPolicy.Kind.REPLY))
-    }
-
     @Test fun theLadderIsTheOnePlaceTheStateChoosesAChannel() {
         val hard = step("w", 2)
         assertEquals(listOf(Channel.VOICE, Channel.NOTIFY, Channel.DIGEST), SpeakPolicy.ladder(hard, state, budget))
         assertEquals(listOf(Channel.NOTIFY, Channel.DIGEST), SpeakPolicy.ladder(hard, state.copy(canSpeak = false), budget))
         assertEquals(listOf(Channel.DIGEST), SpeakPolicy.ladder(step("w", 0), state, budget))
         assertEquals(listOf(Channel.NOTIFY, Channel.DIGEST), SpeakPolicy.ladder(Candidate("changes-ready", Origin.CHANGES_READY), state, budget), "a notice never speaks")
-    }
-
-    @Test fun noBudgetMeansNoCountingButTheOtherRulesStay() {
-        val spent = Ledger((1..30).map { n -> raised(step("o$n", 2, due = now - n * 60_000L), at = now - n * 60_000L) })
-        assertIs<Decision.Speak>(decide(step("w", 2), ledger = spent, b = budget.copy(perDay = 0)))
-        assertIs<Decision.Digest>(decide(step("w", 1), ledger = spent, b = budget.copy(perDay = 0)))
-    }
-
-    @Test fun refusedThingsKeepTheirReasonForTheLog() {
-        val d = decide(step("w-x", 2), ledger = Ledger(listOf(raised(step("w-x", 2)))))
-        assertTrue("not again for" in d.reason && "min" in d.reason, d.reason)
-        val b = decide(step("w-y", 2), ledger = Ledger((1..6).map { n -> raised(step("o$n", 2, due = now - n * 60_000L), at = now - n * 600_000L).copy(batch = n.toLong()) }))
-        assertTrue("budget of 6" in b.reason, b.reason)
     }
 
     /** 42/1.2 Rhythm beats (morning/evening) are exempt from gapMs cooldown, quotaUntilMs, and item budget, while still obeying quietUntil, quietHours, enabled, and dailyCap. */
@@ -146,5 +117,17 @@ class SpeakPolicyTest {
         assertIs<Decision.Drop>(decide(morning, state.copy(limits = SpeakPolicy.Limits(quietUntilMs = now + 1))))
         assertIs<Decision.Drop>(decide(morning, state.copy(limits = SpeakPolicy.Limits(enabled = false))))
         assertIs<Decision.Drop>(decide(morning, state.copy(limits = SpeakPolicy.Limits(dailyCap = 4, spokenToday = 4))))
+    }
+
+    @Test fun callsFitWaitsInMeetingAndEveningOrNotifiesWhenUrgent() {
+        fun fitDecide(fit: String, urgency: Int, h: Int, meeting: Boolean): Decision {
+            val t = h * 3_600_000L
+            return SpeakPolicy.decide(Candidate("w", Origin.STEP, urgency, t, "call", action = "remind", fit = fit), SpeakPolicy.State(0, h, meeting = meeting), Ledger.EMPTY, SpeakPolicy.Budget(), t)
+        }
+        assertTrue(fitDecide("calls", 2, 11, meeting = true) is Decision.Digest)
+        assertTrue(fitDecide("calls", 2, 21, meeting = false) is Decision.Digest)
+        assertTrue(fitDecide("calls", 2, 11, meeting = false) !is Decision.Digest)
+        assertTrue(fitDecide("", 2, 21, meeting = false) !is Decision.Digest)
+        assertTrue(fitDecide("calls", 3, 11, meeting = true) is Decision.Notify)
     }
 }

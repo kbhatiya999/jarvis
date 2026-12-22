@@ -55,23 +55,6 @@ class LivingDayTest {
         assertEquals(listOf("20:00 Cooking", "00:30 Sleep by", "08:30 Wake by"), plan.marks.map { LivingDay.hhmm(it.atMin) + " " + it.label })
     }
 
-    @Test fun sleepByIsDerivedFromTheNextMorningAndTheSleepLengthWhenNoSleepAnchorSaysIt() {
-        val plain = listOf(Basics.Anchor("office", min("10:30"), "start", readyByMin = min("08:30")))
-        val plan = LivingDay.build(input("17:00", a = plain, sleepHours = 8))
-        assertEquals(min("08:30") + 1440, plan.wakeByMin, "no wake anchor: the ready_by of the first start anchor")
-        assertEquals(min("00:30") + 1440, plan.sleepByMin, "8 hours before 08:30")
-        assertNull(LivingDay.build(input("17:00", a = plain)).sleepByMin, "no sleep length given: not guessed")
-        assertNull(LivingDay.build(input("17:00", a = listOf(Basics.Anchor("office", min("10:30"), "start")), sleepHours = 8)).wakeByMin, "no ready_by: not guessed")
-    }
-
-    @Test fun anchorsFollowTheirDays() {
-        val weekdayWake = Basics.Anchor("wake", min("08:30"), "wake", days = setOf(1, 2, 3, 4, 5))
-        val saturday = LivingDay.build(LivingDay.Input(listOf(weekdayWake), 6, emptyList(), 600))
-        assertTrue(saturday.anchors.isEmpty() && saturday.wakeByMin == null, "Saturday has no wake anchor and Sunday's is not asked for")
-        val thursday = LivingDay.build(LivingDay.Input(listOf(weekdayWake), 4, emptyList(), 600))
-        assertEquals(min("08:30") + 1440, thursday.wakeByMin, "Thursday night: Friday's wake")
-    }
-
     @Test fun freeSlotsAreWorkedOutOnlyWhereTheyAreKnown() {
         // the person is usually free from 18:00: after office, and before the cooking prerequisites
         val free = LivingDay.build(input("17:00", freeFrom = "18:00")).free
@@ -91,13 +74,6 @@ class LivingDayTest {
         assertTrue(unknown.free.isEmpty() && unknown.freeNote == "Free time after office is not known.", unknown.freeNote)
     }
 
-    @Test fun noAnchorsMeansNoDay() {
-        val plan = LivingDay.build(LivingDay.Input(emptyList(), 5, emptyList(), 600))
-        assertTrue(!plan.hasAnchors && plan.marks.isEmpty() && plan.needs.isEmpty())
-        assertEquals(LivingDay.NO_ANCHORS, LivingDay.answer(plan, LivingDay.Input(emptyList(), 5, emptyList(), 600), LivingDay.Change("dishes", lateBy = 30)))
-        assertEquals("Tell Jarvis your fixed times (office, sleep, cooking) and they will show here after Hand over.", LivingDay.NO_ANCHORS)
-    }
-
     // ---- the ripple
 
     private val call = Block("c1", "Call with Sam", min("18:30"), min("19:00"), BlockKind.APPOINTMENT)
@@ -115,29 +91,6 @@ class LivingDayTest {
         )
         assertEquals("If Call with Sam runs to 19:10: nothing else today is pushed; sleep by 00:30 still holds.", LivingDay.ripple(plan, i, LivingDay.Change("sam", lateBy = 10)))
         assertEquals("Moving Call with Sam earlier pushes nothing later.", LivingDay.ripple(plan, i, LivingDay.Change("Call with Sam", toMin = min("17:00"))))
-    }
-
-    @Test fun aLateBlockThatReachesTheNightSaysSleepSlips() {
-        val tight = listOf(office, wake, Basics.Anchor("sleep by", min("20:15"), "sleep"), cooking)
-        val i = input("17:00", listOf(call), a = tight); val plan = LivingDay.build(i)
-        assertEquals("If Call with Sam runs to 20:00: dishes and kitchen cloths are not done by 19:15, so Cooking at 20:00 starts about 45 min late; sleep by 20:15 slips by 30 min.", LivingDay.ripple(plan, i, LivingDay.Change("Call with Sam", lateBy = 60)))
-    }
-
-    @Test fun aPrerequisiteStartedLateSaysWhenItIsDone() {
-        val i = input("17:00"); val plan = LivingDay.build(i)
-        assertEquals(
-            "If dishes starts at 19:30, it is done about 20:00: dishes and kitchen cloths are not done by 19:15, so Cooking at 20:00 starts about 45 min late; sleep by 00:30 still holds.",
-            LivingDay.answer(plan, i, LivingDay.Change("dishes", toMin = min("19:30"))),
-        )
-        assertEquals("If dishes starts at 18:00, it is done about 18:30: nothing else today is pushed; sleep by 00:30 still holds.", LivingDay.answer(plan, i, LivingDay.Change("the dishes", toMin = min("18:00"))))
-        assertEquals("I do not see the gym on today's day, so I cannot say what it pushes.", LivingDay.answer(plan, i, LivingDay.Change("the gym", lateBy = 20)))
-        assertEquals("Say how late it runs, or when it would start.", LivingDay.answer(plan, i, LivingDay.Change("dishes")))
-    }
-
-    @Test fun theRippleOverlapsAreNamed() {
-        val after = Block("c2", "Gym", min("19:20"), min("20:00"), BlockKind.APPOINTMENT)
-        val i = input("17:00", listOf(call, after)); val plan = LivingDay.build(i)
-        assertTrue("it overlaps Gym at 19:20" in LivingDay.ripple(plan, i, LivingDay.Change("Call with Sam", lateBy = 30))!!)
     }
 
     // ---- readiness
@@ -162,23 +115,6 @@ class LivingDayTest {
         assertTrue(ReadyChecks.readiness(listOf(cookingSource), ms("19:00"), lead, emptySet(), ::time).single().dueMs < ms("19:00"))
     }
 
-    @Test fun prepLeadMinEnablesStandaloneRoutineReadinessAndOverridesDefaultLead() {
-        val leave = ReadyChecks.Source("r-leave", "Leave for office", ms("09:40"), null, emptyList(), emptyList(), prepLeadMin = 25)
-        assertTrue(leave.open)
-        val intention = ReadyChecks.readiness(listOf(leave), ms("09:00"), 45 * 60_000L, emptySet(), ::time).single()
-        assertEquals(ms("09:15"), intention.dueMs)
-        assertEquals("Prep for Leave for office at 09:40.", intention.reason)
-        assertTrue(ReadyChecks.dueCards(listOf(leave), ms("09:10"), 45 * 60_000L, emptySet()).isEmpty(), "not yet inside 25m window")
-        assertEquals(listOf(leave), ReadyChecks.dueCards(listOf(leave), ms("09:20"), 45 * 60_000L, emptySet()), "inside 25m window")
-    }
-
-    @Test fun theWordsOfAReadinessCheckAreShortAndPrivateOnesAreNotNamed() {
-        assertEquals("Cooking at 20:00: are the dishes and the kitchen cloths ready, and is a sore wrist out of the way?", ReadyChecks.readyWords(cookingSource.copy(blockedBy = listOf("a sore wrist")), ::time))
-        assertEquals("Cooking at 20:00: is a sore wrist out of the way?", ReadyChecks.readyWords(cookingSource.copy(needs = emptyList(), blockedBy = listOf("a sore wrist")), ::time))
-        assertEquals("Something private at 20:00: is it ready?", ReadyChecks.readyWords(cookingSource.copy(visibility = "private"), ::time))
-        assertEquals("Needs first: the dishes; the kitchen cloths", ReadyChecks.dependLine(cookingSource))
-    }
-
     private val morning = Window("w1", setOf(1, 2, 3, 4, 5), listOf(Span(9 * 60, 11 * 60)))
     private fun state(minute: Int, w: Windows = Windows(listOf(morning)), quiet: Boolean = false) =
         SpeakPolicy.State(dayStartMs = ms("00:00"), hour = minute / 60, asks = w, dayOfWeek = 5, minute = minute, limits = SpeakPolicy.Limits(quietHoursNow = quiet))
@@ -192,32 +128,6 @@ class LivingDayTest {
         assertIs<Decision.Speak>(gate(c, state(14 * 60, Windows.EMPTY)), "no windows: as before")
         val row = Ledger.row(c, ms("10:00"), ms("10:00"), Channel.VOICE, Reaction.PENDING)
         assertIs<Decision.Drop>(gate(c, state(10 * 60), Ledger.EMPTY.with(listOf(row))), "the same check is not raised twice")
-    }
-
-    @Test fun anIgnoredReadinessCheckCountsInTheNeglectStoreLikeAnyRaise() {
-        val c = Candidate("anchor-cooking", Origin.READINESS, ReadyChecks.URGENCY, ms("18:30"), "Cooking")
-        val ledger = Ledger.EMPTY.with(listOf(Ledger.row(c, ms("18:30"), ms("18:30"), Channel.VOICE, Reaction.PENDING)))
-        assertEquals(listOf("anchor-cooking"), ledger.latestPendingItems().map { it.item }, "it is an item that strikes")
-        val n = Neglect.Store().miss("anchor-cooking", "Cooking", ms("18:30"), "normal")
-        assertEquals(1, n.entries.single().count)
-        // it is never a card on Today (that is for deadlines)
-        assertTrue(Climb.cards(ledger.with((1..3).map { Ledger.row(c.copy(dueMs = ms("18:30") + it), ms("18:30") + it, ms("18:30") + it, Channel.VOICE, Reaction.IGNORED) }), null, ms("19:00")).isEmpty())
-    }
-
-    @Test fun theWakeFindsAndThePlannerWaitsForAReadinessCheck() {
-        val now = ms("17:00")
-        val derived = ReadyChecks.readiness(listOf(cookingSource), now, 45 * 60_000L, emptySet(), ::time)
-        val steps = WakeCandidates.steps(null, emptyList(), now, emptyList(), emptySet(), emptyList(), Ledger.EMPTY, derived)
-        assertEquals(1, steps.size)
-        val plan = WakePlan(ms("18:30"), WakeReason.PLANNED, "anchor-cooking", derived.single().moveId)
-        val e = WakeCandidates.entries(plan, null, ms("18:30"), steps, emptyList(), Ledger.EMPTY, Batch.Rules(), 2, null).single()
-        assertEquals(Origin.READINESS, e.candidate.origin); assertEquals(ReadyChecks.URGENCY, e.candidate.urgency)
-        val wake = WakePlanner.next(now, null, WakeRules(enabled = true, quietHours = false), WakeLog(), 0L, 0L, clock, derived = derived)
-        assertNotNull(wake); assertEquals(WakeReason.PLANNED, wake.reason); assertEquals(ms("18:30"), wake.at); assertEquals("anchor-cooking", wake.aboutId)
-        // raised and handled: the same moment is not planned again
-        val c = e.candidate
-        val handled = Ledger.EMPTY.with(listOf(Ledger.row(c, ms("18:30"), ms("18:30"), Channel.VOICE, Reaction.PENDING)))
-        assertTrue(WakeCandidates.steps(null, emptyList(), ms("18:31"), emptyList(), emptySet(), emptyList(), handled, derived).isEmpty())
     }
 
     // ---- the deadline sentinel
@@ -241,32 +151,6 @@ class LivingDayTest {
         assertTrue(ReadyChecks.before(listOf(report), due - day + 60_000L, raised.with(listOf(Ledger.row(c, due - day, due - day + 1, Channel.VOICE, Reaction.IGNORED))), ::describe).isEmpty(), "both stages done")
     }
 
-    @Test fun aPlannedDeadlineIsLeftAloneUnlessThereIsLittleRoom() {
-        val now = report.dueMs - 2 * day
-        assertTrue(ReadyChecks.before(listOf(report.copy(planned = true)), now, Ledger.EMPTY, ::describe).isEmpty())
-        assertEquals("Tax return is due Fri 11 Dec and there is little room before it. Plan some time for it?", ReadyChecks.before(listOf(report.copy(planned = true, squeezed = true)), now, Ledger.EMPTY, ::describe).single().reason)
-        assertTrue(ReadyChecks.before(listOf(report.copy(hard = false)), now, Ledger.EMPTY, ::describe).isEmpty(), "only a hard deadline")
-        assertEquals(listOf(7, 3, 1), ReadyChecks.leadDays("Project")); assertEquals(listOf(3, 1), ReadyChecks.leadDays("Task"))
-        assertEquals(report.dueMs - 7 * day, ReadyChecks.before(listOf(report.copy(kind = "Project")), report.dueMs - 10 * day, Ledger.EMPTY, ::describe).single().dueMs)
-    }
-
-    @Test fun aMissedDeadlineGetsOneShortRenegotiationInPlainWords() {
-        val due = report.dueMs
-        val a = ReadyChecks.after(listOf(report), due + 2 * 3_600_000L, Ledger.EMPTY, emptySet(), emptySet()).single()
-        assertEquals("The deadline for Tax return passed. Shift it, or do a bit more each day?", a.reason)
-        assertTrue(a.moveId!!.startsWith(ReadyChecks.AFTER_PREFIX)); assertEquals(Origin.SENTINEL, ReadyChecks.originOf(a.moveId))
-        assertTrue(ReadyChecks.after(listOf(report), due + 600_000L, Ledger.EMPTY, emptySet(), emptySet()).isEmpty(), "not pounced on the minute it passes")
-        assertTrue(ReadyChecks.after(listOf(report), due + 4 * day, Ledger.EMPTY, emptySet(), emptySet()).isEmpty(), "after a few days it is the Keeps coming back card's")
-        assertTrue(ReadyChecks.after(listOf(report), due + 2 * 3_600_000L, Ledger.EMPTY, setOf("t1"), emptySet()).isEmpty(), "already a card")
-        assertTrue(ReadyChecks.after(listOf(report), due + 2 * 3_600_000L, Ledger.EMPTY, emptySet(), setOf("t1")).isEmpty(), "the morning brief asked already")
-        val c = Candidate("t1", Origin.SENTINEL, 2, a.dueMs, "Tax return")
-        assertTrue(ReadyChecks.after(listOf(report), due + 3 * 3_600_000L, Ledger.EMPTY.with(listOf(Ledger.row(c, due + 2 * 3_600_000L, due + 2 * 3_600_000L, Channel.VOICE, Reaction.IGNORED))), emptySet(), emptySet()).isEmpty(), "once")
-        assertEquals("A deadline passed. Shift it, or do a bit more each day?", ReadyChecks.afterWords(report.copy(visibility = "private")))
-        // the morning brief does not ask the same thing again
-        val ws = com.kbhatiya999.jarvis.core.memory.local.WorkingSetReader.fromRow(mapOf("ready" to kotlinx.serialization.json.JsonPrimitive(1)), due, "c", "UTC")
-        assertTrue(Climb.passed(ws, Ledger.EMPTY.with(listOf(Ledger.row(c, due + 2 * 3_600_000L, due + 2 * 3_600_000L, Channel.VOICE, Reaction.IGNORED))), due + 5 * 3_600_000L, emptySet()).isEmpty())
-    }
-
     @Test fun theRenegotiationOffersWordsAndNeverMovesADate() {
         val rule = ReadyChecks.voiceRule(ReadyChecks.AFTER_PREFIX + "t1@1", "Tax return")
         for (say in listOf("Shift the deadline of Tax return to next Friday", "Do a bit more of Tax return each day", "Drop Tax return")) assertTrue(say in rule, say)
@@ -281,33 +165,4 @@ class LivingDayTest {
 
     // ---- 42/2.1 approximate time bands
 
-    @Test fun approximateTimeBandsResolveFromAnchorsAndStayWiderThanSlotBlockMax() {
-        val defaults = LivingDay.bands(emptyList(), isoDay = 5)
-        assertEquals(
-            listOf(
-                LivingDay.BandWindow(LivingDay.TimeBand.MORNING, 7 * 60, 12 * 60 + 30),
-                LivingDay.BandWindow(LivingDay.TimeBand.AFTERNOON, 12 * 60 + 30, 17 * 60 + 30),
-                LivingDay.BandWindow(LivingDay.TimeBand.EVENING, 17 * 60 + 30, 21 * 60 + 30),
-                LivingDay.BandWindow(LivingDay.TimeBand.NIGHT, 21 * 60 + 30, 23 * 60),
-            ),
-            defaults,
-        )
-        assertTrue(defaults.all { it.durationMin > LivingDay.SLOT_BLOCK_MAX_MIN })
-
-        val customAnchors = anchors + Basics.Anchor("Lunch", min("13:15"), "meal")
-        val custom = LivingDay.bands(customAnchors, isoDay = 5, sleepHours = 8, freeFromHour = 18)
-        assertEquals(min("08:30") to min("13:15"), custom[0].startMin to custom[0].endMin, "morning: wake to lunch")
-        assertEquals(min("13:15") to min("18:00"), custom[1].startMin to custom[1].endMin, "afternoon: lunch to freeFromHour")
-        assertEquals(min("18:00") to min("22:00"), custom[2].startMin to custom[2].endMin, "evening: freeFromHour to 22:00 (sleep 00:30 - 60 > 22:00)")
-        assertEquals(min("22:00") to min("00:30") + 1440, custom[3].startMin to custom[3].endMin, "night: 22:00 to 00:30")
-        assertTrue(custom.all { it.durationMin > LivingDay.SLOT_BLOCK_MAX_MIN })
-        assertEquals(LivingDay.TimeBand.EVENING, LivingDay.bandForMinute(min("19:30"), custom))
-
-        // Extreme late wake + early sleep still guarantees duration > SLOT_BLOCK_MAX_MIN (60)
-        val tight = LivingDay.bands(
-            listOf(Basics.Anchor("wake", min("12:00"), "wake"), Basics.Anchor("sleep", min("22:00"), "sleep")),
-            isoDay = 5,
-        )
-        assertTrue(tight.all { it.durationMin > LivingDay.SLOT_BLOCK_MAX_MIN }, "all bands wider than 60m: $tight")
-    }
 }

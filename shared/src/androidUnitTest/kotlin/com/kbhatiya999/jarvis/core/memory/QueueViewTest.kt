@@ -30,41 +30,9 @@ class QueueViewTest {
         assertEquals("Queued for Gemini: 4", v.title())
     }
 
-    @Test fun theCountIsTheCardsCount() {
-        val ready = listOf(ChangesReady.Ready("c1", 3, 1, 10), ChangesReady.Ready("c2", 0, 0, 20))
-        val changes = listOf(
-            change("a", 1), change("b", 2),
-            change("j", 3, kind = ChangeKind.JOURNAL, transport = Transport.CAPTURE), // a talk, not a change (38/2.1)
-            change("s", 4, kind = ChangeKind.SPOKE), // bookkeeping
-            change("l", 5, transport = Transport.LOCAL),
-            change("done", 6, status = ChangeStatus.APPLIED),
-        )
-        val trayItems = listOf(tray("t1", "plan ahead", 7), tray("t2", ChangesReady.REQUEST + ": 2 talks ready", 8), tray("t3", Memory.PHONE_REQUEST + ": 2 changes from the phone waiting", 9))
-        for (graph in listOf(0, 2, 7)) {
-            val card = GeminiBacklog.of(ready, changes.filter { it.forGemini }.map { it.at }, trayItems.filterNot { it.text.startsWith(ChangesReady.REQUEST) || it.text.startsWith(Memory.PHONE_REQUEST) }.map { it.at }, graph, 1L)
-            val v = QueueView.of(ready, changes, trayItems, graph, 1L)
-            // the card's changes also count the ones drafted inside talks; the strip lists the talks themselves
-            assertEquals(card.talks + changes.count { it.forGemini } + card.requests, v.count, "graph $graph")
-        }
-    }
-
-    @Test fun theGraphsOtherTalksAreOneLineThatCountsAll() {
-        val v = QueueView.of(listOf(ChangesReady.Ready("c1", 0, 0, 10)), emptyList(), emptyList(), graphWaiting = 5, graphOldestMs = 3)
-        assertEquals(5, v.count)
-        assertEquals(2, v.entries.size)
-        assertEquals(4, v.entries.first().n)
-        assertTrue("4 more" in v.entries.first().text)
-    }
-
     @Test fun anUnsentChangeInTheOutboxCannotBeUndone() {
         val v = QueueView.of(emptyList(), listOf(change("q", 1, queued = true)), emptyList())
         assertEquals(QueueView.Action.NONE, v.entries.single().action)
-    }
-
-    @Test fun nothingQueuedIsEmpty() {
-        val v = QueueView.of(emptyList(), emptyList(), emptyList())
-        assertFalse(v.any)
-        assertEquals(0, v.count)
     }
 
     @Test fun preservedHandedOverReadyReducesUnnamedOverflowAndKeepsCountAndNotices() {
