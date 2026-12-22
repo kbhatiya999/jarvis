@@ -63,3 +63,5 @@ compiler keeps the boundary. Moving it first would drag JSON and the store along
 
 - 2026-12-22, agy (read-only): confirmed A1 to A7, corrected the counts in A1, A2 and A7, found that `NowPicker` is less free than claimed,
   and added A9. It puts privacy and write rules in the domain, enforced by the adapters.
+
+**After the waves of 2026-12-22** (untested): A6, A11, A14 addressed. A2, A3, A4, A8, A9, A10, A12, A13 partly addressed. A1, A5, A7 still open.
