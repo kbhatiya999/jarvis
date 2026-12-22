@@ -133,7 +133,7 @@ class OutboxReviewTest {
         val jarvis = Jarvis.setUp(platform)
         val m = Memory(jarvis, graph, FakeChat()).also {
             it.settings.inboxWall = true
-            it.settings.neo4jConfigured = true
+            it.settings.neo4jUrl = "neo4j+s://test.databases.neo4j.io"; it.settings.neo4jUser = "neo4j"; it.settings.neo4jPassword = "pw"
             it.settings.graphReady = true
             it.settings.clearChangesReady()
         }
@@ -267,7 +267,7 @@ class OutboxReviewTest {
         val jarvis = Jarvis.setUp(platform)
         val m = Memory(jarvis, graph, FakeChat()).also {
             it.settings.inboxWall = true
-            it.settings.neo4jConfigured = true
+            it.settings.neo4jUrl = "neo4j+s://test.databases.neo4j.io"; it.settings.neo4jUser = "neo4j"; it.settings.neo4jPassword = "pw"
             it.settings.graphReady = true
         }
         val cat = listOf(task("t1", "Submit report", dueMs = t0 + 7_200_000L, dueKind = "hard", updatedMs = t0 - 10_000L))
