@@ -44,7 +44,7 @@ interface AppChoices {
     var connectorAdded: Boolean
     var geminiTested: Boolean
     var geminiSkipped: Boolean
-    val geminiTestToken: String?
+    var geminiTestToken: String?
     var geminiHomeConfirmed: Boolean
     var geminiQuotaUntil: Long
     var skillAdded: Boolean
@@ -156,7 +156,7 @@ internal class MemoryAppChoices(private val settings: MemorySettings) : AppChoic
     override var geminiSkipped: Boolean
         get() = settings.geminiSkipped
         set(value) { settings.geminiSkipped = value }
-    override val geminiTestToken: String? get() = settings.geminiTestToken
+    override var geminiTestToken: String? get() = settings.geminiTestToken; set(v) { settings.geminiTestToken = v }
     override var geminiHomeConfirmed: Boolean
         get() = settings.geminiHomeConfirmed
         set(value) { settings.geminiHomeConfirmed = value }
