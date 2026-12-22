@@ -7,6 +7,7 @@ import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.NoiseSuppressor
 import android.os.Build
+import com.kbhatiya999.jarvis.core.Capability
 import com.kbhatiya999.jarvis.core.JarvisLog
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -79,7 +80,7 @@ object MicHub {
 
     @SuppressLint("MissingPermission") // the UI asks for RECORD_AUDIO before anything listens
     private fun open(echoCancel: Boolean): AudioRecord? {
-        if (AndroidPlatform.payment) return null // 107/1.1 Payment mode: nothing listens
+        if (AndroidPlatform.denied(Capability.MIC) != null) return null // 115/1.1 blocked by active mode
         val chunk = if (echoCancel) SESSION_CHUNK else IDLE_CHUNK
         val minBuf = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val rec = try {

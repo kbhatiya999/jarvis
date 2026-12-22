@@ -23,6 +23,9 @@ import java.util.concurrent.TimeUnit
 /** Checks the relay every 15 minutes, so messages arrive even when Jarvis isn't open. */
 class RelayPollWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
+        if (runBlocking(kotlinx.coroutines.Dispatchers.Main) { AndroidPlatform.paymentOn(applicationContext) }) {
+            return Result.success() // 115/1.1 Payment mode: skip quarter-hour tick
+        }
         val jarvis = runBlocking(kotlinx.coroutines.Dispatchers.Main) { AndroidPlatform.jarvis(applicationContext) }
         // The same quarter-hour tick sends the phone's queued memory writes (raw words said while offline, outcomes, sensed state).
         runBlocking(kotlinx.coroutines.Dispatchers.Main) {

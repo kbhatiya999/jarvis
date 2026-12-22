@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import com.kbhatiya999.jarvis.core.Capability
 import com.kbhatiya999.jarvis.core.JarvisLog
 import com.kbhatiya999.jarvis.core.agent.Agent
 import com.kbhatiya999.jarvis.core.agent.AgentClock
@@ -49,7 +50,7 @@ object AgentAndroid {
         } finally {
             deferRearm = false
         }
-        if (AndroidPlatform.payment) return null // 107/1.1 Payment mode: nothing is posted
+        if (AndroidPlatform.denied(Capability.NOTIFY) != null) return null // 115/1.1 blocked by active mode
         return try {
             agent.onAlarm(id)
         } finally {
@@ -146,10 +147,10 @@ class AlarmScheduler(private val context: Context) : Scheduler {
 /** An agent alarm went off. */
 class AgentAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (AndroidPlatform.payment) return // 107/1.1 Payment mode: nothing is posted
+        if (AndroidPlatform.denied(Capability.NOTIFY) != null) return // 115/1.1 blocked by active mode
         val id = intent.data?.schemeSpecificPart ?: return
         // Wake alarms run on a cold start through WakeWorker (42/1.1 deferRearm), so avoid calling jarvis() here before onWakeAlarm checks payment.
-        if (!id.startsWith(com.kbhatiya999.jarvis.core.memory.WakeFeature.PREFIX) && AndroidPlatform.paymentOn(context)) return // 107/1.1 Payment mode: nothing is posted
+        if (!id.startsWith(com.kbhatiya999.jarvis.core.memory.WakeFeature.PREFIX) && AndroidPlatform.denied(Capability.NOTIFY, context) != null) return // 115/1.1 blocked by active mode
         // 86/1.3 an appointment or a hard deadline
         if (id.startsWith(CalendarAlarms.PREFIX)) { CalendarAlarms.fire(context, id); return }
         // A wake-up thinks for many seconds (memory, a model call): it runs as expedited work so the process is kept alive until it is done.
@@ -162,7 +163,7 @@ class AgentAlarmReceiver : BroadcastReceiver() {
 /** Reboot, app update, clock or time-zone change: Android dropped or shifted our alarms, so set them again. */
 class AgentRearmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (AndroidPlatform.paymentOn(context)) return // 107/1.1 Payment mode: nothing is posted
+        if (AndroidPlatform.denied(Capability.NOTIFY, context) != null) return // 115/1.1 blocked by active mode
         JarvisLog.i("Agent", "re-arming after ${intent.action?.substringAfterLast('.')}")
         CalendarAlarms.rearm(context)
         val wasArmed = AgentAndroid.isArmed
