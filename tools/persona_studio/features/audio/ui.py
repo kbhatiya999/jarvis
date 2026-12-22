@@ -34,6 +34,7 @@ def build(ctx) -> None:
     speaker_default = ah.DEFAULT_EXPRESSIVE_VOICE if ah.DEFAULT_EXPRESSIVE_VOICE in speaker_choices else speaker_choices[0]
     rec_choices = ah.recipe_choices()
     dl_vis_init, dl_msg_init, dl_btn_init = ah.download_box_state(expr_default)
+    s2_ref_init, s3_ref_init, s4_ref_init, s5_ref_init = ah.step_references_ui()
 
     gr.HTML(STAGE_CSS)
     loaded_recipe = gr.State("")
@@ -102,6 +103,14 @@ def build(ctx) -> None:
                 label="Mac voice",
                 allow_custom_value=True,
             )
+        step2_ref = gr.Textbox(
+            label="Reference for this step (exact words)",
+            value=s2_ref_init["value"],
+            visible=s2_ref_init["visible"],
+            interactive=False,
+            lines=2,
+            max_lines=4,
+        )
         play_plain_btn = gr.Button("Play this step", size="sm")
         plain_audio = gr.Audio(label="Plain voice", type="filepath", interactive=False)
         plain_result = gr.Textbox(show_label=False, interactive=False, lines=1, max_lines=3)
@@ -140,6 +149,13 @@ def build(ctx) -> None:
                 value=ah.DEFAULT_EXPRESSIVE_STYLE,
                 lines=2,
             )
+        step3_ref = gr.Audio(
+            label="Reference for this step (melody & rhythm hum, no voice)",
+            value=s3_ref_init["value"],
+            visible=s3_ref_init["visible"],
+            type="filepath",
+            interactive=False,
+        )
         play_expr_btn = gr.Button("Play this step", size="sm")
         expressive_audio = gr.Audio(label="Expressive voice", type="filepath", interactive=False)
         expressive_result = gr.Textbox(show_label=False, interactive=False, lines=1, max_lines=3)
@@ -184,6 +200,13 @@ def build(ctx) -> None:
                     allow_custom_value=True,
                 )
             gr.Markdown("_algorithm for finding the voice pitch; rmvpe is the default_")
+        step4_ref = gr.Audio(
+            label="Reference for this step (timbre noise, no words or melody)",
+            value=s4_ref_init["value"],
+            visible=s4_ref_init["visible"],
+            type="filepath",
+            interactive=False,
+        )
         play_vm_btn = gr.Button("Play this step", size="sm")
         model_expressive_audio = gr.Audio(label="Voice model output", type="filepath", interactive=False)
         model_expressive_result = gr.Textbox(show_label=False, interactive=False, lines=1, max_lines=3)
@@ -202,6 +225,13 @@ def build(ctx) -> None:
             )
             refresh_lists_btn = gr.Button("Refresh lists", size="sm", scale=1)
         small_caption = gr.Markdown(ah.small_voice_caption(small_default))
+        step5_ref = gr.Audio(
+            label="Reference for this step (tightened speech, pauses <= 400 ms)",
+            value=s5_ref_init["value"],
+            visible=s5_ref_init["visible"],
+            type="filepath",
+            interactive=False,
+        )
         play_small_btn = gr.Button("Play this step", size="sm")
         small_audio = gr.Audio(label="Small voice", type="filepath", interactive=False)
         small_result = gr.Textbox(show_label=False, interactive=False, lines=1, max_lines=3)
@@ -302,7 +332,7 @@ def build(ctx) -> None:
     refresh_lists_btn.click(
         ah.refresh_lists,
         None,
-        [recipe_dd, mac_voice, expressive_option, model, small_voice_option, small_caption],
+        [recipe_dd, mac_voice, expressive_option, model, small_voice_option, small_caption, step2_ref, step3_ref, step4_ref, step5_ref],
         api_name=False,
         show_progress="hidden",
     )
@@ -365,6 +395,6 @@ def build(ctx) -> None:
     ctx.demo.load(
         ah.load_page,
         None,
-        [reference_audio, reference_result, recipe_dd, mac_voice, expressive_option, model, small_voice_option, small_caption],
+        [reference_audio, reference_result, recipe_dd, mac_voice, expressive_option, model, small_voice_option, small_caption, step2_ref, step3_ref, step4_ref, step5_ref],
         api_name=False,
     )

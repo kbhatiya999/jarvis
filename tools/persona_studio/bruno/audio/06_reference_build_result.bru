@@ -1,0 +1,21 @@
+meta {
+  name: build reference files: result
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{studio}}/gradio_api/call/ui_audio_reference_build/{{ref_build_event_id}}
+  body: none
+  auth: none
+}
+
+script:post-response {
+  const text = String(res.getBody());
+  bru.setVar("ref_build_ok", /event: complete/.test(text));
+  console.log(text.replace(/event: heartbeat\ndata: null\n\n/g, "").slice(-500));
+}
+
+tests {
+  test("ui_audio_reference_build completed", function () { expect(bru.getVar("ref_build_ok")).to.equal(true); });
+}

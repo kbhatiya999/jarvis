@@ -310,6 +310,10 @@ run = "scripts/tilt-run.sh studio-audio-audition"
 description = "Read the Small voice status summary line through the running Studio (Bruno audio flow)"
 run = "scripts/tilt-run.sh studio-audio-small-status"
 
+[tasks."tilt:studio-reference-build"]
+description = "Build the per-step acoustic reference files through the running Studio (Bruno audio flow)"
+run = "scripts/tilt-run.sh studio-reference-build"
+
 [tasks."tilt:studio-voice-export"]
 description = "Export the trained voice to ONNX and speak a test line through the running Studio (Bruno voice-export flow; training must be finished)"
 run = "scripts/tilt-run.sh studio-voice-export"
@@ -402,6 +406,11 @@ run = "scripts/studio.sh audio-audition"
 hide = true
 description = "Bruno flow: read the Small voice status summary line (Studio must be running)"
 run = "scripts/studio.sh audio-small-status"
+
+[tasks."studio:reference-build"]
+hide = true
+description = "Bruno flow: build per-step acoustic reference files (Studio must be running)"
+run = "scripts/studio.sh reference-build"
 
 [tasks."studio:voice-export"]
 hide = true

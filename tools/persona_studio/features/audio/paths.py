@@ -16,8 +16,14 @@ Layout under tools/persona_studio/ (none of these touch tools/persona_studio/wor
       separator-cache/              moved from reference/separator-cache
       separated/                    moved from reference/separated
       qwen/                         moved from reference/qwen
+    steps/                          per-step reference files built by voice/reference_analyze.py
+      reference_metrics.json
+      step2_plain/words.txt
+      step3_delivery/delivery.wav
+      step4_timbre/timbre.wav
+      step5_pace/pace.wav
   generated/                        outputs made by Audition & Small voice (git-ignored)
-    audition/                       per-Play clips & download status json
+    audition/                       per-Play clips, latest.json & download status json
     small-voice/
       preview/                      cached expressive input previews
       quick/ | small/ | large/      per-size helper outputs
@@ -33,8 +39,21 @@ EXPRESSIVE_MODELS_ROOT = MODELS_ROOT / "expressive-tts"
 RECIPES_DIR = STUDIO_ROOT / "recipes"
 REFERENCE_DIR = STUDIO_ROOT / "reference"
 REFERENCE_CACHE_DIR = REFERENCE_DIR / "_cache"
+REFERENCE_STEPS_DIR = REFERENCE_DIR / "steps"
+REFERENCE_METRICS_FILE = REFERENCE_STEPS_DIR / "reference_metrics.json"
+REF_BUILD_STATE_FILE = REFERENCE_STEPS_DIR / "build_job.json"
+REF_BUILD_LOG_FILE = REFERENCE_STEPS_DIR / "build_job.log"
+STEP2_WORDS_FILE = REFERENCE_STEPS_DIR / "step2_plain" / "words.txt"
+STEP3_DELIVERY_WAV = REFERENCE_STEPS_DIR / "step3_delivery" / "delivery.wav"
+STEP3_DELIVERY_JSON = REFERENCE_STEPS_DIR / "step3_delivery" / "delivery.json"
+STEP4_TIMBRE_WAV = REFERENCE_STEPS_DIR / "step4_timbre" / "timbre.wav"
+STEP4_PITCH_JSON = REFERENCE_STEPS_DIR / "step4_timbre" / "pitch_target.json"
+STEP5_PACE_WAV = REFERENCE_STEPS_DIR / "step5_pace" / "pace.wav"
+STEP5_PACE_JSON = REFERENCE_STEPS_DIR / "step5_pace" / "pace.json"
+
 GENERATED_DIR = STUDIO_ROOT / "generated"
 AUDITION_GENERATED_DIR = GENERATED_DIR / "audition"
+AUDITION_LATEST_FILE = AUDITION_GENERATED_DIR / "latest.json"
 DOWNLOAD_STATE_DIR = AUDITION_GENERATED_DIR / "downloads"
 SMALL_VOICE_GENERATED_DIR = GENERATED_DIR / "small-voice"
 SMALL_VOICE_PREVIEW_DIR = SMALL_VOICE_GENERATED_DIR / "preview"

@@ -1,4 +1,5 @@
 from features.audio.models_ui import build as build_models
+from features.audio.reference_ui import build as build_reference
 from features.audio.small_voice_ui import build as build_small_voice
 from features.audio.ui import build
 from studio.feature import Feature
@@ -13,6 +14,14 @@ FEATURE = Feature(
 )
 
 EXTRA_FEATURES = (
+    Feature(
+        id="audio_reference",
+        title="Reference",
+        order=0,
+        build=build_reference,
+        group="Audio",
+        hint="One reference file per step and measured numbers to guide each choice.",
+    ),
     Feature(
         id="audio_models",
         title="Models",

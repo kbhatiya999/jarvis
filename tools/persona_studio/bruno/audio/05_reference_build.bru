@@ -1,0 +1,19 @@
+meta {
+  name: build reference files
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{studio}}/gradio_api/call/ui_audio_reference_build
+  body: json
+  auth: none
+}
+
+body:json {
+  { "data": [] }
+}
+
+script:post-response {
+  bru.setVar("ref_build_event_id", res.getBody().event_id);
+}

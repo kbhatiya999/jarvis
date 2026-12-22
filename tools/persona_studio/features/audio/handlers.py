@@ -805,6 +805,45 @@ def small_voice_caption(selected: str | None = None) -> str:
     return _append_note(caption, note)
 
 
+def step_references_ui():
+    """Return compact per-step reference widget updates (shown only when built)."""
+    s2_txt = ap.STEP2_WORDS_FILE.read_text(encoding="utf-8").strip() if ap.STEP2_WORDS_FILE.is_file() else ""
+    s3_wav = str(ap.STEP3_DELIVERY_WAV) if ap.STEP3_DELIVERY_WAV.is_file() else None
+    s4_wav = str(ap.STEP4_TIMBRE_WAV) if ap.STEP4_TIMBRE_WAV.is_file() else None
+    s5_wav = str(ap.STEP5_PACE_WAV) if ap.STEP5_PACE_WAV.is_file() else None
+    return (
+        gr.update(value=s2_txt, visible=bool(s2_txt)),
+        gr.update(value=s3_wav, visible=bool(s3_wav)),
+        gr.update(value=s4_wav, visible=bool(s4_wav)),
+        gr.update(value=s5_wav, visible=bool(s5_wav)),
+    )
+
+
+def _record_latest_step(step_key: str, wav_path: str | None, line_text: str) -> None:
+    if not wav_path:
+        return
+    p = Path(str(wav_path))
+    if not p.is_file():
+        return
+    ap.AUDITION_GENERATED_DIR.mkdir(parents=True, exist_ok=True)
+    current: dict = {}
+    if ap.AUDITION_LATEST_FILE.is_file():
+        try:
+            loaded = json.loads(ap.AUDITION_LATEST_FILE.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                current = loaded
+        except (OSError, ValueError):
+            current = {}
+    current[step_key] = {
+        "wav": str(p),
+        "words": len((line_text or "").split()),
+        "when": time.strftime("%Y-%m-%d %H:%M", time.localtime()),
+    }
+    part = ap.AUDITION_LATEST_FILE.with_name(ap.AUDITION_LATEST_FILE.name + ".part")
+    part.write_text(json.dumps(current, indent=2) + "\n", encoding="utf-8")
+    os.replace(part, ap.AUDITION_LATEST_FILE)
+
+
 def refresh_lists():
     run_startup_migrations()
     model_choices, model_default = model_dropdown_choices()
@@ -820,14 +859,15 @@ def refresh_lists():
         gr.update(choices=model_choices, value=model_default),
         gr.update(choices=small_choices, value=small_default),
         small_voice_caption(small_default),
+        *step_references_ui(),
     )
 
 
 def load_page():
     run_startup_migrations()
     ref_audio, ref_result = _run_reference()
-    rec_upd, mac_upd, expr_upd, model_upd, small_upd, caption = refresh_lists()
-    return ref_audio, ref_result, rec_upd, mac_upd, expr_upd, model_upd, small_upd, caption
+    rec_upd, mac_upd, expr_upd, model_upd, small_upd, caption, s2_ref, s3_ref, s4_ref, s5_ref = refresh_lists()
+    return ref_audio, ref_result, rec_upd, mac_upd, expr_upd, model_upd, small_upd, caption, s2_ref, s3_ref, s4_ref, s5_ref
 
 
 # ---- stage runners
@@ -1012,6 +1052,7 @@ def audition(
         picked_mac = str(mac_voice or "").strip()
         base = picked_mac if picked_mac in available_mac else _pick_plain_voice(available_mac)
         plain_audio, plain_result = _run_plain(text, base)
+        _record_latest_step("step2", plain_audio, text)
     yield plain_audio, None, None, None, plain_result, "making...", "making...", "making..."
 
     # Stage 3: Expressive voice
@@ -1019,6 +1060,7 @@ def audition(
         expr_audio, expr_result = None, "skipped (None)"
     else:
         expr_audio, expr_result = _run_expressive(text, e_opt, speaker, style, expr_speed)
+        _record_latest_step("step3", expr_audio, text)
     yield plain_audio, expr_audio, None, None, plain_result, expr_result, "making...", "making..."
 
     # Stage 4: Voice model (converts Stage 3 if enabled, else Stage 2)
@@ -1028,10 +1070,12 @@ def audition(
         vm_audio, vm_result = _run_model_on_wav(
             Path(expr_audio) if expr_audio else None, model, shift, rate, f0, "Step 3 (Expressive voice)"
         )
+        _record_latest_step("step4", vm_audio, text)
     elif p_opt != "none":
         vm_audio, vm_result = _run_model_on_wav(
             Path(plain_audio) if plain_audio else None, model, shift, rate, f0, "Step 2 (Plain voice)"
         )
+        _record_latest_step("step4", vm_audio, text)
     else:
         vm_audio, vm_result = None, "Skipped: turn on Step 2 (Plain voice) or Step 3 (Expressive voice) first."
     yield plain_audio, expr_audio, vm_audio, None, plain_result, expr_result, vm_result, "making..."
@@ -1041,6 +1085,7 @@ def audition(
         small_audio, small_result = None, "skipped (None)"
     else:
         small_audio, small_result = _run_small(text, s_raw)
+        _record_latest_step("step5", small_audio, text)
     yield plain_audio, expr_audio, vm_audio, small_audio, plain_result, expr_result, vm_result, small_result
 
 
@@ -1064,6 +1109,7 @@ def play_plain_step(line: str, plain_option: str | None = "mac_say", mac_voice: 
     picked_mac = str(mac_voice or "").strip()
     base = picked_mac if picked_mac in available_mac else _pick_plain_voice(available_mac)
     wav, res = _run_plain(text, base)
+    _record_latest_step("step2", wav, text)
     return wav, res, wav
 
 
@@ -1084,6 +1130,7 @@ def play_expressive_step(
     style = _normalize_style(expressive_style)
     expr_speed = round(_clamp_float(expressive_speed, DEFAULT_EXPRESSIVE_SPEED, 0.7, 1.2), 2)
     wav, res = _run_expressive(text, e_opt, speaker, style, expr_speed)
+    _record_latest_step("step3", wav, text)
     return wav, res, wav
 
 
@@ -1154,6 +1201,7 @@ def play_voice_model_step(
         return None, "Nothing to convert: set Step 2 or Step 3.", None, next_plain, next_expr
 
     wav, res = _run_model_on_wav(src_path, model, shift, rate, f0, src_label)
+    _record_latest_step("step4", wav, text)
     return wav, _append_note(res, input_note), wav, next_plain, next_expr
 
 
@@ -1165,4 +1213,5 @@ def play_small_voice_step(line: str, small_voice_option: str | None = None):
     if s_raw.lower() == "none":
         return None, "skipped (None)", None
     wav, res = _run_small(text, s_raw)
+    _record_latest_step("step5", wav, text)
     return wav, res, wav
