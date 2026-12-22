@@ -2,6 +2,7 @@ package com.kbhatiya999.jarvis.core.memory
 
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
+import com.kbhatiya999.jarvis.domain.HardRules
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
@@ -12,8 +13,8 @@ import kotlinx.serialization.json.longOrNull
  */
 object FractalAlignment {
     private const val DAY_MS = 86_400_000L
-    private const val WEEK_STALE_MS = 7 * DAY_MS
-    private const val LONG_STALE_MS = 14 * DAY_MS
+    private const val WEEK_STALE_MS = HardRules.STALE_INBOX_DAYS * DAY_MS
+    private const val LONG_STALE_MS = HardRules.STALE_WAITING_DAYS * DAY_MS
     private val CLOSED_STATUSES = setOf("done", "dropped", "declined", "lapsed", "archived")
     private val HORIZON_GOALS = setOf("week", "month", "year")
 

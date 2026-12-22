@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.domain.HardRules
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -755,7 +756,7 @@ class ConvertPlanner(private val f: ExportFile, private val now: String) {
     companion object {
         private const val FORM_HINT = "A draft the app made by rules. Read the original (its BECAME source) and give it its best form: the right kind, a short title with the original wording kept in the body, the right home, every link."
         /** What a reviewer is asked, most urgent first. */
-        private val RANK = mapOf("normal" to 0, "private" to 1, "vault" to 2)
+        private val RANK = HardRules.VISIBILITY_RANK
         val PRIORITY = listOf("secret", "define", "type", "home", "link", "lesson", "form")
         private val WANTS = setOf("Task", "Routine", "Appointment", "Project")
     }

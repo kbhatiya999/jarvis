@@ -2,6 +2,7 @@ package com.kbhatiya999.jarvis.core.memory
 
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
 import com.kbhatiya999.jarvis.core.memory.local.QueuedWrite
+import com.kbhatiya999.jarvis.domain.HardRules
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -21,9 +22,9 @@ import kotlinx.serialization.json.put
 object TieredWall {
     const val KIND = "tier-a"
 
-    val ALLOWED_HORIZONS = setOf("today", "week", "month", "future")
+    val ALLOWED_HORIZONS = HardRules.HORIZONS.toSet()
     val ALLOWED_STATUSES = setOf("done", "active", "waiting")
-    val ALLOWED_FITS = setOf("desk", "home", "calls", "anywhere")
+    val ALLOWED_FITS = HardRules.GTD_CONTEXTS.toSet()
     private val ALLOWED_NODE_KINDS = setOf("Want", "Task", "Routine", "Project", "Appointment")
 
     /** Exact allowlisted Tier A scalar update + `:PhoneChange` ('applied') + `PhoneSync` bump. */

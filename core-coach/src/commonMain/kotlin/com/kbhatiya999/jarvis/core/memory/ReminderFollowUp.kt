@@ -1,5 +1,7 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.domain.HardRules
+
 /**
  * 14/5 What happens after a reminder is raised, as pure rules. A reminder always says what it is for ([subjectless] refuses "remind me in 5 minutes" with no subject); when the person answers "I'm
  * working on it" the raised step is marked done and one more is planned a while later ([afterAnswer] WORKING); a reminder may repeat (an item's `repeat_every_min` and `repeat_left`): each raise nobody
@@ -14,7 +16,7 @@ object ReminderFollowUp {
     const val DEFAULT_REPEATS = 1
 
     /** The most extra raises one reminder may ask for ("keep reminding me until it is done"). */
-    const val MAX_REPEATS = 8
+    const val MAX_REPEATS = HardRules.MAX_REPEAT_TIMES
 
     private val FILLER = setOf(
         "remind", "reminder", "reminders", "me", "my", "i", "in", "at", "to", "about", "of", "on", "for", "by", "after", "before", "a", "an", "the", "that", "it", "this", "again", "please",

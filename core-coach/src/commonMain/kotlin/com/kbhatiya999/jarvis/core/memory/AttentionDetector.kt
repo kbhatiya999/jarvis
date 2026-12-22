@@ -2,6 +2,7 @@ package com.kbhatiya999.jarvis.core.memory
 
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
+import com.kbhatiya999.jarvis.domain.HardRules
 
 /**
  * Plan 59: Scans local [WorkingSet] (`hard` deadlines) and [CatalogueEntry] items (all active + forming routines)
@@ -36,7 +37,7 @@ data class AttentionItem(
 
 object AttentionDetector {
     private const val DAY_MS = 24 * 3_600_000L
-    const val STALE_CLARIFY_AGE_MS = 7 * 24 * 3_600_000L
+    const val STALE_CLARIFY_AGE_MS = HardRules.STALE_INBOX_DAYS * DAY_MS
     const val QUEUE_COOLDOWN_MS = 6 * 3_600_000L
     const val QUEUE_ITEM_ID = "__queue_backlog__"
     private val CLOSED_STATUSES = setOf("done", "dropped", "declined", "lapsed", "archived")

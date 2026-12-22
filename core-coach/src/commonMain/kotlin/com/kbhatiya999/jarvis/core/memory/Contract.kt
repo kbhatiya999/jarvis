@@ -1,5 +1,7 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.domain.HardRules
+
 /**
  * 30/2.2 The contract between the Gemini skill (the writer) and the app (the reader) as one object: the words both sides use for statuses, outcomes, kinds and the `by` stamp. Until now they were shared
  * by convention and had drifted (a Capture status `sorted` the skill never lists, no node stamped `gemini:*`). Every list is written in the order the skill's text writes it, and `ContractTest`
@@ -7,49 +9,49 @@ package com.kbhatiya999.jarvis.core.memory
  */
 object Contract {
     /** `Want.status`. */
-    val WANT_STATUSES = listOf("forming", "active", "waiting", "done", "dropped", "declined", "lapsed")
+    val WANT_STATUSES = HardRules.WANT_STATUSES
 
     /** `Want.due_kind`. */
-    val DUE_KINDS = listOf("hard", "soft", "none")
+    val DUE_KINDS = HardRules.DUE_KINDS
 
     /** `Want.criticality`, 0 to 3. */
-    val CRITICALITY = 0..3
+    val CRITICALITY = HardRules.CRITICALITY
 
     /** `Event.type` the skill writes (plus `journal`). Legacy `nudge_*` events are retired in schema 7. */
-    val EVENT_TYPES = listOf("said", "happened", "transition", "done", "partial", "missed", "skipped", "unsure", "observation", "decline", "refiled", "review")
+    val EVENT_TYPES = HardRules.EVENT_TYPES
 
     /** Valid `repeat` values on `:Appointment` and must-confirm day `:Task` (schema 7). */
-    val REPEAT_VALUES = listOf("daily", "weekdays", "weekly", "monthly")
+    val REPEAT_VALUES = HardRules.REPEAT_VALUES
 
     /** `Note.kind` values (schema 7 adds `checklist`). */
-    val NOTE_KINDS = listOf("note", "principle", "protocol", "lesson", "dynamic", "price", "checklist")
+    val NOTE_KINDS = HardRules.NOTE_KINDS
 
     /** The result events of a routine day (a report closes the day's slot): `done`, `skipped`, `missed` close it, `partial` and `unsure` leave it open (the skill's TODAY 2). */
-    val CLOSING_RESULTS = setOf("done", "skipped", "missed")
+    val CLOSING_RESULTS = HardRules.CLOSING_RESULTS
 
     /** Nudge action kinds (`Want.nudge_action` / `Event.action`). */
-    val MOVE_ACTIONS = listOf("remind", "coach-toward", "check-in", "encourage", "seek-context", "rescue", "connect-people", "just-talk", "hold")
+    val MOVE_ACTIONS = HardRules.MOVE_ACTIONS
 
     /** Nudge origins (`Event.origin`). */
-    val MOVE_ORIGINS = listOf("prompted", "noticed")
+    val MOVE_ORIGINS = HardRules.MOVE_ORIGINS
 
     /** Nudge outcome states used internally and in `nudge_<outcome>` Events. */
-    val MOVE_OUTCOMES = listOf("pending", "acted", "snoozed", "ignored", "dismissed", "unknown")
+    val MOVE_OUTCOMES = HardRules.MOVE_OUTCOMES
 
     /** `Capture.status`: the phone writes `new`, only the skill settles it. Anything else (the graph holds 16 `sorted`) is outside the contract. */
-    val CAPTURE_STATUSES = listOf("new", "filed", "discarded", "needs-asking")
+    val CAPTURE_STATUSES = HardRules.CAPTURE_STATUSES
 
     /** `PhoneChange.status`: `new` is the phone's, the other three are the skill's settle. */
-    val PHONE_CHANGE_STATUSES = listOf("new", "applied", "rejected", "needs-asking")
+    val PHONE_CHANGE_STATUSES = HardRules.PHONE_CHANGE_STATUSES
 
     /** `PhoneChange.kind`, as written to the graph. */
-    val PHONE_CHANGE_KINDS = listOf("done", "skipped", "partial", "missed", "ack_step", "later", "cancel_step", "working_on_it", "remind", "raised", "follow_up", "journal", "note", "timed_reminder", "withdraw", "spoke", "lapsed", "reorg")
+    val PHONE_CHANGE_KINDS = HardRules.PHONE_CHANGE_KINDS
 
     /** Schema v6 (`PROJECT-10`): `Experience.kind` passive log kinds. */
-    val EXPERIENCE_KINDS = listOf("health_dip", "purchase_obs", "life_event")
+    val EXPERIENCE_KINDS = HardRules.EXPERIENCE_KINDS
 
     /** Schema v6 (`PROJECT-10`): Stateful `Resolution.status` experiment lifecycle values. */
-    val RESOLUTION_STATUSES = listOf("trying", "worked", "failed", "superseded")
+    val RESOLUTION_STATUSES = HardRules.RESOLUTION_STATUSES
 
     /** What the stamp of the Gemini skill starts with: `gemini:<skill version>`. */
     const val GEMINI_BY_PREFIX = "gemini:"

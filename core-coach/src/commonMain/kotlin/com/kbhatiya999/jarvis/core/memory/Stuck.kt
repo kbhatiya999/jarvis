@@ -1,6 +1,7 @@
 package com.kbhatiya999.jarvis.core.memory
 
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
+import com.kbhatiya999.jarvis.domain.HardRules
 
 /**
  * 31/1.2 The Stuck card: the exits a deadline that keeps coming back never had. A hard deadline is stuck when it has passed for [ContractCheck.STUCK_PASSED_DAYS] days, or when it was raised
@@ -11,9 +12,9 @@ import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
  * deadline that is still fresh. Pure: the facts are the working set's deadlines and its 14-day history, the ledger and the clock.
  */
 object Stuck {
-    /** "Keep" silences the card for this long; the deadline still stands and the count still sees it. */
-    const val KEEP_MS = 7 * 86_400_000L
     private const val DAY_MS = 86_400_000L
+    /** "Keep" silences the card for this long; the deadline still stands and the count still sees it. */
+    const val KEEP_MS = HardRules.STUCK_PASSED_DAYS * DAY_MS
 
     /** At most this many Stuck cards at a time (the most urgent first); the rest wait. */
     const val MAX_CARDS = 3

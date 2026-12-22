@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.domain.HardRules
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -70,9 +71,9 @@ object ContractCheck {
     val KIND_KEYS = listOf(REMINDER_AS_DEADLINE, FORMING_NO_SCHEDULE, KIND_HOME_WRONG, PROJECT_NO_TASK, PROJECT_NO_DATE, STUCK_HARD, ARCHIVED_STILL_ACTIVE)
 
     /** 31/1.2 A hard deadline is stuck when it passed this long ago, or was raised [STUCK_RAISES] times with no real answer in this many days (and is not critical): the Stuck card and [STUCK_HARD] share it. */
-    const val STUCK_PASSED_DAYS = 7
-    const val STUCK_RAISES = 3
-    const val STUCK_MAX_CRITICALITY = 1
+    const val STUCK_PASSED_DAYS = HardRules.STUCK_PASSED_DAYS
+    const val STUCK_RAISES = HardRules.STUCK_RAISES
+    const val STUCK_MAX_CRITICALITY = HardRules.STUCK_MAX_CRITICALITY
 
     /** [match] binds the node as `n` and ends with its `WHERE`; [phrase] says it for Today with the count in front ("steps past their time"). */
     class Spec(val key: String, val label: String, val phrase: String, val match: String) {
@@ -84,7 +85,7 @@ object ContractCheck {
     }
 
     /** A pending step is past its window when `window_end` (the latest useful time, written by a later skill) or, without it, two hours after `due_at` has passed. */
-    const val DEFAULT_WINDOW_HOURS = 2
+    const val DEFAULT_WINDOW_HOURS = HardRules.DEFAULT_STEP_WINDOW_HOURS
 
     val specs: List<Spec> = listOf(
         Spec(
@@ -132,7 +133,7 @@ object ContractCheck {
         ),
         Spec(
             PROJECT_NO_TASK, "an active project has no active next action", "projects with no open task",
-            "MATCH (n:Project) WHERE n.status = 'active' AND NOT (n)-[:IN]->(:Archive) AND NOT EXISTS { MATCH (t)-[:IN]->(n) WHERE (t:Task OR t:Routine) AND t.status IN ['active', 'waiting'] }",
+            "MATCH (n:Project) WHERE n.status = 'active' AND NOT (n)-[:IN]->(:Archive) AND NOT EXISTS { MATCH (t)-[:IN]->(n) WHERE (t:Task OR t:Routine) AND t.status IN ${Contract.cypherList(HardRules.STALLED_PROJECT_OPEN_STATUSES)} }",
         ),
         Spec(
             // `open_ended` is the field a later skill writes for "a Project that is open on purpose".

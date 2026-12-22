@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.domain.HardRules
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -91,7 +92,7 @@ class RetireOutcome(val ok: Boolean, val message: String)
 object MemoryConvert {
     /** The Event that stands for the conversion itself: the source of anything that had no source Event of its own. */
     const val CONVERT_EVENT = "convert:earlier-memory"
-    const val REDACTED = "[secret withheld]"
+    const val REDACTED = HardRules.SECRET_REDACTED
     private const val PAGE = 100
     private const val LINK_PAGE = 200
 

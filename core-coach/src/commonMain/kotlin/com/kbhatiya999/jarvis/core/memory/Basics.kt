@@ -1,6 +1,7 @@
 package com.kbhatiya999.jarvis.core.memory
 
 import com.kbhatiya999.jarvis.core.agent.AgentClock
+import com.kbhatiya999.jarvis.domain.HardRules
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -23,7 +24,7 @@ object Basics {
     const val STALE_MS = 12 * 3_600_000L
 
     /** Gemini refreshes the record as its last step when it is used and the record is older than this (said in the skill text). */
-    const val GEMINI_REFRESH_HOURS = 6
+    const val GEMINI_REFRESH_HOURS = HardRules.GEMINI_BASICS_REFRESH_HOURS
 
     /** A hand-off asking for the same refresh that is still waiting or was sent this recently is not made again. */
     const val REPEAT_GUARD_MS = 6 * 3_600_000L

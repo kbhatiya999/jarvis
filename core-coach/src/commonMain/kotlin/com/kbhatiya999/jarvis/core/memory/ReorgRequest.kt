@@ -1,5 +1,7 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.domain.HardRules
+
 import com.kbhatiya999.jarvis.core.agent.AgentClock
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
 import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
@@ -95,7 +97,7 @@ object ReorgRequest {
     const val LIMITS = "Gemini applies this in its next session, from these words. How far it follows them (what else it closes or archives) is its own judgement until the skill has a step for it; nothing is deleted."
 
     /** At most this many ids are named in one request (more are counted, and Gemini finds the rest from the first). */
-    const val MAX_IDS = 25
+    const val MAX_IDS = HardRules.REORG_MAX_IDS
 
     /** A date a menu offers: [label] ("Tomorrow") and the time, 09:00 local on that day. */
     data class DateChoice(val label: String, val atMs: Long)
@@ -268,8 +270,8 @@ object ReorgRequest {
                 "Undo the earlier change $group about $what: restore what its records say it was (labels, status, home, due time, rhythm), for the item and everything that change moved with it. Change nothing else."
             }
             Op.SET_HORIZON -> {
-                val toHorizon = requireNotNull((arg.horizon ?: arg.toKind)?.trim()?.lowercase()?.takeIf { it in setOf("today", "week", "month", "future") }) { "which horizon" }
-                val band = arg.band?.trim()?.lowercase()?.takeIf { it in setOf("morning", "afternoon", "evening", "night") }
+                val toHorizon = requireNotNull((arg.horizon ?: arg.toKind)?.trim()?.lowercase()?.takeIf { it in HardRules.HORIZONS }) { "which horizon" }
+                val band = arg.band?.trim()?.lowercase()?.takeIf { it in HardRules.TIME_ANCHORS }
                 touches += "moves ${q(target.title)} to $toHorizon" + (band?.let { " ($it)" } ?: "")
                 notChanged += "everything else about it"
                 values[PhoneChange.TO] = toHorizon
@@ -279,7 +281,7 @@ object ReorgRequest {
                 "Set the horizon of $what to '$toHorizon'" + (band?.let { " with time_anchor '$it'" } ?: "") + ". Update its horizon" + (if (band != null) " and time_anchor" else "") + " only; delete nothing."
             }
             Op.SET_FIT -> {
-                val fit = requireNotNull(arg.fit?.trim()?.lowercase()?.takeIf { it in setOf("desk", "home", "calls", "anywhere") }) { "which fit" }
+                val fit = requireNotNull(arg.fit?.trim()?.lowercase()?.takeIf { it in HardRules.GTD_CONTEXTS }) { "which fit" }
                 touches += "sets the context of ${q(target.title)} to $fit"
                 notChanged += "everything else about it"
                 values[PhoneChange.TO] = fit
@@ -297,9 +299,9 @@ object ReorgRequest {
             }
             Op.ADD_TASK -> {
                 val taskTitle = requireNotNull(arg.title?.trim()?.takeIf { it.isNotEmpty() }) { "task title" }
-                val fit = arg.fit?.trim()?.lowercase()?.takeIf { it in setOf("desk", "home", "calls", "anywhere") }
-                val horizon = arg.horizon?.trim()?.lowercase()?.takeIf { it in setOf("today", "week", "month", "future") }
-                val band = arg.band?.trim()?.lowercase()?.takeIf { it in setOf("morning", "afternoon", "evening", "night") }
+                val fit = arg.fit?.trim()?.lowercase()?.takeIf { it in HardRules.GTD_CONTEXTS }
+                val horizon = arg.horizon?.trim()?.lowercase()?.takeIf { it in HardRules.HORIZONS }
+                val band = arg.band?.trim()?.lowercase()?.takeIf { it in HardRules.TIME_ANCHORS }
                 touches += "adds next action ${q(taskTitle)} under ${q(target.title)}"
                 notChanged += "existing tasks in ${q(target.title)}"
                 values[PhoneChange.TEXT] = taskTitle

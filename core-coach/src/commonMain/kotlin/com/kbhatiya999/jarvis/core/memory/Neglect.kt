@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.domain.HardRules
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -20,7 +21,7 @@ import kotlinx.serialization.json.put
  * to Gemini through the usual queue. At Hand over the counts at or over the threshold go to Gemini as one request ([handOver]), and the skill asks the person about each, never acting silently.
  */
 object Neglect {
-    const val DEFAULT_THRESHOLD = 3
+    const val DEFAULT_THRESHOLD = HardRules.NEGLECT_THRESHOLD
     const val MIN_THRESHOLD = 2
     const val MAX_THRESHOLD = 10
 

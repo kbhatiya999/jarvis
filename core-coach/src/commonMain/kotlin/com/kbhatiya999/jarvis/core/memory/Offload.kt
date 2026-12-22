@@ -1,5 +1,7 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.domain.HardRules
+
 /**
  * One request waiting for Gemini: the person's words, and the same context a single hand-off carries ([HandOff.prompt]). Several wait together and leave as one bundle
  * ([HandOff.bundle]) on one tap. [captured] is the id of the raw Event the phone already wrote for these words.
@@ -24,8 +26,8 @@ object Offload {
     /** The most requests one bundle carries (the clipboard and Gemini's box take only so much); the rest stay waiting and the next copy takes them. */
     const val BUNDLE_MAX_ITEMS = 100
     const val BUNDLE_MAX_CHARS = 80_000
-    const val BATCH_50 = 50
-    const val BATCH_100 = 100
+    const val BATCH_50 = HardRules.MAX_CAPTURES_PER_BATCH
+    const val BATCH_100 = HardRules.MAX_PHONE_CHANGES_PER_BATCH
     const val BATCH_ALL = 0
     val BATCH_OPTIONS = listOf(BATCH_50, BATCH_100, BATCH_ALL)
 

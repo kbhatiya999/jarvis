@@ -1,6 +1,7 @@
 package com.kbhatiya999.jarvis.core.memory
 
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
+import com.kbhatiya999.jarvis.domain.HardRules
 
 /**
  * 40/1.3 The official PARA health signals as a pure function of the live catalogue (no read, no write, no model): how many projects are active against the cap, items with no home, items with two homes,
@@ -8,7 +9,7 @@ import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
  */
 object ParaHealth {
     /** PARA suggests at most this many active projects at once. */
-    const val ACTIVE_PROJECT_CAP = 8
+    const val ACTIVE_PROJECT_CAP = HardRules.ACTIVE_PROJECT_CAP
 
     data class Report(val activeProjects: Int = 0, val noHome: List<ParaTree.Row> = emptyList(), val twoHomes: List<ParaTree.Row> = emptyList(), val empty: List<ParaTree.Row> = emptyList()) {
         val overCap get() = activeProjects > ACTIVE_PROJECT_CAP
