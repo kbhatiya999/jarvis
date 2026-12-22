@@ -96,13 +96,13 @@ object ReminderCard {
         return PersonaCombos.of(videos.map(Uri::fromFile), pictures, audios, plugin.audio?.sampleCatchphrases.orEmpty())
     }
 
-    /** The same gate Jarvis uses to speak up, without needing active mode, plus Quiet and anything already playing. */
+    /** The same policy Jarvis uses to speak up, without needing active mode, plus not-on-ring and media playing. */
     private fun heldBack(context: Context): String? {
-        if (QuietMode.on(context)) return "Quiet is on"
-        val audio = context.getSystemService(AudioManager::class.java)
-        if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return "the phone is not on ring"
-        if (audio.isMusicActive) return "something is playing"
-        return AndroidProactive(context).sensesForCard().whyNot
+        val d = com.kbhatiya999.jarvis.core.VoicePolicy.decide(
+            com.kbhatiya999.jarvis.core.VoiceRequest(com.kbhatiya999.jarvis.core.VoiceKind.CARD_SOUND),
+            VoiceSnapshot.of(context, needActive = false),
+        )
+        return if (d.allowed) null else d.reason // 116/1.1
     }
 
     private fun attach(context: Context, combo: PersonaCombo<Uri>, title: String, body: String) {
@@ -139,9 +139,15 @@ object ReminderCard {
             val buttons = LinearLayout(context).apply { gravity = Gravity.END }
             fun button(label: String, onClick: () -> Unit) = buttons.addView(Button(context).apply { text = label; setOnClickListener { onClick() } })
             if (why != null) button("Hear it") {
-                if (combo is PersonaCombo.Video) video?.let { v -> v.setVideoURI(combo.video); v.setOnPreparedListener { it.setVolume(1f, 1f); v.start() } }
-                else sound(context, combo)
-                later(MAX_SHOW_MS)
+                if (com.kbhatiya999.jarvis.core.VoicePolicy.decide(
+                        com.kbhatiya999.jarvis.core.VoiceRequest(com.kbhatiya999.jarvis.core.VoiceKind.TAPPED),
+                        VoiceSnapshot.of(context, needActive = false),
+                    ).allowed
+                ) {
+                    if (combo is PersonaCombo.Video) video?.let { v -> v.setVideoURI(combo.video); v.setOnPreparedListener { it.setVolume(1f, 1f); v.start() } }
+                    else sound(context, combo)
+                    later(MAX_SHOW_MS)
+                }
             }
             button("Snooze 15m") {
                 AndroidPlatform.jarvis(context).agent.timedReminders.armForStep(title, System.currentTimeMillis() + 15 * 60_000L, null, "card-snooze")

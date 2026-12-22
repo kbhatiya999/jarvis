@@ -50,45 +50,24 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
     fun sensesForCard(): Senses = read(needActive = false)
 
     private fun read(needActive: Boolean): Senses {
+        val ctx = VoiceSnapshot.of(context, needActive = needActive)
+        val decision = com.kbhatiya999.jarvis.core.VoicePolicy.decide(
+            com.kbhatiya999.jarvis.core.VoiceRequest(com.kbhatiya999.jarvis.core.VoiceKind.SENSE_CHECK, needActive = needActive),
+            ctx,
+        )
+        val whyNot = if (decision.allowed) null else decision.reason // 116/1.1
         val audio = context.getSystemService(AudioManager::class.java)
-        val nm = context.getSystemService(NotificationManager::class.java)
-        val locked = context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
-        val screenOn = context.getSystemService(PowerManager::class.java)?.isInteractive == true
-        val ringing = audio.mode == AudioManager.MODE_RINGTONE
-        // A call only holds Jarvis back when the person chose that (Active mode, "Speak up during calls"; on by default).
-        val call = CallPath.otherCall(audio) && !Settings(context).speakOnCalls
-        val dnd = nm.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL
-        val silent = audio.ringerMode == AudioManager.RINGER_MODE_SILENT
-        val headphones = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
-            it.type in setOf(
-                AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
-                AudioDeviceInfo.TYPE_USB_HEADSET,
-            ) || (Build.VERSION.SDK_INT >= 31 && it.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
-        }
         val battery = context.getSystemService(BatteryManager::class.java)
         val charging = battery?.isCharging == true
         val unmetered = context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == false
-        val speakWhenLocked = Settings(context).speakWhenLocked
-        val speakerOk = AndroidPlatform.jarvis(context).active.speakWithoutHeadphones
-        val aloudAtAll = AndroidPlatform.jarvis(context).active.speakAloud.aloudAtAll
-        val whyNot = when {
-            needActive && !ActiveModeService.running -> "active mode is off"
-            ringing -> "the phone is ringing"
-            call -> "on a call"
-            dnd -> "Do Not Disturb is on"
-            silent -> "the phone is on silent"
-            !aloudAtAll -> "Speak aloud is set to Notifications only" // 110/1.3
-            locked && !speakWhenLocked -> "the phone is locked"
-            !headphones && !speakerOk -> "no headphones on, and speaking aloud on the speaker is off"
-            else -> null
-        }
+        val call = ctx.inCall && !ctx.speakOnCalls
         val notes = buildList {
-            if (ringing) add("the phone is ringing")
+            if (ctx.ringing) add("the phone is ringing")
             if (call) add("on a call")
-            if (dnd) add("Do Not Disturb")
-            if (!screenOn) add("screen off")
-            if (locked) add("locked")
-            if (headphones) add("headphones on")
+            if (ctx.dnd) add("Do Not Disturb")
+            if (!ctx.screenOn) add("screen off")
+            if (ctx.locked) add("locked")
+            if (ctx.headphones) add("headphones on")
             if (charging) add(Memory.CHARGING)
             if (unmetered) add(Memory.UNMETERED)
         }
@@ -96,15 +75,15 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
         val now = System.currentTimeMillis()
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         // 42/1.1 Only trust screenOffSince while ActiveModeService is actually running and watching screen broadcasts.
-        val offSince = if (ActiveModeService.running && !screenOn) ActiveModeService.screenOffSince else null
-        val asleep = !screenOn && Presence.asleep(offSince?.let { now - it }, charging, hour)
+        val offSince = if (ActiveModeService.running && !ctx.screenOn) ActiveModeService.screenOffSince else null
+        val asleep = !ctx.screenOn && Presence.asleep(offSince?.let { now - it }, charging, hour)
         val percent = battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
         val carUi = context.getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_CAR
         val carLink = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP && Presence.looksLikeCar(it.productName?.toString()) }
         return Senses(
-            canSpeak = whyNot == null, whyNot = whyNot, headphones = headphones, notes = notes,
+            canSpeak = decision.allowed, whyNot = whyNot, headphones = ctx.headphones, notes = notes,
             asleep = asleep, nextAlarmMs = context.getSystemService(AlarmManager::class.java)?.nextAlarmClock?.triggerTime,
-            inUse = screenOn && !locked, car = carUi || carLink,
+            inUse = ctx.screenOn && !ctx.locked, car = carUi || carLink,
             batteryLow = Presence.batteryLow(percent, charging),
         )
     }

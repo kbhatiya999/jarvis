@@ -363,9 +363,13 @@ class ActiveModeService : Service() {
         chime(Chime.Kind.ALREADY) { if (t === token) main.post(startListening) }
     }
 
-    /** Plays [kind] unless chimes are turned off; [done] runs either way. */
+    /** Plays [kind] unless chimes are turned off or quiet is on; [done] runs either way. */
     private fun chime(kind: Chime.Kind, done: () -> Unit = {}) {
-        if (jarvis.active.chimes && !QuietMode.on(this)) Chime.play(kind, done) else done() // 92/3.34
+        val d = com.kbhatiya999.jarvis.core.VoicePolicy.decide(
+            com.kbhatiya999.jarvis.core.VoiceRequest(com.kbhatiya999.jarvis.core.VoiceKind.CHIME),
+            VoiceSnapshot.of(this),
+        )
+        if (d.allowed) Chime.play(kind, done) else done() // 116/1.1
     }
 
     /**
@@ -541,14 +545,19 @@ class ActiveModeService : Service() {
      * screen (they asked for it), but not in a call or with Do Not Disturb on: then false, and the agent notifies.
      */
     private fun speakForAgent(o: com.kbhatiya999.jarvis.core.agent.Outcome.Speak): Boolean {
-        cantSpeak()?.let {
-            JarvisLog.i(TAG, "can't speak for ${o.source}: $it")
+        val kind = when {
+            o.source == com.kbhatiya999.jarvis.core.agent.TimedReminders.SOURCE -> com.kbhatiya999.jarvis.core.VoiceKind.TIMED_REMINDER
+            o.proactive -> com.kbhatiya999.jarvis.core.VoiceKind.PROACTIVE_TALK
+            else -> com.kbhatiya999.jarvis.core.VoiceKind.AGENT_REPLY
+        }
+        val d = com.kbhatiya999.jarvis.core.VoicePolicy.decide(
+            com.kbhatiya999.jarvis.core.VoiceRequest(kind, voiceOk = o.voiceOk),
+            VoiceSnapshot.of(this),
+        )
+        if (!d.allowed) {
+            JarvisLog.i(TAG, "can't speak for ${o.source}: ${d.reason}")
             return false
         }
-        // Speaking up unasked follows the same good-moment rules as any unprompted speech (quiet hours, silent mode, the lock screen); the memory's planner
-        // already keeps the gaps, so active mode's own cooldown is not applied twice.
-        if (o.proactive && !o.voiceOk) { JarvisLog.i(TAG, "not aloud: private, with the person's rule for private things"); return false }
-        if (o.proactive && !allowedNow("", ignoreCooldown = true, allowLocked = jarvis.active.speakWhenLocked)) return false
         val s = session ?: OneJarvis.chat // one Jarvis at a time: join the conversation that's going
         if (s != null) {
             // The same instructions a fresh conversation would get (e.g. ask why if they can't), not just "tell them".
@@ -580,17 +589,11 @@ class ActiveModeService : Service() {
 
     /** Why Jarvis can't speak up right now, or null if it can. */
     private fun cantSpeak(): String? {
-        if (jarvis.apiKey.value == null) return "no API key"
-        if (AndroidPlatform.payment) return "payment mode is on" // 107/1.1 Payment mode: nothing listens
-        if (QuietMode.on(this)) return "you asked for quiet" // 92/3.34 not aloud: the agent notifies instead
-        if (!jarvis.active.speakAloud.aloudAtAll) return "Speak aloud is set to Notifications only" // 110/1.3
-        val audio = getSystemService(AudioManager::class.java)
-        val inCall = CallPath.otherCall(audio)
-        if (audio.mode == AudioManager.MODE_RINGTONE || (inCall && !jarvis.active.speakOnCalls)) {
-            return "a call or voice chat is using the audio (mode ${audio.mode})"
-        }
-        if (getSystemService(NotificationManager::class.java).currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL) return "Do Not Disturb is on"
-        return null
+        val d = com.kbhatiya999.jarvis.core.VoicePolicy.decide(
+            com.kbhatiya999.jarvis.core.VoiceRequest(com.kbhatiya999.jarvis.core.VoiceKind.AGENT_REPLY),
+            VoiceSnapshot.of(this),
+        )
+        return if (d.allowed) null else d.reason // 116/1.1
     }
 
     /** Talk from the notification or Quick Settings tile, also on the lock screen: Jarvis answers, then listens. */
@@ -681,23 +684,13 @@ class ActiveModeService : Service() {
     }
 
     private fun allowedNow(pkg: String, ignoreCooldown: Boolean = false, allowLocked: Boolean = false): Boolean {
-        fun no(reason: String): Boolean {
-            JarvisLog.i(TAG, "not speaking up: $reason")
-            return false
-        }
-        if (AndroidPlatform.payment) return no("payment mode is on") // 107/1.1 Payment mode: nothing listens
-        if (QuietMode.on(this)) return no("you asked for quiet") // 92/3.34
-        if (!jarvis.active.speakAloud.aloudAtAll) return no("Speak aloud is set to Notifications only") // 110/1.3
-        if (!jarvis.active.allowed(Calendar.getInstance().get(Calendar.HOUR_OF_DAY), ignoreCooldown)) return no("cooldown, quiet hours or turned off")
-        // Android-only checks: calls, silent mode, Do Not Disturb, lock screen, the phone app itself.
-        val audio = getSystemService(AudioManager::class.java)
-        if (!jarvis.active.speakOnCalls && CallPath.otherCall(audio)) return no("in a call (audio mode ${audio.mode})")
-        if (audio.ringerMode == AudioManager.RINGER_MODE_SILENT) return no("phone is on silent")
-        val nm = getSystemService(NotificationManager::class.java)
-        if (nm.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL) return no("Do Not Disturb is on") // Do Not Disturb
-        if (!allowLocked && locked()) return no("phone is locked")
-        val dialer = try { getSystemService(TelecomManager::class.java)?.defaultDialerPackage } catch (e: Exception) { null }
-        return if (pkg == dialer) no("the phone app is open") else true
+        val kind = if (allowLocked) com.kbhatiya999.jarvis.core.VoiceKind.INCOMING_MESSAGE else com.kbhatiya999.jarvis.core.VoiceKind.APP_OPENED
+        val d = com.kbhatiya999.jarvis.core.VoicePolicy.decide(
+            com.kbhatiya999.jarvis.core.VoiceRequest(kind, ignoreCooldown = ignoreCooldown),
+            VoiceSnapshot.of(this, pkg = pkg, ignoreCooldown = ignoreCooldown),
+        )
+        if (!d.allowed) JarvisLog.i(TAG, "not speaking up: ${d.reason}") // 116/1.1
+        return d.allowed
     }
 
     private inner class Callbacks(private val t: Any) : LiveSession.Listener {
@@ -1143,7 +1136,10 @@ class ActiveModeService : Service() {
         /** For the agent: say [o] now if active mode is on and it's a good moment; false → the agent notifies. Main thread. */
         fun speak(o: com.kbhatiya999.jarvis.core.agent.Outcome.Speak): Boolean {
             // 86/2.1 ask first: Jarvis never starts talking by itself. Refusing here sends it as a notification with a Talk button.
-            if (o.proactive || o.source == com.kbhatiya999.jarvis.core.agent.TimedReminders.SOURCE) return false
+            val kind = if (o.source == com.kbhatiya999.jarvis.core.agent.TimedReminders.SOURCE) com.kbhatiya999.jarvis.core.VoiceKind.TIMED_REMINDER
+                else if (o.proactive) com.kbhatiya999.jarvis.core.VoiceKind.PROACTIVE_TALK
+                else com.kbhatiya999.jarvis.core.VoiceKind.AGENT_REPLY
+            if (com.kbhatiya999.jarvis.core.VoicePolicy.isAskFirst(kind)) return false
             instance?.let { return it.speakForAgent(o) }
             if (AndroidPlatform.payment) return false // 107/1.1 Payment mode: nothing listens
             // Active mode is off, but the chat screen is talking: say it there.

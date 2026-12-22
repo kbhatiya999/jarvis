@@ -20,7 +20,7 @@ import java.util.Locale
 /**
  * 72/1.4, 72/1.6, 72/1.8 Manages the silent standing OFF notification (`a11y-off-v1`),
  * inexact `AlarmManager.setAndAllowWhileIdle` ladder reminders (`a11y-remind-v1`, no sound/vibration,
- * capped at 4 heads-ups, respecting 22:30–07:00 quiet hours and DND), and "Still paying" snooze.
+ * capped at 4 heads-ups, respecting the user's quiet hours and DND), and "Still paying" snooze.
  */
 internal object A11yReminders {
     private const val OFF_CHANNEL = "a11y-off-v1"
@@ -30,8 +30,6 @@ internal object A11yReminders {
     private const val SIXTY_MIN_MS = 60 * 60_000L
     private const val THIRTY_MIN_MS = 30 * 60_000L
     private const val MAX_HEADSUPS = 4
-    private const val QUIET_START_MIN = 22 * 60 + 30
-    private const val QUIET_END_MIN = 7 * 60
     const val ACTION_STILL_PAYING = "com.kbhatiya999.jarvis.ACTION_A11Y_STILL_PAYING"
     const val ACTION_REMINDER_ALARM = "com.kbhatiya999.jarvis.ACTION_A11Y_REMINDER_ALARM"
 
@@ -79,7 +77,7 @@ internal object A11yReminders {
 
         val count = A11yState.headsupCount(context)
         val snoozeUntil = A11yState.snoozeUntil(context)
-        val nextAt = computeNextAlarmAt(now, sinceMs, count, snoozeUntil)
+        val nextAt = computeNextAlarmAt(context, now, sinceMs, count, snoozeUntil)
         if (nextAt == null) {
             cancelAlarm(context)
             return
@@ -147,7 +145,7 @@ internal object A11yReminders {
         scheduleNext(context, sinceMs, force = true)
     }
 
-    private fun computeNextAlarmAt(now: Long, sinceMs: Long, headsupCount: Int, snoozeUntil: Long): Long? {
+    private fun computeNextAlarmAt(context: Context, now: Long, sinceMs: Long, headsupCount: Int, snoozeUntil: Long): Long? {
         val t10 = sinceMs + TEN_MIN_MS
         val t60 = sinceMs + SIXTY_MIN_MS
         if (headsupCount >= MAX_HEADSUPS) {
@@ -160,7 +158,7 @@ internal object A11yReminders {
             else -> now + THIRTY_MIN_MS
         }
         val afterSnooze = maxOf(base, snoozeUntil)
-        val nextHeadsUpAt = if (isQuietHours(afterSnooze)) nextQuietEndMs(afterSnooze) else afterSnooze
+        val nextHeadsUpAt = if (VoiceSnapshot.isQuietHourAt(context, afterSnooze)) VoiceSnapshot.nextQuietEndMs(context, afterSnooze) else afterSnooze
         // Ensure dot ladder milestones (10m amber, 60m red) still trigger a dot resync even during snooze/quiet hours.
         if (now < t10 && t10 < nextHeadsUpAt) return t10
         if (now < t60 && t60 < nextHeadsUpAt) return t60
@@ -168,28 +166,10 @@ internal object A11yReminders {
     }
 
     private fun canPostHeadsUpNow(context: Context, now: Long): Boolean {
-        if (AndroidPlatform.paymentOn(context)) return false // 107/1.1 Payment mode: nothing is posted
-        val pm = context.getSystemService(PowerManager::class.java)
-        val km = context.getSystemService(KeyguardManager::class.java)
-        if (pm?.isInteractive != true || km?.isKeyguardLocked == true) return false
-        if (isQuietHours(now)) return false
-        val nm = context.getSystemService(NotificationManager::class.java)
-        if (nm != null && nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL) return false
-        return true
-    }
-
-    private fun isQuietHours(atMs: Long): Boolean {
-        val zdt = Instant.ofEpochMilli(atMs).atZone(ZoneId.systemDefault())
-        val minuteOfDay = zdt.hour * 60 + zdt.minute
-        return minuteOfDay >= QUIET_START_MIN || minuteOfDay < QUIET_END_MIN
-    }
-
-    private fun nextQuietEndMs(atMs: Long): Long {
-        val zone = ZoneId.systemDefault()
-        val zdt = Instant.ofEpochMilli(atMs).atZone(zone)
-        val minuteOfDay = zdt.hour * 60 + zdt.minute
-        val targetDate = if (minuteOfDay < QUIET_END_MIN) zdt.toLocalDate() else zdt.toLocalDate().plusDays(1)
-        return targetDate.atTime(7, 0).atZone(zone).toInstant().toEpochMilli()
+        return com.kbhatiya999.jarvis.core.VoicePolicy.decide(
+            com.kbhatiya999.jarvis.core.VoiceRequest(com.kbhatiya999.jarvis.core.VoiceKind.A11Y_HEADS_UP),
+            VoiceSnapshot.of(context, needActive = false, atMs = now),
+        ).allowed // 116/1.1 user's quiet hours, screen, lock, DND, payment mode
     }
 
     private fun ensureChannels(nm: NotificationManager) {

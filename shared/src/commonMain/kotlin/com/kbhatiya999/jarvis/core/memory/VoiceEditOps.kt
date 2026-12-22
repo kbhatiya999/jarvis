@@ -397,7 +397,11 @@ internal fun Memory.pitchAttentionByVoiceImpl(item: AttentionItem): String {
         source = WAKE_SOURCE,
         why = "attention: ${item.kind.name.lowercase()}",
         proactive = true,
-        voiceOk = item.visibility == "normal" || proactiveHost?.senses()?.headphones == true || jarvis.active.privateAloud == com.kbhatiya999.jarvis.core.ActiveMode.PRIVATE_ALWAYS,
+        voiceOk = com.kbhatiya999.jarvis.core.VoicePolicy.privateVoiceOk(
+            isPrivate = item.visibility != "normal",
+            privateAloud = jarvis.active.privateAloud,
+            headphones = proactiveHost?.senses()?.headphones == true,
+        ),
         aboutId = item.itemId,
     )
     return if (output.speak(talk)) {
