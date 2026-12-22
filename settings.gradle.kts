@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "jarvis"
-include(":app", ":shared", ":freellm", ":core-persona", ":core-memory", ":core-coach", ":core-voice")
+include(":app", ":shared", ":freellm", ":domain", ":core-persona", ":core-memory", ":core-coach", ":core-voice")

@@ -13,6 +13,7 @@ kotlin {
         it.binaries.framework {
             baseName = "JarvisCore"
             isStatic = true
+            export(project(":domain"))
             export(project(":core-persona"))
             export(project(":core-memory"))
             export(project(":core-coach"))
@@ -22,6 +23,7 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
+            api(project(":domain")) // pure business rules with no dependencies (handover 113); exported from the iOS framework below
             api(project(":freellm")) // every LLM call goes through it (handover 25)
             api(project(":core-coach")) // pure coaching engines (handover 76/5.19)
             api(project(":core-voice")) // the live voice session (handover 86); exported from the iOS framework below

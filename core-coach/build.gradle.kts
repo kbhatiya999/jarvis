@@ -12,6 +12,7 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
+            api(project(":domain"))
             api(project(":freellm"))
             api(project(":core-memory"))
             api(project(":core-persona"))

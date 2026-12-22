@@ -1,13 +1,11 @@
 package com.kbhatiya999.jarvis.core.memory
 
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
-import kotlin.math.abs
+import com.kbhatiya999.jarvis.domain.NowPicker as DomainNowPicker
 
 /**
- * Pure selector for the 3-block `Now` screen (GTD Engage + Jarvis Readiness Coach):
- * 1) Time & Anchor strip (free window until next anchor + optional sleep time + 0–1 inline prerequisite).
- * 2) "Do This Next" (1 primary Next Action filtered by context/time + max 2 alternates + optional 1-line Obstacle/Protocol tip + open routines count).
- * Never shows Future Log clutter or point-load telemetry; when nothing fits right now, returns a calm `"Clear until ..."` message.
+ * Thin adapter over [DomainNowPicker] keeping existing call sites and read-model types intact
+ * while the pure selection logic lives in the dependency-free `:domain` module (handover 113/1.1).
  */
 object NowPicker {
     data class Prereq(val ownerLabel: String, val atMin: Int, val label: String, val readySource: ReadyChecks.Source?)
@@ -53,7 +51,7 @@ object NowPicker {
     )
 
     /** 65/1.1 Active undated tasks (`due_kind = 'none'`) with `next_nudge_at` older than 48h decay out of `Today`/`Now`. */
-    const val STALE_UNDATED_NUDGE_MS = 48 * 3_600_000L
+    const val STALE_UNDATED_NUDGE_MS = DomainNowPicker.STALE_UNDATED_NUDGE_MS
 
     fun isStaleUndatedNudge(
         dueMs: Long?,
@@ -61,13 +59,10 @@ object NowPicker {
         dueKind: String?,
         nextNudgeMs: Long?,
         nowMs: Long,
-    ): Boolean {
-        val undated = dueKind.equals("none", ignoreCase = true) || (!hard && dueMs == null)
-        return undated && nextNudgeMs != null && nowMs - nextNudgeMs > STALE_UNDATED_NUDGE_MS
-    }
+    ): Boolean = DomainNowPicker.isStaleUndatedNudge(dueMs, hard, dueKind, nextNudgeMs, nowMs)
 
     fun isStaleUndatedNudge(d: WorkingSet.Deadline, nowMs: Long): Boolean =
-        isStaleUndatedNudge(d.dueMs, d.hard, d.dueKind, d.nextNudgeMs, nowMs)
+        DomainNowPicker.isStaleUndatedNudge(d.dueMs, d.hard, d.dueKind, d.nextNudgeMs, nowMs)
 
     fun build(
         dayPlan: LivingDay.Plan?,
@@ -82,33 +77,33 @@ object NowPicker {
         describe: (Long) -> String,
         hhmm: (Int) -> String = LivingDay::hhmm,
     ): State {
-        val anchorStrip = anchorStrip(dayPlan, nowMin, readySources, hhmm)
-        val hurdles = ws?.hurdles.orEmpty()
-        val deadlines = ws?.deadlines.orEmpty()
-        val picked = pickActions(deadlines, hurdles, gtdFilter, hiddenIds, dependLine, nowMs, describe)
-        val overdueNudgesCount = deadlines.count { it.id !in hiddenIds && it.horizon != "future" && isStaleUndatedNudge(it, nowMs) }
-        val hardLandscape = buildList {
-            ws?.appointments.orEmpty().forEach { a ->
-                add(HardItem(a.id, a.title, a.atMs, a.endMs, isAppointment = true, hard = true, code = a.code, visibility = a.visibility))
-            }
-            deadlines
-                .filter { it.hard && it.id !in hiddenIds && it.horizon != "future" && !isStaleUndatedNudge(it, nowMs) }
-                .forEach { d ->
-                    add(HardItem(d.id, d.title, d.dueMs, endMs = null, isAppointment = false, hard = true, code = d.code, visibility = d.visibility))
-                }
-        }.sortedWith(compareBy<HardItem> { it.atMs ?: Long.MAX_VALUE }.thenByDescending { it.isAppointment }.thenBy { it.title.lowercase() })
-        val waitingForCount = ws?.waitingFor.orEmpty().size
+        val ready = readySources.firstOrNull()
         val openRoutines = routinesToday.filter { it.reported == null || it.reported !in Contract.CLOSING_RESULTS }
-        val clearLine = anchorStrip.nextAnchorLabel?.let { "Clear until $it." } ?: "All clear for now."
+        val selection = DomainNowPicker.build(
+            dayPlan = dayPlan?.toDomain(nowMin),
+            nowMin = nowMin,
+            readyPrereq = ready?.toDomain(),
+            deadlines = ws?.deadlines.orEmpty().map { it.toDomain(nowMs) },
+            hurdles = ws?.hurdles.orEmpty().map { it.toDomain() },
+            appointments = ws?.appointments.orEmpty().map { it.toDomain() },
+            routinesToday = openRoutines.map { DomainNowPicker.RoutineInput(it.id, isOpen = true) },
+            gtdFilterWire = gtdFilter.wire,
+            hiddenIds = hiddenIds,
+            dependLine = dependLine,
+            waitingForCount = ws?.waitingFor.orEmpty().size,
+            nowMs = nowMs,
+            describe = describe,
+            hhmm = hhmm,
+        )
         return State(
-            anchors = anchorStrip,
-            primary = picked.firstOrNull(),
-            alternates = picked.drop(1).take(2),
-            routines = RoutinesLeft(openRoutines.size, openRoutines),
-            clearLine = clearLine,
-            overdueNudgesCount = overdueNudgesCount,
-            hardLandscape = hardLandscape,
-            waitingForCount = waitingForCount,
+            anchors = selection.anchors.toLegacy(ready),
+            primary = selection.primary?.toLegacy(),
+            alternates = selection.alternates.map { it.toLegacy() },
+            routines = RoutinesLeft(selection.openRoutineCount, openRoutines),
+            clearLine = selection.clearLine,
+            overdueNudgesCount = selection.overdueNudgesCount,
+            hardLandscape = selection.hardLandscape.map { it.toLegacy() },
+            waitingForCount = selection.waitingForCount,
         )
     }
 
@@ -118,42 +113,13 @@ object NowPicker {
         readySources: List<ReadyChecks.Source>,
         hhmm: (Int) -> String,
     ): AnchorStrip {
-        val nextMark = plan?.marks?.firstOrNull { it.kind != "wake-by" && it.kind != "sleep-by" && it.atMin >= nowMin }
-        val sleepMark = plan?.marks?.firstOrNull { it.kind == "sleep-by" }
-        val nextLabel = nextMark?.let { "${hhmm(it.atMin)} ${it.label}" } ?: sleepMark?.let { hhmm(it.atMin) + " Sleep" }
-        val line = if (plan == null || !plan.hasAnchors) {
-            "No fixed anchors set yet."
-        } else {
-            val freeSlot = plan.free.firstOrNull { it.toMin > nowMin }
-            val freePart = when {
-                freeSlot != null -> {
-                    val mins = (freeSlot.toMin - maxOf(nowMin, freeSlot.fromMin)).coerceAtLeast(0)
-                    val until = nextMark?.let { " until ${hhmm(it.atMin)} ${it.label}" }.orEmpty()
-                    "Free ${durationWords(mins)}$until"
-                }
-                nextMark != null -> "Next ${hhmm(nextMark.atMin)} ${nextMark.label}"
-                else -> "Rest of evening open"
-            }
-            val sleepPart = sleepMark?.let { " · Sleep ${hhmm(it.atMin)}" }.orEmpty()
-            freePart + sleepPart
-        }
-
         val ready = readySources.firstOrNull()
-        val prereq = when {
-            ready != null -> {
-                val label = (ready.blockedBy + ready.needs).firstOrNull()?.let { "Before ${ready.title}: $it" } ?: "Prep: ${ready.title}"
-                Prereq(ready.title, nowMin, label, ready)
-            }
-            plan != null -> {
-                val n = plan.nextNeed(nowMin)
-                val firstItem = n?.let { (it.blocked + it.names).firstOrNull() }
-                if (n != null && firstItem != null) {
-                    Prereq(n.ownerLabel, n.byMin, "Before ${hhmm(n.byMin)} (${n.ownerLabel}): $firstItem", null)
-                } else null
-            }
-            else -> null
-        }
-        return AnchorStrip(line, nextLabel, prereq)
+        return DomainNowPicker.anchorStrip(
+            plan = plan?.toDomain(nowMin),
+            nowMin = nowMin,
+            readyPrereq = ready?.toDomain(),
+            hhmm = hhmm,
+        ).toLegacy(ready)
     }
 
     fun pickActions(
@@ -164,56 +130,88 @@ object NowPicker {
         dependLine: (String) -> String?,
         nowMs: Long,
         describe: (Long) -> String,
-    ): List<ActionPick> = deadlines
-        .asSequence()
-        .filter { it.id !in hiddenIds }
-        .filter { it.horizon != "future" }
-        .filterNot { isStaleUndatedNudge(it, nowMs) }
-        .filter { gtdFilter.matches(it.fit) }
-        .sortedWith(
-            compareByDescending<WorkingSet.Deadline> { it.slipping(nowMs) }
-                .thenByDescending { it.urgency(nowMs) >= Urgency.MAX }
-                .thenByDescending { it.horizon == "today" }
-                .thenByDescending { it.urgency(nowMs) }
-                .thenByDescending { it.hard }
-                .thenByDescending { it.criticality }
-                .thenBy { it.dueMs ?: Long.MAX_VALUE }
-                .thenBy { it.title.lowercase() },
-        )
-        .map { d ->
-            val hurdle = hurdles.firstOrNull { it.matches(d.id, d.title) }
-            val tip = when {
-                hurdle != null -> {
-                    val way = hurdle.ways.firstOrNull()?.let { " — $it" }.orEmpty()
-                    "Hurdle: ${hurdle.title}$way"
-                }
-                else -> dependLine(d.id)
-            }
-            val dueLine = if (d.dueMs != null) Plain.dueRow(d.dueMs, d.hard, d.slipping(nowMs), describe) else null
-            ActionPick(
-                id = d.id,
-                title = d.title,
-                dueMs = d.dueMs,
-                hard = d.hard,
-                fit = d.fit,
-                visibility = d.visibility,
-                urgency = d.urgency(nowMs),
-                tip = tip ?: Plain.dueRow(d.dueMs, d.hard, d.slipping(nowMs), describe),
-                dueLine = dueLine,
-                nextNudgeMs = d.nextNudgeMs,
-            )
-        }
-        .take(3)
-        .toList()
+    ): List<ActionPick> = DomainNowPicker.pickActions(
+        deadlines = deadlines.map { it.toDomain(nowMs) },
+        hurdles = hurdles.map { it.toDomain() },
+        gtdFilterWire = gtdFilter.wire,
+        hiddenIds = hiddenIds,
+        dependLine = dependLine,
+        nowMs = nowMs,
+        describe = describe,
+    ).map { it.toLegacy() }
 
-    private fun durationWords(totalMin: Int): String {
-        val m = abs(totalMin)
-        val h = m / 60
-        val rem = m % 60
-        return when {
-            h > 0 && rem > 0 -> "${h}h ${rem}m"
-            h > 0 -> "${h}h"
-            else -> "${rem}m"
-        }
-    }
+    private fun LivingDay.Plan.toDomain(nowMin: Int) = DomainNowPicker.DayPlanInput(
+        hasAnchors = hasAnchors,
+        marks = marks.map { DomainNowPicker.AnchorMark(it.atMin, it.label, it.kind) },
+        free = free.map { DomainNowPicker.FreeSlot(it.fromMin, it.toMin) },
+        nextNeed = nextNeed(nowMin)?.let { DomainNowPicker.NextNeed(it.ownerLabel, it.byMin, it.names, it.blocked) },
+    )
+
+    private fun ReadyChecks.Source.toDomain() = DomainNowPicker.ReadyPrereqInput(
+        title = title,
+        needs = needs,
+        blockedBy = blockedBy,
+    )
+
+    private fun WorkingSet.Deadline.toDomain(nowMs: Long) = DomainNowPicker.DeadlineInput(
+        id = id,
+        title = title,
+        dueMs = dueMs,
+        hard = hard,
+        visibility = visibility,
+        urgency = urgency(nowMs),
+        slipping = slipping(nowMs),
+        criticality = criticality,
+        fit = fit,
+        horizon = horizon,
+        code = code,
+        dueKind = dueKind,
+        nextNudgeMs = nextNudgeMs,
+    )
+
+    private fun WorkingSet.Hurdle.toDomain() = DomainNowPicker.HurdleInput(
+        title = title,
+        want = want,
+        ways = ways,
+        wantId = wantId,
+    )
+
+    private fun WorkingSet.Appointment.toDomain() = DomainNowPicker.AppointmentInput(
+        id = id,
+        title = title,
+        atMs = atMs,
+        endMs = endMs,
+        code = code,
+        visibility = visibility,
+    )
+
+    private fun DomainNowPicker.AnchorStrip.toLegacy(readySource: ReadyChecks.Source?) = AnchorStrip(
+        line = line,
+        nextAnchorLabel = nextAnchorLabel,
+        prereq = prereq?.let { Prereq(it.ownerLabel, it.atMin, it.label, readySource) },
+    )
+
+    private fun DomainNowPicker.ActionPick.toLegacy() = ActionPick(
+        id = id,
+        title = title,
+        dueMs = dueMs,
+        hard = hard,
+        fit = fit,
+        visibility = visibility,
+        urgency = urgency,
+        tip = tip,
+        dueLine = dueLine,
+        nextNudgeMs = nextNudgeMs,
+    )
+
+    private fun DomainNowPicker.HardItem.toLegacy() = HardItem(
+        id = id,
+        title = title,
+        atMs = atMs,
+        endMs = endMs,
+        isAppointment = isAppointment,
+        hard = hard,
+        code = code,
+        visibility = visibility,
+    )
 }
