@@ -1,0 +1,39 @@
+# 9 · To-do path
+
+Back to [the overview](README.md). Written 2026-12-22. The changes found so far, in the order proposed. Nothing here is started unless it
+says so. Checked by build only; nothing is removed without your yes. Flaw numbers are in [the register](8-architecture-flaws.md).
+
+## Rules every step follows
+
+- The domain depends on nothing: no HTTP, JSON, database, model or Android code.
+- The memory store is replaceable and holds nothing core.
+- One step, one commit, and the app still builds.
+
+## Domain track
+
+| Step | Do | Closes | Done when | Needs |
+|---|---|---|---|---|
+| D1 | One "may Jarvis speak now?" rule in domain code, used by every voice path. Fixes "Headphones only" for reminders and messages | A6 | No path checks sound by itself | your go |
+| D2 | Give `NowPicker` its own small input types, with a mapper beside the store | A2 starts | It imports no store, JSON or `SpeakPolicy` | D1 |
+| D3 | A `domain` module with no dependencies; move the speak rule and `NowPicker` into it | A1 starts | The compiler rejects an outward import | D2 |
+| D4 | Write the hard rules once in the domain (vocabulary, allowed writes, limits, privacy); build the skill text from them | A8, A2 | A rule is changed in one place | open: how much of the skill is generated |
+| D5 | Storage port in domain words ("file this task"), not queries; Neo4j becomes one adapter | A3 | No Cypher outside the adapter | D3, D4 |
+| D6 | Split `Memory` into use cases; screens call those | A4, A5 | No screen touches `Memory` or its settings | D5 |
+| D7 | Stop re-exporting every module; rename or split `core-coach` | A9, A1 | A screen cannot import an adapter | D6 |
+| D8 | Replace text-reading tests with behaviour tests, as each step above meets them | A7 | No test reads source as text | your yes to remove any test |
+
+## Product track (from [page 7](7-keep-simplify-remove.md))
+
+| Step | Do | State |
+|---|---|---|
+| P1 | "Show all" panel | Built (92/3.35); not installed or seen on a screen |
+| P2 | One "Needs you" list by the orb | Not started |
+| P3 | Settings down to the daily five and a Setup checklist | Not started |
+| P4 | Removals, one commit each | Waiting for your yes, item by item |
+
+## Smaller things noticed
+
+- Persona coach sounds never play (`stageSound` is always off).
+- Only the first quiet range counts for evening time, ask hours and sleep length.
+- `InboxWallTest` failed once, then passed, twice today.
+- The emulator start task ends and takes the emulator with it.

@@ -16,6 +16,7 @@ these pages are a map from a setting to the code. Nothing checks them against th
 | [6 · Setting index](6-setting-index.md) | Every stored property and each function that reads or writes it (generated) |
 | [7 · Deepen, simplify, remove](7-keep-simplify-remove.md) | What to improve, what to hide, what could go, and the orb panel (a proposal) |
 | [8 · Architecture flaws](8-architecture-flaws.md) | Where the code breaks hexagonal architecture, and what is still open |
+| [9 · To-do path](9-todo-path.md) | The changes found, in order |
 
 "Macro" means what you notice. "Low level" means which function behaves differently.
 
