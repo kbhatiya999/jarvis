@@ -1,7 +1,8 @@
-"""Audio Audition handlers (plan 111/1.13): preview the plain voice, your voice model, and the small exported voice side by side."""
+"""Audio Audition handlers (plan 111/1.13, 111/1.19): compare Reference (static) against five generated voices."""
 from __future__ import annotations
 
 import re
+import shutil
 import time
 import wave
 from pathlib import Path
@@ -14,17 +15,42 @@ from studio.filelog import FileLog
 
 FEATURE = "audio"
 
-_WORDS = Path(__file__).resolve().parents[2] / "reference" / "reference_words.txt"
+STUDIO_ROOT = Path(__file__).resolve().parents[2]
+REFERENCE_DIR = STUDIO_ROOT / "reference"
+# 111/1.14 the owner's own reference recording (audio of a sample video), git-ignored, played as it is
+REFERENCE = REFERENCE_DIR / ("reference_clean.wav" if (REFERENCE_DIR / "reference_clean.wav").is_file() else "reference_speech.wav")
+_WORDS = REFERENCE_DIR / "reference_words.txt"
 # 111/1.16 the words spoken in the owner's reference recording (local Whisper), so every voice says the same thing
-REFERENCE_WORDS = _WORDS.read_text().strip() if _WORDS.is_file() else ""
-DEFAULT_LINE = REFERENCE_WORDS or "Good morning. Let us pick one clear thing to do next."
+REFERENCE_WORDS = _WORDS.read_text(encoding="utf-8").strip() if _WORDS.is_file() else ""
+# 111/1.19 Qwen3-TTS expressive voice invoked via subprocess (mlx-audio is not in the studio venv)
+QWEN_MODEL_DIR = STUDIO_ROOT / "models" / "expressive-tts" / "qwen3-tts-1.7b-customvoice-8bit"
+QWEN_SCRIPT = "voice/qwen_say.py"
+EXPRESSIVE_MISSING = "Not downloaded: see Audio > Models"
+FALLBACK_LINE = "Good morning. Let us pick one clear thing to do next."
+
+
+def first_sentences(text: str, count: int = 3) -> str:
+    cleaned = " ".join((text or "").split())
+    if not cleaned:
+        return ""
+    return " ".join(re.split(r"(?<=[.!?])\s+", cleaned)[:count])
+
+
+REFERENCE_FIRST_THREE = first_sentences(REFERENCE_WORDS, 3)
+DEFAULT_LINE = REFERENCE_FIRST_THREE or FALLBACK_LINE
+
+
+def full_reference_line() -> str:
+    return REFERENCE_WORDS or FALLBACK_LINE
+
+
 PRESETS: tuple[tuple[str, str], ...] = (
     ("Alarm", "Time to wrap up. Stand up, take a breath, and start your next block."),
     ("Encouragement", "You are doing fine. One small step right now is enough."),
     ("Two-sentence reply", "Let us set the big list aside for a minute. Tell me the single thing weighing on you most."),
 )
 
-# Hidden defaults for "Your voice model" (111/1.13)
+# Hidden defaults for "Your voice model" (111/1.13, 111/1.19)
 MODEL_PITCH = 0
 MODEL_INDEX_RATE = 0.5
 MODEL_F0_METHOD = "rmvpe"
@@ -57,11 +83,27 @@ def _wav_duration(path: Path) -> float | None:
         return None
 
 
-def _format_result(path: Path, elapsed: float) -> str:
+def _format_duration(path: Path) -> str | None:
     dur = _wav_duration(path)
+    return f"{dur:.1f} s of audio" if dur is not None else None
+
+
+def _format_result(path: Path, elapsed: float) -> str:
+    dur = _format_duration(path)
     if dur is not None:
-        return f"{dur:.1f} s of audio, made in {elapsed:.1f} s"
+        return f"{dur}, made in {elapsed:.1f} s"
     return f"Audio made in {elapsed:.1f} s"
+
+
+def _run_reference() -> tuple[str | None, str]:
+    if not REFERENCE.is_file():
+        return None, "No reference found. Put the sample's audio at `tools/persona_studio/reference/reference_speech.wav`."
+    return str(REFERENCE), _format_duration(REFERENCE) or "Reference audio found."
+
+
+def load_page():
+    ref_audio, ref_result = _run_reference()
+    return ref_audio, ref_result, small_voice_caption()
 
 
 def _sanitize(text: str, model_name: str | None = None) -> str:
@@ -77,6 +119,17 @@ def _missing_rvc_base_files(r: Path) -> bool:
         if not p.is_file() or p.stat().st_size != d.size:
             return True
     return False
+
+
+def _check_rvc(r: Path) -> tuple[str | None, str | None]:
+    models = distill.names(r, "models")
+    if not models:
+        return None, "No voice model is added yet. Add one on Distill -> V1 Prepare."
+    if distill.engine_status(r, "rvc") != "installed":
+        return None, "The conversion engine is not set up yet. Set it up on Distill -> V1 Prepare."
+    if _missing_rvc_base_files(r):
+        return None, "The conversion base files are missing. Download them on Distill -> V1 Prepare."
+    return models[0], None
 
 
 def newest_export(r: Path | None = None) -> tuple[str, float] | None:
@@ -133,18 +186,57 @@ def _run_plain(text: str, base: str | None) -> tuple[str | None, str]:
         return None, f"Could not make the plain voice on this Mac: {_sanitize(str(exc))}"
 
 
+def _run_expressive(text: str) -> tuple[str | None, str]:
+    if not QWEN_MODEL_DIR.is_dir():
+        return None, EXPRESSIVE_MISSING
+    uv = shutil.which("uv")
+    if not uv:
+        return None, "Could not find `uv` to run the expressive voice."
+    folder = root() / "tries" / h.stamp()
+    txt, out = folder / "line.txt", folder / "expressive.wav"
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        txt.write_text(text + "\n", encoding="utf-8")
+        log = FileLog(FEATURE)
+        log("create", txt, "the typed line for the expressive voice (audition)")
+        cmd = [uv, "run", "--with", "mlx-audio", "python", QWEN_SCRIPT, str(txt.resolve()), str(out.resolve())]
+        t0 = time.monotonic()
+        proc = h.RUN(cmd, {}, str(STUDIO_ROOT))
+        elapsed = time.monotonic() - t0
+        rc = getattr(proc, "returncode", 1)
+        if rc != 0 or not out.is_file():
+            tail = _sanitize(voice._text_tail(getattr(proc, "stderr", "") or getattr(proc, "stdout", "")))
+            msg = f"Could not make the expressive voice (exit {rc})."
+            return None, f"{msg} {tail}" if tail else msg
+        log("create", out, "the line read by the expressive voice (audition)")
+        return str(out), _format_result(out, elapsed)
+    except (voice.VoiceError, OSError) as exc:
+        return None, f"Could not make the expressive voice: {_sanitize(str(exc))}"
+
+
+def _run_model_on_wav(wav_path: Path | None) -> tuple[str | None, str]:
+    if not QWEN_MODEL_DIR.is_dir():
+        return None, EXPRESSIVE_MISSING
+    if wav_path is None or not wav_path.is_file():
+        return None, "Skipped because the expressive voice was not made."
+    model, err = _check_rvc(root())
+    if err:
+        return None, err
+    try:
+        t0 = time.monotonic()
+        out, _ = h.convert_wav(model, wav_path, MODEL_PITCH, MODEL_INDEX_RATE, MODEL_F0_METHOD)
+        elapsed = time.monotonic() - t0
+        return out, _format_result(Path(out), elapsed)
+    except (gr.Error, voice.VoiceError, OSError) as exc:
+        return None, f"Could not make your voice model clip on the expressive voice: {_sanitize(str(exc), model)}"
+
+
 def _run_model(text: str, base: str | None) -> tuple[str | None, str]:
-    r = root()
-    models = distill.names(r, "models")
-    if not models:
-        return None, "No voice model is added yet. Add one on Distill -> V1 Prepare."
-    if distill.engine_status(r, "rvc") != "installed":
-        return None, "The conversion engine is not set up yet. Set it up on Distill -> V1 Prepare."
-    if _missing_rvc_base_files(r):
-        return None, "The conversion base files are missing. Download them on Distill -> V1 Prepare."
+    model, err = _check_rvc(root())
+    if err:
+        return None, err
     if not base:
         return None, "No English plain voice was found on this Mac for your voice model to re-speak."
-    model = models[0]
     try:
         t0 = time.monotonic()
         _, out, _ = h.say_in_voice(model, text, base, MODEL_PITCH, MODEL_INDEX_RATE, MODEL_F0_METHOD)
@@ -172,23 +264,30 @@ def _run_small(text: str) -> tuple[str | None, str]:
 
 
 def audition(line: str):
-    """Generate all three audition clips one after another, yielding after each finishes.
+    """Run all five audition sources one after another, yielding after each finishes.
 
-    Returns (plain_audio, model_audio, small_audio, plain_result, model_result, small_result).
+    Returns (plain_audio, expressive_audio, model_expressive_audio, model_plain_audio, small_audio,
+             plain_result, expressive_result, model_expressive_result, model_plain_result, small_result).
     """
     text = " ".join((line or "").split())
     if not text:
-        yield None, None, None, "Type a line to say first.", "", ""
+        yield None, None, None, None, None, "Type a line to say first.", "", "", "", ""
         return
 
-    yield None, None, None, "making...", "making...", "making..."
+    yield None, None, None, None, None, "making...", "making...", "making...", "making...", "making..."
 
     base = _pick_plain_voice()
     plain_audio, plain_result = _run_plain(text, base)
-    yield plain_audio, None, None, plain_result, "making...", "making..."
+    yield plain_audio, None, None, None, None, plain_result, "making...", "making...", "making...", "making..."
 
-    model_audio, model_result = _run_model(text, base)
-    yield plain_audio, model_audio, None, plain_result, model_result, "making..."
+    expr_audio, expr_result = _run_expressive(text)
+    yield plain_audio, expr_audio, None, None, None, plain_result, expr_result, "making...", "making...", "making..."
+
+    model_expr_audio, model_expr_result = _run_model_on_wav(Path(expr_audio) if expr_audio else None)
+    yield plain_audio, expr_audio, model_expr_audio, None, None, plain_result, expr_result, model_expr_result, "making...", "making..."
+
+    model_plain_audio, model_plain_result = _run_model(text, base)
+    yield plain_audio, expr_audio, model_expr_audio, model_plain_audio, None, plain_result, expr_result, model_expr_result, model_plain_result, "making..."
 
     small_audio, small_result = _run_small(text)
-    yield plain_audio, model_audio, small_audio, plain_result, model_result, small_result
+    yield plain_audio, expr_audio, model_expr_audio, model_plain_audio, small_audio, plain_result, expr_result, model_expr_result, model_plain_result, small_result

@@ -610,6 +610,38 @@ def mac_voices() -> list[str]:
     return names
 
 
+def _run_rvc_job(folder: Path, pth: Path, idx: Path | None, prov: dict, cfg: dict, src: Path, out: Path, log: FileLog) -> Path:
+    distill.write_json(folder / "convert.json", cfg, log, "settings of this line")
+    distill.write_json(folder / "provenance.json", prov, log, "copy of the provenance record")
+    jobs = distill.write_json(folder / "jobs.json", distill.jobs_payload(root(), pth, idx, cfg, [(src, out)]), log, "conversion job")
+    for line in STREAM(distill.convert_command(root(), jobs), {}, str(root())):
+        pass
+    if not out.is_file():
+        raise distill.DistillError("The converter finished but produced no audio. See the log of step 4 for the usual causes.")
+    return jobs
+
+
+@guard
+def convert_wav(model, src_wav, pitch, index_rate, f0_method):
+    """Convert an existing WAV file with the voice model (22050 Hz mono wav)."""
+    src = Path(str(src_wav))
+    if not src.is_file():
+        raise distill.DistillError(f"Source audio file not found: {src}")
+    if not model:
+        raise distill.DistillError("Pick a voice model (add one on step 3). None is preselected.")
+    pth, idx, prov = distill.model_files(root(), model)
+    cfg = distill.settings(src.parent, model, prov, pitch, index_rate, f0_method)
+    distill.require_engine(root(), "rvc")
+    distill.require_base_files(root())
+    folder = root() / "tries" / stamp()
+    (folder / "wavs").mkdir(parents=True)
+    log = FileLog(FEATURE)
+    out = folder / "wavs" / "line.wav"
+    jobs = _run_rvc_job(folder, pth, idx, prov, cfg, src, out, log)
+    log("create", out, "the converted clip in the voice model (AI voice)")
+    return str(out), log.result(f"model: {pth}\nconverted with: {voice.format_command(distill.convert_command(root(), jobs), {})}")
+
+
 @guard
 def say_in_voice(model, text, base, pitch, index_rate, f0_method):
     """Text to speech in the voice model: the Mac reads the line plainly, then the voice model converts it (22050 Hz mono wav)."""
@@ -635,13 +667,7 @@ def say_in_voice(model, text, base, pitch, index_rate, f0_method):
     if proc.returncode != 0 or not plain.is_file():
         raise distill.DistillError(f"The Mac could not read the line (exit {proc.returncode}): {voice._text_tail(proc.stderr)}")
     log("create", plain, "the line read by the plain voice (not the target voice)")
-    distill.write_json(folder / "convert.json", cfg, log, "settings of this line")
-    distill.write_json(folder / "provenance.json", prov, log, "copy of the provenance record")
-    jobs = distill.write_json(folder / "jobs.json", distill.jobs_payload(root(), pth, idx, cfg, [(plain, out)]), log, "conversion job")
-    for line in STREAM(distill.convert_command(root(), jobs), {}, str(root())):
-        pass
-    if not out.is_file():
-        raise distill.DistillError("The converter finished but produced no audio. See the log of step 4 for the usual causes.")
+    jobs = _run_rvc_job(folder, pth, idx, prov, cfg, plain, out, log)
     log("create", out, "the line in the voice model (AI voice)")
     return str(plain), str(out), log.result(f"model: {pth}\nconverted with: {voice.format_command(distill.convert_command(root(), jobs), {})}")
 

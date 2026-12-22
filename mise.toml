@@ -286,6 +286,14 @@ run = "scripts/tilt-run.sh studio-voice-base"
 description = "Check the voice dataset and start Piper training through the running Studio (Bruno voice-train flow; dataset_name, run_name, epochs, accelerator from bruno/environments/local.bru)"
 run = "scripts/tilt-run.sh studio-voice-train"
 
+[tasks."tilt:studio-tts-say"]
+description = "Say the reference words with the expressive voice (Qwen3-TTS) and print the time it took"
+run = "scripts/tilt-run.sh studio-tts-say"
+
+[tasks."tilt:studio-tts-fetch"]
+description = "Download the expressive voice model (Qwen3-TTS 1.7B, 3.08 GB) into tools/persona_studio/models/expressive-tts"
+run = "scripts/tilt-run.sh studio-tts-fetch"
+
 [tasks."tilt:studio-clean-reference"]
 description = "Remove the music from the reference recording (local vocal separator) and trim to where the voice starts"
 run = "scripts/tilt-run.sh studio-clean-reference"
@@ -360,6 +368,16 @@ run = "scripts/studio.sh voice-base"
 hide = true
 description = "Bruno flow: check the dataset and start Piper training (Studio must be running)"
 run = "scripts/studio.sh voice-train"
+
+[tasks."studio:tts-say"]
+hide = true
+description = "Expressive voice test"
+run = "scripts/studio.sh tts-say"
+
+[tasks."studio:tts-fetch"]
+hide = true
+description = "Fetch the expressive TTS model"
+run = "scripts/studio.sh tts-fetch"
 
 [tasks."studio:clean-reference"]
 hide = true

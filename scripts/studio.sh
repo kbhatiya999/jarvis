@@ -54,6 +54,12 @@ case "${1:-}" in
     # 111/1.4 check the dataset and start Piper training through the running Studio (bruno/voice-train); training runs in the background
     curl -fsS http://127.0.0.1:7860 >/dev/null || { echo "The Studio is not running: mise run tilt:studio" >&2; exit 1; }
     cd bruno && exec bru run voice-train --env local ;;
+  tts-say)
+    # 111/1.19 say the reference words with the expressive voice (local, MLX) and print the time it took
+    exec uv run --with mlx-audio python voice/qwen_say.py ;;
+  tts-fetch)
+    # 111/1.19 fetch the expressive voice (Qwen3-TTS 1.7B CustomVoice 8-bit, 3,080,141,538 bytes, owner approved 2026-12-22) into models/expressive-tts
+    exec uv run --with mlx-audio --with huggingface_hub python voice/fetch_expressive.py ;;
   clean-reference)
     # 111/1.17 isolate the voice in reference/reference_speech.wav (UVR MDX vocal model, 66,762,490 bytes, cached in reference/separator-cache), trim to where speech starts
     exec uv run --with audio-separator[cpu] --with audioread python voice/clean_reference.py ;;
@@ -105,5 +111,5 @@ case "${1:-}" in
     phone="$("$adb" devices | awk 'NR>1 && $2=="device" && $1 !~ /^emulator-/ {print $1; exit}')"
     if [ -n "$phone" ]; then "$adb" -s "$phone" push "$zip" /sdcard/Download/mj.zip
     else echo "No phone connected, so nothing was pushed (mise run tilt:phone-connect)." >&2; exit 1; fi ;;
-  *) echo "usage: scripts/studio.sh serve|stop|restart|test|api|validate|distill|audio-audition|clean-reference|transcribe-reference|voice-dataset|voice-base|voice-train|voice-export|voice-phone|voice-rvc|voice-rvc-push|pack" >&2; exit 2 ;;
+  *) echo "usage: scripts/studio.sh serve|stop|restart|test|api|validate|distill|audio-audition|tts-say|tts-fetch|clean-reference|transcribe-reference|voice-dataset|voice-base|voice-train|voice-export|voice-phone|voice-rvc|voice-rvc-push|pack" >&2; exit 2 ;;
 esac
