@@ -35,6 +35,18 @@ says so. Checked by build only; nothing is removed without your yes. Flaw number
 | H3 | Two-way session held by Jarvis, deleted once settled | A11 | A reply arrives in the same conversation | your answer on the paid or free key |
 | M1 | Microphone and notifications behind ports; Payment mode and Quiet as modes ([page 13](13-app-wide-modes.md)) | A12 | Those two need no flag checks | discussion |
 
+## Coach and settings track
+
+| Step | Do | Closes | Done when | Needs |
+|---|---|---|---|---|
+| S1 | One conversation feed for every voice ([page 14](14-coach-screen.md)) | A14 | Every spoken line reaches it | discussion |
+| S2 | Subtitle line above the orb | A14 | A talk is readable on any screen | discussion |
+| S3 | Coach home screen | A14 | It is the screen you agreed | your answer on the first screen |
+| G1 | Fixed values become constants ([page 15](15-settings-diet.md)) | A13 | No fixed value is stored | discussion, then your yes |
+| G2 | State moves out of the settings classes | A13 | Settings hold choices only | discussion |
+| G3 | One preferences object with a field limit | A13 | A new lever trips the limit | discussion |
+| G4 | Drop or derive choices | A13 | About a dozen in front of you | your yes, item by item |
+
 **Next discussion:** the role of the inbox.
 
 ## Product track (from [page 7](7-keep-simplify-remove.md))

@@ -21,6 +21,8 @@ these pages are a map from a setting to the code. Nothing checks them against th
 | [11 · Decision gates](11-decision-gates.md) | What "Run everything on this phone" really does, and one shape for decisions |
 | [12 · Hand-over](12-handover.md) | A two-way session with Gemini instead of copy and paste |
 | [13 · App-wide switches](13-app-wide-modes.md) | Payment mode and the other switches over the whole app |
+| [14 · Coach screen](14-coach-screen.md) | Subtitles and a home screen for the coach |
+| [15 · Settings diet](15-settings-diet.md) | From 132 stored properties to about 40 |
 
 "Macro" means what you notice. "Low level" means which function behaves differently.
 

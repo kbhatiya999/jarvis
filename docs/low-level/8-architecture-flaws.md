@@ -26,6 +26,8 @@ data itself, including ask windows, daily anchors, principles and per-area priva
 | A10 | **Decisions have no shape** | Callers read flags and decide for themselves; about 67 lines branch on a wall that is always on ([page 11](11-decision-gates.md)) | A new rule means finding every caller, and some are missed | Open, to discuss |
 | A11 | **Hand-over is one way and shows its plumbing** | Clipboard and screen typing; reply reading off; choices about how to deliver ([page 12](12-handover.md)) | Slow, fragile, and you make choices that are not yours | Open, to discuss |
 | A12 | **App-wide switches have no mechanism** | A global flag each feature must remember; 74 checks in 22 files ([page 13](13-app-wide-modes.md)) | A new feature can ignore Payment mode | Open, to discuss |
+| A13 | **Choices, state and constants share a class** | 132 stored properties in `MemorySettings` and `ActiveMode`; most are not choices ([page 15](15-settings-diet.md)) | Levers nobody needs, and every new one makes it worse | Open, to discuss |
+| A14 | **A talk has no single feed** | Both sides are written to a chat thread only one page shows; `Speaker.say` writes nothing ([page 14](14-coach-screen.md)) | No subtitles, and screens cannot follow the coach | Open, to discuss |
 
 ## What counts as the domain
 
