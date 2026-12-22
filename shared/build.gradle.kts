@@ -24,7 +24,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":domain")) // pure business rules with no dependencies (handover 113); exported from the iOS framework below
-            api(project(":freellm")) // every LLM call goes through it (handover 25)
+            implementation(project(":freellm")) // every LLM call goes through it (handover 25); not exported from the iOS framework (125/1.1)
             api(project(":core-coach")) // pure coaching engines (handover 76/5.19)
             api(project(":core-voice")) // the live voice session (handover 86); exported from the iOS framework below
             api(project(":core-memory")) // read-model types split out of Memory.kt (handover 76/5.1); exported from the iOS framework below
