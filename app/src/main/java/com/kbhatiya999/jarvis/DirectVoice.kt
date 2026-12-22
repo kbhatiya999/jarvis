@@ -394,8 +394,11 @@ object DirectVoice : SpeechBackend {
 
                     synchronized(ttsLock) {
                         if (generation.get() != state.gen) return
-                        engine.generateWithCallback(job.text, 0, speed) { chunk ->
-                            if (generation.get() != state.gen) return@generateWithCallback 0
+                        // 111/1.37 an explicit Function1 object, not a lambda: the native code looks up invoke([F)Ljava/lang/Integer; and a desugared lambda
+                        // has only the generic invoke(Object), which aborted the app (NoSuchMethodError) on the first phone test.
+                        val chunkCallback = object : (FloatArray) -> Int {
+                            override fun invoke(chunk: FloatArray): Int {
+                            if (generation.get() != state.gen) return 0
                             if (chunk.isNotEmpty()) {
                                 val pcm = floatToPcm16(chunk, OUTPUT_GAIN)
                                 val nowMs = SystemClock.elapsedRealtime()
@@ -420,12 +423,14 @@ object DirectVoice : SpeechBackend {
                                         updatePlayEnd(state, activeOut, sampleRate, nowMs)
                                     }
                                 } catch (e: IllegalStateException) {
-                                    if (generation.get() != state.gen) return@generateWithCallback 0
+                                    if (generation.get() != state.gen) return 0
                                     throw e
                                 }
                             }
-                            if (generation.get() == state.gen) 1 else 0
+                            return if (generation.get() == state.gen) 1 else 0
                         }
+                        }
+                        engine.generateWithCallback(job.text, 0, speed, chunkCallback)
                     }
 
                     if (generation.get() != state.gen) break
