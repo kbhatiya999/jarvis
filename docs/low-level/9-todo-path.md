@@ -3,21 +3,22 @@
 Back to [the overview](README.md). Written 2026-12-22. The changes found so far, in the order proposed. Nothing here is started unless it
 says so. Checked by build only; nothing is removed without your yes. Flaw numbers are in [the register](8-architecture-flaws.md).
 
-## Status after the waves of 2026-12-22
+## Status on 2026-12-23
 
-Everything below builds for Android and the iOS shared targets. **No test was compiled or run, and nothing was installed.**
+Everything below builds, its tests pass and the shared code compiles for iOS. **Nothing was installed or tried on a phone.**
 
 | Step | State |
 |---|---|
 | D1a–D1e | Done (`116/1.1`, `119/1.1`) |
 | D2–D4 | Done (`113/1.1`, `123/1.1`) |
-| D5 | Reads and the write outbox are behind ports (`122/1.1`, `124/1.1`); commands still carry database statements |
-| D6 | First slices only: journal, cards, queue flush (`126/1.1`) |
-| D7 | Only `freellm` (`125/1.1`); `core-coach` is not split |
-| D8 | Mostly done (`127/1.1`): the text-pinning tests are removed or remade; 8 files still read files as text |
+| D5 | Done for use cases (`130/1.1`, `135/1.1`); setup, schema and export files still hold statements, and one fast-read path reads directly |
+| D6 | Done for the split (`126`, `131`, `133`) and for screens (`134/1.1`, `136/1.1`); services, the view model and `LivingPhoneData` still call `Memory`, and `Memory.kt` is still large |
+| D7 | The database adapter is its own module the app cannot import (`137/1.1`); `core-coach` still depends on the model library, and `shared` still re-exports it |
+| D8 | Done (`127/1.1`, `132/1.1`) |
 | H1–H3, M1, S1–S3 | Done (`114/1.1`–`118/1.1`, `121/1.1`); M1 covers microphone and notifications |
-| G1–G4 | Done (`120/1.1`); the "Reach me" and "Run on this phone" rows remain |
-| P2 | One "Needs you" item on the coach screen (`117/1.1`) |
+| G1–G4 | Done (`120/1.1`, `128/1.1`) |
+| P2 | Done (`129/1.1`) |
+| P4 | Dead code and the extra settings screens removed (`128/1.1`); Google Home wake and the two on-device voices stay |
 
 ## Rules every step follows
 
@@ -70,13 +71,12 @@ Everything below builds for Android and the iOS shared targets. **No test was co
 | Step | Do | State |
 |---|---|---|
 | P1 | "Show all" panel | Built (92/3.35); not installed or seen on a screen |
-| P2 | One "Needs you" list by the orb | Not started |
+| P2 | One "Needs you" list by the orb | Done (`129/1.1`) |
 | P3 | Settings down to the daily five and a Setup checklist | Not started |
 | P4 | Removals, one commit each | Waiting for your yes, item by item |
 
 ## Smaller things noticed
 
 - Persona coach sounds never play (`stageSound` is always off).
-- Only the first quiet range counts for evening time, ask hours and sleep length.
 - `InboxWallTest` failed once, then passed, twice today.
 - The emulator start task ends and takes the emulator with it.
