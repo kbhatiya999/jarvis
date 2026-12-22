@@ -57,12 +57,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    packaging {
-        jniLibs {
-            pickFirsts += "**/libonnxruntime.so"
-        }
-    }
-
     buildFeatures { compose = true }
 }
 
@@ -86,12 +80,5 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.5.1")
     implementation("androidx.window:window:1.3.0")
     // 111/1.8 On-device voice converter runtime (models are pushed separately, never bundled in the APK).
-    // 111/1.11 Bumped to 1.28.0 so the Java API matches sherpa-onnx 2.0.4's bundled libonnxruntime 1.28.2.
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.28.0")
-    // 111/1.11 Local sherpa-onnx AAR (git-ignored; download instructions in docs/handover/111-say-it.md 1.11).
-    val sherpaAar = file("../third_party/sherpa/sherpa-onnx-2.0.4.aar")
-    if (!sherpaAar.exists()) {
-        throw GradleException("Missing third_party/sherpa/sherpa-onnx-2.0.4.aar: see docs/handover/111-say-it.md 1.11")
-    }
-    implementation(files(sherpaAar))
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
 }

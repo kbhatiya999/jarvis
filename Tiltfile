@@ -153,7 +153,6 @@ task_step('studio-voice-export', 'studio:voice-export', ['persona'])
 task_step('studio-voice-phone', 'studio:voice-phone', ['persona'])
 task_step('studio-voice-rvc', 'studio:voice-rvc', ['persona'])
 task_step('studio-voice-rvc-push', 'studio:voice-rvc-push', ['persona'])
-task_step('voices-push', 'voices:push', [])
 task_step('studio-pack', 'studio:pack', ['persona'])
 
 # ---- confirmation & input buttons

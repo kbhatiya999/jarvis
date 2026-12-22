@@ -7,58 +7,33 @@ import android.os.Looper
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * 111/1.9, 111/1.11 The single place that decides how a line of speech is spoken:
- * 1) [DirectVoice] when the Martin James voice is enabled, mode is `"direct"`, and direct voice files exist.
- * 2) [MartinVoice] (voice converter) when enabled and converter files exist.
- * 3) [SystemVoice] otherwise.
+ * 111/1.9 The single place that decides how a line of speech is spoken:
+ * uses [MartinVoice] when the Martin James voice is enabled and its files are present,
+ * otherwise falls back to [SystemVoice].
  * Also owns listener hold ([ActiveModeService.holdListener]) and the per-utterance timeout.
  */
 object Speaker {
-    private const val PREFS = "jarvis_voice"
-    const val KEY_MODE = "martin_voice_mode"
-    const val MODE_DIRECT = "direct"
-    const val MODE_CONVERTED = "converted"
-
     private val main = Handler(Looper.getMainLooper())
     private val tokenGen = AtomicLong(0L)
     private val lock = Any()
 
     @Volatile private var activeToken = 0L
-    @Volatile private var activeBackend: SpeechBackend? = null
+    @Volatile private var activeUsingMartin = false
     @Volatile private var speaking = false
     @Volatile private var listenerHeld = false
     @Volatile private var activeCallback: ((Boolean, String) -> Unit)? = null
     @Volatile private var activeTimeout: Runnable? = null
 
-    /** True while a [say] utterance or any backend streaming turn is active. */
+    /** True while a [say] utterance or a [MartinVoice] streaming turn is active. */
     val active: Boolean
-        get() = speaking || DirectVoice.busyMs() > 0L || MartinVoice.busyMs() > 0L
+        get() = speaking || MartinVoice.busyMs() > 0L
 
-    fun mode(context: Context): String {
-        val saved = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_MODE, MODE_DIRECT)
-        return if (saved == MODE_CONVERTED) MODE_CONVERTED else MODE_DIRECT
-    }
-
-    fun setMode(context: Context, value: String) {
-        val normalized = if (value == MODE_CONVERTED) MODE_CONVERTED else MODE_DIRECT
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString(KEY_MODE, normalized).apply()
-    }
-
-    /** Returns the custom [SpeechBackend] to use right now, or null for [SystemVoice]. */
-    fun selectedBackend(context: Context): SpeechBackend? {
-        if (!MartinVoice.enabled(context)) return null
-        if (mode(context) == MODE_DIRECT && DirectVoice.available(context)) return DirectVoice
-        if (RvcEngine.available(context)) return MartinVoice
-        return null
-    }
-
-    /** True when speech output is currently routed to [DirectVoice] or [MartinVoice]. */
-    fun usesConvertedVoice(context: Context): Boolean = selectedBackend(context) != null
+    /** True when speech output is currently routed to the on-device voice converter. */
+    fun usesConvertedVoice(context: Context): Boolean =
+        MartinVoice.enabled(context) && RvcEngine.available(context)
 
     /**
-     * Speaks [text] through [selectedBackend] when available, else [SystemVoice].
+     * Speaks [text] through [MartinVoice] when enabled and available, else [SystemVoice].
      * [onDone] is called exactly once on the main thread with `(ok, note)`.
      */
     fun say(
@@ -78,11 +53,11 @@ object Speaker {
         }
         stop()
 
-        val backend = selectedBackend(context)
+        val useMartin = usesConvertedVoice(context)
         val token = synchronized(lock) {
             val t = tokenGen.incrementAndGet()
             activeToken = t
-            activeBackend = backend
+            activeUsingMartin = useMartin
             speaking = true
             activeCallback = onDone
             if (holdListener) {
@@ -114,8 +89,8 @@ object Speaker {
             finish(token, ok, note, stopEngine = false)
         }
 
-        if (backend != null) {
-            backend.speak(
+        if (useMartin) {
+            MartinVoice.speak(
                 context = context,
                 text = text,
                 rate = rate,
@@ -138,69 +113,61 @@ object Speaker {
 
     /** Stops whatever speech is currently playing (one-shot or streaming). */
     fun stop() {
-        val plan = synchronized(lock) {
+        val (cb, releaseHold, stopMartin, stopSystem) = synchronized(lock) {
             tokenGen.incrementAndGet()
             activeTimeout?.let { main.removeCallbacks(it) }
             activeTimeout = null
             val wasSpeaking = speaking
-            val backend = activeBackend
+            val wasMartin = activeUsingMartin
             val wasHold = listenerHeld
             val callback = activeCallback
             speaking = false
-            activeBackend = null
+            activeUsingMartin = false
             listenerHeld = false
             activeCallback = null
             StopPlan(
                 cb = callback,
                 releaseHold = wasHold,
-                backendToStop = backend,
-                stopAllCustom = true,
-                stopSystem = wasSpeaking && backend == null,
+                stopMartin = (wasSpeaking && wasMartin) || MartinVoice.busyMs() > 0L,
+                stopSystem = wasSpeaking && !wasMartin,
             )
         }
-        if (plan.stopAllCustom) {
-            if (plan.backendToStop === DirectVoice || DirectVoice.busyMs() > 0L) DirectVoice.stop()
-            if (plan.backendToStop === MartinVoice || MartinVoice.busyMs() > 0L) MartinVoice.stop()
-        } else {
-            plan.backendToStop?.stop()
-        }
-        if (plan.stopSystem) SystemVoice.stop()
-        if (plan.releaseHold) ActiveModeService.holdListener(false)
-        if (plan.cb != null) main.post { plan.cb(false, "stopped") }
+        if (stopMartin) MartinVoice.stop()
+        if (stopSystem) SystemVoice.stop()
+        if (releaseHold) ActiveModeService.holdListener(false)
+        if (cb != null) main.post { cb(false, "stopped") }
     }
 
     private fun finish(token: Long, ok: Boolean, note: String, stopEngine: Boolean) {
-        val plan = synchronized(lock) {
+        val (cb, releaseHold, stopMartin, stopSystem) = synchronized(lock) {
             if (activeToken != token || !speaking) return
             tokenGen.incrementAndGet()
             activeTimeout?.let { main.removeCallbacks(it) }
             activeTimeout = null
-            val backend = activeBackend
+            val wasMartin = activeUsingMartin
             val wasHold = listenerHeld
             val callback = activeCallback
             speaking = false
-            activeBackend = null
+            activeUsingMartin = false
             listenerHeld = false
             activeCallback = null
             StopPlan(
                 cb = callback,
                 releaseHold = wasHold,
-                backendToStop = if (stopEngine) backend else null,
-                stopAllCustom = false,
-                stopSystem = stopEngine && backend == null,
+                stopMartin = stopEngine && wasMartin,
+                stopSystem = stopEngine && !wasMartin,
             )
         }
-        plan.backendToStop?.stop()
-        if (plan.stopSystem) SystemVoice.stop()
-        if (plan.releaseHold) ActiveModeService.holdListener(false)
-        if (plan.cb != null) main.post { plan.cb(ok, note) }
+        if (stopMartin) MartinVoice.stop()
+        if (stopSystem) SystemVoice.stop()
+        if (releaseHold) ActiveModeService.holdListener(false)
+        if (cb != null) main.post { cb(ok, note) }
     }
 
     private data class StopPlan(
         val cb: ((Boolean, String) -> Unit)?,
         val releaseHold: Boolean,
-        val backendToStop: SpeechBackend?,
-        val stopAllCustom: Boolean,
+        val stopMartin: Boolean,
         val stopSystem: Boolean,
     )
 }

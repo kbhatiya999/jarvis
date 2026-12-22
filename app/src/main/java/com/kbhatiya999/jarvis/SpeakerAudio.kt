@@ -4,25 +4,23 @@ import com.kbhatiya999.jarvis.core.AudioIO
 import com.kbhatiya999.jarvis.core.SpeechFromText
 
 /**
- * 111/1.9, 111/1.11 Wraps [AndroidAudio] with [SpeechFromText] so live sessions speak through the
- * backend chosen by [Speaker.selectedBackend] ([DirectVoice] or [MartinVoice]) from
- * `outputTranscription` deltas.
+ * 111/1.9 Wraps [AndroidAudio] with [SpeechFromText] so live sessions speak through [MartinVoice]
+ * (from `outputTranscription` deltas) when the Martin James voice is enabled and its files exist.
  *
  * The decision is cached for the duration of each turn so toggling the setting mid-turn never
- * splits a sentence between Gemini's PCM audio and a local voice backend.
+ * splits a sentence between Gemini's PCM audio and the on-device voice converter.
  */
 class SpeakerAudio(
     private val inner: AndroidAudio,
 ) : AudioIO by inner, SpeechFromText {
     private val app = inner.context.applicationContext
     private val lock = Any()
-    private var turnBackend: SpeechBackend? = null
-    private var turnEvaluated = false
+    private var turnUsesMartin: Boolean? = null
     private var streaming = false
 
     override val speaksFromText: Boolean
         get() = synchronized(lock) {
-            resolveBackendLocked() != null
+            turnUsesMartin ?: Speaker.usesConvertedVoice(app).also { turnUsesMartin = it }
         }
 
     override fun play(pcm: ByteArray) {
@@ -32,10 +30,10 @@ class SpeakerAudio(
 
     override fun speakText(delta: String) {
         if (delta.isEmpty()) return
-        val backend: SpeechBackend
         val startStream: Boolean
         synchronized(lock) {
-            backend = resolveBackendLocked() ?: return
+            val use = turnUsesMartin ?: Speaker.usesConvertedVoice(app).also { turnUsesMartin = it }
+            if (!use) return
             if (!streaming) {
                 streaming = true
                 startStream = true
@@ -44,54 +42,58 @@ class SpeakerAudio(
             }
         }
         if (startStream) {
-            backend.beginStream(app)
+            MartinVoice.beginStream(app)
         }
-        backend.enqueue(delta)
+        MartinVoice.enqueue(delta)
     }
 
     override fun endOfSpeech() {
-        val backend = synchronized(lock) {
-            val b = if (streaming) turnBackend else null
-            turnBackend = null
-            turnEvaluated = false
-            streaming = false
-            b
+        val finishStream = synchronized(lock) {
+            turnUsesMartin = null
+            if (streaming) {
+                streaming = false
+                true
+            } else {
+                false
+            }
         }
-        backend?.endStream()
+        if (finishStream) {
+            MartinVoice.endStream()
+        }
     }
 
     override fun flush() {
         inner.flush()
-        val backend = synchronized(lock) {
-            val b = if (streaming) turnBackend else null
-            turnBackend = null
-            turnEvaluated = false
-            streaming = false
-            b
+        val stopMartin = synchronized(lock) {
+            turnUsesMartin = null
+            if (streaming) {
+                streaming = false
+                true
+            } else {
+                false
+            }
         }
-        backend?.stop()
+        if (stopMartin) {
+            MartinVoice.stop()
+        }
     }
 
     override fun remainingMs(): Long =
-        maxOf(inner.remainingMs(), DirectVoice.busyMs(), MartinVoice.busyMs())
+        maxOf(inner.remainingMs(), MartinVoice.busyMs())
 
     override fun shutdown() {
-        val backend = synchronized(lock) {
-            val b = if (streaming) turnBackend else null
-            turnBackend = null
-            turnEvaluated = false
-            streaming = false
-            b
+        val stopMartin = synchronized(lock) {
+            turnUsesMartin = null
+            if (streaming) {
+                streaming = false
+                true
+            } else {
+                false
+            }
         }
-        backend?.stop()
+        if (stopMartin) {
+            MartinVoice.stop()
+        }
         inner.shutdown()
-    }
-
-    private fun resolveBackendLocked(): SpeechBackend? {
-        if (!turnEvaluated) {
-            turnBackend = Speaker.selectedBackend(app)
-            turnEvaluated = true
-        }
-        return turnBackend
     }
 }

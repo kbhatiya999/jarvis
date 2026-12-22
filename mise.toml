@@ -306,10 +306,6 @@ run = "scripts/tilt-run.sh studio-voice-rvc"
 description = "Push generator.onnx, contentvec.onnx and rvc.json from tools/persona_studio/work/distill/phone/rvc/ to the phone's app folder"
 run = "scripts/tilt-run.sh studio-voice-rvc-push"
 
-[tasks."tilt:voices-push"]
-description = "Push extracted Piper int8 direct voices from third_party/voices/ to the phone's app folder (voice-direct)"
-run = "scripts/tilt-run.sh voices-push"
-
 [tasks."tilt:studio-pack"]
 description = "Build the MJ pack through the running Studio (Bruno flow) and push mj.zip to the phone"
 run = "scripts/tilt-run.sh studio-pack"
@@ -381,11 +377,6 @@ run = "scripts/studio.sh voice-rvc"
 hide = true
 description = "Push the exported voice converter files to the phone's app folder via adb"
 run = "scripts/studio.sh voice-rvc-push"
-
-[tasks."voices:push"]
-hide = true
-description = "Push extracted Piper int8 direct voices from third_party/voices/ to the phone's app folder via adb"
-run = "scripts/voices-push.sh"
 
 [tasks."studio:pack"]
 hide = true

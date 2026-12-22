@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicLong
  * Conversion of sentence N+1 overlaps playback of sentence N. If the first sentence is not ready
  * within 400 ms of the first enqueue, a gentle 150 ms sine lead-in plays once per turn.
  */
-object MartinVoice : SpeechBackend {
+object MartinVoice {
     private const val TAG = "MartinVoice"
     private const val PREFS = "jarvis_voice"
     private const val KEY_ENABLED = "martin_voice"
@@ -136,14 +136,15 @@ object MartinVoice : SpeechBackend {
      * boundaries (`.`, `!`, `?`, or newline) or at [MAX_SENTENCE_CHARS] on a space, and
      * converted/played through the two-stage pipeline. Call [endStream] when done.
      */
-    override fun beginStream(context: Context) {
-        beginStreamInternal(context, rate = 1f, pitch = 1f, onDone = null)
+    fun beginStream(context: Context) {
+        beginStreamInternal(context, rate = 1f, pitch = 1f, pitchShiftSemitones = 0f, onDone = null)
     }
 
     private fun beginStreamInternal(
         context: Context,
         rate: Float,
         pitch: Float,
+        pitchShiftSemitones: Float,
         onDone: ((Boolean, String) -> Unit)?,
     ) {
         val app = context.applicationContext
@@ -151,7 +152,7 @@ object MartinVoice : SpeechBackend {
         val filesAvailable = RvcEngine.available(app)
         synchronized(stateLock) {
             val gen = generation.incrementAndGet()
-            activeStream = StreamState(gen, app, rate, pitch, 0f, onDone, filesAvailable)
+            activeStream = StreamState(gen, app, rate, pitch, pitchShiftSemitones, onDone, filesAvailable)
         }
         if (!filesAvailable) {
             JarvisLog.i(TAG, "event=converter_unavailable reason=voice_files_missing")
@@ -159,7 +160,7 @@ object MartinVoice : SpeechBackend {
     }
 
     /** Accumulates a text delta and queues any completed sentences for the producer thread. */
-    override fun enqueue(delta: String) {
+    fun enqueue(delta: String) {
         if (delta.isEmpty()) return
         val now = SystemClock.elapsedRealtime()
         var startPipeline: StreamState? = null
@@ -207,7 +208,7 @@ object MartinVoice : SpeechBackend {
     }
 
     /** Flushes any remaining partial sentence and marks the current stream complete. */
-    override fun endStream() {
+    fun endStream() {
         var startPipeline: StreamState? = null
         var tailJob: SentenceJob? = null
         var finishEmpty: Triple<StreamState, ((Boolean, String) -> Unit)?, String>? = null
@@ -252,18 +253,19 @@ object MartinVoice : SpeechBackend {
     }
 
     /** Speaks [text] in the Martin James voice; [onDone] is called once on the main thread. */
-    override fun speak(
+    fun speak(
         context: Context,
         text: String,
-        rate: Float,
-        pitch: Float,
-        onDone: (Boolean, String) -> Unit,
+        rate: Float = 1f,
+        pitch: Float = 1f,
+        pitchShiftSemitones: Float = 0f,
+        onDone: (Boolean, String) -> Unit = { _, _ -> },
     ) {
         if (text.isBlank()) {
             main.post { onDone(false, "nothing to say") }
             return
         }
-        beginStreamInternal(context, rate, pitch, onDone)
+        beginStreamInternal(context, rate, pitch, pitchShiftSemitones, onDone)
         enqueue(text)
         endStream()
     }
@@ -272,7 +274,7 @@ object MartinVoice : SpeechBackend {
      * Estimated remaining speech in milliseconds (queued text, buffered PCM, active conversion,
      * or playback): returns `0` when idle, otherwise at least [MIN_BUSY_MS].
      */
-    override fun busyMs(): Long = synchronized(stateLock) {
+    fun busyMs(): Long = synchronized(stateLock) {
         val state = activeStream ?: return 0L
         if (generation.get() != state.gen) return 0L
         val trackLeft = (state.playEndsAtMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
@@ -285,7 +287,7 @@ object MartinVoice : SpeechBackend {
     }
 
     /** Drops queued sentences, stops playback, and signals both pipeline threads to exit promptly. */
-    override fun stop() {
+    fun stop() {
         val state: StreamState?
         val cb: ((Boolean, String) -> Unit)?
         val hadFocus: Boolean
@@ -737,4 +739,34 @@ object MartinVoice : SpeechBackend {
     private fun completionNoteLocked(state: StreamState): String =
         if (state.usedFallback) "${state.totalChars} characters (system voice fallback: ${state.fallbackReason})"
         else "${state.totalChars} characters"
+
+    private fun extractReadySentences(buf: StringBuilder, maxChars: Int): List<String> {
+        val out = ArrayList<String>()
+        while (buf.isNotEmpty()) {
+            var cut = -1
+            for (i in buf.indices) {
+                val c = buf[i]
+                if (c == '\n') {
+                    cut = i + 1
+                    break
+                }
+                if (c == '.' || c == '!' || c == '?') {
+                    if (i == buf.lastIndex || buf[i + 1].isWhitespace()) {
+                        cut = i + 1
+                        break
+                    }
+                }
+            }
+            if (cut > maxChars || (cut == -1 && buf.length >= maxChars)) {
+                val limit = minOf(buf.length, maxChars)
+                val spaceIdx = (limit - 1 downTo 0).firstOrNull { buf[it].isWhitespace() } ?: -1
+                cut = if (spaceIdx > 0) spaceIdx + 1 else limit
+            }
+            if (cut <= 0) break
+            val piece = buf.substring(0, cut).trim()
+            buf.delete(0, cut)
+            if (piece.isNotEmpty()) out += piece
+        }
+        return out
+    }
 }
