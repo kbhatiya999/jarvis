@@ -72,6 +72,7 @@ internal class CaptureUseCase(
     private val handOffTalk: (Inbox.Capture, Talk) -> Unit,
     private val handOffStarted: () -> Unit,
     private val scheduleFollowUp: () -> Unit,
+    private val shadowRecord: ((Talk, Long) -> Unit)? = null,
 ) {
     fun input(source: Source, taskClass: TaskClass): RouteInput {
         val snapshot = routingSnapshot()
@@ -268,6 +269,8 @@ internal class CaptureUseCase(
         scope().launch {
             // 16/4.3: behind the wall the mind's notes and list catch up with the end of the talk first, so the Capture has them.
             if (wall() && said) { followTalkNow(talk, true); sweepTalk(talk) }
+            // 139/1.1: O2 shadow record — validate talk.proposals without applying anything or touching :Capture.
+            shadowRecord?.invoke(talk, endedAt)
             val c = Inbox.of(talk, endedAt) ?: return@launch
             val added = captures.add(c)
             JarvisLog.i("Memory", "talk captured into the inbox (${c.transcript.length} characters, ${talk.turns.size} turns): ${added.name.lowercase()}")

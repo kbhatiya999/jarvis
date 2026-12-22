@@ -112,3 +112,4 @@ This folder holds numbered plans currently in progress under `AGENTS.md`. Histor
 | [136-screen-facade-rest.md](136-screen-facade-rest.md) | Remaining 8 screen/UI files move onto `core.app` facades (`ModelsFacade` + `SetupFacade`/`AppChoices` extensions) (`136/1.1`). |
 | [137-adapter-module.md](137-adapter-module.md) | Neo4j transport and port adapters move out of `:core-coach` into `:adapter-neo4j`, added as `implementation` in `:shared` (`137/1.1`). |
 | [138-outbox-pending-safe.md](138-outbox-pending-safe.md) | Stop losing pending phone changes: never prune `SENT`/`NEEDS_ASKING` by age, add `Withdraw` in queue UI, settle only on per-id `info.settled` evidence, and keep `NEEDS_ASKING` in `Overlay` (`138/1.1`). |
+| [139-outbox-shadow.md](139-outbox-shadow.md) | O2 outbox shadow: pure `TypedChange` model/validator in `domain/`, bounded `outbox_shadow.json` log from `captureTalk` proposals, read-only Diagnostics block (`139/1.1`). |

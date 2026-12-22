@@ -28,6 +28,7 @@ import com.kbhatiya999.jarvis.core.memory.Lookahead
 import com.kbhatiya999.jarvis.core.memory.LoopHealth
 import com.kbhatiya999.jarvis.core.memory.Memory
 import com.kbhatiya999.jarvis.core.memory.MemoryErase
+import com.kbhatiya999.jarvis.core.memory.OutboxShadow
 import com.kbhatiya999.jarvis.core.memory.MemorySchema
 import com.kbhatiya999.jarvis.core.memory.NowPicker
 import com.kbhatiya999.jarvis.core.memory.QueueView
@@ -266,4 +267,5 @@ interface SetupFacade {
 interface DiagnosticsFacade {
     val callLog: CallLog
     fun loopHealth(): LoopHealth.Report
+    fun outboxShadowSummary(): OutboxShadow.Summary
 }
