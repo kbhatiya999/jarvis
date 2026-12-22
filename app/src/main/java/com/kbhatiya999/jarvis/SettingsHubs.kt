@@ -134,7 +134,7 @@ fun LookPersonaScreen(vm: JarvisViewModel) {
         Group {
             PrefRow("Languages", languageSummary(vm), onClick = { vm.open("languages", "set-look") })
             PrefRow("Appearance", themeSummary(), onClick = { vm.open("appearance", "set-look") })
-            PrefRow("Persona plugins", personaSummary(settings), onClick = { vm.open("persona-plugins", "set-look") })
+            PrefRow("Persona plugins", personaSummary(vm.jarvis.app.choices), onClick = { vm.open("persona-plugins", "set-look") })
             PrefRow("Stage", "The full-screen persona: tap, long press, swipe up", onClick = { vm.open("stage", "set-look") }, last = true)
         }
     }

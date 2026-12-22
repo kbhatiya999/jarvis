@@ -27,7 +27,7 @@ import com.kbhatiya999.jarvis.living.LocalLook
 @Composable
 fun GeminiConnectorScreen(vm: JarvisViewModel) {
     val look = LocalLook.current
-    val settings = vm.jarvis.memory.settings.live()
+    val settings = vm.jarvis.app.choices.live()
     var showSteps by remember { mutableStateOf(false) }
     Page("Connector", onBack = { vm.closeScreen() }) {
         Block("Gemini connector") {
@@ -61,12 +61,12 @@ fun GeminiConnectorScreen(vm: JarvisViewModel) {
 @Composable
 fun GeminiSkillScreen(vm: JarvisViewModel) {
     val look = LocalLook.current
-    val memory = vm.jarvis.memory
-    val settings = memory.settings.live()
+    val setup = vm.jarvis.app.setup
+    val settings = vm.jarvis.app.choices.live()
     val context = LocalContext.current
     // 72/1.3 Observe live accessibility state instead of reading once on resume.
     val helperOn = rememberA11yOn()
-    val ws = memory.workingSet.observe()?.takeIf { memory.currentWorkingSet() != null }
+    val ws = setup.workingSet.observe()?.takeIf { setup.currentWorkingSet() != null }
     val display = SkillUpdate.describe(ws?.handshake, known = ws != null && ws.ready, skillAdded = settings.skillAdded, tested = settings.geminiTested)
     val older = display.needsPaste && settings.skillAdded
     val registry = remember { GeminiSkill.registry() }
@@ -97,8 +97,8 @@ fun GeminiSkillScreen(vm: JarvisViewModel) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 GeminiLink(GeminiPage.SKILLS, settings, primary = display.needsPaste && !pendingVerify)
                 AppButton("With pictures", ButtonKind.Open, compact = true) { vm.open("setup", "gemini-skill") }
-                if (!busy) AppButton("Recreate all (${registry.size})", ButtonKind.Secondary, compact = true) { note = memory.recreateAllSkills() }
-                if (!busy) AppButton("Check in Gemini", ButtonKind.Open, compact = true) { note = memory.checkSkillsInGemini() }
+                if (!busy) AppButton("Recreate all (${registry.size})", ButtonKind.Secondary, compact = true) { note = setup.recreateAllSkills() }
+                if (!busy) AppButton("Check in Gemini", ButtonKind.Open, compact = true) { note = setup.checkSkillsInGemini() }
             }
             val done = states.count { it == "ok" }
             val failedCount = states.count { it.startsWith("failed") }
@@ -164,7 +164,7 @@ fun GeminiSkillScreen(vm: JarvisViewModel) {
                     val failed = state.startsWith("failed")
                     if (state != "running" && state != "queued" && state != "deleting" && state != "deleted") {
                         AppButton(if (failed) "Recreate again" else "Recreate skill", if (failed) ButtonKind.Primary else ButtonKind.Secondary, compact = true) {
-                            note = if (isPrimary) memory.recreateGeminiSkill() else memory.recreateSkill(spec.name)
+                            note = if (isPrimary) setup.recreateGeminiSkill() else setup.recreateSkill(spec.name)
                         }
                     }
                     AppButton(if (expanded) "Hide fields" else "Fields", ButtonKind.Text, compact = true) {
@@ -212,5 +212,5 @@ fun GeminiSkillScreen(vm: JarvisViewModel) {
 }
 
 /** While the earlier memory is being converted, the skill to paste is the convert one. */
-private fun convertNote(settings: com.kbhatiya999.jarvis.core.memory.MemorySettings) =
+private fun convertNote(settings: com.kbhatiya999.jarvis.core.app.AppChoices) =
     if (settings.convertStage == "FORMING" || settings.convertStage == "CHECKING") " While your earlier memory is being converted, paste the convert instructions instead (Settings, Memory, Convert)." else ""

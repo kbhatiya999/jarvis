@@ -30,6 +30,9 @@ class Jarvis private constructor(override val platform: Platform) : VoiceHost {
 
     /** v3: the memory in Neo4j through the Jarvis skill, run here or handed to the Gemini app (docs/v3). */
     val memory = com.kbhatiya999.jarvis.core.memory.Memory(this)
+
+    /** 134/1.1 Application-layer facade for screens (narrow per-area interfaces over [memory]; flaw A5). */
+    val app: com.kbhatiya999.jarvis.core.app.AppFacade by lazy { com.kbhatiya999.jarvis.core.app.MemoryAppFacade(memory) }
     val tools = Tools(this)
     val active = ActiveMode(this)
 

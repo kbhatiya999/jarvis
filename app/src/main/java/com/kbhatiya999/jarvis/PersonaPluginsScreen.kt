@@ -39,7 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kbhatiya999.jarvis.core.memory.MemorySettings
+import com.kbhatiya999.jarvis.core.app.AppChoices
 import com.kbhatiya999.jarvis.core.persona.PersonaGifPurpose
 import com.kbhatiya999.jarvis.core.persona.PersonaImportResult
 import com.kbhatiya999.jarvis.core.persona.PersonaPlugin
@@ -48,7 +48,7 @@ import com.kbhatiya999.jarvis.living.LocalLook
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-internal fun personaSummary(settings: MemorySettings): String {
+internal fun personaSummary(settings: AppChoices): String {
     val count = PersonaPluginRegistry.all(settings.personaPluginPacks()).size
     val active = settings.activePersonaPlugin()
     return "${active.displayName} · $count installed"
@@ -65,7 +65,7 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
     val look = LocalLook.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val settings = vm.jarvis.memory.settings
+    val settings = vm.jarvis.app.choices
     settings.live()
 
     val plugins = remember(settings.changes.observe()) {

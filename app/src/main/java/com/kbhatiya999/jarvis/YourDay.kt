@@ -20,10 +20,10 @@ import com.kbhatiya999.jarvis.core.memory.ReadyChecks
  */
 @Composable
 fun YourDayBlock(vm: JarvisViewModel) {
-    val memory = vm.jarvis.memory
-    memory.workingSet.observe()
-    memory.catalogue.observe()
-    val input = memory.dayInput() ?: return
+    val today = vm.jarvis.app.today
+    today.workingSet.observe()
+    today.catalogue.observe()
+    val input = today.dayInput() ?: return
     val plan = LivingDay.build(input)
     if (!plan.hasAnchors) {
         Text(
@@ -57,17 +57,17 @@ fun YourDayBlock(vm: JarvisViewModel) {
  */
 @Composable
 fun ReadyBlock(vm: JarvisViewModel, say: (String) -> Unit) {
-    val memory = vm.jarvis.memory
+    val today = vm.jarvis.app.today
     var tick by remember { mutableStateOf(0) }
-    val cards = remember(tick, memory.workingSet.observe(), memory.catalogue.observe()) { memory.readyCards() }
+    val cards = remember(tick, today.workingSet.observe(), today.catalogue.observe()) { today.readyCards() }
     if (cards.isEmpty()) return
     Block("Ready before it starts") {
         cards.forEachIndexed { i, s ->
             if (i > 0) BlockDivider()
-            Text(ReadyChecks.readyWords(s, memory::hhmmOf), fontWeight = FontWeight.Bold)
+            Text(ReadyChecks.readyWords(s, today::hhmmOf), fontWeight = FontWeight.Bold)
             Hint(ReadyChecks.dependLine(s))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppButton("Ready", ButtonKind.Done, compact = true) { memory.ackReady(s); tick++; say("Noted: ready.") }
+                AppButton("Ready", ButtonKind.Done, compact = true) { today.ackReady(s); tick++; say("Noted: ready.") }
                 AppButton("Not yet", ButtonKind.Text, compact = true) { say("Kept here until it is ready. Tell Jarvis what is in the way: it is queued for Gemini.") }
             }
         }

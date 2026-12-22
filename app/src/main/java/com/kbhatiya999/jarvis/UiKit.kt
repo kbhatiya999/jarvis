@@ -1177,6 +1177,19 @@ fun GeminiLink(page: GeminiPage, settings: com.kbhatiya999.jarvis.core.memory.Me
     WebButton(WebSite.GEMINI, page.label, url, modifier, primary, note = email?.let { "As $it" } ?: "In your browser's own account")
 }
 
+/** 134/1.1 [GeminiLink] backed by [com.kbhatiya999.jarvis.core.app.AppChoices]. */
+@Composable
+fun GeminiLink(page: GeminiPage, choices: com.kbhatiya999.jarvis.core.app.AppChoices, modifier: Modifier = Modifier, primary: Boolean = false) {
+    choices.live()
+    val email = choices.webEmail()
+    val url = when (page) {
+        GeminiPage.CONNECTORS -> com.kbhatiya999.jarvis.core.memory.GeminiLinks.connectors(email)
+        GeminiPage.SKILLS -> com.kbhatiya999.jarvis.core.memory.GeminiLinks.skills(email)
+        GeminiPage.CHAT -> com.kbhatiya999.jarvis.core.memory.GeminiLinks.chat(email)
+    }
+    WebButton(WebSite.GEMINI, page.label, url, modifier, primary, note = email?.let { "As $it" } ?: "In your browser's own account")
+}
+
 
 /** "Quiet for…": pauses Jarvis's speaking up for an hour, the evening or until tomorrow; while quiet it says until when, and one tap speaks up again. */
 @Composable
@@ -1193,6 +1206,26 @@ fun QuietMenu(memory: com.kbhatiya999.jarvis.core.memory.Memory, describe: (Long
                 DropdownMenuItem(text = { Text("1 hour") }, onClick = { memory.quietFor(com.kbhatiya999.jarvis.core.memory.Memory.QuietFor.HOUR); open = false })
                 DropdownMenuItem(text = { Text("This evening") }, onClick = { memory.quietFor(com.kbhatiya999.jarvis.core.memory.Memory.QuietFor.EVENING); open = false })
                 DropdownMenuItem(text = { Text("Tomorrow morning") }, onClick = { memory.quietFor(com.kbhatiya999.jarvis.core.memory.Memory.QuietFor.TOMORROW); open = false })
+            }
+        }
+    }
+}
+
+/** 134/1.1 [QuietMenu] backed by [com.kbhatiya999.jarvis.core.app.ShellFacade] and [com.kbhatiya999.jarvis.core.app.AppChoices]. */
+@Composable
+fun QuietMenu(shell: com.kbhatiya999.jarvis.core.app.ShellFacade, choices: com.kbhatiya999.jarvis.core.app.AppChoices, describe: (Long) -> String, modifier: Modifier = Modifier) {
+    val live = choices.live()
+    var open by remember { mutableStateOf(false) }
+    val until = live.quietUntil
+    Box(modifier) {
+        if (until > System.currentTimeMillis()) {
+            AppButton("Quiet until ${describe(until)}. Speak up again", ButtonKind.Text) { shell.clearQuiet() }
+        } else {
+            AppButton("Quiet for…", ButtonKind.Secondary) { open = true }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                DropdownMenuItem(text = { Text("1 hour") }, onClick = { shell.quietFor(com.kbhatiya999.jarvis.core.memory.Memory.QuietFor.HOUR); open = false })
+                DropdownMenuItem(text = { Text("This evening") }, onClick = { shell.quietFor(com.kbhatiya999.jarvis.core.memory.Memory.QuietFor.EVENING); open = false })
+                DropdownMenuItem(text = { Text("Tomorrow morning") }, onClick = { shell.quietFor(com.kbhatiya999.jarvis.core.memory.Memory.QuietFor.TOMORROW); open = false })
             }
         }
     }

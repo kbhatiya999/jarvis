@@ -31,9 +31,9 @@ import com.kbhatiya999.jarvis.living.LocalLook
 fun MemoryScreen(vm: JarvisViewModel) {
     val look = LocalLook.current
     val context = LocalContext.current
-    val memory = vm.jarvis.memory
-    val settings = memory.settings.live()
-    val ws = memory.workingSet.observe()?.takeIf { memory.currentWorkingSet() != null }
+    val setup = vm.jarvis.app.setup
+    val settings = vm.jarvis.app.choices.live()
+    val ws = setup.workingSet.observe()?.takeIf { setup.currentWorkingSet() != null }
     var result by remember { mutableStateOf<String?>(null) }
     var resultOk by remember { mutableStateOf<Boolean?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -44,7 +44,7 @@ fun MemoryScreen(vm: JarvisViewModel) {
 
     fun check() {
         busy = true; resultOk = null; result = "Checking…"
-        memory.checkGraph { _, error ->
+        setup.checkGraph { _, error ->
             busy = false
             resultOk = error == null
             result = error?.let { "Failed: $it" } ?: "Connected."
@@ -87,7 +87,7 @@ fun MemoryScreen(vm: JarvisViewModel) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         AppButton(if (busy) "Opening…" else "Sign in / Reconnect", ButtonKind.Primary, enabled = !busy, compact = true) {
                             busy = true; resultOk = null; result = "Opening Aura's sign-in…"; SignInStatus.message = null; SignInStatus.origin = "memory"
-                            memory.startSignIn { page, error ->
+                            setup.startSignIn { page, error ->
                                 busy = false
                                 if (page != null) {
                                     result = GeminiHandOff.launchAuraSignIn(context, settings.webEmail(), page)
@@ -99,7 +99,7 @@ fun MemoryScreen(vm: JarvisViewModel) {
                         }
                         AppButton("Verify MCP", ButtonKind.Secondary, enabled = !busy, compact = true) {
                             busy = true; resultOk = null; result = "Verifying MCP…"
-                            memory.verifyMcp(settings.mcpUrl) { ok, error ->
+                            setup.verifyMcp(settings.mcpUrl) { ok, error ->
                                 busy = false
                                 resultOk = ok != null
                                 result = ok ?: "Failed: ${error ?: "could not verify MCP."}"
@@ -116,7 +116,7 @@ fun MemoryScreen(vm: JarvisViewModel) {
                     "EMPTY" -> {
                         Hint("The database is empty. Setting it up adds Jarvis's labels, indexes and your profile; none of your data.")
                         AppButton(if (busy) "Setting up…" else "Set up the database", ButtonKind.Done, enabled = !busy) {
-                            busy = true; resultOk = null; result = "Setting up…"; memory.setUpGraph { result = it; resultOk = !it.startsWith("Setup stopped") && !it.startsWith("Failed"); busy = false }
+                            busy = true; resultOk = null; result = "Setting up…"; setup.setUpGraph { result = it; resultOk = !it.startsWith("Setup stopped") && !it.startsWith("Failed"); busy = false }
                         }
                     }
                     "OLD" -> {

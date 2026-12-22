@@ -21,19 +21,19 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.viewinterop.AndroidView
-import com.kbhatiya999.jarvis.core.memory.MemorySettings
+import com.kbhatiya999.jarvis.core.app.AppChoices
 import com.kbhatiya999.jarvis.persona.PersonaPacks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
 /** 76/7.2 A pack with no pictures of its own borrows the persona's photo vault (cached or from the chosen folder), until a filled pack is installed. */
-internal suspend fun borrowedPortrait(context: Context, settings: MemorySettings, personaId: String): android.graphics.Bitmap? = withContext(Dispatchers.IO) {
+internal suspend fun borrowedPortrait(context: Context, settings: AppChoices, personaId: String): android.graphics.Bitmap? = withContext(Dispatchers.IO) {
     PersonaPhotoRotator.cachedEntries(context, personaId, settings.personaPhotoFolder(personaId)).firstNotNullOfOrNull { PersonaPhotoRotator.decodeEntry(context, it) }
 }
 
 /** 81/1.1 One still picture of the persona for [purpose]: the pack's still (else its clip's first frame), else the borrowed portrait. */
-internal suspend fun personaPicture(context: Context, settings: MemorySettings, personaId: String, purpose: String): ImageBitmap? {
+internal suspend fun personaPicture(context: Context, settings: AppChoices, personaId: String, purpose: String): ImageBitmap? {
     val own = withContext(Dispatchers.IO) {
         val art = PersonaPacks.art(context, personaId, purpose)
         (art.still ?: art.clip)?.let { BitmapFactory.decodeFile(it.path) }

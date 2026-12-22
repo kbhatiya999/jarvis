@@ -75,7 +75,7 @@ fun RoutineScreen(vm: JarvisViewModel) {
     val lastScreen = remember(tick) { GoogleHomeRoutineSetupAutomator.lastScreen }
     val clock = remember { SimpleDateFormat("d MMM, HH:mm:ss", Locale.getDefault()) }
 
-    val settings = vm.jarvis.memory.settings.live()
+    val settings = vm.jarvis.app.choices.live()
     val emails = settings.googleEmails()
     val routineIn = settings.routineAccounts()
     val homeAccount = remember(tick) { GoogleHomeRoutineSetupAutomator.homeAccount }

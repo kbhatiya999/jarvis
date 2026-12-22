@@ -41,28 +41,28 @@ import kotlinx.coroutines.launch
 fun DayPlanPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val look = LocalLook.current
-    val memory = vm.jarvis.memory
+    val todayFacade = vm.jarvis.app.today
     val clock = vm.jarvis.agent.clock
     val scope = rememberCoroutineScope()
-    val ws = memory.workingSet.observe()
-    val catalogue = memory.catalogue.observe()
-    memory.horizon.observe()
-    memory.changes.entries.observe()
-    val settings = memory.settings.live()
+    val ws = todayFacade.workingSet.observe()
+    val catalogue = todayFacade.catalogue.observe()
+    todayFacade.horizon.observe()
+    todayFacade.changes.observe()
+    val settings = vm.jarvis.app.choices.live()
     var note by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableIntStateOf(0) }
     var draft by remember { mutableStateOf<AnchorDraft?>(null) }
     var showOverlaps by remember { mutableStateOf(false) } // 92/3.25
     val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) vm.startDayPlanTalk() }
 
-    val anchors = remember(tick, ws, settings) { memory.effectiveAnchors() }
-    val bands = remember(tick, ws, settings) { memory.resolvedBands() }
-    val dayPlan = remember(tick, ws, settings) { memory.dayPlan() }
-    val nowState = remember(tick, ws, settings) { memory.nowState() }
-    val warnings = remember(tick, ws, catalogue) { memory.lookaheadWarnings(1) }
-    val week = remember(tick, ws, catalogue) { memory.weekPlanCandidates().take(8) }
-    val projects = remember(tick, ws, catalogue) { memory.projectNextTaskCandidates().take(5) }
-    val stalled = remember(tick, ws, catalogue) { memory.stalledProjects().take(4) }
+    val anchors = remember(tick, ws, settings) { todayFacade.effectiveAnchors() }
+    val bands = remember(tick, ws, settings) { todayFacade.resolvedBands() }
+    val dayPlan = remember(tick, ws, settings) { todayFacade.dayPlan() }
+    val nowState = remember(tick, ws, settings) { todayFacade.nowState() }
+    val warnings = remember(tick, ws, catalogue) { todayFacade.lookaheadWarnings(1) }
+    val week = remember(tick, ws, catalogue) { todayFacade.weekPlanCandidates().take(8) }
+    val projects = remember(tick, ws, catalogue) { todayFacade.projectNextTaskCandidates().take(5) }
+    val stalled = remember(tick, ws, catalogue) { todayFacade.stalledProjects().take(4) }
 
     val today = clock.localDate(clock.now())
     val dayStart = clock.parseLocal("${today}T00:00")
@@ -78,7 +78,7 @@ fun DayPlanPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
             val start = s.startMs
             val end = s.endMs
             val band = bandForAnchor(raw?.timeAnchor, bands) ?: start?.takeIf { dayStart != null }?.let(bandAt) ?: LivingDay.TimeBand.MORNING
-            val time = if (start != null && end != null && end > start) "${memory.hhmmOf(start)}–${memory.hhmmOf(end)}" else start?.let { memory.hhmmOf(it) }
+            val time = if (start != null && end != null && end > start) "${todayFacade.hhmmOf(start)}–${todayFacade.hhmmOf(end)}" else start?.let { todayFacade.hhmmOf(it) }
             BandRoutineRow(s.routineId, s.title, s.essential, s.reported, s.visibility, time, band, raw?.code)
         } else nowState.routines.routines.map { r ->
             val start = r.winStart
@@ -111,7 +111,7 @@ fun DayPlanPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
     }
     @Composable fun pick(id: String, title: String, detail: String) {
         LivingRow(title, detail.ifBlank { null }, null) { host.open(LivingRoute.Item(id)) }
-        LivingButtons { PLAN_BANDS.forEach { b -> LivingButton("+ ${b.label}") { run { memory.setHorizon(id, "today", b.wire).text } } } }
+        LivingButtons { PLAN_BANDS.forEach { b -> LivingButton("+ ${b.label}") { run { todayFacade.setHorizon(id, "today", b.wire).text } } } }
     }
 
     LivingPage("Plan the day", host, modifier) {
@@ -139,8 +139,8 @@ fun DayPlanPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
                 LivingButton("Read") {
                     note = "Reading…"
                     scope.launch {
-                        val ok = memory.refreshWorkingSet() != null
-                        memory.refreshCatalogueIfStale(force = true)
+                        val ok = todayFacade.refreshWorkingSet() != null
+                        todayFacade.refreshCatalogueIfStale(force = true)
                         note = if (ok) "Updated." else "Could not read right now."
                         tick++
                     }
@@ -166,13 +166,13 @@ fun DayPlanPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
                         if (canSave && at != null) {
                             val index = d.editIndex
                             val item = Basics.Anchor(label = d.label.trim().ifEmpty { d.kind }, atMin = at, kind = d.kind, readyByMin = readyMin, days = index?.let { anchors.getOrNull(it)?.days }.orEmpty())
-                            note = memory.savePhoneAnchors(anchors.toMutableList().apply { if (index != null && index in indices) set(index, item) else add(item) })
+                            note = todayFacade.savePhoneAnchors(anchors.toMutableList().apply { if (index != null && index in indices) set(index, item) else add(item) })
                             draft = null
                             tick++
                         }
                     }
                     if (d.editIndex != null) LivingButton("Remove anchor") {
-                        note = memory.savePhoneAnchors(anchors.toMutableList().apply { if (d.editIndex in indices) removeAt(d.editIndex) })
+                        note = todayFacade.savePhoneAnchors(anchors.toMutableList().apply { if (d.editIndex in indices) removeAt(d.editIndex) })
                         draft = null
                         tick++
                     }
@@ -207,7 +207,7 @@ fun DayPlanPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
                 }
                 if (rs.isEmpty() && appts.isEmpty() && ds.isEmpty()) small("Nothing scheduled in the ${band.label.lowercase()}.")
                 appts.forEach { a ->
-                    val time = a.atMs?.let { s -> clock.describe(s) + a.endMs?.takeIf { it > s }?.let { "–${memory.hhmmOf(it)}" }.orEmpty() }
+                    val time = a.atMs?.let { s -> clock.describe(s) + a.endMs?.takeIf { it > s }?.let { "–${todayFacade.hhmmOf(it)}" }.orEmpty() }
                     LivingRow(a.title, listOfNotNull(pendingTag(a.id), "Appointment", time).joinToString(" · "), null, a.id?.let { id -> { host.open(LivingRoute.Item(id)) } })
                     hurdle(hurdles.firstOrNull { it.matches(a.id, a.title) })
                 }
@@ -227,10 +227,10 @@ fun DayPlanPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
                     LivingRow(d.title, sub.ifBlank { null }, null) { host.open(LivingRoute.Item(d.id)) }
                     hurdle(hurdles.firstOrNull { it.matches(d.id, d.title) })
                     LivingButtons {
-                        LivingButton("Done", primary = true) { run { memory.tick(Candidate(d.id, "deadline", d.title, d.dueMs, d.visibility)).text } }
-                        PLAN_BANDS.filter { it != band }.forEach { target -> LivingButton(target.label) { run { memory.setHorizon(d.id, "today", target.wire).text } } }
-                        LivingButton("→ Week") { run { memory.setHorizon(d.id, "week").text } }
-                        LivingButton("→ Future") { run { memory.setHorizon(d.id, "future").text } }
+                        LivingButton("Done", primary = true) { run { todayFacade.tick(Candidate(d.id, "deadline", d.title, d.dueMs, d.visibility)).text } }
+                        PLAN_BANDS.filter { it != band }.forEach { target -> LivingButton(target.label) { run { todayFacade.setHorizon(d.id, "today", target.wire).text } } }
+                        LivingButton("→ Week") { run { todayFacade.setHorizon(d.id, "week").text } }
+                        LivingButton("→ Future") { run { todayFacade.setHorizon(d.id, "future").text } }
                     }
                 }
             }
@@ -254,7 +254,7 @@ fun DayPlanPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
                 }
                 LivingButton("Plan in Gemini") {
                     note = "Opening Gemini…"
-                    run { memory.handOffPlan("day") }
+                    run { todayFacade.handOffPlan("day") }
                 }
             }
         }

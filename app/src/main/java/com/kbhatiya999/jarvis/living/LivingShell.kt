@@ -82,12 +82,12 @@ import kotlinx.coroutines.launch
 @Composable
 fun LivingShell(vm: JarvisViewModel) {
     val context = LocalContext.current
-    val memory = vm.jarvis.memory
-    val settings = memory.settings.live()
-    val copy = memory.workingSet.observe()
-    val catalogue = memory.catalogue.observe()
-    val horizon = memory.horizon.observe()
-    val changes = memory.changes.entries.observe()
+    val shell = vm.jarvis.app.shell
+    val settings = vm.jarvis.app.choices.live()
+    val copy = shell.workingSet.observe()
+    val catalogue = shell.catalogue.observe()
+    val horizon = shell.horizon.observe()
+    val changes = shell.changes.observe()
     val dataStamp = remember(copy, catalogue, horizon, changes) { Any() }
     val personaId = settings.activePersonaPluginId
     val payment = settings.paymentMode // 107/1.1
@@ -226,9 +226,9 @@ fun LivingShell(vm: JarvisViewModel) {
         )
     }
     CoachingTriggers()
-    val choices = memory.choices.observe()
+    val choices = shell.choices.observe()
     // 86/3.1 go to where the pointed item stands, tint it for a while, then let go
-    val pointed = memory.pointAt.observe()
+    val pointed = shell.pointAt.observe()
     LaunchedEffect(pointed) {
         val id = pointed ?: return@LaunchedEffect
         val day = LivingData.reads.calendarDay(todayIso())
@@ -236,7 +236,7 @@ fun LivingShell(vm: JarvisViewModel) {
         backKeys = ""
         routeKey = (if (onCalendar) LivingRoute.Calendar else LivingRoute.Engage).key
         delay(7000)
-        memory.pointAt.value = null
+        shell.pointAt.value = null
     }
     // 86/3.3 the voice is told what is in front of them, as words
     LaunchedEffect(route, dataStamp) {
@@ -246,7 +246,7 @@ fun LivingShell(vm: JarvisViewModel) {
             LivingRoute.Para -> LivingData.reads.areaStatuses().map { it.title }
             else -> emptyList()
         }
-        memory.screenNow = "open: ${route.key}" + if (seen.isEmpty()) "" else ". On screen: " + seen.take(10).joinToString("; ")
+        shell.screenNow = "open: ${route.key}" + if (seen.isEmpty()) "" else ". On screen: " + seen.take(10).joinToString("; ")
     }
     // 86/3.5 the first look at a day with something missed gets one persona moment
     LaunchedEffect(Unit) {
@@ -470,7 +470,7 @@ fun LivingShell(vm: JarvisViewModel) {
             if (sourcesOpen) SourcesPane(personaId) { sourcesOpen = false }
             if (undoIds.isNotEmpty()) Box(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 190.dp)) {
                 LivingButton("Undo", primary = true) {
-                    undoIds.forEach { memory.undoChange(it) }
+                    undoIds.forEach { shell.undoChange(it) }
                     undoIds = emptyList()
                 }
             }
@@ -482,11 +482,11 @@ fun LivingShell(vm: JarvisViewModel) {
                         LivingButtons {
                             c.options.forEachIndexed { i, option ->
                                 LivingButton(option, primary = i == c.recommended, tone = if (i == c.recommended) LivingTone.GO else LivingTone.NEUTRAL) {
-                                    memory.choices.value = null
+                                    shell.choices.value = null
                                     if (OneJarvis.chat?.let { it.sendText(option); true } != true && !ActiveModeService.say(option)) vm.sendText(option)
                                 }
                             }
-                            LivingButton("Close") { memory.choices.value = null }
+                            LivingButton("Close") { shell.choices.value = null }
                         }
                     }
                 }

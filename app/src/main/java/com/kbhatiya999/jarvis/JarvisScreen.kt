@@ -22,13 +22,13 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.kbhatiya999.jarvis.core.ActiveMode
 import com.kbhatiya999.jarvis.core.HourRange
 import com.kbhatiya999.jarvis.core.memory.AskWindows
-import com.kbhatiya999.jarvis.core.memory.MemorySettings
+import com.kbhatiya999.jarvis.core.app.AppChoices
 import com.kbhatiya999.jarvis.core.memory.Tuning
 import com.kbhatiya999.jarvis.core.memory.Weekly
 import com.kbhatiya999.jarvis.living.LocalLook
 
 /** 12/3.1 The limits that are on, in a few words ("no limits" when none is): for the Settings summary. */
-internal fun limitsLabel(settings: MemorySettings, active: ActiveMode): String {
+internal fun limitsLabel(settings: AppChoices, active: ActiveMode): String {
     val on = buildList {
         if (active.quietHours) add("quiet hours")
         if (active.cooldownSeconds > 0) add("wait ${active.cooldownSeconds / 60} min")
@@ -47,8 +47,8 @@ internal fun limitsLabel(settings: MemorySettings, active: ActiveMode): String {
 fun SpeakUpScreen(vm: JarvisViewModel) {
     val look = LocalLook.current
     val context = LocalContext.current
-    val memory = vm.jarvis.memory
-    val settings = memory.settings.live()
+    val shell = vm.jarvis.app.shell
+    val settings = vm.jarvis.app.choices.live()
     val active = vm.jarvis.active
     val activeSwitch = rememberActiveSwitch(vm)
     val gate = rememberPreflightGate(vm)
@@ -72,8 +72,8 @@ fun SpeakUpScreen(vm: JarvisViewModel) {
 
         Group("Reaching you") {
             GroupNote("Out loud needs Active mode (the icon in the chat bar, or Voice). With it off, Jarvis still looks around and plans, and a notification lets you answer.")
-            GroupActions { QuietMenu(memory, clock::describe) }
-            PrefRow("Next look around", memory.nextWake.observe()?.let { clock.describe(it.at) } ?: if (settings.proactive) "Not armed yet" else "Jarvis waits until you ask", onClick = { vm.open("now", "jarvis") }, last = true) {
+            GroupActions { QuietMenu(shell, settings, clock::describe) }
+            PrefRow("Next look around", shell.nextWake.observe()?.let { clock.describe(it.at) } ?: if (settings.proactive) "Not armed yet" else "Jarvis waits until you ask", onClick = { vm.open("now", "jarvis") }, last = true) {
                 AppButton("Test now", ButtonKind.Text) { ActiveModeService.test(context) }
             }
         }
@@ -117,13 +117,13 @@ fun SpeakUpScreen(vm: JarvisViewModel) {
  */
 @Composable
 fun CoachingLimitsScreen(vm: JarvisViewModel) {
-    val memory = vm.jarvis.memory
-    val settings = memory.settings.live()
+    val shell = vm.jarvis.app.shell
+    val settings = vm.jarvis.app.choices.live()
     val clock = vm.jarvis.agent.clock
     var briefNote by remember { mutableStateOf<String?>(null) }
-    val week = memory.weeklyReport()
+    val week = shell.weeklyReport()
     val weekLines = Weekly.lines(week)
-    val adherence = memory.adherenceLines()
+    val adherence = shell.adherenceLines()
     val counted = "Counted from what Jarvis raised and how you answered. A kind of thing you rarely answer in a part of the day waits for the digest there; one you usually answer may speak. It needs ${Tuning.MIN_SAMPLE} answers before it changes anything."
 
     Page("Limits", onBack = { vm.closeScreen() }) {
@@ -138,7 +138,7 @@ fun CoachingLimitsScreen(vm: JarvisViewModel) {
             GroupNote(counted)
         }
 
-        val asks = memory.currentWorkingSet()?.askWindows
+        val asks = shell.currentWorkingSet()?.askWindows
         Group("Ask windows") {
             val said = asks?.let { AskWindows.lines(it) }.orEmpty()
             if (said.isNotEmpty()) said.forEachIndexed { i, line ->
@@ -178,7 +178,7 @@ fun TalkingScreen(vm: JarvisViewModel) {
     val look = LocalLook.current
     val context = LocalContext.current
     val active = vm.jarvis.active
-    vm.jarvis.memory.settings.live()
+    vm.jarvis.app.choices.live()
     // 72/1.3 Observe live accessibility state instead of reading once on resume.
     val watcherOn = rememberA11yOn()
 

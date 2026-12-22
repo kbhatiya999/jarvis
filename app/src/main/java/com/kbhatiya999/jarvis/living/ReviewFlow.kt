@@ -29,15 +29,15 @@ private val STAGES = listOf("Get clear", "Get current", "Get creative")
 @Composable
 fun ReviewPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifier) {
     val look = LocalLook.current
-    val memory = vm.jarvis.memory
+    val review = vm.jarvis.app.review
     val clock = vm.jarvis.agent.clock
     val scope = rememberCoroutineScope()
-    val ws = memory.workingSet.observe()
-    val cat = memory.catalogue.observe()
-    val hz = memory.horizon.observe()
-    val ch = memory.changes.entries.observe()
-    memory.settings.live()
-    val dayMode = memory.currentDayMode()
+    val ws = review.workingSet.observe()
+    val cat = review.catalogue.observe()
+    val hz = review.horizon.observe()
+    val ch = review.changes.observe()
+    vm.jarvis.app.choices.live()
+    val dayMode = review.currentDayMode()
     var stage by rememberSaveable { mutableIntStateOf(0) }
     var showAll by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
@@ -45,18 +45,18 @@ fun ReviewPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
     var weekly by remember { mutableStateOf<Reviews.Due?>(null) }
     var planning by remember { mutableStateOf(false) }
 
-    val cards = remember(tick, ws, cat, ch) { memory.decideCards() }
-    val gaps = remember(tick, ws, cat, ch, dayMode) { memory.readinessItems() }
-    val stale = remember(tick, ws, cat, ch) { memory.staleClarifyItems() }
-    val overdue = remember(tick, ws, cat, ch) { memory.staleUndatedNudges() }
-    val areas = remember(tick, ws, cat, ch) { memory.areaHealth() }
-    val stages = remember(tick, ws, cat, hz, ch) { memory.weeklyReviewStages() }
+    val cards = remember(tick, ws, cat, ch) { review.decideCards() }
+    val gaps = remember(tick, ws, cat, ch, dayMode) { review.readinessItems() }
+    val stale = remember(tick, ws, cat, ch) { review.staleClarifyItems() }
+    val overdue = remember(tick, ws, cat, ch) { review.staleUndatedNudges() }
+    val areas = remember(tick, ws, cat, ch) { review.areaHealth() }
+    val stages = remember(tick, ws, cat, hz, ch) { review.weeklyReviewStages() }
     val waiting = ws?.waitingFor.orEmpty()
-    val someday = remember(tick, cat, ch) { memory.futureLog() }
-    val plan = remember(tick, ws, cat, hz, ch) { memory.lookaheadPlan(14) }
-    val warnings = remember(tick, ws, cat, hz, ch) { memory.lookaheadWarnings(14) }
-    val stalled = remember(tick, cat, ch) { memory.stalledProjects() }
-    val audit = remember(tick, cat, ch) { memory.auditMarkedItems() }
+    val someday = remember(tick, cat, ch) { review.futureLog() }
+    val plan = remember(tick, ws, cat, hz, ch) { review.lookaheadPlan(14) }
+    val warnings = remember(tick, ws, cat, hz, ch) { review.lookaheadWarnings(14) }
+    val stalled = remember(tick, cat, ch) { review.stalledProjects() }
+    val audit = remember(tick, cat, ch) { review.auditMarkedItems() }
 
     fun say(text: String) { note = text; tick++ }
     fun run(action: suspend () -> String) { scope.launch { say(action()) } }
@@ -92,7 +92,7 @@ fun ReviewPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
                 if (stale.isNotEmpty()) LivingCard {
                     kicker("Stale, unfiled items (${stale.size})")
                     stale.take(5).forEach { e -> item(e.id, e.title, listOfNotNull(codeTag(e.code, e.id), e.originQuote, e.auditReason).joinToString(" · "), e.visibility == "normal") }
-                    LivingButtons { LivingButton("Archive stale") { say(memory.archiveStaleItems(stale)) } }
+                    LivingButtons { LivingButton("Archive stale") { say(review.archiveStaleItems(stale)) } }
                 }
                 if (audit.isNotEmpty()) LivingCard {
                     kicker("Marked for audit (${audit.size})")
@@ -102,7 +102,7 @@ fun ReviewPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
             1 -> {
                 LivingCard {
                     kicker("Day mode")
-                    LivingChips(DayMode.entries.map { it to it.label }, { it == dayMode }) { say(memory.setDayMode(it)) }
+                    LivingChips(DayMode.entries.map { it to it.label }, { it == dayMode }) { say(review.setDayMode(it)) }
                 }
                 if (gaps.isNotEmpty()) LivingCard {
                     kicker("Routine and alignment gaps (${gaps.size})")
@@ -121,11 +121,11 @@ fun ReviewPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
                         item(gap.itemId, gap.title, listOfNotNull(label, codeTag(gap.code, gap.itemId), gap.openingLine).joinToString(" · "), gap.visibility == "normal")
                         LivingButtons {
                             if (gap.kind == AttentionKind.ESSENTIAL_UNSET) {
-                                LivingButton("Essential") { run { memory.dispatchDirectEssential(gap, true) } }
-                                LivingButton("Flexible") { run { memory.dispatchDirectEssential(gap, false) } }
+                                LivingButton("Essential") { run { review.dispatchDirectEssential(gap, true) } }
+                                LivingButton("Flexible") { run { review.dispatchDirectEssential(gap, false) } }
                             } else {
-                                LivingButton("Coach by voice") { say(memory.pitchAttentionByVoice(gap)) }
-                                LivingButton("Fix in Gemini") { say(memory.dispatchAttentionFix(gap, "Resolve this ${label.lowercase()} item cleanly: ${gap.openingLine}")) }
+                                LivingButton("Coach by voice") { say(review.pitchAttentionByVoice(gap)) }
+                                LivingButton("Fix in Gemini") { say(review.dispatchAttentionFix(gap, "Resolve this ${label.lowercase()} item cleanly: ${gap.openingLine}")) }
                             }
                         }
                     }
@@ -136,8 +136,8 @@ fun ReviewPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
                     overdue.forEach { e ->
                         item(e.id, e.title, listOfNotNull(codeTag(e.code, e.id), e.nudgeMs?.let { "Nudge: ${clock.describe(it)}" }, e.home).joinToString(" · "), e.visibility == "normal")
                         LivingButtons {
-                            LivingButton("→ Week") { run { memory.setHorizon(e.id, "week").text } }
-                            LivingButton("→ Future") { run { memory.setHorizon(e.id, "future").text } }
+                            LivingButton("→ Week") { run { review.setHorizon(e.id, "week").text } }
+                            LivingButton("→ Future") { run { review.setHorizon(e.id, "future").text } }
                         }
                     }
                 }
@@ -147,30 +147,30 @@ fun ReviewPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
                     waiting.forEach { w ->
                         val who = w.person?.let { "waiting on $it" } ?: w.waitingOn.takeIf { it.isNotBlank() }
                         item(w.id, w.title, listOfNotNull(codeTag(w.code, w.id), who, w.wakeMs?.let { "follow up ${clock.describe(it)}" }).joinToString(" · "))
-                        LivingButtons { LivingButton("Received") { run { memory.tick(Candidate(w.id, "deadline", w.title, w.wakeMs, w.visibility)).text } } }
+                        LivingButtons { LivingButton("Received") { run { review.tick(Candidate(w.id, "deadline", w.title, w.wakeMs, w.visibility)).text } } }
                     }
                 }
                 LivingCard {
                     kicker("Next 14 days")
                     ws?.appointments.orEmpty().forEach { a ->
-                        val time = a.atMs?.let { clock.describe(it) + (a.endMs?.takeIf { e -> e > it }?.let { e -> "–${memory.hhmmOf(e)}" } ?: "") }
+                        val time = a.atMs?.let { clock.describe(it) + (a.endMs?.takeIf { e -> e > it }?.let { e -> "–${review.hhmmOf(e)}" } ?: "") }
                         LivingRow(a.title, listOfNotNull(codeTag(a.code, a.id), time).joinToString(" · ").ifBlank { null }, null, a.id?.let { id -> { host.open(LivingRoute.Item(id)) } })
                     }
                     if (plan == null) small("Tap Read to load upcoming dates.")
                     else plan.days.forEach { d ->
                         val dated = d.items.filter { it.kind == Lookahead.ItemKind.DEADLINE || it.kind == Lookahead.ItemKind.OVERDUE || it.kind == Lookahead.ItemKind.STEP }
                         if (dated.isNotEmpty()) {
-                            Text(memory.dayName(d.day), style = LivingType.body, color = look.text)
+                            Text(review.dayName(d.day), style = LivingType.body, color = look.text)
                             dated.forEach { small("${if (it.kind == Lookahead.ItemKind.STEP) "Nudge" else if (it.hard) "Due (firm)" else "Target"}: ${it.title}") }
                         }
                     }
-                    warnings.forEach { (day, flag) -> small("${memory.dayName(day)} · ${flag.kind.noun}: ${flag.text}", true) }
+                    warnings.forEach { (day, flag) -> small("${review.dayName(day)} · ${flag.kind.noun}: ${flag.text}", true) }
                 }
                 if (stalled.isNotEmpty()) LivingCard {
                     kicker("Stalled projects (${stalled.size})")
                     stalled.forEach { p ->
                         item(p.id, p.title, listOfNotNull(codeTag(p.code, p.id), p.dueMs?.let { "Due ${clock.describe(it)}" }, "needs a next step").joinToString(" · "))
-                        LivingButtons { LivingButton("+ Active") { run { memory.setHorizon(p.id, "today").text } } }
+                        LivingButtons { LivingButton("+ Active") { run { review.setHorizon(p.id, "today").text } } }
                     }
                 }
             }
@@ -181,8 +181,8 @@ fun ReviewPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
                     someday.forEach { e ->
                         item(e.id, e.title, listOfNotNull(codeTag(e.code, e.id), e.home).joinToString(" · "))
                         LivingButtons {
-                            LivingButton("+ Active") { run { memory.setHorizon(e.id, "today").text } }
-                            LivingButton("→ Week") { run { memory.setHorizon(e.id, "week").text } }
+                            LivingButton("+ Active") { run { review.setHorizon(e.id, "today").text } }
+                            LivingButton("→ Week") { run { review.setHorizon(e.id, "week").text } }
                         }
                     }
                 }
@@ -198,7 +198,7 @@ fun ReviewPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
                             a.reviewedMs?.let { "reviewed ${clock.describe(it)}" } ?: "never reviewed",
                         ).joinToString(" · ")
                         item(a.id, a.title, detail, a.visibility == "normal")
-                        LivingButtons { LivingButton("Mark reviewed") { run { memory.markAreaReviewed(a.id, "review").text } } }
+                        LivingButtons { LivingButton("Mark reviewed") { run { review.markAreaReviewed(a.id, "review").text } } }
                     }
                     LivingButtons { LivingButton("All lists") { host.open(LivingRoute.Engage) } }
                 }
@@ -209,24 +209,24 @@ fun ReviewPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
             LivingButtons {
                 LivingButton("Start review", primary = true) {
                     val due = weekly
-                    if (due != null) memory.startReview(due) { note = it } else memory.startPlanWeek { note = it }
+                    if (due != null) review.startReview(due) { note = it } else review.startPlanWeek { note = it }
                     planning = false
                     say("Review queued for Gemini.")
                 }
-                LivingButton("Weekly Review in Gemini") { planning = false; note = "Opening Gemini…"; run { memory.handOffPlan("week") } }
+                LivingButton("Weekly Review in Gemini") { planning = false; note = "Opening Gemini…"; run { review.handOffPlan("week") } }
                 LivingButton("Close") { planning = false }
             }
         }
         LivingButtons {
             if (stage > 0) LivingButton("Previous") { stage -= 1 }
             if (stage < 2) LivingButton("Next stage", primary = true) { stage += 1 } else LivingButton("Finish", primary = true) { planning = true }
-            LivingButton("Run Graph Audit") { note = "Opening Gemini…"; run { memory.handOffPlan("audit") } }
+            LivingButton("Run Graph Audit") { note = "Opening Gemini…"; run { review.handOffPlan("audit") } }
             LivingButton("Read") {
                 note = "Reading…"
                 scope.launch {
-                    memory.refreshWorkingSet()
-                    memory.refreshCatalogueIfStale(force = true)
-                    memory.refreshHorizonIfStale(force = true)
+                    review.refreshWorkingSet()
+                    review.refreshCatalogueIfStale(force = true)
+                    review.refreshHorizonIfStale(force = true)
                     say("Updated.")
                 }
             }
@@ -238,7 +238,7 @@ fun ReviewPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
 @Composable
 private fun DecideRow(vm: JarvisViewModel, host: LivingHost, card: Decide.Card, onWeekly: (Reviews.Due) -> Unit, say: (String) -> Unit) {
     val look = LocalLook.current
-    val memory = vm.jarvis.memory
+    val review = vm.jarvis.app.review
     val clock = vm.jarvis.agent.clock
     val scope = rememberCoroutineScope()
     @Composable fun title(text: String) = Text(text, style = LivingType.body, color = look.text)
@@ -247,38 +247,38 @@ private fun DecideRow(vm: JarvisViewModel, host: LivingHost, card: Decide.Card, 
         Decide.Kind.MIGRATE -> card.migrating?.let { m ->
             title(m.title); why(card.why)
             LivingButtons {
-                LivingButton("Keep") { say(memory.decideMigration(m, Decide.MigrationChoice.KEEP)) }
-                LivingButton("Future log") { say(memory.decideMigration(m, Decide.MigrationChoice.FUTURE) { say(it) }) }
-                LivingButton("Let go") { say(memory.decideMigration(m, Decide.MigrationChoice.DROP) { say(it) }) }
+                LivingButton("Keep") { say(review.decideMigration(m, Decide.MigrationChoice.KEEP)) }
+                LivingButton("Future log") { say(review.decideMigration(m, Decide.MigrationChoice.FUTURE) { say(it) }) }
+                LivingButton("Let go") { say(review.decideMigration(m, Decide.MigrationChoice.DROP) { say(it) }) }
             }
         }
         Decide.Kind.NEEDS_YOU -> card.climbCard?.let { c ->
             title(c.title); why(c.line(clock::describe))
             LivingButtons {
-                LivingButton("Done") { scope.launch { say(memory.tick(Candidate(c.id, "deadline", c.title, c.dueMs, "normal")).text) } }
-                LivingButton("Later") { memory.cardLater(c.id); say("Deferred for later.") }
+                LivingButton("Done") { scope.launch { say(review.tick(Candidate(c.id, "deadline", c.title, c.dueMs, "normal")).text) } }
+                LivingButton("Later") { review.cardLater(c.id); say("Deferred for later.") }
             }
         }
         Decide.Kind.STUCK -> card.stuckCard?.let { c ->
             title(c.title); why(c.line(clock::describe))
             LivingButtons {
-                LivingButton(Stuck.Exit.DONE.label) { scope.launch { say(memory.stuckExit(c, Stuck.Exit.DONE)) } }
-                LivingButton(Stuck.Exit.KEEP.label) { scope.launch { say(memory.stuckExit(c, Stuck.Exit.KEEP)) } }
+                LivingButton(Stuck.Exit.DONE.label) { scope.launch { say(review.stuckExit(c, Stuck.Exit.DONE)) } }
+                LivingButton(Stuck.Exit.KEEP.label) { scope.launch { say(review.stuckExit(c, Stuck.Exit.KEEP)) } }
             }
         }
         Decide.Kind.REVIEW -> card.reviewDue?.let { r ->
             title(r.title); why(r.why); card.skipNote?.let { why(it) }
             LivingButtons {
                 LivingButton("Start") {
-                    if (r.kind == Reviews.Kind.WEEK) onWeekly(r) else { memory.startReview(r) { say(it) }; say("The review is queued.") }
+                    if (r.kind == Reviews.Kind.WEEK) onWeekly(r) else { review.startReview(r) { say(it) }; say("The review is queued.") }
                 }
-                LivingButton("Not now") { say(memory.reviewNotNow(r)) }
+                LivingButton("Not now") { say(review.reviewNotNow(r)) }
             }
         }
         Decide.Kind.SUGGESTION -> card.suggestion?.let { s ->
             title(s.title); why(s.evidence)
             s.sayPhrases.forEach { why("You can say: “$it”") }
-            LivingButtons { LivingButton("Not now") { say(memory.suggestionNotNow(s)) } }
+            LivingButtons { LivingButton("Not now") { say(review.suggestionNotNow(s)) } }
         }
         Decide.Kind.KEPT -> card.digestItem?.let { d -> title(d.title); why(card.why) }
     }

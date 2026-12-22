@@ -28,12 +28,12 @@ import com.kbhatiya999.jarvis.living.LocalLook
 /** Watches what the queue view reads, so the pill and the sheet redraw when the queue changes. */
 @Composable
 internal fun observeQueue(vm: JarvisViewModel): QueueView.View {
-    val memory = vm.jarvis.memory
-    memory.settings.live()
-    memory.changes.entries.observe()
-    memory.workingSet.observe()
-    memory.queue.failed.observe()
-    return memory.queueView()
+    val queue = vm.jarvis.app.queue
+    vm.jarvis.app.choices.live()
+    queue.changes.observe()
+    queue.workingSet.observe()
+    queue.queue.failed.observe()
+    return queue.queueView()
 }
 
 /**
@@ -43,9 +43,9 @@ internal fun observeQueue(vm: JarvisViewModel): QueueView.View {
 @Composable
 fun QueueSheet(vm: JarvisViewModel, onClose: () -> Unit) {
     val look = LocalLook.current
-    val memory = vm.jarvis.memory
+    val queue = vm.jarvis.app.queue
     val view = observeQueue(vm)
-    val actionLabel = memory.settings.activePersonaPlugin().uiCopy?.queueActionLabel ?: "Process"
+    val actionLabel = vm.jarvis.app.choices.activePersonaPlugin().uiCopy?.queueActionLabel ?: "Process"
     Column(Modifier.fillMaxWidth().well(0.dp)) {
         com.kbhatiya999.jarvis.living.LayerTag(com.kbhatiya999.jarvis.living.Layer.IN_TRAY, Modifier.padding(start = 16.dp, top = 12.dp))
         HorizontalDivider(color = look.line, thickness = 0.7.dp)
@@ -75,8 +75,8 @@ fun QueueSheet(vm: JarvisViewModel, onClose: () -> Unit) {
                     Text("${e.kind.label}: ${e.text}", fontSize = 13.sp, color = look.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
                     if (e.age.isNotEmpty()) Text(e.age, fontSize = 12.sp, color = look.muted)
                     when (e.action) {
-                        QueueView.Action.DROP -> AppButton("Drop", ButtonKind.Text, compact = true) { memory.dropWaiting(e.id) }
-                        QueueView.Action.UNDO -> AppButton("Undo", ButtonKind.Text, compact = true) { memory.undoChange(e.id) }
+                        QueueView.Action.DROP -> AppButton("Drop", ButtonKind.Text, compact = true) { queue.dropWaiting(e.id) }
+                        QueueView.Action.UNDO -> AppButton("Undo", ButtonKind.Text, compact = true) { queue.undoChange(e.id) }
                         QueueView.Action.NONE -> {}
                     }
                 }

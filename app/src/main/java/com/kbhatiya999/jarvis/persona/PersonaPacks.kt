@@ -1,7 +1,7 @@
 package com.kbhatiya999.jarvis.persona
 
 import android.content.Context
-import com.kbhatiya999.jarvis.core.memory.MemorySettings
+import com.kbhatiya999.jarvis.core.app.AppChoices
 import com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry
 import com.kbhatiya999.jarvis.core.persona.pack.PackAsset
 import com.kbhatiya999.jarvis.core.persona.pack.PackManifest
@@ -41,7 +41,7 @@ object PersonaPacks {
     }
 
     /** Call after every install and removal; a removed pack that was active falls back to the default persona. */
-    fun sync(context: Context, settings: MemorySettings) {
+    fun sync(context: Context, settings: AppChoices) {
         val store = PersonaPackStore(context)
         settings.installedPackPersonas = store.list().map { m -> PackPersona.json(m, PersonaPluginRegistry.builtIn.firstOrNull { it.id == m.id }) }
         if (settings.activePersonaPlugin().id != settings.activePersonaPluginId) settings.activePersonaPluginId = PersonaPluginRegistry.DEFAULT_ID
