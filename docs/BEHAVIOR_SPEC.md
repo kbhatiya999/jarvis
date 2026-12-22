@@ -161,3 +161,9 @@ These override anything above about unprompted talks.
 - A plan changed elsewhere (appointment today added, moved, cancelled; hard deadline added or brought forward): one bundled notice, at most 5 a day,
   none in quiet hours, none for the person's own edits.
 - The strip offers the first next action not passed over. **Start** puts it in today's focus. The third **Not this** asks smaller, blocked or drop.
+
+## Reminder card (`112/1.1`)
+
+A reminder notice also shows a card over the app in use, with one stored persona combo; combos take turns. No card in Payment mode, on a
+locked or dark screen, without the "over other apps" permission, or with no stored pictures or videos. Its sound is held back by the
+speak-up gate (call, Do Not Disturb, silent, "Notifications only", headphones rule), by Quiet, a ringer not on ring, or other audio.

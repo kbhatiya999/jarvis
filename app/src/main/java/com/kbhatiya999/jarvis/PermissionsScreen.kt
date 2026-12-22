@@ -169,6 +169,14 @@ fun PermissionsScreen(vm: JarvisViewModel) {
                 },
             )
             PermissionRow(
+                title = "Show over other apps",
+                detail = "The reminder card with your persona. Some payment apps object while this is on",
+                on = ReminderCard.allowed(context),
+                onClick = {
+                    context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + context.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                },
+            )
+            PermissionRow(
                 title = "Battery unrestricted",
                 detail = "Keeps Active mode and wake listeners running in the background",
                 on = status.batteryUnrestricted,

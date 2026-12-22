@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- 112/1.1 The reminder card only: a window while a reminder shows, never in Payment mode. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Notice when the network comes back, to send memory writes that waited. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Timed reminders fire on time: granted on install to reminder apps (Android 13+); Android 12 uses the other. -->

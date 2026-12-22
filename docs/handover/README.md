@@ -85,4 +85,4 @@ This folder holds numbered plans currently in progress under `AGENTS.md`. Histor
 | [110-settings-unmade.md](110-settings-unmade.md) | Settings unmade and redrawn: fixed defaults (`110/1.1`), merged settings (`110/1.2`), new landing and screens (`110/2.1`), Stealth removed (`110/3.1`), a catch-up draft (`110/4.1F`). |
 | [111-say-it.md](111-say-it.md) | Persona Studio step 8, Say it: type a line and hear it in any exported or brought-in Piper voice (`111/1.1`). |
 | [111-say-it.md](111-say-it.md) | Voice converter ONNX export for the phone (stopgap, not run): `export_rvc_onnx.py`, Studio/Bruno/Tilt `voice-rvc` and `voice-rvc-push` (`111/1.7`). |
-
+| [112-reminder-card.md](112-reminder-card.md) | Reminders show a card over other apps with a stored persona picture, clip and voice (`112/1.1`). |

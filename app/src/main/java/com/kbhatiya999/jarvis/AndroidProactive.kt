@@ -42,7 +42,12 @@ import kotlinx.coroutines.runBlocking
 class AndroidProactive(private val context: Context) : ProactiveHost {
     override val asksFirst: Boolean get() = true
 
-    override fun senses(): Senses {
+    override fun senses(): Senses = read(needActive = true)
+
+    /** 112/1.1 The same facts for the reminder card, which does not need active mode. */
+    fun sensesForCard(): Senses = read(needActive = false)
+
+    private fun read(needActive: Boolean): Senses {
         val audio = context.getSystemService(AudioManager::class.java)
         val nm = context.getSystemService(NotificationManager::class.java)
         val locked = context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
@@ -65,7 +70,7 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
         val speakerOk = AndroidPlatform.jarvis(context).active.speakWithoutHeadphones
         val aloudAtAll = AndroidPlatform.jarvis(context).active.speakAloud.aloudAtAll
         val whyNot = when {
-            !ActiveModeService.running -> "active mode is off"
+            needActive && !ActiveModeService.running -> "active mode is off"
             ringing -> "the phone is ringing"
             call -> "on a call"
             dnd -> "Do Not Disturb is on"
@@ -193,6 +198,7 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
         actions.forEach { b.addAction(it) }
         try {
             nm.notify(id, b.build())
+            if (allowFullScreenStage) ReminderCard.show(context, title, text) // 112/1.1 over other apps while the phone is in use
         } catch (e: SecurityException) {
             JarvisLog.w("Proactive", "notifications are not allowed", e)
         }

@@ -198,7 +198,7 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
             if (paymentWatched) return
             paymentWatched = true
             payment = jarvis.memory.settings.paymentMode
-            jarvis.memory.settings.changes.watch { payment = jarvis.memory.settings.paymentMode }
+            jarvis.memory.settings.changes.watch { payment = jarvis.memory.settings.paymentMode; if (payment) ReminderCard.dismiss() }
         }
 
         /** 107/1.1 For code that has only a [Context]: reads the setting itself (cheap), so it is right even before the platform is set up. */

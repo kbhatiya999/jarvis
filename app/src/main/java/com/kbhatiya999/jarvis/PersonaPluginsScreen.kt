@@ -378,6 +378,9 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    AppButton("Preview reminder card", ButtonKind.Done, compact = true) {
+                        ReminderCard.show(context, "Call the dentist", "Due at 4 pm")?.let { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_LONG).show() }
+                    }
                     AppButton("Preview Full-Screen Stage Alert", ButtonKind.Done, compact = true) {
                         val headline = when (selectedPurpose) {
                             PersonaGifPurpose.URGENCY_NUDGE -> "Hard Deadline Approaching!"

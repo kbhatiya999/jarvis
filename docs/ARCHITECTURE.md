@@ -62,3 +62,6 @@ One shell, `app/src/main/java/com/kbhatiya999/jarvis/living/LivingShell.kt`; **C
 `:app` (Android) and the iOS app use `:shared`, the umbrella: memory, tools and `Jarvis`. Behind it: `:core-coach` (pure engines),
 `:core-voice` (the Gemini Live session, `LiveSession`, which reaches the app only through `VoiceHost` and `VoiceTools`), `:core-memory`,
 `:core-persona`, `:freellm`. The voice tool handlers stay in `:shared` with the memory they write to.
+
+**Reminder card (`112/1.1`).** A window over other apps (`app/ReminderCard.kt`), shown with a reminder notice. What it can show is decided
+in `core-persona` (`PersonaCombos`); it reads the stored persona assets and writes nothing to memory.

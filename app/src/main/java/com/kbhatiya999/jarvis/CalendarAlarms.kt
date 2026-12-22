@@ -131,6 +131,7 @@ object CalendarAlarms {
             .setAutoCancel(true)
             .build()
         nm.notify(id.hashCode(), notification)
+        ReminderCard.show(context, parts[2], parts[1]) // 112/1.1
     }
 
     /** After a restart or a clock change Android has dropped the alarms: set the saved ones again. */

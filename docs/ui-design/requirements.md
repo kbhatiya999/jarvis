@@ -210,6 +210,12 @@ Current commitments only. **Someday never appears here.**
   Coach-written lines are labelled "Jarvis coach line, not a quote". Never song lyrics.
 - Packs: bundled pack at most 5 MB, imported packs up to 300 MB.
 
+### 9b. Reminder card over other apps (owner, 2026-12-22; `112/1.1`)
+
+- A reminder shows a card at the top of the screen: one stored persona moment (picture with recording, video, or picture with a spoken
+  line), the reminder's words, and Snooze 15m, Open, Close. It leaves by itself.
+- Never in Payment mode or on a locked screen. Without sound when speaking up is held back; then it offers **Hear it**.
+
 ### 10a. Full-screen persona media (owner, 2026-12-14; not built yet, the code must leave room for it)
 
 - **Every persona, Default Jarvis included, can fill the whole screen** behind the work with its own moving media: video, animated GIF

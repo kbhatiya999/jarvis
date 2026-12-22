@@ -200,3 +200,9 @@ never meets a screen without controls. An installed pack with a built-in persona
 
 **Correction to ADR-024 (2026-12-22):** timed reminders were already never spoken before it: since 86/2.1 `ActiveModeService.speak` refuses
 them and they arrive as notifications. A requested quiet did not retire anything there.
+
+### ADR-025 · An overlay again, only while a reminder shows (`112/1.1`)
+
+Owner, 2026-12-22: reminders show over other apps with the persona. This partly reverses ADR-022, which removed all drawing over other
+apps because payment apps object to it. The window exists only while a reminder is on screen and never in Payment mode. The risk that
+remains: some payment apps object to the permission being granted at all, and it is the person's choice to grant it.
