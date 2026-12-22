@@ -386,11 +386,11 @@ internal suspend fun Memory.wakeNow(plan: WakePlan): com.kbhatiya999.jarvis.core
         val isPrivate = if (replay != null) ws?.intentions?.firstOrNull { it.aboutId == about }?.let { it.visibility != "normal" } == true
         else if (attentionPick != null) attentionPick.visibility != "normal"
         else spokenEntries.any { it.visibility != "normal" }
-        val voiceOk = !isPrivate || when (jarvis.active.privateAloud) {
-            com.kbhatiya999.jarvis.core.ActiveMode.PRIVATE_NEVER -> false
-            com.kbhatiya999.jarvis.core.ActiveMode.PRIVATE_HEADPHONES -> senses?.headphones == true
-            else -> true
-        }
+        val voiceOk = com.kbhatiya999.jarvis.core.VoicePolicy.privateVoiceOk(
+            isPrivate = isPrivate,
+            privateAloud = jarvis.active.privateAloud,
+            headphones = senses?.headphones == true,
+        )
         val talkTag = when {
             isMorning -> MORNING_TAG
             bandCheck != null -> BAND_END_TAG_PREFIX + bandCheck.band.wire

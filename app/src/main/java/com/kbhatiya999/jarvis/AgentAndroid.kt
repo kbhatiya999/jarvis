@@ -71,12 +71,20 @@ object AgentAndroid {
 private fun startTalkFromBackground(context: Context, o: com.kbhatiya999.jarvis.core.agent.Outcome.Speak): Boolean {
     if (ActiveModeService.running) return false // it refused for a reason (busy, quiet hours, silent): respect it
     if (!Settings(context).activeEnabled) return false
-    if (QuietMode.on(context)) return false // 92/3.34
-    if (!AndroidPlatform.jarvis(context).active.speakAloud.aloudAtAll) return false // 110/1.3
+    val ctx = VoiceSnapshot.of(context, needActive = false)
+    val kind = when {
+        o.source == com.kbhatiya999.jarvis.core.agent.TimedReminders.SOURCE -> com.kbhatiya999.jarvis.core.VoiceKind.TIMED_REMINDER
+        o.proactive -> com.kbhatiya999.jarvis.core.VoiceKind.PROACTIVE_TALK
+        else -> com.kbhatiya999.jarvis.core.VoiceKind.AGENT_REPLY
+    }
+    val decision = com.kbhatiya999.jarvis.core.VoicePolicy.decide(
+        com.kbhatiya999.jarvis.core.VoiceRequest(kind, voiceOk = o.voiceOk),
+        ctx,
+    )
+    if (!decision.allowed) return false // 116/1.1 ask first, voiceOk, quiet, notifications only
     if (!AppWatcher.isEnabled(context)) return false
-    if (context.getSystemService(android.os.PowerManager::class.java)?.isInteractive != true) return false
-    val locked = context.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
-    if (locked && !Settings(context).speakWhenLocked) return false
+    if (!ctx.screenOn) return false
+    if (ctx.locked && !ctx.speakWhenLocked) return false
     return try {
         context.startActivity(Intent(context, TalkActivity::class.java).putExtra(TalkActivity.EXTRA_CONTEXT, o.fallbackText).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         com.kbhatiya999.jarvis.core.JarvisLog.i("Agent", "started the talk from the background (${o.source})")
