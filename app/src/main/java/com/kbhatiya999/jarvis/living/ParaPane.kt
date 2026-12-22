@@ -42,7 +42,6 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun ParaPane(host: LivingHost, modifier: Modifier = Modifier, openFolder: String? = null) {
     val look = LocalLook.current
-    val stealth = LocalStealth.current
     val stamp = LocalDataStamp.current
     val names = Pillar.entries.map { it.label }
     val pages = rememberSwipePages(names)
@@ -96,19 +95,17 @@ fun ParaPane(host: LivingHost, modifier: Modifier = Modifier, openFolder: String
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(safe(f.title), style = LivingType.body, color = look.text)
-                                if (!stealth) {
-                                    // 92/3.24 + 92/3.31 Archive folders use only paused / done / dropped / archived
-                                    val archiveBadge = if (pillar == Pillar.ARCHIVE) when (f.status) {
-                                        "waiting", "paused" -> "paused"
-                                        "done" -> "done"
-                                        "dropped", "declined", "lapsed" -> "dropped"
-                                        else -> "archived"
-                                    } else null
-                                    val sub = listOfNotNull(f.standard?.let { "Standard: $it" }, "${f.notes} notes".takeIf { f.notes > 0 }, "${f.links} links".takeIf { f.links > 0 }, archiveBadge).joinToString(" · ")
-                                    if (sub.isNotEmpty()) Text(sub, style = LivingType.small, color = look.muted)
-                                    f.pending?.let { Text(it, style = LivingType.small, color = look.amber) }
-                                }
+                                Text(f.title, style = LivingType.body, color = look.text)
+                                // 92/3.24 + 92/3.31 Archive folders use only paused / done / dropped / archived
+                                val archiveBadge = if (pillar == Pillar.ARCHIVE) when (f.status) {
+                                    "waiting", "paused" -> "paused"
+                                    "done" -> "done"
+                                    "dropped", "declined", "lapsed" -> "dropped"
+                                    else -> "archived"
+                                } else null
+                                val sub = listOfNotNull(f.standard?.let { "Standard: $it" }, "${f.notes} notes".takeIf { f.notes > 0 }, "${f.links} links".takeIf { f.links > 0 }, archiveBadge).joinToString(" · ")
+                                if (sub.isNotEmpty()) Text(sub, style = LivingType.small, color = look.muted)
+                                f.pending?.let { Text(it, style = LivingType.small, color = look.amber) }
                             }
                             LivingCompactButton("Move") { moving = f }
                         }
@@ -147,7 +144,7 @@ private fun FolderSheet(f: FolderRow, host: LivingHost, onMove: () -> Unit, onEx
     var text by remember { mutableStateOf("") }
     ParaSheet(onClose) {
         LayerTag(when (f.pillar) { Pillar.PROJECTS -> Layer.PROJECT; Pillar.AREAS -> Layer.AREA; else -> Layer.REFERENCE })
-        Text(safe(f.title), style = LivingType.title, color = look.text)
+        Text(f.title, style = LivingType.title, color = look.text)
         f.standard?.let { Text("Standard: $it", style = LivingType.body, color = look.muted) }
         if (items.isEmpty()) Text("No notes or links yet.", style = LivingType.small, color = look.muted)
         items.forEach { LivingRow(it.title, if (it.url != null) "link" else it.body?.take(80)) }
@@ -178,7 +175,7 @@ internal fun MoveSheet(f: FolderRow, onPick: (Pillar) -> Unit, onClose: () -> Un
     val look = LocalLook.current
     ParaSheet(onClose) {
         LayerTag(Layer.REFERENCE)
-        Text("Move ${safe(f.title)} to", style = LivingType.title, color = look.text)
+        Text("Move ${f.title} to", style = LivingType.title, color = look.text)
         LivingButtons {
             Pillar.entries.forEach { p ->
                 if (p == f.pillar) LivingCompactButton("${p.label} · here") {} // the current pillar cannot be picked
@@ -199,10 +196,10 @@ private fun ExtractSheet(f: FolderRow, host: LivingHost, onClose: () -> Unit) {
     ParaSheet(onClose) {
         LayerTag(Layer.PROJECT)
         Text("Complete and extract", style = LivingType.title, color = look.text)
-        Text("Keep anything reusable before ${safe(f.title)} goes to Archive. Each note can go to its own place.", style = LivingType.small, color = look.muted)
+        Text("Keep anything reusable before ${f.title} goes to Archive. Each note can go to its own place.", style = LivingType.small, color = look.muted)
         items.forEach { item ->
-            Text(safe(item.title), style = LivingType.body, color = look.text)
-            LivingChips(listOf<Pair<String?, String>>(null to "Leave in folder") + targets.map { it.id to "${it.pillar.label}: ${safe(it.title)}" }, { it == keep[item.id] }) { to ->
+            Text(item.title, style = LivingType.body, color = look.text)
+            LivingChips(listOf<Pair<String?, String>>(null to "Leave in folder") + targets.map { it.id to "${it.pillar.label}: ${it.title}" }, { it == keep[item.id] }) { to ->
                 keep = if (to == null) keep - item.id else keep + (item.id to to)
             }
         }

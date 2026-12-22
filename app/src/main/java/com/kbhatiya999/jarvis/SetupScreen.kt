@@ -208,6 +208,10 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
             Step(line("sign_in.instances")),
             Step(line("sign_in.inspect")),
             Step(line("sign_in.copy-the-mcp-url"), ready = { settings.mcpUrl.isNotBlank() }, checks = { listOf("MCP address pasted" to settings.mcpUrl.isNotBlank()) }) {
+                // 105/1.2 With a database address already saved, the connector address follows from it: fill it, do not ask.
+                androidx.compose.runtime.LaunchedEffect(Unit) {
+                    if (settings.mcpUrl.isBlank()) com.kbhatiya999.jarvis.core.memory.AuraCredentials.mcpUrlFor(settings.neo4jUrl)?.let { settings.mcpUrl = it }
+                }
                 var typed by remember { mutableStateOf(settings.mcpUrl) }
                 fun use(v: String) { typed = v; settings.mcpUrl = v.trim(); if (v.isNotBlank()) settings.connectionMode = ConnectionMode.OAUTH }
                 val clip = remember { clipboardAddress(context) }

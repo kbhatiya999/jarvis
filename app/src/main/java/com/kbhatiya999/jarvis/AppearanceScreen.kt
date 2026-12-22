@@ -49,14 +49,6 @@ fun AppearanceScreen(vm: JarvisViewModel) {
             Text("Motion", color = look.text, fontWeight = FontWeight.Medium)
             PrefChoice(listOf(com.kbhatiya999.jarvis.core.stage.MotionTier.FULL to "Full", com.kbhatiya999.jarvis.core.stage.MotionTier.REDUCED to "Reduced", com.kbhatiya999.jarvis.core.stage.MotionTier.STILL to "Still"), stageSettings.stageMotion) { stageSettings.stageMotion = it }
             Hint("Reduced is one short pulse. The phone's Remove animations setting and Battery Saver always make it Still.")
-            PrefSwitch("Stage sounds", if (stageSettings.stageSound) "Short sounds on stage cues; never during a call or a voice session" else "Off", stageSettings.stageSound) { stageSettings.stageSound = it }
-            PrefSwitch("Ambient motion", if (stageSettings.stageAmbient) "The persona keeps moving gently" else "Off: the persona moves only on a cue", stageSettings.stageAmbient, last = true) { stageSettings.stageAmbient = it }
-        }
-        // 84/1.1 how long a workspace switch shows the persona
-        Block("Reveal") {
-            Text("Reveal on a workspace switch", color = look.text, fontWeight = FontWeight.Medium)
-            PrefChoice(listOf("quick" to "Quick", "peek" to "Peek", "linger" to "Linger"), stageSettings.revealSpeed) { stageSettings.revealSpeed = it }
-            Hint("Opening the app, Done and Peek always show the persona for a moment. Tap the screen to skip. Stealth never opens the work layer.")
         }
         Block("Theme") {
             ThemeCard("Match the phone", "Light by day, dark at night", listOf(Themes.LIGHT, Themes.DARK), selected == Themes.SYSTEM, null) { ThemeStore.select(Themes.SYSTEM) }

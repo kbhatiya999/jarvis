@@ -246,14 +246,13 @@ interface LivingReads {
 fun syncBlocked(
     reads: LivingReads,
     status: SyncStatus? = null,
-    stealth: Boolean = false,
 ): String? {
     val attention = reads.listsAttention()
     val syncStatus = status ?: reads.calendarDay(todayIsoLocal()).status
     return when {
-        attention.authIssues.isNotEmpty() -> if (stealth) "sign in needed" else attention.authIssues.first().trim().ifEmpty { "sign in needed" }
-        syncStatus.signedOut || attention.signedOut -> if (stealth) "sign in needed" else "sign in via Settings"
-        !attention.skillWarning.isNullOrBlank() -> if (stealth) "skill setup needed" else attention.skillWarning.trim()
+        attention.authIssues.isNotEmpty() -> attention.authIssues.first().trim().ifEmpty { "sign in needed" }
+        syncStatus.signedOut || attention.signedOut -> "sign in via Settings"
+        !attention.skillWarning.isNullOrBlank() -> attention.skillWarning.trim()
         attention.failedWrites > 0 -> "${attention.failedWrites} failed sync${if (attention.failedWrites == 1) "" else "s"}"
         else -> null
     }

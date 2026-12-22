@@ -35,8 +35,8 @@ class GeminiHandOff(
     private val fillMode: () -> String = { "off" },
     /** 13/5.1: on the web, wait for Gemini's answer and show it in the chat (MemorySettings.geminiReadReply). */
     private val readReply: () -> Boolean = { false },
-    /** 13/6.2: in the Gemini app, switch a wrong account to [email] (MemorySettings.geminiSwitchAccount). */
-    private val switchAccount: () -> Boolean = { false },
+    /** 13/6.2: in the Gemini app, switch a wrong account to [email] (always on when an expected email is set and differs). */
+    private val switchAccount: () -> Boolean = { true },
     /** 13/6.3: in the Gemini app, start Gemini Live and say the request aloud (MemorySettings.geminiSpeakForMe). */
     private val speakForMe: () -> Boolean = { false },
     /** 14/10.2: go on when the Gemini app's account cannot be read (MemorySettings.geminiSendUnreadable; off: it types and leaves send to the person). */
@@ -46,6 +46,7 @@ class GeminiHandOff(
 ) : HandOffHost {
     /** 42/1.3 True when unlocked, interactive, not in DND, not in an active phone call, and foreground or BAL-exempt. */
     override fun canAutoLaunch(): Boolean {
+        if (AndroidPlatform.paymentOn(context)) return false // 107/1.1 Payment mode: nothing is read
         val pm = context.getSystemService(PowerManager::class.java)
         if (pm?.isInteractive != true) return false
         val km = context.getSystemService(KeyguardManager::class.java)
@@ -72,6 +73,9 @@ class GeminiHandOff(
     /** 34/1.4 The Gemini tab's Reconnect button: the web, the app in front, and the helper types and sends whatever the setting says. */
     override fun sendOnWeb(prompt: String): String = handOffImpl(prompt, interactive = true, GeminiTarget.WEB, forceSend = true, autoReturn = false)
 
+    /** 108/1.4 Types [prompt] into the Gemini app and presses send, whatever the fill setting says: the wake test asks Gemini to run the routine. */
+    fun sendInApp(prompt: String, account: String? = null): String = handOffImpl(prompt, interactive = true, GeminiTarget.APP, forceSend = true, autoReturn = false, account = account)
+
     override fun dispatchOnWeb(prompt: String, autoReturn: Boolean): String = handOffImpl(prompt, interactive = true, GeminiTarget.WEB, forceSend = true, autoReturn = autoReturn)
 
     override fun dispatchHandOff(prompt: String, interactive: Boolean, target: GeminiTarget, autoReturn: Boolean): String =
@@ -79,6 +83,7 @@ class GeminiHandOff(
 
     /** 54/1.2 Opens Gemini Skills in Chrome for the chosen account and runs Accessibility automation to delete (if present) and recreate [name]. */
     override fun recreateSkillOnWeb(name: String, description: String, instructions: String): String {
+        if (AndroidPlatform.paymentOn(context)) return PAYMENT_PAUSED // 107/1.1 Payment mode: nothing is read
         copyText(context, instructions, sensitive = false)
         return try {
             prepareForLaunch()
@@ -95,18 +100,22 @@ class GeminiHandOff(
     }
 
     /** 103/1.5 Opens Gemini Skills in Chrome and reads which of [names] are installed. */
-    override fun checkSkillsOnWeb(names: List<String>): String = try {
-        prepareForLaunch()
-        openInBrowser(context, GeminiLinks.skills(email()))
-        if (GeminiAccountWatcher.startSkillCheck(context, email(), names)) "Opening Gemini Skills in Chrome to read which skills are installed; stay on that page."
-        else "Opened Gemini Skills. Turn on \"Jarvis\" in Accessibility settings to read the list for you."
-    } catch (e: Exception) {
-        JarvisLog.w("HandOff", "could not open Gemini Skills", e)
-        "Gemini Skills would not open (${e.message})."
+    override fun checkSkillsOnWeb(names: List<String>): String {
+        if (AndroidPlatform.paymentOn(context)) return PAYMENT_PAUSED // 107/1.1 Payment mode: nothing is read
+        return try {
+            prepareForLaunch()
+            openInBrowser(context, GeminiLinks.skills(email()))
+            if (GeminiAccountWatcher.startSkillCheck(context, email(), names)) "Opening Gemini Skills in Chrome to read which skills are installed; stay on that page."
+            else "Opened Gemini Skills. Turn on \"Jarvis\" in Accessibility settings to read the list for you."
+        } catch (e: Exception) {
+            JarvisLog.w("HandOff", "could not open Gemini Skills", e)
+            "Gemini Skills would not open (${e.message})."
+        }
     }
 
     /** 103/1.3 Opens Gemini Skills in Chrome once and recreates every skill in [items], one after another. */
     override fun recreateSkillsOnWeb(items: List<HandOffHost.SkillItem>): String {
+        if (AndroidPlatform.paymentOn(context)) return PAYMENT_PAUSED // 107/1.1 Payment mode: nothing is read
         if (items.isEmpty()) return "There are no skills to recreate."
         copyText(context, items.first().instructions, sensitive = false)
         return try {
@@ -126,12 +135,14 @@ class GeminiHandOff(
 
     /** 46/1.2 Copies [prompt] to clipboard only without launching Gemini app or browser. */
     override fun copyOnly(prompt: String): String {
+        if (AndroidPlatform.paymentOn(context)) return PAYMENT_PAUSED // 107/1.1 Payment mode: nothing is read
         copyText(context, prompt, sensitive = true)
         JarvisLog.i("HandOff", "prompt copied only (${prompt.length} chars)")
         return "Copied to clipboard (${prompt.length} chars). Switch to Gemini, use Task mode, pick @jarvis if needed, paste and send."
     }
 
-    private fun handOffImpl(prompt: String, interactive: Boolean, target: GeminiTarget, forceSend: Boolean, autoReturn: Boolean = false): String {
+    private fun handOffImpl(prompt: String, interactive: Boolean, target: GeminiTarget, forceSend: Boolean, autoReturn: Boolean = false, account: String? = null): String {
+        if (AndroidPlatform.paymentOn(context)) return PAYMENT_PAUSED // 107/1.1 Payment mode: nothing is read
         if (target == GeminiTarget.APP && !installed(context)) return APP_MISSING
         copyText(context, prompt, sensitive = true) // 23/5.1: the person's own words: hidden from the clipboard preview, not shared to other devices
         // Lengths only: the prompt is the user's own words and stays out of the log.
@@ -141,7 +152,7 @@ class GeminiHandOff(
             return try {
                 prepareForLaunch()
                 context.startActivity(open)
-                val helper = armGemini(target, prompt, forceSend, autoReturn)
+                val helper = armGemini(target, prompt, forceSend, autoReturn, account)
                 if (forceSend) "Opening Gemini on the web." + appAccountNote(target) + helper else HandOff.INSTRUCTION + appAccountNote(target) + helper
             } catch (e: Exception) {
                 JarvisLog.w("HandOff", "could not open Gemini, falling back to notification", e)
@@ -159,6 +170,7 @@ class GeminiHandOff(
 
     /** "Ask Gemini" with nothing to copy: a new Gemini chat (the browser as the default Google user, or the app), or a notification that opens it when the app is not in front. */
     override fun openGemini(interactive: Boolean, target: GeminiTarget): String {
+        if (AndroidPlatform.paymentOn(context)) return PAYMENT_PAUSED // 107/1.1 Payment mode: nothing is read
         if (target == GeminiTarget.APP && !installed(context)) return APP_MISSING
         val open = target(target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (interactive) {
@@ -186,12 +198,12 @@ class GeminiHandOff(
      * After the Gemini app was opened (the person is in front of the phone): hand the helper its steps (switch to Task, type [prompt], press send when chosen, check the account). Returns what to add to the
      * line for the person: nothing when the helper runs or has nothing to do, or how to turn it on.
      */
-    private fun armGemini(t: GeminiTarget, prompt: String?, forceSend: Boolean = false, autoReturn: Boolean = false): String {
+    private fun armGemini(t: GeminiTarget, prompt: String?, forceSend: Boolean = false, autoReturn: Boolean = false, account: String? = null): String {
         if (!usesApp(t)) return if (autoReturn) armWeb(prompt, forceSend, autoReturn = true) else armWeb(prompt, forceSend)
-        val mode = GeminiDrive.Mode.of(fillMode())
+        val mode = if (forceSend) GeminiDrive.Mode.SEND else GeminiDrive.Mode.of(fillMode()) // 108/1.4 a test sends for itself
         val speak = speakForMe() && prompt != null
         val steps = GeminiDrive.plan(mode, hasPrompt = prompt != null, live = false, checkAccount = true, readReply = readReply(), speak = speak)
-        if (GeminiAccountWatcher.start(context, steps, prompt, email(), switchAccount = switchAccount(), sendUnreadable = sendUnreadable(), autoReturn = autoReturn)) return if (speak) " I will start Gemini Live and say it for you." else ""
+        if (GeminiAccountWatcher.start(context, steps, prompt, account ?: email(), switchAccount = account != null || switchAccount(), sendUnreadable = sendUnreadable(), autoReturn = autoReturn)) return if (speak) " I will start Gemini Live and say it for you." else ""
         return if ((mode != GeminiDrive.Mode.OFF || speak) && prompt != null) " To have it done for you, turn on \"Jarvis\" in Accessibility settings." else ""
     }
 
@@ -209,6 +221,7 @@ class GeminiHandOff(
 
     /** 14/9.1 Gemini opens (the app or Chrome, as [target] says) and the helper taps the microphone in its composer: dictation, not Gemini Live. */
     override fun micInGemini(target: GeminiTarget): String {
+        if (AndroidPlatform.paymentOn(context)) return PAYMENT_PAUSED // 107/1.1 Payment mode: nothing is read
         val web = !usesApp(target)
         if (!web && !installed(context)) return APP_MISSING
         return try {
@@ -224,6 +237,7 @@ class GeminiHandOff(
 
     /** 11/3.2: the Gemini app, then Gemini Live (a hands-free talk). */
     override fun talkInGemini(): String {
+        if (AndroidPlatform.paymentOn(context)) return PAYMENT_PAUSED // 107/1.1 Payment mode: nothing is read
         if (!installed(context)) return APP_MISSING
         return try {
             context.startActivity(appIntent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -243,6 +257,7 @@ class GeminiHandOff(
     private enum class Offer { POSTED, NOTIFICATIONS_OFF, ON_THE_CARD }
 
     private fun offer(waiting: Int): Offer {
+        if (AndroidPlatform.paymentOn(context)) return Offer.ON_THE_CARD // 107/1.1 Payment mode: nothing is read
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return Offer.NOTIFICATIONS_OFF
         // 30/3.1 "Open Gemini" is the consequence of the person's own hand-off: the gate admits it and counts it while one is under way (30/4.3); otherwise it joins the Gemini card, and the wording says so.
         if (!admit(com.kbhatiya999.jarvis.core.memory.SpeakPolicy.Origin.OPEN_GEMINI, "open-gemini")) return Offer.ON_THE_CARD
@@ -269,6 +284,7 @@ class GeminiHandOff(
 
     /** 16/6.2: "N changes ready": the tap brings Jarvis to the front on the Gemini tab (36/3.1; it used to hand off at once). */
     override fun changesReady(title: String, text: String): Boolean {
+        if (AndroidPlatform.paymentOn(context)) return false // 107/1.1 Payment mode: nothing is read
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(READY_CHANNEL, "Changes ready for Gemini", NotificationManager.IMPORTANCE_DEFAULT))
@@ -298,6 +314,7 @@ class GeminiHandOff(
         /** The Gemini app's package id. Seen on the Pixel this was tested on (adb shell pm list packages). */
         const val GEMINI_PACKAGE = "com.google.android.apps.bard"
         private const val APP_MISSING = "The Gemini app is not installed on this phone. Use Gemini web."
+        private const val PAYMENT_PAUSED = "Paused for payment mode."
         private const val CHANNEL = "handoff"
         private const val HANDOFF_NOTIFICATION = 7
 
@@ -310,6 +327,7 @@ class GeminiHandOff(
 
         /** Opens [url] in the default browser. Every Gemini or AI Studio address must come from [GeminiLinks], so it carries the Google user's email. */
         fun openInBrowser(context: Context, url: String) {
+            if (AndroidPlatform.paymentOn(context)) return // 107/1.1 Payment mode: nothing is read
             try {
                 context.startActivity(browserIntent(url))
             } catch (e: Exception) {
@@ -320,6 +338,7 @@ class GeminiHandOff(
 
         /** 55/1.2 Opens Neo4j Aura's OAuth [authorizeUrl] in Chrome and arms Accessibility automation to sign in via Continue with Google using [email]. */
         fun launchAuraSignIn(context: Context, email: String?, authorizeUrl: String): String {
+            if (AndroidPlatform.paymentOn(context)) return PAYMENT_PAUSED // 107/1.1 Payment mode: nothing is read
             openInBrowser(context, authorizeUrl)
             val automated = !email.isNullOrBlank() && GeminiAccountWatcher.startAuraSignIn(context, email)
             return when {

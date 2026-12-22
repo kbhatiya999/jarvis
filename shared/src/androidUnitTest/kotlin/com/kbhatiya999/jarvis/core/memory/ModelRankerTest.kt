@@ -139,8 +139,6 @@ class ModelRankerTest {
         s.setPinned(TaskClass.HEAVY, flash); assertEquals(flash, s.pinned(TaskClass.HEAVY)); s.setPinned(TaskClass.HEAVY, null); assertNull(s.pinned(TaskClass.HEAVY))
         s.clearModelStats(flash); assertEquals(0, s.modelStats(flash).outOf)
         s.autoRanking = false
-        val manual = s.ranked(TaskClass.LIGHT, t0)
-        assertEquals(ModelCatalog.suggested(TaskClass.LIGHT).filter { it.provider == Provider.GEMINI }.map { it.id }, manual.filter { it.state != ModelState.NO_KEY }.map { it.ref.id })
     }
 
     @Test fun everyCallLeavesARecordThroughTheRecordingClient() = runBlocking {

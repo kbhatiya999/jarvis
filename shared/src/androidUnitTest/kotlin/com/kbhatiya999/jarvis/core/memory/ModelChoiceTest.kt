@@ -166,14 +166,10 @@ class ModelChoiceTest {
     }
 
     /** 12/2.2: the daily limit is none by default; "reset everyone" sets the old value to none once and later choices stay. */
-    @Test fun theDailyLimitStartsAsNoneAndTheResetRunsOnce() {
+    @Test fun theDailyLimitComesFromHowMuchJarvisMayStart() {
         val s = Harness().settings()
-        assertEquals(0, s.dailyCap, "no limit by default")
-        s.dailyCap = 8
+        assertEquals(com.kbhatiya999.jarvis.core.SettingsMerged.Pace.RARELY.dailyCap, s.dailyCap, "110/1.2 a new install starts at Rarely: a limit, never none")
         s.resetLimitsOnce()
-        assertEquals(0, s.dailyCap, "the old default of 8 is reset")
-        s.dailyCap = 5
-        s.resetLimitsOnce()
-        assertEquals(5, s.dailyCap, "a choice made after the reset stays")
+        assertEquals(com.kbhatiya999.jarvis.core.SettingsMerged.Pace.RARELY.dailyCap, s.dailyCap, "the old reset to none is gone")
     }
 }

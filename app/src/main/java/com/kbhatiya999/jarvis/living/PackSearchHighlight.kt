@@ -35,7 +35,7 @@ fun highlightMatches(text: String, matchedWords: List<String>, accent: Color): A
     }
 }
 
-/** Search result row matching [LivingRow] styling while highlighting [matchedWords] when Stealth is off. */
+/** Search result row matching [LivingRow] styling while highlighting [matchedWords]. */
 @Composable
 fun PackSearchRow(
     title: String,
@@ -45,9 +45,8 @@ fun PackSearchRow(
     onClick: (() -> Unit)? = null,
 ) {
     val look = LocalLook.current
-    val stealth = LocalStealth.current
-    val displayTitle = safe(title)
-    val words = if (stealth) emptyList() else matchedWords
+    val displayTitle = title
+    val words = matchedWords
     Row(
         Modifier
             .fillMaxWidth()
@@ -57,7 +56,7 @@ fun PackSearchRow(
     ) {
         Column(Modifier.weight(1f)) {
             Text(highlightMatches(displayTitle, words, look.accent), style = LivingType.body, color = look.text)
-            if (detail != null && !stealth) {
+            if (detail != null) {
                 Text(highlightMatches(detail, words, look.accent), style = LivingType.small, color = look.muted)
             }
         }

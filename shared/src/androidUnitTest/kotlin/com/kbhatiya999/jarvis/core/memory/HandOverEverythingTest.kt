@@ -160,8 +160,7 @@ class HandOverEverythingTest {
         }
         val r = rig()
         r.m.handOffHost = autoHost
-        r.m.settings.handoverBatchSize = Offload.BATCH_50
-        repeat(52) { i ->
+        repeat(102) { i ->
             r.m.settings.addWaiting(TrayItem("t$i", "queued item $i", t0 + i, Source.TEXT, "deep", emptyList(), null))
         }
         val talk = Talk(0).apply { notes = "User wants a deep dive on heat pumps" }
@@ -170,7 +169,7 @@ class HandOverEverythingTest {
 
         val res = out!!["result"]!!.jsonPrimitive.content
         val split = r.m.settings.lastSplitNotice
-        assertTrue(split != null && "Sent 50 of 53 — 3 still queued" in split, "expected split notice: $split")
+        assertTrue(split != null && "Sent 100 of 103 — 3 still queued" in split, "expected split notice: $split")
         assertTrue("Opened Gemini and copied your request. Note: $split" in res, res)
         assertTrue("remaining items stay queued" in res && "end_conversation" in res, res)
         assertEquals(1, prepared)

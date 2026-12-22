@@ -39,6 +39,7 @@ internal object A11yReminders {
 
     /** 72/1.4 Posts the silent, dismissible standing notification while Accessibility is OFF. */
     fun postStandingOff(context: Context, sinceMs: Long, sinceBoot: Boolean) {
+        if (AndroidPlatform.paymentOn(context)) return // 107/1.1 Payment mode: nothing is posted
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         ensureChannels(nm)
@@ -48,6 +49,7 @@ internal object A11yReminders {
 
     /** 72/1.6 Posts a silent heads-up reminder if interactive, unlocked, outside quiet hours, outside DND, and under cap. */
     private fun postHeadsUp(context: Context, sinceMs: Long, sinceBoot: Boolean): Boolean {
+        if (AndroidPlatform.paymentOn(context)) return false // 107/1.1 Payment mode: nothing is posted
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
         val nm = context.getSystemService(NotificationManager::class.java) ?: return false
         ensureChannels(nm)
@@ -66,6 +68,7 @@ internal object A11yReminders {
 
     /** 72/1.6 Schedules the next inexact alarm (`setAndAllowWhileIdle`) for dot ladder crossing and/or heads-up reminder. */
     fun scheduleNext(context: Context, sinceMs: Long, force: Boolean = false) {
+        if (AndroidPlatform.paymentOn(context)) return // 107/1.1 Payment mode: nothing is posted
         if (GeminiAccountWatcher.isEnabled(context)) {
             cancelAlarm(context)
             return
@@ -88,6 +91,7 @@ internal object A11yReminders {
 
     /** 72/1.6 Handles an alarm firing: resyncs dot first, then posts heads-up if eligible, and schedules next alarm. */
     fun onAlarmFired(context: Context) {
+        if (AndroidPlatform.paymentOn(context)) return // 107/1.1 Payment mode: nothing is posted
         A11yState.reconcile(context)
         val state = A11yState.current
         if (state !is A11yUi.Off) {
@@ -164,6 +168,7 @@ internal object A11yReminders {
     }
 
     private fun canPostHeadsUpNow(context: Context, now: Long): Boolean {
+        if (AndroidPlatform.paymentOn(context)) return false // 107/1.1 Payment mode: nothing is posted
         val pm = context.getSystemService(PowerManager::class.java)
         val km = context.getSystemService(KeyguardManager::class.java)
         if (pm?.isInteractive != true || km?.isKeyguardLocked == true) return false

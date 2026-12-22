@@ -67,11 +67,8 @@ fun SettingsScreen(vm: JarvisViewModel) {
             }
         }
 
-        EveryDayRows(vm)
-        VoiceRoutineTriggersCard(vm, settings)
-        PhoneCopyRows(vm)
-
-        // 78/1.3 a setup step that was ready and needs doing again: a badge per Settings group, one tap to the screen that fixes it
+        // 110/2.1 The landing: what needs attention (only when something does), the one-tap stop, then six entries.
+        // 78/1.3 a setup step that was ready and needs doing again: one tap to the screen that fixes it
         val expired = vm.jarvis.memory.setupExpired()
         if (expired.isNotEmpty()) {
             Block(tone = CardTone.Highlight) {
@@ -82,58 +79,15 @@ fun SettingsScreen(vm: JarvisViewModel) {
             }
         }
 
-        // 76/4.3 The seven groups, in this order (SettingsGroup); a group whose setup step needs doing again shows a number after its name (78/1.3)
-        val badges = com.kbhatiya999.jarvis.core.setup.SetupEngine.badges(expired)
-        fun title(g: SettingsGroup) = g.label + (badges[g]?.takeIf { it > 0 }?.let { " ($it)" } ?: "")
+        PauseRow(vm)
 
-        Group(title(SettingsGroup.GEMINI_MEMORY)) {
-            PrefRow("Sync", "Waiting queue, hand-over to Gemini, Horizon snapshot, Reconnect, and Test", onClick = { vm.open("gemini", "settings") }) { if (geminiTabBadge(vm)) Chip("Waiting", ChipKind.Warn) }
-            PrefRow("Connector", if (settings.connectorAdded) "${com.kbhatiya999.jarvis.core.memory.GeminiSkill.CONNECTOR_NAME}, added" else "Not added yet in Gemini", onClick = { vm.open("gemini-connector", "settings") })
-            PrefRow("Skill", skillSummary(settings, ws), onClick = { vm.open("gemini-skill", "settings") }) { SkillChip(settings, ws) }
-            PrefRow("Automation", "Gemini helper, hand-off routing, and auto-fill", onClick = { vm.open("gemini-automation", "settings") })
-            PrefRow("Google accounts", settings.webEmail() ?: "Not set: the email you use with Gemini", onClick = { vm.open("google-account", "settings") })
-            PrefRow("Memory", memorySummary(settings), onClick = { vm.open("memory", "settings") }, last = true) { MemoryChip(settings) }
-        }
-
-        Group(title(SettingsGroup.COACHING_VOICE)) {
-            PrefRow("Voice", talkingSummary(vm), onClick = { vm.open("talking", "settings") })
-            PrefRow("Proactive", jarvisSummary(vm), onClick = { vm.open("jarvis", "settings") })
-            PrefRow("Limits", "Last 7 days, talk limits, ask windows, snapshot cooldowns, reviews", onClick = { vm.open("coaching-limits", "settings") })
-            PrefRow("Google Home Automation", "Hey Google routine wake & lock-screen setup", onClick = { vm.open("routine", "settings") }, last = true)
-        }
-
-        Group(title(SettingsGroup.MODELS_KEYS)) {
-            PrefRow("API keys", keysSummary(settings), onClick = { vm.open("accounts", "settings") }) { KeysChip(settings) }
-            PrefRow("Models", modelsSummary(settings), onClick = { vm.open("models", "settings") }, last = true)
-        }
-
-        Group(title(SettingsGroup.PERMISSIONS_PHONE)) {
-            PrefRow("Permissions", permissionsSummary(), onClick = { vm.open("permissions", "settings") }, last = true) { PermissionsChip() }
-        }
-
-        Group(title(SettingsGroup.LOOK_LANGUAGE)) {
-            PrefRow("Languages", languageSummary(vm), onClick = { vm.open("languages", "settings") })
-            PrefRow("Appearance", themeSummary(), onClick = { vm.open("appearance", "settings") })
-            PrefRow("Persona plugins", personaSummary(settings), onClick = { vm.open("persona-plugins", "settings") })
-            PrefRow("Stage", "The full-screen persona: tap, long press, swipe up", onClick = { vm.open("stage", "settings") }, last = true)
-        }
-
-        Group(title(SettingsGroup.PRIVACY_DATA)) {
-            PrefRow("Privacy", "Talk recordings, chats kept on this phone, export your memory", onClick = { vm.open("privacy", "settings") }, last = true)
-        }
-
-        var advancedOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-        Group(title(SettingsGroup.HELP_ADVANCED)) {
+        Group {
+            PrefRow("Memory & data", memorySummary(settings), onClick = { vm.open("set-memory", "settings") }) { MemoryChip(settings) }
+            PrefRow("Gemini & accounts", geminiHubSummary(settings), onClick = { vm.open("set-gemini", "settings") })
+            PrefRow("Quiet & voice", quietSummary(vm), onClick = { vm.open("jarvis", "settings") })
+            PrefRow("Phone & privacy", permissionsSummary(), onClick = { vm.open("set-phone", "settings") }) { PermissionsChip() }
             PrefRow("Help", "How Jarvis works in everyday moments", onClick = { vm.open("help", "settings") })
-            // The Advanced fold starts closed: Usage, Logs, Phone copy snapshot, Run setup again, Custom model entry (SettingsGroup.ADVANCED_ENTRIES)
-            PrefRow("Advanced", SettingsGroup.ADVANCED_ENTRIES.joinToString(", "), onClick = { advancedOpen = !advancedOpen }, last = !advancedOpen) { Text(if (advancedOpen) "▾" else "▸", color = look.muted) }
-            if (advancedOpen) {
-                PrefRow("Usage", "Model call prompts, token sizes, and recent calls", onClick = { vm.open("calls", "settings") })
-                PrefRow("Logs", "What Jarvis did, to read or share", onClick = { vm.open("logs", "settings") })
-                PrefRow("Phone copy snapshot", "What the phone's copy of your memory holds", onClick = { vm.open("advanced", "settings") })
-                PrefRow("Run setup again", "The step-by-step setup, from the start", onClick = { settings.setupHidden = false; vm.open("setup", "settings") })
-                PrefRow("Custom model entry", "Add a model id the list does not have", onClick = { vm.open("models", "settings") }, last = true)
-            }
+            PrefRow("More", "Look and persona, models and keys, diagnostics", onClick = { vm.open("set-more", "settings") }, last = true)
         }
     }
 }
@@ -148,30 +102,33 @@ private fun SettingsSearchResults(
 ) {
     settings.live()
     val allRows = listOf(
-        Triple("Sync", "Waiting queue, Horizon snapshot, Reconnect, and Test", "gemini"),
-        Triple("Connector", if (settings.connectorAdded) "${com.kbhatiya999.jarvis.core.memory.GeminiSkill.CONNECTOR_NAME}, added" else "Not added yet in Gemini", "gemini-connector"),
-        Triple("Skill", skillSummaryLine, "gemini-skill"),
-        Triple("Google Home Automation", "Hey Google routine wake & lock-screen setup", "routine"),
-        Triple("Automation", "Gemini helper, hand-off routing, and auto-fill", "gemini-automation"),
+        Triple("Memory & data", "Memory, sync, export and the phone copy", "set-memory"),
+        Triple("Gemini & accounts", geminiHubSummary(settings), "set-gemini"),
+        Triple("Phone & privacy", "Permissions, talk recordings and chats kept on this phone", "set-phone"),
+        Triple("More", "Look and persona, models and keys, diagnostics", "set-more"),
+        Triple("Stop everything now", "Payment mode: pauses listening, speaking, notices and reading the screen", "settings"),
         Triple("Memory", memorySummary(settings), "memory"),
+        Triple("Sync", "Waiting for Gemini, Reconnect, and Test", "gemini"),
+        Triple("Export your memory", "A copy you can keep", "memory-export"),
+        Triple("Phone copy snapshot", "What the phone's copy of your memory holds", "advanced"),
+        Triple("Google accounts", geminiHubSummary(settings), "google-account"),
+        Triple("Connector", if (settings.connectorAdded) "${com.kbhatiya999.jarvis.core.memory.GeminiSkill.CONNECTOR_NAME}, added" else "Not added yet", "gemini-connector"),
+        Triple("Skill", skillSummaryLine, "gemini-skill"),
+        Triple("Automation", "Gemini helper, hand-off routing, and auto-fill", "gemini-automation"),
+        Triple("Quiet & voice", quietSummary(vm), "jarvis"),
         Triple("Voice", talkingSummary(vm), "talking"),
-        Triple("Proactive", jarvisSummary(vm), "jarvis"),
-        Triple("Limits", "Last 7 days, talk limits, ask windows, snapshot cooldowns, reviews", "coaching-limits"),
-        Triple("Google accounts", settings.webEmail() ?: "Not set: the email you use with Gemini", "google-account"),
-        Triple("API keys", keysSummary(settings), "accounts"),
-        Triple("Models", modelsSummary(settings), "models"),
-        Triple("Usage", "Model call prompts, token sizes, and recent calls", "calls"),
+        Triple("Google Home wake", "Hey Google routine wake & lock-screen setup, per Google account", "routine"),
         Triple("Permissions", permissionsSummary(), "permissions"),
-        Triple("Privacy", "Talk recordings, chats kept on this phone, export your memory", "privacy"),
+        Triple("Privacy", "Talk recordings and the chats kept on this phone", "privacy"),
         Triple("Languages", languageSummary(vm), "languages"),
         Triple("Appearance", themeSummary(), "appearance"),
         Triple("Persona plugins", personaSummary(settings), "persona-plugins"),
         Triple("Stage", "The full-screen persona: tap, long press, swipe up", "stage"),
-        Triple("Diagnostics", "Self-check, logs, phone copy snapshot, run setup again", "advanced"),
+        Triple("API keys", keysSummary(settings), "accounts"),
+        Triple("Models", modelsSummary(settings), "models"),
+        Triple("Usage", "Model call prompts, token sizes, and recent calls", "calls"),
         Triple("Logs", "What Jarvis did, to read or share", "logs"),
         Triple("Run setup again", "The step-by-step setup, from the start", "setup"),
-        Triple("Stealth mode", "Hide titles, persona art, sound and notification text", "privacy"),
-        Triple("Search mode", "How search on this phone matches words", "advanced"),
         Triple("Help", "How Jarvis works in everyday moments", "help"),
     )
     val matches = allRows.filter { (t, d, _) -> t.contains(q, ignoreCase = true) || d.contains(q, ignoreCase = true) }
@@ -237,7 +194,7 @@ private fun VoiceRoutineTriggersCard(vm: JarvisViewModel, settings: MemorySettin
                 colors = monolithSwitchColors(),
             )
         }
-        var routineStarter by remember { mutableStateOf("Activate listener") }
+        var routineStarter by remember { mutableStateOf(com.kbhatiya999.jarvis.core.RoutineTrigger.STARTER) }
         androidx.compose.material3.OutlinedTextField(
             value = routineStarter,
             onValueChange = { routineStarter = it },
@@ -279,7 +236,7 @@ private fun VoiceRoutineTriggersCard(vm: JarvisViewModel, settings: MemorySettin
             }
         }
         Text(
-            "Google Home Personal Routine: add non-persona starter \"Activate listener\" → action Open app → Jarvis.",
+            "Google Home Personal Routine: starter \"${com.kbhatiya999.jarvis.core.RoutineTrigger.STARTER}\" → action Notify \"${com.kbhatiya999.jarvis.core.RoutineTrigger.PHRASE}\".",
             color = look.muted,
             fontSize = 12.sp,
         )
@@ -317,7 +274,7 @@ internal fun PhoneCopyRows(vm: JarvisViewModel) {
 
 /** "Wake word always on · speech model ready": the Talking & voice row in one line. */
 @Composable
-private fun talkingSummary(vm: JarvisViewModel): String {
+internal fun talkingSummary(vm: JarvisViewModel): String {
     val word = when (vm.wakeMode) {
         com.kbhatiya999.jarvis.core.ActiveMode.WAKE_ALWAYS -> "Listens for “Jarvis” always"
         com.kbhatiya999.jarvis.core.ActiveMode.WAKE_CONVERSATION -> "Listens for “Jarvis” while talking"
@@ -409,11 +366,7 @@ internal fun KeysChip(settings: MemorySettings) {
 fun PrivacyScreen(vm: JarvisViewModel) {
     val look = LocalLook.current
     var confirmForget by remember { mutableStateOf(false) }
-    val privacy = vm.jarvis.memory.settings.live()
     Page("Privacy", onBack = { vm.closeScreen() }) {
-        Group("Shared spaces") {
-            PrefRow("Stealth mode", if (privacy.stealthMode) "On: titles, art, sound and notification text are hidden" else "Off", onClick = { privacy.stealthMode = !privacy.stealthMode }, last = true) { Text(if (privacy.stealthMode) "On" else "Off", color = if (privacy.stealthMode) look.go else look.muted) }
-        }
         Group("Talk recordings") {
             GroupNote("What this phone keeps, and how to delete it. Recordings and chats never go into your Neo4j memory or a backup.")
             SettingRow("keep-recordings", vm)
@@ -468,11 +421,6 @@ fun AdvancedScreen(vm: JarvisViewModel) {
             PrefRow("Run setup again", "The step-by-step setup, from the start", onClick = { settings.setupHidden = false; vm.open("setup", "advanced") }, last = version.isEmpty())
             if (version.isNotEmpty()) GroupNote("Version $version")
         }
-        // 83/1.1
-        Group("Search on this phone") {
-            val modes = listOf("auto" to "Auto", "fast" to "Fast", "hybrid" to "Hybrid")
-            PrefRow("Search mode", "Hybrid also matches synonyms. Tap to change", onClick = { settings.searchMode = modes[(modes.indexOfFirst { it.first == settings.searchMode } + 1) % modes.size].first }, last = true) { Text(modes.first { it.first == settings.searchMode }.second, color = look.muted) }
-        }
         // 41/3.1 Moved off Today ("What it knows") into Diagnostics.
         Block("Phone copy snapshot") {
             Hint(
@@ -489,5 +437,5 @@ fun AdvancedScreen(vm: JarvisViewModel) {
 }
 
 @Composable
-private fun languageSummary(vm: JarvisViewModel): String =
+internal fun languageSummary(vm: JarvisViewModel): String =
     vm.jarvis.languages.codes.observe().joinToString(", ") { com.kbhatiya999.jarvis.core.Languages.label(it) }.ifEmpty { "Default" }

@@ -23,44 +23,30 @@ class SettingsLayoutGuardTest {
         return source.substring(start, next)
     }
 
-    @Test fun theDailyThingsAreAtTheTopOfSettingsWithNoPageBetween() {
+    @Test fun theLandingIsTheStopThenSixEntries() {
         val settings = body(code("SettingsScreen.kt"), "SettingsScreen")
-        assertTrue(settings.indexOf("EveryDayRows(vm)") in 0 until settings.indexOf("PrefRow("), "Every day is the first section, before any row that opens a page")
-        assertTrue("EveryDayRows(vm)" in settings && "PhoneCopyRows(vm)" in settings, "the list and the phone-copy actions are drawn on Settings itself")
-        assertTrue("\"Essentials\"" !in settings && "vm.open(\"essentials\"" !in allCode, "no Essentials page between (24/3.1)")
+        assertTrue(settings.indexOf("PauseRow(vm)") in 0 until settings.indexOf("Group {"), "110/2.1 the one-tap stop comes before the entries that open a page")
+        assertTrue("EveryDayRows(vm)" !in settings && "advancedOpen" !in settings && "SettingsGroup." !in settings, "no Every day list, no Advanced fold, no seven groups")
         val controls = code("SettingControls.kt")
         val default = Regex("""val DEFAULT = listOf\(([^)]*)\)""").find(controls)!!.groupValues[1].split(',').map { it.trim().trim('"') }
-        for (daily in listOf("active-mode", "reach-me", "offload-first", "run-on-phone", "keep-recordings", "delete-recordings")) assertTrue(daily in default, "$daily is under Every day by default")
+        for (daily in listOf("active-mode", "reach-me", "pace", "run-on-phone", "keep-recordings", "delete-recordings")) assertTrue(daily in default, "$daily is in the suggested daily list")
         assertTrue("jarvis_essentials" in controls && "\"ids\"" in controls, "24/3.1 the stored list kept its file and key, so a saved list survives")
     }
 
     @Test fun everyTopLevelRowSaysInOneLineWhatIsBehindIt() {
         val settings = body(code("SettingsScreen.kt"), "SettingsScreen")
         val rows = Regex("""PrefRow\("([^"]+)",\s*([^,]+),""").findAll(settings).map { it.groupValues[1] to it.groupValues[2].trim() }.toList()
-        assertTrue(rows.size >= 8, "the page rows were read: $rows")
         assertEquals(emptyList(), rows.filter { it.second.startsWith("onClick") || it.second == "null" }.map { it.first }, "every row has a description")
-        val titles = rows.map { it.first }
-        assertEquals(
-            listOf(
-                "Sync", "Connector", "Skill", "Automation", "Google accounts", "Memory", "Voice", "Proactive", "Limits", "Google Home Automation", "API keys", "Models", "Permissions",
-                "Languages", "Appearance", "Persona plugins", "Stage", "Privacy", "Help", "Advanced", "Usage", "Logs", "Phone copy snapshot", "Run setup again", "Custom model entry",
-            ),
-            titles, "76/4.3 every Settings screen is a single clear noun, in the seven groups",
-        )
-        val groups = Regex("""title\(SettingsGroup\.([A-Z_]+)\)""").findAll(settings).map { it.groupValues[1] }.toList()
-        assertEquals(listOf("GEMINI_MEMORY", "COACHING_VOICE", "MODELS_KEYS", "PERMISSIONS_PHONE", "LOOK_LANGUAGE", "PRIVACY_DATA", "HELP_ADVANCED"), groups, "the seven groups, in this order")
-        val fold = titles.dropWhile { it != "Advanced" }.drop(1)
-        assertEquals(com.kbhatiya999.jarvis.core.presenter.SettingsGroup.ADVANCED_ENTRIES, fold, "the Advanced fold holds exactly the advanced entries")
-        val groupTitles = com.kbhatiya999.jarvis.core.presenter.SettingsGroup.entries.map { it.label }
-        assertTrue((titles + groupTitles).none { '&' in it }, "zero '&' in Settings group or row labels")
-        assertTrue("if (advancedOpen)" in settings && "rememberSaveable { mutableStateOf(false) }" in settings.substringBefore("Group(title(SettingsGroup.HELP_ADVANCED))") + settings.substringAfter("var advancedOpen"), "the Advanced fold starts collapsed")
+        assertEquals(listOf("Memory & data", "Gemini & accounts", "Quiet & voice", "Phone & privacy", "Help", "More"), rows.map { it.first }, "110/2.1 six entries after the stop, in this order")
     }
 
-    @Test fun developerAndDiagnosticItemsAreUnderAdvancedNotAtTheTop() {
+    @Test fun developerAndDiagnosticItemsAreUnderMoreNotAtTheTop() {
         val settings = body(code("SettingsScreen.kt"), "SettingsScreen")
-        for (technical in listOf("Self-check", "Model calls", "Models and ranking", "Free tiers")) assertTrue("\"$technical\"" !in settings, "$technical is not a top-level row")
-        val fold = settings.substringAfter("if (advancedOpen)")
-        for (technical in listOf("Usage", "Logs", "Run setup again", "Phone copy snapshot", "Custom model entry")) assertTrue("\"$technical\"" in fold && "\"$technical\"" !in settings.substringBefore("if (advancedOpen)"), "$technical is inside the collapsed Advanced fold")
+        for (technical in listOf("Self-check", "Model calls", "Models and ranking", "Free tiers", "Usage", "Logs", "Run setup again", "API keys")) assertTrue("\"$technical\"" !in settings, "$technical is not a top-level row")
+        val hubs = code("SettingsHubs.kt")
+        val diagnostics = body(hubs, "DiagnosticsScreen")
+        for (technical in listOf("Usage", "Logs", "Run setup again")) assertTrue("\"$technical\"" in diagnostics, "$technical is under Diagnostics, a plain screen and not a fold")
+        assertTrue("API keys" in body(hubs, "ModelsKeysScreen") && "Models" in body(hubs, "ModelsKeysScreen"), "keys and models are one screen")
         val advanced = body(code("SettingsScreen.kt"), "AdvancedScreen")
         for (technical in listOf("Self-check", "Logs", "Run setup again")) assertTrue("\"$technical\"" in advanced, "$technical is under Diagnostics")
         val models = body(code("ModelsScreen.kt"), "ModelsScreen")
@@ -69,10 +55,10 @@ class SettingsLayoutGuardTest {
 
     @Test fun theConnectorSkillAndHelperLiveWithGeminiAndNotInAccounts() {
         assertTrue(!AppSources.file("GeminiAppScreen.kt").exists(), "redundant GeminiAppScreen wrapper removed")
-        val settings = body(code("SettingsScreen.kt"), "SettingsScreen")
-        assertTrue("\"gemini-connector\"" in settings && "\"gemini-skill\"" in settings && "\"gemini-automation\"" in settings, "Connector, Skill, and Automation sit directly in Settings")
+        val hub = body(code("SettingsHubs.kt"), "GeminiAccountsHubScreen")
+        assertTrue("\"gemini-connector\"" in hub && "\"gemini-skill\"" in hub && "\"gemini-automation\"" in hub && "\"google-account\"" in hub, "Connector, Skill, Automation and the Google accounts sit on Gemini & accounts")
         val automation = body(code("GeminiAutomationScreen.kt"), "GeminiAutomationScreen")
-        assertTrue("\"Jarvis accessibility\"" in automation && "SettingRow(\"gemini-fill\", vm)" in automation, "GeminiAutomationScreen holds Jarvis accessibility and automation toggles")
+        assertTrue("\"Jarvis accessibility\"" in automation && "SettingRow(\"gemini-fill\", vm" in automation, "GeminiAutomationScreen holds Jarvis accessibility and automation toggles")
     }
 
     @Test fun everyScreenCanBeReachedAndEveryLinkLeadsToAScreen() {
@@ -99,19 +85,18 @@ class SettingsLayoutGuardTest {
         // Quiet hours is drawn by When Jarvis speaks up itself (it hangs the hour ranges on the same switch: EssentialsGuardTest allows that copy).
         val onlyEveryDay = setOf("accounts", "gemini-account", "quiet-hours")
         assertEquals(emptyList(), ids.filter { it !in drawn && it !in onlyEveryDay }, "a setting nobody can find unless it was added to Every day")
-        for (id in listOf("voice-vocabulary", "inbox-wall")) assertTrue(id in drawn, "24/4.1 and 24/4.2: $id was on no page")
     }
 
     @Test fun theTalkingPageHoldsHowATalkGoesAndTheSpeakUpPageHoldsWhenJarvisSpeaks() {
         val talking = body(code("JarvisScreen.kt"), "TalkingScreen")
-        for (id in listOf("active-mode", "listen-seconds", "interrupt", "chimes", "voice-vocabulary", "wake-mode")) assertTrue("SettingRow(\"$id\"" in talking, "$id is on Talking & voice")
+        assertTrue("SettingRow(\"active-mode\"" in talking && "wake-mode" !in talking, "Listening is on Voice and wake follows it")
         val speakUp = body(code("JarvisScreen.kt"), "SpeakUpScreen")
-        for (id in listOf("reach-me", "speak-calls", "speak-locked", "speak-no-headphones")) assertTrue("SettingRow(\"$id\"" in speakUp, "$id is on Proactive & quiet hours")
-        assertTrue("vm.open(\"coaching-limits\"" in speakUp, "Proactive links to Coaching limits")
+        for (id in listOf("active-mode", "pace", "speak-aloud", "my-day", "reach-me")) assertTrue("SettingRow(\"$id\"" in speakUp, "$id is on Quiet & voice")
+        for (gone in listOf("speak-calls", "speak-locked", "speak-no-headphones", "sort-time", "wake-mode")) assertTrue("\"$gone\"" !in speakUp, "$gone was merged away")
+        assertTrue("vm.open(\"coaching-limits\"" in speakUp && "vm.open(\"talking\"" in speakUp && "vm.open(\"routine\"" in speakUp, "Quiet & voice links to Voice, the Google Home wake and the last 7 days")
         val coaching = body(code("JarvisScreen.kt"), "CoachingLimitsScreen")
-        for (id in listOf("wait-between-talks", "daily-limit", "ask-hours", "brief-cooldown-today", "suggest-rules", "review-rituals")) assertTrue("SettingRow(\"$id\"" in coaching, "$id is on Coaching limits")
+        for (gone in listOf("wait-between-talks", "daily-limit", "ask-hours")) assertTrue("SettingRow(\"$gone\"" !in coaching, "$gone was merged into How much may Jarvis start")
         assertTrue("load-cap-weekday" !in allCode && "load-cap-weekend" !in allCode, "dead load-cap UI rows removed")
-        assertTrue("listen-seconds" !in speakUp && "wake-mode" !in speakUp, "the two pages do not repeat each other")
         val privacy = body(code("SettingsScreen.kt"), "PrivacyScreen")
         assertTrue("keep-recordings" in privacy && "delete-recordings" in privacy && "Clear all Jarvis chats" in privacy, "24/4.3")
     }

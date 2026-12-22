@@ -79,6 +79,7 @@ object MicHub {
 
     @SuppressLint("MissingPermission") // the UI asks for RECORD_AUDIO before anything listens
     private fun open(echoCancel: Boolean): AudioRecord? {
+        if (AndroidPlatform.payment) return null // 107/1.1 Payment mode: nothing listens
         val chunk = if (echoCancel) SESSION_CHUNK else IDLE_CHUNK
         val minBuf = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val rec = try {

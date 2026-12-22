@@ -14,13 +14,6 @@ import com.kbhatiya999.jarvis.core.AudioIO
 import com.kbhatiya999.jarvis.core.Jarvis
 import com.kbhatiya999.jarvis.core.KeyValueStore
 import com.kbhatiya999.jarvis.core.Platform
-import com.kbhatiya999.jarvis.core.memory.Memory
-import com.kbhatiya999.jarvis.core.memory.StealthMask
-import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
-import com.kbhatiya999.jarvis.core.memory.local.PhoneChange
-import com.kbhatiya999.jarvis.core.memory.local.str
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 import java.io.File
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -118,31 +111,22 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
     }
 
     override fun notify(title: String, text: String) {
-        val hidden = stealth // 76/8.1
-        val shownTitle = if (hidden) StealthMask.NOTE_TITLE else title
-        val shownText = if (hidden) StealthMask.NOTE_TEXT else text
+        if (payment) return // 107/1.1 Payment mode: nothing is posted
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Messages from other Jarvises", NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(context, 2, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(shownTitle)
-            .setContentText(shownText)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(shownText))
-            .setSilent(hidden)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
         nm.notify((System.currentTimeMillis() % 100_000).toInt() + 100, n)
     }
 
-    override fun createAudio(speakOnly: Boolean): AudioIO {
-        val audio = AndroidAudio(context) // active mode opens the mic itself
-        // 76/8.1 voice talks the person starts play normally in Stealth Mode; only speakOnly / proactive talks stay silent
-        return object : AudioIO by audio {
-            override fun play(pcm: ByteArray) { if (!(stealth && speakOnly)) audio.play(pcm) }
-        }
-    }
+    override fun createAudio(speakOnly: Boolean): AudioIO = AndroidAudio(context) // active mode opens the mic itself
     override fun nowMillis() = System.currentTimeMillis()
     override fun log(message: String) {
         JarvisLog.i("Platform", message)
@@ -185,7 +169,7 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
             return Jarvis.setUp(AndroidPlatform(context.applicationContext)).also {
                 it.languageCode = AppLog.languageCode()
                 AgentAndroid.attach(context, it.agent)
-                if (it.memory.handOffHost == null) it.memory.handOffHost = GeminiHandOff(context.applicationContext, { it.memory.settings.webEmail() }, { it.memory.settings.handOffInBrowser }, { it.memory.settings.geminiFillMode }, { it.memory.settings.geminiReadReply }, { it.memory.settings.geminiSwitchAccount }, { it.memory.settings.geminiSpeakForMe }, { it.memory.settings.geminiSendUnreadable }, { origin, id -> it.memory.admit(origin, id).interrupts })
+                if (it.memory.handOffHost == null) it.memory.handOffHost = GeminiHandOff(context.applicationContext, { it.memory.settings.webEmail() }, { it.memory.settings.handOffInBrowser }, { it.memory.settings.geminiFillMode }, { it.memory.settings.geminiReadReply }, { true }, { it.memory.settings.geminiSpeakForMe }, { it.memory.settings.geminiSendUnreadable }, { origin, id -> it.memory.admit(origin, id).interrupts })
                 if (it.memory.proactiveHost == null) it.memory.proactiveHost = AndroidProactive(context.applicationContext)
                 if (it.memory.onAppointmentsMoved == null) it.memory.onAppointmentsMoved = ::appointmentsChanged // 86/1.2
                 if (it.listenModeHost == null) it.listenModeHost = AndroidListenMode(context.applicationContext, it)
@@ -200,37 +184,31 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
                 val theme = it.memory.settings.activePersonaPlugin().theme?.toThemeSpec()
                 if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) ThemeStore.applyPersonaTheme(theme) else mainHandler.post { ThemeStore.applyPersonaTheme(theme) }
                 watchNetwork(context.applicationContext, it)
-                stealth = it.memory.settings.stealthMode
-                if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) watchStealth(context.applicationContext, it) else mainHandler.post { watchStealth(context.applicationContext, it) }
+                watchPayment(it) // 107/1.1
             }
         }
 
-        /** 76/8.1 Stealth Mode as of the last settings change, for the places that cannot read the settings (audio, stage sound). */
-        @Volatile var stealth = false
+        /** 107/1.1 Payment mode as of the last settings change, for the places that cannot read the settings (the mic, services, receivers). While true nothing listens, posts or reads. */
+        @Volatile var payment = false
             private set
-        private var stealthWatched = false
+        private var paymentWatched = false
 
-        /** Once per process, on the main thread: follows the switch, so the persona theme and what is already playing or posted go at once. */
-        private fun watchStealth(context: Context, jarvis: Jarvis) {
-            if (stealthWatched) return
-            stealthWatched = true
-            var last: Boolean? = null
-            jarvis.memory.settings.changes.watch {
-                val on = jarvis.memory.settings.stealthMode
-                if (on == last) return@watch
-                val switchedOn = on && last == false
-                last = on
-                stealth = on
-                ThemeStore.applyStealth(on)
-                if (switchedOn) {
-                    PersonaAudioVault.stopPlayback()
-                    // what was posted before still carries titles
-                    val nm = context.getSystemService(NotificationManager::class.java)
-                    val keep = android.app.Notification.FLAG_ONGOING_EVENT or android.app.Notification.FLAG_FOREGROUND_SERVICE
-                    nm.activeNotifications.filter { n -> n.notification.flags and keep == 0 }.forEach { n -> nm.cancel(n.tag, n.id) }
-                }
-            }
+        /** Once per process: keeps [payment] current. Entering and leaving is done by `PaymentSwitch`; this only follows the setting. */
+        private fun watchPayment(jarvis: Jarvis) {
+            if (paymentWatched) return
+            paymentWatched = true
+            payment = jarvis.memory.settings.paymentMode
+            jarvis.memory.settings.changes.watch { payment = jarvis.memory.settings.paymentMode }
         }
+
+        /** 107/1.1 For code that has only a [Context]: reads the setting itself (cheap), so it is right even before the platform is set up. */
+        fun paymentOn(context: Context): Boolean {
+            if (!paymentWatched) jarvis(context) // first time in this process: sets up the platform, which reads the saved setting
+            return payment
+        }
+
+        /** 107/1.1 `PaymentSwitch` sets this the moment it changes the setting, so what runs next already sees it. */
+        fun setPaymentNow(on: Boolean) { payment = on }
 
         @Volatile private var networkWatched = false
 
@@ -250,36 +228,4 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
             }
         }
     }
-}
-
-/** 76/8.1 [title] as drawn: "Task" in Stealth Mode. */
-internal fun Memory.maskedTitle(title: String): String = StealthMask.title(title, settings.stealthMode)
-
-/** 76/8.1 For free text drawn on a screen: in Stealth Mode every title or local captured text the phone knows of becomes "Task"; otherwise the text as it is. */
-internal fun Memory.stealthScrub(): (String) -> String {
-    if (!settings.stealthMode) return { it }
-    val ws = currentWorkingSet()
-    val changeTitles = changes.all().flatMap { c ->
-        listOfNotNull(
-            c.target.title,
-            c.values[PhoneChange.TEXT],
-            c.values[PhoneChange.ABOUT],
-            if (c.kind == ChangeKind.REORG && c.values[PhoneChange.OP] == "rename") c.values[PhoneChange.TO] else null,
-        )
-    }
-    val queueKeys = listOf("text", "title", "about", "waiting_on", "blocker", "words")
-    val queueTitles = (queue.items() + queue.setAside()).flatMap { w ->
-        queueKeys.mapNotNull { k -> (w.params[k] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull }
-    }
-    val titles = catalogue.value.items.map { it.title } +
-        ws?.deadlines.orEmpty().map { it.title } + ws?.routines.orEmpty().map { it.title } + ws?.ruleRoutines.orEmpty().map { it.title } +
-        ws?.appointments.orEmpty().map { it.title } + ws?.waitingFor.orEmpty().map { it.title } + ws?.hurdles.orEmpty().map { it.title } +
-        ws?.intentions.orEmpty().map { it.about } + ws?.migrateCheck.orEmpty().map { it.title } +
-        ws?.list("fresh").orEmpty().mapNotNull { it.str("words") } +
-        ws?.list("hurdles").orEmpty().flatMap { listOfNotNull(it.str("hurdle"), it.str("want")) } +
-        ws?.askWindows?.all.orEmpty().mapNotNull { it.topic } +
-        changeTitles + queueTitles +
-        settings.waiting().map { it.text } +
-        journalEntries.value.flatMap { e -> listOf(e.text) + e.filedAs }
-    return { StealthMask.scrub(it, titles) }
 }

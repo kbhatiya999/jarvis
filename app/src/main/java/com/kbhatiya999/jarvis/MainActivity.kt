@@ -110,40 +110,11 @@ class MainActivity : ComponentActivity() {
                     val keyScreen = vm.jarvis.apiKey.observe().isNullOrBlank() || vm.editingKey || keySettings.missingKeys().isNotEmpty()
                     androidx.compose.runtime.CompositionLocalProvider(
                         com.kbhatiya999.jarvis.living.LocalLook provides com.kbhatiya999.jarvis.living.LivingLook.of(keySettings.activePersonaPluginId),
-                        com.kbhatiya999.jarvis.living.LocalStealth provides keySettings.stealthMode,
                         LocalManageAccounts provides (if (keyScreen) null else ({ vm.open("google-account", vm.screen) })),
                         LocalPageScrollKey provides vm.screen,
                         LocalPageScrollStore provides vm.pageScrollOffsets,
                     ) {
                     SelectionContainer {
-                    // 72/1.7 One-time optional prompt to grant overlay permission for the corner status dot.
-                    if (!keyScreen && A11yState.showOverlayPrompt) {
-                        val promptLook = com.kbhatiya999.jarvis.living.LocalLook.current
-                        AlertDialog(
-                            onDismissRequest = { A11yState.dismissOverlayPrompt(this@MainActivity) },
-                            containerColor = promptLook.sheet,
-                            titleContentColor = promptLook.text,
-                            textContentColor = promptLook.text,
-                            title = { Text("Accessibility status dot") },
-                            text = {
-                                Text(
-                                    "Show a small dot so you can always see whether Jarvis accessibility is on. Optional.",
-                                    color = promptLook.muted,
-                                )
-                            },
-                            confirmButton = {
-                                AppButton("Allow", ButtonKind.Done, compact = true) {
-                                    A11yState.dismissOverlayPrompt(this@MainActivity)
-                                    openOverlaySettings(this@MainActivity)
-                                }
-                            },
-                            dismissButton = {
-                                AppButton("Not now", ButtonKind.Text, compact = true) {
-                                    A11yState.dismissOverlayPrompt(this@MainActivity)
-                                }
-                            },
-                        )
-                    }
                     // 84/9.1 one shell: the living UI, with the settings and setup forms over it
                     when {
                         keyScreen -> KeyScreen(vm)
@@ -151,6 +122,13 @@ class MainActivity : ComponentActivity() {
                         vm.screen in com.kbhatiya999.jarvis.living.LIVING_SCREENS -> com.kbhatiya999.jarvis.living.LivingShell(vm)
                         vm.screen == "settings" -> SettingsScreen(vm)
                         vm.screen == "essentials-edit" -> EssentialsEditScreen(vm)
+                        vm.screen == "set-memory" -> MemoryDataScreen(vm)
+                        vm.screen == "set-gemini" -> GeminiAccountsHubScreen(vm)
+                        vm.screen == "set-phone" -> PhonePrivacyScreen(vm)
+                        vm.screen == "set-more" -> MoreSettingsScreen(vm)
+                        vm.screen == "set-look" -> LookPersonaScreen(vm)
+                        vm.screen == "set-models" -> ModelsKeysScreen(vm)
+                        vm.screen == "set-diag" -> DiagnosticsScreen(vm)
                         vm.screen == "jarvis" || vm.screen == "active" -> SpeakUpScreen(vm)
                         vm.screen == "coaching-limits" -> CoachingLimitsScreen(vm)
                         vm.screen == "talking" -> TalkingScreen(vm)
@@ -239,8 +217,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // 72/1.3, 72/1.7 Reconcile observed accessibility state and check one-time overlay prompt.
+        // 72/1.3, 72/1.7 Reconcile observed accessibility state.
         A11yState.onMainResumed(this)
+        PaymentSwitch.settleIfExpired(this) // 107/1.1 a timer that ran out while the app was closed
         val jarvis = AndroidPlatform.jarvis(this)
         jarvis.relay.pollAsync()
         // v3: run what was waiting, and see what the Gemini app wrote since a hand-off.

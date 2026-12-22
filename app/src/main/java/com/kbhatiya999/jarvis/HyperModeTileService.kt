@@ -16,10 +16,19 @@ import androidx.core.content.ContextCompat
  */
 class HyperModeTileService : TileService() {
     override fun onStartListening() {
+        if (AndroidPlatform.paymentOn(this)) { // 107/1.1 Payment mode: nothing listens
+            qsTile?.apply {
+                state = Tile.STATE_UNAVAILABLE
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) subtitle = "Payment mode"
+                updateTile()
+            }
+            return
+        }
         applyTileState(ActiveModeService.running && Settings(this).hyper)
     }
 
     override fun onClick() {
+        if (AndroidPlatform.paymentOn(this)) return // 107/1.1 Payment mode: nothing listens
         val settings = Settings(this)
         if (ActiveModeService.running && settings.hyper) {
             settings.hyper = false

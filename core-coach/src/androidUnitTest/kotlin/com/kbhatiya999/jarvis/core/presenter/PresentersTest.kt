@@ -290,7 +290,7 @@ class PresentersTest {
         val s = SettingsPresenter(reads)
         assertEquals(7, s.state.value.groups.size)
         assertEquals(listOf("Gemini and Memory", "Coaching and Voice", "Models and Keys", "Permissions and Phone", "Look and Language", "Privacy and Data", "Help and Advanced"), s.state.value.groups.map { it.label })
-        assertEquals(listOf("Usage", "Logs", "Phone copy snapshot", "Run setup again", "Custom model entry"), s.state.value.advancedEntries)
+        assertEquals(listOf("Usage", "Logs", "Phone copy snapshot", "Run setup again"), s.state.value.advancedEntries)
         s.onIntent(SettingsIntent.Refresh)
         assertEquals(mapOf(SettingsGroup.GEMINI_MEMORY to 2), s.state.value.badges)
         s.onIntent(SettingsIntent.OpenGroup(SettingsGroup.MODELS_KEYS))

@@ -14,7 +14,7 @@ enum class SettingsGroup(val label: String) {
 
     companion object {
         /** What sits inside the Advanced fold of [HELP_ADVANCED]. */
-        val ADVANCED_ENTRIES = listOf("Usage", "Logs", "Phone copy snapshot", "Run setup again", "Custom model entry")
+        val ADVANCED_ENTRIES = listOf("Usage", "Logs", "Phone copy snapshot", "Run setup again")
     }
 }
 

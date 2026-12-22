@@ -32,7 +32,6 @@ import com.kbhatiya999.jarvis.core.memory.Memory
 import com.kbhatiya999.jarvis.core.memory.Presence
 import com.kbhatiya999.jarvis.core.memory.ProactiveHost
 import com.kbhatiya999.jarvis.core.memory.Senses
-import com.kbhatiya999.jarvis.core.memory.StealthMask
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -157,6 +156,7 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
         allowFullScreenStage: Boolean = false,
         explicitPurpose: com.kbhatiya999.jarvis.core.persona.PersonaGifPurpose? = null,
     ) {
+        if (AndroidPlatform.paymentOn(context)) return // 107/1.1 Payment mode: nothing is posted
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Jarvis speaking up", NotificationManager.IMPORTANCE_HIGH))
         val open = tap ?: PendingIntent.getActivity(
@@ -167,19 +167,13 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
         val settings = AndroidPlatform.jarvis(context).memory.settings
         val plugin = settings.activePersonaPlugin()
         val purpose = explicitPurpose ?: inferStagePurpose(title, text)
-        val hidden = settings.stealthMode // 76/8.1 generic words, no persona name, no sound
-        val shownTitle = when {
-            hidden -> StealthMask.NOTE_TITLE
-            plugin.id == com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID -> title
-            else -> "${plugin.badgeLabel ?: plugin.displayName} · $title"
-        }
-        val shownText = if (hidden) StealthMask.NOTE_TEXT else text
+        val shownTitle = if (plugin.id == com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID) title else "${plugin.badgeLabel ?: plugin.displayName} · $title"
+        val shownText = text
         val b = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(shownTitle)
             .setContentText(shownText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(shownText))
-            .setSilent(hidden)
             .setContentIntent(open)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
@@ -228,6 +222,7 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
             title: String,
             body: String,
         ) {
+            if (AndroidPlatform.paymentOn(context)) return // 107/1.1 Payment mode: nothing is posted
             AndroidProactive(context).notify(
                 NOTE_TALK,
                 title,
@@ -258,8 +253,12 @@ class WakeReplyReceiver : BroadcastReceiver() {
 
 class ReplyWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
+        if (AndroidPlatform.payment) return Result.success() // 107/1.1 Payment mode: nothing is posted
         val text = inputData.getString(KEY_TEXT) ?: return Result.success()
-        runBlocking(kotlinx.coroutines.Dispatchers.Main) { AndroidPlatform.jarvis(applicationContext).memory.replyFromNotification(text) }
+        runBlocking(kotlinx.coroutines.Dispatchers.Main) {
+            if (AndroidPlatform.paymentOn(applicationContext)) return@runBlocking // 107/1.1 Payment mode: nothing is posted
+            AndroidPlatform.jarvis(applicationContext).memory.replyFromNotification(text)
+        }
         return Result.success()
     }
 
@@ -276,6 +275,7 @@ class ReplyWorker(context: Context, params: WorkerParameters) : Worker(context, 
  */
 class WakeWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
+        if (AndroidPlatform.payment) return Result.success() // 107/1.1 Payment mode: nothing is posted
         val id = inputData.getString(KEY_ID) ?: return Result.success()
         runBlocking(kotlinx.coroutines.Dispatchers.Main) {
             val job = AgentAndroid.onWakeAlarm(applicationContext, id)

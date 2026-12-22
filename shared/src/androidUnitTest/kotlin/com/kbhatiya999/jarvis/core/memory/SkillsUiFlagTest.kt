@@ -2,20 +2,14 @@ package com.kbhatiya999.jarvis.core.memory
 
 import com.kbhatiya999.jarvis.core.FakePlatform
 import kotlin.test.Test
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** 103/1.1 The Chrome Skills page matching: the new layout is the default, the earlier one stays reachable, and the choice is kept. */
+/** 103/1.1 The Chrome Skills page matching is fixed to the new layout. */
 class SkillsUiFlagTest {
-    @Test fun theNewSkillsPageLayoutIsTheDefaultAndTheOldOneStaysOneSwitchAway() {
+    @Test fun theNewSkillsPageLayoutIsAlwaysOn() {
         val platform = FakePlatform()
         val s = MemorySettings(platform, { null }) {}
-        assertTrue(s.geminiSkillsUiV2, "new layout by default")
-        s.geminiSkillsUiV2 = false
-        assertFalse(s.geminiSkillsUiV2)
-        assertFalse(MemorySettings(platform, { null }) {}.geminiSkillsUiV2, "kept")
-        s.geminiSkillsUiV2 = true
-        assertTrue(s.geminiSkillsUiV2)
+        assertTrue(s.geminiSkillsUiV2, "new layout fixed on")
     }
 }
 

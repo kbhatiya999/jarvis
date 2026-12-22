@@ -89,7 +89,6 @@ private fun ModelsTab(vm: JarvisViewModel, onOpen: (ModelRef) -> Unit) {
     var progress by remember { mutableStateOf<String?>(null) }
     val now = System.currentTimeMillis()
     Group("Ranking") {
-        SettingRow("auto-ranking", vm)
         SettingRow("run-on-phone", vm, last = true)
     }
     // One tab per provider: "All" is the real order Jarvis tries them in, a provider's tab is just its models (the numbers stay the place in the whole order).

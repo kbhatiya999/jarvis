@@ -46,7 +46,6 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun LivingSearchPane(host: LivingHost, modifier: Modifier = Modifier) {
     val look = LocalLook.current
-    val stealth = LocalStealth.current
     val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
     var query by rememberSaveable { mutableStateOf("") }
@@ -61,7 +60,7 @@ fun LivingSearchPane(host: LivingHost, modifier: Modifier = Modifier) {
         if (trimmed.isEmpty()) emptyList() else host.reads.search(trimmed)
     }
     // 92/3.29 single sync-blocker check shared with Calendar, plus archived PARA folders for Move
-    val syncBlocker = remember(refreshTick, stamp, stealth) { syncBlocked(host.reads, stealth = stealth) }
+    val syncBlocker = remember(refreshTick, stamp) { syncBlocked(host.reads) }
     val archiveFolders = remember(results, refreshTick, stamp) {
         if (results.none { it.archived }) emptyMap()
         else LivingV2.reads.folders(Pillar.ARCHIVE).associateBy { it.id }
@@ -120,8 +119,8 @@ fun LivingSearchPane(host: LivingHost, modifier: Modifier = Modifier) {
                 )
             }
         } else if (results.isEmpty()) {
-            // 92/3.28 + 92/3.29 zero-results copy in Jarvis's voice (sync-blocker aware, stealth-safe) + direct In-Tray capture
-            val shownQuery = if (stealth) "your search" else "\"$trimmed\""
+            // 92/3.28 + 92/3.29 zero-results copy in Jarvis's voice (sync-blocker aware) + direct In-Tray capture
+            val shownQuery = "\"$trimmed\""
             val emptyMessage = if (syncBlocker != null) {
                 "No local match for $shownQuery. Sync is paused ($syncBlocker), so newer memory items are not here yet."
             } else {
@@ -165,8 +164,7 @@ fun LivingSearchPane(host: LivingHost, modifier: Modifier = Modifier) {
                     HighlightedSearchRow(
                         row = row,
                         query = trimmed,
-                        stealth = stealth,
-                        pendingMove = if (stealth) null else archivedFolder?.pending,
+                        pendingMove = archivedFolder?.pending,
                         onMove = archivedFolder?.let { folder -> { movingFolder = folder } },
                         onClick = {
                             if (row.opensProject) host.open(LivingRoute.Project(row.id))
@@ -206,7 +204,6 @@ fun LivingSearchPane(host: LivingHost, modifier: Modifier = Modifier) {
 private fun HighlightedSearchRow(
     row: ListRow,
     query: String,
-    stealth: Boolean,
     pendingMove: String? = null,
     onMove: (() -> Unit)? = null,
     onClick: () -> Unit,
@@ -218,13 +215,13 @@ private fun HighlightedSearchRow(
     val hasHit = remember(row.title, row.detail, tokens) {
         tokens.any { row.title.contains(it, ignoreCase = true) || (row.detail?.contains(it, ignoreCase = true) == true) }
     }
-    if (!stealth && !hasHit && !row.archived) {
+    if (!hasHit && !row.archived) {
         LivingRow(row.title, row.detail, row.trailing, onClick)
         return
     }
     val style = SpanStyle(color = look.text, fontWeight = FontWeight.Bold)
-    val titleText = if (!stealth && hasHit) highlightMatches(row.title, tokens, style) else AnnotatedString(safe(row.title))
-    val detailText = if (stealth) null else row.detail?.let { if (hasHit) highlightMatches(it, tokens, style) else AnnotatedString(it) }
+    val titleText = if (hasHit) highlightMatches(row.title, tokens, style) else AnnotatedString(row.title)
+    val detailText = row.detail?.let { if (hasHit) highlightMatches(it, tokens, style) else AnnotatedString(it) }
     Row(
         Modifier
             .fillMaxWidth()

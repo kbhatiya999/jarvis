@@ -47,7 +47,6 @@ private data class EngageFilter(val maxMinutes: Int? = null, val energy: String?
 @Composable
 fun EngagePane(host: LivingHost, modifier: Modifier = Modifier) {
     val look = LocalLook.current
-    val stealth = LocalStealth.current
     val stamp = LocalDataStamp.current
     val names = EngageView.entries.map { it.label }
     val pages = rememberSwipePages(names)
@@ -130,16 +129,14 @@ fun EngagePane(host: LivingHost, modifier: Modifier = Modifier) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        LivingTickCircle("Mark ${safe(r.title)} done") { host.done(TaskRow(r.id, r.title, dueMs = r.dueMs, projectId = r.projectId)); tick++ }
+                        LivingTickCircle("Mark ${r.title} done") { host.done(TaskRow(r.id, r.title, dueMs = r.dueMs, projectId = r.projectId)); tick++ }
                         Column(Modifier.weight(1f)) {
-                            Text(safe(r.title), style = LivingType.body, color = look.text)
-                            if (!stealth) {
-                                val meta = listOfNotNull(r.project, r.minutes?.let { "$it min" }, r.energy?.let { "$it energy" }, if (r.priority >= 2) "high" else null).joinToString(" · ")
-                                if (meta.isNotEmpty()) Text(meta, style = LivingType.small, color = look.muted)
-                            }
+                            Text(r.title, style = LivingType.body, color = look.text)
+                            val meta = listOfNotNull(r.project, r.minutes?.let { "$it min" }, r.energy?.let { "$it energy" }, if (r.priority >= 2) "high" else null).joinToString(" · ")
+                            if (meta.isNotEmpty()) Text(meta, style = LivingType.small, color = look.muted)
                         }
                         // tapping the project tag shows that project only
-                        if (!stealth && r.project != null) LivingCompactButton("Project", highlighted = true) { filter = filter.copy(projectId = r.projectId) }
+                        if (r.project != null) LivingCompactButton("Project", highlighted = true) { filter = filter.copy(projectId = r.projectId) }
                     }
                 }
             }
@@ -148,9 +145,9 @@ fun EngagePane(host: LivingHost, modifier: Modifier = Modifier) {
                 if (waiting.isEmpty()) LivingCard { Text("Waiting on nobody.", style = LivingType.body, color = look.muted) }
                 waiting.forEach { w ->
                     LivingCard(onClick = { host.open(LivingRoute.Item(w.id)) }) {
-                        Text(safe(w.title), style = LivingType.body, color = look.text)
+                        Text(w.title, style = LivingType.body, color = look.text)
                         val meta = listOfNotNull(w.who, w.sinceMs?.let { "since ${shortDay(it)}" }).joinToString(" · ")
-                        if (!stealth && meta.isNotEmpty()) Text(meta, style = LivingType.small, color = look.muted)
+                        if (meta.isNotEmpty()) Text(meta, style = LivingType.small, color = look.muted)
                         LivingButtons { LivingButton("Follow up", tone = LivingTone.MOVE) { host.open(LivingRoute.Item(w.id)) } }
                     }
                 }
@@ -160,7 +157,7 @@ fun EngagePane(host: LivingHost, modifier: Modifier = Modifier) {
                 if (checklists.isEmpty()) LivingCard { Text("No checklists yet.", style = LivingType.body, color = look.muted) }
                 checklists.forEach { c ->
                     ChecklistCard(
-                        checklist = c, body = bodies[c.id] ?: c.body, loaded = loaded, stealth = stealth,
+                        checklist = c, body = bodies[c.id] ?: c.body, loaded = loaded,
                         onToggle = { i -> host.note(host.actions.toggleChecklistLine(c.id, i)); tick++ },
                         onUncheckAll = { host.note(host.actions.uncheckAllChecklist(c.id)); tick++ },
                     )
@@ -192,7 +189,7 @@ private fun FilterSheet(filter: EngageFilter, rows: List<EngageRow>, onChange: (
             val projects = rows.mapNotNull { r -> r.projectId?.let { it to (r.project ?: it) } }.distinct()
             if (projects.isNotEmpty()) {
                 Text("Project", style = LivingType.small, color = look.muted)
-                LivingChips(listOf<Pair<String?, String>>(null to "Any") + projects.map { (id, t) -> id to safe(t) }, { it == filter.projectId }) { onChange(filter.copy(projectId = it)) }
+                LivingChips(listOf<Pair<String?, String>>(null to "Any") + projects.map { (id, t) -> id to t }, { it == filter.projectId }) { onChange(filter.copy(projectId = it)) }
             }
             Text("Actions without a value still show.", style = LivingType.small, color = look.muted)
             LivingButtons {

@@ -58,7 +58,6 @@ object Preflight {
         GEMINI_IN_APP("Use Gemini Android app"),
         GEMINI_FILL("Fill Gemini for me"),
         GEMINI_READ_REPLY("Bring Gemini's answer back"),
-        GEMINI_SWITCH_ACCOUNT("Switch Gemini app account (Gemini app only)"),
         GEMINI_SPEAK_FOR_ME("Speak in Gemini Live (Gemini app only)"),
         GEMINI_SEND_UNREADABLE("Send even if account unreadable (Gemini app only)"),
         CHANGES_READY_NOTICE("Changes ready notification"),
@@ -134,15 +133,6 @@ object Preflight {
                 if (!s.handOffInBrowser && s.speakForMe) add(Item(Fix.DISABLE_SPEAK_FOR_ME, hard = true, "Turn off \"Speak for me in Gemini Live\" (Gemini Live voice doesn't return text answers)."))
                 if (!s.notificationsEnabled) add(Item(Fix.NOTIFICATIONS, hard = true, "Allow notifications so Jarvis can notify you when Gemini's answer arrives."))
                 addGeminiSetupRecommendations(s)
-            }
-
-            Target.GEMINI_SWITCH_ACCOUNT -> {
-                if (!s.accessibilityEnabled) add(Item(Fix.ACCESSIBILITY, hard = true, "Turn on \"Jarvis\" in Accessibility."))
-                if (s.handOffInBrowser) add(Item(Fix.USE_GEMINI_APP, hard = true, "Gemini app only: turn off \"Open Gemini in the browser\" to target the Gemini app."))
-                if (!s.geminiAppInstalled) add(Item(Fix.GEMINI_APP_INSTALL, hard = true, "Gemini Android app is not installed on this phone."))
-                if (!s.hasGoogleEmail) add(Item(Fix.GOOGLE_EMAIL, hard = true, "Set your Google email so Jarvis knows which account to switch to."))
-                if (s.fillMode == "off" && !s.speakForMe) add(Item(Fix.ENABLE_TYPING, hard = true, "Enable typing or Gemini Live speaking so automation runs on open."))
-                addGeminiSetupRecommendations(s, skipEmail = true)
             }
 
             Target.GEMINI_SPEAK_FOR_ME -> {

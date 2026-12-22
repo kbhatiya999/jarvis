@@ -30,6 +30,7 @@ class RoutineListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (AndroidPlatform.paymentOn(this)) return // 107/1.1 Payment mode: nothing is read
         if (sbn.packageName == packageName) {
             // Jarvis's own notifications never wake it (its status line says "Say "Jarvis wake up""). Only the
             // self-check's test, known by its id, counts: it proves we can see notifications, and wakes nothing.

@@ -11,7 +11,7 @@ class AccountsGuardTest {
     private fun code(name: String) = AppSources.file(name).readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") }.joinToString("\n")
 
     @Test fun accountsHasThreeDoorsAndARoute() {
-        assertTrue("vm.open(\"accounts\", \"settings\")" in code("SettingsScreen.kt"), "Settings has an Accounts & free tiers row")
+        assertTrue("vm.open(\"accounts\", \"set-models\")" in code("SettingsHubs.kt"), "More, Models & keys has an API keys row")
         assertTrue("vm.open(\"settings\"" in code("LivingSettingsSheet.kt"), "the living sheet leads to Settings, where Accounts & free tiers is")
         assertTrue("SettingEntry(\"accounts\"" in code("SettingControls.kt"), "Essentials can show Accounts")
         assertTrue("vm.screen == \"accounts\" -> AccountsScreen(vm)" in code("MainActivity.kt"), "the route")
@@ -25,8 +25,8 @@ class AccountsGuardTest {
         assertFalse("memory-login" in accounts, "Neo4j connection lives in MemoryPageScreen")
         assertFalse("free-tiers" in accounts, "Free tiers live in ModelsScreen")
         assertFalse("JarvisIdentityBlock(" in accounts, "41/3.2 client identity moved out of Accounts")
-        val settings = code("SettingsScreen.kt")
-        assertTrue("vm.open(\"google-account\", \"settings\")" in settings && "vm.open(\"accounts\", \"settings\")" in settings, "Google accounts and API keys are top-level rows")
+        val hubs = code("SettingsHubs.kt")
+        assertTrue("vm.open(\"google-account\", \"set-gemini\")" in hubs && "vm.open(\"accounts\", \"set-models\")" in hubs, "Google accounts and API keys are rows of their own screens")
         val models = code("ModelsScreen.kt")
         assertFalse("\"keys\" to \"Keys\"" in models, "no Keys tab in Models")
         assertTrue("vm.open(\"accounts\", \"models\")" in models, "Models points to API keys")
@@ -48,14 +48,14 @@ class AccountsGuardTest {
         assertFalse("testAllKeys" in tab, "testing every model is on the Models page, not in Accounts")
     }
 
-    /** 14/10: a wrong account stops the run and brings the person back to Jarvis; an unreadable one in the app is typed and never sent unless the owner allowed it, and the setting exists and is off by default. */
+    /** 14/10: a wrong account stops the run and brings the person back to Jarvis; an unreadable one in the app is typed and never sent (fixed off, shown as a read-only line). */
     @Test fun aWrongOrUnreadableAccountSendsNothingAndComesBack() {
         val watcher = code("GeminiAccountWatcher.kt")
         assertTrue("if (r.stop != null) comeBack()" in watcher && "FLAG_ACTIVITY_REORDER_TO_FRONT" in watcher && "MainActivity::class.java" in watcher, "a stop brings Jarvis back")
         assertTrue("r.steps.removeAll { it in SENDING }" in watcher && "Step.SEND, Step.WAIT_REPLY, Step.READ_REPLY, Step.SPEAK, Step.LIVE" in watcher, "nothing that sends or speaks survives an unreadable account")
         assertTrue("sendUnreadable = r.sendUnreadable" in watcher && "COPIED" in watcher, "the setting reaches the decision, and the stop says the request is still copied")
         assertTrue("sendUnreadable()" in code("GeminiHandOff.kt") && "geminiSendUnreadable" in code("AndroidPlatform.kt"), "the app run is given the setting")
-        assertTrue("\"gemini-send-unreadable\"" in code("SettingControls.kt") && "gemini-send-unreadable" in code("GeminiAutomationScreen.kt"), "the owner can turn it on from Gemini automation")
+        assertTrue("Jarvis never sends when it cannot read which account Gemini is on." in code("GeminiAutomationScreen.kt"), "the screen states the fixed rule")
     }
 
     @Test fun googleEmailIsRequiredOnFirstRunAndSetup() {
@@ -88,19 +88,10 @@ class AccountsGuardTest {
         val controls = code("SettingControls.kt")
         for (target in listOf(
             "Target.HYPER_MODE",
-            "Target.WAKE_ALWAYS",
             "Target.GEMINI_FILL",
-            "Target.GEMINI_READ_REPLY",
-            "Target.GEMINI_SWITCH_ACCOUNT",
-            "Target.GEMINI_SPEAK_FOR_ME",
-            "Target.GEMINI_SEND_UNREADABLE",
         )) assertTrue(target in controls, "SettingControls wires $target pre-flight gate")
-        for (id in listOf("gemini-switch-account", "gemini-speak-for-me", "gemini-send-unreadable")) {
-            val block = controls.substringAfter("SettingEntry(\"$id\"")
-            assertTrue("Gemini app only" in block, "$id clearly states Gemini app only")
-        }
         val auto = code("GeminiAutomationScreen.kt")
-        assertTrue("Gemini app only" in auto, "GeminiAutomationScreen groups app-only toggles under Gemini app only")
+        assertTrue("Gemini app only" in auto, "GeminiAutomationScreen groups app-only note under Gemini app only")
         val activeSwitch = code("ActiveSwitch.kt")
         assertTrue("Preflight.Target.HYPER_MODE" in activeSwitch && "Preflight.Target.ACTIVE_MODE" in activeSwitch, "ActiveSwitch gates Active and Hyper")
         val uiKit = code("UiKit.kt")

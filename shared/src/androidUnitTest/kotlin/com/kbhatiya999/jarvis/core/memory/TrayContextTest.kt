@@ -42,11 +42,10 @@ class TrayContextTest {
     }
 }
 
-/** 87/6.1 The In-Tray card never stands alone: the attached block is drawn under it, and the AI button is hidden in Stealth. */
+/** 87/6.1 The In-Tray card never stands alone: the attached block is drawn under it. */
 class TrayContextGuardTest {
     @Test fun inTrayCardIsFollowedByTheAttachedBlock() {
         val src = com.kbhatiya999.jarvis.core.AppSources.main.walkTopDown().first { it.name == "HorizonsPane.kt" }.readText()
         assertTrue("TrayContextBlock(item)" in src, "the In-Tray draws the attached block under the card")
-        assertTrue("if (!stealth) LivingCompactButton(" in src, "the AI summary is not offered in Stealth")
     }
 }

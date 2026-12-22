@@ -162,9 +162,7 @@ class FreeTierMigrationTest {
         // a model with no limits known keeps the provider's default budget
         assertEquals(TokenBudget.GROQ_LIMIT, m.tokenLimit(ModelRef(Provider.GROQ, "some/other-model")))
         assertEquals(TokenBudget.OPEN_LIMIT, m.tokenLimit(ModelRef(Provider.OPENROUTER, "some/other:free")))
-        // with the wall off the ticked lists still decide the order
         m.settings.inboxWall = false
-        assertNotNull(m.routeFor(Source.TEXT))
         m.settings.inboxWall = true
     }
 

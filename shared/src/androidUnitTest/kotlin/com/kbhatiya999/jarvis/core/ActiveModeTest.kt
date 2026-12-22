@@ -27,11 +27,11 @@ class ActiveModeTest {
         store.map.clear()
         assertTrue(active.enabled)
         assertFalse(active.hasSettings)
-        assertEquals(0, active.cooldownSeconds)
+        assertEquals(SettingsMerged.Pace.RARELY, MergedChoices.pace(store), "110/1.2 a new install starts at Rarely")
         assertTrue(active.quietHours)
         // What the user picked as defaults: listen 5 s after Jarvis finishes, also on the lock screen, no interrupting.
         assertEquals(20, active.listenSeconds)
-        assertTrue(active.speakWhenLocked)
+        assertTrue(MergedChoices.speakAloud(store).whenLocked)
         assertFalse(active.interruptible)
         assertEquals(ActiveMode.INTERRUPT_NAME, active.interruptMode)
         assertEquals(ActiveMode.WAKE_CONVERSATION, active.wakeMode)
@@ -39,8 +39,8 @@ class ActiveModeTest {
         assertEquals(20, active.wakeMinBattery)
         assertTrue(active.chimes)
         // The Jarvis page's rules start the way the design says: speaker fine, private things only with headphones, a notification when it cannot speak, a morning brief and an evening wrap.
-        assertTrue(active.speakWithoutHeadphones); assertEquals(ActiveMode.PRIVATE_HEADPHONES, active.privateAloud); assertEquals(ActiveMode.CANNOT_NOTIFY, active.ifCannotSpeak)
-        assertTrue(active.morningPlan); assertTrue(active.eveningLookBack); assertEquals(20, active.eveningHour); assertEquals(30, active.eveningMinute)
+        assertEquals(SettingsMerged.SpeakAloud.HEADPHONES, MergedChoices.speakAloud(store), "110/1.2 a new install speaks aloud with headphones only"); assertEquals(ActiveMode.PRIVATE_HEADPHONES, active.privateAloud); assertEquals(ActiveMode.CANNOT_NOTIFY, active.ifCannotSpeak)
+        assertTrue(active.morningPlan); assertTrue(active.eveningLookBack); assertEquals(20, active.eveningHour); assertEquals(0, active.eveningMinute)
         store.map.putAll(saved)
     }
 
@@ -111,14 +111,8 @@ class ActiveModeTest {
     }
 
     @Test
-    fun jarvisSpeaksDuringCallsUnlessToldNotTo() {
-        val store = platform.store("jarvis_active") as MemStore
-        store.map.remove("speak_on_calls")
-        assertTrue(active.speakOnCalls, "a call is not a reason to stay silent by default")
-        active.speakOnCalls = false
-        assertFalse(active.speakOnCalls)
-        active.speakOnCalls = true
-        store.map.remove("speak_on_calls")
+    fun aCallAlwaysWaitsUntilItEnds() {
+        assertFalse(active.speakOnCalls, "110/1.2 whatever Speak aloud says, a call is never spoken over")
     }
 
     @Test
@@ -208,16 +202,13 @@ class ActiveModeTest {
 
     /** 12/2.2: reset everyone: the first run puts every limit to none, a later choice stays. */
     @Test
-    fun theLimitsAreResetOnceAndLaterChoicesStay() {
+    fun theOldLimitsResetDoesNothingNow() {
         val store = platform.store("jarvis_active") as MemStore
         val saved = store.map.toMap()
         store.map.clear()
-        active.cooldownSeconds = 1800; active.quietHours = true
-        assertTrue(active.resetLimitsOnce())
-        assertEquals(0, active.cooldownSeconds); assertFalse(active.quietHours)
         active.quietHours = true
-        assertFalse(active.resetLimitsOnce(), "it runs once")
-        assertTrue(active.quietHours, "what the person chose after stays")
+        assertFalse(active.resetLimitsOnce(), "110/1.2 limits are one choice now: nothing is reset to none")
+        assertTrue(active.quietHours)
         store.map.clear(); store.map.putAll(saved)
     }
 }

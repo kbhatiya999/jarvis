@@ -71,7 +71,9 @@ internal fun rememberActiveSwitch(vm: JarvisViewModel): ActiveSwitch {
         hyper = hyper && enabled,
         set = { on ->
             if (on) {
-                gate.checkAndApply(Preflight.Target.ACTIVE_MODE) { applyActive(hyperMode = false) }
+                if (!AndroidPlatform.payment) { // 107/1.1 Payment mode: nothing listens
+                    gate.checkAndApply(Preflight.Target.ACTIVE_MODE) { applyActive(hyperMode = false) }
+                }
             } else {
                 settings.activeEnabled = false
                 settings.hyper = false
@@ -82,7 +84,9 @@ internal fun rememberActiveSwitch(vm: JarvisViewModel): ActiveSwitch {
         },
         setHyper = { on ->
             if (on) {
-                gate.checkAndApply(Preflight.Target.HYPER_MODE) { applyActive(hyperMode = true) }
+                if (!AndroidPlatform.payment) { // 107/1.1 Payment mode: nothing listens
+                    gate.checkAndApply(Preflight.Target.HYPER_MODE) { applyActive(hyperMode = true) }
+                }
             } else {
                 settings.hyper = false
                 hyper = false

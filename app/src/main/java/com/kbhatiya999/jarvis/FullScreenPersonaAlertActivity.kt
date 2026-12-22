@@ -35,7 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kbhatiya999.jarvis.core.memory.StealthMask
 import com.kbhatiya999.jarvis.core.persona.PersonaGifPurpose
 import com.kbhatiya999.jarvis.persona.PersonaPacks
 
@@ -48,6 +47,7 @@ class FullScreenPersonaAlertActivity : ComponentActivity() {
     @OptIn(ExperimentalLayoutApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (AndroidPlatform.paymentOn(this)) { finish(); return } // 107/1.1 Payment mode: nothing is posted
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
@@ -77,8 +77,7 @@ class FullScreenPersonaAlertActivity : ComponentActivity() {
             ?: plugin.uiCopy?.motto?.takeIf { it.isNotBlank() }
             ?: "Step into the spotlight and lock in your next move."
 
-        val hidden = settings.stealthMode // 76/8.1 generic words, no art, no persona; the snooze still keeps the real headline
-        val art = if (hidden) null else PersonaPacks.art(this, plugin.id, purpose.key)
+        val art = PersonaPacks.art(this, plugin.id, purpose.key)
 
         setContent {
             val palette = Ui.palette
@@ -90,7 +89,7 @@ class FullScreenPersonaAlertActivity : ComponentActivity() {
                         val still = art?.still
                         if (still != null) {
                             StageArt(still, null, moving = false, loop = false, fade = false, description = plugin.displayName)
-                        } else if (!hidden) {
+                        } else {
                             PersonaGifView(
                                 plugin = plugin,
                                 purpose = purpose,
@@ -111,8 +110,8 @@ class FullScreenPersonaAlertActivity : ComponentActivity() {
                             .padding(start = 20.dp, end = 20.dp, top = 48.dp, bottom = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text(if (hidden) StealthMask.NOTE_TITLE else headline, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ui.Accent)
-                        Text(if (hidden) StealthMask.NOTE_TEXT else body, fontSize = 16.sp, color = Ui.Text)
+                        Text(headline, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ui.Accent)
+                        Text(body, fontSize = 16.sp, color = Ui.Text)
 
                         AppCard {
                             FlowRow(

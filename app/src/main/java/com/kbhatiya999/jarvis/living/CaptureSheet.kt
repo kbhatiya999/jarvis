@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun CaptureSheet(host: LivingHost, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val look = LocalLook.current
-    val stealth = LocalStealth.current
     var text by remember { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -66,7 +65,7 @@ fun CaptureSheet(host: LivingHost, onClose: () -> Unit, modifier: Modifier = Mod
             textStyle = LivingType.body,
             placeholder = {
                 Text(
-                    if (stealth) "Type a note" else "What's on your mind?",
+                    "What's on your mind?",
                     style = LivingType.body,
                     color = look.muted,
                 )

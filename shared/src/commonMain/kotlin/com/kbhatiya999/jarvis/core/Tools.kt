@@ -117,17 +117,11 @@ class Tools internal constructor(private val jarvis: Jarvis) : VoiceTools {
     override fun call(name: String, args: JsonObject, talk: Talk?, reply: (JsonObject) -> Unit) = run(name, args, talk) { reply(current(name, it)) }
 
     /**
-     * 85/2.2 A result that changed something carries the new Now brief, so a long talk does not act on how things stood at its start. In
-     * Stealth every known title in a result is masked before the voice sees it.
+     * 85/2.2 A result that changed something carries the new Now brief, so a long talk does not act on how things stood at its start.
      */
     private fun current(name: String, result: JsonObject): JsonObject {
-        val memory = jarvis.memory
-        val masked = if (!memory.settings.stealthMode) result else {
-            val titles = memory.livingCatalogue().map { it.title }.filter { it.isNotBlank() }
-            JsonObject(result.mapValues { (_, v) -> if (v is JsonPrimitive && v.isString) JsonPrimitive(com.kbhatiya999.jarvis.core.memory.StealthMask.scrub(v.content, titles)) else v })
-        }
-        val brief = if (name in CHANGES_THINGS) memory.voiceContext() else null
-        return if (brief == null) masked else JsonObject(masked + ("now_brief" to JsonPrimitive(brief)))
+        val brief = if (name in CHANGES_THINGS) jarvis.memory.voiceContext() else null
+        return if (brief == null) result else JsonObject(result + ("now_brief" to JsonPrimitive(brief)))
     }
 
     private fun run(name: String, args: JsonObject, talk: Talk?, reply: (JsonObject) -> Unit) {

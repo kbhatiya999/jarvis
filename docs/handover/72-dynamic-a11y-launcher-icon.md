@@ -5,9 +5,11 @@
 - **Standing notification ([GeminiAccountWatcher.kt](../../app/src/main/java/com/kbhatiya999/jarvis/GeminiAccountWatcher.kt), [ic_a11y_status.xml](../../app/src/main/res/drawable/ic_a11y_status.xml), [ic_a11y_status_off.xml](../../app/src/main/res/drawable/ic_a11y_status_off.xml)):**
   - Upgraded `A11Y_CHANNEL` from `a11y-status` (`IMPORTANCE_LOW`) to `a11y-status-v2` (`IMPORTANCE_DEFAULT`, `setSound(null, null)`, `enableVibration(false)`) and updated `ic_a11y_status.xml` (plus `ic_a11y_status_off.xml` diagonal slash variant) so `"Jarvis accessibility is on"` stays visible in crowded status bars without sound or vibration.
 
+> **Removed by [106/1.1](106-no-overlay.md) (2026-12-21):** the corner dot (72/1.2, 72/1.5, 72/1.10) and the "Status dot" row (72/1.7) no longer exist; the notification, reminders and tile below stay.
+
 ## 72/1.2 · Pass-Through Corner Overlay Indicator (`A11yFloatingDot`, `AndroidManifest`)
 
-- **Status-bar overlay ([A11yFloatingDot.kt](../../app/src/main/java/com/kbhatiya999/jarvis/A11yFloatingDot.kt), [AndroidManifest.xml](../../app/src/main/AndroidManifest.xml)):**
+- **Status-bar overlay (`A11yFloatingDot` (removed), [AndroidManifest.xml](../../app/src/main/AndroidManifest.xml)):**
   - Added `SYSTEM_ALERT_WINDOW` permission and `A11yFloatingDot` (`TYPE_APPLICATION_OVERLAY`, `FLAG_NOT_FOCUSABLE | FLAG_NOT_TOUCHABLE | FLAG_LAYOUT_IN_SCREEN | FLAG_LAYOUT_NO_LIMITS`), initially placed at the top-right corner and moved in `72/1.10` to sit right of the top display cutout centred in `status_bar_height`, rendering the full-color `ic_launcher` when Accessibility is ON and grayscale + diagonal slash when OFF, synced from `GeminiAccountWatcher`.
 
 ## 72/1.3 · One observed accessibility state (On, Off since, Pending, Stuck On)
@@ -24,7 +26,7 @@
 
 ## 72/1.5 · The dot's time ladder (grey, amber, red) while off
 
-- **Time-escalating overlay (`app/src/main/java/com/kbhatiya999/jarvis/A11yFloatingDot.kt`):**
+- **Time-escalating overlay (`A11yFloatingDot` (removed)):**
   - Renders ON as full-color `ic_launcher` with no ring; OFF 0–10 min as grey icon + white slash; 10–60 min as grey icon + amber slash (`#F59E0B`) + 14 dp amber dot; >60 min as grey icon + red slash (`#EF4444`) + 18 dp red dot; `Pending` as dimmed ON icon + hollow ring; `StuckOn` as ON icon + amber-to-red ring. No gold anywhere; stays `FLAG_NOT_TOUCHABLE`; Stealth does not hide it; gated by `Settings.canDrawOverlays`.
   - Schedules handler ticks at +10 min and +60 min (alongside the alarm in `72/1.6`). Trap: ON dot is guaranteed (the service starts the process), while the OFF dot after reboot is best-effort until the app process runs or `BOOT_COMPLETED` / alarm wakes it.
 
@@ -52,7 +54,7 @@
 
 ## 72/1.10 · The dot sits right of the camera cutout
 
-- **Cutout-adjacent status-bar placement & stacked badge (`app/src/main/java/com/kbhatiya999/jarvis/A11yFloatingDot.kt`):**
+- **Cutout-adjacent status-bar placement & stacked badge (`A11yFloatingDot` (removed)):**
   - Moved the overlay from top-right (`Gravity.END`, `x = 22dp`) so it never covers battery or status-bar text on narrow outer screens: now uses `Gravity.TOP or Gravity.START`, `x = topCutoutRect.right + 10dp` (or `55%` of display width when there is no top cutout), clamped so its right edge stays at least `8dp` left of `70%` of display width, and `y = (status_bar_height - dotSizePx) / 2`.
   - Recomputes display width, `displayCutout` (`WindowManager.currentWindowMetrics` on API 30+ with `rootWindowInsets` fallback), and `status_bar_height` on every `sync()` via `updateViewLayout` so ladder size changes and fold or unfold transitions reposition it.
   - Replaced the horizontal `LinearLayout` with a `24dp` square `FrameLayout` (`22dp` `SlashedIconView` with bottom-right `14dp` or `18dp` `WarningDotView` badge) so the total overlay width stays `<= 24dp`.

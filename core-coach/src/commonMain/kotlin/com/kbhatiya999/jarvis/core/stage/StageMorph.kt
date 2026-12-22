@@ -13,9 +13,9 @@ object StageMorph {
     const val ENTRANCE_ALPHA = 0.9f
     const val BACKDROP_ALPHA = 0.14f
 
-    /** Nothing at all for the default persona, in stealth, or in Battery Saver. A [MotionTier.STILL] stage (the system removes animations, or the person chose it) keeps the backdrop and skips the entrance. */
-    fun plan(defaultPersona: Boolean, stealth: Boolean, batterySaver: Boolean, tier: MotionTier): MorphPlan {
-        val backdrop = !defaultPersona && !stealth && !batterySaver
+    /** Nothing at all for the default persona or in Battery Saver. A [MotionTier.STILL] stage (the system removes animations, or the person chose it) keeps the backdrop and skips the entrance. */
+    fun plan(defaultPersona: Boolean, batterySaver: Boolean, tier: MotionTier): MorphPlan {
+        val backdrop = !defaultPersona && !batterySaver
         return MorphPlan(backdrop, entrance = backdrop && tier != MotionTier.STILL)
     }
 

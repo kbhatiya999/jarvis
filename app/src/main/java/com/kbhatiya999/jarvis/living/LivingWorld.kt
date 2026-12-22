@@ -30,7 +30,7 @@ import kotlin.math.sin
 /*
  * 84/1.3 The persona's world, drawn live in code behind everything: a night sky over a city for Default Jarvis, a stadium for a stage
  * persona. It costs nothing in pack size, stays sharp on the unfolded screen and reacts to the moment ([WorldMood], [burst]).
- * [moving] false (Battery Saver, animations off, Stealth) draws one still frame.
+ * [moving] false (Battery Saver, animations off) draws one still frame.
  */
 
 enum class WorldMood { CALM, LISTEN, URGENT, DIM, FOCUS, DAWN, NIGHT, CELEBRATE }

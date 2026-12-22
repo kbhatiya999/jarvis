@@ -30,6 +30,7 @@ class WakeListener(
     private var thread: Thread? = null
 
     fun start() {
+        if (AndroidPlatform.paymentOn(context)) return // 107/1.1 Payment mode: nothing listens
         if (running) return
         running = true
         thread = Thread { run() }.apply { name = "jarvis-wake"; start() }

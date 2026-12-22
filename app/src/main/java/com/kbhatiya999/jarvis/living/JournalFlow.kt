@@ -14,12 +14,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.kbhatiya999.jarvis.JarvisViewModel
-import com.kbhatiya999.jarvis.core.memory.StealthMask
 import com.kbhatiya999.jarvis.core.memory.local.JournalEntry
 import com.kbhatiya999.jarvis.granted
-import com.kbhatiya999.jarvis.live
 import com.kbhatiya999.jarvis.observe
-import com.kbhatiya999.jarvis.stealthScrub
 import kotlinx.coroutines.launch
 
 private val MOODS = listOf("calm", "happy", "grateful", "tired", "anxious", "sad", "frustrated", "stressed")
@@ -30,8 +27,6 @@ fun JournalPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
     val context = LocalContext.current
     val look = LocalLook.current
     val memory = vm.jarvis.memory
-    val stealth = memory.settings.live().stealthMode
-    val scrub = memory.stealthScrub()
     val entries = memory.journalEntries.observe()
     val unsorted = memory.workingSet.observe()?.takeIf { memory.currentWorkingSet() != null }?.unsortedJournal ?: 0
     val clock = vm.jarvis.agent.clock
@@ -77,7 +72,7 @@ fun JournalPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
                     scope.launch { note = if (memory.refreshJournal()) "Read just now." else "Could not read your journal now." }
                 }
             }
-            note?.let { Text(if (stealth) scrub(it) else it, style = LivingType.small, color = look.muted) }
+            note?.let { Text(it, style = LivingType.small, color = look.muted) }
         }
         if (unsorted > 0) Text(if (unsorted == 1) "1 entry is not sorted yet" else "$unsorted entries are not sorted yet", style = LivingType.small, color = look.accent)
         if (entries.size > 5) LivingField(filter, { filter = it }, "Find a word or a mood")
@@ -91,14 +86,14 @@ fun JournalPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
                 list.forEach { e ->
                     val bits = buildList {
                         add(clock.describe(e.atMs))
-                        if (e.mood.isNotEmpty()) add(if (stealth) "mood hidden" else e.mood.joinToString(", "))
+                        if (e.mood.isNotEmpty()) add(e.mood.joinToString(", "))
                         if (e.visibility == "vault") add("vault")
                         if (e.pending) add("waiting to be sent") else if (e.sorted) add("sorted")
                     }
-                    Text(StealthMask.title(e.text, stealth), style = LivingType.body, color = look.text)
+                    Text(e.text, style = LivingType.body, color = look.text)
                     Text(bits.joinToString(" · "), style = LivingType.small, color = look.muted)
-                    if (e.filedAs.isNotEmpty()) Text("Filed as: " + e.filedAs.joinToString("; ") { StealthMask.title(it, stealth) }, style = LivingType.small, color = look.muted)
-                    if (!stealth) e.reading?.let { Text("Mood: $it", style = LivingType.small, color = look.muted) }
+                    if (e.filedAs.isNotEmpty()) Text("Filed as: " + e.filedAs.joinToString("; "), style = LivingType.small, color = look.muted)
+                    e.reading?.let { Text("Mood: $it", style = LivingType.small, color = look.muted) }
                     LivingButtons {
                         if (deleting?.id == e.id) {
                             LivingButton("Delete for good", primary = true) { deleting = null; scope.launch { note = memory.deleteJournal(e.id).text } }

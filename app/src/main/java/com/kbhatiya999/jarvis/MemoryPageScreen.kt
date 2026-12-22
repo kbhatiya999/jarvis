@@ -59,37 +59,29 @@ fun MemoryScreen(vm: JarvisViewModel) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         when (state) {
-                            MemoryState.NO_LOGIN -> if (hasConfig) "Saved endpoint · Sign in to reconnect" else "Not signed in to Neo4j Aura"
-                            MemoryState.NOT_SET_UP -> "Signed in, not set up for Jarvis yet"
-                            MemoryState.UNTESTED -> "Signed in, not checked yet"
-                            MemoryState.READY -> "Signed in, in Jarvis's layout, ready to use"
+                            MemoryState.NO_LOGIN -> if (!oauth) (if (hasConfig) "Saved database · add its password to reconnect" else "No database login yet") else if (hasConfig) "Saved endpoint · Sign in to reconnect" else "Not signed in to Neo4j Aura"
+                            MemoryState.NOT_SET_UP -> if (oauth) "Signed in, not set up for Jarvis yet" else "Database login saved, not set up for Jarvis yet"
+                            MemoryState.UNTESTED -> if (oauth) "Signed in, not checked yet" else "Database login saved, not checked yet"
+                            MemoryState.READY -> if (oauth) "Signed in, in Jarvis's layout, ready to use" else "Connected with the database password, ready to use"
                         },
                         color = if (state == MemoryState.READY) look.go else if (hasConfig && state == MemoryState.NO_LOGIN) look.amber else look.muted,
                         fontSize = 14.sp,
                         fontWeight = if (hasConfig) FontWeight.SemiBold else FontWeight.Normal,
                     )
                 }
-                Chip(if (state == MemoryState.READY) "Ready" else if (state == MemoryState.NO_LOGIN) (if (hasConfig) "Reconnect" else "Sign in") else "Check", if (state == MemoryState.READY) ChipKind.Ok else ChipKind.Warn)
+                Chip(if (state == MemoryState.READY) "Ready" else if (state == MemoryState.NO_LOGIN) (if (!oauth) "Add password" else if (hasConfig) "Reconnect" else "Sign in") else "Check", if (state == MemoryState.READY) ChipKind.Ok else ChipKind.Warn)
             }
-            val stealth = settings.stealthMode // 76/8.1
-            val scrub = memory.stealthScrub()
             if (oauth && settings.mcpUrl.isNotBlank()) {
-                if (!stealth) CopyBlock("MCP server URL", settings.mcpUrl)
-                else Note("MCP server URL hidden in Stealth Mode")
+                CopyBlock("MCP server URL", settings.mcpUrl)
             } else if (!oauth && settings.neo4jUrl.isNotBlank()) {
-                if (!stealth) {
-                    CopyBlock("Database address", settings.neo4jUrl)
-                    Note("User: ${settings.neo4jUser} · Database: ${settings.neo4jDatabase}")
-                } else {
-                    Note("Database connection details hidden in Stealth Mode")
-                }
+                CopyBlock("Database address", settings.neo4jUrl)
+                Note("User: ${settings.neo4jUser} · Database: ${settings.neo4jDatabase}")
             }
             if (state == MemoryState.NO_LOGIN) {
                 if (oauth && settings.mcpUrl.isNotBlank()) {
-                    val googleEmail = if (stealth) null else settings.webEmail()
+                    val googleEmail = settings.webEmail()
                     Note(
                         if (googleEmail != null) "Uses Google account: $googleEmail (Continue with Google)"
-                        else if (stealth) "Uses your saved Google account (hidden in Stealth Mode)"
                         else "Set your Google email in Google accounts to pre-fill Continue with Google.",
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -117,7 +109,7 @@ fun MemoryScreen(vm: JarvisViewModel) {
                         AppButton("Edit MCP & login", ButtonKind.Open, enabled = !busy, compact = true) { login() }
                     }
                 } else {
-                    AppButton("Set up / Sign in", ButtonKind.Done) { login() }
+                    AppButton(if (oauth) "Set up / Sign in" else "Add the database password", ButtonKind.Done) { login() }
                 }
             } else {
                 when (settings.graphLayout) {
@@ -145,7 +137,7 @@ fun MemoryScreen(vm: JarvisViewModel) {
             }
             (SignInStatus.message ?: result)?.let { msg ->
                 Hint(
-                    scrub(msg),
+                    msg,
                     when {
                         msg.startsWith("Failed") || msg.startsWith("Sign-in failed") || msg.startsWith("Setup stopped") || resultOk == false -> look.red
                         resultOk == true || msg.startsWith("Signed in to Aura") -> look.go

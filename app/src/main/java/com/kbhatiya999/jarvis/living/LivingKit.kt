@@ -95,8 +95,6 @@ data class LivingLook(
 }
 
 val LocalLook = staticCompositionLocalOf { LivingLook.Default }
-/** 76/8.1 carried into every living screen: titles masked, no persona, no sound. */
-val LocalStealth = staticCompositionLocalOf { false }
 
 object LivingType {
     val Serif = FontFamily.Serif
@@ -124,10 +122,6 @@ enum class Layer(val label: String) {
 fun LayerTag(layer: Layer, modifier: Modifier = Modifier) {
     if (!BARE) Text(layer.label, modifier, style = LivingType.small.copy(fontWeight = FontWeight.Medium, letterSpacing = 1.sp), color = LocalLook.current.accent)
 }
-
-/** A title as Stealth allows it. */
-@Composable
-fun safe(title: String): String = if (LocalStealth.current) "Task" else title
 
 @Composable
 fun LivingHeader(title: String, subtitle: String? = null, modifier: Modifier = Modifier, trailing: @Composable RowScope.() -> Unit = {}) {
@@ -215,7 +209,7 @@ fun LivingCompactButton(
     }
 }
 
-/** Compact circular icon control for TopBar (Search, Stealth eye, Settings). */
+/** Compact circular icon control for TopBar (Search, Settings, etc.). */
 @Composable
 fun LivingIconPill(
     onClickLabel: String,
@@ -462,7 +456,7 @@ fun LivingRow(title: String, detail: String? = null, trailing: String? = null, o
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(safe(title), style = LivingType.body, color = look.text)
+            Text(title, style = LivingType.body, color = look.text)
             if (detail != null) Text(detail, style = LivingType.small, color = look.muted)
         }
         if (trailing != null) Text(trailing, style = LivingType.body, color = look.muted)

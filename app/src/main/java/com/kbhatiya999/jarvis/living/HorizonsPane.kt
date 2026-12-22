@@ -44,7 +44,6 @@ import com.kbhatiya999.jarvis.JarvisViewModel
 @Composable
 fun HorizonsPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifier) {
     val look = LocalLook.current
-    val stealth = LocalStealth.current
     val stamp = LocalDataStamp.current
     var tick by remember { mutableIntStateOf(0) }
     val notes = remember(stamp, tick) { LivingV2.reads.horizonNotes() }
@@ -98,7 +97,7 @@ fun HorizonsPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                         LivingButton("Cancel") { editing = null }
                     }
                 } else {
-                    Text(if (n.text.isBlank()) "Not written yet." else if (stealth) "Task" else n.text, style = LivingType.body, color = look.muted)
+                    Text(if (n.text.isBlank()) "Not written yet." else n.text, style = LivingType.body, color = look.muted)
                     LivingCompactButton("Edit") { draft = n.text; editing = n.level }
                 }
             }
@@ -107,7 +106,7 @@ fun HorizonsPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
             areas.forEach { a ->
                 val when_ = a.reviewedMs?.let { "reviewed " + java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date(it)) } ?: "never reviewed"
                 Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { host.open(LivingRoute.Area(a.id)) }) {
-                    Text(safe(a.title), style = LivingType.body, color = look.text)
+                    Text(a.title, style = LivingType.body, color = look.text)
                     Text("${a.stalled} stalled · $when_", style = LivingType.small, color = look.muted)
                 }
             }
@@ -119,8 +118,8 @@ fun HorizonsPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(if (p.focus) "★" else "☆", color = if (p.focus) look.amber else look.muted, modifier = Modifier.clickable(role = Role.Button, onClickLabel = "Focus") { host.note(LivingV2.actions.setFocus(p.id, !p.focus)); tick++ }.padding(4.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(safe(p.title), style = LivingType.body, color = look.text)
-                        if (!stealth && !p.stalled) p.next?.let { Text("Next: $it", style = LivingType.small, color = look.muted) }
+                        Text(p.title, style = LivingType.body, color = look.text)
+                        if (!p.stalled) p.next?.let { Text("Next: $it", style = LivingType.small, color = look.muted) }
                     }
                     if (p.stalled) Text("Stalled · No next action", style = LivingType.small, color = look.amber,
                         modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(look.amber.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 3.dp))
@@ -129,14 +128,14 @@ fun HorizonsPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
         }
         section("Someday / Maybe", openSomeday, { openSomeday = !openSomeday }) {
             if (someday.isEmpty()) Text("Nothing incubating.", style = LivingType.small, color = look.muted)
-            someday.forEach { s -> Text(safe(s.title), style = LivingType.body, color = look.text, modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { host.open(LivingRoute.Item(s.id)) }) }
+            someday.forEach { s -> Text(s.title, style = LivingType.body, color = look.text, modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { host.open(LivingRoute.Item(s.id)) }) }
             LivingCompactButton("Journal") { host.open(LivingRoute.Journal) }
         }
     }
     addTo?.let { p ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { addTo = null },
-            title = { Text(safe(p.title)) },
+            title = { Text(p.title) },
             text = { Column { Text("This project has no folder yet. Adding a note or link creates it."); LivingField(draft, { draft = it }, "Note, or a link https://…") } },
             confirmButton = { LivingButton("Add", primary = true, tone = LivingTone.GO) {
                 val t = draft.trim(); val link = t.startsWith("http")
@@ -185,7 +184,7 @@ fun InTrayPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
             done = done + item.id; step = TrayStep.ASK; a = ""; b = ""
         }
         Text("${items.size - left.size + 1} of ${items.size} to process", style = LivingType.small, color = look.muted)
-        LivingCard { Text(safe(item.title), style = LivingType.title, color = look.text, modifier = Modifier.padding(vertical = 10.dp)); item.detail?.let { Text(it, style = LivingType.small, color = look.muted) } }
+        LivingCard { Text(item.title, style = LivingType.title, color = look.text, modifier = Modifier.padding(vertical = 10.dp)); item.detail?.let { Text(it, style = LivingType.small, color = look.muted) } }
         TrayContextBlock(item)
         // 92/2.2 forward only: the orb's sideways does nothing here (no skipping, no going back to an earlier item); down steps out of a
         // sub-step (When?, Where?, Waiting for whom?) to the choices, and only from the choices leaves the In-Tray
@@ -314,12 +313,11 @@ private fun rememberSaveableBool() = androidx.compose.runtime.saveable.rememberS
 /**
  * 87/6.1 (issue 001) What the capture names and is attached to, folded under the card, and the AI button that summarises it from that
  * context. Navigable: tap any row to open that item (its facts and its own connections), tap again to go deeper, Back to climb out;
- * there is no depth limit. The AI button summarises whatever is open. Stealth: titles are masked and the AI button is hidden.
+ * there is no depth limit. The AI button summarises whatever is open.
  */
 @Composable
 private fun TrayContextBlock(item: TrayItem) {
     val look = LocalLook.current
-    val stealth = LocalStealth.current
     val ctx = remember(item.id, item.title) { LivingV2.reads.trayContext(item.title) }
     var open by remember(item.id) { mutableStateOf(false) }
     var trail by remember(item.id) { mutableStateOf(listOf<TrayContext.Row>()) }
@@ -337,8 +335,8 @@ private fun TrayContextBlock(item: TrayItem) {
     }
     fun go(to: List<TrayContext.Row>) { trail = to; summary = null; failed = null }
     @Composable fun rows(list: List<TrayContext.Row>) = list.forEach { r ->
-        Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open ${if (stealth) "item" else r.title}") { go(trail + r) }) {
-            Row(verticalAlignment = Alignment.CenterVertically) { Text(safe(r.title), style = LivingType.body, color = look.text, modifier = Modifier.weight(1f)); Text("›", style = LivingType.body, color = look.accent) }
+        Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open ${r.title}") { go(trail + r) }) {
+            Row(verticalAlignment = Alignment.CenterVertically) { Text(r.title, style = LivingType.body, color = look.text, modifier = Modifier.weight(1f)); Text("›", style = LivingType.body, color = look.accent) }
             Text(rowLine(r), style = LivingType.small, color = look.muted)
         }
     }
@@ -349,7 +347,7 @@ private fun TrayContextBlock(item: TrayItem) {
                 style = LivingType.small, color = look.accent,
                 modifier = Modifier.weight(1f).clickable(enabled = count > 0, role = Role.Button, onClickLabel = if (open) "Hide attached" else "Show attached") { open = !open; go(emptyList()) },
             )
-            if (!stealth) LivingCompactButton(if (busy) "Thinking..." else "AI summary") {
+            LivingCompactButton(if (busy) "Thinking..." else "AI summary") {
                 if (!busy) {
                     busy = true; failed = null
                     val at = here
@@ -366,11 +364,11 @@ private fun TrayContextBlock(item: TrayItem) {
             else {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     LivingCompactButton("‹ Back") { go(trail.dropLast(1)) }
-                    Text(trail.joinToString("  ›  ") { if (stealth) "Task" else it.title }, style = LivingType.small, color = look.muted, modifier = Modifier.weight(1f))
+                    Text(trail.joinToString("  ›  ") { it.title }, style = LivingType.small, color = look.muted, modifier = Modifier.weight(1f))
                 }
-                Text(safe(here.title), style = LivingType.title, color = look.text)
+                Text(here.title, style = LivingType.title, color = look.text)
                 Text(listOfNotNull(here.kind, here.where?.let { "in $it" }, here.status).joinToString(" · "), style = LivingType.small, color = look.muted)
-                detail?.facts?.forEach { f -> Text(if (stealth) "…" else f, style = LivingType.small, color = look.text) }
+                detail?.facts?.forEach { f -> Text(f, style = LivingType.small, color = look.text) }
                 val more = detail?.connections.orEmpty()
                 if (more.isEmpty()) Text("Nothing further is connected.", style = LivingType.small, color = look.muted) else { Text("CONNECTED", style = LivingType.small, color = look.accent); rows(more) }
             }

@@ -38,3 +38,11 @@ tools/persona_studio/bruno/**/.env
 tools/persona_studio/**/chrome*profile*/
 tools/persona_studio/**/*.mp4
 tools/persona_studio/**/*.webm
+# the owner's own persona packs with user-local media: never in the public repo
+app/src/main/assets/personas/local/
+
+# private context for the owner's advisors (a real person's situation): never in the public repo
+.private/
+
+# Persona studio scratch: raw generations, downloads and drafts (never committed)
+tools/persona_studio/work/

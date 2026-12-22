@@ -32,10 +32,8 @@ import com.kbhatiya999.jarvis.core.memory.RoutineSchedule
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
 import com.kbhatiya999.jarvis.granted
 import com.kbhatiya999.jarvis.live
-import com.kbhatiya999.jarvis.maskedTitle
 import com.kbhatiya999.jarvis.observe
 import com.kbhatiya999.jarvis.parseHhmm
-import com.kbhatiya999.jarvis.stealthScrub
 import kotlinx.coroutines.launch
 
 /** 84/9.3 Day planning: anchors and free windows, today by time of day, picking next actions, talking it through and planning with Gemini. */
@@ -51,8 +49,6 @@ fun DayPlanPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
     memory.horizon.observe()
     memory.changes.entries.observe()
     val settings = memory.settings.live()
-    val stealth = settings.stealthMode
-    val scrub = memory.stealthScrub()
     var note by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableIntStateOf(0) }
     var draft by remember { mutableStateOf<AnchorDraft?>(null) }
@@ -109,33 +105,31 @@ fun DayPlanPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
     @Composable fun small(text: String, warn: Boolean = false) = Text(text, style = LivingType.small, color = if (warn) look.warn else look.muted)
     @Composable fun kicker(text: String) = Text(text, style = LivingType.small, color = look.accent)
     @Composable fun hurdle(h: WorkingSet.Hurdle?) {
-        if (h == null || stealth) return
+        if (h == null) return
         val way = h.ways.firstOrNull()?.takeIf { it.isNotBlank() }
         small(if (way != null) "Hurdle: ${h.title} — $way" else "Hurdle: ${h.title}", true)
     }
     @Composable fun pick(id: String, title: String, detail: String) {
-        LivingRow(memory.maskedTitle(title), detail.ifBlank { null }, null) { host.open(LivingRoute.Item(id)) }
+        LivingRow(title, detail.ifBlank { null }, null) { host.open(LivingRoute.Item(id)) }
         LivingButtons { PLAN_BANDS.forEach { b -> LivingButton("+ ${b.label}") { run { memory.setHorizon(id, "today", b.wire).text } } } }
     }
 
     LivingPage("Plan the day", host, modifier) {
-        note?.let { small(scrub(it)) }
+        note?.let { small(it) }
         LivingCard {
             kicker("Anchors and free windows")
             small(bands.filter { it.band in PLAN_BANDS }.joinToString(" · ") { "${it.band.label} ${LivingDay.hhmm(it.startMin)}–${LivingDay.hhmm(it.endMin)}" })
             Text(
-                scrub(
-                    when {
-                        dayPlan == null -> "Tap Read to load free windows."
-                        dayPlan.free.isNotEmpty() -> "Free: " + dayPlan.free.joinToString(", ") { LivingDay.freeLine(it) }
-                        else -> dayPlan.freeNote ?: "No open free windows left today."
-                    },
-                ),
+                when {
+                    dayPlan == null -> "Tap Read to load free windows."
+                    dayPlan.free.isNotEmpty() -> "Free: " + dayPlan.free.joinToString(", ") { LivingDay.freeLine(it) }
+                    else -> dayPlan.freeNote ?: "No open free windows left today."
+                },
                 style = LivingType.body, color = look.text,
             )
             if (anchors.isEmpty()) small("No daily anchors yet. Add wake, office, meals or sleep.")
             anchors.forEachIndexed { index, a ->
-                val title = a.label.takeUnless { stealth }.orEmpty().ifBlank { a.kind.replaceFirstChar { it.uppercase() } }
+                val title = a.label.ifBlank { a.kind.replaceFirstChar { it.uppercase() } }
                 LivingRow(title, "${a.kind} · ${LivingDay.hhmm(a.atMin)}" + a.readyByMin?.let { " · ready by ${LivingDay.hhmm(it)}" }.orEmpty(), "Edit") {
                     draft = AnchorDraft(index, a.label, a.kind, LivingDay.hhmm(a.atMin), a.readyByMin?.let(LivingDay::hhmm).orEmpty())
                 }
@@ -198,7 +192,7 @@ fun DayPlanPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
                     val (overlaps, otherWarnings) = warnings.partition { it.second.kind == Lookahead.FlagKind.CONFLICT }
                     otherWarnings.forEach { (_, flag) ->
                         val kind = flag.kind.noun.replaceFirstChar { it.uppercase() }
-                        small(scrub(if (flag.kind == Lookahead.FlagKind.OVERLOAD) "$kind: heavy stack planned for today" else "$kind: ${flag.text}"), true)
+                        small(if (flag.kind == Lookahead.FlagKind.OVERLOAD) "$kind: heavy stack planned for today" else "$kind: ${flag.text}", true)
                     }
                     if (overlaps.isNotEmpty()) {
                         val n = overlaps.size
@@ -208,19 +202,19 @@ fun DayPlanPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
                             color = look.warn,
                             modifier = Modifier.clickable(role = Role.Button) { showOverlaps = !showOverlaps }.padding(vertical = 2.dp),
                         )
-                        if (showOverlaps) overlaps.forEach { (_, flag) -> small(scrub(flag.text), true) }
+                        if (showOverlaps) overlaps.forEach { (_, flag) -> small(flag.text, true) }
                     }
                 }
                 if (rs.isEmpty() && appts.isEmpty() && ds.isEmpty()) small("Nothing scheduled in the ${band.label.lowercase()}.")
                 appts.forEach { a ->
                     val time = a.atMs?.let { s -> clock.describe(s) + a.endMs?.takeIf { it > s }?.let { "–${memory.hhmmOf(it)}" }.orEmpty() }
-                    LivingRow(memory.maskedTitle(a.title), listOfNotNull(pendingTag(a.id), "Appointment", time).joinToString(" · "), null, a.id?.let { id -> { host.open(LivingRoute.Item(id)) } })
+                    LivingRow(a.title, listOfNotNull(pendingTag(a.id), "Appointment", time).joinToString(" · "), null, a.id?.let { id -> { host.open(LivingRoute.Item(id)) } })
                     hurdle(hurdles.firstOrNull { it.matches(a.id, a.title) })
                 }
                 rs.forEach { r ->
                     // 92/3.25 hide internal ids and remove Done buttons for routines (checklists belong in Engage › Checklists)
                     val meta = listOfNotNull(pendingTag(r.id), "Routine", if (r.essential) "Essential" else null, r.timeText, r.reported).joinToString(" · ")
-                    LivingRow(memory.maskedTitle(r.title), meta, null) { host.open(LivingRoute.Item(r.id)) }
+                    LivingRow(r.title, meta, null) { host.open(LivingRoute.Item(r.id)) }
                     hurdle(hurdles.firstOrNull { it.matches(r.id, r.title) })
                 }
                 ds.forEach { d ->
@@ -230,7 +224,7 @@ fun DayPlanPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
                         d.dueMs?.let { if (d.hard) "Due ${clock.describe(it)} (firm)" else "Target ${clock.describe(it)}" },
                         d.nextNudgeMs?.let { "Nudge: ${clock.describe(it)}" },
                     ).joinToString(" · ")
-                    LivingRow(memory.maskedTitle(d.title), sub.ifBlank { null }, null) { host.open(LivingRoute.Item(d.id)) }
+                    LivingRow(d.title, sub.ifBlank { null }, null) { host.open(LivingRoute.Item(d.id)) }
                     hurdle(hurdles.firstOrNull { it.matches(d.id, d.title) })
                     LivingButtons {
                         LivingButton("Done", primary = true) { run { memory.tick(Candidate(d.id, "deadline", d.title, d.dueMs, d.visibility)).text } }
@@ -248,9 +242,9 @@ fun DayPlanPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
                 pick(e.id, e.title, listOfNotNull(pendingTag(e.id), "This week", e.fit?.takeIf { it.isNotBlank() }?.let { "@${it.lowercase()}" }, e.dueMs?.let { "Due ${clock.describe(it)}" }).joinToString(" · "))
             }
             projects.forEach { e ->
-                pick(e.id, e.title, listOfNotNull(pendingTag(e.id), e.nextTask?.let { "Next: ${memory.maskedTitle(it)}" }, e.dueMs?.let { "Due ${clock.describe(it)}" }).joinToString(" · "))
+                pick(e.id, e.title, listOfNotNull(pendingTag(e.id), e.nextTask?.let { "Next: $it" }, e.dueMs?.let { "Due ${clock.describe(it)}" }).joinToString(" · "))
             }
-            stalled.forEach { p -> LivingRow(memory.maskedTitle(p.title), "Stalled · 0 open tasks", null) { host.open(LivingRoute.Item(p.id)) } }
+            stalled.forEach { p -> LivingRow(p.title, "Stalled · 0 open tasks", null) { host.open(LivingRoute.Item(p.id)) } }
         }
         LivingCard {
             kicker("Coach and revise")

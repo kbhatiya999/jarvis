@@ -62,7 +62,6 @@ internal fun rememberPreflightSnapshot(vm: JarvisViewModel): Pair<Preflight.Snap
         settings.proactive,
         settings.handOffInBrowser,
         settings.geminiFillMode,
-        settings.geminiSpeakForMe,
         settings.googleEmail,
         settings.connectorAdded,
         settings.skillAdded,
@@ -215,7 +214,7 @@ private fun PreflightDialog(
                                 when (item.fix) {
                                     Fix.ENABLE_TYPING -> settings.geminiFillMode = "type"
                                     Fix.ENABLE_SEND_OR_SPEAK -> settings.geminiFillMode = "send"
-                                    Fix.DISABLE_SPEAK_FOR_ME -> settings.geminiSpeakForMe = false
+                                    Fix.DISABLE_SPEAK_FOR_ME -> Unit
                                     Fix.USE_GEMINI_APP -> settings.handOffInBrowser = false
                                     Fix.PROACTIVE -> { settings.proactive = true; memory.planNextWake() }
                                     Fix.ACTIVE_MODE -> {

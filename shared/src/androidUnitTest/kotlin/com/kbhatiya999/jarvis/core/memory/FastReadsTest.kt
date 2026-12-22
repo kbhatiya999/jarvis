@@ -105,7 +105,5 @@ class FastReadsTest {
         assertTrue(graph.calls.all { !it.third }, "only reads")
         assertEquals(emptyList(), m.readAheadFrom(t), "not read twice")
         m.settings.inboxWall = false
-        m.followTalk(Talk(0).apply { endTurn(1, "gym plan", "") })
-        assertEquals(1, graph.calls.size, "with the wall off nothing is read ahead")
     }
 }

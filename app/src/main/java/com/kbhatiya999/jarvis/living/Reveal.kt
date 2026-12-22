@@ -26,7 +26,7 @@ import kotlin.math.hypot
  * 84/1.3 The work layer and the persona take turns. [RevealState.play] opens the work layer ([RevealStyle]), lets the persona say one
  * line, swaps the screen underneath and paints it back in. A tap skips; a second switch while one is playing skips straight through.
  * Workspace switches use the person's speed ("quick" by default, no voice); opening, Done and Peek are never quicker than "peek".
- * Stealth never opens the work layer; Battery Saver and "remove animations" use a short plain fade with no hold.
+ * Battery Saver and "remove animations" use a short plain fade with no hold.
  */
 
 enum class RevealStyle { IRIS, CURTAIN, FADE }
@@ -51,10 +51,9 @@ class RevealState(val style: RevealStyle) {
 
     /**
      * Opens, holds [text] for the speed's time (or until skipped), runs [swap] while open, closes. [speak] gets the line when the
-     * speed speaks. With [instant] (Stealth) only [swap] runs.
+     * speed speaks.
      */
-    suspend fun play(kind: RevealKind, chosen: RevealSpeed, text: String?, cue: Cue, instant: Boolean, still: Boolean, speak: (String) -> Unit = {}, swap: () -> Unit = {}) {
-        if (instant) { swap(); return }
+    suspend fun play(kind: RevealKind, chosen: RevealSpeed, text: String?, cue: Cue, still: Boolean, speak: (String) -> Unit = {}, swap: () -> Unit = {}) {
         if (playing) { skip(); swap(); return }
         val speed = if (kind == RevealKind.SWITCH) chosen else maxOf(chosen, RevealSpeed.PEEK)
         playing = true

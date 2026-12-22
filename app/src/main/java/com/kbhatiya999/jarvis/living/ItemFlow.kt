@@ -15,9 +15,7 @@ import com.kbhatiya999.jarvis.core.memory.Candidate
 import com.kbhatiya999.jarvis.core.memory.ItemHistory
 import com.kbhatiya999.jarvis.core.memory.LivingDay
 import com.kbhatiya999.jarvis.live
-import com.kbhatiya999.jarvis.maskedTitle
 import com.kbhatiya999.jarvis.observe
-import com.kbhatiya999.jarvis.stealthScrub
 import kotlinx.coroutines.launch
 
 private val HORIZONS = listOf("today" to "Today", "week" to "Week", "month" to "Month", "future" to "Someday")
@@ -27,7 +25,6 @@ private val FITS = listOf("desk" to "@desk", "home" to "@home", "calls" to "@cal
 @Composable
 fun ItemPane(id: String, vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifier) {
     val look = LocalLook.current
-    val stealth = LocalStealth.current
     val memory = vm.jarvis.memory
     val clock = vm.jarvis.agent.clock
     val platform = vm.jarvis.platform
@@ -35,7 +32,6 @@ fun ItemPane(id: String, vm: JarvisViewModel, host: LivingHost, modifier: Modifi
     val ws = memory.workingSet.observe()
     val catalogue = memory.catalogue.observe()
     val changes = memory.changes.entries.observe()
-    val scrub = memory.stealthScrub()
     memory.settings.live()
     var note by remember(id) { mutableStateOf<String?>(null) }
     var tick by remember(id) { mutableIntStateOf(0) }
@@ -64,7 +60,7 @@ fun ItemPane(id: String, vm: JarvisViewModel, host: LivingHost, modifier: Modifi
     val isAppt = detail.kind == "Appointment"
     val status = if (detail.archived) "Archived" else if (detail.paused) "Paused" else detail.status?.replaceFirstChar { it.uppercase() } ?: "Active"
 
-    LivingPage(memory.maskedTitle(detail.title), host, modifier, listOfNotNull(detail.code, detail.kind, status).joinToString(" · ")) {
+    LivingPage(detail.title, host, modifier, listOfNotNull(detail.code, detail.kind, status).joinToString(" · ")) {
         LayerTag(
             when (detail.kind) {
                 "Project" -> Layer.PROJECT
@@ -74,17 +70,15 @@ fun ItemPane(id: String, vm: JarvisViewModel, host: LivingHost, modifier: Modifi
                 else -> Layer.REFERENCE
             },
         )
-        note?.let { small(scrub(it)) }
+        note?.let { small(it) }
         LivingCard {
-            detail.homeTitle?.takeIf { it.isNotBlank() }?.let { small("In ${memory.maskedTitle(it)}") }
-            if (!stealth) {
-                detail.outcome?.takeIf { it.isNotBlank() }?.let { Text("Outcome: $it", style = LivingType.body, color = look.text) }
-                detail.body?.takeIf { it.isNotBlank() }?.let { Text(it, style = LivingType.body, color = look.text) }
+            detail.homeTitle?.takeIf { it.isNotBlank() }?.let { small("In $it") }
+            detail.outcome?.takeIf { it.isNotBlank() }?.let { Text("Outcome: $it", style = LivingType.body, color = look.text) }
+            detail.body?.takeIf { it.isNotBlank() }?.let { Text(it, style = LivingType.body, color = look.text) }
                 detail.hurdles.forEach { small("Hurdle: $it", true) }
                 detail.protocols.forEach { small("If-then: $it") }
-                detail.auditReason?.takeIf { it.isNotBlank() }?.let { small("Audit note: $it", true) }
-            }
-            if (detail.dependsOn.isNotEmpty()) small("Needs first: " + detail.dependsOn.joinToString(", ") { memory.maskedTitle(it) })
+            detail.auditReason?.takeIf { it.isNotBlank() }?.let { small("Audit note: $it", true) }
+            if (detail.dependsOn.isNotEmpty()) small("Needs first: " + detail.dependsOn.joinToString(", "))
             small(
                 when {
                     isAppt -> "Time: " + (detail.startsMs?.let { s -> clock.describe(s) + detail.endsMs?.takeIf { it > s }?.let { "–${memory.hhmmOf(it)}" }.orEmpty() } ?: "not set")
@@ -94,7 +88,7 @@ fun ItemPane(id: String, vm: JarvisViewModel, host: LivingHost, modifier: Modifi
             )
             detail.nudgeMs?.let { small("Nudge: ${clock.describe(it)}") }
             val wake = detail.wakeAtMs
-            if (detail.waitingOn != null && !detail.paused) small("Waiting on ${if (stealth) "someone" else detail.waitingOn}" + wake?.let { " · follow up ${clock.describe(it)}" }.orEmpty(), true)
+            if (detail.waitingOn != null && !detail.paused) small("Waiting on ${detail.waitingOn}" + wake?.let { " · follow up ${clock.describe(it)}" }.orEmpty(), true)
             else if (detail.paused && wake != null) small("Paused until ${clock.describe(wake)}", true)
             if (isWant && !detail.archived) LivingButtons {
                 if (detail.status != "done") LivingButton("Done", primary = true) {
@@ -211,7 +205,7 @@ fun ItemPane(id: String, vm: JarvisViewModel, host: LivingHost, modifier: Modifi
             kicker("Next actions")
             if (detail.childTasks.isEmpty()) small("Stalled: needs a next action.", true)
             detail.childTasks.forEach { child ->
-                LivingRow(memory.maskedTitle(child.title), child.status?.takeIf { it != "active" }, null) { host.open(LivingRoute.Item(child.id)) }
+                LivingRow(child.title, child.status?.takeIf { it != "active" }, null) { host.open(LivingRoute.Item(child.id)) }
             }
             LivingField(next, { next = it }, "Next physical step")
             LivingButtons {
@@ -228,10 +222,10 @@ fun ItemPane(id: String, vm: JarvisViewModel, host: LivingHost, modifier: Modifi
         if (history.isNotEmpty()) LivingCard {
             kicker("History")
             history.forEach { entry ->
-                Text(scrub(entry.title), style = LivingType.body, color = look.text)
+                Text(entry.title, style = LivingType.body, color = look.text)
                 small(listOfNotNull(
                     entry.atMs.takeIf { it > 0L }?.let(clock::describe),
-                    entry.detail.takeUnless { stealth },
+                    entry.detail,
                     if (entry.conflicting) "conflict" else if (entry.pending) "waiting to sync" else null,
                 ).joinToString(" · "))
             }

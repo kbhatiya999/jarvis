@@ -21,11 +21,11 @@ class LimitsGuardTest {
         assertEquals(0L, rules.minGapMs); assertEquals(0, rules.dailyCap); assertFalse(rules.isQuiet(3))
     }
 
-    @Test fun theJarvisPageHasOneLimitsSectionWithTheWaitAndTheDailyLimit() {
+    @Test fun theJarvisPageHasOneChoiceForHowMuchJarvisMayStart() {
         val page = code(AppSources.file("JarvisScreen.kt"))
-        assertTrue("Group(\"Limits\")" in page)
-        assertTrue("SettingRow(\"wait-between-talks\", vm)" in page && "SettingRow(\"daily-limit\", vm)" in page)
+        assertTrue("SettingRow(\"pace\", vm)" in page, "110/1.2 one choice replaces the wait, the daily limit, the interruptions and the ask counts")
+        for (gone in listOf("wait-between-talks", "daily-limit", "interruption-budget")) assertTrue("\"$gone\"" !in page, "$gone was merged away")
         val catalog = code(AppSources.file("SettingControls.kt"))
-        assertTrue("SettingEntry(\"wait-between-talks\"" in catalog && "SettingEntry(\"daily-limit\"" in catalog)
+        assertTrue("SettingEntry(\"pace\"" in catalog && "SettingEntry(\"speak-aloud\"" in catalog && "SettingEntry(\"my-day\"" in catalog, "the three merged settings are in the catalog")
     }
 }

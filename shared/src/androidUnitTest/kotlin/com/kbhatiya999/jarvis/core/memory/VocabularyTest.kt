@@ -91,8 +91,6 @@ class VocabularyTest {
         m.settings.vocabularyRefusedBy = LiveSession.MODEL
         assertEquals(emptyList(), m.vocabulary(listOf("Anand"), LiveSession.MODEL), "refused once: not sent to that model again")
         assertEquals(listOf("Anand", "Priya Sharma"), m.vocabulary(listOf("Anand"), "models/another-live"), "another model may take it")
-        m.settings.vocabularyRefusedBy = ""; m.settings.voiceVocabulary = false
-        assertEquals(emptyList(), m.vocabulary(listOf("Anand"), LiveSession.MODEL))
-        m.settings.voiceVocabulary = true
+        m.settings.vocabularyRefusedBy = ""
     }
 }

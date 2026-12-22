@@ -30,7 +30,6 @@ import java.util.Locale
 @Composable
 fun ProjectPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
     val look = LocalLook.current
-    val stealth = LocalStealth.current
     var refreshTick by remember(id) { mutableIntStateOf(0) }
     var locallyDoneIds by remember(id) { mutableStateOf(emptySet<String>()) }
     var activeItemRow by remember(id) { mutableStateOf<ListRow?>(null) }
@@ -69,7 +68,7 @@ fun ProjectPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         LayerTag(Layer.PROJECT)
-        LivingHeader(safe(project.title), subtitle) {
+        LivingHeader(project.title, subtitle) {
             LivingButton("Back") { host.back() }
         }
 
@@ -77,9 +76,9 @@ fun ProjectPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
             LivingCard {
                 Text("Outcome", style = LivingType.small, color = look.accent)
                 Text(
-                    if (stealth) "Outcome hidden in stealth." else outcome,
+                    outcome,
                     style = LivingType.body,
-                    color = if (stealth) look.muted else look.text,
+                    color = look.text,
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
@@ -94,7 +93,7 @@ fun ProjectPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
                     color = look.accent,
                 )
                 Text(
-                    safe(nextStep.title),
+                    nextStep.title,
                     style = LivingType.title,
                     color = look.text,
                     modifier = Modifier.padding(top = 4.dp),
@@ -181,8 +180,8 @@ fun ProjectPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
                 )
                 project.hurdles.forEach { hurdle ->
                     Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(safe(hurdle.title), style = LivingType.body, color = look.text)
-                        if (!stealth && !hurdle.ifThen.isNullOrBlank()) {
+                        Text(hurdle.title, style = LivingType.body, color = look.text)
+                        if (!hurdle.ifThen.isNullOrBlank()) {
                             Text(hurdle.ifThen, style = LivingType.small, color = look.muted)
                         }
                     }
@@ -199,7 +198,7 @@ fun ProjectPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
                     modifier = Modifier.padding(bottom = 2.dp),
                 )
                 project.waiting.forEach { w ->
-                    val who = if (stealth) "Someone" else w.on
+                    val who = w.on
                     val sinceDate = w.sinceMs?.let(::formatSinceDate)
                     val detail = listOfNotNull("Waiting on $who", sinceDate?.let { "since $it" }).joinToString(" · ")
                     val age = w.sinceMs?.let(::formatWaitingAge)

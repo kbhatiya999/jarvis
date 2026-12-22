@@ -148,7 +148,6 @@ private data class ApptFormState(
 @Composable
 fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
     val look = LocalLook.current
-    val stealth = LocalStealth.current
 
     val todayDay = remember { todayLocalDay() }
     var selectedIso by rememberSaveable { mutableStateOf(todayDay.toString()) }
@@ -300,7 +299,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     (if (allMissed) missed else missed.take(1)).forEach { row ->
                         MissedRow(
-                            row = row, stealth = stealth, onOpen = { openDeadlineItem(row) },
+                            row = row, onOpen = { openDeadlineItem(row) },
                             // 86/1.9 focus only: the deadline stays as it was, so it stays missed until done or renegotiated
                             onDoNow = { host.note(host.actions.move(row.id, "today")); refreshTick++ },
                             // 87/2.1 most "overdue" items were never real deadlines: take the date off, it goes to Engage
@@ -328,7 +327,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
         }
         Column(Modifier.alpha(dim), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // 92/3.29 surface any real sync blocker (signed out, auth issue, skill mismatch, failed writes) via syncBlocked
-        val blocked = remember(refreshTick, stamp, snapshot.status, stealth) { syncBlocked(host.reads, snapshot.status, stealth) }
+        val blocked = remember(refreshTick, stamp, snapshot.status) { syncBlocked(host.reads, snapshot.status) }
         if (blocked != null || snapshot.status.offline) { // a queue alone is the top bar's pill
             SyncBannerCard(snapshot.status, blocked) { host.openQueue() }
         }
@@ -337,8 +336,8 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
         val info = remember(selectedDay, stamp) { LivingV2.reads.dayInfo(selectedDay.toString()) }
         val back = remember(selectedDay, stamp) { LivingV2.reads.ticklers(selectedDay.toString()) }
         if (info.isNotEmpty() || back.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            info.forEach { LivingCompactButton(safe(it.title)) {} }
-            back.forEach { t -> LivingCompactButton("Tickler: ${safe(t.title)}") { host.open(LivingRoute.InTray) } }
+            info.forEach { LivingCompactButton(it.title) {} }
+            back.forEach { t -> LivingCompactButton("Tickler: ${t.title}") { host.open(LivingRoute.InTray) } }
         }
 
         // Date header (tapping opens month/week jumper) + "+ Appointment" button
@@ -415,7 +414,6 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
                                     refreshTick++
                                 },
                                 appt = appt,
-                                stealth = stealth,
                                 onMove = { apptForm = ApptFormState.fromExisting(appt) },
                                 onCancel = { confirmCancelAppt = appt },
                             )
@@ -433,7 +431,6 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
                 snapshot.hardDeadlines.forEach { row ->
                     DeadlineRowItem(
                         row = row,
-                        stealth = stealth,
                         onTick = if (row.isTask) ({ tickTask(row) }) else null,
                         onClick = { openDeadlineItem(row) },
                     )
@@ -449,7 +446,6 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
                 snapshot.dueTasks.forEach { row ->
                     DeadlineRowItem(
                         row = row,
-                        stealth = stealth,
                         showTime = false, // 92/3.25 "Due today, any time" rows have no appointment time
                         onTick = { tickTask(row) },
                         onClick = { openDeadlineItem(row) },
@@ -577,15 +573,13 @@ internal fun nextDayWithDow(today: RoutineSchedule.Day, dow: Int): RoutineSchedu
 /** One missed deadline with its four ways out. */
 @Composable
 private fun MissedRow(
-    row: CalendarDeadlineRow, stealth: Boolean, onOpen: () -> Unit, onDoNow: () -> Unit, onNextAction: () -> Unit, onNewDate: () -> Unit, onDrop: () -> Unit,
+    row: CalendarDeadlineRow, onOpen: () -> Unit, onDoNow: () -> Unit, onNextAction: () -> Unit, onNewDate: () -> Unit, onDrop: () -> Unit,
 ) {
     val look = LocalLook.current
     Column(Modifier.fillMaxWidth().pointed(row.id).clickable(role = Role.Button, onClick = onOpen)) {
-        Text(safe(row.title), style = LivingType.body.copy(fontWeight = FontWeight.Medium), color = look.text)
-        if (!stealth) {
-            val meta = listOfNotNull("Due ${shortDateText(row.dueMs)}", row.homeTitle?.takeIf { it.isNotBlank() }).joinToString(" · ")
-            Text(meta, style = LivingType.small, color = look.muted)
-        }
+        Text(row.title, style = LivingType.body.copy(fontWeight = FontWeight.Medium), color = look.text)
+        val meta = listOfNotNull("Due ${shortDateText(row.dueMs)}", row.homeTitle?.takeIf { it.isNotBlank() }).joinToString(" · ")
+        Text(meta, style = LivingType.small, color = look.muted)
         if (row.inFocus) Text("In focus", style = LivingType.small, color = look.accent)
         LivingButtons {
             if (!row.inFocus) LivingButton("Do now", tone = LivingTone.GO, onClick = onDoNow)
@@ -619,7 +613,6 @@ private fun SyncBannerCard(status: SyncStatus, blocked: String?, onOpenQueue: ()
 @Composable
 private fun AppointmentCard(
     appt: CalendarAppointmentRow,
-    stealth: Boolean,
     onMove: () -> Unit,
     onCancel: () -> Unit,
     onSaid: (Long) -> Unit,
@@ -638,9 +631,9 @@ private fun AppointmentCard(
     }
     var open by remember(appt.id) { mutableStateOf(false) }
     PathStop(PathMark.APPOINTMENT, Modifier.pointed(appt.id).clickable(role = Role.Button, onClickLabel = "Move or cancel") { open = !open }) {
-        val leave = if (!stealth && appt.prepLeadMin != null && appt.leaveMin != null) " · leave at ${CalendarSchedule.formatHm(appt.leaveMin)}" else ""
+        val leave = if (appt.prepLeadMin != null && appt.leaveMin != null) " · leave at ${CalendarSchedule.formatHm(appt.leaveMin)}" else ""
         Text(timeRange + leave, style = LivingType.small, color = look.muted)
-        Text(safe(appt.title), style = LivingType.title, color = look.text)
+        Text(appt.title, style = LivingType.title, color = look.text)
         if (open) LivingButtons {
             LivingButton("Move", tone = LivingTone.MOVE, onClick = onMove)
             LivingButton("Cancel", tone = LivingTone.DESTRUCTIVE, onClick = onCancel)
@@ -652,29 +645,26 @@ private fun AppointmentCard(
 @Composable
 private fun DeadlineRowItem(
     row: CalendarDeadlineRow,
-    stealth: Boolean,
     onTick: (() -> Unit)?,
     showTime: Boolean = row.hard,
     onClick: () -> Unit,
 ) {
     val look = LocalLook.current
-    val name = safe(row.title)
+    val name = row.title
     PathStop(
         PathMark.ACTION,
         Modifier.pointed(row.id).clickable(role = Role.Button, onClick = onClick),
         tick = onTick?.let { tick -> { LivingTickCircle(onClickLabel = "Mark $name done", onClick = tick) } },
     ) {
         Text(name, style = LivingType.body, color = look.text)
-        if (!stealth) {
-            // 92/3.25 a time only for timed hard deadlines; "Due today, any time" and date-only items omit clock times
-            val minute = localMinuteOf(row.dueMs)
-            val detail = listOfNotNull(
-                if (!showTime || minute == 0 || minute == 1439) null else CalendarSchedule.formatHm(minute),
-                CalendarSchedule.repeatLabel(row.repeat),
-                row.homeTitle?.takeIf { it.isNotBlank() },
-            ).joinToString(" · ")
-            if (detail.isNotBlank()) Text(detail, style = LivingType.small, color = look.muted)
-        }
+        // 92/3.25 a time only for timed hard deadlines; "Due today, any time" and date-only items omit clock times
+        val minute = localMinuteOf(row.dueMs)
+        val detail = listOfNotNull(
+            if (!showTime || minute == 0 || minute == 1439) null else CalendarSchedule.formatHm(minute),
+            CalendarSchedule.repeatLabel(row.repeat),
+            row.homeTitle?.takeIf { it.isNotBlank() },
+        ).joinToString(" · ")
+        if (detail.isNotBlank()) Text(detail, style = LivingType.small, color = look.muted)
     }
 }
 
@@ -687,7 +677,7 @@ private fun DayHero(snapshot: CalendarDaySnapshot, compact: Boolean) {
     val next = snapshot.appointments.firstOrNull { it.startMin >= nowMin }
     val over = snapshot.missedHardDeadlines.size
     val title = when {
-        next != null -> safe(next.title)
+        next != null -> next.title
         over > 0 -> "$over overdue"
         else -> "Nothing fixed"
     }
@@ -846,7 +836,7 @@ private fun DeadlineNewDateSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             LayerTag(Layer.HARD_LANDSCAPE)
-            Text("New date · ${safe(row.title)}", style = LivingType.title, color = look.text)
+            Text("New date · ${row.title}", style = LivingType.title, color = look.text)
             LivingButtons {
                 LivingButton("Tomorrow", tone = LivingTone.MOVE) {
                     onPick(dayTimeToEpochMs(RoutineSchedule.Day.ofEpochDay(todayDay.epochDay + 1), 18 * 60))
@@ -888,7 +878,7 @@ private fun ConfirmDropDeadlineSheet(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Drop \"${safe(row.title)}\"?", style = LivingType.title, color = look.text)
+            Text("Drop \"${row.title}\"?", style = LivingType.title, color = look.text)
             Text(
                 "Removes it from your active schedule and queues the drop for Gemini.",
                 style = LivingType.small,
@@ -923,7 +913,7 @@ private fun ConfirmCancelAppointmentSheet(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Cancel \"${safe(appt.title)}\"?", style = LivingType.title, color = look.text)
+            Text("Cancel \"${appt.title}\"?", style = LivingType.title, color = look.text)
             val noteText = if (appt.isRepeating) {
                 "This is a repeating appointment (${CalendarSchedule.repeatLabel(appt.repeat)}). Cancelling drops the whole series."
             } else {
@@ -976,7 +966,7 @@ private fun AppointmentEditorSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                if (isEdit) "Move · ${safe(initial.title)}" else "New appointment",
+                if (isEdit) "Move · ${initial.title}" else "New appointment",
                 style = LivingType.title,
                 color = look.text,
             )
@@ -1173,7 +1163,7 @@ private fun CalendarRange(mode: CalMode, today: RoutineSchedule.Day, host: Livin
         if (mode == CalMode.WEEK) days.forEach { d ->
             Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onPick(d) }.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("${WEEKDAY_SHORT[d.isoDow - 1]} ${d.day}", style = LivingType.small, color = if (d == today) look.accent else look.muted, modifier = Modifier.width(56.dp))
-                Text(lines[d].orEmpty().map { safe(it) }.joinToString(" · ").ifEmpty { "Free" }, style = LivingType.body, color = look.text, modifier = Modifier.weight(1f))
+                Text(lines[d].orEmpty().joinToString(" · ").ifEmpty { "Free" }, style = LivingType.body, color = look.text, modifier = Modifier.weight(1f))
             }
         } else {
             Row { WEEKDAY_SHORT.forEach { Text(it.take(1), style = LivingType.small, color = look.muted, textAlign = TextAlign.Center, modifier = Modifier.weight(1f)) } }

@@ -18,6 +18,7 @@ internal object AppWatcher {
     private var lastUnlockCheckAt = 0L
 
     fun onWindowStateChanged(context: Context, event: AccessibilityEvent) {
+        if (AndroidPlatform.paymentOn(context)) return // 107/1.1 Payment mode: nothing is read
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         // 42/1.1 First morning interaction while unlocked triggers the morning check-in even in Notification mode or after a service kill.
         checkMorningUnlock(context)

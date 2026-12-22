@@ -22,7 +22,7 @@ class StageKitGuardTest {
 
     @Test fun soundIsGatedByTheCueAndAudioFocus() {
         val s = code("StageSound.kt")
-        assertTrue("if (!cue.sound || CallPath.active || AndroidPlatform.stealth) return" in s && "AudioFocus.acquire(" in s && "AudioFocus.release(" in s, "no sound unless the cue allows it; focus is asked and given back")
+        assertTrue("if (!cue.sound || CallPath.active) return" in s && "AudioFocus.acquire(" in s && "AudioFocus.release(" in s, "no sound unless the cue allows it; focus is asked and given back")
     }
 
     @Test fun theLevelsComeFromAudioTheAppOwns() {
@@ -33,8 +33,8 @@ class StageKitGuardTest {
 
     @Test fun theMotionSettingsAreStoredAndCalmByDefault() {
         val settings = java.io.File("../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/MemorySettings.kt").readText()
-        assertTrue("store.get(\"stage_sound\") == \"true\"" in settings && "store.get(\"stage_ambient\") == \"true\"" in settings && "MotionTier.parse(store.get(\"stage_motion\"))" in settings)
-        assertTrue("Block(\"Stage\")" in code("AppearanceScreen.kt") && "stageSound" in code("AppearanceScreen.kt"), "the choices are under Appearance, in Look and Language")
+        assertTrue("val stageSound: Boolean get() = false" in settings && "val stageAmbient: Boolean get() = false" in settings && "MotionTier.parse(store.get(\"stage_motion\"))" in settings)
+        assertTrue("Block(\"Stage\")" in code("AppearanceScreen.kt") && "stageMotion" in code("AppearanceScreen.kt"), "the motion choice is under Appearance, in Look and Language")
         assertTrue("MotionTier.effective(" in code("StageEnvironment.kt") && "ANIMATOR_DURATION_SCALE" in code("StageEnvironment.kt") && "isPowerSaveMode" in code("StageEnvironment.kt"))
     }
 

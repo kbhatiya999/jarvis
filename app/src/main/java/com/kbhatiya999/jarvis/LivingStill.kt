@@ -24,7 +24,7 @@ import kotlin.math.sin
  * shows an AI-made looping clip later: the clip replaces the picture and this modifier is simply not applied.
  *
  * [energy] 0..2: how lively (idle about 0.5, talking 1, celebrating 1.6). [moving] false draws the picture flat (Still tier,
- * Battery Saver, animations off, Stealth). [seed] offsets the phase so two stills never move in step.
+ * Battery Saver, animations off). [seed] offsets the phase so two stills never move in step.
  */
 @Composable
 fun Modifier.livingStill(moving: Boolean, energy: Float, beatKey: Any?, seed: Int = 0): Modifier {

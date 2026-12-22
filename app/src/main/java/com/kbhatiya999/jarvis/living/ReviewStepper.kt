@@ -126,7 +126,7 @@ private fun StepScroll(content: @Composable ColumnScope.() -> Unit) =
 private fun StepRow(title: String, detail: String?, warn: Boolean = false, onClick: (() -> Unit)?) {
     val look = LocalLook.current
     Column(Modifier.fillMaxWidth().hairline(look.line).let { if (onClick != null) it.clickable(role = Role.Button, onClick = onClick) else it }.padding(vertical = 10.dp)) {
-        Text(safe(title), style = LivingType.body, color = look.text)
+        Text(title, style = LivingType.body, color = look.text)
         detail?.let { Text(it, style = LivingType.small, color = if (warn) look.amber else look.muted) }
     }
 }
@@ -203,7 +203,7 @@ private fun NextActionsStep(host: LivingHost) {
             list.forEach { r ->
                 Column(Modifier.fillMaxWidth()
                     .thumbSwipe(onRight = { host.done(TaskRow(r.id, r.title, dueMs = r.dueMs, projectId = r.projectId)); tick++ }, onLeft = { choosing = r })) {
-                    StepRow(r.title, r.project?.takeIf { !LocalStealth.current }) { host.open(LivingRoute.Item(r.id)) }
+                    StepRow(r.title, r.project) { host.open(LivingRoute.Item(r.id)) }
                 }
             }
         }
@@ -215,13 +215,12 @@ private fun NextActionsStep(host: LivingHost) {
 private fun WaitingStep(host: LivingHost) {
     val look = LocalLook.current
     val stamp = LocalDataStamp.current
-    val stealth = LocalStealth.current
     val items = remember(stamp) { LivingV2.reads.waitingItems() }
     val fmt = java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault())
     StepScroll {
         if (items.isEmpty()) Text("Waiting on nobody.", style = LivingType.body, color = look.muted)
         items.forEach { w ->
-            StepRow(w.title, if (stealth) null else listOfNotNull(w.who, w.sinceMs?.let { "since ${fmt.format(java.util.Date(it))}" }).joinToString(" · ").ifBlank { null }) { host.open(LivingRoute.Item(w.id)) }
+            StepRow(w.title, listOfNotNull(w.who, w.sinceMs?.let { "since ${fmt.format(java.util.Date(it))}" }).joinToString(" · ").ifBlank { null }) { host.open(LivingRoute.Item(w.id)) }
         }
     }
 }
@@ -230,7 +229,6 @@ private fun WaitingStep(host: LivingHost) {
 private fun AreasStep(vm: JarvisViewModel, host: LivingHost) {
     val look = LocalLook.current
     val stamp = LocalDataStamp.current
-    val stealth = LocalStealth.current
     val scope = rememberCoroutineScope()
     var tick by remember { mutableIntStateOf(0) }
     var marked by remember { mutableStateOf(setOf<String>()) }
@@ -241,8 +239,8 @@ private fun AreasStep(vm: JarvisViewModel, host: LivingHost) {
         areas.forEach { a ->
             Row(Modifier.fillMaxWidth().hairline(look.line).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f).clickable(role = Role.Button) { host.open(LivingRoute.Area(a.id)) }) {
-                    Text(safe(a.title), style = LivingType.body, color = look.text)
-                    val line = listOfNotNull(a.standard?.takeIf { !stealth }, "${a.stalled} stalled".takeIf { a.stalled > 0 },
+                    Text(a.title, style = LivingType.body, color = look.text)
+                    val line = listOfNotNull(a.standard, "${a.stalled} stalled".takeIf { a.stalled > 0 },
                         if (a.id in marked) "reviewed now" else a.reviewedMs?.let { "reviewed ${fmt.format(java.util.Date(it))}" } ?: "never reviewed").joinToString(" · ")
                     Text(line, style = LivingType.small, color = if (a.stalled > 0) look.amber else look.muted)
                 }
@@ -262,7 +260,7 @@ private fun ChecklistsStep(vm: JarvisViewModel, host: LivingHost) {
     val lists = remember(stamp) { host.reads.checklists() }
     StepScroll {
         if (lists.isEmpty()) Text("No checklists yet.", style = LivingType.body, color = look.muted)
-        lists.forEach { c -> StepRow(c.title, c.home?.takeIf { !LocalStealth.current }) { vm.showPage(Screens.LISTS, "Checklists") } }
+        lists.forEach { c -> StepRow(c.title, c.home) { vm.showPage(Screens.LISTS, "Checklists") } }
     }
 }
 

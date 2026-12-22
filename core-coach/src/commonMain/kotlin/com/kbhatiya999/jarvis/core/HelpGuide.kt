@@ -56,7 +56,7 @@ object HelpGuide {
         Scenario(
             "morning", "Morning", "You wake up and want to know the day",
             listOf(
-                Step("Wake Jarvis", "Tap Wake, the round button in the middle, or say “Hey Google, hey Jarvis” near a Google speaker.", "The Google Home way needs a routine made once: Settings, Talking & voice, Google Home wake."),
+                Step("Wake Jarvis", "Tap Wake, the round button in the middle, or say “${RoutineTrigger.spoken()}” near a Google speaker.", "The Google Home way needs a routine made once: Settings, Talking & voice, Google Home wake."),
                 Step("Ask for the day", "Say “brief me” or “what is on today”.", "Jarvis reads your memory and tells you what is due, the routines of the day and anything stuck."),
                 Step("Look at Now or Plan day", "Open Now for your next action, or tap Plan day to set anchors and pick 1–3 items.", "Morning notifications open Day plan directly; tick Done, Later, or Blocked on Now."),
             ),

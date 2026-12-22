@@ -70,21 +70,19 @@ internal fun foldCoachMessages(messages: List<Message>): List<CoachEntry> {
 internal fun CoachEntryView(
     entry: CoachEntry,
     assistantName: String,
-    stealth: Boolean,
-    scrub: (String) -> String,
 ) {
     when (entry) {
-        is CoachEntry.Single -> SelectionContainer { CoachMessageItem(entry.m, assistantName, scrub) }
+        is CoachEntry.Single -> SelectionContainer { CoachMessageItem(entry.m, assistantName) }
         is CoachEntry.Reply -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            SelectionContainer { CoachMessageItem(entry.m, assistantName, scrub) }
-            if (entry.details.isNotEmpty()) CoachSteps(entry.details, hide = stealth)
+            SelectionContainer { CoachMessageItem(entry.m, assistantName) }
+            if (entry.details.isNotEmpty()) CoachSteps(entry.details)
         }
-        is CoachEntry.Steps -> CoachSteps(entry.lines, openAtFirst = entry.lines.any { "✗" in it.text }, hide = stealth)
+        is CoachEntry.Steps -> CoachSteps(entry.lines, openAtFirst = entry.lines.any { "✗" in it.text })
     }
 }
 
 @Composable
-private fun CoachMessageItem(m: Message, assistantName: String, scrub: (String) -> String) {
+private fun CoachMessageItem(m: Message, assistantName: String) {
     val look = LocalLook.current
     when {
         m.isHandOff -> Text(
@@ -94,7 +92,7 @@ private fun CoachMessageItem(m: Message, assistantName: String, scrub: (String) 
             modifier = Modifier.padding(horizontal = 4.dp),
         )
         m.isRoute -> Text(
-            scrub(m.text),
+            m.text,
             style = LivingType.small,
             color = if ("✗" in m.text) look.warn else look.muted,
             modifier = Modifier.padding(horizontal = 4.dp),
@@ -102,7 +100,7 @@ private fun CoachMessageItem(m: Message, assistantName: String, scrub: (String) 
         m.isDecision -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             LivingCard(Modifier.widthIn(max = 340.dp)) {
                 Text(
-                    "Jarvis decided · " + scrub(m.text),
+                    "Jarvis decided · " + m.text,
                     style = LivingType.small,
                     color = look.muted,
                 )
@@ -110,20 +108,20 @@ private fun CoachMessageItem(m: Message, assistantName: String, scrub: (String) 
         }
         m.isRelay -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             LivingCard(Modifier.widthIn(max = 340.dp)) {
-                Text(scrub(m.text), style = LivingType.body, color = look.warn)
+                Text(m.text, style = LivingType.body, color = look.warn)
             }
         }
         m.fromUser -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
             LivingCard(Modifier.fillMaxWidth(0.86f), highlight = true) {
                 Text("You", style = LivingType.small, color = look.accent)
-                Text(scrub(m.text), style = LivingType.body, color = look.text, modifier = Modifier.padding(top = 4.dp))
+                Text(m.text, style = LivingType.body, color = look.text, modifier = Modifier.padding(top = 4.dp))
             }
         }
         else -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
             LivingCard(Modifier.fillMaxWidth(0.86f)) {
                 Text(assistantName, style = LivingType.small, color = look.muted)
                 Text(
-                    formatCoachMarkdown(scrub(m.text)),
+                    formatCoachMarkdown(m.text),
                     style = LivingType.body,
                     color = look.text,
                     modifier = Modifier.padding(top = 4.dp),
@@ -134,7 +132,7 @@ private fun CoachMessageItem(m: Message, assistantName: String, scrub: (String) 
 }
 
 @Composable
-private fun CoachSteps(lines: List<Message>, openAtFirst: Boolean = false, hide: Boolean = false) {
+private fun CoachSteps(lines: List<Message>, openAtFirst: Boolean = false) {
     val look = LocalLook.current
     var open by remember(lines.first().id) { mutableStateOf(openAtFirst) }
     val failed = lines.any { "✗" in it.text }
@@ -152,7 +150,7 @@ private fun CoachSteps(lines: List<Message>, openAtFirst: Boolean = false, hide:
             color = if (failed) look.warn else look.muted,
             modifier = Modifier.clickable { open = !open }.padding(vertical = 2.dp),
         )
-        if (open && !hide) {
+        if (open) {
             SelectionContainer {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     lines.forEach { m ->
@@ -251,7 +249,6 @@ internal fun CoachDeleteConfirmCard(
 internal fun CoachChatsList(
     vm: JarvisViewModel,
     threads: List<ChatThread>,
-    stealth: Boolean,
     onDeleteRequest: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -278,8 +275,7 @@ internal fun CoachChatsList(
                     ?.text
                     .orEmpty()
             }
-            val last = if (stealth) "" else said
-            val title = if (stealth) "Chat" else t.title.ifBlank { last.ifBlank { "Jarvis spoke first" } }
+            val title = t.title.ifBlank { said.ifBlank { "Jarvis spoke first" } }
             val kindLabel = if (t.kind == ThreadKind.VOICE) "Talk" else "Typed"
             LivingCard(onClick = { vm.openChat(t.id) }) {
                 Row(
@@ -298,9 +294,9 @@ internal fun CoachChatsList(
                     if (t.unread) Text("New", style = LivingType.small, color = look.accent)
                     Text("$kindLabel · ${clock.describe(t.lastAt)}", style = LivingType.small, color = look.muted)
                 }
-                if (last.isNotBlank()) {
+                if (said.isNotBlank()) {
                     Text(
-                        last,
+                        said,
                         style = LivingType.small,
                         color = look.muted,
                         maxLines = 2,

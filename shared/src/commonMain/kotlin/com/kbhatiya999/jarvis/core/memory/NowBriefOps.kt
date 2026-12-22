@@ -19,15 +19,14 @@ private fun Memory.snoozedIds(): Set<String> = runCatching {
 /**
  * 85/2.1 What is true right now, in a few lines, the same for the voice, the talks Jarvis starts and typed chat: time, the fixed things and free
  * time, the one thing to do with its first step, what is overdue, open routines, what is in the way, energy and place. An empty part says so,
- * so nothing has to be guessed. While Stealth is on no title or free text is in it, only ids.
+ * so nothing has to be guessed.
  */
 internal fun Memory.nowBriefImpl(privateAllowed: Boolean): String? {
     if (!enabled) return null
     val ws = currentWorkingSet() ?: return null
     val clock = jarvis.agent.clock
-    val stealth = settings.stealthMode
     fun ok(visibility: String?) = privateAllowed || (visibility ?: "normal") == "normal"
-    fun name(title: String, id: String?) = (if (stealth) StealthMask.TITLE else "\"${title.take(80)}\"") + (id?.let { " (id $it)" } ?: "")
+    fun name(title: String, id: String?) = "\"${title.take(80)}\"" + (id?.let { " (id $it)" } ?: "")
     fun str(o: JsonObject, k: String) = (o[k] as? JsonPrimitive)?.contentOrNull?.takeIf { it != "null" }
     fun long(o: JsonObject, k: String) = (o[k] as? JsonPrimitive)?.longOrNull
 
@@ -63,9 +62,9 @@ internal fun Memory.nowBriefImpl(privateAllowed: Boolean): String? {
     lines += if (pickId == null || pickTitle == null) "Do now: nothing is picked." else buildString {
         append("Do now: ").append(name(pickTitle, pickId))
         pickDue?.let { append(if (it < now) ", was due " else ", due ").append(clock.describe(it)) }
-        entry?.home?.takeIf { !stealth }?.let { append(", in \"").append(it.take(60)).append('"') }
+        entry?.home?.let { append(", in \"").append(it.take(60)).append('"') }
         append(". First open step: ")
-        append(step?.let { name(it.title, it.id) } ?: entry?.nextTask?.takeIf { !stealth }?.let { "\"${it.take(80)}\"" } ?: "none recorded.")
+        append(step?.let { name(it.title, it.id) } ?: entry?.nextTask?.let { "\"${it.take(80)}\"" } ?: "none recorded.")
     }
 
     val overdue = open.filter { it.id != pickId && (it.dueMs?.let { d -> d < now } == true || it.slipping(now)) }
@@ -83,18 +82,12 @@ internal fun Memory.nowBriefImpl(privateAllowed: Boolean): String? {
 
     val shown = listOfNotNull(pickId) + overdue.take(3).map { it.id } + routines.map { it.id }
     val hurdles = ws.hurdles.filter { h -> ok(h.visibility) && shown.any { id -> h.matches(id, byId[id]?.title ?: pickTitle.orEmpty()) } }.take(3)
-    lines += "In the way: " + when {
-        hurdles.isEmpty() -> "nothing recorded."
-        stealth -> "${hurdles.size} recorded blocker(s)."
-        else -> hurdles.joinToString("; ") { h -> "\"${h.title}\" blocks \"${h.want}\"" + (h.ways.firstOrNull()?.let { ", way through: \"$it\"" } ?: "") }
-    }
+    lines += "In the way: " + if (hurdles.isEmpty()) "nothing recorded." else hurdles.joinToString("; ") { h -> "\"${h.title}\" blocks \"${h.want}\"" + (h.ways.firstOrNull()?.let { ", way through: \"$it\"" } ?: "") }
     val states = ws.list("state").filter { s -> long(s, "until_ms")?.let { it > now } ?: true }
-    fun slot(n: String) = states.firstOrNull { str(it, "slot") == n }?.let { str(it, "value") }?.takeIf { !stealth } ?: "unknown"
+    fun slot(n: String) = states.firstOrNull { str(it, "slot") == n }?.let { str(it, "value") } ?: "unknown"
     lines += "Energy: ${slot("energy")}; place: ${slot("location")}."
 
-    if (!stealth) {
-        PhoneChangeText.line(changes.all(), clock::describe, privateAllowed)?.let { lines += it }
-        LocalGraphContext.queueSummary(LocalGraphContext.queueSnapshotOf(queueView()))?.let { lines += it }
-    } else lines += "Stealth is on: never say a title aloud; say \"that task\"."
+    PhoneChangeText.line(changes.all(), clock::describe, privateAllowed)?.let { lines += it }
+    LocalGraphContext.queueSummary(LocalGraphContext.queueSnapshotOf(queueView()))?.let { lines += it }
     return "(read ${clock.describe(ws.readAt)})\n" + lines.joinToString("\n")
 }

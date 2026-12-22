@@ -14,9 +14,21 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
         set(v) = store.set(ENABLED, v.toString())
 
     /** 12/2.1 "Wait between talks": the one gap Jarvis keeps between two times it speaks up unasked (app opens and its own wake-ups alike), in seconds. 0 = none, which is the default. */
+    private var cooldownSecondsTest: Int? = null
+    /** Derived (110/1.2); the field lets a test assign it and is never stored or offered. */
     var cooldownSeconds: Int
-        get() = store.get(COOLDOWN)?.toIntOrNull() ?: DEFAULT_COOLDOWN
-        set(v) = store.set(COOLDOWN, maxOf(0, v).toString())
+        get() = cooldownSecondsTest ?: (MergedChoices.pace(store).cooldownSeconds)
+        set(v) { cooldownSecondsTest = v }
+
+    /** 110/1.2 How much Jarvis may start on its own: one choice (Rarely, Sometimes, Often) in place of five numbers. */
+    var pace: SettingsMerged.Pace
+        get() = MergedChoices.pace(store)
+        set(v) = MergedChoices.setPace(store, v)
+
+    /** 110/1.2 Where Jarvis may speak aloud: one choice in place of three switches. A call always waits. */
+    var speakAloud: SettingsMerged.SpeakAloud
+        get() = MergedChoices.speakAloud(store)
+        set(v) = MergedChoices.setSpeakAloud(store, v)
 
     /**
      * Jarvis stays silent in [quietRanges] while this is on. 30/5.1 On by default (23:00 to 07:00): it was off from 12/2.1, on the owner's choice, and the owner approved turning it back on as part of the day's
@@ -38,19 +50,21 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
      * Jarvis may speak up while a call is on (a phone call or a voice chat holding the audio). On by default: a call is not a reason to stay
      * silent unless the person says so. Ringing and Do Not Disturb are separate and still hold it back.
      */
+    private var speakOnCallsTest: Boolean? = null
+    /** Derived (110/1.2); the field lets a test assign it and is never stored or offered. */
     var speakOnCalls: Boolean
-        get() = store.get(SPEAK_ON_CALLS) != "false"
-        set(v) = store.set(SPEAK_ON_CALLS, v.toString())
+        get() = speakOnCallsTest ?: (false)
+        set(v) { speakOnCallsTest = v }
 
-    /** Seconds Jarvis waits for an answer once it has finished speaking, in every talk (Android). */
-    var listenSeconds: Int
-        get() = store.get(LISTEN)?.toIntOrNull() ?: DEFAULT_LISTEN
-        set(v) = store.set(LISTEN, v.coerceIn(1, 60).toString())
+    /** Seconds Jarvis waits for an answer once it has finished speaking, in every talk (Android). Fixed to [DEFAULT_LISTEN]. */
+    val listenSeconds: Int get() = DEFAULT_LISTEN
 
     /** Jarvis may speak aloud on the phone's speaker. Off: aloud only with headphones, else a notification. */
+    private var speakWithoutHeadphonesTest: Boolean? = null
+    /** Derived (110/1.2); the field lets a test assign it and is never stored or offered. */
     var speakWithoutHeadphones: Boolean
-        get() = store.get(SPEAKER_OK) != "false"
-        set(v) = store.set(SPEAKER_OK, v.toString())
+        get() = speakWithoutHeadphonesTest ?: (speakAloud.speaker)
+        set(v) { speakWithoutHeadphonesTest = v }
 
     /** When a talk is about a private thing: [PRIVATE_HEADPHONES] (aloud only with headphones), [PRIVATE_ALWAYS] or [PRIVATE_NEVER] (a notification that does not show it). */
     var privateAloud: String
@@ -72,28 +86,31 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
         get() = store.get(EVENING) != "false"
         set(v) = store.set(EVENING, v.toString())
 
+    /** 110/1.2 The evening wrap is derived from "My day": [SettingsMerged.EVENING_BEFORE_QUIET] hours before the quiet stretch starts (20:00 with the usual 23:00). */
+    private var eveningHourTest: Int? = null
+    /** Derived (110/1.2); the field lets a test assign it and is never stored or offered. */
     var eveningHour: Int
-        get() = store.get(EVENING_HOUR)?.toIntOrNull()?.coerceIn(0, 23) ?: 20
-        set(v) = store.set(EVENING_HOUR, v.coerceIn(0, 23).toString())
+        get() = eveningHourTest ?: (MergedChoices.quiet(store).let { if (it.isEmpty) 20 else SettingsMerged.eveningHour(it) })
+        set(v) { eveningHourTest = v }
 
     /** 30/4.3 The minute of the evening wrap and of the sort time: 30 until the person picks an hour (so 20:30), 0 for an hour already picked before minutes existed. */
+    private var eveningMinuteTest: Int? = null
+    /** Derived (110/1.2); the field lets a test assign it and is never stored or offered. */
     var eveningMinute: Int
-        get() = store.get(EVENING_MINUTE)?.toIntOrNull()?.coerceIn(0, 59) ?: if (store.get(EVENING_HOUR) != null) 0 else 30
-        set(v) = store.set(EVENING_MINUTE, v.coerceIn(0, 59).toString())
+        get() = eveningMinuteTest ?: (0)
+        set(v) { eveningMinuteTest = v }
 
     /** Messages from other Jarvises are said aloud (and answered) on the lock screen too (Android). */
+    private var speakWhenLockedTest: Boolean? = null
+    /** Derived (110/1.2); the field lets a test assign it and is never stored or offered. */
     var speakWhenLocked: Boolean
-        get() = store.get(LOCKED) != "false"
-        set(v) = store.set(LOCKED, v.toString())
+        get() = speakWhenLockedTest ?: (speakAloud.whenLocked)
+        set(v) { speakWhenLockedTest = v }
 
     /**
-     * What may cut Jarvis off while it speaks: [INTERRUPT_NAME] (saying "Jarvis", needs [wakeMode] not off),
-     * [INTERRUPT_ANY] (any talking) or [INTERRUPT_NEVER]. "Jarvis power down" always works.
+     * What may cut Jarvis off while it speaks: fixed to [INTERRUPT_NAME] (saying "Jarvis"; today's default). Never switched off, so the person can always stop it.
      */
-    var interruptMode: String
-        get() = store.get(INTERRUPT_MODE)?.takeIf { it in INTERRUPT_MODES }
-            ?: if (store.get(INTERRUPT) == "true") INTERRUPT_ANY else INTERRUPT_NAME // 0.7.0 had an on/off switch
-        set(v) = store.set(INTERRUPT_MODE, v.takeIf { it in INTERRUPT_MODES } ?: INTERRUPT_NAME)
+    val interruptMode: String get() = INTERRUPT_NAME
 
     /** Any talking cuts Jarvis off (the Live session's own interruption). */
     val interruptible: Boolean get() = interruptMode == INTERRUPT_ANY
@@ -157,10 +174,8 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
         else -> null
     }
 
-    /** A rising chime when Jarvis wakes, two beeps when it already was, a falling one when it stops listening. */
-    var chimes: Boolean
-        get() = store.get(CHIMES) != "false"
-        set(v) = store.set(CHIMES, v.toString())
+    /** A rising chime when Jarvis wakes, two beeps when it already was, a falling one when it stops listening. Fixed on. */
+    val chimes: Boolean get() = true
 
     var lastPromptAt: Long
         get() = store.get(LAST)?.toLongOrNull() ?: 0
@@ -175,10 +190,8 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
      */
     fun resetLimitsOnce(): Boolean {
         if (store.get(LIMITS_RESET) == LIMITS_RESET_VERSION) return false
-        quietHours = false
-        cooldownSeconds = 0
-        store.set(LIMITS_RESET, LIMITS_RESET_VERSION)
-        return true
+        store.set(LIMITS_RESET, LIMITS_RESET_VERSION) // 110/1.2 the limits are now one choice (Pace) and are not reset to none any more
+        return false
     }
 
     /**
@@ -239,7 +252,6 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
         const val INTERRUPT_NAME = "name"
         const val INTERRUPT_ANY = "any"
         const val INTERRUPT_NEVER = "never"
-        private val INTERRUPT_MODES = setOf(INTERRUPT_NAME, INTERRUPT_ANY, INTERRUPT_NEVER)
         const val DEFAULT_WAKE_MIN_BATTERY = 20
         const val WAKE_ALWAYS = "always"
         const val WAKE_CONVERSATION = "conversation"
@@ -250,12 +262,8 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
         private const val HYPER = "hyper"
         const val NAME_WAKE_GAP_MS = 10_000L
         private const val WAKE_MIN_BATTERY = "wake_min_battery"
-        private const val INTERRUPT_MODE = "interrupt_mode"
         private const val WAKE = "wake_enabled"
-        private const val CHIMES = "chimes"
-        private const val LISTEN = "listen_seconds"
         private const val LOCKED = "speak_when_locked"
-        private const val INTERRUPT = "interruptible"
         private const val ENABLED = "enabled"
         private const val COOLDOWN = "cooldown_seconds"
         private const val QUIET = "quiet_hours"

@@ -104,32 +104,19 @@ class OffloadTest {
         assertEquals("t135", stored.last().id)
     }
 
-    @Test fun handoverBatchSizeSupports50_100DefaultAndAllWhileEnforcingCharLimit() = runBlocking<Unit> {
+    @Test fun handoverBatchSizeIs100WhileEnforcingCharLimit() = runBlocking<Unit> {
         val (m, host) = memory(FakeChat())
         assertEquals(Offload.BATCH_100, m.settings.handoverBatchSize)
 
-        // BATCH_50 sends 50 of 110 and leaves 60
-        m.settings.handoverBatchSize = Offload.BATCH_50
-        assertEquals(Offload.BATCH_50, m.settings.handoverBatchSize)
-        repeat(110) { i -> m.settings.addWaiting(item(i + 1, "compact item $i")) }
-        m.copyWaiting(interactive = true)
-        assertEquals(60, m.settings.waiting().size)
-
-        // BATCH_100 (default) sends 100 of 110 and leaves 10
-        m.settings.clearWaiting()
+        // BATCH_100 (fixed) sends 100 of 110 and leaves 10
         m.settings.handoverBatchSize = Offload.BATCH_100
         assertEquals(Offload.BATCH_100, m.settings.handoverBatchSize)
         repeat(110) { i -> m.settings.addWaiting(item(i + 1, "compact item $i")) }
         m.copyWaiting(interactive = true)
         assertEquals(10, m.settings.waiting().size)
-
-        // BATCH_ALL (0) sends all 135 compact items in one go
         m.settings.clearWaiting()
         m.settings.handoverBatchSize = Offload.BATCH_ALL
         assertEquals(Offload.BATCH_ALL, m.settings.handoverBatchSize)
-        repeat(135) { i -> m.settings.addWaiting(item(i + 1, "compact item $i")) }
-        m.copyWaiting(interactive = true)
-        assertTrue(m.settings.waiting().isEmpty())
 
         // Even under BATCH_ALL (0), a huge bundle still enforces Offload.BUNDLE_MAX_CHARS (80_000) cleanly
         val long = (1..5).map { item(it, "x".repeat(25_000)) }
@@ -247,14 +234,6 @@ class OffloadTest {
         m.copyWaiting(interactive = true) // what the tab's hand-over ends in: it copies it, interactive
         assertTrue(host.prompts.single().first.startsWith("@jarvis remind me to call the plumber") && host.prompts.single().second)
         assertTrue(m.settings.waiting().isEmpty()); assertEquals(1, m.settings.pendingHandOffs().size)
-    }
-
-    @Test fun withTheSwitchOffTheOldRoutingIsBack() = runBlocking<Unit> {
-        val chat = FakeChat(say("Nothing today."))
-        val (m, host) = memory(chat)
-        m.settings.offloadFirst = false
-        assertIs<Answer.Replied>(m.ask("jarvis today", Source.TEXT))
-        assertEquals(1, chat.models.size); assertTrue(host!!.prompts.isEmpty() && m.settings.waiting().isEmpty())
     }
 
     @Test fun aRequestCanBeDroppedAndTheOrganiseRequestJoinsTheTray() = runBlocking<Unit> {

@@ -7,7 +7,7 @@ import com.kbhatiya999.jarvis.persona.PersonaPacks
 
 /*
  * 84/1.3 What the persona says during a reveal, and its sound. The words are Jarvis's or the stage persona's own coach lines (no
- * invented quotes). The sound is the pack's audio for the clip slot; it never plays in Stealth, on silent or vibrate, or while other audio plays.
+ * invented quotes). The sound is the pack's audio for the clip slot; it never plays on silent or vibrate, or while other audio plays.
  */
 object LivingLines {
     fun greeting(look: LivingLook, hour: Int) = when {
@@ -30,8 +30,8 @@ object LivingLines {
 object CueAudio {
     private var player: MediaPlayer? = null
 
-    fun play(context: Context, personaId: String, cue: Cue, stealth: Boolean) {
-        if (stealth || !com.kbhatiya999.jarvis.AndroidPlatform.jarvis(context).memory.settings.stageSound) return
+    fun play(context: Context, personaId: String, cue: Cue) {
+        if (!com.kbhatiya999.jarvis.AndroidPlatform.jarvis(context).memory.settings.stageSound) return
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL || audio.isMusicActive) return
         val file = PersonaPacks.art(context, personaId, cue.purpose).audio ?: return

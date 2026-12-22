@@ -108,10 +108,11 @@ class GeminiAccountWatcher : AccessibilityService() {
 
     override fun onServiceConnected() {
         instance = this
-        if (run != null) setActiveServiceInfo() else setIdleServiceInfo()
+        val paused = AndroidPlatform.paymentOn(this) // 107/1.1 Payment mode: nothing is read
+        if (run != null && !paused) setActiveServiceInfo() else setIdleServiceInfo()
         // 72/1.3, 72/1.4 Reconcile observed state, clear off-since/alarms, show ON notification & dot.
         A11yState.onServiceConnected(this)
-        if (run != null) kick()
+        if (run != null && !paused) kick()
     }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
@@ -127,13 +128,16 @@ class GeminiAccountWatcher : AccessibilityService() {
         if (instance === this) instance = null
         handler.removeCallbacks(tick)
         syncWatchJob?.cancel()
-        // 72/1.4, 72/1.8 Persist off-since stamp on destroy and sync dot to off.
+        // 72/1.4, 72/1.8 Persist off-since stamp on destroy.
         A11yState.onServiceStopped(this)
-        A11yFloatingDot.sync(this, enabled = false)
         super.onDestroy()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        if (AndroidPlatform.paymentOn(this)) { // 107/1.1 Payment mode: nothing is read
+            if (serviceInfo?.let { it.flags != 0 || it.eventTypes != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED } == true) setIdleServiceInfo()
+            return
+        }
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             AppWatcher.onWindowStateChanged(this, event)
         }
@@ -152,6 +156,7 @@ class GeminiAccountWatcher : AccessibilityService() {
     }
 
     private fun setActiveServiceInfo() {
+        if (AndroidPlatform.paymentOn(this)) { setIdleServiceInfo(); return } // 107/1.1 Payment mode: nothing is read
         val info = serviceInfo ?: return
         info.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
@@ -167,6 +172,7 @@ class GeminiAccountWatcher : AccessibilityService() {
 
     private fun step() {
         val r = run ?: return
+        if (AndroidPlatform.paymentOn(this)) { finish(r, timedOut = false, silent = true); return } // 107/1.1 Payment mode: nothing is read
         val now = System.currentTimeMillis()
         if (now > r.until) { finish(r, timedOut = true); return }
         val root = rootInActiveWindow ?: return
@@ -1581,7 +1587,7 @@ class GeminiAccountWatcher : AccessibilityService() {
         /** Temporarily enables full window/content events for GoogleHomeRoutineSetupAutomator. */
         fun setHomeSetupActive(active: Boolean) {
             val inst = instance ?: return
-            if (active) inst.setActiveServiceInfo() else if (run == null) inst.setIdleServiceInfo()
+            if (active && !AndroidPlatform.paymentOn(inst)) inst.setActiveServiceInfo() else if (run == null || AndroidPlatform.paymentOn(inst)) inst.setIdleServiceInfo() // 107/1.1 Payment mode: nothing is read
         }
 
         internal fun activeInstance(): GeminiAccountWatcher? = instance
@@ -1607,7 +1613,7 @@ class GeminiAccountWatcher : AccessibilityService() {
                 NotificationCompat.Builder(context, A11Y_CHANNEL)
                     .setSmallIcon(R.drawable.ic_a11y_status)
                     .setContentTitle("Setting up Google Home wake")
-                    .setContentText("Auto-configuring \"Activate listener\" routine (90s timeout)")
+                    .setContentText("Setting up the \"${com.kbhatiya999.jarvis.core.RoutineTrigger.STARTER}\" routine (90s timeout)")
                     .setOngoing(true)
                     .setSilent(true)
                     .addAction(0, "Cancel", cancel)

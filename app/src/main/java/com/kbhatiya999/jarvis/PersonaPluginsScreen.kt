@@ -50,7 +50,6 @@ import kotlinx.coroutines.launch
 
 internal fun personaSummary(settings: MemorySettings): String {
     val count = PersonaPluginRegistry.all(settings.personaPluginPacks()).size
-    if (settings.stealthMode) return "$count installed"
     val active = settings.activePersonaPlugin()
     return "${active.displayName} · $count installed"
 }
@@ -69,7 +68,6 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
     val settings = vm.jarvis.memory.settings
     settings.live()
 
-    val stealth = settings.stealthMode // 76/8.1
     val plugins = remember(settings.changes.observe()) {
         PersonaPluginRegistry.all(settings.personaPluginPacks())
     }
@@ -141,19 +139,6 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
         }
     }
 
-    val pickGifFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
-        if (uri != null) {
-            try {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                )
-            } catch (_: Exception) {}
-            settings.setPersonaGifFolder(active.id, uri.toString())
-            statusMessage = "Saved SAF GIF folder for ${active.displayName}."
-        }
-    }
-
     val importJsonLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             val raw = try {
@@ -198,7 +183,7 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
             val packs = remember(packTick) { packStore.list() }
             packs.forEachIndexed { idx, m ->
                 val on = active.id == m.id
-                PrefRow(if (stealth) "Persona pack ${idx + 1}" else m.name, if (on) "Version ${m.version}, on stage" else "Version ${m.version}", last = false) {
+                PrefRow(m.name, if (on) "Version ${m.version}, on stage" else "Version ${m.version}", last = false) {
                     if (!on) AppButton("Activate", ButtonKind.Done, compact = true) { activatePlugin(PersonaPluginRegistry.resolve(m.id, settings.personaPluginPacks())) }
                     AppButton("Remove", ButtonKind.Danger, compact = true) {
                         packStore.delete(m.id)
@@ -224,11 +209,11 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(if (stealth) "Persona ${idx + 1}" else p.displayName, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = look.text)
-                            if (!stealth) p.badgeLabel?.let { Chip(it, ChipKind.Warn) }
+                            Text(p.displayName, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = look.text)
+                            p.badgeLabel?.let { Chip(it, ChipKind.Warn) }
                             if (isCurrent) Chip("Active", ChipKind.Ok)
                         }
-                        Text(if (stealth) (if (isCurrent) "Active persona" else "Installed persona") else p.subtitle, fontSize = 12.sp, color = look.muted)
+                        Text(p.subtitle, fontSize = 12.sp, color = look.muted)
                     }
                     if (!isCurrent) {
                         AppButton("Use", ButtonKind.Done, compact = true) { activatePlugin(p) }
@@ -236,20 +221,18 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
                         AppButton("Remove", ButtonKind.Danger, compact = true) {
                             settings.removePersonaPluginPack(p.id)
                             ThemeStore.applyPersonaTheme(settings.activePersonaPlugin().theme?.toThemeSpec())
-                            statusMessage = if (stealth) "Removed persona." else "Removed ${p.displayName}."
+                            statusMessage = "Removed ${p.displayName}."
                         }
                     }
                 }
             }
-            statusMessage?.let { Hint(if (stealth) "Updated." else it, look.go) }
+            statusMessage?.let { Hint(it, look.go) }
         }
 
         if (active.photo != null) {
-            Block(if (stealth) "Stage visuals" else "Stage visuals (${active.displayName})") {
+            Block("Stage visuals (${active.displayName})") {
                 val bmp = photoBitmap
-                if (stealth) {
-                    Hint("Visuals hidden in Stealth Mode (${photoEntries.size} saved).")
-                } else if (bmp != null) {
+                if (bmp != null) {
                     Image(
                         bitmap = bmp.asImageBitmap(),
                         contentDescription = "${active.displayName} visual",
@@ -293,7 +276,7 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
             val clipCount = remember(active.id, settings.personaAudioFolder(active.id), statusMessage) {
                 PersonaAudioVault.listClips(context, active.id, settings.personaAudioFolder(active.id)).size
             }
-            Block(if (stealth) "Audio & TTS" else "Audio & TTS (${active.displayName})") {
+            Block("Audio & TTS (${active.displayName})") {
                 Hint("Your own audio folder with a trim, else spoken text (${audioSpec.ttsRate}x / ${audioSpec.ttsPitch}x). Clips: $clipCount.")
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -362,7 +345,7 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
             val cachedGifsCount = remember(active.id, selectedPurpose, settings.personaGifFolder(active.id), statusMessage, gifTick) {
                 PersonaGifVault.entriesFor(context, active.id, selectedPurpose, settings.personaGifFolder(active.id)).size
             }
-            Block(if (stealth) "Stage GIF Vault & Lock-Screen Alert" else "Stage GIF Vault & Lock-Screen Alert (${active.displayName})") {
+            Block("Stage GIF Vault & Lock-Screen Alert (${active.displayName})") {
                 Hint("In your folder for ${selectedPurpose.label}: $cachedGifsCount · Animates when Battery Saver & low-RAM are off.")
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -380,28 +363,21 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
                         }
                     }
                 }
-                if (stealth) {
-                    Hint("Stage clips hidden in Stealth Mode ($cachedGifsCount in your folder for ${selectedPurpose.label}).")
-                } else {
-                    PersonaGifView(
-                        plugin = active,
-                        purpose = selectedPurpose,
-                        shuffleTick = gifTick,
-                        localGifFolderUri = settings.personaGifFolder(active.id),
-                        localPhotoFolderUri = settings.personaPhotoFolder(active.id),
-                        modifier = Modifier
-                            .width(180.dp)
-                            .aspectRatio(4f / 5f)
-                            .clip(RoundedCornerShape(12.dp)),
-                    ) { gifTick++ }
-                }
+                PersonaGifView(
+                    plugin = active,
+                    purpose = selectedPurpose,
+                    shuffleTick = gifTick,
+                    localGifFolderUri = settings.personaGifFolder(active.id),
+                    localPhotoFolderUri = settings.personaPhotoFolder(active.id),
+                    modifier = Modifier
+                        .width(180.dp)
+                        .aspectRatio(4f / 5f)
+                        .clip(RoundedCornerShape(12.dp)),
+                ) { gifTick++ }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    AppButton("Pick GIF folder (SAF)", ButtonKind.Open, compact = true) {
-                        pickGifFolder.launch(null)
-                    }
                     AppButton("Preview Full-Screen Stage Alert", ButtonKind.Done, compact = true) {
                         val headline = when (selectedPurpose) {
                             PersonaGifPurpose.URGENCY_NUDGE -> "Hard Deadline Approaching!"
@@ -413,25 +389,15 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
                         AndroidProactive.postPersonaStageAlert(context, selectedPurpose, headline, quote)
                         context.startActivity(FullScreenPersonaAlertActivity.intent(context, selectedPurpose, headline, quote))
                     }
-                    if (settings.personaGifFolder(active.id) != null) {
-                        AppButton("Clear GIF folder", ButtonKind.Text, compact = true) {
-                            settings.setPersonaGifFolder(active.id, null)
-                            gifTick++
-                        }
-                    }
                 }
             }
         }
 
         active.prompt?.let { promptSpec ->
             Block("Cadence & Decision Lenses") {
-                if (stealth) {
-                    Hint("Hidden in Stealth Mode (${promptSpec.decisionLenses.size} lenses).")
-                } else {
-                    Text(promptSpec.styleInstructions, fontSize = 13.sp, color = look.text)
-                    promptSpec.decisionLenses.forEach { lens ->
-                        Text("• $lens", fontSize = 12.sp, color = look.muted)
-                    }
+                Text(promptSpec.styleInstructions, fontSize = 13.sp, color = look.text)
+                promptSpec.decisionLenses.forEach { lens ->
+                    Text("• $lens", fontSize = 12.sp, color = look.muted)
                 }
             }
         }

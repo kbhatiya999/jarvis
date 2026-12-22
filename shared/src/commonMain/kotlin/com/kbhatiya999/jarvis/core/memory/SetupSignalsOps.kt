@@ -46,5 +46,8 @@ private fun Memory.observeSetupFlags() {
 /** The steps that need doing again, from what was seen. */
 internal fun Memory.setupExpiredImpl(): List<ExpiredStep> {
     observeSetupFlags()
+    // 110 a person on the database password never signs in to Aura: its sign-in and MCP-address steps are never "needs doing again"
+    val passwordOnly = settings.connectionMode == ConnectionMode.PASSWORD
     return SetupEngine.expired(SetupRegistry.recipes(), { settings.setupStatus(it) }, now)
+        .filterNot { passwordOnly && it.step.id.substringAfterLast('.') in setOf("oauth-sign-in", "mcp-url") }
 }

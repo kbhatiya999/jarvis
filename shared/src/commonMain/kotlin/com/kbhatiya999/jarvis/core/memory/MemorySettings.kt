@@ -320,12 +320,18 @@ class MemorySettings(
         return true
     }
 
+    /** 109/1.1 The Google accounts that have the wake routine in Google Home, with the time it was set up there (email to epoch ms). Only the person's own list of emails; it is never sent to a model. */
+    fun routineAccounts(): Map<String, Long> = RoutineAccounts.decode(store.get("routine_accounts").orEmpty())
+
+    fun markRoutineAccount(email: String, atMs: Long) { store.set("routine_accounts", RoutineAccounts.encode(RoutineAccounts.mark(routineAccounts(), email, atMs))); bump() }
+
     /** Removes [email]. A key that used it opens pages as the default again; if it was the default, the next one in the list is. */
     fun removeGoogleEmail(email: String) {
         val e = email.trim().lowercase()
         store.set("google_emails", stringListJson(stringList(store.get("google_emails")).filter { it != e }))
         if (webEmail() == e) store.set("google_email", stringList(store.get("google_emails")).firstOrNull())
         for (p in Provider.entries) for (k in readKeys(p)) if (k.page.email == e) setPageTweak(p, k.id, PageTweak(null, k.page.url))
+        store.set("routine_accounts", RoutineAccounts.encode(RoutineAccounts.forget(routineAccounts(), e)))
         bump()
     }
 
@@ -681,10 +687,9 @@ class MemorySettings(
 
     // ---- ranking: what the phone has seen of each model, and the person's say (pin, automatic or by hand)
 
-    /** The order is automatic (tests and real requests decide it). Off: the lists' own order, as before. */
-    var autoRanking: Boolean
-        get() = store.get("auto_ranking") != "false"
-        set(v) { store.set("auto_ranking", v.toString()); bump() }
+    /** The order is always automatic (tests and real requests decide it). */
+    /** 110/1.1 Fixed: never stored and not offered in Settings; a plain field only so a test can assign it. */
+    var autoRanking: Boolean = true
 
     /** The model put on top of the list for [c], if the person chose one. */
     fun pinned(c: TaskClass): ModelRef? = ModelRef.decode(store.get("pin_${c.name}"))
@@ -843,20 +848,12 @@ class MemorySettings(
         get() = store.get("gemini_home_confirmed") == "true"
         set(v) { store.set("gemini_home_confirmed", v.toString()); bump() }
 
-    /** 103/1.1 On by default: "Recreate skill" in Chrome reads Gemini's Skills page as it looks since December 2026. Off: the earlier labels, kept for a phone still showing the old page. */
-    var geminiSkillsUiV2: Boolean
-        get() = store.get("gemini_skills_ui_v2") != "false"
-        set(v) { store.set("gemini_skills_ui_v2", v.toString()); bump() }
+    /** 103/1.1 Fixed on: "Recreate skill" in Chrome reads Gemini's Skills page as it looks since December 2026. */
+    /** 110/1.1 Fixed: never stored and not offered in Settings; a plain field only so a test can assign it. */
+    var geminiSkillsUiV2: Boolean = true
 
-    /** 13/5.1 Experimental, off by default: after Jarvis typed into Gemini on the web, wait for the answer and show it in the chat (not saved). */
-    var geminiReadReply: Boolean
-        get() = store.get("gemini_read_reply") == "true"
-        set(v) { store.set("gemini_read_reply", v.toString()); bump() }
-
-    /** 13/6.2 Experimental, off by default: when the Gemini app is on another account than the person's email, switch to it in the app's account panel (once) and check again, instead of stopping. */
-    var geminiSwitchAccount: Boolean
-        get() = store.get("gemini_switch_account") == "true"
-        set(v) { store.set("gemini_switch_account", v.toString()); bump() }
+    /** 13/5.1 Fixed off: Jarvis does not read Gemini's answer back from the page. */
+    val geminiReadReply: Boolean get() = false
 
     /** 14/8.2 The time of the last chat line already written to long-term memory as part of a Talk (epoch ms): later lines are the next talk. */
     var talksWrittenUntil: Long
@@ -883,9 +880,10 @@ class MemorySettings(
         store.set("talk_about", JsonArray(all.map { buildJsonObject { put("id", it.first); put("at", it.second.toString()) } }).toString()); bump()
     }
 
-    /** 14/7.3 How long after a run of this kind the next may run (minutes; 0 never blocks): each kind has its own, defaulting to [Briefs.Kind.defaultCooldownMin]. */
-    fun briefCooldownMinutes(kind: Briefs.Kind): Int = store.get("brief_cooldown_${kind.id}")?.toIntOrNull()?.coerceIn(0, 7 * 24 * 60) ?: kind.defaultCooldownMin
-    fun setBriefCooldownMinutes(kind: Briefs.Kind, minutes: Int) { store.set("brief_cooldown_${kind.id}", minutes.coerceIn(0, 7 * 24 * 60).toString()); bump() }
+    /** 14/7.3 How long after a run of this kind the next may run (minutes): fixed to [Briefs.Kind.defaultCooldownMin]. */
+    private val briefCooldownTest = HashMap<String, Int>()
+    fun briefCooldownMinutes(kind: Briefs.Kind): Int = briefCooldownTest[kind.id] ?: kind.defaultCooldownMin
+    internal fun setBriefCooldownMinutes(kind: Briefs.Kind, minutes: Int) { briefCooldownTest[kind.id] = minutes }
 
     /** 14/7.3 The last result of a kind with its time, for a run that is too soon. */
     fun briefLast(kind: Briefs.Kind): Briefs.Last? = try {
@@ -925,25 +923,19 @@ class MemorySettings(
         get() = store.get("working_gap_minutes")?.toIntOrNull()?.coerceIn(5, 8 * 60) ?: ReminderFollowUp.WORKING_GAP_MIN
         set(v) { store.set("working_gap_minutes", v.coerceIn(5, 8 * 60).toString()); bump() }
 
-    /** 14/10.2 Off by default: when the Gemini app's account cannot be read (the account panel is unreadable to the helper on some phones) the helper types the request but does not press send or speak; on, it goes on. */
-    var geminiSendUnreadable: Boolean
-        get() = store.get("gemini_send_unreadable") == "true"
-        set(v) { store.set("gemini_send_unreadable", v.toString()); bump() }
+    /** 14/10.2 Fixed off: when the Gemini app's account cannot be read the helper types the request but does not press send or speak. */
+    val geminiSendUnreadable: Boolean get() = false
 
-    /** 14/3.2 On by default: the first look of the day asks Gemini to refresh the Basics (one "Open Gemini" notification) when they were not written today. */
-    var geminiBasicsMorning: Boolean
-        get() = store.get("gemini_basics_morning") != "false"
-        set(v) { store.set("gemini_basics_morning", v.toString()); bump() }
+    /** 14/3.2 Fixed on: the first look of the day asks Gemini to refresh the Basics (one "Open Gemini" notification) when they were not written today. */
+    val geminiBasicsMorning: Boolean get() = true
 
     /** 14/3.2 When the phone last asked Gemini to refresh the Basics (epoch ms, 0 = never): the chat says "Basics refreshed ..." when the record turns out newer than this. */
     var basicsRequestedAt: Long
         get() = store.get("basics_requested_at")?.toLongOrNull() ?: 0L
         set(v) { store.set("basics_requested_at", v.toString()); bump() }
 
-    /** 13/6.3 Experimental, off by default: a hand-off to the Gemini app starts Gemini Live and Jarvis says the request aloud (the phone's own voice) instead of typing it. */
-    var geminiSpeakForMe: Boolean
-        get() = store.get("gemini_speak_for_me") == "true"
-        set(v) { store.set("gemini_speak_for_me", v.toString()); bump() }
+    /** 13/6.3 Fixed off: Jarvis types instead of starting Gemini Live to speak the request aloud. */
+    val geminiSpeakForMe: Boolean get() = false
 
     /** 11/3.1: what Jarvis does in the Gemini app once it opens it: `off` (the person pastes), `type` (types it, the person taps send) or `send` (default). Needs the "Jarvis Gemini helper" accessibility service. */
     var geminiFillMode: String
@@ -961,9 +953,12 @@ class MemorySettings(
         set(v) { store.set("proactive", v.toString()); bump() }
 
     /** At most this many talks Jarvis starts in a day. 0 = no limit, which is the default (12/2.1). */
+    /** 110/1.2 Derived, no longer chosen on its own. */
+    private var dailyCapTest: Int? = null
+    /** Derived (110/1.2); the field lets a test assign it and is never stored or offered. */
     var dailyCap: Int
-        get() = store.get("daily_cap")?.toIntOrNull()?.coerceIn(0, 30) ?: 0
-        set(v) { store.set("daily_cap", v.coerceIn(0, 30).toString()); bump() }
+        get() = dailyCapTest ?: (com.kbhatiya999.jarvis.core.MergedChoices.pace(store).dailyCap)
+        set(v) { dailyCapTest = v }
 
     /**
      * 12/2.2 The memory's half of "reset everyone": the old daily limit (8 by default, or the person's Rarely/Balanced/Often) goes to none, once. The gap that used to sit here (`min_gap`) is the
@@ -971,7 +966,7 @@ class MemorySettings(
      */
     fun resetLimitsOnce() {
         if (store.get("limits_reset") == "1") return
-        store.set("daily_cap", "0"); store.set("min_gap", ""); store.set("limits_reset", "1"); bump()
+        store.set("limits_reset", "1") // 110/1.2 the limits are one choice now (Pace); nothing is reset to none any more
     }
 
     /** Jarvis looks around at least every this many hours, even with nothing planned. */
@@ -980,24 +975,22 @@ class MemorySettings(
         set(v) { store.set("floor_hours", v.coerceIn(1, 12).toString()); bump() }
 
     /** 30/3.1 How many interruptions a day Jarvis may make on its own, talks and notifications together. 0 = no budget (as before the gate). The most urgent level may use [SpeakPolicy.DEFAULT_URGENT_RESERVE] more. */
+    /** 110/1.2 Derived, no longer chosen on its own. */
+    private var speakBudgetTest: Int? = null
+    /** Derived (110/1.2); the field lets a test assign it and is never stored or offered. */
     var speakBudget: Int
-        get() = store.get("speak_budget")?.toIntOrNull()?.coerceIn(0, 30) ?: SpeakPolicy.DEFAULT_PER_DAY
-        set(v) { store.set("speak_budget", v.coerceIn(0, 30).toString()); bump() }
+        get() = speakBudgetTest ?: (com.kbhatiya999.jarvis.core.MergedChoices.pace(store).speakBudget)
+        set(v) { speakBudgetTest = v }
 
-    /** 30/3.1 The lowest urgency (0 to 3, [Urgency]) that earns a voice: 0 everything may speak (the way it was), 1 a soft deadline in its lead, 2 a hard deadline in its lead (the default), 3 only a hard deadline due within a day. Below it things go to the digest. */
-    var voiceFromUrgency: Int
-        get() = store.get("voice_from_urgency")?.toIntOrNull()?.coerceIn(0, Urgency.MAX) ?: SpeakPolicy.DEFAULT_VOICE_FROM
-        set(v) { store.set("voice_from_urgency", v.coerceIn(0, Urgency.MAX).toString()); bump() }
+    /** 30/3.1 The lowest urgency (0 to 3, [Urgency]) that earns a voice: fixed to [SpeakPolicy.DEFAULT_VOICE_FROM]. */
+    /** 110/1.1 Fixed: never stored and not offered in Settings; a plain field only so a test can assign it. */
+    var voiceFromUrgency: Int = SpeakPolicy.DEFAULT_VOICE_FROM
 
-    /** 30/3.3 Things due within this many minutes of a wake are raised in that one talk (0 = only what is due now). */
-    var batchWindowMinutes: Int
-        get() = store.get("batch_window_min")?.toIntOrNull()?.coerceIn(0, 120) ?: (Batch.DEFAULT_WINDOW_MS / 60_000L).toInt()
-        set(v) { store.set("batch_window_min", v.coerceIn(0, 120).toString()); bump() }
+    /** 30/3.3 Things due within this many minutes of a wake are raised in that one talk: fixed to [Batch.DEFAULT_WINDOW_MS]. */
+    val batchWindowMinutes: Int get() = (Batch.DEFAULT_WINDOW_MS / 60_000L).toInt()
 
-    /** 30/3.3 At most this many items are spoken in one talk; the rest are offered. */
-    var batchMaxItems: Int
-        get() = store.get("batch_max_items")?.toIntOrNull()?.coerceIn(1, 6) ?: Batch.DEFAULT_MAX_SPOKEN
-        set(v) { store.set("batch_max_items", v.coerceIn(1, 6).toString()); bump() }
+    /** 30/3.3 At most this many items are spoken in one talk; the rest are offered: fixed to [Batch.DEFAULT_MAX_SPOKEN]. */
+    val batchMaxItems: Int get() = Batch.DEFAULT_MAX_SPOKEN
 
     /** 30/3.1 The gate's budget and voice threshold, from the settings above. */
     fun budget() = SpeakPolicy.Budget(perDay = speakBudget, voiceFromUrgency = voiceFromUrgency)
@@ -1016,30 +1009,43 @@ class MemorySettings(
      * 40/4.1 The local fallback for the ask windows, used only while the graph holds none (the graph's windows, written by Gemini from what the person said, always win): the hours Jarvis may bring things up on its
      * own (every day), how many interruptions a day and how many things in one talk. From = to with no counts is off. Hours are whole, 0 to 24.
      */
+    /** 110/1.2 Derived, no longer chosen on its own. */
+    private var askFromHourTest: Int? = null
+    /** Derived (110/1.2); the field lets a test assign it and is never stored or offered. */
     var askFromHour: Int
-        get() = store.get("ask_from")?.toIntOrNull()?.coerceIn(0, 24) ?: 0
-        set(v) { store.set("ask_from", v.coerceIn(0, 24).toString()); bump() }
+        get() = askFromHourTest ?: (com.kbhatiya999.jarvis.core.SettingsMerged.askRange(com.kbhatiya999.jarvis.core.MergedChoices.quiet(store), freeFromHour).from)
+        set(v) { askFromHourTest = v }
+    /** 110/1.2 Derived, no longer chosen on its own. */
+    private var askToHourTest: Int? = null
+    /** Derived (110/1.2); the field lets a test assign it and is never stored or offered. */
     var askToHour: Int
-        get() = store.get("ask_to")?.toIntOrNull()?.coerceIn(0, 24) ?: 0
-        set(v) { store.set("ask_to", v.coerceIn(0, 24).toString()); bump() }
+        get() = askToHourTest ?: (com.kbhatiya999.jarvis.core.SettingsMerged.askRange(com.kbhatiya999.jarvis.core.MergedChoices.quiet(store), freeFromHour).to)
+        set(v) { askToHourTest = v }
+    /** 110/1.2 Derived, no longer chosen on its own. */
+    private var askPerDayTest: Int? = null
+    /** Derived (110/1.2); the field lets a test assign it and is never stored or offered. */
     var askPerDay: Int
-        get() = store.get("ask_per_day")?.toIntOrNull()?.coerceIn(0, 30) ?: 0
-        set(v) { store.set("ask_per_day", v.coerceIn(0, 30).toString()); bump() }
+        get() = askPerDayTest ?: (com.kbhatiya999.jarvis.core.MergedChoices.pace(store).askPerDay)
+        set(v) { askPerDayTest = v }
+    /** 110/1.2 Derived, no longer chosen on its own. */
+    private var askPerGoTest: Int? = null
+    /** Derived (110/1.2); the field lets a test assign it and is never stored or offered. */
     var askPerGo: Int
-        get() = store.get("ask_per_go")?.toIntOrNull()?.coerceIn(0, 6) ?: 0
-        set(v) { store.set("ask_per_go", v.coerceIn(0, 6).toString()); bump() }
+        get() = askPerGoTest ?: (com.kbhatiya999.jarvis.core.MergedChoices.pace(store).askPerGo)
+        set(v) { askPerGoTest = v }
 
     fun askFallback(): AskWindows.Window? = AskWindows.fallback(askFromHour, askToHour, askPerDay, askPerGo)
 
-    /** 40/6.2 How long before an anchor's prerequisites are due the readiness check comes (minutes, 15 to 120; default 45). */
-    var readyLeadMin: Int
-        get() = store.get("ready_lead_min")?.toIntOrNull()?.coerceIn(ReadyChecks.MIN_LEAD_MIN, ReadyChecks.MAX_LEAD_MIN) ?: ReadyChecks.DEFAULT_LEAD_MIN
-        set(v) { store.set("ready_lead_min", v.coerceIn(ReadyChecks.MIN_LEAD_MIN, ReadyChecks.MAX_LEAD_MIN).toString()); bump() }
+    /** 40/6.2 How long before an anchor's prerequisites are due the readiness check comes (minutes): fixed to [ReadyChecks.DEFAULT_LEAD_MIN]. */
+    val readyLeadMin: Int get() = ReadyChecks.DEFAULT_LEAD_MIN
 
     /** 40/6.1 The person's sleep length in hours (0 = not given): with the next morning's anchor it gives the time to sleep by when no `sleep` anchor says it. */
+    /** 110/1.2 Derived, no longer chosen on its own. */
+    private var sleepHoursTest: Int? = null
+    /** Derived (110/1.2); the field lets a test assign it and is never stored or offered. */
     var sleepHours: Int
-        get() = store.get("sleep_hours")?.toIntOrNull()?.coerceIn(0, 12) ?: 0
-        set(v) { store.set("sleep_hours", v.coerceIn(0, 12).toString()); bump() }
+        get() = sleepHoursTest ?: (com.kbhatiya999.jarvis.core.SettingsMerged.sleepHours(com.kbhatiya999.jarvis.core.MergedChoices.quiet(store)))
+        set(v) { sleepHoursTest = v }
 
     /** 40/6.1 The hour (0 = not given) from which the person is usually free after their day's open-ended anchor (office): free slots are only worked out after it. */
     var freeFromHour: Int
@@ -1092,10 +1098,8 @@ class MemorySettings(
         bump()
     }
 
-    /** 40/4.2 After how many unanswered raises Jarvis says the history and asks keep, move or drop (default 3, as the Bullet Journal does). */
-    var neglectThreshold: Int
-        get() = store.get("neglect_threshold")?.toIntOrNull()?.coerceIn(Neglect.MIN_THRESHOLD, Neglect.MAX_THRESHOLD) ?: Neglect.DEFAULT_THRESHOLD
-        set(v) { store.set("neglect_threshold", v.coerceIn(Neglect.MIN_THRESHOLD, Neglect.MAX_THRESHOLD).toString()); bump() }
+    /** 40/4.2 After how many unanswered raises Jarvis says the history and asks keep, move or drop: fixed to [Neglect.DEFAULT_THRESHOLD]. */
+    val neglectThreshold: Int get() = Neglect.DEFAULT_THRESHOLD
 
     /** 40/4.2 When counting pushed-back items began (the `later` changes before it are not counted) and the `later` changes already counted. */
     var neglectStart: Long
@@ -1165,9 +1169,10 @@ class MemorySettings(
         set(v) { store.set("load_cap_weekend", v.coerceIn(1, 30).toString()); bump() }
     fun loadConfig() = Lookahead.Config(loadCapWeekday, loadCapWeekend)
 
-    /** 31/3.4 The rules of [Suggest.Rule] the person switched off (by key). */
-    fun suggestOff(): Set<String> = stringList(store.get("suggest_off")).toSet()
-    fun setSuggestOff(ruleKey: String, off: Boolean) { store.set("suggest_off", stringListJson((suggestOff() - ruleKey + (if (off) setOf(ruleKey) else emptySet())).toList())); bump() }
+    /** 31/3.4 Suggestion rules are always on. */
+    private var suggestOffTest: Set<String> = emptySet()
+    fun suggestOff(): Set<String> = suggestOffTest
+    internal fun setSuggestOff(ruleKey: String, off: Boolean) { suggestOffTest = suggestOffTest - ruleKey + (if (off) setOf(ruleKey) else emptySet()) }
 
     /** 31/3.4 How many times each suggestion (by its key) was answered "Not now", and the muted ones with the time the mute ends (past ones are forgotten). */
     fun suggestNotNow(): Map<String, Int> = stringList(store.get("suggest_not_now")).mapNotNull { e -> e.substringBefore('=', "").takeIf { it.isNotEmpty() }?.let { k -> e.substringAfter('=').toIntOrNull()?.let { k to it } } }.toMap()
@@ -1183,9 +1188,10 @@ class MemorySettings(
         return muted
     }
 
-    /** 31/6.4 The review kinds ([Reviews.Kind.wire]) the person switched off. */
-    fun reviewsOff(): Set<String> = stringList(store.get("reviews_off")).toSet()
-    fun setReviewOff(kind: String, off: Boolean) { store.set("reviews_off", stringListJson((reviewsOff() - kind + (if (off) setOf(kind) else emptySet())).toList())); bump() }
+    /** 31/6.4 Review rituals are always on. */
+    private var reviewsOffTest: Set<String> = emptySet()
+    fun reviewsOff(): Set<String> = reviewsOffTest
+    internal fun setReviewOff(kind: String, off: Boolean) { reviewsOffTest = reviewsOffTest - kind + (if (off) setOf(kind) else emptySet()) }
 
     /** 31/6.4 The minute of Sunday the weekly review opens (default [Reviews.WEEKLY_AT_MIN]: 18:00, the slot of "Plan the week on Sunday evenings"). */
     var reviewWeeklyAtMin: Int
@@ -1293,13 +1299,10 @@ class MemorySettings(
     // ---- offload first: Gemini is where the work goes unless the person says otherwise
     /** Requests go to Gemini first (the default). Off: the phone's own models answer, and Gemini is offered for the deep ones. */
     /**
-     * 16/3.3: the inbox wall. On (the default): the app only adds Captures to the inbox; only Gemini through the skill writes memory. The old app-side
-     * memory writes (the edit lane, raw words, talk records, digests, sensed State, the profile's timezone, journal writes, skill runs that write) are
-     * switched off, not deleted; off brings them back.
+     * 16/3.3: the inbox wall. Fixed on: the app only adds Captures to the inbox; only Gemini through the skill writes memory.
      */
-    var inboxWall: Boolean
-        get() = store.get("inbox_wall") != "false"
-        set(v) { store.set("inbox_wall", v.toString()); bump() }
+    /** 110/1.1 Fixed: never stored and not offered in Settings; a plain field only so a test can assign it. */
+    var inboxWall: Boolean = true
 
     /** 23/3.1: keep each talk's microphone audio on the phone (`TalkAudio`, 16/3.2). On by default, as before; off, no recording is written. */
     var keepTalkRecordings: Boolean
@@ -1308,20 +1311,18 @@ class MemorySettings(
 
     init { com.kbhatiya999.jarvis.core.TalkAudio.keepRecordings = keepTalkRecordings }
 
-    /** 16/5.1: give the voice the names from memory to listen for (`customVocabulary`). On by default. */
-    var voiceVocabulary: Boolean
-        get() = store.get("voice_vocabulary") != "false"
-        set(v) { store.set("voice_vocabulary", v.toString()); bump() }
+    /** 16/5.1: give the voice the names from memory to listen for (`customVocabulary`). Fixed on. */
+    /** 110/1.1 Fixed: never stored and not offered in Settings; a plain field only so a test can assign it. */
+    var voiceVocabulary: Boolean = true
 
     /** 16/5.1: the live model that refused a setup with vocabulary in it ("" when none did): not sent to that model again. */
     var vocabularyRefusedBy: String
         get() = store.get("vocabulary_refused_by").orEmpty()
         set(v) { store.set("vocabulary_refused_by", v.ifEmpty { null }); bump() }
 
-    /** 16/6.2: say "N changes ready" (a notification and a line in the chat) after a talk is captured into the inbox. */
-    var changesReadyNotice: Boolean
-        get() = store.get("changes_ready_notice") != "false"
-        set(v) { store.set("changes_ready_notice", v.toString()); bump() }
+    /** 16/6.2: say "N changes ready" (a notification and a line in the chat) after a talk is captured into the inbox. Fixed on. */
+    /** 110/1.1 Fixed: never stored and not offered in Settings; a plain field only so a test can assign it. */
+    var changesReadyNotice: Boolean = true
 
     /** 16/6.2: the captured talks waiting for the next "file my talks" hand-off, oldest first. */
     fun changesReady(): List<ChangesReady.Ready> = readObjects("changes_ready") {
@@ -1374,13 +1375,9 @@ class MemorySettings(
         bump()
     }
 
-    var handoverBatchSize: Int
-        get() = store.get("handover_batch_size")?.toIntOrNull()?.takeIf { it in Offload.BATCH_OPTIONS } ?: Offload.BATCH_100
-        set(v) {
-            val normalized = if (v in Offload.BATCH_OPTIONS) v else Offload.BATCH_100
-            store.set("handover_batch_size", normalized.toString())
-            bump()
-        }
+    /** Fixed to 100 items per handover bundle. */
+    /** 110/1.1 Fixed: never stored and not offered in Settings; a plain field only so a test can assign it. */
+    var handoverBatchSize: Int = Offload.BATCH_100
 
     var lastSplitNotice: String?
         get() = store.get("last_split_notice")?.takeIf { it.isNotEmpty() }
@@ -1389,9 +1386,9 @@ class MemorySettings(
             bump()
         }
 
-    var offloadFirst: Boolean
-        get() = store.get("offload_first") != "false"
-        set(v) { store.set("offload_first", v.toString()); bump() }
+    /** Fixed on: requests go to Gemini first. */
+    /** 110/1.1 Fixed: never stored and not offered in Settings; a plain field only so a test can assign it. */
+    var offloadFirst: Boolean = true
 
 
     // What waits for Gemini: one tray, copied as one bundle.
@@ -1451,35 +1448,42 @@ class MemorySettings(
         get() = com.kbhatiya999.jarvis.core.stage.MotionTier.parse(store.get("stage_motion"))
         set(v) { store.set("stage_motion", v.name.lowercase()); bump() }
 
-    /** 76/6.5 Procedural stage sounds: off until the person turns them on. */
-    var stageSound: Boolean
-        get() = store.get("stage_sound") == "true"
-        set(v) { store.set("stage_sound", if (v) "true" else null); bump() }
+    /** 76/6.5 Procedural stage sounds: fixed off. */
+    val stageSound: Boolean get() = false
 
-    /** 76/6.3 The stage keeps moving by itself while nothing happens: off until the person turns it on. */
-    var stageAmbient: Boolean
-        get() = store.get("stage_ambient") == "true"
-        set(v) { store.set("stage_ambient", if (v) "true" else null); bump() }
+    /** 76/6.3 The stage keeps moving by itself while nothing happens: fixed off. */
+    val stageAmbient: Boolean get() = false
 
     /** Plan 75 (#32): Active persona plugin id (`"default"`, `"mj"`, or imported pack id). */
     var activePersonaPluginId: String
         get() = store.get("active_persona_plugin_id")?.trim()?.takeIf { it.isNotEmpty() } ?: com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID
         set(v) { store.set("active_persona_plugin_id", v.trim().ifEmpty { null }); bump() }
 
-    /** 76/8.1 Stealth Mode: task titles masked, persona art hidden, no sound or speech, generic notifications. */
-    var stealthMode: Boolean
-        get() = store.get("stealth_mode") == "true"
-        set(v) { store.set("stealth_mode", if (v) "true" else null); bump() }
+    /** 107/1.1 Payment mode: while on, Jarvis listens to, posts and reads nothing (the pause checks read this). */
+    var paymentMode: Boolean
+        get() = store.get("payment_mode") == "true"
+        set(v) { store.set("payment_mode", if (v) "true" else null); bump() }
 
-    /** 84/1.1 How long a workspace switch shows the persona: "quick" (default, no voice), "peek" or "linger". Opening, Done and Peek are never quicker than "peek". */
-    var revealSpeed: String
-        get() = store.get("reveal_speed")?.takeIf { it == "peek" || it == "linger" } ?: "quick"
-        set(v) { store.set("reveal_speed", v.takeIf { it == "peek" || it == "linger" }); bump() }
+    /** 107/1.1 When Payment mode ends by itself, in epoch milliseconds; 0 means no timer. */
+    var paymentUntilMs: Long
+        get() = store.get("payment_until")?.toLongOrNull() ?: 0L
+        set(v) { store.set("payment_until", v.takeIf { it > 0 }?.toString()); bump() }
 
-    /** 83/1.1 Local search mode: "auto" (default), "fast" or "hybrid" (word matching plus synonyms). */
-    var searchMode: String
-        get() = store.get("search_mode")?.takeIf { it == "fast" || it == "hybrid" } ?: "auto"
-        set(v) { store.set("search_mode", v.takeIf { it == "fast" || it == "hybrid" }); bump() }
+    /** 107/1.1 What listening was when Payment mode began ("off", "active" or "hyper"), so leaving can offer it back. */
+    var paymentSavedListen: String
+        get() = store.get("payment_saved_listen")?.takeIf { it == "active" || it == "hyper" } ?: "off"
+        set(v) { store.set("payment_saved_listen", v.takeIf { it == "active" || it == "hyper" }); bump() }
+
+    /** 107/1.1 The timer ended Payment mode and "Want me back?" has not been answered yet. */
+    var paymentOverPending: Boolean
+        get() = store.get("payment_over_pending") == "true"
+        set(v) { store.set("payment_over_pending", if (v) "true" else null); bump() }
+
+    /** 84/1.1 How long a workspace switch shows the persona: fixed to "quick". */
+    val revealSpeed: String get() = "quick"
+
+    /** 83/1.1 Local search mode: fixed to "auto". */
+    val searchMode: String get() = "auto"
 
     fun personaPluginPacks(): List<String> = customPersonaPacks() + installedPackPersonas
 

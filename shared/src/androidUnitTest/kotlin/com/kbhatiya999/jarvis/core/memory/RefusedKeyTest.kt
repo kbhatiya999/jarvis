@@ -215,4 +215,18 @@ class RefusedKeyTest {
             cleanUp(m)
         }
     }
+
+    /** 110 a person on the database password never signs in to Aura, so a refused Aura sign-in is never "needs doing again" for them. */
+    @Test fun aRefusedAuraSignInDoesNotNagAPasswordUser() = runBlocking<Unit> {
+        val m = memory(FakeChat(say("Fine.")))
+        try {
+            m.settings.markSetupOk("memory-graph.oauth-sign-in", 1L)
+            m.settings.markSetupRefused("memory-graph.oauth-sign-in", 2L)
+            m.settings.oauthSignedIn = false // a signed-in flag cancels an old refusal of its own
+            m.settings.connectionMode = ConnectionMode.OAUTH
+            assertTrue(m.setupExpired().any { it.step.id == "memory-graph.oauth-sign-in" }, "an Aura user is asked to sign in again")
+            m.settings.connectionMode = ConnectionMode.PASSWORD
+            assertTrue(m.setupExpired().none { it.step.id == "memory-graph.oauth-sign-in" }, "a password user is not")
+        } finally { cleanUp(m) }
+    }
 }

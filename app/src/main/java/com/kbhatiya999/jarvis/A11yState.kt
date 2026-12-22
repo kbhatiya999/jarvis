@@ -40,8 +40,6 @@ internal object A11yState {
     private const val KEY_HEADSUP_COUNT = "a11y_headsup_count"
     private const val KEY_USER_PRESENT_HEADSUP_AT = "a11y_last_user_present_headsup_at"
     private const val KEY_ALARM_AT = "a11y_next_alarm_at"
-    private const val KEY_OVERLAY_ASKED = "a11y_overlay_asked"
-    private const val KEY_OVERLAY_PENDING = "a11y_overlay_prompt_pending"
     private const val KEY_LAST_ENABLED = "a11y_last_enabled"
     private const val PENDING_TIMEOUT_MS = 3_000L
 
@@ -52,9 +50,6 @@ internal object A11yState {
     private var composeState by mutableStateOf<A11yUi>(A11yUi.On)
     val current: A11yUi get() = composeState
 
-    var showOverlayPrompt by mutableStateOf(false)
-        private set
-
     @Volatile private var appContext: Context? = null
     @Volatile private var initialized = false
 
@@ -63,7 +58,6 @@ internal object A11yState {
         if (GeminiAccountWatcher.isEnabled(app)) {
             if (_state.value is A11yUi.Pending) {
                 publish(A11yUi.StuckOn)
-                A11yFloatingDot.sync(app, A11yUi.StuckOn)
                 GeminiAccountWatcher.refreshTile(app)
             }
         } else {
@@ -130,7 +124,6 @@ internal object A11yState {
         main.removeCallbacks(pendingTimeout)
         val pending = A11yUi.Pending(System.currentTimeMillis())
         publish(pending)
-        A11yFloatingDot.sync(app, pending)
         GeminiAccountWatcher.refreshTile(app)
         main.postDelayed(pendingTimeout, PENDING_TIMEOUT_MS)
     }
@@ -143,12 +136,10 @@ internal object A11yState {
         val p = prefs(app)
         val wasOff = !p.getBoolean(KEY_LAST_ENABLED, false) || _state.value is A11yUi.Off
         clearOffEpisode(p)
-        maybeQueueOverlayPrompt(app, p, wasOff)
         p.edit().putBoolean(KEY_LAST_ENABLED, true).apply()
         publish(A11yUi.On)
         A11yReminders.cancelAll(app)
         GeminiAccountWatcher.showActiveNotification(app)
-        A11yFloatingDot.sync(app, A11yUi.On)
         GeminiAccountWatcher.refreshTile(app)
     }
 
@@ -165,7 +156,6 @@ internal object A11yState {
         GeminiAccountWatcher.cancelActiveNotification(app)
         A11yReminders.postStandingOff(app, sinceMs, sinceBoot)
         A11yReminders.scheduleNext(app, sinceMs, force = true)
-        A11yFloatingDot.sync(app, off)
         GeminiAccountWatcher.refreshTile(app)
     }
 
@@ -186,7 +176,6 @@ internal object A11yState {
         GeminiAccountWatcher.cancelActiveNotification(app)
         A11yReminders.postStandingOff(app, sinceMs, sinceBoot)
         A11yReminders.scheduleNext(app, sinceMs, force = true)
-        A11yFloatingDot.sync(app, off)
         GeminiAccountWatcher.refreshTile(app)
     }
 
@@ -200,18 +189,15 @@ internal object A11yState {
             // 72/1.9 While turning off or stuck on, never silently revert to On before observer confirms Off.
             val cur = _state.value
             if (cur is A11yUi.Pending || cur is A11yUi.StuckOn) {
-                A11yFloatingDot.sync(app, cur)
                 GeminiAccountWatcher.refreshTile(app)
                 return
             }
             val wasOff = !p.getBoolean(KEY_LAST_ENABLED, false) || cur is A11yUi.Off
             clearOffEpisode(p)
-            maybeQueueOverlayPrompt(app, p, wasOff)
             p.edit().putBoolean(KEY_LAST_ENABLED, true).apply()
             publish(A11yUi.On)
             A11yReminders.cancelAll(app)
             GeminiAccountWatcher.showActiveNotification(app)
-            A11yFloatingDot.sync(app, A11yUi.On)
             GeminiAccountWatcher.refreshTile(app)
         } else {
             main.removeCallbacks(pendingTimeout)
@@ -224,7 +210,6 @@ internal object A11yState {
             GeminiAccountWatcher.cancelActiveNotification(app)
             A11yReminders.postStandingOff(app, sinceMs, sinceBoot)
             A11yReminders.scheduleNext(app, sinceMs, force = hadNoStamp || fromPending)
-            A11yFloatingDot.sync(app, off)
             GeminiAccountWatcher.refreshTile(app)
         }
     }
@@ -236,29 +221,9 @@ internal object A11yState {
         return A11yUi.Off(since, p.getBoolean(KEY_OFF_SINCE_BOOT, false))
     }
 
-    /** 72/1.7 Called from `MainActivity.onResume` to surface the one-time overlay prompt if queued. */
+    /** 72/1.3 Called from `MainActivity.onResume`: reconcile the observed accessibility state. */
     fun onMainResumed(context: Context) {
         reconcile(context)
-        val app = context.applicationContext
-        val p = prefs(app)
-        if (AndroidSettings.canDrawOverlays(app)) {
-            if (!p.getBoolean(KEY_OVERLAY_ASKED, false) || p.getBoolean(KEY_OVERLAY_PENDING, false)) {
-                p.edit().putBoolean(KEY_OVERLAY_ASKED, true).putBoolean(KEY_OVERLAY_PENDING, false).apply()
-            }
-            updateShowOverlayPrompt(false)
-            return
-        }
-        val shouldShow = p.getBoolean(KEY_OVERLAY_PENDING, false) && !p.getBoolean(KEY_OVERLAY_ASKED, false)
-        updateShowOverlayPrompt(shouldShow)
-    }
-
-    /** 72/1.7 Permanently dismisses the one-time overlay permission prompt. */
-    fun dismissOverlayPrompt(context: Context) {
-        prefs(context).edit()
-            .putBoolean(KEY_OVERLAY_ASKED, true)
-            .putBoolean(KEY_OVERLAY_PENDING, false)
-            .apply()
-        updateShowOverlayPrompt(false)
     }
 
     internal fun snoozeUntil(context: Context): Long = prefs(context).getLong(KEY_SNOOZE_UNTIL, 0L)
@@ -315,31 +280,12 @@ internal object A11yState {
             .apply()
     }
 
-    private fun maybeQueueOverlayPrompt(app: Context, p: SharedPreferences, wasOff: Boolean) {
-        if (p.getBoolean(KEY_OVERLAY_ASKED, false)) return
-        if (AndroidSettings.canDrawOverlays(app)) {
-            p.edit().putBoolean(KEY_OVERLAY_ASKED, true).putBoolean(KEY_OVERLAY_PENDING, false).apply()
-            return
-        }
-        if (wasOff) {
-            p.edit().putBoolean(KEY_OVERLAY_PENDING, true).apply()
-        }
-    }
-
     private fun publish(next: A11yUi) {
         _state.value = next
         if (Looper.myLooper() == Looper.getMainLooper()) {
             composeState = next
         } else {
             main.post { composeState = next }
-        }
-    }
-
-    private fun updateShowOverlayPrompt(show: Boolean) {
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            showOverlayPrompt = show
-        } else {
-            main.post { showOverlayPrompt = show }
         }
     }
 }

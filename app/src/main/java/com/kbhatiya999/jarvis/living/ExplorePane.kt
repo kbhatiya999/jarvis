@@ -47,7 +47,6 @@ internal enum class NotThisStep { CHOICES, BLOCKED, MOVE }
 @Composable
 fun ExplorePane(host: LivingHost, modifier: Modifier = Modifier) {
     val look = LocalLook.current
-    val stealth = LocalStealth.current
     var selected by rememberSaveable { mutableStateOf(ListsChip.NEXT) }
     var refreshTick by remember { mutableIntStateOf(0) }
     val stamp = LocalDataStamp.current
@@ -129,7 +128,7 @@ fun ExplorePane(host: LivingHost, modifier: Modifier = Modifier) {
                         rows.forEach { row ->
                             LivingRow(
                                 title = row.title,
-                                detail = if (stealth) null else row.detail,
+                                detail = row.detail,
                                 trailing = row.trailing,
                                 onClick = { activeRow = row },
                             )
@@ -162,7 +161,6 @@ fun ExplorePane(host: LivingHost, modifier: Modifier = Modifier) {
                             section.rows.forEach { row ->
                                 NextActionItemRow(
                                     row = row,
-                                    stealth = stealth,
                                     onDone = {
                                         host.done(TaskRow(id = row.id, title = row.title, detail = row.detail))
                                         refreshTick++
@@ -190,7 +188,7 @@ fun ExplorePane(host: LivingHost, modifier: Modifier = Modifier) {
                         projects.forEach { row ->
                             LivingRow(
                                 title = row.title,
-                                detail = if (stealth) null else row.detail,
+                                detail = row.detail,
                                 trailing = row.trailing,
                                 onClick = { host.open(LivingRoute.Project(row.id)) },
                             )
@@ -211,7 +209,7 @@ fun ExplorePane(host: LivingHost, modifier: Modifier = Modifier) {
                         rows.forEach { row ->
                             LivingRow(
                                 title = row.title,
-                                detail = if (stealth) null else row.detail,
+                                detail = row.detail,
                                 trailing = row.trailing,
                                 onClick = {
                                     if (row.opensProject) host.open(LivingRoute.Project(row.id))
@@ -234,7 +232,7 @@ fun ExplorePane(host: LivingHost, modifier: Modifier = Modifier) {
                         rows.forEach { row ->
                             LivingRow(
                                 title = row.title,
-                                detail = if (stealth) null else row.detail,
+                                detail = row.detail,
                                 trailing = row.trailing,
                                 onClick = {
                                     if (row.opensProject) host.open(LivingRoute.Project(row.id))
@@ -258,7 +256,6 @@ fun ExplorePane(host: LivingHost, modifier: Modifier = Modifier) {
                             checklist = checklist,
                             body = body,
                             loaded = bodiesLoaded,
-                            stealth = stealth,
                             onToggle = { lineIdx ->
                                 host.note(host.actions.toggleChecklistLine(checklist.id, lineIdx))
                                 refreshTick++
@@ -333,7 +330,6 @@ private fun ListsAttentionCard(attention: ListsAttention, onOpenHandover: () -> 
 @Composable
 private fun NextActionItemRow(
     row: ListRow,
-    stealth: Boolean,
     onDone: () -> Unit,
     onNotThis: () -> Unit,
     onOpen: () -> Unit,
@@ -349,15 +345,13 @@ private fun NextActionItemRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         LivingTickCircle(
-            onClickLabel = "Mark ${safe(row.title)} done",
+            onClickLabel = "Mark ${row.title} done",
             onClick = onDone,
         )
         Column(Modifier.weight(1f)) {
-            Text(safe(row.title), style = LivingType.body, color = look.text)
-            if (!stealth) {
-                val sub = listOfNotNull(row.detail, row.trailing).joinToString(" · ")
-                if (sub.isNotBlank()) Text(sub, style = LivingType.small, color = look.muted)
-            }
+            Text(row.title, style = LivingType.body, color = look.text)
+            val sub = listOfNotNull(row.detail, row.trailing).joinToString(" · ")
+            if (sub.isNotBlank()) Text(sub, style = LivingType.small, color = look.muted)
         }
         LivingCompactButton("Not this", onClick = onNotThis)
     }
@@ -368,7 +362,6 @@ internal fun ChecklistCard(
     checklist: ChecklistRow,
     body: String?,
     loaded: Boolean,
-    stealth: Boolean,
     onToggle: (Int) -> Unit,
     onUncheckAll: () -> Unit,
 ) {
@@ -378,18 +371,15 @@ internal fun ChecklistCard(
 
     LivingCard {
         Text(
-            safe(checklist.title),
+            checklist.title,
             style = LivingType.body.copy(fontWeight = FontWeight.Medium),
             color = look.text,
         )
-        if (!stealth && !checklist.home.isNullOrBlank()) {
+        if (!checklist.home.isNullOrBlank()) {
             Text(checklist.home, style = LivingType.small, color = look.muted)
         }
         Spacer(Modifier.height(6.dp))
         when {
-            stealth -> {
-                Text("Checklist lines hidden in Stealth.", style = LivingType.small, color = look.muted)
-            }
             body == null -> {
                 Text(
                     if (loaded) "Open while online to load checklist lines." else "Loading checklist…",
@@ -465,7 +455,7 @@ internal fun NotThisSheet(
                 .padding(horizontal = 20.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(safe(row.title), style = LivingType.title, color = look.text)
+            Text(row.title, style = LivingType.title, color = look.text)
             when (step) {
                 NotThisStep.CHOICES -> {
                     LayerTag(Layer.ACTION)
@@ -561,7 +551,6 @@ internal fun NotThisSheet(
 @Composable
 fun ListPane(kind: ListKind, host: LivingHost, modifier: Modifier = Modifier) {
     val look = LocalLook.current
-    val stealth = LocalStealth.current
     var refreshTick by remember { mutableIntStateOf(0) }
     val stamp = LocalDataStamp.current
     var activeRow by remember { mutableStateOf<ListRow?>(null) }
@@ -607,7 +596,7 @@ fun ListPane(kind: ListKind, host: LivingHost, modifier: Modifier = Modifier) {
                     section.rows.forEach { row ->
                         LivingRow(
                             title = row.title,
-                            detail = if (stealth) null else row.detail,
+                            detail = row.detail,
                             trailing = row.trailing,
                             onClick = {
                                 if (row.opensProject) host.open(LivingRoute.Project(row.id))

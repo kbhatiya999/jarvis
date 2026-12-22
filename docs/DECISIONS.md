@@ -179,3 +179,15 @@ never meets a screen without controls. An installed pack with a built-in persona
 - **Why:** The owner will not use it; "Hey Google, hey Jarvis" and the wake word cover the same need, and the assistant role replaced Gemini on the power-button hold.
 - **Retired:** Power-button hold and corner swipe waking Jarvis; the optional "Default Digital Assistant" setting. The rule that background talks need Accessibility *or* the assistant role is now Accessibility alone.
 
+### ADR-022 · No overlay: the corner accessibility dot is removed (`106/1.1`)
+- **Date:** 2026-12-21
+- **Decision:** Remove the corner status dot (`A11yFloatingDot`, the time ladder grey, amber, red) and with it the `SYSTEM_ALERT_WINDOW` permission, the one-time "Accessibility status dot" prompt and the "Status dot" row on Permissions. Jarvis draws nothing over other apps.
+- **Why:** Payment apps refuse to work, or warn, while another app draws over the screen. The owner reports exactly that.
+- **Retired:** D-031's dot and D-032's placement. Kept: the standing notification, the capped quiet-hour reminders, the Quick Settings tile, the launcher icon that follows the state, and the rule that the app never turns Accessibility on itself (D-030).
+
+### ADR-023 · Payment mode: one switch, Jarvis steps back completely (`107/1.1`)
+- **Date:** 2026-12-21
+- **Decision:** Add Payment mode: one switch (arc, top bar, tile, notice). While on, Jarvis listens to nothing, posts nothing (except its own quiet notice), reads nothing from other apps, and draws nothing. Entering offers a 15 or 30 minute timer, default none. Listening comes back only through `SetupGate.gate` and only on a tap or a "yes"; other features resume by themselves when it ends.
+- **Why:** Payment and banking apps misbehave while Jarvis listens, reads windows or draws. The owner wants one clear way to make it harmless, and one gate for turning things back on.
+- **Retired:** Nothing yet. Stealth mode is to be unmade after this (`107/2.1F`). The Google routine is not an exit from Payment mode.
+

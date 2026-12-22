@@ -193,6 +193,10 @@ class ActiveModeService : Service() {
             return
         }
         state(this).edit().remove(KEY_START_FAILED).apply() // 27/1.3: it runs now
+        if (AndroidPlatform.paymentOn(this)) { // 107/1.1 Payment mode: nothing listens
+            stopSelf()
+            return
+        }
         instance = this
         screenOffSince = null
         jarvis.onMessageArrived = { messageArrived() }
@@ -228,6 +232,12 @@ class ActiveModeService : Service() {
     private fun refreshWake() {
         if (instance !== this || destroyed) return
         main.removeCallbacks(recheckWake)
+        if (AndroidPlatform.paymentOn(this)) { // 107/1.1 Payment mode: nothing listens
+            wake?.stop()
+            wake = null
+            holdWake(false)
+            return
+        }
         val mode = jarvis.active.wakeMode
         val hyper = jarvis.active.hyper
         val ready = (hyper || mode != ActiveMode.WAKE_OFF) && WakeListener.Models.ready(this)
@@ -267,9 +277,14 @@ class ActiveModeService : Service() {
 
     /** 10/5.2: in hyper mode keep the CPU awake while the phrase listener runs, so it hears the name with the screen off. Re-taken at every look (about every 5 minutes) so it can never be stuck on. */
     private fun holdWake(hold: Boolean) {
+        if (!hold) {
+            hyperLock?.let { if (it.isHeld) it.release() }
+            return
+        }
+        if (AndroidPlatform.payment) return // 107/1.1 Payment mode: nothing listens
         val lock = hyperLock ?: getSystemService(android.os.PowerManager::class.java)
             .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "jarvis:hyper").also { it.setReferenceCounted(false); hyperLock = it }
-        if (hold) lock.acquire(WAKE_RECHECK_MS * 3) else if (lock.isHeld) lock.release()
+        lock.acquire(WAKE_RECHECK_MS * 3)
     }
     private var hyperLock: android.os.PowerManager.WakeLock? = null
 
@@ -350,7 +365,7 @@ class ActiveModeService : Service() {
 
     /** Plays [kind] unless chimes are turned off; [done] runs either way. */
     private fun chime(kind: Chime.Kind, done: () -> Unit = {}) {
-        if (jarvis.active.chimes && !AndroidPlatform.stealth) Chime.play(kind, done) else done()
+        if (jarvis.active.chimes) Chime.play(kind, done) else done()
     }
 
     /**
@@ -440,6 +455,14 @@ class ActiveModeService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (AndroidPlatform.paymentOn(this)) { // 107/1.1 Payment mode: nothing listens
+            holdWake(false)
+            if (intent?.action == ACTION_STOP || intent?.action == ACTION_STOP_AFTER_TALK) {
+                settings.activeEnabled = false
+            }
+            stopSelf()
+            return START_NOT_STICKY
+        }
         when (intent?.action) {
             ACTION_STOP -> {
                 settings.activeEnabled = false
@@ -483,7 +506,7 @@ class ActiveModeService : Service() {
     }
 
     private fun appOpened(pkgOrName: String, force: Boolean = false) {
-        if (jarvis.memory.settings.stealthMode) return // 76/8.1
+        if (AndroidPlatform.payment) return // 107/1.1 Payment mode: nothing listens
         if (session != null) return
         if (OneJarvis.chat != null) return // the chat screen has Jarvis's attention
         // Speak only when there is something to say: opening an app is not a reason for Jarvis to talk.
@@ -497,7 +520,7 @@ class ActiveModeService : Service() {
 
     /** A message from another Jarvis arrived: say it now if that's appropriate, else it waits for the next app open. */
     private fun messageArrived() {
-        if (jarvis.memory.settings.stealthMode) return // 76/8.1 never speak unprompted incoming messages into Stealth Mode
+        if (AndroidPlatform.payment) return // 107/1.1 Payment mode: nothing listens
         val s = session ?: OneJarvis.chat // the chat screen's conversation counts: one Jarvis at a time
         if (s != null) {
             val pending = jarvis.inbox.takePending()
@@ -552,7 +575,7 @@ class ActiveModeService : Service() {
     /** Why Jarvis can't speak up right now, or null if it can. */
     private fun cantSpeak(): String? {
         if (jarvis.apiKey.value == null) return "no API key"
-        if (jarvis.memory.settings.stealthMode) return "stealth mode is on" // 76/8.1
+        if (AndroidPlatform.payment) return "payment mode is on" // 107/1.1 Payment mode: nothing listens
         val audio = getSystemService(AudioManager::class.java)
         val inCall = CallPath.otherCall(audio)
         if (audio.mode == AudioManager.MODE_RINGTONE || (inCall && !jarvis.active.speakOnCalls)) {
@@ -650,7 +673,7 @@ class ActiveModeService : Service() {
             JarvisLog.i(TAG, "not speaking up: $reason")
             return false
         }
-        if (jarvis.memory.settings.stealthMode) return no("stealth mode is on") // 76/8.1
+        if (AndroidPlatform.payment) return no("payment mode is on") // 107/1.1 Payment mode: nothing listens
         if (!jarvis.active.allowed(Calendar.getInstance().get(Calendar.HOUR_OF_DAY), ignoreCooldown)) return no("cooldown, quiet hours or turned off")
         // Android-only checks: calls, silent mode, Do Not Disturb, lock screen, the phone app itself.
         val audio = getSystemService(AudioManager::class.java)
@@ -835,6 +858,7 @@ class ActiveModeService : Service() {
         JarvisLog.i(TAG, "late result from $name: ${text.length} chars")
         // 22/3.5: into the thread of the talk that asked for it (a thread that was deleted meanwhile makes a new one), not whatever thread is current.
         jarvis.chats.add(talkThread, Message.JARVIS, text)
+        if (AndroidPlatform.payment) return // 107/1.1 Payment mode: nothing listens
         // 30/3.1 the notification asks the gate (an answer to the person's own question is always admitted; the ledger counts it)
         if (jarvis.memory.admit(com.kbhatiya999.jarvis.core.memory.SpeakPolicy.Origin.LATE_RESULT, "late-result", text.take(60)).interrupts) jarvis.platform.notify("Jarvis", text.take(300))
     }
@@ -990,6 +1014,7 @@ class ActiveModeService : Service() {
     }
 
     private fun update(text: String) {
+        if (AndroidPlatform.payment) return // 107/1.1 Payment mode: nothing listens
         if (text == shownText) return // battery updates call this often
         shownText = text
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(text))
@@ -1075,7 +1100,7 @@ class ActiveModeService : Service() {
             // 86/2.1 ask first: Jarvis never starts talking by itself. Refusing here sends it as a notification with a Talk button.
             if (o.proactive || o.source == com.kbhatiya999.jarvis.core.agent.TimedReminders.SOURCE) return false
             instance?.let { return it.speakForAgent(o) }
-            if (AndroidPlatform.stealth) return false // 76/8.1
+            if (AndroidPlatform.payment) return false // 107/1.1 Payment mode: nothing listens
             // Active mode is off, but the chat screen is talking: say it there.
             val chat = OneJarvis.chat ?: return false
             chat.sendText("(${o.prompt})")
@@ -1091,13 +1116,16 @@ class ActiveModeService : Service() {
          * Starts the service; false when Android refused (27/1.3: `ForegroundServiceStartNotAllowedException` from the background, or anything else), so a caller can fall
          * back instead of crashing. The owner's "active mode on" is never cleared by a refusal: the next visible moment starts it.
          */
-        fun start(context: Context): Boolean = try {
-            context.startForegroundService(Intent(context, ActiveModeService::class.java))
-            true
-        } catch (e: Exception) {
-            JarvisLog.w(TAG, "Android refused to start active mode", e)
-            noteStartFailed(context)
-            false
+        fun start(context: Context): Boolean {
+            if (AndroidPlatform.paymentOn(context)) return false // 107/1.1 Payment mode: nothing listens
+            return try {
+                context.startForegroundService(Intent(context, ActiveModeService::class.java))
+                true
+            } catch (e: Exception) {
+                JarvisLog.w(TAG, "Android refused to start active mode", e)
+                noteStartFailed(context)
+                false
+            }
         }
 
         /** 27/1.3: when a start last failed (0 = never, or it has run since). The routine page shows it. */
@@ -1113,6 +1141,7 @@ class ActiveModeService : Service() {
          * notification whose tap opens Jarvis Talk: a tap is allowed to start the mic, so it does what the routine could not.
          */
         fun notifyAsleep(context: Context) {
+            if (AndroidPlatform.paymentOn(context)) return // 107/1.1 Payment mode: nothing listens
             val (title, text) = AsleepWake.note(Settings(context).activeEnabled)
             val nm = context.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(NotificationChannel(ASLEEP_CHANNEL, "Jarvis could not wake", NotificationManager.IMPORTANCE_HIGH))
@@ -1151,16 +1180,19 @@ class ActiveModeService : Service() {
 
         /** Only while the service runs (it holds the mic): Jarvis greets you and listens. */
         fun talk(context: Context) {
+            if (AndroidPlatform.paymentOn(context)) return // 107/1.1 Payment mode: nothing listens
             context.startService(Intent(context, ActiveModeService::class.java).setAction(ACTION_TALK))
         }
 
         /** Picks up a talk Jarvis wanted to start ([about] is what it wanted to say): only while the service runs. */
         fun talk(context: Context, about: String?) {
+            if (AndroidPlatform.paymentOn(context)) return // 107/1.1 Payment mode: nothing listens
             context.startService(Intent(context, ActiveModeService::class.java).setAction(ACTION_TALK).apply { if (about != null) putExtra(EXTRA_CONTEXT, about) })
         }
 
         /** Like saying "Jarvis wake up": an instant reply, then it listens (e.g. from a Google Home routine). */
         fun wake(context: Context, fromRoutine: Boolean = false) {
+            if (AndroidPlatform.paymentOn(context)) return // 107/1.1 Payment mode: nothing listens
             context.startService(
                 Intent(context, ActiveModeService::class.java).setAction(ACTION_WAKE).putExtra(EXTRA_ROUTINE, fromRoutine)
             )
@@ -1168,6 +1200,10 @@ class ActiveModeService : Service() {
 
         /** The wake phrase setting changed (or its model arrived). */
         fun refreshWake(context: Context) {
+            if (AndroidPlatform.paymentOn(context)) { // 107/1.1 Payment mode: nothing listens
+                instance?.let { it.main.post { it.refreshWake() } }
+                return
+            }
             if (running) context.startService(Intent(context, ActiveModeService::class.java).setAction(ACTION_REFRESH))
         }
 

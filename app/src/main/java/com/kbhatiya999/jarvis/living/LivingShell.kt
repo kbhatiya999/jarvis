@@ -73,7 +73,7 @@ import kotlinx.coroutines.launch
 
 /*
  * 86/1.1 The living shell. Back to front: the persona's world, the persona, the line the persona says, and the work layer that fills the
- * screen and opens during a reveal. On top: title, Chat, Search, Stealth eye, Settings, plus Queue pill, Sources and Peek when applicable;
+ * screen and opens during a reveal. On top: title, Chat, Search, Payment mode, Settings, plus Queue pill, Sources and Peek when applicable;
  * at the bottom: the dock (Calendar, Lists, Areas), Wake and Capture. Unfolded (600 dp and wider) shows Calendar on the left and Lists
  * (or Areas / open page) on the right. Tabletop keeps the world above the hinge and the work below it.
  */
@@ -89,10 +89,11 @@ fun LivingShell(vm: JarvisViewModel) {
     val changes = memory.changes.entries.observe()
     val dataStamp = remember(copy, catalogue, horizon, changes) { Any() }
     val personaId = settings.activePersonaPluginId
-    val stealth = settings.stealthMode
+    val payment = settings.paymentMode // 107/1.1
+    var paymentOpen by remember { mutableStateOf(false) }
     val look = LivingLook.of(personaId)
-    // 86/1.10 the background stays alive in Battery Saver too (drawn at a capped rate); Stealth and "animations off" still freeze it
-    val still = stealth || StageEnvironment.systemAnimationsOff(context)
+    // 86/1.10 the background stays alive in Battery Saver too (drawn at a capped rate); "animations off" still freezes it
+    val still = StageEnvironment.systemAnimationsOff(context)
     val reveal = rememberRevealState(if (still) RevealStyle.FADE else if (look.stage) RevealStyle.CURTAIN else RevealStyle.IRIS)
     val speed = RevealSpeed.of(settings.revealSpeed)
     var routeKey by rememberSaveable { mutableStateOf(LivingRoute.Calendar.key) }
@@ -113,15 +114,15 @@ fun LivingShell(vm: JarvisViewModel) {
     var doneCount by remember { mutableIntStateOf(LivingData.reads.todayDoneCount()) }
     val scope = rememberCoroutineScope()
     val player = rememberWorldPlayer()
-    val speak: (Cue) -> (String) -> Unit = { cue -> { _ -> CueAudio.play(context, personaId, cue, stealth) } }
+    val speak: (Cue) -> (String) -> Unit = { cue -> { _ -> CueAudio.play(context, personaId, cue) } }
 
-    val host = remember(look, stealth, still, speed) {
+    val host = remember(look, still, speed) {
         object : LivingHost {
             override val reads get() = LivingData.reads
             // a put-off step is met with the persona's "delayed" moment
             override val actions: LivingActions = object : LivingActions by LivingData.actions {
                 override fun snooze(id: String, minutes: Int): Outcome = LivingData.actions.snooze(id, minutes).also {
-                    scope.launch { reveal.play(RevealKind.SWITCH, speed, null, Cue.DELAYED, stealth, still) }
+                    scope.launch { reveal.play(RevealKind.SWITCH, speed, null, Cue.DELAYED, still) }
                 }
             }
             override fun open(route: LivingRoute) {
@@ -129,7 +130,7 @@ fun LivingShell(vm: JarvisViewModel) {
                 backKeys = if (route.isPage) (backKeys.split('|').filter { it.isNotEmpty() } + from.key).takeLast(8).joinToString("|") else ""
                 if (from.workspace == route.workspace) { routeKey = route.key; return }
                 scope.launch {
-                    reveal.play(RevealKind.SWITCH, speed, LivingLines.switchTo(look, route.workspace), LivingLines.cueFor(route.workspace), stealth, still, speak(LivingLines.cueFor(route.workspace))) { routeKey = route.key }
+                    reveal.play(RevealKind.SWITCH, speed, LivingLines.switchTo(look, route.workspace), LivingLines.cueFor(route.workspace), still, speak(LivingLines.cueFor(route.workspace))) { routeKey = route.key }
                 }
             }
             override fun back() {
@@ -142,22 +143,22 @@ fun LivingShell(vm: JarvisViewModel) {
                 doneCount += 1
                 if (outcome != Outcome.APPLIED) note(outcome)
                 scope.launch {
-                    if (!stealth) burst += 1
+                    burst += 1
                     val c = java.util.Calendar.getInstance()
                     val todayIso = "%04d-%02d-%02d".format(c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH) + 1, c.get(java.util.Calendar.DAY_OF_MONTH))
                     // nothing left for today: the finale, held longer
                     val last = reads.calendarDay(todayIso).let { it.hardDeadlines.isEmpty() && it.dueTasks.isEmpty() && it.missedHardDeadlines.isEmpty() }
                     val cue = if (last) Cue.SPECIAL_MOVE else Cue.CELEBRATION
-                    reveal.play(RevealKind.DONE, if (last) RevealSpeed.LINGER else speed, LivingLines.done(look, doneCount), cue, stealth, still, speak(cue))
+                    reveal.play(RevealKind.DONE, if (last) RevealSpeed.LINGER else speed, LivingLines.done(look, doneCount), cue, still, speak(cue))
                 }
             }
             override fun note(outcome: Outcome) { if (outcome != Outcome.APPLIED) note = outcome.words }
             override fun capture() { captureOpen = true }
-            override fun peek() { if (!stealth) { peeking = true; react = Cue.IDLE } }
+            override fun peek() { peeking = true; react = Cue.IDLE }
             override fun openQueue() { queueOpen = true }
             override fun openSettings() { settingsOpen = true }
             override fun react(cue: Cue) { react = cue }
-            override fun beat(line: String) { if (!stealth) scope.launch { reveal.play(RevealKind.SWITCH, speed, line, Cue.DELAYED, stealth, still, speak(Cue.DELAYED)) } }
+            override fun beat(line: String) { scope.launch { reveal.play(RevealKind.SWITCH, speed, line, Cue.DELAYED, still, speak(Cue.DELAYED)) } }
         }
     }
 
@@ -201,7 +202,7 @@ fun LivingShell(vm: JarvisViewModel) {
     // 92/1.2 the arc: the GTD verbs, then PARA and Jarvis; each sector's first place is where a bare release lands
     val wake = com.kbhatiya999.jarvis.rememberWakeButton(vm)
     val crumbs = remember { Crumbs() }
-    val orbSectors = remember(dataStamp, stealth, routeKey) {
+    val orbSectors = remember(dataStamp, routeKey, payment) {
         val S = com.kbhatiya999.jarvis.core.Screens
         fun page(screen: String, name: String, subs: kotlin.collections.List<ArcItem> = emptyList()) = ArcItem(name, subs) { vm.showPage(screen, name) }
         fun place(label: String, route: LivingRoute) = ArcItem(label) { host.open(route) }
@@ -210,7 +211,7 @@ fun LivingShell(vm: JarvisViewModel) {
         val levels = listOf(5 to "H5 Purpose", 4 to "H4 Vision", 3 to "H3 Goals", 2 to "H2 Areas", 1 to "H1 Projects").map { (n, l) -> ArcItem(l) { vm.showPage(S.HORIZONS, "H$n") } }
         val recent = RecentFolders.ids(context)
         fun recentIn(p: Pillar) = LivingV2.reads.folders(p).filter { it.id in recent }.sortedBy { recent.indexOf(it.id) }.take(5)
-            .map { f -> ArcItem(if (stealth) "Folder" else f.title.take(22)) { vm.showPage(S.AREAS, "Folder:${f.id}") } }
+            .map { f -> ArcItem(f.title.take(22)) { vm.showPage(S.AREAS, "Folder:${f.id}") } }
         listOf(
             ArcSector("Engage", 0, listOf(page(S.LISTS, "Next", contexts), page(S.LISTS, "Waiting"), page(S.LISTS, "Checklists"), page(S.CALENDAR, "Week"), page(S.CALENDAR, "Month"))),
             ArcSector("Clarify", LivingData.reads.inboxCount(), listOf(place("In-Tray", LivingRoute.InTray), place("Gemini changes", LivingRoute.Handover), ArcItem("Sync queue") { host.openQueue() })),
@@ -219,7 +220,7 @@ fun LivingShell(vm: JarvisViewModel) {
                 place("Someday", LivingRoute.Someday), place("Day plan", LivingRoute.DayPlan), place("Journal", LivingRoute.Journal),
             )),
             ArcSector("PARA", 0, Pillar.entries.map { p -> page(S.AREAS, p.label, recentIn(p)) }),
-            ArcSector("Jarvis", 0, listOfNotNull(place("Chat", LivingRoute.Coach), place("Search", LivingRoute.Search), ArcItem("Settings") { settingsOpen = true }, if (stealth) null else ArcItem("Sources") { sourcesOpen = true })),
+            ArcSector("Jarvis", 0, listOf(place("Chat", LivingRoute.Coach), place("Search", LivingRoute.Search), ArcItem("Settings") { settingsOpen = true }, ArcItem(if (payment) "Payment: on" else "Payment mode") { paymentOpen = true }, ArcItem("Sources") { sourcesOpen = true })),
         )
     }
     CoachingTriggers()
@@ -236,14 +237,14 @@ fun LivingShell(vm: JarvisViewModel) {
         memory.pointAt.value = null
     }
     // 86/3.3 the voice is told what is in front of them, as words
-    LaunchedEffect(route, dataStamp, stealth) {
+    LaunchedEffect(route, dataStamp) {
         val seen = when (route) {
             LivingRoute.Calendar -> LivingData.reads.calendarDay(todayIso()).let { d -> d.appointments.map { it.title } + (d.missedHardDeadlines + d.hardDeadlines + d.dueTasks).map { it.title } }
             LivingRoute.Engage -> LivingData.reads.list(ListKind.NEXT_ACTIONS).sections.flatMap { s -> s.rows.map { it.title } }
             LivingRoute.Para -> LivingData.reads.areaStatuses().map { it.title }
             else -> emptyList()
         }
-        memory.screenNow = "open: ${route.key}" + if (stealth || seen.isEmpty()) "" else ". On screen: " + seen.take(10).joinToString("; ")
+        memory.screenNow = "open: ${route.key}" + if (seen.isEmpty()) "" else ". On screen: " + seen.take(10).joinToString("; ")
     }
     // 86/3.5 the first look at a day with something missed gets one persona moment
     LaunchedEffect(Unit) {
@@ -278,10 +279,10 @@ fun LivingShell(vm: JarvisViewModel) {
     }
     LaunchedEffect(undoIds) { if (undoIds.isNotEmpty()) { delay(8000); undoIds = emptyList() } }
     LaunchedEffect(note) { if (note != null) { delay(2600); note = null } }
-    LaunchedEffect(personaId, stealth) {
-        if (!stealth) reveal.progress.snapTo(1f)
+    LaunchedEffect(personaId) {
+        reveal.progress.snapTo(1f)
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-        reveal.play(RevealKind.OPEN, speed, LivingLines.greeting(look, hour), Cue.GREETING, stealth, still, speak(Cue.GREETING))
+        reveal.play(RevealKind.OPEN, speed, LivingLines.greeting(look, hour), Cue.GREETING, still, speak(Cue.GREETING))
     }
     // 91/2.2 bare: with no tabs, Back from another screen comes home to the Day
     val homeOnBack = BARE && !route.isPage && route != LivingRoute.Calendar
@@ -293,7 +294,7 @@ fun LivingShell(vm: JarvisViewModel) {
         }
     }
 
-    CompositionLocalProvider(LocalLook provides look, LocalStealth provides stealth) {
+    CompositionLocalProvider(LocalLook provides look) {
         // 92/3.9 the orbit's touches are caught here, above every screen, so taps under the line still reach the screen
         val orbit = remember { OrbitState() }
         // 92/3.17 a finger resting on the orbit line belongs to the orbit: text and rows under it must not long-press first
@@ -316,7 +317,7 @@ fun LivingShell(vm: JarvisViewModel) {
             // 92/3.29 freeze the persona and world backdrop while reading Search results
             val backdropStill = still || route == LivingRoute.Search
             LivingWorld(look, mood, burst, moving = !backdropStill, heat = heat)
-            if (!stealth) PersonaLayer(
+            PersonaLayer(
                 personaId, look, reveal.cue, moving = !backdropStill, player = player,
                 // 87/4.1F room: the persona fills the whole screen behind the work
                 modifier = if (hingeTop != null) Modifier.height(hingeTop) else Modifier,
@@ -348,8 +349,8 @@ fun LivingShell(vm: JarvisViewModel) {
                         route = route,
                         vm = vm,
                         host = host,
-                        stealth = stealth,
-                        onToggleStealth = { memory.settings.stealthMode = !stealth },
+                        payment = payment,
+                        onPayment = { paymentOpen = true },
                     )
                     if (!BARE) Spacer(Modifier.height(10.dp))
                     // 92/3.19 the trail: where this page sits in the arc's own names; the earlier names go there when tapped
@@ -379,7 +380,7 @@ fun LivingShell(vm: JarvisViewModel) {
                     }
                 }
             }
-            if (peeking && !stealth) Column(
+            if (peeking) Column(
                 Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -416,7 +417,18 @@ fun LivingShell(vm: JarvisViewModel) {
                 )
             }
             if (settingsOpen) Box(Modifier.align(Alignment.BottomCenter)) { LivingSettingsSheet(vm, { settingsOpen = false }) }
-            if (sourcesOpen && !stealth) SourcesPane(personaId) { sourcesOpen = false }
+            // 107/1.1 Payment mode: a quiet chip while it is on (tap for Exit and +30 min), and the one question
+            if (payment) Box(Modifier.align(Alignment.TopCenter).padding(top = 6.dp).clip(RoundedCornerShape(50)).background(look.sheet).clickable { paymentOpen = true }.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                Text("Payment mode on", color = look.muted, fontSize = 13.sp)
+            }
+            if (paymentOpen) com.kbhatiya999.jarvis.PaymentDialog(
+                on = payment,
+                onEnter = { m -> paymentOpen = false; com.kbhatiya999.jarvis.PaymentSwitch.enter(context, m) },
+                onExit = { paymentOpen = false; com.kbhatiya999.jarvis.PaymentSwitch.exit(context, restore = true) },
+                onPlus = { paymentOpen = false; com.kbhatiya999.jarvis.PaymentSwitch.plusThirty(context) },
+                onDismiss = { paymentOpen = false },
+            )
+            if (sourcesOpen) SourcesPane(personaId) { sourcesOpen = false }
             if (undoIds.isNotEmpty()) Box(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 190.dp)) {
                 LivingButton("Undo", primary = true) {
                     undoIds.forEach { memory.undoChange(it) }
@@ -480,7 +492,7 @@ private fun Pane(route: LivingRoute, vm: JarvisViewModel, host: LivingHost, modi
 
 @OptIn(ExperimentalLayoutApi::class)
 /**
- * 91/1.1 Temporary (owner, 2026-12-14): the top bar (with In-Tray, Search, Stealth, Settings and peek), the dock, the Jarvis strip (next
+ * 91/1.1 Temporary (owner, 2026-12-14): the top bar (with In-Tray, Search, Payment mode, Settings and peek), the dock, the Jarvis strip (next
  * action, Start, Not this, mic, capture) and Calendar's "N need you" are hidden so only the day shows. Set false to bring them all back.
  */
 internal const val BARE = true
@@ -491,8 +503,8 @@ private fun TopBar(
     route: LivingRoute,
     vm: JarvisViewModel,
     host: LivingHost,
-    stealth: Boolean,
-    onToggleStealth: () -> Unit,
+    payment: Boolean,
+    onPayment: () -> Unit,
     wideMode: Boolean? = null,
     onMode: (Boolean) -> Unit = {},
 ) {
@@ -542,28 +554,18 @@ private fun TopBar(
                 )
             }
             LivingIconPill(
-                onClickLabel = if (stealth) "Show titles" else "Hide titles (Stealth)",
-                highlighted = stealth,
-                onClick = onToggleStealth,
+                onClickLabel = if (payment) "Payment mode is on" else "Payment mode",
+                onClick = onPayment,
             ) { fg ->
+                // 107/1.1 a shield: outline when off, filled when on (neutral, never the persona colour)
                 val w = size.width
                 val h = size.height
-                drawOval(
-                    fg,
-                    topLeft = Offset(w * 0.10f, h * 0.26f),
-                    size = androidx.compose.ui.geometry.Size(w * 0.80f, h * 0.48f),
-                    style = Stroke(width = 1.6.dp.toPx()),
-                )
-                drawCircle(fg, radius = w * 0.13f, center = Offset(w * 0.5f, h * 0.5f))
-                if (stealth) {
-                    drawLine(
-                        fg,
-                        start = Offset(w * 0.18f, h * 0.82f),
-                        end = Offset(w * 0.82f, h * 0.18f),
-                        strokeWidth = 1.8.dp.toPx(),
-                        cap = StrokeCap.Round,
-                    )
+                val shield = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.5f, h * 0.12f); lineTo(w * 0.84f, h * 0.26f); lineTo(w * 0.84f, h * 0.52f)
+                    quadraticBezierTo(w * 0.84f, h * 0.76f, w * 0.5f, h * 0.9f)
+                    quadraticBezierTo(w * 0.16f, h * 0.76f, w * 0.16f, h * 0.52f); lineTo(w * 0.16f, h * 0.26f); close()
                 }
+                if (payment) drawPath(shield, fg) else drawPath(shield, fg, style = Stroke(width = 1.6.dp.toPx()))
             }
             LivingIconPill(
                 onClickLabel = "Settings",
@@ -588,7 +590,7 @@ private fun TopBar(
                 }
             }
         }
-        if (look.stage && !stealth) LivingCompactButton("peek ›", modifier = Modifier.align(Alignment.End)) { host.peek() }
+        if (look.stage) LivingCompactButton("peek ›", modifier = Modifier.align(Alignment.End)) { host.peek() }
     }
 }
 

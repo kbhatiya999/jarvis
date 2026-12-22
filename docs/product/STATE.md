@@ -83,6 +83,11 @@ Two-finger pinch and twist of the orbit; the arc after the ring-1 radius change;
 8. D-096 (first seen 2026-12-16) is generative animation of the real person's likeness wanted at all? Non-generative loops stay meanwhile.
 9. D-102 (first seen 2026-12-16) hosted studio with a Mac worker: choose host, queue tool and budget. Recommended: park until the Voice Lab gives a voice the owner accepts.
 
+10. D-108 (first seen 2026-12-22): confirm the builder's default values for Speak aloud (Headphones only) and "How much may Jarvis start" (Rarely). The rest of the declutter was decided under D-110.
+
+## Settings declutter (2026-12-22)
+D-107 Decided, not built: about 30 visible options, down from 48 entries; pacing, day, speak-aloud and listening each merge into one choice; many rows fixed. Reduce motion keeps its toggle. D-110 (owner, 2026-12-22): nothing is protected from unmaking; screen list and D-109/D-105 items decided, Reduce motion mirrors the OS (reverses part of D-107), Stealth removed (D-063 Superseded). Still to confirm: the D-108 default values (Leaning, builder's call). All unbuilt.
+
 ## Risks
 1. Large uncommitted tree: one bad reset loses weeks of work. The `4258615` rollback tag is the only safety net.
 2. Docs drift: `ARCHITECTURE.md` and `SCHEMA.md` carry stale version numbers; `AreasPane` still shows GTD health on an Area page (breaks the PARA rule).

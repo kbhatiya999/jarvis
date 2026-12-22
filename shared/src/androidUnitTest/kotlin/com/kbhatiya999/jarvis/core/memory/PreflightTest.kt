@@ -45,16 +45,6 @@ class PreflightTest {
             Preflight.hardMissing(Preflight.Target.GEMINI_READ_REPLY, off).map { it.fix },
         )
         assertEquals(
-            listOf(
-                Preflight.Fix.ACCESSIBILITY,
-                Preflight.Fix.USE_GEMINI_APP,
-                Preflight.Fix.GEMINI_APP_INSTALL,
-                Preflight.Fix.GOOGLE_EMAIL,
-                Preflight.Fix.ENABLE_TYPING,
-            ),
-            Preflight.hardMissing(Preflight.Target.GEMINI_SWITCH_ACCOUNT, off).map { it.fix },
-        )
-        assertEquals(
             listOf(Preflight.Fix.ACCESSIBILITY, Preflight.Fix.USE_GEMINI_APP, Preflight.Fix.GEMINI_APP_INSTALL),
             Preflight.hardMissing(Preflight.Target.GEMINI_SPEAK_FOR_ME, off).map { it.fix },
         )

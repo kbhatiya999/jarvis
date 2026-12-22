@@ -17,12 +17,8 @@ fun GeminiAutomationScreen(vm: JarvisViewModel) {
 
     Page("Automation", onBack = { vm.closeScreen() }) {
         Group("Memory rules") {
-            SettingRow("inbox-wall", vm)
-            SettingRow("offload-first", vm)
-            SettingRow("gemini-in-browser", vm)
-            SettingRow("changes-ready", vm)
-            SettingRow("gemini-basics-morning", vm)
-            SettingRow("handover-batch-size", vm, last = true)
+            GroupNote("Only Gemini writes your memory.")
+            SettingRow("gemini-in-browser", vm, last = true)
         }
         Group("Typing into Gemini for me (experimental)") {
             PrefRow(
@@ -55,15 +51,11 @@ fun GeminiAutomationScreen(vm: JarvisViewModel) {
                 }
             }
             GroupNote("Works in both the Gemini Android app and Chrome web. A Gemini UI update can change selectors.")
-            SettingRow("gemini-fill", vm)
-            SettingRow("gemini-read-reply", vm)
-            SettingRow("gemini-skills-ui", vm, last = true)
+            SettingRow("gemini-fill", vm, last = true)
         }
         Group("Gemini app only (experimental)") {
             GroupNote("Gemini app only: requires \"Open Gemini in the browser\" Off and the Gemini Android app installed.")
-            SettingRow("gemini-switch-account", vm)
-            SettingRow("gemini-speak-for-me", vm)
-            SettingRow("gemini-send-unreadable", vm, last = true)
+            GroupNote("Jarvis never sends when it cannot read which account Gemini is on.")
         }
         Block("Good to know") { GeminiOwnMemoryNote() }
     }

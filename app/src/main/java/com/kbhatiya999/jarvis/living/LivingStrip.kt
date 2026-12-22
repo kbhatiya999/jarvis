@@ -44,7 +44,6 @@ import com.kbhatiya999.jarvis.rememberWakeButton
 /** [captureOnly]: 87/1.2 while clarifying or reviewing there is no Start or Not this, only the mic and capture. */
 fun JarvisStrip(vm: JarvisViewModel, host: LivingHost, captureOnly: Boolean = false) {
     val look = LocalLook.current
-    val stealth = LocalStealth.current
     val stamp = LocalDataStamp.current
     val wake = rememberWakeButton(vm)
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -58,9 +57,9 @@ fun JarvisStrip(vm: JarvisViewModel, host: LivingHost, captureOnly: Boolean = fa
     fun minuteOf(ms: Long) = java.util.Calendar.getInstance().apply { timeInMillis = ms }.let { it.get(java.util.Calendar.HOUR_OF_DAY) * 60 + it.get(java.util.Calendar.MINUTE) }
     val clash = DayClash.warning(
         nowMin,
-        day.appointments.map { DayClash.Fixed(safe(it.title), it.startMin, it.endMin, it.leaveMin ?: it.startMin) },
+        day.appointments.map { DayClash.Fixed(it.title, it.startMin, it.endMin, it.leaveMin ?: it.startMin) },
         // a date-only item sits at midnight or the day's last minute: it has no time of its own
-        (day.dueTasks + day.hardDeadlines).map { DayClash.Due(safe(it.title), minuteOf(it.dueMs)) }.filter { it.at in 1..1438 },
+        (day.dueTasks + day.hardDeadlines).map { DayClash.Due(it.title, minuteOf(it.dueMs)) }.filter { it.at in 1..1438 },
     )
     var skipped by rememberSaveable { mutableStateOf("") }
     var notThis by remember { mutableStateOf<ListRow?>(null) }
@@ -85,7 +84,7 @@ fun JarvisStrip(vm: JarvisViewModel, host: LivingHost, captureOnly: Boolean = fa
                 wake.awake -> "Listening. Tap the mic to stop."
                 captureOnly -> "Capture a thought or talk to Jarvis"
                 next == null -> "Nothing waiting. Tap to talk it through."
-                else -> safe(next.title)
+                else -> next.title
             }
             if (!wake.awake && !captureOnly && next != null) Text("NEXT ACTION" + (contextOf(next.id)?.let { " · $it" } ?: ""), style = LivingType.small, color = look.muted)
             // 89/1.3 the coach's line with a live green dot
@@ -97,7 +96,6 @@ fun JarvisStrip(vm: JarvisViewModel, host: LivingHost, captureOnly: Boolean = fa
                 wake.awake || captureOnly -> null
                 clash != null -> clash
                 morning -> "Today: ${day.appointments.size} fixed, ${day.dueTasks.size + day.hardDeadlines.size} due, ${day.missedHardDeadlines.size} overdue."
-                stealth -> null
                 else -> next?.detail?.takeIf { it.isNotBlank() }
             }
             second?.let { Text(it, style = LivingType.small, color = look.muted, maxLines = if (clash != null) 2 else 1, overflow = TextOverflow.Ellipsis) }

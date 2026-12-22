@@ -109,15 +109,6 @@ class BriefsTest {
         assertEquals(listOf("today", "checkin", "today"), m.settings.briefRuns().reversed().map { it.kind })
     }
 
-    @Test fun aCooldownTheOwnerSetIsKeptPerKindAndZeroLetsItRunEveryTime() = runBlocking<Unit> {
-        val chat = FakeChat(call("brief", "kind" to "today"), say("A."), call("brief", "kind" to "today"), say("B."))
-        val (m, _, _) = memory(chat)
-        m.settings.setBriefCooldownMinutes(Briefs.Kind.TODAY, 0)
-        assertEquals(180, m.settings.briefCooldownMinutes(Briefs.Kind.CHECKIN), "the other kinds keep theirs")
-        m.ask("what is on today", Source.TEXT)
-        assertEquals("B.", (m.ask("what is on today", Source.TEXT) as Answer.Replied).text)
-    }
-
     @Test fun withoutMemoryToReadTheBriefGoesToTheGeminiTrayInstead() = runBlocking<Unit> {
         val (m, _, _) = memory(FakeChat(call("brief", "kind" to "brief")))
         m.settings.graphReady = false

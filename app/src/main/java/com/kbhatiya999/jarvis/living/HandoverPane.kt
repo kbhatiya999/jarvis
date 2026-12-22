@@ -22,7 +22,6 @@ import com.kbhatiya999.jarvis.live
 import com.kbhatiya999.jarvis.observe
 import com.kbhatiya999.jarvis.openAccessibilitySettings
 import com.kbhatiya999.jarvis.skillDisplay
-import com.kbhatiya999.jarvis.stealthScrub
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
@@ -49,7 +48,6 @@ import com.kbhatiya999.jarvis.observeQueue
 @Composable
 fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifier) {
     val look = LocalLook.current
-    val stealth = LocalStealth.current
     val view = observeQueue(vm)
     val memory = vm.jarvis.memory
     val subtitle = when {
@@ -76,7 +74,7 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            if (stealth) "Sign-in needed" else issue.line,
+                            issue.line,
                             style = LivingType.small,
                             color = look.warn,
                             modifier = Modifier.weight(1f),
@@ -93,7 +91,7 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            if (stealth) "Skill setup needed" else warning,
+                            warning,
                             style = LivingType.small,
                             color = look.warn,
                             modifier = Modifier.weight(1f),
@@ -103,7 +101,7 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                 }
                 view.splitNotice?.let { notice ->
                     Text(
-                        if (stealth) "Some items are still waiting." else notice,
+                        notice,
                         style = LivingType.small,
                         color = look.warn,
                         modifier = Modifier.padding(top = 6.dp),
@@ -132,7 +130,7 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                "${entry.kind.label}: ${safe(entry.text)}",
+                                "${entry.kind.label}: ${entry.text}",
                                 style = LivingType.body,
                                 color = look.text,
                                 maxLines = 2,
@@ -166,12 +164,10 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
 @Composable
 private fun SyncCards(vm: JarvisViewModel) {
     val look = LocalLook.current
-    val stealth = LocalStealth.current
     val context = LocalContext.current
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
     val clock = vm.jarvis.agent.clock
-    val scrub = memory.stealthScrub()
     val (skill, handshake) = skillDisplay(vm)
     val ws = memory.workingSet.observe()?.takeIf { memory.currentWorkingSet() != null }
     val failed = memory.queue.failed.observe()
@@ -211,8 +207,8 @@ private fun SyncCards(vm: JarvisViewModel) {
         kicker("Hand over")
         val backlog = memory.backlog()
         if (backlog.any) {
-            small(scrub(backlog.title(clock.now()).removePrefix("Waiting for Gemini: ")))
-            settings.geminiCardNotes().forEach { small(scrub(it)) }
+            small(backlog.title(clock.now()).removePrefix("Waiting for Gemini: "))
+            settings.geminiCardNotes().forEach { small(it) }
         } else small(if (settings.pendingHandOffs().isNotEmpty()) "Handed over: Jarvis tells you what changed." else "Nothing is waiting.")
         if (settings.handoverBatchSize != Offload.BATCH_100) small("Batch limit: ${Offload.batchLabel(settings.handoverBatchSize)} items per handover.")
         val raw = (ws?.unsortedRaw ?: 0) + (ws?.unsortedInbox ?: 0)
@@ -244,7 +240,7 @@ private fun SyncCards(vm: JarvisViewModel) {
             LivingButton("What this does") { help = !help }
         }
         if (help) HandOverHelp.LINES.forEach { small(it) }
-        note?.let { small(scrub(it)) }
+        note?.let { small(it) }
     }
     if (failed > 0) LivingCard {
         kicker("Failed local writes")
@@ -259,11 +255,11 @@ private fun SyncCards(vm: JarvisViewModel) {
         kicker("Horizon snapshot")
         val now = System.currentTimeMillis()
         small(Basics.line(ws?.basicsAtMs, ws?.basicsBy, now, clock::describe), Basics.state(ws?.basicsAtMs, now) != Basics.State.FRESH)
-        memory.loopHealth().problems.filterNot { it.startsWith("The Gemini skill is not installed") || it.startsWith("The Gemini skill is outdated") }.forEach { small(scrub(it), true) }
+        memory.loopHealth().problems.filterNot { it.startsWith("The Gemini skill is not installed") || it.startsWith("The Gemini skill is outdated") }.forEach { small(it, true) }
     }
     LivingCard {
         kicker("Reconnect")
-        small("Types ${SkillUpdate.RECONNECT_REQUEST} into Gemini on the web as ${(if (stealth) null else settings.webEmail()) ?: "your Google account"} and sends it. Needs \"Jarvis\" on in Accessibility; stay on that page.")
+        small("Types ${SkillUpdate.RECONNECT_REQUEST} into Gemini on the web as ${settings.webEmail() ?: "your Google account"} and sends it. Needs \"Jarvis\" on in Accessibility; stay on that page.")
         LivingButtons {
             LivingButton("Reconnect Jarvis memory", primary = true) { note = memory.reconnectJarvisMemory() }
             LivingButton(if (helperOn) "Manage accessibility" else "Turn on accessibility") { openAccessibilitySettings(context) }

@@ -68,8 +68,6 @@ private fun ConvertSection(vm: JarvisViewModel, intro: String) {
     val look = LocalLook.current
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
-    val stealth = settings.stealthMode // 76/8.1
-    val scrub = memory.stealthScrub()
     var layout by remember { mutableStateOf<String?>(settings.graphLayout) }
     var lookError by remember { mutableStateOf<String?>(null) }
     var nodes by remember { mutableStateOf<Long?>(null) }
@@ -86,10 +84,10 @@ private fun ConvertSection(vm: JarvisViewModel, intro: String) {
 
     Block("Convert earlier memory") {
         Hint(intro)
-        if (!stealth) AccountPicker(settings)
+        AccountPicker(settings)
         when {
             !settings.neo4jConfigured -> Note("Connect memory first (Settings, Memory connection).", look.amber)
-            lookError != null -> Text("Could not look: ${scrub(lookError!!)}", fontSize = 13.sp, color = look.red)
+            lookError != null -> Text("Could not look: $lookError", fontSize = 13.sp, color = look.red)
             layout == null -> Note("Looking at the database…")
             else -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -202,11 +200,9 @@ private fun BackupStep(memory: Memory, settings: com.kbhatiya999.jarvis.core.mem
                 }
             }
         }
-    val stealth = settings.stealthMode // 76/8.1
-    val scrub = memory.stealthScrub()
     if (!settings.neo4jConfigured) Note("Connect memory first.", look.amber)
-    status?.let { Text(scrub(it), fontSize = 13.sp, color = if (saved != null) look.go else look.muted) }
-    problems.forEach { Text("• ${scrub(it)}", fontSize = 13.sp, color = look.red) }
+    status?.let { Text(it, fontSize = 13.sp, color = if (saved != null) look.go else look.muted) }
+    problems.forEach { Text("• $it", fontSize = 13.sp, color = look.red) }
     if (saved == null && settings.backupComplete) Note("Last verified backup: ${settings.backupFile} (${settings.backupNodes} nodes, ${settings.backupRelationships} relationships).", look.muted)
     saved?.let { uri -> AppButton("Copy it somewhere safe: Share…", ButtonKind.Secondary) { ExportFiles.share(context, uri) } }
     Note("The file holds everything, private items too. Keep a second copy off this phone.", look.amber)
@@ -245,8 +241,7 @@ private fun EraseStep(memory: Memory, settings: com.kbhatiya999.jarvis.core.memo
         busy = true; result = "Checking…"
         memory.eraseAsync(typed, progress = { result = it }) { outcome -> busy = false; ok = outcome.ok; result = outcome.message }
     }
-    val scrub = memory.stealthScrub()
-    result?.let { Text(scrub(it), fontSize = 13.sp, color = if (ok) look.go else if (busy) look.muted else look.red) }
+    result?.let { Text(it, fontSize = 13.sp, color = if (ok) look.go else if (busy) look.muted else look.red) }
 }
 
 // ---- 5. set up
@@ -306,11 +301,9 @@ private fun ConvertStep(vm: JarvisViewModel, memory: Memory, settings: com.kbhat
         (if (interrupted) "Choose the same backup file as before: " else "Choose the backup file: ") + "${settings.backupFile ?: "the one made earlier, or one from Settings, Export memory"}. It is read on the phone and never uploaded. " +
             if (interrupted) "What is already written stays; only what is missing is written." else "Every item is copied word for word, then drafted by simple rules; what needs judgement is marked for Gemini."
     )
-    val stealth = settings.stealthMode // 76/8.1
-    val scrub = memory.stealthScrub()
     AppButton(if (plan == null) "Choose the backup file" else "Choose another file", ButtonKind.Secondary, enabled = !running) { picker.launch(arrayOf("*/*")) }
-    fileError?.let { Text(scrub(it), fontSize = 13.sp, color = look.red) }
-    plan?.let { PlanSummary(it, scrub) }
+    fileError?.let { Text(it, fontSize = 13.sp, color = look.red) }
+    plan?.let { PlanSummary(it) }
     val state = readiness
     val canRun = plan != null && !running && (state == ConvertReadiness.Ready || state is ConvertReadiness.Resume)
     AppButton(if (running) "Converting…" else if (interrupted) "Finish the conversion" else "Convert", ButtonKind.Primary, enabled = canRun) {
@@ -326,13 +319,13 @@ private fun ConvertStep(vm: JarvisViewModel, memory: Memory, settings: com.kbhat
         state == ConvertReadiness.NotSetUp -> Text("The database is not set up yet.", fontSize = 13.sp, color = look.amber)
         !canRun && !running -> Note("Looking at the database…")
     }
-    progress?.let { Note(scrub(it), look.muted) }
-    runError?.let { Text("Failed: ${scrub(it)}", fontSize = 13.sp, color = look.red) }
-    report?.let { ReportSummary(it, stealth, scrub) }
+    progress?.let { Note(it, look.muted) }
+    runError?.let { Text("Failed: $it", fontSize = 13.sp, color = look.red) }
+    report?.let { ReportSummary(it) }
 }
 
 @Composable
-private fun PlanSummary(p: ConvertPlan, scrub: (String) -> String) {
+private fun PlanSummary(p: ConvertPlan) {
     val look = LocalLook.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("${p.sourceNodes} items and ${p.sourceRelationships} links in the file${if (p.exportedAt.isNotBlank()) ", written ${p.exportedAt}" else ""}.", fontSize = 13.sp, color = look.text)
@@ -341,25 +334,25 @@ private fun PlanSummary(p: ConvertPlan, scrub: (String) -> String) {
         if (p.flagged.isNotEmpty()) {
             Text("${p.flagged.values.sum()} drafts are left for Gemini to form: " + p.flagged.entries.sortedByDescending { it.value }.joinToString(", ") { "${it.value} ${markNames[it.key] ?: it.key}" } + ".", fontSize = 13.sp, color = look.amber)
         }
-        p.notes.forEach { Note(scrub(it)) }
+        p.notes.forEach { Note(it) }
     }
 }
 
 @Composable
-private fun ReportSummary(r: ConvertReport, stealth: Boolean, scrub: (String) -> String) {
+private fun ReportSummary(r: ConvertReport) {
     val look = LocalLook.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (r.ok) {
             Text("Done. ${r.staged} items and ${r.stagedLinks} links copied whole; ${r.written.filterKeys { it != "Profile" }.values.sum()} drafted; ${r.accounted} accounted for. All ${r.checks.size} integrity checks and all the loss checks passed.", fontSize = 13.sp, color = look.go)
         } else {
             Text(if (r.completed) "Written, but something is wrong:" else "The conversion did not finish:", fontSize = 13.sp, color = look.red)
-            r.problems.forEach { Text("• ${scrub(it)}", fontSize = 13.sp, color = look.red) }
+            r.problems.forEach { Text("• $it", fontSize = 13.sp, color = look.red) }
             r.violations.forEach { v ->
-                val detail = if (stealth) "${v.violations.size} item(s)" else v.violations.take(3).joinToString(", ")
+                val detail = v.violations.take(3).joinToString(", ")
                 Text("• check failed: ${v.name} ($detail)", fontSize = 13.sp, color = look.red)
             }
             r.losses.forEach { v ->
-                val detail = if (stealth) "${v.violations.size} item(s)" else v.violations.take(3).joinToString(", ")
+                val detail = v.violations.take(3).joinToString(", ")
                 Text("• something may be lost: ${v.name} ($detail)", fontSize = 13.sp, color = look.red)
             }
         }
@@ -384,7 +377,7 @@ private fun FormStep(vm: JarvisViewModel, memory: Memory, status: ConvertStatus?
     GeminiOwnMemoryNote()
     CopyBlock("Convert instructions (the whole skill)", convertAll, long = true)
     Note("Copy it, then in your jarvis skill in Gemini replace ALL of the instructions with it and save.")
-    if (!settings.stealthMode) AccountPicker(settings)
+    AccountPicker(settings)
     ToGeminiTab(vm)
     Note("Then open Gemini in Task mode (type @jar and pick jarvis if needed) and send this, and keep replying until nothing is left:")
     CopyBlock("Message", "@jarvis convert")
@@ -403,20 +396,18 @@ private fun CheckStep(vm: JarvisViewModel, memory: Memory, refresh: () -> Unit) 
     var retired by remember { mutableStateOf<String?>(null) }
     var restoreMsg by remember { mutableStateOf<String?>(null) }
     val plain = remember { GeminiSkill.instructions() }
-    val stealth = settings.stealthMode // 76/8.1
-    val scrub = memory.stealthScrub()
     Note("Everything copied is compared with everything formed. The copy can be removed only when all checks pass.")
     AppButton("Check that nothing was lost", ButtonKind.Primary) {
         checkError = null; checks = null
         memory.conversionChecksAsync { r, e -> checks = r; checkError = e; refresh() }
     }
-    checkError?.let { Text("Could not check: ${scrub(it)}", fontSize = 13.sp, color = look.red) }
+    checkError?.let { Text("Could not check: $it", fontSize = 13.sp, color = look.red) }
     val results = checks
     if (results != null) {
         val losses = results.filter { !it.ok && it.blocking }
         if (losses.isEmpty()) Text("Nothing was lost: all ${results.count { it.blocking }} checks pass.", fontSize = 13.sp, color = look.go)
         losses.forEach {
-            val detail = if (stealth) "" else " (${it.violations.take(10).joinToString(", ")})"
+            val detail = " (${it.violations.take(10).joinToString(", ")})"
             Text("• ${it.name}: ${it.violations.size}$detail", fontSize = 13.sp, color = look.red)
         }
         if (losses.isNotEmpty()) {
@@ -439,7 +430,7 @@ private fun CheckStep(vm: JarvisViewModel, memory: Memory, refresh: () -> Unit) 
                     copied = "f"
                 }
             }
-            restoreMsg?.let { Text(scrub(it), fontSize = 13.sp, color = look.muted) }
+            restoreMsg?.let { Text(it, fontSize = 13.sp, color = look.muted) }
         }
         results.filter { !it.ok && !it.blocking }.forEach { Text("• ${it.name}: ${it.violations.size}. Their text stays only in the copy and your backup once the copy is removed.", fontSize = 13.sp, color = look.amber) }
         if (losses.isEmpty()) {
@@ -449,7 +440,7 @@ private fun CheckStep(vm: JarvisViewModel, memory: Memory, refresh: () -> Unit) 
             CopyBlock("Plain skill instructions (replace everything)", plain, long = true)
         }
     }
-    retired?.let { Text(scrub(it), fontSize = 13.sp, color = if (it.startsWith("Not")) look.red else look.go) }
+    retired?.let { Text(it, fontSize = 13.sp, color = if (it.startsWith("Not")) look.red else look.go) }
     if (confirmRetire) {
         AlertDialog(
             onDismissRequest = { confirmRetire = false },

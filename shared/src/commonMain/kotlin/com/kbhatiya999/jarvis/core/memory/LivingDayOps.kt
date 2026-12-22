@@ -180,7 +180,6 @@ internal fun Memory.speakState(senses: Senses?, log: WakeLog): SpeakPolicy.State
         // 40/4.1 the ask windows (the graph's win over the local fallback) and the day and minute they are judged at; 40/4.3 the heavy items that said not today
         asks = effectiveAsks(), dayOfWeek = clock.dayOfWeek(n), minute = ((n - dayStart) / 60_000L).toInt().coerceIn(0, 1439),
         notToday = settings.neglect().notTodayOn(today),
-        stealth = settings.stealthMode, // 76/8.1
     )
 }
 

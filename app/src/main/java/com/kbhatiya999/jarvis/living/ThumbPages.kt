@@ -84,7 +84,7 @@ fun GtdChoicesSheet(id: String, title: String, host: LivingHost, onDone: () -> U
     var picking by remember { mutableStateOf<String?>(null) } // "tickler" or "calendar"
     ModalBottomSheet(onDismissRequest = onDone, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = look.sheet, contentColor = look.text) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(safe(title), style = LivingType.title, color = look.text)
+            Text(title, style = LivingType.title, color = look.text)
             when (picking) {
                 "tickler" -> {
                     Text("Bring it back on", style = LivingType.small, color = look.muted)
@@ -121,7 +121,6 @@ fun GtdChoicesSheet(id: String, title: String, host: LivingHost, onDone: () -> U
 @Composable
 fun ProjectsPane(host: LivingHost, modifier: Modifier = Modifier, embedded: Boolean = false) {
     val look = LocalLook.current
-    val stealth = LocalStealth.current
     val stamp = LocalDataStamp.current
     var tick by remember { mutableIntStateOf(0) }
     val all = remember(stamp, tick) { LivingV2.reads.projectIndex() }
@@ -146,10 +145,9 @@ fun ProjectsPane(host: LivingHost, modifier: Modifier = Modifier, embedded: Bool
                     Text(if (p.focus) "★" else "☆", color = if (p.focus) look.amber else look.muted,
                         modifier = Modifier.clickable(role = Role.Button, onClickLabel = "Focus") { host.note(LivingV2.actions.setFocus(p.id, !p.focus)); tick++ }.padding(4.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(safe(p.title), style = LivingType.body, color = look.text)
+                        Text(p.title, style = LivingType.body, color = look.text)
                         val line = when {
                             p.stalled -> "Stalled · no next action"
-                            stealth -> null
                             else -> listOfNotNull(p.next?.let { "next: $it" }, p.area, if (!p.hasFolder) "no folder" else null).joinToString(" · ")
                         }
                         line?.let { Text(it, style = LivingType.small, color = if (p.stalled) look.amber else look.muted) }
@@ -170,7 +168,7 @@ fun ProjectsPane(host: LivingHost, modifier: Modifier = Modifier, embedded: Bool
     addNote?.let { p ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { addNote = null },
-            title = { Text(safe(p.title)) },
+            title = { Text(p.title) },
             text = { Column { Text("No folder yet. A first note or link creates it in PARA."); LivingField(draft, { draft = it }, "Note, or a link https://…") } },
             confirmButton = { LivingButton("Add", primary = true, tone = LivingTone.GO) {
                 val t = draft.trim(); val link = t.startsWith("http")
@@ -183,7 +181,7 @@ fun ProjectsPane(host: LivingHost, modifier: Modifier = Modifier, embedded: Bool
     addAction?.let { p ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { addAction = null },
-            title = { Text(safe(p.title)) },
+            title = { Text(p.title) },
             text = { Column { Text("The very next physical step. It goes to the In-Tray with the project's name, to file under it when you clarify."); LivingField(draft, { draft = it }, "Call the insurer for a quote") } },
             confirmButton = { LivingButton("Add", primary = true, tone = LivingTone.GO) {
                 if (draft.isNotBlank()) host.note(host.actions.capture("${p.title}: next action: ${draft.trim()}"))
@@ -206,8 +204,8 @@ fun SomedayPane(host: LivingHost, modifier: Modifier = Modifier, embedded: Boole
         if (items.isEmpty()) Text("Nothing incubating.", style = LivingType.body, color = look.muted)
         items.forEach { s ->
             Column(Modifier.fillMaxWidth().hairline(look.line).clickable(role = Role.Button) { host.open(LivingRoute.Item(s.id)) }.padding(vertical = 10.dp)) {
-                Text(safe(s.title), style = LivingType.body, color = look.text)
-                s.detail?.takeIf { !LocalStealth.current }?.let { Text(it, style = LivingType.small, color = look.muted) }
+                Text(s.title, style = LivingType.body, color = look.text)
+                s.detail?.let { Text(it, style = LivingType.small, color = look.muted) }
             }
         }
         if (!embedded) Spacer(Modifier.height(PILL_ROOM))

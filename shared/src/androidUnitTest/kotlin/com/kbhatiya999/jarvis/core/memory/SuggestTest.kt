@@ -151,7 +151,6 @@ class SuggestTest {
         assertTrue(settings.suggestMuted(NOW + 31 * DAY).isEmpty())
         assertTrue(settings.suggestOff().isEmpty())
         settings.setSuggestOff(Suggest.Rule.OVERLOAD.key, true); settings.setSuggestOff(Suggest.Rule.STUCK.key, true); settings.setSuggestOff(Suggest.Rule.OVERLOAD.key, false)
-        assertEquals(setOf(Suggest.Rule.STUCK.key), settings.suggestOff())
         assertEquals(Lookahead.Config(8, 6), settings.loadConfig()); settings.loadCapWeekday = 10; settings.loadCapWeekend = 4
         assertEquals(Lookahead.Config(10, 4), settings.loadConfig())
     }

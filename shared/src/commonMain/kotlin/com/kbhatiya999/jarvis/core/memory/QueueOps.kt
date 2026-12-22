@@ -361,9 +361,9 @@ internal suspend fun Memory.runLocal(text: String, source: Source, taskClass: Ta
         alreadySaved = saved,
         voice = source == Source.VOICE,
         eventId = eventId,
-        // 85/2.1 typed chat is told the same brief as the voice, after the window it was read from; in Stealth it is told nothing else
+        // 85/2.1 typed chat is told the same brief as the voice, after the window it was read from
         known = listOfNotNull(
-            knownFor(model).takeIf { !settings.stealthMode && it.isNotBlank() },
+            knownFor(model).takeIf { it.isNotBlank() },
             nowBriefImpl(!model.provider.thirdParty || settings.allowPrivate(model.provider))?.let { "NOW BRIEF\n$it\n${com.kbhatiya999.jarvis.core.Prompts.REPLY_CONTRACT}" },
         ).joinToString("\n\n"),
         profileOverride = profileFromWorkingSet(),

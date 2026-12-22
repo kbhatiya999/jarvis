@@ -65,7 +65,6 @@ fun ItemSheet(
     onClose: () -> Unit,
 ) {
     val look = LocalLook.current
-    val stealth = LocalStealth.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var mode by remember(row.id) { mutableStateOf(ItemSheetMode.ACTIONS) }
     var dateText by remember(row.id) { mutableStateOf(defaultDateString(1)) }
@@ -90,15 +89,13 @@ fun ItemSheet(
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 LayerTag(Layer.ACTION)
-                Text(safe(row.title), style = LivingType.title, color = look.text)
-                if (!stealth) {
-                    val subtitle = listOfNotNull(row.detail, row.trailing).joinToString(" · ")
-                    if (subtitle.isNotBlank()) Text(subtitle, style = LivingType.small, color = look.muted)
-                }
+                Text(row.title, style = LivingType.title, color = look.text)
+                val subtitle = listOfNotNull(row.detail, row.trailing).joinToString(" · ")
+                if (subtitle.isNotBlank()) Text(subtitle, style = LivingType.small, color = look.muted)
             }
 
             if (!row.actionable) {
-                if (!stealth) row.body?.let { Text(it, style = LivingType.body, color = look.text) }
+                row.body?.let { Text(it, style = LivingType.body, color = look.text) }
                 LivingButtons { LivingButton("Close") { onClose() } }
             } else when (mode) {
                 ItemSheetMode.ACTIONS -> {

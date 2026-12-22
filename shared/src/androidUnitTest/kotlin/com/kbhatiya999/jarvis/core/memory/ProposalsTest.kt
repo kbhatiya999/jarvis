@@ -124,12 +124,5 @@ class ProposalsTest {
         assertEquals("Gym to 7 on Mondays.", write.second["notes"]!!.jsonPrimitive.content)
     }
 
-    @Test fun theMindOnlyFollowsBehindTheWall() = runBlocking<Unit> {
-        val chat = FakeChat()
-        val m = walled(chat, FakeGraph()).also { it.settings.inboxWall = false }
-        m.followTalk(Talk(0).apply { endTurn(1, "z".repeat(Mind.NOTE_EVERY_CHARS + 1), "") })
-        assertTrue(chat.models.isEmpty(), "with the wall off the old paths write memory and the mind keeps no list")
-    }
-
     private operator fun <T> List<T>.component6() = this[5]
 }

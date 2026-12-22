@@ -92,69 +92,48 @@ private data class WindowCopy(
 )
 
 @Composable
-private fun windowCopy(window: CoachingWindow, look: LivingLook, stealth: Boolean): WindowCopy = when (window) {
+private fun windowCopy(window: CoachingWindow, look: LivingLook): WindowCopy = when (window) {
     is CoachingWindow.MorningPlan -> {
-        val maskedFirst = window.firstTitle?.let { safe(it) }
+        val maskedFirst = window.firstTitle
         WindowCopy(
-            kicker = if (stealth) "Plan" else look.name,
-            title = when {
-                stealth -> maskedFirst ?: "Morning plan"
-                maskedFirst != null -> maskedFirst
-                else -> window.title
-            },
-            line = when {
-                stealth -> "Choose what matters today."
-                maskedFirst != null -> "Start with this today?"
-                else -> window.line
-            },
+            kicker = look.name,
+            title = maskedFirst ?: window.title,
+            line = if (maskedFirst != null) "Start with this today?" else window.line,
             primaryLabel = "Plan today",
             secondaryLabel = "Not now",
         )
     }
     is CoachingWindow.FocusStart -> {
-        val maskedTask = window.task?.let { safe(it.title) }
+        val maskedTask = window.task?.title
         WindowCopy(
-            kicker = if (stealth) "Focus" else look.name,
-            title = maskedTask ?: if (stealth) "Focus" else window.title,
-            line = when {
-                stealth -> "Start this step."
-                else -> window.line
-            },
+            kicker = look.name,
+            title = maskedTask ?: window.title,
+            line = window.line,
             primaryLabel = "Start focus",
             secondaryLabel = "Not now",
         )
     }
     is CoachingWindow.DoneCelebration -> {
-        val maskedTask = window.taskTitle?.let { safe(it) }
+        val maskedTask = window.taskTitle
         WindowCopy(
-            kicker = if (stealth) "Done" else look.name,
-            title = maskedTask ?: if (stealth) "Completed" else if (look.stage) "Standing ovation" else window.title,
-            line = when {
-                stealth -> "${window.doneToday} completed today."
-                look.stage -> "Clean finish — that's ${window.doneToday} on the board today."
-                else -> "Nicely done. That's ${window.doneToday} today."
-            },
+            kicker = look.name,
+            title = maskedTask ?: if (look.stage) "Standing ovation" else window.title,
+            line = if (look.stage) "Clean finish — that's ${window.doneToday} on the board today." else "Nicely done. That's ${window.doneToday} today.",
             primaryLabel = "Continue",
             secondaryLabel = null,
         )
     }
     is CoachingWindow.EveningShutdown -> WindowCopy(
-        kicker = if (stealth) "Evening" else look.name,
-        title = if (stealth) "End of day" else window.title,
-        line = when {
-            stealth -> "${window.doneToday} completed today."
-            else -> window.line
-        },
+        kicker = look.name,
+        title = window.title,
+        line = window.line,
         primaryLabel = "Wrap up",
         secondaryLabel = "Not now",
     )
     is CoachingWindow.WeeklyReviewPrompt -> WindowCopy(
-        kicker = if (stealth) "Review" else look.name,
-        title = if (stealth) "Weekly review" else window.title,
-        line = when {
-            stealth -> "Review your inbox, projects, and areas."
-            else -> window.line
-        },
+        kicker = look.name,
+        title = window.title,
+        line = window.line,
         primaryLabel = "Start review",
         secondaryLabel = "Not now",
     )
@@ -186,20 +165,19 @@ private fun runPrimaryAction(window: CoachingWindow, host: LivingHost) {
 @Composable
 fun CoachingWindowHost(vm: JarvisViewModel, host: LivingHost) {
     val look = LocalLook.current
-    val stealth = LocalStealth.current
     val active = CoachingWindows.current
     var shown by remember { mutableStateOf<CoachingWindow?>(null) }
     if (active != null) shown = active
 
-    LaunchedEffect(active, stealth) {
-        if (active != null && !stealth) host.react(active.cue)
+    LaunchedEffect(active) {
+        if (active != null) host.react(active.cue)
     }
 
     BackHandler(enabled = active != null) { CoachingWindows.dismiss() }
 
     AnimatedVisibility(visible = active != null, enter = fadeIn(), exit = fadeOut()) {
         val window = shown ?: return@AnimatedVisibility
-        val copy = windowCopy(window, look, stealth)
+        val copy = windowCopy(window, look)
         Box(
             Modifier
                 .fillMaxSize()
@@ -215,13 +193,13 @@ fun CoachingWindowHost(vm: JarvisViewModel, host: LivingHost) {
         ) {
             LivingCard(
                 modifier = Modifier.widthIn(max = 520.dp),
-                highlight = !stealth,
+                highlight = true,
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         copy.kicker,
                         style = LivingType.small,
-                        color = if (window.urgent && !stealth) look.warn else look.accent,
+                        color = if (window.urgent) look.warn else look.accent,
                     )
                     Text(
                         copy.title,

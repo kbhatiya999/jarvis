@@ -129,8 +129,6 @@ object SpeakPolicy {
         val asks: AskWindows.Windows = AskWindows.Windows.EMPTY, val dayOfWeek: Int = 1, val minute: Int = hour * 60,
         /** 40/4.3 The heavy items that got "not today" on the local date of now ([Neglect.Store.notTodayOn]): not raised again today. */
         val notToday: Set<String> = emptySet(),
-        /** 76/8.1 Stealth Mode: never a voice; what would have been spoken is a notification. */
-        val stealth: Boolean = false,
     )
 
     /**
@@ -211,7 +209,6 @@ object SpeakPolicy {
      * speaker is off) or it is locked with no headphones and no car (a voice is for a phone in use). The words are the reason in the log and the chat.
      */
     fun voiceBlock(c: Candidate, state: State, now: Long = 0L, describe: (Long) -> String = { it.toString() }): String? = when {
-        state.stealth -> "stealth mode is on"
         state.asleep -> Presence.asleepWords(state.nextAlarmMs, now, describe)
         state.meeting -> "in a meeting"
         state.batteryLow && c.urgency < Urgency.MAX -> "the battery is low"
@@ -225,8 +222,7 @@ object SpeakPolicy {
      * notification when the thing earns a voice but a voice is not right (locked, a meeting); nothing but the digest when the person is asleep, unless they set the item themselves ([Candidate.own]), which
      * is then a quiet notification. Not earning a voice at all is the digest. A notice is a quiet notification, or nothing when asleep.
      */
-    fun ladder(c: Candidate, state: State, b: Budget): List<Channel> =
-        channels(c, state, b).let { if (state.stealth) (it - Channel.VOICE).ifEmpty { listOf(Channel.NOTIFY) } else it }
+    fun ladder(c: Candidate, state: State, b: Budget): List<Channel> = channels(c, state, b)
 
     private fun channels(c: Candidate, state: State, b: Budget): List<Channel> = when (c.origin.kind) {
         Kind.PERSON -> listOf(Channel.VOICE, Channel.NOTIFY)

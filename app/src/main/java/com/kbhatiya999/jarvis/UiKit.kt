@@ -412,12 +412,12 @@ class PlaybookStep(
  * "Step 2 of 4" beside it); under it ONLY the current step: its title, one sentence, "Why?" and "Picture" as small text buttons that open the detail, the step's own content, and a row of compact
  * buttons sized to their label (Back as text, Next solid; the last step's button is [finishLabel]). Nothing else shows, so a playbook fits a 360 x 780 dp phone without scrolling (pictures and the
  * detail open on a tap). [key] keeps where the person stopped across a trip to the browser or a rotation; it starts at the first step. [showNav] false leaves out Back and Next when a step brings
- * its own actions (the setup overview). 37/1.2 [title] is the short caption of the block ("Gemini API key"); [onCancel] adds a Cancel text button to the row for a flow that can be left.
+ * its own actions (the setup overview). 37/1.2 [title] is the short caption of the block ("Gemini API key"); [onCancel] adds a Cancel text button to the row for a flow that can be left. 108/1.2 [showProgress] false leaves out the "Step n of N" line and the bar (a short one-time setup that should not read as a long chore).
  */
 @Composable
 fun Playbook(
     steps: List<PlaybookStep>, key: Any = "playbook", finishLabel: String = "Done", onFinish: () -> Unit = {}, showNav: Boolean = true, startAt: Int = 0, modifier: Modifier = Modifier,
-    title: String? = null, onCancel: (() -> Unit)? = null,
+    title: String? = null, onCancel: (() -> Unit)? = null, showProgress: Boolean = true,
 ) {
     if (steps.isEmpty()) return
     var index by androidx.compose.runtime.saveable.rememberSaveable(key = "$key/at") { mutableStateOf(startAt.coerceIn(0, steps.lastIndex)) }
@@ -429,7 +429,7 @@ fun Playbook(
     var picture by remember(key, i) { mutableStateOf(false) }
     AppCard(modifier) {
         if (title != null) BlockTitle(title) // 37/1.2 a playbook is a block: it can carry the short title of what it is for
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (showProgress) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Step ${i + 1} of ${steps.size}", color = look.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 steps.forEachIndexed { n, _ ->

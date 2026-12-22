@@ -34,7 +34,6 @@ import com.kbhatiya999.jarvis.core.memory.AreaHealth
 @Composable
 fun AreasPane(host: LivingHost, modifier: Modifier = Modifier) {
     val look = LocalLook.current
-    val stealth = LocalStealth.current
     var refreshTick by remember { mutableIntStateOf(0) }
     val stamp = LocalDataStamp.current
     var activeResource by remember { mutableStateOf<ResourceRow?>(null) }
@@ -63,7 +62,6 @@ fun AreasPane(host: LivingHost, modifier: Modifier = Modifier) {
             areas.forEach { area ->
                 AreaStatusCard(
                     area = area,
-                    stealth = stealth,
                     onClick = { host.open(LivingRoute.Area(area.id)) },
                 )
             }
@@ -86,7 +84,7 @@ fun AreasPane(host: LivingHost, modifier: Modifier = Modifier) {
                     }
                     LivingRow(
                         title = res.title,
-                        detail = if (stealth) null else res.topic?.takeIf { it.isNotBlank() && it != res.title },
+                        detail = res.topic?.takeIf { it.isNotBlank() && it != res.title },
                         trailing = trailing,
                         onClick = { activeResource = res },
                     )
@@ -106,7 +104,7 @@ fun AreasPane(host: LivingHost, modifier: Modifier = Modifier) {
                 visibleArchive.forEach { item ->
                     LivingRow(
                         title = item.title,
-                        detail = if (stealth) null else item.detail,
+                        detail = item.detail,
                         trailing = item.trailing,
                         onClick = { activeItemRow = item },
                     )
@@ -128,7 +126,6 @@ fun AreasPane(host: LivingHost, modifier: Modifier = Modifier) {
     activeResource?.let { res ->
         ResourceNotesSheet(
             resource = res,
-            stealth = stealth,
             onOpenNote = { note ->
                 activeResource = null
                 activeItemRow = note
@@ -153,7 +150,6 @@ fun AreasPane(host: LivingHost, modifier: Modifier = Modifier) {
 @Composable
 fun AreaPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
     val look = LocalLook.current
-    val stealth = LocalStealth.current
     var refreshTick by remember(id) { mutableIntStateOf(0) }
     val stamp = LocalDataStamp.current
     var activeRow by remember(id) { mutableStateOf<ListRow?>(null) }
@@ -176,7 +172,7 @@ fun AreaPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         LayerTag(Layer.AREA)
-        LivingHeader(safe(area.title), area.reason) {
+        LivingHeader(area.title, area.reason) {
             LivingButton("Back") { host.back() }
         }
 
@@ -197,7 +193,7 @@ fun AreaPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
                     Text("Quiet ok", style = LivingType.small, color = look.muted)
                 }
             }
-            if (!stealth && !area.standard.isNullOrBlank()) {
+            if (!area.standard.isNullOrBlank()) {
                 Spacer(Modifier.height(6.dp))
                 Text(area.standard, style = LivingType.small, color = look.muted)
             }
@@ -212,7 +208,7 @@ fun AreaPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
                 detail.projects.forEach { proj ->
                     LivingRow(
                         title = proj.title,
-                        detail = if (stealth) null else proj.detail,
+                        detail = proj.detail,
                         trailing = proj.trailing,
                         onClick = { host.open(LivingRoute.Project(proj.id)) },
                     )
@@ -236,18 +232,16 @@ fun AreaPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         LivingTickCircle(
-                            onClickLabel = "Mark ${safe(row.title)} done",
+                            onClickLabel = "Mark ${row.title} done",
                             onClick = {
                                 host.done(TaskRow(id = row.id, title = row.title, detail = row.detail))
                                 refreshTick++
                             },
                         )
                         Column(Modifier.weight(1f)) {
-                            Text(safe(row.title), style = LivingType.body, color = look.text)
-                            if (!stealth) {
-                                val sub = listOfNotNull(row.detail, row.trailing).joinToString(" · ")
-                                if (sub.isNotBlank()) Text(sub, style = LivingType.small, color = look.muted)
-                            }
+                            Text(row.title, style = LivingType.body, color = look.text)
+                            val sub = listOfNotNull(row.detail, row.trailing).joinToString(" · ")
+                            if (sub.isNotBlank()) Text(sub, style = LivingType.small, color = look.muted)
                         }
                     }
                 }
@@ -270,7 +264,6 @@ fun AreaPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
 @Composable
 private fun AreaStatusCard(
     area: AreaRow,
-    stealth: Boolean,
     onClick: () -> Unit,
 ) {
     val look = LocalLook.current
@@ -283,7 +276,7 @@ private fun AreaStatusCard(
             LivingStatusDot(area.tone)
             Column(Modifier.weight(1f)) {
                 Text(
-                    safe(area.title),
+                    area.title,
                     style = LivingType.body.copy(fontWeight = FontWeight.Medium),
                     color = look.text,
                 )
@@ -293,7 +286,7 @@ private fun AreaStatusCard(
                     color = reasonColor(area.tone, look),
                 )
             }
-            if (!stealth && area.quietOk) {
+            if (area.quietOk) {
                 Text("Quiet ok", style = LivingType.small, color = look.muted)
             }
         }
@@ -310,7 +303,6 @@ private fun reasonColor(tone: AreaHealth.AreaTone, look: LivingLook) = when (ton
 @Composable
 private fun ResourceNotesSheet(
     resource: ResourceRow,
-    stealth: Boolean,
     onOpenNote: (ListRow) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -330,14 +322,14 @@ private fun ResourceNotesSheet(
                 .padding(horizontal = 20.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(safe(resource.title), style = LivingType.title, color = look.text)
+            Text(resource.title, style = LivingType.title, color = look.text)
             if (resource.notes.isEmpty()) {
                 Text("No notes stored under this resource.", style = LivingType.body, color = look.muted)
             } else {
                 resource.notes.forEach { note ->
                     LivingCard(onClick = { onOpenNote(note) }) {
-                        Text(safe(note.title), style = LivingType.body.copy(fontWeight = FontWeight.Medium), color = look.text)
-                        if (!stealth && !note.detail.isNullOrBlank()) {
+                        Text(note.title, style = LivingType.body.copy(fontWeight = FontWeight.Medium), color = look.text)
+                        if (!note.detail.isNullOrBlank()) {
                             Spacer(Modifier.height(4.dp))
                             Text(note.detail, style = LivingType.small, color = look.muted)
                         }

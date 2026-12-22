@@ -33,7 +33,7 @@ class AskWiringGuardTest {
 
     @Test fun theSpeakUpPageShowsTheWindowsAndTheFallback() {
         val page = AppSources.file("JarvisScreen.kt").readText()
-        for (id in listOf("ask-hours", "ask-per-day", "ask-per-go", "neglect-threshold")) {
+        for (id in listOf("pace", "my-day")) { // 110/1.2 the ask windows are derived from these two
             assertTrue("SettingRow(\"$id\"" in page, "the page draws $id")
             assertTrue("SettingEntry(\"$id\"" in AppSources.file("SettingControls.kt").readText(), "the catalog has $id")
         }

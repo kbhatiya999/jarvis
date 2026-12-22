@@ -66,6 +66,10 @@ This folder holds numbered plans currently in progress under `AGENTS.md`. Histor
 | [101-distill.md](101-distill.md) | Distill: an RVC v2 voice model converts the speech clips, then a small Piper voice is trained on this Mac, step by step in the studio (`101/1.1`-`101/1.4`). |
 | [102-studio-one-flow.md](102-studio-one-flow.md) | Persona Studio as one flow: no wipe or downgrade by the pack task, and pack work in the file ledger (`102/1.1`, `102/1.3`); the rest drafted. |
 | [104-setup-gate.md](104-setup-gate.md) | A "Finish setup" page while a required permission is off (`104/1.1`). |
+| [105-db-credentials-autofill.md](105-db-credentials-autofill.md) | Paste or pick Aura's credentials `.txt` to fill the database-password form (`105/1.1`). |
+| [106-no-overlay.md](106-no-overlay.md) | The corner status dot and the "draw over other apps" permission are removed (`106/1.1`). |
+| [107-payment-mode.md](107-payment-mode.md) | Drafts only: Payment mode, the feature gate for turning features back on, Stealth removal (`107/1.1F`-`107/2.1F`). |
+| [108-wake-screen.md](108-wake-screen.md) | The Google Home wake screen: the automator builds "Hey Jarvis" and reports its outcome (`108/1.1`); one status and one action on the screen (`108/1.2`). |
 | [103-skills-page-chrome.md](103-skills-page-chrome.md) | Recreate skill follows Chrome's new Skills page behind `geminiSkillsUiV2`, new layout by default (`103/1.1`, `103/1.2`). |
 
 ## Path prefixes used in Plan 42
@@ -77,3 +81,6 @@ This folder holds numbered plans currently in progress under `AGENTS.md`. Histor
 | `local/` | `core/memory/local/` |
 | `app/` | `app/src/main/java/com/kbhatiya999/jarvis/` |
 | `tests/` | `shared/src/androidUnitTest/kotlin/com/kbhatiya999/jarvis/core/` |
+| [109-wake-accounts.md](109-wake-accounts.md) | The wake routine per Google account: which accounts have it, Home switched by email, Gemini tested per account (`109/1.1`-`109/1.4`). |
+| [110-settings-unmade.md](110-settings-unmade.md) | Settings unmade and redrawn: fixed defaults (`110/1.1`), merged settings (`110/1.2`), new landing and screens (`110/2.1`), Stealth removed (`110/3.1`), a catch-up draft (`110/4.1F`). |
+

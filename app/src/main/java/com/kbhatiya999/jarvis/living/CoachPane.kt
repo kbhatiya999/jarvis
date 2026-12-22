@@ -48,7 +48,6 @@ import com.kbhatiya999.jarvis.core.Message
 import com.kbhatiya999.jarvis.core.Watchable
 import com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry
 import com.kbhatiya999.jarvis.live
-import com.kbhatiya999.jarvis.stealthScrub
 import com.kbhatiya999.jarvis.observe
 import kotlinx.coroutines.delay
 
@@ -57,7 +56,6 @@ import kotlinx.coroutines.delay
 fun CoachPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val look = LocalLook.current
-    val stealth = LocalStealth.current
     val memory = vm.jarvis.memory
     val settings = memory.settings.live()
     settings.changes.observe()
@@ -68,10 +66,9 @@ fun CoachPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifi
     val noLines = remember { Watchable<List<Message>>(emptyList()) }
     val messages = (watched?.let { chats.messagesOf(it) } ?: noLines).observe()
     val entries = remember(messages) { foldCoachMessages(messages) }
-    val scrub = memory.stealthScrub()
-    val assistantName = if (stealth) "Jarvis" else look.name
+    val assistantName = look.name
     val activePlugin = settings.activePersonaPlugin()
-    val personaOn = !stealth && activePlugin.id != PersonaPluginRegistry.DEFAULT_ID
+    val personaOn = activePlugin.id != PersonaPluginRegistry.DEFAULT_ID
     val step = memory.working.observe()
     val rant = memory.rantState.observe()
 
@@ -121,8 +118,8 @@ fun CoachPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifi
 
     val subtitle = when {
         vm.showChats -> "Previous talks and typed chats"
-        vm.asking -> scrub((step ?: "Working on it…") + if (waited >= 3) " · $waited s" else "")
-        vm.status.isNotBlank() -> scrub(vm.status)
+        vm.asking -> (step ?: "Working on it…") + if (waited >= 3) " · $waited s" else ""
+        vm.status.isNotBlank() -> vm.status
         else -> "Typed or spoken"
     }
 
@@ -138,14 +135,14 @@ fun CoachPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifi
 
         vm.pendingConfirm?.let { ask ->
             CoachPendingConfirmCard(
-                statement = scrub(ask.statement).take(500),
+                statement = ask.statement.take(500),
                 onAllow = { vm.answerConfirm(true) },
                 onDeny = { vm.answerConfirm(false) },
             )
         }
 
         confirmDelete?.let { id ->
-            val title = chats.thread(id)?.title?.takeUnless { stealth }?.ifBlank { null } ?: "this chat"
+            val title = chats.thread(id)?.title?.ifBlank { null } ?: "this chat"
             CoachDeleteConfirmCard(
                 title = title,
                 onConfirm = {
@@ -160,7 +157,6 @@ fun CoachPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifi
             CoachChatsList(
                 vm = vm,
                 threads = threads,
-                stealth = stealth,
                 onDeleteRequest = { confirmDelete = it },
                 modifier = Modifier.weight(1f),
             )
@@ -203,7 +199,7 @@ fun CoachPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifi
                         color = look.text,
                     )
                     if (!reviewDetail.isNullOrBlank()) {
-                        Text(scrub(reviewDetail), style = LivingType.small, color = look.muted)
+                        Text(reviewDetail, style = LivingType.small, color = look.muted)
                     }
                 }
                 LivingButton("Open") { host.open(LivingRoute.List(ListKind.REVIEW)) }
@@ -220,7 +216,7 @@ fun CoachPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifi
                     item { CoachYouCanSayCard { hint -> input = hint } }
                 }
                 items(entries, key = { it.key }) { entry ->
-                    CoachEntryView(entry, assistantName, stealth, scrub)
+                    CoachEntryView(entry, assistantName)
                 }
             }
         }
@@ -251,7 +247,7 @@ fun CoachPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifi
                         }
                         rant.statusNote?.let { msg ->
                             Text(
-                                scrub(msg),
+                                msg,
                                 style = LivingType.small,
                                 color = look.muted,
                                 maxLines = 1,
@@ -265,7 +261,7 @@ fun CoachPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifi
         } else {
             rant.statusNote?.let { msg ->
                 Text(
-                    scrub(msg),
+                    msg,
                     style = LivingType.small,
                     color = look.muted,
                     maxLines = 1,

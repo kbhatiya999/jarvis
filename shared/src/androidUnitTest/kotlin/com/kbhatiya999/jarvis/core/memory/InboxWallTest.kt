@@ -28,6 +28,7 @@ class InboxWallTest {
         platform.files.remove("write_queue.json"); platform.files.remove("phone_changes.json"); platform.files.remove("phone_copy.json")
         return Memory(jarvis, graph, chat).also { m ->
             m.settings.inboxWall = true
+            jarvis.active.quietHours = false // the fake clock stands in the night
             m.scope = CoroutineScope(Dispatchers.Unconfined)
             m.settings.apply {
                 connectionMode = ConnectionMode.PASSWORD
@@ -39,11 +40,9 @@ class InboxWallTest {
 
     private fun writes(g: FakeGraph) = g.calls.filter { it.third }.map { it.first }
 
-    @Test fun theWallIsUpUnlessSwitchedOff() {
+    @Test fun theWallIsAlwaysUp() {
         val s = MemorySettings(FakePlatform(), { null }) {}
-        assertTrue(s.inboxWall, "on by default")
-        s.inboxWall = false
-        assertFalse(s.inboxWall)
+        assertTrue(s.inboxWall, "fixed on")
     }
 
     @Test fun aSkillRunBehindTheWallIsNotOfferedTheWriteToolAndARefusedWriteNeverReachesTheGraph() = runBlocking<Unit> {

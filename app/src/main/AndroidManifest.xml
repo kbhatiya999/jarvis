@@ -16,7 +16,6 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- To show the name of the app you opened (sideloaded app, not on Play). -->
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
@@ -162,6 +161,17 @@
         </service>
 
         <service
+            android:name=".PaymentTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_notification"
+            android:label="@string/payment_mode_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
             android:name=".HyperModeTileService"
             android:exported="true"
             android:icon="@drawable/ic_notification"
@@ -205,7 +215,11 @@
         <receiver
             android:name=".A11yReminderReceiver"
             android:exported="false" />
-        <!-- 72/1.8 Re-syncs accessibility status dot, standing notification, and alarms after boot or app update. -->
+        <!-- 72/1.8 Re-syncs the accessibility standing notification, and alarms after boot or app update. -->
+        <!-- 107/1.1 Payment mode: the notice's Exit, +30 min and Turn back on buttons, and its timer. -->
+        <receiver
+            android:name=".PaymentReceiver"
+            android:exported="false" />
         <receiver
             android:name=".A11yRearmReceiver"
             android:exported="false">

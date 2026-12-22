@@ -44,7 +44,7 @@ internal fun GoogleUsersBlock(vm: JarvisViewModel) {
     val emails = settings.googleEmails()
     run {
         Block("Google users") {
-            Hint("The email you use with Gemini. Jarvis opens Gemini and AI Studio as that account. It is used for that and nothing else: never sent to a model.")
+            Hint("Add every Google account you use with Gemini. Jarvis opens Gemini and AI Studio as them, and sets up and tests the Google Home wake routine in each one (Talking & voice, Google Home wake). Emails are used for that and nothing else: never sent to a model.")
             if (emails.isEmpty()) Hint("None yet.")
             // The email gets the whole width (it used to wrap beside two buttons); what can be done with it sits on its own line under it.
             emails.forEachIndexed { i, e ->
@@ -53,7 +53,7 @@ internal fun GoogleUsersBlock(vm: JarvisViewModel) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text(e, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = look.text)
-                        if (default) Text("Default: Gemini opens as this account", color = look.muted, fontSize = 13.sp)
+                        Text((if (default) "Default. " else "") + (settings.routineAccounts()[e]?.let { "Wake routine is set up" } ?: "No wake routine yet"), color = look.muted, fontSize = 13.sp)
                     }
                     if (default) Chip("Default", ChipKind.Ok)
                 }
@@ -76,6 +76,6 @@ internal fun GoogleUsersBlock(vm: JarvisViewModel) {
         }
         InfoCard("If a page opens as the wrong account",
             "The page may ignore the email: Google decides. In the page, tap your picture at the top right and choose the right account once. " +
-                "In the Gemini app on this phone the account is the one shown under your picture there: change it in the Gemini app, not here.")
+                "In the Gemini app the wake test switches to each account for you; for anything else, change the account under your picture in the Gemini app.")
     }
 }

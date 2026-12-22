@@ -1,6 +1,7 @@
 package com.kbhatiya999.jarvis
 
 import androidx.activity.compose.BackHandler
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -136,10 +137,9 @@ private fun ExportSection(vm: JarvisViewModel, intro: String) {
                     }
                 }
             }
-        val scrub = memory.stealthScrub() // 76/8.1
         if (!settings.neo4jConfigured) Note("Connect memory first (Settings, Memory connection).", look.amber)
-        status?.let { Text(scrub(it), fontSize = 13.sp, color = look.muted) }
-        error?.let { Text("Failed: ${scrub(it)}", fontSize = 13.sp, color = look.red) }
+        status?.let { Text(it, fontSize = 13.sp, color = look.muted) }
+        error?.let { Text("Failed: $it", fontSize = 13.sp, color = look.red) }
         saved?.let { uri -> AppButton("Share…", ButtonKind.Secondary) { ExportFiles.share(context, uri) } }
         Note("The file is plain text: anyone you share it with can read it.", look.amber)
     }
@@ -213,9 +213,6 @@ private fun NeoSection(vm: JarvisViewModel, intro: String) {
     var quickMsg by remember { mutableStateOf<String?>(null) }
     var quickOk by remember { mutableStateOf<Boolean?>(null) }
 
-    val stealth = settings.stealthMode // 76/8.1
-    val scrub = memory.stealthScrub()
-
     if (hasConfig) {
         Block("Quick Reconnect", tone = if (!settings.neo4jConfigured) CardTone.Highlight else CardTone.Plain) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -233,23 +230,15 @@ private fun NeoSection(vm: JarvisViewModel, intro: String) {
                 Chip(if (settings.neo4jConfigured) "Ready" else "Reconnect", if (settings.neo4jConfigured) ChipKind.Ok else ChipKind.Warn)
             }
             if (oauth && settings.mcpUrl.isNotBlank()) {
-                if (!stealth) {
-                    CopyBlock("MCP server URL", settings.mcpUrl)
-                    val googleEmail = settings.webEmail()
-                    Note(
-                        if (googleEmail != null) "Auth: Aura OAuth · Google $googleEmail"
-                        else "Auth: Aura OAuth · set Google email to pre-fill",
-                    )
-                } else {
-                    Note("Auth: Aura OAuth (details hidden in Stealth Mode)")
-                }
+                CopyBlock("MCP server URL", settings.mcpUrl)
+                val googleEmail = settings.webEmail()
+                Note(
+                    if (googleEmail != null) "Auth: Aura OAuth · Google $googleEmail"
+                    else "Auth: Aura OAuth · set Google email to pre-fill",
+                )
             } else if (settings.neo4jUrl.isNotBlank()) {
-                if (!stealth) {
-                    CopyBlock("Database address", settings.neo4jUrl)
-                    Note("Auth: User ${settings.neo4jUser} · Database ${settings.neo4jDatabase}")
-                } else {
-                    Note("Database connection details hidden in Stealth Mode")
-                }
+                CopyBlock("Database address", settings.neo4jUrl)
+                Note("Auth: User ${settings.neo4jUser} · Database ${settings.neo4jDatabase}")
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (oauth && settings.mcpUrl.isNotBlank()) {
@@ -288,7 +277,7 @@ private fun NeoSection(vm: JarvisViewModel, intro: String) {
             }
             (SignInStatus.message ?: quickMsg)?.let { msg ->
                 Text(
-                    scrub(msg),
+                    msg,
                     fontSize = 13.sp,
                     color = when {
                         msg.startsWith("Failed") || msg.startsWith("Sign-in failed") || quickOk == false -> look.red
@@ -446,7 +435,7 @@ private fun OAuthFields(vm: JarvisViewModel) {
     }
     (SignInStatus.message ?: result)?.let { msg ->
         Text(
-            memory.stealthScrub()(msg),
+            msg,
             fontSize = 13.sp,
             color = when {
                 msg.startsWith("Failed") || msg.startsWith("Sign-in failed") || resultOk == false -> look.red
@@ -465,6 +454,34 @@ private fun PasswordBlock(vm: JarvisViewModel) {
     var user by remember { mutableStateOf(settings.neo4jUser) }
     var password by remember { mutableStateOf(settings.neo4jPassword) }
     var database by remember(settings.neo4jDatabase) { mutableStateOf(settings.neo4jDatabase) }
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var filled by remember { mutableStateOf<String?>(null) }
+    /** 105/1.1: fills the form from the text of Aura's credentials file. Values are never shown or logged. */
+    fun fill(text: String?) {
+        val c = text?.let { com.kbhatiya999.jarvis.core.memory.AuraCredentials.parse(it) }
+        if (c == null) { filled = "That is not Aura's credentials text. It should have lines like NEO4J_URI=… and NEO4J_PASSWORD=…"; return }
+        c.url?.let { url = it }; c.user?.let { user = it }; c.password?.let { password = it }; c.database?.let { database = it }
+        filled = if (c.usable) "Filled in from the text. Tap Test the connection." else "Only part of the details were there. Fill in the rest."
+    }
+    val pickFile = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri: android.net.Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText().take(20_000) } }.getOrNull()
+            }
+            if (text == null) filled = "The file could not be read." else fill(text)
+        }
+    }
+    Note("Easiest: open Aura's credentials .txt file (Neo4j-…-Created-….txt) or copy its text, then use a button below. The form fills itself.")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        AppButton("Choose the .txt file", ButtonKind.Primary, compact = true) { pickFile.launch(arrayOf("text/plain", "application/octet-stream", "*/*")) }
+        AppButton("Paste copied text", ButtonKind.Secondary, compact = true) {
+            val clip = runCatching { context.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString() }.getOrNull()
+            fill(clip)
+        }
+    }
+    filled?.let { Text(it, fontSize = 13.sp, color = if (it.startsWith("Filled")) LocalLook.current.go else LocalLook.current.muted) }
     Note("The address is on the AuraDB page. The password stays encrypted on this phone. It is the database's own login, with full control of it.")
     OutlinedTextField(url, { url = it }, label = { Text("Address") }, placeholder = { Text("neo4j+s://xxxx.databases.neo4j.io") }, singleLine = true, colors = monolithFieldColors(), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth())
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -475,8 +492,38 @@ private fun PasswordBlock(vm: JarvisViewModel) {
         password, { password = it }, label = { Text("Password") }, singleLine = true,
         visualTransformation = PasswordVisualTransformation(), colors = monolithFieldColors(), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth(),
     )
+    // 105/1.2 The connector address is never asked for: it follows from the database address (same Aura instance id).
+    val inferredMcp = com.kbhatiya999.jarvis.core.memory.AuraCredentials.mcpUrlFor(url)
+    inferredMcp?.let { Note("Gemini connector address, worked out from the database address: $it") }
     CheckAndSetUp(vm, canRun = url.isNotBlank() && password.isNotEmpty()) {
         settings.neo4jUrl = url; settings.neo4jUser = user; settings.neo4jPassword = password; settings.neo4jDatabase = database
+        if (inferredMcp != null && settings.mcpUrl != inferredMcp) settings.mcpUrl = inferredMcp
+    }
+    // 105/1.2 Offer a copy of the file for later. The system "save as" picker lists Google Drive; nothing is sent from the app itself.
+    var askSave by remember { mutableStateOf(false) }
+    val saveCopy = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain")) { uri: android.net.Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val text = com.kbhatiya999.jarvis.core.memory.AuraCredentials(url, user, password, database).toFileText()
+        scope.launch {
+            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { context.contentResolver.openOutputStream(uri, "wt")?.bufferedWriter()?.use { it.write(text) } }.isSuccess
+            }
+            filled = if (ok) "Saved a copy where you chose." else "The copy could not be saved."
+        }
+    }
+    if (url.isNotBlank() && password.isNotEmpty()) {
+        AppButton("Save a copy (Google Drive)…", ButtonKind.Secondary, compact = true) { askSave = true }
+    }
+    if (askSave) {
+        val look = LocalLook.current
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { askSave = false },
+            containerColor = look.sheet, titleContentColor = look.text, textContentColor = look.text,
+            title = { Text("Save a copy of these details?") },
+            text = { Text("It is a plain text file with the database password in it. In the next screen choose Google Drive (or any folder). Anyone who can open that file can use your database, so keep it in a private place.") },
+            confirmButton = { AppButton("Choose where", ButtonKind.Done) { askSave = false; saveCopy.launch("jarvis-neo4j-credentials.txt") } },
+            dismissButton = { AppButton("Not now", ButtonKind.Text) { askSave = false } },
+        )
     }
 }
 
@@ -519,6 +566,6 @@ private fun CheckAndSetUp(vm: JarvisViewModel, canRun: Boolean, beforeRun: () ->
         }
     }
     val look = LocalLook.current
-    result?.let { Text(memory.stealthScrub()(it), fontSize = 13.sp, color = if (it.startsWith("Failed") || it.startsWith("Setup stopped")) look.red else look.muted) }
+    result?.let { Text(it, fontSize = 13.sp, color = if (it.startsWith("Failed") || it.startsWith("Setup stopped")) look.red else look.muted) }
     Note("Set up memory adds the labels, indexes, Archive, moment slots and your profile node. It is safe to run twice and never deletes or changes anything else.")
 }

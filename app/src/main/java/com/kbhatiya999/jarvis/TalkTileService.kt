@@ -14,6 +14,14 @@ import android.service.quicksettings.TileService
  */
 class TalkTileService : TileService() {
     override fun onStartListening() {
+        if (AndroidPlatform.paymentOn(this)) { // 107/1.1 Payment mode: nothing listens
+            qsTile?.apply {
+                state = Tile.STATE_UNAVAILABLE
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) subtitle = "Payment mode"
+                updateTile()
+            }
+            return
+        }
         qsTile?.apply {
             state = Tile.STATE_INACTIVE
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) subtitle = if (ActiveModeService.running) "Works when locked" else "Opens Jarvis"
@@ -22,6 +30,7 @@ class TalkTileService : TileService() {
     }
 
     override fun onClick() {
+        if (AndroidPlatform.paymentOn(this)) return // 107/1.1 Payment mode: nothing listens
         if (ActiveModeService.running) {
             ActiveModeService.talk(this)
             return

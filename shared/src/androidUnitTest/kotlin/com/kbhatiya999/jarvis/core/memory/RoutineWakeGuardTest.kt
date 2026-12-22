@@ -21,6 +21,15 @@ class RoutineWakeGuardTest {
         assertTrue("setOf(" !in listener && "com.google.android.apps" !in listener, "the Google package list is RoutineTrigger's, not a copy in the listener")
     }
 
+    /** 108/1.1 One home for the routine's words: `RoutineTrigger`. The setup automation, the settings text and the service notice read it; none types it again. */
+    @Test fun noOneTypesTheRoutineWordsAgain() {
+        for (name in listOf("GoogleHomeRoutineSetupAutomator.kt", "SettingsScreen.kt", "GeminiAccountWatcher.kt", "SetupScreen.kt", "RoutineScreen.kt", "JarvisScreen.kt")) {
+            val c = code(name)
+            for (literal in listOf("Activate listener", "Hey Jarvis", "hey jarvis", "Hey Google, hey")) assertTrue(literal !in c, "108/1.1 $name does not type \"$literal\": it uses RoutineTrigger.STARTER or RoutineTrigger.PHRASE")
+        }
+        assertTrue("RoutineTrigger.STARTER" in code("GoogleHomeRoutineSetupAutomator.kt") && "RoutineTrigger.PHRASE" in code("GoogleHomeRoutineSetupAutomator.kt"), "the automation names the routine with the starter and sends the phrase")
+    }
+
     @Test fun theListenerAndTheServiceWriteTheLog() {
         val listener = code("RoutineListener.kt")
         for (outcome in listOf("WakeOutcome.NO_MATCH", "WakeOutcome.NOT_GOOGLE", "RoutineWake.classify", "RoutineWakeStore.record")) assertTrue(outcome in listener, "27/4.2 the listener uses $outcome")

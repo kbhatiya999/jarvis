@@ -89,22 +89,11 @@ class ChangesReadyTest {
         assertEquals(emptyList(), m.settings.changesReady()); assertTrue(!m.backlog().any, "handed off: the card is gone")
     }
 
-    /** 30/4.3 With "N changes ready" switched off there is no daily notice either. */
-    @Test fun switchedOffThereIsNoDailyNotice() {
+    @Test fun changesReadyKeepsUpToMaxKept() {
         val host = FakeHost()
         val m = memory(host)
         m.settings.changesReadyNotice = false
-        m.changesReady(ChangesReady.Ready("c1", 2, 0, 1))
-        assertTrue(!m.dailyNotice() && host.ready.isEmpty())
-    }
-
-    @Test fun switchedOffTheTalksAreStillKeptButNothingIsShown() {
-        val host = FakeHost()
-        val m = memory(host)
         m.settings.changesReadyNotice = false
-        m.changesReady(ChangesReady.Ready("c1", 2, 0, 1))
-        assertEquals(emptyList(), host.ready)
-        assertEquals(listOf("c1"), m.settings.changesReady().map { it.capture }, "a later tap or card still hands them off")
         m.settings.changesReadyNotice = true
         assertEquals(200, ChangesReady.MAX_KEPT)
         repeat(ChangesReady.MAX_KEPT + 3) { m.settings.addChangesReady(ChangesReady.Ready("k$it", 1, 0, it.toLong())) }
@@ -112,17 +101,14 @@ class ChangesReadyTest {
         m.settings.clearChangesReady()
     }
 
-    @Test fun captureTalkBehindTheWallAddsTheTalkAndWithTheWallOffDoesNot() {
+    @Test fun captureTalkBehindTheWallAddsTheTalk() {
         val host = FakeHost()
         val m = memory(host)
         val t = Talk(0).apply { endTurn(1, "call the plumber on Friday", "ok"); proposals = listOf(p(Action.ADD)); notedChars = 1000 }
         m.captureTalk(t)
         assertEquals(1, m.settings.changesReady().size)
         assertEquals(1, m.settings.changesReady().single().changes)
-        m.settings.inboxWall = false
-        m.captureTalk(Talk(0).apply { endTurn(1, "another", "") })
-        assertEquals(1, m.settings.changesReady().size)
-        m.settings.inboxWall = true; m.settings.clearChangesReady()
+        m.settings.clearChangesReady()
     }
 
     @Test fun handOffReadyAndBacklogPreserveHandedOverReadyUntilRefreshSettlesOrReportsZeroWaiting() = runBlocking<Unit> {

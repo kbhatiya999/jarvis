@@ -77,12 +77,12 @@ uppercase label. Nothing from one layer is mixed into another.
 
 - **Tabs:** Calendar (home), Engage, PARA, Horizons. Chat is a sheet opened from the strip, not a tab.
 - **Full-screen workspaces:** In-Tray and Weekly Review. Never a half-height sheet.
-- **Top bar:** title, **In-Tray (N)** (hidden at 0; opens the In-Tray), Search, Stealth, Settings. Nothing else.
+- **Top bar:** title, **In-Tray (N)** (hidden at 0; opens the In-Tray), Search, Settings. Nothing else.
 - **Visible breakage:** when the owner can fix something (sign-in, sync, permission), one slim line says what and offers the fix, for
   example "Sync paused · Fix". The words must match the real cause: "sign in" only when sign-in is the problem.
-- **Accessibility state indicator (`72/1.3`–`72/1.9`):** pass-through top-right status dot (full colour ON; grey + white/amber/red slash and 14/18 dp dot on a 0–10–60 min OFF ladder; hollow ring while turning off; amber-to-red ring if stuck ON), paired with a silent standing notification (`a11y-off-v1`) and capped quiet-hour-aware inexact reminders (`a11y-remind-v1`); no `living/` marker yet.
+- **Accessibility state indicator (`72/1.3`–`72/1.9`):** no on-screen dot (removed in `106/1.1`: nothing is drawn over other apps, so payment apps work), only a silent standing notification. **Payment mode (`107/1.1`):** a shield pill in the top bar when it shows, "Payment mode" in the arc's Jarvis sector, a quiet "Payment mode on" chip while on, and a Quick Settings tile; neutral colour, never the persona accent (`a11y-off-v1`) and capped quiet-hour-aware inexact reminders (`a11y-remind-v1`); no `living/` marker yet.
 - **Bottom:** the Jarvis strip, then the four tabs.
-- **Search** covers everything, all four PARA pillars included; Archive hits come last, marked "Archived", and archived PARA folder hits show a quiet borderless **Move** action (opening `MoveSheet` to reactivate into Projects, Areas, or Resources; non-folder hits show no Move). While Search is open, the work layer uses a darker uniform veil (`0.88` alpha) and freezes persona/world backdrop motion (Stealth keeps hiding the persona). Empty state invites searching tasks, projects, calendar, notes, and Archive or asking by voice; zero results offer a one-tap **Capture** to In-Tray (or name the real sync blocker from `syncBlocked` when sync is paused), using "your search" in Stealth (`92/3.28`, `92/3.29`).
+- **Search** covers everything, all four PARA pillars included; Archive hits come last, marked "Archived", and archived PARA folder hits show a quiet borderless **Move** action (opening `MoveSheet` to reactivate into Projects, Areas, or Resources; non-folder hits show no Move). While Search is open, the work layer uses a darker uniform veil (`0.88` alpha) and freezes persona/world backdrop motion. Empty state invites searching tasks, projects, calendar, notes, and Archive or asking by voice; zero results offer a one-tap **Capture** to In-Tray (or name the real sync blocker from `syncBlocked` when sync is paused) (`92/3.28`, `92/3.29`).
 - **Folded (outer screen):** one column. A big header shrinks to one line on scroll.
 - **Unfolded (inner screen):** a **Do / Plan** switch in the top bar, with no "Today" title (the date sits in the Calendar pane). Do: Calendar left, Engage right. Plan: PARA left, Horizons right.
 
@@ -120,7 +120,7 @@ The one place Jarvis talks on screen. On every screen.
   moves it to Engage: most "overdue" items were never real deadlines; the rest are one row, "N more overdue".
 - **Do now** sets focus. It never changes the deadline.
 - **Weekly review banner** when due; it opens the Weekly Review.
-- **"What changed" card** after a Gemini hand-over: silent, masked in Stealth.
+- **"What changed" card** after a Gemini hand-over: silent.
 - **Sync / offline banner:** uses the shared `syncBlocked` check (signed out, auth issues, skill/version mismatch, failed local writes) for `"Sync paused · …"`, falling back to offline/queued status when not blocked (`92/3.29`).
 
 ## 5. Engage (GTD · Execution)
@@ -176,7 +176,7 @@ Current commitments only. **Someday never appears here.**
   a folded **ATTACHED · N** block opens on tap and lists, in plain words, the items the capture names (a code such as TASK-32 shows as
   that item's title) and what is connected to them: where it lives, what it serves, what it needs first, what is in its way, what is part
   of it. Each row says its kind, how it is connected and its status; no ids. The **AI summary** button writes at most 3 sentences from
-  those facts only, says what is unknown, and tells the owner to check it. In Stealth titles are masked and the AI button is hidden.
+  those facts only, says what is unknown, and tells the owner to check it.
   **It is navigable, not a block:** tap any row to open that item (its own facts and its own connections), tap again to go deeper, with no depth
   limit; **Back** and a breadcrumb climb out. The AI button summarises whatever is open. Later, similar items found by embeddings join
   the same lists marked "looks similar".
@@ -198,7 +198,7 @@ Current commitments only. **Someday never appears here.**
   Default: night sky and aurora. MJ: midnight stage, spotlight, gold.
 - The persona layer is **always on screen**, under the work, darkened behind text and the strip. It steps forward on app open, on finishing
   something, and on Peek (**tap the figure or stage**; Peek also holds **Sources**).
-- **Static pictures move.** A persona still is not frozen: it breathes, drifts and sways slowly, and gives a short beat when the cue changes (more for celebrating, less when calm). When a real clip exists it plays instead, with no layout change. In the Still tier, Battery Saver, animations-off and Stealth the picture is flat (`95/1.1`).
+- **Static pictures move.** A persona still is not frozen: it breathes, drifts and sways slowly, and gives a short beat when the cue changes (more for celebrating, less when calm). When a real clip exists it plays instead, with no layout change. In the Still tier, Battery Saver and animations-off the picture is flat (`95/1.1`).
 - The coach is always **Jarvis**, never "MJ coach". The persona motivates; Jarvis gives the action.
 - **Sources:** every picture, clip, sound or quote of a real person has a link and exact citation the fan can open from the screen.
   Coach-written lines are labelled "Jarvis coach line, not a quote". Never song lyrics.
@@ -210,7 +210,7 @@ Current commitments only. **Someday never appears here.**
   or WebP, with **its own sound**. Default Jarvis uses material made for Jarvis; a fan persona uses its pack.
 - It is a fan's immersive experience, not decoration: scenes change with the moment (app open, finishing, In-Tray zero, review done,
   talking, a miss), and the owner can let a scene play out with sound.
-- **Sound rules:** off whenever Jarvis or the owner is speaking, during a call, in Do Not Disturb, quiet hours, Stealth or an
+- **Sound rules:** off whenever Jarvis or the owner is speaking, during a call, in Do Not Disturb, quiet hours or an
   appointment; a mute control on screen. Never song lyrics as text; every clip carries its source (section 10).
 - **Room left in the code:** the persona layer is full-bleed (no fixed padding), a pack names a backdrop clip per moment and an optional
   audio track, and the one player decides sound by the rules above. Until it is built, the drawn world and the current picture stay.
@@ -224,12 +224,6 @@ It reacts to real moments; moving scenery alone is not enough.
 - The light shifts as a deadline nears; after a miss or a stall, a 2 to 4 second persona beat with no shame, then Jarvis offers a choice.
 - **System "remove animations" on:** all motion stops.
 - **Battery Saver on** (animations not removed): reactions to real moments stay; the continuous background loops are slowed right down.
-- **Stealth:** no persona, no motion.
-
-## 12. Stealth
-
-Titles read **"Task"**; details hidden; persona pictures and sounds hidden; notifications generic. It is **not a blur**: the screen stays
-usable. Capture still works. Voice talks the owner starts play normally.
 
 ## 13. Safety and look
 
@@ -276,6 +270,7 @@ usable. Capture still works. Voice talks the owner starts play normally.
 - One focus with no tabs, then zero widgets (plan 88, 2026-12-14) → Monolith Neo-Tactile with icon tabs (plan 89, same day).
 - Text tabs over a tab's pages and a Needs you page (89/1.4) → title switch, ghost pill, pinch and a Needs you spotlight (plan 90, same day).
 - "Not this" on every next action (Plan 86) → only on the Jarvis strip (v2 expert review).
+- Stealth mode was removed (110/3.1); Payment mode replaces it.
 
 ---
 
@@ -286,7 +281,17 @@ spend time polishing pixels.
 Issue [001](../issues/001-clarify-shows-bare-item-codes.md) is partly fixed; its items 3 to 5 are still open.
 
 **Removed for now (owner, 2026-12-14; 91/1.1):** only the day shows. Hidden, not deleted, behind one switch (`BARE` in `LivingShell.kt`):
-the top bar (title, In-Tray, Search, Stealth, Settings and **peek**), the bottom bar (Calendar, Engage, PARA, Horizons), the Jarvis
+the top bar (title, In-Tray, Search, Settings and **peek**), the bottom bar (Calendar, Engage, PARA, Horizons), the Jarvis
 strip (**next action**, Start, Not this, mic, quick capture), Calendar's **"N need you"** and the **"GTD · …" layer labels** such as
 GTD · HARD LANDSCAPE (91/1.2), the **"Day ▾" title and the D W M pill**, and sliding between Day, Week and Month (91/1.4). The orb (plan 92) now does their jobs: talk,
 capture, search and going anywhere.
+
+- **Google Home wake screen (`108/1.2`):** one status and one action: "Phone ready · N of N" (failing rows only when not), a green "Set it up" that runs the Accessibility automation, the spoken command "Hey Google, activate listener" with Copy, the manual steps as a Playbook with no "Step n of N" or bar behind "Manual steps", and the wake log under "Older attempts". Calm wording, no counts or red for a failed setup.
+- Google Home wake screen (109/1.3): a Google accounts block, one row per account with its routine state and last Gemini test; "Set it up for all" and "Test all through Gemini" when there is more than one account.
+
+## Settings (110/2.1)
+
+- **Landing:** search, "Needs your attention" only when a setup step expired, **Stop everything now** (Payment mode: its state said plainly, a content-sized button, no persona colour), then six rows: Memory & data, Gemini & accounts, Quiet & voice, Phone & privacy, Help, More. Every row says in one line what is behind it. No Every day list, no Advanced fold.
+- **Screens:** Memory & data (Memory, Sync, Export, snapshot, clean copy); Gemini & accounts (Google accounts, Connector, Skill, Automation; the two read-only lines "Only Gemini writes your memory" and "Jarvis never sends when it cannot read which account Gemini is on"); Quiet & voice (Listening Off/Active/Hyper, How much may Jarvis start Rarely/Sometimes/Often with no none, Speak aloud Notifications only/Headphones only/Anywhere, My day, reach-me, links to Voice, the Google Home wake and the last 7 days); Phone & privacy (Permissions, Privacy); More (Look & persona, Models & keys, Diagnostics with Usage, Logs, Run setup again).
+- **Options that are not offered** (they are defaults): listen time, interrupting, chimes, voice vocabulary, batch sizes, cooldowns, suggestions, review rituals, search mode, the Gemini fill extras, handover size, offload-first, changes-ready, auto-ranking, Stage sound/ambient/reveal speed, the GIF folder. A call always waits until it ends.
+

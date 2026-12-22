@@ -15,18 +15,17 @@ class Settings(context: Context) {
             active.enabled = old.getBoolean("active_enabled", true)
             active.quietHours = old.getBoolean("quiet_hours", true)
             active.lastPromptAt = old.getLong("last_prompt_at", 0)
-            active.cooldownSeconds = old.getInt("cooldown_seconds", old.getInt("cooldown_minutes", 30) * 60)
         }
     }
 
     var activeEnabled by active::enabled
     var hyper by active::hyper
-    var cooldownSeconds by active::cooldownSeconds
+    val cooldownSeconds by active::cooldownSeconds
     var quietHours by active::quietHours
     var quietRanges by active::quietRanges
-    var speakOnCalls by active::speakOnCalls
-    var listenSeconds by active::listenSeconds
-    var speakWhenLocked by active::speakWhenLocked
-    var interruptMode by active::interruptMode
+    val speakOnCalls by active::speakOnCalls
+    val listenSeconds by active::listenSeconds
+    val speakWhenLocked by active::speakWhenLocked
+    val interruptMode by active::interruptMode
     var wakeActiveOnOpen by memorySettings::wakeActiveOnOpen
 }

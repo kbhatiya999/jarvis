@@ -1378,7 +1378,9 @@ class Memory internal constructor(
      * the ledger records what was done, and the caller posts only when the decision [SpeakPolicy.Decision.interrupts]. A [SpeakPolicy.Decision.Digest] is kept in the ledger for the digest (Step 4.3 shows it).
      * [title] is the words for the ledger and the log. Notices of the person's own doing ([SpeakPolicy.Kind.REPLY]) are always admitted: the gate only counts them.
      */
-    fun admit(origin: SpeakPolicy.Origin, id: String = origin.name.lowercase().replace('_', '-'), title: String = id): SpeakPolicy.Decision = admitImpl(origin, id, title)
+    fun admit(origin: SpeakPolicy.Origin, id: String = origin.name.lowercase().replace('_', '-'), title: String = id): SpeakPolicy.Decision =
+        // 107/1.1 Payment mode: nothing is posted
+        if (settings.paymentMode) SpeakPolicy.Decision.Drop("payment mode") else admitImpl(origin, id, title)
 
     /** 30/3.2 The exact timer said its reminder: a ledger row, so the day's list of what was raised is complete and the same step is not raised again by the planner. A timer is the person's own: it is never refused or counted in the budget. */
     internal fun recordTimerSaid(aboutId: String?, text: String, atMs: Long, timerId: String) = recordTimerSaidImpl(aboutId, text, atMs, timerId)

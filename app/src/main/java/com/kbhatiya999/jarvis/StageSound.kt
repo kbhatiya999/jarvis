@@ -42,7 +42,8 @@ object StageSound {
 
     /** [bite] is the pack's own `.ogg` for this cue, played instead of the tone. */
     fun play(context: Context, cue: StageCue, bite: File? = null) {
-        if (!cue.sound || CallPath.active || AndroidPlatform.stealth) return
+        if (!cue.sound || CallPath.active) return
+        if (AndroidPlatform.payment) return // 107/1.1 Payment mode: nothing is posted
         val app = context.applicationContext
         if (bite != null) { playBite(app, bite); return }
         val pcm = samples(frequency(cue.event), 220)

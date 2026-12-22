@@ -593,12 +593,6 @@ class WakeTest {
         val fresh = morningMemory(host, basicsMs = platform.now - 1_000L).also { it.settings.clearWaiting() }
         fresh.wake(WakePlan(platform.now, WakeReason.MORNING))
         assertTrue(fresh.settings.waiting().none { it.text == Basics.REQUEST }, "written today: nothing to ask")
-        val off = FakeHost()
-        val m = morningMemory(off, basicsMs = null)
-        m.settings.geminiBasicsMorning = false
-        m.settings.clearWaiting()
-        m.wake(WakePlan(platform.now, WakeReason.MORNING))
-        assertTrue(m.settings.waiting().none { it.text == Basics.REQUEST }, "the person turned it off")
     }
 
     @Test fun theButtonAsksNowAndTheChatSaysWhenGeminiDidIt() = runBlocking<Unit> {

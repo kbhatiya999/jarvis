@@ -73,8 +73,7 @@ class FreeLimitTest {
         assertEquals(0L, s.freeHeldUntil(midnight + 1))
         // And a new key (or added credit) clears it at once.
         s.clearFreeLimit(); assertEquals(0L, s.freeHeldUntil(t0))
-        // By hand the hold applies too: it is a fact, not a ranking.
-        s.noteFreeLimit(t0, DailyLimit(midnight, 50)); s.autoRanking = false
+        s.noteFreeLimit(t0, DailyLimit(midnight, 50))
         assertEquals(ModelState.LIMIT, states(s).getValue(free))
     }
 

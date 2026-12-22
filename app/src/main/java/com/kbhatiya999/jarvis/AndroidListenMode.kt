@@ -12,6 +12,7 @@ import com.kbhatiya999.jarvis.core.ListenModeHost
  */
 internal class AndroidListenMode(private val context: Context, private val jarvis: Jarvis) : ListenModeHost {
     override fun set(mode: ListenMode): String? {
+        if (mode != ListenMode.OFF && AndroidPlatform.paymentOn(context)) return "Payment mode is on. Nothing changed." // 107/1.1 Payment mode: nothing listens
         when (mode) {
             ListenMode.OFF -> {
                 jarvis.active.hyper = false

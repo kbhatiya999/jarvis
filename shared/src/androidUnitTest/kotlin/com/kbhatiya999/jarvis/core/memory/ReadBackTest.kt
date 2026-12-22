@@ -130,10 +130,7 @@ class ReadBackTest {
         m.readBackFromVoice(t) { out = it }
         val again = out!!["result"]!!.jsonPrimitive.content
         assertTrue(again.startsWith(Whisper.HEADER + "Read back again") && "Now: new call the plumber (Thursday)." in again, again)
-        var off: JsonObject? = null
         m.settings.inboxWall = false
-        m.readBackFromVoice(t) { off = it }
-        assertTrue("error" in off!!, "with the wall off there is nothing to read back")
         m.settings.inboxWall = true
         assertTrue(jarvis.tools.memoryFunctions(enabled = true).any { (it["name"] as JsonPrimitive).content == Tools.READ_BACK })
     }
