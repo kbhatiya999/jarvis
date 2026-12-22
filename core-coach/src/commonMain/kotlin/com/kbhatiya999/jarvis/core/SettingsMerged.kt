@@ -56,7 +56,10 @@ object SettingsMerged {
      */
     const val EVENING_BEFORE_QUIET = 3
 
-    fun sleepHours(quiet: HourRange): Int = if (quiet.isEmpty) 0 else ((quiet.to - quiet.from) + 24) % 24
+    /** Default sleep length used when quiet hours are off, so [com.kbhatiya999.jarvis.core.memory.LivingDay] still derives a sleep time. */
+    const val DEFAULT_SLEEP_HOURS = 8
+
+    fun sleepHours(quiet: HourRange): Int = if (quiet.isEmpty) DEFAULT_SLEEP_HOURS else ((quiet.to - quiet.from) + 24) % 24
     fun eveningHour(quiet: HourRange): Int = ((quiet.from - EVENING_BEFORE_QUIET) + 24) % 24
 
     /** The hours Jarvis may ask in: from the end of the quiet stretch (or [freeFrom] if later in the same day) to its start. */

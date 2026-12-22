@@ -8,6 +8,9 @@ package com.kbhatiya999.jarvis.core
 class ActiveMode internal constructor(private val jarvis: Jarvis) {
     private val store = jarvis.platform.store("jarvis_active")
 
+    /** 120/1.1 (G2) Pure state separated out of [ActiveMode]; shares the same `jarvis_active` store and keys. */
+    val state = com.kbhatiya999.jarvis.core.memory.ActiveStateStore(store)
+
     /** Android: the background service is on (starts enabled by default). iPhone: check-ins from Shortcuts are allowed. */
     var enabled: Boolean
         get() = store.get(ENABLED) != "false"
@@ -178,8 +181,8 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
     val chimes: Boolean get() = true
 
     var lastPromptAt: Long
-        get() = store.get(LAST)?.toLongOrNull() ?: 0
-        set(v) = store.set(LAST, v.toString())
+        get() = state.lastPromptAt
+        set(v) { state.lastPromptAt = v }
 
     /** True once settings exist here (Android uses this to copy its older settings over once). */
     val hasSettings: Boolean get() = store.get(COOLDOWN) != null

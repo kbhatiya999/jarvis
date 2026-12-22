@@ -32,6 +32,12 @@ class ReviewsTest {
         assertEquals(emptyList(), keys(d(2026, 12, 7), 721).filter { it.startsWith("week") }, "after Monday noon it is gone")
         assertEquals(listOf("week:2026-12-13"), keys(d(2026, 12, 13), 1100).filter { it.startsWith("week") }, "the next Sunday is a new occurrence")
         assertEquals(listOf("week:2026-12-06"), keys(sun, 600, config = Reviews.Config(weeklyAtMin = 540)).filter { it.startsWith("week") }, "the slot is a setting")
+        val wed = d(2026, 12, 9) // Wednesday (isoDow = 3)
+        assertEquals(3, wed.isoDow)
+        assertEquals(emptyList(), keys(sun, 1100, config = Reviews.Config(weeklyDay = 3)).filter { it.startsWith("week") }, "Sunday is closed when weekly day is Wednesday")
+        assertEquals(listOf("week:2026-12-09"), keys(wed, 1080, config = Reviews.Config(weeklyDay = 3)).filter { it.startsWith("week") }, "Wednesday opens at the slot")
+        assertEquals(listOf("week:2026-12-09"), keys(d(2026, 12, 10), 700, config = Reviews.Config(weeklyDay = 3)).filter { it.startsWith("week") }, "Thursday morning still waits")
+        assertEquals(emptyList(), keys(d(2026, 12, 10), 721, config = Reviews.Config(weeklyDay = 3)).filter { it.startsWith("week") }, "Thursday afternoon is gone")
     }
 
     @Test fun theMonthlyReviewIsOpenFromTheFirstSundayToTheEndOfTheMonth() {

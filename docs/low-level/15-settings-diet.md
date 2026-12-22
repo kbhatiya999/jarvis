@@ -43,9 +43,9 @@ anchors** stay editable (your day's data, not a preference). Owner's answer: app
 
 ## Order
 
-| Step | Do |
-|---|---|
-| G1 | Turn the fixed values into constants. **Needs your yes** (some tests assign them) |
-| G2 | Move state out of the two settings classes |
-| G3 | The preferences object and its limit |
-| G4 | Drop or derive the choices you agree to |
+| Step | Do | Status |
+|---|---|---|
+| G1 | Turn the fixed values into constants (`SettingsDefaults.kt`). | Done (`120/1.1`) |
+| G2 | Move state out of the two settings classes (`AppStateStore.kt`, same keys). | Done (`120/1.1`) |
+| G3 | The preferences object and its limit (`UserPreferences.kt`, `PreferencesDietGuardTest.kt`). | Done (`120/1.1`) |
+| G4 | Drop extra UI lever rows, add weekly review day/time, keep default sleep hours when quiet hours are off. | Done (`120/1.1`); `reach-me` and `run-on-phone` left pending guard-test update |

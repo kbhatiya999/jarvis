@@ -56,6 +56,12 @@ class MemorySettings(
 
     /** Bumped on every change, so a settings screen can watch one value. */
     val changes = Watchable(0)
+
+    /** 120/1.1 (G2) Pure internal state and marks separated from user choices; shares the same `jarvis_memory` store and keys. */
+    val state = AppStateStore(store, ::bump)
+
+    /** 120/1.1 (G3) Typed read-only view of the owner-approved user choices. */
+    fun preferences(active: com.kbhatiya999.jarvis.core.ActiveMode): UserPreferences = UserPreferences.from(this, active)
     /** 78/1.3 A yes/no the setup registry names by its settings key (`SetupRegistry`, `ReadyProbe.SettingFlag`). Keys of the form `device:...` belong to the phone, not here. */
     fun setupFlag(key: String): Boolean = store.get(key) == "true"
 
@@ -168,11 +174,11 @@ class MemorySettings(
 
     /** A Gemini test in progress: the word its message carries and when it was sent. */
     var geminiTestToken: String?
-        get() = store.get("gemini_test_token")
-        set(v) { store.set("gemini_test_token", v); bump() }
+        get() = state.geminiTestToken
+        set(v) { state.geminiTestToken = v }
     var geminiTestAt: Long
-        get() = store.get("gemini_test_at")?.toLongOrNull() ?: 0L
-        set(v) { store.set("gemini_test_at", v.toString()) }
+        get() = state.geminiTestAt
+        set(v) { state.geminiTestAt = v }
 
     /** The user says the Jarvis skill is in their Gemini app (the app cannot see it). It ends the setup step, and makes hand-off available even when this phone is not connected to memory. */
     var skillAdded: Boolean
@@ -181,8 +187,8 @@ class MemorySettings(
 
     /** Set when `jarvis` is recreated in Chrome; cleared once Contract.skill_version matches expected or user finishes Verify. */
     var skillPendingVerify: Boolean
-        get() = store.get("skill_pending_verify") == "true"
-        set(v) { store.set("skill_pending_verify", if (v) "true" else null); bump() }
+        get() = state.skillPendingVerify
+        set(v) { state.skillPendingVerify = v }
 
     /** Local pushed version for non-Neo4j helper skills (e.g. jarvis-usage) so they never trigger Contract-based SkillWarnPill. */
     fun skillLocalVersion(name: String): Int =
@@ -211,37 +217,27 @@ class MemorySettings(
 
     /** The person says an Aura snapshot of this database was taken (optional: the app cannot see it, and does not require it). */
     var snapshotAttested: Boolean
-        get() = store.get("snapshot_attested") == "true"
-        set(v) { store.set("snapshot_attested", v.toString()); bump() }
+        get() = state.snapshotAttested
+        set(v) { state.snapshotAttested = v }
 
     /** The last complete backup that passed [BackupCheck]: what the database held then, and the file it went to. The erase compares the database with these. */
-    var backupNodes: Long
-        get() = store.get("backup_nodes")?.toLongOrNull() ?: 0L
-        private set(v) { store.set("backup_nodes", v.toString()) }
-    var backupRelationships: Long
-        get() = store.get("backup_rels")?.toLongOrNull() ?: 0L
-        private set(v) { store.set("backup_rels", v.toString()) }
-    var backupComplete: Boolean
-        get() = store.get("backup_complete") == "true"
-        private set(v) { store.set("backup_complete", v.toString()) }
-    var backupFile: String?
-        get() = store.get("backup_file")
-        private set(v) { store.set("backup_file", v) }
+    val backupNodes: Long get() = state.backupNodes
+    val backupRelationships: Long get() = state.backupRelationships
+    val backupComplete: Boolean get() = state.backupComplete
+    val backupFile: String? get() = state.backupFile
 
-    fun recordBackup(nodes: Long, relationships: Long, complete: Boolean, file: String?) {
-        backupNodes = nodes; backupRelationships = relationships; backupComplete = complete; backupFile = file
-        bump()
-    }
+    fun recordBackup(nodes: Long, relationships: Long, complete: Boolean, file: String?) =
+        state.recordBackup(nodes, relationships, complete, file)
 
     /** The app's part of the conversion ran to the end in this database and its checks passed. */
     var convertDone: Boolean
-        get() = store.get("convert_done") == "true"
-        set(v) { store.set("convert_done", v.toString()); bump() }
+        get() = state.convertDone
+        set(v) { state.convertDone = v }
 
     /** The last known stage of the conversion ([ConvertStage] name), read from the database by the convert screen, so Settings and Setup can say where it stands. */
     var convertStage: String?
-        get() = store.get("convert_stage")
-        set(v) { store.set("convert_stage", v); bump() }
+        get() = state.convertStage
+        set(v) { state.convertStage = v }
 
     /** The user has no earlier memory to convert (or does not want to): the optional convert step is skipped. */
     var convertSkipped: Boolean
@@ -681,7 +677,7 @@ class MemorySettings(
 
     /** The order is always automatic (tests and real requests decide it). */
     /** 110/1.1 Fixed: never stored and not offered in Settings; a plain field only so a test can assign it. */
-    var autoRanking: Boolean = true
+    var autoRanking: Boolean = SettingsDefaults.AUTO_RANKING
 
     /** The model put on top of the list for [c], if the person chose one. */
     fun pinned(c: TaskClass): ModelRef? = ModelRef.decode(store.get("pin_${c.name}"))
@@ -842,12 +838,12 @@ class MemorySettings(
 
     /** 103/1.1 Fixed on: "Recreate skill" in Chrome reads Gemini's Skills page as it looks since December 2026. */
     /** 110/1.1 Fixed: never stored and not offered in Settings; a plain field only so a test can assign it. */
-    var geminiSkillsUiV2: Boolean = true
+    var geminiSkillsUiV2: Boolean = SettingsDefaults.GEMINI_SKILLS_UI_V2
 
     /** 14/8.2 The time of the last chat line already written to long-term memory as part of a Talk (epoch ms): later lines are the next talk. */
     var talksWrittenUntil: Long
-        get() = store.get("talks_written_until")?.toLongOrNull() ?: 0L
-        set(v) { store.set("talks_written_until", v.toString()); bump() }
+        get() = state.talksWrittenUntil
+        set(v) { state.talksWrittenUntil = v }
 
     /** 14/8.1 The items a conversation was about, with the time they came up (an item raised, marked, moved or planned): the Talk written for that stretch links to them. The last [MAX_TALK_ABOUT]. */
     fun talkAbout(): List<Pair<String, Long>> = try {
@@ -913,12 +909,12 @@ class MemorySettings(
         set(v) { store.set("working_gap_minutes", v.coerceIn(5, 8 * 60).toString()); bump() }
 
     /** 14/3.2 Fixed on: the first look of the day asks Gemini to refresh the Basics (one "Open Gemini" notification) when they were not written today. */
-    val geminiBasicsMorning: Boolean get() = true
+    val geminiBasicsMorning: Boolean get() = SettingsDefaults.GEMINI_BASICS_MORNING
 
     /** 14/3.2 When the phone last asked Gemini to refresh the Basics (epoch ms, 0 = never): the chat says "Basics refreshed ..." when the record turns out newer than this. */
     var basicsRequestedAt: Long
-        get() = store.get("basics_requested_at")?.toLongOrNull() ?: 0L
-        set(v) { store.set("basics_requested_at", v.toString()); bump() }
+        get() = state.basicsRequestedAt
+        set(v) { state.basicsRequestedAt = v }
 
     /** 10/6.1: the words of a message the model read as a journal entry, waiting for the person to say private, normal or not a journal. JSON, or null when nothing is waiting. */
     var journalAskJson: String?
@@ -962,13 +958,13 @@ class MemorySettings(
 
     /** 30/3.1 The lowest urgency (0 to 3, [Urgency]) that earns a voice: fixed to [SpeakPolicy.DEFAULT_VOICE_FROM]. */
     /** 110/1.1 Fixed: never stored and not offered in Settings; a plain field only so a test can assign it. */
-    var voiceFromUrgency: Int = SpeakPolicy.DEFAULT_VOICE_FROM
+    var voiceFromUrgency: Int = SettingsDefaults.VOICE_FROM_URGENCY
 
     /** 30/3.3 Things due within this many minutes of a wake are raised in that one talk: fixed to [Batch.DEFAULT_WINDOW_MS]. */
-    val batchWindowMinutes: Int get() = (Batch.DEFAULT_WINDOW_MS / 60_000L).toInt()
+    val batchWindowMinutes: Int get() = SettingsDefaults.BATCH_WINDOW_MINUTES
 
     /** 30/3.3 At most this many items are spoken in one talk; the rest are offered: fixed to [Batch.DEFAULT_MAX_SPOKEN]. */
-    val batchMaxItems: Int get() = Batch.DEFAULT_MAX_SPOKEN
+    val batchMaxItems: Int get() = SettingsDefaults.BATCH_MAX_ITEMS
 
     /** 30/3.1 The gate's budget and voice threshold, from the settings above. */
     fun budget() = SpeakPolicy.Budget(perDay = speakBudget, voiceFromUrgency = voiceFromUrgency)
@@ -1015,7 +1011,7 @@ class MemorySettings(
     fun askFallback(): AskWindows.Window? = AskWindows.fallback(askFromHour, askToHour, askPerDay, askPerGo)
 
     /** 40/6.2 How long before an anchor's prerequisites are due the readiness check comes (minutes): fixed to [ReadyChecks.DEFAULT_LEAD_MIN]. */
-    val readyLeadMin: Int get() = ReadyChecks.DEFAULT_LEAD_MIN
+    val readyLeadMin: Int get() = SettingsDefaults.READY_LEAD_MIN
 
     /** 40/6.1 The person's sleep length in hours (0 = not given): with the next morning's anchor it gives the time to sleep by when no `sleep` anchor says it. */
     /** 110/1.2 Derived, no longer chosen on its own. */
@@ -1077,22 +1073,22 @@ class MemorySettings(
     }
 
     /** 40/4.2 After how many unanswered raises Jarvis says the history and asks keep, move or drop: fixed to [Neglect.DEFAULT_THRESHOLD]. */
-    val neglectThreshold: Int get() = Neglect.DEFAULT_THRESHOLD
+    val neglectThreshold: Int get() = SettingsDefaults.NEGLECT_THRESHOLD
 
     /** 40/4.2 When counting pushed-back items began (the `later` changes before it are not counted) and the `later` changes already counted. */
     var neglectStart: Long
-        get() = store.get("neglect_start")?.toLongOrNull() ?: 0L
-        set(v) { store.set("neglect_start", v.toString()); bump() }
+        get() = state.neglectStart
+        set(v) { state.neglectStart = v }
     fun postponedSeen(): Set<String> = stringList(store.get("postponed_seen")).toSet()
     fun addPostponedSeen(ids: Collection<String>) { if (ids.isNotEmpty()) store.set("postponed_seen", stringListJson((postponedSeen() + ids).toList().takeLast(300))) }
 
     /** 40/4.2 What the last Hand over said about neglected items (ids and counts) and when, so the same list is not sent again within three days. */
     var neglectSent: String
-        get() = store.get("neglect_sent").orEmpty()
-        set(v) { store.set("neglect_sent", v); bump() }
+        get() = state.neglectSent
+        set(v) { state.neglectSent = v }
     var neglectSentAt: Long
-        get() = store.get("neglect_sent_at")?.toLongOrNull() ?: 0L
-        set(v) { store.set("neglect_sent_at", v.toString()); bump() }
+        get() = state.neglectSentAt
+        set(v) { state.neglectSentAt = v }
 
     // ---- 30/4 and 30/5: the day's rhythm, the climb and the cards
 
@@ -1101,28 +1097,28 @@ class MemorySettings(
     fun countPlanChange(day: String) = store.set("plan_changes", "$day|${planChangeCount(day) + 1}")
 
     var morningDay: String
-        get() = store.get("morning_day").orEmpty()
-        set(v) { store.set("morning_day", v); bump() }
+        get() = state.morningDay
+        set(v) { state.morningDay = v }
 
     /** 42/1.1 Short pending window while an unlocked MORNING wake is about to fire (epoch ms), debouncing rapid unlocks without burning [morningDay]. */
     var morningPendingUntil: Long
-        get() = store.get("morning_pending_until")?.toLongOrNull() ?: 0L
-        set(v) { store.set("morning_pending_until", if (v > 0L) v.toString() else null); bump() }
+        get() = state.morningPendingUntil
+        set(v) { state.morningPendingUntil = v }
 
     /** 42/3.3 Last delivered band-end check-in key (`"$day:${band.wire}"`), so each band's check-in fires at most once per day. */
     /** 79/2.1 The local "raised" marks of a talk that has not been shown yet. */
     var waitingRaised: Set<String>
-        get() = store.get("waiting_raised").orEmpty().split('\n').filter { it.isNotEmpty() }.toSet()
-        set(v) { store.set("waiting_raised", v.joinToString("\n").ifEmpty { null }); bump() }
+        get() = state.waitingRaised
+        set(v) { state.waitingRaised = v }
 
     var bandEndKey: String
-        get() = store.get("band_end_key").orEmpty()
-        set(v) { store.set("band_end_key", v.ifEmpty { null }); bump() }
+        get() = state.bandEndKey
+        set(v) { state.bandEndKey = v }
 
     /** 30/4.3 The local day the one quiet notification about what waits for Gemini was already posted (or refused) on: at most one a day. */
     var dailyNoticeDay: String
-        get() = store.get("daily_notice_day").orEmpty()
-        set(v) { store.set("daily_notice_day", v); bump() }
+        get() = state.dailyNoticeDay
+        set(v) { state.dailyNoticeDay = v }
 
     /** 30/4.2 The hard deadlines a morning brief already asked about once (item ids): a passed deadline is asked about one time. */
     fun overdueAsked(): Set<String> = stringList(store.get("overdue_asked")).toSet()
@@ -1171,11 +1167,16 @@ class MemorySettings(
     fun reviewsOff(): Set<String> = reviewsOffTest
     internal fun setReviewOff(kind: String, off: Boolean) { reviewsOffTest = reviewsOffTest - kind + (if (off) setOf(kind) else emptySet()) }
 
-    /** 31/6.4 The minute of Sunday the weekly review opens (default [Reviews.WEEKLY_AT_MIN]: 18:00, the slot of "Plan the week on Sunday evenings"). */
+    /** 120/1.1 The ISO day of week (1 = Mon .. 7 = Sun) the weekly review opens (default [Reviews.WEEKLY_DAY]: Sunday). */
+    var reviewWeeklyDay: Int
+        get() = store.get("review_weekly_day")?.toIntOrNull()?.coerceIn(1, 7) ?: Reviews.WEEKLY_DAY
+        set(v) { store.set("review_weekly_day", v.coerceIn(1, 7).toString()); bump() }
+
+    /** 31/6.4 The minute of [reviewWeeklyDay] the weekly review opens (default [Reviews.WEEKLY_AT_MIN]: 18:00, the slot of "Plan the week on Sunday evenings"). */
     var reviewWeeklyAtMin: Int
         get() = store.get("review_weekly_at")?.toIntOrNull()?.coerceIn(0, 23 * 60 + 59) ?: Reviews.WEEKLY_AT_MIN
         set(v) { store.set("review_weekly_at", v.coerceIn(0, 23 * 60 + 59).toString()); bump() }
-    fun reviewConfig() = Reviews.Config(reviewWeeklyAtMin, reviewsOff())
+    fun reviewConfig() = Reviews.Config(reviewWeeklyAtMin, reviewsOff(), reviewWeeklyDay)
 
     /** 31/6.4 The review occurrences ([Reviews.Due.key]) already handed to Gemini, with the time. */
     fun reviewHandled(): Map<String, Long> = stringList(store.get("review_handled")).mapNotNull { e -> e.substringBefore('=', "").takeIf { it.isNotEmpty() }?.let { k -> e.substringAfter('=').toLongOrNull()?.let { k to it } } }.toMap()
@@ -1193,8 +1194,8 @@ class MemorySettings(
 
     /** 30/4.3 When the person last started a hand-off to Gemini themselves (epoch ms, 0 = never): for [HAND_OFF_UNDER_WAY_MS] after it the "Open Gemini" and helper notices are the consequence of what they did and are posted; otherwise they join the Gemini card. */
     var handOffStartedAt: Long
-        get() = store.get("hand_off_started_at")?.toLongOrNull() ?: 0L
-        set(v) { store.set("hand_off_started_at", v.toString()) }
+        get() = state.handOffStartedAt
+        set(v) { state.handOffStartedAt = v }
 
     /** 30/4.3 The helper's and the hand-off's notices that joined the Gemini card instead of being posted (newest last, at most 3). Cleared by the next hand-off. */
     fun geminiCardNotes(): List<String> = stringList(store.get("gemini_card_notes"))
@@ -1258,8 +1259,8 @@ class MemorySettings(
 
     // ---- state the router reads
     var geminiQuotaUntil: Long
-        get() = store.get("gemini_quota_until")?.toLongOrNull() ?: 0L
-        set(v) { store.set("gemini_quota_until", v.toString()) }
+        get() = state.geminiQuotaUntil
+        set(v) { state.geminiQuotaUntil = v }
 
     /**
      * 25/6.3 When the free limit of [p] holds all its models (the library asks, so nothing here names a provider): a day's limit the library found ([holdProvider], kept where Gemini's pause
@@ -1280,7 +1281,7 @@ class MemorySettings(
      * 16/3.3: the inbox wall. Fixed on: the app only adds Captures to the inbox; only Gemini through the skill writes memory.
      */
     /** 110/1.1 Fixed: never stored and not offered in Settings; a plain field only so a test can assign it. */
-    var inboxWall: Boolean = true
+    var inboxWall: Boolean = SettingsDefaults.INBOX_WALL
 
     /** 23/3.1: keep each talk's microphone audio on the phone (`TalkAudio`, 16/3.2). On by default, as before; off, no recording is written. */
     var keepTalkRecordings: Boolean
@@ -1291,16 +1292,16 @@ class MemorySettings(
 
     /** 16/5.1: give the voice the names from memory to listen for (`customVocabulary`). Fixed on. */
     /** 110/1.1 Fixed: never stored and not offered in Settings; a plain field only so a test can assign it. */
-    var voiceVocabulary: Boolean = true
+    var voiceVocabulary: Boolean = SettingsDefaults.VOICE_VOCABULARY
 
     /** 16/5.1: the live model that refused a setup with vocabulary in it ("" when none did): not sent to that model again. */
     var vocabularyRefusedBy: String
-        get() = store.get("vocabulary_refused_by").orEmpty()
-        set(v) { store.set("vocabulary_refused_by", v.ifEmpty { null }); bump() }
+        get() = state.vocabularyRefusedBy
+        set(v) { state.vocabularyRefusedBy = v }
 
     /** 16/6.2: say "N changes ready" (a notification and a line in the chat) after a talk is captured into the inbox. Fixed on. */
     /** 110/1.1 Fixed: never stored and not offered in Settings; a plain field only so a test can assign it. */
-    var changesReadyNotice: Boolean = true
+    var changesReadyNotice: Boolean = SettingsDefaults.CHANGES_READY_NOTICE
 
     /** 16/6.2: the captured talks waiting for the next "file my talks" hand-off, oldest first. */
     fun changesReady(): List<ChangesReady.Ready> = readObjects("changes_ready") {
@@ -1355,18 +1356,15 @@ class MemorySettings(
 
     /** Fixed to 100 items per handover bundle. */
     /** 110/1.1 Fixed: never stored and not offered in Settings; a plain field only so a test can assign it. */
-    var handoverBatchSize: Int = Offload.BATCH_100
+    var handoverBatchSize: Int = SettingsDefaults.HANDOVER_BATCH_SIZE
 
     var lastSplitNotice: String?
-        get() = store.get("last_split_notice")?.takeIf { it.isNotEmpty() }
-        set(v) {
-            store.set("last_split_notice", v?.takeIf { it.isNotEmpty() })
-            bump()
-        }
+        get() = state.lastSplitNotice
+        set(v) { state.lastSplitNotice = v }
 
     /** Fixed on: requests go to Gemini first. */
     /** 110/1.1 Fixed: never stored and not offered in Settings; a plain field only so a test can assign it. */
-    var offloadFirst: Boolean = true
+    var offloadFirst: Boolean = SettingsDefaults.OFFLOAD_FIRST
 
 
     // What waits for Gemini: one tray, copied as one bundle.
@@ -1413,13 +1411,13 @@ class MemorySettings(
 
     /** Plan 68 (#24): Timestamp of last proactive voice nudge about queued In-Tray items (6h cooldown). */
     var lastQueueVoiceNudgeMs: Long
-        get() = store.get("last_queue_voice_nudge_ms")?.toLongOrNull() ?: 0L
-        set(v) { store.set("last_queue_voice_nudge_ms", if (v <= 0L) null else v.toString()); bump() }
+        get() = state.lastQueueVoiceNudgeMs
+        set(v) { state.lastQueueVoiceNudgeMs = v }
 
     /** 86/0.2 When the daily keep-awake write last reached the graph. */
     var lastHeartbeatMs: Long
-        get() = store.get("last_heartbeat_ms")?.toLongOrNull() ?: 0L
-        set(v) { store.set("last_heartbeat_ms", v.toString()) }
+        get() = state.lastHeartbeatMs
+        set(v) { state.lastHeartbeatMs = v }
 
     /** 76/6.3 How much the persona stage moves: `full`, `reduced` (default) or `still`. The system's "remove animations" and Battery Saver force still (`MotionTier.effective`). */
     var stageMotion: com.kbhatiya999.jarvis.core.stage.MotionTier
@@ -1444,24 +1442,24 @@ class MemorySettings(
 
     /** 107/1.1 When Payment mode ends by itself, in epoch milliseconds; 0 means no timer. */
     var paymentUntilMs: Long
-        get() = store.get("payment_until")?.toLongOrNull() ?: 0L
-        set(v) { store.set("payment_until", v.takeIf { it > 0 }?.toString()); bump() }
+        get() = state.paymentUntilMs
+        set(v) { state.paymentUntilMs = v }
 
     /** 107/1.1 What listening was when Payment mode began ("off", "active" or "hyper"), so leaving can offer it back. */
     var paymentSavedListen: String
-        get() = store.get("payment_saved_listen")?.takeIf { it == "active" || it == "hyper" } ?: "off"
-        set(v) { store.set("payment_saved_listen", v.takeIf { it == "active" || it == "hyper" }); bump() }
+        get() = state.paymentSavedListen
+        set(v) { state.paymentSavedListen = v }
 
     /** 107/1.1 The timer ended Payment mode and "Want me back?" has not been answered yet. */
     var paymentOverPending: Boolean
-        get() = store.get("payment_over_pending") == "true"
-        set(v) { store.set("payment_over_pending", if (v) "true" else null); bump() }
+        get() = state.paymentOverPending
+        set(v) { state.paymentOverPending = v }
 
     /** 84/1.1 How long a workspace switch shows the persona: fixed to "quick". */
-    val revealSpeed: String get() = "quick"
+    val revealSpeed: String get() = SettingsDefaults.REVEAL_SPEED
 
     /** 83/1.1 Local search mode: fixed to "auto". */
-    val searchMode: String get() = "auto"
+    val searchMode: String get() = SettingsDefaults.SEARCH_MODE
 
     fun personaPluginPacks(): List<String> = customPersonaPacks() + installedPackPersonas
 

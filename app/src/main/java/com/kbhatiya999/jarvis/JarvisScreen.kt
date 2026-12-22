@@ -56,9 +56,8 @@ fun SpeakUpScreen(vm: JarvisViewModel) {
     var quietOn by remember { mutableStateOf(active.quietHours) }
     var quietRanges by remember { mutableStateOf(active.quietRanges) }
     var privateAloud by remember { mutableStateOf(active.privateAloud) }
-    var ifCannot by remember { mutableStateOf(active.ifCannotSpeak) }
-    var morning by remember { mutableStateOf(active.morningPlan) }
-    var evening by remember { mutableStateOf(active.eveningLookBack) }
+    var reviewDay by remember { mutableStateOf(settings.reviewWeeklyDay) }
+    var reviewHour by remember { mutableStateOf(settings.reviewWeeklyAtMin / 60) }
 
     // Minimal proactive & quiet-hours core; limits, ask windows, stats, and cooldowns live on CoachingLimitsScreen.
     Page("Quiet & voice", onBack = { vm.closeScreen() }) {
@@ -80,24 +79,19 @@ fun SpeakUpScreen(vm: JarvisViewModel) {
             }
         }
 
-        Group("Looking around") {
-            PrefSwitch(
-                "Morning brief",
-                if (morning) "The first time you unlock the phone after quiet hours, Jarvis gives the day: routines, what is urgent, what passed, what was kept aside" else "Off: no brief when you unlock",
-                morning,
-                below = if (morning) ({ PreflightInlineWarning(com.kbhatiya999.jarvis.core.memory.Preflight.Target.PROACTIVE_SUBSETTING, gate) }) else null,
-            ) { morning = it; active.morningPlan = it }
-            PrefSwitch(
-                "Evening look-back",
-                if (evening) "At ${"%02d:%02d".format(active.eveningHour, active.eveningMinute)}, how the day went" else "Off",
-                evening,
-                last = false,
-                below = if (evening) ({ PreflightInlineWarning(com.kbhatiya999.jarvis.core.memory.Preflight.Target.PROACTIVE_SUBSETTING, gate) }) else null,
-            ) { evening = it; active.eveningLookBack = it; memory.planNextWake() }
+        Group("Weekly review") {
             GroupDetail {
-                Text("Look around every", color = look.text)
-                PrefChoice(listOf(2, 3, 4, 6, 8).map { it to "$it h" }, settings.floorHours.takeIf { it in listOf(2, 3, 4, 6, 8) } ?: -1) { settings.floorHours = it; memory.planNextWake() }
-                Hint("Not a limit: how often Jarvis checks what it knows when nothing is planned. Each look is a model request.")
+                Text("Weekly review day", color = look.text)
+                PrefChoice(
+                    listOf(1 to "Mon", 2 to "Tue", 3 to "Wed", 4 to "Thu", 5 to "Fri", 6 to "Sat", 7 to "Sun"),
+                    reviewDay,
+                ) { reviewDay = it; settings.reviewWeeklyDay = it }
+                Text("Weekly review time", color = look.text)
+                HourPicker(reviewHour) { h ->
+                    reviewHour = h
+                    settings.reviewWeeklyAtMin = h * 60
+                }
+                Hint("Opens at the chosen day and hour (default Sunday 18:00) and waits until noon the next day.")
             }
         }
 
@@ -106,9 +100,7 @@ fun SpeakUpScreen(vm: JarvisViewModel) {
                 Text("Private things out loud", color = look.text)
                 PrefChoice(listOf(ActiveMode.PRIVATE_HEADPHONES to "Headphones only", ActiveMode.PRIVATE_ALWAYS to "Always", ActiveMode.PRIVATE_NEVER to "Never"), privateAloud) { privateAloud = it; active.privateAloud = it }
                 Hint("A talk about a private thing that stays off the speaker arrives as a notification that does not show what it is about.")
-                Text("If it cannot speak right now", color = look.text)
-                PrefChoice(listOf(ActiveMode.CANNOT_NOTIFY to "Notify me", ActiveMode.CANNOT_WAIT to "Wait", ActiveMode.CANNOT_DROP to "Drop it"), ifCannot) { ifCannot = it; active.ifCannotSpeak = it }
-                Hint("Do Not Disturb, silent mode and a ringing phone always hold it back. That is not a setting.")
+                Hint("If Jarvis cannot speak right now, it posts a notification. Do Not Disturb, silent mode and a ringing phone always hold it back.")
             }
         }
 
@@ -188,7 +180,6 @@ fun TalkingScreen(vm: JarvisViewModel) {
     val context = LocalContext.current
     val active = vm.jarvis.active
     vm.jarvis.memory.settings.live()
-    var minBattery by remember { mutableStateOf(active.wakeMinBattery) }
     // 72/1.3 Observe live accessibility state instead of reading once on resume.
     val watcherOn = rememberA11yOn()
 
@@ -207,11 +198,7 @@ fun TalkingScreen(vm: JarvisViewModel) {
 
         // ---- reaching it
         Group("Waking Jarvis by voice") {
-            GroupNote("Offline, on the phone; nothing leaves it. It rests in quiet hours, and on a low battery unless charging. Only the word “Jarvis” wakes it; after it, say anything.")
-            if (vm.wakeMode == ActiveMode.WAKE_ALWAYS) GroupDetail {
-                Text("Rest below this battery", color = look.text)
-                PrefChoice(listOf(0, 15, 20, 30, 50).map { it to if (it == 0) "Never" else "$it%" }, listOf(0, 15, 20, 30, 50).minBy { kotlin.math.abs(it - minBattery) }) { minBattery = it; active.wakeMinBattery = it; ActiveModeService.refreshWake(context) }
-            }
+            GroupNote("Offline, on the phone; nothing leaves it. It rests in quiet hours, and below 20% battery unless charging. Only the word “Jarvis” wakes it; after it, say anything.")
             PrefRow("Start talks from the background", if (watcherOn) "Jarvis accessibility is allowed" else "Needs Jarvis accessibility permission", onClick = { openAccessibilitySettings(context) }) {
                 Chip(if (watcherOn) "Allowed" else "Allow", if (watcherOn) ChipKind.Ok else ChipKind.Warn)
             }
