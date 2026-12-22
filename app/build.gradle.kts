@@ -59,6 +59,7 @@ android {
     }
     packaging {
         jniLibs {
+            // 111/1.33 only x86 still carries a second libonnxruntime.so (arm64 is statically linked); keep the build merging
             pickFirsts += "**/libonnxruntime.so"
         }
     }
@@ -86,12 +87,12 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.5.1")
     implementation("androidx.window:window:1.3.0")
     // 111/1.8 On-device voice converter runtime (models are pushed separately, never bundled in the APK).
-    // 111/1.11 Bumped to 1.28.0 so the Java API matches sherpa-onnx 2.0.4's bundled libonnxruntime 1.28.2.
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.28.0")
+    // 111/1.33 Two ONNX Runtime copies clashed (OrtGetApiBase not found); sherpa-onnx now comes statically linked, so this one is the only libonnxruntime.so.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     // 111/1.31 Local sherpa-onnx AAR (git-ignored; download instructions in docs/handover/111-say-it.md 1.31).
-    val sherpaAar = file("../third_party/sherpa/sherpa-onnx-2.0.4.aar")
+    val sherpaAar = file("../third_party/sherpa/sherpa-onnx-static-link-onnxruntime-2.0.4.aar")
     if (!sherpaAar.exists()) {
-        throw GradleException("Missing third_party/sherpa/sherpa-onnx-2.0.4.aar: see docs/handover/111-say-it.md 1.31")
+        throw GradleException("Missing third_party/sherpa/sherpa-onnx-static-link-onnxruntime-2.0.4.aar: see docs/handover/111-say-it.md 1.31")
     }
     implementation(files(sherpaAar))
 }
