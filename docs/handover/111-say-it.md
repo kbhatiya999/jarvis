@@ -435,3 +435,18 @@ Measured on 2026-12-22 on the Reference page (Step 5, "Measure my latest output"
 7. **If it is still unclear:** the limit is the 64 MB model and the synthetic teacher. Options: a larger Piper base, or a better teacher voice.
 
 Success test for each round: pitch within 1 st, range within 2 st, pause share within 3 points, and 3 to 6 kHz at least 1.2%. Nothing was changed in code for this section.
+
+## 1.42 De-reverb reference and round 2 result, cited as 111/1.42
+
+- **Reference:** `voice/dereverb_reference.py` (task `tilt:studio-dereverb-reference`) runs the UVR De-Reverb model (58,928,133 bytes, `models/audio-cleanup/`) on `reference_clean.wav` and writes `reference_clean_dereverb.wav`. The measuring reference is now the de-reverbed file; the earlier file is kept as `reference_clean_original.wav`. Measured effect: background floor about 3 dB lower, other numbers unchanged.
+- **Round 2 (tuned2: pitch +5, pauses capped at 0.3 s), 44 reference words, same measuring script for all three:**
+
+| | Reference | Round 1 | Round 2 |
+|---|---|---|---|
+| Median pitch | 182 Hz | 242 Hz | 202 Hz |
+| Pitch range | 6.7 st | 9.8 st | 9.0 st |
+| Pause share | 8.1% | 16.7% | 15.1% |
+| Energy 3 to 6 kHz | 1.9% | 0.4% | 0.5% |
+| Energy below 300 Hz | 27.1% | 18.2% | 17.2% |
+
+- **Reading:** pitch moved most of the way (+4.7 st to +1.8 st off). Pitch range, pauses, thin body and dull consonants barely moved, so they come from the clips' source, not from pitch alone. Next round: treble lift on the clips, pitch +3, steadier input style, medium lines.
