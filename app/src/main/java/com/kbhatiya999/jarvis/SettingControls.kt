@@ -312,35 +312,6 @@ internal object SettingCatalog {
                 if (emails.size > 1) ChoiceRow("Use another saved email", null, emails.map { it to it }, settings.webEmail().orEmpty(), last = true) { settings.googleEmail = it }
             }
         },
-        SettingEntry("gemini-fill", "Gemini", "Fill Gemini for me", GEMINI) { vm, last ->
-            val settings = vm.jarvis.memory.settings.live()
-            val gate = rememberPreflightGate(vm)
-            ChoiceRow(
-                "Fill Gemini for me",
-                "Experimental (Gemini app & Chrome). After Jarvis opens Gemini: type what you handed over into the chat, and press send if you choose.",
-                listOf("off" to "Paste myself", "type" to "Type it, I send", "send" to "Type and send"),
-                settings.geminiFillMode,
-                last,
-                below = if (settings.geminiFillMode != "off") ({ PreflightInlineWarning(Preflight.Target.GEMINI_FILL, gate) }) else null,
-            ) { mode ->
-                if (mode == "off") settings.geminiFillMode = mode
-                else gate.checkAndApply(Preflight.Target.GEMINI_FILL) { settings.geminiFillMode = mode }
-            }
-        },
-        SettingEntry("gemini-in-browser", "Gemini", "Open Gemini in the browser", GEMINI) { vm, last ->
-            val settings = vm.jarvis.memory.settings.live()
-            val gate = rememberPreflightGate(vm)
-            PrefSwitch(
-                "Open Gemini in the browser",
-                if (settings.handOffInBrowser) "On: a hand-off opens Gemini on the web as ${settings.googleEmail.ifBlank { "your browser's account" }}" else "Off: a hand-off opens the Gemini app, which uses the account signed in inside it",
-                settings.handOffInBrowser,
-                last,
-                below = if (!settings.handOffInBrowser) ({ PreflightInlineWarning(Preflight.Target.GEMINI_IN_APP, gate) }) else null,
-            ) { want ->
-                if (want) settings.handOffInBrowser = true
-                else gate.checkAndApply(Preflight.Target.GEMINI_IN_APP) { settings.handOffInBrowser = false }
-            }
-        },
     )
 
     private val byId = all.associateBy { it.id }

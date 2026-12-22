@@ -99,8 +99,6 @@ class Tools internal constructor(private val jarvis: Jarvis) : VoiceTools {
                 "message" to "The message to deliver, written for the other person."),
             fn(SET_LISTEN_MODE, "Change how the phone listens for Jarvis (off, active, or hyper).",
                 "mode" to "off, active or hyper."),
-            fn(SET_GEMINI_TARGET, "Switch Gemini hand-off target between app and web (it does not open Gemini or hand anything over).",
-                "target" to "app or web."),
             fn(SET_PERSONA_PLUGIN, "Switch Jarvis's active persona plugin (e.g. \"turn on MJ mode\", \"Martin James mode\", \"turn off MJ mode\", \"default persona\", or \"switch persona to ...\").",
                 "persona" to "Persona id, display name, or trigger phrase (e.g. 'mj', 'Martin James', 'default')."),
             fn(STAY_SILENT, "Say nothing when speech was not addressed to Jarvis (TV, other people, background noise)."),
@@ -235,22 +233,6 @@ class Tools internal constructor(private val jarvis: Jarvis) : VoiceTools {
                             ListenMode.HYPER -> "Done: hyper mode is on, the phone listens for the name all the time."
                         })
                 })
-            }
-            SET_GEMINI_TARGET -> {
-                val said = args.str("target").trim().lowercase()
-                val web = when {
-                    "google.com" in said -> true
-                    said.removePrefix("gemini").trim() in setOf("web", "browser", "website") -> true
-                    said.removePrefix("gemini").trim() in setOf("app", "application", "phone") -> false
-                    else -> null
-                }
-                reply(
-                    if (web == null) error("The targets are app and web. Ask which they want. Nothing changed.")
-                    else {
-                        jarvis.memory.settings.handOffInBrowser = web
-                        ok(if (web) "Done: Gemini opens on the web (gemini.google.com) from now on." else "Done: Gemini opens in the Gemini app from now on.")
-                    },
-                )
             }
             SET_PERSONA_PLUGIN -> {
                 val query = args.str("persona")
@@ -399,9 +381,6 @@ class Tools internal constructor(private val jarvis: Jarvis) : VoiceTools {
 
         /** Off, active or hyper mode, asked for by voice (15/3.1): a free call, no model behind it. */
         const val SET_LISTEN_MODE = "set_listen_mode"
-
-        /** Which Gemini Jarvis uses, the app or the web, asked for by voice (15/3.2): a free call. */
-        const val SET_GEMINI_TARGET = "set_gemini_target"
 
         /** Plan 75 (#32): Switch active persona plugin (built-in or imported) via voice. */
         const val SET_PERSONA_PLUGIN = "set_persona_plugin"

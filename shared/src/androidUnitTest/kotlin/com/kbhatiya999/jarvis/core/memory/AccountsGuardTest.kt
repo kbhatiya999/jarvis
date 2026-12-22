@@ -35,7 +35,7 @@ class AccountsGuardTest {
 
     @Test fun theGeminiEmailIsTypedInItsEssentialsRow() {
         val catalog = code("SettingControls.kt")
-        val entry = catalog.substring(catalog.indexOf("SettingEntry(\"gemini-account\""), catalog.indexOf("SettingEntry(\"gemini-in-browser\""))
+        val entry = catalog.substring(catalog.indexOf("SettingEntry(\"gemini-account\""))
         assertTrue("OutlinedTextField" in entry && "addGoogleEmail(email)" in entry && "isEmail(email)" in entry, "an email field that validates and saves")
     }
 
@@ -52,9 +52,9 @@ class AccountsGuardTest {
     @Test fun aWrongOrUnreadableAccountSendsNothingAndComesBack() {
         val watcher = code("GeminiAccountWatcher.kt")
         assertTrue("if (r.stop != null) comeBack()" in watcher && "FLAG_ACTIVITY_REORDER_TO_FRONT" in watcher && "MainActivity::class.java" in watcher, "a stop brings Jarvis back")
-        assertTrue("r.steps.removeAll { it in SENDING }" in watcher && "Step.SEND, Step.WAIT_REPLY, Step.READ_REPLY, Step.SPEAK, Step.LIVE" in watcher, "nothing that sends or speaks survives an unreadable account")
-        assertTrue("sendUnreadable = r.sendUnreadable" in watcher && "COPIED" in watcher, "the setting reaches the decision, and the stop says the request is still copied")
-        assertTrue("sendUnreadable()" in code("GeminiHandOff.kt") && "geminiSendUnreadable" in code("AndroidPlatform.kt"), "the app run is given the setting")
+        assertTrue("r.steps.removeAll { it in SENDING }" in watcher && "setOf(Step.SEND, Step.LIVE)" in watcher, "nothing that sends survives an unreadable account")
+        assertTrue("GeminiDrive.afterCheck(" in watcher && "COPIED" in watcher, "the stop says the request is still copied")
+        assertTrue("checkAccount = true" in code("GeminiHandOff.kt"), "the app run always checks the account")
         assertTrue("Jarvis never sends when it cannot read which account Gemini is on." in code("GeminiAutomationScreen.kt"), "the screen states the fixed rule")
     }
 
@@ -86,10 +86,7 @@ class AccountsGuardTest {
 
     @Test fun automationAndVoiceTogglesUsePreflightGatesAndAppOnlyLabels() {
         val controls = code("SettingControls.kt")
-        for (target in listOf(
-            "Target.HYPER_MODE",
-            "Target.GEMINI_FILL",
-        )) assertTrue(target in controls, "SettingControls wires $target pre-flight gate")
+        assertTrue("Target.HYPER_MODE" in controls, "SettingControls wires Target.HYPER_MODE pre-flight gate")
         val auto = code("GeminiAutomationScreen.kt")
         assertTrue("Gemini app only" in auto, "GeminiAutomationScreen groups app-only note under Gemini app only")
         val activeSwitch = code("ActiveSwitch.kt")

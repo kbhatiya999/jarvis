@@ -218,12 +218,12 @@ private fun SyncCards(vm: JarvisViewModel) {
             if ((ws?.unsortedJournal ?: 0) > 0) queue("sort the journal", memory.isQueued(Memory.JOURNAL_SORT_REQUEST)) { note = memory.sortJournalInGemini(open = false) }
             queue("refresh the basics", memory.isQueued(Basics.REQUEST)) { note = memory.refreshBasicsFromGemini(open = false) }
         }
-        val launch = { target: GeminiTarget, copyOnly: Boolean ->
+        val launch = {
             if (!handing) {
                 handing = true
                 scope.launch {
                     note = try {
-                        memory.handOffBacklog(target, copyOnly = copyOnly)
+                        memory.handOffBacklog(GeminiTarget.DEFAULT)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -234,9 +234,7 @@ private fun SyncCards(vm: JarvisViewModel) {
             }
         }
         LivingButtons {
-            LivingButton(if (handing) "Handing over..." else "Open App", primary = true) { launch(GeminiTarget.APP, false) }
-            LivingButton("Open Web") { launch(GeminiTarget.WEB, false) }
-            LivingButton("Copy") { launch(GeminiTarget.DEFAULT, true) }
+            LivingButton(if (handing) "Handing over..." else "Hand over", primary = true) { launch() }
             LivingButton("What this does") { help = !help }
         }
         if (help) HandOverHelp.LINES.forEach { small(it) }

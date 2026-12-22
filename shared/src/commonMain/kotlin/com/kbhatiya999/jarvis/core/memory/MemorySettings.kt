@@ -151,14 +151,6 @@ class MemorySettings(
     /** The email Gemini pages open as, or null for the browser's own account. */
     fun webEmail(): String? = googleEmail.takeIf { GeminiLinks.isEmail(it) }
 
-    /**
-     * A hand-off opens Gemini in the **browser**, as the default Google user ([webEmail]), instead of the Gemini app: on unless the person turned it off. The app follows the Google
-     * account signed in inside it, which may not be the one that holds the skill; the browser address carries the email.
-     */
-    var handOffInBrowser: Boolean
-        get() = store.get("handoff_in_browser") != "false"
-        set(v) { store.set("handoff_in_browser", v.toString()); bump() }
-
     /** The user says the memory connector is added in the Gemini app (the app cannot see it). */
     var connectorAdded: Boolean
         get() = store.get("connector_added") == "true"
@@ -852,9 +844,6 @@ class MemorySettings(
     /** 110/1.1 Fixed: never stored and not offered in Settings; a plain field only so a test can assign it. */
     var geminiSkillsUiV2: Boolean = true
 
-    /** 13/5.1 Fixed off: Jarvis does not read Gemini's answer back from the page. */
-    val geminiReadReply: Boolean get() = false
-
     /** 14/8.2 The time of the last chat line already written to long-term memory as part of a Talk (epoch ms): later lines are the next talk. */
     var talksWrittenUntil: Long
         get() = store.get("talks_written_until")?.toLongOrNull() ?: 0L
@@ -923,9 +912,6 @@ class MemorySettings(
         get() = store.get("working_gap_minutes")?.toIntOrNull()?.coerceIn(5, 8 * 60) ?: ReminderFollowUp.WORKING_GAP_MIN
         set(v) { store.set("working_gap_minutes", v.coerceIn(5, 8 * 60).toString()); bump() }
 
-    /** 14/10.2 Fixed off: when the Gemini app's account cannot be read the helper types the request but does not press send or speak. */
-    val geminiSendUnreadable: Boolean get() = false
-
     /** 14/3.2 Fixed on: the first look of the day asks Gemini to refresh the Basics (one "Open Gemini" notification) when they were not written today. */
     val geminiBasicsMorning: Boolean get() = true
 
@@ -933,14 +919,6 @@ class MemorySettings(
     var basicsRequestedAt: Long
         get() = store.get("basics_requested_at")?.toLongOrNull() ?: 0L
         set(v) { store.set("basics_requested_at", v.toString()); bump() }
-
-    /** 13/6.3 Fixed off: Jarvis types instead of starting Gemini Live to speak the request aloud. */
-    val geminiSpeakForMe: Boolean get() = false
-
-    /** 11/3.1: what Jarvis does in the Gemini app once it opens it: `off` (the person pastes), `type` (types it, the person taps send) or `send` (default). Needs the "Jarvis Gemini helper" accessibility service. */
-    var geminiFillMode: String
-        get() = store.get("gemini_fill")?.takeIf { it in setOf("off", "type", "send") } ?: "send"
-        set(v) { store.set("gemini_fill", v); bump() }
 
     /** 10/6.1: the words of a message the model read as a journal entry, waiting for the person to say private, normal or not a journal. JSON, or null when nothing is waiting. */
     var journalAskJson: String?

@@ -13,10 +13,6 @@ object Preflight {
         ACCESSIBILITY("Accessibility — Jarvis"),
         SPEECH_MODEL("Offline speech model (40 MB)"),
         ACTIVE_MODE("Active mode service"),
-        ENABLE_TYPING("Fill Gemini for me"),
-        ENABLE_SEND_OR_SPEAK("Type and send / Speak in Live"),
-        DISABLE_SPEAK_FOR_ME("Speak for me in Gemini Live"),
-        USE_GEMINI_APP("Use Gemini Android app"),
         GEMINI_APP_INSTALL("Gemini Android app"),
         GOOGLE_EMAIL("Google email"),
         GEMINI_CONNECTOR("Jarvis Memory Connector"),
@@ -38,10 +34,7 @@ object Preflight {
         val wakeModelReady: Boolean,
         val activeRunning: Boolean,
         val proactiveEnabled: Boolean,
-        val handOffInBrowser: Boolean,
         val geminiAppInstalled: Boolean,
-        val fillMode: String,
-        val speakForMe: Boolean,
         val hasGoogleEmail: Boolean,
         val connectorAdded: Boolean,
         val skillAdded: Boolean,
@@ -55,11 +48,7 @@ object Preflight {
         REACH_OUT_LOUD("Speak out loud"),
         REACH_NOTIFICATION("Notify me"),
         PROACTIVE_SUBSETTING("Proactive rule"),
-        GEMINI_IN_APP("Use Gemini Android app"),
         GEMINI_FILL("Fill Gemini for me"),
-        GEMINI_READ_REPLY("Bring Gemini's answer back"),
-        GEMINI_SPEAK_FOR_ME("Speak in Gemini Live (Gemini app only)"),
-        GEMINI_SEND_UNREADABLE("Send even if account unreadable (Gemini app only)"),
         CHANGES_READY_NOTICE("Changes ready notification"),
     }
 
@@ -118,37 +107,8 @@ object Preflight {
                 if (!s.notificationsEnabled) add(Item(Fix.NOTIFICATIONS, hard = false, "Allow notifications so alerts aren't hidden by Android."))
             }
 
-            Target.GEMINI_IN_APP -> {
-                if (!s.geminiAppInstalled) add(Item(Fix.GEMINI_APP_INSTALL, hard = true, "Gemini Android app is not installed; hand-offs must stay on Chrome web."))
-            }
-
             Target.GEMINI_FILL -> {
                 if (!s.accessibilityEnabled) add(Item(Fix.ACCESSIBILITY, hard = true, "Turn on \"Jarvis\" in Accessibility to fill Gemini automatically."))
-                addGeminiSetupRecommendations(s)
-            }
-
-            Target.GEMINI_READ_REPLY -> {
-                if (!s.accessibilityEnabled) add(Item(Fix.ACCESSIBILITY, hard = true, "Turn on \"Jarvis\" in Accessibility to read replies back."))
-                if (s.fillMode == "off") add(Item(Fix.ENABLE_TYPING, hard = true, "Set \"Fill Gemini for me\" to Type or Type & send so a message is filled first."))
-                if (!s.handOffInBrowser && s.speakForMe) add(Item(Fix.DISABLE_SPEAK_FOR_ME, hard = true, "Turn off \"Speak for me in Gemini Live\" (Gemini Live voice doesn't return text answers)."))
-                if (!s.notificationsEnabled) add(Item(Fix.NOTIFICATIONS, hard = true, "Allow notifications so Jarvis can notify you when Gemini's answer arrives."))
-                addGeminiSetupRecommendations(s)
-            }
-
-            Target.GEMINI_SPEAK_FOR_ME -> {
-                if (!s.accessibilityEnabled) add(Item(Fix.ACCESSIBILITY, hard = true, "Turn on \"Jarvis\" in Accessibility."))
-                if (s.handOffInBrowser) add(Item(Fix.USE_GEMINI_APP, hard = true, "Gemini app only: turn off \"Open Gemini in the browser\" to start Gemini Live in the app."))
-                if (!s.geminiAppInstalled) add(Item(Fix.GEMINI_APP_INSTALL, hard = true, "Gemini Android app is not installed on this phone."))
-                addGeminiSetupRecommendations(s)
-            }
-
-            Target.GEMINI_SEND_UNREADABLE -> {
-                if (!s.accessibilityEnabled) add(Item(Fix.ACCESSIBILITY, hard = true, "Turn on \"Jarvis\" in Accessibility."))
-                if (s.handOffInBrowser) add(Item(Fix.USE_GEMINI_APP, hard = true, "Gemini app only: turn off \"Open Gemini in the browser\" to apply this to the Gemini app."))
-                if (!s.geminiAppInstalled) add(Item(Fix.GEMINI_APP_INSTALL, hard = true, "Gemini Android app is not installed on this phone."))
-                if (s.fillMode != "send" && !s.speakForMe) {
-                    add(Item(Fix.ENABLE_SEND_OR_SPEAK, hard = true, "Only applies when \"Type and send\" or \"Speak for me in Gemini Live\" is active."))
-                }
                 addGeminiSetupRecommendations(s)
             }
 

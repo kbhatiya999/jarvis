@@ -426,7 +426,7 @@ internal fun Memory.archiveStaleItemsImpl(items: List<com.kbhatiya999.jarvis.cor
         if (liveSync != null) lastHandOffSyncVersion = liveSync
     }
     host.prepareForLaunch()
-    return if (settings.handOffInBrowser) host.dispatchOnWeb(composed, autoReturn = true) else host.dispatchHandOff(composed, interactive = true, target = GeminiTarget.DEFAULT, autoReturn = true)
+    return host.dispatchHandOff(composed, interactive = true, target = GeminiTarget.DEFAULT, autoReturn = true)
 }
 
 /** Small Win #5 + #7: Composes a `@jarvis` update for complex/nuanced [item], marks converted, and launches Chrome with `autoReturn = true`. */
@@ -450,7 +450,7 @@ internal fun Memory.dispatchAttentionFixImpl(item: AttentionItem, decision: Stri
     jarvis.chats.note(Message.ROUTE, "quick-fix dispatched · ${item.code ?: item.title.ifBlank { item.itemId }} · $clean")
     scheduleFollowUp()
     JarvisLog.i("Attention", "quick-fix dispatch ${item.key} (${composed.length} chars)")
-    return if (settings.handOffInBrowser) host.dispatchOnWeb(composed, autoReturn = true) else host.dispatchHandOff(composed, interactive = true, target = GeminiTarget.DEFAULT, autoReturn = true)
+    return host.dispatchHandOff(composed, interactive = true, target = GeminiTarget.DEFAULT, autoReturn = true)
 }
 
 /** Small Win #7 + Quick Win Patch: Dispatches deterministic `essential` button taps in `ReviewScreen` safely through Gemini (`autoReturn = true`, respecting `inboxWall`). */

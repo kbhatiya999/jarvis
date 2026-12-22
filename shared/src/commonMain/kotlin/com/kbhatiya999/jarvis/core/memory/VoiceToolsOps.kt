@@ -393,7 +393,7 @@ internal fun Memory.finishRantAndHandOffImpl(
                 if (liveSync != null) lastHandOffSyncVersion = liveSync
                 onPrepareGeminiLaunch?.invoke()
                 host.prepareForLaunch()
-                if (settings.handOffInBrowser) host.dispatchOnWeb(composed, autoReturn = true) else host.dispatchHandOff(composed, interactive = true, target = GeminiTarget.DEFAULT, autoReturn = true)
+                host.dispatchHandOff(composed, interactive = true, target = GeminiTarget.DEFAULT, autoReturn = true)
             } else {
                 addToTray(composed, Source.VOICE, "rant mode: verbatim capture ready", listOf("kept verbatim ($segCount segments)"), capId)
                 copyWaiting(interactive = false)
@@ -492,7 +492,7 @@ internal fun Memory.handToGeminiFromVoiceImpl(topic: String, talk: com.kbhatiya9
                     if (waitLeft > 0L) kotlinx.coroutines.delay(waitLeft)
                     onPrepareGeminiLaunch?.invoke()
                     host.prepareForLaunch()
-                    if (settings.handOffInBrowser) host.dispatchOnWeb(composed, autoReturn = true) else host.dispatchHandOff(composed, interactive = true, target = GeminiTarget.DEFAULT, autoReturn = true)
+                    host.dispatchHandOff(composed, interactive = true, target = GeminiTarget.DEFAULT, autoReturn = true)
                 } else {
                     addToTray(composed, Source.VOICE, "attention: auto-dispatch queued", emptyList(), id)
                     copyWaiting(interactive = false)

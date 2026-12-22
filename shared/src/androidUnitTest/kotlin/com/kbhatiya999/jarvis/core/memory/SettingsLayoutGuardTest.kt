@@ -58,7 +58,7 @@ class SettingsLayoutGuardTest {
         val hub = body(code("SettingsHubs.kt"), "GeminiAccountsHubScreen")
         assertTrue("\"gemini-connector\"" in hub && "\"gemini-skill\"" in hub && "\"gemini-automation\"" in hub && "\"google-account\"" in hub, "Connector, Skill, Automation and the Google accounts sit on Gemini & accounts")
         val automation = body(code("GeminiAutomationScreen.kt"), "GeminiAutomationScreen")
-        assertTrue("\"Jarvis accessibility\"" in automation && "SettingRow(\"gemini-fill\", vm" in automation, "GeminiAutomationScreen holds Jarvis accessibility and automation toggles")
+        assertTrue("\"Jarvis accessibility\"" in automation && "SettingRow(\"gemini-fill\"" !in automation, "GeminiAutomationScreen holds Jarvis accessibility and no removed fill-mode choice")
     }
 
     @Test fun everyScreenCanBeReachedAndEveryLinkLeadsToAScreen() {

@@ -46,15 +46,13 @@ class GeminiAccountWatcher : AccessibilityService() {
     /** 103/1.3 One piece of a batch: [phase] 1 deletes the skill, 2 creates it, 0 does both (a single recreate). */
     class SkillJob(val spec: SkillSpec, val phase: Int)
 
-    private class Run(val steps: ArrayDeque<Step>, val prompt: String?, val expected: String?, var until: Long, val web: Boolean = false, val switchAccount: Boolean = false, val sendUnreadable: Boolean = true, val skill: SkillSpec? = null, val auraLogin: Boolean = false, val autoReturn: Boolean = false, val skillUiV2: Boolean = true, val queue: ArrayDeque<SkillJob> = ArrayDeque(), val batchTotal: Int = 1, val batchLog: ArrayList<Pair<String, String>> = ArrayList(), val phase: Int = 0, val skip: HashSet<String> = HashSet(), val checkNames: List<String>? = null) {
+    private class Run(val steps: ArrayDeque<Step>, val prompt: String?, val expected: String?, var until: Long, val web: Boolean = false, val switchAccount: Boolean = false, val skill: SkillSpec? = null, val auraLogin: Boolean = false, val autoReturn: Boolean = false, val skillUiV2: Boolean = true, val queue: ArrayDeque<SkillJob> = ArrayDeque(), val batchTotal: Int = 1, val batchLog: ArrayList<Pair<String, String>> = ArrayList(), val phase: Int = 0, val skip: HashSet<String> = HashSet(), val checkNames: List<String>? = null) {
         val results = ArrayList<Result>()
         var stepSince = 0L
         var tapped = 0L
         var accountLine: String? = null
         /** 13/3: why the run stopped early (a wrong account), said instead of the rest. */
         var stop: String? = null
-        /** 13/3.2: Gemini's finished answer, shown in the chat when the run ends. */
-        var reply: String? = null
         var skipLogged = false
         var filledAt = 0L
         var pageAt = 0L
@@ -63,7 +61,6 @@ class GeminiAccountWatcher : AccessibilityService() {
         var keyboardHiddenAt = 0L
         var sentAt = 0L
         var sendTries = 0
-        val watch = GeminiDrive.ReplyWatch()
         var newChatTapped = 0L
         var taskTappedAt = 0L
         var panelLogged = false
@@ -71,9 +68,6 @@ class GeminiAccountWatcher : AccessibilityService() {
         var expandedAt = 0L
         var switched = false
         var liveAt = 0L
-        /** 13/6.3: null until the phone's voice is asked to speak; then the result once it finished. */
-        var spoke: Result? = null
-        var speaking = false
         /** 54/1.2 Skill delete/recreate sub-step state. */
         var skillMoreTappedAt = 0L
         var skillMenuScrollAt = 0L
@@ -192,13 +186,9 @@ class GeminiAccountWatcher : AccessibilityService() {
         if (r.web && !onExpectedPage) { skip(r, if (r.auraLogin) "not an Aura sign-in page" else "not the Gemini page"); return }
         r.skipLogged = false
         val next = r.steps.firstOrNull() ?: run { finish(r, false); return }
-        if (r.stepSince == 0L) {
-            r.stepSince = now
-            if (next == Step.WAIT_REPLY) r.until = maxOf(r.until, now + REPLY_WAIT_MS) // an answer can take a while
-        }
+        if (r.stepSince == 0L) r.stepSince = now
         var result = when (next) {
             Step.NEW_CHAT -> newChatStep(root, r, now)
-            Step.SPEAK -> speakStep(r, now)
             Step.SWITCH_TASK -> if (r.web) webSwitchToTask(root, r, now) else switchToTask(root)
             Step.FILL -> if (r.web) { if (now - r.pageAt < FILL_DELAY_MS) null else webFill(root, r, now) } else fill(root, r, now)
             Step.SEND -> webSend(root, r, now)
@@ -206,8 +196,6 @@ class GeminiAccountWatcher : AccessibilityService() {
             Step.MIC -> micStep(root, r, now)
             Step.CHECK_ACCOUNT -> if (r.web) readPageAccount(root, r) else checkAccount(root, r, now)
             Step.WAIT_PAGE -> if (webComposer(root) != null) Result(Step.WAIT_PAGE, true) else null
-            Step.WAIT_REPLY -> waitReply(root, r, now)
-            Step.READ_REPLY -> readReply(r)
             Step.WAIT_SKILLS_PAGE -> waitSkillsPage(root, r, now)
             Step.DELETE_SKILL -> deleteSkillStep(root, r, now)
             Step.OPEN_CREATE_SKILL -> openCreateSkillStep(root, r, now)
@@ -219,9 +207,7 @@ class GeminiAccountWatcher : AccessibilityService() {
         }
         val limit = when (next) {
             Step.WAIT_PAGE, Step.WAIT_SKILLS_PAGE, Step.WAIT_AURA_PAGE -> PAGE_MS
-            Step.WAIT_REPLY -> REPLY_WAIT_MS
             Step.CHECK_ACCOUNT -> ACCOUNT_MS
-            Step.SPEAK -> SPEAK_MS
             Step.SWITCH_TASK -> if (r.web) TASK_SWITCH_MS else STEP_MS
             Step.OPEN_CREATE_SKILL -> if (r.skillUiV2) SKILL_BAR_WAIT_MS + SKILL_STEP_MS else SKILL_STEP_MS
             Step.DELETE_SKILL, Step.SAVE_SKILL -> SKILL_STEP_MS
@@ -229,13 +215,13 @@ class GeminiAccountWatcher : AccessibilityService() {
             Step.AURA_SIGN_IN -> AURA_LOGIN_STEP_MS
             else -> STEP_MS
         }
-        if (result == null && now - r.stepSince > limit) result = Result(next, false, if (next == Step.WAIT_REPLY) "no finished answer" else "timed out")
+        if (result == null && now - r.stepSince > limit) result = Result(next, false, "timed out")
         if (result == null) return
         r.results += result
         if (next == Step.FILL && result.ok) r.filledAt = now
         if ((next == Step.WAIT_PAGE || next == Step.WAIT_AURA_PAGE) && result.ok) r.pageAt = now
         if (next == Step.LIVE && result.ok) r.liveAt = now
-        JarvisLog.i("GeminiStep", "$next ok=${result.ok}${if (result.note.isNotEmpty()) " note=" + result.note.take(60) else ""}${result.text?.let { " chars=" + it.length } ?: ""}")
+        JarvisLog.i("GeminiStep", "$next ok=${result.ok}${if (result.note.isNotEmpty()) " note=" + result.note.take(60) else ""}")
         if (next == Step.SEND && result.ok && r.autoReturn && r.web && !r.auraLogin && r.skill == null) {
             watchPhoneSyncAndReturn()
         }
@@ -246,15 +232,13 @@ class GeminiAccountWatcher : AccessibilityService() {
         if (next == Step.DELETE_SKILL && !result.ok) r.steps.removeAll(setOf(Step.OPEN_CREATE_SKILL, Step.FILL_SKILL, Step.SAVE_SKILL))
         if (next == Step.OPEN_CREATE_SKILL && !result.ok) r.steps.removeAll(setOf(Step.FILL_SKILL, Step.SAVE_SKILL))
         if (next == Step.FILL_SKILL && !result.ok) r.steps.remove(Step.SAVE_SKILL)
-        if (next == Step.WAIT_REPLY && !result.ok) r.steps.remove(Step.READ_REPLY)
-        if (next == Step.LIVE && !result.ok) r.steps.remove(Step.SPEAK) // Live did not start: nothing to speak into
         // 13/7.2 In a Task chat the toolbar has "Task progress", not "New chat", so no new chat can be opened and the avatar is not there: skip the account check (it would only time out)
         if (next == Step.NEW_CHAT && !result.ok && r.steps.firstOrNull() == Step.CHECK_ACCOUNT) {
             r.steps.removeFirst()
             r.results += Result(Step.CHECK_ACCOUNT, false, "no new chat")
             r.accountLine = GeminiAccountCheck.lineFor(GeminiAccountCheck.Unknown, web = false)
-            // 14/10.2 the account could not be read: without the person's say-so nothing is sent
-            (GeminiDrive.afterCheck(GeminiAccountCheck.Unknown, r.steps.any { it in SENDING }, strict = false, sendUnreadable = r.sendUnreadable) as? GeminiDrive.Next.TypeOnly)?.let { typeOnly(r, it.line) }
+            // 14/10.2 the account could not be read: never send in the app
+            (GeminiDrive.afterCheck(GeminiAccountCheck.Unknown, r.steps.any { it in SENDING }, strict = false) as? GeminiDrive.Next.TypeOnly)?.let { typeOnly(r, it.line) }
         }
         if (r.stop != null) r.steps.clear()
         if (r.steps.isEmpty()) finish(r, false)
@@ -320,16 +304,6 @@ class GeminiAccountWatcher : AccessibilityService() {
             ?: return if (now - r.stepSince > 3_000) Result(Step.NEW_CHAT, false, "no New chat button (a Task chat)") else null
         r.newChatTapped = now
         tap(button)
-        return null
-    }
-
-    /** 13/6.3 Waits for Gemini Live to listen, then has the phone's voice say the request ([SpeakForMe]); the result comes back when it finished speaking. */
-    private fun speakStep(r: Run, now: Long): Result? {
-        r.spoke?.let { return it }
-        if (r.speaking || now - r.liveAt < LIVE_SETTLE_MS) return null
-        r.speaking = true
-        val text = GeminiDrive.spokenText(r.prompt.orEmpty())
-        SpeakForMe.speak(this, text) { ok, note -> r.spoke = Result(Step.SPEAK, ok, note); r.until = maxOf(r.until, System.currentTimeMillis() + 5_000); kick() }
         return null
     }
 
@@ -462,16 +436,6 @@ class GeminiAccountWatcher : AccessibilityService() {
         return null // checked on the next look; a page still loading refuses the text, so this repeats until the step's time is up
     }
 
-    /** Waits for Gemini's answer: text after the person's message, Gemini no longer writing, unchanged for a few seconds ([GeminiDrive.ReplyWatch]). Null: not yet. */
-    private fun waitReply(root: AccessibilityNodeInfo, r: Run, now: Long): Result? {
-        val busy = labels(root).any { it.trim().lowercase() in STOP_LABELS } ||
-            (!r.web && root.findAccessibilityNodeInfosByViewId(STREAMING_ID).any { it.contentDescription?.toString() != "Response complete" }) // the app says when it has finished
-        val text = answerText(root, r.prompt.orEmpty())
-        val done = r.watch.update(now, text, busy) ?: return null
-        r.reply = done
-        return Result(Step.WAIT_REPLY, true)
-    }
-
     /**
      * Presses send on the web page (13/2.1: pressing it 80 ms after the text was set did nothing, the page had not taken the text yet, though the click reported success). So: wait a moment after the
      * fill, click, and count it as sent only when the composer no longer holds the message; click again a few times if it still does.
@@ -514,41 +478,6 @@ class GeminiAccountWatcher : AccessibilityService() {
         }
         // The Gemini app's Send is a Compose view that is not marked clickable (13/7.2 probe): fall back to it, and tap() presses it by a gesture at its middle.
         return find(root, 0, true) ?: find(root, 0, false)
-    }
-
-    private fun readReply(r: Run): Result? {
-        val text = r.reply?.take(GeminiDrive.REPLY_MAX_CHARS)
-        return if (text.isNullOrBlank()) Result(Step.READ_REPLY, false, "nothing found") else Result(Step.READ_REPLY, true, text = text)
-    }
-
-    /**
-     * Gemini's last answer: the page text that comes after the person's own message, without the composer, buttons and footnotes. Heuristic until the real page is dumped: the nodes after the one holding the start
-     * of [prompt], skipping short labels (Copy, Share, Good response...) and the "can make mistakes" footer.
-     */
-    private fun answerText(root: AccessibilityNodeInfo, prompt: String): String? {
-        val key = prompt.trim().take(40)
-        if (key.isEmpty()) return null
-        val lines = ArrayList<String>()
-        var seen = false
-        var ended = false
-        fun walk(n: AccessibilityNodeInfo?, depth: Int, inButton: Boolean) {
-            if (n == null || depth > 60) return
-            val id = n.viewIdResourceName.orEmpty()
-            if (id == URL_BAR_ID || n.isEditable) return
-            val button = inButton || n.isClickable // the collapsed thinking header ("Confirming test request details") is a button; the answer text is not
-            val t = n.text?.toString()?.trim().orEmpty()
-            if (t.isNotEmpty()) {
-                // The real page (13/2.1) shows the person's message twice ("You said" heading, then the text): every node holding it restarts the collection, so only what follows the last one is the answer. A short answer ("ok") counts.
-                // A long message is shown in several blocks (its "(context: ...)" paragraph came back as the answer once): any block of 12+ characters that is part of the message counts as the message.
-                if (key in t || (t.length >= 12 && prompt.contains(t))) { seen = true; ended = false; lines.clear() }
-                // The answer ends at the "can make mistakes" footer; text after it (the chat title Gemini makes after the first answer) is not the answer.
-                else if (t.lowercase().contains("can make mistakes")) { if (lines.isNotEmpty()) ended = true }
-                else if (seen && !ended && !button && t.lowercase() !in NOISE_LABELS) lines += t
-            }
-            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1, button)
-        }
-        walk(root, 0, false)
-        return lines.joinToString("\n").ifBlank { null }
     }
 
     private var lastProbe = 0L
@@ -1355,10 +1284,10 @@ class GeminiAccountWatcher : AccessibilityService() {
         val verdict = GeminiAccountCheck.verdict(r.expected, email)
         noteAccountVerdict(verdict)
         JarvisLog.i("GeminiAccount", "checked: ${verdict::class.simpleName}${if (r.switched) " (after switching)" else ""}") // the email itself stays out of the log
-        val sends = r.steps.any { it == Step.SEND || it == Step.SPEAK }
+        val sends = r.steps.any { it == Step.SEND }
         // 13/7.2: on the Pixel the account panel opens on screen but its window never reaches this service (Android keeps it from it), so the account is unreadable every time. Not strict: an
-        // unreadable account goes on with a note, as on the web; a wrong one that is read still stops.
-        when (val next = GeminiDrive.afterCheck(verdict, sends, strict = false, canSwitch = r.switchAccount && !r.switched && email != null, sendUnreadable = r.sendUnreadable)) {
+        // unreadable account in the app is typed only and never sent; a wrong one that is read still stops.
+        when (val next = GeminiDrive.afterCheck(verdict, sends, strict = false, canSwitch = r.switchAccount && !r.switched && email != null)) {
             GeminiDrive.Next.Switch -> {
                 val header = panelRoots(root).firstNotNullOfOrNull { it.findAccessibilityNodeInfosByViewId(PANEL_HEADER_ID).firstOrNull() }
                 if (header == null) { performGlobalAction(GLOBAL_ACTION_BACK); r.stop = GeminiAccountCheck.lineFor(verdict, web = false) + " I could not open the account list, so I did not type or send anything. $COPIED"; return Result(Step.CHECK_ACCOUNT, true) }
@@ -1448,7 +1377,6 @@ class GeminiAccountWatcher : AccessibilityService() {
         if (afterSkillRun(r, timedOut)) return
         val said = (GeminiDrive.summary(r.results, r.accountLine) + (r.stop?.let { " $it" } ?: "")).trim()
         val memory = AndroidPlatform.jarvis(this).memory
-        r.reply?.takeIf { it.isNotBlank() }?.let { memory.geminiAnswered(it, web = r.web) }
         val line = when {
             said.isNotBlank() && !timedOut -> said
             said.isNotBlank() -> "$said I stopped waiting for the rest."
@@ -1536,9 +1464,6 @@ class GeminiAccountWatcher : AccessibilityService() {
         private const val SEND_DELAY_MS = 1_200L
         private const val KEYBOARD_MS = 700L
         private const val SEND_RETRY_MS = 2_500L
-        private const val REPLY_WAIT_MS = 180_000L
-        private val STOP_LABELS = setOf("stop response", "stop generating", "stop streaming", "stop")
-        private val NOISE_LABELS = setOf("copy", "share", "good response", "bad response", "show thinking", "listen", "more options", "modify response", "regenerate", "redo", "export", "you said", "gemini said")
         private const val TOOLBAR_ID = "com.google.android.googlequicksearchbox:id/assistant_robin_chat_compose_toolbar"
         private const val ZERO_STATE_ID = "com.google.android.googlequicksearchbox:id/assistant_robin_zero_state_content_sheet"
         private const val INPUT_ID = "com.google.android.googlequicksearchbox:id/assistant_robin_input_collapsed_text_half_sheet"
@@ -1546,13 +1471,10 @@ class GeminiAccountWatcher : AccessibilityService() {
         private const val MIC_WAIT_MS = 5_000L
         private const val READ_MS = 6_000L
         private const val ACCOUNT_MS = 30_000L
-        private const val SPEAK_MS = 70_000L
-        private const val LIVE_SETTLE_MS = 3_000L
         // 13/7.2 ids from a dump of the Gemini app's account panel and chat on the Pixel (2026-11-30)
         private const val PANEL_EMAIL_ID = "com.google.android.googlequicksearchbox:id/og_compact_header_secondary_text"
         private const val PANEL_HEADER_ID = "com.google.android.googlequicksearchbox:id/og_bento_account_management_header_container"
         private const val ACCOUNT_ROW_EMAIL_ID = "com.google.android.googlequicksearchbox:id/og_secondary_account_information"
-        private const val STREAMING_ID = "com.google.android.googlequicksearchbox:id/assistant_robin_response_streaming_status_a11y"
         private const val TICK_MS = 500L
         private const val SKILL_STEP_MS = 25_000L
         /** 103/1.3 How long the create step waits for the "Skill created / deleted" bar to leave: it stays up for about 20 seconds. */
@@ -1562,8 +1484,8 @@ class GeminiAccountWatcher : AccessibilityService() {
         private const val SKILL_FILL_MS = 35_000L
         private const val SKILL_WINDOW_MS = 120_000L
         private const val AURA_LOGIN_STEP_MS = 45_000L
-        /** 14/10.2 What sends or speaks for the person, and what only follows a send. */
-        private val SENDING = setOf(Step.SEND, Step.WAIT_REPLY, Step.READ_REPLY, Step.SPEAK, Step.LIVE)
+        /** 14/10.2 What sends for the person (dropped when the account cannot be read in the app). */
+        private val SENDING = setOf(Step.SEND, Step.LIVE)
         private const val COPIED = "Your request is still copied: paste it where it belongs."
         private const val CHANNEL = "gemini-account"
         private const val A11Y_CHANNEL = "a11y-status-v2"
@@ -1692,11 +1614,11 @@ class GeminiAccountWatcher : AccessibilityService() {
          * Starts a run: [steps] in order for [GeminiAccountCheck.WINDOW_MS], typing [prompt] when a step needs it, comparing the account with [email] when it checks. Returns false when the service is
          * off (the person turns it on in Accessibility settings); nothing is read or done then.
          */
-        fun start(context: Context, steps: List<Step>, prompt: String?, email: String?, web: Boolean = false, switchAccount: Boolean = false, sendUnreadable: Boolean = true, autoReturn: Boolean = false): Boolean {
+        fun start(context: Context, steps: List<Step>, prompt: String?, email: String?, web: Boolean = false, switchAccount: Boolean = false, autoReturn: Boolean = false): Boolean {
             if (steps.isEmpty() || !isEnabled(context)) return false
             JarvisLog.i("GeminiStep", "start web=$web autoReturn=$autoReturn steps=$steps prompt=${prompt != null}")
             instance?.syncWatchJob?.cancel()
-            run = Run(ArrayDeque(steps), prompt, email, System.currentTimeMillis() + GeminiAccountCheck.WINDOW_MS, web, switchAccount, sendUnreadable, autoReturn = autoReturn)
+            run = Run(ArrayDeque(steps), prompt, email, System.currentTimeMillis() + GeminiAccountCheck.WINDOW_MS, web, switchAccount, autoReturn = autoReturn)
             instance?.let {
                 it.setActiveServiceInfo()
                 it.kick()
