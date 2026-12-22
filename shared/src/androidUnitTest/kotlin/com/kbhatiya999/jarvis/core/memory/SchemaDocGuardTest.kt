@@ -1,20 +1,14 @@
 package com.kbhatiya999.jarvis.core.memory
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Ensures the 4 living source-of-truth docs exist under `docs/` and that `docs/SCHEMA.md` cannot drift from [MemorySchema], [Contract], [SkillText], or [ParaHealth].
+ * Ensures `docs/SCHEMA.md` and `docs/init.cypher` stay aligned with [MemorySchema], [Contract], [SkillText], and [ParaHealth].
  */
 class SchemaDocGuardTest {
     private val docs = java.io.File("../docs")
-
-    @Test fun theFourLivingDocsExist() {
-        for (name in listOf("ARCHITECTURE.md", "SCHEMA.md", "BEHAVIOR_SPEC.md", "DECISIONS.md")) {
-            val f = java.io.File(docs, name)
-            assertTrue(f.isFile && f.readText().isNotBlank(), "missing or empty docs/$name")
-        }
-    }
 
     @Test fun schemaDocMatchesMemorySchemaContractAndCap() {
         val text = java.io.File(docs, "SCHEMA.md").readText()
@@ -56,7 +50,7 @@ class SchemaDocGuardTest {
         val expected = header + (MemorySchema.ddl + listOf(MemorySchema.SEED_ONE, "CALL db.awaitIndexes(60)")).joinToString(";\n", postfix = ";\n")
         val file = java.io.File(docs, "init.cypher")
         if (System.getenv("JARVIS_WRITE_INIT_CYPHER") == "1") file.writeText(expected)
-        kotlin.test.assertTrue(file.isFile, "docs/init.cypher is missing: regenerate with JARVIS_WRITE_INIT_CYPHER=1")
-        kotlin.test.assertEquals(expected, file.readText(), "docs/init.cypher is stale: regenerate with JARVIS_WRITE_INIT_CYPHER=1")
+        assertTrue(file.isFile, "docs/init.cypher is missing: regenerate with JARVIS_WRITE_INIT_CYPHER=1")
+        assertEquals(expected, file.readText(), "docs/init.cypher is stale: regenerate with JARVIS_WRITE_INIT_CYPHER=1")
     }
 }

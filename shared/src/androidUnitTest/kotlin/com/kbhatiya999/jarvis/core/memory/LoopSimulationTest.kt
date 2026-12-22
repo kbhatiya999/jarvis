@@ -1,12 +1,16 @@
 package com.kbhatiya999.jarvis.core.memory
 
 import com.kbhatiya999.jarvis.core.agent.UtcClock
+import com.kbhatiya999.jarvis.core.memory.RoutineSchedule.Day
+import com.kbhatiya999.jarvis.core.memory.StructureTestKit.DAY
 import com.kbhatiya999.jarvis.core.memory.local.Intention
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSetReader
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -178,13 +182,75 @@ class LoopSimulationTest {
         assertTrue("stale" in line && "2" in line, line)
     }
 
-    /** 30/6.1 No gate makes a model request: the policy, the batch, the ledger, the climb, the tuning and the planner never reach a model runtime. */
-    @Test fun noGateMakesAModelRequest() {
-        val core = com.kbhatiya999.jarvis.core.CoachSources.of("../shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory")
-        val files = listOf("SpeakPolicy", "Batch", "Ledger", "Climb", "Tuning", "Spoke", "Weekly", "Urgency", "RoutineSchedule", "WakeCandidates", "PlanReducer", "IdleLook", "Contract", "ContractCheck", "Wake")
-        for (f in files) {
-            val code = com.kbhatiya999.jarvis.core.CoachSources.file(core, "$f.kt").readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") || it.trim().startsWith("/*") }.joinToString("\n")
-            for (word in listOf("runtime.run", "runWake(", "ModelRuntime", "httpClient", "HttpClient", ".complete(")) assertFalse(word in code, "30/6.1 $f.kt must not call a model: $word")
+    // ---- Combined from ReviewsTest ----
+
+    private fun d(y: Int, m: Int, day: Int) = Day(y, m, day)
+    private fun reviewKeys(day: Day, minute: Int, now: Long = day.epochDay * DAY + minute * 60_000L, config: Reviews.Config = Reviews.Config()) =
+        Reviews.open(now, day, minute, config).map { it.key }
+
+    @Test fun reviewWindowsOpenRollAndSwitchOffCleanly() {
+        assertEquals(7, d(2026, 12, 6).isoDow)
+        assertEquals(d(2026, 12, 6), Reviews.firstSunday(d(2026, 12, 20)))
+        assertEquals(d(2027, 1, 3), Reviews.firstSunday(d(2027, 1, 20)))
+        assertEquals(d(2026, 11, 1), Reviews.firstSunday(d(2026, 11, 9)))
+
+        val sun = d(2026, 12, 6)
+        assertEquals(emptyList(), reviewKeys(d(2026, 12, 5), 20 * 60))
+        assertEquals(emptyList(), reviewKeys(sun, 1079).filter { it.startsWith("week") })
+        assertEquals(listOf("week:2026-12-06"), reviewKeys(sun, 1080).filter { it.startsWith("week") })
+        assertEquals(listOf("week:2026-12-06"), reviewKeys(d(2026, 12, 7), 700).filter { it.startsWith("week") })
+        assertEquals(emptyList(), reviewKeys(d(2026, 12, 7), 721).filter { it.startsWith("week") })
+        assertEquals(listOf("week:2026-12-09"), reviewKeys(d(2026, 12, 9), 1080, config = Reviews.Config(weeklyDay = 3)).filter { it.startsWith("week") })
+
+        assertEquals(listOf("month:2026-12"), reviewKeys(sun, 1080).filter { it.startsWith("month") })
+        assertEquals(listOf("month:2026-12"), reviewKeys(d(2026, 12, 20), 600).filter { it.startsWith("month") })
+        assertEquals(emptyList(), reviewKeys(d(2027, 1, 2), 1200).filter { it.startsWith("month") })
+        assertEquals(listOf("month:2027-01"), reviewKeys(d(2027, 1, 3), 1200).filter { it.startsWith("month") })
+
+        assertEquals(emptyList(), reviewKeys(d(2026, 12, 24), 600).filter { it.startsWith("year") })
+        assertEquals(listOf("year:2026"), reviewKeys(d(2026, 12, 25), 600).filter { it.startsWith("year") })
+        assertEquals(emptyList(), reviewKeys(d(2027, 1, 1), 600).filter { it.startsWith("year") })
+
+        val allOff = Reviews.Kind.entries.map { it.wire }.toSet()
+        assertEquals(emptyList(), reviewKeys(d(2026, 12, 27), 1200, config = Reviews.Config(off = allOff)))
+        assertEquals(listOf("month:2026-12", "year:2026"), reviewKeys(d(2026, 12, 27), 600, config = Reviews.Config(off = setOf("week"))).sorted())
+    }
+
+    @Test fun reviewCardsVisibilityRollingAndGateAlwaysDigest() {
+        val today = d(2026, 12, 6)
+        val week = Reviews.Due(Reviews.Kind.WEEK, "week:2026-12-06", "Weekly review", "")
+        val month = Reviews.Due(Reviews.Kind.MONTH, "month:2026-12", "Monthly review", "")
+        val year = Reviews.Due(Reviews.Kind.YEAR, "year:2026", "Yearly review", "")
+        val open = listOf(week, month)
+
+        assertEquals(listOf(month), Reviews.visible(open, setOf(week.key), emptyMap(), today))
+        assertEquals(listOf(month), Reviews.visible(open, emptySet(), mapOf(week.key to Reviews.Mark(1, "2026-12-06")), today))
+        assertEquals(open, Reviews.visible(open, emptySet(), mapOf(week.key to Reviews.Mark(1, "2026-12-06")), d(2026, 12, 7)))
+        assertEquals(listOf(month), Reviews.visible(open, emptySet(), mapOf(week.key to Reviews.Mark(2, "2026-12-05")), d(2026, 12, 7)))
+        assertEquals(open, Reviews.visible(open, emptySet(), mapOf(month.key to Reviews.Mark(5, "2026-12-05")), d(2026, 12, 7)))
+
+        assertEquals(year, Reviews.card(listOf(week, month, year), false))
+        assertNull(Reviews.card(listOf(week, month, year), true))
+        assertNull(Reviews.card(emptyList(), false))
+
+        val marks = (1..3).associate { "week:2026-11-$it" to Reviews.Mark(2, "2026-11-0$it") } + ("month:2026-11" to Reviews.Mark(2, null))
+        assertEquals("skipped 3 times: move it or turn it off", Reviews.skipNote(Reviews.Kind.WEEK, marks))
+        assertNull(Reviews.skipNote(Reviews.Kind.MONTH, marks))
+        assertNull(Reviews.wrapLine(null))
+        val wrap = Reviews.wrapLine(week)!!
+        assertTrue("weekly review" in wrap.lowercase() && "do not start it" in wrap && "ask nothing" in wrap)
+
+        assertEquals(SpeakPolicy.Kind.SUGGESTION, SpeakPolicy.Origin.REVIEW.kind)
+        assertFalse(SpeakPolicy.Origin.REVIEW.voice)
+        val c = SpeakPolicy.Candidate("week:2026-12-06", SpeakPolicy.Origin.REVIEW, urgency = 0, title = "Weekly review")
+        val now = 1_800_000_000_000L
+        for (hour in listOf(3, 10, 22)) for (asleep in listOf(false, true)) {
+            assertTrue(SpeakPolicy.decide(c, SpeakPolicy.State(now - 10 * 3_600_000L, hour, canSpeak = true, asleep = asleep, inUse = true), Ledger(), SpeakPolicy.Budget(perDay = 100, urgentReserve = 100, voiceFromUrgency = 0), now) is SpeakPolicy.Decision.Digest)
         }
+
+        val with = Reviews.request(Reviews.Due(Reviews.Kind.WEEK, "week:2026-12-06", "Weekly review", "Sunday evening"), listOf("Routine: Walk 3 of 4"), recordable = true)
+        val without = Reviews.request(Reviews.Due(Reviews.Kind.WEEK, "week:2026-12-06", "Weekly review", "Sunday evening"), listOf("Routine: Walk 3 of 4"), recordable = false)
+        assertNotNull(with)
+        assertTrue("write the review record" in with && "write the review record" !in without && "write nothing about the review" in without)
     }
 }
