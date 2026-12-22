@@ -7,11 +7,9 @@ import com.kbhatiya999.jarvis.core.memory.local.Catalogue
 import com.kbhatiya999.jarvis.core.memory.local.Intention
 import com.kbhatiya999.jarvis.core.memory.local.PhoneCopy
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
+import com.kbhatiya999.jarvis.domain.MemoryReadPort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 
 /**
  * 131/1.1 Living-day backwards plan, readiness checks, deadline sentinel, ask windows, speak-gate admit, and `PhoneSync` polling.
@@ -19,7 +17,7 @@ import kotlinx.serialization.json.contentOrNull
  */
 internal class LivingDayUseCase(
     private val settings: MemorySettings,
-    private val graph: GraphStore,
+    private val memoryReads: MemoryReadPort,
     private val catalogue: Watchable<Catalogue.Saved>,
     private val connectionKey: () -> String,
     private val currentWorkingSet: () -> WorkingSet?,
@@ -195,10 +193,7 @@ internal class LivingDayUseCase(
 
     /** Small Win #3: Reads current `PhoneSync.version` directly from Neo4j without pulling the full WorkingSet. */
     suspend fun readPhoneSyncVersion(): Long? = if (!isGraphReady()) null else try {
-        val r = graph.run("OPTIONAL MATCH (s:PhoneSync {id: 'phone'}) RETURN s.version AS v", JsonObject(emptyMap()))
-        val idx = r.fields.indexOf("v").takeIf { it >= 0 } ?: 0
-        val cell = r.rows.firstOrNull()?.getOrNull(idx) as? JsonPrimitive
-        cell?.contentOrNull?.toDoubleOrNull()?.toLong()
+        memoryReads.readPhoneSyncVersion()
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {

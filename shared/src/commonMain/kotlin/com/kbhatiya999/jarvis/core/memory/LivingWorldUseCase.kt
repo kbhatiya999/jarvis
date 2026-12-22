@@ -19,6 +19,7 @@ import com.kbhatiya999.jarvis.core.memory.neo4j.toDomainPatch
 import com.kbhatiya999.jarvis.core.stage.CoachStageEvent
 import com.kbhatiya999.jarvis.core.stage.StageEvents
 import com.kbhatiya999.jarvis.domain.CommandResult
+import com.kbhatiya999.jarvis.domain.MemoryReadPort
 import com.kbhatiya999.jarvis.domain.TierACommandPort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -39,7 +40,7 @@ import kotlinx.serialization.json.put
 internal class LivingWorldUseCase(
     private val settings: MemorySettings,
     private val agent: Agent,
-    private val reader: MemoryReader,
+    private val memoryReads: MemoryReadPort,
     private val captures: CaptureWriter,
     private val changes: PhoneChangeLog,
     private val horizon: Watchable<Horizon>,
@@ -458,21 +459,7 @@ internal class LivingWorldUseCase(
         val cleanIds = ids.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         if (cleanIds.isEmpty() || !enabled() || !settings.neo4jConfigured || !settings.graphReady) return emptyMap()
         return try {
-            val stmt = "MATCH (n:Note {kind: 'checklist'}) " +
-                "WHERE n.id IN \$ids AND coalesce(n.visibility, 'normal') <> 'vault' AND NOT (n)-[:IN]->(:Archive) " +
-                "RETURN n.id AS id, coalesce(n.body, '') AS body"
-            val params = buildJsonObject {
-                put("ids", JsonArray(cleanIds.map(::JsonPrimitive)))
-            }
-            val res = reader.read(stmt, params)
-            val out = LinkedHashMap<String, String>()
-            res.rows.forEach { row ->
-                val m = res.fields.zip(row).toMap()
-                val id = (m["id"] as? JsonPrimitive)?.contentOrNull ?: return@forEach
-                val body = (m["body"] as? JsonPrimitive)?.contentOrNull ?: ""
-                out[id] = body
-            }
-            out
+            memoryReads.readChecklistBodies(cleanIds)
         } catch (ce: CancellationException) {
             throw ce
         } catch (_: Exception) {

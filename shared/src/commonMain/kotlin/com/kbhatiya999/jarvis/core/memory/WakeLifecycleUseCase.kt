@@ -48,6 +48,7 @@ import com.kbhatiya999.jarvis.core.memory.local.SenseSnapshot
 import com.kbhatiya999.jarvis.core.memory.local.SenseWriter
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
 import com.kbhatiya999.jarvis.core.memory.local.WriteQueue
+import com.kbhatiya999.jarvis.domain.MemoryReadPort
 import com.kbhatiya999.jarvis.domain.MemoryWritePort
 import dev.freellm.FreeLlm
 import dev.freellm.LlmEvent
@@ -74,7 +75,7 @@ import kotlinx.serialization.json.put
  */
 internal class WakeLifecycleUseCase(
     private val settings: MemorySettings,
-    private val graph: GraphStore,
+    private val memoryReads: MemoryReadPort,
     private val queue: WriteQueue,
     private val changes: PhoneChangeLog,
     private val memoryWrites: MemoryWritePort,
@@ -612,10 +613,7 @@ internal class WakeLifecycleUseCase(
 
     /** The talk the wake turn just logged (the Move it wrote), so what happened after speaking can be recorded on it. */
     suspend fun lastTalkMove(since: Long): String? = if (wall()) null else try { // 21/3.5 behind the wall the phone logs no Move
-        graph.run(
-            "MATCH (m:Move) WHERE m.by = 'phone-skill' AND m.action <> 'hold' AND m.at >= datetime({epochMillis: \$ms}) RETURN m.id AS id ORDER BY m.at DESC LIMIT 1",
-            buildJsonObject { put("ms", since - 5_000) },
-        ).strings("id").firstOrNull()
+        memoryReads.readLastTalkMoveId(since)
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {

@@ -9,6 +9,7 @@ import com.kbhatiya999.jarvis.core.memory.Memory.BackupResult
 import com.kbhatiya999.jarvis.core.memory.Memory.Companion.FREE_TEST_MODELS
 import com.kbhatiya999.jarvis.core.setup.ReAuthEvent
 import com.kbhatiya999.jarvis.core.setup.SetupRegistry
+import com.kbhatiya999.jarvis.domain.SetupReadPort
 import dev.freellm.Account
 import dev.freellm.LlmException
 import dev.freellm.ModelOutcome
@@ -35,7 +36,7 @@ import kotlinx.serialization.json.put
  */
 internal class SetupUseCase(
     private val settings: MemorySettings,
-    private val graph: GraphStore,
+    private val setupReads: SetupReadPort,
     private val settingsActionGraph: () -> GraphStore,
     private val oauth: McpOAuth,
     private val freeTiers: FreeTierKit,
@@ -176,11 +177,7 @@ internal class SetupUseCase(
     suspend fun checkGeminiTest(): Pair<Boolean?, String?> {
         val token = settings.geminiTestToken ?: return null to "No test is waiting. Start it first."
         return try {
-            val r = graph.run(
-                "MATCH (e:Event) WHERE e.title CONTAINS \$t OR e.text CONTAINS \$t RETURN count(e) AS c",
-                buildJsonObject { put("t", token) },
-            )
-            if (((r.first("c") as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0) > 0) {
+            if (setupReads.countMatchingEvents(token) > 0) {
                 settings.geminiTested = true
                 settings.connectorAdded = true
                 settings.skillAdded = true
@@ -361,10 +358,7 @@ internal class SetupUseCase(
     fun convertMarksAsync(done: (Map<String, Int>?, String?) -> Unit) {
         launchScope().launch {
             try {
-                val r = graph.run("MATCH (n) WHERE n.convert_review IS NOT NULL RETURN n.convert_review AS why, count(*) AS c ORDER BY c DESC")
-                val why = r.strings("why")
-                val counts = r.strings("c")
-                done(why.zip(counts).associate { (w, c) -> w to (c.toIntOrNull() ?: 0) }, null)
+                done(setupReads.countConvertReviewMarks(), null)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

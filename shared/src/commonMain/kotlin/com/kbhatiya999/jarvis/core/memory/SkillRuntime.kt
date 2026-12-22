@@ -5,6 +5,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlin.time.Duration
 import kotlin.time.TimeSource
+import com.kbhatiya999.jarvis.core.memory.neo4j.Neo4jMemoryReads
+import com.kbhatiya999.jarvis.domain.MemoryReadPort
 import dev.freellm.ChatClient
 import dev.freellm.ChatMessage
 import dev.freellm.DEFAULT_CHAT_TIMEOUT_MS
@@ -44,7 +46,11 @@ enum class RunKind { QUICK, DEEP, WAKE, BRIEF }
  * `onDecision` with the reason the model gave (Charter H1). A tool error goes back to the model once; a second one in a row ends the run (no silent
  * retry loops).
  */
-class SkillRuntime(private val chat: ChatClient, private val graph: GraphStore) {
+class SkillRuntime(
+    private val chat: ChatClient,
+    private val graph: GraphStore,
+    private val memoryReads: MemoryReadPort = Neo4jMemoryReads(graph),
+) {
     companion object {
         /** 16/3.3 */
         const val WRITE_TOOL = "write-cypher"
@@ -248,12 +254,7 @@ class SkillRuntime(private val chat: ChatClient, private val graph: GraphStore) 
         }
     }
 
-    private suspend fun readProfile(): Map<String, String> {
-        val r = graph.run(SkillText.PROFILE_QUERY)
-        return r.fields.mapIndexedNotNull { i, f ->
-            (r.rows.firstOrNull()?.getOrNull(i) as? kotlinx.serialization.json.JsonPrimitive)?.content?.takeIf { it != "null" }?.let { f to it }
-        }.toMap()
-    }
+    private suspend fun readProfile(): Map<String, String> = memoryReads.readProfile()
 
     private fun profileText(p: Map<String, String>): String {
         if (p.isEmpty()) return ""

@@ -23,6 +23,7 @@ import com.kbhatiya999.jarvis.core.memory.local.str
 import com.kbhatiya999.jarvis.core.memory.neo4j.toDomainPatch
 import com.kbhatiya999.jarvis.domain.CommandResult
 import com.kbhatiya999.jarvis.domain.ItemMutationCommandPort
+import com.kbhatiya999.jarvis.domain.MemoryReadPort
 import com.kbhatiya999.jarvis.domain.TierACommandPort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -40,7 +41,7 @@ internal class ItemMutationsUseCase(
     private val settings: MemorySettings,
     private val changes: PhoneChangeLog,
     private val queue: WriteQueue,
-    private val reader: MemoryReader,
+    private val memoryReads: MemoryReadPort,
     private val captures: CaptureWriter,
     private val tierACommands: TierACommandPort,
     private val itemMutationCommands: ItemMutationCommandPort,
@@ -207,8 +208,17 @@ internal class ItemMutationsUseCase(
             return local
         }
         val graphEntries = try {
-            val stmt = ItemHistory.timelineStatement(cleanId, privateAllowed = true)
-            ItemHistory.fromGraphRows(reader.read(stmt.text, stmt.json))
+            memoryReads.readItemHistory(cleanId, privateAllowed = true).map { r ->
+                ItemHistory.Entry(
+                    id = r.id,
+                    atMs = r.atMs,
+                    kind = r.kind,
+                    title = r.title,
+                    detail = r.detail,
+                    pending = false,
+                    conflicting = false,
+                )
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

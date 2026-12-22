@@ -208,6 +208,11 @@ class Memory internal constructor(
         com.kbhatiya999.jarvis.core.memory.neo4j.Neo4jPlanningCommands(graph, queue)
     internal val memoryWrites: com.kbhatiya999.jarvis.domain.MemoryWritePort =
         com.kbhatiya999.jarvis.core.memory.neo4j.Neo4jMemoryWrites(graph, queue)
+    /** 135/1.1 Read ports (D5 / A3), backed by the Neo4j adapters over the walled [graph]. */
+    internal val memoryReads: com.kbhatiya999.jarvis.domain.MemoryReadPort =
+        com.kbhatiya999.jarvis.core.memory.neo4j.Neo4jMemoryReads(graph)
+    internal val setupReads: com.kbhatiya999.jarvis.domain.SetupReadPort =
+        com.kbhatiya999.jarvis.core.memory.neo4j.Neo4jSetupReads(graph)
     // Every call to a model leaves a record (time, answered or why not): the ranking follows what was seen.
     /** The last model calls with their whole prompts and sizes, to read what filled a request (Settings, Help, Model calls). */
     val callLog = CallLog(jarvis.platform)
@@ -229,7 +234,7 @@ class Memory internal constructor(
         },
     )
     internal val chat: ChatClient = freeTiers.chat
-    internal val runtime = SkillRuntime(chat, graph).also { r ->
+    internal val runtime = SkillRuntime(chat, graph, memoryReads).also { r ->
         r.searchHere = { words, privateAllowed -> searchText(words, privateAllowed) }
         r.fastReads = reader // 16/4.7
         r.limitOf = { tokenLimit(it) } // 19/4.1
@@ -945,8 +950,15 @@ class Memory internal constructor(
     internal suspend fun planFacts(aboutId: String): PlanFacts? {
         if (!settings.neo4jConfigured || !settings.graphReady) return null
         return try {
-            val r = graph.run(PlanCheck.QUERY, JsonObject(mapOf("id" to JsonPrimitive(aboutId))))
-            PlanCheck.facts(r.fields, r.rows.firstOrNull() ?: return null)
+            val facts = memoryReads.readPlanFacts(aboutId) ?: return null
+            PlanFacts(
+                gone = facts.gone,
+                title = facts.title,
+                words = facts.words,
+                repeatEveryMin = facts.repeatEveryMin,
+                repeatLeft = facts.repeatLeft,
+                talk = facts.talk,
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1351,28 +1363,20 @@ class Memory internal constructor(
         if (pending.isEmpty() || !settings.neo4jConfigured) return
         val since = pending.minOf { it.at }
         val r = try {
-            graph.run(
-                // Only what Gemini wrote counts: the phone's own captures and outcomes (by 'phone…') are not an answer to the hand-off.
-                // 33/4.4 the apply scripts write Moves (later, follow_up, raised, ack, cancel) and settle PhoneChanges, not only Events: each counts as an answer
-                "CALL { MATCH (e:Event) WHERE e.at >= datetime({epochMillis: \$ms}) AND e.type <> 'observation' AND (e.by IS NULL OR NOT e.by STARTS WITH 'phone') " +
-                    "RETURN e.at AS at, e.title AS title UNION ALL MATCH (m:Move)-[:ABOUT]->(n) WHERE m.at >= datetime({epochMillis: \$ms}) AND m.by STARTS WITH 'gemini' " +
-                    "RETURN m.at AS at, m.action + ': ' + coalesce(n.title, n.name, n.id) AS title UNION ALL MATCH (p:PhoneChange) WHERE p.settled_at >= datetime({epochMillis: \$ms}) " +
-                    "RETURN p.settled_at AS at, p.status + ': ' + coalesce(p.target_title, p.kind) AS title } RETURN title ORDER BY at LIMIT 6",
-                buildJsonObject { put("ms", since) },
-            )
+            memoryReads.readHandOffReplies(since)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             return
         }
         when {
-            r.rows.isEmpty() && lastSettledAt >= since -> { // 33/4.4 the read already settled entries since the hand-off (an older skill writes no settled_at)
+            !r.hasRows && lastSettledAt >= since -> { // 33/4.4 the read already settled entries since the hand-off (an older skill writes no settled_at)
                 jarvis.chats.note(Message.DECISION, "Gemini applied what this phone sent since the hand-off. My copy now matches your memory.")
                 settings.clearPendingHandOffs()
             }
-            r.rows.isNotEmpty() -> {
-                val titles = r.strings("title").joinToString("; ") { it.take(140) }
-                jarvis.chats.note(Message.DECISION, "Since the hand-off, memory has ${r.rows.size} new entr${if (r.rows.size == 1) "y" else "ies"}: $titles")
+            r.hasRows -> {
+                val titles = r.titles.joinToString("; ") { it.take(140) }
+                jarvis.chats.note(Message.DECISION, "Since the hand-off, memory has ${r.rowCount} new entr${if (r.rowCount == 1) "y" else "ies"}: $titles")
                 settings.clearPendingHandOffs()
                 refreshWorkingSet()
             }
@@ -2547,7 +2551,7 @@ class Memory internal constructor(
     internal val livingDayUseCase: LivingDayUseCase by lazy {
         LivingDayUseCase(
             settings = settings,
-            graph = graph,
+            memoryReads = memoryReads,
             catalogue = catalogue,
             connectionKey = { connectionKey() },
             currentWorkingSet = { currentWorkingSet() },
@@ -2659,7 +2663,7 @@ class Memory internal constructor(
             settings = settings,
             changes = changes,
             queue = queue,
-            reader = reader,
+            memoryReads = memoryReads,
             captures = captures,
             tierACommands = tierACommands,
             itemMutationCommands = itemMutationCommands,
@@ -2840,7 +2844,7 @@ class Memory internal constructor(
     internal val setupUseCase: SetupUseCase by lazy {
         SetupUseCase(
             settings = settings,
-            graph = graph,
+            setupReads = setupReads,
             settingsActionGraph = { settingsActionGraph() },
             oauth = oauth,
             freeTiers = freeTiers,
@@ -2946,7 +2950,7 @@ class Memory internal constructor(
         LivingWorldUseCase(
             settings = settings,
             agent = jarvis.agent,
-            reader = reader,
+            memoryReads = memoryReads,
             captures = captures,
             changes = changes,
             horizon = horizon,
@@ -3033,7 +3037,7 @@ class Memory internal constructor(
     internal val wakeLifecycleUseCase: WakeLifecycleUseCase by lazy {
         WakeLifecycleUseCase(
             settings = settings,
-            graph = graph,
+            memoryReads = memoryReads,
             queue = queue,
             changes = changes,
             memoryWrites = memoryWrites,
