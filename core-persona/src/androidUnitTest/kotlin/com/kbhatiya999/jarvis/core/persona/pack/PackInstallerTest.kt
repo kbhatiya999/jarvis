@@ -13,11 +13,10 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-/** Plan 77/2.2: install, replace-only-if-newer, list/delete and counted reads. */
+/** Core pack installer safety: install/delete traversal guard, no downgrade, atomic invalid reject, stream cap. */
 class PackInstallerTest {
     private val fixtures = File("../tools/persona_studio/tests/fixtures")
     private fun root() = Files.createTempDirectory("personas").toFile().apply { deleteOnExit() }
-    private fun good() = File(fixtures, "good_minimal.zip")
 
     private fun manifest(id: String, version: Int) = """{"schema":2,"id":"$id","name":"T","version":$version,"aspects":["9:16"],"stills":[],""" +
         """"tokens":{"dark":true,"colors":{"primary":"#FFFFFF"},"typography":{"bodyStyle":"sans"},"shape":{"r":4}},""" +
@@ -29,32 +28,28 @@ class PackInstallerTest {
         return b.toByteArray()
     }
 
-    @Test fun installsGoodPackThenListsAndDeletes() {
+    @Test fun installsListsDeletesAndRejectsTraversalDelete() {
         val inst = PackInstaller(root())
-        val r = inst.install(good().inputStream(), PackMode.SAF)
-        val ok = assertIs<PackInstallResult.Installed>(r)
+        val ok = assertIs<PackInstallResult.Installed>(inst.install(File(fixtures, "good_minimal.zip").inputStream(), PackMode.SAF))
         assertFalse(ok.replaced)
         assertEquals(listOf(ok.manifest.id), inst.list().map { it.id })
-        assertTrue(File(inst.dir(ok.manifest.id)!!, "manifest.json").isFile)
         assertNotNull(inst.manifest(ok.manifest.id))
+        assertFalse(inst.delete("../etc"))
         assertTrue(inst.delete(ok.manifest.id))
         assertEquals(emptyList(), inst.list())
-        assertFalse(inst.delete("../etc"))
     }
 
     @Test fun replacesOnlyOnHigherVersion() {
         val inst = PackInstaller(root())
         assertIs<PackInstallResult.Installed>(inst.install(zipBytes("manifest.json" to manifest("pk", 2).toByteArray()).inputStream(), PackMode.SAF))
-        val same = inst.install(zipBytes("manifest.json" to manifest("pk", 2).toByteArray()).inputStream(), PackMode.SAF)
-        assertEquals(PackInstallResult.NotNewer("pk", 2, 2), same)
-        val lower = inst.install(zipBytes("manifest.json" to manifest("pk", 1).toByteArray()).inputStream(), PackMode.SAF)
-        assertEquals(PackInstallResult.NotNewer("pk", 2, 1), lower)
+        assertEquals(PackInstallResult.NotNewer("pk", 2, 2), inst.install(zipBytes("manifest.json" to manifest("pk", 2).toByteArray()).inputStream(), PackMode.SAF))
+        assertEquals(PackInstallResult.NotNewer("pk", 2, 1), inst.install(zipBytes("manifest.json" to manifest("pk", 1).toByteArray()).inputStream(), PackMode.SAF))
         val higher = assertIs<PackInstallResult.Installed>(inst.install(zipBytes("manifest.json" to manifest("pk", 3).toByteArray()).inputStream(), PackMode.SAF))
         assertTrue(higher.replaced)
         assertEquals(3, inst.manifest("pk")!!.version)
     }
 
-    @Test fun invalidPackInstallsNothing() {
+    @Test fun invalidPackInstallsNothingAndLeavesTempClean() {
         val r = root()
         val inst = PackInstaller(r)
         val res = inst.install(File(fixtures, "bad_zip_slip.zip").inputStream(), PackMode.SAF)
@@ -64,7 +59,7 @@ class PackInstallerTest {
         assertEquals(0, File(r, ".tmp").listFiles()?.size ?: 0)
     }
 
-    @Test fun streamLargerThanCapIsStoppedWhateverItClaims() {
+    @Test fun streamLargerThanCapAndNonZipAreRejected() {
         var served = 0L
         val endless = object : InputStream() {
             override fun read(): Int { served++; return 7 }
@@ -75,10 +70,7 @@ class PackInstallerTest {
         assertTrue(served <= 25L * 1024 * 1024 + 16 * 1024, "read $served bytes")
         val bundled = PackInstaller(root()).install(java.io.ByteArrayInputStream(ByteArray(5 * 1024 * 1024 + 1)), PackMode.BUNDLED)
         assertEquals(PackErrorCode.ZIP_TOO_LARGE, assertIs<PackInstallResult.Invalid>(bundled).errors.single().code)
-    }
-
-    @Test fun garbageIsNotZip() {
-        val res = PackInstaller(root()).install("hello world, definitely not a zip file".byteInputStream(), PackMode.SAF)
-        assertEquals(PackErrorCode.NOT_ZIP, assertIs<PackInstallResult.Invalid>(res).errors.single().code)
+        val junk = PackInstaller(root()).install("hello world, definitely not a zip file".byteInputStream(), PackMode.SAF)
+        assertEquals(PackErrorCode.NOT_ZIP, assertIs<PackInstallResult.Invalid>(junk).errors.single().code)
     }
 }

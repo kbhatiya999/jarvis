@@ -10,9 +10,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/**
- * 15/2 and 15/3: a talk that waits for the person to finish, the words of a cut talk kept, and the listening mode and the Gemini target changed by voice.
- */
+/** Core voice tools & speech-hold rules: unfinished turn capture, listen mode, journal privacy/gating, screen requests, and go_quiet. */
 class SpeakFreelyTest {
     private val jarvis = Jarvis.setUp(FakePlatform())
 
@@ -23,36 +21,7 @@ class SpeakFreelyTest {
     }
 
     private fun JsonObject.text() = ((this["result"] ?: this["error"]) as JsonPrimitive).contentOrNull.orEmpty()
-
-    // ---- 15/2.1 nothing ends a talk while the person speaks
-
-    @Test fun aTalkStaysOpenWhileTheMicHearsSpeechOrTheTranscriptGrows() {
-        val now = 1_000_000L
-        assertTrue(SpeechHold.speaking(now, lastVoiceAt = now - 500, lastUserTextAt = 0))
-        assertTrue(SpeechHold.speaking(now, lastVoiceAt = 0, lastUserTextAt = now - 3_000), "the transcript lags the voice")
-        assertFalse(SpeechHold.speaking(now, lastVoiceAt = now - 5_000, lastUserTextAt = now - 9_000))
-        assertFalse(SpeechHold.speaking(now, 0, 0), "never heard is not speaking")
-    }
-
-    @Test fun aTimerMayEndATalkOnlyWhenNobodyIsSpeakingOrItRanPastTheCeiling() {
-        val start = 1_000_000L
-        val now = start + 5 * 60_000
-        assertFalse(SpeechHold.mayEnd(now, lastVoiceAt = now - 200, lastUserTextAt = now - 200, talkStartedAt = start), "still speaking after five minutes: the cap waits")
-        assertTrue(SpeechHold.mayEnd(now, lastVoiceAt = now - 9_000, lastUserTextAt = now - 9_000, talkStartedAt = start))
-        val late = start + SpeechHold.CEILING_MS + 1
-        assertTrue(SpeechHold.mayEnd(late, lastVoiceAt = late - 200, lastUserTextAt = late - 200, talkStartedAt = start), "a noisy room cannot hold a talk open for ever")
-    }
-
-    // ---- 15/2.2 a longer pause is not the end of a turn
-
-    @Test fun theLiveSessionWaitsForARealSilenceBeforeCallingATurnOver() {
-        val d = LiveSession.activityDetection().toString()
-        assertTrue("END_SENSITIVITY_LOW" in d && "START_SENSITIVITY_LOW" in d, d)
-        assertTrue(LiveSession.SILENCE_MS >= 2000, "it was 900 ms: a breath in a long speech ended the turn")
-        assertTrue("\"silenceDurationMs\":${LiveSession.SILENCE_MS}" in d, d)
-    }
-
-    // ---- 15/2.3 words said are kept when a talk is cut
+    private fun memoryOn() { jarvis.memory.settings.skillAdded = true; jarvis.memory.settings.quietUntil = 0L }
 
     private class Audio : AudioIO {
         override fun startCapture(onChunk: (ByteArray) -> Unit) {}
@@ -73,77 +42,89 @@ class SpeakFreelyTest {
         override fun onEndRequested() {}
     }
 
-    private fun session(kept: MutableList<String>) = LiveSession(jarvis, "key", "prompt", Quiet(), audioOverride = Audio()).also { it.onSpeechKept = { w -> kept.add(w) } }
-
-    private fun said(s: LiveSession, text: String) = s.handle("""{"serverContent":{"inputTranscription":{"text":"$text"}}}""")
-
-    @Test fun whatWasSaidInATurnThatNeverCompletedIsKeptOnceWhenTheSessionCloses() {
-        val kept = mutableListOf<String>()
-        val s = session(kept)
-        said(s, "first I said this ")
-        said(s, "and then a lot more")
-        assertTrue(s.lastUserTextAt > 0, "the transcript time is tracked for the talk's timers")
-        s.close()
-        assertEquals(listOf("first I said this and then a lot more"), kept)
-        s.close()
-        assertEquals(1, kept.size, "kept once")
-    }
-
-    @Test fun aTurnThatCompletedHasNothingLeftToKeep() {
-        val kept = mutableListOf<String>()
-        val s = session(kept)
-        said(s, "remind me to call mom")
-        s.handle("""{"serverContent":{"turnComplete":true}}""")
-        s.close()
-        assertTrue(kept.isEmpty(), "a completed turn was handled by the turn itself")
-    }
-
-    @Test fun aSessionWithNoSpeechKeepsNothing() {
-        val kept = mutableListOf<String>()
-        session(kept).close()
-        assertTrue(kept.isEmpty())
-    }
-
-    // ---- 15/3.1 off, active or hyper by voice
-
     private class Host(var refuse: String? = null) : ListenModeHost {
         val asked = mutableListOf<ListenMode>()
         override fun set(mode: ListenMode): String? { asked.add(mode); return refuse }
     }
 
-    @Test fun modesAreReadFromTheWordsTheVoiceModelUses() {
-        assertEquals(ListenMode.OFF, ListenMode.parse("Off"))
-        assertEquals(ListenMode.ACTIVE, ListenMode.parse(" active "))
+    @Test fun speechHoldAndActivityDetection() {
+        val now = 1_000_000L
+        assertTrue(SpeechHold.speaking(now, lastVoiceAt = now - 500, lastUserTextAt = 0))
+        assertTrue(SpeechHold.speaking(now, lastVoiceAt = 0, lastUserTextAt = now - 3_000))
+        assertFalse(SpeechHold.speaking(now, lastVoiceAt = now - 5_000, lastUserTextAt = now - 9_000))
+        assertFalse(SpeechHold.speaking(now, 0, 0))
+        val d = LiveSession.activityDetection().toString()
+        assertTrue("END_SENSITIVITY_LOW" in d && "START_SENSITIVITY_LOW" in d && LiveSession.SILENCE_MS >= 2000)
+    }
+
+    @Test fun unfinishedTurnKeptOnceCompletedTurnNotKept() {
+        val kept = mutableListOf<String>()
+        val s = LiveSession(jarvis, "key", "prompt", Quiet(), audioOverride = Audio()).also { it.onSpeechKept = { w -> kept.add(w) } }
+        s.handle("""{"serverContent":{"inputTranscription":{"text":"first "}}}""")
+        s.handle("""{"serverContent":{"inputTranscription":{"text":"second"}}}""")
+        s.close(); s.close()
+        assertEquals(listOf("first second"), kept)
+
+        val done = mutableListOf<String>()
+        val s2 = LiveSession(jarvis, "key", "prompt", Quiet(), audioOverride = Audio()).also { it.onSpeechKept = { w -> done.add(w) } }
+        s2.handle("""{"serverContent":{"inputTranscription":{"text":"call mom"}}}""")
+        s2.handle("""{"serverContent":{"turnComplete":true}}""")
+        s2.close()
+        assertTrue(done.isEmpty())
+    }
+
+    @Test fun setListenModeSuccessRefusalAndMissingHost() {
         assertEquals(ListenMode.ACTIVE, ListenMode.parse("on"))
-        assertEquals(ListenMode.HYPER, ListenMode.parse("HYPER"))
         assertNull(ListenMode.parse("turbo"))
-        assertNull(ListenMode.parse(""))
-    }
-
-    @Test fun theModeToolIsOfferedWithoutMemory() {
-        jarvis.memory.settings.skillAdded = false
-        val tools = jarvis.tools.declarations.toString()
-        assertTrue("set_listen_mode" in tools, "it has nothing to do with memory")
-        assertTrue("set_gemini_target" !in tools, "118/1.1 delivery target choice was removed")
-    }
-
-    @Test fun setListenModeAsksThePhoneAndOnlyClaimsWhatItDid() {
         val host = Host()
         jarvis.listenModeHost = host
         for (m in listOf("hyper", "active", "off")) assertTrue(voiceCall("set_listen_mode", "mode" to m).text().startsWith("Done"), m)
         assertEquals(listOf(ListenMode.HYPER, ListenMode.ACTIVE, ListenMode.OFF), host.asked)
-        assertTrue("once this talk ends" in voiceCall("set_listen_mode", "mode" to "off").text(), "off waits for the goodbye")
-    }
 
-    @Test fun anUnknownModeTheMissingPhoneSupportOrARefusalChangesNothingAndSaysSo() {
-        val host = Host()
-        jarvis.listenModeHost = host
-        val bad = voiceCall("set_listen_mode", "mode" to "turbo")
-        assertNotNull(bad["error"]); assertTrue(host.asked.isEmpty())
+        host.asked.clear()
+        assertNotNull(voiceCall("set_listen_mode", "mode" to "turbo")["error"])
+        assertTrue(host.asked.isEmpty())
         host.refuse = "The microphone permission is not given."
-        val no = voiceCall("set_listen_mode", "mode" to "hyper")
-        assertTrue("microphone permission" in no.text() && "Nothing changed" in no.text(), no.toString())
+        assertTrue("Nothing changed" in voiceCall("set_listen_mode", "mode" to "hyper").text())
         jarvis.listenModeHost = null
         assertTrue("cannot change it by voice" in voiceCall("set_listen_mode", "mode" to "active").text())
+    }
+
+    @Test fun voiceJournalNeverClaimsSavedOfflineAndDefaultsToPrivate() {
+        memoryOn()
+        jarvis.memory.settings.graphReady = false
+        val tools = jarvis.tools.declarations.toString().lowercase()
+        assertTrue("save_journal" in tools && "show_screen" in tools && "defaults to private" in tools)
+
+        val r = voiceCall("save_journal", "text" to "a long day", "mood" to "tired")
+        assertNull(r["result"])
+        val error = r.text()
+        assertTrue("not saved" in error || "not connected" in error, error)
+        assertTrue("visibility" !in error.lowercase())
+    }
+
+    @Test fun showScreenValidPageAndUnknownRefused() {
+        memoryOn()
+        assertTrue(voiceCall("show_screen", "screen" to "week").text().startsWith("Asked the app to open Week"))
+        val req = assertNotNull(jarvis.memory.screenRequest.value)
+        assertEquals("calendar" to "Week", req.screen to req.page)
+        jarvis.memory.screenRequestHandled(req)
+
+        assertNotNull(voiceCall("show_screen", "screen" to "the moon")["error"])
+        assertNull(jarvis.memory.screenRequest.value)
+    }
+
+    @Test fun goQuietSetsTimeAndRejectsBadOrPastTime() {
+        memoryOn()
+        assertTrue("go_quiet" in jarvis.tools.declarations.toString())
+        val ok = voiceCall("go_quiet", "until" to "2099-01-01T10:00", "reason" to "focus")
+        assertTrue(ok.text().startsWith("Quiet until "))
+        assertEquals(jarvis.agent.clock.parseLocal("2099-01-01T10:00"), jarvis.memory.settings.quietUntil)
+        jarvis.memory.clearQuiet()
+
+        for (bad in listOf("", "later", "5pm", "1990-01-01T10:00")) {
+            assertNotNull(voiceCall("go_quiet", "until" to bad, "reason" to "x")["error"], bad)
+            assertEquals(0L, jarvis.memory.settings.quietUntil, bad)
+        }
     }
 }

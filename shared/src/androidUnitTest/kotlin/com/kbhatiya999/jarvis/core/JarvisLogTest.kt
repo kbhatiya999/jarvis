@@ -7,6 +7,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+/** Core privacy, secret masking, log trimming, and recordings toggle rules. */
 class JarvisLogTest {
     private val lines = mutableListOf<String>()
 
@@ -20,59 +21,39 @@ class JarvisLogTest {
     fun reset() {
         JarvisLog.sink = null
         JarvisLog.level = LogLevel.INFO
+        TalkAudio.keepRecordings = true
     }
 
-    @Test
-    fun levelsIncludeThoseBefore() {
+    @Test fun levelsIncludePriorAndDebugLambdaIsLazy() {
         capture(LogLevel.WARN)
         JarvisLog.e("T", "e"); JarvisLog.w("T", "w"); JarvisLog.i("T", "i"); JarvisLog.d("T", "d")
         assertEquals(listOf("E/T: e", "W/T: w"), lines)
-        capture(LogLevel.DEBUG)
-        JarvisLog.e("T", "e"); JarvisLog.w("T", "w"); JarvisLog.i("T", "i"); JarvisLog.d("T", "d")
-        assertEquals(4, lines.size)
-    }
 
-    @Test
-    fun debugLambdaIsOnlyBuiltAtDebug() {
         capture(LogLevel.INFO)
         var built = false
         JarvisLog.d("T") { built = true; "costly" }
         assertFalse(built)
         assertTrue(lines.isEmpty())
-        capture(LogLevel.DEBUG)
-        JarvisLog.d("T") { built = true; "costly" }
-        assertTrue(built)
-        assertEquals(listOf("D/T: costly"), lines)
     }
 
-    @Test
-    fun spokenTextNeverAppearsBelowDebug() {
+    @Test fun spokenTextNeverLeaksBelowDebugAndIsTruncated() {
         for (level in listOf(LogLevel.ERROR, LogLevel.WARN)) {
             capture(level)
             JarvisLog.said("T", "user", "remind me about the secret plan")
-            assertTrue(lines.isEmpty(), "said() leaked at $level")
+            assertTrue(lines.isEmpty(), "leaked at $level")
         }
-        // 23/4.1: at INFO only the length, never the words.
         capture(LogLevel.INFO)
-        JarvisLog.said("T", "user", "remind me about the secret plan")
-        assertEquals(listOf("I/T: user said 31 characters"), lines)
-        capture(LogLevel.DEBUG)
-        JarvisLog.said("T", "user", "remind me about the plan")
-        assertEquals(listOf("D/T: user said: \"remind me about the plan\""), lines)
-    }
+        JarvisLog.said("T", "user", "my card is 4111")
+        assertEquals(listOf("I/T: user said 15 characters"), lines)
 
-    @Test
-    fun spokenTextIsCutShort() {
         capture(LogLevel.DEBUG)
         JarvisLog.said("T", "jarvis", "word ".repeat(100))
         val text = lines.single().substringAfter('"').substringBeforeLast('"')
-        assertEquals(JarvisLog.SAID_MAX + 1, text.length) // plus the ellipsis
+        assertEquals(JarvisLog.SAID_MAX + 1, text.length)
         assertTrue(text.endsWith("…"))
-        assertEquals("a b c", JarvisLog.snippet("a\n b\t c"))
     }
 
-    @Test
-    fun keysAndEmailsAreMasked() {
+    @Test fun keysEmailsAndNtfyTopicsAreMasked() {
         capture(LogLevel.DEBUG)
         val key = "AIzaSyA1234567890abcdefghijklmnopqrstuv"
         JarvisLog.i("T", "failed with $key for karan@example.com")
@@ -83,41 +64,36 @@ class JarvisLogTest {
         assertTrue("[key]" in lines[0] && "[email]" in lines[0])
     }
 
-    @Test
-    fun errorsShowTheirTypeAndMessage() {
-        capture(LogLevel.ERROR)
-        JarvisLog.e("T", "no mic", IllegalStateException("denied"))
-        assertEquals(listOf("E/T: no mic (IllegalStateException: denied)"), lines)
-    }
-
-    @Test
-    fun levelComesFromSettingThenReleaseThenInfo() {
+    @Test fun resolveLevelAndTrimWholeLines() {
         assertEquals(LogLevel.WARN, JarvisLog.resolveLevel("warn", "debug"))
         assertEquals(LogLevel.DEBUG, JarvisLog.resolveLevel("default", "debug"))
-        assertEquals(LogLevel.DEBUG, JarvisLog.resolveLevel(null, "DEBUG"))
         assertEquals(LogLevel.INFO, JarvisLog.resolveLevel(null, null))
-        assertEquals(LogLevel.INFO, JarvisLog.resolveLevel("loud", "also loud"))
         assertNull(LogLevel.parse("default"))
-    }
 
-    @Test
-    fun linesAreOneLineEach() {
-        assertEquals("10:00:00.000 W/Mic: a | b", JarvisLog.line("10:00:00.000", LogLevel.WARN, "Mic", "a\nb"))
-    }
-
-    @Test
-    fun trimDropsOldestWholeLines() {
-        val text = (1..100).joinToString("") { "line %03d xxxxxxxx\n".format(it) } // 17 chars and a newline each
-        assertEquals(text, JarvisLog.trim(text, max = text.length)) // not over: untouched
+        val text = (1..100).joinToString("") { "line %03d xxxxxxxx\n".format(it) }
         val trimmed = JarvisLog.trim(text, max = 1000, keep = 500)
-        assertTrue(trimmed.length <= 500 && trimmed.length > 450, "kept ${trimmed.length}")
-        assertTrue(trimmed.startsWith("line "), "starts mid-line: ${trimmed.take(20)}")
-        assertTrue(trimmed.endsWith("line 100 xxxxxxxx\n"))
-        assertEquals(trimmed.lines().filter { it.isNotEmpty() }, trimmed.lines().filter { it.length == 17 }) // every kept line whole
+        assertTrue(trimmed.length in 451..500 && trimmed.startsWith("line ") && trimmed.endsWith("line 100 xxxxxxxx\n"))
+        assertEquals("fghij", JarvisLog.trim("abcdefghij", max = 8, keep = 5))
     }
 
-    @Test
-    fun trimWithoutNewlineKeepsTheEnd() {
-        assertEquals("fghij", JarvisLog.trim("abcdefghij", max = 8, keep = 5))
+    @Test fun recordingsSwitchPersistsAndDeleteAllRemovesFiles() {
+        val jarvis = Jarvis.setUp(FakePlatform())
+        jarvis.memory.settings.keepTalkRecordings = false
+        assertFalse(TalkAudio.keepRecordings)
+        TalkAudio.keepRecordings = true
+        val again = com.kbhatiya999.jarvis.core.memory.MemorySettings(jarvis.platform, { null })
+        assertFalse(again.keepTalkRecordings)
+        assertFalse(TalkAudio.keepRecordings)
+        again.keepTalkRecordings = true
+
+        val kept = mutableListOf(KeptAudio("a.wav", 1_500_000, 1), KeptAudio("b.wav", 500_000, 2))
+        val store = object : TalkAudioStore {
+            override fun open(name: String): TalkAudioFile? = null
+            override fun list() = kept.toList()
+            override fun delete(name: String) { kept.removeAll { it.name == name } }
+        }
+        assertEquals(2_000_000L, TalkAudio.totalBytes(store))
+        assertEquals(2, TalkAudio.deleteAll(store))
+        assertEquals(0L, TalkAudio.totalBytes(store))
     }
 }

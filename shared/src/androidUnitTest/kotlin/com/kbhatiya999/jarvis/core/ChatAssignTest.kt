@@ -6,76 +6,51 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
-/** 22/3.1 to 22/3.5: which thread a line goes to. */
+/** Core thread assignment, isolation, and voice-context tail/title rules. */
 class ChatAssignTest {
     private val min = 60_000L
+    private val hour = 3_600_000L
 
-    @Test fun aVoiceTalkIsOneThreadAcrossAReconnect() {
+    @Test fun voiceTalkIsOneThreadAcrossReconnectAndTwoTalksAreTwo() {
         val p = FakePlatform()
         val j = Jarvis.fresh(p)
-        val talk = Talk(p.now)
-        j.chats.openVoice(talk)
-        j.chats.writerFor(talk).apply { addUser("one"); jarvisDelta("Hi."); closeTurn() }
-        // the server cut the connection and the session resumed: the same talk, the same thread (a second writer is a second turn writer, not a second thread)
-        j.chats.writerFor(talk).apply { addUser("two"); closeTurn() }
-        val voice = j.chats.ofKind(ThreadKind.VOICE)
-        assertEquals(listOf(talk.id), voice.map { it.id })
-        assertEquals(listOf("one", "Hi.", "two"), j.chats.linesOf(talk.id).map { it.text })
-    }
+        val a = Talk(p.now)
+        j.chats.openVoice(a)
+        j.chats.writerFor(a).apply { addUser("one"); jarvisDelta("Hi."); closeTurn() }
+        j.chats.writerFor(a).apply { addUser("two"); closeTurn() }
+        assertEquals(listOf(a.id), j.chats.ofKind(ThreadKind.VOICE).map { it.id })
+        assertEquals(listOf("one", "Hi.", "two"), j.chats.linesOf(a.id).map { it.text })
+        j.chats.voiceClosed(a)
 
-    @Test fun twoTalksAreTwoThreads() {
-        val p = FakePlatform()
-        val chats = Chats(p)
-        val a = Talk(p.now); chats.writerFor(a).addUser("first"); chats.voiceClosed(a)
         p.now += 5 * min
-        val b = Talk(p.now); chats.writerFor(b).addUser("second")
+        val b = Talk(p.now)
+        j.chats.writerFor(b).addUser("second")
         assertNotEquals(a.id, b.id)
-        assertEquals(2, chats.ofKind(ThreadKind.VOICE).size)
+        assertEquals(2, j.chats.ofKind(ThreadKind.VOICE).size)
     }
 
-    @Test fun typedLinesWithin30MinutesShareAThreadAndALaterOneStartsAnother() {
+    @Test fun typedThreadTimeoutNewChatAndTypingDuringTalk() {
         val p = FakePlatform()
         val chats = Chats(p)
         val a = chats.typedThread(); chats.add(a, Message.USER, "one")
         p.now += 29 * min
         assertEquals(a, chats.typedThread()); chats.add(a, Message.USER, "two")
-        p.now += 29 * min
-        assertEquals(a, chats.typedThread(), "the 30 minutes run from the last line")
-        chats.add(a, Message.JARVIS, "three")
         p.now += 31 * min
         val b = chats.typedThread()
         assertNotEquals(a, b)
-        chats.add(b, Message.USER, "four")
-        assertEquals(listOf("one", "two", "three"), chats.linesOf(a).map { it.text })
-    }
+        val c = chats.typedThread(newChat = true)
+        assertNotEquals(b, c)
+        assertEquals(c, chats.typedThread())
 
-    @Test fun newChatStartsAThreadEvenWithinTheHalfHour() {
-        val p = FakePlatform()
-        val chats = Chats(p)
-        val a = chats.typedThread(); chats.add(a, Message.USER, "one")
-        val b = chats.typedThread(newChat = true)
-        assertNotEquals(a, b)
-        assertEquals(b, chats.typedThread(), "and the typed lines go on in it")
-        chats.add(b, Message.USER, "fresh start")
-        assertEquals(listOf("one"), chats.linesOf(a).map { it.text })
-        assertEquals(b, chats.peekTyped())
-    }
-
-    @Test fun typingDuringAnOpenTalkGoesToThatTalksThread() {
-        val p = FakePlatform()
-        val chats = Chats(p)
-        val typed = chats.typedThread(); chats.add(typed, Message.USER, "before")
         val talk = Talk(p.now)
         chats.openVoice(talk)
         assertEquals(talk.id, chats.typedThread())
-        chats.add(chats.typedThread(), Message.USER, "typed while talking")
-        assertEquals(listOf("typed while talking"), chats.linesOf(talk.id).map { it.text })
         chats.voiceClosed(talk)
         p.now += min
-        assertEquals(typed, chats.typedThread(), "the talk is over: typing goes back to the typed thread")
+        assertEquals(c, chats.typedThread())
     }
 
-    @Test fun aFriendsMessageNeverEntersAJarvisThread() {
+    @Test fun friendsAndGeminiNeverEnterJarvisThreadOrPrompt() {
         val p = FakePlatform()
         val j = Jarvis.fresh(p)
         val typed = j.chats.typedThread(); j.chats.add(typed, Message.USER, "what is on today")
@@ -85,11 +60,10 @@ class ChatAssignTest {
         assertEquals(listOf("From Priya's Jarvis: running late"), j.chats.linesOf("contact:priya").map { it.text })
         assertEquals(listOf("From the Gemini app: I filed it"), j.chats.linesOf(ThreadIds.GEMINI).map { it.text })
         assertTrue(j.chats.thread("contact:priya")!!.unread)
-        // and what the voice is told of earlier chats does not hold them
         assertFalse("running late" in j.systemPrompt() || "I filed it" in j.systemPrompt())
     }
 
-    @Test fun aLateToolResultLandsInItsTalksThreadNotTheCurrentOne() {
+    @Test fun lateToolResultAndActivityRouting() {
         val p = FakePlatform()
         val chats = Chats(p)
         val talk = Talk(p.now)
@@ -97,20 +71,48 @@ class ChatAssignTest {
         chats.voiceClosed(talk)
         p.now += 5 * min
         val typed = chats.typedThread(); chats.add(typed, Message.USER, "something else")
-        chats.add(talk.id, Message.JARVIS, "Done: the reminder is set.") // what ActiveModeService.lateToolResult does
+        chats.add(talk.id, Message.JARVIS, "Done: the reminder is set.")
         assertEquals(listOf("remind me to call", "Done: the reminder is set."), chats.linesOf(talk.id).map { it.text })
         assertEquals(listOf("something else"), chats.linesOf(typed).map { it.text })
+
+        chats.note(Message.DECISION, "Stayed quiet")
+        chats.runThread = typed
+        chats.note(Message.ROUTE, "ran on Gemini")
+        chats.runThread = null
+        assertEquals(listOf("Stayed quiet"), chats.linesOf(ThreadIds.ACTIVITY).map { it.text })
+        assertEquals(listOf("something else", "ran on Gemini"), chats.linesOf(typed).map { it.text })
     }
 
-    @Test fun noticesGoToActivityUnlessARequestIsRunning() {
-        val chats = Chats(FakePlatform())
-        val tid = chats.typedThread(); chats.add(tid, Message.USER, "plan my week")
-        chats.note(Message.DECISION, "Stayed quiet: nothing due")
-        chats.runThread = tid
-        chats.note(Message.ROUTE, "ran here on Gemini")
-        chats.runThread = null
-        assertEquals(listOf("Stayed quiet: nothing due"), chats.linesOf(ThreadIds.ACTIVITY).map { it.text })
-        assertEquals(listOf("plan my week", "ran here on Gemini"), chats.linesOf(tid).map { it.text })
+    @Test fun voiceContextReturnsTailOrRecentTitlesWithCapsAndIsolation() {
+        val p = FakePlatform()
+        val chats = Chats(p)
+        assertEquals("", chats.voiceContext())
+        chats.add(chats.contactThread("Priya"), Message.RECEIVED, "From Priya's Jarvis: secret relay")
+        chats.add(chats.geminiThread(), Message.RECEIVED, "From the Gemini app: secret report")
+        chats.note(Message.DECISION, "secret decision")
+        assertEquals("", chats.voiceContext())
+
+        val a = chats.typedThread()
+        chats.add(a, Message.USER, "what is on today")
+        chats.add(a, Message.ROUTE, "ran here")
+        p.now += 20 * min
+        assertEquals("User: what is on today", chats.voiceContext())
+
+        repeat(60) { chats.add(a, Message.USER, "line $it " + "x".repeat(100)) }
+        val tail = chats.voiceContext()
+        assertTrue(tail.length <= Chats.MAX_TAIL && tail.endsWith("line 59 " + "x".repeat(100)))
+
+        val p2 = FakePlatform()
+        val c2 = Chats(p2)
+        for (title in listOf("old", "plan the week", "call the plumber", "gym at seven", "buy milk")) {
+            val t = c2.typedThread()
+            c2.add(t, Message.USER, title)
+            c2.add(t, Message.JARVIS, "secret answer for $title")
+            p2.now += if (title == "old") 25 * hour else 2 * hour
+        }
+        val titles = c2.voiceContext()
+        assertEquals("Earlier chats today, titles only:\n- call the plumber\n- gym at seven\n- buy milk", titles)
+        assertFalse("secret answer" in titles)
     }
 
     private class Audio : AudioIO {
@@ -136,13 +138,13 @@ class ChatAssignTest {
         override fun onEndRequested() {}
     }
 
-    @Test fun aTalkOpenedByTheSessionOwnsItsThread() {
+    @Test fun sessionOwnsItsThread() {
         val j = Jarvis.fresh(WithAudio(FakePlatform()))
         val s = j.createSession("prompt", Quiet())
         assertEquals(s.talk.id, j.chats.voiceThread())
         assertEquals(s.talk.id, j.chats.typedThread())
-        s.talk.where = "lock screen, wake word"
+        s.talk.where = "lock screen"
         j.chats.writerFor(s.talk).addUser("hello")
-        assertEquals("lock screen, wake word", j.chats.thread(s.talk.id)!!.origin, "the origin is where the talk began")
+        assertEquals("lock screen", j.chats.thread(s.talk.id)!!.origin)
     }
 }

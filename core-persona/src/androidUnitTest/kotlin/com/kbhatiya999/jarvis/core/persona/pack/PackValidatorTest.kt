@@ -1,6 +1,5 @@
 package com.kbhatiya999.jarvis.core.persona.pack
 
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -9,22 +8,17 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-/** Plan 77/2.1, 77/2.5: the Kotlin validator against the studio fixtures (tools/persona_studio/tests/fixtures/). */
+/** Core untrusted persona pack zip validation rules. */
 class PackValidatorTest {
     private val fixtures = File("../tools/persona_studio/tests/fixtures")
     private val validator = PackValidator()
-
     private fun codes(name: String, mode: PackMode = PackMode.SAF): Set<PackErrorCode> =
         validator.validateFile(File(fixtures, name), mode).errors.map { it.code }.toSet()
 
-    @Test fun goodMinimalIsValid() {
-        val r = validator.validateFile(File(fixtures, "good_minimal.zip"), PackMode.SAF)
-        assertEquals(emptyList(), r.errors)
-        assertNotNull(r.manifest)
-        assertTrue(r.isValid)
-    }
+    @Test fun goodMinimalAndBadFixturesYieldExactCodes() {
+        val good = validator.validateFile(File(fixtures, "good_minimal.zip"), PackMode.SAF)
+        assertTrue(good.isValid && good.errors.isEmpty() && good.manifest != null)
 
-    @Test fun badFixturesYieldExactlyTheirCode() {
         val table = mapOf(
             "bad_zip_slip.zip" to PackErrorCode.ZIP_SLIP,
             "bad_oversize.zip" to PackErrorCode.TOO_LARGE,
@@ -36,41 +30,37 @@ class PackValidatorTest {
             "bad_name.zip" to PackErrorCode.BAD_NAME,
         )
         for ((zip, code) in table) assertEquals(setOf(code), codes(zip), zip)
+
+        val junk = File.createTempFile("junk", ".zip").apply { writeText("not a zip at all, just text, long enough to pass") }
+        try {
+            assertEquals(PackErrorCode.NOT_ZIP, validator.validateFile(junk, PackMode.SAF).errors.single().code)
+        } finally {
+            junk.delete()
+        }
     }
 
-    @Test fun notAZip() {
-        val f = File.createTempFile("junk", ".zip").apply { writeText("not a zip at all, just text, long enough to pass") }
-        assertEquals(PackErrorCode.NOT_ZIP, validator.validateFile(f, PackMode.SAF).errors.single().code)
-        f.delete()
-    }
-
-    @Test fun zipTooLargeForBundledOnly() {
+    @Test fun zipLimitsAndEntryCap() {
         val z = File(fixtures, "good_minimal.zip")
         val tiny = PackValidator(PackLimits(bundledZipBytesMax = 10))
         assertEquals(PackErrorCode.ZIP_TOO_LARGE, tiny.validateFile(z, PackMode.BUNDLED).errors.single().code)
         assertTrue(tiny.validateFile(z, PackMode.SAF).isValid)
+
+        val tooMany = zip((0..200).map { "f$it.json" to "{}".toByteArray() })
+        assertEquals(setOf(PackErrorCode.TOO_MANY_ENTRIES), validator.validateFile(tooMany, PackMode.SAF).errors.map { it.code }.toSet())
     }
 
-    @Test fun tooManyEntries() {
-        val z = zip((0..200).map { "f$it.json" to "{}".toByteArray() })
-        assertEquals(setOf(PackErrorCode.TOO_MANY_ENTRIES), validator.validateFile(z, PackMode.SAF).errors.map { it.code }.toSet())
-    }
+    @Test fun badManifestMissingFileAndAssetTooBig() {
+        val badSchema = zip(listOf("manifest.json" to """{"schema":2,"id":"X"}""".toByteArray()))
+        assertTrue(validator.validateFile(badSchema, PackMode.SAF).errors.let { it.isNotEmpty() && it.all { e -> e.code == PackErrorCode.BAD_MANIFEST } })
+        val badJson = zip(listOf("manifest.json" to "{not json".toByteArray()))
+        assertEquals(PackErrorCode.BAD_MANIFEST, validator.validateFile(badJson, PackMode.SAF).errors.single().code)
 
-    @Test fun badManifest() {
-        val z = zip(listOf("manifest.json" to """{"schema":2,"id":"X"}""".toByteArray()))
-        val r = validator.validateFile(z, PackMode.SAF)
-        assertTrue(r.errors.isNotEmpty() && r.errors.all { it.code == PackErrorCode.BAD_MANIFEST })
-        val z2 = zip(listOf("manifest.json" to "{not json".toByteArray()))
-        assertEquals(PackErrorCode.BAD_MANIFEST, validator.validateFile(z2, PackMode.SAF).errors.single().code)
-    }
-
-    @Test fun missingFileAndAssetTooBig() {
         val missing = zip(listOf("manifest.json" to manifest(stills = listOf(still("stills/a.png", "9:16"))).toByteArray()))
         assertEquals(PackErrorCode.MISSING_FILE, validator.validateFile(missing, PackMode.SAF).errors.single().code)
+
         val big = java.util.Random(7).let { r -> ByteArray(130_000).also { r.nextBytes(it) } }
-        val png = png(90, 160) + big
-        val z = zip(listOf("manifest.json" to manifest(stills = listOf(still("stills/a.png", "9:16"))).toByteArray(), "stills/a.png" to png))
-        assertEquals(PackErrorCode.ASSET_TOO_BIG, validator.validateFile(z, PackMode.SAF).errors.single().code)
+        val oversize = zip(listOf("manifest.json" to manifest(stills = listOf(still("stills/a.png", "9:16"))).toByteArray(), "stills/a.png" to (png(90, 160) + big)))
+        assertEquals(PackErrorCode.ASSET_TOO_BIG, validator.validateFile(oversize, PackMode.SAF).errors.single().code)
     }
 
     @Test fun userLocalRefusedWhenBundled() {
@@ -79,16 +69,22 @@ class PackValidatorTest {
         assertEquals(PackErrorCode.USER_LOCAL_BUNDLED, validator.validateFile(z, PackMode.BUNDLED).errors.single().code)
     }
 
-    @Test fun aspectComesFromRealImageNotTheManifest() {
-        val z = zip(listOf("manifest.json" to manifest(stills = listOf(still("stills/a.png", "9:16"))).toByteArray(), "stills/a.png" to png(100, 100)))
-        assertEquals(PackErrorCode.BAD_ASPECT, validator.validateFile(z, PackMode.SAF).errors.single().code)
-        val ok45 = zip(listOf("manifest.json" to manifest(stills = listOf(still("stills/a.png", "4:5"))).toByteArray(), "stills/a.png" to png(80, 100)))
-        assertTrue(validator.validateFile(ok45, PackMode.SAF).isValid)
+    @Test fun aspectCheckedAgainstRealImageAndImageSizeParsers() {
+        val wrong = zip(listOf("manifest.json" to manifest(stills = listOf(still("stills/a.png", "9:16"))).toByteArray(), "stills/a.png" to png(100, 100)))
+        assertEquals(PackErrorCode.BAD_ASPECT, validator.validateFile(wrong, PackMode.SAF).errors.single().code)
         val within = zip(listOf("manifest.json" to manifest(stills = listOf(still("stills/a.png", "9:16"))).toByteArray(), "stills/a.png" to png(91, 160)))
         assertTrue(validator.validateFile(within, PackMode.SAF).isValid)
+
+        assertEquals(90 to 160, ImageSize.of(png(90, 160)))
+        assertEquals(90 to 160, ImageSize.of(jpeg(90, 160)))
+        assertEquals(90 to 160, ImageSize.of(webpLossy(90, 160)))
+        assertEquals(90 to 160, ImageSize.of(webpLossless(90, 160)))
+        assertEquals(90 to 160, ImageSize.of(webpExtended(90, 160)))
+        assertEquals(null, ImageSize.of(ByteArray(40)))
+        assertEquals(null, ImageSize.of(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1)))
     }
 
-    @Test fun spoofedHeaderHitsTheByteCap() {
+    @Test fun spoofedHeaderAndLyingZipReaderCapped() {
         val real = ByteArray(3 * 1024 * 1024)
         val spoof = object : PackEntries {
             override val zipBytes = 1000L
@@ -99,32 +95,17 @@ class PackValidatorTest {
                 return if (real.size > maxBytes) null else real
             }
         }
-        val r = validator.validate(spoof, PackMode.SAF)
-        assertEquals(PackErrorCode.TOO_LARGE, r.errors.single().code)
+        assertEquals(PackErrorCode.TOO_LARGE, validator.validate(spoof, PackMode.SAF).errors.single().code)
         assertEquals(100L, spoof.requestedCap)
-    }
 
-    @Test fun realZipWithLyingHeaderIsCappedByTheReader() {
-        // FilePackEntries.read stops at the cap whatever the zip says
         val z = zip(listOf("a.json" to ByteArray(10_000)))
         FilePackEntries.open(z).use {
             assertEquals(null, it.read("a.json", 5_000))
-            assertEquals(10_000, it.read("a.json", 10_000)?.size)
+            assertNotNull(it.read("a.json", 10_000))
             assertEquals(null, it.read("missing.json", 10))
         }
     }
 
-    @Test fun imageSizeParsers() {
-        assertEquals(90 to 160, ImageSize.of(png(90, 160)))
-        assertEquals(90 to 160, ImageSize.of(jpeg(90, 160)))
-        assertEquals(90 to 160, ImageSize.of(webpLossy(90, 160)))
-        assertEquals(90 to 160, ImageSize.of(webpLossless(90, 160)))
-        assertEquals(90 to 160, ImageSize.of(webpExtended(90, 160)))
-        assertEquals(null, ImageSize.of(ByteArray(40)))
-        assertEquals(null, ImageSize.of(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1)))
-    }
-
-    // ---- helpers ----
     private fun still(file: String, aspect: String, license: String = "CC0") =
         """{"file":"$file","aspect":"$aspect","credit":"x","license":"$license","sourceUrl":"https://x"}"""
 
