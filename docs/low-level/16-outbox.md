@@ -1,6 +1,11 @@
 # 16 · The outbox: temporary truth until reviewed
 
-**Status:** O1–O4 built (`138/1.1`–`141/1.1`), O5 recovery built (`142/1.1`), removing `:Capture` waits for accuracy evidence. Checked by GTD, PARA and architecture reviewers on 2026-12-23 by reading the code; nothing was run.
+**Status (2026-12-23):** O1–O4 built (`138/1.1`–`141/1.1`), O5 recovery built (`142/1.1`), one review round fixed (`143/1.1`). Build, tests and the
+iOS compile pass. Nothing has been tried on a phone.
+
+**Still open:** removing `:Capture` waits for accuracy evidence from real talks; creating or editing projects, areas, resources and notes needs
+new Gemini apply scripts; search and the voice's read-ahead do not see pending changes; the review fixes have not been reviewed again; the
+`jarvis` skill must be pasted into Gemini again for withdrawals to work.
 
 ## The idea (owner)
 

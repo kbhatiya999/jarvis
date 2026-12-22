@@ -23,7 +23,7 @@ these pages are a map from a setting to the code. Nothing checks them against th
 | [13 · App-wide switches](13-app-wide-modes.md) | Payment mode and the other switches over the whole app |
 | [14 · Coach screen](14-coach-screen.md) | Subtitles and a home screen for the coach |
 | [15 · Settings diet](15-settings-diet.md) | From 132 stored properties to about 40 |
-| [16 · Outbox](16-outbox.md) | Proposal: a phone outbox that is temporary truth until reviewed, replacing the inbox |
+| [16 · Outbox](16-outbox.md) | A phone outbox that is temporary truth until reviewed; built except removing the inbox |
 
 "Macro" means what you notice. "Low level" means which function behaves differently.
 
