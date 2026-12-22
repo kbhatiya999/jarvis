@@ -221,6 +221,15 @@ Current commitments only. **Someday never appears here.**
 - While a talk is on or a line is spoken, one or two lines of what is heard and said sit above the orb on every screen. Never in Payment
   mode or on a locked screen, and never taking the orb's touches.
 
+### 9d. Coach home screen (owner, 2026-12-22; `117/1.1`)
+
+- Opens first as the start route; Calendar stays one tap away (`Calendar` button and the arc).
+- Shows the persona large (reusing `PersonaLayer` and stored assets), up to three lines of subtitles from `ConversationFeed` (yours and
+  Jarvis's, newest brightest; the small subtitle pill is hidden here so subtitles never show twice), at most one "Needs you" item from the
+  setup gate facts with one button, and the orb.
+- Swipe up or tap **Full talk** to open `CoachPane`. Unfolded: coach on the left, today's context (`CalendarPane`) on the right.
+- No model names, tool calls, or private items on a locked screen; nothing beyond the current payment chip in Payment mode.
+
 ### 10a. Full-screen persona media (owner, 2026-12-14; not built yet, the code must leave room for it)
 
 - **Every persona, Default Jarvis included, can fill the whole screen** behind the work with its own moving media: video, animated GIF

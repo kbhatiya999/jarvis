@@ -46,6 +46,7 @@ fun CrumbAnswers(page: String?, detail: String? = null) {
 internal fun trailOf(route: LivingRoute, page: String?, detail: String?): List<String> {
     val tail = listOfNotNull(detail)
     return when (route) {
+        LivingRoute.Home -> listOf("Jarvis")
         LivingRoute.Calendar -> if (page == "Week" || page == "Month") listOf("Engage", page) else listOf("Today")
         LivingRoute.Engage -> listOf("Engage", page ?: "Next")
         LivingRoute.InTray -> listOf("Clarify", "In-Tray")

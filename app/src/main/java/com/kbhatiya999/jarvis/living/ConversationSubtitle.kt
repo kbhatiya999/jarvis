@@ -82,7 +82,7 @@ fun ConversationSubtitle(
 }
 
 @Composable
-private fun rememberIsScreenLocked(): Boolean {
+internal fun rememberIsScreenLocked(): Boolean {
     val context = LocalContext.current
     val km = remember(context) { context.getSystemService(KeyguardManager::class.java) }
     var locked by remember(km) { mutableStateOf(km?.isKeyguardLocked == true) }
