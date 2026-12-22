@@ -99,8 +99,11 @@ internal class GraphSyncUseCase(
     private val offerOrNotifyPlanChange: (String) -> Unit,
     private val rejectReviewChange: suspend (String) -> Boolean = { false },
     private val releaseReviewCapture: suspend (String) -> Unit = {},
+    private val fileReviewCapture: suspend (String) -> Unit = {},
     private val readReviewCaptureIds: suspend (Long) -> List<String> = { emptyList() },
 ) {
+    /** 143/1.1 Rotating cursor for polling `SENT`/`NEEDS_ASKING` entries in chunks of [SENT_POLL_CHUNK]. */
+    private var sentPollOffset = 0
     /** The working set (the view: the base and the phone's changes), if it was read from the database the phone uses now. */
     fun currentWorkingSet(): WorkingSet? = workingSet.value?.takeIf { it.connection == connectionKey() }
 
@@ -171,7 +174,9 @@ internal class GraphSyncUseCase(
     /** 21/4.1 Sends the unsent entries as `PhoneChange` nodes (one write), or keeps them in the outbox when the graph cannot be reached. Returns how many were sent or queued. 86/0.4 RAISED and SPOKE stay local and are never sent. */
     suspend fun sendPhoneChanges(): Int {
         if (!wall() || !isGraphReady()) return 0
-        val unsent = changes.unsent().filter { !it.queued && it.kind != ChangeKind.RAISED && it.kind != ChangeKind.SPOKE }
+        // 143/1.1 Never send a change targeting an item created by a still-PROPOSED parent until that parent is approved.
+        val blocked = PhoneChangeDeps.blockedByProposed(changes.all())
+        val unsent = changes.unsent().filter { !it.queued && it.kind != ChangeKind.RAISED && it.kind != ChangeKind.SPOKE && it.id !in blocked }
         if (unsent.isEmpty()) return 0
         when (phoneWriter().add(unsent)) {
             PhoneChangesAdded.WRITTEN -> {
@@ -309,11 +314,13 @@ internal class GraphSyncUseCase(
     suspend fun cleanPhoneCopy(): String {
         val all = changes.all().filter { !it.settled }
         val sent = all.filter { it.status == ChangeStatus.SENT || it.status == ChangeStatus.NEEDS_ASKING || it.queued }.filter { it.transport == Transport.PHONE_CHANGE && it.kind != ChangeKind.WITHDRAW }
-        // 140/1.1 Release held 'review' Captures back to 'new' before deleting their PROPOSED entries so Gemini picks them up.
+        // 140/1.1 + 143/1.1 Release unapproved held 'review' Captures back to 'new'; move partially approved ones to 'filed' so none stay in 'review'.
         val approvedCaptures = changes.all().filter { it.status != ChangeStatus.PROPOSED && it.values[PhoneChange.APPROVED_AT] != null }
             .mapNotNullTo(HashSet()) { it.capture }
-        val reviewCaptures = all.filter { it.status == ChangeStatus.PROPOSED }.mapNotNull { it.capture }.distinct().filter { it !in approvedCaptures }
-        for (capId in reviewCaptures) releaseReviewCapture(capId)
+        val heldCaptures = all.filter { it.status == ChangeStatus.PROPOSED }.mapNotNull { it.capture }.distinct()
+        for (capId in heldCaptures) {
+            if (capId in approvedCaptures) fileReviewCapture(capId) else releaseReviewCapture(capId)
+        }
         for (c in all) {
             if (c.kind == ChangeKind.REMIND || c.kind == ChangeKind.FOLLOW_UP || c.kind == ChangeKind.LATER || c.kind == ChangeKind.WORKING_ON_IT) {
                 val alarmId = c.target.id ?: if (c.kind == ChangeKind.REMIND) "${ChangeTarget.PHONE_PREFIX}${c.id}" else null
@@ -426,8 +433,8 @@ internal class GraphSyncUseCase(
                 if (dropped > 0) JarvisLog.i("Memory", "cleared $dropped stale inboxWall-blocked knob write(s)")
             }
             val tracked = (changes.all().mapNotNull { it.capture } + settings.changesReady().map { it.capture } + settings.handedOverReady().map { it.capture }).distinct().takeLast(200)
-            // 33/4.1 the entries sent and not seen settled are asked for by id, whatever their age
-            val sentIds = changes.all().filter { it.transport == Transport.PHONE_CHANGE && (it.status == ChangeStatus.SENT || it.status == ChangeStatus.NEEDS_ASKING) }.sortedBy { it.at }.map { it.id }.takeLast(100)
+            // 33/4.1 + 143/1.1 Poll sent/needs-asking entries in rotating chunks so older entries are never starved past 100.
+            val sentIds = nextSentPollChunk(changes.all())
             val wsRead = GraphWorkingSetRepository(graph)
                 .readCopy(tz, tracked, sentIds, now(), connectionKey()) ?: return null
             // 21/2.2 the base is replaced whole by what the real records say; the phone's changes are laid over it again.
@@ -600,9 +607,34 @@ internal class GraphSyncUseCase(
         return out
     }
 
+    /** 143/1.1 Returns the next rotating chunk of `SENT`/`NEEDS_ASKING` phone-change ids so older entries are always polled. */
+    internal fun nextSentPollChunk(all: List<PhoneChange>, chunkSize: Int = SENT_POLL_CHUNK): List<String> {
+        val pending = all
+            .filter { it.transport == Transport.PHONE_CHANGE && (it.status == ChangeStatus.SENT || it.status == ChangeStatus.NEEDS_ASKING) }
+            .sortedWith(compareBy({ it.at }, { it.id }))
+            .map { it.id }
+        if (pending.isEmpty()) {
+            sentPollOffset = 0
+            return emptyList()
+        }
+        val size = pending.size
+        if (size <= chunkSize) {
+            sentPollOffset = 0
+            return pending
+        }
+        val start = sentPollOffset % size
+        val end = (start + chunkSize).coerceAtMost(size)
+        val chunk = pending.subList(start, end).toList()
+        sentPollOffset = if (end >= size) 0 else end
+        return chunk
+    }
+
     companion object {
         /** 142/1.1 Minimum age since a held `'review'` Capture ended before recovery may release it as `'new'`. */
         const val REVIEW_RECOVERY_MIN_AGE_MS = 10 * 60_000L
+
+        /** 143/1.1 Maximum number of `SENT`/`NEEDS_ASKING` ids polled per working-set sync cycle. */
+        const val SENT_POLL_CHUNK = 100
 
         /** Extracts `<captureId>` from a review proposal change id of shape `talk:<captureId>:<n>`. */
         internal fun captureIdFromTalkChangeId(id: String): String? {

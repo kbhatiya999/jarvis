@@ -17,6 +17,8 @@ import com.kbhatiya999.jarvis.core.memory.local.PhoneSyncInfo
 import com.kbhatiya999.jarvis.core.memory.local.Transport
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
 import com.kbhatiya999.jarvis.core.memory.local.WriteQueue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -130,7 +132,7 @@ class OutboxReviewTest {
     @Test fun heldCaptureIsWrittenWithReviewStatusAndSkipsChangesReady() = runBlocking {
         val platform = FakePlatform(now = t0)
         val graph = FakeGraph { s, _, w -> if (w) qr(listOf("id"), listOf("cap-1")) else qr(emptyList()) }
-        val jarvis = Jarvis.setUp(platform)
+        val jarvis = Jarvis.fresh(platform)
         val m = Memory(jarvis, graph, FakeChat()).also {
             it.settings.inboxWall = true
             it.settings.neo4jUrl = "neo4j+s://test.databases.neo4j.io"; it.settings.neo4jUser = "neo4j"; it.settings.neo4jPassword = "pw"
@@ -153,8 +155,8 @@ class OutboxReviewTest {
         assertEquals(ChangeStatus.PROPOSED, plan.single().status)
         assertEquals(ChangeKind.DONE, plan.single().kind)
 
-        assertEquals(CaptureWriter.Added.WRITTEN, m.captures.add(Inbox.of(t, t0)!!, Inbox.REVIEW))
         m.outboxReviewUseCase.commitHeld(plan)
+        assertEquals(CaptureWriter.Added.WRITTEN, m.captures.add(Inbox.of(t, t0)!!, Inbox.REVIEW))
 
         val captureCall = graph.calls.single { it.first == Inbox.STATEMENT }
         assertEquals(Inbox.REVIEW, (captureCall.second["status"] as JsonPrimitive).contentOrNull)
@@ -211,7 +213,7 @@ class OutboxReviewTest {
 
     @Test fun backlogCleanupAndPruneKeepProposedAndCountAgesFromApprovedAt() {
         val platform = FakePlatform(now = t0 + 30 * day)
-        val jarvis = Jarvis.setUp(platform)
+        val jarvis = Jarvis.fresh(platform)
         val m = Memory(jarvis, FakeGraph(), FakeChat()).also {
             it.settings.inboxWall = true
             it.setBase(baseWs(sync = PhoneSyncInfo(2L, emptyList(), emptyMap(), capturesWaiting = 0, unsettledChanges = 0)))
@@ -264,7 +266,7 @@ class OutboxReviewTest {
     @Test fun approvingTwiceSendsOnceAndCleanCopyReleasesCaptureBeforeDeleting() = runBlocking {
         val platform = FakePlatform(now = t0)
         val graph = FakeGraph { _, _, w -> if (w) qr(listOf("id"), listOf("ok")) else qr(emptyList()) }
-        val jarvis = Jarvis.setUp(platform)
+        val jarvis = Jarvis.fresh(platform)
         val m = Memory(jarvis, graph, FakeChat()).also {
             it.settings.inboxWall = true
             it.settings.neo4jUrl = "neo4j+s://test.databases.neo4j.io"; it.settings.neo4jUser = "neo4j"; it.settings.neo4jPassword = "pw"
@@ -343,5 +345,166 @@ class OutboxReviewTest {
         )
         val vAfter = QueueView.of(emptyList(), listOf(p0, approvedSibling), emptyList(), nowMs = t0)
         assertFalse(vAfter.reviewTalks.single().canGiveToGemini, "Give to Gemini hides after first approval")
+    }
+
+    @Test fun firstApprovalMovesCaptureToFiledKeepsSettledSiblingAndCleanCopyFilesPartialTalk() = runBlocking {
+        val platform = FakePlatform(now = t0)
+        val graph = FakeGraph { _, _, w -> if (w) qr(listOf("id"), listOf("ok")) else qr(emptyList()) }
+        val jarvis = Jarvis.fresh(platform)
+        val m = Memory(jarvis, graph, FakeChat()).also {
+            it.settings.inboxWall = true
+            it.settings.neo4jUrl = "neo4j+s://test.databases.neo4j.io"
+            it.settings.neo4jUser = "neo4j"
+            it.settings.neo4jPassword = "pw"
+            it.settings.graphReady = true
+        }
+        val cat = listOf(
+            task("t1", "Submit report", updatedMs = t0 - 10_000L),
+            task("t2", "Send invoice", updatedMs = t0 - 10_000L),
+        )
+        m.catalogue.value = Catalogue.Saved(cat, t0, m.connectionKey())
+        m.setBase(baseWs())
+
+        val p0 = PhoneChange(
+            "talk:c-multi:0", t0 - 5_000L, ChangeKind.DONE, ChangeTarget("t1", "Task", "Submit report"),
+            mapOf(PhoneChange.OUTCOME to "done", PhoneChange.BASE_UPDATED to (t0 - 10_000L).toString(), PhoneChange.BASE_STATUS to "active"),
+            "Submit report", "talk", capture = "c-multi", status = ChangeStatus.PROPOSED,
+        )
+        val p1 = p0.copy(id = "talk:c-multi:1", target = ChangeTarget("t2", "Task", "Send invoice"), why = "Send invoice")
+        m.changes.add(p0)
+        m.changes.add(p1)
+
+        // First approval immediately writes FILED even though p1 is still PROPOSED.
+        assertNull(m.approveReviewChange("talk:c-multi:0"))
+        val afterFirst = graph.calls.filter { it.first == Inbox.SET_STATUS_STATEMENT }
+        assertEquals(1, afterFirst.size)
+        assertEquals(Inbox.FILED, (afterFirst.single().second["status"] as JsonPrimitive).contentOrNull)
+
+        // Settle p0 and bury it past PhoneChangeLog.HISTORY (50): prune must keep it while p1 is PROPOSED.
+        m.changes.markSent(listOf("talk:c-multi:0"))
+        m.changes.settle("talk:c-multi:0", ChangeStatus.APPLIED, null)
+        for (i in 0 until PhoneChangeLog.HISTORY + 5) {
+            m.changes.add(
+                PhoneChange(
+                    "hist-$i", t0 + 1_000L + i, ChangeKind.DONE, ChangeTarget("t1", "Task", "Other $i"),
+                    status = ChangeStatus.APPLIED,
+                ),
+            )
+        }
+        m.changes.prune(t0 + 10_000L)
+        assertNotNull(m.changes.get("talk:c-multi:0"), "settled sibling must not be pruned while PROPOSED sibling remains")
+        assertFalse(m.giveReviewTalkToGemini("c-multi"), "Give to Gemini must stay refused after approval + prune")
+
+        // Second approval skips redundant status write.
+        assertNull(m.approveReviewChange("talk:c-multi:1"))
+        assertEquals(1, graph.calls.count { it.first == Inbox.SET_STATUS_STATEMENT })
+
+        // cleanPhoneCopy on a partially approved held talk moves it to FILED (never NEW, never left in review).
+        val part0 = p0.copy(id = "talk:c-part:0", capture = "c-part", status = ChangeStatus.UNSENT, values = p0.values + (PhoneChange.APPROVED_AT to t0.toString()))
+        val part1 = p1.copy(id = "talk:c-part:1", capture = "c-part", status = ChangeStatus.PROPOSED)
+        m.changes.add(part0)
+        m.changes.add(part1)
+        val beforeClean = graph.calls.size
+        m.cleanPhoneCopy()
+        val partStatus = graph.calls.drop(beforeClean).firstOrNull {
+            it.first == Inbox.SET_STATUS_STATEMENT && (it.second["id"] as JsonPrimitive).contentOrNull == "c-part"
+        }
+        assertNotNull(partStatus, "cleanPhoneCopy must transition partially approved held talk out of review")
+        assertEquals(Inbox.FILED, (partStatus.second["status"] as JsonPrimitive).contentOrNull)
+        assertTrue("c.status = 'review' OR c.status = \$status" in Inbox.SET_STATUS_STATEMENT)
+    }
+
+    @Test fun captureTalkCommitsProposedEntriesBeforeWritingReviewCapture() = runBlocking {
+        val platform = FakePlatform(now = t0)
+        lateinit var m: Memory
+        var proposedPresentDuringCaptureWrite = false
+        val graph = FakeGraph { stmt, params, w ->
+            if (stmt == Inbox.STATEMENT && (params["status"] as? JsonPrimitive)?.contentOrNull == Inbox.REVIEW) {
+                proposedPresentDuringCaptureWrite = m.changes.get("talk:cap-order:0")?.status == ChangeStatus.PROPOSED
+            }
+            if (w) qr(listOf("id"), listOf("cap-order")) else qr(emptyList())
+        }
+        val jarvis = Jarvis.fresh(platform)
+        m = Memory(jarvis, graph, FakeChat()).also {
+            it.settings.inboxWall = true
+            it.settings.neo4jUrl = "neo4j+s://test.databases.neo4j.io"
+            it.settings.neo4jUser = "neo4j"
+            it.settings.neo4jPassword = "pw"
+            it.settings.graphReady = true
+            it.scope = CoroutineScope(Dispatchers.Unconfined)
+        }
+        val cat = listOf(task("t1", "Submit report", dueMs = t0 + 7_200_000L, dueKind = "hard"))
+        m.catalogue.value = Catalogue.Saved(cat, t0, m.connectionKey())
+        m.setBase(baseWs())
+
+        val t = talk(
+            said = "I finished submit report",
+            proposals = listOf(proposal(Proposals.Action.COMPLETE, "Submit report", target = "t1: Submit report", quote = "finished submit report")),
+        ).also { it.captureId = "cap-order" }
+
+        assertTrue(m.captureTalk(t))
+        assertTrue(proposedPresentDuringCaptureWrite, "PROPOSED entries must be committed before Capture is written as 'review'")
+    }
+
+    @Test fun planHoldRefusesTalkWithCaptureTransportChange() {
+        val cat = listOf(task("t1", "Submit report", dueMs = t0 + 7_200_000L, dueKind = "hard"))
+        val t = talk(
+            said = "I finished submit report",
+            proposals = listOf(proposal(Proposals.Action.COMPLETE, "Submit report", "t1: Submit report", quote = "finished submit report")),
+        ).also { it.captureId = "cap-journal" }
+        val journalEntry = PhoneChange(
+            "capture:cap-journal", t0 - 1_000L, ChangeKind.JOURNAL, ChangeTarget(null, "journal", "Journal"),
+            mapOf(PhoneChange.TEXT to "my journal"), "", "journal", capture = "cap-journal", transport = Transport.CAPTURE,
+        )
+        assertNull(OutboxReview.planHold("cap-journal", t, t0, false, cat, emptyList(), fullHandshake, listOf(journalEntry), clock))
+    }
+
+    @Test fun approveRechecksHandshakeSupportAndAddTaskProjectAndUnchangedChecks() = runBlocking {
+        val platform = FakePlatform(now = t0)
+        val graph = FakeGraph { _, _, w -> if (w) qr(listOf("id"), listOf("ok")) else qr(emptyList()) }
+        val jarvis = Jarvis.fresh(platform)
+        val m = Memory(jarvis, graph, FakeChat()).also {
+            it.settings.inboxWall = true
+            it.settings.neo4jUrl = "neo4j+s://test.databases.neo4j.io"
+            it.settings.neo4jUser = "neo4j"
+            it.settings.neo4jPassword = "pw"
+            it.settings.graphReady = true
+        }
+        val addTaskProposal = PhoneChange(
+            "talk:c-add:0", t0 - 5_000L, ChangeKind.REORG, ChangeTarget("p1", "Project", "Launch app"),
+            mapOf(
+                PhoneChange.OP to "add_task",
+                PhoneChange.TEXT to "Write notes",
+                PhoneChange.TO to "Write notes",
+                PhoneChange.BASE_UPDATED to (t0 - 10_000L).toString(),
+                PhoneChange.BASE_STATUS to "active",
+            ),
+            "Write notes", "talk", capture = "c-add", status = ChangeStatus.PROPOSED,
+        )
+        m.changes.add(addTaskProposal)
+
+        // Missing handshake feature must refuse approve.
+        m.catalogue.value = Catalogue.Saved(listOf(project("p1", "Launch app", updatedMs = t0 - 10_000L)), t0, m.connectionKey())
+        m.setBase(baseWs(handshake = Contract.Handshake(Contract.EXPECTED_SKILL_VERSION, Contract.SCHEMA_VERSION, emptySet(), t0)))
+        assertNotNull(m.approveReviewChange(addTaskProposal.id), "approve must refuse when required handshake feature is missing")
+        assertEquals(ChangeStatus.PROPOSED, m.changes.get(addTaskProposal.id)?.status)
+
+        // Restore handshake; target converted to Task must refuse add_task.
+        m.setBase(baseWs(handshake = fullHandshake))
+        m.catalogue.value = Catalogue.Saved(listOf(task("p1", "Launch app", updatedMs = t0 - 10_000L)), t0, m.connectionKey())
+        assertNotNull(m.approveReviewChange(addTaskProposal.id), "add_task must refuse when target is no longer a Project")
+
+        // Project updated since the talk must refuse add_task.
+        m.catalogue.value = Catalogue.Saved(listOf(project("p1", "Launch app", updatedMs = t0 - 1_000L)), t0, m.connectionKey())
+        assertNotNull(m.approveReviewChange(addTaskProposal.id), "add_task must refuse when project changed since the talk")
+
+        // Project status changed since the talk must refuse add_task.
+        m.catalogue.value = Catalogue.Saved(listOf(project("p1", "Launch app", updatedMs = t0 - 10_000L).copy(status = "waiting")), t0, m.connectionKey())
+        assertNotNull(m.approveReviewChange(addTaskProposal.id), "add_task must refuse when project status changed since the talk")
+
+        // Unchanged active Project with feature support approves cleanly.
+        m.catalogue.value = Catalogue.Saved(listOf(project("p1", "Launch app", updatedMs = t0 - 10_000L)), t0, m.connectionKey())
+        assertNull(m.approveReviewChange(addTaskProposal.id))
+        assertEquals(ChangeStatus.UNSENT, m.changes.get(addTaskProposal.id)?.status)
     }
 }

@@ -119,51 +119,76 @@ class WriteQueue(private val platform: Platform) : WriteOutboxPort {
     /** Sends what is waiting, oldest first. Never throws. */
     /** [only]: send just the writes of these kinds and keep the rest waiting, in order (16/3.3: behind the inbox wall only Captures go). */
     suspend fun flush(graph: GraphStore, only: Set<String>? = null): FlushResult = lock.withLock {
-        var list = load(FILE)
+        val snapshot = load(FILE)
+        val snapshotById = snapshot.associateBy { it.id }
+        val sentIds = HashSet<String>()
+        val updatedById = LinkedHashMap<String, QueuedWrite>()
         var sent = 0
         var stopped: String? = null
-        val keep = ArrayList<QueuedWrite>()
-        for ((i, w) in list.withIndex()) {
-            if (stopped != null || (only != null && w.kind !in only)) { keep += w; continue }
+        for (w in snapshot) {
+            if (stopped != null || (only != null && w.kind !in only)) continue
             try {
                 val r = graph.run(w.statement, w.params, write = true)
                 if (r.rows.isNotEmpty()) {
                     sent++
+                    sentIds += w.id
                 } else {
-                    keep += retry(w, "nothing matched")
+                    updatedById[w.id] = retry(w, "nothing matched")
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
-                keep += list.drop(i)
-                save(FILE, keep)
-                pending.value = keep.size
+                // 143/1.1 Merge against the live file so writes added/replaced/removed while graph.run was in flight are never lost or resurrected.
+                mergeAndSaveFlush(snapshotById, sentIds, updatedById, moveDead = false)
                 throw e
             } catch (e: GraphException) {
                 if (e.unreachable) {
                     stopped = "the memory is unreachable"
-                    keep += w
                 } else if (e.message?.contains("already exists with label") == true) {
                     // The same write, with the same ids, had already landed (the answer was lost): the unique id refused the copy, so it is done.
                     sent++
+                    sentIds += w.id
                 } else {
-                    keep += retry(w, e.message ?: "refused")
+                    updatedById[w.id] = retry(w, e.message ?: "refused")
                 }
             } catch (e: Exception) {
-                keep += retry(w, e.message ?: e::class.simpleName ?: "error")
+                updatedById[w.id] = retry(w, e.message ?: e::class.simpleName ?: "error")
             }
         }
-        // Items refused too often are set aside, not lost.
-        val (alive, dead) = keep.partition { it.attempts < MAX_ATTEMPTS }
+        val alive = mergeAndSaveFlush(snapshotById, sentIds, updatedById, moveDead = true)
+        if (sent > 0) JarvisLog.i(TAG, "sent $sent queued write(s), ${alive.size} left")
+        FlushResult(sent, alive.size, stopped)
+    }
+
+    /** 143/1.1 Re-reads [FILE] and applies only the outcomes for unchanged snapshot entries, preserving concurrent adds, replacements, and removals. */
+    private fun mergeAndSaveFlush(
+        snapshotById: Map<String, QueuedWrite>,
+        sentIds: Set<String>,
+        updatedById: Map<String, QueuedWrite>,
+        moveDead: Boolean,
+    ): List<QueuedWrite> {
+        val disk = load(FILE)
+        val alive = ArrayList<QueuedWrite>(disk.size)
+        val dead = ArrayList<QueuedWrite>()
+        for (d in disk) {
+            val snap = snapshotById[d.id]
+            when {
+                snap == null || d != snap -> alive += d
+                d.id in sentIds -> Unit
+                d.id in updatedById -> {
+                    val next = updatedById.getValue(d.id)
+                    if (moveDead && next.attempts >= MAX_ATTEMPTS) dead += next else alive += next
+                }
+                else -> alive += d
+            }
+        }
         if (dead.isNotEmpty()) {
             val failedList = load(FAILED).filterNot { f -> dead.any { d -> d.id == f.id } } + dead
             save(FAILED, failedList)
             failed.value = failedList.size
             JarvisLog.w(TAG, "${dead.size} write(s) set aside after $MAX_ATTEMPTS refusals: ${dead.joinToString { it.kind }}")
         }
-        list = alive
-        save(FILE, list)
-        pending.value = list.size
-        if (sent > 0) JarvisLog.i(TAG, "sent $sent queued write(s), ${list.size} left")
-        FlushResult(sent, list.size, stopped)
+        save(FILE, alive)
+        pending.value = alive.size
+        return alive
     }
 
     private fun retry(w: QueuedWrite, why: String): QueuedWrite {

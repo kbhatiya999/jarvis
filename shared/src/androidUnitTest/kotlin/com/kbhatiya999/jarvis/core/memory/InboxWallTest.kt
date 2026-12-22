@@ -118,4 +118,47 @@ class InboxWallTest {
         assertTrue("Gemini" in d.text)
         assertEquals(1, writes(graph).size)
     }
+
+    @Test fun flushMergesConcurrentAddReplaceAndRemoveWithoutLosingWrites() = runBlocking {
+        platform.files.remove("write_queue.json")
+        val q = WriteQueue(platform)
+        q.add(QueuedWrite("e1", Inbox.KIND, Inbox.STATEMENT, JsonObject(emptyMap()), 1))
+        q.add(QueuedWrite("e2", Inbox.KIND, Inbox.STATEMENT, JsonObject(emptyMap()), 2))
+        q.add(QueuedWrite("e3", Inbox.KIND, Inbox.STATEMENT, JsonObject(emptyMap()), 3))
+        var mutated = false
+        val graph = FakeGraph { _, _, _ ->
+            if (!mutated) {
+                mutated = true
+                q.add(QueuedWrite("e4", Inbox.KIND, Inbox.STATEMENT, JsonObject(emptyMap()), 4))
+                q.add(QueuedWrite("e2", Inbox.KIND, Inbox.STATEMENT, JsonObject(emptyMap()), 20))
+                q.remove("e3")
+            }
+            qr(listOf("id"), listOf("ok"))
+        }
+        val r = q.flush(graph)
+        assertEquals(3, r.sent)
+        val remaining = q.items().associateBy { it.id }
+        assertEquals(setOf("e2", "e4"), remaining.keys, "added and replaced entries must survive flush; removed entry must not resurrect")
+        assertEquals(20L, remaining["e2"]?.at)
+    }
+
+    @Test fun flushCancellationPreservesConcurrentChanges() = runBlocking {
+        platform.files.remove("write_queue.json")
+        val q = WriteQueue(platform)
+        q.add(QueuedWrite("e1", Inbox.KIND, Inbox.STATEMENT, JsonObject(emptyMap()), 1))
+        q.add(QueuedWrite("e2", Inbox.KIND, Inbox.STATEMENT, JsonObject(emptyMap()), 2))
+        val graph = FakeGraph { _, _, _ ->
+            q.add(QueuedWrite("e3", Inbox.KIND, Inbox.STATEMENT, JsonObject(emptyMap()), 3))
+            q.remove("e2")
+            throw kotlinx.coroutines.CancellationException("cancelled mid-flight")
+        }
+        val caught = try {
+            q.flush(graph)
+            false
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            true
+        }
+        assertTrue(caught)
+        assertEquals(listOf("e1", "e3"), q.items().map { it.id })
+    }
 }

@@ -80,4 +80,9 @@ class LoopRefreshTest {
         assertTrue("working_on_it with end a reminder or check-in, then plan a step for a phone entry" in g)
         assertTrue("WHERE p.status IN ['new', 'needs-asking'] WITH p ORDER BY p.status = 'needs-asking', p.at LIMIT 100" in g, "an entry waiting on the user comes back")
     }
+
+    @Test fun applyWithdrawSplitsCommaSeparatedIdsAndAcceptsNeedsAsking() {
+        val text = SkillParts.SHAPE_APPLY_WITHDRAW.text
+        assertTrue("WHERE x.id IN split(coalesce(v.ids, ''), ',') AND x.status IN ['new', 'needs-asking']" in text, text)
+    }
 }

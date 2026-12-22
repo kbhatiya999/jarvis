@@ -6,6 +6,7 @@ import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
 import com.kbhatiya999.jarvis.core.memory.local.ChangeStatus
 import com.kbhatiya999.jarvis.core.memory.local.ChangeTarget
 import com.kbhatiya999.jarvis.core.memory.local.PhoneChange
+import com.kbhatiya999.jarvis.core.memory.local.Transport
 import com.kbhatiya999.jarvis.core.memory.neo4j.Neo4jMemoryReads
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
@@ -23,7 +24,7 @@ class OutboxRecoveryTest {
 
     private fun memory(graph: GraphStore, wall: Boolean = true): Memory {
         val platform = FakePlatform(now = t0)
-        val jarvis = Jarvis.setUp(platform)
+        val jarvis = Jarvis.fresh(platform)
         return Memory(jarvis, graph, FakeChat()).also {
             it.settings.inboxWall = wall
             it.settings.neo4jUrl = "neo4j+s://test.databases.neo4j.io"
@@ -125,5 +126,28 @@ class OutboxRecoveryTest {
         assertNull(GraphSyncUseCase.captureIdFromTalkChangeId("talk::0"))
         assertNull(GraphSyncUseCase.captureIdFromTalkChangeId("talk:c1:"))
         assertNotNull(GraphSyncUseCase.captureIdFromTalkChangeId("talk:cap-1:3"))
+    }
+
+    @Test fun sentPollRotatesInChunksSoOlderEntriesAreNeverStarved() {
+        val m = memory(FakeGraph())
+        val all = (0 until 230).map { i ->
+            PhoneChange(
+                id = "s-${i.toString().padStart(3, '0')}",
+                at = t0 + i,
+                kind = ChangeKind.DONE,
+                target = ChangeTarget("t1", "Task", "Item $i"),
+                transport = Transport.PHONE_CHANGE,
+                status = ChangeStatus.SENT,
+            )
+        }
+        val first = m.graphSyncUseCase.nextSentPollChunk(all)
+        val second = m.graphSyncUseCase.nextSentPollChunk(all)
+        val third = m.graphSyncUseCase.nextSentPollChunk(all)
+        val wrapped = m.graphSyncUseCase.nextSentPollChunk(all)
+        assertEquals(100, first.size)
+        assertEquals(100, second.size)
+        assertEquals(30, third.size)
+        assertEquals(all.map { it.id }.toSet(), (first + second + third).toSet())
+        assertEquals(first, wrapped, "chunk cursor wraps back to oldest after covering all entries")
     }
 }

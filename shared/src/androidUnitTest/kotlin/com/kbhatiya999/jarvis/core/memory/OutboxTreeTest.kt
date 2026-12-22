@@ -271,7 +271,7 @@ class OutboxTreeTest {
 
         val platform = FakePlatform(now = now)
         val graph = FakeGraph { _, _, w -> if (w) qr(listOf("id"), listOf("ok")) else qr(emptyList()) }
-        val jarvis = Jarvis.setUp(platform)
+        val jarvis = Jarvis.fresh(platform)
         val m = Memory(jarvis, graph, FakeChat()).also {
             it.settings.inboxWall = true
             it.settings.neo4jUrl = "neo4j+s://test.databases.neo4j.io"
@@ -317,5 +317,50 @@ class OutboxTreeTest {
         assertFalse(catRes.first { it.id == "p1" }.archived)
         assertFalse(catRes.first { it.id == "t1" }.archived)
         assertFalse(catRes.first { it.id == "a1" }.archived)
+    }
+
+    @Test fun childTargetingProposedParentIsWithheldUntilParentIsApproved() = runBlocking {
+        val platform = FakePlatform(now = now)
+        val graph = FakeGraph { _, _, w -> if (w) qr(listOf("id"), listOf("ok")) else qr(emptyList()) }
+        val jarvis = Jarvis.fresh(platform)
+        val m = Memory(jarvis, graph, FakeChat()).also {
+            it.settings.inboxWall = true
+            it.settings.neo4jUrl = "neo4j+s://test.databases.neo4j.io"
+            it.settings.neo4jUser = "neo4j"
+            it.settings.neo4jPassword = "pw"
+            it.settings.graphReady = true
+            it.scope = CoroutineScope(Dispatchers.Unconfined)
+        }
+        m.catalogue.value = Catalogue.Saved(baseCatalogue(), now, m.connectionKey())
+        m.setBase(
+            baseWs().copy(
+                handshake = Contract.Handshake(Contract.EXPECTED_SKILL_VERSION, Contract.SCHEMA_VERSION, Contract.FEATURES.toSet(), now),
+            ),
+        )
+        val parent = PhoneChange(
+            "talk:p:0", now - 2_000L, ChangeKind.REORG, ChangeTarget("p1", "Project", "Launch"),
+            mapOf(
+                PhoneChange.OP to "add_task",
+                PhoneChange.TEXT to "Draft slides",
+                PhoneChange.TO to "Draft slides",
+                PhoneChange.BASE_UPDATED to (now - 5_000L).toString(),
+                PhoneChange.BASE_STATUS to "active",
+            ),
+            "Draft slides", "talk", capture = "p", status = ChangeStatus.PROPOSED,
+        )
+        val childAlias = PhoneChange(
+            "child-done", now - 1_000L, ChangeKind.DONE, ChangeTarget("phone:talk:p:0", "Task", "Draft slides"),
+            mapOf(PhoneChange.OUTCOME to "done"), "done", "today", status = ChangeStatus.UNSENT,
+        )
+        m.changes.add(parent)
+        m.changes.add(childAlias)
+
+        assertEquals(setOf("child-done"), PhoneChangeDeps.blockedByProposed(m.changes.all()))
+        assertEquals(0, m.sendPhoneChanges(), "change targeting item created by PROPOSED parent must not be sent")
+        assertEquals(ChangeStatus.UNSENT, m.changes.get("child-done")?.status)
+
+        assertNull(m.approveReviewChange(parent.id))
+        assertTrue(PhoneChangeDeps.blockedByProposed(m.changes.all()).isEmpty())
+        assertEquals(2, m.sendPhoneChanges(), "parent and dependent send together once parent is approved")
     }
 }

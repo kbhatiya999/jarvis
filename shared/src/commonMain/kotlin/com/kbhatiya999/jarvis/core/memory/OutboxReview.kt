@@ -61,6 +61,17 @@ object OutboxReview {
         }
         if (madeDuringTalk) return null
 
+        // 143/1.1 Journal entries and shared text (Transport.CAPTURE) must never be held for on-phone review.
+        val hasCaptureChange = existingChanges.any {
+            it.transport == Transport.CAPTURE && (
+                it.capture == captureId ||
+                    (talk.captureId != null && it.capture == talk.captureId) ||
+                    it.id == "capture:$captureId" ||
+                    it.at in talk.startedAt..endedAt
+                )
+        }
+        if (hasCaptureChange) return null
+
         val saidText = talk.turns.filter { it.user.isNotBlank() }.joinToString(" ") { it.user }.trim()
         val catById = catalogue.associateBy { it.id }
         val today = RoutineSchedule.Day.parse(clock.localDate(endedAt)) ?: return null
@@ -308,6 +319,13 @@ object OutboxReview {
         return clock.parseLocal("${day}T$hh:$mm")
     }
 
+    /** 143/1.1 Returns the handshake feature required to apply [change], or `null` when no gated feature is needed. */
+    fun requiredFeature(change: PhoneChange): String? = when (change.kind) {
+        ChangeKind.DONE -> if (change.values[PhoneChange.FOR_DATE] != null) Contract.F_RESULT_FOR_DATE else null
+        ChangeKind.REORG -> change.values[PhoneChange.OP]?.let { ReorgRequest.Op.parse(it) }?.feature
+        else -> null
+    }
+
     /**
      * Rechecks that [change]'s target still exists and has not changed since the talk was held.
      * Returns `null` when safe to approve, or a plain human reason when approval must be refused.
@@ -325,10 +343,13 @@ object OutboxReview {
         }
         val op = change.values[PhoneChange.OP]?.let { ReorgRequest.Op.parse(it) }
         if (change.kind == ChangeKind.REORG && op == ReorgRequest.Op.ADD_TASK) {
+            if ("Project" !in entry.kinds) {
+                return "This item is no longer a project. Reject this change or give the talk to Gemini."
+            }
             if (entry.status in setOf("done", "dropped")) {
                 return "This project is no longer open. Reject this change or give the talk to Gemini."
             }
-            return null
+            // Fall through to verify BASE_UPDATED and BASE_STATUS too.
         }
         val baseUpdated = change.long(PhoneChange.BASE_UPDATED)
         if (baseUpdated != null && entry.updatedMs > baseUpdated) {
@@ -376,8 +397,8 @@ internal class OutboxReviewUseCase(
     private val planNextWake: () -> Unit,
 ) {
     /**
-     * Evaluates [talk] for holding. When eligible, writes the proposed entries after the caller
-     * records the `'review'` Capture — returning the planned entries so the caller writes the Capture first.
+     * Evaluates [talk] for holding. When eligible, returns the planned `PROPOSED` entries so the caller
+     * commits them first before writing the `'review'` Capture (143/1.1: a killed process cannot lose the talk).
      */
     fun planHold(captureId: String, talk: Talk, endedAt: Long, isTypedThread: Boolean): List<PhoneChange>? =
         OutboxReview.planHold(
@@ -392,7 +413,7 @@ internal class OutboxReviewUseCase(
             clock = clock(),
         )
 
-    /** Stores held [entries] after the `'review'` Capture has been written or queued, then refreshes view and wake alarms. */
+    /** Stores held [entries] before the `'review'` Capture is written or queued, then refreshes view and wake alarms. */
     fun commitHeld(entries: List<PhoneChange>) {
         for (entry in entries) changes.add(entry)
         recomputeView()
@@ -401,20 +422,29 @@ internal class OutboxReviewUseCase(
 
     /**
      * Approves one [ChangeStatus.PROPOSED] entry. Returns `null` on success (or if already decided so a
-     * double tap never sends twice), or a plain error message when the target disappeared or changed.
+     * double tap never sends twice), or a plain error message when handshake support is missing or the target disappeared or changed.
      */
     suspend fun approve(id: String): String? {
         val c = changes.get(id) ?: return "This proposed change is no longer here."
         if (c.status != ChangeStatus.PROPOSED) return null
+        val neededFeature = OutboxReview.requiredFeature(c)
+        if (neededFeature != null && !Contract.supports(baseSet()?.handshake, neededFeature)) {
+            return "Your Gemini skill does not support this change right now. Update the skill, reject this change, or give the talk to Gemini."
+        }
         val conflict = OutboxReview.verifyTargetUnchanged(c, catalogueItems(), baseSet()?.intentions.orEmpty())
         if (conflict != null) return conflict
         val approvedAt = now()
+        val capId = c.capture
+        val alreadyApproved = capId != null && changes.all().any {
+            it.capture == capId && it.id != c.id && it.status != ChangeStatus.PROPOSED && it.values[PhoneChange.APPROVED_AT] != null
+        }
         val approved = c.copy(
             status = ChangeStatus.UNSENT,
             values = c.values + (PhoneChange.APPROVED_AT to approvedAt.toString()),
         )
         changes.add(approved)
-        c.capture?.let { capId -> finishCaptureIfDecided(capId, approvedAt) }
+        // 143/1.1 Move the Capture out of 'review' to 'filed' immediately on the first approval so recovery, reinstall, or clean copy can never re-release it to Gemini.
+        if (capId != null && !alreadyApproved) writeCaptureStatus(capId, Inbox.FILED, approvedAt)
         recomputeView()
         schedulePhoneSend()
         planNextWake()
@@ -540,6 +570,11 @@ internal class OutboxReviewUseCase(
     /** Releases a held `'review'` Capture back to `'new'` (or queues the transition when unreachable). */
     suspend fun releaseCaptureAsNew(captureId: String, atMs: Long = now()) {
         writeCaptureStatus(captureId, Inbox.NEW, atMs)
+    }
+
+    /** 143/1.1 Moves a held `'review'` Capture to `'filed'` (idempotent if already `'filed'`, or queued when unreachable). */
+    suspend fun markCaptureFiled(captureId: String, atMs: Long = now()) {
+        writeCaptureStatus(captureId, Inbox.FILED, atMs)
     }
 
     private suspend fun finishCaptureIfDecided(captureId: String, atMs: Long) {

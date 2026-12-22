@@ -274,11 +274,11 @@ internal class CaptureUseCase(
             // 139/1.1: O2 shadow record — validate talk.proposals without applying anything or touching :Capture.
             shadowRecord?.invoke(talk, endedAt)
             val c = Inbox.of(talk, endedAt) ?: return@launch
-            // 140/1.1: O3 outbox review — hold talk solely for the person when every proposal validates and maps cleanly.
+            // 140/1.1 + 143/1.1: O3 outbox review — commit PROPOSED entries before writing Capture as 'review' so a killed process cannot lose the talk.
             val heldEntries = if (wall()) planReviewHold?.invoke(c.id, talk, endedAt, isTypedThread) else null
             if (!heldEntries.isNullOrEmpty()) {
-                val added = captures.add(c, Inbox.REVIEW)
                 commitReviewHold?.invoke(heldEntries)
+                val added = captures.add(c, Inbox.REVIEW)
                 JarvisLog.i("Memory", "talk held for review (${heldEntries.size} proposal(s), ${c.transcript.length} chars): ${added.name.lowercase()}")
                 return@launch
             }

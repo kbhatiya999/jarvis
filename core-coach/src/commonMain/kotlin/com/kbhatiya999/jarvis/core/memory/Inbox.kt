@@ -42,10 +42,12 @@ object Inbox {
         "c.transcript = \$transcript, c.where = \$where, c.notes = \$notes, c.proposals = \$proposals, c.audio = \$audio, c.audio_seconds = \$audioSeconds, " +
         "c.resumes = \$resumes, c.cut_ins = \$cutIns, c.visibility = 'normal' RETURN c.id AS id"
 
-    /** 140/1.1 The one status update the phone may make: moving a held `'review'` Capture to `'new'` (give to Gemini), `'filed'` or `'discarded'`. */
+    /** 140/1.1 + 143/1.1 The one status update the phone may make: moving a held `'review'` Capture to `'new'` (give to Gemini), `'filed'` or `'discarded'`. Idempotent when `c.status` already equals `$status`; never reopens or downgrades a decided Capture. */
     const val SET_STATUS_STATEMENT =
-        "MATCH (c:Capture {id: \$id}) WHERE c.status = 'review' AND \$status IN ['new', 'filed', 'discarded'] " +
-            "SET c.status = \$status, c.settled_at = CASE WHEN \$status = 'new' THEN null ELSE datetime({epochMillis: \$at}) END " +
+        "MATCH (c:Capture {id: \$id}) WHERE \$status IN ['new', 'filed', 'discarded'] AND (c.status = 'review' OR c.status = \$status) " +
+            "WITH c, c.status = 'review' AS wasReview " +
+            "SET c.status = CASE WHEN wasReview THEN \$status ELSE c.status END, " +
+            "c.settled_at = CASE WHEN wasReview AND \$status = 'new' THEN null WHEN wasReview THEN datetime({epochMillis: \$at}) ELSE c.settled_at END " +
             "RETURN c.id AS id"
 
     /**

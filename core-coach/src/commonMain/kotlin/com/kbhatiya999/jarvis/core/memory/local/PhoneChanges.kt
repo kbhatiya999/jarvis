@@ -112,6 +112,31 @@ object PhoneChangeDeps {
         }
         return deps.sortedWith(compareBy({ it.at }, { it.id }))
     }
+
+    /** 143/1.1 Returns ids of active non-PROPOSED changes that transitively target an item created by any `PROPOSED` change. */
+    fun blockedByProposed(log: List<PhoneChange>): Set<String> {
+        val active = log.filter { !it.settled && it.kind != ChangeKind.WITHDRAW && !it.bookkeeping }
+        val blockedCreated = HashSet<String>()
+        for (c in active) {
+            if (c.status == ChangeStatus.PROPOSED) blockedCreated += ChangeTarget.createdIds(c)
+        }
+        if (blockedCreated.isEmpty()) return emptySet()
+        val blockedIds = HashSet<String>()
+        var changed = true
+        while (changed) {
+            changed = false
+            for (c in active) {
+                if (c.status == ChangeStatus.PROPOSED || c.id in blockedIds) continue
+                val tId = c.target.id ?: continue
+                if (tId in blockedCreated) {
+                    blockedIds += c.id
+                    blockedCreated += ChangeTarget.createdIds(c)
+                    changed = true
+                }
+            }
+        }
+        return blockedIds
+    }
 }
 
 /**
@@ -221,7 +246,11 @@ class PhoneChangeLog(private val platform: Platform) {
     /** Settled entries beyond the history, local ones older than a day, and bookkeeping entries go. 138/1.1 SENT and NEEDS_ASKING phone changes never expire by age. 140/1.1 PROPOSED entries never expire and ages count from [PhoneChange.ageAt]. Called after every read of the real records. */
     fun prune(now: Long) {
         // 31/5.4 an applied reorganisation stays for 30 days so it can be undone, beyond the last 50 settled entries
-        val keep = history().map { it.id }.toSet() + entries.value.filter { it.kind == ChangeKind.REORG && it.status == ChangeStatus.APPLIED && now - it.ageAt <= 30 * 86_400_000L }.map { it.id }
+        // 143/1.1 never prune a settled entry whose capture still has a PROPOSED sibling (preserves first-approval state)
+        val proposedCaptures = entries.value.filter { it.status == ChangeStatus.PROPOSED }.mapNotNullTo(HashSet()) { it.capture }
+        val keep = history().map { it.id }.toSet() +
+            entries.value.filter { it.kind == ChangeKind.REORG && it.status == ChangeStatus.APPLIED && now - it.ageAt <= 30 * 86_400_000L }.map { it.id } +
+            entries.value.filter { it.settled && it.capture != null && it.capture in proposedCaptures }.map { it.id }
         remove {
             // 140/1.1 Proposed review entries stay until the person approves, rejects, or gives the talk to Gemini.
             if (it.status == ChangeStatus.PROPOSED) false
