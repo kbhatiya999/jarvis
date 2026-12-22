@@ -24,8 +24,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import com.kbhatiya999.jarvis.core.HourRange
+import com.kbhatiya999.jarvis.core.app.AppChoices
+import com.kbhatiya999.jarvis.core.app.ModelsFacade
 import com.kbhatiya999.jarvis.core.memory.MemoryState
-import com.kbhatiya999.jarvis.core.memory.MemorySettings
 import dev.freellm.Provider
 import com.kbhatiya999.jarvis.core.memory.SetupGuide
 
@@ -37,8 +38,11 @@ import com.kbhatiya999.jarvis.core.memory.SetupGuide
  */
 @Composable
 fun SettingsScreen(vm: JarvisViewModel) {
-    val settings = vm.jarvis.memory.settings.live()
-    val ws = vm.jarvis.memory.workingSet.observe()?.takeIf { vm.jarvis.memory.currentWorkingSet() != null }
+    val settings = vm.jarvis.app.choices.live()
+    val shell = vm.jarvis.app.shell
+    val models = vm.jarvis.app.models.live()
+    val setup = vm.jarvis.app.setup
+    val ws = shell.workingSet.observe()?.takeIf { shell.currentWorkingSet() != null }
     val steps = rememberSetupSteps(vm)
     val (done, total) = SetupGuide.progress(steps)
     val look = LocalLook.current
@@ -55,7 +59,7 @@ fun SettingsScreen(vm: JarvisViewModel) {
             modifier = Modifier.fillMaxWidth(),
         )
         if (q.isNotEmpty()) {
-            SettingsSearchResults(vm, q, settings, skillSummary(settings, ws))
+            SettingsSearchResults(vm, q, settings, models, skillSummary(settings, ws))
             return@Page
         }
         if (!SetupGuide.complete(steps)) {
@@ -69,7 +73,7 @@ fun SettingsScreen(vm: JarvisViewModel) {
 
         // 110/2.1 The landing: what needs attention (only when something does), the one-tap stop, then six entries.
         // 78/1.3 a setup step that was ready and needs doing again: one tap to the screen that fixes it
-        val expired = vm.jarvis.memory.setupExpired()
+        val expired = setup.setupExpired()
         if (expired.isNotEmpty()) {
             Block(tone = CardTone.Highlight) {
                 Text("Needs your attention", fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = look.amber)
@@ -97,10 +101,12 @@ fun SettingsScreen(vm: JarvisViewModel) {
 private fun SettingsSearchResults(
     vm: JarvisViewModel,
     q: String,
-    settings: MemorySettings,
+    settings: AppChoices,
+    models: ModelsFacade,
     skillSummaryLine: String,
 ) {
     settings.live()
+    models.live()
     val allRows = listOf(
         Triple("Memory & data", "Memory, sync, export and the phone copy", "set-memory"),
         Triple("Gemini & accounts", geminiHubSummary(settings), "set-gemini"),
@@ -124,8 +130,8 @@ private fun SettingsSearchResults(
         Triple("Appearance", themeSummary(), "appearance"),
         Triple("Persona plugins", personaSummary(vm.jarvis.app.choices), "persona-plugins"),
         Triple("Stage", "The full-screen persona: tap, long press, swipe up", "stage"),
-        Triple("API keys", keysSummary(settings), "accounts"),
-        Triple("Models", modelsSummary(settings), "models"),
+        Triple("API keys", keysSummary(models), "accounts"),
+        Triple("Models", modelsSummary(models), "models"),
         Triple("Usage", "Model call prompts, token sizes, and recent calls", "calls"),
         Triple("Logs", "What Jarvis did, to read or share", "logs"),
         Triple("Run setup again", "The step-by-step setup, from the start", "setup"),
@@ -148,7 +154,7 @@ private fun SettingsSearchResults(
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun VoiceRoutineTriggersCard(vm: JarvisViewModel, settings: MemorySettings) {
+private fun VoiceRoutineTriggersCard(vm: JarvisViewModel, settings: AppChoices) {
     settings.live()
     val look = LocalLook.current
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -246,9 +252,10 @@ private fun VoiceRoutineTriggersCard(vm: JarvisViewModel, settings: MemorySettin
 /** 24/3.2 "Right now": what the phone changed on its own copy, checked or cleaned from here (it was at the bottom of Today, and only while a change was open). Same calls as Today's buttons. */
 @Composable
 internal fun PhoneCopyRows(vm: JarvisViewModel) {
-    val memory = vm.jarvis.memory
-    memory.settings.live()
-    val waiting = memory.changes.entries.observe().count { it.waiting }
+    val shell = vm.jarvis.app.shell
+    val setup = vm.jarvis.app.setup
+    vm.jarvis.app.choices.live()
+    val waiting = shell.changes.observe().count { it.waiting }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var note by remember { mutableStateOf<String?>(null) }
     var confirmClean by remember { mutableStateOf(false) }
@@ -266,7 +273,7 @@ internal fun PhoneCopyRows(vm: JarvisViewModel) {
             textContentColor = look.text,
             title = { Text("Clean my phone copy?") },
             text = { Text("This drops what the phone changed that was not seen, withdraws what it has not applied, cancels the phone's reminders for those and reads your memory again.") },
-            confirmButton = { AppButton("Yes, clean my copy", ButtonKind.Danger) { confirmClean = false; note = "Cleaning…"; scope.launch { note = memory.cleanPhoneCopy() } } },
+            confirmButton = { AppButton("Yes, clean my copy", ButtonKind.Danger) { confirmClean = false; note = "Cleaning…"; scope.launch { note = setup.cleanPhoneCopy() } } },
             dismissButton = { AppButton("Keep it", ButtonKind.Text) { confirmClean = false } },
         )
     }
@@ -286,7 +293,7 @@ internal fun talkingSummary(vm: JarvisViewModel): String {
 /** "Out loud · balanced · quiet 11 pm to 7 am": the Jarvis page in one line. */
 @Composable
 internal fun jarvisSummary(vm: JarvisViewModel): String {
-    val settings = vm.jarvis.memory.settings.live()
+    val settings = vm.jarvis.app.choices.live()
     val active = vm.jarvis.active
     val how = when {
         !settings.proactive -> "Waits for you"
@@ -298,31 +305,31 @@ internal fun jarvisSummary(vm: JarvisViewModel): String {
 
 /** "3 of 4 keys working": the API keys row in one line. */
 @Composable
-internal fun keysSummary(settings: MemorySettings): String {
-    settings.live()
-    val working = Provider.entries.count { settings.keyUsable(it) }
-    val expected = Provider.entries.count { !it.optional || settings.key(it) != null }
+internal fun keysSummary(models: ModelsFacade): String {
+    models.live()
+    val working = Provider.entries.count { models.keyUsable(it) }
+    val expected = Provider.entries.count { !it.optional || models.key(it) != null }
     return "$working of $expected keys working"
 }
 
 /** "3 of 4 keys working · you@gmail.com": summary for the Every day Accounts shortcut. */
 @Composable
-internal fun accountsSummary(settings: MemorySettings): String {
-    settings.live()
-    return keysSummary(settings) + " · " + (settings.webEmail() ?: "no Google email yet")
+internal fun accountsSummary(models: ModelsFacade, choices: AppChoices): String {
+    choices.live()
+    return keysSummary(models) + " · " + (choices.webEmail() ?: "no Google email yet")
 }
 
 @Composable
-internal fun modelsSummary(settings: MemorySettings): String {
-    settings.live()
-    val working = Provider.entries.count { settings.keyUsable(it) }
+internal fun modelsSummary(models: ModelsFacade): String {
+    models.live()
+    val working = Provider.entries.count { models.keyUsable(it) }
     // An optional provider counts only once it has a key.
-    val expected = Provider.entries.count { !it.optional || settings.key(it) != null }
-    return (if (settings.autoRanking) "Automatic ranking" else "Ranked by hand") + " · $working of $expected keys working"
+    val expected = Provider.entries.count { !it.optional || models.key(it) != null }
+    return (if (models.autoRanking) "Automatic ranking" else "Ranked by hand") + " · $working of $expected keys working"
 }
 
 @Composable
-internal fun memorySummary(settings: MemorySettings): String = when (settings.live().memoryState) {
+internal fun memorySummary(settings: AppChoices): String = when (settings.live().memoryState) {
     MemoryState.NO_LOGIN -> "Not signed in"
     MemoryState.UNTESTED -> "Signed in, not checked yet"
     MemoryState.NOT_SET_UP -> "Signed in, database not set up"
@@ -331,7 +338,7 @@ internal fun memorySummary(settings: MemorySettings): String = when (settings.li
 
 /** One-line summary of the Gemini skill state for Settings (46/1.2 unified with Sync & Skill screen). */
 @Composable
-internal fun skillSummary(settings: MemorySettings, ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?): String {
+internal fun skillSummary(settings: AppChoices, ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?): String {
     settings.live()
     return com.kbhatiya999.jarvis.core.memory.SkillUpdate.describe(
         ws?.handshake, known = ws != null && ws.ready, skillAdded = settings.skillAdded, tested = settings.geminiTested,
@@ -339,7 +346,7 @@ internal fun skillSummary(settings: MemorySettings, ws: com.kbhatiya999.jarvis.c
 }
 
 @Composable
-internal fun SkillChip(settings: MemorySettings, ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?) {
+internal fun SkillChip(settings: AppChoices, ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?) {
     settings.live()
     val d = com.kbhatiya999.jarvis.core.memory.SkillUpdate.describe(
         ws?.handshake, known = ws != null && ws.ready, skillAdded = settings.skillAdded, tested = settings.geminiTested,
@@ -348,12 +355,12 @@ internal fun SkillChip(settings: MemorySettings, ws: com.kbhatiya999.jarvis.core
 }
 
 @Composable
-internal fun KeysChip(settings: MemorySettings) {
-    settings.live()
-    val failing = Provider.entries.mapNotNull { p -> settings.activeKey(p)?.let { k -> if (settings.keyHealth(p, k.id)?.ok == false) p.label else null } }
+internal fun KeysChip(models: ModelsFacade) {
+    models.live()
+    val failing = Provider.entries.mapNotNull { p -> models.activeKey(p)?.let { k -> if (models.keyHealth(p, k.id)?.ok == false) p.label else null } }
     when {
         failing.isNotEmpty() -> Chip("${failing.first()} failing", ChipKind.Bad)
-        settings.missingKeys().isNotEmpty() -> Chip("Keys missing", ChipKind.Warn)
+        models.missingKeys().isNotEmpty() -> Chip("Keys missing", ChipKind.Warn)
         else -> Chip("OK", ChipKind.Ok)
     }
 }
@@ -394,7 +401,7 @@ fun PrivacyScreen(vm: JarvisViewModel) {
  * log, the prompt of each model call. Nothing here is needed day to day.
  */
 @Composable
-internal fun MemoryChip(settings: MemorySettings) {
+internal fun MemoryChip(settings: AppChoices) {
     when (settings.live().memoryState) {
         MemoryState.READY -> Chip("Ready", ChipKind.Ok)
         MemoryState.NO_LOGIN -> Chip("Sign in", ChipKind.Warn)
@@ -406,9 +413,9 @@ internal fun MemoryChip(settings: MemorySettings) {
 fun AdvancedScreen(vm: JarvisViewModel) {
     val look = LocalLook.current
     val context = androidx.compose.ui.platform.LocalContext.current
-    val memory = vm.jarvis.memory
-    val settings = memory.settings.live()
-    val ws = memory.workingSet.observe()?.takeIf { memory.currentWorkingSet() != null }
+    val shell = vm.jarvis.app.shell
+    val settings = vm.jarvis.app.choices.live()
+    val ws = shell.workingSet.observe()?.takeIf { shell.currentWorkingSet() != null }
     val clock = vm.jarvis.agent.clock
     val wakeLog = settings.wakeLog()
     var details by remember { mutableStateOf(false) }

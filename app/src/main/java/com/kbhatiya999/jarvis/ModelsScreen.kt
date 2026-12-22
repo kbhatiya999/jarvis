@@ -37,13 +37,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kbhatiya999.jarvis.core.app.ModelsFacade
 import com.kbhatiya999.jarvis.core.memory.FREE_DAILY_REQUESTS
 import com.kbhatiya999.jarvis.core.memory.MAX_KEYS
-import com.kbhatiya999.jarvis.core.memory.Memory
 import com.kbhatiya999.jarvis.core.memory.ModelCatalog
 import dev.freellm.ModelRef
 import com.kbhatiya999.jarvis.core.memory.ModelState
-import com.kbhatiya999.jarvis.core.memory.MemorySettings
 import com.kbhatiya999.jarvis.core.memory.PingResult
 import com.kbhatiya999.jarvis.core.memory.ProviderLinks
 import dev.freellm.Provider
@@ -65,8 +64,7 @@ private fun seconds(ms: Long) = "${ms / 1000}.${(ms % 1000) / 100} s"
  */
 @Composable
 fun ModelsScreen(vm: JarvisViewModel) {
-    val memory = vm.jarvis.memory
-    val settings = memory.settings.live()
+    val settings = vm.jarvis.app.models.live()
     var open by remember { mutableStateOf<ModelRef?>(null) }
     Page("Models", onBack = { vm.closeScreen() }) {
         ModelsTab(vm, onOpen = { open = it })
@@ -82,8 +80,7 @@ fun ModelsScreen(vm: JarvisViewModel) {
 @Composable
 private fun ModelsTab(vm: JarvisViewModel, onOpen: (ModelRef) -> Unit) {
     val look = LocalLook.current
-    val memory = vm.jarvis.memory
-    val settings = memory.settings.live()
+    val settings = vm.jarvis.app.models.live()
     val clock = vm.jarvis.agent.clock
     val scope = rememberCoroutineScope()
     var progress by remember { mutableStateOf<String?>(null) }
@@ -122,7 +119,7 @@ private fun ModelsTab(vm: JarvisViewModel, onOpen: (ModelRef) -> Unit) {
         Hint(progress ?: (lastTest?.let { "Last test ${clock.describe(it)}. Runs again each night on Wi-Fi while charging." } ?: "Not tested yet. It tests each night on Wi-Fi while charging, or now."))
         AppButton(if (progress == null) "Test now" else "Testing…", enabled = progress == null) {
             progress = "Starting…"
-            scope.launch { try { memory.testAllKeys { if (it.isNotEmpty()) progress = it } } finally { progress = null } }
+            scope.launch { try { settings.testAllKeys { if (it.isNotEmpty()) progress = it } } finally { progress = null } }
         }
     }
 }
@@ -157,7 +154,7 @@ private fun modelChip(r: Ranked, c: TaskClass, auto: Boolean) {
 }
 
 /** Why a provider is greyed out: its free limit is small and shared by all its models, so ticking several only spreads the requests over models that stop together. */
-private fun greyedWhy(settings: MemorySettings) =
+private fun greyedWhy(settings: ModelsFacade) =
     "Its free models share one small allowance of ${settings.freeCap} requests a day, so ticking several only spreads requests over models that all stop together; Jarvis leaves it unticked."
 
 
@@ -165,8 +162,7 @@ private fun greyedWhy(settings: MemorySettings) =
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ModelSheet(vm: JarvisViewModel, ref: ModelRef, onClose: () -> Unit) {
-    val memory = vm.jarvis.memory
-    val settings = memory.settings.live()
+    val settings = vm.jarvis.app.models.live()
     val clock = vm.jarvis.agent.clock
     val scope = rememberCoroutineScope()
     var testing by remember { mutableStateOf(false) }
@@ -201,7 +197,7 @@ private fun ModelSheet(vm: JarvisViewModel, ref: ModelRef, onClose: () -> Unit) 
                 PrefSwitch("Pin for deep requests", "Tried first when it may run", settings.pinned(TaskClass.HEAVY) == ref, last = true) { settings.setPinned(TaskClass.HEAVY, if (it) ref else null) }
             }
             Block {
-                AppButton(if (testing) "Testing…" else "Test now", enabled = !testing) { testing = true; scope.launch { try { memory.testModel(ref) } finally { testing = false } } }
+                AppButton(if (testing) "Testing…" else "Test now", enabled = !testing) { testing = true; scope.launch { try { settings.testModel(ref) } finally { testing = false } } }
                 AppButton("Exclude from both lists", ButtonKind.Danger) {
                     settings.setChecked(TaskClass.LIGHT, ref, false); settings.setChecked(TaskClass.HEAVY, ref, false); settings.setPinned(TaskClass.LIGHT, null.takeIf { settings.pinned(TaskClass.LIGHT) == ref }); onClose()
                 }
@@ -231,7 +227,7 @@ private fun why(r: Ranked, c: TaskClass, pinned: Boolean, describe: (Long) -> St
 @Composable
 internal fun KeysTab(vm: JarvisViewModel) {
     val look = LocalLook.current
-    val settings = vm.jarvis.memory.settings.live()
+    val settings = vm.jarvis.app.models.live()
     var pick by rememberSaveable { mutableStateOf(Provider.GEMINI.name) }
     val sel = Provider.entries.firstOrNull { it.name == pick } ?: Provider.GEMINI
     KeyPanel(vm, sel) {
@@ -240,7 +236,7 @@ internal fun KeysTab(vm: JarvisViewModel) {
 }
 
 /** The colour of the dot on a provider's tab: how its key is doing as far as is known, or none when there is no key or it was never tested. */
-private fun keyDot(settings: MemorySettings, p: Provider, look: LivingLook): androidx.compose.ui.graphics.Color? {
+private fun keyDot(settings: ModelsFacade, p: Provider, look: LivingLook): androidx.compose.ui.graphics.Color? {
     val key = settings.activeKey(p) ?: return null
     val h = settings.keyHealth(p, key.id) ?: return null
     return if (!h.ok) look.red else if (h.partial) look.amber else look.go
@@ -249,8 +245,8 @@ private fun keyDot(settings: MemorySettings, p: Provider, look: LivingLook): and
 @Composable
 private fun KeyPanel(vm: JarvisViewModel, p: Provider, tabs: @Composable () -> Unit) {
     val look = LocalLook.current
-    val memory = vm.jarvis.memory
-    val settings = memory.settings.live()
+    val settings = vm.jarvis.app.models.live()
+    val choices = vm.jarvis.app.choices.live()
     val active = settings.activeKey(p)
     val entries = settings.keyEntries(p)
     val health = active?.let { settings.keyHealth(p, it.id) }
@@ -274,10 +270,10 @@ private fun KeyPanel(vm: JarvisViewModel, p: Provider, tabs: @Composable () -> U
             Text(healthLine(health), color = if (health == null) look.muted else if (health.ok) look.go else look.red, fontSize = 14.sp)
             testing?.let { Text(it, color = look.muted, fontSize = 13.sp) }
             // Gemini keys belong to a Google account: its user, from the emails given, is who the website button below opens as.
-            if (p == Provider.GEMINI) GoogleUserPicker(vm, settings, active.id)
+            if (p == Provider.GEMINI) GoogleUserPicker(vm, choices, settings, active.id)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppButton(if (testing == null) "Test key" else "Testing…", ButtonKind.Primary, enabled = testing == null) {
-                    testing = "Starting…"; memory.testKeyAsync(p, active.id, false, { if (it.isNotEmpty()) testing = it }) { testing = null }
+                    testing = "Starting…"; settings.testKeyAsync(p, active.id, false, { if (it.isNotEmpty()) testing = it }) { testing = null }
                 }
                 Box {
                     AppButton("More ▾", ButtonKind.Secondary) { menu = true }
@@ -345,8 +341,7 @@ private fun KeyPanel(vm: JarvisViewModel, p: Provider, tabs: @Composable () -> U
 /** Add, replace or add another key: the steps on the provider's site (numbered), the button that opens it, then the key to paste, and Save. */
 @Composable
 private fun KeyForm(vm: JarvisViewModel, p: Provider, adding: Boolean, hasKey: Boolean, count: Int, onDone: () -> Unit) {
-    val memory = vm.jarvis.memory
-    val settings = memory.settings.live()
+    val settings = vm.jarvis.app.models.live()
     val context = androidx.compose.ui.platform.LocalContext.current
     var typed by remember(p) { mutableStateOf("") }
     var name by remember(p) { mutableStateOf("") }
@@ -358,7 +353,7 @@ private fun KeyForm(vm: JarvisViewModel, p: Provider, adding: Boolean, hasKey: B
             onSave = {
                 val active = settings.activeKey(p)
                 if (adding) settings.addKey(p, name.ifBlank { "${p.label} key ${count + 1}" }, typed.trim()) else if (active != null) settings.setKeySecret(p, active.id, typed.trim()) else settings.addKey(p, "${p.label} key", typed.trim())
-                memory.keySaved(p); onDone()
+                settings.keySaved(p); onDone()
             },
             first = { KeyPageButton(p, settings, label = "Create an API key") },
             paste = {
@@ -404,7 +399,7 @@ private fun NvidiaNoteCard() {
  * phone has spent, that looking around on its own and tests stop at half so the person's own requests keep the rest, and, once OpenRouter has refused, when it is back.
  */
 @Composable
-private fun FreeAllowanceCard(settings: MemorySettings, describe: (Long) -> String, now: Long) {
+private fun FreeAllowanceCard(settings: ModelsFacade, describe: (Long) -> String, now: Long) {
     val look = LocalLook.current
     settings.live()
     if (settings.key(Provider.OPENROUTER) == null) return
@@ -436,9 +431,9 @@ private fun FreeAllowanceCard(settings: MemorySettings, describe: (Long) -> Stri
 @Composable
 fun AllowedModelsScreen(vm: JarvisViewModel) {
     val look = LocalLook.current
-    val settings = vm.jarvis.memory.settings.live()
+    val settings = vm.jarvis.app.models.live()
     val listed = ModelCatalog.listed(settings.customModels)
-    val decision = RoutingPolicy.providers(vm.jarvis.memory.routingSnapshot())
+    val decision = RoutingPolicy.providers(settings.routingSnapshot())
     var pick by rememberSaveable { mutableStateOf(Provider.GEMINI.name) }
     val p = Provider.entries.firstOrNull { it.name == pick } ?: Provider.GEMINI
     Page("Allowed models", onBack = { vm.closeScreen() }) {

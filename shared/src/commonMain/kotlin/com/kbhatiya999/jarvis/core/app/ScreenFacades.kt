@@ -15,6 +15,7 @@ import com.kbhatiya999.jarvis.core.memory.ConvertStatus
 import com.kbhatiya999.jarvis.core.memory.DayMode
 import com.kbhatiya999.jarvis.core.memory.Decide
 import com.kbhatiya999.jarvis.core.memory.Memory.EditNowResult
+import com.kbhatiya999.jarvis.core.memory.ExportResult
 import com.kbhatiya999.jarvis.core.memory.GeminiBacklog
 import com.kbhatiya999.jarvis.core.memory.GeminiHandoverSession
 import com.kbhatiya999.jarvis.core.memory.GeminiTarget
@@ -35,6 +36,7 @@ import com.kbhatiya999.jarvis.core.memory.ReadyChecks
 import com.kbhatiya999.jarvis.core.memory.RetireOutcome
 import com.kbhatiya999.jarvis.core.memory.Reviews
 import com.kbhatiya999.jarvis.core.memory.RoutineSchedule
+import com.kbhatiya999.jarvis.core.memory.SetupStep
 import com.kbhatiya999.jarvis.core.memory.Source
 import com.kbhatiya999.jarvis.core.memory.Stuck
 import com.kbhatiya999.jarvis.core.memory.Suggest
@@ -51,6 +53,7 @@ import com.kbhatiya999.jarvis.core.memory.local.JournalEntry
 import com.kbhatiya999.jarvis.core.memory.local.PhoneChange
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
 import com.kbhatiya999.jarvis.core.memory.local.WriteQueue
+import com.kbhatiya999.jarvis.core.setup.ExpiredStep
 import com.kbhatiya999.jarvis.domain.HandoverTopic
 
 /**
@@ -236,6 +239,12 @@ interface SetupFacade {
     fun setUpGraph(done: (String) -> Unit)
     fun startSignIn(done: (url: String?, error: String?) -> Unit)
     fun verifyMcp(rawUrl: String, done: (ok: String?, error: String?) -> Unit)
+    fun normalizeMcpUrl(raw: String): String
+    fun signOut()
+    fun setupExpired(): List<ExpiredStep>
+    fun setupSteps(hasKey: Boolean): List<SetupStep>
+    fun exportAsync(includePrivate: Boolean, progress: (String) -> Unit, done: (ExportResult?, String?) -> Unit)
+    suspend fun cleanPhoneCopy(): String
     fun checkSkillsInGemini(): String
     fun recreateAllSkills(): String
     fun recreateGeminiSkill(): String

@@ -43,9 +43,10 @@ import dev.freellm.Provider
 /** The setup steps for the current state of this phone: what is done, what to do now, and what waits. See [SetupGuide]. */
 @Composable
 internal fun rememberSetupSteps(vm: JarvisViewModel): List<SetupStep> {
-    val settings = vm.jarvis.memory.settings.live()
+    vm.jarvis.app.choices.live()
+    vm.jarvis.app.models.live()
     val hasKey = !vm.jarvis.apiKey.observe().isNullOrBlank()
-    return SetupGuide.steps(settings, hasKey)
+    return vm.jarvis.app.setup.setupSteps(hasKey)
 }
 
 /** One step of a part, as 35/2.1 shows it in a [Playbook]: a short title, ONE sentence, detail behind "Why?", what to copy or tap, and when it may go on. */
@@ -80,9 +81,9 @@ internal object SetupState {
 @Composable
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 private fun Overview(vm: JarvisViewModel, steps: List<SetupStep>, open: (SetupStepId) -> Unit) {
-    val settings = vm.jarvis.memory.settings.live()
+    val settings = vm.jarvis.app.choices.live()
     val complete = SetupGuide.complete(steps)
-    val expired = vm.jarvis.memory.setupExpired() // 76/7.4 the same re-auth list Settings badges
+    val expired = vm.jarvis.app.setup.setupExpired() // 76/7.4 the same re-auth list Settings badges
     Page("Set up Jarvis", onBack = { vm.closeScreen() }) {
         Playbook(
             steps.map { s ->
@@ -134,9 +135,9 @@ private fun Overview(vm: JarvisViewModel, steps: List<SetupStep>, open: (SetupSt
  */
 @Composable
 private fun PartScreen(vm: JarvisViewModel, id: SetupStepId, back: () -> Unit) {
-    val settings = vm.jarvis.memory.settings.live()
+    vm.jarvis.app.choices.live()
     val list = stepsFor(vm, id)
-    val title = SetupGuide.steps(settings, true).firstOrNull { it.id == id }?.title ?: "Setup"
+    val title = vm.jarvis.app.setup.setupSteps(true).firstOrNull { it.id == id }?.title ?: "Setup"
     val all = list.all { it.ready() }
     Page(title, onBack = back) {
         Playbook(
@@ -162,7 +163,7 @@ private fun PartStatus(list: List<Step>) {
 
 /** What finishing a part means: the Gemini parts are marked done (the app cannot see Gemini); the others are known from the memory itself. */
 private fun finish(vm: JarvisViewModel, id: SetupStepId) {
-    val s = vm.jarvis.memory.settings
+    val s = vm.jarvis.app.choices
     when (id) {
         SetupStepId.CONNECTOR -> s.connectorAdded = true
         SetupStepId.SKILL -> s.skillAdded = true
@@ -175,8 +176,10 @@ private fun finish(vm: JarvisViewModel, id: SetupStepId) {
 private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
     val look = LocalLook.current
     val context = LocalContext.current
-    val memory = vm.jarvis.memory
-    val settings = memory.settings.live()
+    val setup = vm.jarvis.app.setup
+    val handover = vm.jarvis.app.handover
+    val models = vm.jarvis.app.models.live()
+    val settings = vm.jarvis.app.choices.live()
     val auraSite: @Composable () -> Unit = { WebButton(WebSite.NEO4J_AURA, "Open Aura", AURA_CONSOLE_URL, primary = true, note = "Opens console.neo4j.io in your browser") }
     return when (id) {
         SetupStepId.KEY -> listOf(
@@ -191,7 +194,7 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email), modifier = Modifier.fillMaxWidth(),
                 )
                 if (!valid) Hint("Enter a valid email address.", look.red)
-                Hint(dev.freellm.Provider.entries.joinToString("   ") { p -> (if (settings.keyUsable(p)) "✓ " else "• ") + p.label + if (settings.key(p) == null && p.optional) " (optional)" else "" })
+                Hint(dev.freellm.Provider.entries.joinToString("   ") { p -> (if (models.keyUsable(p)) "✓ " else "• ") + p.label + if (models.key(p) == null && p.optional) " (optional)" else "" })
             },
         )
         SetupStepId.SIGN_IN -> listOf(
@@ -230,12 +233,12 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppButton(if (settings.oauthSignedIn) "Sign in again" else "Sign in with Aura", if (settings.oauthSignedIn) ButtonKind.Secondary else ButtonKind.Done, enabled = !busy && settings.mcpUrl.isNotBlank(), compact = true) {
                         busy = true; status = "Opening Aura's sign-in…"; SignInStatus.message = null; SignInStatus.origin = "setup"; SetupState.part = SetupStepId.SIGN_IN
-                        memory.startSignIn { page, error -> busy = false; if (page != null) status = GeminiHandOff.launchAuraSignIn(context, settings.webEmail(), page) else { status = null; SignInStatus.message = "Failed: $error" } }
+                        setup.startSignIn { page, error -> busy = false; if (page != null) status = GeminiHandOff.launchAuraSignIn(context, settings.webEmail(), page) else { status = null; SignInStatus.message = "Failed: $error" } }
                     }
                     if (settings.oauthSignedIn && !settings.graphConnected) {
                         AppButton(if (checking) "Checking…" else "Check database", ButtonKind.Secondary, enabled = !checking, compact = true) {
                             checking = true; SignInStatus.message = "Checking the database…"
-                            memory.checkGraph { _, problem -> checking = false; SignInStatus.message = problem?.let { "Signed in, but the database did not answer: $it" } ?: "The database answered." }
+                            setup.checkGraph { _, problem -> checking = false; SignInStatus.message = problem?.let { "Signed in, but the database did not answer: $it" } ?: "The database answered." }
                         }
                     }
                 }
@@ -282,7 +285,7 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
                 var result by remember { mutableStateOf<String?>(null) }
                 AppButton("Check now", ButtonKind.Secondary, compact = true) {
                     result = "Checking…"
-                    memory.checkGeminiTestAsync { ok, error -> result = when { ok == true -> "Gemini wrote to your memory. It works."; ok == false -> "Nothing yet. Approve in Gemini, then check again."; else -> "Could not check: $error" } }
+                    handover.checkGeminiTestAsync { ok, error -> result = when { ok == true -> "Gemini wrote to your memory. It works."; ok == false -> "Nothing yet. Approve in Gemini, then check again."; else -> "Could not check: $error" } }
                 }
                 result?.let { Hint(it, if (it.startsWith("Could not")) look.red else if (it.startsWith("Gemini wrote")) look.go else look.muted) }
             },
@@ -295,19 +298,19 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
 @Composable
 private fun DatabaseContent(vm: JarvisViewModel) {
     val look = LocalLook.current
-    val memory = vm.jarvis.memory
-    val settings = memory.settings.live()
+    val setup = vm.jarvis.app.setup
+    val settings = vm.jarvis.app.choices.live()
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         when (settings.graphLayout) {
-            "EMPTY" -> AppButton(if (busy) "Setting up…" else "Set up the database", ButtonKind.Done, enabled = !busy, compact = true) { busy = true; result = "Setting up…"; memory.setUpGraph { result = it; busy = false } }
+            "EMPTY" -> AppButton(if (busy) "Setting up…" else "Set up the database", ButtonKind.Done, enabled = !busy, compact = true) { busy = true; result = "Setting up…"; setup.setUpGraph { result = it; busy = false } }
             "OLD" -> AppButton("Convert (backup first)", ButtonKind.Open, compact = true) { vm.open("memory-convert", "setup") }
             else -> {}
         }
         if (settings.graphLayout == "OLD" || settings.graphLayout == "OTHER") AppButton("Another database", ButtonKind.Open, compact = true) { vm.open("memory-login", "setup") }
         AppButton(if (busy) "Checking…" else "Check", ButtonKind.Secondary, enabled = !busy, compact = true) {
-            busy = true; result = "Checking…"; memory.checkGraph { _, error -> busy = false; result = error?.let { "Failed: $it" } }
+            busy = true; result = "Checking…"; setup.checkGraph { _, error -> busy = false; result = error?.let { "Failed: $it" } }
         }
     }
     if (settings.graphLayout == "OLD") Hint("It holds your earlier Jarvis memory in the old layout. Nothing was deleted or changed.", look.amber)

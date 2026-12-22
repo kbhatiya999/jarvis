@@ -26,10 +26,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kbhatiya999.jarvis.core.app.AppChoices
+import com.kbhatiya999.jarvis.core.app.ModelsFacade
 import com.kbhatiya999.jarvis.core.memory.GeminiLinks
 import com.kbhatiya999.jarvis.core.memory.KeyHealth
-import com.kbhatiya999.jarvis.core.memory.Memory
-import com.kbhatiya999.jarvis.core.memory.MemorySettings
 import com.kbhatiya999.jarvis.core.memory.PageTweak
 import com.kbhatiya999.jarvis.core.memory.PingResult
 import dev.freellm.Provider
@@ -66,18 +66,18 @@ internal fun KeyStatusChip(h: KeyHealth?) {
  * email was given for Gemini). The address is built when the row is drawn from the current settings, so it cannot be a stale one. Every place that asks for a key has this next to it.
  */
 @Composable
-internal fun KeyPageButton(p: Provider, settings: MemorySettings, keyId: String? = null, label: String? = null) {
+internal fun KeyPageButton(p: Provider, models: ModelsFacade, keyId: String? = null, label: String? = null) {
     val look = LocalLook.current
-    settings.live()
-    WebButton(keySite(p), label ?: "Create an API key", settings.keyPage(p, keyId))
+    models.live()
+    WebButton(keySite(p), label ?: "Create an API key", models.keyPage(p, keyId))
 }
 
 /** AI Studio's projects page (a key's billing tier), as a link row. */
 @Composable
-internal fun StudioProjectsButton(settings: MemorySettings) {
+internal fun StudioProjectsButton(models: ModelsFacade) {
     val look = LocalLook.current
-    settings.live()
-    WebButton(WebSite.AI_STUDIO, "Billing tier of your project", com.kbhatiya999.jarvis.core.memory.GeminiLinks.studioProjects(settings.studioEmail()))
+    models.live()
+    WebButton(WebSite.AI_STUDIO, "Billing tier of your project", com.kbhatiya999.jarvis.core.memory.GeminiLinks.studioProjects(models.studioEmail()))
 }
 
 
@@ -86,14 +86,15 @@ internal fun StudioProjectsButton(settings: MemorySettings) {
  * button on the card (AI Studio) opens as that user by default, so nobody switches accounts on the page. It is not part of the key, and nothing but the address of that page uses it.
  */
 @Composable
-internal fun GoogleUserPicker(vm: JarvisViewModel, settings: MemorySettings, keyId: String) {
+internal fun GoogleUserPicker(vm: JarvisViewModel, choices: AppChoices, models: ModelsFacade, keyId: String) {
     val look = LocalLook.current
-    settings.live()
+    choices.live()
+    models.live()
     var open by remember { mutableStateOf(false) }
-    val emails = settings.googleEmails()
-    val page = settings.keyEntries(Provider.GEMINI).firstOrNull { it.id == keyId }?.page ?: PageTweak()
-    val shown = page.email ?: settings.webEmail()
-    fun choose(email: String?) { settings.setPageTweak(Provider.GEMINI, keyId, PageTweak(email, page.url)); open = false }
+    val emails = choices.googleEmails()
+    val page = models.keyEntries(Provider.GEMINI).firstOrNull { it.id == keyId }?.page ?: PageTweak()
+    val shown = page.email ?: choices.webEmail()
+    fun choose(email: String?) { models.setPageTweak(Provider.GEMINI, keyId, PageTweak(email, page.url)); open = false }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f)) {
             Text("Opens Google as", color = look.muted, fontSize = 13.sp)
@@ -103,7 +104,7 @@ internal fun GoogleUserPicker(vm: JarvisViewModel, settings: MemorySettings, key
             AppButton("Change ▾", ButtonKind.Secondary) { open = true }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 emails.forEach { e -> DropdownMenuItem(text = { Text(e + if (e == page.email) "  ✓" else "") }, onClick = { choose(e) }) }
-                if (page.email != null) DropdownMenuItem(text = { Text("Use the default" + (settings.webEmail()?.let { " ($it)" } ?: "")) }, onClick = { choose(null) })
+                if (page.email != null) DropdownMenuItem(text = { Text("Use the default" + (choices.webEmail()?.let { " ($it)" } ?: "")) }, onClick = { choose(null) })
                 DropdownMenuItem(text = { Text("Add an email…", color = look.go) }, onClick = { open = false; vm.open("google-account") })
             }
         }

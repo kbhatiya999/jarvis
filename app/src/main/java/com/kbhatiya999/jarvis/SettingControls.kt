@@ -100,7 +100,7 @@ internal object SettingCatalog {
             ChoiceRow(
                 "How much may Jarvis start", now.caption,
                 SettingsMerged.Pace.entries.map { it to it.label }, now, last,
-            ) { now = it; active.pace = it; vm.jarvis.memory.planNextWake() }
+            ) { now = it; active.pace = it; vm.jarvis.app.shell.planNextWake() }
         },
         SettingEntry("speak-aloud", "Proactive", "Speak aloud", "Quiet & voice") { vm, last ->
             val active = vm.jarvis.active
@@ -183,19 +183,19 @@ internal object SettingCatalog {
         },
         SettingEntry("my-day", "Proactive", "My day", "Quiet & voice") { vm, last ->
             val active = vm.jarvis.active
-            val settings = vm.jarvis.memory.settings.live()
+            val settings = vm.jarvis.app.choices.live()
             var quietOn by remember { mutableStateOf(active.quietHours) }
             var range by remember { mutableStateOf(active.quietRanges.firstOrNull() ?: HourRange.NIGHT) }
             fun h(x: Int) = "%02d:00".format(x)
             PrefSwitch("Quiet hours", if (quietOn) "Jarvis stays silent from ${h(range.from)} to ${h(range.to)}" else "Off: it may speak at any hour", quietOn, last = false) {
-                quietOn = it; active.quietHours = it; vm.jarvis.memory.planNextWake()
+                quietOn = it; active.quietHours = it; vm.jarvis.app.shell.planNextWake()
             }
             if (quietOn) {
                 ChoiceRow("Quiet from", null, listOf(21, 22, 23, 0).map { it to h(it) }, range.from.takeIf { it in listOf(21, 22, 23, 0) } ?: -1) {
-                    range = HourRange(it, range.to); active.quietRanges = listOf(range); vm.jarvis.memory.planNextWake()
+                    range = HourRange(it, range.to); active.quietRanges = listOf(range); vm.jarvis.app.shell.planNextWake()
                 }
                 ChoiceRow("Until", null, listOf(5, 6, 7, 8, 9).map { it to h(it) }, range.to.takeIf { it in 5..9 } ?: -1) {
-                    range = HourRange(range.from, it); active.quietRanges = listOf(range); vm.jarvis.memory.planNextWake()
+                    range = HourRange(range.from, it); active.quietRanges = listOf(range); vm.jarvis.app.shell.planNextWake()
                 }
             }
             ChoiceRow(
@@ -204,7 +204,7 @@ internal object SettingCatalog {
             ) { settings.freeFromHour = it }
         },
         SettingEntry("keep-recordings", "Privacy", "Keep talk recordings", PRIVACY) { vm, last ->
-            val settings = vm.jarvis.memory.settings.live()
+            val settings = vm.jarvis.app.choices.live()
             PrefSwitch(
                 "Keep talk recordings",
                 if (settings.keepTalkRecordings) "On: each talk's microphone audio stays on this phone (never in Neo4j, never in a backup) for 30 days, so a better recogniser can check the words again" else "Off: new talks are not recorded. Recordings already kept stay until you delete them",
@@ -236,12 +236,12 @@ internal object SettingCatalog {
             }
         },
         SettingEntry("accounts", "Accounts", "API keys", "Accounts, API keys") { vm, last ->
-            val settings = vm.jarvis.memory.settings.live()
-            PrefRow("API keys", keysSummary(settings), onClick = { vm.open("accounts", vm.screen) }, last = last) { KeysChip(settings) }
+            val models = vm.jarvis.app.models.live()
+            PrefRow("API keys", keysSummary(models), onClick = { vm.open("accounts", vm.screen) }, last = last) { KeysChip(models) }
         },
         // 11/2.5: the email is typed right here: no screen to open for the common case. Several emails: pick one; the default is what Gemini web opens as.
         SettingEntry("gemini-account", "Accounts", "Google accounts", "Accounts, Google accounts") { vm, last ->
-            val settings = vm.jarvis.memory.settings.live()
+            val settings = vm.jarvis.app.choices.live()
             var email by remember { mutableStateOf("") }
             val valid = email.isBlank() || com.kbhatiya999.jarvis.core.memory.GeminiLinks.isEmail(email)
             val emails = settings.googleEmails()

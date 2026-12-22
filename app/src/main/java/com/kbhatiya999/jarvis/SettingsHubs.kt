@@ -19,7 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kbhatiya999.jarvis.core.MergedChoices
-import com.kbhatiya999.jarvis.core.memory.MemorySettings
+import com.kbhatiya999.jarvis.core.app.AppChoices
 import com.kbhatiya999.jarvis.living.LocalLook
 
 /**
@@ -32,7 +32,7 @@ import com.kbhatiya999.jarvis.living.LocalLook
 internal fun PauseRow(vm: JarvisViewModel) {
     val look = LocalLook.current
     val context = LocalContext.current
-    val on = vm.jarvis.memory.settings.live().paymentMode
+    val on = vm.jarvis.app.choices.live().paymentMode
     var open by remember { mutableStateOf(false) }
     Block {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -66,7 +66,7 @@ internal fun quietSummary(vm: JarvisViewModel): String {
 
 /** One line for the landing's Gemini & accounts row. */
 @Composable
-internal fun geminiHubSummary(settings: MemorySettings): String {
+internal fun geminiHubSummary(settings: AppChoices): String {
     settings.live()
     val emails = settings.googleEmails()
     if (emails.isEmpty()) return "Add the Google accounts you use with Gemini"
@@ -76,7 +76,7 @@ internal fun geminiHubSummary(settings: MemorySettings): String {
 
 @Composable
 fun MemoryDataScreen(vm: JarvisViewModel) {
-    val settings = vm.jarvis.memory.settings.live()
+    val settings = vm.jarvis.app.choices.live()
     Page("Memory & data", onBack = { vm.closeScreen() }) {
         Group {
             PrefRow("Memory", memorySummary(settings), onClick = { vm.open("memory", "set-memory") }) { MemoryChip(settings) }
@@ -90,8 +90,9 @@ fun MemoryDataScreen(vm: JarvisViewModel) {
 
 @Composable
 fun GeminiAccountsHubScreen(vm: JarvisViewModel) {
-    val settings = vm.jarvis.memory.settings.live()
-    val ws = vm.jarvis.memory.workingSet.observe()?.takeIf { vm.jarvis.memory.currentWorkingSet() != null }
+    val settings = vm.jarvis.app.choices.live()
+    val shell = vm.jarvis.app.shell
+    val ws = shell.workingSet.observe()?.takeIf { shell.currentWorkingSet() != null }
     Page("Gemini & accounts", onBack = { vm.closeScreen() }) {
         Group {
             PrefRow("Google accounts", geminiHubSummary(settings), onClick = { vm.open("google-account", "set-gemini") })
@@ -107,7 +108,7 @@ fun GeminiAccountsHubScreen(vm: JarvisViewModel) {
 
 @Composable
 fun PhonePrivacyScreen(vm: JarvisViewModel) {
-    val settings = vm.jarvis.memory.settings.live()
+    vm.jarvis.app.choices.live()
     Page("Phone & privacy", onBack = { vm.closeScreen() }) {
         Group {
             PrefRow("Permissions", permissionsSummary(), onClick = { vm.open("permissions", "set-phone") }) { PermissionsChip() }
@@ -129,7 +130,7 @@ fun MoreSettingsScreen(vm: JarvisViewModel) {
 
 @Composable
 fun LookPersonaScreen(vm: JarvisViewModel) {
-    val settings = vm.jarvis.memory.settings.live()
+    vm.jarvis.app.choices.live()
     Page("Look & persona", onBack = { vm.closeScreen() }) {
         Group {
             PrefRow("Languages", languageSummary(vm), onClick = { vm.open("languages", "set-look") })
@@ -142,18 +143,18 @@ fun LookPersonaScreen(vm: JarvisViewModel) {
 
 @Composable
 fun ModelsKeysScreen(vm: JarvisViewModel) {
-    val settings = vm.jarvis.memory.settings.live()
+    val models = vm.jarvis.app.models.live()
     Page("Models & keys", onBack = { vm.closeScreen() }) {
         Group {
-            PrefRow("API keys", keysSummary(settings), onClick = { vm.open("accounts", "set-models") }) { KeysChip(settings) }
-            PrefRow("Models", modelsSummary(settings), onClick = { vm.open("models", "set-models") }, last = true)
+            PrefRow("API keys", keysSummary(models), onClick = { vm.open("accounts", "set-models") }) { KeysChip(models) }
+            PrefRow("Models", modelsSummary(models), onClick = { vm.open("models", "set-models") }, last = true)
         }
     }
 }
 
 @Composable
 fun DiagnosticsScreen(vm: JarvisViewModel) {
-    val settings = vm.jarvis.memory.settings.live()
+    val settings = vm.jarvis.app.choices.live()
     Page("Diagnostics", onBack = { vm.closeScreen() }) {
         Group {
             PrefRow("Usage", "Model call prompts, token sizes, and recent calls", onClick = { vm.open("calls", "set-diag") })

@@ -39,8 +39,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kbhatiya999.jarvis.core.memory.ConnectionMode
-import com.kbhatiya999.jarvis.core.memory.McpOAuth
-import com.kbhatiya999.jarvis.core.memory.Memory
 import com.kbhatiya999.jarvis.core.memory.MemorySettings
 import com.kbhatiya999.jarvis.core.memory.ModelCatalog
 import com.kbhatiya999.jarvis.core.memory.ModelOption
@@ -74,7 +72,7 @@ internal fun LiveSwitch(settings: MemorySettings, read: MemorySettings.() -> Boo
 /** One detail page of Settings: a Back button to Settings and a title, then [content], which is made of blocks (37/2.7) and puts the [intro] line inside its first one. */
 @Composable
 internal fun DetailPage(vm: JarvisViewModel, title: String, intro: String, content: @Composable (intro: String) -> Unit) {
-    vm.jarvis.memory.settings.changes.observe() // recompose on any change
+    vm.jarvis.app.choices.changes.observe() // recompose on any change
     Page(title, onBack = { vm.closeScreen() }) {
         content(intro)
     }
@@ -98,8 +96,8 @@ fun MemoryExportScreen(vm: JarvisViewModel) = DetailPage(
 private fun ExportSection(vm: JarvisViewModel, intro: String) {
     val look = LocalLook.current
     val context = LocalContext.current
-    val memory = vm.jarvis.memory
-    val settings = memory.settings.live()
+    val setup = vm.jarvis.app.setup
+    val settings = vm.jarvis.app.choices.live()
     var includePrivate by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
@@ -118,7 +116,7 @@ private fun ExportSection(vm: JarvisViewModel, intro: String) {
         }
         AppButton(if (busy) "Exporting…" else "Export to Downloads", ButtonKind.Primary, enabled = settings.neo4jConfigured && !busy) {
                 busy = true; error = null; saved = null; status = "Reading…"
-                memory.exportAsync(includePrivate, progress = { status = it }) { result, problem ->
+                setup.exportAsync(includePrivate, progress = { status = it }) { result, problem ->
                     busy = false
                     if (result == null) {
                         error = problem; status = null
@@ -205,8 +203,8 @@ internal fun FirstTimeSetupGuide(startOpen: Boolean, onOpenSetup: (() -> Unit)? 
 private fun NeoSection(vm: JarvisViewModel, intro: String) {
     val look = LocalLook.current
     val context = LocalContext.current
-    val memory = vm.jarvis.memory
-    val settings = memory.settings.live()
+    val setup = vm.jarvis.app.setup
+    val settings = vm.jarvis.app.choices.live()
     val oauth = settings.connectionMode == ConnectionMode.OAUTH
     val hasConfig = settings.hasSavedMemoryConfig
     var quickBusy by remember { mutableStateOf(false) }
@@ -244,7 +242,7 @@ private fun NeoSection(vm: JarvisViewModel, intro: String) {
                 if (oauth && settings.mcpUrl.isNotBlank()) {
                     AppButton(if (quickBusy) "Opening…" else "Sign in / Reconnect", ButtonKind.Primary, enabled = !quickBusy, compact = true) {
                         quickBusy = true; quickOk = null; quickMsg = "Opening Aura's sign-in…"; SignInStatus.message = null; SignInStatus.origin = "memory-login"
-                        memory.startSignIn { page, error ->
+                        setup.startSignIn { page, error ->
                             quickBusy = false
                             if (page != null) {
                                 quickMsg = GeminiHandOff.launchAuraSignIn(context, settings.webEmail(), page)
@@ -256,7 +254,7 @@ private fun NeoSection(vm: JarvisViewModel, intro: String) {
                     }
                     AppButton("Verify MCP", ButtonKind.Secondary, enabled = !quickBusy, compact = true) {
                         quickBusy = true; quickOk = null; quickMsg = "Verifying MCP…"
-                        memory.verifyMcp(settings.mcpUrl) { ok, err ->
+                        setup.verifyMcp(settings.mcpUrl) { ok, err ->
                             quickBusy = false
                             quickOk = ok != null
                             quickMsg = ok ?: "Failed: ${err ?: "could not verify MCP."}"
@@ -265,7 +263,7 @@ private fun NeoSection(vm: JarvisViewModel, intro: String) {
                 } else {
                     AppButton(if (quickBusy) "Checking…" else "Sign in / Reconnect", ButtonKind.Primary, enabled = !quickBusy && settings.neo4jUrl.isNotBlank(), compact = true) {
                         quickBusy = true; quickOk = null; quickMsg = "Checking…"
-                        memory.checkGraph { state, error ->
+                        setup.checkGraph { state, error ->
                             quickBusy = false
                             quickOk = error == null
                             quickMsg = error?.let { "Failed: $it" }
@@ -310,12 +308,12 @@ private fun NeoSection(vm: JarvisViewModel, intro: String) {
 private fun OAuthFields(vm: JarvisViewModel) {
     val look = LocalLook.current
     val context = LocalContext.current
-    val memory = vm.jarvis.memory
-    val settings = memory.settings.live()
+    val setup = vm.jarvis.app.setup
+    val settings = vm.jarvis.app.choices.live()
     val savedUrl = settings.mcpUrl
     var url by remember(savedUrl) { mutableStateOf(savedUrl) }
-    val normalizedInput = McpOAuth.normalize(url)
-    val normalizedSaved = McpOAuth.normalize(savedUrl)
+    val normalizedInput = setup.normalizeMcpUrl(url)
+    val normalizedSaved = setup.normalizeMcpUrl(savedUrl)
     val dirty = normalizedInput != normalizedSaved
     var result by remember { mutableStateOf<String?>(null) }
     var resultOk by remember { mutableStateOf<Boolean?>(null) }
@@ -383,7 +381,7 @@ private fun OAuthFields(vm: JarvisViewModel) {
             resultOk = null
             result = "Verifying MCP…"
             SignInStatus.message = null
-            memory.verifyMcp(normalizedInput) { ok, err ->
+            setup.verifyMcp(normalizedInput) { ok, err ->
                 busy = false
                 if (ok != null) {
                     resultOk = true
@@ -406,7 +404,7 @@ private fun OAuthFields(vm: JarvisViewModel) {
             result = "Opening Aura's sign-in…"
             SignInStatus.message = null
             SignInStatus.origin = "memory-login"
-            memory.startSignIn { page, error ->
+            setup.startSignIn { page, error ->
                 busy = false
                 if (page != null) {
                     result = GeminiHandOff.launchAuraSignIn(context, settings.webEmail(), page)
@@ -419,7 +417,7 @@ private fun OAuthFields(vm: JarvisViewModel) {
         AppButton("Google account", ButtonKind.Open, enabled = !busy, compact = true) { vm.open("google-account", "memory-login") }
         if (signedIn) {
             AppButton("Sign out", ButtonKind.Secondary, enabled = !busy, compact = true) {
-                memory.signOut()
+                setup.signOut()
                 resultOk = null
                 result = "Signed out."
                 SignInStatus.message = null
@@ -449,7 +447,7 @@ private fun OAuthFields(vm: JarvisViewModel) {
 /** The database's own user and password, over the Query API. The password is kept encrypted on this phone. */
 @Composable
 private fun PasswordBlock(vm: JarvisViewModel) {
-    val settings = vm.jarvis.memory.settings.live()
+    val settings = vm.jarvis.app.choices.live()
     var url by remember { mutableStateOf(settings.neo4jUrl) }
     var user by remember { mutableStateOf(settings.neo4jUser) }
     var password by remember { mutableStateOf(settings.neo4jPassword) }
@@ -533,19 +531,19 @@ private const val FOREIGN_MESSAGE = "Connected. This database already holds %d n
 /** "Test the connection" and "Set up memory", the same for both ways in. [beforeRun] saves what was typed. */
 @Composable
 private fun CheckAndSetUp(vm: JarvisViewModel, canRun: Boolean, beforeRun: () -> Unit = {}) {
-    val memory = vm.jarvis.memory
+    val setup = vm.jarvis.app.setup
     var result by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
 
     fun setUp() {
         busy = true
-        memory.setUpGraph { result = it; busy = false }
+        setup.setUpGraph { result = it; busy = false }
     }
 
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         AppButton("Test the connection", ButtonKind.Primary, enabled = !busy && canRun) {
             beforeRun(); busy = true; result = "Connecting…"
-            memory.checkGraph { state, error ->
+            setup.checkGraph { state, error ->
                 busy = false
                 result = when {
                     error != null -> "Failed: $error"
@@ -558,7 +556,7 @@ private fun CheckAndSetUp(vm: JarvisViewModel, canRun: Boolean, beforeRun: () ->
         }
         AppButton("Set up memory", ButtonKind.Done, enabled = !busy && canRun) {
             beforeRun(); busy = true; result = "Checking…"
-            memory.checkGraph { state, error ->
+            setup.checkGraph { state, error ->
                 if (error != null) { busy = false; result = "Failed: $error" }
                 else if (state != null && state.foreign) { busy = false; result = FOREIGN_MESSAGE.format(state.nodes) }
                 else setUp()

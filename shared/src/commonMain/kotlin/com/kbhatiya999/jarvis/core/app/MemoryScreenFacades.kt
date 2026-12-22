@@ -15,6 +15,7 @@ import com.kbhatiya999.jarvis.core.memory.ConvertStatus
 import com.kbhatiya999.jarvis.core.memory.DayMode
 import com.kbhatiya999.jarvis.core.memory.Decide
 import com.kbhatiya999.jarvis.core.memory.Memory.EditNowResult
+import com.kbhatiya999.jarvis.core.memory.ExportResult
 import com.kbhatiya999.jarvis.core.memory.GeminiBacklog
 import com.kbhatiya999.jarvis.core.memory.GeminiHandoverSession
 import com.kbhatiya999.jarvis.core.memory.GeminiTarget
@@ -25,6 +26,7 @@ import com.kbhatiya999.jarvis.core.memory.Memory.JournalResult
 import com.kbhatiya999.jarvis.core.memory.LivingDay
 import com.kbhatiya999.jarvis.core.memory.Lookahead
 import com.kbhatiya999.jarvis.core.memory.LoopHealth
+import com.kbhatiya999.jarvis.core.memory.McpOAuth
 import com.kbhatiya999.jarvis.core.memory.Memory
 import com.kbhatiya999.jarvis.core.memory.MemoryErase
 import com.kbhatiya999.jarvis.core.memory.MemorySchema
@@ -35,6 +37,8 @@ import com.kbhatiya999.jarvis.core.memory.ReadyChecks
 import com.kbhatiya999.jarvis.core.memory.RetireOutcome
 import com.kbhatiya999.jarvis.core.memory.Reviews
 import com.kbhatiya999.jarvis.core.memory.RoutineSchedule
+import com.kbhatiya999.jarvis.core.memory.SetupGuide
+import com.kbhatiya999.jarvis.core.memory.SetupStep
 import com.kbhatiya999.jarvis.core.memory.Source
 import com.kbhatiya999.jarvis.core.memory.Stuck
 import com.kbhatiya999.jarvis.core.memory.Suggest
@@ -57,6 +61,7 @@ import com.kbhatiya999.jarvis.core.memory.summariseItem
 import com.kbhatiya999.jarvis.core.memory.summariseTray
 import com.kbhatiya999.jarvis.core.memory.trayContext
 import com.kbhatiya999.jarvis.core.memory.trayDetail
+import com.kbhatiya999.jarvis.core.setup.ExpiredStep
 import com.kbhatiya999.jarvis.domain.HandoverTopic
 
 /**
@@ -257,6 +262,13 @@ internal class MemorySetupFacade(private val memory: Memory) : SetupFacade {
     override fun setUpGraph(done: (String) -> Unit) = memory.setUpGraph(done)
     override fun startSignIn(done: (url: String?, error: String?) -> Unit) = memory.startSignIn(done)
     override fun verifyMcp(rawUrl: String, done: (ok: String?, error: String?) -> Unit) = memory.verifyMcp(rawUrl, done)
+    override fun normalizeMcpUrl(raw: String): String = McpOAuth.normalize(raw)
+    override fun signOut() = memory.signOut()
+    override fun setupExpired(): List<ExpiredStep> = memory.setupExpired()
+    override fun setupSteps(hasKey: Boolean): List<SetupStep> = SetupGuide.steps(memory.settings, hasKey)
+    override fun exportAsync(includePrivate: Boolean, progress: (String) -> Unit, done: (ExportResult?, String?) -> Unit) =
+        memory.exportAsync(includePrivate, progress, done)
+    override suspend fun cleanPhoneCopy(): String = memory.cleanPhoneCopy()
     override fun checkSkillsInGemini(): String = memory.checkSkillsInGemini()
     override fun recreateAllSkills(): String = memory.recreateAllSkills()
     override fun recreateGeminiSkill(): String = memory.recreateGeminiSkill()

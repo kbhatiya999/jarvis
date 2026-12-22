@@ -5,6 +5,7 @@ import com.kbhatiya999.jarvis.core.memory.ConnectionMode
 import com.kbhatiya999.jarvis.core.memory.MemorySettings
 import com.kbhatiya999.jarvis.core.memory.MemoryState
 import com.kbhatiya999.jarvis.core.memory.PendingHandOff
+import com.kbhatiya999.jarvis.core.memory.WakeLog
 import com.kbhatiya999.jarvis.core.persona.PersonaPlugin
 import com.kbhatiya999.jarvis.core.stage.MotionTier
 
@@ -27,6 +28,7 @@ interface AppChoices {
     val graphLayout: String?
     var neo4jUrl: String
     var neo4jUser: String
+    var neo4jPassword: String
     var neo4jDatabase: String
     var oauthSignedIn: Boolean
     var setupHidden: Boolean
@@ -70,6 +72,8 @@ interface AppChoices {
     var proactive: Boolean
     var dailyCap: Int
     var speakBudget: Int
+    var wakeActiveOnOpen: Boolean
+    fun wakeLog(): WakeLog
     var reviewWeeklyDay: Int
     var reviewWeeklyAtMin: Int
     var keepTalkRecordings: Boolean
@@ -119,6 +123,9 @@ internal class MemoryAppChoices(private val settings: MemorySettings) : AppChoic
     override var neo4jUser: String
         get() = settings.neo4jUser
         set(value) { settings.neo4jUser = value }
+    override var neo4jPassword: String
+        get() = settings.neo4jPassword
+        set(value) { settings.neo4jPassword = value }
     override var neo4jDatabase: String
         get() = settings.neo4jDatabase
         set(value) { settings.neo4jDatabase = value }
@@ -195,6 +202,10 @@ internal class MemoryAppChoices(private val settings: MemorySettings) : AppChoic
     override var speakBudget: Int
         get() = settings.speakBudget
         set(value) { settings.speakBudget = value }
+    override var wakeActiveOnOpen: Boolean
+        get() = settings.wakeActiveOnOpen
+        set(value) { settings.wakeActiveOnOpen = value }
+    override fun wakeLog(): WakeLog = settings.wakeLog()
     override var reviewWeeklyDay: Int
         get() = settings.reviewWeeklyDay
         set(value) { settings.reviewWeeklyDay = value }

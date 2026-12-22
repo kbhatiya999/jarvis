@@ -375,7 +375,7 @@ private fun OtherKeyBlock(vm: JarvisViewModel, p: dev.freellm.Provider) {
     var show by remember(p) { mutableStateOf(false) }
     KeyPlaybook(
         p, title = "${p.label} API key", key = "first-${p.name}", saveLabel = "Save", canSave = key.isNotBlank(), onSave = { settings.addKey(p, "${p.label} key", key.trim()); vm.jarvis.memory.keySaved(p) },
-        first = { KeyPageButton(p, settings) },
+        first = { KeyPageButton(p, vm.jarvis.app.models) },
         paste = {
             OutlinedTextField(
                 value = key, onValueChange = { key = it }, label = { Text("${p.label} API key") }, placeholder = { Text(com.kbhatiya999.jarvis.core.memory.ProviderLinks.keyStart(p) + "...") }, singleLine = true,

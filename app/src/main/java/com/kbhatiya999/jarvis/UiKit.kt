@@ -708,8 +708,8 @@ internal val LocalPageScrollStore = androidx.compose.runtime.compositionLocalOf<
 @Composable
 fun MemorySignedOutBanner(vm: JarvisViewModel, originScreen: String?) {
     val context = LocalContext.current
-    val memory = vm.jarvis.memory
-    val settings = memory.settings.live()
+    val setup = vm.jarvis.app.setup
+    val settings = vm.jarvis.app.choices.live()
     val look = LocalLook.current
     var busy by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().background(look.red.copy(alpha = 0.14f)).height(IntrinsicSize.Min)) {
@@ -731,7 +731,7 @@ fun MemorySignedOutBanner(vm: JarvisViewModel, originScreen: String?) {
                     busy = true
                     SignInStatus.message = null
                     SignInStatus.origin = originScreen ?: "chat"
-                    memory.startSignIn { page, _ ->
+                    setup.startSignIn { page, _ ->
                         busy = false
                         if (page != null) {
                             GeminiHandOff.launchAuraSignIn(context, settings.webEmail(), page)
@@ -954,19 +954,19 @@ fun ActiveIconButton(mode: com.kbhatiya999.jarvis.core.ListenMode, onNext: () ->
  * you ask for one in words, and the same icon shows it.
  */
 @Composable
-fun QuietIconButton(memory: com.kbhatiya999.jarvis.core.memory.Memory, describe: (Long) -> String) {
-    val settings = memory.settings.live()
+fun QuietIconButton(shell: com.kbhatiya999.jarvis.core.app.ShellFacade, choices: com.kbhatiya999.jarvis.core.app.AppChoices, describe: (Long) -> String) {
+    val settings = choices.live()
     var open by remember { mutableStateOf(false) }
     val until = settings.quietUntil
     val quiet = until > System.currentTimeMillis()
     Box {
         IconAction(ZzzIcon, if (quiet) "Quiet until ${describe(until)}: tap to speak up again" else "Quiet for a while", if (quiet) IconTone.Amber else IconTone.Plain) {
-            if (quiet) memory.clearQuiet() else open = true
+            if (quiet) shell.clearQuiet() else open = true
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text("Quiet for 1 hour") }, onClick = { memory.quietFor(com.kbhatiya999.jarvis.core.memory.Memory.QuietFor.HOUR); open = false })
-            DropdownMenuItem(text = { Text("Quiet this evening") }, onClick = { memory.quietFor(com.kbhatiya999.jarvis.core.memory.Memory.QuietFor.EVENING); open = false })
-            DropdownMenuItem(text = { Text("Quiet until tomorrow morning") }, onClick = { memory.quietFor(com.kbhatiya999.jarvis.core.memory.Memory.QuietFor.TOMORROW); open = false })
+            DropdownMenuItem(text = { Text("Quiet for 1 hour") }, onClick = { shell.quietFor(com.kbhatiya999.jarvis.core.memory.Memory.QuietFor.HOUR); open = false })
+            DropdownMenuItem(text = { Text("Quiet this evening") }, onClick = { shell.quietFor(com.kbhatiya999.jarvis.core.memory.Memory.QuietFor.EVENING); open = false })
+            DropdownMenuItem(text = { Text("Quiet until tomorrow morning") }, onClick = { shell.quietFor(com.kbhatiya999.jarvis.core.memory.Memory.QuietFor.TOMORROW); open = false })
         }
     }
 }
@@ -1063,8 +1063,7 @@ fun MessageBar(
     onSend: (String) -> Unit = { vm.sendText(it) },
 ) {
     val context = LocalContext.current
-    val settings = vm.jarvis.memory.settings.live()
-    val rant = vm.jarvis.memory.rantState.observe()
+    val rant = vm.jarvis.app.shell.rantState.observe()
     var input by remember { mutableStateOf("") }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) vm.toggleVoice() }
     val rantPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) vm.toggleRantMode() }
@@ -1164,19 +1163,6 @@ fun MessageBar(
 /** The Gemini pages setup uses. */
 enum class GeminiPage(val purpose: String, val label: String) { CONNECTORS("Connectors", "Open Gemini Connectors"), SKILLS("Skills", "Open Gemini Skills"), CHAT("A new chat", "Open a new Gemini chat") }
 
-/** A link to a Gemini page, opening as the default Google user (the page it opens says which). */
-@Composable
-fun GeminiLink(page: GeminiPage, settings: com.kbhatiya999.jarvis.core.memory.MemorySettings, modifier: Modifier = Modifier, primary: Boolean = false) {
-    settings.live()
-    val email = settings.webEmail()
-    val url = when (page) {
-        GeminiPage.CONNECTORS -> com.kbhatiya999.jarvis.core.memory.GeminiLinks.connectors(email)
-        GeminiPage.SKILLS -> com.kbhatiya999.jarvis.core.memory.GeminiLinks.skills(email)
-        GeminiPage.CHAT -> com.kbhatiya999.jarvis.core.memory.GeminiLinks.chat(email)
-    }
-    WebButton(WebSite.GEMINI, page.label, url, modifier, primary, note = email?.let { "As $it" } ?: "In your browser's own account")
-}
-
 /** 134/1.1 [GeminiLink] backed by [com.kbhatiya999.jarvis.core.app.AppChoices]. */
 @Composable
 fun GeminiLink(page: GeminiPage, choices: com.kbhatiya999.jarvis.core.app.AppChoices, modifier: Modifier = Modifier, primary: Boolean = false) {
@@ -1192,25 +1178,6 @@ fun GeminiLink(page: GeminiPage, choices: com.kbhatiya999.jarvis.core.app.AppCho
 
 
 /** "Quiet for…": pauses Jarvis's speaking up for an hour, the evening or until tomorrow; while quiet it says until when, and one tap speaks up again. */
-@Composable
-fun QuietMenu(memory: com.kbhatiya999.jarvis.core.memory.Memory, describe: (Long) -> String, modifier: Modifier = Modifier) {
-    val settings = memory.settings.live()
-    var open by remember { mutableStateOf(false) }
-    val until = settings.quietUntil
-    Box(modifier) {
-        if (until > System.currentTimeMillis()) {
-            AppButton("Quiet until ${describe(until)}. Speak up again", ButtonKind.Text) { memory.clearQuiet() }
-        } else {
-            AppButton("Quiet for…", ButtonKind.Secondary) { open = true }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                DropdownMenuItem(text = { Text("1 hour") }, onClick = { memory.quietFor(com.kbhatiya999.jarvis.core.memory.Memory.QuietFor.HOUR); open = false })
-                DropdownMenuItem(text = { Text("This evening") }, onClick = { memory.quietFor(com.kbhatiya999.jarvis.core.memory.Memory.QuietFor.EVENING); open = false })
-                DropdownMenuItem(text = { Text("Tomorrow morning") }, onClick = { memory.quietFor(com.kbhatiya999.jarvis.core.memory.Memory.QuietFor.TOMORROW); open = false })
-            }
-        }
-    }
-}
-
 /** 134/1.1 [QuietMenu] backed by [com.kbhatiya999.jarvis.core.app.ShellFacade] and [com.kbhatiya999.jarvis.core.app.AppChoices]. */
 @Composable
 fun QuietMenu(shell: com.kbhatiya999.jarvis.core.app.ShellFacade, choices: com.kbhatiya999.jarvis.core.app.AppChoices, describe: (Long) -> String, modifier: Modifier = Modifier) {

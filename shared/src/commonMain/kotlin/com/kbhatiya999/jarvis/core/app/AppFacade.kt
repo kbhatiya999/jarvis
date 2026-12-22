@@ -18,6 +18,7 @@ interface AppFacade {
     val setup: SetupFacade
     val diagnostics: DiagnosticsFacade
     val choices: AppChoices
+    val models: ModelsFacade
 }
 
 /** Thin default implementation of [AppFacade] backed by [Memory]. */
@@ -33,4 +34,5 @@ class MemoryAppFacade(private val memory: Memory) : AppFacade {
     override val setup: SetupFacade by lazy { MemorySetupFacade(memory) }
     override val diagnostics: DiagnosticsFacade by lazy { MemoryDiagnosticsFacade(memory) }
     override val choices: AppChoices by lazy { MemoryAppChoices(memory.settings) }
+    override val models: ModelsFacade by lazy { MemoryModelsFacade(memory) }
 }
