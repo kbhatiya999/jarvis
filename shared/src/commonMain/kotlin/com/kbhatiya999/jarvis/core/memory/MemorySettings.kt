@@ -1424,9 +1424,6 @@ class MemorySettings(
         get() = com.kbhatiya999.jarvis.core.stage.MotionTier.parse(store.get("stage_motion"))
         set(v) { store.set("stage_motion", v.name.lowercase()); bump() }
 
-    /** 76/6.5 Procedural stage sounds: fixed off. */
-    val stageSound: Boolean get() = false
-
     /** 76/6.3 The stage keeps moving by itself while nothing happens: fixed off. */
     val stageAmbient: Boolean get() = false
 

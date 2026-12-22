@@ -45,8 +45,6 @@ object Preflight {
         HYPER_MODE("Hyper listening"),
         WAKE_CONVERSATION("Wake word while talking"),
         WAKE_ALWAYS("Wake word always"),
-        REACH_OUT_LOUD("Speak out loud"),
-        REACH_NOTIFICATION("Notify me"),
         PROACTIVE_SUBSETTING("Proactive rule"),
         GEMINI_FILL("Fill Gemini for me"),
         CHANGES_READY_NOTICE("Changes ready notification"),
@@ -87,19 +85,6 @@ object Preflight {
                 if (!s.accessibilityEnabled) {
                     add(Item(Fix.ACCESSIBILITY, hard = false, "Recommended to recover if Android stops the service."))
                 }
-            }
-
-            Target.REACH_OUT_LOUD -> {
-                if (!s.micGranted) add(Item(Fix.MIC, hard = true, "Needed for spoken conversations."))
-                if (!s.notificationsEnabled) add(Item(Fix.NOTIFICATIONS, hard = true, "Needed for Active mode and fallback notifications."))
-                if (!s.batteryUnrestricted) add(Item(Fix.BATTERY, hard = false, "Recommended so Android keeps Active mode alive."))
-                if (!s.accessibilityEnabled) {
-                    add(Item(Fix.ACCESSIBILITY, hard = false, "Recommended so Jarvis can speak up from the background."))
-                }
-            }
-
-            Target.REACH_NOTIFICATION -> {
-                if (!s.notificationsEnabled) add(Item(Fix.NOTIFICATIONS, hard = true, "Allow notifications so Jarvis can alert you."))
             }
 
             Target.PROACTIVE_SUBSETTING -> {

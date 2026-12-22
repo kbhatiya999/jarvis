@@ -61,7 +61,7 @@ object SetupRegistry {
         FREE_LLM, "Free model keys", SettingsGroup.MODELS_KEYS,
         Provider.entries.flatMap { p ->
             listOf(
-                s(FREE_LLM, "${p.snapshotId}.key", "${p.label} key", AutomationMode.MANUAL_GUIDED, ReadyProbe.HttpCheck("provider-models:${p.snapshotId}"), route = "free-tiers",
+                s(FREE_LLM, "${p.snapshotId}.key", "${p.label} key", AutomationMode.MANUAL_GUIDED, ReadyProbe.HttpCheck("provider-models:${p.snapshotId}"), route = "accounts",
                     reAuth = listOf(ReAuthTrigger.ProviderRejected(p.snapshotId))),
                 s(FREE_LLM, "${p.snapshotId}.auto", "Set up ${p.label} for you", AutomationMode.PLANNED_STUB, ReadyProbe.Never, upgrades = "$FREE_LLM.${p.snapshotId}.key"),
             )

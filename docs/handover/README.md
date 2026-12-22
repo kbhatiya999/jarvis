@@ -101,3 +101,4 @@ This folder holds numbered plans currently in progress under `AGENTS.md`. Histor
 | [125-module-leaks.md](125-module-leaks.md) | Modules stop re-exporting their adapters. (`125/1.1`). |
 | [126-memory-use-cases.md](126-memory-use-cases.md) | The first use cases move out of the one Memory object (`126/1.1`). |
 | [127-test-cut.md](127-test-cut.md) | The test suite cut to core behaviour (`127/1.1`). |
+| [128-removals.md](128-removals.md) | Dead panes, disabled persona line sound path, and extra settings screens/rows removed (`128/1.1`). |

@@ -116,7 +116,6 @@ fun LivingShell(vm: JarvisViewModel) {
     var doneCount by remember { mutableIntStateOf(LivingData.reads.todayDoneCount()) }
     val scope = rememberCoroutineScope()
     val player = rememberWorldPlayer()
-    val speak: (Cue) -> (String) -> Unit = { cue -> { _ -> CueAudio.play(context, personaId, cue) } }
 
     val host = remember(look, still, speed) {
         object : LivingHost {
@@ -132,7 +131,7 @@ fun LivingShell(vm: JarvisViewModel) {
                 backKeys = if (route.isPage) (backKeys.split('|').filter { it.isNotEmpty() } + from.key).takeLast(8).joinToString("|") else ""
                 if (from.workspace == route.workspace) { routeKey = route.key; return }
                 scope.launch {
-                    reveal.play(RevealKind.SWITCH, speed, LivingLines.switchTo(look, route.workspace), LivingLines.cueFor(route.workspace), still, speak(LivingLines.cueFor(route.workspace))) { routeKey = route.key }
+                    reveal.play(RevealKind.SWITCH, speed, LivingLines.switchTo(look, route.workspace), LivingLines.cueFor(route.workspace), still) { routeKey = route.key }
                 }
             }
             override fun back() {
@@ -151,7 +150,7 @@ fun LivingShell(vm: JarvisViewModel) {
                     // nothing left for today: the finale, held longer
                     val last = reads.calendarDay(todayIso).let { it.hardDeadlines.isEmpty() && it.dueTasks.isEmpty() && it.missedHardDeadlines.isEmpty() }
                     val cue = if (last) Cue.SPECIAL_MOVE else Cue.CELEBRATION
-                    reveal.play(RevealKind.DONE, if (last) RevealSpeed.LINGER else speed, LivingLines.done(look, doneCount), cue, still, speak(cue))
+                    reveal.play(RevealKind.DONE, if (last) RevealSpeed.LINGER else speed, LivingLines.done(look, doneCount), cue, still)
                 }
             }
             override fun note(outcome: Outcome) { if (outcome != Outcome.APPLIED) note = outcome.words }
@@ -160,7 +159,7 @@ fun LivingShell(vm: JarvisViewModel) {
             override fun openQueue() { queueOpen = true }
             override fun openSettings() { settingsOpen = true }
             override fun react(cue: Cue) { react = cue }
-            override fun beat(line: String) { scope.launch { reveal.play(RevealKind.SWITCH, speed, line, Cue.DELAYED, still, speak(Cue.DELAYED)) } }
+            override fun beat(line: String) { scope.launch { reveal.play(RevealKind.SWITCH, speed, line, Cue.DELAYED, still) } }
         }
     }
 
@@ -285,7 +284,7 @@ fun LivingShell(vm: JarvisViewModel) {
     LaunchedEffect(personaId) {
         reveal.progress.snapTo(1f)
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-        reveal.play(RevealKind.OPEN, speed, LivingLines.greeting(look, hour), Cue.GREETING, still, speak(Cue.GREETING))
+        reveal.play(RevealKind.OPEN, speed, LivingLines.greeting(look, hour), Cue.GREETING, still)
     }
     // 91/2.2 bare: with no tabs, Back from another screen comes home to the Coach home screen
     val homeOnBack = BARE && !route.isPage && route != LivingRoute.Home

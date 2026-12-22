@@ -17,7 +17,7 @@ object StageEnvironment {
     /** The context the stage uses now. [quiet]: a call or a voice session is going. */
     fun context(context: Context, settings: MemorySettings, quiet: Boolean): StageContext = StageContext(
         tier = MotionTier.effective(settings.stageMotion, systemAnimationsOff(context), batterySaver(context)),
-        soundEnabled = settings.stageSound,
+        soundEnabled = false,
         quiet = quiet,
         ambientEnabled = settings.stageAmbient,
     )

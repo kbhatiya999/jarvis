@@ -121,7 +121,6 @@ class MainActivity : ComponentActivity() {
                         gateMissing.isNotEmpty() -> SetupGateScreen(gateMissing, gateRefresh, openRoutine = { gateSkipped = true; vm.open("routine", "settings") }, confirmGeminiHome = { vm.jarvis.memory.settings.geminiHomeConfirmed = true }) { gateSkipped = true }
                         vm.screen in com.kbhatiya999.jarvis.living.LIVING_SCREENS -> com.kbhatiya999.jarvis.living.LivingShell(vm)
                         vm.screen == "settings" -> SettingsScreen(vm)
-                        vm.screen == "essentials-edit" -> EssentialsEditScreen(vm)
                         vm.screen == "set-memory" -> MemoryDataScreen(vm)
                         vm.screen == "set-gemini" -> GeminiAccountsHubScreen(vm)
                         vm.screen == "set-phone" -> PhonePrivacyScreen(vm)
@@ -140,7 +139,6 @@ class MainActivity : ComponentActivity() {
                         vm.screen == "models" -> ModelsScreen(vm)
                         vm.screen == "accounts" -> AccountsScreen(vm)
                         vm.screen == "models-allowed" -> AllowedModelsScreen(vm)
-                        vm.screen == "free-tiers" -> FreeTiersScreen(vm)
                         vm.screen == "memory" -> MemoryScreen(vm)
                         vm.screen == "memory-login" -> MemoryLoginScreen(vm)
                         vm.screen == "memory-export" -> MemoryExportScreen(vm)
@@ -151,7 +149,6 @@ class MainActivity : ComponentActivity() {
                         vm.screen == "google-account" -> GoogleAccountScreen(vm)
                         vm.screen == "advanced" -> AdvancedScreen(vm)
                         vm.screen == "help" -> HelpScreen(vm)
-                        vm.screen == "glossary" -> GlossaryScreen(vm)
                         vm.screen == "languages" -> LanguagesScreen(vm)
                         vm.screen == "check" -> CheckScreen(vm)
                         vm.screen == "logs" -> LogsScreen(vm)

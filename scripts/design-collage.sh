@@ -51,7 +51,6 @@ SCREENS=(
   "models|Models|settings|models"
   "accounts|API keys|settings|accounts"
   "models-allowed|Allowed models|settings|models-allowed"
-  "free-tiers|Free tiers|settings|free-tiers"
   "memory|Memory|settings|memory"
   "memory-login|Memory login|settings|memory-login"
   "memory-export|Export memory|settings|memory-export"
@@ -62,13 +61,11 @@ SCREENS=(
   "google-account|Google accounts|settings|google-account"
   "advanced|Diagnostics|settings|advanced"
   "help|Help|settings|help"
-  "glossary|Glossary|settings|glossary"
   "languages|Languages|settings|languages"
   "check|Self-check|settings|check"
   "logs|Logs|settings|logs"
   "calls|Usage|settings|calls"
   "setup|Setup|settings|setup"
-  "essentials-edit|Every day settings|settings|essentials-edit"
 )
 
 print_list() {

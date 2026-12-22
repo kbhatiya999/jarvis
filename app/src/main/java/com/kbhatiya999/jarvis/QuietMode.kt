@@ -1,7 +1,6 @@
 package com.kbhatiya999.jarvis
 
 import android.content.Context
-import com.kbhatiya999.jarvis.living.CueAudio
 
 /**
  * 92/3.34 "Quiet", for an office or a public place: while the person's quiet lasts, Jarvis makes no sound of its own. No coach lines,
@@ -14,7 +13,6 @@ object QuietMode {
     fun stopSounds(context: Context, vm: JarvisViewModel) {
         Speaker.stop()
         Chime.stop()
-        CueAudio.stop()
         PersonaAudioVault.stopPlayback()
         if (ActiveModeService.awake) ActiveModeService.sleep(context)
         if (vm.listening) vm.toggleVoice()

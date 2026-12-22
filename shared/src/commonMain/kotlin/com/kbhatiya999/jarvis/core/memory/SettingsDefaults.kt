@@ -21,7 +21,6 @@ object SettingsDefaults {
     const val CHANGES_READY_NOTICE = true
     val HANDOVER_BATCH_SIZE: Int = Offload.BATCH_100
     const val OFFLOAD_FIRST = true
-    const val STAGE_SOUND = false
     const val STAGE_AMBIENT = false
     const val REVEAL_SPEED = "quick"
     const val SEARCH_MODE = "auto"

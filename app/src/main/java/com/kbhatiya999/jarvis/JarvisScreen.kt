@@ -71,8 +71,7 @@ fun SpeakUpScreen(vm: JarvisViewModel) {
         }
 
         Group("Reaching you") {
-            SettingRow("reach-me", vm)
-            GroupNote("Out loud needs Active mode (the icon in the chat bar, or Voice). With it off this reads Notification: Jarvis still looks around and plans, and a notification lets you answer.")
+            GroupNote("Out loud needs Active mode (the icon in the chat bar, or Voice). With it off, Jarvis still looks around and plans, and a notification lets you answer.")
             GroupActions { QuietMenu(memory, clock::describe) }
             PrefRow("Next look around", memory.nextWake.observe()?.let { clock.describe(it.at) } ?: if (settings.proactive) "Not armed yet" else "Jarvis waits until you ask", onClick = { vm.open("now", "jarvis") }, last = true) {
                 AppButton("Test now", ButtonKind.Text) { ActiveModeService.test(context) }

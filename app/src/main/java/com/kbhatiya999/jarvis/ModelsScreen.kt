@@ -72,7 +72,6 @@ fun ModelsScreen(vm: JarvisViewModel) {
         ModelsTab(vm, onOpen = { open = it })
         Group("Related") {
             PrefRow("Allowed models", "${settings.chosen(TaskClass.LIGHT).size} for quick requests, ${settings.chosen(TaskClass.HEAVY).size} for deep", onClick = { vm.open("models-allowed", "models") })
-            PrefRow("Free tiers", "What each free model has left on each account, now and today", onClick = { vm.open("free-tiers", "models") })
             PrefRow("Usage", "The prompt of each call to a model and what it weighed", onClick = { vm.open("calls", "models") })
             PrefRow("API keys", "Manage provider API keys", onClick = { vm.open("accounts", "models") }, last = true) { KeysChip(settings) }
         }
@@ -89,9 +88,6 @@ private fun ModelsTab(vm: JarvisViewModel, onOpen: (ModelRef) -> Unit) {
     val scope = rememberCoroutineScope()
     var progress by remember { mutableStateOf<String?>(null) }
     val now = System.currentTimeMillis()
-    Group("Ranking") {
-        SettingRow("run-on-phone", vm, last = true)
-    }
     // One tab per provider: "All" is the real order Jarvis tries them in, a provider's tab is just its models (the numbers stay the place in the whole order).
     var pick by rememberSaveable { mutableStateOf("all") }
     val sel = Provider.entries.firstOrNull { it.name == pick }

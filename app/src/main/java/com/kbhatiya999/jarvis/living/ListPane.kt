@@ -1,0 +1,320 @@
+package com.kbhatiya999.jarvis.living
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import com.kbhatiya999.jarvis.core.memory.ChecklistLines
+import java.util.Calendar
+
+internal enum class NotThisStep { CHOICES, BLOCKED, MOVE }
+
+@Composable
+internal fun ChecklistCard(
+    checklist: ChecklistRow,
+    body: String?,
+    loaded: Boolean,
+    onToggle: (Int) -> Unit,
+    onUncheckAll: () -> Unit,
+) {
+    val look = LocalLook.current
+    val items = remember(body) { ChecklistLines.parse(body) }
+    val anyChecked = remember(items) { items.any { it.checked } }
+
+    LivingCard {
+        Text(
+            checklist.title,
+            style = LivingType.body.copy(fontWeight = FontWeight.Medium),
+            color = look.text,
+        )
+        if (!checklist.home.isNullOrBlank()) {
+            Text(checklist.home, style = LivingType.small, color = look.muted)
+        }
+        Spacer(Modifier.height(6.dp))
+        when {
+            body == null -> {
+                Text(
+                    if (loaded) "Open while online to load checklist lines." else "Loading checklist…",
+                    style = LivingType.small,
+                    color = look.muted,
+                )
+            }
+            items.isEmpty() -> {
+                Text("No checklist lines.", style = LivingType.small, color = look.muted)
+            }
+            else -> {
+                items.forEach { item ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Checkbox) { onToggle(item.lineIndex) }
+                            .padding(vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        LivingCheckbox(
+                            checked = item.checked,
+                            onClickLabel = if (item.checked) "Uncheck ${item.text}" else "Check ${item.text}",
+                            onClick = { onToggle(item.lineIndex) },
+                        )
+                        Text(
+                            item.text,
+                            style = LivingType.body.copy(
+                                textDecoration = if (item.checked) TextDecoration.LineThrough else TextDecoration.None,
+                            ),
+                            color = if (item.checked) look.muted else look.text,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                if (anyChecked) {
+                    LivingButtons {
+                        LivingButton("Uncheck all", tone = LivingTone.MOVE, onClick = onUncheckAll)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun NotThisSheet(
+    row: ListRow,
+    host: LivingHost,
+    onUpdated: () -> Unit,
+    onClose: () -> Unit,
+    stuck: Boolean = false,
+) {
+    val look = LocalLook.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var step by remember(row.id) { mutableStateOf(NotThisStep.CHOICES) }
+    var blocker by remember(row.id) { mutableStateOf("") }
+    var dateText by remember(row.id) { mutableStateOf(tomorrowIso()) }
+    var error by remember(row.id) { mutableStateOf<String?>(null) }
+
+    ModalBottomSheet(
+        onDismissRequest = onClose,
+        sheetState = sheetState,
+        containerColor = look.sheet,
+        contentColor = look.text,
+        dragHandle = null,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(row.title, style = LivingType.title, color = look.text)
+            when (step) {
+                NotThisStep.CHOICES -> {
+                    LayerTag(Layer.ACTION)
+                    Text(if (stuck) "Passed over three times: smaller, blocked or drop?" else "Not this right now?", style = LivingType.small, color = look.muted)
+                    var sure by remember(row.id) { mutableStateOf(false) }
+                    if (stuck) LivingButton(if (sure) "Yes, drop it" else "Drop", tone = LivingTone.DESTRUCTIVE) {
+                        if (!sure) sure = true else { host.note(host.actions.drop(row.id)); onUpdated(); onClose() }
+                    }
+                    LivingButtons {
+                        LivingButton("Make it smaller", tone = LivingTone.NEUTRAL) {
+                            host.note(host.actions.makeSmaller(row.id, row.title))
+                            onUpdated()
+                            onClose()
+                        }
+                        LivingButton("Swap", tone = LivingTone.NEUTRAL) {
+                            host.actions.swapForToday(row.id)
+                            onUpdated()
+                            onClose()
+                        }
+                        LivingButton("Blocked", tone = LivingTone.DESTRUCTIVE) {
+                            error = null
+                            step = NotThisStep.BLOCKED
+                        }
+                        LivingButton("Move", tone = LivingTone.MOVE) {
+                            error = null
+                            step = NotThisStep.MOVE
+                        }
+                    }
+                    LivingButtons {
+                        LivingButton("Close", onClick = onClose)
+                    }
+                }
+
+                NotThisStep.BLOCKED -> {
+                    Text("What blocks it?", style = LivingType.small, color = look.accent)
+                    LivingField(blocker, { blocker = it; error = null }, "One line about what's in the way")
+                    error?.let { Text(it, style = LivingType.small, color = look.warn) }
+                    LivingButtons {
+                        LivingButton("Save", primary = true, tone = LivingTone.DESTRUCTIVE) {
+                            val clean = blocker.trim()
+                            if (clean.isEmpty()) {
+                                error = "Enter one line about what blocks it."
+                            } else {
+                                host.note(host.actions.block(row.id, row.title, clean))
+                                onUpdated()
+                                onClose()
+                            }
+                        }
+                        LivingButton("Back") { step = NotThisStep.CHOICES }
+                    }
+                }
+
+                NotThisStep.MOVE -> {
+                    Text("Move to a date or Someday", style = LivingType.small, color = look.accent)
+                    LivingButtons {
+                        LivingButton("Tomorrow", tone = LivingTone.MOVE) {
+                            host.note(host.actions.pickDate(row.id, dayOffsetMs(1, 9)))
+                            onUpdated()
+                            onClose()
+                        }
+                        LivingButton("+3 days", tone = LivingTone.MOVE) {
+                            host.note(host.actions.pickDate(row.id, dayOffsetMs(3, 9)))
+                            onUpdated()
+                            onClose()
+                        }
+                        LivingButton("Next week", tone = LivingTone.MOVE) {
+                            host.note(host.actions.pickDate(row.id, dayOffsetMs(7, 9)))
+                            onUpdated()
+                            onClose()
+                        }
+                        LivingButton("Someday", tone = LivingTone.MOVE) {
+                            host.note(host.actions.move(row.id, "future"))
+                            onUpdated()
+                            onClose()
+                        }
+                    }
+                    DateWordsField(dayOffsetMs(1, 9), 9 * 60) { ms ->
+                        host.note(host.actions.pickDate(row.id, ms))
+                        onUpdated()
+                        onClose()
+                    }
+                    LivingButtons { LivingButton("Back") { step = NotThisStep.CHOICES } }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+        }
+    }
+}
+
+/**
+ * 84/4.1 Shared list page. 92/3.31: `ListKind.REFERENCE` is retired and unreachable from navigation; kept so existing code compiles.
+ */
+@Composable
+fun ListPane(kind: ListKind, host: LivingHost, modifier: Modifier = Modifier) {
+    val look = LocalLook.current
+    var refreshTick by remember { mutableIntStateOf(0) }
+    val stamp = LocalDataStamp.current
+    var activeRow by remember { mutableStateOf<ListRow?>(null) }
+
+    val page = remember(kind, refreshTick, stamp) { host.reads.list(kind) }
+    val sections = remember(page) { page.sections.filter { it.rows.isNotEmpty() } }
+    val itemCount = remember(sections) { sections.sumOf { it.rows.size } }
+
+    Column(
+        modifier.verticalScroll(rememberScrollState()).padding(top = 12.dp), // 92/3.25 match shell top padding so heading is never clipped
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        LivingHeader(
+            title = kind.title,
+            subtitle = if (itemCount > 0) "$itemCount ${if (itemCount == 1) "item" else "items"}" else null,
+        ) {
+            LivingButton("Back") { host.back() }
+        }
+
+        if (sections.isEmpty()) {
+            val (buttonLabel, buttonAction) = emptyListHelp(kind, host)
+            LivingCard {
+                Text(
+                    page.empty.ifBlank { "Nothing here right now." },
+                    style = LivingType.body,
+                    color = look.muted,
+                )
+                LivingButtons {
+                    LivingButton(buttonLabel, onClick = buttonAction)
+                }
+            }
+        } else {
+            sections.forEach { section ->
+                LivingCard {
+                    section.title?.let { title ->
+                        Text(
+                            title,
+                            style = LivingType.small,
+                            color = look.accent,
+                            modifier = Modifier.padding(bottom = 2.dp),
+                        )
+                    }
+                    section.rows.forEach { row ->
+                        LivingRow(
+                            title = row.title,
+                            detail = row.detail,
+                            trailing = row.trailing,
+                            onClick = {
+                                if (row.opensProject) host.open(LivingRoute.Project(row.id))
+                                else activeRow = row
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    activeRow?.let { row ->
+        ItemSheet(
+            row = row,
+            host = host,
+            onUpdated = { refreshTick++ },
+            onClose = { activeRow = null },
+        )
+    }
+}
+
+private fun emptyListHelp(kind: ListKind, host: LivingHost): Pair<String, () -> Unit> = when (kind) {
+    ListKind.INBOX, ListKind.NEXT_ACTIONS, ListKind.WAITING, ListKind.REFERENCE ->
+        "Capture" to { host.capture() }
+    ListKind.CALENDAR ->
+        "Open Calendar" to { host.open(LivingRoute.Calendar) }
+    ListKind.HORIZONS, ListKind.REVIEW ->
+        "Open Coach" to { host.open(LivingRoute.Coach) }
+}
+
+private fun tomorrowIso(): String {
+    val c = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1) }
+    return "%04d-%02d-%02d".format(
+        c.get(Calendar.YEAR),
+        c.get(Calendar.MONTH) + 1,
+        c.get(Calendar.DAY_OF_MONTH),
+    )
+}
+
+private fun dayOffsetMs(days: Int, hour: Int): Long = Calendar.getInstance().apply {
+    add(Calendar.DAY_OF_YEAR, days)
+    set(Calendar.HOUR_OF_DAY, hour)
+    set(Calendar.MINUTE, 0)
+    set(Calendar.SECOND, 0)
+    set(Calendar.MILLISECOND, 0)
+}.timeInMillis

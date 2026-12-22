@@ -74,8 +74,7 @@ internal fun <T> ChoiceRow(
 internal fun SettingRow(id: String, vm: JarvisViewModel, last: Boolean = false) = SettingCatalog.entry(id).content(vm, last)
 
 internal object SettingCatalog {
-    // 24/3.3: where each setting lives now, said in the words of the Settings screen (the chooser for "Every day" shows it).
-    private val SPEECH = "Coaching, Proactive"
+    // 24/3.3: where each setting lives now, said in the words of the Settings screen.
     private val COACHING = "Coaching, Limits"
     private val TALK = "Coaching, Voice"
     private val PRIVACY = "Phone, Privacy"
@@ -93,32 +92,6 @@ internal object SettingCatalog {
                 last,
                 below = if (sw.enabled || vm.settings.activeEnabled) ({ PreflightInlineWarning(if (sw.hyper || vm.settings.hyper) Preflight.Target.HYPER_MODE else Preflight.Target.ACTIVE_MODE, gate) }) else null,
             ) { sw.choose(it) }
-        },
-        SettingEntry("reach-me", "Proactive", "How Jarvis reaches you", SPEECH) { vm, last ->
-            val memory = vm.jarvis.memory
-            val settings = memory.settings.live()
-            val sw = rememberActiveSwitch(vm)
-            val gate = rememberPreflightGate(vm)
-            val how = when { !settings.proactive -> "wait"; sw.enabled -> "loud"; else -> "notify" }
-            val activeTarget = when {
-                !settings.proactive -> null
-                sw.enabled || vm.settings.activeEnabled -> Preflight.Target.REACH_OUT_LOUD
-                else -> Preflight.Target.REACH_NOTIFICATION
-            }
-            ChoiceRow(
-                "When Jarvis has something to say",
-                "Out loud needs Active mode. With it off, a notification lets you answer.",
-                listOf("loud" to "Out loud", "notify" to "Notification", "wait" to "Wait for me"),
-                how,
-                last,
-                below = activeTarget?.let { target -> ({ PreflightInlineWarning(target, gate) }) },
-            ) { choice ->
-                when (choice) {
-                    "loud" -> gate.checkAndApply(Preflight.Target.REACH_OUT_LOUD) { settings.proactive = true; memory.planNextWake(); sw.set(true) }
-                    "notify" -> gate.checkAndApply(Preflight.Target.REACH_NOTIFICATION) { settings.proactive = true; sw.set(false); memory.planNextWake() }
-                    else -> { settings.proactive = false; memory.planNextWake() }
-                }
-            }
         },
         // 110/1.2 The merged settings: one plain choice in place of several numbers and switches (SettingsMerged).
         SettingEntry("pace", "Proactive", "How much may Jarvis start", "Quiet & voice") { vm, last ->
@@ -262,29 +235,6 @@ internal object SettingCatalog {
                 )
             }
         },
-        SettingEntry("run-on-phone", "Models", "Run everything on this phone", "Accounts, Models") { vm, last ->
-            val memory = vm.jarvis.memory
-            val settings = memory.settings.live()
-            var asking by remember { mutableStateOf(false) }
-            var wrong by remember { mutableStateOf(false) }
-            val locked = !settings.powerUnlocked && !settings.powerful
-            PrefSwitch(
-                "Run everything on this phone",
-                when {
-                    locked -> "Locked: only Gemini answers here and deep requests go to Gemini. Tap to enter the code"
-                    settings.powerful -> "On: Groq, OpenRouter and NVIDIA may answer too"
-                    else -> "Off: only Gemini; heavy requests go to Gemini"
-                },
-                settings.powerful, last, locked,
-            ) { on -> if (locked) { wrong = false; asking = true } else { settings.powerful = on; memory.planNextWake() } }
-            if (asking) CodeDialog("Everything on this phone", "This spends the free allowances of every provider you added keys for. Type the code to unlock it.", wrong) { code ->
-                when {
-                    code == null -> asking = false
-                    settings.unlockPower(code) -> { asking = false; wrong = false }
-                    else -> wrong = true
-                }
-            }
-        },
         SettingEntry("accounts", "Accounts", "API keys", "Accounts, API keys") { vm, last ->
             val settings = vm.jarvis.memory.settings.live()
             PrefRow("API keys", keysSummary(settings), onClick = { vm.open("accounts", vm.screen) }, last = last) { KeysChip(settings) }
@@ -318,73 +268,4 @@ internal object SettingCatalog {
 
     fun find(id: String): SettingEntry? = byId[id]
     fun entry(id: String): SettingEntry = byId[id] ?: error("no setting called $id")
-}
-
-/**
- * The settings the person put under "Every day" (stored under the old name Essentials: the prefs file and key did not change), in the catalog's order. A fresh install starts with a suggestion ([DEFAULT]); the person changes it on "Change this list". Kept on the phone,
- * in its own file, and read as state so the page follows a change at once.
- */
-internal object EssentialsStore {
-    private const val PREFS = "jarvis_essentials"
-    private const val KEY = "ids"
-
-    /** What a new install shows under "Every day" (24/3.1): the switches used daily. A list the person saved is kept as it is. */
-    val DEFAULT = listOf("active-mode", "reach-me", "pace", "speak-aloud", "run-on-phone", "keep-recordings", "delete-recordings")
-
-    private var state = mutableStateOf<List<String>?>(null)
-
-    private fun read(context: Context): List<String> {
-        val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
-        val ids = if (saved == null) DEFAULT else saved.split(',').filter { it.isNotBlank() }
-        return SettingCatalog.all.map { it.id }.filter { it in ids } // the catalog's order, and nothing that no longer exists
-    }
-
-    /** The ids under Every day. Reading it in a composable subscribes to changes. */
-    fun ids(context: Context): List<String> {
-        if (state.value == null) state.value = read(context)
-        return state.value!!
-    }
-
-    fun set(context: Context, ids: Collection<String>) {
-        val ordered = SettingCatalog.all.map { it.id }.filter { it in ids }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, ordered.joinToString(",")).apply()
-        state.value = ordered
-    }
-
-    fun reset(context: Context) = set(context, DEFAULT)
-}
-
-/**
- * 24/3.1 "Every day": the settings the person chose as the ones used most, drawn at the top of Settings (there is no Essentials page between any more). One group, in the catalog's order; each row is
- * the same control the setting has on its own page. "Change this list" opens [EssentialsEditScreen].
- */
-@Composable
-internal fun EveryDayRows(vm: JarvisViewModel) {
-    val context = LocalContext.current
-    vm.jarvis.memory.settings.live()
-    val entries = EssentialsStore.ids(context).mapNotNull { SettingCatalog.find(it) }
-    Group("Every day") {
-        entries.forEach { e -> e.content(vm, false) }
-        PrefRow("Change this list", if (entries.isEmpty()) "Nothing is here yet: choose the settings you use every day" else "Choose which settings are shown here", onClick = { vm.open("essentials-edit", "settings") }, last = true)
-    }
-}
-
-/** Which settings are under "Every day": every setting that can be, each with a switch and the page it also lives on (24/3.1). */
-@Composable
-fun EssentialsEditScreen(vm: JarvisViewModel) {
-    val context = LocalContext.current
-    val ids = EssentialsStore.ids(context)
-    Page("Change this list", onBack = { vm.closeScreen() }) {
-        Block("Every day") {
-            Hint("Switch on the settings you want under Every day, at the top of Settings. Each stays on its own page too: it is the same setting, so changing it in either place changes both.")
-            AppButton("Back to the suggested list", ButtonKind.Text) { EssentialsStore.reset(context) }
-        }
-        SettingCatalog.all.groupBy { it.group }.forEach { (group, list) ->
-            Group(group) {
-                list.forEachIndexed { i, e ->
-                    PrefSwitch(e.title, "Also in: ${e.place}", e.id in ids, last = i == list.lastIndex) { on -> EssentialsStore.set(context, if (on) ids + e.id else ids - e.id) }
-                }
-            }
-        }
-    }
 }
