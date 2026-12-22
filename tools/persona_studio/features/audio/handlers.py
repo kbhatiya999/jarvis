@@ -1042,3 +1042,127 @@ def audition(
     else:
         small_audio, small_result = _run_small(text, s_raw)
     yield plain_audio, expr_audio, vm_audio, small_audio, plain_result, expr_result, vm_result, small_result
+
+
+# ---- per-stage Play buttons (111/1.26, reusing the same _run_* helpers; never download or save recipes)
+
+def _existing_wav(path_val: str | None) -> Path | None:
+    if not path_val:
+        return None
+    p = Path(str(path_val))
+    return p if p.is_file() else None
+
+
+def play_plain_step(line: str, plain_option: str | None = "mac_say", mac_voice: str | None = None):
+    text = " ".join((line or "").split())
+    if not text:
+        return None, "Type a line to say first.", None
+    p_opt = _normalize_stage_option("plain", plain_option, "mac_say")
+    if p_opt == "none":
+        return None, "skipped (None)", None
+    available_mac = h.mac_voices()
+    picked_mac = str(mac_voice or "").strip()
+    base = picked_mac if picked_mac in available_mac else _pick_plain_voice(available_mac)
+    wav, res = _run_plain(text, base)
+    return wav, res, wav
+
+
+def play_expressive_step(
+    line: str,
+    expressive_option: str | None = DEFAULT_EXPRESSIVE_MODEL,
+    expressive_voice: str | None = DEFAULT_EXPRESSIVE_VOICE,
+    expressive_style: str | None = DEFAULT_EXPRESSIVE_STYLE,
+    expressive_speed: float | None = DEFAULT_EXPRESSIVE_SPEED,
+):
+    text = " ".join((line or "").split())
+    if not text:
+        return None, "Type a line to say first.", None
+    e_opt = _normalize_stage_option("expressive", expressive_option, DEFAULT_EXPRESSIVE_MODEL)
+    if e_opt == "none":
+        return None, "skipped (None)", None
+    speaker = _normalize_speaker(expressive_voice, e_opt)
+    style = _normalize_style(expressive_style)
+    expr_speed = round(_clamp_float(expressive_speed, DEFAULT_EXPRESSIVE_SPEED, 0.7, 1.2), 2)
+    wav, res = _run_expressive(text, e_opt, speaker, style, expr_speed)
+    return wav, res, wav
+
+
+def play_voice_model_step(
+    line: str,
+    voice_model_option: str | None = "rvc",
+    model: str | None = None,
+    pitch: float | int | None = 0,
+    index_rate: float | None = MODEL_INDEX_RATE,
+    f0_method: str | None = MODEL_F0_METHOD,
+    plain_option: str | None = "mac_say",
+    mac_voice: str | None = None,
+    expressive_option: str | None = DEFAULT_EXPRESSIVE_MODEL,
+    expressive_voice: str | None = DEFAULT_EXPRESSIVE_VOICE,
+    expressive_style: str | None = DEFAULT_EXPRESSIVE_STYLE,
+    expressive_speed: float | None = DEFAULT_EXPRESSIVE_SPEED,
+    prev_plain_audio: str | None = None,
+    prev_expr_audio: str | None = None,
+):
+    text = " ".join((line or "").split())
+    if not text:
+        return None, "Type a line to say first.", None, prev_plain_audio, prev_expr_audio
+    v_opt = _normalize_stage_option("voice_model", voice_model_option, "rvc")
+    if v_opt == "none":
+        return None, "skipped (None)", None, prev_plain_audio, prev_expr_audio
+
+    p_opt = _normalize_stage_option("plain", plain_option, "mac_say")
+    e_opt = _normalize_stage_option("expressive", expressive_option, DEFAULT_EXPRESSIVE_MODEL)
+    shift = _normalize_pitch(pitch)
+    rate = round(_clamp_float(index_rate, MODEL_INDEX_RATE, 0.0, 1.0), 2)
+    f0 = _normalize_f0(f0_method)
+
+    next_plain = prev_plain_audio
+    next_expr = prev_expr_audio
+    input_note: str | None = None
+
+    expr_path = _existing_wav(prev_expr_audio)
+    plain_path = _existing_wav(prev_plain_audio)
+    if expr_path is not None:
+        src_path = expr_path
+        src_label = "Step 3 (Expressive voice)"
+    elif plain_path is not None:
+        src_path = plain_path
+        src_label = "Step 2 (Plain voice)"
+    elif e_opt != "none":
+        speaker = _normalize_speaker(expressive_voice, e_opt)
+        style = _normalize_style(expressive_style)
+        expr_speed = round(_clamp_float(expressive_speed, DEFAULT_EXPRESSIVE_SPEED, 0.7, 1.2), 2)
+        fresh_expr, fresh_res = _run_expressive(text, e_opt, speaker, style, expr_speed)
+        if not fresh_expr:
+            return None, f"Could not make Step 3 input for conversion: {fresh_res}", None, next_plain, None
+        next_expr = fresh_expr
+        src_path = Path(fresh_expr)
+        src_label = "Step 3 (Expressive voice)"
+        input_note = "used a fresh Expressive voice as input"
+    elif p_opt != "none":
+        available_mac = h.mac_voices()
+        picked_mac = str(mac_voice or "").strip()
+        base = picked_mac if picked_mac in available_mac else _pick_plain_voice(available_mac)
+        fresh_plain, fresh_res = _run_plain(text, base)
+        if not fresh_plain:
+            return None, f"Could not make Step 2 input for conversion: {fresh_res}", None, None, next_expr
+        next_plain = fresh_plain
+        src_path = Path(fresh_plain)
+        src_label = "Step 2 (Plain voice)"
+        input_note = "used a fresh Plain voice as input"
+    else:
+        return None, "Nothing to convert: set Step 2 or Step 3.", None, next_plain, next_expr
+
+    wav, res = _run_model_on_wav(src_path, model, shift, rate, f0, src_label)
+    return wav, _append_note(res, input_note), wav, next_plain, next_expr
+
+
+def play_small_voice_step(line: str, small_voice_option: str | None = None):
+    text = " ".join((line or "").split())
+    if not text:
+        return None, "Type a line to say first.", None
+    s_raw = str(small_voice_option or "").strip()
+    if s_raw.lower() == "none":
+        return None, "skipped (None)", None
+    wav, res = _run_small(text, s_raw)
+    return wav, res, wav

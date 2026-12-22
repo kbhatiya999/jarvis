@@ -37,6 +37,10 @@ def build(ctx) -> None:
 
     gr.HTML(STAGE_CSS)
     loaded_recipe = gr.State("")
+    last_plain_audio = gr.State(None)
+    last_expr_audio = gr.State(None)
+    last_vm_audio = gr.State(None)
+    last_small_audio = gr.State(None)
 
     # Recipe bar at the top
     with gr.Group():
@@ -72,7 +76,7 @@ def build(ctx) -> None:
                 btn.click(lambda t=preset_text: t, None, line, api_name=False)
             full_ref = gr.Button("Use the full reference words", size="sm")
             full_ref.click(ah.full_reference_line, None, line, api_name=False)
-            play = gr.Button("Play", variant="primary", size="lg")
+            play = gr.Button("Play all steps", variant="primary", size="lg")
 
     # Step 1: Reference
     s1 = catalogue.STAGE_BY_ID["reference"]
@@ -98,6 +102,7 @@ def build(ctx) -> None:
                 label="Mac voice",
                 allow_custom_value=True,
             )
+        play_plain_btn = gr.Button("Play this step", size="sm")
         plain_audio = gr.Audio(label="Plain voice", type="filepath", interactive=False)
         plain_result = gr.Textbox(show_label=False, interactive=False, lines=1, max_lines=3)
 
@@ -135,6 +140,7 @@ def build(ctx) -> None:
                 value=ah.DEFAULT_EXPRESSIVE_STYLE,
                 lines=2,
             )
+        play_expr_btn = gr.Button("Play this step", size="sm")
         expressive_audio = gr.Audio(label="Expressive voice", type="filepath", interactive=False)
         expressive_result = gr.Textbox(show_label=False, interactive=False, lines=1, max_lines=3)
 
@@ -177,6 +183,8 @@ def build(ctx) -> None:
                     label="Pitch tracker",
                     allow_custom_value=True,
                 )
+            gr.Markdown("_algorithm for finding the voice pitch; rmvpe is the default_")
+        play_vm_btn = gr.Button("Play this step", size="sm")
         model_expressive_audio = gr.Audio(label="Voice model output", type="filepath", interactive=False)
         model_expressive_result = gr.Textbox(show_label=False, interactive=False, lines=1, max_lines=3)
 
@@ -194,6 +202,7 @@ def build(ctx) -> None:
             )
             refresh_lists_btn = gr.Button("Refresh lists", size="sm", scale=1)
         small_caption = gr.Markdown(ah.small_voice_caption(small_default))
+        play_small_btn = gr.Button("Play this step", size="sm")
         small_audio = gr.Audio(label="Small voice", type="filepath", interactive=False)
         small_result = gr.Textbox(show_label=False, interactive=False, lines=1, max_lines=3)
 
@@ -297,7 +306,47 @@ def build(ctx) -> None:
         api_name=False,
         show_progress="hidden",
     )
-    play.click(
+    play_plain_btn.click(
+        ah.play_plain_step,
+        [line, plain_option, mac_voice],
+        [plain_audio, plain_result, last_plain_audio],
+        api_name=False,
+    )
+    play_expr_btn.click(
+        ah.play_expressive_step,
+        [line, expressive_option, expressive_voice, expressive_style, expressive_speed],
+        [expressive_audio, expressive_result, last_expr_audio],
+        api_name=False,
+    )
+    play_vm_btn.click(
+        ah.play_voice_model_step,
+        [
+            line,
+            voice_model_option,
+            model,
+            pitch,
+            index_rate,
+            f0_method,
+            plain_option,
+            mac_voice,
+            expressive_option,
+            expressive_voice,
+            expressive_style,
+            expressive_speed,
+            last_plain_audio,
+            last_expr_audio,
+        ],
+        [model_expressive_audio, model_expressive_result, last_vm_audio, last_plain_audio, last_expr_audio],
+        api_name=False,
+    )
+    play_small_btn.click(
+        ah.play_small_voice_step,
+        [line, small_voice_option],
+        [small_audio, small_result, last_small_audio],
+        api_name=False,
+    )
+
+    play_ev = play.click(
         ah.audition,
         [line, *stage_inputs],
         [
@@ -305,6 +354,13 @@ def build(ctx) -> None:
             plain_result, expressive_result, model_expressive_result, small_result,
         ],
         api_name="ui_audio_audition",
+    )
+    play_ev.then(
+        lambda p, e, v, s: (p, e, v, s),
+        [plain_audio, expressive_audio, model_expressive_audio, small_audio],
+        [last_plain_audio, last_expr_audio, last_vm_audio, last_small_audio],
+        api_name=False,
+        show_progress="hidden",
     )
     ctx.demo.load(
         ah.load_page,
