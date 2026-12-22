@@ -90,9 +90,9 @@ dependencies {
     // 111/1.33 Two ONNX Runtime copies clashed (OrtGetApiBase not found); sherpa-onnx now comes statically linked, so this one is the only libonnxruntime.so.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     // 111/1.31 Local sherpa-onnx AAR (git-ignored; download instructions in docs/handover/111-say-it.md 1.31).
-    val sherpaAar = file("../third_party/sherpa/sherpa-onnx-static-link-onnxruntime-2.0.4.aar")
+    val sherpaAar = file("../third_party/sherpa/sherpa-onnx-static-link-onnxruntime-1.13.8.aar")
     if (!sherpaAar.exists()) {
-        throw GradleException("Missing third_party/sherpa/sherpa-onnx-static-link-onnxruntime-2.0.4.aar: see docs/handover/111-say-it.md 1.31")
+        throw GradleException("Missing third_party/sherpa/sherpa-onnx-static-link-onnxruntime-1.13.8.aar: see docs/handover/111-say-it.md 1.31")
     }
     implementation(files(sherpaAar))
 }
