@@ -67,6 +67,11 @@ def convert(jobs_file):
         out, out_sr = rvc.infer(audio_data=audio, sr=sr, pitch=spec["pitch"], f0_method=spec["f0_method"],
                                 index_rate=spec["index_rate"])
         out = np.asarray(out)
+        if not np.all(np.isfinite(out.astype(np.float64))):
+            # seen 2026-12-22 on one clip: the converter returned NaN/inf; try once without the retrieval index, then zero what stays bad
+            out, out_sr = rvc.infer(audio_data=audio, sr=sr, pitch=spec["pitch"], f0_method=spec["f0_method"], index_rate=0.0)
+            out = np.nan_to_num(np.asarray(out).astype(np.float64), nan=0.0, posinf=0.0, neginf=0.0)
+            print("STUDIO-NOTE a clip needed a retry without the index", flush=True)
         if np.issubdtype(out.dtype, np.integer):
             out = out.astype(np.float32) / 32768.0
         out = librosa.resample(out.astype(np.float32), orig_sr=out_sr, target_sr=spec["sample_rate"])
