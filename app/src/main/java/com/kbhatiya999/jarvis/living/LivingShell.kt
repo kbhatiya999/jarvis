@@ -395,6 +395,8 @@ fun LivingShell(vm: JarvisViewModel) {
             }
             if (reveal.playing) Box(Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Skip") { reveal.skip() })
             CoachingWindowHost(vm, host)
+            // 114/1.1 subtitle above the orb while a talk is on or a line is being spoken (hidden in Payment mode and on a locked screen)
+            ConversationSubtitle(payment = payment, modifier = Modifier.align(Alignment.BottomCenter))
             // 92/1.1 the orb replaces the dock, the strip's mic and capture, and the 91 navigator
             if (BARE && !peeking) CompositionLocalProvider(LocalOrbScreen provides orbScreen) {
                 ThumbOrbLayer(

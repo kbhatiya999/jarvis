@@ -357,7 +357,7 @@ private const val HOLD_MS = 450L
 internal const val MOVE_HOLD_MS = 1200L
 private const val ORBIT_HOLD_MS = 1000L
 private const val DOUBLE_TAP_MS = 260L
-private val ORB = 58.dp
+internal val ORB = 58.dp
 private val CANCEL_R = 60.dp
 /** 92/3.32 The verbs stand on [VERB_R]; past [VERB_PICK] the thumb picks a verb, inside it picks one of that verb's places. */
 private val VERB_R = 252.dp

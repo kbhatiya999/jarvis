@@ -661,6 +661,10 @@ class ActiveModeService : Service() {
                 it.talk.passiveLockScreenMedia = true
             }
             writer = jarvis.chats.writerFor(it.talk) // 22/3.1: the origin of the thread is where the talk began
+            com.kbhatiya999.jarvis.core.ConversationFeed.startTalk(
+                if (cue != null) com.kbhatiya999.jarvis.core.ConversationState.Speaking
+                else com.kbhatiya999.jarvis.core.ConversationState.Listening,
+            )
             it.connect()
             // Cue for Jarvis to start talking. Not stored in memory.
             if (cue != null) it.sendText(cue)
@@ -703,6 +707,11 @@ class ActiveModeService : Service() {
         override fun onUserText(delta: String) {
             if (!live()) return
             writer?.userDelta(delta)
+            com.kbhatiya999.jarvis.core.ConversationFeed.delta(
+                com.kbhatiya999.jarvis.core.SpeakerWho.YOU,
+                delta,
+                state = com.kbhatiya999.jarvis.core.ConversationState.Listening,
+            )
             userSpokeThisTalk = true
             openingSpeechPending = false
             main.removeCallbacks(openedTalkLimit)
@@ -721,6 +730,11 @@ class ActiveModeService : Service() {
         override fun onJarvisText(delta: String) {
             if (!live()) return
             writer?.jarvisDelta(delta)
+            com.kbhatiya999.jarvis.core.ConversationFeed.delta(
+                com.kbhatiya999.jarvis.core.SpeakerWho.JARVIS,
+                delta,
+                state = com.kbhatiya999.jarvis.core.ConversationState.Speaking,
+            )
             jarvisSpoke = true
             main.removeCallbacks(listenTimeout)
             update("Speaking")
@@ -729,6 +743,14 @@ class ActiveModeService : Service() {
         override fun onTurnComplete() {
             if (!live()) return
             writer?.closeTurn()
+            com.kbhatiya999.jarvis.core.ConversationFeed.finishTurn(
+                cutOff = false,
+                nextState = if (micOn || session?.rantMode == true) {
+                    com.kbhatiya999.jarvis.core.ConversationState.Listening
+                } else {
+                    com.kbhatiya999.jarvis.core.ConversationState.Speaking
+                },
+            )
             val heardUser = userTurnOpen
             val addressed = session?.lastTurnReplied ?: jarvisSpoke // 16/2.5: a turn answered by a tool call was meant for Jarvis too
             if (heardUser && addressed) {
@@ -771,7 +793,12 @@ class ActiveModeService : Service() {
         }
 
         override fun onInterrupted() {
-            if (live()) writer?.closeTurn()
+            if (!live()) return
+            writer?.closeTurn()
+            com.kbhatiya999.jarvis.core.ConversationFeed.finishTurn(
+                cutOff = true,
+                nextState = com.kbhatiya999.jarvis.core.ConversationState.Listening,
+            )
         }
 
         override fun onEndRequested() {
@@ -785,7 +812,7 @@ class ActiveModeService : Service() {
         override fun onClosed(reason: String?) {
             if (!live()) return
             if (reason != null) JarvisLog.w(TAG, "session closed: $reason")
-            end(reason = if (reason != null) "connection closed" else "closed by Gemini")
+            end(reason = if (reason != null) "connection closed" else "closed by Gemini", cannotWhy = reason)
         }
     }
 
@@ -835,6 +862,7 @@ class ActiveModeService : Service() {
             }
         }
         update("Listening")
+        com.kbhatiya999.jarvis.core.ConversationFeed.setState(com.kbhatiya999.jarvis.core.ConversationState.Listening)
         windowStartedAt = now
         windowEndsAt = windowStartedAt + listenMs
         windowVoiceBase = s.voiceChunks
@@ -851,6 +879,7 @@ class ActiveModeService : Service() {
             // 16/2.6: the timer still runs, so an answer that never comes ends the talk after SpeechHold.ANSWER_WAIT_MS of waiting.
             main.postDelayed(listenTimeout, SpeechHold.RECHECK_MS)
             update("Thinking")
+            com.kbhatiya999.jarvis.core.ConversationFeed.setState(com.kbhatiya999.jarvis.core.ConversationState.Thinking)
         } else {
             if (toolsPendingSince > 0) JarvisLog.i(TAG, "answer(s) in after ${(System.currentTimeMillis() - toolsPendingSince) / 1000} s")
             toolsPendingSince = 0L
@@ -878,7 +907,9 @@ class ActiveModeService : Service() {
         sound: Boolean = true,
         reason: String = "ended",
         interruptedOutcome: com.kbhatiya999.jarvis.core.agent.Outcome.Speak? = null,
+        cannotWhy: String? = null,
     ) {
+        val hadSession = session != null
         val endedWakeTalk = session != null && sessionSource == com.kbhatiya999.jarvis.core.memory.Memory.WAKE_SOURCE
         val answered = userSpokeThisTalk
         // 30/3.2 "answered" for the ledger and the back-off is an addressed turn; 30/3.5 "not now" is the voice's end_conversation reason.
@@ -907,6 +938,10 @@ class ActiveModeService : Service() {
         micOn = false
         micOpenedInTalkAt = 0L
         writer?.closeTurn()
+        if (hadSession) {
+            if (cannotWhy != null) com.kbhatiya999.jarvis.core.ConversationFeed.cannot(cannotWhy)
+            else com.kbhatiya999.jarvis.core.ConversationFeed.endTalk()
+        }
         endAfterTurn = false
         heldForLaunch = false
         abandonFocus()
