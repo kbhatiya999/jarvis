@@ -37,6 +37,36 @@ def check(path):
         sys.exit(2)
 
 
+def tighten(y, sr, thresh_db=-40.0, max_pause_s=0.3, lead_s=0.05):
+    """111/1.34 trim leading/trailing silence and cap every pause at max_pause_s, so training clips match the reference's tight pace
+    (the reference spends about 10% of its time in pauses; the converted clips spent 23-31%)."""
+    import numpy as np
+
+    y = np.asarray(y, dtype=np.float32)
+    frame = max(1, int(sr * 0.02))
+    n = len(y) // frame
+    if n < 4:
+        return y
+    rms = np.sqrt(np.mean(y[: n * frame].reshape(n, frame) ** 2, axis=1) + 1e-12)
+    loud = 20 * np.log10(rms / (rms.max() + 1e-12)) > thresh_db
+    idx = np.flatnonzero(loud)
+    if idx.size == 0:
+        return y
+    first, last = int(idx[0]), int(idx[-1])
+    keep_lead = int(lead_s / 0.02)
+    parts, run = [], 0
+    max_frames = max(1, int(max_pause_s / 0.02))
+    for i in range(max(0, first - keep_lead), min(n, last + 1 + keep_lead)):
+        if loud[i]:
+            run = 0
+            parts.append(y[i * frame:(i + 1) * frame])
+        else:
+            run += 1
+            if run <= max_frames:
+                parts.append(y[i * frame:(i + 1) * frame])
+    return np.concatenate(parts) if parts else y
+
+
 def convert(jobs_file):
     # KMP_DUPLICATE_LIB_OK and one thread: torch and faiss each bring an OpenMP runtime, and on this Mac the cpu path segfaults (exit 139) without them
     os.environ.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", PYTORCH_ENABLE_MPS_FALLBACK="1", KMP_DUPLICATE_LIB_OK="TRUE", OMP_NUM_THREADS="1")
@@ -75,6 +105,8 @@ def convert(jobs_file):
         if np.issubdtype(out.dtype, np.integer):
             out = out.astype(np.float32) / 32768.0
         out = librosa.resample(out.astype(np.float32), orig_sr=out_sr, target_sr=spec["sample_rate"])
+        if os.environ.get("STUDIO_TIGHTEN_CLIPS") == "1":
+            out = tighten(out, spec["sample_rate"])
         part = job["out"] + ".part"
         sf.write(part, np.clip(out, -1.0, 1.0), spec["sample_rate"], subtype="PCM_16", format="WAV")
         os.replace(part, job["out"])

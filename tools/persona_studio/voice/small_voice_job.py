@@ -110,6 +110,7 @@ def _update_avg(prev: float | None, sample: float) -> float:
 
 
 def main(argv: list[str] | None = None) -> int:
+    os.environ["STUDIO_TIGHTEN_CLIPS"] = "1"  # 111/1.34 training clips are tightened (pauses capped at 0.3 s, ends trimmed)
     args = sys.argv[1:] if argv is None else argv
     if len(args) != 1:
         print("usage: small_voice_job.py <clip_spec.json>", file=sys.stderr)
