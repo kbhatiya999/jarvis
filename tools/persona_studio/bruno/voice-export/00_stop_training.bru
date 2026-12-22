@@ -1,0 +1,19 @@
+meta {
+  name: stop the training (keeps its saved checkpoints)
+  type: http
+  seq: 0
+}
+
+post {
+  url: {{studio}}/gradio_api/call/ui_distill_stop_train
+  body: json
+  auth: none
+}
+
+body:json {
+  { "data": ["{{run_name}}"] }
+}
+
+script:post-response {
+  bru.setVar("event_id", res.getBody().event_id);
+}

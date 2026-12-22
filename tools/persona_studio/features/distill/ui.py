@@ -236,7 +236,7 @@ def build(ctx) -> None:
     def test():
         gr.Markdown("Export a checkpoint to ONNX, then type a line and listen. The files stay on this Mac; nothing is installed on the phone.")
         run = picker(loads, "train", "Training run")
-        ckpt = gr.Dropdown([], value=None, label="Checkpoint (newest first)")
+        ckpt = gr.Dropdown([], value=None, label="Checkpoint (newest first)", allow_custom_value=True)
         run.change(h.checkpoint_choices, run, ckpt, api_name=False)
         go = gr.Button("Export to ONNX")
         out = result_box()
