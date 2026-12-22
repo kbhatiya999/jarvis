@@ -1,0 +1,334 @@
+package com.kbhatiya999.jarvis.core.memory
+
+import com.kbhatiya999.jarvis.core.CaptureHygiene
+import com.kbhatiya999.jarvis.core.Chats
+import com.kbhatiya999.jarvis.core.JarvisLog
+import com.kbhatiya999.jarvis.core.LockMediaGuard
+import com.kbhatiya999.jarvis.core.Message
+import com.kbhatiya999.jarvis.core.SpeechHold
+import com.kbhatiya999.jarvis.core.Talk
+import com.kbhatiya999.jarvis.core.ThreadKind
+import com.kbhatiya999.jarvis.core.Watchable
+import com.kbhatiya999.jarvis.core.agent.AgentClock
+import com.kbhatiya999.jarvis.core.memory.Memory.Attempt
+import com.kbhatiya999.jarvis.core.memory.Memory.Companion.GRAPH_RETRY_MS
+import com.kbhatiya999.jarvis.core.memory.Memory.VoiceAsk
+import com.kbhatiya999.jarvis.core.memory.local.PhoneChangeLog
+import com.kbhatiya999.jarvis.core.memory.local.SaidWords
+import com.kbhatiya999.jarvis.core.memory.local.Transport
+import com.kbhatiya999.jarvis.core.persona.PersonaPlugin
+import com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry
+import com.kbhatiya999.jarvis.domain.CommandResult
+import com.kbhatiya999.jarvis.domain.MemoryWritePort
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import dev.freellm.ModelRef
+
+/**
+ * 131/1.1 Request routing entry points (`ask`, `askAsync`, `cancelAsk`), typed-thread & voice-talk capture,
+ * hand-off readiness (`changesReady`, `handOffReady`), and cut-talk `keepSaid`.
+ * Extracted from `CaptureOps.kt` with explicit dependencies (no reference to [Memory]).
+ */
+internal class CaptureUseCase(
+    private val settings: MemorySettings,
+    private val chats: Chats,
+    private val changes: PhoneChangeLog,
+    private val captures: CaptureWriter,
+    private val memoryWrites: MemoryWritePort,
+    private val working: Watchable<String?>,
+    private val runLock: Mutex,
+    private val scope: () -> CoroutineScope,
+    private val launchScope: () -> CoroutineScope,
+    private val clock: () -> AgentClock,
+    private val now: () -> Long,
+    private val enabled: () -> Boolean,
+    private val wall: () -> Boolean,
+    private val isGraphReady: () -> Boolean,
+    private val graphDownAt: () -> Long,
+    private val setGraphDownAt: (Long) -> Unit,
+    private val handOffHost: () -> HandOffHost?,
+    private val routingSnapshot: () -> RoutingSnapshot,
+    private val poolOrder: (ModelPool.Role, Boolean) -> List<ModelRef>,
+    private val askJob: () -> Job?,
+    private val setAskJob: (Job?) -> Unit,
+    private val setVoiceAsk: (VoiceAsk?) -> Unit,
+    private val typedMade: MutableMap<String, MutableList<String>>,
+    private val typedJob: () -> Job?,
+    private val setTypedJob: (Job?) -> Unit,
+    private val launchQuietly: (suspend () -> Unit) -> Job?,
+    private val onPersonaPluginChanged: () -> ((PersonaPlugin) -> Unit)?,
+    private val editFirst: suspend (String, Source) -> Answer,
+    private val attempt: suspend (String, Source, TaskClass, RunKind, List<String>, String?, String?) -> Attempt,
+    private val escalate: suspend (String, Source, String, List<String>, String?) -> Answer,
+    private val recentUserWords: () -> String?,
+    private val scheduleTalkRecord: () -> Unit,
+    private val followTalkNow: suspend (Talk, Boolean) -> Boolean,
+    private val sweepTalk: suspend (Talk) -> Int,
+    private val handOffTalk: (Inbox.Capture, Talk) -> Unit,
+    private val handOffStarted: () -> Unit,
+    private val scheduleFollowUp: () -> Unit,
+) {
+    fun input(source: Source, taskClass: TaskClass): RouteInput {
+        val snapshot = routingSnapshot()
+        return RouteInput(
+            source = source,
+            needsMemory = true,
+            taskClass = taskClass,
+            // 16/4.1 + 119/1.1: behind the fixed inbox wall a Groq key counts like "Run everything on this phone": the pool fails over to Groq instead of handing off.
+            toggle = RoutingPolicy.runOnPhone(snapshot),
+            keys = snapshot.keys,
+            neo4jConfigured = settings.neo4jConfigured,
+            neo4jReachable = now() - graphDownAt() > GRAPH_RETRY_MS,
+            geminiQuotaHit = snapshot.geminiQuotaHit,
+            // 16/4.1 + 119/1.1: behind the fixed inbox wall the pool's fixed order is always used.
+            chosen = TaskClass.entries.associateWith {
+                poolOrder(if (source == Source.WAKE) ModelPool.Role.LIGHT else ModelPool.Role.MIND, source == Source.WAKE)
+            },
+        )
+    }
+
+    /** What the router would do now for a request from [source] (quick side first): for tests and the settings screen's "what would happen". */
+    fun routeFor(source: Source, taskClass: TaskClass = TaskClass.LIGHT): Route = Router.route(input(source, taskClass))
+
+    /**
+     * Typed text from the chat. Runs it and, when memory handled it, returns the answer; for [Answer.UseVoice] the caller sends the text to the
+     * voice session as before. Never throws.
+     */
+    fun askAsync(text: String, threadId: String? = null, done: (Answer) -> Unit) {
+        setAskJob(launchScope().launch {
+            done(try {
+                ask(text, Source.TEXT, threadId = threadId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                JarvisLog.w("Memory", "ask failed", e)
+                Answer.Failed(e.message ?: e::class.simpleName ?: "error")
+            } finally {
+                working.value = null
+            })
+        })
+    }
+
+    /** Stops the request in progress. Whatever a tool call already wrote stays (the chat shows each one as "saved"). */
+    fun cancelAsk() {
+        askJob()?.cancel()
+        setAskJob(null)
+        working.value = null
+        chats.note(Message.ROUTE, "stopped by you · anything a tool call above shows as saved stays saved")
+    }
+
+    /** A line in the chat about what is happening (a failure, a tool call), also in the log. */
+    fun trace(line: String) {
+        JarvisLog.i("Memory", line.take(200))
+        chats.note(Message.ROUTE, line)
+    }
+
+    /**
+     * A request in plain words. No classifier: the quick side (a ticked light model) runs it with the skill's contract and decides itself whether it
+     * needs the deep side. If it does, the deep side runs it: a ticked heavy model on this phone when "Run everything on this phone" is on, else the
+     * Gemini app. A spoken request never waits for the deep side: Jarvis says it will come back, and the answer arrives later.
+     */
+    suspend fun ask(request: String, source: Source, voice: VoiceAsk? = null, threadId: String? = voice?.talk?.id): Answer =
+        // 22/3.3: the request knows its thread (the chat it was typed in, the talk it was said in) for as long as it runs: what it notes (a caption, a decision, a hand-off card) and its reply go there.
+        runLock.withLock {
+            setVoiceAsk(voice)
+            val before = chats.runThread
+            if (threadId != null) chats.runThread = threadId
+            try { askNow(request, source) } finally { setVoiceAsk(null); chats.runThread = before }
+        }.also { scheduleTalkRecord() }
+
+    suspend fun askNow(request: String, source: Source): Answer {
+        val text = request.trim()
+        if (text.isEmpty()) return Answer.UseVoice("empty request")
+        PersonaPluginRegistry.matchSwitchCommand(text, settings.personaPluginPacks())?.let { matched ->
+            settings.activePersonaPluginId = matched.id
+            onPersonaPluginChanged()?.invoke(matched)
+            val reply = PersonaPluginRegistry.activationConfirmation(matched)
+            if (source == Source.TEXT || source == Source.NOTIFICATION) {
+                chats.add(chats.current(), Message.JARVIS, reply)
+                chats.markSaidDigested(chats.runThread ?: chats.current(), text)
+            }
+            chats.note(Message.ROUTE, "persona · switched to ${matched.displayName} on-device (no capture queued)")
+            return Answer.Replied(reply, wrote = false)
+        }
+        working.value = "Reading your request…"
+        // Offload first: the phone talks, reminds and keeps track; the work goes to Gemini unless the person said "you handle it yourself".
+        // 21/3.4 + 119/1.1: the inbox wall is fixed on; the edit lane records entries in the phone's change log (when "Offload to Gemini first" says so), never writes.
+        val before = changes.all().map { it.id }.toSet()
+        val answer = if (Offload.applies(settings.offloadFirst, source, handOffHost() != null)) editFirst(text, source) else askOnPhone(text, source)
+        if (source == Source.TEXT || source == Source.NOTIFICATION) {
+            // 22/3.6: a typed exchange is not a Capture of its own: its thread is one Capture, written once the chat has been quiet ([captureTypedThreads]).
+            val made = changes.all().filter { it.id !in before }.map { it.id }
+            val tid = chats.runThread
+            if (tid != null && made.isNotEmpty()) typedMade.getOrPut(tid) { mutableListOf() } += made
+            // 67/2: Skip queueing :Capture / changesReady on read-only EditPlan Q&A turns with empty typedMade.
+            if (made.isNotEmpty() || answer !is Answer.Replied) scheduleTypedCapture()
+        }
+        return answer
+    }
+
+    /** After a typed exchange behind the wall: once nothing was said for [Talks.IDLE_MS] the chat's lines are captured (a newer line moves it later). */
+    fun scheduleTypedCapture() {
+        typedJob()?.cancel()
+        setTypedJob(launchQuietly {
+            delay(Talks.IDLE_MS + 1_000L)
+            captureTypedThreads()
+        })
+    }
+
+    /**
+     * 22/3.6: behind the wall every typed thread is ONE Capture (not one per request): its lines memory has not had (the thread's undigested lines), once the thread has been quiet for [Talks.IDLE_MS], or at
+     * once with [force] (a hand-off). The Capture's id is the thread's id (`captureId`); lines added after it was written go in a later one, `<thread>-<time of its last line>`. The lines are marked had and
+     * the thread is marked captured when it is queued, so a restart does not write it twice; a thread the phone was closed on is picked up when the app opens.
+     */
+    fun captureTypedThreads(force: Boolean = false) {
+        if (!wall() || !enabled() || !isGraphReady()) return
+        val at = now()
+        for (t in chats.ofKind(ThreadKind.TYPED)) {
+            if (!force && at - t.lastAt < Talks.IDLE_MS) continue
+            val lines = chats.undigested(t.id)
+            if (lines.none { it.fromUser }) continue
+            val id = if (t.captureId == null) t.id else "${t.id}-${lines.last().time}"
+            val talk = Talk(lines.first().time).apply {
+                where = "chat (typed)"
+                captureId = id
+                val user = StringBuilder(); val jarvisSaid = StringBuilder(); var lineAt = lines.first().time
+                fun flush() { if (user.isNotEmpty() || jarvisSaid.isNotEmpty()) endTurn(lineAt, user.toString(), jarvisSaid.toString()); user.clear(); jarvisSaid.clear() }
+                for (m in lines) {
+                    if (m.fromUser) { if (jarvisSaid.isNotEmpty()) flush(); if (user.isEmpty()) lineAt = m.time else user.append('\n'); user.append(m.text) }
+                    else { if (jarvisSaid.isNotEmpty()) jarvisSaid.append('\n'); jarvisSaid.append(m.text) }
+                }
+                flush()
+                typedMade.remove(t.id)?.takeIf { it.isNotEmpty() }?.let { notes = "Changes this chat made on the phone (PhoneChange ids, applied by you from the change log): ${it.joinToString(", ")}" }
+            }
+            if (captureTalk(talk)) {
+                chats.markDigested(t.id, lines.map { it.uid }.toSet())
+                chats.captured(t.id, id)
+            }
+        }
+    }
+
+    /** The quick side on the phone: reads the graph with the skill (14/2.4: the planned list is not the truth), and escalates to the deep side when it is big. */
+    suspend fun askOnPhone(text: String, source: Source): Answer {
+        val eventId = capture(text, source)
+        return when (val quick = attempt(text, source, TaskClass.LIGHT, RunKind.QUICK, emptyList(), null, eventId)) {
+            is Attempt.Done -> quick.answer
+            is Attempt.Escalated -> escalate(text, source, quick.reason, quick.saved, eventId)
+        }
+    }
+
+    /**
+     * Writes the user's own words as a raw Event before any model runs (`by: 'phone'`), so what was said is never lost and the model files FROM
+     * it. Returns its id when it landed now; when the graph cannot be reached the write waits in [queue] and the run gets no id. A spoken request
+     * captures what the person said (the voice transcript), not the voice model's rewording.
+     */
+    suspend fun capture(text: String, source: Source, idWhenQueued: Boolean = false, verbatim: Boolean = false): String? {
+        if (source == Source.WAKE || !isGraphReady()) return null
+        // 16/3.3: behind the wall the user's words reach memory only through a Capture (the talk's, or the chat's).
+        if (wall()) return null
+        val words = if (source == Source.VOICE && !verbatim) recentUserWords() ?: text else text
+        // Memory has had these words now (or will, from the queue): a conversation digest does not need them again.
+        chats.markSaidDigested(chats.runThread ?: chats.voiceThread() ?: chats.peekTyped(), words)
+        val id = SaidWords.newId()
+        val at = now()
+        return when (val res = memoryWrites.recordSaidWords(id, words, at, source.name.lowercase())) {
+            is CommandResult.Applied -> id
+            is CommandResult.Queued -> {
+                if (res.unreachable) setGraphDownAt(at)
+                id.takeIf { idWhenQueued }
+            }
+            else -> id.takeIf { idWhenQueued }
+        }
+    }
+
+    /**
+     * 16/3.1: a talk ended: it goes into the inbox as one `:Capture` ([Inbox]), straight to the graph or into the queue when the graph cannot be
+     * reached. A talk where the user said nothing is not captured. Not when the memory feature is off or the graph is not set up.
+     */
+    fun captureTalk(talk: Talk): Boolean {
+        if (!enabled() || !isGraphReady()) return false
+        if (talk.rantDispatched) return true
+        if (LockMediaGuard.shouldSuppressCapture(talk)) {
+            JarvisLog.i("Memory", "lock-screen media capture suppressed (${talk.id}, ${talk.turns.size} turn(s))")
+            return false
+        }
+        if (CaptureHygiene.isFillerUserSpeech(talk)) {
+            JarvisLog.i("Memory", "filler capture suppressed (${talk.id}, ${talk.turns.size} turn(s))")
+            return false
+        }
+        val said = talk.turns.any { it.user.isNotBlank() } || talk.rantSegments.isNotEmpty()
+        if (!said && !talk.rantUsed && !talk.rantActive) return false
+        if (!said && talk.heardSeconds < SpeechHold.HEARD_KEEP_SECONDS) return false // 16/2.5: heard speech with no transcript is still captured
+        val endedAt = now()
+        scope().launch {
+            // 16/4.3: behind the wall the mind's notes and list catch up with the end of the talk first, so the Capture has them.
+            if (wall() && said) { followTalkNow(talk, true); sweepTalk(talk) }
+            val c = Inbox.of(talk, endedAt) ?: return@launch
+            val added = captures.add(c)
+            JarvisLog.i("Memory", "talk captured into the inbox (${c.transcript.length} characters, ${talk.turns.size} turns): ${added.name.lowercase()}")
+            // 16/6.3: a talk with a question for Gemini goes there now, with its notes; otherwise it waits as "N changes ready" (16/6.2).
+            if (wall() && talk.forGemini.isNotEmpty()) handOffTalk(c, talk)
+            else if (wall()) changesReady(ChangesReady.of(c, Questions.mark(talk.proposals), endedAt))
+        }
+        return true
+    }
+
+    /**
+     * 16/6.2: a talk was captured (written, or queued to be written): it joins the talks waiting for Gemini, and the phone says how many changes
+     * wait, in a notification (a tap hands off: [handOffReady]) and as a line in the chat. Not when the setting is off.
+     */
+    fun changesReady(r: ChangesReady.Ready) {
+        settings.addChangesReady(r)
+        if (!settings.changesReadyNotice) return
+        val list = settings.changesReady()
+        val phone = changes.all().count { it.waiting && it.transport == Transport.PHONE_CHANGE }
+        val title = ChangesReady.title(list, phone)
+        chats.note(Message.ROUTE, "$title for Gemini · ${ChangesReady.text(list, phone).substringBefore(". Tap")}")
+        // 30/4.3 no notification per talk any more: the chat line and the list above are kept, the Waiting for Gemini card on Today shows the total and the sort time posts at most one notification a day ([dailyNotice]).
+    }
+
+    /**
+     * 16/6.2: the "N changes ready" tap (the app is in front): the existing hand-off, to the Gemini app or the web as the Gemini switch says, with
+     * Gemini asked to file the waiting talks ([ChangesReady.prompt]). The list is cleared once copied; Gemini finds any waiting Capture itself, so
+     * nothing is lost if the prompt is not sent. Returns one line to tell the person.
+     */
+    fun handOffReady(interactive: Boolean = true, target: GeminiTarget = GeminiTarget.DEFAULT): String {
+        val host = handOffHost() ?: return "This device cannot open Gemini."
+        val list = settings.changesReady()
+        if (list.isEmpty()) { host.clearChangesReady(); return "Nothing from your talks is waiting for Gemini." }
+        handOffStarted() // 30/4.3
+        val prompt = ChangesReady.prompt(list, clock().nowForPrompt())
+        val note = host.handOff(prompt, interactive, target)
+        settings.addHandedOverReady(list)
+        settings.addPendingHandOff(PendingHandOff(HandOff.requestOf(prompt), now()))
+        settings.clearChangesReady()
+        host.clearChangesReady()
+        chats.note(Message.ROUTE, "copied for Gemini · ${ChangesReady.title(list)} · file them there; I will look at memory when you are back")
+        scheduleFollowUp()
+        return note
+    }
+
+    /**
+     * 15/2.3: a voice talk was cut while the person was speaking (a timer, the network, the phone), so the words of that turn never reached a model or memory. They are written as
+     * said, exactly, like any spoken request (the graph, or the queue when it cannot be reached). Not when the memory feature is off.
+     */
+    fun keepSaid(words: String) {
+        val said = words.trim()
+        // 16/3.3: the talk's Capture keeps the words of a cut turn (16/3.1).
+        if (said.isEmpty() || !enabled() || wall()) return
+        launchScope().launch {
+            try {
+                capture(said, Source.VOICE, verbatim = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                JarvisLog.w("Memory", "could not keep the words of a cut talk: ${e.message}")
+            }
+        }
+    }
+}

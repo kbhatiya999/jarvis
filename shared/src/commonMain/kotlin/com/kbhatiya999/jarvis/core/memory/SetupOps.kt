@@ -157,7 +157,7 @@ internal fun Memory.signOutImpl() {
 
 /** A graph error that says the sign-in is gone: remember it, so the screens stop claiming to be connected. */
 internal fun Memory.noteGraphError(e: GraphException) {
-    if (e.signedOut) { settings.oauthSignedIn = false; reportSetupEventImpl(com.kbhatiya999.jarvis.core.setup.ReAuthEvent.TokenRefused(com.kbhatiya999.jarvis.core.setup.SetupRegistry.MEMORY_GRAPH)) }
+    if (e.signedOut) { settings.oauthSignedIn = false; reportSetupEvent(com.kbhatiya999.jarvis.core.setup.ReAuthEvent.TokenRefused(com.kbhatiya999.jarvis.core.setup.SetupRegistry.MEMORY_GRAPH)) }
 }
 
 // ---- the Gemini test of setup
@@ -533,8 +533,8 @@ internal suspend fun Memory.testKeyImpl(p: Provider, keyId: String, everyFree: B
         settings.setPingResults(p, keyId, results)
         // 78/2.1 the step follows the same rule as a real request. A provider whose model list is public (OpenRouter) refuses the key only at the pings; no answer at all says nothing.
         val anyOk = results.any { it.ok }
-        if (listed?.keyRejected == true || (!anyOk && results.any { it.kind == PingKind.KEY })) noteKeyAuthImpl(p, keyId, true)
-        else if (anyOk || inList != null) noteKeyAuthImpl(p, keyId, false)
+        if (listed?.keyRejected == true || (!anyOk && results.any { it.kind == PingKind.KEY })) noteKeyAuth(p, keyId, true)
+        else if (anyOk || inList != null) noteKeyAuth(p, keyId, false)
         // 20/3.3 + 20/3.4 what the test's refusals said: limits go to the ledger (tighter only), the organisation to the key's group
         results.forEach { r ->
             r.org?.let { settings.noteKeyOrg(p, keyId, it) }
