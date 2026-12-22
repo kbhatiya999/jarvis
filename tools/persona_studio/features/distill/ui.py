@@ -6,6 +6,7 @@ import gradio as gr
 from core import distill
 from features.distill import handlers as h
 from features.distill import myvoice as mine
+from features.distill.pages.prepare import build_prepare
 from core import myvoice
 from studio import paths
 from studio.layout import Section, sectioned
@@ -308,10 +309,17 @@ def build(ctx) -> None:
             out = result_box()
             add.click(h.import_voice, [name, onnx_up, cfg_up, onnx_path, cfg_path], [out, voices], api_name="ui_distill_import_voice")
 
+    def prepare():
+        build_prepare(ctx, loads)
+        with gr.Accordion("Developer tools (Bruno uses these)", open=False):
+            gr.Markdown("Kept so existing Bruno requests and manual checks keep working. You don't need these for the guided steps above.")
+            engine()
+            gr.Markdown("---")
+            model()
+
     sectioned([
-        Section("distill_engine", "1 Engine", "Prepare", engine, "What is installed, and exactly what installing would fetch."),
+        Section("distill_prepare", "V1 Prepare", "Prepare", prepare, "Set up the engines, base files, and your voice model."),
         Section("distill_myvoice", "2 Train my voice", "Prepare", my_voice, "Train a conversion model on your own voice."),
-        Section("distill_model", "3 Voice model", "Prepare", model, "Pick or upload a .pth/.index or .zip."),
         Section("distill_try", "4 Try 10 clips", "Convert", try_ten, "Listen before converting everything."),
         Section("distill_all", "5 Convert all", "Convert", convert, "Write a new dataset in the converted voice."),
         Section("distill_train", "6 Train", "Build", train, "Train the small voice on this Mac."),

@@ -768,6 +768,56 @@ def prepare_phone_rvc(model_name):
     return log.result("\n".join(lines))
 
 
+# ---- V1 Prepare guided-page wrappers (111/1.12a; do not take over existing api_names)
+
+def prepare_base_status() -> str:
+    """One-line-per-file status for the base files that engine_report checks."""
+    r = root()
+    base = r / distill.BASE_CKPT
+    lines = [f"Piper base checkpoint: {'present' if base.is_file() else 'not downloaded'}"]
+    for d in distill.RVC_FILES:
+        lines.append(f"{d.name}: {'present' if (r / d.dest).is_file() else 'not downloaded'}")
+    return "\n".join(lines)
+
+
+def prepare_models_text() -> str:
+    found = distill.names(root(), "models")
+    return "\n".join(found) if found else "No voice models added yet."
+
+
+@guard
+def prepare_setup_both_engines():
+    """Run the existing setup for rvc then piper with defaults, yielding (progress_text, status_lines)."""
+    r = root()
+    for engine, label in (("rvc", "conversion engine (RVC)"), ("piper", "speech engine (Piper)")):
+        if distill.engine_status(r, engine) == "installed":
+            yield f"The {label} is already set up.", engine_report()
+            continue
+        yield f"Setting up the {label}...", engine_report()
+        for line in setup_engine(engine):
+            yield line, gr.update()
+        yield f"Finished setting up the {label}.", engine_report()
+    yield "Both engines are ready.", engine_report()
+
+
+@guard
+def prepare_download_base_files():
+    """Download the Piper base checkpoint (via download_base) and any missing RVC base files."""
+    messages = [download_base()]
+    log = FileLog(FEATURE)
+    rvc_lines = distill.download_files(root(), distill.RVC_FILES, FETCH, log)
+    if rvc_lines:
+        messages.append(log.result("\n".join(rvc_lines)))
+    return "\n".join(messages), prepare_base_status()
+
+
+@guard
+def prepare_add_model_zip(name, zip_upload):
+    """Add a voice model from a .zip using the existing add_model handler."""
+    msg, _ = add_model(name, None, "", None, "", zip_upload)
+    return msg, prepare_models_text()
+
+
 # ---- delete (asks first)
 
 @guard
