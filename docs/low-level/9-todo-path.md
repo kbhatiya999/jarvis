@@ -26,6 +26,17 @@ says so. Checked by build only; nothing is removed without your yes. Flaw number
 | D7 | Stop re-exporting every module; rename or split `core-coach` | A9, A1 | A screen cannot import an adapter | D6 |
 | D8 | Replace text-reading tests with behaviour tests, as each step above meets them | A7 | No test reads source as text | your yes to remove any test |
 
+## Hand-over and switches track
+
+| Step | Do | Closes | Done when | Needs |
+|---|---|---|---|---|
+| H1 | Remove the delivery choices and fixed flags ([page 12](12-handover.md)) | A11 | One way to hand over | discussion, then your yes |
+| H2 | A session port in domain words, with message states | A11 | Screens know nothing about tabs or clipboard | discussion |
+| H3 | Two-way session held by Jarvis, deleted once settled | A11 | A reply arrives in the same conversation | your answer on the paid or free key |
+| M1 | Microphone and notifications behind ports; Payment mode and Quiet as modes ([page 13](13-app-wide-modes.md)) | A12 | Those two need no flag checks | discussion |
+
+**Next discussion:** the role of the inbox.
+
 ## Product track (from [page 7](7-keep-simplify-remove.md))
 
 | Step | Do | State |

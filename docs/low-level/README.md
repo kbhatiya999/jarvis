@@ -19,6 +19,8 @@ these pages are a map from a setting to the code. Nothing checks them against th
 | [9 · To-do path](9-todo-path.md) | The changes found, in order |
 | [10 · Speaking gates](10-speaking-gates.md) | Why so many checks hold Jarvis back, and the pattern proposed |
 | [11 · Decision gates](11-decision-gates.md) | What "Run everything on this phone" really does, and one shape for decisions |
+| [12 · Hand-over](12-handover.md) | A two-way session with Gemini instead of copy and paste |
+| [13 · App-wide switches](13-app-wide-modes.md) | Payment mode and the other switches over the whole app |
 
 "Macro" means what you notice. "Low level" means which function behaves differently.
 
