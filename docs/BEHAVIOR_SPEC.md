@@ -167,3 +167,9 @@ These override anything above about unprompted talks.
 A reminder notice also shows a card over the app in use, with one stored persona combo; combos take turns. No card in Payment mode, on a
 locked or dark screen, without the "over other apps" permission, or with no stored pictures or videos. Its sound is held back by the
 speak-up gate (call, Do Not Disturb, silent, "Notifications only", headphones rule), by Quiet, a ringer not on ring, or other audio.
+
+## Model Routing (`119/1.1`)
+
+- **Fixed inbox wall & pure policy (`RoutingPolicy`):** Routing treats the inbox wall as fixed `true` and asks `RoutingPolicy` over a `RoutingSnapshot` (`keys`, `geminiQuotaHit`, `powerful`, `poolProviders`). Filter rules remove providers (and models) in order, each with a plain reason: not in `ModelPool.PROVIDERS`, no key for the provider, or Gemini's free limit hit.
+- **"Run everything on this phone" (`powerful`):** Does not restrict the provider set behind the wall (Gemini, Groq, OpenRouter, and NVIDIA with keys may all answer). It still controls `briefTaskClass` (`HEAVY` vs `LIGHT`), `allowsNightSort`, and `runOnPhone` when no Groq key is present.
+- **Allowed models display (`AllowedModelsScreen`):** Shows the actual `RoutingPolicy` result and removal reason instead of hiding non-Gemini providers when `powerful` is off.

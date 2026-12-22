@@ -48,6 +48,7 @@ import com.kbhatiya999.jarvis.core.memory.PingResult
 import com.kbhatiya999.jarvis.core.memory.ProviderLinks
 import dev.freellm.Provider
 import com.kbhatiya999.jarvis.core.memory.Ranked
+import com.kbhatiya999.jarvis.core.memory.RoutingPolicy
 import com.kbhatiya999.jarvis.core.memory.TaskClass
 import com.kbhatiya999.jarvis.core.memory.Tier
 import kotlinx.coroutines.launch
@@ -441,12 +442,12 @@ fun AllowedModelsScreen(vm: JarvisViewModel) {
     val look = LocalLook.current
     val settings = vm.jarvis.memory.settings.live()
     val listed = ModelCatalog.listed(settings.customModels)
-    val usableProviders = (if (settings.powerful) settings.keys else settings.keys.intersect(setOf(Provider.GEMINI))).toSet()
+    val decision = RoutingPolicy.providers(vm.jarvis.memory.routingSnapshot())
     var pick by rememberSaveable { mutableStateOf(Provider.GEMINI.name) }
     val p = Provider.entries.firstOrNull { it.name == pick } ?: Provider.GEMINI
     Page("Allowed models", onBack = { vm.closeScreen() }) {
         val options = listed.filter { it.provider == p }
-        val usable = p in usableProviders
+        val blockedReason = decision.reasonFor(p)
         Block("Allowed models") {
             Text("Tick the models that may answer quick requests and deep ones. With automatic ranking Jarvis picks the best of the ticked ones; nothing unticked is ever used.", color = look.muted)
             ProviderTabs(p, all = false, hasKey = { settings.key(it) != null }, greyedOut = { settings.providerGreyedOut(it) }) { pick = (it ?: Provider.GEMINI).name }
@@ -454,7 +455,7 @@ fun AllowedModelsScreen(vm: JarvisViewModel) {
             Hint(
                 when {
                     settings.key(p) == null -> "No ${p.label} key${if (p.optional) " (optional)" else ""}: what is ticked here is not used until there is one."
-                    !usable -> "Used only when everything runs on this phone."
+                    blockedReason != null -> "Not used right now: $blockedReason."
                     else -> "${options.count { settings.isChecked(TaskClass.LIGHT, it.ref) }} ticked for quick requests, ${options.count { settings.isChecked(TaskClass.HEAVY, it.ref) }} for deep."
                 },
             )

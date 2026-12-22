@@ -67,24 +67,24 @@ import com.kbhatiya999.jarvis.core.memory.Memory.EditNowResult
  * 76/5.4 Asking, routing and capturing (the ask entry points, typed-thread capture, the capture and talk-capture paths, hand-off readiness) moved out of [Memory] as extensions; [Memory] keeps each public member as a one-line forwarder, so no caller changed.
  */
 
-internal fun Memory.input(source: Source, taskClass: TaskClass) = RouteInput(
-    source = source,
-    needsMemory = true,
-    taskClass = taskClass,
-    // 16/4.1: behind the wall a Groq key counts like "Run everything on this phone": the pool fails over to Groq instead of handing off.
-    toggle = settings.powerful || (wall && Provider.GROQ in settings.keys),
-    keys = settings.keys,
-    neo4jConfigured = settings.neo4jConfigured,
-    neo4jReachable = now - graphDownAt > GRAPH_RETRY_MS,
-    geminiQuotaHit = quotaHit(),
-    // Ticked models in the order to try: ranked (automatic), or the lists' order (by hand, where the one that last worked leads only after a failure).
-    chosen = TaskClass.entries.associateWith { c ->
-        // 16/4.1: behind the wall the pool's fixed order, not the ticked lists.
-        if (wall) return@associateWith poolOrder(if (source == Source.WAKE) ModelPool.Role.LIGHT else ModelPool.Role.MIND, background = source == Source.WAKE)
-        val ticked = settings.chosen(c)
-        if (ticked.isEmpty()) emptyList() else if (settings.autoRanking) settings.ranked(c, now, background = source == Source.WAKE).map { it.ref } else ticked
-    },
-)
+internal fun Memory.input(source: Source, taskClass: TaskClass): RouteInput {
+    val snapshot = routingSnapshot()
+    return RouteInput(
+        source = source,
+        needsMemory = true,
+        taskClass = taskClass,
+        // 16/4.1 + 119/1.1: behind the fixed inbox wall a Groq key counts like "Run everything on this phone": the pool fails over to Groq instead of handing off.
+        toggle = RoutingPolicy.runOnPhone(snapshot),
+        keys = snapshot.keys,
+        neo4jConfigured = settings.neo4jConfigured,
+        neo4jReachable = now - graphDownAt > GRAPH_RETRY_MS,
+        geminiQuotaHit = snapshot.geminiQuotaHit,
+        // 16/4.1 + 119/1.1: behind the fixed inbox wall the pool's fixed order is always used.
+        chosen = TaskClass.entries.associateWith {
+            poolOrder(if (source == Source.WAKE) ModelPool.Role.LIGHT else ModelPool.Role.MIND, background = source == Source.WAKE)
+        },
+    )
+}
 
 /** What the router would do now for a request from [source] (quick side first): for tests and the settings screen's "what would happen". */
 internal fun Memory.routeForImpl(source: Source, taskClass: TaskClass = TaskClass.LIGHT): Route = Router.route(input(source, taskClass))
@@ -152,24 +152,18 @@ internal suspend fun Memory.askNow(request: String, source: Source): Answer {
     }
     working.value = "Reading your request…"
     // Offload first: the phone talks, reminds and keeps track; the work goes to Gemini unless the person said "you handle it yourself".
-    // 16/3.3: behind the wall the edit lane (which writes) is off; the skill answers read-only, and a typed request (the chat, a Today action, a
-    // notification reply) goes into the inbox as a Capture with its answer. A spoken one is already in its talk's Capture.
-    if (wall) {
-        // 21/3.4 the edit lane runs again behind the wall (when "Offload to Gemini first" says so): its changes are entries in the phone's change log, never writes.
-        val before = changes.all().map { it.id }.toSet()
-        val answer = if (Offload.applies(settings.offloadFirst, source, handOffHost != null)) editFirst(text, source) else askOnPhone(text, source)
-        if (source == Source.TEXT || source == Source.NOTIFICATION) {
-            // 22/3.6: a typed exchange is not a Capture of its own: its thread is one Capture, written once the chat has been quiet ([captureTypedThreads]).
-            val made = changes.all().filter { it.id !in before }.map { it.id }
-            val tid = jarvis.chats.runThread
-            if (tid != null && made.isNotEmpty()) typedMade.getOrPut(tid) { mutableListOf() } += made
-            // 67/2: Skip queueing :Capture / changesReady on read-only EditPlan Q&A turns with empty typedMade.
-            if (made.isNotEmpty() || answer !is Answer.Replied) scheduleTypedCapture()
-        }
-        return answer
+    // 21/3.4 + 119/1.1: the inbox wall is fixed on; the edit lane records entries in the phone's change log (when "Offload to Gemini first" says so), never writes.
+    val before = changes.all().map { it.id }.toSet()
+    val answer = if (Offload.applies(settings.offloadFirst, source, handOffHost != null)) editFirst(text, source) else askOnPhone(text, source)
+    if (source == Source.TEXT || source == Source.NOTIFICATION) {
+        // 22/3.6: a typed exchange is not a Capture of its own: its thread is one Capture, written once the chat has been quiet ([captureTypedThreads]).
+        val made = changes.all().filter { it.id !in before }.map { it.id }
+        val tid = jarvis.chats.runThread
+        if (tid != null && made.isNotEmpty()) typedMade.getOrPut(tid) { mutableListOf() } += made
+        // 67/2: Skip queueing :Capture / changesReady on read-only EditPlan Q&A turns with empty typedMade.
+        if (made.isNotEmpty() || answer !is Answer.Replied) scheduleTypedCapture()
     }
-    if (Offload.applies(settings.offloadFirst, source, handOffHost != null)) return editFirst(text, source)
-    return askOnPhone(text, source)
+    return answer
 }
 
 /** After a typed exchange behind the wall: once nothing was said for [Talks.IDLE_MS] the chat's lines are captured (a newer line moves it later). */

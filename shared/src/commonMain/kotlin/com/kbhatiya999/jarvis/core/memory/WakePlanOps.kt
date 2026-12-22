@@ -75,7 +75,7 @@ internal fun Memory.wakeRules() = WakeRules(
 
 /** With powerful models on, a quiet night with a pile to sort: when (2:30 tonight), or null. */
 internal fun Memory.nightSortAt(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?): Long? {
-    if (!settings.powerful || ws == null) return null
+    if (!RoutingPolicy.allowsNightSort(routingSnapshot()) || ws == null) return null
     val pile = ws.unsortedRaw + ws.unsortedInbox
     val old = ws.oldestUnsortedMs?.let { now - it > 2 * 86_400_000L } ?: false
     if (pile < NIGHT_SORT_PILE && !old) return null

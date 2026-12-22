@@ -246,11 +246,15 @@ class Memory internal constructor(
     internal val now get() = jarvis.platform.nowMillis()
     internal fun quotaHit() = now < settings.geminiQuotaUntil
 
-    /** The providers a Local run may use now: with the toggle off only Gemini, and not while its free limit is used up. */
-    internal fun usableProviders(): Set<Provider> =
-        // 16/4.1: behind the wall the free pool's providers (Gemini, then Groq) are usable without "Run everything on this phone".
-        (if (wall) settings.keys.intersect(ModelPool.PROVIDERS) else if (settings.powerful) settings.keys else settings.keys.intersect(setOf(Provider.GEMINI)))
-            .let { if (quotaHit()) it - Provider.GEMINI else it }.toSet()
+    /** 119/1.1 Snapshot of routing inputs for [RoutingPolicy]. */
+    fun routingSnapshot(): RoutingSnapshot = RoutingSnapshot(
+        keys = settings.keys,
+        geminiQuotaHit = quotaHit(),
+        powerful = settings.powerful,
+    )
+
+    /** 119/1.1 The providers a Local run may use now, decided by [RoutingPolicy]. */
+    internal fun usableProviders(): Set<Provider> = RoutingPolicy.providers(routingSnapshot()).allowed
 
     /**
      * 16/4.1 + 20/4.1: the models of [role] that can be used now, best first: [FreeRouter] over the free-tier catalogue (grade, then room, then recent answers). [needsTools]: the request offers
@@ -679,8 +683,7 @@ class Memory internal constructor(
      */
     internal suspend fun editFirst(text: String, source: Source): Answer {
         working.value = "Reading your request…"
-        val usable = usableProviders()
-        val order = fallbackOrder(TaskClass.LIGHT).filter { it.provider in usable }
+        val order = RoutingPolicy.filterModels(fallbackOrder(TaskClass.LIGHT), routingSnapshot()).allowed
         val ws = currentWorkingSet()
         val clock = jarvis.agent.clock
         class Planned(val model: ModelRef, val plan: EditPlan, val candidates: List<Candidate>)
@@ -815,9 +818,9 @@ class Memory internal constructor(
             jarvis.chats.note(Message.ROUTE, "shown from the last ${kind.title} · not run again: its cooldown is $cooldownMin min")
             return Answer.Replied(text, false)
         }
-        val taskClass = if (settings.powerful) TaskClass.HEAVY else TaskClass.LIGHT
-        val usable = usableProviders()
-        val order = fallbackOrder(taskClass).filter { it.provider in usable }
+        val snapshot = routingSnapshot()
+        val taskClass = RoutingPolicy.briefTaskClass(snapshot)
+        val order = RoutingPolicy.filterModels(fallbackOrder(taskClass), snapshot).allowed
         if (!settings.neo4jConfigured || !settings.graphReady || order.isEmpty()) return offload(wanted, source, "brief: this phone cannot run the ${kind.title} now", captured = capture(wanted, source))
         val done = try {
             tryEach(order, limit = 3, onFailed = { JarvisLog.w("Memory", "brief: ${it.model.provider.label} failed: ${it.error.brief}") }) { model ->

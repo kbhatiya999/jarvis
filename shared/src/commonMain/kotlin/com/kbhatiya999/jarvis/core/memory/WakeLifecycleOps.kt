@@ -459,9 +459,10 @@ private fun Memory.releaseWaitingRaised() {
 /** The wake turn on the quick side (or, for night sorting, the deep side), trying the next ticked model when one fails. Null if none could run. */
 internal suspend fun Memory.runWake(situation: String, deep: Boolean): RunResult? {
     val taskClass = if (deep) TaskClass.HEAVY else TaskClass.LIGHT
-    val usable = usableProviders()
+    val snapshot = routingSnapshot()
+    val usable = RoutingPolicy.providers(snapshot).allowed
     // Looking around is the phone's own idea, not the person's request: it leaves the free allowance's reserve alone.
-    val order = fallbackOrder(taskClass, background = true).filter { it.provider in usable }
+    val order = RoutingPolicy.filterModels(fallbackOrder(taskClass, background = true), snapshot).allowed
         .ifEmpty { listOfNotNull(ModelCatalog.first(if (deep) Role.HEAVY else Role.LIGHT, usable)?.ref?.takeIf { settings.freeBlockedUntil(it, now, true) == 0L }) }
     return try {
         tryEach(order, limit = 3, holdProvider = true, onFailed = { JarvisLog.w("Wake", "model failed: ${it.error.brief}") }) { model ->

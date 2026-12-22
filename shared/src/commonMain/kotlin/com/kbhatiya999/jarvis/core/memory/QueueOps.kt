@@ -201,9 +201,8 @@ internal suspend fun Memory.attempt(text: String, source: Source, taskClass: Tas
             Route.HandOff -> return Attempt.Done(handOff(text, source, why ?: if (taskClass == TaskClass.LIGHT) "no model is usable on this phone" else "needs the deep side", saved, eventId))
             is Route.Local -> try {
                 var used = r.model
-                // 25/6.2 the models after a failure: behind the wall the library ranks (a quick side for background looks, the mind otherwise); without it the owner's own ticked list, read again each time
-                val request = if (wall) LlmRequest(duty = if (quiet) dev.freellm.Duty.LIGHT else dev.freellm.Duty.HEAVY, needsTools = true, background = quiet, providers = usableProviders(), start = r.model)
-                else LlmRequest(order = { fallbackOrder(taskClass, background = quiet) }, providers = usableProviders(), start = r.model)
+                // 25/6.2 + 119/1.1: behind the fixed inbox wall the library ranks (a quick side for background looks, the mind otherwise).
+                val request = LlmRequest(duty = if (quiet) dev.freellm.Duty.LIGHT else dev.freellm.Duty.HEAVY, needsTools = true, background = quiet, providers = usableProviders(), start = r.model)
                 val result = freeTiers.llm.run(request, state, RunPolicy(reroute = true), { runEvent(it, quiet) }) { c ->
                     used = c.model
                     runLocal(text, source, taskClass, c.model, kind, saved, eventId)
@@ -310,10 +309,8 @@ internal fun Memory.quietUntilLocalImpl(localTime: String): Long? {
  * (by hand). Only ticked models are ever used as a fallback, so the person's choice is the limit; with nothing ticked the suggested ones are.
  */
 internal fun Memory.fallbackOrder(taskClass: TaskClass, background: Boolean = false): List<ModelRef> =
-    // 16/4.1: behind the wall the pool's fixed roles: the mind for what the person asks, light work in the background.
-    if (wall) poolOrder(if (background) ModelPool.Role.LIGHT else ModelPool.Role.MIND, background = background)
-    // A model held by the free allowance is certain to be refused (or is keeping the person's requests their share): it is not a fallback at all.
-    else settings.ranked(taskClass, now, background).filter { it.state != ModelState.LIMIT }.map { it.ref }
+    // 16/4.1 + 119/1.1: behind the fixed inbox wall the pool's fixed roles: the mind for what the person asks, light work in the background.
+    poolOrder(if (background) ModelPool.Role.LIGHT else ModelPool.Role.MIND, background = background)
 
 /** 25/6.2 What the library's failover tells the run as it goes, in the words the chat and the log use. [quiet]: a look around the person did not ask for says nothing in the chat. */
 internal fun Memory.runEvent(e: LlmEvent, quiet: Boolean) {
@@ -389,7 +386,7 @@ internal fun Memory.routeCaption(model: ModelRef, taskClass: TaskClass, r: RunRe
     }
     return buildString {
         append("ran here on ${model.provider.label} ${model.id} · $price · ${if (taskClass == TaskClass.LIGHT) "quick" else "deep"}")
-        if (settings.powerful) append(" · powerful models on")
+        if (routingSnapshot().powerful) append(" · powerful models on")
         if (r.toolCalls > 0) append(" · ${r.toolCalls} memory call${if (r.toolCalls == 1) "" else "s"}")
         if (r.wrote) append(" · saved")
     }
