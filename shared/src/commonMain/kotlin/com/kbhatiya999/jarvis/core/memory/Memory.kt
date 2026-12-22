@@ -489,7 +489,7 @@ class Memory internal constructor(
 
     internal fun nowBrief(privateAllowed: Boolean): String? = nowBriefUseCase.build(privateAllowed)
 
-    internal val queueFlushUseCase by lazy {
+    internal val queueFlushUseCase: QueueFlushUseCase by lazy {
         QueueFlushUseCase(
             graph = graph,
             queue = queue,
@@ -1470,7 +1470,7 @@ class Memory internal constructor(
 
     // ---- 30/4 and 30/5: the cards, the Gemini backlog, the morning and the sort time
 
-    internal val todayCardsUseCase by lazy {
+    internal val todayCardsUseCase: TodayCardsUseCase by lazy {
         TodayCardsUseCase(
             workingSet = { currentWorkingSet() },
             ledger = { settings.ledger() },
@@ -1904,7 +1904,7 @@ class Memory internal constructor(
 
     internal var lastJournal: Triple<String, Long, String>? = null
 
-    internal val journalUseCase by lazy {
+    internal val journalUseCase: JournalUseCase by lazy {
         JournalUseCase(
             graph = graph,
             queue = queue,
@@ -2417,14 +2417,14 @@ class Memory internal constructor(
 
     // ---- 131/1.1 Extracted use cases (explicit ports and callbacks; no reference back to Memory)
 
-    internal val setupSignalsUseCase by lazy {
+    internal val setupSignalsUseCase: SetupSignalsUseCase by lazy {
         SetupSignalsUseCase(
             settings = settings,
             now = { now },
         )
     }
 
-    internal val navigationUseCase by lazy {
+    internal val navigationUseCase: NavigationUseCase by lazy {
         NavigationUseCase(
             catalogue = catalogue,
             connectionKey = { connectionKey() },
@@ -2443,7 +2443,7 @@ class Memory internal constructor(
         )
     }
 
-    internal val handoverSessionUseCase by lazy {
+    internal val handoverSessionUseCase: HandoverSessionUseCase by lazy {
         HandoverSessionUseCase(
             llm = { freeTiers.llm },
             now = { now },
@@ -2456,7 +2456,7 @@ class Memory internal constructor(
         )
     }
 
-    internal val trayContextUseCase by lazy {
+    internal val trayContextUseCase: TrayContextUseCase by lazy {
         TrayContextUseCase(
             livingCatalogue = { livingCatalogue() },
             localDateNow = { jarvis.agent.clock.localDate(now) },
@@ -2465,7 +2465,7 @@ class Memory internal constructor(
         )
     }
 
-    internal val nowBriefUseCase by lazy {
+    internal val nowBriefUseCase: NowBriefUseCase by lazy {
         NowBriefUseCase(
             enabled = { enabled },
             currentWorkingSet = { currentWorkingSet() },
@@ -2483,7 +2483,7 @@ class Memory internal constructor(
         )
     }
 
-    internal val v2GtdUseCase by lazy {
+    internal val v2GtdUseCase: V2GtdUseCase by lazy {
         V2GtdUseCase(
             v2Commands = v2Commands,
             changes = changes,
@@ -2500,7 +2500,7 @@ class Memory internal constructor(
         )
     }
 
-    internal val handOverBacklogUseCase by lazy {
+    internal val handOverBacklogUseCase: HandOverBacklogUseCase by lazy {
         HandOverBacklogUseCase(
             settings = settings,
             changes = changes,
@@ -2519,7 +2519,7 @@ class Memory internal constructor(
         )
     }
 
-    internal val wakePlanUseCase by lazy {
+    internal val wakePlanUseCase: WakePlanUseCase by lazy {
         WakePlanUseCase(
             settings = settings,
             tierACommands = tierACommands,
@@ -2547,7 +2547,7 @@ class Memory internal constructor(
         )
     }
 
-    internal val livingDayUseCase by lazy {
+    internal val livingDayUseCase: LivingDayUseCase by lazy {
         LivingDayUseCase(
             settings = settings,
             graph = graph,
@@ -2570,7 +2570,7 @@ class Memory internal constructor(
         )
     }
 
-    internal val localSearchUseCase by lazy {
+    internal val localSearchUseCase: LocalSearchUseCase by lazy {
         LocalSearchUseCase(
             settings = settings,
             catalogue = catalogue,
@@ -2586,7 +2586,7 @@ class Memory internal constructor(
         )
     }
 
-    internal val requestRoutingUseCase by lazy {
+    internal val requestRoutingUseCase: RequestRoutingUseCase by lazy {
         RequestRoutingUseCase(
             settings = settings,
             chats = jarvis.chats,
@@ -2622,7 +2622,7 @@ class Memory internal constructor(
         )
     }
 
-    internal val voiceEditUseCase by lazy {
+    internal val voiceEditUseCase: VoiceEditUseCase by lazy {
         VoiceEditUseCase(
             settings = settings,
             tierACommands = tierACommands,
@@ -2657,7 +2657,7 @@ class Memory internal constructor(
         )
     }
 
-    internal val itemMutationsUseCase by lazy {
+    internal val itemMutationsUseCase: ItemMutationsUseCase by lazy {
         ItemMutationsUseCase(
             settings = settings,
             changes = changes,
@@ -2693,7 +2693,7 @@ class Memory internal constructor(
         )
     }
 
-    internal val captureUseCase by lazy {
+    internal val captureUseCase: CaptureUseCase by lazy {
         CaptureUseCase(
             settings = settings,
             chats = jarvis.chats,
@@ -2735,7 +2735,7 @@ class Memory internal constructor(
         )
     }
 
-    internal val graphSyncUseCase by lazy {
+    internal val graphSyncUseCase: GraphSyncUseCase by lazy {
         GraphSyncUseCase(
             settings = settings,
             graph = graph,
@@ -2789,7 +2789,7 @@ class Memory internal constructor(
         )
     }
 
-    internal val attentionUseCase by lazy {
+    internal val attentionUseCase: AttentionUseCase by lazy {
         AttentionUseCase(
             settings = settings,
             chats = jarvis.chats,
