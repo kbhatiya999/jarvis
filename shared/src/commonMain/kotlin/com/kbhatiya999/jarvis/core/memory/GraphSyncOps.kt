@@ -335,10 +335,11 @@ internal suspend fun Memory.refreshWorkingSetImpl(): com.kbhatiya999.jarvis.core
         val tracked = (changes.all().mapNotNull { it.capture } + settings.changesReady().map { it.capture } + settings.handedOverReady().map { it.capture }).distinct().takeLast(200)
         // 33/4.1 the entries sent and not seen settled are asked for by id, whatever their age
         val sentIds = changes.all().filter { it.transport == Transport.PHONE_CHANGE && (it.status == ChangeStatus.SENT || it.status == ChangeStatus.NEEDS_ASKING) }.sortedBy { it.at }.map { it.id }.takeLast(100)
-        val row = com.kbhatiya999.jarvis.core.memory.local.WorkingSetReader.readRow(graph, tz, tracked, sentIds) ?: return null
+        val wsRead = com.kbhatiya999.jarvis.core.memory.local.GraphWorkingSetRepository(graph)
+            .readCopy(tz, tracked, sentIds, now, connectionKey()) ?: return null
         // 21/2.2 the base is replaced whole by what the real records say; the phone's changes are laid over it again.
-        val fresh = com.kbhatiya999.jarvis.core.memory.local.WorkingSetReader.fromRow(row, now, connectionKey(), tz)
-        val copy = com.kbhatiya999.jarvis.core.memory.local.PhoneCopy(row, fresh.readAt, fresh.connection, fresh.tz, fresh.sync?.version, fresh.maxUpdatedMs)
+        val fresh = wsRead.workingSet
+        val copy = wsRead.copy
         val before = base?.syncVersion
         val planBefore = baseSet
         val beforeMaxUpd = base?.maxUpdatedMs ?: baseSet?.maxUpdatedMs
@@ -393,7 +394,7 @@ internal suspend fun Memory.refreshCatalogueIfStaleImpl(force: Boolean = false) 
     if (!force && c.connection == connectionKey() && now - c.readAt < com.kbhatiya999.jarvis.core.memory.local.Catalogue.MAX_AGE_MS) return
     if (!settings.neo4jConfigured || !settings.graphReady) return
     try {
-        val items = com.kbhatiya999.jarvis.core.memory.local.Catalogue.read(graph)
+        val items = com.kbhatiya999.jarvis.core.memory.local.GraphCatalogueRepository(graph).readAll()
         com.kbhatiya999.jarvis.core.memory.local.Catalogue.save(jarvis.platform, items, now, connectionKey())
         catalogue.value = com.kbhatiya999.jarvis.core.memory.local.Catalogue.Saved(items, now, connectionKey())
     } catch (e: CancellationException) {
@@ -409,7 +410,7 @@ internal suspend fun Memory.refreshHorizonIfStaleImpl(force: Boolean = false) {
     if (!force && h.connection == connectionKey() && now - h.readAt < com.kbhatiya999.jarvis.core.memory.local.Horizon.MAX_AGE_MS) return
     if (!settings.neo4jConfigured || !settings.graphReady) return
     try {
-        val fresh = com.kbhatiya999.jarvis.core.memory.local.Horizon.read(graph, now, connectionKey())
+        val fresh = com.kbhatiya999.jarvis.core.memory.local.GraphHorizonRepository(graph).readFull(now, connectionKey())
         com.kbhatiya999.jarvis.core.memory.local.Horizon.saveHorizon(jarvis.platform, fresh)
         horizon.value = fresh
     } catch (e: CancellationException) {

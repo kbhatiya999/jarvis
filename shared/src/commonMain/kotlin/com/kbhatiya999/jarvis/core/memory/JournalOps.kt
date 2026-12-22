@@ -28,9 +28,12 @@ import kotlinx.coroutines.sync.withLock
 import com.kbhatiya999.jarvis.core.Screens
 import com.kbhatiya999.jarvis.core.ScreenRequest
 import com.kbhatiya999.jarvis.core.memory.local.JournalEntry
+import com.kbhatiya999.jarvis.core.memory.local.GraphJournalRepository
 import com.kbhatiya999.jarvis.core.memory.local.JournalReader
 import com.kbhatiya999.jarvis.core.memory.local.JournalStore
 import com.kbhatiya999.jarvis.core.memory.local.str
+import com.kbhatiya999.jarvis.core.memory.local.toJournalEntry
+import com.kbhatiya999.jarvis.domain.JournalRepositoryPort
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -125,10 +128,12 @@ internal suspend fun Memory.journalImpl(text: String, mood: List<String> = empty
 }
 
 /** Reads the journal again (one read, no model). Keeps what the screen shows when the read fails. True when it was read. */
-internal suspend fun Memory.refreshJournalImpl(): Boolean {
+internal suspend fun Memory.refreshJournalImpl(
+    journalRepo: JournalRepositoryPort = GraphJournalRepository(graph),
+): Boolean {
     if (!settings.neo4jConfigured || !settings.graphReady) return false
     return try {
-        val entries = JournalReader.read(graph)
+        val entries = journalRepo.readRecent().map { it.toJournalEntry() }
         journalReadAt = now
         journalStore.save(entries, now, connectionKey())
         journalEntries.value = pendingJournalFromLog() + JournalReader.merge(entries, queue.items())

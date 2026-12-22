@@ -5,6 +5,7 @@ import com.kbhatiya999.jarvis.core.memory.GraphStore
 import com.kbhatiya999.jarvis.core.memory.Pause
 import com.kbhatiya999.jarvis.domain.HorizonAppointmentRecord
 import com.kbhatiya999.jarvis.domain.HorizonCachePort
+import com.kbhatiya999.jarvis.domain.HorizonRepositoryPort
 import com.kbhatiya999.jarvis.domain.HorizonRoutineSummary
 import com.kbhatiya999.jarvis.domain.HorizonSnapshot
 import com.kbhatiya999.jarvis.domain.HorizonStepRecord
@@ -160,4 +161,14 @@ fun Horizon.toDomainSnapshot(): HorizonSnapshot = HorizonSnapshot(
 /** [HorizonCachePort] backed by [Horizon.load] on [platform]. */
 class HorizonStore(private val platform: Platform) : HorizonCachePort {
     override fun loadSnapshot(): HorizonSnapshot = Horizon.load(platform).toDomainSnapshot()
+}
+
+/** [HorizonRepositoryPort] backed by [Horizon.read] on [graph]. */
+class GraphHorizonRepository(private val graph: GraphStore) : HorizonRepositoryPort {
+    override suspend fun readSnapshot(nowMs: Long, sourceKey: String): HorizonSnapshot =
+        Horizon.read(graph, nowMs, sourceKey).toDomainSnapshot()
+
+    /** Lossless read for the local cache adapter; callers above the adapter see no Cypher or JSON. */
+    suspend fun readFull(nowMs: Long, sourceKey: String): Horizon =
+        Horizon.read(graph, nowMs, sourceKey)
 }

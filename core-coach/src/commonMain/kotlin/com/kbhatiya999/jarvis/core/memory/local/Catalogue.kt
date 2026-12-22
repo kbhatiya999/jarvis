@@ -3,6 +3,7 @@ package com.kbhatiya999.jarvis.core.memory.local
 import com.kbhatiya999.jarvis.core.Platform
 import com.kbhatiya999.jarvis.core.memory.GraphStore
 import com.kbhatiya999.jarvis.domain.CatalogueCachePort
+import com.kbhatiya999.jarvis.domain.CatalogueRepositoryPort
 import com.kbhatiya999.jarvis.domain.CatalogueSnapshot
 import com.kbhatiya999.jarvis.domain.CatalogueSummary
 import kotlinx.serialization.json.Json
@@ -258,4 +259,13 @@ class CatalogueStore(private val platform: Platform) : CatalogueCachePort {
     override fun summaries(): List<CatalogueSummary> = Catalogue.load(platform).items.map { it.toDomainSummary() }
     override fun readAt(): Long = Catalogue.load(platform).readAt
     override fun sourceKey(): String = Catalogue.load(platform).connection
+}
+
+/** [CatalogueRepositoryPort] backed by [Catalogue.read] on [graph]. */
+class GraphCatalogueRepository(private val graph: GraphStore) : CatalogueRepositoryPort {
+    override suspend fun readSummaries(): List<CatalogueSummary> =
+        Catalogue.read(graph).map { it.toDomainSummary() }
+
+    /** Lossless read for the local cache adapter; callers above the adapter see no Cypher or JSON. */
+    suspend fun readAll(): List<CatalogueEntry> = Catalogue.read(graph)
 }
