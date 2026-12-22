@@ -4,16 +4,19 @@ from __future__ import annotations
 import json
 import math
 import os
+import shutil
+import sys
 import time
 from pathlib import Path
 
 from core import distill, voice
-from features.audio import handlers as ah, paths as ap, recipes, small_voice_handlers as svh
+from features.audio import catalogue, handlers as ah, paths as ap, recipes, small_voice_handlers as svh
 from features.distill import handlers as h
 from studio.filelog import FileLog
 
 FEATURE = "audio"
 ANALYZE_SCRIPT = ap.STUDIO_ROOT / "voice" / "reference_analyze.py"
+AUTOTUNE_SCRIPT = ap.STUDIO_ROOT / "voice" / "autotune_job.py"
 
 HONESTY_LINE = (
     "These are measurements, not a score of 'how close': your ears decide; "
@@ -354,7 +357,7 @@ def measure_step(step_key: str) -> tuple[list[list[str]], str]:
         if ref_rate and out_rate and ref_rate > 0:
             ratio = float(out_rate) / float(ref_rate)
             cur_speed = float(rec.get("expressive_speed", ah.DEFAULT_EXPRESSIVE_SPEED)) if rec else ah.DEFAULT_EXPRESSIVE_SPEED
-            suggested = max(0.7, min(1.2, round(cur_speed / ratio, 2)))
+            suggested = max(0.6, min(1.4, round(cur_speed / ratio, 2)))
             notes.append(f"speed ratio out_rate/ref_rate = {ratio:.2f} (try Expressive speed = {suggested:.2f}; current = {cur_speed:.2f})")
         else:
             notes.append("pass a line with word count to compute speaking-rate ratio")
@@ -387,7 +390,7 @@ def measure_step(step_key: str) -> tuple[list[list[str]], str]:
         if ref_rate and out_rate and ref_rate > 0:
             ratio = float(out_rate) / float(ref_rate)
             cur_ls = float(ah.load_small_voice_tune()["length_scale"])
-            suggested_ls = max(0.8, min(1.4, round(cur_ls * ratio, 2)))
+            suggested_ls = max(0.8, min(1.8, round(cur_ls * ratio, 2)))
             suggestion = (
                 f"Suggested change: ratio out_rate/ref_rate = {ratio:.2f} "
                 f"(currently Pace/length scale {cur_ls:.2f}; try {suggested_ls:.2f} on Small voice -> Tune and hear)."
@@ -398,9 +401,192 @@ def measure_step(step_key: str) -> tuple[list[list[str]], str]:
     return rows, suggestion
 
 
+# ---- auto-tune job (111/1.28)
+
+def _active_autotune_dir() -> Path | None:
+    active = _read_json(ap.AUTOTUNE_ACTIVE_FILE)
+    slug = str(active.get("slug") or "").strip()
+    if not slug:
+        return None
+    d = ap.AUTOTUNE_DIR / slug
+    return d if d.is_dir() else None
+
+
+def is_autotune_running() -> bool:
+    job_dir = _active_autotune_dir()
+    if job_dir is None:
+        return False
+    state = _read_json(job_dir / "state.json")
+    pid = state.get("pid")
+    if not pid:
+        return False
+    try:
+        cmd = h.COMMAND_OF(int(pid))
+    except (TypeError, ValueError, OSError):
+        return False
+    return bool(cmd) and str(job_dir) in cmd
+
+
+def autotune_status_and_table() -> tuple[str, list[list[str]], str]:
+    job_dir = _active_autotune_dir()
+    if job_dir is None:
+        return "Not run yet.", [], ""
+    state = _read_json(job_dir / "state.json")
+    report = _read_json(job_dir / "report.json")
+    running = is_autotune_running()
+
+    if running:
+        status = str(state.get("message") or "Running auto-tune…")
+    elif state.get("status") == "done":
+        status = str(state.get("message") or "Auto-tune finished.")
+    elif state.get("status") == "failed":
+        status = str(state.get("message") or "Auto-tune failed.")
+    else:
+        status = str(state.get("message") or "Not running.")
+
+    rows: list[list[str]] = []
+    for item in report.get("rounds") or []:
+        if not isinstance(item, dict):
+            continue
+        r_ratio = item.get("rate_ratio")
+        f0_err = item.get("f0_error_st")
+        ps = item.get("pause_share")
+        rows.append([
+            str(item.get("round", "?")),
+            _fmt_num(item.get("speed"), "", 2),
+            f"{int(item.get('pitch', 0)):+d}",
+            _fmt_num(r_ratio, "", 3),
+            _fmt_num(f0_err, " st", 2),
+            _fmt_pct(ps),
+            "✓" if item.get("chosen") else "",
+        ])
+
+    saved = str(report.get("recipe_name") or state.get("saved_recipe") or "")
+    saved_md = f"**Saved recipe:** `{saved}`" if saved else ""
+    return status, rows, saved_md
+
+
+def start_autotune(
+    recipe_name: str | None = "tuned",
+    line: str | None = "",
+    model: str | None = "",
+    expressive_speaker: str | None = "",
+    max_rounds: float | int | None = 4,
+) -> str:
+    """Spawn voice/autotune_job.py in the background (api_name=ui_audio_autotune)."""
+    if is_autotune_running():
+        return "Auto-tune is already running. Wait for it to finish."
+
+    files = load_reference_files()
+    ref_metrics = files["metrics"].get("reference")
+    if not isinstance(ref_metrics, dict):
+        return MISSING_BUILD
+
+    slug = recipes.slugify(recipe_name or "tuned") or "tuned"
+    text = " ".join((line or "").split()) or ah.DEFAULT_LINE
+    if not text:
+        return "No line available to tune with."
+
+    try:
+        rounds_n = max(1, min(8, int(round(float(max_rounds))) if max_rounds not in (None, "") else 4))
+    except (TypeError, ValueError):
+        rounds_n = 4
+
+    expr_opt = ah.DEFAULT_EXPRESSIVE_MODEL
+    opt = catalogue.option_by_id("expressive", expr_opt, ap.STUDIO_ROOT)
+    if opt is None or not catalogue.is_option_installed(opt, ap.STUDIO_ROOT):
+        return "The expressive voice model is not downloaded yet. Click Download on Audition Step 3."
+
+    uv = shutil.which("uv")
+    if not uv:
+        return "Could not find `uv` to run the expressive voice."
+
+    py = _engine_python()
+    if py is None:
+        return "The conversion engine environment is not set up yet. Set it up on Distill -> V1 Prepare."
+
+    r = h.root()
+    picked_model, err, _ = ah._check_rvc(r, model)
+    if err or not picked_model:
+        return err or "No voice model is added yet. Add one on Distill -> V1 Prepare."
+    try:
+        pth, idx, prov = distill.model_files(r, picked_model)
+    except (voice.VoiceError, OSError) as exc:
+        return f"Could not read your voice model: {ah._sanitize(str(exc), picked_model)}"
+
+    existing = recipes.load_recipe(slug)
+    existing_expr = ((existing or {}).get("stages") or {}).get("expressive", {}).get("settings", {})
+    existing_plain = ((existing or {}).get("stages") or {}).get("plain", {}).get("settings", {})
+    existing_small = ((existing or {}).get("stages") or {}).get("small_voice", {}).get("option", "none")
+
+    speaker = ah._normalize_speaker(
+        (expressive_speaker or "").strip() or existing_expr.get("expressive_voice") or ah.DEFAULT_EXPRESSIVE_VOICE,
+        expr_opt,
+    )
+    style = ah._normalize_style(existing_expr.get("expressive_style") or ah.DEFAULT_EXPRESSIVE_STYLE)
+    speed = float(ah.DEFAULT_EXPRESSIVE_SPEED)
+
+    job_dir = ap.AUTOTUNE_DIR / slug
+    job_dir.mkdir(parents=True, exist_ok=True)
+    spec = {
+        "job_dir": str(job_dir),
+        "root": str(r),
+        "recipe_name": slug,
+        "line": text,
+        "max_rounds": rounds_n,
+        "uv": uv,
+        "qwen_script": ah.QWEN_SCRIPT,
+        "analyze_script": str(ANALYZE_SCRIPT),
+        "rvc_python": str(py),
+        "expressive_model": expr_opt,
+        "expressive_voice": speaker,
+        "expressive_style": style,
+        "expressive_speed": speed,
+        "model": picked_model,
+        "model_pth": str(pth),
+        "model_idx": str(idx) if idx else "",
+        "model_sha256": str(prov.get("model_sha256") or ""),
+        "pitch": 0,
+        "index_rate": ah.MODEL_INDEX_RATE,
+        "f0_method": ah.MODEL_F0_METHOD,
+        "mac_voice": str(existing_plain.get("mac_voice") or ""),
+        "small_voice_option": str(existing_small or "none"),
+        "reference_metrics": ref_metrics,
+    }
+    spec_path = job_dir / "spec.json"
+    _write_json(spec_path, spec)
+    _write_json(ap.AUTOTUNE_ACTIVE_FILE, {"slug": slug, "started_at": time.time()})
+    (job_dir / "report.json").unlink(missing_ok=True)
+
+    logfile = job_dir / "autotune.log"
+    log = FileLog(FEATURE)
+    log("update" if logfile.exists() else "create", logfile, "auto-tune background log")
+    cmd = [sys.executable, str(AUTOTUNE_SCRIPT), str(spec_path)]
+    try:
+        pid = h.SPAWN(cmd, distill.TRAIN_ENV, str(ap.STUDIO_ROOT), logfile)
+    except (voice.VoiceError, OSError) as exc:
+        return f"Could not start auto-tune: {ah._sanitize(str(exc), picked_model)}"
+
+    _write_json(job_dir / "state.json", {
+        "pid": pid,
+        "status": "running",
+        "recipe_name": slug,
+        "round": 0,
+        "max_rounds": rounds_n,
+        "message": f"Started auto-tune for recipe `{slug}` (process id {pid}, up to {rounds_n} rounds).",
+        "error": "",
+        "updated_at": time.time(),
+    })
+    return f"Started auto-tune for recipe `{slug}` (process id {pid}, up to {rounds_n} rounds)."
+
+
 def refresh_all():
     files = load_reference_files()
+    at_status, at_rows, at_saved = autotune_status_and_table()
     return (
+        at_status,
+        at_rows,
+        at_saved,
         build_status_text(),
         files["step2_words"] or MISSING_BUILD,
         files["step3_wav"],
@@ -413,15 +599,4 @@ def refresh_all():
 
 
 def poll_build():
-    status = build_status_text()
-    files = load_reference_files()
-    return (
-        status,
-        files["step2_words"] or MISSING_BUILD,
-        files["step3_wav"],
-        reference_rows_step3(files["step3_json"]),
-        files["step4_wav"],
-        reference_rows_step4(files["step4_json"]),
-        files["step5_wav"],
-        reference_rows_step5(files["step5_json"]),
-    )
+    return refresh_all()

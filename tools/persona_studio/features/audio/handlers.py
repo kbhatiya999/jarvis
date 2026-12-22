@@ -233,14 +233,14 @@ def load_small_voice_tune() -> dict:
     except (OSError, ValueError):
         return defaults
     return {
-        "length_scale": round(_clamp_float(raw.get("length_scale"), DEFAULT_SMALL_LENGTH_SCALE, 0.8, 1.4), 2),
+        "length_scale": round(_clamp_float(raw.get("length_scale"), DEFAULT_SMALL_LENGTH_SCALE, 0.8, 1.8), 2),
         "noise_scale": round(_clamp_float(raw.get("noise_scale"), DEFAULT_SMALL_NOISE_SCALE, 0.3, 0.9), 3),
     }
 
 
 def save_small_voice_tune(length_scale: float | int | None, noise_scale: float | int | None) -> dict:
     tune = {
-        "length_scale": round(_clamp_float(length_scale, DEFAULT_SMALL_LENGTH_SCALE, 0.8, 1.4), 2),
+        "length_scale": round(_clamp_float(length_scale, DEFAULT_SMALL_LENGTH_SCALE, 0.8, 1.8), 2),
         "noise_scale": round(_clamp_float(noise_scale, DEFAULT_SMALL_NOISE_SCALE, 0.3, 0.9), 3),
     }
     SMALL_VOICE_TUNE_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -431,7 +431,7 @@ def _current_recipe_payload(
         expressive_option=e_opt,
         expressive_voice=_normalize_speaker(expressive_voice, e_opt),
         expressive_style=_normalize_style(expressive_style),
-        expressive_speed=_clamp_float(expressive_speed, DEFAULT_EXPRESSIVE_SPEED, 0.7, 1.2),
+        expressive_speed=_clamp_float(expressive_speed, DEFAULT_EXPRESSIVE_SPEED, 0.6, 1.4),
         voice_model_option=v_opt,
         model=picked_model,
         pitch=_normalize_pitch(pitch),
@@ -534,7 +534,7 @@ def load_recipe_for_small_voice(recipe_name: str | None) -> dict:
         "expressive_model": "" if expr_opt == "none" else expr_opt,
         "expressive_voice": _normalize_speaker(expr_s.get("expressive_voice"), expr_opt),
         "expressive_style": _normalize_style(expr_s.get("expressive_style")),
-        "expressive_speed": round(_clamp_float(expr_s.get("expressive_speed"), DEFAULT_EXPRESSIVE_SPEED, 0.7, 1.2), 2),
+        "expressive_speed": round(_clamp_float(expr_s.get("expressive_speed"), DEFAULT_EXPRESSIVE_SPEED, 0.6, 1.4), 2),
         "voice_model_option": vm_opt,
         "model": str(vm_s.get("model") or "").strip() or (newest_model(r) or ""),
         "pitch": _normalize_pitch(vm_s.get("pitch")),
@@ -1040,7 +1040,7 @@ def audition(
     f0 = _normalize_f0(f0_method)
     speaker = _normalize_speaker(expressive_voice, e_opt)
     style = _normalize_style(expressive_style)
-    expr_speed = round(_clamp_float(expressive_speed, DEFAULT_EXPRESSIVE_SPEED, 0.7, 1.2), 2)
+    expr_speed = round(_clamp_float(expressive_speed, DEFAULT_EXPRESSIVE_SPEED, 0.6, 1.4), 2)
 
     yield None, None, None, None, "making...", "making...", "making...", "making..."
 
@@ -1128,7 +1128,7 @@ def play_expressive_step(
         return None, "skipped (None)", None
     speaker = _normalize_speaker(expressive_voice, e_opt)
     style = _normalize_style(expressive_style)
-    expr_speed = round(_clamp_float(expressive_speed, DEFAULT_EXPRESSIVE_SPEED, 0.7, 1.2), 2)
+    expr_speed = round(_clamp_float(expressive_speed, DEFAULT_EXPRESSIVE_SPEED, 0.6, 1.4), 2)
     wav, res = _run_expressive(text, e_opt, speaker, style, expr_speed)
     _record_latest_step("step3", wav, text)
     return wav, res, wav
@@ -1178,7 +1178,7 @@ def play_voice_model_step(
     elif e_opt != "none":
         speaker = _normalize_speaker(expressive_voice, e_opt)
         style = _normalize_style(expressive_style)
-        expr_speed = round(_clamp_float(expressive_speed, DEFAULT_EXPRESSIVE_SPEED, 0.7, 1.2), 2)
+        expr_speed = round(_clamp_float(expressive_speed, DEFAULT_EXPRESSIVE_SPEED, 0.6, 1.4), 2)
         fresh_expr, fresh_res = _run_expressive(text, e_opt, speaker, style, expr_speed)
         if not fresh_expr:
             return None, f"Could not make Step 3 input for conversion: {fresh_res}", None, next_plain, None

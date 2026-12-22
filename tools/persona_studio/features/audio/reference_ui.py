@@ -1,4 +1,4 @@
-"""The Audio -> Reference page (plan 111/1.27): one reference file per step and measured comparisons."""
+"""The Audio -> Reference page (plan 111/1.27, 111/1.28): auto-tune, one reference file per step, and measured comparisons."""
 from __future__ import annotations
 
 import gradio as gr
@@ -7,10 +7,32 @@ from features.audio import reference_handlers as rh
 
 COMP_HEADERS = ["Measure", "Reference (measured)", "Your output (measured)", "Difference"]
 REF_HEADERS = ["Measure", "Value"]
+AUTOTUNE_HEADERS = ["Round", "Speed", "Pitch", "Rate ratio", "Median pitch error (st)", "Pause share", "Chosen"]
 
 
 def build(ctx) -> None:
     files = rh.load_reference_files()
+    at_status_init, at_rows_init, at_saved_init = rh.autotune_status_and_table()
+
+    # Auto-tune block at the TOP (separate from the four step blocks)
+    with gr.Group():
+        gr.Markdown(
+            "### Auto-tune the recipe\n"
+            "Adjusts Step 3 speed (plus one pause phrase if needed) and Step 4 pitch from measured reference numbers, "
+            "then saves the best round as a named recipe."
+        )
+        with gr.Row():
+            at_name = gr.Textbox(label="Recipe name", value="tuned", lines=1, scale=3)
+            at_btn = gr.Button("Auto-tune", variant="primary", scale=1)
+        # Hidden API inputs so ui_audio_autotune exposes all 5 arguments without cluttering the page
+        at_line_arg = gr.Textbox(value="", visible=False)
+        at_model_arg = gr.Textbox(value="", visible=False)
+        at_speaker_arg = gr.Textbox(value="", visible=False)
+        at_rounds_arg = gr.Number(value=4, precision=0, visible=False)
+
+        at_status = gr.Textbox(label="Progress", value=at_status_init, interactive=False, lines=2, max_lines=4)
+        at_saved = gr.Markdown(at_saved_init)
+        at_table = gr.Dataframe(value=at_rows_init, headers=AUTOTUNE_HEADERS, interactive=False)
 
     gr.Markdown(f"_{rh.HONESTY_LINE}_")
 
@@ -92,6 +114,9 @@ def build(ctx) -> None:
         s5_suggest = gr.Markdown("")
 
     all_ref_outputs = [
+        at_status,
+        at_table,
+        at_saved,
         build_status,
         s2_words,
         s3_audio,
@@ -102,6 +127,12 @@ def build(ctx) -> None:
         s5_ref_table,
     ]
 
+    at_btn.click(
+        rh.start_autotune,
+        [at_name, at_line_arg, at_model_arg, at_speaker_arg, at_rounds_arg],
+        at_status,
+        api_name="ui_audio_autotune",
+    )
     build_btn.click(rh.start_build, None, build_status, api_name="ui_audio_reference_build")
     refresh_btn.click(rh.refresh_all, None, all_ref_outputs, api_name=False, show_progress="hidden")
 

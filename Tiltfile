@@ -155,6 +155,7 @@ task_step('studio-transcribe-reference', 'studio:transcribe-reference', ['person
 task_step('studio-audio-audition', 'studio:audio-audition', ['persona'])
 task_step('studio-audio-small-status', 'studio:audio-small-status', ['persona'])
 task_step('studio-reference-build', 'studio:reference-build', ['persona'])
+task_step('studio-audio-autotune', 'studio:audio-autotune', ['persona'])
 task_step('studio-voice-export', 'studio:voice-export', ['persona'])
 task_step('studio-voice-phone', 'studio:voice-phone', ['persona'])
 task_step('studio-voice-rvc', 'studio:voice-rvc', ['persona'])

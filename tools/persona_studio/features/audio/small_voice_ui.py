@@ -111,7 +111,7 @@ def build(ctx) -> None:
         hear_status = gr.Markdown(svh.hear_status(size=initial_size))
         with gr.Row():
             pace = gr.Slider(
-                0.8, 1.4,
+                0.8, 1.8,
                 value=initial_tune["length_scale"],
                 step=0.05,
                 label="Pace (length scale, higher is slower)",

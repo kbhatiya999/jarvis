@@ -1,0 +1,19 @@
+meta {
+  name: auto-tune recipe from reference numbers
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{studio}}/gradio_api/call/ui_audio_autotune
+  body: json
+  auth: none
+}
+
+body:json {
+  { "data": ["tuned", "", "", "", 4] }
+}
+
+script:post-response {
+  bru.setVar("autotune_event_id", res.getBody().event_id);
+}

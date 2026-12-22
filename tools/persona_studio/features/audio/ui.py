@@ -138,7 +138,7 @@ def build(ctx) -> None:
                     scale=1,
                 )
                 expressive_speed = gr.Slider(
-                    0.7, 1.2,
+                    0.6, 1.4,
                     value=ah.DEFAULT_EXPRESSIVE_SPEED,
                     step=0.05,
                     label="Expressive speed",

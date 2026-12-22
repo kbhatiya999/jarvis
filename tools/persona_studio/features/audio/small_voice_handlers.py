@@ -216,8 +216,13 @@ def reference_sentences() -> list[str]:
     return split_sentences(ah.REFERENCE_WORDS)
 
 
+MORE_LINES_FILE = Path(__file__).resolve().parents[2] / "voice" / "corpus_coach_en_more.txt"
+
+
 def default_lines() -> list[str]:
-    return reference_sentences() + parse_lines(h.starter_text())
+    """Reference words first, then the starter coach lines, then 200+ more original coach lines (111/1.29)."""
+    more = parse_lines(MORE_LINES_FILE.read_text(encoding="utf-8")) if MORE_LINES_FILE.is_file() else []
+    return reference_sentences() + parse_lines(h.starter_text()) + more
 
 
 def reference_lines_note() -> str:
@@ -229,9 +234,10 @@ def reference_lines_note() -> str:
 
 def initial_lines_text(r: Path | None = None) -> str:
     existing = saved_lines(r)
-    if existing:
-        return "\n".join(existing)
-    return "\n".join(default_lines())
+    defaults = default_lines()
+    if existing and not (len(existing) < len(defaults) and set(existing) <= set(defaults)):
+        return "\n".join(existing)  # the owner's own list; a stale shorter copy of the defaults is replaced by the longer defaults
+    return "\n".join(defaults)
 
 
 def recipe_summary_text(recipe_name: str | None = None, r: Path | None = None) -> str:
