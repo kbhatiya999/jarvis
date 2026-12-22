@@ -155,11 +155,58 @@ fun ModelsKeysScreen(vm: JarvisViewModel) {
 @Composable
 fun DiagnosticsScreen(vm: JarvisViewModel) {
     val settings = vm.jarvis.app.choices.live()
+    val shadow = remember(vm) { vm.jarvis.app.diagnostics.outboxShadowSummary() }
+    val look = LocalLook.current
     Page("Diagnostics", onBack = { vm.closeScreen() }) {
         Group {
             PrefRow("Usage", "Model call prompts, token sizes, and recent calls", onClick = { vm.open("calls", "set-diag") })
             PrefRow("Logs", "What Jarvis did, to read or share", onClick = { vm.open("logs", "set-diag") })
             PrefRow("Run setup again", "The step-by-step setup, from the start", onClick = { settings.setupHidden = false; vm.open("setup", "set-diag") }, last = true)
+        }
+        Block(title = "Shadow typed changes (read-only)") {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Chip("Accepted: ${shadow.acceptedCount}", ChipKind.Ok)
+                Chip("Rejected: ${shadow.rejectedCount}", if (shadow.rejectedCount > 0) ChipKind.Warn else ChipKind.Neutral)
+            }
+            if (shadow.records.isEmpty()) {
+                Text(
+                    "No talks measured yet. Nothing here changes memory.",
+                    fontSize = 13.sp,
+                    color = look.muted,
+                )
+            } else {
+                shadow.records.take(10).forEach { record ->
+                    Column(
+                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            record.words.take(160).ifBlank { "(no user words)" },
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = look.text,
+                        )
+                        if (record.entries.isEmpty()) {
+                            Text("No proposals from this talk.", fontSize = 13.sp, color = look.muted)
+                        } else {
+                            record.entries.forEach { entry ->
+                                val target = entry.targetId?.let { " -> $it" }.orEmpty()
+                                val date = entry.parsedDate?.let { " @ $it" }.orEmpty()
+                                val status = if (entry.accepted) "OK" else "NOTE: ${entry.reasons.joinToString("; ")}"
+                                Text(
+                                    "${entry.op}$target$date · ${entry.what.take(80)} · $status",
+                                    fontSize = 13.sp,
+                                    color = if (entry.accepted) look.text else look.warn,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

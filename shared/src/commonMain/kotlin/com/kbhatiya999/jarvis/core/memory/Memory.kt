@@ -2694,6 +2694,19 @@ class Memory internal constructor(
         )
     }
 
+    /** 139/1.1 O2 shadow record store (bounded in age, count, and size; never applied to memory). */
+    val outboxShadow: OutboxShadowStore by lazy { OutboxShadowStore(jarvis.platform) { now } }
+
+    private fun recordOutboxShadow(talk: Talk, endedAt: Long) {
+        try {
+            val catalogueIds = catalogue.value.items.map { it.id }.toSet()
+            val today = RoutineSchedule.Day.parse(jarvis.agent.clock.localDate(endedAt))
+            OutboxShadow.evaluate(talk, catalogueIds, today, endedAt)?.let { outboxShadow.record(it) }
+        } catch (e: Exception) {
+            JarvisLog.w("Memory", "outbox shadow record failed: ${e.message}")
+        }
+    }
+
     internal val captureUseCase: CaptureUseCase by lazy {
         CaptureUseCase(
             settings = settings,
@@ -2733,6 +2746,7 @@ class Memory internal constructor(
             handOffTalk = { c, talk -> handOffTalk(c, talk) },
             handOffStarted = { handOffStarted() },
             scheduleFollowUp = { scheduleFollowUp() },
+            shadowRecord = { talk, endedAt -> recordOutboxShadow(talk, endedAt) },
         )
     }
 

@@ -28,6 +28,7 @@ import com.kbhatiya999.jarvis.core.memory.Lookahead
 import com.kbhatiya999.jarvis.core.memory.LoopHealth
 import com.kbhatiya999.jarvis.core.memory.McpOAuth
 import com.kbhatiya999.jarvis.core.memory.Memory
+import com.kbhatiya999.jarvis.core.memory.OutboxShadow
 import com.kbhatiya999.jarvis.core.memory.MemoryErase
 import com.kbhatiya999.jarvis.core.memory.MemorySchema
 import com.kbhatiya999.jarvis.core.memory.NowPicker
@@ -289,4 +290,5 @@ internal class MemorySetupFacade(private val memory: Memory) : SetupFacade {
 internal class MemoryDiagnosticsFacade(private val memory: Memory) : DiagnosticsFacade {
     override val callLog: CallLog get() = memory.callLog
     override fun loopHealth(): LoopHealth.Report = memory.loopHealth()
+    override fun outboxShadowSummary(): OutboxShadow.Summary = memory.outboxShadow.summary()
 }
