@@ -27,7 +27,7 @@ from pathlib import Path
 import gradio as gr
 
 from core import distill, voice
-from features.audio import handlers as ah
+from features.audio import catalogue, handlers as ah, paths as ap
 from features.distill import handlers as h
 from studio.filelog import FileLog
 
@@ -72,7 +72,6 @@ DEFAULT_ACCELERATOR = "mps"
 JOB_SCRIPT = ah.STUDIO_ROOT / "voice" / "small_voice_job.py"
 EST_EXPR_SEC = 10.0
 EST_CONV_SEC = 8.0
-TRIAL_HISTORY_LIMIT = 5
 
 
 def root() -> Path:
@@ -145,8 +144,17 @@ def _trials_file(r: Path | None = None, size: str | None = None) -> Path:
     return export_dir(r, size) / "trials.json"
 
 
-def _preview_cache_dir(r: Path | None = None) -> Path:
-    return (root() if r is None else r) / "tries" / "small_voice_preview"
+def _preview_cache_dir(r: Path | None = None) -> Path:  # noqa: ARG001
+    return ap.SMALL_VOICE_PREVIEW_DIR
+
+
+def recipe_choices() -> list[str]:
+    return ah.recipe_choices()
+
+
+def default_recipe_name() -> str | None:
+    choices = recipe_choices()
+    return choices[0] if choices else None
 
 
 # ---- line and size helpers
@@ -226,10 +234,21 @@ def initial_lines_text(r: Path | None = None) -> str:
     return "\n".join(default_lines())
 
 
-def recipe_summary_text(r: Path | None = None) -> str:
+def recipe_summary_text(recipe_name: str | None = None, r: Path | None = None) -> str:
     base = root() if r is None else r
-    recipe = ah.load_audition_settings(base)
-    return f"**Recipe:** {ah.format_recipe_summary(recipe)} — change it on Audition."
+    recipe = ah.load_recipe_for_small_voice(recipe_name)
+    if not recipe.get("is_saved"):
+        return f"**No recipe saved yet:** save one on Audition. (Using defaults: {ah.format_recipe_summary(recipe)})"
+    name = recipe.get("name") or recipe_name or "unnamed"
+    return f"**Recipe used for the clips: `{name}`** — {ah.format_recipe_summary(recipe)}"
+
+
+def save_tune(pace: float | None, variation: float | None) -> str:
+    try:
+        tune = ah.save_small_voice_tune(pace, variation)
+    except OSError as exc:
+        return f"Could not save tune settings: {ah._sanitize(str(exc))}"
+    return f"Saved tune: pace {tune['length_scale']:.2f} · variation {tune['noise_scale']:.3f}"
 
 
 def _write_lines(r: Path, rows: list[str], log: FileLog) -> Path:
@@ -415,8 +434,7 @@ def _load_trials_for_size(r: Path, size: str) -> list[dict]:
     return out
 
 
-def trial_rows(r: Path | None = None) -> list[list[str]]:
-    """Last 5 exports across all sizes, newest first, showing a Size column."""
+def _all_trials_newest_first(r: Path | None = None) -> list[dict]:
     base = root() if r is None else r
     combined: list[tuple[str, int, dict]] = []
     for sz in SIZE_CHOICES:
@@ -424,15 +442,39 @@ def trial_rows(r: Path | None = None) -> list[list[str]]:
             when = str(item.get("when") or "")
             combined.append((when, idx, item))
     combined.sort(key=lambda entry: (entry[0], entry[1]), reverse=True)
+    return [item for _, _, item in combined]
+
+
+def trial_rows(r: Path | None = None) -> list[list[str]]:
+    """Every export trial across all sizes, newest first, showing Size and Recipe columns."""
     out: list[list[str]] = []
-    for _, _, item in combined[:TRIAL_HISTORY_LIMIT]:
+    for item in _all_trials_newest_first(r):
         trial_num = item.get("trial", "?")
         sz_label = str(item.get("size") or "—")
         epoch = item.get("epoch", "—")
+        rec = str(item.get("recipe") or "—")
         when = str(item.get("when") or "—")
         ep_label = f"epoch {epoch}" if str(epoch).isdigit() else str(epoch)
-        out.append([f"trial {trial_num}", sz_label, ep_label, when])
+        out.append([f"trial {trial_num}", sz_label, ep_label, rec, when])
     return out
+
+
+def play_selected_trial(evt: gr.SelectData) -> tuple[str | None, str]:
+    """Load the wav for the clicked row in the trials table."""
+    idx = evt.index[0] if isinstance(evt.index, (tuple, list)) else evt.index
+    trials = _all_trials_newest_first(root())
+    if not isinstance(idx, int) or idx < 0 or idx >= len(trials):
+        return None, "Could not find that trial."
+    item = trials[idx]
+    trial_num = item.get("trial", "?")
+    sz_label = str(item.get("size") or "—")
+    epoch = item.get("epoch", "—")
+    ep_label = f"epoch {epoch}" if str(epoch).isdigit() else str(epoch)
+    when = str(item.get("when") or "—")
+    wav = str(item.get("wav") or "")
+    if not wav or not Path(wav).is_file():
+        return None, f"trial {trial_num} · {sz_label} · {ep_label} · {when} — audio file is missing."
+    return wav, f"Playing trial {trial_num} · {sz_label} · {ep_label} · {when}"
 
 
 def _last_export_when(r: Path, size: str) -> str:
@@ -524,21 +566,27 @@ def clip_progress_text(r: Path | None = None, size: str | None = DEFAULT_SIZE) -
     return f"No clips made yet for {sz}."
 
 
-def _clip_prereq_problem(r: Path) -> str | None:
-    recipe = ah.load_audition_settings(r)
-    expr_model = str(recipe.get("expressive_model") or ah.DEFAULT_EXPRESSIVE_MODEL)
-    if ah.expressive_model_dir(expr_model) is None:
-        available, _ = ah.expressive_model_choices()
-        if not available:
-            return ah.EXPRESSIVE_MISSING
-        return f"Expressive model `{expr_model}` was not found under `models/expressive-tts/`."
+def _clip_prereq_problem(r: Path, recipe_name: str | None = None) -> str | None:
+    recipe = ah.load_recipe_for_small_voice(recipe_name)
+    expr_opt = str(recipe.get("expressive_option") or "none")
+    if expr_opt == "none":
+        return "Selected recipe sets Expressive voice to None. Pick an expressive model on Audition."
+    opt = catalogue.option_by_id("expressive", expr_opt, ah.STUDIO_ROOT)
+    if opt is not None and not catalogue.is_option_installed(opt, ah.STUDIO_ROOT):
+        if opt.source:
+            return f"Not downloaded: {opt.label}. Click Download on Audition Step 3."
+        return f"Expressive model `{expr_opt}` was not found under `models/expressive-tts/`."
+    if opt is None and ah.expressive_model_dir(expr_opt) is None:
+        return f"Expressive model `{expr_opt}` was not found under `models/expressive-tts/`."
     if not shutil.which("uv"):
         return "Could not find `uv` to run the expressive voice."
+    if str(recipe.get("voice_model_option") or "none") == "none":
+        return "Selected recipe sets Voice model to None. Turn it on in Audition Step 4."
     _, err, _ = ah._check_rvc(r, recipe.get("model"))
     return err
 
 
-def clips_status(r: Path | None = None, size: str | None = DEFAULT_SIZE) -> str:
+def clips_status(r: Path | None = None, size: str | None = DEFAULT_SIZE, recipe_name: str | None = None) -> str:
     base = root() if r is None else r
     sz = normalize_size(size)
     if is_clip_job_running(base):
@@ -552,7 +600,7 @@ def clips_status(r: Path | None = None, size: str | None = DEFAULT_SIZE) -> str:
         return f"Done — {done:,} of {target_n:,} clips ready for {sz}."
     if _other_training_running(base, sz) or h.is_running(run_dir(base, sz)):
         return "Waiting — stop the running training before making clips."
-    problem = _clip_prereq_problem(base)
+    problem = _clip_prereq_problem(base, recipe_name)
     if problem:
         return f"Waiting — {problem}"
     if done > 0:
@@ -670,6 +718,7 @@ def _prepare_resumable_folders(
             str(recipe["f0_method"]),
         ),
         "source": "expressive lines",
+        "recipe": str(recipe.get("name") or ""),
         "expressive_model": str(recipe.get("expressive_model") or ah.DEFAULT_EXPRESSIVE_MODEL),
         "expressive_voice": str(recipe["expressive_voice"]),
         "expressive_style": str(recipe["expressive_style"]),
@@ -707,18 +756,18 @@ def _prepare_resumable_folders(
     return cfg, conv_changed, expr_changed
 
 
-def start_clips(lines_text: str | None, size: str | None):
-    """Save lines and start (or resume) the background clip-maker job using the saved Audition recipe."""
+def start_clips(lines_text: str | None, size: str | None, recipe_name: str | None = None):
+    """Save lines and start (or resume) the background clip-maker job using the chosen saved recipe."""
     r = root()
     sz = normalize_size(size)
-    recipe_md = recipe_summary_text(r)
+    recipe_md = recipe_summary_text(recipe_name, r)
     if is_clip_job_running(r):
         return (
             lines_status(r),
             line_count_text(lines_text),
             size_description(sz, lines_text, r),
             recipe_md,
-            clips_status(r, sz),
+            clips_status(r, sz, recipe_name),
             clip_progress_text(r, sz),
             summary_line(sz, r),
         )
@@ -734,25 +783,20 @@ def start_clips(lines_text: str | None, size: str | None):
         msg = f"Save at least {distill.MIN_CLIPS} lines in step 1 first."
         return lines_status(r), line_count_text(lines_text), size_description(sz, lines_text, r), recipe_md, f"Waiting — {msg}", msg, summary_line(sz, r)
 
-    recipe = ah.load_audition_settings(r)
-    expr_model = str(recipe.get("expressive_model") or ah.DEFAULT_EXPRESSIVE_MODEL)
-    if ah.expressive_model_dir(expr_model) is None:
-        available, _ = ah.expressive_model_choices()
-        msg = ah.EXPRESSIVE_MISSING if not available else f"Expressive model `{expr_model}` was not found under `models/expressive-tts/`."
+    problem = _clip_prereq_problem(r, recipe_name)
+    if problem:
         return (
             lines_status(r),
             line_count_text(lines_text),
             size_description(sz, lines_text, r),
             recipe_md,
-            f"Waiting — {msg}",
-            msg,
+            f"Waiting — {problem}",
+            problem,
             summary_line(sz, r),
         )
     uv = shutil.which("uv")
-    if not uv:
-        msg = "Could not find `uv` to run the expressive voice."
-        return lines_status(r), line_count_text(lines_text), size_description(sz, lines_text, r), recipe_md, f"Waiting — {msg}", msg, summary_line(sz, r)
-
+    assert uv is not None
+    recipe = ah.load_recipe_for_small_voice(recipe_name)
     model, err, _ = ah._check_rvc(r, recipe.get("model"))
     if err or not model:
         msg = err or "No voice model is added yet. Add one on Distill -> V1 Prepare."
@@ -773,6 +817,7 @@ def start_clips(lines_text: str | None, size: str | None):
         "lines_file": str(_job_lines_file(r)),
         "lines": target_rows,
         "size": sz,
+        "recipe": cfg.get("recipe", ""),
         "model": model,
         "model_pth": str(pth),
         "model_idx": str(idx) if idx else "",
@@ -847,7 +892,7 @@ def stop_clips(size: str | None = DEFAULT_SIZE):
 
 # ---- Block 3 actions: Train / Stop
 
-def start_small_training(size: str | None = DEFAULT_SIZE):
+def start_small_training(size: str | None = DEFAULT_SIZE, recipe_name: str | None = None):
     """Start or resume Piper training for the chosen size in its own run folder."""
     r = root()
     sz = normalize_size(size)
@@ -874,6 +919,10 @@ def start_small_training(size: str | None = DEFAULT_SIZE):
 
     try:
         h.start_training(DATASET_NAME, rname, target_epochs, DEFAULT_BATCH, DEFAULT_ACCELERATOR)
+        used_recipe = str(_read_json(dataset_dir(r) / "convert.json").get("recipe") or recipe_name or "").strip()
+        rd = run_dir(r, sz)
+        if rd.is_dir() and used_recipe:
+            (rd / "recipe.json").write_text(json.dumps({"recipe": used_recipe}, indent=2) + "\n", encoding="utf-8")
     except (gr.Error, voice.VoiceError, OSError) as exc:
         msg = ah._sanitize(str(exc))
         _, ep_text, _, last = train_block_info(r, sz)
@@ -896,8 +945,8 @@ def stop_small_training(size: str | None = DEFAULT_SIZE):
 
 # ---- Block 4 actions: Hear it (cached Qwen3-TTS + export newest checkpoint + say + trial history)
 
-def _expressive_preview_cached(text: str, r: Path) -> tuple[str | None, str]:
-    recipe = ah.load_audition_settings(r)
+def _expressive_preview_cached(text: str, r: Path, recipe_name: str | None = None) -> tuple[str | None, str]:
+    recipe = ah.load_recipe_for_small_voice(recipe_name)
     expr_model = str(recipe.get("expressive_model") or ah.DEFAULT_EXPRESSIVE_MODEL)
     expr_voice = str(recipe["expressive_voice"])
     expr_style = str(recipe["expressive_style"])
@@ -947,12 +996,27 @@ def _expressive_preview_cached(text: str, r: Path) -> tuple[str | None, str]:
         return None, f"Could not make the expressive voice: {ah._sanitize(str(exc))}"
 
 
-def hear_small_voice(line: str | None, size: str | None = DEFAULT_SIZE):
-    """Export the chosen size's newest checkpoint, synthesize the line, and compare side by side."""
+def hear_small_voice(
+    line: str | None,
+    size: str | None = DEFAULT_SIZE,
+    pace: float | None = ah.DEFAULT_SMALL_LENGTH_SCALE,
+    variation: float | None = ah.DEFAULT_SMALL_NOISE_SCALE,
+    recipe_name: str | None = None,
+):
+    """Save pace/variation, export the chosen size's newest checkpoint, synthesize the line, and compare side by side."""
     r = root()
     sz = normalize_size(size)
     rname = size_run_name(sz)
     ref_audio, _ = ah._run_reference()
+    try:
+        tune = ah.save_small_voice_tune(pace, variation)
+    except OSError:
+        tune = ah.load_small_voice_tune()
+    length_scale = float(tune["length_scale"])
+    noise_scale = float(tune["noise_scale"])
+    speed = 1.0 / max(0.5, min(2.0, length_scale))
+    noise = None if abs(noise_scale - ah.DEFAULT_SMALL_NOISE_SCALE) < 1e-4 else noise_scale
+
     text = " ".join((line or "").split())
     if not text:
         return hear_status(r, sz), None, None, ref_audio, "Type a line to hear first.", trial_rows(r), summary_line(sz, r)
@@ -967,7 +1031,7 @@ def hear_small_voice(line: str | None, size: str | None = DEFAULT_SIZE):
         msg = f"No {sz} training checkpoint yet. Train the {sz} voice in step 3 first."
         return f"Waiting — {msg}", None, None, ref_audio, msg, trial_rows(r), summary_line(sz, r)
 
-    before_wav, before_note = _expressive_preview_cached(text, r)
+    before_wav, before_note = _expressive_preview_cached(text, r, recipe_name)
 
     newest_ckpt = ckpts[0]
     ep_match = re.search(r"epoch=(\d+)", newest_ckpt.name)
@@ -978,28 +1042,36 @@ def hear_small_voice(line: str | None, size: str | None = DEFAULT_SIZE):
     try:
         t0 = time.monotonic()
         h.export(rname, str(newest_ckpt))
-        after_wav, _ = h.say(rname, text, 1.0, None, None, 0.0)
+        after_wav, _ = h.say(rname, text, speed, noise, None, 0.0)
         elapsed = time.monotonic() - t0
     except (gr.Error, voice.VoiceError, OSError) as exc:
         msg = ah._sanitize(str(exc))
         return hear_status(r, sz), before_wav, None, ref_audio, f"Could not export or speak the {sz} voice: {msg}", trial_rows(r), summary_line(sz, r)
 
     when = time.strftime("%Y-%m-%d %H:%M", time.localtime())
+    used_recipe = (
+        str(_read_json(rd / "recipe.json").get("recipe") or "")
+        or str(_read_json(dataset_dir(r) / "convert.json").get("recipe") or "")
+        or str(recipe_name or "")
+    )
     trials = _load_trials_for_size(r, sz)
     trial_num = len(trials) + 1
     trials.append({
         "trial": trial_num,
         "size": sz,
         "epoch": epoch_val,
+        "recipe": used_recipe,
         "when": when,
         "checkpoint": str(newest_ckpt),
         "wav": str(after_wav),
+        "length_scale": length_scale,
+        "noise_scale": noise_scale,
     })
     tf = _trials_file(r, sz)
     tf.parent.mkdir(parents=True, exist_ok=True)
     tf.write_text(json.dumps(trials, indent=2) + "\n", encoding="utf-8")
 
-    result = f"trial {trial_num} · {sz} · {ep_label} · {when} (made in {elapsed:.1f} s)"
+    result = f"trial {trial_num} · {sz} · {ep_label} · {when} (pace {length_scale:.2f}, variation {noise_scale:.3f}, made in {elapsed:.1f} s)"
     if before_wav is None and before_note:
         result = f"{result} — before clip unavailable: {before_note}"
     return hear_status(r, sz), before_wav, after_wav, ref_audio, result, trial_rows(r), summary_line(sz, r)
@@ -1007,15 +1079,21 @@ def hear_small_voice(line: str | None, size: str | None = DEFAULT_SIZE):
 
 # ---- timer, size change & page refresh
 
-def on_size_change(size: str | None, lines_text: str | None):
+def on_recipe_change(recipe_name: str | None, size: str | None):
+    r = root()
+    sz = normalize_size(size)
+    return recipe_summary_text(recipe_name, r), clips_status(r, sz, recipe_name)
+
+
+def on_size_change(size: str | None, lines_text: str | None, recipe_name: str | None = None):
     r = root()
     sz = normalize_size(size)
     t_status, ep_text, t_state, t_last = train_block_info(r, sz)
     return (
         summary_line(sz, r),
         size_description(sz, lines_text, r),
-        recipe_summary_text(r),
-        clips_status(r, sz),
+        recipe_summary_text(recipe_name, r),
+        clips_status(r, sz, recipe_name),
         clip_progress_text(r, sz),
         t_status,
         ep_text,
@@ -1026,27 +1104,32 @@ def on_size_change(size: str | None, lines_text: str | None):
     )
 
 
-def poll_progress(size: str | None = DEFAULT_SIZE):
+def poll_progress(size: str | None = DEFAULT_SIZE, recipe_name: str | None = None):
     """Called every 3 s by gr.Timer to refresh clip progress, recipe summary, and training status."""
     r = root()
     sz = normalize_size(size)
-    c_status = clips_status(r, sz)
+    c_status = clips_status(r, sz, recipe_name)
     c_prog = clip_progress_text(r, sz)
     t_status, ep_text, t_state, t_last = train_block_info(r, sz)
-    return summary_line(sz, r), recipe_summary_text(r), c_status, c_prog, t_status, ep_text, t_state, t_last, hear_status(r, sz)
+    return summary_line(sz, r), recipe_summary_text(recipe_name, r), c_status, c_prog, t_status, ep_text, t_state, t_last, hear_status(r, sz)
 
 
-def refresh_details(size: str | None = DEFAULT_SIZE, lines_text: str | None = None):
-    """Refresh all block statuses, saved recipe summary, reference player, and trial history."""
+def refresh_details(size: str | None = DEFAULT_SIZE, lines_text: str | None = None, recipe_name: str | None = None):
+    """Refresh all block statuses, recipes list, saved recipe summary, tune values, reference player, and trial history."""
+    ah.run_startup_migrations()
     r = root()
     sz = normalize_size(size)
+    rec_choices = recipe_choices()
+    picked_rec = recipe_name if recipe_name in rec_choices else (rec_choices[0] if rec_choices else None)
     ref_audio, _ = ah._run_reference()
     t_status, ep_text, t_state, t_last = train_block_info(r, sz)
+    tune = ah.load_small_voice_tune()
     return (
         lines_status(r),
         size_description(sz, lines_text, r),
-        recipe_summary_text(r),
-        clips_status(r, sz),
+        gr.update(choices=rec_choices, value=picked_rec),
+        recipe_summary_text(picked_rec, r),
+        clips_status(r, sz, picked_rec),
         clip_progress_text(r, sz),
         t_status,
         ep_text,
@@ -1054,11 +1137,14 @@ def refresh_details(size: str | None = DEFAULT_SIZE, lines_text: str | None = No
         t_last,
         hear_status(r, sz),
         ref_audio,
+        tune["length_scale"],
+        tune["noise_scale"],
         trial_rows(r),
     )
 
 
-def load_page(size: str | None = DEFAULT_SIZE, lines_text: str | None = None):
+def load_page(size: str | None = DEFAULT_SIZE, lines_text: str | None = None, recipe_name: str | None = None):
+    ah.run_startup_migrations()
     r = root()
     sz = normalize_size(size)
-    return (summary_line(sz, r), *refresh_details(sz, lines_text))
+    return (summary_line(sz, r), *refresh_details(sz, lines_text, recipe_name))

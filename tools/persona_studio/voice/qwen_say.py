@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 EXPRESSIVE_ROOT = ROOT / "models" / "expressive-tts"
 MODEL = EXPRESSIVE_ROOT / "qwen3-tts-1.7b-customvoice-8bit"
-DEFAULT_OUT = ROOT / "reference" / "qwen"
+DEFAULT_OUT = ROOT / "reference" / "_cache" / "qwen"
 VOICE = "Aiden"
 LANG_CODE = "English"
 INSTRUCT = "Speak softly and warmly, at a slow, measured pace, with natural pauses and gentle emphasis."

@@ -55,3 +55,7 @@ tools/persona_studio/reference/
 
 # downloaded audio models placed manually for the Audio -> Models page (plan 111/1.18): never committed
 tools/persona_studio/models/
+
+# named Audio recipes and generated Audition/Small voice outputs (plan 111/1.25): never committed
+tools/persona_studio/recipes/
+tools/persona_studio/generated/

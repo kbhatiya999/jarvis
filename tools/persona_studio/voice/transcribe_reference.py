@@ -7,8 +7,10 @@ import numpy as np
 from faster_whisper import WhisperModel
 
 REF = Path(__file__).resolve().parents[1] / "reference"
+CACHE = REF / "_cache"
+CACHE.mkdir(parents=True, exist_ok=True)
 src = REF / "reference_clean.wav"
-model = WhisperModel("base.en", device="cpu", compute_type="int8", download_root=str(REF / "whisper-cache"))
+model = WhisperModel("base.en", device="cpu", compute_type="int8", download_root=str(CACHE / "whisper-cache"))
 with wave.open(str(src)) as w:  # mono 16-bit wav; resample to 16 kHz by index (avoids PyAV's file decoder)
     rate, raw = w.getframerate(), w.readframes(w.getnframes())
 audio = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0

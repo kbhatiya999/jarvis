@@ -5,12 +5,13 @@ from pathlib import Path
 from audio_separator.separator import Separator
 
 REF = Path(__file__).resolve().parents[1] / "reference"
+CACHE = REF / "_cache"
 MODEL = "UVR-MDX-NET-Voc_FT.onnx"
-sep = Separator(model_file_dir=str(REF / "separator-cache"), output_dir=str(REF / "separated"),
+sep = Separator(model_file_dir=str(CACHE / "separator-cache"), output_dir=str(CACHE / "separated"),
                 output_single_stem="Vocals", output_format="WAV")
 sep.load_model(MODEL)
 out = sep.separate(str(REF / "reference_speech.wav"))
-vocals = REF / "separated" / Path(out[0]).name
+vocals = CACHE / "separated" / Path(out[0]).name
 print("vocals:", vocals)
 # trim to where speech begins (first 150 ms window above -40 dB), keep 0.1 s lead-in, fade in
 subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(vocals), "-af",

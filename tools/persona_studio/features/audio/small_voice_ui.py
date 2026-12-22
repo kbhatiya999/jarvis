@@ -1,4 +1,4 @@
-"""The Audio -> Small voice page (plan 111/1.21, 111/1.22): one screen to iterate on the small on-device voice."""
+"""The Audio -> Small voice page (plan 111/1.21, 111/1.22, 111/1.24, 111/1.25): one screen to iterate on the small on-device voice."""
 from __future__ import annotations
 
 import gradio as gr
@@ -8,8 +8,12 @@ from features.audio import small_voice_handlers as svh
 
 
 def build(ctx) -> None:
+    ah.run_startup_migrations()
     initial_lines = svh.initial_lines_text()
     initial_size = svh.DEFAULT_SIZE
+    initial_tune = ah.load_small_voice_tune()
+    rec_choices = svh.recipe_choices()
+    initial_recipe = rec_choices[0] if rec_choices else None
     ref_audio_init, _ = ah._run_reference()
     t_status_init, t_epoch_init, t_state_init, t_last_init = svh.train_block_info(size=initial_size)
 
@@ -52,8 +56,14 @@ def build(ctx) -> None:
             label="Size (applies to steps 2 to 4)",
         )
         size_desc = gr.Markdown(svh.size_description(initial_size, initial_lines))
-        recipe_summary = gr.Markdown(svh.recipe_summary_text())
-        clips_status = gr.Markdown(svh.clips_status(size=initial_size))
+        recipe_dd = gr.Dropdown(
+            choices=rec_choices,
+            value=initial_recipe,
+            label="Recipe",
+            allow_custom_value=True,
+        )
+        recipe_summary = gr.Markdown(svh.recipe_summary_text(initial_recipe))
+        clips_status = gr.Markdown(svh.clips_status(size=initial_size, recipe_name=initial_recipe))
         with gr.Row():
             make_clips_btn = gr.Button("Make the clips", variant="primary")
             stop_clips_btn = gr.Button("Stop", variant="stop")
@@ -95,10 +105,24 @@ def build(ctx) -> None:
             train_btn = gr.Button("Train", variant="primary")
             stop_train_btn = gr.Button("Stop", variant="stop")
 
-    # 4. Hear it
+    # 4. Tune and hear
     with gr.Group():
-        gr.Markdown("### 4. Hear it")
+        gr.Markdown("### 4. Tune and hear")
         hear_status = gr.Markdown(svh.hear_status(size=initial_size))
+        with gr.Row():
+            pace = gr.Slider(
+                0.8, 1.4,
+                value=initial_tune["length_scale"],
+                step=0.05,
+                label="Pace (length scale, higher is slower)",
+            )
+            variation = gr.Slider(
+                0.3, 0.9,
+                value=initial_tune["noise_scale"],
+                step=0.01,
+                label="Variation (noise scale)",
+            )
+        tune_note = gr.Markdown("")
         hear_line = gr.Textbox(
             label="Line to hear",
             value=ah.DEFAULT_LINE,
@@ -118,10 +142,10 @@ def build(ctx) -> None:
                 before_audio = gr.Audio(label="Expressive input (before)", type="filepath", interactive=False)
             with gr.Column():
                 after_audio = gr.Audio(label="Small voice (after)", type="filepath", interactive=False)
-        gr.Markdown("**Last 5 exports**")
+        gr.Markdown("**Trials** (click a row to play that trial)")
         history = gr.Dataframe(
             value=svh.trial_rows(),
-            headers=["Trial", "Size", "Epoch", "When"],
+            headers=["Trial", "Size", "Epoch", "Recipe", "When"],
             interactive=False,
         )
 
@@ -143,9 +167,17 @@ def build(ctx) -> None:
         api_name=False,
     )
 
+    recipe_dd.change(
+        svh.on_recipe_change,
+        [recipe_dd, size],
+        [recipe_summary, clips_status],
+        api_name=False,
+        show_progress="hidden",
+    )
+
     size.change(
         svh.on_size_change,
-        [size, lines_box],
+        [size, lines_box, recipe_dd],
         [
             summary,
             size_desc,
@@ -165,7 +197,7 @@ def build(ctx) -> None:
 
     make_clips_btn.click(
         svh.start_clips,
-        [lines_box, size],
+        [lines_box, size, recipe_dd],
         [lines_status, lines_count, size_desc, recipe_summary, clips_status, clips_progress, summary],
         api_name=False,
     )
@@ -178,7 +210,7 @@ def build(ctx) -> None:
 
     train_btn.click(
         svh.start_small_training,
-        size,
+        [size, recipe_dd],
         [train_status, train_epoch, train_state, train_last_log, summary],
         api_name=False,
     )
@@ -189,16 +221,33 @@ def build(ctx) -> None:
         api_name=False,
     )
 
+    for tune_ctrl in (pace, variation):
+        tune_ctrl.change(
+            svh.save_tune,
+            [pace, variation],
+            tune_note,
+            api_name=False,
+            show_progress="hidden",
+        )
+
     hear_btn.click(
         svh.hear_small_voice,
-        [hear_line, size],
+        [hear_line, size, pace, variation, recipe_dd],
         [hear_status, before_audio, after_audio, ref_audio, hear_result, history, summary],
         api_name=False,
+    )
+    history.select(
+        svh.play_selected_trial,
+        None,
+        [after_audio, hear_result],
+        api_name=False,
+        show_progress="hidden",
     )
 
     detail_outputs = [
         lines_status,
         size_desc,
+        recipe_dd,
         recipe_summary,
         clips_status,
         clips_progress,
@@ -208,6 +257,8 @@ def build(ctx) -> None:
         train_last_log,
         hear_status,
         ref_audio,
+        pace,
+        variation,
         history,
     ]
     refresh_ev = refresh_btn.click(
@@ -218,7 +269,7 @@ def build(ctx) -> None:
     )
     refresh_ev.then(
         svh.refresh_details,
-        [size, lines_box],
+        [size, lines_box, recipe_dd],
         detail_outputs,
         api_name=False,
         show_progress="hidden",
@@ -226,7 +277,7 @@ def build(ctx) -> None:
 
     gr.Timer(3).tick(
         svh.poll_progress,
-        size,
+        [size, recipe_dd],
         [summary, recipe_summary, clips_status, clips_progress, train_status, train_epoch, train_state, train_last_log, hear_status],
         api_name=False,
         show_progress="hidden",
@@ -234,7 +285,7 @@ def build(ctx) -> None:
 
     ctx.demo.load(
         svh.load_page,
-        [size, lines_box],
+        [size, lines_box, recipe_dd],
         [summary, *detail_outputs],
         api_name=False,
         show_progress="hidden",

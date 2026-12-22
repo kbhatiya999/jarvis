@@ -1,234 +1,314 @@
-"""The Audio Audition page (plan 111/1.13, 111/1.19, 111/1.20, 111/1.22, 111/1.23): hear six voices side by side on the same words."""
+"""The Audio Audition page (plan 111/1.25): five self-contained pipeline stages, curated catalogue, named recipes, in-place downloads."""
 from __future__ import annotations
 
 import gradio as gr
 
 from core import distill
-from features.audio import handlers as ah
+from features.audio import catalogue, handlers as ah
 from features.distill import handlers as h
 
 REFERENCE = ah.REFERENCE
 
+STAGE_CSS = """
+<style>
+.stage-block {
+  border-left: 4px solid #6b7280 !important;
+  padding-left: 12px !important;
+  margin-top: 10px !important;
+}
+</style>
+"""
+
 
 def build(ctx) -> None:
+    ah.run_startup_migrations()
     ref_audio_init, ref_result_init = ah._run_reference()
     mac_choices = h.mac_voices()
     mac_default = ah._pick_plain_voice(mac_choices)
     model_choices, model_default = ah.model_dropdown_choices()
+    plain_choices = ah.plain_stage_choices()
+    expr_choices, expr_default = ah.expressive_stage_choices()
+    vm_choices = ah.voice_model_stage_choices()
     small_choices, small_default = ah.small_voice_choices()
-    expr_choices, expr_default = ah.expressive_model_choices()
     speaker_choices = ah.load_qwen_speakers(expr_default)
+    speaker_default = ah.DEFAULT_EXPRESSIVE_VOICE if ah.DEFAULT_EXPRESSIVE_VOICE in speaker_choices else speaker_choices[0]
+    rec_choices = ah.recipe_choices()
+    dl_vis_init, dl_msg_init, dl_btn_init = ah.download_box_state(expr_default)
 
-    line = gr.Textbox(label="Line to say", value=ah.DEFAULT_LINE, lines=2)
-    with gr.Row():
-        for label, preset_text in ah.PRESETS:
-            btn = gr.Button(label, size="sm")
-            btn.click(lambda t=preset_text: t, None, line, api_name=False)
-        full_ref = gr.Button("Use the full reference words", size="sm")
-        full_ref.click(ah.full_reference_line, None, line, api_name=False)
+    gr.HTML(STAGE_CSS)
+    loaded_recipe = gr.State("")
 
-    with gr.Row():
-        model = gr.Dropdown(
-            choices=model_choices,
-            value=model_default,
-            label="Voice model",
-            allow_custom_value=True,
-        )
-        pitch = gr.Number(
-            value=0,
-            minimum=-12,
-            maximum=12,
-            step=1,
-            precision=0,
-            label="Pitch (semitones)",
-        )
-    with gr.Row():
-        small_voice_export = gr.Dropdown(
-            choices=small_choices,
-            value=small_default,
-            label="Small voice",
-            allow_custom_value=True,
-            scale=3,
-        )
-        expressive_model = gr.Dropdown(
-            choices=expr_choices,
-            value=expr_default,
-            label="Expressive model",
-            allow_custom_value=True,
-            scale=2,
-        )
-        refresh_lists_btn = gr.Button("Refresh lists", size="sm", scale=1)
-
-    with gr.Accordion("Tweaks", open=False):
+    # Recipe bar at the top
+    with gr.Group():
+        gr.Markdown("### Recipe")
         with gr.Row():
-            index_rate = gr.Slider(
-                0.0, 1.0,
-                value=ah.MODEL_INDEX_RATE,
-                step=0.05,
-                label="Voice model strength (index rate)",
-            )
-            f0_method = gr.Dropdown(
-                choices=list(distill.F0_METHODS),
-                value=ah.MODEL_F0_METHOD,
-                label="Pitch tracker",
+            recipe_dd = gr.Dropdown(
+                choices=rec_choices,
+                value=rec_choices[0] if rec_choices else None,
+                label="Saved recipes",
                 allow_custom_value=True,
+                scale=3,
             )
+            load_recipe_btn = gr.Button("Load", size="sm", scale=1)
+            recipe_name = gr.Textbox(
+                label="Save as name",
+                placeholder="warm-slow",
+                lines=1,
+                scale=2,
+            )
+            save_recipe_btn = gr.Button("Save as", variant="secondary", size="sm", scale=1)
         with gr.Row():
-            expressive_voice = gr.Dropdown(
-                choices=speaker_choices,
-                value=ah.DEFAULT_EXPRESSIVE_VOICE if ah.DEFAULT_EXPRESSIVE_VOICE in speaker_choices else speaker_choices[0],
-                label="Expressive speaker",
-                allow_custom_value=True,
-            )
-            expressive_speed = gr.Slider(
-                0.7, 1.2,
-                value=ah.DEFAULT_EXPRESSIVE_SPEED,
-                step=0.05,
-                label="Expressive speed",
-            )
-        expressive_style = gr.Textbox(
-            label="Expressive style",
-            value=ah.DEFAULT_EXPRESSIVE_STYLE,
-            lines=2,
+            confirm_delete = gr.Checkbox(value=False, label="Confirm delete", scale=1)
+            delete_recipe_btn = gr.Button("Delete", variant="stop", size="sm", scale=1)
+            recipe_status = gr.Markdown("", scale=3)
+            unsaved_note = gr.Markdown("Not saved yet", scale=2)
+
+    # Input line and Play button
+    with gr.Group():
+        line = gr.Textbox(label="Line to say", value=ah.DEFAULT_LINE, lines=2)
+        with gr.Row():
+            for label, preset_text in ah.PRESETS:
+                btn = gr.Button(label, size="sm")
+                btn.click(lambda t=preset_text: t, None, line, api_name=False)
+            full_ref = gr.Button("Use the full reference words", size="sm")
+            full_ref.click(ah.full_reference_line, None, line, api_name=False)
+            play = gr.Button("Play", variant="primary", size="lg")
+
+    # Step 1: Reference
+    s1 = catalogue.STAGE_BY_ID["reference"]
+    with gr.Group(elem_classes=["stage-block"]):
+        gr.Markdown(f"### Step {s1.number}: {s1.name}\n{s1.what}")
+        reference_audio = gr.Audio(value=ref_audio_init, label="Reference", type="filepath", interactive=False)
+        reference_result = gr.Textbox(value=ref_result_init, show_label=False, interactive=False, lines=1, max_lines=3)
+
+    # Step 2: Plain voice
+    s2 = catalogue.STAGE_BY_ID["plain"]
+    with gr.Group(elem_classes=["stage-block"]):
+        gr.Markdown(f"### Step {s2.number}: {s2.name}\n{s2.what}")
+        plain_option = gr.Dropdown(
+            choices=plain_choices,
+            value="mac_say",
+            label="Option",
+            allow_custom_value=True,
         )
-        with gr.Row():
+        with gr.Column(visible=True) as plain_settings_col:
             mac_voice = gr.Dropdown(
                 choices=mac_choices,
                 value=mac_default,
                 label="Mac voice",
                 allow_custom_value=True,
             )
-            small_length_scale = gr.Slider(
-                0.8, 1.4,
-                value=ah.DEFAULT_SMALL_LENGTH_SCALE,
-                step=0.05,
-                label="Small voice pace (length scale, higher is slower)",
+        plain_audio = gr.Audio(label="Plain voice", type="filepath", interactive=False)
+        plain_result = gr.Textbox(show_label=False, interactive=False, lines=1, max_lines=3)
+
+    # Step 3: Expressive voice
+    s3 = catalogue.STAGE_BY_ID["expressive"]
+    with gr.Group(elem_classes=["stage-block"]):
+        gr.Markdown(f"### Step {s3.number}: {s3.name}\n{s3.what}")
+        expressive_option = gr.Dropdown(
+            choices=expr_choices,
+            value=expr_default,
+            label="Option",
+            allow_custom_value=True,
+        )
+        with gr.Group(visible=dl_vis_init["visible"]) as download_box:
+            download_msg = gr.Markdown(dl_msg_init)
+            download_btn = gr.Button("Download", variant="primary", size="sm", interactive=dl_btn_init["interactive"])
+        with gr.Column(visible=(expr_default == ah.DEFAULT_EXPRESSIVE_MODEL)) as expressive_settings_col:
+            with gr.Row():
+                expressive_voice = gr.Dropdown(
+                    choices=speaker_choices,
+                    value=speaker_default,
+                    label="Expressive speaker",
+                    allow_custom_value=True,
+                    scale=1,
+                )
+                expressive_speed = gr.Slider(
+                    0.7, 1.2,
+                    value=ah.DEFAULT_EXPRESSIVE_SPEED,
+                    step=0.05,
+                    label="Expressive speed",
+                    scale=1,
+                )
+            expressive_style = gr.Textbox(
+                label="Expressive style",
+                value=ah.DEFAULT_EXPRESSIVE_STYLE,
+                lines=2,
             )
-            small_noise_scale = gr.Slider(
-                0.3, 0.9,
-                value=ah.DEFAULT_SMALL_NOISE_SCALE,
-                step=0.01,
-                label="Small voice variation (noise scale)",
-            )
+        expressive_audio = gr.Audio(label="Expressive voice", type="filepath", interactive=False)
+        expressive_result = gr.Textbox(show_label=False, interactive=False, lines=1, max_lines=3)
+
+    # Step 4: Voice model
+    s4 = catalogue.STAGE_BY_ID["voice_model"]
+    with gr.Group(elem_classes=["stage-block"]):
+        gr.Markdown(f"### Step {s4.number}: {s4.name}\n{s4.what}")
+        voice_model_option = gr.Dropdown(
+            choices=vm_choices,
+            value="rvc",
+            label="Option",
+            allow_custom_value=True,
+        )
+        with gr.Column(visible=True) as voice_model_settings_col:
+            with gr.Row():
+                model = gr.Dropdown(
+                    choices=model_choices,
+                    value=model_default,
+                    label="Voice model",
+                    allow_custom_value=True,
+                )
+                pitch = gr.Number(
+                    value=0,
+                    minimum=-12,
+                    maximum=12,
+                    step=1,
+                    precision=0,
+                    label="Pitch (semitones)",
+                )
+            with gr.Row():
+                index_rate = gr.Slider(
+                    0.0, 1.0,
+                    value=ah.MODEL_INDEX_RATE,
+                    step=0.05,
+                    label="Voice model strength (index rate)",
+                )
+                f0_method = gr.Dropdown(
+                    choices=list(distill.F0_METHODS),
+                    value=ah.MODEL_F0_METHOD,
+                    label="Pitch tracker",
+                    allow_custom_value=True,
+                )
+        model_expressive_audio = gr.Audio(label="Voice model output", type="filepath", interactive=False)
+        model_expressive_result = gr.Textbox(show_label=False, interactive=False, lines=1, max_lines=3)
+
+    # Step 5: Small voice
+    s5 = catalogue.STAGE_BY_ID["small_voice"]
+    with gr.Group(elem_classes=["stage-block"]):
+        gr.Markdown(f"### Step {s5.number}: {s5.name}\n{s5.what}")
         with gr.Row():
-            reset_btn = gr.Button("Reset tweaks", size="sm")
-            use_recipe_btn = gr.Button("Use these for the Small voice", size="sm", variant="secondary")
-        tweak_note = gr.Markdown("")
+            small_voice_option = gr.Dropdown(
+                choices=small_choices,
+                value=small_default,
+                label="Option (None or an exported small voice)",
+                allow_custom_value=True,
+                scale=4,
+            )
+            refresh_lists_btn = gr.Button("Refresh lists", size="sm", scale=1)
+        small_caption = gr.Markdown(ah.small_voice_caption(small_default))
+        small_audio = gr.Audio(label="Small voice", type="filepath", interactive=False)
+        small_result = gr.Textbox(show_label=False, interactive=False, lines=1, max_lines=3)
 
-    play = gr.Button("Play all five", variant="primary", size="lg")
+    # Wiring
+    stage_inputs = [
+        plain_option,
+        mac_voice,
+        expressive_option,
+        expressive_voice,
+        expressive_style,
+        expressive_speed,
+        voice_model_option,
+        model,
+        pitch,
+        index_rate,
+        f0_method,
+        small_voice_option,
+    ]
 
-    with gr.Row(equal_height=True):
-        with gr.Column():
-            gr.Markdown("### Reference")
-            gr.Markdown("Your sample recording, played as it is. No model made it.")
-            reference_audio = gr.Audio(value=ref_audio_init, label="Reference", type="filepath", interactive=False)
-            reference_result = gr.Textbox(value=ref_result_init, show_label=False, interactive=False, lines=2, max_lines=4)
-
-        with gr.Column():
-            gr.Markdown("### Plain Mac voice")
-            gr.Markdown("The Mac's own voice, what a normal voice sounds like.")
-            plain_audio = gr.Audio(label="Plain Mac voice", type="filepath", interactive=False)
-            plain_result = gr.Textbox(show_label=False, interactive=False, lines=2, max_lines=4)
-
-        with gr.Column():
-            gr.Markdown("### Expressive voice")
-            gr.Markdown("Built-in AI speaker (Qwen3-TTS) made on this Mac, no cloning.")
-            expressive_audio = gr.Audio(label="Expressive voice", type="filepath", interactive=False)
-            expressive_result = gr.Textbox(show_label=False, interactive=False, lines=2, max_lines=4)
-
-    with gr.Row(equal_height=True):
-        with gr.Column():
-            gr.Markdown("### Expressive voice through your voice model")
-            gr.Markdown("The expressive voice re-spoken by your voice model (AI voice).")
-            model_expressive_audio = gr.Audio(label="Expressive voice through your voice model", type="filepath", interactive=False)
-            model_expressive_result = gr.Textbox(show_label=False, interactive=False, lines=2, max_lines=4)
-
-        with gr.Column():
-            gr.Markdown("### Mac voice through your voice model")
-            gr.Markdown("The plain Mac voice re-spoken by your voice model (AI voice).")
-            model_plain_audio = gr.Audio(label="Mac voice through your voice model", type="filepath", interactive=False)
-            model_plain_result = gr.Textbox(show_label=False, interactive=False, lines=2, max_lines=4)
-
-        with gr.Column():
-            gr.Markdown("### Small voice")
-            small_caption = gr.Markdown(ah.small_voice_caption(small_default))
-            small_audio = gr.Audio(label="Small voice", type="filepath", interactive=False)
-            small_result = gr.Textbox(show_label=False, interactive=False, lines=2, max_lines=4)
-
-    gr.Markdown("_Every Play saves the current recipe for Audio → Small voice._")
-
-    small_voice_export.change(
-        ah.small_voice_caption,
-        small_voice_export,
-        small_caption,
+    plain_option.change(ah.plain_stage_ui, plain_option, plain_settings_col, api_name=False, show_progress="hidden")
+    expressive_option.change(
+        ah.expressive_stage_ui,
+        expressive_option,
+        [expressive_settings_col, download_box, download_msg, download_btn],
         api_name=False,
         show_progress="hidden",
     )
+    voice_model_option.change(ah.voice_model_stage_ui, voice_model_option, voice_model_settings_col, api_name=False, show_progress="hidden")
+    small_voice_option.change(ah.small_voice_caption, small_voice_option, small_caption, api_name=False, show_progress="hidden")
+
+    download_btn.click(
+        ah.start_download,
+        expressive_option,
+        [download_box, download_msg, download_btn],
+        api_name=False,
+    )
+    gr.Timer(3).tick(
+        ah.download_box_state,
+        expressive_option,
+        [download_box, download_msg, download_btn],
+        api_name=False,
+        show_progress="hidden",
+    )
+
+    for ctrl in stage_inputs:
+        ctrl.change(
+            ah.recipe_unsaved_note,
+            [loaded_recipe, *stage_inputs],
+            unsaved_note,
+            api_name=False,
+            show_progress="hidden",
+        )
+
+    save_recipe_btn.click(
+        ah.save_recipe_as,
+        [recipe_name, *stage_inputs],
+        [recipe_dd, loaded_recipe, recipe_status, unsaved_note],
+        api_name=False,
+    )
+    load_recipe_btn.click(
+        ah.load_recipe_action,
+        recipe_dd,
+        [
+            plain_option,
+            mac_voice,
+            plain_settings_col,
+            expressive_option,
+            expressive_voice,
+            expressive_style,
+            expressive_speed,
+            expressive_settings_col,
+            download_box,
+            download_msg,
+            download_btn,
+            voice_model_option,
+            model,
+            pitch,
+            index_rate,
+            f0_method,
+            voice_model_settings_col,
+            small_voice_option,
+            small_caption,
+            loaded_recipe,
+            recipe_name,
+            recipe_status,
+            unsaved_note,
+        ],
+        api_name=False,
+    )
+    delete_recipe_btn.click(
+        ah.delete_recipe_action,
+        [recipe_dd, confirm_delete],
+        [recipe_dd, confirm_delete, loaded_recipe, recipe_status, unsaved_note],
+        api_name=False,
+    )
+
     refresh_lists_btn.click(
         ah.refresh_lists,
         None,
-        [model, small_voice_export, small_caption, expressive_model, mac_voice],
+        [recipe_dd, mac_voice, expressive_option, model, small_voice_option, small_caption],
         api_name=False,
         show_progress="hidden",
     )
-    reset_btn.click(
-        ah.reset_tweaks,
-        None,
-        [
-            index_rate,
-            f0_method,
-            expressive_voice,
-            expressive_style,
-            expressive_speed,
-            mac_voice,
-            small_length_scale,
-            small_noise_scale,
-            tweak_note,
-        ],
-        api_name=False,
-    )
-    use_recipe_btn.click(
-        ah.use_for_small_voice,
-        [
-            model,
-            pitch,
-            index_rate,
-            f0_method,
-            expressive_voice,
-            expressive_style,
-            expressive_speed,
-            small_voice_export,
-            expressive_model,
-        ],
-        tweak_note,
-        api_name=False,
-    )
     play.click(
         ah.audition,
+        [line, *stage_inputs],
         [
-            line,
-            model,
-            pitch,
-            index_rate,
-            f0_method,
-            expressive_voice,
-            expressive_style,
-            expressive_speed,
-            mac_voice,
-            small_length_scale,
-            small_noise_scale,
-            small_voice_export,
-            expressive_model,
-        ],
-        [
-            plain_audio, expressive_audio, model_expressive_audio, model_plain_audio, small_audio,
-            plain_result, expressive_result, model_expressive_result, model_plain_result, small_result,
+            plain_audio, expressive_audio, model_expressive_audio, small_audio,
+            plain_result, expressive_result, model_expressive_result, small_result,
         ],
         api_name="ui_audio_audition",
     )
     ctx.demo.load(
         ah.load_page,
         None,
-        [reference_audio, reference_result, small_caption, model, small_voice_export, expressive_model, mac_voice],
+        [reference_audio, reference_result, recipe_dd, mac_voice, expressive_option, model, small_voice_option, small_caption],
         api_name=False,
     )

@@ -87,7 +87,8 @@ def _options_table(purpose: Purpose) -> str:
 def build(ctx) -> None:
     gr.Markdown(
         "This page groups audio models by purpose so you can compare options and pick the right ones to try for this project. "
-        "Nothing here downloads for you; you search, you download, you drop the files in the folder. "
+        "Nothing downloads from this page; curated models on **Audio → Audition** can be downloaded in place when you click **Download**. "
+        "Files live under `models/<purpose>/<option-id>/`, named recipes under `recipes/`, reference helper caches under `reference/_cache/`, and generated Audition/Small voice outputs under `generated/`. "
         "Facts marked `known` were lightly checked on 2026-12-22, and anything marked `unverified` should be confirmed on the model card before use."
     )
 
