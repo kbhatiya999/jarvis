@@ -93,3 +93,6 @@ This folder holds numbered plans currently in progress under `AGENTS.md`. Histor
 | [117-coach-home.md](117-coach-home.md) | The coach screen with subtitles is the first screen. (`117/1.1`). |
 | [118-handover-port.md](118-handover-port.md) | The delivery choices go and a session port in domain words replaces them. (`118/1.1`). |
 | [119-routing-policy.md](119-routing-policy.md) | Dead routing branches go and one policy picks the model. (`119/1.1`). |
+| [120-settings-diet.md](120-settings-diet.md) | Constants, state and choices separate; thirteen choices stay. (`120/1.1`). |
+| [121-gemini-session.md](121-gemini-session.md) | A temporary conversation held by Jarvis over the Gemini API, deleted once settled. (`121/1.1`). |
+| [122-storage-port.md](122-storage-port.md) | Storage ports in domain words with the database behind them. (`122/1.1`). |
