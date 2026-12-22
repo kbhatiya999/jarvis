@@ -60,8 +60,6 @@ internal fun rememberPreflightSnapshot(vm: JarvisViewModel): Pair<Preflight.Snap
         wakeReady,
         running,
         settings.proactive,
-        settings.handOffInBrowser,
-        settings.geminiFillMode,
         settings.googleEmail,
         settings.connectorAdded,
         settings.skillAdded,
@@ -74,10 +72,7 @@ internal fun rememberPreflightSnapshot(vm: JarvisViewModel): Pair<Preflight.Snap
             wakeModelReady = wakeReady,
             activeRunning = vm.settings.activeEnabled && running,
             proactiveEnabled = settings.proactive,
-            handOffInBrowser = settings.handOffInBrowser,
             geminiAppInstalled = GeminiHandOff.installed(context),
-            fillMode = settings.geminiFillMode,
-            speakForMe = settings.geminiSpeakForMe,
             hasGoogleEmail = settings.webEmail() != null,
             connectorAdded = settings.connectorAdded,
             skillAdded = settings.skillAdded,
@@ -212,10 +207,6 @@ private fun PreflightDialog(
                             onRequestNotifications = onRequestNotifications,
                             onFixApplied = {
                                 when (item.fix) {
-                                    Fix.ENABLE_TYPING -> settings.geminiFillMode = "type"
-                                    Fix.ENABLE_SEND_OR_SPEAK -> settings.geminiFillMode = "send"
-                                    Fix.DISABLE_SPEAK_FOR_ME -> Unit
-                                    Fix.USE_GEMINI_APP -> settings.handOffInBrowser = false
                                     Fix.PROACTIVE -> { settings.proactive = true; memory.planNextWake() }
                                     Fix.ACTIVE_MODE -> {
                                         if (granted(context, Manifest.permission.RECORD_AUDIO) && areNotificationsEnabled(context)) {
@@ -316,10 +307,6 @@ private fun PreflightItemRow(
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=${GeminiHandOff.GEMINI_PACKAGE}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
             Fix.ACTIVE_MODE -> AppButton("Enable Active", ButtonKind.Done, compact = true) { onFixApplied() }
-            Fix.ENABLE_TYPING -> AppButton("Enable typing", ButtonKind.Done, compact = true) { onFixApplied() }
-            Fix.ENABLE_SEND_OR_SPEAK -> AppButton("Use Type & send", ButtonKind.Done, compact = true) { onFixApplied() }
-            Fix.DISABLE_SPEAK_FOR_ME -> AppButton("Turn off Live", ButtonKind.Done, compact = true) { onFixApplied() }
-            Fix.USE_GEMINI_APP -> AppButton("Use Gemini app", ButtonKind.Done, compact = true) { onFixApplied() }
             Fix.PROACTIVE -> AppButton("Enable alerts", ButtonKind.Done, compact = true) { onFixApplied() }
         }
     }

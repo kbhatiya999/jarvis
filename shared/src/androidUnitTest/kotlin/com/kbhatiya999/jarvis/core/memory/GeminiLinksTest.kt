@@ -54,13 +54,6 @@ class GeminiLinksTest {
         assertEquals("not-a-groq-key", s.key(Provider.GROQ), "saved anyway: the check is a hint")
     }
 
-    @Test fun theBrowserHandOffChoiceIsKept() {
-        val s = Memory(Jarvis.setUp(FakePlatform()), FakeGraph(), FakeChat()).settings
-        assertTrue(s.handOffInBrowser, "Gemini opens in the browser unless the person chose the app")
-        s.handOffInBrowser = false; assertFalse(s.handOffInBrowser)
-        s.handOffInBrowser = true; assertTrue(s.handOffInBrowser)
-    }
-
     /** The rule is structural: only [GeminiLinks] may write a Gemini or AI Studio address, so none can be opened without the Google user's email. */
     @Test fun noFileWritesAGeminiAiStudioGroqOrOpenRouterKeyAddressExceptTheLinksObjects() {
         val roots = listOf(java.io.File("src/commonMain"), AppSources.main)

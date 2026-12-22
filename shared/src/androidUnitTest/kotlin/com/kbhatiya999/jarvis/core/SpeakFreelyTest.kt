@@ -120,11 +120,11 @@ class SpeakFreelyTest {
         assertNull(ListenMode.parse(""))
     }
 
-    @Test fun theModeAndTargetToolsAreOfferedWithoutMemoryAndTheirDescriptionsKeepThemApart() {
+    @Test fun theModeToolIsOfferedWithoutMemory() {
         jarvis.memory.settings.skillAdded = false
         val tools = jarvis.tools.declarations.toString()
-        assertTrue("set_listen_mode" in tools && "set_gemini_target" in tools, "they have nothing to do with memory")
-        assertTrue("it does not open Gemini or hand anything over" in tools, "not the same as hand_to_gemini")
+        assertTrue("set_listen_mode" in tools, "it has nothing to do with memory")
+        assertTrue("set_gemini_target" !in tools, "118/1.1 delivery target choice was removed")
     }
 
     @Test fun setListenModeAsksThePhoneAndOnlyClaimsWhatItDid() {
@@ -145,25 +145,5 @@ class SpeakFreelyTest {
         assertTrue("microphone permission" in no.text() && "Nothing changed" in no.text(), no.toString())
         jarvis.listenModeHost = null
         assertTrue("cannot change it by voice" in voiceCall("set_listen_mode", "mode" to "active").text())
-    }
-
-    // ---- 15/3.2 the Gemini app or the Gemini web by voice
-
-    @Test fun theGeminiTargetFollowsTheWordsAndMatchesTheButtonsSetting() {
-        val s = jarvis.memory.settings
-        assertTrue(voiceCall("set_gemini_target", "target" to "app").text().startsWith("Done"))
-        assertFalse(s.handOffInBrowser, "the app")
-        assertTrue(voiceCall("set_gemini_target", "target" to "Gemini web").text().startsWith("Done"))
-        assertTrue(s.handOffInBrowser, "the web")
-        voiceCall("set_gemini_target", "target" to "gemini app"); assertFalse(s.handOffInBrowser)
-        voiceCall("set_gemini_target", "target" to "gemini.google.com"); assertTrue(s.handOffInBrowser)
-    }
-
-    @Test fun anUnknownGeminiTargetChangesNothing() {
-        val s = jarvis.memory.settings
-        s.handOffInBrowser = true
-        val r = voiceCall("set_gemini_target", "target" to "the moon")
-        assertNotNull(r["error"]); assertTrue("Nothing changed" in r.text())
-        assertTrue(s.handOffInBrowser)
     }
 }

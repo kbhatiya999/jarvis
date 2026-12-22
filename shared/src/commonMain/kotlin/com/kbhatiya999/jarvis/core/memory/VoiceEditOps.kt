@@ -356,8 +356,7 @@ internal suspend fun Memory.applyDirectKnobUpdateImpl(
         }
         onPrepareGeminiLaunch?.invoke()
         host.prepareForLaunch()
-        if (settings.handOffInBrowser) host.dispatchOnWeb(composed, autoReturn = true)
-        else host.dispatchHandOff(composed, interactive = true, target = GeminiTarget.DEFAULT, autoReturn = true)
+        host.dispatchHandOff(composed, interactive = true, target = GeminiTarget.DEFAULT, autoReturn = true)
     } else {
         addToTray(composed, Source.VOICE, "knob update queued", emptyList(), null)
         copyWaiting(interactive = false)

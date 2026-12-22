@@ -988,17 +988,6 @@ class Memory internal constructor(
 
     fun keepSharedAsync(text: String, done: (String) -> Unit) { jarvis.scope.launch { done(keepShared(text)) } }
 
-    /**
-     * 13/3.2 Gemini's last answer, read from the page by the Gemini helper: shown in the chat as a Jarvis line with a caption, nothing else (not saved, no request, not logged beyond its length).
-     */
-    fun geminiAnswered(text: String, web: Boolean = true) {
-        val body = text.trim()
-        if (body.isEmpty()) return
-        jarvis.chats.add(jarvis.chats.current(), Message.JARVIS, GeminiDrive.replyLine(body))
-        jarvis.chats.note(Message.ROUTE, "read from Gemini ${if (web) "on the web" else "in the app"} · not saved · ${body.length} characters")
-        JarvisLog.i("GeminiReply", "shown in the chat (${body.length} characters)")
-    }
-
     /** 13/6.1 What the Gemini helper did (its one-line summary, or why it stopped), as a caption in the chat; the notification says it too. No model request, nothing saved. */
     fun geminiHelperSaid(line: String) {
         if (line.isBlank()) return

@@ -13,10 +13,7 @@ class PreflightTest {
         wakeModelReady = true,
         activeRunning = true,
         proactiveEnabled = true,
-        handOffInBrowser = false,
         geminiAppInstalled = true,
-        fillMode = "send",
-        speakForMe = false,
         hasGoogleEmail = true,
         connectorAdded = true,
         skillAdded = true,
@@ -37,33 +34,9 @@ class PreflightTest {
         assertEquals(emptyList(), Preflight.evaluate(Preflight.Target.WAKE_ALWAYS, base()))
     }
 
-    @Test fun automationRequiresAccessibilityAndAppOnlyFlagsRequireApp() {
-        val off = base().copy(accessibilityEnabled = false, handOffInBrowser = true, geminiAppInstalled = false, fillMode = "off", hasGoogleEmail = false)
+    @Test fun automationRequiresAccessibility() {
+        val off = base().copy(accessibilityEnabled = false, geminiAppInstalled = false, hasGoogleEmail = false)
         assertEquals(listOf(Preflight.Fix.ACCESSIBILITY), Preflight.hardMissing(Preflight.Target.GEMINI_FILL, off).map { it.fix })
-        assertEquals(
-            listOf(Preflight.Fix.ACCESSIBILITY, Preflight.Fix.ENABLE_TYPING),
-            Preflight.hardMissing(Preflight.Target.GEMINI_READ_REPLY, off).map { it.fix },
-        )
-        assertEquals(
-            listOf(Preflight.Fix.ACCESSIBILITY, Preflight.Fix.USE_GEMINI_APP, Preflight.Fix.GEMINI_APP_INSTALL),
-            Preflight.hardMissing(Preflight.Target.GEMINI_SPEAK_FOR_ME, off).map { it.fix },
-        )
-        assertEquals(
-            listOf(
-                Preflight.Fix.ACCESSIBILITY,
-                Preflight.Fix.USE_GEMINI_APP,
-                Preflight.Fix.GEMINI_APP_INSTALL,
-                Preflight.Fix.ENABLE_SEND_OR_SPEAK,
-            ),
-            Preflight.hardMissing(Preflight.Target.GEMINI_SEND_UNREADABLE, off).map { it.fix },
-        )
-    }
-
-    @Test fun readReplyHardBlocksWhenSpeakForMeIsOnInAppMode() {
-        val live = base().copy(handOffInBrowser = false, speakForMe = true)
-        assertTrue(Preflight.Fix.DISABLE_SPEAK_FOR_ME in Preflight.hardMissing(Preflight.Target.GEMINI_READ_REPLY, live).map { it.fix })
-        val web = base().copy(handOffInBrowser = true, speakForMe = true)
-        assertEquals(emptyList(), Preflight.evaluate(Preflight.Target.GEMINI_READ_REPLY, web))
     }
 
     @Test fun softWarningsSurfaceConnectorSkillAndBatteryWithoutBlocking() {
