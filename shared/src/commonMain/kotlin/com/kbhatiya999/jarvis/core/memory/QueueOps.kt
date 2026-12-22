@@ -157,39 +157,13 @@ internal fun Memory.recentUserWords(): String? = (jarvis.chats.runThread ?: jarv
 internal suspend fun Memory.flushQueueImpl(
     flusher: com.kbhatiya999.jarvis.domain.WriteOutboxFlusherPort =
         com.kbhatiya999.jarvis.core.memory.local.GraphWriteOutboxFlusher(queue, graph),
-) {
-    if (!settings.neo4jConfigured || !settings.graphReady) return
-    // 21/4.1: behind the wall the phone's change log goes out first (as one write), then what waited in the queue.
-    if (wall) sendPhoneChanges()
-    if (queue.pending.value == 0) return
-    // 16/3.3: behind the wall only Captures and (21/4.2) the phone's changes leave the queue; older writes wait (not lost) in case the wall is switched off.
-    val r = flusher.flushPending(only = if (wall) setOf(Inbox.KIND, PhoneSync.KIND, TieredWall.KIND) else null)
-    if (wall) markQueuedSent()
-    if (r.stoppedBecause != null) graphDownAt = now
-    // Journal entries that waited for the graph have now been sent: the Journal screen stops saying "waiting".
-    val waiting = queue.items().map { it.id }.toSet()
-    if (journalEntries.value.any { it.pending && it.id !in waiting }) journalEntries.value = journalEntries.value.map { if (it.pending && it.id !in waiting) it.copy(pending = false) else it }
-}
+) = queueFlushUseCase.flushQueue(flusher)
 
 /** 86/0.2 Sends the daily keep-awake write when it is due; a failure leaves it due for the next tick. */
-internal suspend fun Memory.heartbeatImpl() {
-    if (!settings.neo4jConfigured || !settings.graphReady || now - settings.lastHeartbeatMs < PhoneSync.HEARTBEAT_EVERY_MS) return
-    if (graph.run(PhoneSync.HEARTBEAT, write = true).rows.isNotEmpty()) settings.lastHeartbeatMs = now
-}
+internal suspend fun Memory.heartbeatImpl() = queueFlushUseCase.heartbeat()
 
 /** The network came back: send what waited, then run what was deferred. */
-internal fun Memory.onNetworkBackImpl() {
-    scope.launch {
-        try {
-            flushQueue()
-            retryDeferred()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            JarvisLog.w("Memory", "after the network came back", e)
-        }
-    }
-}
+internal fun Memory.onNetworkBackImpl() = queueFlushUseCase.onNetworkBack()
 
 /** Routes and runs [text] at one depth, moving to the next ticked model when one fails (quota, gone, busy, refused), as the library's failover allows ([FreeLlm.run]). */
 internal suspend fun Memory.attempt(text: String, source: Source, taskClass: TaskClass, kind: RunKind, saved: List<String> = emptyList(), why: String? = null, eventId: String? = null): Attempt {

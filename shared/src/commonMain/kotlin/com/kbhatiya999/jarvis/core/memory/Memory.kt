@@ -454,6 +454,24 @@ class Memory internal constructor(
      */
     fun voiceContext(): String? = voiceContextImpl()
 
+    internal val queueFlushUseCase by lazy {
+        QueueFlushUseCase(
+            graph = graph,
+            queue = queue,
+            journalEntries = journalEntries,
+            isGraphReady = { settings.neo4jConfigured && settings.graphReady },
+            isWall = { wall },
+            now = { now },
+            scope = { scope },
+            lastHeartbeatMs = { settings.lastHeartbeatMs },
+            setLastHeartbeatMs = { settings.lastHeartbeatMs = it },
+            sendPhoneChanges = { sendPhoneChanges() },
+            markQueuedSent = { markQueuedSent() },
+            onGraphUnreachable = { graphDownAt = it },
+            retryDeferred = { retryDeferred() },
+        )
+    }
+
     /** Sends the phone's queued writes when the memory is reachable and set up. Never throws. */
     suspend fun flushQueue() = flushQueueImpl()
 
@@ -1379,6 +1397,19 @@ class Memory internal constructor(
 
     // ---- 30/4 and 30/5: the cards, the Gemini backlog, the morning and the sort time
 
+    internal val todayCardsUseCase by lazy {
+        TodayCardsUseCase(
+            workingSet = { currentWorkingSet() },
+            ledger = { settings.ledger() },
+            climbLater = { settings.climbLater(it) },
+            stuckKept = { settings.stuckKept(it) },
+            setStuckKept = { id, until, at -> settings.setStuckKept(id, until, at) },
+            lapsedHard = { lapsedHard },
+            now = { now },
+            tickItem = { tick(it).text },
+        )
+    }
+
     /** 30/4.2 The items that need the person, for the cards at the top of Today: raised three times with no answer, or a hard deadline whose step lapsed; not the ones put off with "later". */
     fun todayCards(): List<Climb.Card> = todayCardsImpl()
 
@@ -1781,6 +1812,36 @@ class Memory internal constructor(
     data class JournalResult(val ok: Boolean, val text: String, val queued: Boolean = false, val id: String? = null)
 
     internal var lastJournal: Triple<String, Long, String>? = null
+
+    internal val journalUseCase by lazy {
+        JournalUseCase(
+            graph = graph,
+            queue = queue,
+            journalStore = journalStore,
+            journalEntries = journalEntries,
+            isGraphReady = { settings.neo4jConfigured && settings.graphReady },
+            isWall = { wall },
+            now = { now },
+            connectionKey = { connectionKey() },
+            timeZone = { currentWorkingSet()?.tz ?: jarvis.agent.clock.zoneName() },
+            scope = { scope },
+            readAt = { journalReadAt },
+            setReadAt = { journalReadAt = it },
+            lastJournal = { lastJournal },
+            setLastJournal = { lastJournal = it },
+            pendingJournalFromLog = { pendingJournalFromLog() },
+            recordCapture = { talk, kind, source, target, words -> recordCapture(talk, kind, source, target, words) },
+            captureTalk = { captureTalk(it) },
+            onJournalWritten = { vis, at ->
+                workingSet.value?.let { ws ->
+                    workingSet.value = ws.copy(unsortedJournal = ws.unsortedJournal + if (vis == "vault") 0 else 1, lastJournalMs = at)
+                }
+            },
+            onGraphUnreachable = { graphDownAt = it },
+            queueOnce = { text, why -> queueOnce(text, why) },
+            copyWaiting = { interactive -> copyWaiting(interactive = interactive) },
+        )
+    }
 
     /** Why a journal entry cannot be written now (the memory is not connected), or null. Checked at once, before anything asynchronous, so a caller can answer without waiting. */
     fun journalBlocker(): String? = journalBlockerImpl()

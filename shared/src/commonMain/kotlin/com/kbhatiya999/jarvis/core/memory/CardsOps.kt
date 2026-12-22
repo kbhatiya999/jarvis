@@ -61,25 +61,18 @@ import com.kbhatiya999.jarvis.core.memory.Memory.EditNowResult
 // ---- 30/4 and 30/5: the cards, the Gemini backlog, the morning and the sort time
 
 /** 30/4.2 The items that need the person, for the cards at the top of Today: raised three times with no answer, or a hard deadline whose step lapsed; not the ones put off with "later". */
-internal fun Memory.todayCardsImpl(): List<Climb.Card> = currentWorkingSet().let { ws ->
-    // 31/1.2 a stuck item is shown once, as a Stuck card, not here as well
-    val stuck = Stuck.ids(ws, settings.ledger(), now)
-    Climb.cards(settings.ledger(), ws, now, settings.climbLater(now), lapsedHard).filterNot { it.id in stuck }
-}
+internal fun Memory.todayCardsImpl(): List<Climb.Card> = todayCardsUseCase.todayCards()
 
 // ---- 31: the Stuck card, the structure and reorganising by asking Gemini in exact words
 
 /** 31/1.2 The stuck deadlines to show on Today now: a deadline that passed for a week, or was raised three times with no real answer, and was not kept. */
-internal fun Memory.stuckCardsImpl(): List<Stuck.Card> = Stuck.cards(currentWorkingSet(), settings.ledger(), settings.stuckKept(now), now)
+internal fun Memory.stuckCardsImpl(): List<Stuck.Card> = todayCardsUseCase.stuckCards()
 
 /**
  * 31/1.2 An exit of the Stuck card. Done is the usual tick (a `done` change Gemini's script applies); Keep silences the card for [Stuck.KEEP_MS] and writes nothing. 40/2.1 Move, Only a reminder and Drop are
  * no longer buttons: the phone does not choose a date or an end, the person says it ([Suggest.stuckPhrases]) and the Gemini Jarvis skill decides at Hand over. Returns what to tell the person.
  */
-internal suspend fun Memory.stuckExitImpl(card: Stuck.Card, exit: Stuck.Exit): String = when (exit) {
-    Stuck.Exit.DONE -> tick(Candidate(card.id, "deadline", card.title, card.dueMs, "normal")).text
-    Stuck.Exit.KEEP -> { settings.setStuckKept(card.id, now + Stuck.KEEP_MS, now); "Kept. I will not bring “${card.title}” up here for ${Stuck.KEEP_MS / 86_400_000L} days." }
-}
+internal suspend fun Memory.stuckExitImpl(card: Stuck.Card, exit: Stuck.Exit): String = todayCardsUseCase.stuckExit(card, exit)
 
 // ---- 31/3 plan ahead: the lookahead, the what-if and the suggestions
 
