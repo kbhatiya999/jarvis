@@ -29,7 +29,7 @@ def delete_block(kind: str, dd: gr.Dropdown) -> None:
 def picker(demo_load: list, kind: str, label: str, value: str | None = None) -> gr.Dropdown:
     """A list of the folders of one kind, filled on page load and on Refresh. Nothing is preselected."""
     with gr.Row():
-        dd = gr.Dropdown([], value=value, label=label, scale=4)
+        dd = gr.Dropdown([], value=value, label=label, scale=4, allow_custom_value=True)
         refresh = gr.Button("Refresh", scale=1)
     update = lambda: gr.update(choices=distill.names(h.root(), kind))  # noqa: E731
     refresh.click(update, None, dd, api_name=False)
@@ -255,6 +255,21 @@ def build(ctx) -> None:
         def run(v, t, sp, p, on, n, nw):
             return h.say(v, t, sp, None if not on else n, None if not on else nw, p)
         go.click(run, [voices, line, speed, pause, use_noise, noise, noise_w], [player, said], api_name="ui_distill_say")
+        with gr.Accordion("Say it in a voice model (your converted voice)", open=True):
+            gr.Markdown("A plain voice on this Mac reads the line, then the voice model re-speaks it, so the result is your line in that voice. The model never leaves this Mac. Needs step 1's conversion engine and base files, and a model added on step 3.")
+            vmodel = picker(loads, "models", "Voice model")
+            base = gr.Dropdown(h.mac_voices(), value=None, label="Plain voice that reads the line first (this Mac's own voices)")
+            with gr.Row():
+                vpitch = gr.Number(value=0, precision=0, label="Pitch shift (semitones)")
+                vindex = gr.Slider(0.0, 1.0, value=0.5, step=0.05, label="Index rate")
+                vf0 = gr.Dropdown(list(distill.F0_METHODS), value=distill.F0_METHODS[0], label="Pitch method")
+            vline = gr.Textbox(label="Line to say", lines=3, value="Good morning. Let's pick one clear thing to do next.")
+            vgo = gr.Button("Say it in this voice", variant="primary")
+            with gr.Row():
+                vplain = gr.Audio(label="Plain voice (before)", type="filepath")
+                vout = gr.Audio(label="Voice model (AI voice)", type="filepath")
+            vsaid = result_box("Files and command", lines=6)
+            vgo.click(h.say_in_voice, [vmodel, vline, base, vpitch, vindex, vf0], [vplain, vout, vsaid], api_name="ui_distill_say_in_voice")
         with gr.Accordion("Bring in a Piper voice made elsewhere", open=False):
             gr.Markdown("A Piper voice is two files, a .onnx and its .json. They are copied into the studio's export folder; the originals are not changed.")
             name = gr.Textbox(label="Name (letters, digits, - and _)")

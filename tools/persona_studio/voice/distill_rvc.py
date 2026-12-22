@@ -38,7 +38,8 @@ def check(path):
 
 
 def convert(jobs_file):
-    os.environ.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", PYTORCH_ENABLE_MPS_FALLBACK="1")
+    # KMP_DUPLICATE_LIB_OK and one thread: torch and faiss each bring an OpenMP runtime, and on this Mac the cpu path segfaults (exit 139) without them
+    os.environ.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", PYTORCH_ENABLE_MPS_FALLBACK="1", KMP_DUPLICATE_LIB_OK="TRUE", OMP_NUM_THREADS="1")
     with open(jobs_file, encoding="utf-8") as fh:
         spec = json.load(fh)
     force_safe_torch()
@@ -58,7 +59,8 @@ def convert(jobs_file):
         import faiss
 
         faiss.read_index(spec["index"])  # the library would otherwise carry on silently without it
-    rvc = RVCInference(models_dir=spec["engine_dir"])
+    # cpu by default: on mps the library's half-precision path stops with "trunc_divide not supported for float16" (seen 2026-12-22)
+    rvc = RVCInference(models_dir=spec["engine_dir"], device=spec.get("device") or os.environ.get("STUDIO_RVC_DEVICE", "cpu"))
     rvc.load_model(spec["model"], spec["index"] or None)
     for job in spec["jobs"]:
         audio, sr = librosa.load(job["src"], sr=16000, mono=True)

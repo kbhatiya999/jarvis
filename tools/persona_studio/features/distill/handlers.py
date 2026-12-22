@@ -590,6 +590,59 @@ def say(voice_name, text, speed, noise, noise_w, pause):
     return str(wav), log.result(f"voice: {onnx}\ncommand: {voice.format_command(cmd, {})}")
 
 
+# ---- 8b Say it in a converted voice: a plain voice reads the line, the voice model re-speaks it
+
+def mac_voices() -> list[str]:
+    """The voices of the Mac's own speech engine (`say`), as 'Name' (the language is in the listing)."""
+    try:
+        out = subprocess.run(["say", "-v", "?"], capture_output=True, text=True, timeout=15).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    names = []
+    for line in out.splitlines():
+        head = line.split("#")[0].rstrip()
+        parts = head.rsplit(None, 1)
+        if len(parts) == 2:
+            names.append(f"{parts[0].strip()}  ({parts[1]})")
+    return names
+
+
+@guard
+def say_in_voice(model, text, base, pitch, index_rate, f0_method):
+    """Text to speech in the voice model: the Mac reads the line plainly, then the voice model converts it (22050 Hz mono wav)."""
+    text = " ".join((text or "").split())
+    if not text:
+        raise distill.DistillError("Type a line to say.")
+    if not model:
+        raise distill.DistillError("Pick a voice model (add one on step 3). None is preselected.")
+    if not base:
+        raise distill.DistillError("Pick the plain voice that reads the line first.")
+    pth, idx, prov = distill.model_files(root(), model)
+    cfg = distill.settings(root() / "models" / model, model, prov, pitch, index_rate, f0_method)
+    distill.require_engine(root(), "rvc")
+    distill.require_base_files(root())
+    folder = root() / "tries" / stamp()
+    (folder / "wavs").mkdir(parents=True)
+    log = FileLog(FEATURE)
+    txt, plain, out = folder / "line.txt", folder / "plain.wav", folder / "wavs" / "line.wav"
+    txt.write_text(text + "\n", encoding="utf-8")
+    log("create", txt, "the typed line")
+    say_cmd = ["say", "-v", base.split("  (")[0], "-o", str(plain), "--file-format=WAVE", "--data-format=LEI16@22050", "-f", str(txt)]
+    proc = RUN(say_cmd, {}, str(folder))
+    if proc.returncode != 0 or not plain.is_file():
+        raise distill.DistillError(f"The Mac could not read the line (exit {proc.returncode}): {voice._text_tail(proc.stderr)}")
+    log("create", plain, "the line read by the plain voice (not the target voice)")
+    distill.write_json(folder / "convert.json", cfg, log, "settings of this line")
+    distill.write_json(folder / "provenance.json", prov, log, "copy of the provenance record")
+    jobs = distill.write_json(folder / "jobs.json", distill.jobs_payload(root(), pth, idx, cfg, [(plain, out)]), log, "conversion job")
+    for line in STREAM(distill.convert_command(root(), jobs), {}, str(root())):
+        pass
+    if not out.is_file():
+        raise distill.DistillError("The converter finished but produced no audio. See the log of step 4 for the usual causes.")
+    log("create", out, "the line in the voice model (AI voice)")
+    return str(plain), str(out), log.result(f"model: {pth}\nconverted with: {voice.format_command(distill.convert_command(root(), jobs), {})}")
+
+
 # ---- delete (asks first)
 
 @guard
