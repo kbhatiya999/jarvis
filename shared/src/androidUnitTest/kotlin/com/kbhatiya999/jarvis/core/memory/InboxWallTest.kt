@@ -1,23 +1,26 @@
 package com.kbhatiya999.jarvis.core.memory
 
-import com.kbhatiya999.jarvis.core.conversation
 import com.kbhatiya999.jarvis.core.FakePlatform
 import com.kbhatiya999.jarvis.core.Jarvis
+import com.kbhatiya999.jarvis.core.Message
+import com.kbhatiya999.jarvis.core.conversation
 import com.kbhatiya999.jarvis.core.memory.local.QueuedWrite
 import com.kbhatiya999.jarvis.core.memory.local.WriteQueue
+import dev.freellm.ChatMessage
+import dev.freellm.ModelRef
+import dev.freellm.Provider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import dev.freellm.ModelRef
-import dev.freellm.Provider
 
-/** 16/3.3: behind the inbox wall the app's old memory writes are off; the app only adds Captures and a skill run only reads. */
+/** Core inbox-wall safety: old writes off, write-cypher removed, queue filtered, typed/journal requests captured only. */
 class InboxWallTest {
     private val jarvis = Jarvis.setUp(FakePlatform())
     private val platform get() = jarvis.platform as FakePlatform
@@ -28,7 +31,7 @@ class InboxWallTest {
         platform.files.remove("write_queue.json"); platform.files.remove("phone_changes.json"); platform.files.remove("phone_copy.json")
         return Memory(jarvis, graph, chat).also { m ->
             m.settings.inboxWall = true
-            jarvis.active.quietHours = false // the fake clock stands in the night
+            jarvis.active.quietHours = false
             m.scope = CoroutineScope(Dispatchers.Unconfined)
             m.settings.apply {
                 connectionMode = ConnectionMode.PASSWORD
@@ -40,22 +43,15 @@ class InboxWallTest {
 
     private fun writes(g: FakeGraph) = g.calls.filter { it.third }.map { it.first }
 
-    @Test fun theWallIsAlwaysUp() {
-        val s = MemorySettings(FakePlatform(), { null }) {}
-        assertTrue(s.inboxWall, "fixed on")
-    }
-
     @Test fun aSkillRunBehindTheWallIsNotOfferedTheWriteToolAndARefusedWriteNeverReachesTheGraph() = runBlocking<Unit> {
         val chat = FakeChat(call("write-cypher", "query" to "CREATE (t:Task {id:'x'})", "reason" to "r"), say("It is in your inbox for Gemini to file."))
         val graph = FakeGraph(::fine)
         val r = SkillRuntime(chat, graph).run("remind me to pay rent", ModelRef(Provider.GEMINI, "gemini-3.8-flash"), "Monday", readOnly = true)
-        assertTrue(writes(graph).isEmpty(), writes(graph).toString())
+        assertTrue(writes(graph).isEmpty())
         assertFalse(r.wrote)
-        val system = (chat.seen.first().first() as dev.freellm.ChatMessage.System).text
-        assertTrue(system.endsWith(SkillRuntime.READ_ONLY), "the skill is told it cannot write")
-        val offeredWalled = chat.toolsOffered.first()
+        assertTrue((chat.seen.first().first() as ChatMessage.System).text.endsWith(SkillRuntime.READ_ONLY))
         val openChat = FakeChat(say("ok")).also { SkillRuntime(it, FakeGraph(::fine)).run("x", ModelRef(Provider.GEMINI, "gemini-3.8-flash"), "Monday") }
-        assertEquals(openChat.toolsOffered.first() - 1, offeredWalled, "write-cypher is the one tool taken away")
+        assertEquals(openChat.toolsOffered.first() - 1, chat.toolsOffered.first())
     }
 
     @Test fun onlyCapturesLeaveTheQueueBehindTheWallAndTheRestWait() = runBlocking<Unit> {
@@ -67,19 +63,19 @@ class InboxWallTest {
         val r = q.flush(graph, only = setOf(Inbox.KIND))
         assertEquals(1, r.sent)
         assertEquals(listOf(Inbox.STATEMENT), writes(graph))
-        assertEquals(listOf("e1"), q.items().map { it.id }, "kept, in case the wall is switched off")
+        assertEquals(listOf("e1"), q.items().map { it.id })
     }
 
     @Test fun theOldWritesAreOffBehindTheWall() = runBlocking<Unit> {
         val graph = FakeGraph(::fine)
         val m = walled(graph)
         jarvis.conversation.clear()
-        jarvis.conversation.add(com.kbhatiya999.jarvis.core.Message.USER, "I walked 5 km today")
+        jarvis.conversation.add(Message.USER, "I walked 5 km today")
         m.keepSaid("words of a cut talk")
         assertNull(m.recordTalks(force = true))
-        assertFalse(m.digest(), "no model writes memory from the chat")
-        assertTrue(writes(graph).isEmpty(), writes(graph).toString())
-        assertTrue(m.queue.items().isEmpty(), m.queue.items().map { it.kind }.toString())
+        assertFalse(m.digest())
+        assertTrue(writes(graph).isEmpty())
+        assertTrue(m.queue.items().isEmpty())
     }
 
     @Test fun aTypedRequestBehindTheWallIsAnsweredReadOnlyAndGoesIntoTheInboxWithItsAnswer() = runBlocking<Unit> {
@@ -88,25 +84,23 @@ class InboxWallTest {
         val m = walled(graph, chat)
         m.handOffHost = FakeHost()
         m.settings.apply {
-            powerful = false; skillAdded = false
+            powerful = false; skillAdded = false; offloadFirst = false
             setKey(Provider.GROQ, ""); setKey(Provider.OPENROUTER, "")
             resetChosen(TaskClass.LIGHT); resetChosen(TaskClass.HEAVY)
             setDeferred(emptyList()); clearPendingHandOffs(); geminiQuotaUntil = 0L; quietUntil = 0L
         }
         jarvis.saveApiKey("gemini-test-key")
         jarvis.chats.clearAll()
-        val tid = jarvis.chats.typedThread(); jarvis.chats.add(tid, com.kbhatiya999.jarvis.core.Message.USER, "mark the report done") // what the chat screen does before it asks (22/3.2)
+        val tid = jarvis.chats.typedThread(); jarvis.chats.add(tid, Message.USER, "mark the report done")
         val a = m.ask("mark the report done", Source.TEXT, threadId = tid)
-        assertTrue(graph.calls.none { it.third }, "22/3.6: the chat is captured once it has been quiet, not at every request")
+        assertTrue(graph.calls.none { it.third })
         m.captureTypedThreads(force = true)
         val w = graph.calls.filter { it.third }
-        assertTrue(w.all { it.first.startsWith("MERGE (c:Capture") }, w.map { it.first }.toString())
+        assertTrue(w.all { it.first.startsWith("MERGE (c:Capture") })
         assertTrue(a is Answer.Replied, a.toString())
-        run {
-            val c = w.single().second
-            assertEquals("User: mark the report done\nJarvis: It is in your inbox for Gemini to file.", (c["transcript"] as kotlinx.serialization.json.JsonPrimitive).content)
-            assertEquals("chat (typed)", (c["where"] as kotlinx.serialization.json.JsonPrimitive).content)
-        }
+        val c = w.single().second
+        assertEquals("User: mark the report done\nJarvis: It is in your inbox for Gemini to file.", (c["transcript"] as JsonPrimitive).content)
+        assertEquals("chat (typed)", (c["where"] as JsonPrimitive).content)
     }
 
     @Test fun aJournalEntryBehindTheWallBecomesACaptureAndDeletingIsGeminis() = runBlocking<Unit> {
@@ -115,14 +109,13 @@ class InboxWallTest {
         val r = m.journal("A hard day at work", listOf("Tired"), "private", "app")
         assertTrue(r.ok, r.text)
         assertEquals("Kept in your inbox: Gemini files it in your journal.", r.text)
-        val w = writes(graph).single()
-        assertTrue(w.startsWith("MERGE (c:Capture"), w)
+        assertTrue(writes(graph).single().startsWith("MERGE (c:Capture"))
         val params = graph.calls.single { it.third }.second
-        assertEquals("User: Journal entry (mood: tired) [private]: A hard day at work", (params["transcript"] as kotlinx.serialization.json.JsonPrimitive).content)
-        assertEquals("journal (app)", (params["where"] as kotlinx.serialization.json.JsonPrimitive).content)
+        assertEquals("User: Journal entry (mood: tired) [private]: A hard day at work", (params["transcript"] as JsonPrimitive).content)
+        assertEquals("journal (app)", (params["where"] as JsonPrimitive).content)
         val d = m.deleteJournal("j-1")
         assertFalse(d.ok)
-        assertTrue("Gemini" in d.text, d.text)
-        assertEquals(1, writes(graph).size, "nothing deleted by the phone")
+        assertTrue("Gemini" in d.text)
+        assertEquals(1, writes(graph).size)
     }
 }

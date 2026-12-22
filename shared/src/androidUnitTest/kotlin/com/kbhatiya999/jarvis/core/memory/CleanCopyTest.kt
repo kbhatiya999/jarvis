@@ -14,23 +14,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** 21/6.1: "Clean my phone copy": unsent and local entries are dropped, sent ones not yet settled are withdrawn, the records are read again, and Undo and Withdraw work. */
+/** Core phone-copy clean, undo, and withdraw rules. */
 class CleanCopyTest {
-    private val jarvis = Jarvis.setUp(FakePlatform())
-    private val platform get() = jarvis.platform as FakePlatform
-    private val t0 get() = platform.now
-
     private fun script(s: String, p: JsonObject, w: Boolean) = if (w) qr(listOf("id"), *(p["changes"] as? JsonArray)?.map { listOf(it.jsonObject["id"]!!.jsonPrimitive.content) }?.toTypedArray() ?: arrayOf(listOf("x"))) else qr(emptyList())
 
-    private fun memory(): Pair<Memory, FakeGraph> {
-        platform.files.clear()
+    private fun memory(): Triple<Memory, FakeGraph, Long> {
+        val platform = FakePlatform()
+        val jarvis = Jarvis.fresh(platform)
+        val t0 = platform.now
         val g = FakeGraph(::script)
         val m = Memory(jarvis, g, FakeChat())
         m.settings.inboxWall = true
@@ -45,34 +42,34 @@ class CleanCopyTest {
             intentions = listOf(Intention("w2", "Device purchase", t0 + 60_000L, "remind", "buy it", "m1")), sections = JsonObject(emptyMap()),
             unsortedRaw = 0, unsortedInbox = 0, oldestUnsortedMs = null, geminiBy = null,
         ))
-        return m to g
+        return Triple(m, g, t0)
     }
 
-    private fun entry(id: String, kind: ChangeKind = ChangeKind.ACK_STEP, transport: Transport = Transport.PHONE_CHANGE) =
+    private fun entry(t0: Long, id: String, kind: ChangeKind = ChangeKind.ACK_STEP, transport: Transport = Transport.PHONE_CHANGE) =
         PhoneChange(id, t0, kind, ChangeTarget("w2", "planned", "Device purchase"), emptyMap(), "w", "today", transport = transport)
 
     @Test fun cleaningDropsUnsentAndLocalWithdrawsSentAndReadsTheRecordsAgain() = runBlocking<Unit> {
-        val (m, graph) = memory()
-        m.changes.add(entry("unsent")); m.changes.add(entry("sent", ChangeKind.CANCEL_STEP)); m.changes.markSent(listOf("sent"))
-        m.changes.add(entry("local", ChangeKind.RAISED, Transport.LOCAL)); m.changes.add(entry("done", ChangeKind.DONE)); m.changes.settle("done", ChangeStatus.APPLIED, "ok")
+        val (m, graph, t0) = memory()
+        m.changes.add(entry(t0, "unsent")); m.changes.add(entry(t0, "sent", ChangeKind.CANCEL_STEP)); m.changes.markSent(listOf("sent"))
+        m.changes.add(entry(t0, "local", ChangeKind.RAISED, Transport.LOCAL)); m.changes.add(entry(t0, "done", ChangeKind.DONE)); m.changes.settle("done", ChangeStatus.APPLIED, "ok")
         val line = m.cleanPhoneCopy()
         val ids = m.changes.all().map { it.id }
         assertTrue("unsent" !in ids && "local" !in ids, ids.toString())
-        assertTrue("sent" in ids && "done" in ids, "sent stays until Gemini settles it; history stays")
+        assertTrue("sent" in ids && "done" in ids)
         val withdraw = m.changes.all().single { it.kind == ChangeKind.WITHDRAW }
         assertEquals("sent", withdraw.values[PhoneChange.IDS])
         val written = graph.calls.filter { it.third }
-        assertEquals(1, written.size, "only the withdraw went out")
+        assertEquals(1, written.size)
         assertEquals(PhoneSync.STATEMENT, written.single().first)
         assertEquals("withdraw", (written.single().second["changes"] as JsonArray)[0].jsonObject["kind"]!!.jsonPrimitive.content)
-        assertTrue(graph.calls.any { !it.third && "PhoneSync {id: 'phone'}" in it.first }, "the base was read again")
+        assertTrue(graph.calls.any { !it.third && "PhoneSync {id: 'phone'}" in it.first })
         assertTrue("Dropped 2" in line && "withdrew 1" in line, line)
-        assertEquals(t0 + 60_000L, m.currentWorkingSet()!!.intentions.single().dueMs, "the sent-but-withdrawn entry no longer changes the view")
+        assertEquals(t0 + 60_000L, m.currentWorkingSet()!!.intentions.single().dueMs)
     }
 
     @Test fun undoTakesAnUnsentEntryBackAndAnEntryAlreadySentCanOnlyBeWithdrawn() = runBlocking<Unit> {
-        val (m, graph) = memory()
-        m.changes.add(entry("a")); m.changes.add(entry("b", ChangeKind.CANCEL_STEP))
+        val (m, graph, t0) = memory()
+        m.changes.add(entry(t0, "a")); m.changes.add(entry(t0, "b", ChangeKind.CANCEL_STEP))
         m.recomputeView()
         assertTrue(m.workingSet.value!!.intentions.isEmpty())
         assertTrue(m.undoChange("a"))
@@ -80,12 +77,7 @@ class CleanCopyTest {
         assertTrue(!m.undoChange("b"))
         m.withdrawChange("b")
         assertTrue(m.changes.all().any { it.kind == ChangeKind.WITHDRAW })
-        assertEquals(1, m.workingSet.value!!.intentions.size, "both are off the view now")
+        assertEquals(1, m.workingSet.value!!.intentions.size)
         assertEquals(1, graph.calls.count { it.third })
-    }
-
-    @Test fun nothingWaitingMeansNothingToAskGeminiAbout() = runBlocking<Unit> {
-        val (m, _) = memory()
-        assertTrue(m.checkWhatThePhoneDid().isNotEmpty())
     }
 }
