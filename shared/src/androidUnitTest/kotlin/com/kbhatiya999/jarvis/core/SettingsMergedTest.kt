@@ -41,5 +41,6 @@ class SettingsMergedTest {
         val ask = SettingsMerged.askRange(night, freeFrom = 18)
         assertEquals(18, ask.from)
         assertEquals(23, ask.to)
+        assertEquals(SettingsMerged.DEFAULT_SLEEP_HOURS, SettingsMerged.sleepHours(HourRange(0, 0)), "quiet hours off still leaves a default sleep length")
     }
 }

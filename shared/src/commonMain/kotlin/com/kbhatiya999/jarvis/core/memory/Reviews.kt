@@ -18,6 +18,9 @@ object Reviews {
         companion object { fun parse(wire: String?): Kind? = entries.firstOrNull { it.wire == wire } }
     }
 
+    /** The weekly review's default day: Sunday (ISO day of week 7). */
+    const val WEEKLY_DAY = 7
+
     /** The weekly review's default time: Sunday 18:00, the slot of the owner's routine "Plan the week on Sunday evenings". */
     const val WEEKLY_AT_MIN = 18 * 60
 
@@ -33,7 +36,7 @@ object Reviews {
     const val SKIPPED_NOTE = 3
     private const val DAY_MS = 86_400_000L
 
-    data class Config(val weeklyAtMin: Int = WEEKLY_AT_MIN, val off: Set<String> = emptySet())
+    data class Config(val weeklyAtMin: Int = WEEKLY_AT_MIN, val off: Set<String> = emptySet(), val weeklyDay: Int = WEEKLY_DAY)
 
     /** One review that is open. [key] names the occurrence (`week:2026-12-06`, `month:2026-12`, `year:2026`, `season:<goal>:mid`), so it is handled once. */
     data class Due(val kind: Kind, val key: String, val title: String, val why: String)
@@ -50,8 +53,10 @@ object Reviews {
     fun open(now: Long, today: Day, minute: Int, config: Config = Config()): List<Due> = buildList {
         fun on(k: Kind) = k.wire !in config.off
         if (on(Kind.WEEK)) {
-            if (today.isoDow == 7 && minute >= config.weeklyAtMin) add(Due(Kind.WEEK, "week:$today", Kind.WEEK.title, "Sunday evening: look back at the week and choose the next one"))
-            if (today.isoDow == 1 && minute < WEEK_ROLL_MIN) add(Due(Kind.WEEK, "week:${Day.ofEpochDay(today.epochDay - 1)}", Kind.WEEK.title, "last evening's review is still waiting"))
+            val reviewDay = config.weeklyDay.coerceIn(1, 7)
+            val rollDay = if (reviewDay == 7) 1 else reviewDay + 1
+            if (today.isoDow == reviewDay && minute >= config.weeklyAtMin) add(Due(Kind.WEEK, "week:$today", Kind.WEEK.title, "Weekly review time: look back at the week and choose the next one"))
+            if (today.isoDow == rollDay && minute < WEEK_ROLL_MIN) add(Due(Kind.WEEK, "week:${Day.ofEpochDay(today.epochDay - 1)}", Kind.WEEK.title, "last evening's review is still waiting"))
         }
         if (on(Kind.MONTH)) {
             val fs = firstSunday(today)
