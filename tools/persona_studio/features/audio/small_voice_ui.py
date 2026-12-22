@@ -1,10 +1,11 @@
-"""The Audio -> Small voice page (plan 111/1.21, 111/1.22, 111/1.24, 111/1.25): one screen to iterate on the small on-device voice."""
+"""The Audio -> Small voice page (plan 111/1.21, 111/1.22, 111/1.24, 111/1.25, 111/1.39): one screen to iterate on the small on-device voice."""
 from __future__ import annotations
 
 import gradio as gr
 
 from features.audio import handlers as ah, phone_handlers as ph
 from features.audio import small_voice_handlers as svh
+from features.audio.ui import STAGE_CSS
 
 
 def build(ctx) -> None:
@@ -17,17 +18,44 @@ def build(ctx) -> None:
     ref_audio_init, _ = ah._run_reference()
     t_status_init, t_epoch_init, t_state_init, t_last_init = svh.train_block_info(size=initial_size)
 
-    # Top summary bar (current state always visible at the top)
-    with gr.Row():
-        summary = gr.Textbox(
-            value=svh.summary_line(initial_size),
-            show_label=False,
+    gr.HTML(STAGE_CSS)
+
+    # Sticky top bar: current summary + Line to hear + primary Play button
+    with gr.Group(elem_classes=["sticky-play-bar"]):
+        with gr.Row():
+            summary = gr.Textbox(
+                value=svh.summary_line(initial_size),
+                show_label=False,
+                interactive=False,
+                lines=1,
+                max_lines=1,
+                scale=5,
+            )
+            refresh_btn = gr.Button("Refresh", scale=1)
+        with gr.Row():
+            hear_line = gr.Textbox(
+                label="Line to hear",
+                value=ah.DEFAULT_LINE,
+                lines=2,
+                scale=5,
+            )
+            hear_btn = gr.Button("Play the small voice", variant="primary", size="lg", scale=1)
+
+    # Players directly beneath the sticky play bar so audio appears right after pressing Play
+    with gr.Group():
+        hear_result = gr.Textbox(
+            label="Result",
             interactive=False,
             lines=1,
-            max_lines=1,
-            scale=5,
+            max_lines=3,
         )
-        refresh_btn = gr.Button("Refresh", scale=1)
+        with gr.Row(equal_height=True):
+            with gr.Column():
+                ref_audio = gr.Audio(value=ref_audio_init, label="Reference", type="filepath", interactive=False)
+            with gr.Column():
+                before_audio = gr.Audio(label="Expressive input (before)", type="filepath", interactive=False)
+            with gr.Column():
+                after_audio = gr.Audio(label="Small voice (after)", type="filepath", interactive=False)
 
     # 1. Lines
     with gr.Group():
@@ -45,7 +73,15 @@ def build(ctx) -> None:
             max_lines=20,
         )
         lines_count = gr.Markdown(svh.line_count_text(initial_lines))
-        save_lines_btn = gr.Button("Save lines", size="sm")
+        with gr.Row():
+            corpus_dd = gr.Dropdown(
+                choices=svh.corpus_choices(),
+                value="corpus_coach_en_medium" if "corpus_coach_en_medium" in svh.corpus_choices() else None,
+                label="Add lines from corpus (optional)",
+                scale=3,
+            )
+            add_corpus_btn = gr.Button("Append corpus", size="sm", scale=1)
+            save_lines_btn = gr.Button("Save lines", size="sm", scale=1)
 
     # 2. Make the clips
     with gr.Group():
@@ -123,25 +159,6 @@ def build(ctx) -> None:
                 label="Variation (noise scale)",
             )
         tune_note = gr.Markdown("")
-        hear_line = gr.Textbox(
-            label="Line to hear",
-            value=ah.DEFAULT_LINE,
-            lines=2,
-        )
-        hear_btn = gr.Button("Hear the small voice now", variant="primary")
-        hear_result = gr.Textbox(
-            label="Result",
-            interactive=False,
-            lines=1,
-            max_lines=3,
-        )
-        with gr.Row(equal_height=True):
-            with gr.Column():
-                ref_audio = gr.Audio(value=ref_audio_init, label="Reference", type="filepath", interactive=False)
-            with gr.Column():
-                before_audio = gr.Audio(label="Expressive input (before)", type="filepath", interactive=False)
-            with gr.Column():
-                after_audio = gr.Audio(label="Small voice (after)", type="filepath", interactive=False)
         gr.Markdown("**Trials** (click a row to play that trial)")
         history = gr.Dataframe(
             value=svh.trial_rows(),
@@ -167,6 +184,12 @@ def build(ctx) -> None:
         [lines_count, size_desc],
         api_name=False,
         show_progress="hidden",
+    )
+    add_corpus_btn.click(
+        svh.append_corpus_lines,
+        [lines_box, corpus_dd, size],
+        [lines_box, lines_count, size_desc],
+        api_name=False,
     )
     save_lines_btn.click(
         svh.save_lines,

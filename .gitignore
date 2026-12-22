@@ -59,6 +59,8 @@ tools/persona_studio/models/
 # named Audio recipes and generated Audition/Small voice outputs (plan 111/1.25): never committed
 tools/persona_studio/recipes/
 tools/persona_studio/generated/
+# named small-voice rounds (plan 111/1.40): never committed
+tools/persona_studio/rounds/
 
 # third-party binaries fetched for the on-device voice (111/1.31): never committed
 third_party/

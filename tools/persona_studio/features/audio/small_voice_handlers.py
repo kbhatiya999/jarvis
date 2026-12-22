@@ -157,6 +157,23 @@ def default_recipe_name() -> str | None:
     return choices[0] if choices else None
 
 
+def corpus_choices() -> list[str]:
+    from features.audio import rounds
+    return rounds.corpus_choices()
+
+
+def append_corpus_lines(current_text: str | None, corpus_name: str | None, size: str | None = DEFAULT_SIZE) -> tuple[str, str, str]:
+    from features.audio import rounds
+    if not corpus_name:
+        return current_text or "", line_count_text(current_text), size_description(size, current_text)
+    added = rounds.load_lines_for_corpora([corpus_name])
+    if not added:
+        return current_text or "", line_count_text(current_text), size_description(size, current_text)
+    existing = parse_lines(current_text)
+    merged = "\n".join(existing + added)
+    return merged, line_count_text(merged), size_description(size, merged)
+
+
 # ---- line and size helpers
 
 def parse_lines(text: str | None) -> list[str]:

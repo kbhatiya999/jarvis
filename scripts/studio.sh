@@ -109,6 +109,7 @@ case "${1:-}" in
       echo "$f: $(wc -c < "$src/$f" | tr -d ' ') bytes"
     done
     "$adb" -s "$phone" push "$src/espeak-ng-data" "$dest/" >/dev/null
+    [ -f "$src/test_text.txt" ] && "$adb" -s "$phone" push "$src/test_text.txt" "$dest/test_text.txt" >/dev/null && echo "test_text.txt: pushed (not shipped in the APK)"
     echo "espeak-ng-data/: pushed ($(find "$src/espeak-ng-data" -type f | wc -l | tr -d ' ') files)" ;;
   voice-export)
     # 111/1.5 export the newest checkpoint to ONNX and speak a line with it, through the running Studio (bruno/voice-export)

@@ -192,7 +192,9 @@ internal object SettingCatalog {
                             } else {
                                 "Working…"
                             }
-                            Speaker.say(context, "Good morning. Let us pick one clear thing to do next.") { ok, note ->
+                            // 111/1.39 a `test_text.txt` next to the voice files (pushed by the studio, never shipped) is spoken instead, so the phone can say the Audition reference text
+                            val testText = runCatching { DirectVoice.voiceDir(context)?.resolve("test_text.txt")?.takeIf { it.isFile }?.readText()?.trim() }.getOrNull()
+                            Speaker.say(context, testText?.takeIf { it.isNotEmpty() } ?: "Good morning. Let us pick one clear thing to do next.") { ok, note ->
                                 val firstAudio = if (backendWasDirect) DirectVoice.lastFirstAudioMs else null
                                 val timing = if (firstAudio != null) " (first_audio_ms=$firstAudio)" else ""
                                 heard = (if (ok) "Played. " else "Did not play cleanly: ") + note + timing

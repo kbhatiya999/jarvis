@@ -11,6 +11,15 @@ REFERENCE = ah.REFERENCE
 
 STAGE_CSS = """
 <style>
+.sticky-play-bar {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 40 !important;
+  background: var(--body-background-fill, #ffffff) !important;
+  border-bottom: 1px solid var(--border-color-primary, #d1d5db) !important;
+  padding: 10px 8px 8px 8px !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08) !important;
+}
 .stage-block {
   border-left: 4px solid #6b7280 !important;
   padding-left: 12px !important;
@@ -43,7 +52,19 @@ def build(ctx) -> None:
     last_vm_audio = gr.State(None)
     last_small_audio = gr.State(None)
 
-    # Recipe bar at the top
+    # Sticky input line and Play all steps bar (pinned to top of viewport)
+    with gr.Group(elem_classes=["sticky-play-bar"]):
+        with gr.Row():
+            line = gr.Textbox(label="Line to say", value=ah.DEFAULT_LINE, lines=2, scale=5)
+            play = gr.Button("Play all steps", variant="primary", size="lg", scale=1)
+        with gr.Row():
+            for label, preset_text in ah.PRESETS:
+                btn = gr.Button(label, size="sm")
+                btn.click(lambda t=preset_text: t, None, line, api_name=False)
+            full_ref = gr.Button("Use the full reference words", size="sm")
+            full_ref.click(ah.full_reference_line, None, line, api_name=False)
+
+    # Recipe bar
     with gr.Group():
         gr.Markdown("### Recipe")
         with gr.Row():
@@ -68,17 +89,6 @@ def build(ctx) -> None:
             recipe_status = gr.Markdown("", scale=3)
             unsaved_note = gr.Markdown("Not saved yet", scale=2)
 
-    # Input line and Play button
-    with gr.Group():
-        line = gr.Textbox(label="Line to say", value=ah.DEFAULT_LINE, lines=2)
-        with gr.Row():
-            for label, preset_text in ah.PRESETS:
-                btn = gr.Button(label, size="sm")
-                btn.click(lambda t=preset_text: t, None, line, api_name=False)
-            full_ref = gr.Button("Use the full reference words", size="sm")
-            full_ref.click(ah.full_reference_line, None, line, api_name=False)
-            play = gr.Button("Play all steps", variant="primary", size="lg")
-
     # Step 1: Reference
     s1 = catalogue.STAGE_BY_ID["reference"]
     with gr.Group(elem_classes=["stage-block"]):
@@ -89,7 +99,9 @@ def build(ctx) -> None:
     # Step 2: Plain voice
     s2 = catalogue.STAGE_BY_ID["plain"]
     with gr.Group(elem_classes=["stage-block"]):
-        gr.Markdown(f"### Step {s2.number}: {s2.name}\n{s2.what}")
+        with gr.Row():
+            gr.Markdown(f"### Step {s2.number}: {s2.name}\n{s2.what}", scale=4)
+            play_plain_btn = gr.Button("Play step 2", size="sm", variant="secondary", scale=1)
         plain_option = gr.Dropdown(
             choices=plain_choices,
             value="mac_say",
@@ -111,14 +123,15 @@ def build(ctx) -> None:
             lines=2,
             max_lines=4,
         )
-        play_plain_btn = gr.Button("Play this step", size="sm")
         plain_audio = gr.Audio(label="Plain voice", type="filepath", interactive=False)
         plain_result = gr.Textbox(show_label=False, interactive=False, lines=1, max_lines=3)
 
     # Step 3: Expressive voice
     s3 = catalogue.STAGE_BY_ID["expressive"]
     with gr.Group(elem_classes=["stage-block"]):
-        gr.Markdown(f"### Step {s3.number}: {s3.name}\n{s3.what}")
+        with gr.Row():
+            gr.Markdown(f"### Step {s3.number}: {s3.name}\n{s3.what}", scale=4)
+            play_expr_btn = gr.Button("Play step 3", size="sm", variant="secondary", scale=1)
         expressive_option = gr.Dropdown(
             choices=expr_choices,
             value=expr_default,
@@ -156,14 +169,15 @@ def build(ctx) -> None:
             type="filepath",
             interactive=False,
         )
-        play_expr_btn = gr.Button("Play this step", size="sm")
         expressive_audio = gr.Audio(label="Expressive voice", type="filepath", interactive=False)
         expressive_result = gr.Textbox(show_label=False, interactive=False, lines=1, max_lines=3)
 
     # Step 4: Voice model
     s4 = catalogue.STAGE_BY_ID["voice_model"]
     with gr.Group(elem_classes=["stage-block"]):
-        gr.Markdown(f"### Step {s4.number}: {s4.name}\n{s4.what}")
+        with gr.Row():
+            gr.Markdown(f"### Step {s4.number}: {s4.name}\n{s4.what}", scale=4)
+            play_vm_btn = gr.Button("Play step 4", size="sm", variant="secondary", scale=1)
         voice_model_option = gr.Dropdown(
             choices=vm_choices,
             value="rvc",
@@ -207,14 +221,15 @@ def build(ctx) -> None:
             type="filepath",
             interactive=False,
         )
-        play_vm_btn = gr.Button("Play this step", size="sm")
         model_expressive_audio = gr.Audio(label="Voice model output", type="filepath", interactive=False)
         model_expressive_result = gr.Textbox(show_label=False, interactive=False, lines=1, max_lines=3)
 
     # Step 5: Small voice
     s5 = catalogue.STAGE_BY_ID["small_voice"]
     with gr.Group(elem_classes=["stage-block"]):
-        gr.Markdown(f"### Step {s5.number}: {s5.name}\n{s5.what}")
+        with gr.Row():
+            gr.Markdown(f"### Step {s5.number}: {s5.name}\n{s5.what}", scale=4)
+            play_small_btn = gr.Button("Play step 5", size="sm", variant="secondary", scale=1)
         with gr.Row():
             small_voice_option = gr.Dropdown(
                 choices=small_choices,
@@ -232,7 +247,6 @@ def build(ctx) -> None:
             type="filepath",
             interactive=False,
         )
-        play_small_btn = gr.Button("Play this step", size="sm")
         small_audio = gr.Audio(label="Small voice", type="filepath", interactive=False)
         small_result = gr.Textbox(show_label=False, interactive=False, lines=1, max_lines=3)
 

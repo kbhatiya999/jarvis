@@ -1,5 +1,6 @@
 from features.audio.models_ui import build as build_models
 from features.audio.reference_ui import build as build_reference
+from features.audio.rounds_ui import build as build_rounds
 from features.audio.small_voice_ui import build as build_small_voice
 from features.audio.ui import build
 from studio.feature import Feature
@@ -23,9 +24,17 @@ EXTRA_FEATURES = (
         hint="One reference file per step and measured numbers to guide each choice.",
     ),
     Feature(
+        id="audio_rounds",
+        title="Rounds",
+        order=2,
+        build=build_rounds,
+        group="Audio",
+        hint="Name a round, run it, hear A vs B, and measure the change against the reference.",
+    ),
+    Feature(
         id="audio_models",
         title="Models",
-        order=2,
+        order=3,
         build=build_models,
         group="Audio",
         hint="Audio model types by purpose, where to find them, and local drop folders.",
@@ -33,7 +42,7 @@ EXTRA_FEATURES = (
     Feature(
         id="audio_small_voice",
         title="Small voice",
-        order=3,
+        order=4,
         build=build_small_voice,
         group="Audio",
         hint="Make clips, train the small voice, and hear each trial in one place.",
