@@ -2260,7 +2260,7 @@ class Memory internal constructor(
      * key fails every model the same way, so that is said once and no request is spent. Results are kept (per model) and the key's status is set from them. [progress] says
      * which model is being asked; [done] runs at the end. The key is the one under test, not the one in use.
      */
-    fun testKeyAsync(p: Provider, keyId: String, everyFree: Boolean = false, progress: (String) -> Unit = {}, done: () -> Unit = {}): Unit = setupUseCase.testKeyAsync(p, keyId, everyFree, progress)
+    fun testKeyAsync(p: Provider, keyId: String, everyFree: Boolean = false, progress: (String) -> Unit = {}, done: () -> Unit = {}): Unit = setupUseCase.testKeyAsync(p, keyId, everyFree, progress, done)
 
     /** The test itself, for [testKeyAsync] and for tests. [background]: not asked for by the person (it spends no free requests). Never throws except for cancellation. */
     suspend fun testKey(p: Provider, keyId: String, everyFree: Boolean = false, background: Boolean = false, progress: (String) -> Unit = {}): Unit = setupUseCase.testKey(p, keyId, everyFree, background, progress)

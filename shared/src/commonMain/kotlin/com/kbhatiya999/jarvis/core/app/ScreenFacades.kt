@@ -3,7 +3,7 @@ package com.kbhatiya999.jarvis.core.app
 import com.kbhatiya999.jarvis.core.Watchable
 import com.kbhatiya999.jarvis.core.memory.AreaHealth
 import com.kbhatiya999.jarvis.core.memory.AttentionItem
-import com.kbhatiya999.jarvis.core.memory.BackupResult
+import com.kbhatiya999.jarvis.core.memory.Memory.BackupResult
 import com.kbhatiya999.jarvis.core.memory.Basics
 import com.kbhatiya999.jarvis.core.memory.CallLog
 import com.kbhatiya999.jarvis.core.memory.Candidate
@@ -14,14 +14,14 @@ import com.kbhatiya999.jarvis.core.memory.ConvertReport
 import com.kbhatiya999.jarvis.core.memory.ConvertStatus
 import com.kbhatiya999.jarvis.core.memory.DayMode
 import com.kbhatiya999.jarvis.core.memory.Decide
-import com.kbhatiya999.jarvis.core.memory.EditNowResult
+import com.kbhatiya999.jarvis.core.memory.Memory.EditNowResult
 import com.kbhatiya999.jarvis.core.memory.GeminiBacklog
 import com.kbhatiya999.jarvis.core.memory.GeminiHandoverSession
 import com.kbhatiya999.jarvis.core.memory.GeminiTarget
 import com.kbhatiya999.jarvis.core.memory.GtdContext
 import com.kbhatiya999.jarvis.core.memory.ItemDetail
 import com.kbhatiya999.jarvis.core.memory.ItemHistory
-import com.kbhatiya999.jarvis.core.memory.JournalResult
+import com.kbhatiya999.jarvis.core.memory.Memory.JournalResult
 import com.kbhatiya999.jarvis.core.memory.LivingDay
 import com.kbhatiya999.jarvis.core.memory.Lookahead
 import com.kbhatiya999.jarvis.core.memory.LoopHealth
@@ -30,7 +30,7 @@ import com.kbhatiya999.jarvis.core.memory.MemoryErase
 import com.kbhatiya999.jarvis.core.memory.MemorySchema
 import com.kbhatiya999.jarvis.core.memory.NowPicker
 import com.kbhatiya999.jarvis.core.memory.QueueView
-import com.kbhatiya999.jarvis.core.memory.RantUiState
+import com.kbhatiya999.jarvis.core.memory.Memory.RantUiState
 import com.kbhatiya999.jarvis.core.memory.ReadyChecks
 import com.kbhatiya999.jarvis.core.memory.RetireOutcome
 import com.kbhatiya999.jarvis.core.memory.Reviews

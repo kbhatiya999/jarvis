@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.memory.local.str
 import com.kbhatiya999.jarvis.core.ActiveMode
 import com.kbhatiya999.jarvis.core.Chats
 import com.kbhatiya999.jarvis.core.JarvisLog
@@ -91,7 +92,7 @@ internal class WakeLifecycleUseCase(
     private val proactiveHost: () -> ProactiveHost?,
     private val notify: (title: String, text: String) -> Unit,
     private val eveningLookBack: () -> Boolean,
-    private val privateAloud: () -> Boolean,
+    private val privateAloud: () -> String,
     private val ifCannotSpeak: () -> String,
     private val attentionRefreshedAtMs: () -> Long,
     private val setAttentionRefreshedAtMs: (Long) -> Unit,
