@@ -17,14 +17,15 @@ these pages are a map from a setting to the code. Nothing checks them against th
 | [7 · Deepen, simplify, remove](7-keep-simplify-remove.md) | What to improve, what to hide, what could go, and the orb panel (a proposal) |
 | [8 · Architecture flaws](8-architecture-flaws.md) | Where the code breaks hexagonal architecture, and what is still open |
 | [9 · To-do path](9-todo-path.md) | The changes found, in order |
+| [10 · Speaking gates](10-speaking-gates.md) | Why so many checks hold Jarvis back, and the pattern proposed |
 
 "Macro" means what you notice. "Low level" means which function behaves differently.
 
 ## Found while tracing (read from the code, not tried on the phone)
 
-1. **"Speak aloud: Headphones only" does not hold reminders.** The headphone check is only in `AndroidProactive.senses`, which the
-   planner reads. Your own reminders and incoming messages go through `ActiveModeService`, which never looks for headphones, so they can
-   speak on the speaker. ("Notifications only" had the same hole and is fixed, 110/1.3.)
+1. **"Speak aloud: Headphones only" does not hold incoming messages or app-opened talks.** `allowedNow` never looks for headphones.
+   (An earlier note here said reminders were affected too. They are not: since 86/2.1 they are never spoken. See
+   [page 10](10-speaking-gates.md).)
 2. **Persona coach sounds are switched off in code.** `MemorySettings.stageSound` is always `false`, so `CueAudio.play` returns at once.
 3. **Only the first quiet range counts** for the values derived from quiet hours (evening time, ask hours, sleep length):
    `MergedChoices.quiet` takes `firstOrNull()`.

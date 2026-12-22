@@ -18,7 +18,7 @@ An install that already had any old value keeps today's behaviour (the nearest l
 
 The choice was only reaching the planner through "speaker off and no headphones", so with headphones on Jarvis still spoke, and reminders
 and incoming messages never looked at it. `SpeakAloud.aloudAtAll` is now checked in `ActiveModeService.cantSpeak` (reminders and every talk
-the agent asks for, which then arrives as a notification), `allowedNow` (app opened, incoming message), `startTalkFromBackground`
+the agent asks for that reaches it; reminders and proactive talks are already refused earlier by 86/2.1), `allowedNow` (app opened, incoming message), `startTalkFromBackground`
 (service not running; it now also respects a requested quiet, 92/3.34) and `AndroidProactive.senses`. A talk you start with Talk is still
 answered aloud. **Test:** `NotificationsOnlyGuardTest`.
 

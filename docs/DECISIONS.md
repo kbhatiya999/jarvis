@@ -197,3 +197,6 @@ never meets a screen without controls. An installed pack with a built-in persona
 - **Decision:** A requested quiet also holds chimes, coach lines and spoken reminders the person set (they arrive as notifications). A talk the person starts is still answered aloud. It has its own orb, separate from the navigation orb.
 - **Why:** The owner needs one tap that is safe in an office or a public place; before, quiet only held unprompted talks.
 - **Retired:** Reminders speaking aloud during a requested quiet.
+
+**Correction to ADR-024 (2026-12-22):** timed reminders were already never spoken before it: since 86/2.1 `ActiveModeService.speak` refuses
+them and they arrive as notifications. A requested quiet did not retire anything there.
