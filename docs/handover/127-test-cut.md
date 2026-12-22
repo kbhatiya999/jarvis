@@ -17,4 +17,7 @@ that the app's voice and quiet screens call `VoicePolicy.decide`, audio focus an
 
 **Trap:** tests run with the inbox wall on, as the app does. A test that reaches a journal or share path sets `Memory.scope` to `Dispatchers.Unconfined`, because unit tests have no Main thread.
 
-**Found while doing it, not fixed (older than this change):** behind the wall, `JournalUseCase.toInbox` returns before the two-minute duplicate check and the "vault only from the Journal screen" check.
+### 127/1.2
+
+Behind the inbox wall a journal entry skipped two checks, found during `127/1.1`. `JournalUseCase.write` now runs both before it branches on the wall:
+the same words within two minutes are one entry, and a `vault` entry is accepted only from the Journal screen. Test: `JournalTest`.

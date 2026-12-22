@@ -60,6 +60,7 @@ internal class JournalUseCase(
         recordCapture(talk, ChangeKind.JOURNAL, "journal", ChangeTarget(null, "journal", words.trim().take(60), visibility), words.trim())
         journalEntries.value = pendingJournalFromLog() + journalEntries.value.filterNot { e -> e.pending && e.id.startsWith("capture:") }
         captureTalk(talk)
+        setLastJournal(Triple(words.trim().lowercase(), at, "capture:${talk.captureId}"))
         return JournalResult(true, "Kept in your inbox: Gemini files it in your journal.", queued = true)
     }
 
@@ -76,14 +77,15 @@ internal class JournalUseCase(
         val words = text.trim()
         if (words.isEmpty()) return JournalResult(false, "There was nothing to write in the journal.")
         blocker()?.let { return JournalResult(false, it) }
-        // 16/3.3: behind the wall a journal entry goes into the inbox as a Capture, and Gemini files it in the journal.
-        if (isWall()) return toInbox(words, mood, visibility, source)
+        // 127/1.2: both checks come before the wall's branch, so they hold on either path.
+        if (visibility == "vault" && source != "app") return JournalResult(false, "A vault entry can only be written from the Journal screen.")
         val key = words.lowercase()
         lastJournal()?.let { (k, at, id) -> if (k == key && now() - at < JOURNAL_DUPLICATE_MS) return JournalResult(true, "That is already in your journal.", id = id) }
+        // 16/3.3: behind the wall a journal entry goes into the inbox as a Capture, and Gemini files it in the journal.
+        if (isWall()) return toInbox(words, mood, visibility, source)
         val secret = MemoryConvert.secretShaped(words)
         val kept = if (secret) MemoryConvert.REDACTED else words.take(JOURNAL_MAX_CHARS)
         val vis = when (visibility) { "vault" -> "vault"; "normal" -> "normal"; else -> "private" } // 10/6.2: the person chooses private or normal; vault only from the Journal screen
-        if (visibility == "vault" && source != "app") return JournalResult(false, "A vault entry can only be written from the Journal screen.")
         val moods = mood.map { it.trim().lowercase().take(24) }.filter { it.isNotEmpty() }.distinct().take(5)
         val from = if (source in setOf("app", "voice", "chat")) source else "app"
         val at = now()

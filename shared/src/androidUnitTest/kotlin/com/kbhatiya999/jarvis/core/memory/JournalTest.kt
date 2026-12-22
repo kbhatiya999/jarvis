@@ -19,8 +19,8 @@ import kotlin.test.assertTrue
 
 /** Core journal safety behind the inbox wall: capture-only, no word-search/prompt leakage, Gemini-only sort/delete. */
 class JournalTest {
-    private fun memory(graph: FakeGraph = FakeGraph { _, _, w -> if (w) qr(listOf("id"), listOf("cap-1")) else qr(emptyList()) }, ready: Boolean = true, host: FakeHost? = null): Pair<Memory, FakeGraph> {
-        val jarvis = Jarvis.fresh(FakePlatform())
+    private fun memory(graph: FakeGraph = FakeGraph { _, _, w -> if (w) qr(listOf("id"), listOf("cap-1")) else qr(emptyList()) }, ready: Boolean = true, host: FakeHost? = null, platform: FakePlatform = FakePlatform()): Pair<Memory, FakeGraph> {
+        val jarvis = Jarvis.fresh(platform)
         val m = Memory(jarvis, graph, FakeChat()).also { it.settings.inboxWall = true }
         m.scope = CoroutineScope(Dispatchers.Unconfined)
         m.handOffHost = host
@@ -55,6 +55,23 @@ class JournalTest {
         assertFalse(d.ok)
         assertTrue("Gemini" in d.text)
         assertTrue(g2.calls.isEmpty())
+    }
+
+    @Test fun behindTheWallARepeatIsOneEntryAndVaultIsForTheJournalScreenOnly() = runBlocking<Unit> {
+        val platform = FakePlatform()
+        val (m, graph) = memory(platform = platform)
+        assertFalse(m.journal("kept apart", emptyList(), "vault", "voice").ok)
+        assertTrue(graph.calls.isEmpty())
+
+        assertTrue(m.journal("A hard day", emptyList(), "private", "voice").ok)
+        val again = m.journal("a hard day ", emptyList(), "private", "voice")
+        assertTrue(again.ok && "already" in again.text, again.text)
+        assertEquals(1, graph.calls.count { it.third && it.first == Inbox.STATEMENT })
+
+        platform.now += Memory.JOURNAL_DUPLICATE_MS + 1
+        assertTrue(m.journal("A hard day", emptyList(), "private", "voice").ok)
+        assertEquals(2, graph.calls.count { it.third && it.first == Inbox.STATEMENT })
+        assertTrue(m.journal("kept apart", emptyList(), "vault", "app").ok, "the Journal screen may")
     }
 
     @Test fun sortingTheJournalGoesToGeminiAloneAndNeedsNoModel() = runBlocking<Unit> {
