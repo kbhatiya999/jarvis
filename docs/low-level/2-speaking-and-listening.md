@@ -39,7 +39,7 @@ A talk you start yourself skips every gate except Payment mode.
 | **Quiet** (second orb, or by voice) | `quiet_until` | No sounds of its own until then; reminders arrive as notifications; your own talks still answer aloud | `QuietMode.on` in `ActiveModeService.cantSpeak`, `allowedNow`, `chime`; `SpeakPolicy.hold`; wakes are replanned |
 | **Proactive / How Jarvis reaches you** | `proactive` + listening | Out loud, notification, or waits until you ask | `Memory.wakeRules().enabled` (also needs Neo4j configured); `planNextWake` arms or disarms the alarm |
 | **How much may Jarvis start** (Pace) | `pace` | Rarely / Sometimes / Often | One key gives five numbers, see below |
-| **Speak aloud** | `speak_aloud` | Notifications only / Headphones only / Anywhere | Gives `speakWithoutHeadphones` (read by `AndroidProactive.senses`) and `speakWhenLocked` (read by `senses` and `ActiveModeService`). See [the gap](README.md#found-while-tracing-read-from-the-code-not-tried-on-the-phone) |
+| **Speak aloud** | `speak_aloud` | Notifications only / Headphones only / Anywhere | `aloudAtAll` is checked by `ActiveModeService.cantSpeak` and `allowedNow`, `startTalkFromBackground` and `senses`. `speakWithoutHeadphones` is read by `senses` only ([gap](README.md)); `speakWhenLocked` by `senses` and `ActiveModeService` |
 | **Quiet hours** (My day) | `quiet_hours`, `quiet_ranges` | Silent in that stretch; also sets evening and sleep times | `isQuietHour`; `wakeRules`; `MergedChoices.quiet` |
 | **Usually free from** | `free_from_hour` | Asks only after you are free | `askRange` → `askFromHour`; free slots in `DayPlanFlow`, `WakePlanOps` |
 | **Morning brief** | `morning_plan` | A brief at first unlock after quiet hours | `wakeRules().morning`; `AttentionOps` |

@@ -122,7 +122,7 @@ It does not update itself. Back to [the overview](README.md).
 | `enabled` | `enabled` | `Settings`: class body ✎; `SettingsScreen`: jarvisSummary; `AndroidListenMode`: set ✎; `PaymentSwitch`: enter ✎, restoreListening ✎; `ActiveMode`: appOpenedPrompt; `Memory`: settingsActionGraph |
 | `cooldownSeconds` | derived from Pace, quiet hours or Speak aloud | `Settings`: class body; `JarvisScreen`: limitsLabel; `ActiveMode`: allowed; `WakePlanOps`: wakeRules |
 | `pace` | derived from Pace, quiet hours or Speak aloud | `SettingControls`: row "pace" ✎ |
-| `speakAloud` | derived from Pace, quiet hours or Speak aloud | `SettingControls`: row "speak-aloud" ✎ |
+| `speakAloud` | derived from Pace, quiet hours or Speak aloud | `ActiveModeService`: cantSpeak, allowedNow; `SettingControls`: row "speak-aloud" ✎; `AgentAndroid`: startTalkFromBackground; `AndroidProactive`: senses |
 | `quietHours` | `quiet_hours` | `Settings`: class body ✎; `SettingControls`: row "my-day" ✎; `SettingsScreen`: jarvisSummary; `JarvisScreen`: limitsLabel, SpeakUpScreen; `ActiveMode`: resetRhythmOnce ✎, isQuietHour; `WakePlanOps`: wakeRules ✎ |
 | `quietRanges` | `quiet_ranges` | `Settings`: class body; `SettingControls`: row "my-day" ✎; `SettingsScreen`: jarvisSummary; `JarvisScreen`: SpeakUpScreen; `ActiveMode`: isQuietHour; `WakePlanOps`: wakeRules ✎ |
 | `speakOnCalls` | computed | `ActiveModeService`: cantSpeak, allowedNow; `Settings`: class body |

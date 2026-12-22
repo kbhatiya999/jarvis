@@ -14,6 +14,14 @@ Traps: a few settings are plain in-memory fields (`inboxWall`, `offloadFirst`, `
 
 An install that already had any old value keeps today's behaviour (the nearest level: no old limit means Often, speaker and locked on means Anywhere), so nothing changes for it silently. A new install starts at Rarely and Headphones only; these two defaults are the reviewers' recommendation and still need the owner's confirmation (D-108, Leaning). Today's old defaults were no limit at all, so Rarely is a real first limit. Ask windows that Gemini sets by voice are no longer the fallback numbers: the fallback is now derived from the pace and My day.
 
+### 1.3 "Notifications only" holds every unasked voice, cited as 110/1.3
+
+The choice was only reaching the planner through "speaker off and no headphones", so with headphones on Jarvis still spoke, and reminders
+and incoming messages never looked at it. `SpeakAloud.aloudAtAll` is now checked in `ActiveModeService.cantSpeak` (reminders and every talk
+the agent asks for, which then arrives as a notification), `allowedNow` (app opened, incoming message), `startTalkFromBackground`
+(service not running; it now also respects a requested quiet, 92/3.34) and `AndroidProactive.senses`. A talk you start with Talk is still
+answered aloud. **Test:** `NotificationsOnlyGuardTest`.
+
 ### 2.1 The new Settings landing and its screens, cited as 110/2.1
 
 Settings is: search; "Needs your attention" only when a setup step expired; **Stop everything now** (`PauseRow`: Payment mode, its state said plainly, a content-sized button, no persona colour); then six rows: Memory & data, Gemini & accounts, Quiet & voice, Phone & privacy, Help, More. The screens are in `SettingsHubs.kt` (`MemoryDataScreen`, `GeminiAccountsHubScreen`, `PhonePrivacyScreen`, `MoreSettingsScreen` with `LookPersonaScreen`, `ModelsKeysScreen`, `DiagnosticsScreen`); Quiet & voice is the former Proactive screen (route `jarvis`, `SpeakUpScreen`) with the three merged choices on top and links to Voice, the Google Home wake and the last-7-days page. No Every day list, no Advanced fold, no seven groups on the landing; every row says in one line what is behind it. The search index (`SettingsSearchResults`) lists every route.

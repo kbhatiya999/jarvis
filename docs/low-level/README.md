@@ -19,9 +19,9 @@ these pages are a map from a setting to the code. Nothing checks them against th
 
 ## Found while tracing (read from the code, not tried on the phone)
 
-1. **"Speak aloud: Notifications only" can still speak through headphones.** Its caption says Jarvis never speaks aloud. The flag for
-   that, `SpeakAloud.aloudAtAll` in `SettingsMerged.kt`, is read nowhere. The one gate, `AndroidProactive.senses`, blocks only when
-   there are **no** headphones and speaker speech is off.
+1. **"Speak aloud: Headphones only" does not hold reminders.** The headphone check is only in `AndroidProactive.senses`, which the
+   planner reads. Your own reminders and incoming messages go through `ActiveModeService`, which never looks for headphones, so they can
+   speak on the speaker. ("Notifications only" had the same hole and is fixed, 110/1.3.)
 2. **Persona coach sounds are switched off in code.** `MemorySettings.stageSound` is always `false`, so `CueAudio.play` returns at once.
 3. **Only the first quiet range counts** for the values derived from quiet hours (evening time, ask hours, sleep length):
    `MergedChoices.quiet` takes `firstOrNull()`.

@@ -583,6 +583,7 @@ class ActiveModeService : Service() {
         if (jarvis.apiKey.value == null) return "no API key"
         if (AndroidPlatform.payment) return "payment mode is on" // 107/1.1 Payment mode: nothing listens
         if (QuietMode.on(this)) return "you asked for quiet" // 92/3.34 not aloud: the agent notifies instead
+        if (!jarvis.active.speakAloud.aloudAtAll) return "Speak aloud is set to Notifications only" // 110/1.3
         val audio = getSystemService(AudioManager::class.java)
         val inCall = CallPath.otherCall(audio)
         if (audio.mode == AudioManager.MODE_RINGTONE || (inCall && !jarvis.active.speakOnCalls)) {
@@ -682,6 +683,7 @@ class ActiveModeService : Service() {
         }
         if (AndroidPlatform.payment) return no("payment mode is on") // 107/1.1 Payment mode: nothing listens
         if (QuietMode.on(this)) return no("you asked for quiet") // 92/3.34
+        if (!jarvis.active.speakAloud.aloudAtAll) return no("Speak aloud is set to Notifications only") // 110/1.3
         if (!jarvis.active.allowed(Calendar.getInstance().get(Calendar.HOUR_OF_DAY), ignoreCooldown)) return no("cooldown, quiet hours or turned off")
         // Android-only checks: calls, silent mode, Do Not Disturb, lock screen, the phone app itself.
         val audio = getSystemService(AudioManager::class.java)

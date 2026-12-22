@@ -63,12 +63,14 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
         val unmetered = context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == false
         val speakWhenLocked = Settings(context).speakWhenLocked
         val speakerOk = AndroidPlatform.jarvis(context).active.speakWithoutHeadphones
+        val aloudAtAll = AndroidPlatform.jarvis(context).active.speakAloud.aloudAtAll
         val whyNot = when {
             !ActiveModeService.running -> "active mode is off"
             ringing -> "the phone is ringing"
             call -> "on a call"
             dnd -> "Do Not Disturb is on"
             silent -> "the phone is on silent"
+            !aloudAtAll -> "Speak aloud is set to Notifications only" // 110/1.3
             locked && !speakWhenLocked -> "the phone is locked"
             !headphones && !speakerOk -> "no headphones on, and speaking aloud on the speaker is off"
             else -> null

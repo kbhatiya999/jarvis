@@ -70,6 +70,8 @@ object AgentAndroid {
 private fun startTalkFromBackground(context: Context, o: com.kbhatiya999.jarvis.core.agent.Outcome.Speak): Boolean {
     if (ActiveModeService.running) return false // it refused for a reason (busy, quiet hours, silent): respect it
     if (!Settings(context).activeEnabled) return false
+    if (QuietMode.on(context)) return false // 92/3.34
+    if (!AndroidPlatform.jarvis(context).active.speakAloud.aloudAtAll) return false // 110/1.3
     if (!AppWatcher.isEnabled(context)) return false
     if (context.getSystemService(android.os.PowerManager::class.java)?.isInteractive != true) return false
     val locked = context.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
