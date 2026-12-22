@@ -4,6 +4,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.max
@@ -13,6 +14,7 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.math.tanh
 
 /**
  * 111/1.8 Pure DSP helpers for the on-device voice converter: WAV reading, windowed-sinc resampling,
@@ -303,6 +305,169 @@ internal fun softNormalize(samples: FloatArray, targetPeak: Float = 0.9f, maxGai
     if (peak < 1e-6f) return samples.copyOf()
     val gain = min(maxGain, targetPeak / peak)
     return FloatArray(samples.size) { i -> (samples[i] * gain).coerceIn(-1f, 1f) }
+}
+
+/**
+ * 111/1.10 Warms converted playback audio in pure Kotlin:
+ * 1) One-pole low-pass at ~7 kHz.
+ * 2) Gentle high-shelf of ~-2.5 dB above 3 kHz.
+ * 3) Soft 2:1 compressor with smooth attack/release envelope.
+ * 4) RMS normalisation targeting ~-20 dBFS RMS (approximating ~-18 LUFS), capped at +12 dB gain.
+ * 5) Soft-knee limiter approaching -3 dBFS.
+ */
+internal fun warmPlayback(pcm: FloatArray, rate: Int): FloatArray {
+    if (pcm.isEmpty() || rate <= 0) return pcm.copyOf()
+    val filtered = applyHighShelfDb(applyOnePoleLowPass(pcm, rate, 7000.0), rate, 3000.0, -2.5)
+    val compressed = applySoftCompressor(filtered, rate, thresholdDb = -18.0, ratio = 2.0, kneeDb = 6.0)
+    val leveled = normalizeRms(compressed, targetDbfs = -20.0, maxGainDb = 12.0)
+    return softLimit(leveled, limitDbfs = -3.0, kneeStartDbfs = -6.0)
+}
+
+/** Appends [silenceMs] milliseconds of silence after [pcm] (used as the pause between sentences). */
+internal fun appendSilence(pcm: FloatArray, rate: Int, silenceMs: Int = 250): FloatArray {
+    if (rate <= 0 || silenceMs <= 0) return pcm.copyOf()
+    val pad = (rate.toLong() * silenceMs / 1000L).toInt().coerceAtLeast(0)
+    return pcm.copyOf(pcm.size + pad)
+}
+
+/**
+ * 111/1.10 Generates a gentle, low-volume 150 ms sine lead-in with a raised-cosine envelope
+ * (no click at start or end) for turns whose first sentence is not ready within 400 ms.
+ */
+internal fun generatePreRoll(
+    sampleRate: Int = 24000,
+    durationMs: Int = 150,
+    freqHz: Double = 220.0,
+    amplitude: Float = 0.06f,
+): FloatArray {
+    val count = (sampleRate.toLong() * durationMs / 1000L).toInt().coerceAtLeast(1)
+    val denom = (count - 1).coerceAtLeast(1).toDouble()
+    return FloatArray(count) { i ->
+        val t = i.toDouble() / sampleRate
+        val env = 0.5 * (1.0 - cos(2.0 * PI * i.toDouble() / denom))
+        (sin(2.0 * PI * freqHz * t) * env * amplitude).toFloat()
+    }
+}
+
+private fun applyOnePoleLowPass(input: FloatArray, rate: Int, cutoffHz: Double): FloatArray {
+    if (cutoffHz >= rate * 0.45) return input.copyOf()
+    val alpha = (1.0 - exp(-2.0 * PI * cutoffHz / rate)).toFloat()
+    val out = FloatArray(input.size)
+    var y = input[0]
+    out[0] = y
+    for (i in 1 until input.size) {
+        y += alpha * (input[i] - y)
+        out[i] = y
+    }
+    return out
+}
+
+private fun applyHighShelfDb(input: FloatArray, rate: Int, freqHz: Double, gainDb: Double): FloatArray {
+    if (freqHz >= rate * 0.45) return input.copyOf()
+    val a = 10.0.pow(gainDb / 40.0)
+    val w0 = 2.0 * PI * freqHz / rate
+    val cosW0 = cos(w0)
+    val sinW0 = sin(w0)
+    val alpha = sinW0 / sqrt(2.0) // slope S = 1.0
+    val twoSqrtAAlpha = 2.0 * sqrt(a) * alpha
+
+    val b0 = a * ((a + 1.0) + (a - 1.0) * cosW0 + twoSqrtAAlpha)
+    val b1 = -2.0 * a * ((a - 1.0) + (a + 1.0) * cosW0)
+    val b2 = a * ((a + 1.0) + (a - 1.0) * cosW0 - twoSqrtAAlpha)
+    val a0 = (a + 1.0) - (a - 1.0) * cosW0 + twoSqrtAAlpha
+    val a1 = 2.0 * ((a - 1.0) - (a + 1.0) * cosW0)
+    val a2 = (a + 1.0) - (a - 1.0) * cosW0 - twoSqrtAAlpha
+
+    val nb0 = b0 / a0
+    val nb1 = b1 / a0
+    val nb2 = b2 / a0
+    val na1 = a1 / a0
+    val na2 = a2 / a0
+
+    val out = FloatArray(input.size)
+    var z1 = 0.0
+    var z2 = 0.0
+    for (i in input.indices) {
+        val x = input[i].toDouble()
+        val y = nb0 * x + z1
+        z1 = nb1 * x - na1 * y + z2
+        z2 = nb2 * x - na2 * y
+        out[i] = y.toFloat()
+    }
+    return out
+}
+
+private fun applySoftCompressor(
+    input: FloatArray,
+    rate: Int,
+    thresholdDb: Double,
+    ratio: Double,
+    kneeDb: Double,
+): FloatArray {
+    val attackCoeff = exp(-1.0 / (0.010 * rate))
+    val releaseCoeff = exp(-1.0 / (0.120 * rate))
+    val halfKnee = kneeDb * 0.5
+    val slope = 1.0 / ratio - 1.0
+    var env = 0.0
+    val out = FloatArray(input.size)
+    for (i in input.indices) {
+        val x = input[i].toDouble()
+        val level = abs(x)
+        env = if (level > env) {
+            attackCoeff * env + (1.0 - attackCoeff) * level
+        } else {
+            releaseCoeff * env + (1.0 - releaseCoeff) * level
+        }
+        val gainDb = if (env <= 1e-6) {
+            0.0
+        } else {
+            val envDb = 20.0 * kotlin.math.log10(env)
+            val diff = envDb - thresholdDb
+            when {
+                diff <= -halfKnee -> 0.0
+                diff >= halfKnee -> diff * slope
+                else -> {
+                    val xk = diff + halfKnee
+                    slope * xk * xk / (2.0 * kneeDb)
+                }
+            }
+        }
+        val gain = 10.0.pow(gainDb / 20.0)
+        out[i] = (x * gain).toFloat()
+    }
+    return out
+}
+
+private fun normalizeRms(input: FloatArray, targetDbfs: Double, maxGainDb: Double): FloatArray {
+    var sumSq = 0.0
+    for (s in input) {
+        val d = s.toDouble()
+        sumSq += d * d
+    }
+    val rms = sqrt(sumSq / input.size)
+    if (rms < 1e-6) return input.copyOf()
+    val targetRms = 10.0.pow(targetDbfs / 20.0)
+    val maxGain = 10.0.pow(maxGainDb / 20.0)
+    val gain = min(maxGain, targetRms / rms).toFloat()
+    return FloatArray(input.size) { i -> input[i] * gain }
+}
+
+private fun softLimit(input: FloatArray, limitDbfs: Double, kneeStartDbfs: Double): FloatArray {
+    val limit = 10.0.pow(limitDbfs / 20.0)
+    val kneeStart = 10.0.pow(kneeStartDbfs / 20.0)
+    val headroom = (limit - kneeStart).coerceAtLeast(1e-6)
+    return FloatArray(input.size) { i ->
+        val x = input[i].toDouble()
+        val a = abs(x)
+        val limited = if (a <= kneeStart) {
+            x
+        } else {
+            val over = (a - kneeStart) / headroom
+            val y = kneeStart + headroom * tanh(over)
+            if (x >= 0.0) y else -y
+        }
+        limited.coerceIn(-limit, limit).toFloat()
+    }
 }
 
 internal fun floatToPcm16(samples: FloatArray): ShortArray = ShortArray(samples.size) { i ->
