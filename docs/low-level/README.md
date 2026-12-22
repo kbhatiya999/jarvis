@@ -15,6 +15,7 @@ these pages are a map from a setting to the code. Nothing checks them against th
 | [5 · Look, orbs and phone-only settings](5-look-and-phone.md) | Screen, voice engine, orbs, logs |
 | [6 · Setting index](6-setting-index.md) | Every stored property and each function that reads or writes it (generated) |
 | [7 · Deepen, simplify, remove](7-keep-simplify-remove.md) | What to improve, what to hide, what could go, and the orb panel (a proposal) |
+| [8 · Architecture flaws](8-architecture-flaws.md) | Where the code breaks hexagonal architecture, and what is still open |
 
 "Macro" means what you notice. "Low level" means which function behaves differently.
 
