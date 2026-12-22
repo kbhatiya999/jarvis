@@ -16,6 +16,8 @@ says so. Checked by build only; nothing is removed without your yes. Flaw number
 | D1a | Remove the voice checks "ask first" made dead ([page 10](10-speaking-gates.md)) | A6 | No unreachable check is left | **discussion, then your yes** |
 | D1b | Close the holes: background talk, private items aloud, headphones for messages | A6 | None of them can speak | discussion |
 | D1c | One speak policy in domain code and one way out for every sound | A6 | No path checks sound by itself | discussion |
+| D1d | Remove the branches that cannot run behind the wall ([page 11](11-decision-gates.md)) | A10 | No branch for a flag nobody can change | **discussion, then your yes** |
+| D1e | One routing policy: callers ask, only it reads the settings | A10 | No caller reads `powerful` or the wall to decide | discussion |
 | D2 | Give `NowPicker` its own small input types, with a mapper beside the store | A2 starts | It imports no store, JSON or `SpeakPolicy` | D1c |
 | D3 | A `domain` module with no dependencies; move the speak rule and `NowPicker` into it | A1 starts | The compiler rejects an outward import | D2 |
 | D4 | Write the hard rules once in the domain (vocabulary, allowed writes, limits, privacy); build the skill text from them | A8, A2 | A rule is changed in one place | open: how much of the skill is generated |

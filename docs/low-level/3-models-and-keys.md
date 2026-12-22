@@ -20,7 +20,7 @@ flowchart TD
 |---|---|---|---|
 | **API keys** (several per provider) | `keys_<provider>`, `activekey_<provider>`, secrets `acct_key_*` | More keys from more accounts means fewer "limit reached" stops | `addKey`, `useKey`, `rotateKey`; a Gemini key in use also becomes the voice key (`setGeminiKey`) |
 | **Same account as** | `kgrp_*` | Keys of one account are not rotated to | `keyGroup` |
-| **Run everything on this phone** (locked by a code) | `powerful`, `power_unlocked` | Groq, OpenRouter, NVIDIA may answer; nothing is handed to Gemini | `Memory.usableProviders`, `routeInput.toggle`; a night sort at 2:30 (`nightSortAt`) |
+| **Run everything on this phone** (locked by a code) | `powerful`, `power_unlocked` | Deeper answers and a night sort. It no longer decides which providers may answer ([page 11](11-decision-gates.md)) | `briefNow`, `nightSortAt` (2:30), `routeInput.toggle` when there is no Groq key |
 | Inbox wall | in code, default on | The app only captures; only Gemini writes memory structure | `Memory.wall`: changes the provider set, the model order and which writes are allowed |
 | **Allowed models** (quick / deep) | `chosen_LIGHT`, `chosen_HEAVY` | Which models may answer | `chosen`, `ranked`. With the wall up the pool's order is used instead |
 | **Pin** | `pin_<class>` | That model is tried first | `setPinned` → `ModelRanker.order` |

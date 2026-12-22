@@ -23,6 +23,7 @@ data itself, including ask windows, daily anchors, principles and per-area priva
 | A7 | **Tests pin the text of the code** | At least 41 test files read source files as strings | Moving code to fix the others fails tests although behaviour is the same | Open |
 | A8 | **Skill knowledge is written as database queries** | `SkillParts.kt` (789 lines) states PARA and GTD rules inside Cypher statements sent to Gemini | The domain cannot be read, checked or reused without Neo4j and Gemini | Open |
 | A9 | **One catch-all module, and it leaks** | `core-coach` holds memory, agent, prompts, setup and stage code; `shared` re-exports every module as `api`, so `MemoryScreen` calls `McpOAuth` directly | Nothing stops a screen or adapter from depending on anything | Open |
+| A10 | **Decisions have no shape** | Callers read flags and decide for themselves; about 67 lines branch on a wall that is always on ([page 11](11-decision-gates.md)) | A new rule means finding every caller, and some are missed | Open, to discuss |
 
 ## What counts as the domain
 

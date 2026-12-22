@@ -18,6 +18,7 @@ these pages are a map from a setting to the code. Nothing checks them against th
 | [8 · Architecture flaws](8-architecture-flaws.md) | Where the code breaks hexagonal architecture, and what is still open |
 | [9 · To-do path](9-todo-path.md) | The changes found, in order |
 | [10 · Speaking gates](10-speaking-gates.md) | Why so many checks hold Jarvis back, and the pattern proposed |
+| [11 · Decision gates](11-decision-gates.md) | What "Run everything on this phone" really does, and one shape for decisions |
 
 "Macro" means what you notice. "Low level" means which function behaves differently.
 
