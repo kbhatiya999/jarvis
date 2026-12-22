@@ -37,7 +37,7 @@ job done very well.** It is a proposal. Nothing is removed until you say so. Usa
 | One of the two on-device voices (`DirectVoice`, `MartinVoice`; about 1,850 lines with `RvcDsp`; 80 MB of voice files) | Two ways to do one thing | The one you like less | Pick by ear first |
 | Glossary, essentials editor, free-tiers screen | Explains or arranges settings that would be gone | Little | Medium |
 | Google Home wake automation (about 460 lines) | Taps another app's screens, so it breaks when that app changes | "Hey Google" wake | Only if you don't use it |
-| Source-reading guard tests (a large share of the shared tests) | They pin how code is written, so they resist simplifying | Early warning on rules such as quiet mode | Go through them one by one |
+| Source-reading guard tests (41 files, about 2,600 of 27,800 test lines) | They pin how code is written, so they resist simplifying | Early warning on rules such as quiet mode | Go through them one by one |
 
 **Keep:** the persona. It is why the app is yours. The Gemini hand-off also stays; it is how your memory gets written.
 
