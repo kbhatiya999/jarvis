@@ -7,7 +7,6 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.DocumentsContract
-import android.speech.tts.TextToSpeech
 import com.kbhatiya999.jarvis.core.JarvisLog
 import com.kbhatiya999.jarvis.core.persona.PersonaAudioSpec
 import java.io.File
@@ -15,7 +14,7 @@ import java.io.File
 /**
  * Plan 75 (#32): Persona Audio Vault:
  * 1) SAF local audio folder (`.mp3`, `.ogg`, `.wav`, `.m4a`) with optional `startMs`/`endMs` trim playback.
- * 2) On-device Android `TextToSpeech` tuned with plugin `ttsRate` & `ttsPitch` (e.g. `1.05x` / `1.06x` for `mj`).
+ * 2) Spoken catchphrases routed through [Speaker] with plugin `ttsRate` & `ttsPitch` (e.g. `1.05x` / `1.06x` for `mj`).
  */
 object PersonaAudioVault {
     private const val TAG = "PersonaAudio"
@@ -23,8 +22,6 @@ object PersonaAudioVault {
     private val main = Handler(Looper.getMainLooper())
     private var player: MediaPlayer? = null
     private var stopRunnable: Runnable? = null
-    private var tts: TextToSpeech? = null
-    private var martinActive = false
     private var clipIndex = 0
 
     data class AudioClip(
@@ -115,32 +112,16 @@ object PersonaAudioVault {
     }
 
     private fun speakTts(context: Context, text: String, rate: Float, pitch: Float, onStatus: (String) -> Unit) {
-        if (MartinVoice.enabled(context) && RvcEngine.available(context)) {
-            martinActive = true
-            onStatus("Martin James voice: \"$text\"")
-            MartinVoice.speak(context, text) { ok, note ->
-                martinActive = false
-                onStatus(if (ok) "Martin James voice: \"$text\"" else "Martin James voice fallback ($note): \"$text\"")
-            }
-            return
-        }
-        tts?.shutdown()
-        tts = TextToSpeech(context.applicationContext) { status ->
-            val engine = tts ?: return@TextToSpeech
-            if (status != TextToSpeech.SUCCESS) {
-                onStatus("TTS unavailable on this device.")
-                return@TextToSpeech
-            }
-            engine.setSpeechRate(rate)
-            engine.setPitch(pitch)
-            engine.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build(),
-            )
-            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "persona-audio")
-            onStatus("TTS (${rate}x / ${pitch}x): \"$text\"")
+        onStatus("TTS (${rate}x / ${pitch}x): \"$text\"")
+        Speaker.say(
+            context = context,
+            text = text,
+            rate = rate,
+            pitch = pitch,
+            utteranceId = "persona-audio",
+            usage = AudioAttributes.USAGE_MEDIA,
+        ) { ok, note ->
+            onStatus(if (ok) "Spoke ($note): \"$text\"" else "TTS unavailable or stopped ($note).")
         }
     }
 
@@ -152,10 +133,7 @@ object PersonaAudioVault {
             try { it.release() } catch (_: Exception) {}
         }
         player = null
-        if (martinActive) {
-            martinActive = false
-            MartinVoice.stop()
-        }
+        if (Speaker.active) Speaker.stop()
     }
 
     private fun scanLocalAudio(context: Context, treeUriStr: String): List<AudioClip> = try {

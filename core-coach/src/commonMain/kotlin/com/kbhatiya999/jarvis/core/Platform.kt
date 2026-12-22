@@ -48,3 +48,14 @@ interface AudioIO {
     fun remainingMs(): Long
     fun shutdown()
 }
+
+/**
+ * 111/1.9 Optional capability for an [AudioIO] that speaks from text deltas instead of playing
+ * raw 24 kHz PCM (for example, through an on-device voice converter). Kept separate from [AudioIO]
+ * so existing implementations (including iOS Swift) remain unchanged.
+ */
+interface SpeechFromText {
+    val speaksFromText: Boolean
+    fun speakText(delta: String)
+    fun endOfSpeech()
+}

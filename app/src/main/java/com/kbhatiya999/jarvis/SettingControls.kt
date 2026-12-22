@@ -148,13 +148,22 @@ internal object SettingCatalog {
                 on,
                 last,
                 below = {
-                    Text(
-                        if (filesReady) "Voice files found on this phone."
-                        else "Voice files not found on this phone (voice-rvc).",
-                        color = look.muted,
-                        style = LivingType.small,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
-                    )
+                    var heard by remember { mutableStateOf("") }
+                    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            if (filesReady) "Voice files found on this phone."
+                            else "Voice files not found on this phone (voice-rvc).",
+                            color = look.muted,
+                            style = LivingType.small,
+                        )
+                        AppButton("Hear it now", ButtonKind.Secondary, compact = true) {
+                            heard = "Working… if the Martin James voice is on, the first time loads about 490 MB and can take a while."
+                            Speaker.say(context, "Good morning. Let us pick one clear thing to do next.") { ok, note ->
+                                heard = (if (ok) "Played. " else "Did not play cleanly: ") + note
+                            }
+                        }
+                        if (heard.isNotBlank()) Text(heard, color = look.muted, style = LivingType.small)
+                    }
                 },
             ) {
                 on = it

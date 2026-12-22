@@ -51,7 +51,7 @@ One shell, `app/src/main/java/com/kbhatiya999/jarvis/living/LivingShell.kt`; **C
 
 ## 4. Platform Rules
 
-- **Android (`app/`)** is the active client.
+- **Android (`app/`)** is the active client. Speech output goes through one seam, `Speaker` (`SystemVoice` for Android `TextToSpeech`, `MartinVoice` for the on-device voice converter, and `SpeakerAudio` wrapping `AndroidAudio` for `LiveSession`).
 - **Shared (`shared/commonMain`)** stays pure Kotlin Multiplatform (`:shared:compileKotlinIosArm64` must keep passing; no Android APIs inside `commonMain`).
 - **Core modules (`core-*`, plan 76)** are extracted from `shared/` one at a time as pure KMP modules with the same package names. `:core-persona` (persona plugin contract + `ThemeSpec`) is the first; `:shared` depends on it with `api` and exports it from the iOS framework, so `:shared` stays the one umbrella the apps link. A core module depends on no other project module and has no Compose or Android API.
 - **iOS (`ios/`)** is on hold until Android stabilization is complete.

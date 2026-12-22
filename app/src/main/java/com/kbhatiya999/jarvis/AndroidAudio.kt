@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicLong
  * On the loudspeaker the mic would hear Jarvis and cut it off, so while the mic listens the phone is put on the call audio path ([CallPath]): the communication mode, and Jarvis's voice
  * played as voice-communication audio, which is what the echo canceller needs to subtract it. The path is closed when the mic stops and the last word has been heard.
  */
-class AndroidAudio(private val context: Context) : AudioIO {
+class AndroidAudio(internal val context: Context) : AudioIO {
     private val player = Player(context.applicationContext)
     private var listener: ((ByteArray) -> Unit)? = null
     private var holdsPath = false

@@ -479,6 +479,8 @@ class LiveSession(
     fun playbackRemainingMs(): Long {
         val left = audio.remainingMs()
         if (left <= 0) return 0
+        // 111/1.9: on-device text-to-speech conversion and playback can outlive Gemini's PCM timing.
+        if ((audio as? SpeechFromText)?.speaksFromText == true) return left
         val now = jarvis.platform.nowMillis()
         if (now <= speechEndsAt + HOLD_GRACE_MS) return left
         if (!stuckLogged) { stuckLogged = true; JarvisLog.w(TAG, "the player says $left ms of voice is left, but the voice it was given ended ${(now - speechEndsAt) / 1000} s ago: not holding the mic") }
@@ -648,7 +650,11 @@ class LiveSession(
         }
         content.obj("modelTurn")?.arr("parts")?.forEach { p ->
             if (dropReply || silent || rantMode) return@forEach
-            (p as? JsonObject)?.obj("inlineData")?.str("data")?.takeIf { it.isNotEmpty() }?.let { val pcm = B64.unstd(it); voiceArrived(pcm.size); audio.play(pcm) }
+            (p as? JsonObject)?.obj("inlineData")?.str("data")?.takeIf { it.isNotEmpty() }?.let {
+                val pcm = B64.unstd(it)
+                voiceArrived(pcm.size)
+                if ((audio as? SpeechFromText)?.speaksFromText != true) audio.play(pcm)
+            }
         }
         content.obj("inputTranscription")?.str("text")?.takeIf { it.isNotEmpty() }?.let {
             silent = rantMode // the user is speaking: Jarvis may answer only outside Rant Mode
@@ -678,7 +684,10 @@ class LiveSession(
             jarvisTurn.append(it)
             // Safety net: the model sometimes voices a stage direction instead of staying quiet.
             if (!silent && !rantMode && isPlaceholder(jarvisTurn.toString())) goSilent("placeholder \"${JarvisLog.snippet(jarvisTurn.toString(), 30)}\"")
-            if (!silent && !rantMode) listener.onJarvisText(it)
+            if (!silent && !rantMode) {
+                listener.onJarvisText(it)
+                if (!dropReply) (audio as? SpeechFromText)?.takeIf { s -> s.speaksFromText }?.speakText(it)
+            }
         }
         if (content.bool("interrupted")) {
             JarvisLog.i(TAG, "turn interrupted at ${(jarvis.platform.nowMillis() - talk.startedAt) / 1000} s into the talk")
@@ -695,6 +704,7 @@ class LiveSession(
             dropReply = false
             replying = false
             replyStartedAt = 0
+            (audio as? SpeechFromText)?.endOfSpeech()
             flushRecap()
             listener.onTurnComplete()
         }

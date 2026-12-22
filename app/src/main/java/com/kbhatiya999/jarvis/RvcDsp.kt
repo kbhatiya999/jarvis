@@ -17,7 +17,7 @@ import kotlin.math.sqrt
 /**
  * 111/1.8 Pure DSP helpers for the on-device voice converter: WAV reading, windowed-sinc resampling,
  * 2x linear feature upsampling, YIN f0 tracking, coarse mel pitch quantization, peak normalization,
- * PCM16 conversion, and sentence splitting.
+ * PCM16 conversion.
  */
 internal data class WavData(val samples: FloatArray, val sampleRate: Int)
 
@@ -307,72 +307,6 @@ internal fun softNormalize(samples: FloatArray, targetPeak: Float = 0.9f, maxGai
 
 internal fun floatToPcm16(samples: FloatArray): ShortArray = ShortArray(samples.size) { i ->
     (samples[i].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
-}
-
-/** Splits text into sentences of at most about [maxChars] characters for sequential playback. */
-internal fun splitIntoSentences(text: String, maxChars: Int = 200): List<String> {
-    val cleaned = text.trim().replace(Regex("\\s+"), " ")
-    if (cleaned.isEmpty()) return emptyList()
-    if (cleaned.length <= maxChars) return listOf(cleaned)
-
-    val raw = cleaned.split(Regex("(?<=[.!?])\\s+")).map { it.trim() }.filter { it.isNotEmpty() }
-    val out = ArrayList<String>()
-    val buf = StringBuilder()
-
-    fun flush() {
-        if (buf.isNotEmpty()) {
-            out += buf.toString()
-            buf.clear()
-        }
-    }
-
-    for (sentence in raw) {
-        if (sentence.length <= maxChars) {
-            if (buf.isEmpty()) {
-                buf.append(sentence)
-            } else if (buf.length + 1 + sentence.length <= maxChars) {
-                buf.append(' ').append(sentence)
-            } else {
-                flush()
-                buf.append(sentence)
-            }
-        } else {
-            flush()
-            val words = sentence.split(' ')
-            for (word in words) {
-                if (word.isEmpty()) continue
-                if (buf.isEmpty()) {
-                    if (word.length <= maxChars) {
-                        buf.append(word)
-                    } else {
-                        var start = 0
-                        while (start < word.length) {
-                            val end = min(word.length, start + maxChars)
-                            out += word.substring(start, end)
-                            start = end
-                        }
-                    }
-                } else if (buf.length + 1 + word.length <= maxChars) {
-                    buf.append(' ').append(word)
-                } else {
-                    flush()
-                    if (word.length <= maxChars) {
-                        buf.append(word)
-                    } else {
-                        var start = 0
-                        while (start < word.length) {
-                            val end = min(word.length, start + maxChars)
-                            out += word.substring(start, end)
-                            start = end
-                        }
-                    }
-                }
-            }
-            flush()
-        }
-    }
-    flush()
-    return out
 }
 
 private fun ascii(bytes: ByteArray, offset: Int, len: Int): String =
