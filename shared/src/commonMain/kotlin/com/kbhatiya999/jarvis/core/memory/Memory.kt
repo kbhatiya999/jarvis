@@ -219,7 +219,7 @@ class Memory internal constructor(
     val freeTiers: FreeTierKit = FreeTierKit(
         settings, { jarvis.platform.nowMillis() }, { jarvis.agent.clock.describe(it) },
         connection = Connection(http, "Jarvis") { settings.key(it) }, fake = chatOverride,
-        keyAuth = { p, id, refused -> noteKeyAuthImpl(p, id, refused) },
+        keyAuth = { p, id, refused -> setupSignalsUseCase.noteKeyAuth(p, id, refused) },
         decorate = { inner ->
             RecordingChat(
                 inner, { jarvis.platform.nowMillis() }, callLog,
@@ -283,13 +283,23 @@ class Memory internal constructor(
     fun poolBlocked(ref: ModelRef): String? = freeTiers.llm.whyNot(ref)
 
     /** What the router would do now for a request from [source] (quick side first): for tests and the settings screen's "what would happen". */
-    fun routeFor(source: Source, taskClass: TaskClass = TaskClass.LIGHT): Route = routeForImpl(source, taskClass)
+    fun routeFor(source: Source, taskClass: TaskClass = TaskClass.LIGHT): Route = captureUseCase.routeFor(source, taskClass)
+
+    internal fun input(source: Source, taskClass: TaskClass): RouteInput = captureUseCase.input(source, taskClass)
+
+    internal fun trace(line: String) = captureUseCase.trace(line)
+
+    internal suspend fun askNow(request: String, source: Source): Answer = captureUseCase.askNow(request, source)
+
+    internal fun scheduleTypedCapture() = captureUseCase.scheduleTypedCapture()
+
+    internal suspend fun askOnPhone(text: String, source: Source): Answer = captureUseCase.askOnPhone(text, source)
 
     /**
      * Typed text from the chat. Runs it and, when memory handled it, returns the answer; for [Answer.UseVoice] the caller sends the text to the
      * voice session as before. Never throws.
      */
-    fun askAsync(text: String, threadId: String? = null, done: (Answer) -> Unit) = askAsyncImpl(text, threadId, done)
+    fun askAsync(text: String, threadId: String? = null, done: (Answer) -> Unit) = captureUseCase.askAsync(text, threadId, done)
 
     /** What the request in progress is doing right now (null when none): the chat header shows it. */
     val working = com.kbhatiya999.jarvis.core.Watchable<String?>(null)
@@ -302,14 +312,14 @@ class Memory internal constructor(
     internal val runLock = Mutex()
 
     /** Stops the request in progress. Whatever a tool call already wrote stays (the chat shows each one as "saved"). */
-    fun cancelAsk() = cancelAskImpl()
+    fun cancelAsk() = captureUseCase.cancelAsk()
 
     /**
      * A request in plain words. No classifier: the quick side (a ticked light model) runs it with the skill's contract and decides itself whether it
      * needs the deep side. If it does, the deep side runs it: a ticked heavy model on this phone when "Run everything on this phone" is on, else the
      * Gemini app. A spoken request never waits for the deep side: Jarvis says it will come back, and the answer arrives later.
      */
-    suspend fun ask(request: String, source: Source, voice: VoiceAsk? = null, threadId: String? = voice?.talk?.id): Answer = askImpl(request, source, voice, threadId)
+    suspend fun ask(request: String, source: Source, voice: VoiceAsk? = null, threadId: String? = voice?.talk?.id): Answer = captureUseCase.ask(request, source, voice, threadId)
 
     /** 16/6.3: a voice talk's question being asked: its talk and the owner's own words (the request itself carries more framing). */
     class VoiceAsk(val talk: com.kbhatiya999.jarvis.core.Talk, val words: String)
@@ -327,45 +337,50 @@ class Memory internal constructor(
      * once with [force] (a hand-off). The Capture's id is the thread's id (`captureId`); lines added after it was written go in a later one, `<thread>-<time of its last line>`. The lines are marked had and
      * the thread is marked captured when it is queued, so a restart does not write it twice; a thread the phone was closed on is picked up when the app opens.
      */
-    internal fun captureTypedThreads(force: Boolean = false) = captureTypedThreadsImpl(force)
+    internal fun captureTypedThreads(force: Boolean = false) = captureUseCase.captureTypedThreads(force)
 
     /**
      * Writes the user's own words as a raw Event before any model runs (`by: 'phone'`), so what was said is never lost and the model files FROM
      * it. Returns its id when it landed now; when the graph cannot be reached the write waits in [queue] and the run gets no id. A spoken request
      * captures what the person said (the voice transcript), not the voice model's rewording.
      */
-    internal suspend fun capture(text: String, source: Source, idWhenQueued: Boolean = false, verbatim: Boolean = false): String? = captureImpl(text, source, idWhenQueued, verbatim)
+    internal suspend fun capture(text: String, source: Source, idWhenQueued: Boolean = false, verbatim: Boolean = false): String? = captureUseCase.capture(text, source, idWhenQueued, verbatim)
 
     /**
      * 16/3.1: a talk ended: it goes into the inbox as one `:Capture` ([Inbox]), straight to the graph or into the queue when the graph cannot be
      * reached. A talk where the user said nothing is not captured. Not when the memory feature is off or the graph is not set up.
      */
-    fun captureTalk(talk: com.kbhatiya999.jarvis.core.Talk): Boolean = captureTalkImpl(talk)
+    fun captureTalk(talk: com.kbhatiya999.jarvis.core.Talk): Boolean = captureUseCase.captureTalk(talk)
 
     /**
      * 16/6.2: a talk was captured (written, or queued to be written): it joins the talks waiting for Gemini, and the phone says how many changes
      * wait, in a notification (a tap hands off: [handOffReady]) and as a line in the chat. Not when the setting is off.
      */
-    internal fun changesReady(r: ChangesReady.Ready) = changesReadyImpl(r)
+    internal fun changesReady(r: ChangesReady.Ready) = captureUseCase.changesReady(r)
 
     /**
      * 16/6.2: the "N changes ready" tap (the app is in front): the existing hand-off, to the Gemini app or the web as the Gemini switch says, with
      * Gemini asked to file the waiting talks ([ChangesReady.prompt]). The list is cleared once copied; Gemini finds any waiting Capture itself, so
      * nothing is lost if the prompt is not sent. Returns one line to tell the person.
      */
-    fun handOffReady(interactive: Boolean = true, target: GeminiTarget = GeminiTarget.DEFAULT): String = handOffReadyImpl(interactive, target)
+    fun handOffReady(interactive: Boolean = true, target: GeminiTarget = GeminiTarget.DEFAULT): String = captureUseCase.handOffReady(interactive, target)
 
     /**
      * 15/2.3: a voice talk was cut while the person was speaking (a timer, the network, the phone), so the words of that turn never reached a model or memory. They are written as
      * said, exactly, like any spoken request (the graph, or the queue when it cannot be reached). Not when the memory feature is off.
      */
-    fun keepSaid(words: String) = keepSaidImpl(words)
+    fun keepSaid(words: String) = captureUseCase.keepSaid(words)
+
+    /** Which database the phone reads now: a working set read from another one is stale. Kept eager because [journalEntries] reads it during init. */
+    internal fun connectionKey() = if (settings.connectionMode == ConnectionMode.OAUTH) "mcp:" + settings.mcpUrl else "api:" + settings.neo4jUrl + "/" + settings.neo4jDatabase
 
     /** The working set (the view: the base and the phone's changes), if it was read from the database the phone uses now. */
-    fun currentWorkingSet(): com.kbhatiya999.jarvis.core.memory.local.WorkingSet? = currentWorkingSetImpl()
+    fun currentWorkingSet(): com.kbhatiya999.jarvis.core.memory.local.WorkingSet? = graphSyncUseCase.currentWorkingSet()
 
     /** 21/2.2 The view again, after the base was replaced or the log changed. Nothing without a base (a test that set the view by hand keeps it). */
-    internal fun recomputeView() = recomputeViewImpl()
+    internal fun recomputeView() = graphSyncUseCase.recomputeView()
+
+    internal fun lapseKey(l: PlanReducer.Lapse): String = graphSyncUseCase.lapseKey(l)
 
     /** 30/4.4 The hard deadlines whose planned step is past its window, as of the last view: they are cards on Today and the morning brief asks about a passed one. */
     var lapsedHard: Set<String> = emptySet()
@@ -384,13 +399,13 @@ class Memory internal constructor(
     }
 
     /** A test seam: the base the real records would give (the view follows). */
-    internal fun setBase(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet, syncVersion: Long? = null) = setBaseImpl(ws, syncVersion)
+    internal fun setBase(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet, syncVersion: Long? = null) = graphSyncUseCase.setBase(ws, syncVersion)
 
     /** What the screens' old in-memory patches did, for the wall-off way: the view and the base change together (with no log they are the same). */
-    internal fun patchWs(f: (com.kbhatiya999.jarvis.core.memory.local.WorkingSet) -> com.kbhatiya999.jarvis.core.memory.local.WorkingSet) = patchWsImpl(f)
+    internal fun patchWs(f: (com.kbhatiya999.jarvis.core.memory.local.WorkingSet) -> com.kbhatiya999.jarvis.core.memory.local.WorkingSet) = graphSyncUseCase.patchWs(f)
 
     /** 47/3.2 Patches cached Catalogue entries in place (used after direct !wall mutations). */
-    internal fun patchCatalogue(f: (List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry>) -> List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry>) = patchCatalogueImpl(f)
+    internal fun patchCatalogue(f: (List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry>) -> List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry>) = graphSyncUseCase.patchCatalogue(f)
 
     // ---- 21: the phone's copy, its change log, and the way the log reaches Gemini and the copy is replaced
 
@@ -401,70 +416,78 @@ class Memory internal constructor(
     internal var lastPhoneSendOkAt: Long = 0L
 
     /** 21/4.1 The log changed: the entries go to Gemini about two minutes after the last change (a burst of taps is one write), or at the next [flushQueue]. */
-    internal fun schedulePhoneSend() = schedulePhoneSendImpl()
+    internal fun schedulePhoneSend() = graphSyncUseCase.schedulePhoneSend()
 
     /** 21/4.1 Sends the unsent entries as `PhoneChange` nodes (one write), or keeps them in the outbox when the graph cannot be reached. Returns how many were sent or queued. */
-    suspend fun sendPhoneChanges(): Int = sendPhoneChangesImpl()
+    suspend fun sendPhoneChanges(): Int = graphSyncUseCase.sendPhoneChanges()
+
+    internal fun markQueuedSent() = graphSyncUseCase.markQueuedSent()
+
+    internal fun recordRaised(about: String, answer: String, action: String? = null): String = graphSyncUseCase.recordRaised(about, answer, action)
+
+    internal fun pendingJournalFromLog(): List<JournalEntry> = graphSyncUseCase.pendingJournalFromLog()
 
     /**
      * 21/4.5 The words that ask Gemini to apply the phone's log: [ask.phone] in the skill listens for them. The prompt is the usual hand-off prompt with the count of what waits.
      */
-    fun phoneChangesPrompt(): String = phoneChangesPromptImpl()
+    fun phoneChangesPrompt(): String = graphSyncUseCase.phoneChangesPrompt()
 
     /** 21/4.5 "Check what the phone did": the changes are sent now, and the request goes to the Gemini tray with Gemini opened (the app or the web). Returns one line for the person. */
-    suspend fun checkWhatThePhoneDid(target: GeminiTarget = GeminiTarget.DEFAULT): String = checkWhatThePhoneDidImpl(target)
+    suspend fun checkWhatThePhoneDid(target: GeminiTarget = GeminiTarget.DEFAULT): String = graphSyncUseCase.checkWhatThePhoneDid(target)
 
     /**
      * 21/3.6 Words that go to Gemini as a Capture (a journal entry, a note, shared text) also get an entry in the change log with the Capture's id and the transport CAPTURE: the Journal
      * screen and Today count them as waiting until the Capture's status says Gemini filed them (21/5.2). The Capture is named here, before it is written.
      */
-    internal fun recordCapture(talk: com.kbhatiya999.jarvis.core.Talk, kind: ChangeKind, source: String, target: ChangeTarget, words: String, values: Map<String, String> = emptyMap()) = recordCaptureImpl(talk, kind, source, target, words, values)
+    internal fun recordCapture(talk: com.kbhatiya999.jarvis.core.Talk, kind: ChangeKind, source: String, target: ChangeTarget, words: String, values: Map<String, String> = emptyMap()) = graphSyncUseCase.recordCapture(talk, kind, source, target, words, values)
 
     /** 21/3.7 A reminder set by voice on an exact phone timer: recorded for Gemini (it may offer to file it as a Task). Only behind the wall; otherwise the old paths stand. */
-    fun noteTimedReminder(text: String, atMs: Long) = noteTimedReminderImpl(text, atMs)
+    fun noteTimedReminder(text: String, atMs: Long) = graphSyncUseCase.noteTimedReminder(text, atMs)
 
     /**
      * 21/6.1 "Clean my phone copy": entries Gemini has not been sent (and local ones) are dropped, entries sent and not settled are withdrawn (Gemini is told not to apply them), the exact
      * alarms the phone entries set are cancelled, and the copy is read again from the real records (the base, the catalogue and the journal). Returns what was done in one line.
      */
-    suspend fun cleanPhoneCopy(): String = cleanPhoneCopyImpl()
+    suspend fun cleanPhoneCopy(): String = graphSyncUseCase.cleanPhoneCopy()
 
     /** 21/5.3 Withdraws one change Gemini has not applied (a conflict or an orphan, or one the person no longer wants). */
-    suspend fun withdrawChange(id: String) = withdrawChangeImpl(id)
+    suspend fun withdrawChange(id: String) = graphSyncUseCase.withdrawChange(id)
 
     /** 21/3.1 Takes an unsent entry back (Undo on Today). True when it was still unsent. */
-    fun undoChange(id: String): Boolean = undoChangeImpl(id)
+    fun undoChange(id: String): Boolean = graphSyncUseCase.undoChange(id)
 
     /** Reads the working set again (one read). Keeps the last one when the read fails. Returns the new one, or null. */
-    suspend fun refreshWorkingSet(): com.kbhatiya999.jarvis.core.memory.local.WorkingSet? = refreshWorkingSetImpl()
+    suspend fun refreshWorkingSet(): com.kbhatiya999.jarvis.core.memory.local.WorkingSet? = graphSyncUseCase.refreshWorkingSet()
 
     /** Reads the catalogue again when the copy is older than [Catalogue.MAX_AGE_MS] or from another database. Never throws. */
-    suspend fun refreshCatalogueIfStale(force: Boolean = false) = refreshCatalogueIfStaleImpl(force)
+    suspend fun refreshCatalogueIfStale(force: Boolean = false) = graphSyncUseCase.refreshCatalogueIfStale(force)
 
     /** 31/3.1 Reads the horizon again when it is older than [Horizon.MAX_AGE_MS] or from another database. Read-only, one statement. Never throws. */
-    suspend fun refreshHorizonIfStale(force: Boolean = false) = refreshHorizonIfStaleImpl(force)
-
-    internal var index: com.kbhatiya999.jarvis.core.memory.local.WordIndex? = null
-
-    internal var indexKey: List<Any?> = emptyList()
+    suspend fun refreshHorizonIfStale(force: Boolean = false) = graphSyncUseCase.refreshHorizonIfStale(force)
 
     /**
      * The phone's word search over memory's titles, the working set, the chats and raw words still waiting to be sent. Forgives typos and half
      * words. Private items are left out unless [privateAllowed]. The index is rebuilt only when one of its sources changed.
      */
-    fun searchHere(words: String, privateAllowed: Boolean = true, limit: Int = 8): List<com.kbhatiya999.jarvis.core.memory.local.Hit> = searchHereImpl(words, privateAllowed, limit)
+    fun searchHere(words: String, privateAllowed: Boolean = true, limit: Int = 8): List<com.kbhatiya999.jarvis.core.memory.local.Hit> = localSearchUseCase.searchHere(words, privateAllowed, limit)
 
     /** [searchHere] as plain lines, as the model and the chat's search box read it. */
-    fun searchText(words: String, privateAllowed: Boolean = true): String = searchTextImpl(words, privateAllowed)
+    fun searchText(words: String, privateAllowed: Boolean = true): String = localSearchUseCase.searchText(words, privateAllowed)
 
     /** Reads the working set when the copy is older than [maxAgeMs] (or missing). */
-    suspend fun refreshIfStale(maxAgeMs: Long = 30 * 60_000L) = refreshIfStaleImpl(maxAgeMs)
+    suspend fun refreshIfStale(maxAgeMs: Long = 30 * 60_000L) = localSearchUseCase.refreshIfStale(maxAgeMs)
 
     /**
      * For the voice model's instructions: the planned talks, short, so it can say what is planned next at once. It is a filtered window, not the truth (14/2.3).
      * Null when memory is off or nothing has been read yet. Anything that changes memory goes to the mind (consult_mind, 16/4.2).
      */
-    fun voiceContext(): String? = voiceContextImpl()
+    fun voiceContext(): String? = localSearchUseCase.voiceContext()
+
+    internal fun knownFor(model: ModelRef): String = localSearchUseCase.knownFor(model)
+
+    internal fun profileFromWorkingSet(): Map<String, String>? = localSearchUseCase.profileFromWorkingSet()
+
+    internal fun nowBrief(privateAllowed: Boolean): String? = nowBriefUseCase.build(privateAllowed)
 
     internal val queueFlushUseCase by lazy {
         QueueFlushUseCase(
@@ -486,13 +509,13 @@ class Memory internal constructor(
     }
 
     /** Sends the phone's queued writes when the memory is reachable and set up. Never throws. */
-    suspend fun flushQueue() = flushQueueImpl()
+    suspend fun flushQueue() = queueFlushUseCase.flushQueue()
 
     /** 86/0.2 The daily write that keeps the free database awake; called from the background tick. */
-    suspend fun heartbeat() = heartbeatImpl()
+    suspend fun heartbeat() = queueFlushUseCase.heartbeat()
 
     /** The network came back: send what waited, then run what was deferred. */
-    fun onNetworkBack() = onNetworkBackImpl()
+    fun onNetworkBack() = queueFlushUseCase.onNetworkBack()
 
     /** What one attempt at a request came to: an answer, or the quick side's hand-over to the deep side. */
     internal sealed interface Attempt {
@@ -504,7 +527,26 @@ class Memory internal constructor(
      * Quiet until [localTime] (YYYY-MM-DDTHH:MM, the person's time), asked for in words (typed, or by voice). Returns when it ends, or null when the time cannot be read or is not
      * in the future, and then nothing changes. The next look around is planned again, so the alarm does not sit at a time that is now quiet.
      */
-    fun quietUntilLocal(localTime: String): Long? = quietUntilLocalImpl(localTime)
+    fun quietUntilLocal(localTime: String): Long? = requestRoutingUseCase.quietUntilLocal(localTime)
+
+    internal fun setQuietUntil(localTime: String) = requestRoutingUseCase.setQuietUntil(localTime)
+
+    internal suspend fun attempt(text: String, source: Source, taskClass: TaskClass, kind: RunKind, saved: List<String> = emptyList(), why: String? = null, eventId: String? = null): Attempt =
+        requestRoutingUseCase.attempt(text, source, taskClass, kind, saved, why, eventId)
+
+    internal suspend fun escalate(text: String, source: Source, reason: String, saved: List<String>, eventId: String? = null): Answer =
+        requestRoutingUseCase.escalate(text, source, reason, saved, eventId)
+
+    internal fun fallbackOrder(taskClass: TaskClass, background: Boolean = false): List<ModelRef> =
+        requestRoutingUseCase.fallbackOrder(taskClass, background)
+
+    internal fun noteFailed(model: ModelRef, e: Exception) = requestRoutingUseCase.noteFailed(model, e)
+
+    internal suspend fun runLocal(text: String, source: Source, taskClass: TaskClass, model: ModelRef, kind: RunKind, saved: List<String>, eventId: String? = null): RunResult =
+        requestRoutingUseCase.runLocal(text, source, taskClass, model, kind, saved, eventId)
+
+    internal fun answered(result: RunResult, source: Source, taskClass: TaskClass, model: ModelRef): Answer =
+        requestRoutingUseCase.answered(result, source, taskClass, model)
 
     /** 19/7.4 How the failover waits for a model to come back; tests move the fake clock instead (the library calls it: [FreeTierKit.sleep]). */
     internal var sleep: suspend (Long) -> Unit
@@ -1342,65 +1384,77 @@ class Memory internal constructor(
     }
 
     /** Small Win #9: Active Day Mode (`Office`, `WFH`, `Weekend`) for today's calendar date. */
-    fun currentDayMode(): DayMode = currentDayModeImpl()
+    fun currentDayMode(): DayMode = wakePlanUseCase.currentDayMode()
 
-    fun isDayModeConfirmedToday(): Boolean = isDayModeConfirmedTodayImpl()
+    fun isDayModeConfirmedToday(): Boolean = wakePlanUseCase.isDayModeConfirmedToday()
 
     /** 65/1.2 True once morning wake time has arrived (or morning check-in already fired today). */
-    fun afterMorningWake(): Boolean = afterMorningWakeImpl()
+    fun afterMorningWake(): Boolean = wakePlanUseCase.afterMorningWake()
 
-    fun setDayMode(mode: DayMode): String = setDayModeImpl(mode)
+    fun setDayMode(mode: DayMode): String = wakePlanUseCase.setDayMode(mode)
 
-    fun voiceSetDayMode(raw: String, done: ((String) -> Unit)? = null): String = voiceSetDayModeImpl(raw, done)
+    fun voiceSetDayMode(raw: String, done: ((String) -> Unit)? = null): String = wakePlanUseCase.voiceSetDayMode(raw, done)
 
     /** 42/2.1 Effective daily anchors: local phone edits merged over `Person.anchors` and `Basics.payload.anchors`. */
-    fun effectiveAnchors(): List<Basics.Anchor> = effectiveAnchorsImpl()
+    fun effectiveAnchors(): List<Basics.Anchor> = wakePlanUseCase.effectiveAnchors()
 
     /** 42/2.1 Today's resolved approximate time bands from [effectiveAnchors], `sleepHours`, and `freeFromHour`. */
-    fun resolvedBands(): List<LivingDay.BandWindow> = resolvedBandsImpl()
+    fun resolvedBands(): List<LivingDay.BandWindow> = wakePlanUseCase.resolvedBands()
 
     /**
      * 42/2.1 Persists phone-edited daily [anchors] locally, refreshes wake timers, and syncs to Neo4j respecting the inbox wall:
      * behind the wall it records a `NOTE` + `Capture` for Gemini to set `Person {id: 'me'}.anchors`; when the wall is off it writes `Person {id: 'me'}.anchors` directly.
      */
-    fun savePhoneAnchors(anchors: List<Basics.Anchor>): String = savePhoneAnchorsImpl(anchors)
+    fun savePhoneAnchors(anchors: List<Basics.Anchor>): String = wakePlanUseCase.savePhoneAnchors(anchors)
+
+    internal fun wakeRules(): WakeRules = wakePlanUseCase.wakeRules()
+
+    internal fun todaySlots(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?): List<RoutineSchedule.Slot> = wakePlanUseCase.todaySlots(ws)
+
+    internal fun dayStart(): Long? = livingDayUseCase.dayStart()
+
+    internal fun speakState(senses: Senses?, log: WakeLog): SpeakPolicy.State = livingDayUseCase.speakState(senses, log)
+
+    internal fun derivedRaises(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?): List<Intention> = livingDayUseCase.derivedRaises(ws)
+
+    internal fun gateRules(): Batch.Rules = livingDayUseCase.gateRules()
 
     /** "20:00": the clock time of [ms] on its day (for the words of a readiness check and the day block). */
-    fun hhmmOf(ms: Long): String = hhmmOfImpl(ms)
+    fun hhmmOf(ms: Long): String = livingDayUseCase.hhmmOf(ms)
 
     /** 40/6.1 The day's facts: the anchors of the working set, today's appointments, routine slots with a time and planned steps, the clock and the person's sleep length and free-from hour. Null before anything was read. */
-    fun dayInput(): LivingDay.Input? = dayInputImpl()
+    fun dayInput(): LivingDay.Input? = livingDayUseCase.dayInput()
 
     /** 40/6.1 Today's plan worked out backwards from the anchors ([LivingDay.build]), or null before anything was read. */
-    fun dayPlan(): LivingDay.Plan? = dayPlanImpl()
+    fun dayPlan(): LivingDay.Plan? = livingDayUseCase.dayPlan()
 
     /** 40/6.1 The answer to "what if X runs late / starts at HH:MM?": one plain sentence, today only. Reads nothing, writes nothing, picks no date. [toText] is a 24-hour "HH:MM" or empty; [lateBy] minutes or null. */
-    fun dayRipple(what: String, lateBy: Int?, toText: String?): String = dayRippleImpl(what, lateBy, toText)
+    fun dayRipple(what: String, lateBy: Int?, toText: String?): String = livingDayUseCase.dayRipple(what, lateBy, toText)
 
     /** 40/6.2 The readiness checks Today shows: the check's time has come (the lead before the prerequisites are due), it has not started and was not answered "ready". */
-    fun readyCards(): List<ReadyChecks.Source> = readyCardsImpl()
+    fun readyCards(): List<ReadyChecks.Source> = livingDayUseCase.readyCards()
 
     /** 40/6.2 "Ready": the person's own answer, kept on this phone for today. Changes nothing in the graph. */
-    fun ackReady(s: ReadyChecks.Source) = ackReadyImpl(s)
+    fun ackReady(s: ReadyChecks.Source) = livingDayUseCase.ackReady(s)
 
     /** 40/4.1 The ask windows in force: the graph's (read-only, written by Gemini from what the person said) when it has any, else the local fallback of the speak-up page, else none. */
-    fun effectiveAsks(): AskWindows.Windows = effectiveAsksImpl()
+    fun effectiveAsks(): AskWindows.Windows = livingDayUseCase.effectiveAsks()
 
     /** 65/1.2 Current AskWindow status (`Active` / `Quiet` / `None`) for the `Today` screen badge. */
-    fun askWindowStatus(): AskWindows.Status = askWindowStatusImpl()
+    fun askWindowStatus(): AskWindows.Status = livingDayUseCase.askWindowStatus()
 
     @kotlin.concurrent.Volatile
     var lastHandOffSyncVersion: Long? = null
         internal set
 
     /** Small Win #3: Reads current `PhoneSync.version` directly from Neo4j without pulling the full WorkingSet. */
-    suspend fun readPhoneSyncVersion(): Long? = readPhoneSyncVersionImpl()
+    suspend fun readPhoneSyncVersion(): Long? = livingDayUseCase.readPhoneSyncVersion()
 
     /** Small Win #3: Polls `PhoneSync.version` every [pollEveryMs] (up to [timeoutMs]); when bumped above baseline, refreshes memory & returns true. */
-    suspend fun awaitSyncBumpAndRefresh(timeoutMs: Long = 120_000L, pollEveryMs: Long = 2_000L): Boolean = awaitSyncBumpAndRefreshImpl(timeoutMs, pollEveryMs)
+    suspend fun awaitSyncBumpAndRefresh(timeoutMs: Long = 120_000L, pollEveryMs: Long = 2_000L): Boolean = livingDayUseCase.awaitSyncBumpAndRefresh(timeoutMs, pollEveryMs)
 
     /** 30/4.3 Marks that the person started a hand-off to Gemini now (their own tap or words): the notices it brings are posted, and what had joined the Gemini card is cleared by it. */
-    internal fun handOffStarted() = handOffStartedImpl()
+    internal fun handOffStarted() = livingDayUseCase.handOffStarted()
 
     /**
      * 30/3.1 Every unprompted notification that is not a talk asks here before it is posted ("N changes ready", "Open Gemini", a helper notice, an answer that arrived late, a deeper answer): the gate decides,
@@ -1409,10 +1463,10 @@ class Memory internal constructor(
      */
     fun admit(origin: SpeakPolicy.Origin, id: String = origin.name.lowercase().replace('_', '-'), title: String = id): SpeakPolicy.Decision =
         // 107/1.1 Payment mode: nothing is posted
-        if (settings.paymentMode) SpeakPolicy.Decision.Drop("payment mode") else admitImpl(origin, id, title)
+        if (settings.paymentMode) SpeakPolicy.Decision.Drop("payment mode") else livingDayUseCase.admit(origin, id, title)
 
     /** 30/3.2 The exact timer said its reminder: a ledger row, so the day's list of what was raised is complete and the same step is not raised again by the planner. A timer is the person's own: it is never refused or counted in the budget. */
-    internal fun recordTimerSaid(aboutId: String?, text: String, atMs: Long, timerId: String) = recordTimerSaidImpl(aboutId, text, atMs, timerId)
+    internal fun recordTimerSaid(aboutId: String?, text: String, atMs: Long, timerId: String) = livingDayUseCase.recordTimerSaid(aboutId, text, atMs, timerId)
 
     // ---- 30/4 and 30/5: the cards, the Gemini backlog, the morning and the sort time
 
@@ -1600,32 +1654,36 @@ class Memory internal constructor(
     fun queueView(): QueueView.View = queueViewImpl()
 
     /** 78/1.3 Setup steps that were ready and now need doing again (a refused sign-in or key, another Gemini account). */
-    fun setupExpired(): List<com.kbhatiya999.jarvis.core.setup.ExpiredStep> = setupExpiredImpl()
+    fun setupExpired(): List<com.kbhatiya999.jarvis.core.setup.ExpiredStep> = setupSignalsUseCase.setupExpired()
 
     /** 78/1.3 Tells the setup registry that something refused a sign-in, a key or an account. */
-    fun reportSetupEvent(event: com.kbhatiya999.jarvis.core.setup.ReAuthEvent) = reportSetupEventImpl(event)
+    fun reportSetupEvent(event: com.kbhatiya999.jarvis.core.setup.ReAuthEvent) = setupSignalsUseCase.reportSetupEvent(event)
 
     /** 78/1.3 A setup step is ready again. */
-    fun markSetupStepOk(stepId: String) = markSetupStepOkImpl(stepId)
+    fun markSetupStepOk(stepId: String) = setupSignalsUseCase.markSetupStepOk(stepId)
+
+    internal fun noteKeyAuth(p: Provider, keyId: String, refused: Boolean) = setupSignalsUseCase.noteKeyAuth(p, keyId, refused)
 
     /** 67/2 One-tap queue hygiene action on `QueueStrip` when local count > 0 while remote unsettled count is 0. */
-    fun clearSyncedQueue() = clearSyncedQueueImpl()
+    fun clearSyncedQueue() = handOverBacklogUseCase.clearSyncedQueue()
 
     /** Small Win #9 / Quick Win Patch: Syncs `AttentionPacer` deadline fingerprints, cancels stale pre-nudge alarms, and refreshes wake timers on `PhoneSync` shifts. */
     internal fun reconcileDeadlineShifts(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet,
-        forcePlan: Boolean = false,) = reconcileDeadlineShiftsImpl(ws, forcePlan)
+        forcePlan: Boolean = false,) = handOverBacklogUseCase.reconcileDeadlineShifts(ws, forcePlan)
 
     /** Retries local writes set aside in [WriteQueue.FAILED] by moving them back to the outbox and flushing. */
-    suspend fun retryFailedWrites(): Int = retryFailedWritesImpl()
+    suspend fun retryFailedWrites(): Int = handOverBacklogUseCase.retryFailedWrites()
 
     /** Discards local writes set aside in [WriteQueue.FAILED]. */
-    suspend fun dismissFailedWrites(): Int = dismissFailedWritesImpl()
+    suspend fun dismissFailedWrites(): Int = handOverBacklogUseCase.dismissFailedWrites()
+
+    internal fun legacyBasicsNeeded(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet): Boolean = handOverBacklogUseCase.legacyBasicsNeeded(ws)
 
     /** 38/2.2 Something would go out with Hand over: what the card counts, the unsorted, the unsorted journal, or Basics that are due (the tab's button says "Open Gemini" when this is false). */
-    fun toHandOver(): Boolean = toHandOverImpl()
+    fun toHandOver(): Boolean = handOverBacklogUseCase.toHandOver()
 
     /** 38/2.1 How many of the phone's changes Gemini must apply ([PhoneChange.forGemini]): the one number the card, the hand-over and its request use. */
-    fun phoneChangesWaiting(): Int = phoneChangesWaitingImpl()
+    fun phoneChangesWaiting(): Int = handOverBacklogUseCase.phoneChangesWaiting()
 
     /**
      * 38/2.2 The one button of the Gemini tab: **everything that needs sorting goes in one hand-off, with no Queue first.** In this order: (1) the phone's changes are written to the graph (awaited: when that fails
@@ -1634,26 +1692,40 @@ class Memory internal constructor(
      * tray come after. They go out as one bundle ([copyWaiting]); what does not fit ([Offload.BUNDLE_MAX_ITEMS]) stays in the tray and the line names it. Not interactive: only queued and the tab is offered
      * (36/3.1). The person started it, so what it brings (Open Gemini, the helper's notices) is posted. Returns one line to tell them.
      */
-    suspend fun handOffBacklog(target: GeminiTarget = GeminiTarget.DEFAULT, interactive: Boolean = true, copyOnly: Boolean = false, autoReturn: Boolean = false): String = handOffBacklogImpl(target, interactive, copyOnly, autoReturn)
+    suspend fun handOffBacklog(target: GeminiTarget = GeminiTarget.DEFAULT, interactive: Boolean = true, copyOnly: Boolean = false, autoReturn: Boolean = false): String = handOverBacklogUseCase.handOffBacklog(target, interactive, copyOnly, autoReturn)
 
     /**
      * 30/4.3 The one quiet notification a day about what waits for Gemini, at the sort time (the evening wake). Not posted when nothing waits, when it was posted today already (or refused: the gate may keep
      * it for the digest), or when the person turned "N changes ready" off. Its tap is [handOffBacklog]. True when it was posted.
      */
-    internal fun dailyNotice(): Boolean = dailyNoticeImpl()
+    internal fun dailyNotice(): Boolean = attentionUseCase.dailyNotice()
 
-    /**
-     * 30/5.1 The phone was unlocked ([ACTION_USER_PRESENT] on Android). The first unlock after the quiet window, once a day, is the morning: it wakes Jarvis for the brief (the gate and the batch decide whether
-     * and how it is said). A second unlock the same day, an unlock in the quiet window, or one with speaking up off does nothing. Returns true when it started the morning.
-     */
     /**
      * 30/5.1 + 42/1.1 The phone was unlocked (`ACTION_USER_PRESENT` / interactive check on Android). Inside the morning band and outside quiet hours, once a day, it schedules the Morning Check-in in +3 s
      * using a short [MORNING_PENDING_MS] debounce without burning [MemorySettings.morningDay] before actual delivery.
      */
-    fun onUnlocked(): Boolean = onUnlockedImpl()
+    fun onUnlocked(): Boolean = attentionUseCase.onUnlocked()
 
     /** 42/1.1 + 42/3.3 Marks today's Morning Check-in as delivered once speech starts or its fallback notification is posted. */
-    fun markMorningDelivered() = markMorningDeliveredImpl()
+    fun markMorningDelivered() = attentionUseCase.markMorningDelivered()
+
+    internal fun markBandEndDelivered(tag: String?) = attentionUseCase.markBandEndDelivered(tag)
+
+    internal fun isMorningTalk(o: com.kbhatiya999.jarvis.core.agent.Outcome.Speak): Boolean = attentionUseCase.isMorningTalk(o)
+
+    internal fun onProactiveDelivered(o: com.kbhatiya999.jarvis.core.agent.Outcome.Speak) = attentionUseCase.onProactiveDelivered(o)
+
+    internal fun bandEndCheckIn(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?): BandEnd.CheckIn? = attentionUseCase.bandEndCheckIn(ws)
+
+    internal fun morningCandidates(ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> = attentionUseCase.morningCandidates(ws)
+
+    internal fun selectAttentionPick(
+        ws: com.kbhatiya999.jarvis.core.memory.local.WorkingSet?,
+        state: SpeakPolicy.State,
+        slots: List<RoutineSchedule.Slot> = todaySlots(ws),
+        kindFilter: String? = null,
+        forced: Boolean = false,
+    ): AttentionItem? = attentionUseCase.selectAttentionPick(ws, state, slots, kindFilter, forced)
 
     /** 57/1.2 Snapshot of state burned at the end of [wakeNow] / [onProactiveDelivered] so mid-speech audio-focus loss can revert it cleanly. */
     internal data class WakeBurn(
@@ -1681,7 +1753,7 @@ class Memory internal constructor(
     internal var attentionActionTaken: Boolean = false
 
     /** Quick Fix Patch: Marks that a real write/capture/dispatch tool ran during the active attention pitch. */
-    fun markAttentionAction() = markAttentionActionImpl()
+    fun markAttentionAction() = attentionUseCase.markAttentionAction()
 
     /** What a "Hey Jarvis" from a Home routine opens with: the words for the voice session's instructions and its first cue. */
     class RoutineOpening(val instructions: String, val cue: String)
@@ -1691,37 +1763,37 @@ class Memory internal constructor(
      * one of the day opens with the morning brief (at most [Batch.Rules.maxSpoken] things: the urgent steps, the passed deadline asked once, the day's routine slots, the digest, or an unplanned-morning prompt).
      * Every item the opening mentions is marked answered in the ledger, so none of them is raised again. Nothing here asks a model.
      */
-    fun routineOpening(): RoutineOpening? = routineOpeningImpl()
+    fun routineOpening(): RoutineOpening? = attentionUseCase.routineOpening()
 
     /** Arms the one wake timer for the next look around (or cancels it when speaking up is off). Cheap: no reads. */
-    fun planNextWake() = planNextWakeImpl()
+    fun planNextWake() = attentionUseCase.planNextWake()
 
     /** Plan 59: Triggers an immediate `FLOOR` wake through [Agent.fire] for ADB/manual verification of live attention pitches. */
-    fun triggerAttentionNow(kindFilter: String? = null) = triggerAttentionNowImpl(kindFilter)
+    fun triggerAttentionNow(kindFilter: String? = null) = attentionUseCase.triggerAttentionNow(kindFilter)
 
     /** Small Win #5: Returns all non-converted [AttentionItem]s sorted by weight DESC, dueMs ASC, and title ASC for `ReviewScreen`. */
-    fun readinessItems(): List<AttentionItem> = readinessItemsImpl()
+    fun readinessItems(): List<AttentionItem> = attentionUseCase.readinessItems()
 
     /** Quick Win: Returns >7d unlinked `audit_mark: 'review'|'ungrounded'` clarify items suppressed from voice wakes. */
-    fun staleClarifyItems(): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> = staleClarifyItemsImpl()
+    fun staleClarifyItems(): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> = attentionUseCase.staleClarifyItems()
 
     /** Plan 66 (`66/1.2`): Official PARA + Horizon 2 Areas of Focus diagnostic (pure facts, zero synthetic status labels). */
-    fun areaHealth(): AreaHealth.Report = areaHealthImpl()
+    fun areaHealth(): AreaHealth.Report = attentionUseCase.areaHealth()
 
     /** Plan 66 (`66/1.3`): 3-stage GTD Weekly Review summary (Get Clear -> Get Current -> Get Creative). */
-    fun weeklyReviewStages(): WeeklyReviewStages.Report = weeklyReviewStagesImpl()
+    fun weeklyReviewStages(): WeeklyReviewStages.Report = attentionUseCase.weeklyReviewStages()
 
     /** 65/1.1 Returns active undated (`due_kind = 'none'`) tasks whose `next_nudge_at` is >48h overdue, kept out of `Now`/`Today` and surfaced in `Review`. */
-    fun staleUndatedNudges(): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> = staleUndatedNudgesImpl()
+    fun staleUndatedNudges(): List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry> = attentionUseCase.staleUndatedNudges()
 
     /** Quick Win: Dispatches an atomic `@jarvis` archive pass for stale ungrounded items with `autoReturn = true`. */
-    fun archiveStaleItems(items: List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry>): String = archiveStaleItemsImpl(items)
+    fun archiveStaleItems(items: List<com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry>): String = attentionUseCase.archiveStaleItems(items)
 
     /** Small Win #5 + #7: Composes a `@jarvis` update for complex/nuanced [item], marks converted, and launches Chrome with `autoReturn = true`. */
-    fun dispatchAttentionFix(item: AttentionItem, decision: String): String = dispatchAttentionFixImpl(item, decision)
+    fun dispatchAttentionFix(item: AttentionItem, decision: String): String = attentionUseCase.dispatchAttentionFix(item, decision)
 
     /** Small Win #7 + Quick Win Patch: Dispatches deterministic `essential` button taps in `ReviewScreen` safely through Gemini (`autoReturn = true`, respecting `inboxWall`). */
-    suspend fun dispatchDirectEssential(item: AttentionItem, essential: Boolean): String = dispatchDirectEssentialImpl(item, essential)
+    suspend fun dispatchDirectEssential(item: AttentionItem, essential: Boolean): String = attentionUseCase.dispatchDirectEssential(item, essential)
 
     /** Large Win #1: Executes allowlisted single-node scalar updates via Tier A direct Cypher (`<1s`, zero Chrome), falling back to Tier B Chrome handover when needed. */
     fun voiceSetItemField(itemQuery: String,
@@ -1732,7 +1804,7 @@ class Memory internal constructor(
         dueAtStr: String,
         horizonStr: String = "",
         statusStr: String = "",
-        done: (String) -> Unit,) = voiceSetItemFieldImpl(itemQuery, essentialStr, winStartStr, winEndStr, prepLeadStr, dueAtStr, horizonStr, statusStr, done)
+        done: (String) -> Unit,) = voiceEditUseCase.voiceSetItemField(itemQuery, essentialStr, winStartStr, winEndStr, prepLeadStr, dueAtStr, horizonStr, statusStr, done)
 
     /**
      * Large Win #1 (Tiered inboxWall): Patches local phone caches immediately (`< 5 ms`), cancels stale alarms on deadline moves,
@@ -1746,10 +1818,10 @@ class Memory internal constructor(
         pacerKey: String?,
         spec: DirectKnob.Spec,
         fromVoice: Boolean = false,
-        onVoiceReady: ((String) -> Unit)? = null,): String = applyDirectKnobUpdateImpl(itemId, title, code, kind, pacerKey, spec, fromVoice, onVoiceReady)
+        onVoiceReady: ((String) -> Unit)? = null,): String = voiceEditUseCase.applyDirectKnobUpdate(itemId, title, code, kind, pacerKey, spec, fromVoice, onVoiceReady)
 
     /** Small Win #5: Launches a live voice coaching turn directly on [item] when tapped from `ReviewScreen`. */
-    fun pitchAttentionByVoice(item: AttentionItem): String = pitchAttentionByVoiceImpl(item)
+    fun pitchAttentionByVoice(item: AttentionItem): String = voiceEditUseCase.pitchAttentionByVoice(item)
 
     /**
      * Jarvis woke on its own: it reads what it knows again, checks it may speak, makes sure a planned talk still stands (Gemini may have moved it),
@@ -1863,29 +1935,29 @@ class Memory internal constructor(
     }
 
     /** Why a journal entry cannot be written now (the memory is not connected), or null. Checked at once, before anything asynchronous, so a caller can answer without waiting. */
-    fun journalBlocker(): String? = journalBlockerImpl()
+    fun journalBlocker(): String? = journalUseCase.blocker()
 
     /**
      * Writes one journal entry, no model: the person's own words with the phone's clock, through the skill's own `shape.journal` ([Templates]). Secret-shaped words are not kept (as in
      * [com.kbhatiya999.jarvis.core.memory.local.SaidWords]). The same words twice within two minutes are one entry (a voice model may call the tool twice). An unreachable memory keeps the
      * entry in the outbox, and the screen shows it as waiting. [visibility] is `private`, or `vault` (typed in the Journal screen only). Sorting is Gemini's, never the phone's.
      */
-    suspend fun journal(text: String, mood: List<String> = emptyList(), visibility: String = "private", source: String = "app"): JournalResult = journalImpl(text, mood, visibility, source)
+    suspend fun journal(text: String, mood: List<String> = emptyList(), visibility: String = "private", source: String = "app"): JournalResult = journalUseCase.write(text, mood, visibility, source)
 
     /** Reads the journal again (one read, no model). Keeps what the screen shows when the read fails. True when it was read. */
-    suspend fun refreshJournal(): Boolean = refreshJournalImpl()
+    suspend fun refreshJournal(): Boolean = journalUseCase.refresh()
 
     /** The Journal screen opened: read again when what it shows is more than five minutes old (or was never read). */
-    fun journalOpened() = journalOpenedImpl()
+    fun journalOpened() = journalUseCase.opened()
 
     /**
      * Deletes an entry (the owner asked, and confirmed in the screen). An entry still waiting in the outbox never reached the graph: it is only taken out of the outbox. Otherwise the
      * entry and its mood readings go (what Gemini made from it stays, its link goes); an unreachable memory keeps the deletion waiting and the screen hides the entry meanwhile.
      */
-    suspend fun deleteJournal(id: String): JournalResult = deleteJournalImpl(id)
+    suspend fun deleteJournal(id: String): JournalResult = journalUseCase.delete(id)
 
     /** "Sort the journal in Gemini": the request waits in the tray with the rest and is copied for the Gemini app. Sorting the journal is the Gemini skill's job alone. */
-    fun sortJournalInGemini(open: Boolean = true): String = sortJournalInGeminiImpl(open)
+    fun sortJournalInGemini(open: Boolean = true): String = journalUseCase.sortInGemini(open)
 
     internal val VOICE_OPS = setOf(ReorgRequest.Op.TERMINATE, ReorgRequest.Op.RETIRE, ReorgRequest.Op.PAUSE, ReorgRequest.Op.RESUME, ReorgRequest.Op.CONVERT, ReorgRequest.Op.MOVE, ReorgRequest.Op.MERGE_AREA, ReorgRequest.Op.RENAME, ReorgRequest.Op.UNDO)
 
@@ -1894,7 +1966,7 @@ class Memory internal constructor(
 
     /** 86/3.1 The item the voice is pointing at; the screen scrolls to it, tints it and then clears this. */
     val pointAt = com.kbhatiya999.jarvis.core.Watchable<String?>(null)
-    fun pointItem(queryOrId: String): Boolean = pointItemImpl(queryOrId)
+    fun pointItem(queryOrId: String): Boolean = navigationUseCase.pointItem(queryOrId)
 
     /** 86/3.2 Choices the voice offered; a screen shows them and sends the tapped one back into the talk. */
     val choices = com.kbhatiya999.jarvis.core.Watchable<VoiceChoices?>(null)
@@ -1904,19 +1976,19 @@ class Memory internal constructor(
     internal var screenRequestId = 0L
 
     /** Asks the app to show [name] (chat, today, journal, settings, an item code, or "item"). False when unknown. */
-    fun showScreen(name: String, item: String? = null): Boolean = showScreenImpl(name, item)
+    fun showScreen(name: String, item: String? = null): Boolean = navigationUseCase.showScreen(name, item)
 
     /** 47/3.1 Resolves [queryOrId] via voice/planning code + title lookup and opens the nested Item detail screen. */
-    fun showItem(queryOrId: String): Boolean = showItemImpl(queryOrId)
+    fun showItem(queryOrId: String): Boolean = navigationUseCase.showItem(queryOrId)
 
     /**
      * 31/5.5 The `reorganise` tool (voice, and the edit lane that shares it). 40/1.1: the person already said it, so it is **queued at once** through [askGeminiToReorganise], like the old Queue button, with no
      * sheet and no second yes. It checks that the op fits the item (from the phone's own copy) and, when a word it needs is missing (a new name, an area, a date, a kind), asks for that in words instead of guessing.
      * Returns what to tell them.
      */
-    internal fun reorganiseByVoice(opWord: String, id: String, to: String, candidates: Map<String, Candidate> = emptyMap()): String = reorganiseByVoiceImpl(opWord, id, to, candidates)
+    internal fun reorganiseByVoice(opWord: String, id: String, to: String, candidates: Map<String, Candidate> = emptyMap()): String = navigationUseCase.reorganiseByVoice(opWord, id, to, candidates)
 
-    fun screenRequestHandled(request: ScreenRequest) = screenRequestHandledImpl(request)
+    fun screenRequestHandled(request: ScreenRequest) = navigationUseCase.screenRequestHandled(request)
 
     // ---- the voice model's function
 
@@ -2221,49 +2293,49 @@ class Memory internal constructor(
 
 
     /** Builds a live view of one item (from projected Catalogue + WorkingSet overlay) for [ItemDetailScreen]. */
-    fun itemDetail(id: String): ItemDetail? = itemDetailImpl(id)
+    fun itemDetail(id: String): ItemDetail? = itemMutationsUseCase.itemDetail(id)
 
 
     /** 47/3.1 Loads merged Neo4j `:Event` history (without raw `was` blobs) + local unsettled [PhoneChange]/[QueuedWrite] timeline. */
-    suspend fun loadItemHistory(id: String): List<ItemHistory.Entry> = loadItemHistoryImpl(id)
+    suspend fun loadItemHistory(id: String): List<ItemHistory.Entry> = itemMutationsUseCase.loadItemHistory(id)
 
 
     /** Convenience wrapper for `setHorizon` used by [ItemDetailScreen]. */
-    suspend fun setItemHorizon(id: String, horizon: String, band: String? = null): EditNowResult = setItemHorizonImpl(id, horizon, band)
+    suspend fun setItemHorizon(id: String, horizon: String, band: String? = null): EditNowResult = itemMutationsUseCase.setItemHorizon(id, horizon, band)
 
     /** 47/3.2 Updates planned reminder/nudge (`atMs == null` clears it) for item [id]. */
-    suspend fun setItemNudge(id: String, atMs: Long?): EditNowResult = setItemNudgeImpl(id, atMs)
+    suspend fun setItemNudge(id: String, atMs: Long?): EditNowResult = itemMutationsUseCase.setItemNudge(id, atMs)
 
 
     /** 47/3.2 + 67/1.2 Sets GTD context (`desk | home | calls | anywhere`) on item [id], using Tier A direct Cypher when eligible behind `inboxWall`. */
-    suspend fun setItemFit(id: String, fit: String): EditNowResult = setItemFitImpl(id, fit)
+    suspend fun setItemFit(id: String, fit: String): EditNowResult = itemMutationsUseCase.setItemFit(id, fit)
 
 
     /** 67/1.2 Tier A atomic Area review stamp (`:Area.reviewed_at` + `:PhoneChange {status: 'applied'}` + `PhoneSync` bump). */
-    suspend fun markAreaReviewed(areaId: String, source: String = "review"): EditNowResult = markAreaReviewedImpl(areaId, source)
+    suspend fun markAreaReviewed(areaId: String, source: String = "review"): EditNowResult = itemMutationsUseCase.markAreaReviewed(areaId, source)
 
 
     /** 47/3.2 Updates due date/firmness (`due_kind = hard|soft|none`) or Appointment `starts_at`/`ends_at`. */
-    suspend fun setItemDue(id: String, dueMs: Long?, dueKind: String, endMs: Long? = null): EditNowResult = setItemDueImpl(id, dueMs, dueKind, endMs)
+    suspend fun setItemDue(id: String, dueMs: Long?, dueKind: String, endMs: Long? = null): EditNowResult = itemMutationsUseCase.setItemDue(id, dueMs, dueKind, endMs)
 
 
     /** 47/3.2 Marks [id] as GTD Waiting For (`waiting_on` + optional `wake_at` follow-up). */
-    suspend fun waitForItem(id: String, waitingOn: String, wakeMs: Long? = null): EditNowResult = waitForItemImpl(id, waitingOn, wakeMs)
+    suspend fun waitForItem(id: String, waitingOn: String, wakeMs: Long? = null): EditNowResult = itemMutationsUseCase.waitForItem(id, waitingOn, wakeMs)
 
 
     /** 47/3.2 Pauses [id] until [wakeMs]. */
-    suspend fun pauseItem(id: String, wakeMs: Long): EditNowResult = pauseItemImpl(id, wakeMs)
+    suspend fun pauseItem(id: String, wakeMs: Long): EditNowResult = itemMutationsUseCase.pauseItem(id, wakeMs)
 
 
     /** 47/3.2 Resumes a paused/waiting item back to active. */
-    suspend fun resumeItem(id: String): EditNowResult = resumeItemImpl(id)
+    suspend fun resumeItem(id: String): EditNowResult = itemMutationsUseCase.resumeItem(id)
 
 
     /** 47/3.2 Adds a child next-action Task under [projectId] with immediate local projection and atomic `:Counter` allocation when `!wall`. */
     suspend fun addProjectNextAction(projectId: String,
         title: String,
         band: String? = null,
-        fit: String? = null,): EditNowResult = addProjectNextActionImpl(projectId, title, band, fit)
+        fit: String? = null,): EditNowResult = itemMutationsUseCase.addProjectNextAction(projectId, title, band, fit)
 
     // ---- 84/6.1 Living world UI phone-data bridges ----
 
@@ -2311,15 +2383,15 @@ class Memory internal constructor(
     /** 86/1.2 The voice moves an appointment by title and a said date. Returns what to tell the person. */
     fun voiceMoveAppointment(title: String, whenSaid: String): Pair<Boolean, String> = voiceMoveAppointmentImpl(title, whenSaid)
 
-    // 87/0.2 and 87/0.3 the v2 writes (V2Ops.kt)
-    fun v2Clarify(itemId: String, title: String, how: V2Clarify, said: Boolean): Boolean = v2ClarifyImpl(itemId, title, how, said)
-    fun v2SetTickler(id: String, title: String, dateIso: String?) = v2SetImpl(id, title, tickler = dateIso, setTickler = true)
-    fun v2SetFocus(id: String, title: String, on: Boolean) = v2SetImpl(id, title, focus = on)
-    fun v2Unschedule(id: String, title: String) = v2SetImpl(id, title, unschedule = true)
-    fun v2AddNote(folderId: String, title: String, body: String?, url: String?) = v2AddNoteImpl(folderId, title, body, url)
-    fun v2SetHorizon(level: Int, text: String) = v2SetHorizonImpl(level, text)
-    fun v2Para(id: String, title: String, kind: String, op: String, values: Map<String, String>, why: String) = v2ParaImpl(id, title, kind, op, values, why)
-    fun v2Pending(id: String): String? = v2PendingImpl(id)
+    // 87/0.2 and 87/0.3 the v2 writes (V2GtdUseCase.kt)
+    fun v2Clarify(itemId: String, title: String, how: V2Clarify, said: Boolean): Boolean = v2GtdUseCase.clarify(itemId, title, how, said)
+    fun v2SetTickler(id: String, title: String, dateIso: String?) = v2GtdUseCase.set(id, title, tickler = dateIso, setTickler = true)
+    fun v2SetFocus(id: String, title: String, on: Boolean) = v2GtdUseCase.set(id, title, focus = on)
+    fun v2Unschedule(id: String, title: String) = v2GtdUseCase.set(id, title, unschedule = true)
+    fun v2AddNote(folderId: String, title: String, body: String?, url: String?) = v2GtdUseCase.addNote(folderId, title, body, url)
+    fun v2SetHorizon(level: Int, text: String) = v2GtdUseCase.setHorizon(level, text)
+    fun v2Para(id: String, title: String, kind: String, op: String, values: Map<String, String>, why: String) = v2GtdUseCase.para(id, title, kind, op, values, why)
+    fun v2Pending(id: String): String? = v2GtdUseCase.pending(id)
 
     fun livingCancelAppointment(id: String): Boolean = livingCancelAppointmentImpl(id)
 
@@ -2341,6 +2413,429 @@ class Memory internal constructor(
         val msgs = jarvis.chats.history(threadId, limit + 1, maxChars)
         val trimmed = if (msgs.lastOrNull()?.let { it.fromUser && it.text == current } == true) msgs.dropLast(1) else msgs
         return trimmed.takeLast(limit).map { if (it.fromUser) ChatMessage.User(it.text) else ChatMessage.Assistant(it.text) }
+    }
+
+    // ---- 131/1.1 Extracted use cases (explicit ports and callbacks; no reference back to Memory)
+
+    internal val setupSignalsUseCase by lazy {
+        SetupSignalsUseCase(
+            settings = settings,
+            now = { now },
+        )
+    }
+
+    internal val navigationUseCase by lazy {
+        NavigationUseCase(
+            catalogue = catalogue,
+            connectionKey = { connectionKey() },
+            screenRequest = screenRequest,
+            nextRequestId = { ++screenRequestId },
+            pointAt = pointAt,
+            resolvePlanningCandidate = { resolvePlanningCandidate(it) },
+            resolveVoiceCandidate = { resolveVoiceCandidate(it) },
+            projectedCatalogue = { projectedCatalogue() },
+            voiceOps = VOICE_OPS,
+            clock = { jarvis.agent.clock },
+            now = { now },
+            undoable = { undoable() },
+            reorgPreview = { op, target, arg -> reorgPreview(op, target, arg) },
+            askGeminiToReorganise = { askGeminiToReorganise(it) },
+        )
+    }
+
+    internal val handoverSessionUseCase by lazy {
+        HandoverSessionUseCase(
+            llm = { freeTiers.llm },
+            now = { now },
+            clockNow = { jarvis.agent.clock.now() },
+            paymentMode = { settings.paymentMode },
+            searchMemory = { query -> searchText(query, privateAllowed = false) },
+            captureToInbox = { text -> capture(text, Source.TEXT, idWhenQueued = true) },
+            waiting = { settings.waiting() },
+            backlog = { backlog() },
+        )
+    }
+
+    internal val trayContextUseCase by lazy {
+        TrayContextUseCase(
+            livingCatalogue = { livingCatalogue() },
+            localDateNow = { jarvis.agent.clock.localDate(now) },
+            llm = { freeTiers.llm },
+            usableProviders = { usableProviders() },
+        )
+    }
+
+    internal val nowBriefUseCase by lazy {
+        NowBriefUseCase(
+            enabled = { enabled },
+            currentWorkingSet = { currentWorkingSet() },
+            clock = { jarvis.agent.clock },
+            now = { now },
+            readFile = { jarvis.platform.readFile(it) },
+            livingCatalogue = { livingCatalogue() },
+            blockedNowIds = blockedNowIds,
+            nowState = { nowState() },
+            resolvedBands = { resolvedBands() },
+            currentDayMode = { currentDayMode() },
+            dayPlan = { dayPlan() },
+            changes = changes,
+            queueView = { queueView() },
+        )
+    }
+
+    internal val v2GtdUseCase by lazy {
+        V2GtdUseCase(
+            v2Commands = v2Commands,
+            changes = changes,
+            enabled = { enabled },
+            isGraphReady = { settings.neo4jConfigured && settings.graphReady },
+            now = { now },
+            scope = { scope },
+            clock = { jarvis.agent.clock },
+            refreshWorkingSet = { refreshWorkingSet() },
+            refreshCatalogueForce = { refreshCatalogueIfStale(force = true) },
+            onGraphUnreachable = { graphDownAt = it },
+            recomputeView = { recomputeView() },
+            schedulePhoneSend = { schedulePhoneSend() },
+        )
+    }
+
+    internal val handOverBacklogUseCase by lazy {
+        HandOverBacklogUseCase(
+            settings = settings,
+            changes = changes,
+            defaultOutbox = queue,
+            currentWorkingSet = { currentWorkingSet() },
+            backlog = { backlog() },
+            handOffHost = { handOffHost },
+            now = { now },
+            clock = { jarvis.agent.clock },
+            cancelAlarmBefore = { itemId, cutoffMs -> jarvis.agent.timedReminders.cancelBefore(itemId, cutoffMs) },
+            planNextWake = { planNextWake() },
+            recomputeView = { recomputeView() },
+            flushQueue = { flushQueue() },
+            sendPhoneChanges = { sendPhoneChanges() },
+            copyWaiting = { interactive, target, copyOnly, autoReturn -> copyWaiting(interactive, target, copyOnly, autoReturn) },
+        )
+    }
+
+    internal val wakePlanUseCase by lazy {
+        WakePlanUseCase(
+            settings = settings,
+            tierACommands = tierACommands,
+            planningCommands = planningCommands,
+            captures = captures,
+            enabled = { enabled },
+            wall = { wall },
+            isGraphReady = { settings.neo4jConfigured && settings.graphReady },
+            now = { now },
+            clock = { jarvis.agent.clock },
+            scope = { scope },
+            quietHours = { jarvis.active.quietHours },
+            quietRanges = { jarvis.active.quietRanges },
+            morningPlan = { jarvis.active.morningPlan },
+            eveningLookBack = { jarvis.active.eveningLookBack },
+            eveningHour = { jarvis.active.eveningHour },
+            eveningMinute = { jarvis.active.eveningMinute },
+            cooldownSeconds = { jarvis.active.cooldownSeconds },
+            routingSnapshot = { routingSnapshot() },
+            currentWorkingSet = { currentWorkingSet() },
+            planNextWake = { planNextWake() },
+            noteRoute = { jarvis.chats.note(Message.ROUTE, it) },
+            recordCapture = { talk, kind, source, target, words, values -> recordCapture(talk, kind, source, target, words, values) },
+            changesReady = { changesReady(it) },
+        )
+    }
+
+    internal val livingDayUseCase by lazy {
+        LivingDayUseCase(
+            settings = settings,
+            graph = graph,
+            catalogue = catalogue,
+            connectionKey = { connectionKey() },
+            currentWorkingSet = { currentWorkingSet() },
+            baseSyncVersion = { base?.syncVersion },
+            lastHandOffSyncVersion = { lastHandOffSyncVersion },
+            setLastHandOffSyncVersion = { lastHandOffSyncVersion = it },
+            isGraphReady = { settings.neo4jConfigured && settings.graphReady },
+            now = { now },
+            clock = { jarvis.agent.clock },
+            todaySlots = { todaySlots(it) },
+            effectiveAnchors = { effectiveAnchors() },
+            lookaheadPlan = { lookaheadPlan(it) },
+            wakeRules = { wakeRules() },
+            senses = { proactiveHost?.senses() },
+            refreshWorkingSet = { refreshWorkingSet() },
+            refreshCatalogueForce = { refreshCatalogueIfStale(force = true) },
+        )
+    }
+
+    internal val localSearchUseCase by lazy {
+        LocalSearchUseCase(
+            settings = settings,
+            catalogue = catalogue,
+            chats = jarvis.chats,
+            queue = queue,
+            changes = changes,
+            connectionKey = { connectionKey() },
+            currentWorkingSet = { currentWorkingSet() },
+            refreshWorkingSet = { refreshWorkingSet() },
+            nowBrief = { nowBrief(it) },
+            clock = { jarvis.agent.clock },
+            now = { now },
+        )
+    }
+
+    internal val requestRoutingUseCase by lazy {
+        RequestRoutingUseCase(
+            settings = settings,
+            chats = jarvis.chats,
+            runtime = { runtime },
+            llm = { freeTiers.llm },
+            working = working,
+            runLock = runLock,
+            scope = { scope },
+            clock = { jarvis.agent.clock },
+            now = { now },
+            wall = { wall },
+            confirmer = { confirmer },
+            speak = { jarvis.agent.output?.speak(it) == true },
+            notify = { title, text -> jarvis.platform.notify(title, text) },
+            routeInput = { source, taskClass -> input(source, taskClass) },
+            routingSnapshot = { routingSnapshot() },
+            usableProviders = { usableProviders() },
+            poolOrder = { role, bg -> poolOrder(role, background = bg) },
+            defer = { text, source, reason -> defer(text, source, reason) },
+            handOff = { text, source, why, saved, captured -> handOff(text, source, why, saved, captured) },
+            refreshWorkingSet = { refreshWorkingSet() },
+            noteGraphError = { noteGraphError(it) },
+            setGraphDownAt = { graphDownAt = it },
+            voiceAsk = { voiceAsk },
+            setVoiceAsk = { voiceAsk = it },
+            trace = { trace(it) },
+            admit = { origin, id, title -> admit(origin, id, title) },
+            planNextWake = { planNextWake() },
+            history = { history(it) },
+            knownFor = { knownFor(it) },
+            nowBrief = { nowBrief(it) },
+            profileFromWorkingSet = { profileFromWorkingSet() },
+        )
+    }
+
+    internal val voiceEditUseCase by lazy {
+        VoiceEditUseCase(
+            settings = settings,
+            tierACommands = tierACommands,
+            chats = jarvis.chats,
+            scope = { scope },
+            clock = { jarvis.agent.clock },
+            now = { now },
+            isGraphReady = { settings.neo4jConfigured && settings.graphReady },
+            handOffHost = { handOffHost },
+            onPrepareGeminiLaunch = { onPrepareGeminiLaunch },
+            speak = { jarvis.agent.output?.let { out -> { o -> out.speak(o) } } },
+            privateAloud = { jarvis.active.privateAloud },
+            headphones = { proactiveHost?.senses()?.headphones == true },
+            resolveActiveAttention = { resolveActiveAttention() },
+            activeAttentionItem = { activeAttentionItem },
+            setActiveAttentionItem = { activeAttentionItem = it },
+            setAttentionActionTaken = { attentionActionTaken = it },
+            projectedCatalogue = { projectedCatalogue() },
+            currentWorkingSet = { currentWorkingSet() },
+            patchCatalogue = { patchCatalogue(it) },
+            patchWs = { patchWs(it) },
+            cancelAlarmBefore = { itemId, cutoffMs -> jarvis.agent.timedReminders.cancelBefore(itemId, cutoffMs) },
+            readinessItems = { readinessItems() },
+            recomputeView = { recomputeView() },
+            planNextWake = { planNextWake() },
+            handOffStarted = { handOffStarted() },
+            scheduleFollowUp = { scheduleFollowUp() },
+            readPhoneSyncVersion = { readPhoneSyncVersion() },
+            setLastHandOffSyncVersion = { lastHandOffSyncVersion = it },
+            addToTray = { text, source, why, saved, captured -> addToTray(text, source, why, saved, captured) },
+            copyWaiting = { interactive -> copyWaiting(interactive = interactive) },
+        )
+    }
+
+    internal val itemMutationsUseCase by lazy {
+        ItemMutationsUseCase(
+            settings = settings,
+            changes = changes,
+            queue = queue,
+            reader = reader,
+            captures = captures,
+            tierACommands = tierACommands,
+            itemMutationCommands = itemMutationCommands,
+            chats = jarvis.chats,
+            copyReport = copyReport,
+            runLock = runLock,
+            clock = { jarvis.agent.clock },
+            now = { now },
+            wall = { wall },
+            isGraphReady = { settings.neo4jConfigured && settings.graphReady },
+            currentWorkingSet = { currentWorkingSet() },
+            catalogueItems = { catalogueItems() },
+            projectedCatalogue = { projectedCatalogue() },
+            paraPath = { paraPath(it) },
+            patchWs = { patchWs(it) },
+            patchCatalogue = { patchCatalogue(it) },
+            setGraphDownAt = { graphDownAt = it },
+            recomputeView = { recomputeView() },
+            planNextWake = { planNextWake() },
+            schedulePhoneSend = { schedulePhoneSend() },
+            setHorizon = { id, horizon, band, source -> setHorizon(id, horizon, band, source) },
+            cancelReminder = { cancelReminder(it) },
+            later = { item, atMs -> later(item, atMs) },
+            cancelForAbout = { jarvis.agent.timedReminders.cancelForAbout(it) },
+            recordCapture = { talk, kind, source, target, words, values -> recordCapture(talk, kind, source, target, words, values) },
+            capture = { text, source, idWhenQueued -> capture(text, source, idWhenQueued) },
+            addToTray = { text, source, why, saved, captured -> addToTray(text, source, why, saved, captured) },
+        )
+    }
+
+    internal val captureUseCase by lazy {
+        CaptureUseCase(
+            settings = settings,
+            chats = jarvis.chats,
+            changes = changes,
+            captures = captures,
+            memoryWrites = memoryWrites,
+            working = working,
+            runLock = runLock,
+            scope = { scope },
+            launchScope = { jarvis.scope },
+            clock = { jarvis.agent.clock },
+            now = { now },
+            enabled = { enabled },
+            wall = { wall },
+            isGraphReady = { settings.neo4jConfigured && settings.graphReady },
+            graphDownAt = { graphDownAt },
+            setGraphDownAt = { graphDownAt = it },
+            handOffHost = { handOffHost },
+            routingSnapshot = { routingSnapshot() },
+            poolOrder = { role, bg -> poolOrder(role, background = bg) },
+            askJob = { askJob },
+            setAskJob = { askJob = it },
+            setVoiceAsk = { voiceAsk = it },
+            typedMade = typedMade,
+            typedJob = { typedJob },
+            setTypedJob = { typedJob = it },
+            launchQuietly = { launchQuietly(it) },
+            onPersonaPluginChanged = { jarvis.onPersonaPluginChanged },
+            editFirst = { text, source -> editFirst(text, source) },
+            attempt = { text, source, taskClass, kind, saved, why, eventId -> attempt(text, source, taskClass, kind, saved, why, eventId) },
+            escalate = { text, source, reason, saved, eventId -> escalate(text, source, reason, saved, eventId) },
+            recentUserWords = { localSearchUseCase.recentUserWords() },
+            scheduleTalkRecord = { scheduleTalkRecord() },
+            followTalkNow = { talk, force -> followTalkNow(talk, force) },
+            sweepTalk = { sweepTalk(it) },
+            handOffTalk = { c, talk -> handOffTalk(c, talk) },
+            handOffStarted = { handOffStarted() },
+            scheduleFollowUp = { scheduleFollowUp() },
+        )
+    }
+
+    internal val graphSyncUseCase by lazy {
+        GraphSyncUseCase(
+            settings = settings,
+            graph = graph,
+            copyStore = copyStore,
+            changes = changes,
+            queue = queue,
+            phoneWriter = { phoneWriter },
+            chats = jarvis.chats,
+            workingSet = workingSet,
+            copyReport = copyReport,
+            catalogue = catalogue,
+            horizon = horizon,
+            connectionKey = { connectionKey() },
+            base = { base },
+            setBase = { base = it },
+            baseSet = { baseSet },
+            setBaseSet = { baseSet = it },
+            setLapsedHard = { lapsedHard = it },
+            lapseSink = { lapseSink },
+            phoneSendJob = { phoneSendJob },
+            setPhoneSendJob = { phoneSendJob = it },
+            lastPhoneSendOkAt = { lastPhoneSendOkAt },
+            setLastPhoneSendOkAt = { lastPhoneSendOkAt = it },
+            setLastSettledAt = { lastSettledAt = it },
+            setGraphDownAt = { graphDownAt = it },
+            noteGraphError = { noteGraphError(it) },
+            clock = { jarvis.agent.clock },
+            now = { now },
+            enabled = { enabled },
+            wall = { wall },
+            isGraphReady = { settings.neo4jConfigured && settings.graphReady },
+            saveCatalogue = { items, at, key -> com.kbhatiya999.jarvis.core.memory.local.Catalogue.save(jarvis.platform, items, at, key) },
+            saveHorizon = { com.kbhatiya999.jarvis.core.memory.local.Horizon.saveHorizon(jarvis.platform, it) },
+            launchQuietly = { launchQuietly(it) },
+            catalogueItems = { catalogueItems() },
+            handOffHost = { handOffHost },
+            phoneChangesWaiting = { phoneChangesWaiting() },
+            addToTray = { text, source, why, saved, captured -> addToTray(text, source, why, saved, captured) },
+            copyWaiting = { interactive, target -> copyWaiting(interactive = interactive, target = target) },
+            flushQueue = { flushQueue() },
+            refreshJournal = { refreshJournal() },
+            cancelForAbout = { jarvis.agent.timedReminders.cancelForAbout(it) },
+            planNextWake = { planNextWake() },
+            reconcileDeadlineShifts = { ws, forcePlan -> reconcileDeadlineShifts(ws, forcePlan) },
+            confirmBasics = { confirmBasics(it) },
+            onWorkingSet = { onWorkingSet },
+            admitSuggestions = { admitSuggestions() },
+            admitReviews = { admitReviews() },
+            wakeRules = { wakeRules() },
+            offerOrNotifyPlanChange = { text -> proactiveHost?.offerTalk(text, text) ?: jarvis.platform.notify("Jarvis", text) },
+        )
+    }
+
+    internal val attentionUseCase by lazy {
+        AttentionUseCase(
+            settings = settings,
+            chats = jarvis.chats,
+            agent = jarvis.agent,
+            catalogue = catalogue,
+            nextWake = nextWake,
+            connectionKey = { connectionKey() },
+            clock = { jarvis.agent.clock },
+            now = { now },
+            scope = { scope },
+            morningPlanEnabled = { jarvis.active.morningPlan },
+            handOffHost = { handOffHost },
+            pendingWakeBurn = { pendingWakeBurn },
+            setPendingWakeBurn = { pendingWakeBurn = it },
+            activeAttentionItem = { activeAttentionItem },
+            setAttentionActionTaken = { attentionActionTaken = it },
+            setAttentionRefreshedAtMs = { attentionRefreshedAtMs = it },
+            setLastHandOffSyncVersion = { lastHandOffSyncVersion = it },
+            currentWorkingSet = { currentWorkingSet() },
+            projectedCatalogue = { projectedCatalogue() },
+            backlog = { backlog() },
+            digestItems = { digestItems() },
+            admit = { origin, id, title -> admit(origin, id, title) },
+            resolvedBands = { resolvedBands() },
+            todaySlots = { todaySlots(it) },
+            settleRaised = { settleRaised(it) },
+            currentDayMode = { currentDayMode() },
+            cardIds = { ledger, ws -> cardIds(ledger, ws) },
+            housekeepNeglect = { housekeepNeglect() },
+            wakeRules = { wakeRules() },
+            derivedRaises = { derivedRaises(it) },
+            nightSortAt = { wakePlanUseCase.nightSortAt(it) },
+            queueView = { queueView() },
+            refreshWorkingSet = { refreshWorkingSet() },
+            refreshCatalogueForce = { refreshCatalogueIfStale(force = true) },
+            decideCards = { decideCards() },
+            stalledProjects = { stalledProjects() },
+            paraTree = { paraTree() },
+            futureLog = { futureLog() },
+            handOffStarted = { handOffStarted() },
+            scheduleFollowUp = { scheduleFollowUp() },
+            readPhoneSyncVersion = { readPhoneSyncVersion() },
+            applyDirectKnobUpdate = { itemId, title, code, kind, pacerKey, spec, fromVoice ->
+                applyDirectKnobUpdate(itemId, title, code, kind, pacerKey, spec, fromVoice)
+            },
+        )
     }
 
     companion object {

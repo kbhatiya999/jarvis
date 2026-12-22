@@ -105,3 +105,4 @@ This folder holds numbered plans currently in progress under `AGENTS.md`. Histor
 | [129-needs-you.md](129-needs-you.md) | One "Needs you" list by the orb and all quiet ranges counted (`129/1.1`). |
 | [130-command-ports.md](130-command-ports.md) | Write commands move behind domain ports with Neo4j adapters in one package (`130/1.1`). |
 | [132-behaviour-tests.md](132-behaviour-tests.md) | Remaining file-reading tests audited; `WallTest` source-scan replaced with a behaviour test (`132/1.1`). |
+| [131-memory-split.md](131-memory-split.md) | Sixteen cohesive use-case classes replace 15 `*Ops.kt`/`ItemMutations.kt` files (`131/1.1`). |

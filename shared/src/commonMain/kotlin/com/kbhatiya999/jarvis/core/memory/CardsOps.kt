@@ -477,6 +477,6 @@ internal fun Memory.queueViewImpl(): QueueView.View {
         hasHardDeadline = hasHardDeadline,
         words = queueWords(),
     )
-    val issues = setupExpiredImpl().map { QueueView.AuthIssue(it.step.id, it.cause, it.route) }
+    val issues = setupExpired().map { QueueView.AuthIssue(it.step.id, it.cause, it.route) }
     return if (issues.isEmpty()) view else view.copy(authIssues = issues, attentionLevel = QueueView.AttentionLevel.URGENT)
 }
