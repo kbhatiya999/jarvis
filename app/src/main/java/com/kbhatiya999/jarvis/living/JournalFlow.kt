@@ -26,9 +26,9 @@ private val MOODS = listOf("calm", "happy", "grateful", "tired", "anxious", "sad
 fun JournalPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val look = LocalLook.current
-    val memory = vm.jarvis.memory
-    val entries = memory.journalEntries.observe()
-    val unsorted = memory.workingSet.observe()?.takeIf { memory.currentWorkingSet() != null }?.unsortedJournal ?: 0
+    val journal = vm.jarvis.app.journal
+    val entries = journal.entries.observe()
+    val unsorted = journal.workingSet.observe()?.takeIf { journal.currentWorkingSet() != null }?.unsortedJournal ?: 0
     val clock = vm.jarvis.agent.clock
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
@@ -38,7 +38,7 @@ fun JournalPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
     var note by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<JournalEntry?>(null) }
     val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) vm.startJournalTalk() }
-    LaunchedEffect(Unit) { memory.journalOpened() }
+    LaunchedEffect(Unit) { journal.opened() }
 
     LivingPage("Journal", host, modifier) {
         LivingCard {
@@ -59,7 +59,7 @@ fun JournalPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
                     val words = text
                     val chosen = moods.toList()
                     scope.launch {
-                        val r = memory.journal(words, chosen, visibility, "app")
+                        val r = journal.write(words, chosen, visibility, "app")
                         note = r.text
                         if (r.ok) { text = ""; moods = emptySet() }
                     }
@@ -69,7 +69,7 @@ fun JournalPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
                 }
                 LivingButton("Read again") {
                     note = "Reading…"
-                    scope.launch { note = if (memory.refreshJournal()) "Read just now." else "Could not read your journal now." }
+                    scope.launch { note = if (journal.refresh()) "Read just now." else "Could not read your journal now." }
                 }
             }
             note?.let { Text(it, style = LivingType.small, color = look.muted) }
@@ -96,7 +96,7 @@ fun JournalPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
                     e.reading?.let { Text("Mood: $it", style = LivingType.small, color = look.muted) }
                     LivingButtons {
                         if (deleting?.id == e.id) {
-                            LivingButton("Delete for good", primary = true) { deleting = null; scope.launch { note = memory.deleteJournal(e.id).text } }
+                            LivingButton("Delete for good", primary = true) { deleting = null; scope.launch { note = journal.delete(e.id).text } }
                             LivingButton("Keep") { deleting = null }
                         } else LivingButton("Delete") { deleting = e }
                     }

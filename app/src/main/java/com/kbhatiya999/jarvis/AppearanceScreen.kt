@@ -44,7 +44,7 @@ fun AppearanceScreen(vm: JarvisViewModel) {
     var failed by remember { mutableStateOf(false) }
     Page("Appearance", onBack = { vm.closeScreen() }) {
         // 76/6.3 and 6.5: how much the persona stage moves, and whether it may make sounds (both calm by default)
-        val stageSettings = vm.jarvis.memory.settings.live()
+        val stageSettings = vm.jarvis.app.choices.live()
         Block("Stage") {
             Text("Motion", color = look.text, fontWeight = FontWeight.Medium)
             PrefChoice(listOf(com.kbhatiya999.jarvis.core.stage.MotionTier.FULL to "Full", com.kbhatiya999.jarvis.core.stage.MotionTier.REDUCED to "Reduced", com.kbhatiya999.jarvis.core.stage.MotionTier.STILL to "Still"), stageSettings.stageMotion) { stageSettings.stageMotion = it }

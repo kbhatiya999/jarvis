@@ -47,7 +47,7 @@ private tailrec fun Context.preflightActivity(): Activity? = when (this) {
 @Composable
 internal fun rememberPreflightSnapshot(vm: JarvisViewModel): Pair<Preflight.Snapshot, () -> Unit> {
     val context = LocalContext.current
-    val settings = vm.jarvis.memory.settings.live()
+    val settings = vm.jarvis.app.choices.live()
     var tick by remember { mutableLongStateOf(0L) }
     LifecycleResumeEffect(Unit) {
         tick++
@@ -177,8 +177,8 @@ private fun PreflightDialog(
 ) {
     val look = LocalLook.current
     val context = LocalContext.current
-    val memory = vm.jarvis.memory
-    val settings = memory.settings.live()
+    val shell = vm.jarvis.app.shell
+    val settings = vm.jarvis.app.choices.live()
     val items = Preflight.evaluate(target, snapshot)
     val hard = items.filter { it.hard }
     val soft = items.filterNot { it.hard }
@@ -207,7 +207,7 @@ private fun PreflightDialog(
                             onRequestNotifications = onRequestNotifications,
                             onFixApplied = {
                                 when (item.fix) {
-                                    Fix.PROACTIVE -> { settings.proactive = true; memory.planNextWake() }
+                                    Fix.PROACTIVE -> { settings.proactive = true; shell.planNextWake() }
                                     Fix.ACTIVE_MODE -> {
                                         if (granted(context, Manifest.permission.RECORD_AUDIO) && areNotificationsEnabled(context)) {
                                             vm.settings.activeEnabled = true
@@ -234,7 +234,7 @@ private fun PreflightDialog(
                             onRequestNotifications = onRequestNotifications,
                             onFixApplied = {
                                 when (item.fix) {
-                                    Fix.PROACTIVE -> { settings.proactive = true; memory.planNextWake() }
+                                    Fix.PROACTIVE -> { settings.proactive = true; shell.planNextWake() }
                                     Fix.ACTIVE_MODE -> {
                                         if (granted(context, Manifest.permission.RECORD_AUDIO) && areNotificationsEnabled(context)) {
                                             vm.settings.activeEnabled = true

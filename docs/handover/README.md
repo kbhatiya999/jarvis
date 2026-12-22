@@ -106,3 +106,4 @@ This folder holds numbered plans currently in progress under `AGENTS.md`. Histor
 | [130-command-ports.md](130-command-ports.md) | Write commands move behind domain ports with Neo4j adapters in one package (`130/1.1`). |
 | [132-behaviour-tests.md](132-behaviour-tests.md) | Remaining file-reading tests audited; `WallTest` source-scan replaced with a behaviour test (`132/1.1`). |
 | [131-memory-split.md](131-memory-split.md) | Sixteen cohesive use-case classes replace 15 `*Ops.kt`/`ItemMutations.kt` files (`131/1.1`). |
+| [134-screen-facade.md](134-screen-facade.md) | Small application facade (`core.app`) with narrow per-screen-area interfaces over `Memory` (`134/1.1`). |

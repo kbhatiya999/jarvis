@@ -3,10 +3,6 @@ package com.kbhatiya999.jarvis.living
 import com.kbhatiya999.jarvis.core.Jarvis
 import com.kbhatiya999.jarvis.core.memory.TrayContext
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
-import com.kbhatiya999.jarvis.core.memory.summariseItem
-import com.kbhatiya999.jarvis.core.memory.summariseTray
-import com.kbhatiya999.jarvis.core.memory.trayDetail
-import com.kbhatiya999.jarvis.core.memory.trayContext
 
 /*
  * 87/0.1 What the v2 screens read and write (docs/handover/87-v2-screens.md). Screens talk only to [LivingV2.reads] and
@@ -139,9 +135,9 @@ object V2StandIn : V2Reads, V2Actions {
 
 /** 87/0.1 to 87/0.3 The v2 reads and writes over the phone copy. */
 class V2Phone(private val jarvis: Jarvis) : V2Reads, V2Actions {
-    private val memory get() = jarvis.memory
+    private val tray get() = jarvis.app.tray
     private val clock get() = jarvis.agent.clock
-    private fun cat(): List<CatalogueEntry> = memory.livingCatalogue().filter { it.visibility != "vault" }
+    private fun cat(): List<CatalogueEntry> = tray.livingCatalogue().filter { it.visibility != "vault" }
     private fun today() = clock.localDate(jarvis.platform.nowMillis())
     private fun hiddenByTickler(e: CatalogueEntry) = e.ticklerDate != null && e.ticklerDate!! > today()
     /** Plain notes and links: not a checklist, day information or horizon note. */
@@ -166,7 +162,7 @@ class V2Phone(private val jarvis: Jarvis) : V2Reads, V2Actions {
 
     override fun waitingItems(): List<WaitingItem> {
         val byId = cat().associateBy { it.id }
-        val wfById = memory.currentWorkingSet()?.waitingFor.orEmpty().associateBy { it.id }
+        val wfById = tray.currentWorkingSet()?.waitingFor.orEmpty().associateBy { it.id }
         return LivingData.reads.list(ListKind.WAITING).sections.flatMap { it.rows }.map { r ->
             val e = byId[r.id]
             val wf = wfById[r.id]
@@ -192,7 +188,7 @@ class V2Phone(private val jarvis: Jarvis) : V2Reads, V2Actions {
                 "dropped", "declined", "lapsed" -> "dropped"
                 else -> "archived"
             } else e.status
-            return FolderRow(e.id, e.title, p, e.standard, items.count { it.url == null }, items.count { it.url != null }, status, memory.v2Pending(e.id))
+            return FolderRow(e.id, e.title, p, e.standard, items.count { it.url == null }, items.count { it.url != null }, status, tray.pending(e.id))
         }
         return when (pillar) {
             // just in time: only projects that hold notes or links have a folder
@@ -246,10 +242,10 @@ class V2Phone(private val jarvis: Jarvis) : V2Reads, V2Actions {
         return (back + inbox).distinctBy { it.id }
     }
 
-    override fun trayContext(text: String) = memory.trayContext(text)
-    override suspend fun summariseTray(text: String) = memory.summariseTray(text)
-    override fun trayDetail(id: String) = memory.trayDetail(id)
-    override suspend fun summariseItem(id: String) = memory.summariseItem(id)
+    override fun trayContext(text: String) = tray.trayContext(text)
+    override suspend fun summariseTray(text: String) = tray.summariseTray(text)
+    override fun trayDetail(id: String) = tray.trayDetail(id)
+    override suspend fun summariseItem(id: String) = tray.summariseItem(id)
 
     override fun dayInfo(dateIso: String): List<DayInfo> = cat().filter { it.noteKind == "day_info" && it.onDate == dateIso }.map { DayInfo(it.id, it.title) }
 
@@ -258,29 +254,29 @@ class V2Phone(private val jarvis: Jarvis) : V2Reads, V2Actions {
 
     // ---- 87/0.2 GTD writes (direct) and 87/0.3 PARA (queued for Gemini) ----
     private fun titleOf(id: String) = cat().firstOrNull { it.id == id }?.title ?: id
-    private fun saidIds() = memory.currentWorkingSet()?.list("fresh").orEmpty().mapNotNull { (it["id"] as? kotlinx.serialization.json.JsonPrimitive)?.content }.toSet()
-    private fun result(ok: Boolean) = if (ok && memory.livingCanWriteDirect()) Outcome.APPLIED else Outcome.SAVED_WILL_SYNC
+    private fun saidIds() = tray.currentWorkingSet()?.list("fresh").orEmpty().mapNotNull { (it["id"] as? kotlinx.serialization.json.JsonPrimitive)?.content }.toSet()
+    private fun result(ok: Boolean) = if (ok && tray.livingCanWriteDirect()) Outcome.APPLIED else Outcome.SAVED_WILL_SYNC
 
     override fun clarify(itemId: String, title: String, how: Clarified): Outcome {
         val file = how.pillar?.name?.lowercase()
-        val ok = memory.v2Clarify(itemId, title, com.kbhatiya999.jarvis.core.memory.V2Clarify(how.route.name.lowercase(), how.context, how.dateMs, how.who, how.outcome, how.firstAction, file), itemId in saidIds())
+        val ok = tray.clarify(itemId, title, com.kbhatiya999.jarvis.core.memory.V2Clarify(how.route.name.lowercase(), how.context, how.dateMs, how.who, how.outcome, how.firstAction, file), itemId in saidIds())
         return if (file != null) Outcome.QUEUED_FOR_GEMINI else result(ok)
     }
-    override fun setTickler(id: String, dateIso: String?) = result(true).also { memory.v2SetTickler(id, titleOf(id), dateIso) }
-    override fun setFocus(projectId: String, on: Boolean) = result(true).also { memory.v2SetFocus(projectId, titleOf(projectId), on) }
-    override fun unschedule(id: String) = result(true).also { memory.v2Unschedule(id, titleOf(id)) }
+    override fun setTickler(id: String, dateIso: String?) = result(true).also { tray.setTickler(id, titleOf(id), dateIso) }
+    override fun setFocus(projectId: String, on: Boolean) = result(true).also { tray.setFocus(projectId, titleOf(projectId), on) }
+    override fun unschedule(id: String) = result(true).also { tray.unschedule(id, titleOf(id)) }
     override fun moveTo(id: String, to: Pillar): Outcome {
         val e = cat().firstOrNull { it.id == id }
-        memory.v2Para(id, e?.title ?: id, e?.kinds?.firstOrNull() ?: "Note", "para_move", mapOf(com.kbhatiya999.jarvis.core.memory.local.PhoneChange.TO to to.label), "Move to ${to.label}")
+        tray.para(id, e?.title ?: id, e?.kinds?.firstOrNull() ?: "Note", "para_move", mapOf(com.kbhatiya999.jarvis.core.memory.local.PhoneChange.TO to to.label), "Move to ${to.label}")
         return Outcome.QUEUED_FOR_GEMINI
     }
     override fun completeAndExtract(projectId: String, keep: Map<String, String>): Outcome {
         val values = mapOf(com.kbhatiya999.jarvis.core.memory.local.PhoneChange.TO to "Archive", "keep" to keep.entries.joinToString(";") { "${it.key}>${it.value}" })
-        memory.v2Para(projectId, titleOf(projectId), "Project", "complete_extract", values, "Complete and extract: ${keep.size} kept")
+        tray.para(projectId, titleOf(projectId), "Project", "complete_extract", values, "Complete and extract: ${keep.size} kept")
         return Outcome.QUEUED_FOR_GEMINI
     }
-    override fun addToFolder(folderId: String, title: String, body: String?, url: String?) = result(true).also { memory.v2AddNote(folderId, title, body, url) }
-    override fun setHorizon(level: Int, text: String) = result(true).also { memory.v2SetHorizon(level, text) }
+    override fun addToFolder(folderId: String, title: String, body: String?, url: String?) = result(true).also { tray.addNote(folderId, title, body, url) }
+    override fun setHorizon(level: Int, text: String) = result(true).also { tray.setHorizon(level, text) }
 
 }
 

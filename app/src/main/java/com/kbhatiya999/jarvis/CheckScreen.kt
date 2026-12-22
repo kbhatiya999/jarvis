@@ -49,7 +49,7 @@ fun CheckScreen(vm: JarvisViewModel) {
     }
     val checks = remember(refresh) {
         // 33/6.1 the loop with Gemini, read from what the phone holds
-        val loop = vm.jarvis.memory.loopHealth()
+        val loop = vm.jarvis.app.diagnostics.loopHealth()
         SelfCheck.run(context) + Check(com.kbhatiya999.jarvis.core.memory.LoopHealth.TITLE, loop.ok, loop.detail)
     }
 

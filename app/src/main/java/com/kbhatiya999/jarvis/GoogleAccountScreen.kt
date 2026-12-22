@@ -38,7 +38,7 @@ fun GoogleAccountScreen(vm: JarvisViewModel) {
 @Composable
 internal fun GoogleUsersBlock(vm: JarvisViewModel) {
     val look = LocalLook.current
-    val settings = vm.jarvis.memory.settings.live()
+    val settings = vm.jarvis.app.choices.live()
     var email by remember { mutableStateOf("") }
     val valid = email.isBlank() || GeminiLinks.isEmail(email)
     val emails = settings.googleEmails()

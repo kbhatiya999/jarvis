@@ -122,7 +122,7 @@ private fun SettingsSearchResults(
         Triple("Privacy", "Talk recordings and the chats kept on this phone", "privacy"),
         Triple("Languages", languageSummary(vm), "languages"),
         Triple("Appearance", themeSummary(), "appearance"),
-        Triple("Persona plugins", personaSummary(settings), "persona-plugins"),
+        Triple("Persona plugins", personaSummary(vm.jarvis.app.choices), "persona-plugins"),
         Triple("Stage", "The full-screen persona: tap, long press, swipe up", "stage"),
         Triple("API keys", keysSummary(settings), "accounts"),
         Triple("Models", modelsSummary(settings), "models"),
@@ -293,7 +293,7 @@ internal fun jarvisSummary(vm: JarvisViewModel): String {
         active.enabled && ActiveModeService.running -> "Out loud"
         else -> "Notifications"
     }
-    return how + " · " + limitsLabel(settings, active) + if (active.quietHours) " · quiet " + HourRange.describe(active.quietRanges).removePrefix("quiet ") else ""
+    return how + " · " + limitsLabel(vm.jarvis.app.choices, active) + if (active.quietHours) " · quiet " + HourRange.describe(active.quietRanges).removePrefix("quiet ") else ""
 }
 
 /** "3 of 4 keys working": the API keys row in one line. */

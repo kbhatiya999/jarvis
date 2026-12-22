@@ -25,14 +25,14 @@ private val FITS = listOf("desk" to "@desk", "home" to "@home", "calls" to "@cal
 @Composable
 fun ItemPane(id: String, vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifier) {
     val look = LocalLook.current
-    val memory = vm.jarvis.memory
+    val items = vm.jarvis.app.items
     val clock = vm.jarvis.agent.clock
     val platform = vm.jarvis.platform
     val scope = rememberCoroutineScope()
-    val ws = memory.workingSet.observe()
-    val catalogue = memory.catalogue.observe()
-    val changes = memory.changes.entries.observe()
-    memory.settings.live()
+    val ws = items.workingSet.observe()
+    val catalogue = items.catalogue.observe()
+    val changes = items.changes.observe()
+    vm.jarvis.app.choices.live()
     var note by remember(id) { mutableStateOf<String?>(null) }
     var tick by remember(id) { mutableIntStateOf(0) }
     var history by remember(id) { mutableStateOf<kotlin.collections.List<ItemHistory.Entry>>(emptyList()) }
@@ -45,8 +45,8 @@ fun ItemPane(id: String, vm: JarvisViewModel, host: LivingHost, modifier: Modifi
     var end by remember(id) { mutableStateOf("10:00") }
     var kind by remember(id) { mutableStateOf("soft") }
     var next by remember(id) { mutableStateOf("") }
-    val detail = remember(id, tick, ws, catalogue, changes) { memory.itemDetail(id) }
-    LaunchedEffect(id, tick, ws, catalogue, changes) { history = memory.loadItemHistory(id) }
+    val detail = remember(id, tick, ws, catalogue, changes) { items.itemDetail(id) }
+    LaunchedEffect(id, tick, ws, catalogue, changes) { history = items.loadItemHistory(id) }
 
     fun run(action: suspend () -> String) { scope.launch { note = action(); tick++ } }
     @Composable fun small(text: String, warn: Boolean = false) = Text(text, style = LivingType.small, color = if (warn) look.warn else look.muted)
@@ -81,7 +81,7 @@ fun ItemPane(id: String, vm: JarvisViewModel, host: LivingHost, modifier: Modifi
             if (detail.dependsOn.isNotEmpty()) small("Needs first: " + detail.dependsOn.joinToString(", "))
             small(
                 when {
-                    isAppt -> "Time: " + (detail.startsMs?.let { s -> clock.describe(s) + detail.endsMs?.takeIf { it > s }?.let { "–${memory.hhmmOf(it)}" }.orEmpty() } ?: "not set")
+                    isAppt -> "Time: " + (detail.startsMs?.let { s -> clock.describe(s) + detail.endsMs?.takeIf { it > s }?.let { "–${items.hhmmOf(it)}" }.orEmpty() } ?: "not set")
                     detail.kind == "Routine" -> detail.winStart?.let { "Window ${LivingDay.hhmm(it.toInt())}" + detail.winEnd?.let { e -> "–${LivingDay.hhmm(e.toInt())}" }.orEmpty() } ?: "Band: ${detail.band ?: "any"}"
                     else -> detail.dueMs?.let { (if (detail.dueKind == "hard") "Due (firm) " else "Target ") + clock.describe(it) } ?: "No deadline"
                 },
@@ -93,9 +93,9 @@ fun ItemPane(id: String, vm: JarvisViewModel, host: LivingHost, modifier: Modifi
             if (isWant && !detail.archived) LivingButtons {
                 if (detail.status != "done") LivingButton("Done", primary = true) {
                     val candidate = Candidate(detail.id, if (detail.kind == "Routine") "routine" else "deadline", detail.title, detail.dueMs, detail.visibility, code = detail.code, altCodes = detail.altCodes)
-                    run { memory.tick(candidate).text }
+                    run { items.tick(candidate).text }
                 }
-                if (detail.status == "waiting") LivingButton("Resume") { run { memory.resumeItem(detail.id).text } }
+                if (detail.status == "waiting") LivingButton("Resume") { run { items.resumeItem(detail.id).text } }
                 else {
                     LivingButton("Wait for") { who = detail.waitingOn?.takeIf { it != "paused" }.orEmpty(); panel = "wait" }
                     LivingButton("Pause") { panel = "pause" }
@@ -114,7 +114,7 @@ fun ItemPane(id: String, vm: JarvisViewModel, host: LivingHost, modifier: Modifi
                         val name = who.trim()
                         val wake = followDays?.let { platform.nowMillis() + it * 86_400_000L }
                         panel = ""
-                        run { memory.waitForItem(detail.id, name, wake).text }
+                        run { items.waitForItem(detail.id, name, wake).text }
                     }
                 }
                 LivingButton("Cancel") { panel = "" }
@@ -124,7 +124,7 @@ fun ItemPane(id: String, vm: JarvisViewModel, host: LivingHost, modifier: Modifi
             kicker("Pause and hide for")
             LivingButtons {
                 listOf(3 to "3 days", 7 to "1 week", 14 to "2 weeks", 30 to "1 month").forEach { (days, label) ->
-                    LivingButton(label) { panel = ""; run { memory.pauseItem(detail.id, platform.nowMillis() + days * 86_400_000L).text } }
+                    LivingButton(label) { panel = ""; run { items.pauseItem(detail.id, platform.nowMillis() + days * 86_400_000L).text } }
                 }
                 LivingButton("Cancel") { panel = "" }
             }
@@ -138,7 +138,7 @@ fun ItemPane(id: String, vm: JarvisViewModel, host: LivingHost, modifier: Modifi
                         val reason = why.trim()
                         why = ""
                         panel = ""
-                        memory.blockItem(detail.id, detail.title, reason) { note = it; tick++ }
+                        items.blockItem(detail.id, detail.title, reason) { note = it; tick++ }
                     }
                 }
                 LivingButton("Cancel") { panel = "" }
@@ -148,29 +148,29 @@ fun ItemPane(id: String, vm: JarvisViewModel, host: LivingHost, modifier: Modifi
         if (isWant && !detail.archived) LivingCard {
             if (detail.kind == "Task" || detail.kind == "Project") {
                 kicker("Horizon")
-                LivingChips(HORIZONS, { detail.horizon?.lowercase() == it }) { h -> run { memory.setItemHorizon(detail.id, h, if (h == "future") null else detail.band).text } }
+                LivingChips(HORIZONS, { detail.horizon?.lowercase() == it }) { h -> run { items.setItemHorizon(detail.id, h, if (h == "future") null else detail.band).text } }
                 if (detail.horizon?.lowercase() != "future") {
                     kicker("Time of day")
-                    LivingChips(LivingDay.TimeBand.entries.map { it.wire to it.label }, { detail.band?.lowercase() == it }) { band -> run { memory.setItemHorizon(detail.id, detail.horizon ?: "today", band).text } }
+                    LivingChips(LivingDay.TimeBand.entries.map { it.wire to it.label }, { detail.band?.lowercase() == it }) { band -> run { items.setItemHorizon(detail.id, detail.horizon ?: "today", band).text } }
                 }
             }
             kicker("Context")
-            LivingChips(FITS, { (detail.fit ?: "anywhere").lowercase() == it }) { f -> run { memory.setItemFit(detail.id, f).text } }
+            LivingChips(FITS, { (detail.fit ?: "anywhere").lowercase() == it }) { f -> run { items.setItemFit(detail.id, f).text } }
             kicker(if (isAppt) "Appointment time" else "Dates")
             LivingButtons {
                 if (detail.kind == "Task" || detail.kind == "Project") {
                     LivingButton("Set date") {
                         date = clock.localDate(detail.dueMs ?: platform.nowMillis())
-                        time = detail.dueMs?.let(memory::hhmmOf) ?: "18:00"
+                        time = detail.dueMs?.let(items::hhmmOf) ?: "18:00"
                         kind = detail.dueKind?.takeIf { it == "hard" || it == "soft" } ?: "soft"
                         panel = "due"
                     }
-                    if (detail.dueMs != null) LivingButton("No deadline") { run { memory.setItemDue(detail.id, null, "none").text } }
+                    if (detail.dueMs != null) LivingButton("No deadline") { run { items.setItemDue(detail.id, null, "none").text } }
                 }
                 if (isAppt) LivingButton("Edit start & end") {
                     date = clock.localDate(detail.startsMs ?: platform.nowMillis())
-                    time = detail.startsMs?.let(memory::hhmmOf) ?: "09:00"
-                    end = detail.endsMs?.let(memory::hhmmOf) ?: "10:00"
+                    time = detail.startsMs?.let(items::hhmmOf) ?: "09:00"
+                    end = detail.endsMs?.let(items::hhmmOf) ?: "10:00"
                     panel = "due"
                 }
             }
@@ -185,7 +185,7 @@ fun ItemPane(id: String, vm: JarvisViewModel, host: LivingHost, modifier: Modifi
                 if (!valid) small("Check the date and time.", true)
                 LivingButtons {
                     LivingButton("Save date", primary = true) {
-                        if (valid && startMs != null) { panel = ""; run { memory.setItemDue(detail.id, startMs, if (isAppt) "hard" else kind, endMs).text } }
+                        if (valid && startMs != null) { panel = ""; run { items.setItemDue(detail.id, startMs, if (isAppt) "hard" else kind, endMs).text } }
                     }
                     LivingButton("Cancel") { panel = "" }
                 }
@@ -194,10 +194,10 @@ fun ItemPane(id: String, vm: JarvisViewModel, host: LivingHost, modifier: Modifi
             LivingButtons {
                 val today = clock.localDate(platform.nowMillis())
                 val tomorrow = clock.localDate(platform.nowMillis() + 86_400_000L)
-                LivingButton("In 1h") { run { memory.setItemNudge(detail.id, platform.nowMillis() + 3_600_000L).text } }
-                LivingButton("18:00 today") { clock.parseLocal("${today}T18:00")?.let { at -> run { memory.setItemNudge(detail.id, at).text } } }
-                LivingButton("Tomorrow 09:00") { clock.parseLocal("${tomorrow}T09:00")?.let { at -> run { memory.setItemNudge(detail.id, at).text } } }
-                if (detail.nudgeMs != null) LivingButton("Clear nudge") { run { memory.setItemNudge(detail.id, null).text } }
+                LivingButton("In 1h") { run { items.setItemNudge(detail.id, platform.nowMillis() + 3_600_000L).text } }
+                LivingButton("18:00 today") { clock.parseLocal("${today}T18:00")?.let { at -> run { items.setItemNudge(detail.id, at).text } } }
+                LivingButton("Tomorrow 09:00") { clock.parseLocal("${tomorrow}T09:00")?.let { at -> run { items.setItemNudge(detail.id, at).text } } }
+                if (detail.nudgeMs != null) LivingButton("Clear nudge") { run { items.setItemNudge(detail.id, null).text } }
             }
         }
 
@@ -213,7 +213,7 @@ fun ItemPane(id: String, vm: JarvisViewModel, host: LivingHost, modifier: Modifi
                     if (next.isNotBlank()) {
                         val title = next.trim()
                         next = ""
-                        run { memory.addProjectNextAction(detail.id, title, band = detail.band, fit = detail.fit).text }
+                        run { items.addProjectNextAction(detail.id, title, band = detail.band, fit = detail.fit).text }
                     }
                 }
             }

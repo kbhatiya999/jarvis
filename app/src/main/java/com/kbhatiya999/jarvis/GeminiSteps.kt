@@ -25,7 +25,7 @@ internal fun ToGeminiTab(vm: JarvisViewModel) = AppButton("Open the Gemini tab",
 /** The connector part of the Gemini steps, as the conversion flow shows it (the wizard has its own, one screen per click). 35/2.2: a [Playbook] of four short steps. */
 @Composable
 internal fun ConnectorStep(vm: JarvisViewModel, showSkip: Boolean = true) {
-    val settings = vm.jarvis.memory.settings.live()
+    val settings = vm.jarvis.app.choices.live()
     val address = settings.mcpUrl
     AccountPicker(settings)
     Playbook(
@@ -46,7 +46,7 @@ internal fun ConnectorStep(vm: JarvisViewModel, showSkip: Boolean = true) {
 /** The skill part of the Gemini steps, as the conversion flow shows it. 35/2.2: a [Playbook] of four short steps. */
 @Composable
 internal fun SkillStep(vm: JarvisViewModel, showSkip: Boolean = true) {
-    val settings = vm.jarvis.memory.settings.live()
+    val settings = vm.jarvis.app.choices.live()
     val instructions = androidx.compose.runtime.remember { GeminiSkill.instructions() }
     AccountPicker(settings)
     Playbook(
@@ -94,7 +94,7 @@ internal val LocalManageAccounts = androidx.compose.runtime.compositionLocalOf<(
  * Changing it goes to the Google account page ([LocalManageAccounts]).
  */
 @Composable
-internal fun AccountPicker(settings: com.kbhatiya999.jarvis.core.memory.MemorySettings) {
+internal fun AccountPicker(settings: com.kbhatiya999.jarvis.core.app.AppChoices) {
     val look = LocalLook.current
     settings.live()
     val manage = LocalManageAccounts.current
@@ -109,6 +109,6 @@ internal fun AccountPicker(settings: com.kbhatiya999.jarvis.core.memory.MemorySe
 }
 
 @Composable
-private fun SkipGemini(settings: com.kbhatiya999.jarvis.core.memory.MemorySettings) {
+private fun SkipGemini(settings: com.kbhatiya999.jarvis.core.app.AppChoices) {
     AppButton("Skip Gemini: use only this phone", ButtonKind.Text, compact = true) { settings.geminiSkipped = true }
 }

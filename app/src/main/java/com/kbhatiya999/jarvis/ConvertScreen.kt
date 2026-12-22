@@ -26,6 +26,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kbhatiya999.jarvis.core.app.AppChoices
+import com.kbhatiya999.jarvis.core.app.SetupFacade
 import com.kbhatiya999.jarvis.core.memory.ConversionChecks
 import com.kbhatiya999.jarvis.core.memory.ConvertPlan
 import com.kbhatiya999.jarvis.core.memory.ConvertReadiness
@@ -34,7 +36,6 @@ import com.kbhatiya999.jarvis.core.memory.ConvertStage
 import com.kbhatiya999.jarvis.core.memory.ConvertStatus
 import com.kbhatiya999.jarvis.core.memory.GeminiLinks
 import com.kbhatiya999.jarvis.core.memory.GeminiSkill
-import com.kbhatiya999.jarvis.core.memory.Memory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -66,18 +67,18 @@ fun ConvertScreen(vm: JarvisViewModel) = DetailPage(
 @Composable
 private fun ConvertSection(vm: JarvisViewModel, intro: String) {
     val look = LocalLook.current
-    val memory = vm.jarvis.memory
-    val settings = memory.settings.live()
+    val setup = vm.jarvis.app.setup
+    val settings = vm.jarvis.app.choices.live()
     var layout by remember { mutableStateOf<String?>(settings.graphLayout) }
     var lookError by remember { mutableStateOf<String?>(null) }
     var nodes by remember { mutableStateOf<Long?>(null) }
     var status by remember { mutableStateOf<ConvertStatus?>(null) }
 
-    fun refresh() { if (settings.neo4jConfigured) memory.convertStatusAsync { st, _ -> if (st != null) status = st } }
+    fun refresh() { if (settings.neo4jConfigured) setup.convertStatusAsync { st, _ -> if (st != null) status = st } }
     fun look() {
         lookError = null
         if (!settings.neo4jConfigured) return
-        memory.checkGraph { state, error -> lookError = error; if (state != null) { layout = state.layout.name; nodes = state.nodes } }
+        setup.checkGraph { state, error -> lookError = error; if (state != null) { layout = state.layout.name; nodes = state.nodes } }
         refresh()
     }
     LaunchedEffect(Unit) { look() }
@@ -110,19 +111,19 @@ private fun ConvertSection(vm: JarvisViewModel, intro: String) {
     val steps: List<PlaybookStep> = when {
         layout == "OLD" -> listOf(
             PlaybookStep("A snapshot in Aura", "Optional: a second way back.") { SnapshotStep(settings) },
-            PlaybookStep("A complete backup file", "Make it, and keep a copy off this phone.", ready = settings.backupComplete) { BackupStep(memory, settings) },
+            PlaybookStep("A complete backup file", "Make it, and keep a copy off this phone.", ready = settings.backupComplete) { BackupStep(setup, settings) },
             PlaybookStep("Gemini first", "Add the new skill so it is ready when the database is.") { GeminiFirstStep(vm) },
-            PlaybookStep("Erase this database", "Allowed only after the complete backup.") { EraseStep(memory, settings, nodes) },
+            PlaybookStep("Erase this database", "Allowed only after the complete backup.") { EraseStep(setup, settings, nodes) },
         )
         layout == "EMPTY" -> listOf(
-            PlaybookStep("Set up the new layout", "Adds no data of yours.") { SetUpStep(memory) { look() } },
-            PlaybookStep("Convert", "Copy it all, then draft it.") { ConvertStep(vm, memory, settings, setUp = false, status = status, refresh = { refresh() }) },
+            PlaybookStep("Set up the new layout", "Adds no data of yours.") { SetUpStep(setup) { look() } },
+            PlaybookStep("Convert", "Copy it all, then draft it.") { ConvertStep(vm, setup, settings, setUp = false, status = status, refresh = { refresh() }) },
         )
         layout == "JARVIS" -> buildList {
-            add(PlaybookStep(if (stage == ConvertStage.INTERRUPTED) "Finish the conversion" else "Convert", "Copy it all, then draft it.", ready = stage == ConvertStage.FORMING || stage == ConvertStage.CHECKING || stage == ConvertStage.DONE) { ConvertStep(vm, memory, settings, setUp = true, status = status, refresh = { refresh() }) })
+            add(PlaybookStep(if (stage == ConvertStage.INTERRUPTED) "Finish the conversion" else "Convert", "Copy it all, then draft it.", ready = stage == ConvertStage.FORMING || stage == ConvertStage.CHECKING || stage == ConvertStage.DONE) { ConvertStep(vm, setup, settings, setUp = true, status = status, refresh = { refresh() }) })
             if (stage == ConvertStage.FORMING || stage == ConvertStage.CHECKING || stage == ConvertStage.DONE) {
-                add(PlaybookStep("Gemini forms it", "Reply to Gemini until nothing is left.", ready = stage != ConvertStage.FORMING) { FormStep(vm, memory, status) { refresh() } })
-                add(PlaybookStep("Check, then remove the copy", "Nothing is removed until every check passes.") { CheckStep(vm, memory) { refresh() } })
+                add(PlaybookStep("Gemini forms it", "Reply to Gemini until nothing is left.", ready = stage != ConvertStage.FORMING) { FormStep(vm, settings, status) { refresh() } })
+                add(PlaybookStep("Check, then remove the copy", "Nothing is removed until every check passes.") { CheckStep(vm, setup) { refresh() } })
             }
         }
         else -> emptyList()
@@ -154,7 +155,7 @@ private fun WhereNext(status: ConvertStatus) {
 // ---- 1. the Aura snapshot (optional)
 
 @Composable
-private fun SnapshotStep(settings: com.kbhatiya999.jarvis.core.memory.MemorySettings) {
+private fun SnapshotStep(settings: AppChoices) {
     val look = LocalLook.current
     settings.live()
     Note("In Aura: this instance, Snapshots, Take snapshot, wait for Completed. It is a second way back. Aura Free may not offer one.")
@@ -167,7 +168,7 @@ private fun SnapshotStep(settings: com.kbhatiya999.jarvis.core.memory.MemorySett
 // ---- 2. the complete backup
 
 @Composable
-private fun BackupStep(memory: Memory, settings: com.kbhatiya999.jarvis.core.memory.MemorySettings) {
+private fun BackupStep(setup: SetupFacade, settings: AppChoices) {
     val look = LocalLook.current
     val context = LocalContext.current
     settings.live()
@@ -179,7 +180,7 @@ private fun BackupStep(memory: Memory, settings: com.kbhatiya999.jarvis.core.mem
     Note("Everything in the database as a file in Downloads, read back and compared. Only a file that passes counts.")
     AppButton(if (busy) "Backing up…" else "Make the complete backup", ButtonKind.Primary, enabled = settings.neo4jConfigured && !busy) {
             busy = true; problems = emptyList(); saved = null; status = "Reading…"
-            memory.backupAsync(progress = { status = it }) { result, error ->
+            setup.backupAsync(progress = { status = it }) { result, error ->
                 if (result == null) { busy = false; problems = listOfNotNull(error); status = null; return@backupAsync }
                 if (!result.trusted) {
                     busy = false; status = null
@@ -194,7 +195,7 @@ private fun BackupStep(memory: Memory, settings: com.kbhatiya999.jarvis.core.mem
                     problems = listOf("The file could not be saved and read back from Downloads (it needs Android 10 or newer). Nothing was recorded.")
                     status = null
                 } else {
-                    memory.recordBackup(result, name)
+                    setup.recordBackup(result, name)
                     saved = uri
                     status = "Saved Download/$name and read back from the phone: ${result.export.nodes} nodes and ${result.export.relationships} relationships, every property matching the database, and the converter can read it."
                 }
@@ -220,7 +221,7 @@ private fun GeminiFirstStep(vm: JarvisViewModel) {
 // ---- 4. the erase
 
 @Composable
-private fun EraseStep(memory: Memory, settings: com.kbhatiya999.jarvis.core.memory.MemorySettings, nodes: Long?) {
+private fun EraseStep(setup: SetupFacade, settings: AppChoices, nodes: Long?) {
     val look = LocalLook.current
     settings.live()
     var typed by remember { mutableStateOf("") }
@@ -239,7 +240,7 @@ private fun EraseStep(memory: Memory, settings: com.kbhatiya999.jarvis.core.memo
     )
     AppButton(if (busy) "Working…" else "Erase this database", ButtonKind.Danger, enabled = ready && !busy && typed.isNotBlank()) {
         busy = true; result = "Checking…"
-        memory.eraseAsync(typed, progress = { result = it }) { outcome -> busy = false; ok = outcome.ok; result = outcome.message }
+        setup.eraseAsync(typed, progress = { result = it }) { outcome -> busy = false; ok = outcome.ok; result = outcome.message }
     }
     result?.let { Text(it, fontSize = 13.sp, color = if (ok) look.go else if (busy) look.muted else look.red) }
 }
@@ -247,19 +248,19 @@ private fun EraseStep(memory: Memory, settings: com.kbhatiya999.jarvis.core.memo
 // ---- 5. set up
 
 @Composable
-private fun SetUpStep(memory: Memory, after: () -> Unit) {
+private fun SetUpStep(setup: SetupFacade, after: () -> Unit) {
     val look = LocalLook.current
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     Note("Creates the labels, indexes, Archive and moment slots. Adds none of your data.")
-    AppButton("Set up the database", ButtonKind.Done, enabled = !busy) { busy = true; result = "Setting up…"; memory.setUpGraph { result = it; busy = false; after() } }
+    AppButton("Set up the database", ButtonKind.Done, enabled = !busy) { busy = true; result = "Setting up…"; setup.setUpGraph { result = it; busy = false; after() } }
     result?.let { Text(it, fontSize = 13.sp, color = if (it.startsWith("Setup")) look.red else look.go) }
 }
 
 // ---- 6 to 8. convert, form with Gemini, check and remove the copy
 
 @Composable
-private fun ConvertStep(vm: JarvisViewModel, memory: Memory, settings: com.kbhatiya999.jarvis.core.memory.MemorySettings, setUp: Boolean, status: ConvertStatus?, refresh: () -> Unit) {
+private fun ConvertStep(vm: JarvisViewModel, setup: SetupFacade, settings: AppChoices, setUp: Boolean, status: ConvertStatus?, refresh: () -> Unit) {
     val look = LocalLook.current
     settings.live() // it shows the name of the backup file, which an earlier step sets
     val context = LocalContext.current
@@ -272,7 +273,7 @@ private fun ConvertStep(vm: JarvisViewModel, memory: Memory, settings: com.kbhat
     var report by remember { mutableStateOf<ConvertReport?>(null) }
     var runError by remember { mutableStateOf<String?>(null) }
 
-    fun look() { if (setUp) memory.convertReadinessAsync { r, _ -> readiness = r } }
+    fun look() { if (setUp) setup.convertReadinessAsync { r, _ -> readiness = r } }
     LaunchedEffect(setUp) { look() }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -282,7 +283,7 @@ private fun ConvertStep(vm: JarvisViewModel, memory: Memory, settings: com.kbhat
             val text = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull() }
             if (text == null) { fileError = "The file could not be read."; return@launch }
             if (text.length > 30_000_000) { fileError = "That file is too large to be a memory backup."; return@launch }
-            val (p, problem) = withContext(Dispatchers.Default) { memory.planConvert(text) }
+            val (p, problem) = withContext(Dispatchers.Default) { setup.planConvert(text) }
             plan = p; fileError = problem
         }
     }
@@ -309,7 +310,7 @@ private fun ConvertStep(vm: JarvisViewModel, memory: Memory, settings: com.kbhat
     AppButton(if (running) "Converting…" else if (interrupted) "Finish the conversion" else "Convert", ButtonKind.Primary, enabled = canRun) {
         val p = plan ?: return@AppButton
         running = true; runError = null; report = null; progress = "Starting…"
-        memory.runConvertAsync(p, progress = { progress = it }) { r, e -> running = false; report = r; runError = e; progress = null; look(); refresh() }
+        setup.runConvertAsync(p, progress = { progress = it }) { r, e -> running = false; report = r; runError = e; progress = null; look(); refresh() }
     }
     when {
         plan == null -> Note("Choose the file first.")
@@ -361,9 +362,9 @@ private fun ReportSummary(r: ConvertReport) {
 }
 
 @Composable
-private fun FormStep(vm: JarvisViewModel, memory: Memory, status: ConvertStatus?, refresh: () -> Unit) {
+private fun FormStep(vm: JarvisViewModel, settings: AppChoices, status: ConvertStatus?, refresh: () -> Unit) {
     val look = LocalLook.current
-    val settings = memory.settings.live()
+    settings.live()
     val convertAll = remember { GeminiSkill.convertInstructions() }
     val marks = status?.marks
     val left = marks?.values?.sum()
@@ -385,10 +386,9 @@ private fun FormStep(vm: JarvisViewModel, memory: Memory, status: ConvertStatus?
 }
 
 @Composable
-private fun CheckStep(vm: JarvisViewModel, memory: Memory, refresh: () -> Unit) {
+private fun CheckStep(vm: JarvisViewModel, setup: SetupFacade, refresh: () -> Unit) {
     val look = LocalLook.current
     val context = LocalContext.current
-    val settings = memory.settings.live()
     var copied by remember { mutableStateOf<String?>(null) }
     var checks by remember { mutableStateOf<List<ConversionChecks.Result>?>(null) }
     var checkError by remember { mutableStateOf<String?>(null) }
@@ -399,7 +399,7 @@ private fun CheckStep(vm: JarvisViewModel, memory: Memory, refresh: () -> Unit) 
     Note("Everything copied is compared with everything formed. The copy can be removed only when all checks pass.")
     AppButton("Check that nothing was lost", ButtonKind.Primary) {
         checkError = null; checks = null
-        memory.conversionChecksAsync { r, e -> checks = r; checkError = e; refresh() }
+        setup.conversionChecksAsync { r, e -> checks = r; checkError = e; refresh() }
     }
     checkError?.let { Text("Could not check: $it", fontSize = 13.sp, color = look.red) }
     val results = checks
@@ -416,9 +416,9 @@ private fun CheckStep(vm: JarvisViewModel, memory: Memory, refresh: () -> Unit) 
                 Note("An overwritten date or number is put back as a was_… property on the same item.")
                 AppButton("Restore the missing dates and numbers", ButtonKind.Primary) {
                     restoreMsg = "Restoring…"
-                    memory.restoreCarriedAsync { n, e ->
+                    setup.restoreCarriedAsync { n, e ->
                         restoreMsg = if (e != null) "Could not restore: $e" else "Put back $n. Checking again…"
-                        memory.conversionChecksAsync { r, err -> checks = r; checkError = err; refresh() }
+                        setup.conversionChecksAsync { r, err -> checks = r; checkError = err; refresh() }
                     }
                 }
             }
@@ -449,7 +449,7 @@ private fun CheckStep(vm: JarvisViewModel, memory: Memory, refresh: () -> Unit) 
             textContentColor = look.text,
             title = { Text("Remove the copy?") },
             text = { SelectionContainer { Text("The word-for-word copy of your earlier memory is deleted from this database. The converted memory stays, and your backup file still has everything. The app checks once more first and refuses if anything is missing.") } },
-            confirmButton = { AppButton("Remove", ButtonKind.Text) { confirmRetire = false; memory.retireStagingAsync { retired = it.message; refresh() } } },
+            confirmButton = { AppButton("Remove", ButtonKind.Text) { confirmRetire = false; setup.retireStagingAsync { retired = it.message; refresh() } } },
             dismissButton = { AppButton("Cancel", ButtonKind.Text) { confirmRetire = false } },
         )
     }

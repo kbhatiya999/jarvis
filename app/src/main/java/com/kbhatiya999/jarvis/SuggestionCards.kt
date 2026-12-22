@@ -20,16 +20,16 @@ import androidx.compose.ui.unit.sp
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SuggestionItem(vm: JarvisViewModel, s: com.kbhatiya999.jarvis.core.memory.Suggest.Suggestion, say: (String) -> Unit) {
-    val memory = vm.jarvis.memory
-    memory.catalogue.observe()
+    val today = vm.jarvis.app.today
+    today.catalogue.observe()
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(s.title, fontWeight = FontWeight.Bold)
-        if (!s.itemId.startsWith("day:")) { ItemChip(memory.itemChip(s.itemId)); memory.itemDepends(s.itemId)?.let { Hint(it) } }
+        if (!s.itemId.startsWith("day:")) { ItemChip(today.itemChip(s.itemId)); today.itemDepends(s.itemId)?.let { Hint(it) } }
         Hint(s.evidence)
         SayLines(s.sayPhrases)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (s.opensPlan && com.kbhatiya999.jarvis.core.presenter.UiShellContract.navTab(vm.screen) != "review") AppButton("Review", ButtonKind.Open) { vm.open("review", vm.screen) }
-            AppButton("Not now", ButtonKind.Text) { say(memory.suggestionNotNow(s)) }
+            AppButton("Not now", ButtonKind.Text) { say(today.suggestionNotNow(s)) }
         }
     }
 }

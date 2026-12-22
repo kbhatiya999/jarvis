@@ -246,7 +246,7 @@ private fun AreasStep(vm: JarvisViewModel, host: LivingHost) {
                 }
                 if (a.id !in marked) LivingCompactButton("Reviewed") {
                     marked = marked + a.id
-                    scope.launch { vm.jarvis.memory.markAreaReviewed(a.id, "review"); tick++ }
+                    scope.launch { vm.jarvis.app.review.markAreaReviewed(a.id, "review"); tick++ }
                 }
             }
         }
@@ -272,7 +272,7 @@ private fun FinishStep(vm: JarvisViewModel, host: LivingHost, onChecks: () -> Un
         Box(Modifier.weight(1f)) { CaptureStep(host, "New ideas or projects, one per line", sweep = false) }
         note?.let { Text(it, style = LivingType.small, color = look.muted) }
         LivingButtons {
-            LivingButton("Finish · Gemini records it", primary = true, tone = LivingTone.GO) { vm.jarvis.memory.startPlanWeek { note = it }; onDone() }
+            LivingButton("Finish · Gemini records it", primary = true, tone = LivingTone.GO) { vm.jarvis.app.review.startPlanWeek { note = it }; onDone() }
             LivingButton("Jarvis's checks") { onChecks() }
         }
     }

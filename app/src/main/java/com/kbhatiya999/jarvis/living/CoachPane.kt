@@ -56,9 +56,8 @@ import kotlinx.coroutines.delay
 fun CoachPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val look = LocalLook.current
-    val memory = vm.jarvis.memory
-    val settings = memory.settings.live()
-    settings.changes.observe()
+    val shell = vm.jarvis.app.shell
+    val settings = vm.jarvis.app.choices.live()
     val chats = vm.jarvis.chats
     val threads = chats.threads.observe()
     val shown = vm.viewing?.takeIf { chats.thread(it) != null } ?: chats.peekTyped()
@@ -69,8 +68,8 @@ fun CoachPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifi
     val assistantName = look.name
     val activePlugin = settings.activePersonaPlugin()
     val personaOn = activePlugin.id != PersonaPluginRegistry.DEFAULT_ID
-    val step = memory.working.observe()
-    val rant = memory.rantState.observe()
+    val step = shell.working.observe()
+    val rant = shell.rantState.observe()
 
     var input by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf<String?>(null) }

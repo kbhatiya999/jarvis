@@ -49,7 +49,7 @@ import java.util.Locale
  */
 @Composable
 fun CallsScreen(vm: JarvisViewModel) {
-    val log = vm.jarvis.memory.callLog
+    val log = vm.jarvis.app.diagnostics.callLog
     val calls = log.calls.observe().reversed()
     var selected by rememberSaveable { mutableStateOf<Long?>(null) }
     val call = calls.firstOrNull { it.id == selected }
@@ -75,7 +75,7 @@ private fun CallList(vm: JarvisViewModel, calls: List<CallRecord>, open: (CallRe
         }
         if (calls.isNotEmpty()) GroupActions {
             AppButton("Clear the list", ButtonKind.Secondary) {
-                scope.launch { vm.jarvis.memory.callLog.clear() }
+                scope.launch { vm.jarvis.app.diagnostics.callLog.clear() }
                 File(File(context.filesDir, "logs"), SHARE_FILE).delete()
             }
         }

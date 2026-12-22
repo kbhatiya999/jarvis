@@ -67,13 +67,14 @@ internal fun ModeOrb(vm: JarvisViewModel, orbit: OrbitState, wide: Boolean, onPa
     val context = LocalContext.current
     val view = LocalView.current
     val density = LocalDensity.current
-    val memory = remember { com.kbhatiya999.jarvis.AndroidPlatform.jarvis(context).memory }
+    val shell = vm.jarvis.app.shell
+    val choices = vm.jarvis.app.choices
     val active = rememberActiveSwitch(vm)
     var open by remember { mutableStateOf(false) }
-    var quietUntil by remember { mutableLongStateOf(memory.settings.quietUntil) }
+    var quietUntil by remember { mutableLongStateOf(choices.quietUntil) }
     LaunchedEffect(Unit) {
         while (true) {
-            quietUntil = memory.settings.quietUntil // a talk can set it too ("be quiet till three")
+            quietUntil = choices.quietUntil // a talk can set it too ("be quiet till three")
             delay(1_000)
         }
     }
@@ -84,7 +85,7 @@ internal fun ModeOrb(vm: JarvisViewModel, orbit: OrbitState, wide: Boolean, onPa
 
     fun hush(q: Memory.QuietFor) {
         QuietMode.stopSounds(context, vm)
-        quietUntil = memory.quietFor(q)
+        quietUntil = shell.quietFor(q)
         open = false
     }
 
@@ -113,7 +114,7 @@ internal fun ModeOrb(vm: JarvisViewModel, orbit: OrbitState, wide: Boolean, onPa
                     style = LivingType.body, color = if (quiet) look.amber else look.text,
                 )
                 LivingButtons {
-                    if (quiet) LivingButton("Sound on", primary = true) { memory.clearQuiet(); quietUntil = 0L; open = false }
+                    if (quiet) LivingButton("Sound on", primary = true) { shell.clearQuiet(); quietUntil = 0L; open = false }
                     LivingButton("1 hour") { hush(Memory.QuietFor.HOUR) }
                     LivingButton("Till 6 pm") { hush(Memory.QuietFor.EVENING) }
                     LivingButton("Till 7 am") { hush(Memory.QuietFor.TOMORROW) }

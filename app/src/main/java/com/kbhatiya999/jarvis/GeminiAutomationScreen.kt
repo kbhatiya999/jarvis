@@ -10,7 +10,7 @@ import androidx.compose.ui.platform.LocalContext
 @Composable
 fun GeminiAutomationScreen(vm: JarvisViewModel) {
     val context = LocalContext.current
-    vm.jarvis.memory.settings.live()
+    vm.jarvis.app.choices.live()
     // 72/1.3, 72/1.9 Observe live accessibility state including Pending and StuckOn.
     val a11yUi = rememberA11yUi()
     val helperOn = a11yUi !is A11yUi.Off

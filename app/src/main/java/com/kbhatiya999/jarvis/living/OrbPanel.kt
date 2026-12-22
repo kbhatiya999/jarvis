@@ -83,7 +83,8 @@ internal fun OrbPanel(
     val look = LocalLook.current
     val context = LocalContext.current
     val density = LocalDensity.current
-    val memory = remember { com.kbhatiya999.jarvis.AndroidPlatform.jarvis(context).memory }
+    val shell = vm.jarvis.app.shell
+    val choices = vm.jarvis.app.choices
     val active = vm.jarvis.active
     val listening = rememberActiveSwitch(vm)
     val (permissions, _) = rememberPermissionStatus()
@@ -101,13 +102,13 @@ internal fun OrbPanel(
         subs = if (item.subs.isEmpty()) emptyList() else listOf(PanelChoice("All ${item.label}") { leave(item.go) }) + item.subs.map(::arc),
     ) { leave(item.go) }
 
-    val quietUntil = memory.settings.quietUntil
+    val quietUntil = choices.quietUntil
     val quiet = quietUntil > System.currentTimeMillis()
-    fun hush(q: Memory.QuietFor) = set { QuietMode.stopSounds(context, vm); memory.quietFor(q) }
+    fun hush(q: Memory.QuietFor) = set { QuietMode.stopSounds(context, vm); shell.quietFor(q) }
 
     val range = active.quietRanges.firstOrNull() ?: HourRange.NIGHT
-    fun quietRange(r: HourRange) = set { active.quietHours = true; active.quietRanges = listOf(r); memory.planNextWake() }
-    val free = memory.settings.freeFromHour
+    fun quietRange(r: HourRange) = set { active.quietHours = true; active.quietRanges = listOf(r); shell.planNextWake() }
+    val free = choices.freeFromHour
 
     val rows = buildList {
         add(PanelRow("Capture") { leave { host.capture() } })
@@ -119,7 +120,7 @@ internal fun OrbPanel(
                 PanelChoice("1 hour") { hush(Memory.QuietFor.HOUR) },
                 PanelChoice("Till 6 pm") { hush(Memory.QuietFor.EVENING) },
                 PanelChoice("Till 7 am") { hush(Memory.QuietFor.TOMORROW) },
-                PanelChoice("Off", on = !quiet) { set { memory.clearQuiet() } },
+                PanelChoice("Off", on = !quiet) { set { shell.clearQuiet() } },
             ),
         ))
         val modes = listOf(ListenMode.OFF to "Off", ListenMode.ACTIVE to "Active", ListenMode.HYPER to "Hyper")
@@ -128,14 +129,14 @@ internal fun OrbPanel(
         add(PanelRow("Speak aloud", active.speakAloud.label.removeSuffix(" only"),
             choices = SettingsMerged.SpeakAloud.entries.map { s -> PanelChoice(s.label, on = active.speakAloud == s) { set { active.speakAloud = s } } }))
         add(PanelRow("Jarvis starts", active.pace.label,
-            choices = SettingsMerged.Pace.entries.map { p -> PanelChoice(p.label, on = active.pace == p) { set { active.pace = p; memory.planNextWake() } } }))
+            choices = SettingsMerged.Pace.entries.map { p -> PanelChoice(p.label, on = active.pace == p) { set { active.pace = p; shell.planNextWake() } } }))
         add(PanelRow(
             "My day", if (active.quietHours) "${hour(range.from)}–${hour(range.to)}" else "Any hour",
             choices = listOf(
                 PanelChoice("Quiet from", subs = listOf(21, 22, 23, 0).map { h -> PanelChoice(hour(h), on = active.quietHours && range.from == h) { quietRange(HourRange(h, range.to)) } }),
                 PanelChoice("Quiet until", subs = listOf(5, 6, 7, 8, 9).map { h -> PanelChoice(hour(h), on = active.quietHours && range.to == h) { quietRange(HourRange(range.from, h)) } }),
-                PanelChoice("Free from", subs = listOf(0, 17, 18, 19, 20).map { h -> PanelChoice(if (h == 0) "Not set" else hour(h), on = free == h) { set { memory.settings.freeFromHour = h } } }),
-                PanelChoice("No quiet hours", on = !active.quietHours) { set { active.quietHours = false; memory.planNextWake() } },
+                PanelChoice("Free from", subs = listOf(0, 17, 18, 19, 20).map { h -> PanelChoice(if (h == 0) "Not set" else hour(h), on = free == h) { set { choices.freeFromHour = h } } }),
+                PanelChoice("No quiet hours", on = !active.quietHours) { set { active.quietHours = false; shell.planNextWake() } },
             ),
         ))
         add(PanelRow("Stop everything") { leave(onPayment) })

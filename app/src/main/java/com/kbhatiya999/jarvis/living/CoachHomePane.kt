@@ -81,7 +81,7 @@ fun CoachHomePane(
 
     val context = LocalContext.current
     val look = LocalLook.current
-    val settings = vm.jarvis.memory.settings.live()
+    val settings = vm.jarvis.app.choices.live()
     val snapshot by ConversationFeed.snapshot.collectAsState()
     val (gateStatus, gateRefresh) = rememberPermissionStatus()
     val missingNeeds = setupGateMissing(
@@ -90,7 +90,7 @@ fun CoachHomePane(
         geminiHomeConfirmed = settings.geminiHomeConfirmed,
         s = gateStatus,
     )
-    val queueView = vm.jarvis.memory.queueView()
+    val queueView = vm.jarvis.app.queue.queueView()
     val (permissionNeeds, setupNeeds) = missingNeeds.partition { it.isPermissionNeed() }
     val needsItems = NeedsYou.decide(
         NeedsYou.Signals(

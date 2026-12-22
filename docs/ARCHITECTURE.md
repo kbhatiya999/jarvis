@@ -68,3 +68,9 @@ in `core-persona` (`PersonaCombos`); it reads the stored persona assets and writ
 
 **Wave 1 boundaries (`113/1.1`–`115/1.1`).** `domain` is a module that depends on nothing and holds `NowPicker`. Every voice publishes to
 one conversation feed in `core-coach`; screens only observe it. App-wide modes (Payment, Quiet) take capabilities away through one gate.
+
+**Screen facade (`134/1.1`).** `shared/src/commonMain/.../core/app/` (`AppFacade` on `Jarvis.app`) exposes narrow per-screen-area interfaces
+(`QueueFacade`, `JournalFacade`, `TodayFacade`, `ReviewFacade`, `ItemsFacade`, `TrayFacade`, `HandoverFacade`, `ShellFacade`, `SetupFacade`,
+`DiagnosticsFacade`, `AppChoices`) implemented by thin adapters over `Memory` and `MemorySettings`, keeping `dev.freellm` out of `core.app`.
+Converted screen families receive those interfaces instead of `Memory` or `MemorySettings`; `dev.freellm`-coupled key/setup screens,
+`LivingPhoneData`, and Android background/service wiring remain on `Memory` pending a vendor-free keys/auth port.
