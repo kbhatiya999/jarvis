@@ -52,3 +52,6 @@ app/src/main/assets/voice-local/
 
 # the owner's own reference recording for auditioning voices: never committed
 tools/persona_studio/reference/
+
+# downloaded audio models placed manually for the Audio -> Models page (plan 111/1.18): never committed
+tools/persona_studio/models/

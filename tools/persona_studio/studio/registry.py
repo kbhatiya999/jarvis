@@ -28,6 +28,10 @@ def discover() -> list[Feature]:
         if not isinstance(feature, Feature):
             raise RegistryError(f"{module_name} does not export FEATURE (a studio.feature.Feature)")
         found.append(feature)
+        for extra in getattr(module, "EXTRA_FEATURES", ()):
+            if not isinstance(extra, Feature):
+                raise RegistryError(f"{module_name} EXTRA_FEATURES contains a non-Feature: {extra!r}")
+            found.append(extra)
     ids = [f.id for f in found]
     dupes = sorted({i for i in ids if ids.count(i) > 1})
     if dupes:
