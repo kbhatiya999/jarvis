@@ -23,7 +23,11 @@ object MergedChoices {
 
     fun setSpeakAloud(store: KeyValueStore, s: SettingsMerged.SpeakAloud) = store.set(SPEAK_ALOUD, s.key)
 
-    /** The one quiet stretch of "My day" (empty when quiet hours are off). */
-    fun quiet(store: KeyValueStore): HourRange =
-        if (store.get("quiet_hours") == "false") HourRange(0, 0) else (HourRange.parse(store.get("quiet_ranges")) ?: listOf(HourRange.NIGHT)).firstOrNull() ?: HourRange(0, 0)
+    /** 129/1.1 All active quiet stretches of "My day" (empty when quiet hours are off). */
+    fun quietRanges(store: KeyValueStore): List<HourRange> =
+        if (store.get("quiet_hours") == "false") emptyList()
+        else (HourRange.parse(store.get("quiet_ranges")) ?: listOf(HourRange.NIGHT)).filterNot { it.isEmpty }
+
+    /** The primary quiet stretch of "My day", derived from all active quiet ranges (empty when quiet hours are off). */
+    fun quiet(store: KeyValueStore): HourRange = SettingsMerged.primaryQuiet(quietRanges(store))
 }

@@ -65,4 +65,45 @@ object SettingsMerged {
     /** The hours Jarvis may ask in: from the end of the quiet stretch (or [freeFrom] if later in the same day) to its start. */
     fun askRange(quiet: HourRange, freeFrom: Int): HourRange =
         if (quiet.isEmpty) HourRange(freeFrom.coerceIn(0, 22), 23) else HourRange(maxOf(quiet.to, freeFrom.coerceIn(0, 23)), quiet.from)
+
+    /** 129/1.1 Merges overlapping or adjacent hour ranges on the 24-hour clock. */
+    fun mergeRanges(ranges: List<HourRange>): List<HourRange> {
+        val active = BooleanArray(24)
+        for (r in ranges) {
+            if (r.isEmpty) continue
+            for (h in 0 until 24) {
+                if (h in r) active[h] = true
+            }
+        }
+        val firstFree = (0 until 24).firstOrNull { !active[it] }
+            ?: return if (active[0]) listOf(HourRange(0, 0)) else emptyList()
+        val out = mutableListOf<HourRange>()
+        var i = 0
+        while (i < 24) {
+            val h = (firstFree + i) % 24
+            if (active[h]) {
+                val start = h
+                while (i < 24 && active[(firstFree + i) % 24]) i++
+                val end = (firstFree + i) % 24
+                out.add(HourRange(start, end))
+            } else {
+                i++
+            }
+        }
+        return out
+    }
+
+    /**
+     * 129/1.1 Picks the primary quiet stretch from all [ranges] after merging adjacent/overlapping ones:
+     * prefers an overnight stretch (spanning midnight, `from > to`), then the longest stretch.
+     * Returns `HourRange(0, 0)` when there are no active quiet hours (or all 24 hours are quiet).
+     */
+    fun primaryQuiet(ranges: List<HourRange>): HourRange {
+        val merged = mergeRanges(ranges).filterNot { it.isEmpty }
+        if (merged.isEmpty()) return HourRange(0, 0)
+        return merged.maxWithOrNull(
+            compareBy<HourRange> { it.from > it.to }
+                .thenBy { ((it.to - it.from) + 24) % 24 },
+        ) ?: HourRange(0, 0)
+    }
 }

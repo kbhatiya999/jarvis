@@ -30,4 +30,25 @@ class SettingsMergedTest {
         assertEquals(18 to 23, SettingsMerged.askRange(night, freeFrom = 18).let { it.from to it.to })
         assertEquals(SettingsMerged.DEFAULT_SLEEP_HOURS, SettingsMerged.sleepHours(HourRange(0, 0)))
     }
+
+    /** 129/1.1 Regression: all quiet ranges count when deriving the primary stretch (not only the first). */
+    @Test fun primaryQuietMergesAndPrefersOvernightOverEarlierDayRange() {
+        // Nap listed before night sleep: night sleep wins for evening/sleep/ask derivation.
+        val napFirst = listOf(HourRange(13, 15), HourRange(23, 7))
+        val primary = SettingsMerged.primaryQuiet(napFirst)
+        assertEquals(HourRange(23, 7), primary)
+        assertEquals(20, SettingsMerged.eveningHour(primary))
+        assertEquals(8, SettingsMerged.sleepHours(primary))
+        assertEquals(18 to 23, SettingsMerged.askRange(primary, freeFrom = 18).let { it.from to it.to })
+
+        // Adjacent ranges spanning midnight merge into one stretch.
+        val splitNight = listOf(HourRange(22, 2), HourRange(2, 7))
+        assertEquals(HourRange(22, 7), SettingsMerged.primaryQuiet(splitNight))
+        assertEquals(9, SettingsMerged.sleepHours(SettingsMerged.primaryQuiet(splitNight)))
+        assertEquals(19, SettingsMerged.eveningHour(SettingsMerged.primaryQuiet(splitNight)))
+
+        // Empty or full-day returns empty sentinel.
+        assertEquals(HourRange(0, 0), SettingsMerged.primaryQuiet(emptyList()))
+        assertEquals(HourRange(0, 0), SettingsMerged.primaryQuiet(listOf(HourRange(0, 12), HourRange(12, 0))))
+    }
 }
