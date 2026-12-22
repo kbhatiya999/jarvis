@@ -8,7 +8,7 @@ from pathlib import Path
 from features.audio import handlers as ah
 
 # 111/1.14 the owner's own reference recording (audio of a sample video), git-ignored, played as it is
-REFERENCE = Path(__file__).resolve().parents[2] / "reference" / "reference_speech.wav"
+REFERENCE = Path(__file__).resolve().parents[2] / "reference" / ("reference_clean.wav" if (Path(__file__).resolve().parents[2] / "reference" / "reference_clean.wav").is_file() else "reference_speech.wav")
 
 
 def build(ctx) -> None:
