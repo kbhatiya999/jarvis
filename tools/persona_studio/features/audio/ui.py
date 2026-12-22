@@ -1,4 +1,4 @@
-"""The Audio Audition page (plan 111/1.13, 111/1.19): hear six voices side by side on the same words."""
+"""The Audio Audition page (plan 111/1.13, 111/1.19, 111/1.20): hear six voices side by side on the same words."""
 from __future__ import annotations
 
 import gradio as gr
@@ -18,6 +18,23 @@ def build(ctx) -> None:
             btn.click(lambda t=preset_text: t, None, line, api_name=False)
         full_ref = gr.Button("Use the full reference words", size="sm")
         full_ref.click(ah.full_reference_line, None, line, api_name=False)
+
+    model_choices, model_default = ah.model_dropdown_choices()
+    with gr.Row():
+        model = gr.Dropdown(
+            choices=model_choices,
+            value=model_default,
+            label="Voice model",
+            allow_custom_value=True,
+        )
+        pitch = gr.Number(
+            value=0,
+            minimum=-12,
+            maximum=12,
+            step=1,
+            precision=0,
+            label="Pitch (semitones)",
+        )
 
     play = gr.Button("Play all five", variant="primary", size="lg")
 
@@ -63,7 +80,7 @@ def build(ctx) -> None:
 
     play.click(
         ah.audition,
-        [line],
+        [line, model, pitch],
         [
             plain_audio, expressive_audio, model_expressive_audio, model_plain_audio, small_audio,
             plain_result, expressive_result, model_expressive_result, model_plain_result, small_result,
@@ -73,6 +90,6 @@ def build(ctx) -> None:
     ctx.demo.load(
         ah.load_page,
         None,
-        [reference_audio, reference_result, small_caption],
+        [reference_audio, reference_result, small_caption, model],
         api_name=False,
     )

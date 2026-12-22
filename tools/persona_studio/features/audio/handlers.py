@@ -1,4 +1,4 @@
-"""Audio Audition handlers (plan 111/1.13, 111/1.19): compare Reference (static) against five generated voices."""
+"""Audio Audition handlers (plan 111/1.13, 111/1.19, 111/1.20): compare Reference (static) against five generated voices."""
 from __future__ import annotations
 
 import re
@@ -50,10 +50,11 @@ PRESETS: tuple[tuple[str, str], ...] = (
     ("Two-sentence reply", "Let us set the big list aside for a minute. Tell me the single thing weighing on you most."),
 )
 
-# Hidden defaults for "Your voice model" (111/1.13, 111/1.19)
-MODEL_PITCH = 0
+# Hidden defaults for "Your voice model" (111/1.13, 111/1.19, 111/1.20); pitch is chosen on the page
 MODEL_INDEX_RATE = 0.5
 MODEL_F0_METHOD = "rmvpe"
+
+PREFERRED_PLAIN_VOICES: tuple[str, ...] = ("Alex", "Daniel", "Fred", "Tom")
 
 
 def root() -> Path:
@@ -61,17 +62,27 @@ def root() -> Path:
 
 
 def _pick_plain_voice(voices: list[str] | None = None) -> str | None:
-    """Choose Samantha if installed, else the first English Mac voice."""
+    """Choose a preferred male English Mac voice if installed, else the first English Mac voice."""
     found = h.mac_voices() if voices is None else voices
     if not found:
         return None
-    for entry in found:
-        if entry.split("  (")[0] == "Samantha":
-            return entry
+    for preferred in PREFERRED_PLAIN_VOICES:
+        for entry in found:
+            if entry.split("  (")[0] == preferred:
+                return entry
     for entry in found:
         if "  (" in entry and entry.split("  (", 1)[1].lower().startswith("en"):
             return entry
     return None
+
+
+def _normalize_pitch(pitch: float | int | str | None) -> int:
+    """Convert UI/API pitch input to an integer semitone shift in [-12, 12]."""
+    try:
+        val = int(round(float(pitch))) if pitch not in (None, "") else 0
+    except (TypeError, ValueError):
+        val = 0
+    return max(-12, min(12, val))
 
 
 def _wav_duration(path: Path) -> float | None:
@@ -103,7 +114,8 @@ def _run_reference() -> tuple[str | None, str]:
 
 def load_page():
     ref_audio, ref_result = _run_reference()
-    return ref_audio, ref_result, small_voice_caption()
+    choices, default = model_dropdown_choices()
+    return ref_audio, ref_result, small_voice_caption(), gr.update(choices=choices, value=default)
 
 
 def _sanitize(text: str, model_name: str | None = None) -> str:
@@ -121,24 +133,33 @@ def _missing_rvc_base_files(r: Path) -> bool:
     return False
 
 
-def _check_rvc(r: Path) -> tuple[str | None, str | None]:
+def _append_note(result: str, note: str | None) -> str:
+    return f"{result} ({note})" if note else result
+
+
+def _check_rvc(r: Path, requested: str | None = None) -> tuple[str | None, str | None, str | None]:
     models = distill.names(r, "models")
     if not models:
-        return None, "No voice model is added yet. Add one on Distill -> V1 Prepare."
+        return None, "No voice model is added yet. Add one on Distill -> V1 Prepare.", None
     if distill.engine_status(r, "rvc") != "installed":
-        return None, "The conversion engine is not set up yet. Set it up on Distill -> V1 Prepare."
+        return None, "The conversion engine is not set up yet. Set it up on Distill -> V1 Prepare.", None
     if _missing_rvc_base_files(r):
-        return None, "The conversion base files are missing. Download them on Distill -> V1 Prepare."
-    return models[0], None
+        return None, "The conversion base files are missing. Download them on Distill -> V1 Prepare.", None
+    picked = str(requested or "").strip()
+    newest = newest_model(r) or models[0]
+    if not picked:
+        return newest, None, "No voice model was picked; used the newest one."
+    if picked not in models:
+        return newest, None, "Unknown voice model; used the newest one."
+    return picked, None, None
 
 
-def newest_export(r: Path | None = None) -> tuple[str, float] | None:
-    """Return (folder_name, mtime) for the newest export folder using stat only (no reading files inside)."""
-    base = root() if r is None else r
+def _newest_folder(base: Path, kind: str) -> tuple[str, float] | None:
+    """Return (folder_name, mtime) for the newest folder of kind using stat only (no reading files inside)."""
     best: tuple[int, float, str] | None = None
-    for name in distill.names(base, "export"):
+    for name in distill.names(base, kind):
         try:
-            st = (base / "export" / name).stat()
+            st = (base / kind / name).stat()
         except OSError:
             continue
         key = (st.st_mtime_ns, st.st_mtime, name)
@@ -147,6 +168,23 @@ def newest_export(r: Path | None = None) -> tuple[str, float] | None:
     if best is None:
         return None
     return best[2], best[1]
+
+
+def newest_export(r: Path | None = None) -> tuple[str, float] | None:
+    """Return (folder_name, mtime) for the newest export folder using stat only (no reading files inside)."""
+    return _newest_folder(root() if r is None else r, "export")
+
+
+def newest_model(r: Path | None = None) -> str | None:
+    """Return the folder name for the newest voice model using stat only (no reading files inside)."""
+    latest = _newest_folder(root() if r is None else r, "models")
+    return latest[0] if latest is not None else None
+
+
+def model_dropdown_choices(r: Path | None = None) -> tuple[list[str], str | None]:
+    """Return (model_names, newest_model_name) using stat only for the default."""
+    base = root() if r is None else r
+    return distill.names(base, "models"), newest_model(base)
 
 
 def small_voice_caption() -> str:
@@ -217,36 +255,36 @@ def _run_expressive(text: str) -> tuple[str | None, str]:
         return None, f"Could not make the expressive voice: {_sanitize(str(exc))}"
 
 
-def _run_model_on_wav(wav_path: Path | None) -> tuple[str | None, str]:
+def _run_model_on_wav(wav_path: Path | None, requested_model: str | None = None, pitch: int = 0) -> tuple[str | None, str]:
     if not QWEN_MODEL_DIR.is_dir():
         return None, EXPRESSIVE_MISSING
     if wav_path is None or not wav_path.is_file():
         return None, "Skipped because the expressive voice was not made."
-    model, err = _check_rvc(root())
+    model, err, note = _check_rvc(root(), requested_model)
     if err:
         return None, err
     try:
         t0 = time.monotonic()
-        out, _ = h.convert_wav(model, wav_path, MODEL_PITCH, MODEL_INDEX_RATE, MODEL_F0_METHOD)
+        out, _ = h.convert_wav(model, wav_path, pitch, MODEL_INDEX_RATE, MODEL_F0_METHOD)
         elapsed = time.monotonic() - t0
-        return out, _format_result(Path(out), elapsed)
+        return out, _append_note(_format_result(Path(out), elapsed), note)
     except (gr.Error, voice.VoiceError, OSError) as exc:
-        return None, f"Could not make your voice model clip on the expressive voice: {_sanitize(str(exc), model)}"
+        return None, _append_note(f"Could not make your voice model clip on the expressive voice: {_sanitize(str(exc), model)}", note)
 
 
-def _run_model(text: str, base: str | None) -> tuple[str | None, str]:
-    model, err = _check_rvc(root())
+def _run_model(text: str, base: str | None, requested_model: str | None = None, pitch: int = 0) -> tuple[str | None, str]:
+    model, err, note = _check_rvc(root(), requested_model)
     if err:
         return None, err
     if not base:
         return None, "No English plain voice was found on this Mac for your voice model to re-speak."
     try:
         t0 = time.monotonic()
-        _, out, _ = h.say_in_voice(model, text, base, MODEL_PITCH, MODEL_INDEX_RATE, MODEL_F0_METHOD)
+        _, out, _ = h.say_in_voice(model, text, base, pitch, MODEL_INDEX_RATE, MODEL_F0_METHOD)
         elapsed = time.monotonic() - t0
-        return out, _format_result(Path(out), elapsed)
+        return out, _append_note(_format_result(Path(out), elapsed), note)
     except (gr.Error, voice.VoiceError, OSError) as exc:
-        return None, f"Could not make your voice model clip: {_sanitize(str(exc), model)}"
+        return None, _append_note(f"Could not make your voice model clip: {_sanitize(str(exc), model)}", note)
 
 
 def _run_small(text: str) -> tuple[str | None, str]:
@@ -266,7 +304,7 @@ def _run_small(text: str) -> tuple[str | None, str]:
         return None, f"Could not make the small voice clip: {_sanitize(str(exc))}"
 
 
-def audition(line: str):
+def audition(line: str, model: str | None = None, pitch: float | int | None = 0):
     """Run all five audition sources one after another, yielding after each finishes.
 
     Returns (plain_audio, expressive_audio, model_expressive_audio, model_plain_audio, small_audio,
@@ -277,6 +315,7 @@ def audition(line: str):
         yield None, None, None, None, None, "Type a line to say first.", "", "", "", ""
         return
 
+    shift = _normalize_pitch(pitch)
     yield None, None, None, None, None, "making...", "making...", "making...", "making...", "making..."
 
     base = _pick_plain_voice()
@@ -286,10 +325,10 @@ def audition(line: str):
     expr_audio, expr_result = _run_expressive(text)
     yield plain_audio, expr_audio, None, None, None, plain_result, expr_result, "making...", "making...", "making..."
 
-    model_expr_audio, model_expr_result = _run_model_on_wav(Path(expr_audio) if expr_audio else None)
+    model_expr_audio, model_expr_result = _run_model_on_wav(Path(expr_audio) if expr_audio else None, model, shift)
     yield plain_audio, expr_audio, model_expr_audio, None, None, plain_result, expr_result, model_expr_result, "making...", "making..."
 
-    model_plain_audio, model_plain_result = _run_model(text, base)
+    model_plain_audio, model_plain_result = _run_model(text, base, model, shift)
     yield plain_audio, expr_audio, model_expr_audio, model_plain_audio, None, plain_result, expr_result, model_expr_result, model_plain_result, "making..."
 
     small_audio, small_result = _run_small(text)
