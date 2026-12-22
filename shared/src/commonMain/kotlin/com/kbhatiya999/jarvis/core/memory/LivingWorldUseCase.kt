@@ -1,0 +1,559 @@
+package com.kbhatiya999.jarvis.core.memory
+
+import com.kbhatiya999.jarvis.core.Talk
+import com.kbhatiya999.jarvis.core.Watchable
+import com.kbhatiya999.jarvis.core.agent.Agent
+import com.kbhatiya999.jarvis.core.agent.AgentClock
+import com.kbhatiya999.jarvis.core.memory.Memory.Companion.GRAPH_RETRY_MS
+import com.kbhatiya999.jarvis.core.memory.Memory.EditNowResult
+import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
+import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
+import com.kbhatiya999.jarvis.core.memory.local.ChangeTarget
+import com.kbhatiya999.jarvis.core.memory.local.Horizon
+import com.kbhatiya999.jarvis.core.memory.local.Overlay
+import com.kbhatiya999.jarvis.core.memory.local.PhoneChange
+import com.kbhatiya999.jarvis.core.memory.local.PhoneChangeLog
+import com.kbhatiya999.jarvis.core.memory.local.SaidWords
+import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
+import com.kbhatiya999.jarvis.core.memory.neo4j.toDomainPatch
+import com.kbhatiya999.jarvis.core.stage.CoachStageEvent
+import com.kbhatiya999.jarvis.core.stage.StageEvents
+import com.kbhatiya999.jarvis.domain.CommandResult
+import com.kbhatiya999.jarvis.domain.TierACommandPort
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
+
+/**
+ * 133/1.1 Living world UI phone-data bridges (direct Tier A item/appointment/checklist writes, quick capture,
+ * drop, done fallback, and voice appointment moving). Extracted from the second half of `NowActionOps.kt` with
+ * explicit dependencies (no reference back to [Memory]).
+ */
+internal class LivingWorldUseCase(
+    private val settings: MemorySettings,
+    private val agent: Agent,
+    private val reader: MemoryReader,
+    private val captures: CaptureWriter,
+    private val changes: PhoneChangeLog,
+    private val horizon: Watchable<Horizon>,
+    private val tierACommands: TierACommandPort,
+    private val scope: () -> CoroutineScope,
+    private val clock: () -> AgentClock,
+    private val now: () -> Long,
+    private val platformNowMillis: () -> Long,
+    private val saveHorizon: (Horizon) -> Unit,
+    private val enabled: () -> Boolean,
+    private val wall: () -> Boolean,
+    private val isMemorySignedOut: () -> Boolean,
+    private val graphDownAt: () -> Long,
+    private val setGraphDownAt: (Long) -> Unit,
+    private val currentWorkingSet: () -> WorkingSet?,
+    private val catalogueItems: () -> List<CatalogueEntry>,
+    private val projectedCatalogue: () -> List<CatalogueEntry>,
+    private val resolveVoiceCandidate: (String) -> Candidate?,
+    private val tick: suspend (Candidate, String) -> EditNowResult,
+    private val reorgPreview: (ReorgRequest.Op, ReorgRequest.Target) -> ReorgRequest.Preview,
+    private val sendReorg: (ReorgRequest.Preview) -> String,
+    private val askGeminiToReorganise: (ReorgRequest.Preview) -> String,
+    private val capture: suspend (text: String, source: Source, idWhenQueued: Boolean) -> String?,
+    private val recordCapture: (Talk, ChangeKind, String, ChangeTarget, String) -> Unit,
+    private val changesReady: (ChangesReady.Ready) -> Unit,
+    private val addToTray: (text: String, source: Source, why: String, saved: List<String>, captured: String?) -> Unit,
+    private val recordActed: (String, String) -> Unit,
+    private val patchWs: ((WorkingSet) -> WorkingSet) -> Unit,
+    private val patchCatalogue: ((List<CatalogueEntry>) -> List<CatalogueEntry>) -> Unit,
+    private val recomputeView: () -> Unit,
+    private val planNextWake: () -> Unit,
+    private val schedulePhoneSend: () -> Unit,
+    private val onAppointmentsMoved: () -> Unit,
+) {
+    fun livingCatalogue(): List<CatalogueEntry> = projectedCatalogue()
+
+    fun livingCanWriteDirect(): Boolean =
+        enabled() && settings.neo4jConfigured && settings.graphReady && !isMemorySignedOut() &&
+            (now() - graphDownAt() > GRAPH_RETRY_MS)
+
+    fun livingApplyDirect(
+        id: String,
+        spec: DirectKnob.Spec,
+        op: ReorgRequest.Op?,
+        opTo: String? = null,
+        untilMs: Long? = null,
+        markDone: Boolean = false,
+        cancelTimer: Boolean = false,
+    ): Boolean {
+        val cleanId = id.trim()
+        if (cleanId.isEmpty() || !enabled()) return false
+        val entry = projectedCatalogue().firstOrNull { it.id == cleanId }
+        if (!TieredWall.canApplyDirectNode(cleanId, spec, entry)) return false
+        if (changes.all().any { it.waiting && it.kind == ChangeKind.REORG && it.target.id == cleanId }) return false
+        val e = entry ?: return false
+        val t0 = platformNowMillis()
+        val c = clock()
+        val kind = ParaTree.kindOf(e)
+        val changeId = "tier-a:living:$cleanId:$t0"
+        val synth = when {
+            markDone -> PhoneChange(
+                id = changeId,
+                at = t0,
+                kind = ChangeKind.DONE,
+                target = ChangeTarget(cleanId, kind, e.title, e.visibility),
+                values = mapOf(
+                    PhoneChange.OUTCOME to "done",
+                    PhoneChange.FOR_DATE to c.localDate(t0),
+                ),
+                why = spec.summary.ifBlank { "done" },
+                source = "living",
+            )
+            op != null -> PhoneChange(
+                id = changeId,
+                at = t0,
+                kind = ChangeKind.REORG,
+                target = ChangeTarget(cleanId, kind, e.title, e.visibility),
+                values = buildMap {
+                    put(PhoneChange.OP, op.wire)
+                    if (opTo != null) put(PhoneChange.TO, opTo)
+                    if (untilMs != null) put(PhoneChange.UNTIL, untilMs.toString())
+                    if (spec.dueAtMs != null) {
+                        put(PhoneChange.DUE_KIND, if (e.dueKind == "hard") "hard" else "soft")
+                    }
+                },
+                why = spec.summary,
+                source = "living",
+            )
+            else -> null
+        }
+        if (synth != null) {
+            val snap = catalogueItems()
+            patchWs { cur ->
+                Overlay.apply(cur, listOf(synth), t0, snap, c::localDate).view
+            }
+            patchCatalogue { cur ->
+                Overlay.projectCatalogue(cur, listOf(synth), t0)
+            }
+        }
+        if (markDone) {
+            recordActed(cleanId, e.title)
+            StageEvents.emit(CoachStageEvent.TaskDone)
+        }
+        if (cancelTimer || markDone) {
+            agent.timedReminders.cancelForAbout(cleanId)
+        }
+        recomputeView()
+        planNextWake()
+        scope().launch {
+            val sendNow = settings.neo4jConfigured && settings.graphReady
+            when (
+                val res = tierACommands.updateItemFields(
+                    changeId = changeId,
+                    itemId = cleanId,
+                    title = e.title,
+                    targetKind = kind,
+                    visibility = e.visibility,
+                    source = "living",
+                    why = spec.summary,
+                    patch = spec.toDomainPatch(),
+                    nowMs = t0,
+                    sendNow = sendNow,
+                    queueOnFailure = true,
+                )
+            ) {
+                is CommandResult.Applied, is CommandResult.Failed -> Unit
+                CommandResult.NotFound, CommandResult.Refused -> if (synth != null) {
+                    changes.add(synth)
+                    recomputeView()
+                    schedulePhoneSend()
+                }
+                is CommandResult.Queued -> if (sendNow && res.unreachable) {
+                    setGraphDownAt(t0)
+                }
+            }
+        }
+        return true
+    }
+
+    fun livingDoneFallback(id: String) {
+        val cleanId = id.trim()
+        if (cleanId.isEmpty() || !enabled()) return
+        val ws = currentWorkingSet()
+        val cand = resolveVoiceCandidate(cleanId)
+            ?: ws?.routines.orEmpty().firstOrNull { it.id == cleanId }?.let {
+                Candidate(it.id, "routine", it.title, null, it.visibility, code = it.code, altCodes = it.altCodes)
+            }
+            ?: ws?.ruleRoutines.orEmpty().firstOrNull { it.id == cleanId }?.let {
+                Candidate(it.id, "routine", it.title, null, it.visibility, code = it.code, altCodes = it.altCodes)
+            }
+            ?: ws?.deadlines.orEmpty().firstOrNull { it.id == cleanId }?.let {
+                Candidate(
+                    it.id,
+                    "deadline",
+                    it.title,
+                    it.dueMs,
+                    it.visibility,
+                    dueMs = it.dueMs,
+                    dueKind = if (it.hard) "hard" else if (it.dueMs != null) "soft" else null,
+                    nudgeMs = it.nextNudgeMs,
+                    code = it.code,
+                    altCodes = it.altCodes,
+                )
+            }
+            ?: return
+        scope().launch {
+            tick(cand, "done")
+        }
+    }
+
+    fun livingDrop(id: String): Boolean {
+        val cleanId = id.trim()
+        if (cleanId.isEmpty() || !enabled()) return false
+        val entry = projectedCatalogue().firstOrNull { it.id == cleanId }
+        val ws = currentWorkingSet()
+        val title = entry?.title
+            ?: ws?.deadlines.orEmpty().firstOrNull { it.id == cleanId }?.title
+            ?: ws?.routines.orEmpty().firstOrNull { it.id == cleanId }?.title
+            ?: ws?.waitingFor.orEmpty().firstOrNull { it.id == cleanId }?.title
+            ?: ws?.appointments.orEmpty().firstOrNull { it.id == cleanId }?.title
+            ?: ws?.inbox.orEmpty().firstOrNull { it.id == cleanId }?.title
+            ?: cleanId
+        val kind = entry?.let { ParaTree.kindOf(it) } ?: "Task"
+        val preview = reorgPreview(ReorgRequest.Op.DROP, ReorgRequest.Target(cleanId, title, kind))
+        if (Contract.supports(ws?.handshake, Contract.F_REORG)) {
+            sendReorg(preview)
+        } else {
+            askGeminiToReorganise(preview)
+        }
+        agent.timedReminders.cancelForAbout(cleanId)
+        recomputeView()
+        return true
+    }
+
+    fun livingCapture(text: String): Boolean {
+        val clean = text.trim()
+        if (clean.isEmpty() || !enabled()) return false
+        val at = now()
+        val target = ChangeTarget(null, "note", clean.take(120))
+        if (wall()) {
+            val talk = Talk(at).apply {
+                where = "inbox"
+                endTurn(at, clean, "")
+            }
+            recordCapture(talk, ChangeKind.NOTE, "inbox", target, clean)
+            val c = Inbox.of(talk, at)
+            if (settings.neo4jConfigured && settings.graphReady && c != null) {
+                scope().launch {
+                    captures.add(c)
+                    changesReady(ChangesReady.of(c, emptyList(), at))
+                    recomputeView()
+                }
+                return livingCanWriteDirect()
+            }
+            addToTray(clean, Source.TEXT, "captured", listOf("quick capture"), null)
+            recomputeView()
+            return false
+        }
+        scope().launch {
+            val capId = capture(clean, Source.TEXT, true)
+            addToTray(clean, Source.TEXT, "kept: quick capture", listOf("kept on the phone as said; Gemini files it"), capId)
+            recomputeView()
+        }
+        return livingCanWriteDirect()
+    }
+
+    fun livingCreateAppointment(
+        title: String,
+        startsMs: Long,
+        endsMs: Long?,
+        repeat: String?,
+        prepLeadMin: Int?,
+    ): String? {
+        val cleanTitle = title.trim().take(200)
+        if (cleanTitle.isEmpty() || !enabled()) return null
+        val t0 = platformNowMillis()
+        val apptId = SaidWords.newId()
+        val cleanEnds = endsMs?.takeIf { it > startsMs }
+        val cleanRepeat = CalendarSchedule.normalizeRepeat(repeat)
+        val cleanPrep = prepLeadMin?.takeIf { it > 0 }
+        val changeId = "tier-a:appt:create:$apptId:$t0"
+        val rowObj = appointmentJsonObj(apptId, cleanTitle, startsMs, cleanEnds, cleanPrep, cleanRepeat, "normal", null)
+        patchWs { cur ->
+            val existing = cur.list("appointments").filterNot { apptIdOf(it) == apptId }
+            cur.copy(sections = JsonObject(cur.sections + ("appointments" to JsonArray(existing + rowObj))))
+        }
+        patchCatalogue { cur ->
+            cur.filterNot { it.id == apptId } + CatalogueEntry(
+                id = apptId,
+                kinds = listOf("Appointment"),
+                title = cleanTitle,
+                home = null,
+                status = "active",
+                visibility = "normal",
+                updatedMs = t0,
+                createdMs = t0,
+                startsMs = startsMs,
+                endsMs = cleanEnds,
+                prepLeadMin = cleanPrep,
+                repeat = cleanRepeat,
+            )
+        }
+        updateHorizonAppointment(
+            apptId,
+            Horizon.HAppointment(
+                id = apptId,
+                title = cleanTitle,
+                atMs = startsMs,
+                endMs = cleanEnds,
+                visibility = "normal",
+                repeat = cleanRepeat,
+                prepLeadMin = cleanPrep,
+            ),
+        )
+        recomputeView()
+        planNextWake()
+        launchDirectTierACommand(t0) { sendNow ->
+            tierACommands.createAppointment(
+                changeId = changeId,
+                appointmentId = apptId,
+                title = cleanTitle,
+                startsMs = startsMs,
+                endsMs = cleanEnds,
+                repeat = cleanRepeat,
+                prepLeadMin = cleanPrep,
+                visibility = "normal",
+                source = "calendar",
+                nowMs = t0,
+                sendNow = sendNow,
+            )
+        }
+        return apptId
+    }
+
+    fun livingMoveAppointment(
+        id: String,
+        startsMs: Long,
+        endsMs: Long?,
+        repeat: String?,
+        prepLeadMin: Int?,
+    ): Boolean {
+        val cleanId = id.trim()
+        if (cleanId.isEmpty() || !enabled()) return false
+        val cat = projectedCatalogue().firstOrNull { it.id == cleanId }
+        val wsAppt = currentWorkingSet()?.appointments.orEmpty().firstOrNull { it.id == cleanId }
+        val hAppt = horizon.value.appointments.firstOrNull { it.id == cleanId }
+        val title = cat?.title ?: wsAppt?.title ?: hAppt?.title ?: return false
+        val vis = cat?.visibility ?: wsAppt?.visibility ?: hAppt?.visibility ?: "normal"
+        val t0 = platformNowMillis()
+        val cleanEnds = endsMs?.takeIf { it > startsMs }
+        val cleanRepeat = CalendarSchedule.normalizeRepeat(repeat)
+        val cleanPrep = prepLeadMin?.takeIf { it > 0 }
+        val changeId = "tier-a:appt:move:$cleanId:$t0"
+        val rowObj = appointmentJsonObj(cleanId, title, startsMs, cleanEnds, cleanPrep, cleanRepeat, vis, wsAppt?.code)
+        patchWs { cur ->
+            val existing = cur.list("appointments").filterNot { apptIdOf(it) == cleanId }
+            cur.copy(sections = JsonObject(cur.sections + ("appointments" to JsonArray(existing + rowObj))))
+        }
+        patchCatalogue { cur ->
+            cur.map { e ->
+                if (e.id != cleanId) e
+                else e.copy(startsMs = startsMs, endsMs = cleanEnds, repeat = cleanRepeat, prepLeadMin = cleanPrep, updatedMs = t0)
+            }
+        }
+        updateHorizonAppointment(
+            cleanId,
+            Horizon.HAppointment(
+                id = cleanId,
+                title = title,
+                atMs = startsMs,
+                endMs = cleanEnds,
+                visibility = vis,
+                repeat = cleanRepeat,
+                prepLeadMin = cleanPrep,
+            ),
+        )
+        recomputeView()
+        planNextWake()
+        launchDirectTierACommand(t0) { sendNow ->
+            tierACommands.moveAppointment(
+                changeId = changeId,
+                appointmentId = cleanId,
+                title = title,
+                startsMs = startsMs,
+                endsMs = cleanEnds,
+                repeat = cleanRepeat,
+                prepLeadMin = cleanPrep,
+                visibility = vis,
+                source = "calendar",
+                nowMs = t0,
+                sendNow = sendNow,
+            )
+        }
+        return true
+    }
+
+    fun livingCancelAppointment(id: String): Boolean {
+        val cleanId = id.trim()
+        if (cleanId.isEmpty() || !enabled()) return false
+        val cat = projectedCatalogue().firstOrNull { it.id == cleanId }
+        val wsAppt = currentWorkingSet()?.appointments.orEmpty().firstOrNull { it.id == cleanId }
+        val hAppt = horizon.value.appointments.firstOrNull { it.id == cleanId }
+        val title = cat?.title ?: wsAppt?.title ?: hAppt?.title ?: return false
+        val vis = cat?.visibility ?: wsAppt?.visibility ?: hAppt?.visibility ?: "normal"
+        val t0 = platformNowMillis()
+        val changeId = "tier-a:appt:cancel:$cleanId:$t0"
+        patchWs { cur ->
+            val kept = cur.list("appointments").filterNot { apptIdOf(it) == cleanId }
+            cur.copy(sections = JsonObject(cur.sections + ("appointments" to JsonArray(kept))))
+        }
+        patchCatalogue { cur ->
+            cur.map { e ->
+                if (e.id != cleanId) e
+                else e.copy(status = "dropped", updatedMs = t0)
+            }
+        }
+        updateHorizonAppointment(cleanId, null)
+        agent.timedReminders.cancelForAbout(cleanId)
+        recomputeView()
+        planNextWake()
+        launchDirectTierACommand(t0) { sendNow ->
+            tierACommands.cancelAppointment(
+                changeId = changeId,
+                appointmentId = cleanId,
+                title = title,
+                visibility = vis,
+                source = "calendar",
+                nowMs = t0,
+                sendNow = sendNow,
+            )
+        }
+        return true
+    }
+
+    private fun updateHorizonAppointment(id: String, replacement: Horizon.HAppointment?) {
+        val filtered = horizon.value.appointments.filterNot { it.id == id }
+        val nextHorizon = horizon.value.copy(appointments = if (replacement != null) filtered + replacement else filtered)
+        horizon.value = nextHorizon
+        saveHorizon(nextHorizon)
+    }
+
+    private fun launchDirectTierACommand(
+        t0: Long,
+        send: suspend (sendNow: Boolean) -> CommandResult,
+    ) {
+        scope().launch {
+            val sendNow = settings.neo4jConfigured && settings.graphReady
+            val res = send(sendNow)
+            if (sendNow && res is CommandResult.Queued && res.unreachable) {
+                setGraphDownAt(t0)
+            }
+        }
+    }
+
+    suspend fun livingFetchChecklistBodies(ids: List<String>): Map<String, String> {
+        val cleanIds = ids.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (cleanIds.isEmpty() || !enabled() || !settings.neo4jConfigured || !settings.graphReady) return emptyMap()
+        return try {
+            val stmt = "MATCH (n:Note {kind: 'checklist'}) " +
+                "WHERE n.id IN \$ids AND coalesce(n.visibility, 'normal') <> 'vault' AND NOT (n)-[:IN]->(:Archive) " +
+                "RETURN n.id AS id, coalesce(n.body, '') AS body"
+            val params = buildJsonObject {
+                put("ids", JsonArray(cleanIds.map(::JsonPrimitive)))
+            }
+            val res = reader.read(stmt, params)
+            val out = LinkedHashMap<String, String>()
+            res.rows.forEach { row ->
+                val m = res.fields.zip(row).toMap()
+                val id = (m["id"] as? JsonPrimitive)?.contentOrNull ?: return@forEach
+                val body = (m["body"] as? JsonPrimitive)?.contentOrNull ?: ""
+                out[id] = body
+            }
+            out
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    fun livingUpdateChecklistBody(id: String, body: String, why: String): Boolean {
+        val cleanId = id.trim()
+        if (cleanId.isEmpty() || !enabled()) return false
+        val entry = projectedCatalogue().firstOrNull { it.id == cleanId } ?: return false
+        if (!TieredWall.canApplyDirectChecklist(cleanId, entry)) return false
+        val t0 = platformNowMillis()
+        patchCatalogue { cur ->
+            cur.map { c -> if (c.id == cleanId) c.copy(body = body.take(500), updatedMs = t0) else c }
+        }
+        recomputeView()
+        launchDirectTierACommand(t0) { sendNow ->
+            tierACommands.updateChecklistBody(
+                changeId = "tier-a:checklist:$cleanId:$t0",
+                noteId = cleanId,
+                title = entry.title,
+                body = body,
+                visibility = entry.visibility,
+                source = "lists",
+                why = why,
+                nowMs = t0,
+                sendNow = sendNow,
+            )
+        }
+        return true
+    }
+
+    fun voiceMoveAppointment(title: String, whenSaid: String): Pair<Boolean, String> {
+        val c = clock()
+        val t = now()
+        val wanted = title.trim()
+        if (wanted.isEmpty()) return false to "Which appointment?"
+        val found = (currentWorkingSet()?.appointments.orEmpty().mapNotNull { a -> a.id?.let { id -> Triple(id, a.title, a.atMs) } } +
+            horizon.value.appointments.map { Triple(it.id, it.title, it.atMs as Long?) })
+            .filter { it.third != null && it.second.contains(wanted, ignoreCase = true) }
+            .distinctBy { it.first }
+        val one = found.singleOrNull()
+            ?: return false to if (found.isEmpty()) "I found no appointment called \"$wanted\"." else "Several match: ${found.joinToString(", ") { it.second }}. Ask which one."
+        val at = one.third!!
+        val today = RoutineSchedule.Day.parse(c.localDate(t)) ?: return false to "I cannot read today's date."
+        val said = DateWords.read(whenSaid, today) ?: return false to "I did not get a date from \"$whenSaid\"."
+        val date = said.day?.toString() ?: c.localDate(at)
+        val dayStart = c.parseLocal("${date}T00:00") ?: return false to "I cannot read that date."
+        val minute = said.minute ?: ((at - (c.parseLocal("${c.localDate(at)}T00:00") ?: at)) / 60_000L).toInt()
+        val starts = dayStart + minute * 60_000L
+        if (starts <= t) return false to "That time has passed."
+        val old = currentWorkingSet()?.appointments.orEmpty().firstOrNull { it.id == one.first }
+        val ends = old?.endMs?.let { end -> old.atMs?.let { starts + (end - it) } }
+        if (!livingMoveAppointment(one.first, starts, ends, old?.repeat, old?.prepLeadMin)) return false to "It was not moved."
+        onAppointmentsMoved()
+        return true to "Moved ${one.second} to ${c.describe(starts)}."
+    }
+
+    private fun apptIdOf(o: JsonObject): String? =
+        (o["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+    private fun appointmentJsonObj(
+        id: String,
+        title: String,
+        startsMs: Long,
+        endsMs: Long?,
+        prepLeadMin: Int?,
+        repeat: String?,
+        vis: String,
+        code: String?,
+    ): JsonObject = JsonObject(
+        buildMap {
+            put("id", JsonPrimitive(id))
+            put("title", JsonPrimitive(title))
+            put("at_ms", JsonPrimitive(startsMs))
+            put("end_ms", endsMs?.let(::JsonPrimitive) ?: JsonNull)
+            put("prep_lead_min", prepLeadMin?.let(::JsonPrimitive) ?: JsonNull)
+            put("repeat", repeat?.let(::JsonPrimitive) ?: JsonNull)
+            put("vis", JsonPrimitive(vis))
+            code?.let { put("code", JsonPrimitive(it)) }
+        },
+    )
+}
