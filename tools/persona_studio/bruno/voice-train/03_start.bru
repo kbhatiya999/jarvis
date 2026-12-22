@@ -1,0 +1,25 @@
+meta {
+  name: start Piper training
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{studio}}/gradio_api/call/ui_distill_start_train
+  body: json
+  auth: none
+}
+
+body:json {
+  { "data": ["{{dataset_name}}", "{{run_name}}", {{epochs}}, 16, "{{accelerator}}"] }
+}
+
+script:post-response {
+  bru.setVar("event_id", res.getBody().event_id);
+}
+
+script:pre-request {
+  bru.setVar("run_name", bru.getEnvVar("run_name") || "coach_en_run");
+  bru.setVar("epochs", bru.getEnvVar("epochs") || 200);
+  bru.setVar("accelerator", bru.getEnvVar("accelerator") || "mps");
+}

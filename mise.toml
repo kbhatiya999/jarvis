@@ -278,6 +278,14 @@ scripts/tilt-run.sh studio-distill
 description = "Make a voice dataset from the starter lines through the running Studio (Bruno voice flow; uses model_name, dataset_name, base_voice from bruno/environments/local.bru)"
 run = "scripts/tilt-run.sh studio-voice-dataset"
 
+[tasks."tilt:studio-voice-base"]
+description = "Download the pinned Piper base checkpoint (about 846 MB, size and SHA-256 checked) through the running Studio (Bruno voice-base flow)"
+run = "scripts/tilt-run.sh studio-voice-base"
+
+[tasks."tilt:studio-voice-train"]
+description = "Check the voice dataset and start Piper training through the running Studio (Bruno voice-train flow; dataset_name, run_name, epochs, accelerator from bruno/environments/local.bru)"
+run = "scripts/tilt-run.sh studio-voice-train"
+
 [tasks."tilt:studio-pack"]
 description = "Build the MJ pack through the running Studio (Bruno flow) and push mj.zip to the phone"
 run = "scripts/tilt-run.sh studio-pack"
@@ -314,6 +322,16 @@ run = "scripts/studio.sh distill"
 hide = true
 description = "Bruno flow: make a voice dataset from typed lines (Studio must be running)"
 run = "scripts/studio.sh voice-dataset"
+
+[tasks."studio:voice-base"]
+hide = true
+description = "Bruno flow: download the Piper base checkpoint (Studio must be running)"
+run = "scripts/studio.sh voice-base"
+
+[tasks."studio:voice-train"]
+hide = true
+description = "Bruno flow: check the dataset and start Piper training (Studio must be running)"
+run = "scripts/studio.sh voice-train"
 
 [tasks."studio:pack"]
 hide = true

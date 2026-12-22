@@ -27,3 +27,9 @@ For the "every line" route (a small Piper voice made from the confidential voice
 Run through Bruno, not by hand: `mise run tilt:studio-voice-dataset` (`tools/persona_studio/bruno/voice/`, `scripts/studio.sh voice-dataset`, Tilt resource `studio-voice-dataset`; names and the plain voice come from `bruno/environments/local.bru`). First run on 2026-12-22 made 81 clips in about 6.5 minutes on cpu.
 
 Not done: the Piper base checkpoint (845,889,993 bytes) is not downloaded, so no training has started; training on this Mac (mps) is unverified; 81 clips is far below the usual 1000, so expect a rough voice and add lines before judging; the app has no on-device speech engine for a Piper voice yet (Android speaks through the system `TextToSpeech`), and Piper is GPL-3.0 (a licence decision before shipping it in the app).
+
+## 1.4 Base checkpoint and first training run, cited as 111/1.4
+
+Owner approved the download on 2026-12-22. `mise run tilt:studio-voice-base` (Bruno `tools/persona_studio/bruno/voice-base/`, Tilt `studio-voice-base`) fetched the pinned Piper base checkpoint (845,889,993 bytes, size and SHA-256 checked) and its model card. `mise run tilt:studio-voice-train` (Bruno `bruno/voice-train/`, Tilt `studio-voice-train`) checks the dataset (81 clips, 3.9 minutes, no problems) and starts training; `dataset_name`, `run_name`, `epochs`, `accelerator` come from `bruno/environments/local.bru` (defaults coach_en, coach_en_run, 200, mps).
+
+First run: run `coach_en_run`, 200 epochs, batch 16, mps. mps works for Piper here (an epoch takes about 15 to 20 seconds, so about an hour). Piper itself warns that 200 epochs on this little data gives only about 26 vocoder passes and "tends to underfit"; the likely fix is many more epochs or many more lines. Not verified: the quality, the export to ONNX, and anything on the phone.
