@@ -2831,6 +2831,7 @@ class Memory internal constructor(
             offerOrNotifyPlanChange = { text -> proactiveHost?.offerTalk(text, text) ?: jarvis.platform.notify("Jarvis", text) },
             rejectReviewChange = { id -> outboxReviewUseCase.reject(id) },
             releaseReviewCapture = { capId -> outboxReviewUseCase.releaseCaptureAsNew(capId) },
+            readReviewCaptureIds = { olderThanMs -> memoryReads.readReviewCaptureIds(olderThanMs) },
         )
     }
 

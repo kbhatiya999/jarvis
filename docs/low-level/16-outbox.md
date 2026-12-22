@@ -1,6 +1,6 @@
 # 16 · The outbox: temporary truth until reviewed
 
-**Proposal, not built.** Checked by GTD, PARA and architecture reviewers on 2026-12-23 by reading the code; nothing was run.
+**Status:** O1–O4 built (`138/1.1`–`141/1.1`), O5 recovery built (`142/1.1`), removing `:Capture` waits for accuracy evidence. Checked by GTD, PARA and architecture reviewers on 2026-12-23 by reading the code; nothing was run.
 
 ## The idea (owner)
 

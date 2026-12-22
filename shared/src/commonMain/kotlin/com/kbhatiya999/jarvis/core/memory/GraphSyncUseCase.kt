@@ -36,6 +36,11 @@ import com.kbhatiya999.jarvis.domain.WriteOutboxPort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /**
  * 131/1.1 Working-set overlay, phone-copy sync, change log sending/settling/withdrawing/undoing,
@@ -94,6 +99,7 @@ internal class GraphSyncUseCase(
     private val offerOrNotifyPlanChange: (String) -> Unit,
     private val rejectReviewChange: suspend (String) -> Boolean = { false },
     private val releaseReviewCapture: suspend (String) -> Unit = {},
+    private val readReviewCaptureIds: suspend (Long) -> List<String> = { emptyList() },
 ) {
     /** The working set (the view: the base and the phone's changes), if it was read from the database the phone uses now. */
     fun currentWorkingSet(): WorkingSet? = workingSet.value?.takeIf { it.connection == connectionKey() }
@@ -437,6 +443,7 @@ internal class GraphSyncUseCase(
             if (fresh.history.isNotEmpty()) settings.ledger().let { l -> l.withHistory(fresh.history).let { m -> if (m !== l) settings.saveLedger(m) } }
             settleFromSync(fresh.sync, before)
             recomputeView()
+            recoverOrphanedReviewCaptures()
             val syncBumped = fresh.sync?.version != null && fresh.sync!!.version != before
             val maxUpdChanged = fresh.maxUpdatedMs != null && fresh.maxUpdatedMs != beforeMaxUpd
             val forceGraph = syncBumped || maxUpdChanged
@@ -523,5 +530,87 @@ internal class GraphSyncUseCase(
         settings.countPlanChange(day)
         val text = "Your plan changed. " + found.take(3).joinToString("; ") { "${it.title}: ${it.words}" } + if (found.size > 3) "; and ${found.size - 3} more" else ""
         offerOrNotifyPlanChange(text)
+    }
+
+    /**
+     * 142/1.1 O5 recovery: during the normal graph sync, find held `'review'` Captures (`by = 'phone'`)
+     * older than [REVIEW_RECOVERY_MIN_AGE_MS] with no matching `PhoneChange` entry on this phone and no
+     * pending/set-aside Capture, PhoneChange, or status write, and release each as `'new'` through the
+     * existing `Inbox.setStatusWrite` path ([releaseReviewCapture]) so Gemini files it.
+     */
+    internal suspend fun recoverOrphanedReviewCaptures(): Int {
+        if (!wall() || !isGraphReady()) return 0
+        return try {
+            val cutoff = now() - REVIEW_RECOVERY_MIN_AGE_MS
+            val strandedIds = readReviewCaptureIds(cutoff)
+            if (strandedIds.isEmpty()) return 0
+            val knownOnPhone = knownReviewCaptureIds()
+            var released = 0
+            for (capId in strandedIds.distinct()) {
+                if (capId.isBlank() || capId in knownOnPhone) continue
+                releaseReviewCapture(capId)
+                released++
+            }
+            if (released > 0) JarvisLog.i("OutboxReview", "recovered $released orphaned review capture(s) as 'new'")
+            released
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            JarvisLog.w("OutboxReview", "review capture recovery failed: ${e.message}")
+            0
+        }
+    }
+
+    private fun knownReviewCaptureIds(): Set<String> {
+        val out = HashSet<String>()
+        for (c in changes.all()) {
+            c.capture?.takeIf { it.isNotBlank() }?.let(out::add)
+            captureIdFromTalkChangeId(c.id)?.let(out::add)
+        }
+        val queued = queue.items() + queue.setAside()
+        for (w in queued) {
+            when (w.kind) {
+                Inbox.STATUS_KIND -> {
+                    val id = (w.params["id"] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
+                        ?: w.id.removePrefix("capture-status:")
+                    if (id.isNotBlank()) out += id
+                }
+                Inbox.KIND -> {
+                    val id = (w.params["id"] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull ?: w.id
+                    if (id.isNotBlank()) out += id
+                }
+                PhoneSync.KIND -> {
+                    val arr = w.params["changes"] as? JsonArray
+                    if (arr != null) {
+                        for (el in arr) {
+                            val obj = el as? JsonObject ?: continue
+                            (obj["capture"] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
+                                ?.takeIf { it.isNotBlank() }?.let(out::add)
+                            (obj["id"] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
+                                ?.let(::captureIdFromTalkChangeId)?.let(out::add)
+                        }
+                    }
+                }
+            }
+            if (w.id.startsWith("capture-status:")) {
+                val id = w.id.removePrefix("capture-status:")
+                if (id.isNotBlank()) out += id
+            }
+        }
+        return out
+    }
+
+    companion object {
+        /** 142/1.1 Minimum age since a held `'review'` Capture ended before recovery may release it as `'new'`. */
+        const val REVIEW_RECOVERY_MIN_AGE_MS = 10 * 60_000L
+
+        /** Extracts `<captureId>` from a review proposal change id of shape `talk:<captureId>:<n>`. */
+        internal fun captureIdFromTalkChangeId(id: String): String? {
+            if (!id.startsWith("talk:")) return null
+            val rest = id.removePrefix("talk:")
+            val lastColon = rest.lastIndexOf(':')
+            if (lastColon <= 0 || lastColon == rest.lastIndex) return null
+            return rest.substring(0, lastColon).takeIf { it.isNotBlank() }
+        }
     }
 }

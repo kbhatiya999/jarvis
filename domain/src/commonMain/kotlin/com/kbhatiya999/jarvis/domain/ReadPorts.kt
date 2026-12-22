@@ -57,6 +57,9 @@ interface MemoryReadPort {
 
     /** Recent event history for item [id], excluding rollback blobs and respecting [privateAllowed]. */
     suspend fun readItemHistory(id: String, privateAllowed: Boolean): List<ItemHistoryRecord>
+
+    /** Ids of held `'review'` captures written by the phone that ended at or before [olderThanMs]. */
+    suspend fun readReviewCaptureIds(olderThanMs: Long): List<String>
 }
 
 /** Remote read port for setup verification and conversion review queries. */

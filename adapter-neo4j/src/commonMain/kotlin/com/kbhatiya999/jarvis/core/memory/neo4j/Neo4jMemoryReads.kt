@@ -139,6 +139,14 @@ class Neo4jMemoryReads(
         }
     }
 
+    override suspend fun readReviewCaptureIds(olderThanMs: Long): List<String> {
+        val r = graph.run(
+            REVIEW_CAPTURE_IDS_QUERY,
+            buildJsonObject { put("olderThanMs", olderThanMs) },
+        )
+        return r.strings("id")
+    }
+
     private fun humanizeKind(kind: String): String =
         kind.replace('_', ' ').trim().replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
 
@@ -172,5 +180,10 @@ class Neo4jMemoryReads(
             "MATCH (n:Note {kind: 'checklist'}) " +
                 "WHERE n.id IN \$ids AND coalesce(n.visibility, 'normal') <> 'vault' AND NOT (n)-[:IN]->(:Archive) " +
                 "RETURN n.id AS id, coalesce(n.body, '') AS body"
+
+        const val REVIEW_CAPTURE_IDS_QUERY =
+            "MATCH (c:Capture) WHERE c.status = 'review' AND c.by = 'phone' " +
+                "AND coalesce(c.ended_at, c.started_at) <= datetime({epochMillis: \$olderThanMs}) " +
+                "RETURN c.id AS id ORDER BY coalesce(c.ended_at, c.started_at) ASC LIMIT 100"
     }
 }
