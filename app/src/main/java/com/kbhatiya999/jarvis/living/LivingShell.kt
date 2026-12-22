@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -96,7 +97,7 @@ fun LivingShell(vm: JarvisViewModel) {
     val still = StageEnvironment.systemAnimationsOff(context)
     val reveal = rememberRevealState(if (still) RevealStyle.FADE else if (look.stage) RevealStyle.CURTAIN else RevealStyle.IRIS)
     val speed = RevealSpeed.of(settings.revealSpeed)
-    var routeKey by rememberSaveable { mutableStateOf(LivingRoute.Calendar.key) }
+    var routeKey by rememberSaveable { mutableStateOf(LivingRoute.Home.key) }
     val route = LivingRoute.of(routeKey)
     var backKeys by rememberSaveable { mutableStateOf("") }
     var burst by remember { mutableIntStateOf(0) }
@@ -188,8 +189,9 @@ fun LivingShell(vm: JarvisViewModel) {
             "intray", "inbox" -> LivingRoute.InTray
             "chat" -> LivingRoute.Coach
             "coach" -> LivingRoute.Coach
+            "home" -> LivingRoute.Home
             "now", "today", "plan", "calendar", "mind" -> LivingRoute.Calendar
-            else -> LivingRoute.Calendar
+            else -> LivingRoute.Home
         }
         vm.paraFocus = null
         backKeys = ""
@@ -214,14 +216,14 @@ fun LivingShell(vm: JarvisViewModel) {
         fun recentIn(p: Pillar) = LivingV2.reads.folders(p).filter { it.id in recent }.sortedBy { recent.indexOf(it.id) }.take(5)
             .map { f -> ArcItem(f.title.take(22)) { vm.showPage(S.AREAS, "Folder:${f.id}") } }
         listOf(
-            ArcSector("Engage", 0, listOf(page(S.LISTS, "Next", contexts), page(S.LISTS, "Waiting"), page(S.LISTS, "Checklists"), page(S.CALENDAR, "Week"), page(S.CALENDAR, "Month"))),
+            ArcSector("Engage", 0, listOf(place("Calendar", LivingRoute.Calendar), page(S.LISTS, "Next", contexts), page(S.LISTS, "Waiting"), page(S.LISTS, "Checklists"), page(S.CALENDAR, "Week"), page(S.CALENDAR, "Month"))),
             ArcSector("Clarify", LivingData.reads.inboxCount(), listOf(place("In-Tray", LivingRoute.InTray), place("Gemini changes", LivingRoute.Handover), ArcItem("Sync queue") { host.openQueue() })),
             ArcSector("Reflect", LivingV2.reads.projectIndex().count { it.stalled }, listOf(
                 place("Weekly review", LivingRoute.Review), place("Projects", LivingRoute.Projects), ArcItem("Horizons", levels) { host.open(LivingRoute.Horizons) },
                 place("Someday", LivingRoute.Someday), place("Day plan", LivingRoute.DayPlan), place("Journal", LivingRoute.Journal),
             )),
             ArcSector("PARA", 0, Pillar.entries.map { p -> page(S.AREAS, p.label, recentIn(p)) }),
-            ArcSector("Jarvis", 0, listOf(place("Chat", LivingRoute.Coach), place("Search", LivingRoute.Search), ArcItem("Settings") { settingsOpen = true }, ArcItem(if (payment) "Payment: on" else "Payment mode") { paymentOpen = true }, ArcItem("Sources") { sourcesOpen = true })),
+            ArcSector("Jarvis", 0, listOf(place("Home", LivingRoute.Home), place("Chat", LivingRoute.Coach), place("Search", LivingRoute.Search), ArcItem("Settings") { settingsOpen = true }, ArcItem(if (payment) "Payment: on" else "Payment mode") { paymentOpen = true }, ArcItem("Sources") { sourcesOpen = true })),
         )
     }
     CoachingTriggers()
@@ -240,7 +242,7 @@ fun LivingShell(vm: JarvisViewModel) {
     // 86/3.3 the voice is told what is in front of them, as words
     LaunchedEffect(route, dataStamp) {
         val seen = when (route) {
-            LivingRoute.Calendar -> LivingData.reads.calendarDay(todayIso()).let { d -> d.appointments.map { it.title } + (d.missedHardDeadlines + d.hardDeadlines + d.dueTasks).map { it.title } }
+            LivingRoute.Home, LivingRoute.Calendar -> LivingData.reads.calendarDay(todayIso()).let { d -> d.appointments.map { it.title } + (d.missedHardDeadlines + d.hardDeadlines + d.dueTasks).map { it.title } }
             LivingRoute.Engage -> LivingData.reads.list(ListKind.NEXT_ACTIONS).sections.flatMap { s -> s.rows.map { it.title } }
             LivingRoute.Para -> LivingData.reads.areaStatuses().map { it.title }
             else -> emptyList()
@@ -285,12 +287,12 @@ fun LivingShell(vm: JarvisViewModel) {
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         reveal.play(RevealKind.OPEN, speed, LivingLines.greeting(look, hour), Cue.GREETING, still, speak(Cue.GREETING))
     }
-    // 91/2.2 bare: with no tabs, Back from another screen comes home to the Day
-    val homeOnBack = BARE && !route.isPage && route != LivingRoute.Calendar
+    // 91/2.2 bare: with no tabs, Back from another screen comes home to the Coach home screen
+    val homeOnBack = BARE && !route.isPage && route != LivingRoute.Home
     BackHandler(enabled = peeking || route.isPage || captureOpen || queueOpen || sourcesOpen || settingsOpen || homeOnBack) {
         when {
             peeking -> peeking = false; settingsOpen -> settingsOpen = false; sourcesOpen -> sourcesOpen = false; captureOpen -> captureOpen = false; queueOpen -> queueOpen = false
-            homeOnBack -> { backKeys = ""; routeKey = LivingRoute.Calendar.key }
+            homeOnBack -> { backKeys = ""; routeKey = LivingRoute.Home.key }
             else -> host.back()
         }
     }
@@ -323,18 +325,35 @@ fun LivingShell(vm: JarvisViewModel) {
                 // 87/4.1F room: the persona fills the whole screen behind the work
                 modifier = if (hingeTop != null) Modifier.height(hingeTop) else Modifier,
             )
-            reveal.line?.let { line ->
+            if (route != LivingRoute.Home) reveal.line?.let { line ->
                 Column(Modifier.safeDrawingPadding().padding(horizontal = 24.dp, vertical = 36.dp)) {
                     Text(line, style = LivingType.greeting, color = look.text, modifier = Modifier.semantics { contentDescription = line })
                     // 84/10.1 the line stands over the persona's picture: say whose words it is
                     Text("Jarvis coach line, not a quote", style = LivingType.small, color = look.muted)
                 }
             }
-            // the work layer
+            // the work layer (117/1.1 keep the top mostly clear on Coach home so the persona reads large)
+            val homeVeil = remember(look) {
+                Brush.verticalGradient(
+                    0.00f to look.work.copy(alpha = 0.08f),
+                    0.45f to look.work.copy(alpha = 0.22f),
+                    0.75f to look.work.copy(alpha = 0.68f),
+                    1.00f to look.work.copy(alpha = 0.86f),
+                )
+            }
             Box(
                 Modifier.fillMaxSize().let { if (hingeTop != null) it.padding(top = hingeTop) else it }
                     .revealMask(reveal.style) { reveal.progress.value }
-                    .let { if (peeking) it else it.background(if (route == LivingRoute.Search) look.searchVeil else look.workVeil) }, // 92/3.25, 92/3.29
+                    .let {
+                        if (peeking) it
+                        else it.background(
+                            when (route) {
+                                LivingRoute.Home -> homeVeil
+                                LivingRoute.Search -> look.searchVeil
+                                else -> look.workVeil
+                            },
+                        )
+                    }, // 92/3.25, 92/3.29, 117/1.1
             ) {
                 if (!peeking) 
                 Column(Modifier.fillMaxSize().safeDrawingPadding().padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 12.dp)) {
@@ -360,7 +379,18 @@ fun LivingShell(vm: JarvisViewModel) {
                     }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         CompositionLocalProvider(LocalDataStamp provides dataStamp, LocalPointed provides pointed, LocalPageAsk provides pageAsk, LocalOrbScreen provides orbScreen, LocalCrumbs provides crumbs) {
-                            if (wide && !route.fullScreen) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                            if (wide && route == LivingRoute.Home) {
+                                val locked = rememberIsScreenLocked()
+                                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                                    // 117/1.1 unfolded Coach home: coach left, today's context right (hidden in Payment mode and on a locked screen).
+                                    CoachHomePane(vm, host, payment = payment, modifier = Modifier.weight(1f))
+                                    if (!payment && !locked) Box(
+                                        Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(look.workVeil).padding(12.dp),
+                                    ) {
+                                        CalendarPane(host, Modifier.fillMaxSize())
+                                    } else Spacer(Modifier.weight(1f))
+                                }
+                            } else if (wide && !route.fullScreen) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                                 // 87/1.3 Do: Calendar and Engage. Plan: PARA and Horizons. A page opens on the right.
                                 val left = if (planMode) LivingRoute.Para else LivingRoute.Calendar
                                 val right = when {
@@ -368,9 +398,9 @@ fun LivingShell(vm: JarvisViewModel) {
                                     planMode -> LivingRoute.Horizons
                                     else -> LivingRoute.Engage
                                 }
-                                Pane(left, vm, host, Modifier.weight(1f))
-                                Pane(right, vm, host, Modifier.weight(1f))
-                            } else Pane(route, vm, host, Modifier.fillMaxSize())
+                                Pane(left, vm, host, payment, Modifier.weight(1f))
+                                Pane(right, vm, host, payment, Modifier.weight(1f))
+                            } else Pane(route, vm, host, payment, Modifier.fillMaxSize())
                         }
                     }
                     if (!BARE) {
@@ -395,8 +425,10 @@ fun LivingShell(vm: JarvisViewModel) {
             }
             if (reveal.playing) Box(Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Skip") { reveal.skip() })
             CoachingWindowHost(vm, host)
-            // 114/1.1 subtitle above the orb while a talk is on or a line is being spoken (hidden in Payment mode and on a locked screen)
-            ConversationSubtitle(payment = payment, modifier = Modifier.align(Alignment.BottomCenter))
+            // 114/1.1 subtitle above the orb while a talk is on or a line is being spoken (hidden on Coach home, in Payment mode and on a locked screen)
+            if (route != LivingRoute.Home) {
+                ConversationSubtitle(payment = payment, modifier = Modifier.align(Alignment.BottomCenter))
+            }
             // 92/1.1 the orb replaces the dock, the strip's mic and capture, and the 91 navigator
             if (BARE && !peeking) CompositionLocalProvider(LocalOrbScreen provides orbScreen) {
                 ThumbOrbLayer(
@@ -414,7 +446,7 @@ fun LivingShell(vm: JarvisViewModel) {
                             val now = LivingRoute.of(routeKey)
                             when {
                                 now.isPage -> host.back()
-                                now != LivingRoute.Calendar -> { backKeys = ""; routeKey = LivingRoute.Calendar.key }
+                                now != LivingRoute.Home -> { backKeys = ""; routeKey = LivingRoute.Home.key }
                             }
                         }
                     },
@@ -478,7 +510,8 @@ private fun todayIso(): String = java.util.Calendar.getInstance().let {
 }
 
 @Composable
-private fun Pane(route: LivingRoute, vm: JarvisViewModel, host: LivingHost, modifier: Modifier) = when (route) {
+private fun Pane(route: LivingRoute, vm: JarvisViewModel, host: LivingHost, payment: Boolean, modifier: Modifier) = when (route) {
+    LivingRoute.Home -> CoachHomePane(vm, host, payment = payment, modifier = modifier)
     LivingRoute.Calendar -> CalendarPane(host, modifier)
     LivingRoute.Engage -> EngagePane(host, modifier)
     LivingRoute.Para -> ParaPane(host, modifier)
@@ -675,4 +708,4 @@ private val Workspace.label get() = when (this) {
 }
 
 /** 84/9.1 + 86/1.1 The routes the living shell answers; the settings and setup forms have their own pages. */
-val LIVING_SCREENS: Set<String?> = setOf(null, "calendar", "engage", "horizons", "intray", "inbox", "lists", "areas", "explore", "chat", "coach", "now", "today", "mind", "review", "plan", "para", "projects", "someday", "search", "journal", "day-plan", "dayplan", "stage", "item", "gemini", "handover")
+val LIVING_SCREENS: Set<String?> = setOf(null, "home", "calendar", "engage", "horizons", "intray", "inbox", "lists", "areas", "explore", "chat", "coach", "now", "today", "mind", "review", "plan", "para", "projects", "someday", "search", "journal", "day-plan", "dayplan", "stage", "item", "gemini", "handover")

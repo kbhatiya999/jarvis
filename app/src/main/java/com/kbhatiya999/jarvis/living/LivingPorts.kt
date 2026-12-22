@@ -19,6 +19,8 @@ enum class ListKind(val title: String) {
 /** Where the work layer is. Saved as [key] so a rotation or fold keeps the place. */
 sealed interface LivingRoute {
     val key: String
+    /** 117/1.1 Coach home screen (start route): large persona, subtitles, one Needs-you item, orb. */
+    data object Home : LivingRoute { override val key = "home" }
     data object Calendar : LivingRoute { override val key = "calendar" }
     data object Engage : LivingRoute { override val key = "engage" }
     data object Para : LivingRoute { override val key = "para" }
@@ -41,13 +43,13 @@ sealed interface LivingRoute {
     data class Item(val id: String) : LivingRoute { override val key = "item:$id" }
 
     /** A page over a workspace: Back leaves it. */
-    val isPage: Boolean get() = this != Calendar && this != Engage && this != Para && this != Horizons
+    val isPage: Boolean get() = this != Home && this != Calendar && this != Engage && this != Para && this != Horizons
 
     /** 87 In-Tray and Weekly Review fill the screen: no tabs, and the strip only captures. */
     val fullScreen: Boolean get() = this == InTray || this == Review
 
     val workspace: Workspace get() = when (this) {
-        Calendar, DayPlan, Handover, InTray -> Workspace.CALENDAR
+        Home, Calendar, DayPlan, Handover, InTray -> Workspace.CALENDAR
         Para, is Area, is Project -> Workspace.PARA
         Horizons, Review, Projects, Someday -> Workspace.HORIZONS
         else -> Workspace.ENGAGE
@@ -55,7 +57,8 @@ sealed interface LivingRoute {
 
     companion object {
         fun of(key: String?): LivingRoute = when {
-            key == null || key == "calendar" || key == "today" -> Calendar
+            key == null || key == "home" -> Home
+            key == "calendar" || key == "today" -> Calendar
             key == "engage" || key == "lists" || key == "explore" -> Engage
             key == "para" || key == "areas" -> Para
             key == "horizons" -> Horizons
@@ -74,7 +77,7 @@ sealed interface LivingRoute {
             key == "list:${ListKind.REFERENCE.name}" -> Para
             key.startsWith("list:") -> runCatching { List(ListKind.valueOf(key.removePrefix("list:"))) }.getOrDefault(Engage)
             key.startsWith("project:") -> Project(key.removePrefix("project:"))
-            else -> Calendar
+            else -> Home
         }
         fun of(w: Workspace): LivingRoute = when (w) {
             Workspace.CALENDAR -> Calendar
