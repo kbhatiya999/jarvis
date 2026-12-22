@@ -89,3 +89,7 @@ This folder holds numbered plans currently in progress under `AGENTS.md`. Histor
 | [113-domain-module.md](113-domain-module.md) | NowPicker and the hard rules move into a module that depends on nothing. (`113/1.1`). |
 | [114-conversation-feed.md](114-conversation-feed.md) | Every voice publishes to one feed; subtitles above the orb. (`114/1.1`). |
 | [115-app-modes.md](115-app-modes.md) | Payment mode and Quiet take capabilities away; microphone and notifications go through ports. (`115/1.1`). |
+| [116-speak-policy.md](116-speak-policy.md) | Dead voice checks go, the holes close, and one policy decides what is said aloud. (`116/1.1`). |
+| [117-coach-home.md](117-coach-home.md) | The coach screen with subtitles is the first screen. (`117/1.1`). |
+| [118-handover-port.md](118-handover-port.md) | The delivery choices go and a session port in domain words replaces them. (`118/1.1`). |
+| [119-routing-policy.md](119-routing-policy.md) | Dead routing branches go and one policy picks the model. (`119/1.1`). |

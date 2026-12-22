@@ -36,6 +36,11 @@ notice.
 
 **Care needed:** the Payment-pause snapshot and the "already reminded" marks are state, not rubbish. Move them; do not delete them.
 
+## PARA and GTD review (2026-12-22)
+
+PARA: passes. GTD: passes if you keep the **weekly review day and time** (a 13th choice; today it is fixed to Sunday) and your **daily
+anchors** stay editable (your day's data, not a preference). Owner's answer: apply after this review.
+
 ## Order
 
 | Step | Do |

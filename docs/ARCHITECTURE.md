@@ -65,3 +65,6 @@ One shell, `app/src/main/java/com/kbhatiya999/jarvis/living/LivingShell.kt`; **C
 
 **Reminder card (`112/1.1`).** A window over other apps (`app/ReminderCard.kt`), shown with a reminder notice. What it can show is decided
 in `core-persona` (`PersonaCombos`); it reads the stored persona assets and writes nothing to memory.
+
+**Wave 1 boundaries (`113/1.1`–`115/1.1`).** `domain` is a module that depends on nothing and holds `NowPicker`. Every voice publishes to
+one conversation feed in `core-coach`; screens only observe it. App-wide modes (Payment, Quiet) take capabilities away through one gate.

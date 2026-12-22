@@ -216,6 +216,11 @@ Current commitments only. **Someday never appears here.**
   line), the reminder's words, and Snooze 15m, Open, Close. It leaves by itself.
 - Never in Payment mode or on a locked screen. Without sound when speaking up is held back; then it offers **Hear it**.
 
+### 9c. Subtitles (owner, 2026-12-22; `114/1.1`)
+
+- While a talk is on or a line is spoken, one or two lines of what is heard and said sit above the orb on every screen. Never in Payment
+  mode or on a locked screen, and never taking the orb's touches.
+
 ### 10a. Full-screen persona media (owner, 2026-12-14; not built yet, the code must leave room for it)
 
 - **Every persona, Default Jarvis included, can fill the whole screen** behind the work with its own moving media: video, animated GIF
