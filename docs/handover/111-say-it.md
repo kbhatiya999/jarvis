@@ -397,3 +397,41 @@ Adds a `Rounds` page so the owner can name a round (a saved bundle of settings, 
 - **New corpus (`tools/persona_studio/voice/corpus_coach_en_medium.txt`):** 120 new original medium-length coach lines (20-45 words, 2-3 sentences each, plain spoken English, no names or quotes). Registered in `CORPORA` (`tools/persona_studio/features/audio/rounds.py`) and offered optionally in `tools/persona_studio/features/audio/small_voice_ui.py` (`corpus_choices`, `append_corpus_lines`) without changing the default list.
 - **Docs (`docs/ui-design/requirements.md`):** added the `Rounds` page requirement.
 - **Verification:** only `python3 -m py_compile` was run on the changed and created Python files; nothing else was run or tested.
+
+## 1.41 Round 1 small voice versus the reference: issues and fixes, cited as 111/1.41
+
+Measured on 2026-12-22 on the Reference page (Step 5, "Measure my latest output"): the round 1 small voice saying the first 44 reference words (16.8 s), against the reference (53.5 s, tightened). Heard by nobody yet: these are measurements, and the owner reported "doesn't sound clear".
+
+| Measure | Reference | Round 1 | Gap |
+|---|---|---|---|
+| Median pitch | 181.9 Hz | 244.2 Hz | +62 Hz (about +4.7 st) |
+| Pitch range 10th-90th | 6.2 st | 9.2 st | +3.0 st |
+| Pitch variation (std) | 3.11 st | 3.60 st | +0.49 st |
+| Pause share | 9.9% | 22.6% | +12.7 points (mean pause 0.22 s, so many short pauses) |
+| Speaking rate | 2.64 words/s | 2.61 words/s | fine |
+| Loudness | -16.5 dBFS | -16.0 dBFS | fine |
+| Spectrum below 300 Hz | 27.1% | 18.7% | -8.4 points (thin body) |
+| Spectrum 300 Hz to 1 kHz | 62.6% | 70.6% | +8.0 points |
+| Spectrum 3 to 6 kHz | 1.9% | 0.4% | -1.5 points (dull consonants) |
+
+### Issues, in order of likely effect on "not clear"
+
+1. **Dull consonants:** almost no energy at 3 to 6 kHz (0.4% against 1.9%), so s, t, k and f blur. Likely from the voice-conversion step (it works at a lower sample rate) and carried into every training clip.
+2. **Pitch too high:** +4.7 st, so the voice sounds thin and light, and the body below 300 Hz is missing.
+3. **Pitch moves too much:** the range is 3 st wider than the reference, which sounds sing-song and unstable.
+4. **Choppy:** 22.6% pauses made of many short gaps (staccato) instead of a few natural ones.
+5. **Only short lines trained:** median 11 words, none over 18 in the coach set, so long sentences lose pace and clarity.
+6. **Unheard by ear:** the numbers do not catch artefacts such as buzz or breathiness.
+
+### Strategies, in the order to try
+
+1. **Round 2 (training now):** pitch +5 instead of +8 and clips tightened (pauses capped at 0.3 s, ends trimmed). Expect pitch near 190 to 205 Hz and pauses near 10 to 12%. Measure it the same way.
+2. **Treble lift on the training clips:** a gentle high-shelf (about +4 dB above 3 kHz) on each clip before training, so the small voice learns brighter consonants. Add it as a recipe option, not as a fix applied after training. Measure the 3 to 6 kHz band; the target is about 1.5 to 2%.
+2b. **Quick check without retraining:** the phone app can apply the same shelf at playback; if it clearly helps by ear, keep it.
+3. **Steadier pitch:** make the input voice calmer (style text "calm, steady, even pitch") and lower the small voice's randomness at playback (noise scale 0.667 to 0.5, duration noise 0.8 to 0.6) in "Tune and hear". Target range about 6 to 7 st.
+4. **Natural pauses:** the pause cap in round 2, plus a lower duration noise. Target 10%.
+5. **Medium-length lines (round 3):** 120 new lines of 28 to 35 words (`corpus_coach_en_medium.txt`) with the rest, as a Large run; then judge on a medium test line.
+6. **Checkpoint choice:** export the best validation checkpoint instead of the newest.
+7. **If it is still unclear:** the limit is the 64 MB model and the synthetic teacher. Options: a larger Piper base, or a better teacher voice.
+
+Success test for each round: pitch within 1 st, range within 2 st, pause share within 3 points, and 3 to 6 kHz at least 1.2%. Nothing was changed in code for this section.
