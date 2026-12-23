@@ -205,9 +205,9 @@ fun ItemPane(id: String, vm: JarvisViewModel, host: LivingHost, modifier: Modifi
 
         if (detail.kind == "Project" && !detail.archived) LivingCard {
             kicker("Next actions")
-            val projectEntry = catalogue.firstOrNull { it.id == detail.id }
+            val projectEntry = catalogue.items.firstOrNull { it.id == detail.id }
             val stalled = if (projectEntry != null) {
-                StalledProjects.isStalled(projectEntry, catalogue, platform.nowMillis())
+                StalledProjects.isStalled(projectEntry, catalogue.items, platform.nowMillis())
             } else {
                 detail.childTasks.isEmpty()
             }
