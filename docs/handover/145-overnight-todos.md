@@ -408,3 +408,19 @@ Mechanical change to `RoundedCornerShape` and `spacedBy` in `living/` and `UiKit
 
 `LivingKit.kt` chips and tabs, `OrbPanel.kt` chosen chip, `ModeOrb.kt` circle, `color = look.accent` words in `living/` now muted, home veil darker.
 Compiled; not seen.
+
+## The redrawing screen (T101-T111, ADR-031)
+
+### 145/40.21 One description of the screen
+
+`domain/MorningScreen.kt` (sentence, card, lines, doors, component form), `domain/FreeWords.kt` (rules for typed words); `NextStep` now puts
+due or late ahead of questions and timed things. No unit cases written.
+
+### 145/40.22 The day, the bar and the talk circle
+
+`living/RedrawDay.kt` and `RedrawBar.kt` (switch `REDRAW`), `CoachHomePane.kt`, `LivingShell.kt`, `ThumbOrb.kt` (`dock`), `TodayNext.kt` (swamped
+asks first). The second circle and the orbit line are off while `REDRAW` is on. Small grey text is not checked on a phone (ADR-031, 5).
+
+### 145/40.23 Questions answered in place
+
+`HandoverPane.kt`: an answer is captured and goes to Gemini; "Forget this one, change nothing"; "Update Gemini" says what and how long.

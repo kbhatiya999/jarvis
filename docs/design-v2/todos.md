@@ -1184,7 +1184,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 
 <a id="t101"></a>
 **T101 · One description of the screen, and one rule for what leads** · M · F12, F16
-- Status: not started.
+- Status: built, compiled, not tested or tried; unit cases not written (145/40.21).
 - Human: yes (design, round 1; the round 2 changes not yet judged)
 - **You notice:** nothing yet.
 - Do: in `domain`, a screen as shape, lines, actions and why, with no UI types; change `NextStep` to the order in 9-redraw.md (due today or late comes before questions and timed things); at most one card, three day lines, two doors.
@@ -1193,7 +1193,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 
 <a id="t102"></a>
 **T102 · The day shape, the bar that never moves, and "Listening"** · L · F9, F16
-- Status: not started.
+- Status: built, compiled, not seen on a phone or unfolded: bar, "Listening" word, talk circle docked with hold-and-slide kept (145/40.22).
 - Human: yes (design, round 1; the round 2 changes not yet judged)
 - Also: nothing behind the text (ADR-032); quiet-for-a-while and Payment mode must still be reachable; decide what the talk circle's hold and slide do before removing a circle.
 - **You notice:** a calm written day, the talk circle beside the box, the word Listening at the top, no floating circles.
@@ -1203,7 +1203,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 
 <a id="t104"></a>
 **T104 · It changes only when you act, and My day always brings you back** · S · F11
-- Status: not started.
+- Status: built, compiled, not tried (145/40.22).
 - Human: yes (design, round 1; the round 2 changes not yet judged)
 - **You notice:** nothing moves under your finger.
 - Do: redraw on opening or your own action; a late answer shows "Show" in the why line; My day returns from anywhere; Back restores the last view and typed words.
@@ -1212,7 +1212,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 
 <a id="t103"></a>
 **T103 · The morning, however full your life is** · M · F3, F12, F15
-- Status: not started.
+- Status: built in part: sentence, card, three lines, two doors; the unfolded layout is unchanged (145/40.22).
 - Human: yes (design, round 1; the round 2 changes not yet judged)
 - **You notice:** one sentence, one thing to start with, two lines about today, at most two quiet doors.
 - Do: a new day returns to My day; sentences from fixed templates, no model call; the card's thing is not repeated; unfolded shows today once; never show the open total.
@@ -1221,7 +1221,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 
 <a id="t105"></a>
 **T105 · Something suddenly remembered is kept, with a date only if you pick one** · M · W1
-- Status: not started.
+- Status: built, compiled, not tried; a picked date is a phone reminder, and Undo is the shell's usual one where the capture makes a change (145/40.22).
 - Human: yes (design, round 1; the round 2 changes not yet judged)
 - **You notice:** "Got it", Undo, and choices that name the date.
 - Do: choice shape over the existing capture and date paths; only Undo, no "Not that".
@@ -1230,7 +1230,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 
 <a id="t107"></a>
 **T107 · "I'm swamped today" asks first** · S · W4
-- Status: not started.
+- Status: built, compiled, not tried (145/40.22).
 - Human: yes (design, round 1; the round 2 changes not yet judged)
 - **You notice:** what would move, "Keep today" on each, then a tick and Undo.
 - Do: show the proposal from `NextStep.swamped` before moving; dated and timed things stay.
@@ -1239,7 +1239,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 
 <a id="t106"></a>
 **T106 · "What did I say about…?" in your own words** · M · W8
-- Status: not started.
+- Status: built in part: quotes with their day, opened in place; "what was said just before" is not shown (145/40.22).
 - Human: yes (design, round 1; the round 2 changes not yet judged)
 - **You notice:** dated quotes; any line opens; "I found nothing" said plainly.
 - Do: list shape over the phone search; open a line with what was said around it; privacy and locked-screen rules kept.
@@ -1248,7 +1248,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 
 <a id="t108"></a>
 **T108 · Hand over, questions and Gemini warnings on the same screen** · M · F1, F2, F4
-- Status: not started.
+- Status: built in part: questions answered in place, Update Gemini says what and how long; the hand-over list keeps its cards (145/40.23).
 - Human: yes (design, round 1; the round 2 changes not yet judged)
 - **You notice:** a quiet door to hand over; a question one at a time; a warning leads only when something of yours cannot work.
 - Do: draw T74, T75 and T81 with the list and choice shapes; nothing they can do is removed.
@@ -1257,7 +1257,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 
 <a id="t109"></a>
 **T109 · Free words open the right shape** · M · F6
-- Status: not started.
+- Status: built in part: rules for swamped, "what did I say" and "remember"; anything else is the normal talk turn, not a smaller intent-only call; calls not counted (145/40.22).
 - Human: yes (design, round 1; the round 2 changes not yet judged)
 - **You notice:** ordinary sentences work; without the internet they are kept and it says so.
 - Do: rules first; else one small model call returning only intent and item ids; a spoken request uses the live talk's tool call; offline or out of quota keeps the words.
@@ -1266,7 +1266,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 
 <a id="t110"></a>
 **T110 · A plan shown one step at a time** · M · W4
-- Status: not started.
+- Status: not built: it has to be drawn and judged by the human agent first.
 - Human: yes (design, round 1; the round 2 changes not yet judged)
 - Also: not yet drawn or judged.
 - **You notice:** one step, how many there are, and Next.
@@ -1276,7 +1276,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 
 <a id="t111"></a>
 **T111 · The shapes written down in A2UI form** · S · none
-- Status: not started.
+- Status: built in part: the screen as named components; not checked against A2UI 1.0 (145/40.21).
 - Human: yes (design, round 1; the round 2 changes not yet judged)
 - **You notice:** nothing.
 - Do: a JSON form of the catalogue checked against A2UI 1.0; take a library only when its Compose renderer is stable.

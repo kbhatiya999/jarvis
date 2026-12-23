@@ -107,6 +107,7 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                 }
                 view.skillWarning?.let { warning ->
                     Text(warning, style = LivingType.small, color = look.warn, modifier = Modifier.padding(top = 6.dp))
+                    if (fix.label == "Update Gemini") Text("You copy the new instructions into Gemini. About 2 minutes. Then this says Done.", style = LivingType.small, color = look.muted)
                     fix.line?.let { Text(it, style = LivingType.small, color = look.text) }
                     LivingButtons {
                         fix.label?.let { label -> LivingButton(label, primary = true) { fix.run() } }
@@ -138,10 +139,18 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                 Text(q.title, style = LivingType.body, color = look.text, modifier = Modifier.padding(top = 6.dp))
                 q.detail?.let { Text(it, style = LivingType.small, color = look.muted) }
                 asked?.let { Text(it, style = LivingType.small, color = look.muted) }
+                // T108, ADR-031: answered right here; the answer goes to Gemini with the next hand-over
+                var answer by remember(q.id) { mutableStateOf("") }
+                LivingField(answer, { answer = it }, "Say it in a few words")
                 LivingButtons {
-                    LivingButton("Answer in Gemini", primary = true) { asked = handover.answerInGemini() }
+                    if (answer.isNotBlank()) LivingButton("Keep my answer", primary = true) {
+                        val outcome = host.actions.capture("Answer to \"${q.title}\": ${answer.trim()}")
+                        host.note(outcome)
+                        if (outcome != Outcome.NOT_SAVED) { asked = "Kept. It goes to Gemini with the next hand-over."; answer = ""; skipped++ }
+                    }
+                    LivingButton("Answer in Gemini") { asked = handover.answerInGemini() }
                     q.takeBackId?.let { id ->
-                        LivingButton("Take it back") {
+                        LivingButton("Forget this one, change nothing") {
                             scope.launch {
                                 handover.withdrawChange(id)
                                 host.note(Outcome.APPLIED)

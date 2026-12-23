@@ -370,6 +370,17 @@ Coach screens use two corner sizes, 12 and 20 dp (pills stay round), and gaps of
 - Section labels are muted grey, not gold, so amber means a warning.
 - The first screen dims the picture from below the top third.
 
+### 9w. The redrawing screen (`145/40.21`–`40.23`, T101–T111, ADR-031; replaces 9d, 9o, 9t and the second circle)
+
+- **Bar, always:** My day, a box, the talk circle, Everything. **Listening / Not listening** is a word at the top. No floating circles; holding
+  and sliding on the talk circle still opens the arc, and everything is also reachable without it.
+- **My day:** one sentence, at most three lines, two doors, one card with one green action. "The rest can wait" is said only when no due or
+  today item is hidden; "and N more today" shows the rest. No total of open things.
+- It changes only on opening or your own action; something newer waits behind **Show**. A new day returns to My day.
+- Typed words: "remember …" is kept, then offers dates ("Got it"); "what did I say about …" shows your words with their day; "swamped" shows
+  what would move, with **Keep today** on each, then Undo; anything else is the normal talk.
+- A question can be answered in place; "Forget this one, change nothing" replaces "Take it back". "Update Gemini" says what you do and how long.
+
 ### 10a. Full-screen persona media (owner, 2026-12-14; not built yet, the code must leave room for it)
 
 - **Every persona, Default Jarvis included, can fill the whole screen** behind the work with its own moving media: video, animated GIF
