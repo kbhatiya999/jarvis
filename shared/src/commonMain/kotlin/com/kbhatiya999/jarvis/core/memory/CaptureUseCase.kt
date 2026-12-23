@@ -167,6 +167,13 @@ internal class CaptureUseCase(
             chats.note(Message.ROUTE, "persona · switched to ${matched.displayName} on-device (no capture queued)")
             return Answer.Replied(reply, wrote = false)
         }
+        // 145/32.1 (T73): a heavy line is checked first, once per talk thread; the words are still handled as usual below by voice
+        if ((source == Source.TEXT || source == Source.NOTIFICATION) && com.kbhatiya999.jarvis.domain.DistressCheck.isHeavy(text)) {
+            chats.add(chats.current(), Message.JARVIS, com.kbhatiya999.jarvis.domain.DistressCheck.CHECK)
+            chats.markSaidDigested(chats.runThread ?: chats.current(), text)
+            chats.note(Message.ROUTE, "t73 · calm check, nothing else done")
+            return Answer.Replied(com.kbhatiya999.jarvis.domain.DistressCheck.CHECK, wrote = false)
+        }
         // T61: On-device "don't keep this", "forget that", "that changed", and erase requests
         // (English and Hinglish). Erase never runs without a tap.
         handleRemarkControl(text)?.let { reply ->
@@ -319,7 +326,9 @@ internal class CaptureUseCase(
         val endedAt = now()
         scope().launch {
             // 16/4.3: behind the wall the mind's notes and list catch up with the end of the talk first, so the Capture has them.
-            if (wall() && said) { followTalkNow(talk, true); sweepTalk(talk) }
+            // 145/30.1 a talk that only asked questions is kept without a model call after it
+            val onlyAsked = CaptureHygiene.isReadOnlyGeneralQa(talk) && talk.captureId == null
+            if (wall() && said && !onlyAsked) { followTalkNow(talk, true); sweepTalk(talk) }
             // 139/1.1: O2 shadow record — validate talk.proposals without applying anything or touching :Capture.
             shadowRecord?.invoke(talk, endedAt)
             val c = Inbox.of(talk, endedAt) ?: return@launch

@@ -215,3 +215,23 @@ Remarks flush behind the wall (in 145/22.1) and late-read talks enter the log; a
 
 A cut-off checklist is never saved over; "forget X" with no match says so; a bare list needs three short things; Erase removes the words from the talk-log file and the database remark; unsynced forgotten lines stay out of export and search; the replay set leaves out private topics; a bill turns private in the database; a blank month amount means unknown; work money and promises rest on weekend evenings; bills on the calendar show in "What's pending?".
 - **Not done:** no tests, not tried. The turn log itself still keeps the words on the phone; the capture of a talk still holds erased words.
+
+### 145/30.1 Every talk is kept
+
+[T68](../design-v2/todos.md#t68). Questions are kept too, with no model call after the talk.
+- **Not done:** the talk still waits for Gemini filing like any other; no tests, not tried.
+
+### 145/31.1 Tricky lines sheet
+
+[T72](../design-v2/todos.md#t72). 30 lines with expected answers in tools/voice_trial/tricky_lines.jsonl.
+- **Not done:** computer-voice clips not made; not run.
+
+### 145/32.1 A heavy line is heard
+
+[T73](../design-v2/todos.md#t73). One calm check for a heavy typed line; the voice prompt asks the same. Provisional.
+- **Not done:** no helper or number (T36); Gemini skill unchanged; phone check is a word list; no tests.
+
+### 145/33.1 No taking the bait
+
+[T71](../design-v2/todos.md#t71). Voice prompt: no praise for plans, nothing done on bait.
+- **Not done:** Gemini skill unchanged; not tried.
