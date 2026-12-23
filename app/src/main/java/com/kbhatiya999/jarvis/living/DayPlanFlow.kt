@@ -104,7 +104,7 @@ fun DayPlanPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
     // 92/3.25 hide raw internal codes (like ROUTINE-22); keep only a pending-sync note for unsynced local items
     fun pendingTag(id: String?): String? = if (id?.startsWith("phone:") == true) "Pending sync" else null
     @Composable fun small(text: String, warn: Boolean = false) = Text(text, style = LivingType.small, color = if (warn) look.warn else look.muted)
-    @Composable fun kicker(text: String) = Text(text, style = LivingType.small, color = look.accent)
+    @Composable fun kicker(text: String) = Text(text, style = LivingType.small, color = look.muted)
     @Composable fun hurdle(h: WorkingSet.Hurdle?) {
         if (h == null) return
         val way = h.ways.firstOrNull()?.takeIf { it.isNotBlank() }

@@ -140,7 +140,7 @@ fun ItemSheet(
             } else when (mode) {
                 ItemSheetMode.ACTIONS -> {
                     LivingCard {
-                        Text("Quick actions", style = LivingType.small, color = look.accent)
+                        Text("Quick actions", style = LivingType.small, color = look.muted)
                         FlowRow(
                             Modifier.padding(top = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -192,7 +192,7 @@ fun ItemSheet(
 
                 ItemSheetMode.SNOOZE -> {
                     LivingCard {
-                        Text("Ask again later", style = LivingType.small, color = look.accent)
+                        Text("Ask again later", style = LivingType.small, color = look.muted)
                         Text(
                             "Sets a local reminder on this phone without changing your graph.",
                             style = LivingType.small,
@@ -218,7 +218,7 @@ fun ItemSheet(
 
                 ItemSheetMode.PICK_DATE -> {
                     LivingCard {
-                        Text("Pick a date", style = LivingType.small, color = look.accent)
+                        Text("Pick a date", style = LivingType.small, color = look.muted)
                         FlowRow(
                             Modifier.padding(top = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),

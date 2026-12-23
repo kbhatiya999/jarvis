@@ -403,3 +403,8 @@ Mechanical change to `RoundedCornerShape` and `spacedBy` in `living/` and `UiKit
 ### 145/40.19 After the proxy tried it (rows 80-84)
 
 `TodayNext.kt`, `CoachBox.kt`, `CoachHomePane.kt`, `OrbPanel.kt`, `CalendarPane.kt`. Compiled; not seen on the phone.
+
+### 145/40.20 Calmer colours (row 85)
+
+`LivingKit.kt` chips and tabs, `OrbPanel.kt` chosen chip, `ModeOrb.kt` circle, `color = look.accent` words in `living/` now muted, home veil darker.
+Compiled; not seen.

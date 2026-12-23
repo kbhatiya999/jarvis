@@ -337,14 +337,14 @@ fun LivingFilterChip(
     val shape = RoundedCornerShape(12.dp)
     Box(
         modifier.heightIn(min = 44.dp).clip(shape)
-            .background(if (selected) look.go.copy(alpha = 0.16f) else Color.Transparent)
-            .border(1.dp, if (selected) look.go.copy(alpha = 0.75f) else look.line, shape)
+            .background(if (selected) look.text.copy(alpha = 0.14f) else Color.Transparent)
+            .border(1.dp, if (selected) look.text.copy(alpha = 0.7f) else look.line, shape)
             .clickable(role = Role.Tab, onClickLabel = label, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, style = LivingType.small.copy(fontSize = 13.5.sp, fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal),
-            color = if (selected) look.go else look.text.copy(alpha = 0.85f), maxLines = 1)
+            color = if (selected) look.text else look.text.copy(alpha = 0.85f), maxLines = 1)
     }
 }
 
@@ -357,7 +357,7 @@ fun LivingSubTabs(names: kotlin.collections.List<String>, selected: Int, onPick:
             val on = i == selected
             Box(
                 Modifier.weight(1f).heightIn(min = 44.dp).clickable(role = Role.Tab, onClickLabel = n) { onPick(i) }
-                    .drawBehind { if (on) drawLine(look.go, Offset(size.width * 0.15f, size.height - 1.dp.toPx()), Offset(size.width * 0.85f, size.height - 1.dp.toPx()), 2.dp.toPx()) }
+                    .drawBehind { if (on) drawLine(look.text, Offset(size.width * 0.15f, size.height - 1.dp.toPx()), Offset(size.width * 0.85f, size.height - 1.dp.toPx()), 2.dp.toPx()) }
                     .padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center,
             ) { Text(n, style = LivingType.body.copy(fontSize = 14.sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal), color = if (on) look.text else look.muted) }

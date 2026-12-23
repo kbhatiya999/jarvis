@@ -99,7 +99,7 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
 
     Column(modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         LivingCard(highlight = true) {
-            Text("Next", style = LivingType.small, color = look.accent)
+            Text("Next", style = LivingType.small, color = look.muted)
             Text(pick.title, style = LivingType.body.copy(fontWeight = FontWeight.SemiBold), color = look.text)
             Text(pick.why, style = LivingType.small, color = look.muted)
             val id = pick.id

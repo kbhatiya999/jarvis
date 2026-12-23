@@ -164,7 +164,7 @@ internal fun NotThisSheet(
                 }
 
                 NotThisStep.BLOCKED -> {
-                    Text("What blocks it?", style = LivingType.small, color = look.accent)
+                    Text("What blocks it?", style = LivingType.small, color = look.muted)
                     LivingField(blocker, { blocker = it; error = null }, "One line about what's in the way")
                     error?.let { Text(it, style = LivingType.small, color = look.warn) }
                     LivingButtons {
@@ -183,7 +183,7 @@ internal fun NotThisSheet(
                 }
 
                 NotThisStep.MOVE -> {
-                    Text("Move to a date or Maybe later", style = LivingType.small, color = look.accent)
+                    Text("Move to a date or Maybe later", style = LivingType.small, color = look.muted)
                     LivingButtons {
                         LivingButton("Tomorrow", tone = LivingTone.MOVE) {
                             host.note(host.actions.pickDate(row.id, dayOffsetMs(1, 9)))
@@ -263,7 +263,7 @@ fun ListPane(kind: ListKind, host: LivingHost, modifier: Modifier = Modifier) {
                         Text(
                             title,
                             style = LivingType.small,
-                            color = look.accent,
+                            color = look.muted,
                             modifier = Modifier.padding(bottom = 2.dp),
                         )
                     }

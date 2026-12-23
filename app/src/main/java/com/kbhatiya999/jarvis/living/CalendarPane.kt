@@ -393,7 +393,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
                 Text(
                     "${selectedDay.year} · Tap to jump weeks or months",
                     style = LivingType.small,
-                    color = look.accent,
+                    color = look.muted,
                 )
             }
             if (!snapshot.isToday) {
@@ -513,7 +513,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
         // Tasks due that day (tickable)
         if (snapshot.dueTasks.isNotEmpty()) {
             Column {
-                Text("Due today, any time", style = LivingType.small, color = look.accent)
+                Text("Due today, any time", style = LivingType.small, color = look.muted)
                 Spacer(Modifier.height(6.dp))
                 snapshot.dueTasks.forEach { row ->
                     DeadlineRowItem(
@@ -529,7 +529,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
         // T80 today's undated to-dos, set apart from timed things: three is enough
         val open = if (snapshot.isToday) remember(snapshot) { LivingV2.reads.engageRows().filter { it.dueMs == null } } else emptyList()
         if (open.isNotEmpty()) Column {
-            Text("On your list, no set time", style = LivingType.small, color = look.accent)
+            Text("On your list, no set time", style = LivingType.small, color = look.muted)
             open.take(3).forEach { r ->
                 Text(
                     r.title, style = LivingType.body, color = look.text,
@@ -737,7 +737,7 @@ private fun MissedRow(
         Text(row.title, style = LivingType.body.copy(fontWeight = FontWeight.Medium), color = look.text)
         val meta = listOfNotNull("Due ${shortDateText(row.dueMs)}", row.homeTitle?.takeIf { it.isNotBlank() }).joinToString(" · ")
         Text(meta, style = LivingType.small, color = look.muted)
-        if (row.inFocus) Text("In focus", style = LivingType.small, color = look.accent)
+        if (row.inFocus) Text("In focus", style = LivingType.small, color = look.muted)
         LivingButtons {
             if (!row.inFocus) LivingButton("Do now", tone = LivingTone.GO, onClick = onDoNow)
             LivingButton("Next action", tone = LivingTone.MOVE, onClick = onNextAction)
@@ -856,7 +856,7 @@ private fun DayHero(snapshot: CalendarDaySnapshot, compact: Boolean) {
         if (compact) {
             Text("$above · $title", style = LivingType.body.copy(fontWeight = FontWeight.Medium), color = look.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         } else {
-            Text(above, style = LivingType.small, color = look.accent)
+            Text(above, style = LivingType.small, color = look.muted)
             Text(title, style = LivingType.hero, color = look.text, maxLines = 3, overflow = TextOverflow.Ellipsis)
             next?.leaveMin?.let { Text("Leave at ${CalendarSchedule.formatHm(it)}", style = LivingType.body, color = look.muted) }
         }

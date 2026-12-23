@@ -39,7 +39,7 @@ fun SourcesPane(personaId: String, onClose: () -> Unit) {
         LivingHeader("Sources", "Check anything for yourself")
         LivingButtons { LivingButton("Close") { onClose() } }
         LivingCard {
-            Text("Words", style = LivingType.small, color = look.accent)
+            Text("Words", style = LivingType.small, color = look.muted)
             Text(
                 "Every line on the stage and in Coach is written by Jarvis (the app or its AI). None of it is a quote" +
                     (if (look.stage) " from Martin James." else "."),
@@ -47,13 +47,13 @@ fun SourcesPane(personaId: String, onClose: () -> Unit) {
             )
         }
         LivingCard {
-            Text("Background", style = LivingType.small, color = look.accent)
+            Text("Background", style = LivingType.small, color = look.muted)
             Text("The animated world and the drawn figure are made by the app's own code.", style = LivingType.body, color = look.text)
         }
         if (assets.isEmpty()) LivingCard { Text("This persona has no pictures, clips or sounds installed.", style = LivingType.body, color = look.muted) }
         assets.forEach { (type, a) ->
             LivingCard {
-                Text(type + " · " + a.file.substringAfterLast('/'), style = LivingType.small, color = look.accent)
+                Text(type + " · " + a.file.substringAfterLast('/'), style = LivingType.small, color = look.muted)
                 Text("Credit: " + a.credit, style = LivingType.body, color = look.text)
                 Text("Licence: " + a.license, style = LivingType.small, color = look.muted)
                 SelectionContainer { Text(a.sourceUrl, style = LivingType.small, color = look.muted) }

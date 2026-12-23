@@ -76,7 +76,7 @@ fun JournalPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
             }
             note?.let { Text(it, style = LivingType.small, color = look.muted) }
         }
-        if (unsorted > 0) Text(if (unsorted == 1) "1 entry is not sorted yet" else "$unsorted entries are not sorted yet", style = LivingType.small, color = look.accent)
+        if (unsorted > 0) Text(if (unsorted == 1) "1 entry is not sorted yet" else "$unsorted entries are not sorted yet", style = LivingType.small, color = look.muted)
         if (entries.size > 5) LivingField(filter, { filter = it }, "Find a word or a mood")
         val word = filter.trim()
         val shown = entries.filter { word.isEmpty() || it.text.contains(word, true) || it.mood.any { m -> m.contains(word, true) } }
@@ -84,7 +84,7 @@ fun JournalPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
         val today = clock.localDate(clock.now())
         shown.groupBy { clock.localDate(it.atMs) }.forEach { (day, list) ->
             LivingCard {
-                Text(if (day == today) "Today" else day, style = LivingType.small, color = look.accent)
+                Text(if (day == today) "Today" else day, style = LivingType.small, color = look.muted)
                 list.forEach { e ->
                     val bits = buildList {
                         add(clock.describe(e.atMs))

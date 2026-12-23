@@ -52,7 +52,7 @@ fun ItemPane(id: String, vm: JarvisViewModel, host: LivingHost, modifier: Modifi
 
     fun run(action: suspend () -> String) { scope.launch { note = action(); tick++ } }
     @Composable fun small(text: String, warn: Boolean = false) = Text(text, style = LivingType.small, color = if (warn) look.warn else look.muted)
-    @Composable fun kicker(text: String) = Text(text, style = LivingType.small, color = look.accent)
+    @Composable fun kicker(text: String) = Text(text, style = LivingType.small, color = look.muted)
 
     if (detail == null) {
         LivingPage("Item", host, modifier) { small("This item is not in the copy on this phone.") }

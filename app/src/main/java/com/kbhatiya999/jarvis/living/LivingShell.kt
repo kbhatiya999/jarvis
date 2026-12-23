@@ -345,10 +345,10 @@ fun LivingShell(vm: JarvisViewModel) {
             // the work layer (117/1.1 keep the top mostly clear on Coach home so the persona reads large)
             val homeVeil = remember(look) {
                 Brush.verticalGradient(
-                    0.00f to look.work.copy(alpha = 0.08f),
-                    0.45f to look.work.copy(alpha = 0.22f),
-                    0.75f to look.work.copy(alpha = 0.68f),
-                    1.00f to look.work.copy(alpha = 0.86f),
+                    0.00f to look.work.copy(alpha = 0.20f),
+                    0.30f to look.work.copy(alpha = 0.55f), // row 85: dim behind anything to be read
+                    0.70f to look.work.copy(alpha = 0.82f),
+                    1.00f to look.work.copy(alpha = 0.90f),
                 )
             }
             Box(

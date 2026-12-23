@@ -226,7 +226,7 @@ fun CoachPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifi
                     Text(
                         "Rant Mode · ${rant.segments} seg · ${rant.chars} ch (silent)",
                         style = LivingType.small,
-                        color = look.accent,
+                        color = look.muted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

@@ -80,7 +80,7 @@ fun AreaPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
         }
 
         LivingCard {
-            Text("Working on (${detail.projects.size})", style = LivingType.small, color = look.accent)
+            Text("Working on (${detail.projects.size})", style = LivingType.small, color = look.muted)
             if (detail.projects.isEmpty()) {
                 Spacer(Modifier.height(4.dp))
                 Text("Nothing you are working on here.", style = LivingType.body, color = look.muted)
@@ -97,7 +97,7 @@ fun AreaPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
         }
 
         LivingCard {
-            Text("Next (${detail.nextActions.size})", style = LivingType.small, color = look.accent)
+            Text("Next (${detail.nextActions.size})", style = LivingType.small, color = look.muted)
             if (detail.nextActions.isEmpty()) {
                 Spacer(Modifier.height(4.dp))
                 Text("Nothing to do here right now.", style = LivingType.body, color = look.muted)
@@ -129,7 +129,7 @@ fun AreaPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
         }
 
         LivingCard {
-            Text("Waiting for (${detail.waiting.size})", style = LivingType.small, color = look.accent)
+            Text("Waiting for (${detail.waiting.size})", style = LivingType.small, color = look.muted)
             if (detail.waiting.isEmpty()) Text("Waiting on nothing here.", style = LivingType.body, color = look.muted)
             detail.waiting.forEach { w -> LivingRow(title = w.title, detail = w.detail, trailing = null, onClick = { host.open(LivingRoute.Item(w.id)) }) }
         }
@@ -140,7 +140,7 @@ fun AreaPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
                 ?.let { LivingV2.reads.folderItems(it.id) }.orEmpty()
         }
         LivingCard {
-            Text("Kept (${kept.size})", style = LivingType.small, color = look.accent)
+            Text("Kept (${kept.size})", style = LivingType.small, color = look.muted)
             if (kept.isEmpty()) Text("Nothing kept here yet.", style = LivingType.body, color = look.muted)
             kept.forEach { item -> Text(item.title, style = LivingType.body, color = look.text, modifier = Modifier.padding(vertical = 4.dp)) }
         }

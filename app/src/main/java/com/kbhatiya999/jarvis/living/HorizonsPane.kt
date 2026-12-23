@@ -356,7 +356,7 @@ private fun TrayContextBlock(item: TrayItem) {
     fun go(to: List<TrayContext.Row>) { trail = to; summary = null; failed = null }
     @Composable fun rows(list: List<TrayContext.Row>) = list.forEach { r ->
         Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open ${r.title}") { go(trail + r) }) {
-            Row(verticalAlignment = Alignment.CenterVertically) { Text(r.title, style = LivingType.body, color = look.text, modifier = Modifier.weight(1f)); Text("›", style = LivingType.body, color = look.accent) }
+            Row(verticalAlignment = Alignment.CenterVertically) { Text(r.title, style = LivingType.body, color = look.text, modifier = Modifier.weight(1f)); Text("›", style = LivingType.body, color = look.muted) }
             Text(rowLine(r), style = LivingType.small, color = look.muted)
         }
     }
@@ -364,7 +364,7 @@ private fun TrayContextBlock(item: TrayItem) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (count == 0) "Nothing attached yet" else if (open) "ATTACHED · $count" else "ATTACHED · $count  ›",
-                style = LivingType.small, color = look.accent,
+                style = LivingType.small, color = look.muted,
                 modifier = Modifier.weight(1f).clickable(enabled = count > 0, role = Role.Button, onClickLabel = if (open) "Hide attached" else "Show attached") { open = !open; go(emptyList()) },
             )
             LivingCompactButton(if (busy) "Thinking..." else "AI summary") {
@@ -390,7 +390,7 @@ private fun TrayContextBlock(item: TrayItem) {
                 Text(listOfNotNull(here.kind, here.where?.let { "in $it" }, here.status).joinToString(" · "), style = LivingType.small, color = look.muted)
                 detail?.facts?.forEach { f -> Text(f, style = LivingType.small, color = look.text) }
                 val more = detail?.connections.orEmpty()
-                if (more.isEmpty()) Text("Nothing further is connected.", style = LivingType.small, color = look.muted) else { Text("CONNECTED", style = LivingType.small, color = look.accent); rows(more) }
+                if (more.isEmpty()) Text("Nothing further is connected.", style = LivingType.small, color = look.muted) else { Text("CONNECTED", style = LivingType.small, color = look.muted); rows(more) }
             }
         }
         summary?.takeIf { it.first == here?.id }?.let { Text(it.second, style = LivingType.body, color = look.text); Text("AI summary from what is attached. Check it before you decide.", style = LivingType.small, color = look.muted) }

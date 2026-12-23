@@ -143,7 +143,7 @@ internal fun ModeOrb(vm: JarvisViewModel, orbit: OrbitState, wide: Boolean, onPa
             }
         }
 
-        val tint = if (quiet) look.amber else if (active.mode == ListenMode.OFF) look.muted else look.go
+        val tint = if (quiet) look.amber else if (active.mode == ListenMode.OFF) look.muted else look.text
         val label = if (quiet) "Quiet" else when (active.mode) { ListenMode.OFF -> "Off"; ListenMode.ACTIVE -> "Active"; ListenMode.HYPER -> "Always\nlistening" }
         Box(
             Modifier.align(Alignment.BottomStart).padding(start = baseX - MODE_ORB / 2).navigationBarsPadding()

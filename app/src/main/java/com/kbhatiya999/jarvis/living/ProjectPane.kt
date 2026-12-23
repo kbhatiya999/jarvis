@@ -74,7 +74,7 @@ fun ProjectPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
 
         project.outcome?.takeIf { it.isNotBlank() }?.let { outcome ->
             LivingCard {
-                Text("Outcome", style = LivingType.small, color = look.accent)
+                Text("Outcome", style = LivingType.small, color = look.muted)
                 Text(
                     outcome,
                     style = LivingType.body,
@@ -90,7 +90,7 @@ fun ProjectPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
                 Text(
                     "Up next · Step $stepPosition of ${steps.size}",
                     style = LivingType.small,
-                    color = look.accent,
+                    color = look.muted,
                 )
                 Text(
                     nextStep.title,
@@ -112,7 +112,7 @@ fun ProjectPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
             Text(
                 "Steps, in order",
                 style = LivingType.small,
-                color = look.accent,
+                color = look.muted,
                 modifier = Modifier.padding(bottom = 4.dp),
             )
             if (steps.isEmpty()) {
@@ -194,7 +194,7 @@ fun ProjectPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
                 Text(
                     "Waiting for",
                     style = LivingType.small,
-                    color = look.accent,
+                    color = look.muted,
                     modifier = Modifier.padding(bottom = 2.dp),
                 )
                 project.waiting.forEach { w ->

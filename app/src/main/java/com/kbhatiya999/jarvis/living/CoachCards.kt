@@ -113,7 +113,7 @@ private fun CoachMessageItem(m: Message, assistantName: String) {
         }
         m.fromUser -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
             LivingCard(Modifier.fillMaxWidth(0.86f), highlight = true) {
-                Text("You", style = LivingType.small, color = look.accent)
+                Text("You", style = LivingType.small, color = look.muted)
                 Text(m.text, style = LivingType.body, color = look.text, modifier = Modifier.padding(top = 4.dp))
             }
         }
@@ -179,7 +179,7 @@ private val COACH_SAY_HINTS = listOf(
 internal fun CoachYouCanSayCard(onPick: (String) -> Unit) {
     val look = LocalLook.current
     LivingCard {
-        Text("You can say", style = LivingType.small, color = look.accent)
+        Text("You can say", style = LivingType.small, color = look.muted)
         Text(
             "Tell me what is on your mind, or capture a task.",
             style = LivingType.body,
@@ -291,7 +291,7 @@ internal fun CoachChatsList(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    if (t.unread) Text("New", style = LivingType.small, color = look.accent)
+                    if (t.unread) Text("New", style = LivingType.small, color = look.muted)
                     Text("$kindLabel · ${clock.describe(t.lastAt)}", style = LivingType.small, color = look.muted)
                 }
                 if (said.isNotBlank()) {

@@ -85,7 +85,7 @@ fun ReviewStepper(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mo
     val s = STEPS[step]
     CrumbAnswers(null, "${step + 1} of ${STEPS.size} · ${s.name}") // 92/3.19
     Column(modifier) {
-        Text("${s.phase} · ${step + 1} of ${STEPS.size}", style = LivingType.small, color = look.accent)
+        Text("${s.phase} · ${step + 1} of ${STEPS.size}", style = LivingType.small, color = look.muted)
         Text(s.name, style = LivingType.heading, color = look.text)
         Text(s.ask, style = LivingType.small, color = look.muted, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -179,7 +179,7 @@ private fun CalendarStep(host: LivingHost, days: IntRange) {
                 s.hardDeadlines.map { it.title to "due (firm)" } + s.missedHardDeadlines.map { it.title to "missed" }
             if (rows.isNotEmpty()) {
                 any = true
-                Text(day.format(fmt), style = LivingType.small, color = look.accent, modifier = Modifier.padding(top = 8.dp))
+                Text(day.format(fmt), style = LivingType.small, color = look.muted, modifier = Modifier.padding(top = 8.dp))
                 rows.forEach { (t, d) -> StepRow(t, d, warn = d == "missed", onClick = null) }
             }
         }
@@ -199,7 +199,7 @@ private fun NextActionsStep(host: LivingHost) {
     StepScroll {
         if (rows.isEmpty()) Text("No next actions.", style = LivingType.body, color = look.muted)
         rows.groupBy { it.context }.forEach { (ctx, list) ->
-            Text(ctx?.let { "@$it" } ?: "No context", style = LivingType.small, color = look.accent, modifier = Modifier.padding(top = 8.dp))
+            Text(ctx?.let { "@$it" } ?: "No context", style = LivingType.small, color = look.muted, modifier = Modifier.padding(top = 8.dp))
             list.forEach { r ->
                 Column(Modifier.fillMaxWidth()
                     .thumbSwipe(onRight = { host.done(TaskRow(r.id, r.title, dueMs = r.dueMs, projectId = r.projectId)); tick++ }, onLeft = { choosing = r })) {

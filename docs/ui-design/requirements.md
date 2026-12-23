@@ -364,6 +364,12 @@ Coach screens use two corner sizes, 12 and 20 dp (pills stay round), and gaps of
 - Show all's **More** holds only places to go; what is in Settings is only in Settings.
 - Today starts with your own things when nothing is at a set time; the not-saved line has no version numbers and sits under them.
 
+### 9v. Calmer colours (`145/40.20`, row 85)
+
+- Green is for the one thing to do. A chosen option or tab is marked white; the listening circle is white, amber when quiet.
+- Section labels are muted grey, not gold, so amber means a warning.
+- The first screen dims the picture from below the top third.
+
 ### 10a. Full-screen persona media (owner, 2026-12-14; not built yet, the code must leave room for it)
 
 - **Every persona, Default Jarvis included, can fill the whole screen** behind the work with its own moving media: video, animated GIF

@@ -134,7 +134,7 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
             val at = skipped % view.questions.size
             val q = view.questions[at]
             LivingCard {
-                Text("Question ${at + 1} of ${view.questions.size}", style = LivingType.small, color = look.accent)
+                Text("Question ${at + 1} of ${view.questions.size}", style = LivingType.small, color = look.muted)
                 Text(q.title, style = LivingType.body, color = look.text, modifier = Modifier.padding(top = 6.dp))
                 q.detail?.let { Text(it, style = LivingType.small, color = look.muted) }
                 asked?.let { Text(it, style = LivingType.small, color = look.muted) }
@@ -265,7 +265,7 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                 Text(
                     "${view.count} item${if (view.count == 1) "" else "s"} waiting",
                     style = LivingType.small,
-                    color = look.accent,
+                    color = look.muted,
                 )
                 view.entries.forEach { entry ->
                     Row(
@@ -353,7 +353,7 @@ private fun SyncCards(vm: JarvisViewModel, more: Boolean) {
         onPauseOrDispose {}
     }
     @Composable fun small(text: String, warn: Boolean = false) = Text(text, style = LivingType.small, color = if (warn) look.warn else look.muted)
-    @Composable fun kicker(text: String) = Text(text, style = LivingType.small, color = look.accent)
+    @Composable fun kicker(text: String) = Text(text, style = LivingType.small, color = look.muted)
 
     if (settings.memoryState == MemoryState.NO_LOGIN || settings.memoryState == MemoryState.NOT_SET_UP) LivingCard {
         kicker("Memory connection")

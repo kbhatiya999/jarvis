@@ -212,11 +212,11 @@ private fun PanelChip(label: String, on: Boolean, tap: () -> Unit) {
     val look = LocalLook.current
     val shape = RoundedCornerShape(99.dp)
     Box(
-        Modifier.heightIn(min = 44.dp).clip(shape).background(if (on) look.go else look.card).livingOutline(if (on) look.go else look.line, shape)
+        Modifier.heightIn(min = 44.dp).clip(shape).background(if (on) look.text.copy(alpha = 0.18f) else look.card).livingOutline(if (on) look.text.copy(alpha = 0.7f) else look.line, shape)
             .clickable { tap() }.padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = LivingType.body.copy(fontWeight = if (on) FontWeight.Medium else FontWeight.Normal), color = if (on) look.onGo else look.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(label, style = LivingType.body.copy(fontWeight = if (on) FontWeight.Medium else FontWeight.Normal), color = look.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 

@@ -61,7 +61,7 @@ fun ReviewPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
     fun say(text: String) { note = text; tick++ }
     fun run(action: suspend () -> String) { scope.launch { say(action()) } }
     @Composable fun small(text: String, warn: Boolean = false) = Text(text, style = LivingType.small, color = if (warn) look.warn else look.muted)
-    @Composable fun kicker(text: String) = Text(text, style = LivingType.small, color = look.accent)
+    @Composable fun kicker(text: String) = Text(text, style = LivingType.small, color = look.muted)
     @Composable fun item(id: String, title: String, detail: String?, visible: Boolean = true) =
         LivingRow(if (visible) title.ifBlank { id } else "Private item", detail?.ifBlank { null }, null, if (visible) ({ host.open(LivingRoute.Item(id)) }) else null)
 
