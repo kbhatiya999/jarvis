@@ -379,3 +379,9 @@ Owner's photo: the right hand covered the lit verb and every place under it (3.3
 Replaces both layouts. In `ThumbOrb.kt` the verbs and places are drawn in the upper half; the thumb gives only a direction
 (`verbAngles`, picked from `VERB_PICK` 120 dp) and, coming back `TURN` 16 dp, steps down the places (`PLACE_MIN`-`PLACE_MAX`).
 A place's own list (2.1) is drawn high too and scrubbed upward. Not yet tried on the phone.
+
+## 92/3.38 Slide, lift, tap
+
+Owner after trying 3.37: the short slide is good; stepping up and down while holding, then a third level, is slow and fussy.
+In `ThumbOrb.kt` letting go on a lit verb now opens its places as rows to tap (`open`, `PlaceButton`), with each place's `subs` on
+its row. Stepping by drag, the resting-to-open list (2.1) and the release straight to the last place are gone. Not yet tried on the phone.

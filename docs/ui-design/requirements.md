@@ -23,9 +23,10 @@ fingers together go Day → Week → Month, apart go back. Horizons is one list.
 One orb sits low on the right, under a right thumb, above Android's gesture bar: **tap** talk, **double-tap** search all four PARA pillars
 (Archive too), **hold** capture, **slide up** the arc, **slide down** back (page → screen → Today; on Calendar Week/Month → Day → today),
 **slide sideways** move along (days on Calendar, lifting the thumb for weeks then months; pages elsewhere). The arc's ring 1 is the GTD
-verbs plus PARA and Jarvis, with counts (In-Tray, stalled projects). **Thumb low, choices high (92/3.37):** a short slide toward a verb picks it by direction, and the verbs and its places are drawn in
-the upper half, where the hand never covers them. Coming back toward the orb steps down the places. Letting go still out on the verb
-opens the place last used there; letting go on the orb (it shows ✕), or where nothing is lit, leaves. The verbs' directions keep above
+verbs plus PARA and Jarvis, with counts (In-Tray, stalled projects). **Slide, lift, tap (92/3.38):** a short slide toward a verb picks it by direction (the verbs show high), and letting go leaves its
+places on screen as large rows above the orb, the one used last lowest. A place's own list (contexts, Horizons levels, recent
+folders) sits on its row, to tap directly. Nothing is held or steered. The orb shows ✕: tap it, tap outside or go back to close;
+slide from it again for another verb. The verbs' directions keep above
 the flat band: only a nearly flat slide (within 20°) moves along, anything steeper is the arc (up) or back (down) (92/3.13). The orb
 sits about a thumb's width above the gesture bar; hold it to the **second** buzz and drag to move it (92/3.33), and Settings can put it back
 (92/3.2). **A second orb (92/3.34)** on the left holds quiet and listening: a tap opens a card (quiet 1 hour / till 6 pm / till 7 am, Off /
