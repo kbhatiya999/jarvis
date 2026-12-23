@@ -286,7 +286,7 @@ internal class CaptureUseCase(
             JarvisLog.i("Memory", "talk captured into the inbox (${c.transcript.length} characters, ${talk.turns.size} turns): ${added.name.lowercase()}")
             // 16/6.3: a talk with a question for Gemini goes there now, with its notes; otherwise it waits as "N changes ready" (16/6.2).
             if (wall() && talk.forGemini.isNotEmpty()) handOffTalk(c, talk)
-            else if (wall()) changesReady(ChangesReady.of(c, Questions.mark(talk.proposals), endedAt))
+            else if (wall() && !CaptureHygiene.isChatter(talk)) changesReady(ChangesReady.of(c, Questions.mark(talk.proposals), endedAt))
         }
         return true
     }

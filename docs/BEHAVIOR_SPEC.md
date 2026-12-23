@@ -216,3 +216,8 @@ speak-up gate (call, Do Not Disturb, silent, "Notifications only", headphones ru
 ## Outbox Recovery for Stranded Review Captures (`142/1.1`, O5)
 
 - **Automatic release during sync:** Behind the inbox wall, `refreshWorkingSet()` queries `MemoryReadPort.readReviewCaptureIds(now() - 10 min)` (`c.status = 'review' AND c.by = 'phone'`). Any returned capture id with no `PhoneChange` entry on this phone (by `capture` or `talk:<captureId>:<n>`) and no pending or set-aside `Inbox.STATUS_KIND`, `Inbox.KIND`, or `PhoneSync.KIND` write in `WriteQueue` is released back to `'new'` via the existing `Inbox.setStatusWrite` path (`WHERE c.status = 'review' OR c.status = $status`), so Gemini files it. Because the first approval moves the Capture to `'filed'` (`143/1.1`), recovery never sees an approved talk even after reinstall. `refreshWorkingSet()` polls `SENT`/`NEEDS_ASKING` phone-change ids in rotating chunks of 100 (`143/1.1`) so older entries are never starved. The `:Capture` path stays until O2 accuracy evidence supports removing it.
+
+## Every remark is kept (T57)
+
+Only a talk made of questions, and filler, is not captured. Chatter is captured without an "N changes ready" notice. A capture with nothing to file is
+settled `filed` with `forgotten`, stays searchable and ranks after other talks.

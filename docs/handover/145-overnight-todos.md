@@ -101,3 +101,10 @@ background loops rest in Battery Saver. Not done: a time button on an undated re
 
 Row 35: a normal export includes your private `Capture` nodes; vault stays out. Row 36, open for the owner: the Gemini hand-over session no
 longer finds your talk, because it searches without private items.
+
+## 145/11.1 Every remark is kept and reachable (T57)
+
+A talk with a remark in it is captured (only questions and filler are skipped), without a changes-ready notice for chatter. Gemini's settle
+shapes and the review's reject turn `discarded` into `filed` + `forgotten`; search shows those too, last. Gemini reads 6,000 characters of each
+of the 20 next talks (was 1,200 of 50). Not done: talks longer than 6,000 characters are still cut for filing (search reads them whole);
+paste the skill again (owner). Not tried.

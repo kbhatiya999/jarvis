@@ -62,6 +62,7 @@ Carried by `Project`, `Task`, `Routine`, `Appointment`. Shared fields:
 | `MOVE_ORIGINS` | `prompted`, `noticed` |
 | `MOVE_OUTCOMES` | `pending`, `acted`, `snoozed`, `ignored`, `dismissed`, `unknown` |
 | `Capture.status` | `new`, `filed`, `discarded`, `needs-asking`, `review` |
+| `Capture.forgotten` | true: nothing was filed from it; kept and searchable, ranked after other talks |
 | `PhoneChange.status` | `new`, `applied`, `rejected`, `needs-asking` |
 | `PhoneChange.kind` | `done`, `skipped`, `partial`, `missed`, `ack_step`, `later`, `cancel_step`, `working_on_it`, `remind`, `raised`, `follow_up`, `journal`, `note`, `timed_reminder`, `withdraw`, `spoke`, `lapsed`, `reorg` |
 | `Experience.kind` | `health_dip`, `purchase_obs`, `life_event` |
