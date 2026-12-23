@@ -132,7 +132,7 @@ class FullScreenPersonaAlertActivity : ComponentActivity() {
                                     )
                                     finish()
                                 }
-                                AppButton("Snooze 15m", ButtonKind.Danger) {
+                                AppButton("Not now", ButtonKind.Danger) {
                                     jarvis.agent.timedReminders.armForStep(
                                         intent.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() } ?: headline,
                                         System.currentTimeMillis() + 15 * 60_000L,
@@ -140,7 +140,7 @@ class FullScreenPersonaAlertActivity : ComponentActivity() {
                                         "stage-snooze",
                                     )
                                     getSystemService(NotificationManager::class.java).cancel(AndroidProactive.NOTE_TALK)
-                                    Toast.makeText(this@FullScreenPersonaAlertActivity, "Snoozed 15 min", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(this@FullScreenPersonaAlertActivity, "I will ask again in 15 minutes", Toast.LENGTH_SHORT).show()
                                     finish()
                                 }
                                 AppButton("Dismiss", ButtonKind.Text) {

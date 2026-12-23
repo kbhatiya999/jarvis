@@ -267,3 +267,8 @@ The erase message and the confirm step say the record of the whole talk still ho
 [T17](../design-v2/todos.md#t17). single-item reminders get silent Done and Not now buttons.
 - **Not done:** not tried from a locked phone; no tests.
 - **Not compiled when committed, not tested.**
+
+### 145/37.4 One "Not now"
+
+The reminder card and the full-screen alert say "Not now" instead of "Snooze 15m"; it still waits 15 minutes (ADR-028, 8).
+- **Not done:** the item sheet keeps its Snooze choices; no removal; not tried.

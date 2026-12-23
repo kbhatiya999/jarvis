@@ -355,3 +355,5 @@ capture, search and going anywhere.
 
 - Late items are worded "Still open. Today, later, or drop?"; no "overdue" counts (145/37.1).
 - Ending or retiring by voice shows a tap card (145/37.1).
+
+- The reminder card and full-screen alert say "Not now", not "Snooze 15m" (145/37.4).

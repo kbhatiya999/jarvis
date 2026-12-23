@@ -149,7 +149,7 @@ object ReminderCard {
                     later(MAX_SHOW_MS)
                 }
             }
-            button("Snooze 15m") {
+            button("Not now") {
                 AndroidPlatform.jarvis(context).agent.timedReminders.armForStep(title, System.currentTimeMillis() + 15 * 60_000L, null, "card-snooze")
                 dismiss()
             }
