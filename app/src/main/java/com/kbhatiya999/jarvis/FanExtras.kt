@@ -37,6 +37,56 @@ object FanExtras {
         took(context, FullScreenRule.Kind.FINISHED)
     }
 
+    /** Morning open is rolled at most once per day so repeated opens do not bypass the 1-in-4 chance. */
+    fun morningRolledToday(context: Context): Boolean = prefs(context).getString("morning_roll_day", null) == day()
+
+    fun markMorningRolled(context: Context) {
+        prefs(context).edit().putString("morning_roll_day", day()).apply()
+    }
+
+    /**
+     * T124 (ADR-036) Launch a surprise clip for [moment] if Fan extras and [SurpriseClipRule] allow.
+     * Short, skippable, never ahead of anything urgent or late. Returns true if a clip was launched.
+     */
+    fun maybeLaunchSurpriseClip(
+        context: Context,
+        moment: SurpriseClipRule.Moment,
+        hasUrgentOrLate: Boolean = false,
+        justSpoke: Boolean = false,
+    ): Boolean {
+        if (!on(context)) return false
+        val plugin = AndroidPlatform.jarvis(context).memory.settings.activePersonaPlugin()
+        val store = com.kbhatiya999.jarvis.persona.PersonaPackStore(context)
+        val packDir = store.dir(plugin.id) ?: return false
+        val clips = store.manifest(plugin.id)?.clips.orEmpty()
+            .filter { it.file.endsWith(".mp4", ignoreCase = true) && java.io.File(packDir, it.file).isFile }
+        if (clips.isEmpty()) return false
+        val clipIds = clips.map { it.file }
+        val decision = maySurprise(context, moment, clipIds, hasUrgentOrLate = hasUrgentOrLate, justSpoke = justSpoke)
+        if (decision !is SurpriseClipRule.Decision.Show) return false
+        val clip = clips.firstOrNull { it.file == decision.clipId } ?: return false
+        val clipFile = java.io.File(packDir, clip.file)
+        val capFile = clip.captions?.let { java.io.File(packDir, it) }?.takeIf { it.isFile }
+        markClipPlayed(context, clipIds, clip.file)
+        if (decision.countsAsTakeover) markSurprised(context)
+        runCatching {
+            context.startActivity(
+                ClipViewActivity.intent(
+                    context = context,
+                    clipPath = clipFile.path,
+                    captionsPath = capFile?.path,
+                    title = plugin.displayName,
+                    credit = clip.credit,
+                    license = clip.license,
+                    sourceUrl = clip.sourceUrl,
+                    closeLabel = "Close",
+                    surprise = true,
+                ),
+            )
+        }.onFailure { return false }
+        return true
+    }
+
     fun playedClipIds(context: Context): Set<String> = prefs(context).getStringSet("played_clips", emptySet()).orEmpty()
 
     fun markClipPlayed(context: Context, allIds: List<String>, clipId: String) {

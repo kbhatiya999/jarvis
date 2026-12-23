@@ -496,3 +496,7 @@ pausing while Jarvis listens/speaks, "Play something calm" after "I'm swamped", 
 `BundledMusic` in `SongLibrary.kt` defines `Credit(title, assetPath, mood, author, license, sourceUrl)` and falls back to bundled
 `asset:///...` tracks when a mood folder is empty. `credits` is intentionally empty until the owner picks 2–3 original or openly
 licensed (CC0 / CC BY) tracks to commit with checked licences and sources. No copyrighted audio added.
+
+### 40.34 Surprise clips wired on morning open and project finish (T123, T124)
+
+Added `FanExtras.morningRolledToday` / `markMorningRolled` and `FanExtras.maybeLaunchSurpriseClip(...)` so surprise clips launch by themselves through `SurpriseClipRule` and `ClipViewActivity` (only when Fan extras are on, muted with captions unless sound is allowed, skippable, counted against the daily cap, never ahead of anything urgent or late). Called on morning open in `RedrawDay.kt` (hours `6..11`, rolled at most once a day, skipped when a fix card or `CARE` line is showing) and after `completeAndExtract` in `ParaPane.kt` (`BIG_FINISH`). Not run or tried on a phone.

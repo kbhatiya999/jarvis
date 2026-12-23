@@ -108,6 +108,20 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
     var finished by remember { mutableStateOf<String?>(null) }
     var stoppedUndo by remember { mutableStateOf(false) }
     val savedPlan = remember(acted, Redraw.shape, stoppedUndo) { StepPlanStore.load(context) }
+    // T123/T124 (ADR-036): on some mornings (1 in 4, rolled once a day), offer a short skippable surprise clip if Fan extras are on and nothing urgent is waiting.
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (Redraw.shape == Redraw.Shape.Day && nowHour() in 6..11 && !com.kbhatiya999.jarvis.FanExtras.morningRolledToday(context)) {
+            val hasUrgent = shown.card.kind == NextStep.Kind.FIX || shown.lines.any { it.tone == MorningScreen.Tone.CARE }
+            if (!hasUrgent && com.kbhatiya999.jarvis.FanExtras.on(context)) {
+                com.kbhatiya999.jarvis.FanExtras.markMorningRolled(context)
+                com.kbhatiya999.jarvis.FanExtras.maybeLaunchSurpriseClip(
+                    context = context,
+                    moment = com.kbhatiya999.jarvis.domain.SurpriseClipRule.Moment.MORNING_OPEN,
+                    hasUrgentOrLate = false,
+                )
+            }
+        }
+    }
 
     Column(Modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         androidx.activity.compose.BackHandler(enabled = Redraw.shape != Redraw.Shape.Day) { Redraw.shape = Redraw.Shape.Day }

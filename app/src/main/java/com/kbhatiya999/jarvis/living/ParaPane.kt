@@ -189,6 +189,7 @@ internal fun MoveSheet(f: FolderRow, onPick: (Pillar) -> Unit, onClose: () -> Un
 
 @Composable
 private fun ExtractSheet(f: FolderRow, host: LivingHost, onClose: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val look = LocalLook.current
     val items = remember(f.id) { LivingV2.reads.folderItems(f.id) }
     val targets = remember { LivingV2.reads.folders(Pillar.AREAS) + LivingV2.reads.folders(Pillar.RESOURCES) }
@@ -204,7 +205,18 @@ private fun ExtractSheet(f: FolderRow, host: LivingHost, onClose: () -> Unit) {
             }
         }
         LivingButtons {
-            LivingButton("Archive the folder", primary = true, tone = LivingTone.MOVE) { host.note(LivingV2.actions.completeAndExtract(f.id, keep)); onClose() }
+            LivingButton("Archive the folder", primary = true, tone = LivingTone.MOVE) {
+                val out = LivingV2.actions.completeAndExtract(f.id, keep)
+                host.note(out)
+                if (out != Outcome.NOT_SAVED) {
+                    com.kbhatiya999.jarvis.FanExtras.maybeLaunchSurpriseClip(
+                        context = context,
+                        moment = com.kbhatiya999.jarvis.domain.SurpriseClipRule.Moment.BIG_FINISH,
+                        hasUrgentOrLate = false,
+                    )
+                }
+                onClose()
+            }
             LivingButton("Cancel", onClick = onClose)
         }
         Text("Queued for Gemini; shown here as pending.", style = LivingType.small, color = look.muted)
