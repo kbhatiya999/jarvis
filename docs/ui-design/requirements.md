@@ -272,6 +272,9 @@ It reacts to real moments; moving scenery alone is not enough.
 - **Lock-screen and aloud privacy (T14, provisional):** for anything private, or about money, health or family, the lock screen shows only
   **"Important reminder"** (with an **"Important"** subtext so it stands apart from an ordinary **"Reminder"** at a glance), and it is not
   said aloud without headphones. Amounts and health details are never repeated aloud.
+- **Anti-nagging and back-off exemptions (T16):** daily caps (default 6 nudges/day) and ignore back-off apply to optional nudges only; new
+  nudge types start off. A dated reminder, a bill, a parent's medicine, or anything marked important never backs off, however often it was
+  ignored. Quiet hours and "not now" / "stop for today" (voice and tap) still hold; proactive notifications are grouped in the shade.
 - Groups sit in blocks. Short words. **No full-width action buttons**; buttons are sized to their text.
 - **Colour means purpose, in every persona:** green = go / start / do now; blue = move; red = drop; neutral = the rest. Amber and red are
   status. MJ gold is for light, frames and accents only.

@@ -1,6 +1,7 @@
 package com.kbhatiya999.jarvis.core.memory
 
 import com.kbhatiya999.jarvis.core.HourRange
+import com.kbhatiya999.jarvis.domain.NudgePolicy
 
 /**
  * 30/3.1 The speak policy gate: one pure function that decides, before any model is paid and before any notification is posted, whether something unprompted may reach the person, and how.
@@ -94,6 +95,8 @@ object SpeakPolicy {
         val fit: String = "",
         /** 70/3 Hard / "ready by" cutoff within 45 min: bypasses multi-hour ledger cooldown & non-essential AskWindow throttle. */
         val fastLane: Boolean = false,
+        /** T16: Dated reminder, bill, parent's medicine, or item marked important: never backs off and is exempt from nudge daily caps. */
+        val neverBacksOff: Boolean = false,
     ) {
         /** What names this raise in the ledger: the reminder identity (`<item>@<minute>`) when it has a time, else the id. */
         val key: String get() = if (dueMs != null) ReminderIdentity.key(id, dueMs).toString() else id
@@ -244,17 +247,26 @@ object SpeakPolicy {
 
     private fun minutes(ms: Long) = (ms.coerceAtLeast(0) + 59_999) / 60_000
 
+    private fun isProtected(c: Candidate): Boolean =
+        c.neverBacksOff || NudgePolicy.isProtectedTopic(c.title)
+
     /** The gate. Pure: everything it needs is passed in; it writes nothing (the caller records what it did in the [Ledger]). [describe] turns a time into words (the clock's `describe`). */
     fun decide(c: Candidate, state: State, ledger: Ledger, budget: Budget, now: Long, describe: (Long) -> String = { it.toString() }): Decision {
         val kind = c.origin.kind
+        val protectedItem = isProtected(c)
         // 1. the person's own, and the consequence of what they did: only the channel is chosen
         // 30/4.3 except an "Open Gemini" or helper notice with no hand-off of the person's under way: it joins the Waiting for Gemini card
         if ((c.origin == Origin.OPEN_GEMINI || c.origin == Origin.HELPER_NOTICE) && !state.handOffUnderWay) return Decision.Digest("no hand-off is under way: it joins the Waiting for Gemini card")
         // 31/3.4 a suggestion never interrupts: it is a card on Today and a line of the digest, whatever the budget, the hour or the person's state
         if (kind == Kind.SUGGESTION) return Decision.Digest("a suggestion: a card on Today and a line of the digest, never an interruption")
         if (kind == Kind.PERSON || kind == Kind.REPLY) return on(ladder(c, state, budget).first(), if (kind == Kind.PERSON) "the person set it" else "an answer to the person")
-        // 2. the holds
-        (if (c.fastLane) hold(state.limits.copy(lastSpokeAt = 0L), now, kind, describe) else hold(state.limits, now, kind, describe))?.let { why ->
+        // 2. the holds (T16: quiet hours and quiet-until still wait; dailyCap and gapMs are for nudges only, not protected items)
+        val effectiveLimits = when {
+            protectedItem -> state.limits.copy(dailyCap = 0)
+            c.fastLane -> state.limits.copy(lastSpokeAt = 0L)
+            else -> state.limits
+        }
+        hold(effectiveLimits, now, kind, describe)?.let { why ->
             // a notice does not come back by itself: it waits in the digest. A talk stays where it is and the planner brings it back when the hold ends.
             return if (kind == Kind.NOTICE) Decision.Digest(why) else Decision.Drop(why)
         }
@@ -264,14 +276,14 @@ object SpeakPolicy {
         if (kind == Kind.LOOK && state.night) return Decision.Drop("night: no looks around")
         // 40/4.3 a heavy item the person said "not today" to is not raised again today (the next ask window brings it back)
         if (kind == Kind.ITEM && c.id in state.notToday) return Decision.Drop("they said today is not a good day for it: the next ask window")
-        // 4. the ledger
+        // 4. the ledger (T16: protected items never back off, climb down to digest, or get skipped by outcome rules)
         if (kind == Kind.NOTICE) {
             ledger.lastRaiseAt(c.id)?.takeIf { now - it < budget.noticeGapMs }?.let { return Decision.Digest("the same notice was posted ${minutes(now - it)} min ago") }
         } else {
-            // 30/4.2 below urgency 2 an item raised once without an answer is not raised again: it goes to the digest
             val strikes = ledger.strikes(c.id)
-            if (kind == Kind.ITEM && Climb.rung(strikes, c.urgency) == Climb.Rung.DIGEST) return Decision.Digest("urgency ${c.urgency}, raised once with no answer: it goes to the digest")
-            if (!c.fastLane) {
+            // 30/4.2 below urgency 2 an item raised once without an answer is not raised again: it goes to the digest
+            if (!protectedItem && kind == Kind.ITEM && Climb.rung(strikes, c.urgency) == Climb.Rung.DIGEST) return Decision.Digest("urgency ${c.urgency}, raised once with no answer: it goes to the digest")
+            if (!c.fastLane && !protectedItem) {
                 ledger.cooldownEnd(c.id)?.takeIf { it > now }?.let { until ->
                     return Decision.Drop("raised and ignored $strikes time(s): not again for ${minutes(until - now)} min")
                 }
@@ -280,13 +292,13 @@ object SpeakPolicy {
                 if (ledger.handled(c.key)) return Decision.Drop("this step was already dealt with (${c.key})")
             }
             // 30/7.3 the skill's outcome rule: two ignored raises in 3 days and not a hard deadline in its lead: kept for the digest (the check-in query skips it the same way)
-            if (kind == Kind.ITEM && OutcomeRule.skip(ledger.ignoredSince(c.id, now - OutcomeRule.WINDOW_MS), c.urgency >= Climb.FROM_URGENCY)) return Decision.Digest("raised and ignored ${OutcomeRule.IGNORED_MIN} times in ${OutcomeRule.WINDOW_DAYS} days: it goes to the digest")
+            if (!protectedItem && kind == Kind.ITEM && OutcomeRule.skip(ledger.ignoredSince(c.id, now - OutcomeRule.WINDOW_MS), c.urgency >= Climb.FROM_URGENCY)) return Decision.Digest("raised and ignored ${OutcomeRule.IGNORED_MIN} times in ${OutcomeRule.WINDOW_DAYS} days: it goes to the digest")
             if (c.origin == Origin.DEADLINE && ledger.unchanged(c.id, c.urgency, c.dueMs, state.dayStartMs)) return Decision.Drop("raised today already and nothing changed")
             // 30/4.2 the climb: a third ignored raise of an urgent item is a card on Today, not another interruption
-            if (kind == Kind.ITEM && Climb.rung(strikes, c.urgency) == Climb.Rung.CARD) return Decision.Digest("raised $strikes times with no answer: it is a card at the top of Today now")
+            if (!protectedItem && kind == Kind.ITEM && Climb.rung(strikes, c.urgency) == Climb.Rung.CARD) return Decision.Digest("raised $strikes times with no answer: it is a card at the top of Today now")
         }
-        // 30/6.3 a kind the person answers rarely in this part of the day goes to the digest there (never an urgency 3 item)
-        if (kind == Kind.ITEM && c.urgency < Urgency.MAX) {
+        // 30/6.3 a kind the person answers rarely in this part of the day goes to the digest there (never an urgency 3 or protected item)
+        if (!protectedItem && kind == Kind.ITEM && c.urgency < Urgency.MAX) {
             val cell = state.tuning.cell(Tuning.kindOf(c), IdleLook.dayPart(state.hour))
             if (cell != null && cell.verdict == Tuning.Verdict.TO_DIGEST) return Decision.Digest("${Tuning.kindOf(c)} is answered ${cell.percent}% of the time in the ${cell.band} (${cell.answered} of ${cell.total}): it goes to the digest")
         }
@@ -296,13 +308,13 @@ object SpeakPolicy {
         }
         // 40/4.1 the ask windows: what earns an interruption is raised only inside them. The person's own reminder is not held; a hard deadline at urgency 3 passes, as a quiet notification (never a voice).
         var outsideAsks = false
-        if ((kind == Kind.ITEM || kind == Kind.LOOK) && !c.own && !c.fastLane) {
+        if ((kind == Kind.ITEM || kind == Kind.LOOK) && !c.own && !c.fastLane && !protectedItem) {
             AskWindows.closed(c, state.asks, state.dayOfWeek, state.minute, ledger, state.dayStartMs)?.let { why ->
                 if (kind == Kind.ITEM && c.urgency >= Urgency.MAX) outsideAsks = true else return Decision.Drop(why)
             }
         }
-        // 6. one budget for talks and notifications together (42/1.2: user-enabled rhythm beats are exempt)
-        if (budget.perDay > 0 && kind != Kind.RHYTHM) {
+        // 6. one budget for talks and notifications together (42/1.2: user-enabled rhythm beats and T16 protected items are exempt)
+        if (budget.perDay > 0 && kind != Kind.RHYTHM && !protectedItem) {
             val limit = budget.perDay + if (c.urgency >= Urgency.MAX) budget.urgentReserve else 0
             val spent = ledger.spent(state.dayStartMs)
             if (spent >= limit) return Decision.Digest("today's budget of $limit is spent ($spent so far)")
@@ -310,7 +322,7 @@ object SpeakPolicy {
         // 30/7.2 a step whose fit is not now (a call in a meeting): kept for later, except an urgency 3 item, which gets a quiet notification
         fitBlock(c, state)?.let { why -> return if (c.urgency >= Urgency.MAX) Decision.Notify("$why: a quiet notification") else Decision.Digest("$why: kept for later") }
         // 7. the channel the person's state allows (30/4.2: on the second climb step the voice is skipped, a quiet notification is the next thing)
-        val quietStep = kind == Kind.ITEM && Climb.rung(ledger.strikes(c.id), c.urgency) == Climb.Rung.QUIET_NOTE
+        val quietStep = !protectedItem && kind == Kind.ITEM && Climb.rung(ledger.strikes(c.id), c.urgency) == Climb.Rung.QUIET_NOTE
         val channel = ladder(c, state, budget).firstOrNull { !((quietStep || outsideAsks) && it == Channel.VOICE) } ?: Channel.DIGEST
         val block = voiceBlock(c, state, now, describe)
         return on(channel, when (channel) {

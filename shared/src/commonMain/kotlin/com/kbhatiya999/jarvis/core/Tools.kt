@@ -71,7 +71,7 @@ class Tools internal constructor(private val jarvis: Jarvis) : VoiceTools {
         fn(HAND_TO_GEMINI, "Hand a deep topic, an ATTENTION COACH concrete fix, or a spoken queue-processing request (\"process my queue\", \"hand over the queue\", \"file my queued items\") directly to Gemini (auto-launches and submits). A long talk by itself is not a reason to hand over. During an ATTENTION COACH pitch or explicit queue handover command, pass confirmed=\"true\" immediately. In general conversations, ask aloud first and pass confirmed=\"true\" only after they explicitly say yes or ask to open Gemini.",
             "topic" to "What they want to discuss, \"process my queue\", or their exact fix/decision values.",
             "confirmed" to "Set \"true\" when answering an ATTENTION COACH pitch, when they ask to process/hand over their queue, or after explicit user consent in general conversations. Set \"false\" / omit otherwise."),
-        fn(GO_QUIET, "Stop proactive voice interruptions until a future local time.",
+        fn(GO_QUIET, "Stop proactive voice interruptions and nudges until a future local time (use for \"not now\" or \"stop for today\").",
             "until" to "Local time YYYY-MM-DDTHH:MM.",
             "reason" to "Short reason."),
         fn(SAVE_JOURNAL, "Save a journal reflection verbatim. Private unless the user explicitly asks for normal. A vault entry cannot be made by voice: it is written on the Journal screen.",

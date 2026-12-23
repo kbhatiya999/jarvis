@@ -34,6 +34,7 @@ import com.kbhatiya999.jarvis.core.memory.Memory
 import com.kbhatiya999.jarvis.core.memory.Presence
 import com.kbhatiya999.jarvis.core.memory.ProactiveHost
 import com.kbhatiya999.jarvis.core.memory.Senses
+import com.kbhatiya999.jarvis.domain.NudgePolicy
 import com.kbhatiya999.jarvis.domain.PrivacyPolicy
 import kotlinx.coroutines.runBlocking
 
@@ -171,6 +172,7 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
             .setContentText(shownText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(shownText))
             .setContentIntent(open)
+            .setGroup(NudgePolicy.NUDGE_GROUP_KEY)
             .setAutoCancel(true)
         LockScreenNotifications.apply(context, b, CHANNEL, isSensitive)
         if (allowFullScreenStage && plugin.id != com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID) {
@@ -187,6 +189,17 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
         actions.forEach { b.addAction(it) }
         try {
             nm.notify(id, b.build())
+            val summary = NotificationCompat.Builder(context, CHANNEL)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("Jarvis")
+                .setContentText("Notifications")
+                .setGroup(NudgePolicy.NUDGE_GROUP_KEY)
+                .setGroupSummary(true)
+                .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+                .setContentIntent(open)
+                .setAutoCancel(true)
+            LockScreenNotifications.apply(context, summary, CHANNEL, sensitive = false)
+            nm.notify(NudgePolicy.NUDGE_SUMMARY_ID, summary.build())
             if (allowFullScreenStage) ReminderCard.show(context, title, text) // 112/1.1 over other apps while the phone is in use
         } catch (e: SecurityException) {
             JarvisLog.w("Proactive", "notifications are not allowed", e)

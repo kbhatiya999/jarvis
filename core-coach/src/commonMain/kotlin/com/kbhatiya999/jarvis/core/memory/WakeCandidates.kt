@@ -4,6 +4,7 @@ import com.kbhatiya999.jarvis.core.memory.SpeakPolicy.Candidate
 import com.kbhatiya999.jarvis.core.memory.SpeakPolicy.Origin
 import com.kbhatiya999.jarvis.core.memory.local.Intention
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
+import com.kbhatiya999.jarvis.domain.NudgePolicy
 
 /**
  * 30/3.3 What a wake has to consider: everything due within the batch window (30/3.1 then decides each), found from the working set, today's routine slots and the ledger. Pure: the planner (when to wake) and
@@ -73,9 +74,20 @@ object WakeCandidates {
         return cutoff >= now && cutoff - now <= AttentionPacer.FAST_LANE_MS
     }
 
-    /** When a step may be raised: its time, or the end of its item's back-off when it was raised and ignored (30/3.2), bypassed in the 45m hard-cutoff fast-lane. */
+    /** T16: Dated reminder, bill, parent's medicine, or item marked important: never backs off. */
+    fun isProtected(i: Intention, ws: WorkingSet?): Boolean {
+        val dl = ws?.deadlines?.firstOrNull { it.id == i.aboutId }
+        return NudgePolicy.neverBacksOff(
+            own = isOwn(i),
+            hasDate = dl?.dueMs != null,
+            important = dl?.hard == true || (dl?.criticality ?: 0) >= NudgePolicy.IMPORTANT_CRITICALITY,
+            title = dl?.title ?: i.about,
+        )
+    }
+
+    /** When a step may be raised: its time, or the end of its item's back-off when it was raised and ignored (30/3.2), bypassed in the 45m hard-cutoff fast-lane or for T16 protected items. */
     fun effectiveMs(i: Intention, ledger: Ledger, ws: WorkingSet? = null, now: Long = 0L): Long =
-        if (isFastLaneCutoff(i, ws, now)) i.dueMs else maxOf(i.dueMs, ledger.cooldownEnd(i.aboutId) ?: 0L)
+        if (isFastLaneCutoff(i, ws, now) || isProtected(i, ws)) i.dueMs else maxOf(i.dueMs, ledger.cooldownEnd(i.aboutId) ?: 0L)
 
     /** 30/4.1 A step the person set themselves: a reminder they asked for (made on the phone), not a routine slot and not Gemini's plan. Even asleep it may reach them, quietly. */
     fun isOwn(i: Intention): Boolean = i.action == "remind" && i.by?.startsWith(Contract.PHONE_BY) == true && i.moveId?.startsWith(RoutineSchedule.SLOT_PREFIX) != true
@@ -111,7 +123,7 @@ object WakeCandidates {
         steps.filter { effectiveMs(it, ledger, ws, now) <= horizon }.forEach { i ->
             val slot = RoutineSchedule.slotFor(i.moveId, slots)
             val origin = ReadyChecks.originOf(i.moveId) ?: if (slot != null) Origin.SLOT else Origin.STEP
-            out += Entry(Candidate(i.aboutId, origin, urgencyOf(i, ws, now), i.dueMs, i.about, own = isOwn(i), action = i.action, fit = if (useFit) i.fit else "", fastLane = isFastLaneCutoff(i, ws, now)), i, slot, i.visibility)
+            out += Entry(Candidate(i.aboutId, origin, urgencyOf(i, ws, now), i.dueMs, i.about, own = isOwn(i), action = i.action, fit = if (useFit) i.fit else "", fastLane = isFastLaneCutoff(i, ws, now), neverBacksOff = isProtected(i, ws)), i, slot, i.visibility)
         }
         if (plan.reason != WakeReason.PLANNED) {
             ws?.deadlines.orEmpty().filter { d ->
@@ -122,7 +134,8 @@ object WakeCandidates {
                 !deferredHard && !parked && !NowPicker.isStaleUndatedNudge(d, now) && u >= 1 && out.none { it.candidate.id == d.id }
             }.forEach { d ->
                 val fast = d.hard && d.dueMs != null && d.dueMs >= now && d.dueMs - now <= AttentionPacer.FAST_LANE_MS
-                out += Entry(Candidate(d.id, Origin.DEADLINE, d.urgency(now), d.dueMs, d.title, fastLane = fast), visibility = d.visibility)
+                val neverBackOff = NudgePolicy.neverBacksOff(hasDate = d.dueMs != null, important = d.hard || d.criticality >= NudgePolicy.IMPORTANT_CRITICALITY, title = d.title)
+                out += Entry(Candidate(d.id, Origin.DEADLINE, d.urgency(now), d.dueMs, d.title, fastLane = fast, neverBacksOff = neverBackOff), visibility = d.visibility)
             }
             rhythmOf(plan.reason)?.let { out += Entry(it) }
             if (plan.reason == WakeReason.FLOOR && voiceFrom <= 0 && out.isEmpty()) out += Entry(Candidate(SpeakPolicy.LOOK_PREFIX + "floor", Origin.LOOK, title = "a look around"))
