@@ -204,6 +204,7 @@ In order of harm. None waits for the redesign.
   items (`VoiceToolsUseCase.kt` `includePrivate = true`); cover nudges, reminders, briefs; private by default; amounts and health never repeated aloud.
 - Also: the "Missed: was due" notice (`MissedReminders.kt`) shows the item's text on a locked phone.
 - Also: coach nudges on the "speaking up" channel now stay in the shade during Payment mode (`144/1.2`).
+- Also: marking talk itself private and keeping it from third-party providers is T60, after this.
 - Proof: locked phone, no headphones, each path; an important one can be told apart from an ordinary one at a glance. After: T3.
 
 <a id="t15"></a>
@@ -317,6 +318,7 @@ In order of harm. None waits for the redesign.
 - **You notice:** "where's the policy paper?", spoken or typed, answers straight away, even for what you said five minutes ago.
 - Do: search and read-ahead miss unconfirmed changes (checked); results ranked projects, areas, resources, archive (today only archive is
   pushed last (checked)); spoken recall leaves Archive out (checked), include it; respect privacy.
+- Also: things you only mentioned are one more kind to find; that part is T58, built together.
 - Proof: five kinds of fact, spoken and typed, offline too. After: T14.
 
 <a id="t29"></a>
@@ -383,6 +385,7 @@ In order of harm. None waits for the redesign.
 - Human: yes, with catch
 - **You notice:** plain words, nudges stop, one tap to a person you chose and to the emergency number.
 - Do: nothing exists today (checked: no such path found). You supply the helper and number; Jarvis never gives advice as a clinician.
+- Also: no persona in this moment, and help is one tap away.
 - Proof: test sentences in both languages; cursing at traffic or a bad day at work does **not** trigger it; no false nudge afterwards.
 
 <a id="t37"></a>
@@ -489,6 +492,7 @@ In order of harm. None waits for the redesign.
 - **You notice:** you say "we need to sort the school admission" or "the policy is in the brown file", and you can find it later. No command
   words.
 - Do: only a task inside a bigger job can be created by script today (checked, `SkillParts.kt`); add new and edited projects, areas and notes.
+- Also: only a promise, a date, a place for a thing or an explicit ask is filed; the rest stays as said (T59).
 - Proof: everyday sentences, English and Hinglish, on a throwaway store. After: T34, T35.
 
 ---
@@ -501,6 +505,7 @@ In order of harm. None waits for the redesign.
 - **You notice:** Jarvis picks the right thing far more often; what it cannot do it keeps as words and says so.
 - Do: map supported actions to today's handlers, everything else `other`; does not wait for T43 or T44. Follow the rules in
   [5-voice.md](5-voice.md). Today: 28 tools (checked).
+- Also: a remark that calls no tool is still kept (T57).
 - Proof: T8 pass marks in the app; no half sentence or pause cut off; 20-turn talk inside free limits. After: T8 (go), T4, T11.
 
 <a id="t48"></a>
@@ -548,6 +553,113 @@ In order of harm. None waits for the redesign.
 
 ---
 
+## Talk: stray remarks that matter later
+
+Design: [6-talk.md](6-talk.md). Judged once by the `human` agent: **T65 and T67 got "no"** (T65 was rewritten and then got "yes"; T67 stays as your
+own request). On using it after a month: **maybe, closer to yes**, and deleted after one dropped bill or one creepy lecture. A rule it
+asked to keep, on never volunteering private things: **yes**, but when you ask for a plan, still use money or Papa's knee.
+
+Order: T59, T60, T57, T62, T66, T58, T61, T64, T63, T65, T67. Nothing old is migrated; your old knowledge comes in through T67.
+
+<a id="t59"></a>
+**T59 · Chatter makes no work, and nothing that matters is lost** · S · W1, W2
+- Human: yes, with catch: "if I never open the list, gas is nearly out still leaves an empty cylinder"
+- **You notice:** you ramble and nobody asks anything. Real things to do wait for your review; urgent or dated ones also come back by
+  themselves as an ordinary private reminder.
+- Do: a domain rule: an idle remark is never a task or a question; a clear thing to do, owed or a date change goes to review after the talk;
+  if urgent or dated it also gets a reminder, even unreviewed. An old reminder keeps ringing until a new date is approved. A direct command
+  follows T3.1.
+- Proof: 20 idle lines give 0 tasks and 0 questions; 20 casual lines ("gas is nearly out", "Ravi owes me 2000") are all in review, none
+  lost; the urgent and dated ones ring without the list being opened. After: T10, T14.
+
+<a id="t60"></a>
+**T60 · Talk is private and tagged** · M · W3, W5
+- Human: yes, with catch: be honest about what still leaves the phone when voice is turned into text
+- **You notice:** what you said stays off the lock screen and speaker. You are told plainly: your voice goes to Google to become text; the
+  text then goes to no other company unless you allow it.
+- Do: every talk capture private by default; a journal entry keeps private or vault (today it becomes `normal`: checked, `Inbox.kt` ~43,
+  `JournalUseCase.kt` ~53); third-party providers get no remarks, typed words included (which providers typed chat uses today: unchecked).
+- Proof: a vault entry stays vault; a request to a third-party provider holds no remark; the sentence you are shown matches what is sent.
+  After: T14.
+
+<a id="t57"></a>
+**T57 · Every remark is kept and reachable** · M · owner: phone (paste skill) · W1, W8
+- Human: yes, with catch: old grumbles must not bury real facts or eat storage
+- **You notice:** something trivial said weeks ago is still there, and facts come first.
+- Do: pure chatter may not be captured today (checked, `Jarvis.kt` ~107); a talk with nothing to file is marked `discarded` and hidden from
+  search (checked, `SkillParts.kt` ~114, `FastReads.kt` ~77): settle it `filed`, with a separate "forgotten" mark; filing reads only the
+  first 1,200 characters (checked, `SkillParts.kt` ~564). Rank facts above chatter.
+- Proof: pure chatter is saved; a line past 1,200 characters is found; a fact outranks six grumbles on the same subject. After: T60.
+
+<a id="t62"></a>
+**T62 · The talk log lives on the phone** · M · owner: decide, yes (letting old chatter go is a removal) · W8
+- Human: yes, with catch: two plain lines, not a legal screen; a lost phone must not lose years
+- **You notice:** two lines once, saying what is kept and for how long. A new database or a new phone does not lose it.
+- Do: an append-only file of your own lines behind a `RemarkLog` port, outside the 30-day chat pruning (checked, `Chats.kt` ~443); the
+  database holds a complete copy. Recommended, your decision: facts and where papers are stay until you say; chatter 6 to 12 months; when
+  unsure it is a fact.
+- Proof: new empty database, then recall; recall after the phone file is restored from the copy; a 31-day-old line is still there. After:
+  T57.
+
+<a id="t66"></a>
+**T66 · A copy of what you said is made without you** · M · owner: decide (where the copy goes) · W8
+- Human: yes, with catch: "I will forget to export until the phone dies"
+- **You notice:** nothing to remember; a copy off the phone is made by itself, and export holds what you actually said.
+- Do: today export writes the database to a file only when you ask, private things only if switched on, and leaves out phone chats, unsent
+  talks and audio (checked, `MemoryExport.kt`, `MemoryScreen.kt` ~88). Add the talk log, and an automatic copy off the phone.
+- Proof: a copy appears with no tap and holds phone log lines and unsent talks; a manual export does too. **Done before anything is removed
+  or pruned.** After: T62.
+
+<a id="t58"></a>
+**T58 · "What did I say about X?" gives the one fact** · M · W4, W8 · part of T28
+- Human: yes, with catch: the one fact meant, not six complaints
+- **You notice:** one answer with its date, spoken or typed, or "nothing found"; archived things show a badge.
+- Do: index single remarks on the phone (search returns 300 characters of a whole talk today: checked, `FastReads.kt` ~78); the quick voice
+  lookup stops at filed items (checked, `VoiceToolsUseCase.kt` ~316).
+- Proof: 10 remarks over 14 days with grumbles around them, English and Hinglish, offline too: the meant fact comes alone. After: T57, T62.
+
+<a id="t61"></a>
+**T61 · "Don't keep this", "forget that", "that changed"** · M · W1, W8
+- Human: yes, with catch: "cannot take back" sounds shady; say plainly why
+- **You notice:** what you dropped never comes back, the newer statement wins, and Jarvis says plainly what it cannot reach: "a file you
+  already saved or gave to Gemini stays there; I cannot open it from here".
+- Do: domain rules and `RemarkLog`; forget hides at once; erasing needs a tap and keeps only the IDs; recall says both dates on a change.
+- Proof: forget, then ask and export; contradict, then ask; the limit sentence names what and why. After: T58.
+
+<a id="t64"></a>
+**T64 · Try noticing by hand before building it** · S · owner: decide (go or no-go) · W9
+- Human: yes, with catch: two silly out of three and it stops being read
+- **You notice:** three suggestions you call useful or silly.
+- Do: a Gemini prompt over two weeks of remarks; no app code.
+- Proof: go only if at least two of three are useful and none lectures or pries. After: T57, T60.
+
+<a id="t63"></a>
+**T63 · A plan starts from what you already said** · M · owner: phone (paste skill) · W4, W9
+- Human: yes, with catch: mention it lightly, and let me override an old moan
+- **You notice:** "last month you mentioned a small budget, still so?", and your answer wins.
+- Do: top matching remarks, up to 1.5k tokens, in the plan's own call. When you ask for a plan, health and money are read; quarrels and
+  venting only if you raise them.
+- Proof: five earlier remarks, the relevant ones used; an overridden one does not return; nothing private aloud. After: T58, T60.
+
+<a id="t65"></a>
+**T65 · Now and then, one plain offer from your own words** · L · owner: decide · W9
+- Human: yes, with catch (second round): "I don't know if I'll even do a weekly look back, and if I tap leave it, it better not pop right back up". The first wording got "no"
+- **You notice:** in the weekly look-back, once, "Shall I point out things you keep mentioning?" If yes, at most three lines in everyday
+  words, such as "you have talked about the leaking tap: do it, later, or leave it?" Never spoken, never notified.
+- Do: offered only after a T64 go, inside Weekly Review's creative step, no second list. No "project" or other method words. Quotes are your
+  own; "leave it" is not offered again unless you bring it back; a no can be seen and restored; yes keeps it as a note, someday, a date to ask again, or work with a next step (a goal goes to
+  Horizons). Never volunteers mood, health, money trouble, drinking, conflict or others' behaviour; never counts how often you said it.
+- Proof: an invented quote is refused; nothing applied without yes; the `human` agent judges the offer again. After: T64, T22, T31, T43.
+
+<a id="t67"></a>
+**T67 · Your large simple-English document is taken in** · L · owner: decide · low in the order
+- Human: no: "who writes a big essay about their old life". **Kept because you asked for it**; the judge would not use it
+- **You notice:** you hand over your document; it goes in piece by piece and you can ask about it.
+- Do: import into `RemarkLog` in pieces within free limits, marked imported; private parts stay private; nothing becomes a task without a yes.
+- Proof: stops at a limit and resumes; 0 tasks without a yes. After: T58, T60, T66.
+
+---
+
 ## Parked
 
 <a id="t53"></a>
@@ -555,6 +667,7 @@ In order of harm. None waits for the redesign.
 - **You notice:** nothing, if done right.
 - Do: first compare the shadow log with what Gemini filed on real talks, against an agreed mark (accuracy is not scored automatically;
   "edit" and "note" always count as rejected today). After: T11, T46, T47, weeks of use.
+- Also: not before T62 and T66. Today the capture is the only lasting copy of what you said.
 
 **Not in any wave:** freeing the domain's own types from storage and finishing the memory split (flaws A1–A4, A8–A10, A12, A13). The person
 would notice nothing, so do only the piece another to-do needs.
