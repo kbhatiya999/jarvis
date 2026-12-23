@@ -107,7 +107,7 @@ scored by tool name, and 55 of its sentences had no direct tool.
 
 ## Next check, before building
 
-1. Record 40 spoken clips in your own voice and rooms: 15 Hinglish, 8 with several requests, 8 chatter, 5 yes or correction.
+1. Record 40 spoken clips in your own voice and rooms: 15 Hinglish, 8 with several requests, 8 chatter, 5 yes or correction, 4 destructive.
 2. Replay them as audio with the app's real system prompt, `other` added and the first-request-only line removed.
 3. Score every call and the details (names, dates); log the tokens used. Add one 20-turn talk to see how tokens grow.
 

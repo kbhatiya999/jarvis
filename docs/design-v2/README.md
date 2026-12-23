@@ -1,5 +1,7 @@
 # New low-level design: the points to think through
 
+The reviewed to-do list is in [todos.md](todos.md).
+
 Proposal for discussion, 2026-12-23. No code changed. Sources: a read-only agy audit of the Android code (checked here only where marked
 **checked**), the [PARA](../para/actions.md), [GTD](../gtd/actions.md) and [voice](../voice-coach/actions.md) charts, and the proposed
 [latency ratings](latency.md). The old description is in [docs/low-level](../low-level/README.md).
