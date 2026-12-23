@@ -78,3 +78,26 @@ the chat; the full-screen alert checks the lock when shown; "Dr." is matched. Ti
 [T60](../design-v2/todos.md#t60). talk captures are private by default, journal entries stay private or vault, other companies' models get no typed or spoken words (also not notes, sweep or tray summary) unless allowed per provider, and the privacy screen says so. With the default off, typed requests that only a non-Google model could run are handed to Gemini.
 - **Not done:** background check-ins (wake) may still send other providers a short summary, which the sentence says; not tried.
 - **Not compiled when committed, not tested.**
+
+## 145/2.3 Only the very same change is dropped
+
+Review row 26: a proposal is dropped only when kind, item, operation, words and time match a change the talk already made.
+
+## 145/6.2 A deadline is not a deferral
+
+Rows 27 and 28: Next hides by tickler or park date only; a `:Task` without `:Note` also returns to the in-tray on its tickler date.
+
+## 145/7.2 A spoken someday item, once
+
+Row 29: the phone's Someday row is local, so it is not sent to Gemini twice. It still goes to the Gemini tray, the only way into the database;
+it can appear twice until the local row ages out after a day.
+
+## 145/5.3, 145/8.2, 145/9.2 Smaller review fixes
+
+Rows 30 to 34: snooze keeps the real text, errands in the Next summary, more urgent and to-do words and fewer false ones, no "at ?",
+background loops rest in Battery Saver. Not done: a time button on an undated reminder, and every model proposal still reaches review.
+
+## 145/10.2 Your own talk stays in an export
+
+Row 35: a normal export includes your private `Capture` nodes; vault stays out. Row 36, open for the owner: the Gemini hand-over session no
+longer finds your talk, because it searches without private items.

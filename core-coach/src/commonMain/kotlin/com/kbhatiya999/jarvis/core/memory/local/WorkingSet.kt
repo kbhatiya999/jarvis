@@ -312,8 +312,8 @@ object WorkingSetReader {
      */
     /** T19 Unsorted inbox notes, plus already-sorted active non-archived notes/tasks whose tickler date has arrived in the user's timezone. */
     private const val INBOX_DUE =
-        "((NOT (n)-[:IN]->() AND n.convert_review IS NULL AND NOT EXISTS { MATCH (:Legacy)-[:BECAME]->(n) } AND NOT coalesce(n.kind, '') IN ['horizon', 'day_info'] AND n.file_to IS NULL AND coalesce(n.tickler_date, '') <= toString(date({timezone: \$tz})) AND n.clarified_at IS NULL)" +
-            " OR (n.tickler_date IS NOT NULL AND n.tickler_date <> '' AND n.tickler_date <= toString(date({timezone: \$tz})) AND coalesce(n.status, 'active') = 'active' AND NOT (n)-[:IN]->(:Archive)))"
+        "((n:Note AND NOT (n)-[:IN]->() AND n.convert_review IS NULL AND NOT EXISTS { MATCH (:Legacy)-[:BECAME]->(n) } AND NOT coalesce(n.kind, '') IN ['horizon', 'day_info'] AND n.file_to IS NULL AND coalesce(n.tickler_date, '') <= toString(date({timezone: \$tz})) AND n.clarified_at IS NULL)" +
+            " OR (n.tickler_date IS NOT NULL AND n.convert_review IS NULL AND NOT coalesce(n.kind, '') IN ['horizon', 'day_info'] AND n.tickler_date <> '' AND n.tickler_date <= toString(date({timezone: \$tz})) AND coalesce(n.status, 'active') = 'active' AND NOT (n)-[:IN]->(:Archive)))"
 
     val QUERY = """
 OPTIONAL MATCH (a:Archive {id: 'archive'}) WITH count(a) AS ready
@@ -349,9 +349,9 @@ CALL { MATCH (e:Event {type: 'said'}) WHERE (e.at >= datetime() - duration('P3D'
   RETURN collect({id: e.id, words: left(e.title, 160), at_ms: ${ms("e.at")}, sorted: e.sorted_at IS NOT NULL OR EXISTS { MATCH (x)-[:FROM]->(e) }, vis: coalesce(e.visibility, 'normal')})[..12] AS fresh }
 CALL { MATCH (e:Event {type: 'said'}) WHERE e.sorted_at IS NULL AND e.converted_from IS NULL AND NOT EXISTS { MATCH (x)-[:FROM]->(e) }
   RETURN count(e) AS unsorted_raw, min(${ms("e.at")}) AS oldest_ms }
-CALL { OPTIONAL MATCH (n:Note) WHERE $INBOX_DUE
+CALL { OPTIONAL MATCH (n:Note|Task) WHERE $INBOX_DUE
   RETURN count(n) AS unsorted_inbox }
-CALL { MATCH (n:Note) WHERE $INBOX_DUE AND coalesce(n.visibility, 'normal') <> 'vault' AND n.title IS NOT NULL
+CALL { MATCH (n:Note|Task) WHERE $INBOX_DUE AND coalesce(n.visibility, 'normal') <> 'vault' AND n.title IS NOT NULL
   WITH n ORDER BY n.created_at DESC, n.id
   RETURN collect({id: n.id, title: n.title, vis: coalesce(n.visibility, 'normal'), created_ms: ${ms("n.created_at")}})[..30] AS inbox }
 CALL { MATCH (e:Event {type: 'journal'}) WHERE e.sorted_at IS NULL AND NOT EXISTS { MATCH (x)-[:FROM]->(e) } AND coalesce(e.visibility, 'private') <> 'vault'

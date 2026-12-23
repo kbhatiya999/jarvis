@@ -334,7 +334,7 @@ object PhoneChangeText {
             ChangeKind.DONE -> "marked $what done"; ChangeKind.SKIPPED -> "marked $what skipped"; ChangeKind.PARTIAL -> "marked $what partly done"; ChangeKind.MISSED -> "marked $what missed"
             ChangeKind.ACK_STEP -> "answered the reminder about $what"; ChangeKind.CANCEL_STEP -> "cancelled the step for $what"
             ChangeKind.LATER -> "moved $what to ${c.untilMs?.let(describe) ?: "later"}"; ChangeKind.WORKING_ON_IT -> "is working on $what"
-            ChangeKind.REMIND -> "a new reminder $what at ${c.long(PhoneChange.AT)?.let(describe) ?: "?"}"; ChangeKind.FOLLOW_UP -> "will be reminded again about $what"
+            ChangeKind.REMIND -> "a new reminder $what" + (c.long(PhoneChange.AT)?.let { " at ${describe(it)}" } ?: ""); ChangeKind.FOLLOW_UP -> "will be reminded again about $what"
             ChangeKind.RAISED -> "was asked about $what (${c.values[PhoneChange.ANSWER]})"; ChangeKind.JOURNAL -> "a journal entry"
             ChangeKind.NOTE, ChangeKind.REORG -> c.values[PhoneChange.OP]?.let { op -> "asked Gemini to ${com.kbhatiya999.jarvis.core.memory.ReorgRequest.Op.parse(op)?.title?.lowercase() ?: op} $what" } ?: "a note"
             ChangeKind.TIMED_REMINDER -> "a timed reminder $what"; ChangeKind.HIDE -> "hid $what"; ChangeKind.WITHDRAW -> "withdrew changes"

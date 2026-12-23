@@ -102,15 +102,17 @@ object OutboxReview {
         return mapped.takeUnless { it.isEmpty() }
     }
 
-    /** The same kind of change to the same item, or (a new reminder has no item) the same words at about the same time. */
+    /** The same change (kind, operation, words, times) to the same item, or (a new reminder has no item) the same words at about the same time. */
     private fun alreadyDone(direct: PhoneChange, proposed: PhoneChange): Boolean {
-        if (direct.kind != proposed.kind) return false
-        direct.target.id?.let { return it == proposed.target.id }
-        if (proposed.target.id != null) return false
-        fun words(c: PhoneChange) = (c.values[PhoneChange.TEXT] ?: c.target.title).trim().lowercase()
+        if (direct.kind != proposed.kind || direct.target.id != proposed.target.id) return false
+        val review = setOf(PhoneChange.QUOTE, PhoneChange.OLD_VALUE, PhoneChange.APPROVED_AT, PhoneChange.TEXT, PhoneChange.AT)
+        if (direct.values.filterKeys { it !in review } != proposed.values.filterKeys { it !in review }) return false
         val a = direct.long(PhoneChange.AT)
         val b = proposed.long(PhoneChange.AT)
-        return words(direct) == words(proposed) && (a == b || (a != null && b != null && kotlin.math.abs(a - b) <= 5 * 60_000L))
+        if (a != b && (a == null || b == null || kotlin.math.abs(a - b) > 5 * 60_000L)) return false
+        fun words(c: PhoneChange, fallback: String?) = (c.values[PhoneChange.TEXT] ?: fallback)?.trim()?.lowercase()
+        val named = direct.target.id == null
+        return words(direct, direct.target.title.takeIf { named }) == words(proposed, proposed.target.title.takeIf { named })
     }
 
     /**

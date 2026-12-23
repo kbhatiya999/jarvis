@@ -134,7 +134,7 @@ class FullScreenPersonaAlertActivity : ComponentActivity() {
                                 }
                                 AppButton("Snooze 15m", ButtonKind.Danger) {
                                     jarvis.agent.timedReminders.armForStep(
-                                        headline,
+                                        intent.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() } ?: headline,
                                         System.currentTimeMillis() + 15 * 60_000L,
                                         null,
                                         "stage-snooze",

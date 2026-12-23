@@ -481,10 +481,12 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         val deskCount = activeTasks.count { it.fit == "desk" }
         val homeCount = activeTasks.count { it.fit == "home" }
         val callsCount = activeTasks.count { it.fit == "calls" }
+        val errandsCount = activeTasks.count { it.fit == "errands" }
         val contextSummary = listOfNotNull(
             deskCount.takeIf { it > 0 }?.let { "$it desk" },
             homeCount.takeIf { it > 0 }?.let { "$it home" },
             callsCount.takeIf { it > 0 }?.let { "$it calls" },
+            errandsCount.takeIf { it > 0 }?.let { "$it errands" },
         ).joinToString(" · ").ifBlank { if (activeTasks.isEmpty()) "All clear" else "${activeTasks.size} anywhere" }
 
         val datedCount = datedCalendarItems(cat, ws).size
@@ -1254,7 +1256,6 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         return cat.asSequence()
             .filter { e ->
                 val tickler = e.ticklerDate
-                val due = e.dueMs
                 val parked = e.parkedUntilMs
                 "Task" in e.kinds &&
                     "Checklist" !in e.kinds &&
@@ -1262,7 +1263,6 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                     e.waitingOn != "paused" &&
                     e.horizon != "future" &&
                     (tickler.isNullOrBlank() || tickler <= todayStr) &&
-                    (due == null || clock.localDate(due) <= todayStr) &&
                     (parked == null || parked <= nowMs)
             }
             .filter { it.id !in snoozed && it.id !in blocked }

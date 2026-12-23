@@ -19,6 +19,6 @@ object StageEnvironment {
         tier = MotionTier.effective(settings.stageMotion, systemAnimationsOff(context), batterySaver(context)),
         soundEnabled = false,
         quiet = quiet,
-        ambientEnabled = settings.stageAmbient,
+        ambientEnabled = settings.stageAmbient && !batterySaver(context), // 145/8.2 loops rest in Battery Saver, reactions stay
     )
 }

@@ -13,6 +13,7 @@ import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
 import com.kbhatiya999.jarvis.core.memory.local.ChangeTarget
 import com.kbhatiya999.jarvis.core.memory.local.Overlay
 import com.kbhatiya999.jarvis.core.memory.local.PhoneChange
+import com.kbhatiya999.jarvis.core.memory.local.Transport
 import com.kbhatiya999.jarvis.core.memory.local.PhoneChangeLog
 import com.kbhatiya999.jarvis.core.memory.local.SaidWords
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
@@ -323,6 +324,7 @@ internal class NowActionUseCase(
                     mapOf(PhoneChange.TEXT to msg),
                     msg,
                     "voice",
+                    transport = Transport.LOCAL,
                 ),
             )
             addToTray(msg, Source.VOICE, "future log", listOf("parked without fake dates"), id)

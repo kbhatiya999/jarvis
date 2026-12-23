@@ -32,7 +32,7 @@ data class ExportResult(
  * Shape: `nodes` grouped by label, each as `{ref, props}`; `relationships` as `[type, from ref, to ref, props?]`. A ref is `Label:N`.
  * Datetimes are written as text: Aura's MCP cannot return them as values. The skill's own text (`JarvisConfig`) and its migrations
  * (`Migration`) are not memory and are left out. Items marked private (`private: true`, or `visibility` other than `normal`) are left
- * out unless the caller asks for them, as the 2026-11-26 dump did.
+ * out unless the caller asks for them, as the 2026-11-26 dump did. 145/10.2: your own talk (`Capture`, private since T60) is always included.
  */
 object MemoryExport {
     private const val NODE_PAGE = 100
@@ -40,7 +40,7 @@ object MemoryExport {
 
     private fun visible(v: String, includePrivate: Boolean, includeSystem: Boolean) = buildString {
         append(if (includeSystem) "true" else "NOT $v:JarvisConfig AND NOT $v:Migration")
-        if (!includePrivate) append(" AND coalesce($v.private, false) = false AND coalesce($v.visibility, 'normal') = 'normal'")
+        if (!includePrivate) append(" AND coalesce($v.private, false) = false AND (coalesce($v.visibility, 'normal') = 'normal' OR ($v:Capture AND $v.visibility = 'private'))")
     }
 
     /** Cypher that turns a property value into something JSON can carry: temporal values become text. */

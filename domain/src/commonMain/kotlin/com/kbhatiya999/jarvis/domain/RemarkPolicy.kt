@@ -68,7 +68,7 @@ object RemarkPolicy {
     fun mayAskDuringTalk(disposition: Disposition): Boolean = false
 
     private val URGENT_REGEX = Regex(
-        """(?i)\b(?:urgent(?:ly)?|asap|right\s+now|today\s+itself|running\s+out|nearly\s+out|almost\s+out|about\s+to\s+finish|out\s+of|empty|expired?|expiring|due\s+today|last\s+day|deadline|emergency|khatam\s+hone|khatam\s+ho\s+gaya)\b""",
+        """(?i)\b(?:urgent(?:ly)?|asap|right\s+now|today\s+itself|running\s+out|nearly\s+out|almost\s+out|about\s+to\s+finish|out\s+of(?!\s+(?:office|patience|the|my|station|town|control|hand|nowhere|love|breath))|empty|expired?|expiring|due\s+today|last\s+day|deadline|emergency|khatam\s+hone|khatam\s+ho\s+gay[aie]|turant|aaj\s+hi)\b""",
     )
 
     private val OWED_REGEX = Regex(
@@ -76,6 +76,6 @@ object RemarkPolicy {
     )
 
     private val THING_TO_DO_REGEX = Regex(
-        """(?i)\b(?:need\s+to|have\s+to|must|should|don'?t\s+forget|remember\s+to|remind\s+me|book|refill|buy|pick\s+up|order|call|pay|submit|renew|fix|repair|replace|check\s+with|follow\s+up|karna\s+hai|lena\s+hai|bhejna\s+hai|dena\s+hai)\b""",
+        """(?i)\b(?:need\s+to|have\s+to|must|should|don'?t\s+forget|remember\s+to|remind\s+me|book|refill|buy|pick\s+up|order|call|pay|submit|renew|fix|repair|replace|check\s+with|follow\s+up|karna\s+hai|lena\s+hai|bhejna\s+hai|dena\s+hai|leni\s+hai|lani\s+hai|lana\s+hai|bharna\s+hai|karni\s+hai|deni\s+hai)\b""",
     )
 }
