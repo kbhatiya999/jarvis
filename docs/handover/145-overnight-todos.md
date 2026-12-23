@@ -188,3 +188,8 @@ A tapped waiting-for writes `wake_at`; a spoken one stays on the phone for two w
 [T55](../design-v2/todos.md#t55). one sentence adds several items to the list and reads them back; family requests are kept as waiting.
 - **Not done:** no list is created if none exists (kept as a capture); not tried.
 - **Not compiled when committed, not tested.**
+
+### 145/25.1 Review rows 46 to 56
+
+Remarks flush behind the wall (in 145/22.1) and late-read talks enter the log; appends are locked and `forgotten` stays; unread audio is read off the main thread with a timeout and split when large; "which one?" looks at the whole catalogue and sends an id; done is recorded for count-from-done items; a moved appointment keeps its details; the orb word no longer clips.
+- **Not done:** no tests, not tried.
