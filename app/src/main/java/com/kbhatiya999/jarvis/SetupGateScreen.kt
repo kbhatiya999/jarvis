@@ -48,19 +48,40 @@ internal fun SetupGateScreen(missing: List<SetupGate.Need>, refresh: () -> Unit,
         SetupGate.Need.GEMINI_HOME_LINK -> context.packageManager.getLaunchIntentForPackage("com.google.android.apps.bard")?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } ?: openStorePage(context, "com.google.android.apps.bard")
         SetupGate.Need.HEY_GOOGLE_ROUTINE -> openRoutine()
     }
-    Page("Finish setup", onBack = null) {
-        Block("${missing.size} to turn on") {
-            Hint("Jarvis does not work properly until these are done. Tap each one, finish it, and come back: this page goes away by itself.")
+    // T133: one Set up, one step a screen, with "Later" so nothing blocks the person.
+    val current = missing.firstOrNull()
+    Page("Set up", onBack = null) {
+        if (current != null) {
+            Block("Step 1 of ${missing.size}") {
+                androidx.compose.material3.Text(
+                    current.title,
+                    fontSize = androidx.compose.ui.unit.TextUnit(24f, androidx.compose.ui.unit.TextUnitType.Sp),
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    color = com.kbhatiya999.jarvis.living.LocalLook.current.text,
+                )
+                Hint(current.why)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (current == SetupGate.Need.GEMINI_HOME_LINK) {
+                        AppButton("Gemini settings", ButtonKind.Open, compact = true) { grant(current) }
+                        AppButton("Done", ButtonKind.Done, compact = true) { confirmGeminiHome() }
+                    } else {
+                        AppButton(if (current == SetupGate.Need.HEY_GOOGLE_ROUTINE) "Set up" else "Open", ButtonKind.Primary, compact = true) { grant(current) }
+                    }
+                    AppButton("Later", ButtonKind.Text, compact = true) { onSkip() }
+                }
+            }
         }
-        Group("Still off") {
-            missing.forEachIndexed { i, need ->
-                PrefRow(need.title, need.why, onClick = { grant(need) }, last = i == missing.lastIndex) {
-                    if (need == SetupGate.Need.GEMINI_HOME_LINK) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            AppButton("Gemini settings", ButtonKind.Open, compact = true) { grant(need) }
-                            AppButton("Done", ButtonKind.Done, compact = true) { confirmGeminiHome() }
-                        }
-                    } else AppButton(if (need == SetupGate.Need.HEY_GOOGLE_ROUTINE) "Set up" else "Turn on", ButtonKind.Done, compact = true) { grant(need) }
+        if (missing.size > 1) {
+            Group("After this") {
+                missing.drop(1).forEachIndexed { i, need ->
+                    PrefRow(need.title, need.why, onClick = { grant(need) }, last = i == missing.size - 2) {
+                        if (need == SetupGate.Need.GEMINI_HOME_LINK) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                AppButton("Gemini settings", ButtonKind.Open, compact = true) { grant(need) }
+                                AppButton("Done", ButtonKind.Done, compact = true) { confirmGeminiHome() }
+                            }
+                        } else AppButton(if (need == SetupGate.Need.HEY_GOOGLE_ROUTINE) "Set up" else "Turn on", ButtonKind.Done, compact = true) { grant(need) }
+                    }
                 }
             }
         }
@@ -71,10 +92,7 @@ internal fun SetupGateScreen(missing: List<SetupGate.Need>, refresh: () -> Unit,
             }
         }
         Block {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppButton("Skip for now", ButtonKind.Text, compact = true) { onSkip() }
-            }
-            Hint("Skipping lasts until Jarvis is closed; the page comes back next time.")
+            Hint("Later leaves Jarvis open now; you can finish setup anytime from Settings.")
         }
     }
 }

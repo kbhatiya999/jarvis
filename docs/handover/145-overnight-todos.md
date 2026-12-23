@@ -544,3 +544,7 @@ Restyled `CalendarRange` (`CalMode.WEEK`) in `CalendarPane.kt` as **Coming up**:
 ### 40.45 One Gemini status page (T134, ADR-038)
 
 Updated `GeminiAccountsHubScreen` in `SettingsHubs.kt` to **Gemini** with a single leading status card (**Gemini is ready.** or the one action needed: **Add a Google account.**, **Connect Gemini.**, or **Update Gemini.**), plus **Hand over** and **Gemini automation (experimental)** grouped under **Advanced**. All underlying screens remain intact (nothing deleted). Not compiled or tried on a phone.
+
+### 40.46 Set up one step at a time, and PermissionStatus field fix (T133, ADR-038)
+
+Restyled `SetupGateScreen.kt` to **Set up**, leading with the single current step (`Step 1 of N`) with **Open** and **Later** while listing remaining steps under **After this**. Fixed `permStatus.microphone` / `permStatus.batteryUnrestricted` property names in `SetupRepairScreen` (`SettingsScreen.kt`). Not compiled or tried on a phone.

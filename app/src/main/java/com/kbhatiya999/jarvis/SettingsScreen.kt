@@ -168,8 +168,8 @@ fun SetupRepairScreen(vm: JarvisViewModel) {
         }
         // T132 + ADR-038: show the one real blocker first, and say "Done" when the person returns fixed.
         val fixedNotifs = fixOpened == "notifications" && permStatus.notifications
-        val fixedMic = fixOpened == "mic" && permStatus.mic
-        val fixedBattery = fixOpened == "battery" && permStatus.battery
+        val fixedMic = fixOpened == "mic" && permStatus.microphone
+        val fixedBattery = fixOpened == "battery" && permStatus.batteryUnrestricted
         when {
             fixedNotifs -> Block(tone = CardTone.Highlight) {
                 Text("Done.", fontWeight = FontWeight.SemiBold, fontSize = 20.sp, color = look.go)
@@ -191,7 +191,7 @@ fun SetupRepairScreen(vm: JarvisViewModel) {
                     AppButton("Open", ButtonKind.Primary, compact = true) { fixOpened = "notifications"; openNotificationSettings(context) }
                 }
             }
-            !permStatus.mic -> Block(tone = CardTone.Highlight) {
+            !permStatus.microphone -> Block(tone = CardTone.Highlight) {
                 Text("Microphone is off.", fontWeight = FontWeight.SemiBold, fontSize = 20.sp, color = look.text)
                 Text("So Jarvis cannot hear you. Tap Open, allow Microphone, then come back.", color = look.muted, fontSize = 14.sp)
                 androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, androidx.compose.ui.Alignment.End)) {
@@ -199,7 +199,7 @@ fun SetupRepairScreen(vm: JarvisViewModel) {
                     AppButton("Open", ButtonKind.Primary, compact = true) { fixOpened = "mic"; openAppDetails(context) }
                 }
             }
-            !permStatus.battery -> Block(tone = CardTone.Highlight) {
+            !permStatus.batteryUnrestricted -> Block(tone = CardTone.Highlight) {
                 Text("Battery saving may stop reminders.", fontWeight = FontWeight.SemiBold, fontSize = 20.sp, color = look.text)
                 Text("Tap Open, choose Unrestricted, then come back.", color = look.muted, fontSize = 14.sp)
                 androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, androidx.compose.ui.Alignment.End)) {
