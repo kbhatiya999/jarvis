@@ -58,6 +58,8 @@ fun EngagePane(host: LivingHost, modifier: Modifier = Modifier) {
     var quick by rememberSaveable { mutableStateOf(false) }
     var filter by remember { mutableStateOf(EngageFilter()) }
     var filterOpen by remember { mutableStateOf(false) }
+    var showAll by rememberSaveable { mutableStateOf(false) }
+    var lastDone by remember { mutableStateOf<Pair<String, String>?>(null) }
     var tick by remember { mutableIntStateOf(0) }
     val rows = remember(stamp, tick) { LivingV2.reads.engageRows() }
     val contexts = remember(stamp) { LivingV2.reads.contexts() }
@@ -105,7 +107,14 @@ fun EngagePane(host: LivingHost, modifier: Modifier = Modifier) {
         when (EngageView.entries.first { it.label == name }) {
             EngageView.NEXT -> {
                 LayerTag(Layer.NEXT_ACTIONS)
-                // 92/3.24 single horizontally scrolling row of context chips with Filter fixed at the right
+                Text(
+                    "What fits right now?",
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                    fontSize = androidx.compose.ui.unit.TextUnit(30f, androidx.compose.ui.unit.TextUnitType.Sp),
+                    color = look.text,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
+                )
+                // T129 + ADR-038: four simple chips first; extra contexts and Filter stay accessible right beside them.
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -116,30 +125,60 @@ fun EngagePane(host: LivingHost, modifier: Modifier = Modifier) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        LivingFilterChip("Everything", selected = context == null && !quick) { context = null; quick = false }
-                        LivingFilterChip("Five minutes", selected = quick) { quick = !quick }
-                        contexts.filter { it != "anywhere" }.forEach { c ->
-                            LivingFilterChip(if (c == "home") "At home" else if (c == "errands") "Out" else "@$c", selected = context == c) { context = if (context == c) null else c }
+                        LivingFilterChip("All", selected = context == null && !quick) { context = null; quick = false }
+                        LivingFilterChip("5 minutes", selected = quick) { quick = !quick }
+                        LivingFilterChip("At home", selected = context == "home") { context = if (context == "home") null else "home" }
+                        LivingFilterChip("Out", selected = context == "errands") { context = if (context == "errands") null else "errands" }
+                        contexts.filter { it != "anywhere" && it != "home" && it != "errands" }.forEach { c ->
+                            LivingFilterChip("@$c", selected = context == c) { context = if (context == c) null else c }
                         }
                     }
                     LivingCompactButton(if (filter.any) "≡ Filter ·" else "≡ Filter", highlighted = filter.any) { filterOpen = true }
+                }
+                // ADR-038: inline Undo after ticking a task from the list
+                lastDone?.let { (doneId, doneTitle) ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("Done: $doneTitle", style = LivingType.small, color = look.muted, modifier = Modifier.weight(1f))
+                        LivingCompactButton("Undo", highlighted = true) {
+                            host.note(host.actions.bringBack(doneId))
+                            lastDone = null
+                            tick++
+                        }
+                    }
                 }
                 // T99 a chip narrows the list; something with no place or length still shows
                 val shown = rows.filter {
                     (context == null || it.context == context || it.context == null || it.context == "anywhere") &&
                         (!quick || (it.minutes ?: 0) <= 5) && filter.keeps(it)
                 }
+                // ADR-038: keep a long list short behind "Show more"
+                val visible = if (showAll || shown.size <= 6) shown else shown.take(6)
                 if (shown.isEmpty()) LivingCard { Text(if (rows.isEmpty()) "No next actions. Sort your notes to make some." else "Nothing here for this context.", style = LivingType.body, color = look.muted) }
-                shown.forEach { r ->
+                visible.forEach { r ->
                     Row(
                         Modifier.fillMaxWidth().pointed(r.id)
                             // 92/2.5 thumb sideways on a row: right is done, left gives it a real place (never a snooze)
-                            .thumbSwipe(onRight = { host.done(TaskRow(r.id, r.title, dueMs = r.dueMs, projectId = r.projectId)); tick++ }, onLeft = { choosing = r })
+                            .thumbSwipe(
+                                onRight = {
+                                    host.done(TaskRow(r.id, r.title, dueMs = r.dueMs, projectId = r.projectId))
+                                    lastDone = r.id to r.title
+                                    tick++
+                                },
+                                onLeft = { choosing = r },
+                            )
                             .clickable(role = Role.Button) { host.open(LivingRoute.Item(r.id)) }.hairline(look.line).padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        LivingTickCircle("Mark ${r.title} done") { host.done(TaskRow(r.id, r.title, dueMs = r.dueMs, projectId = r.projectId)); tick++ }
+                        LivingTickCircle("Mark ${r.title} done") {
+                            host.done(TaskRow(r.id, r.title, dueMs = r.dueMs, projectId = r.projectId))
+                            lastDone = r.id to r.title
+                            tick++
+                        }
                         Column(Modifier.weight(1f)) {
                             Text(r.title, style = LivingType.body, color = look.text)
                             val meta = listOfNotNull(r.project, r.minutes?.let { "$it min" }, r.energy?.let { "$it energy" }, if (r.priority >= 2) "high" else null).joinToString(" · ")
@@ -147,6 +186,11 @@ fun EngagePane(host: LivingHost, modifier: Modifier = Modifier) {
                         }
                         // tapping the project tag shows that project only
                         if (r.project != null) LivingCompactButton("Project", highlighted = true) { filter = filter.copy(projectId = r.projectId) }
+                    }
+                }
+                if (shown.size > 6) {
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center) {
+                        LivingCompactButton(if (showAll) "Show less" else "Show more (${shown.size - 6})") { showAll = !showAll }
                     }
                 }
             }

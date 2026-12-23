@@ -528,3 +528,7 @@ Restyled `SettingsScreen` in `SettingsScreen.kt` to five everyday rows (**Silenc
 ### 40.41 "Something is not working" with return-fixed Done state (T132, ADR-038)
 
 Restyled `SetupRepairScreen` in `SettingsScreen.kt` to **Something is not working**: shows the single active blocker first (notifications off, microphone off, or battery saving) with **Later** / **Open**, refreshes permission state on `ON_RESUME`, and says **"Done."** when the person returns with the setting fixed (ADR-038). Lists the four plain choices (**Reminders are not coming**, **It does not hear me**, **Gemini is not updating**, **Something else** → runs a check) while keeping settings search, setup progress, **Your data**, **Advanced**, and **Help** intact. Not compiled or tried on a phone.
+
+### 40.42 To do restyled with inline Undo and short list (T129, ADR-038)
+
+Restyled `EngagePane.kt` (`EngageView.NEXT`) with the **"What fits right now?"** header and four leading chips (**All**, **5 minutes**, **At home**, **Out**) while keeping any other contexts and `≡ Filter` beside them. Added an inline **Undo** bar after ticking a task done from the list (calls `host.actions.bringBack`) and capped long lists to 6 rows behind a **Show more (N)** / **Show less** toggle (ADR-038). Kept `Waiting` (who + since date) and `Checklists` intact. Not compiled or tried on a phone.
