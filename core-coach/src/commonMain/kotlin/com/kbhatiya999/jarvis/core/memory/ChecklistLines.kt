@@ -52,4 +52,35 @@ object ChecklistLines {
     }
 
     fun hasChecked(body: String?): Boolean = parse(body).any { it.checked }
+
+    fun openItems(body: String?): List<Item> = parse(body).filter { !it.checked }
+
+    /**
+     * T55: Append unchecked `- [ ] <item>` lines, skipping items already open (case-insensitive).
+     * Returns the updated body and the list of items actually added.
+     */
+    fun addItems(body: String?, items: List<String>): Pair<String, List<String>> {
+        val existingOpen = openItems(body).map { it.text.trim().lowercase() }.toMutableSet()
+        val added = mutableListOf<String>()
+        for (raw in items) {
+            val clean = raw.trim()
+            if (clean.isEmpty()) continue
+            val key = clean.lowercase()
+            if (existingOpen.add(key)) {
+                added += clean
+            }
+        }
+        if (added.isEmpty()) return (body ?: "") to emptyList()
+        val base = body?.trimEnd().orEmpty()
+        val appended = added.joinToString("\n") { "- [ ] $it" }
+        val next = if (base.isEmpty()) appended else "$base\n$appended"
+        return next to added
+    }
+
+    /** T55: Short spoken/typed readback of open checklist items. */
+    fun formatOpen(title: String, body: String?): String {
+        val open = openItems(body)
+        if (open.isEmpty()) return "Nothing open on $title."
+        return "On $title: " + open.joinToString(", ") { it.text } + "."
+    }
 }

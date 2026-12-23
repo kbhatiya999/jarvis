@@ -87,6 +87,8 @@ internal class NowActionUseCase(
     private val schedulePhoneSend: () -> Unit,
     private val platformNowMillis: () -> Long,
     private val showChoices: (VoiceChoices) -> Unit = {},
+    private val addToShoppingChecklist: suspend (String?, List<String>, Source) -> String = { _, _, _ -> "" },
+    private val readShoppingChecklist: suspend (String?) -> String = { "" },
 ) {
     private fun toolCall(name: String, vararg args: Pair<String, String>): ToolCall =
         ToolCall("tap", name, JsonObject(args.associate { (k, v) -> k to JsonPrimitive(v) }))
@@ -150,6 +152,31 @@ internal class NowActionUseCase(
     fun quickCaptureAsync(text: String, source: Source = Source.VOICE, failed: ((String) -> Unit)? = null, done: (String) -> Unit) {
         val clean = text.trim()
         if (clean.isEmpty()) return (failed ?: done)("I didn’t catch that, so nothing was saved.")
+        // T55: Route spoken/typed shopping lists, readbacks, and family requests cleanly without new tool slots.
+        ShoppingList.detect(clean)?.let { intent ->
+            when (intent) {
+                is ShoppingList.Intent.AddItems -> {
+                    scope().launch {
+                        val reply = addToShoppingChecklist(intent.listHint, intent.items, source)
+                        if (reply.isNotBlank()) done(reply)
+                        else {
+                            val id = capture(clean, source, true)
+                            addToTray(clean, source, "captured", listOf("quick capture"), id)
+                            done("Kept on your phone, waiting to be filed: “${clean.take(80)}”.")
+                        }
+                    }
+                    return
+                }
+                is ShoppingList.Intent.ReadList -> {
+                    scope().launch { done(readShoppingChecklist(intent.listHint)) }
+                    return
+                }
+                is ShoppingList.Intent.FamilyRequest -> {
+                    voiceWaitingFor(intent.text, intent.person, null, done)
+                    return
+                }
+            }
+        }
         scope().launch {
             val id = capture(clean, source, true)
             addToTray(clean, source, "captured", listOf("quick capture"), id)
@@ -325,9 +352,15 @@ internal class NowActionUseCase(
         }
         val state = nowState(ctx)
         val picks = listOfNotNull(state.primary) + state.alternates
-        if (picks.isEmpty()) return state.clearLine
+        val shopLine = if (ctx == GtdContext.ERRANDS) {
+            ShoppingList.findChecklist(projectedCatalogue(), "shopping")?.let { entry ->
+                ChecklistLines.formatOpen(entry.title, entry.body)
+            }
+        } else null
+        if (picks.isEmpty()) return shopLine ?: state.clearLine
         val header = if (ctx == GtdContext.ALL) "Top next actions:" else "Next actions for ${ctx.label}:"
-        return header + " " + picks.joinToString("; ") { p -> p.title + (p.tip?.let { " ($it)" } ?: "") }
+        val base = header + " " + picks.joinToString("; ") { p -> p.title + (p.tip?.let { " ($it)" } ?: "") }
+        return if (shopLine != null) "$base $shopLine" else base
     }
 
     /** Reads or records a GTD Waiting For / owed item by voice, reusing `WAIT_FOR` with optional `wake_at` follow-up. */

@@ -517,6 +517,62 @@ internal class LivingWorldUseCase(
         return true
     }
 
+    /** T55: Returns cached checklist body, or fetches it from Neo4j when online and caches locally. */
+    suspend fun resolveChecklistBody(id: String): String? {
+        val cleanId = id.trim()
+        if (cleanId.isEmpty()) return null
+        val cached = projectedCatalogue().firstOrNull { it.id == cleanId }?.body
+        if (!cached.isNullOrBlank()) return cached
+        val fetched = livingFetchChecklistBodies(listOf(cleanId))[cleanId]
+        if (fetched != null) {
+            patchCatalogue { cur ->
+                cur.map { c -> if (c.id == cleanId) c.copy(body = fetched.take(500)) else c }
+            }
+        }
+        return fetched ?: cached
+    }
+
+    /**
+     * T55: Appends one or more items onto an existing `:Note {kind: 'checklist'}` (via Tier A direct update,
+     * queued offline if needed). If no matching checklist exists yet, keeps the `- [ ]` lines as a phone
+     * capture truthfully without claiming a checklist was updated.
+     */
+    suspend fun addToShoppingChecklist(listHint: String?, items: List<String>, source: Source): String {
+        val cleanItems = items.map { it.trim() }.filter { it.isNotEmpty() }
+        if (cleanItems.isEmpty()) return "Nothing to add to the list."
+        val entry = ShoppingList.findChecklist(projectedCatalogue(), listHint)
+        if (entry == null) {
+            val formatted = cleanItems.joinToString("\n") { "- [ ] $it" }
+            val note = "Shopping checklist (${listHint ?: "shopping"}):\n$formatted"
+            val id = capture(note, source, true)
+            addToTray(note, source, "shopping list (no checklist yet)", listOf("kept as checklist note"), id)
+            return "Kept on your phone to be filed as a checklist (no shopping checklist found yet): ${cleanItems.joinToString(", ")}."
+        }
+        val curBody = resolveChecklistBody(entry.id)
+        val (nextBody, added) = ChecklistLines.addItems(curBody, cleanItems)
+        if (added.isEmpty()) {
+            return "Already on ${entry.title}: ${cleanItems.joinToString(", ")}."
+        }
+        val ok = livingUpdateChecklistBody(entry.id, nextBody, "Added ${added.size} item(s) to ${entry.title}")
+        return if (ok) {
+            val status = if (livingCanWriteDirect() && !wall()) "Added to" else "Saved locally on"
+            "$status ${entry.title}: ${added.joinToString(", ")}."
+        } else {
+            val note = "Shopping checklist (${entry.title}):\n" + added.joinToString("\n") { "- [ ] $it" }
+            val id = capture(note, source, true)
+            addToTray(note, source, "shopping list fallback", listOf("kept as note"), id)
+            "Kept on your phone for ${entry.title}: ${added.joinToString(", ")}."
+        }
+    }
+
+    /** T55: Reads back open (unchecked) items from the matching shopping checklist. */
+    suspend fun readShoppingChecklist(listHint: String? = "shopping"): String {
+        val entry = ShoppingList.findChecklist(projectedCatalogue(), listHint)
+            ?: return "No shopping checklist yet. Say or type something like \"milk, bread, glue\" to start one."
+        val body = resolveChecklistBody(entry.id)
+        return ChecklistLines.formatOpen(entry.title, body)
+    }
+
     fun voiceMoveAppointment(title: String, whenSaid: String): Pair<Boolean, String> {
         val c = clock()
         val t = now()

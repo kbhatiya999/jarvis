@@ -2958,6 +2958,9 @@ class Memory internal constructor(
                     remarkDb.addAll(remarks.filterNot { it.forgotten })
                 }
             },
+            addToShoppingChecklist = { hint, items, source -> livingWorldUseCase.addToShoppingChecklist(hint, items, source) },
+            readShoppingChecklist = { hint -> livingWorldUseCase.readShoppingChecklist(hint) },
+            addWaitingFor = { add, person, followUp, done -> nowActionUseCase.voiceWaitingFor(add, person, followUp, done) },
         )
     }
 
@@ -3237,6 +3240,8 @@ class Memory internal constructor(
             schedulePhoneSend = { schedulePhoneSend() },
             platformNowMillis = { jarvis.platform.nowMillis() },
             showChoices = { choices.value = it },
+            addToShoppingChecklist = { hint, items, source -> livingWorldUseCase.addToShoppingChecklist(hint, items, source) },
+            readShoppingChecklist = { hint -> livingWorldUseCase.readShoppingChecklist(hint) },
         )
     }
 

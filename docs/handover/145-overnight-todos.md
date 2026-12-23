@@ -182,3 +182,9 @@ A tapped waiting-for writes `wake_at`; a spoken one stays on the phone for two w
 [T58](../design-v2/todos.md#t58). single remarks are searched on the phone; one answer with its date or nothing found; private or health answers are written, not spoken.
 - **Not done:** questions and doubtful lines are not badged; not tried.
 - **Not compiled when committed, not tested.**
+
+### 145/24.1 One breath, a whole shopping list
+
+[T55](../design-v2/todos.md#t55). one sentence adds several items to the list and reads them back; family requests are kept as waiting.
+- **Not done:** no list is created if none exists (kept as a capture); not tried.
+- **Not compiled when committed, not tested.**

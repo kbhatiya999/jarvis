@@ -77,6 +77,9 @@ internal class CaptureUseCase(
     private val commitReviewHold: ((List<com.kbhatiya999.jarvis.core.memory.local.PhoneChange>) -> Unit)? = null,
     private val onUnreadTalk: ((Inbox.Capture, Talk) -> Unit)? = null,
     private val recordRemarks: (suspend (talk: Talk, endedAt: Long, captureId: String) -> Unit)? = null,
+    private val addToShoppingChecklist: suspend (String?, List<String>, Source) -> String = { _, _, _ -> "" },
+    private val readShoppingChecklist: suspend (String?) -> String = { "" },
+    private val addWaitingFor: (String?, String?, String?, (String) -> Unit) -> Unit = { _, _, _, _ -> },
 ) {
     fun input(source: Source, taskClass: TaskClass): RouteInput {
         val snapshot = routingSnapshot()
@@ -160,6 +163,26 @@ internal class CaptureUseCase(
             }
             chats.note(Message.ROUTE, "persona · switched to ${matched.displayName} on-device (no capture queued)")
             return Answer.Replied(reply, wrote = false)
+        }
+        // T55: On-device shopping checklist add/readback and family requests (kept as Waiting For, never sent).
+        if (source == Source.TEXT || source == Source.NOTIFICATION) {
+            ShoppingList.detect(text)?.let { intent ->
+                val (reply, wrote) = when (intent) {
+                    is ShoppingList.Intent.ReadList -> readShoppingChecklist(intent.listHint) to false
+                    is ShoppingList.Intent.AddItems -> addToShoppingChecklist(intent.listHint, intent.items, source) to true
+                    is ShoppingList.Intent.FamilyRequest -> {
+                        val done = kotlinx.coroutines.CompletableDeferred<String>()
+                        addWaitingFor(intent.text, intent.person, null) { done.complete(it) }
+                        done.await() to true
+                    }
+                }
+                if (reply.isNotBlank()) {
+                    chats.add(chats.current(), Message.JARVIS, reply)
+                    chats.markSaidDigested(chats.runThread ?: chats.current(), text)
+                    chats.note(Message.ROUTE, "t55 · handled on-device (${intent::class.simpleName})")
+                    return Answer.Replied(reply, wrote = wrote)
+                }
+            }
         }
         working.value = "Reading your request…"
         // Offload first: the phone talks, reminds and keeps track; the work goes to Gemini unless the person said "you handle it yourself".

@@ -13,7 +13,7 @@ class Tools internal constructor(private val jarvis: Jarvis) : VoiceTools {
         get() = JsonArray(listOf(JsonObject(mapOf("functionDeclarations" to JsonArray(functions() + memoryFunctions())))))
 
     internal fun memoryFunctions(enabled: Boolean = jarvis.memory.enabled): List<JsonObject> = if (!enabled) emptyList() else listOf(
-        fn(QUICK_CAPTURE, "Save a task, thought, note, follow-up, or question for Gemini immediately in the user's words (<1s inbox queue)—including mid-conversation whenever they say \"make a note\", \"note this\", \"save this for Gemini\", or \"I'll ask Gemini about this\".",
+        fn(QUICK_CAPTURE, "Save a task, thought, note, follow-up, shopping list (e.g. \"milk, bread, glue\" adds items to the checklist note), family request (e.g. \"ask Didi...\" keeps as waiting-for, never sends), or question for Gemini immediately in the user's words (<1s inbox queue)—including mid-conversation whenever they say \"make a note\", \"note this\", \"save this for Gemini\", or \"I'll ask Gemini about this\".",
             "text" to "What to capture, in the user's own words."),
         fn(MARK, "Mark an active task, routine, or prerequisite done, skipped, partial, missed, or working_on_it.",
             "item" to "Title or id of the item.",
@@ -33,7 +33,7 @@ class Tools internal constructor(private val jarvis: Jarvis) : VoiceTools {
         fn(BLOCK_ITEM, "Record an obstacle/blocker stopping an item right now.",
             "item" to "Title or id of the blocked item.",
             "blocker" to "What is blocking it."),
-        fn(NEXT_ACTIONS, "List top GTD Next Actions right now, optionally filtered by @context (desk, home, calls, errands, anywhere, or all).",
+        fn(NEXT_ACTIONS, "List top GTD Next Actions right now, optionally filtered by @context (desk, home, calls, errands, anywhere, or all). With context=\"errands\", also reads back open shopping checklist items.",
             "context" to "all, desk, home, calls, errands, or anywhere.", optional = setOf("context")),
         fn(WAITING_FOR, "List GTD Waiting For items or add a new waiting-for or owed item with an optional follow-up date.",
             "add" to "Optional item description to add; leave empty to list.",
