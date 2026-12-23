@@ -143,7 +143,7 @@ internal class NowActionUseCase(
     fun voiceBlock(itemQuery: String, blocker: String, failed: (String) -> Unit, done: (String) -> Unit) {
         when (val m = matchVoiceCandidates(itemQuery)) {
             is MatchResult.Exact -> blockItem(m.value.id, m.value.title, blocker, done)
-            is MatchResult.Ambiguous -> failed(askWhichOne(itemQuery, m.options.map { it.title }, m.totalMatches, "block \"$itemQuery\": $blocker"))
+            is MatchResult.Ambiguous -> failed(askWhichOne(itemQuery, m.options, m.totalMatches, "block \"$itemQuery\": $blocker"))
             MatchResult.None -> failed("I could not find “$itemQuery” in memory, so nothing was marked. Say the item's full title or capture it first.")
         }
     }
@@ -189,8 +189,10 @@ internal class NowActionUseCase(
         return EditCandidates.build(ws, emptyList(), privateAllowed = true, justRaised = settings.wakeLog().raisedAbout)
     }
 
-    private fun askWhichOne(query: String, optionTitles: List<String>, totalMatches: Int, keptWords: String): String {
-        val shown = optionTitles.take(ItemMatch.MAX_CHOICES)
+    private fun askWhichOne(query: String, options: List<MatchCandidate<Candidate>>, totalMatches: Int, keptWords: String): String {
+        val capped = options.take(ItemMatch.MAX_CHOICES)
+        val shown = capped.map { it.title }
+        val values = capped.map { it.code?.takeIf { c -> c.isNotBlank() } ?: it.id }
         addToTray(keptWords, Source.VOICE, "waiting for which one", listOf("nothing changed; words kept"), null)
         showChoices(
             VoiceChoices(
@@ -202,6 +204,7 @@ internal class NowActionUseCase(
                 allowType = true,
                 expiresAtMs = platformNowMillis() + ItemMatch.DEFAULT_EXPIRE_MS,
                 keptWords = keptWords,
+                optionValues = values,
             ),
         )
         return ItemMatch.errorReply(query, shown, totalMatches)
@@ -216,6 +219,10 @@ internal class NowActionUseCase(
         val all = voiceCandidates()
         val parsedCode = WantCode.parse(q)
         val cat = projectedCatalogue().filter { !it.archived }
+        val catCandidates = cat.map {
+            Candidate(it.id, ParaTree.kindOf(it).lowercase(), it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = it.dueKind, nudgeMs = it.nudgeMs, code = it.code, altCodes = it.altCodes).toMatchCandidate()
+        }
+        val allMatch = all.map { it.toMatchCandidate() }
         if (parsedCode != null) {
             val ws = currentWorkingSet()
             val codePool = buildList {
@@ -234,19 +241,14 @@ internal class NowActionUseCase(
                 ws?.waitingFor.orEmpty().forEach {
                     add(Candidate(it.id, "waiting", it.title, it.wakeMs, it.visibility, code = it.code, altCodes = it.altCodes))
                 }
-                cat.forEach {
-                    add(Candidate(it.id, ParaTree.kindOf(it).lowercase(), it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = it.dueKind, nudgeMs = it.nudgeMs, code = it.code, altCodes = it.altCodes))
-                }
+                addAll(catCandidates.map { it.value })
             }
             val codeMatch = ItemMatch.match(q, codePool.map { it.toMatchCandidate() }, parsedCode = parsedCode)
             if (codeMatch !is MatchResult.None) return codeMatch
         }
-        val primary = ItemMatch.match(q, all.map { it.toMatchCandidate() })
-        if (primary !is MatchResult.None) return primary
-        val catCandidates = cat.map {
-            Candidate(it.id, ParaTree.kindOf(it).lowercase(), it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = it.dueKind, nudgeMs = it.nudgeMs, code = it.code, altCodes = it.altCodes).toMatchCandidate()
-        }
-        return ItemMatch.match(q, catCandidates)
+        // T20 review #52: match working set and catalogue together so a single working-set hit
+        // never hides a same-named item in the catalogue.
+        return ItemMatch.match(q, allMatch + catCandidates)
     }
 
     fun resolveVoiceCandidate(query: String): Candidate? =
@@ -258,7 +260,7 @@ internal class NowActionUseCase(
         val norm = outcome.trim().lowercase()
         val c = when (val m = matchVoiceCandidates(itemQuery)) {
             is MatchResult.Exact -> m.value
-            is MatchResult.Ambiguous -> return fail(askWhichOne(itemQuery, m.options.map { it.title }, m.totalMatches, "mark \"$itemQuery\" $norm"))
+            is MatchResult.Ambiguous -> return fail(askWhichOne(itemQuery, m.options, m.totalMatches, "mark \"$itemQuery\" $norm"))
             MatchResult.None -> return fail("I could not find “$itemQuery” in memory. Say the item's full title or capture it first.")
         }
         scope().launch {
@@ -284,7 +286,7 @@ internal class NowActionUseCase(
         if (clean.isEmpty()) return fail("What should I remind you about?")
         val about = if (aboutQuery.isNullOrBlank()) null else when (val m = matchVoiceCandidates(aboutQuery)) {
             is MatchResult.Exact -> m.value
-            is MatchResult.Ambiguous -> return fail(askWhichOne(aboutQuery, m.options.map { it.title }, m.totalMatches, "remind \"$clean\" about \"$aboutQuery\" at $atLocal"))
+            is MatchResult.Ambiguous -> return fail(askWhichOne(aboutQuery, m.options, m.totalMatches, "remind \"$clean\" about \"$aboutQuery\" at $atLocal"))
             MatchResult.None -> null
         }
         val args = buildList {
@@ -307,7 +309,7 @@ internal class NowActionUseCase(
         val fail = failed ?: done
         val c = when (val m = matchVoiceCandidates(itemQuery)) {
             is MatchResult.Exact -> m.value
-            is MatchResult.Ambiguous -> return fail(askWhichOne(itemQuery, m.options.map { it.title }, m.totalMatches, "postpone \"$itemQuery\" until $untilLocal"))
+            is MatchResult.Ambiguous -> return fail(askWhichOne(itemQuery, m.options, m.totalMatches, "postpone \"$itemQuery\" until $untilLocal"))
             MatchResult.None -> return fail("I could not find “$itemQuery” to move. Which item did you mean?")
         }
         scope().launch {
@@ -329,7 +331,7 @@ internal class NowActionUseCase(
         val fail = failed ?: done
         val c = when (val m = matchVoiceCandidates(itemQuery)) {
             is MatchResult.Exact -> m.value
-            is MatchResult.Ambiguous -> return fail(askWhichOne(itemQuery, m.options.map { it.title }, m.totalMatches, "cancel reminder for \"$itemQuery\""))
+            is MatchResult.Ambiguous -> return fail(askWhichOne(itemQuery, m.options, m.totalMatches, "cancel reminder for \"$itemQuery\""))
             MatchResult.None -> return fail("I could not find “$itemQuery” to cancel its reminder.")
         }
         scope().launch {
@@ -499,7 +501,7 @@ internal class NowActionUseCase(
         val effectiveBand = if (toHorizon == "future") null else parsedBand
         val candidate = when (val m = matchPlanningCandidates(itemQueryOrId)) {
             is MatchResult.Exact -> m.value
-            is MatchResult.Ambiguous -> return@withLock EditNowResult(false, askWhichOne(itemQueryOrId, m.options.map { it.title }, m.totalMatches, "move \"$itemQueryOrId\" to $toHorizon"))
+            is MatchResult.Ambiguous -> return@withLock EditNowResult(false, askWhichOne(itemQueryOrId, m.options, m.totalMatches, "move \"$itemQueryOrId\" to $toHorizon"))
             MatchResult.None -> return@withLock EditNowResult(false, "I could not find “$itemQueryOrId” in memory.")
         }
         if (!wall() && (!settings.neo4jConfigured || !settings.graphReady)) {

@@ -88,6 +88,7 @@ internal class VoiceEditUseCase(
                     is MatchResult.Exact -> m.value
                     is MatchResult.Ambiguous -> {
                         val shown = m.options.map { it.title }
+                        val values = m.options.map { it.code?.takeIf { c -> c.isNotBlank() } ?: it.id }
                         val kept = "edit \"$q\""
                         addToTray(kept, Source.VOICE, "waiting for which one", listOf("nothing changed; words kept"), null)
                         showChoices(
@@ -100,6 +101,7 @@ internal class VoiceEditUseCase(
                                 allowType = true,
                                 expiresAtMs = now() + ItemMatch.DEFAULT_EXPIRE_MS,
                                 keptWords = kept,
+                                optionValues = values,
                             ),
                         )
                         fail(ItemMatch.errorReply(q, shown, m.totalMatches))

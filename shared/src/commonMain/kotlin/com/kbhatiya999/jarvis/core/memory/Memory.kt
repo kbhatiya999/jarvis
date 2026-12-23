@@ -75,7 +75,7 @@ sealed interface Answer {
     data class WithTalk(val why: String) : Answer
 }
 
-/** 86/3.2, T20: Up to three choices; `recommended = -1` means no guess. `allowNone` / `allowType` / `expiresAtMs` support "which one?" cards. */
+/** 86/3.2, T20: Up to three choices; `recommended = -1` means no guess. `optionValues` is sent when tapped (e.g. code or id so duplicate titles don't ask again). */
 data class VoiceChoices(
     val question: String,
     val options: List<String>,
@@ -85,6 +85,7 @@ data class VoiceChoices(
     val allowType: Boolean = false,
     val expiresAtMs: Long? = null,
     val keptWords: String? = null,
+    val optionValues: List<String> = options,
 )
 
 /**
@@ -858,6 +859,14 @@ class Memory internal constructor(
 
     internal fun addToTray(text: String, source: Source, why: String, saved: List<String>, captured: String?) {
         settings.addWaiting(TrayItem("t$now-${kotlin.random.Random.nextInt(10_000)}", text, now, source, why, saved, captured))
+    }
+
+    /** T20 review #53: drops the kept "waiting for which one" tray item once the person answers. */
+    internal fun clearChoiceTray(choice: VoiceChoices) {
+        val kept = choice.keptWords?.takeIf { it.isNotBlank() } ?: return
+        settings.waiting()
+            .filter { it.text == kept && it.why == "waiting for which one" }
+            .forEach { settings.dropWaiting(it.id) }
     }
 
     /** 38/4.1 True when a request with exactly this [text] waits in the tray (a Queue button shows as queued then). */

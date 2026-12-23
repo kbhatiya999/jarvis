@@ -252,6 +252,7 @@ internal class MemoryShellFacade(private val memory: Memory) : ShellFacade {
     override val changes: Watchable<List<PhoneChange>> get() = memory.changes.entries
     override val pointAt: Watchable<String?> get() = memory.pointAt
     override val choices: Watchable<VoiceChoices?> get() = memory.choices
+    override fun clearChoiceTray(choice: VoiceChoices) = memory.clearChoiceTray(choice)
     override val rantState: Watchable<RantUiState> get() = memory.rantState
     override val working: Watchable<String?> get() = memory.working
     override val nextWake: Watchable<WakePlan?> get() = memory.nextWake

@@ -231,6 +231,7 @@ interface ShellFacade {
     val changes: Watchable<List<PhoneChange>>
     val pointAt: Watchable<String?>
     val choices: Watchable<VoiceChoices?>
+    fun clearChoiceTray(choice: VoiceChoices)
     val rantState: Watchable<RantUiState>
     val working: Watchable<String?>
     val nextWake: Watchable<WakePlan?>

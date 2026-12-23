@@ -494,6 +494,7 @@ fun LivingShell(vm: JarvisViewModel) {
                 val sendAnswer: (String) -> Unit = { answer ->
                     val clean = answer.trim()
                     if (clean.isNotEmpty()) {
+                        shell.clearChoiceTray(c)
                         shell.choices.value = null
                         if (OneJarvis.chat?.let { it.sendText(clean); true } != true && !ActiveModeService.say(clean)) vm.sendText(clean)
                     }
@@ -518,7 +519,7 @@ fun LivingShell(vm: JarvisViewModel) {
                             LivingButtons {
                                 c.options.take(com.kbhatiya999.jarvis.domain.ItemMatch.MAX_CHOICES).forEachIndexed { i, option ->
                                     LivingButton(option, primary = i == c.recommended, tone = if (i == c.recommended) LivingTone.GO else LivingTone.NEUTRAL) {
-                                        sendAnswer(option)
+                                        sendAnswer(c.optionValues.getOrNull(i) ?: option)
                                     }
                                 }
                                 if (c.allowNone) LivingButton("None") { shell.choices.value = null }
