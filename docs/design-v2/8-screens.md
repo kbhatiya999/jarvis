@@ -66,15 +66,18 @@ The two things that look broken are still fixed first: the hand-over circle and 
 - Dark boxes are not all equal: what is not the next step is plain text or a quiet row.
 - Words about what is wrong never come first, unless it stops something of yours.
 
-A proposal. Nothing is built, and nothing is removed without your yes. To-dos: [todos.md](todos.md), T74 to T85.
+A proposal. Nothing is built, and nothing is removed without your yes. To-dos: [todos.md](todos.md), from T74, with the build order.
 
-**The first screen** is the Coach screen you already open on, with the coach picture. Top to bottom: a written hello, **today in three lines**
-(what is timed, what is on your list, what you are waiting for), **one next thing**, and one place to talk. Each line opens its list, so
-your life is seen and managed from here. Everything else stays hidden until you ask.
+**The first screen** is the Coach screen you already open on. The coach picture there stays on by default (ADR-028 (11) is about the
+full-screen one). Top to bottom: a written hello, **today in three lines** (what is timed, what is on your list, who you are waiting for),
+a "3 notes to sort" line when there is something to sort, **one next thing**, and one place to talk. Each line opens its list, so your life
+is seen and managed from here. Everything else stays hidden until you ask. Unfolded, today is shown once, not on both halves.
 
-The next thing is the only bright box, with one button that does it or takes you there, so it is clear where to start. Your own day comes
-first: a question Jarvis needs answered, then what is timed today, then the best thing on your list. Housekeeping comes after, in one quiet
-line. A setup problem leads only when something of yours cannot work without fixing it.
+The next thing is the only bright box, so it is clear where to start. It has one bright button and at most one quiet one, chosen by what
+the thing is: a to-do is **Done** or **Not now**; an appointment is **Move** or **Cancel**, never ticked. **Not now** on a to-do asks:
+another day, waiting on someone, maybe later, or drop. Wherever Not now only puts a thing off, it says when it comes back. Your own day
+comes first: a question Jarvis needs answered, then what is timed today, then the best thing on your list. Housekeeping comes after, in one
+quiet line. A setup problem leads only when something of yours cannot work without fixing it.
 
 ```text
 ┌──────────────────────────────┐
@@ -83,8 +86,8 @@ line. A setup problem leads only when something of yours cannot work without fix
 │                              │
 │  10:00  Dentist              │
 │  4 things on your list       │
-│  Waiting on 1 reply          │
-│                              │
+│  Waiting for 1 person        │
+│  3 notes to sort             │
 │ ┌ Next ────────────────────┐ │
 │ │ Call the school for fees │ │
 │ │ [ Done ]  [ Not now ]    │ │
@@ -96,8 +99,22 @@ line. A setup problem leads only when something of yours cannot work without fix
 └──────────────────────────────┘
 ```
 
-**The few places.** Today (timed things, and your to-do list under them), To sort (what you noted), Ask (search and talk), Goals (projects,
-someday, weekly look-back), Settings. The same place has one name everywhere.
+**The places.** One list, used by every screen, button, arc and help page. The same place has one name everywhere.
+
+| Place | What is there |
+|---|---|
+| Today | timed things; under them, on today only and set apart, the to-dos with no date; the day plan |
+| To do | your next things, by where you are or how long you have; **Waiting for** (who, since when, nudge); **Lists** you reuse |
+| To sort | notes not yet sorted |
+| Things I'm working on | anything with no next step is marked; **Maybe later** kept apart; the weekly look-back |
+| Parts of life | home, health, money, work, family, or whatever yours are |
+| Kept | notes and links for later; journal; **Finished and old** |
+| Ask | find what you said, or talk to the coach ("Search" and "Chat" become this) |
+| Settings | five daily things, then setup and repair |
+
+"Add" is a button, not a place. "Waiting" means only people you are waiting for; things still to go to Gemini are "to send". Plain names:
+Someday is "Maybe later", Tickler "Bring back on a date", Archive "Finished and old", Resources "Things to keep", Areas "Parts of life",
+Stalled "No next step".
 
 **Hand over** is one job: see what goes, send it. If something is in the way, the fix is on the same screen.
 
@@ -112,7 +129,7 @@ someday, weekly look-back), Settings. The same place has one name everywhere.
 │  Dentist moves to Friday     │
 │  [ Yes ]  [ Change ]  [ No ] │
 │                              │
-│ 17 things waiting  [ Show ]  │
+│ 17 things to send  [ Show ]  │
 │ [ Send to Gemini ]           │
 │ More ›                       │
 └──────────────────────────────┘
