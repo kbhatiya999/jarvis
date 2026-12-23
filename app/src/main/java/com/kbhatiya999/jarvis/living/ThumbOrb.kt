@@ -421,7 +421,10 @@ fun ThumbOrbLayer(
     onCapture: () -> Unit,
     onBack: () -> Unit,
     onShowAll: () -> Unit,
+    /** T102: the place in the bar, in root px of the orb's top left; with it the orb does not move and draws no orbit or switch. */
+    dock: Offset? = null,
 ) {
+    val docked by rememberUpdatedState(dock != null)
     val look = LocalLook.current
     val view = LocalView.current
     val density = LocalDensity.current
@@ -559,7 +562,7 @@ fun ThumbOrbLayer(
             orbit.clamp = { it.clamp(wPx, hPx, density) }
             orbit.keep = { OrbSpot.saveOrbit(context, it, density.density) }
         }
-        if (line != null && open < 0 && (mode == OrbMode.IDLE || mode == OrbMode.MOVING || mode == OrbMode.ALONG) && (screen.along != null || orbit.active || orbit.adjusting)) {
+        if (dock == null && line != null && open < 0 && (mode == OrbMode.IDLE || mode == OrbMode.MOVING || mode == OrbMode.ALONG) && (screen.along != null || orbit.active || orbit.adjusting)) {
             val on = orbit.active || orbit.adjusting
             Canvas(Modifier.fillMaxSize().clipToBounds()) {
                 drawArc(
@@ -592,15 +595,16 @@ fun ThumbOrbLayer(
         val shown = with(density) { clampDp(spot.x.dp + dragPx.x.toDp(), spot.y.dp + dragPx.y.toDp()) }
         val clampNow by rememberUpdatedState(::clampDp)
         // 92/3.35 the preview switch travels just under the orb, and stays above the gesture bar when the orb sits low
-        if (mode == OrbMode.IDLE && open < 0) OrbPanelSwitch(
+        if (dock == null && mode == OrbMode.IDLE && open < 0) OrbPanelSwitch(
             "Show all",
             Modifier.align(Alignment.BottomStart).padding(start = baseX - 46.dp).navigationBarsPadding().padding(bottom = ORB_LIFT - 42.dp)
                 .offset(shown.x.dp, minOf(shown.y.dp, ORB_LIFT - 44.dp)),
             onShowAll,
         )
         Box(
-            Modifier.align(Alignment.BottomStart).padding(start = baseX - ORB / 2).navigationBarsPadding().padding(bottom = ORB_LIFT)
-                .offset(shown.x.dp, shown.y.dp)
+            (if (dock != null) Modifier.offset { androidx.compose.ui.unit.IntOffset((dock.x - layerOrigin.x).toInt(), (dock.y - layerOrigin.y).toInt()) }
+            else Modifier.align(Alignment.BottomStart).padding(start = baseX - ORB / 2).navigationBarsPadding().padding(bottom = ORB_LIFT)
+                .offset(shown.x.dp, shown.y.dp))
                 .size(ORB)
                 .onGloballyPositioned { val p = it.positionInRoot(); orbCentre = Offset(p.x + it.size.width / 2f, p.y + it.size.height / 2f) }
                 .pointerInput(Unit) {
@@ -620,7 +624,7 @@ fun ThumbOrbLayer(
                             val e = if (until > 0L) withTimeoutOrNull((until - System.currentTimeMillis()).coerceAtLeast(1L)) { awaitPointerEvent() } else awaitPointerEvent()
                             // 92/1.1 + 92/3.33 hold: let go without moving to capture, or keep holding to a second buzz and drag to move the orb
                             if (e == null) {
-                                if (m == OrbMode.HELD) armed = true else { m = OrbMode.HELD; mode = m }
+                                if (m == OrbMode.HELD) armed = !docked else { m = OrbMode.HELD; mode = m }
                                 thud(); continue
                             }
                             val ch = e.changes.firstOrNull { it.id == down.id } ?: break

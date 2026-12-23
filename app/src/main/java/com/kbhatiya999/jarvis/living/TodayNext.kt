@@ -24,9 +24,9 @@ import java.util.Calendar
 
 private fun todayIso(): String = Calendar.getInstance().let { "%04d-%02d-%02d".format(it.get(Calendar.YEAR), it.get(Calendar.MONTH) + 1, it.get(Calendar.DAY_OF_MONTH)) }
 
-private fun nowMinute(): Int = Calendar.getInstance().let { it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE) }
+internal fun nowMinute(): Int = Calendar.getInstance().let { it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE) }
 
-private fun hhmm(min: Int) = "%02d:%02d".format(min / 60, min % 60)
+internal fun hhmm(min: Int) = "%02d:%02d".format(min / 60, min % 60)
 
 /** T78b Today in a few lines, what matters first; each line opens its list. */
 @Composable
@@ -66,7 +66,9 @@ internal fun TodayLines(host: LivingHost, modifier: Modifier = Modifier) {
 
 /** T77 The only bright card: one next thing, why, and buttons that fit what it is. */
 @Composable
-internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, onFix: () -> Unit, onLater: () -> Unit, questions: Int, modifier: Modifier = Modifier) {
+internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, onFix: () -> Unit, onLater: () -> Unit, questions: Int, modifier: Modifier = Modifier,
+    given: NextStep.Pick? = null, swampAsked: Int = 0, onActed: () -> Unit = {},
+) {
     val look = LocalLook.current
     val stamp = LocalDataStamp.current
     val clock = vm.jarvis.agent.clock
@@ -89,12 +91,15 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
     }
     val minute = nowMinute()
     val timed = day.appointments.filter { it.startMin >= minute }.sortedBy { it.startMin }.map { NextStep.Timed(it.id, it.title, hhmm(it.startMin)) }
-    val pick = NextStep.pick(fix, questions, timed, todos, skipped.split('|').toSet())
+    val pick = given ?: NextStep.pick(fix, questions, timed, todos, skipped.split('|').toSet())
+    var kept by remember { mutableStateOf(setOf<String>()) } // T107 "Keep today" on the proposal
+    androidx.compose.runtime.LaunchedEffect(swampAsked) { if (swampAsked > 0) { kept = emptySet(); choosing = "swamped" } }
 
     fun after(line: String?) {
         told = line
         choosing = null
         tick++
+        onActed()
     }
 
     Column(modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -141,12 +146,28 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
                 }
             }
             if (choosing == null && id != null) LivingButtons {
-                LivingButton("Not this one") { skipped = "$skipped|$id"; told = null }
-                if (NextStep.swamped(todos, id).isNotEmpty()) LivingButton("I'm swamped today") {
-                    val ids = NextStep.swamped(todos, id)
-                    ids.forEach { host.actions.swapForToday(it) }
-                    moved = ids
-                    after("Moved ${ids.size} to tomorrow. That is fine.")
+                if (given == null) LivingButton("Not this one") { skipped = "$skipped|$id"; told = null }
+                if (NextStep.swamped(todos, id).isNotEmpty()) LivingButton("I'm swamped today") { kept = emptySet(); choosing = "swamped" }
+            }
+        }
+        // T107 it shows what would move before anything moves; dated and timed things are never in the list
+        if (choosing == "swamped") {
+            val movable = todos.filter { it.movable && it.id != pick.id }
+            val move = movable.filter { it.id !in kept }.map { it.id }
+            LivingCard {
+                Text(if (movable.isEmpty()) "Nothing can move. Everything left has a date or a time." else "To tomorrow:", style = LivingType.body, color = look.text)
+                movable.forEach { t ->
+                    Text(t.title, style = LivingType.body, color = if (t.id in kept) look.muted else look.text)
+                    if (t.id in kept) Text("Stays today", style = LivingType.small, color = look.muted)
+                    else LivingButtons { LivingButton("Keep today") { kept = kept + t.id } }
+                }
+                LivingButtons {
+                    if (move.isNotEmpty()) LivingButton("Move these ${move.size}", primary = true) {
+                        move.forEach { host.actions.swapForToday(it) }
+                        moved = move
+                        after("That is enough for today.")
+                    }
+                    LivingButton("Leave it all") { choosing = null }
                 }
             }
         }

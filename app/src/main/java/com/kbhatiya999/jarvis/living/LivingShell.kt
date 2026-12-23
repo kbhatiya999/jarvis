@@ -303,6 +303,13 @@ fun LivingShell(vm: JarvisViewModel) {
         }
     }
 
+    var lastDay by rememberSaveable { mutableStateOf("") }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        val now = todayIso()
+        if (REDRAW && lastDay.isNotEmpty() && lastDay != now) { Redraw.shape = Redraw.Shape.Day; host.open(LivingRoute.Home) }
+        lastDay = now
+        onPauseOrDispose {}
+    }
     CompositionLocalProvider(LocalLook provides look) {
         // 92/3.9 the orbit's touches are caught here, above every screen, so taps under the line still reach the screen
         val orbit = remember { OrbitState() }
@@ -314,7 +321,7 @@ fun LivingShell(vm: JarvisViewModel) {
             }
         }
         CompositionLocalProvider(androidx.compose.ui.platform.LocalViewConfiguration provides guarded) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(look.sky).onGloballyPositioned { orbit.shellOrigin = it.positionInRoot() }.let { if (BARE) it.orbitCatch(orbit, orbScreen) else it }) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(look.sky).onGloballyPositioned { orbit.shellOrigin = it.positionInRoot() }.let { if (BARE && !REDRAW) it.orbitCatch(orbit, orbScreen) else it }) {
             val wide = maxWidth >= 600.dp
             val posture = rememberPosture()
             val hingeTop = posture.hingeTopPx?.let { with(LocalDensity.current) { it.toDp() } }
@@ -341,7 +348,8 @@ fun LivingShell(vm: JarvisViewModel) {
             // T76a, ADR-030: the circles stay high, so every screen ends above them and nothing scrolls under one. With the keyboard up
             // they are behind it, so no room is kept then.
             val typingUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-            val orbRoom = if (BARE && !peeking && !typingUp) orbRoom(context).coerceAtMost(maxHeight * 0.45f) else 12.dp
+            val orbRoom = if (BARE && !REDRAW && !peeking && !typingUp) orbRoom(context).coerceAtMost(maxHeight * 0.45f) else 12.dp
+            var dock by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
             // the work layer (117/1.1 keep the top mostly clear on Coach home so the persona reads large)
             val homeVeil = remember(look) {
                 Brush.verticalGradient(
@@ -383,6 +391,7 @@ fun LivingShell(vm: JarvisViewModel) {
                         onPayment = { paymentOpen = true },
                     )
                     if (!BARE) Spacer(Modifier.height(10.dp))
+                    if (REDRAW && !payment) ListeningWord(vm)
                     // 92/3.19 the trail: where this page sits in the arc's own names; the earlier names go there when tapped
                     if (BARE) Breadcrumb(trailOf(route, crumbs.page, crumbs.detail)) { name ->
                         orbSectors.firstOrNull { it.label == name }?.items?.firstOrNull()?.go?.invoke()
@@ -413,6 +422,13 @@ fun LivingShell(vm: JarvisViewModel) {
                             } else Pane(route, vm, host, payment, Modifier.fillMaxSize())
                         }
                     }
+                    // T102 the bar never moves: My day, the box, the talk circle, Everything
+                    if (REDRAW && !peeking) RedrawBar(
+                        onMyDay = { Redraw.shape = Redraw.Shape.Day; host.open(LivingRoute.Home) },
+                        onTold = { Redraw.told(vm, host, it) },
+                        onDock = { dock = it },
+                        onEverything = { panelOpen = true },
+                    )
                     if (!BARE) {
                     Spacer(Modifier.height(8.dp))
                     val reflecting = route.fullScreen || route.workspace == Workspace.HORIZONS || (wide && planMode)
@@ -452,6 +468,7 @@ fun LivingShell(vm: JarvisViewModel) {
                         onSearch = { host.open(LivingRoute.Search) },
                         onCapture = { host.capture() },
                         onShowAll = { panelOpen = true },
+                        dock = if (REDRAW) dock else null,
                         onBack = {
                             // 92/1.3 the screen steps back first (Week → Day, another day → today), then the shell: a page → its screen → Today
                             when {
@@ -465,7 +482,7 @@ fun LivingShell(vm: JarvisViewModel) {
                         },
                     )
                     // 92/3.34 the second orb: quiet and listening, apart from the orb you navigate with
-                    ModeOrb(vm, orbit, wide, onPayment = { paymentOpen = true })
+                    if (!REDRAW) ModeOrb(vm, orbit, wide, onPayment = { paymentOpen = true })
                     // 92/3.35 over both orbs, so nothing under it can be touched by mistake
                     if (panelOpen) OrbPanel(vm, host, orbSectors, onPayment = { paymentOpen = true }, onClose = { panelOpen = false })
                 }

@@ -188,6 +188,8 @@ fun CoachHomePane(
         verticalArrangement = Arrangement.Bottom,
         horizontalAlignment = Alignment.Start,
     ) {
+        if (REDRAW) RedrawDay(vm, host, fix = blocking?.let { n -> needsItems.firstOrNull { it.key == n.name }?.title }, onFix = { blocking?.let(::fixNeed) }, onLater = { later = true; asked.edit().putString("later_fix", today).apply() }, questions = queueView.needsAskingCount, toSend = queueView.count)
+        else {
         // 79: words over the picture always have a backing
         LivingCard(modifier = Modifier.widthIn(max = 520.dp)) {
             // T78a a short written hello, different by day; never spoken
@@ -247,6 +249,7 @@ fun CoachHomePane(
         Spacer(Modifier.height(8.dp))
         NextStepCard(vm, host, fix = blocking?.let { b -> needsItems.firstOrNull { it.key == b.name }?.title }, onFix = { blocking?.let(::fixNeed) }, onLater = { later = true; asked.edit().putString("later_fix", today).apply() }, questions = queueView.needsAskingCount)
 
+        }
         // the other things that need you, folded into one quiet line
         if (rest.isNotEmpty()) Text(
             if (showRest) "Hide" else rest.first().title + if (rest.size > 1) " and ${rest.size - 1} more" else "",
@@ -313,7 +316,7 @@ fun CoachHomePane(
     }
     }
     // the one box: never scrolls away
-    LivingCard(modifier = Modifier.widthIn(max = 520.dp).padding(top = 8.dp)) { CoachBox(vm, host) }
+    if (!REDRAW) LivingCard(modifier = Modifier.widthIn(max = 520.dp).padding(top = 8.dp)) { CoachBox(vm, host) } // T102 the bar holds the box
     }
 }
 
