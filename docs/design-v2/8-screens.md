@@ -162,3 +162,5 @@ The `human` agent, on the new screens: still "boxes and buttons", a form to fill
 - It gets quieter as it learns you: the few things that count, not 68.
 - A tick or small movement when something is done.
 - See two or three layouts before building.
+
+**Shape the Human chose:** one flowing page, talk or type at the bottom, what is needed appears there. Not swiping in four directions between differently coloured screens (a hidden treasure hunt); a swipe is only ever a shortcut. One calm look, one colour for "do this", one for "careful". Two or three ready-written replies about the real situation, with room to say something else; nothing big is sent or changed without showing it first, with undo; unsure means ask; replies do not move as you reach for them. It wants a picture with its own day in it before saying it loves it.
