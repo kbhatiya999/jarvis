@@ -951,13 +951,18 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                 ListRow(
                     id = d.id ?: "remark:${d.text.hashCode()}",
                     title = d.text.replace('\n', ' ').take(160),
-                    detail = if (d.time > 0L) shortWhen(d.time, nowMs) else null,
+                    detail = buildList {
+                        if (d.time > 0L) add(shortWhen(d.time, nowMs))
+                        if (d.previousTime > 0L) add("changed from ${shortWhen(d.previousTime, nowMs)}")
+                    }.joinToString(" · ").ifBlank { null },
                     trailing = "Remark",
                     opensProject = false,
                     actionable = false,
                     body = d.text,
                     matchedWords = hit.matchedWords,
                     archived = false,
+                    isRemark = true,
+                    superseded = d.superseded,
                 ),
             )
         }
@@ -993,10 +998,18 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
             val isRemark = doc.kind == com.kbhatiya999.jarvis.core.memory.local.LocalSearch.KIND_REMARK
             val entry = if (isRemark) null else doc.id?.let { catById[it] }
             val opensProject = entry?.let { "Project" in it.kinds } ?: false
-            val trailing = entry?.let { ParaTree.kindOf(it) } ?: doc.kind.replaceFirstChar { it.uppercase() }
+            val trailing = when {
+                isRemark && doc.superseded -> "Superseded"
+                isRemark -> "Remark"
+                entry != null -> ParaTree.kindOf(entry)
+                else -> doc.kind.replaceFirstChar { it.uppercase() }
+            }
             val title = if (isRemark) doc.text.replace('\n', ' ').take(160) else doc.title
             val detail = when {
-                isRemark -> if (doc.time > 0L) shortWhen(doc.time, nowMs) else null
+                isRemark -> buildList {
+                    if (doc.time > 0L) add(shortWhen(doc.time, nowMs))
+                    if (doc.previousTime > 0L) add("changed from ${shortWhen(doc.previousTime, nowMs)}")
+                }.joinToString(" · ").ifBlank { null }
                 entry != null -> listOfNotNull(entry.home, entry.dueMs?.let { ms -> shortWhen(ms, nowMs) }).joinToString(" · ").ifBlank { null }
                 else -> doc.text.takeIf { it.isNotBlank() && it != doc.title }?.take(80)
             }
@@ -1011,6 +1024,8 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                 body = if (isRemark) doc.text else entry?.body,
                 matchedWords = hit.matchedWords,
                 archived = isArchived,
+                isRemark = isRemark,
+                superseded = isRemark && doc.superseded,
             )
             val rank = entry?.let { com.kbhatiya999.jarvis.core.memory.local.LocalSearch.paraRank(it) } ?: doc.rank
             rank to row
@@ -1177,6 +1192,20 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
             memory.livingDrop(cleanId)
         }
         return Outcome.QUEUED_FOR_GEMINI
+    }
+
+    override fun forgetRemark(id: String): Outcome {
+        val cleanId = id.trim()
+        if (cleanId.isEmpty()) return Outcome.NOT_SAVED
+        memory.forgetRemark(cleanId)
+        return Outcome.APPLIED
+    }
+
+    override fun eraseRemark(id: String): Outcome {
+        val cleanId = id.trim()
+        if (cleanId.isEmpty()) return Outcome.NOT_SAVED
+        memory.eraseRemark(cleanId)
+        return Outcome.APPLIED
     }
 
     override fun capture(text: String): Outcome {

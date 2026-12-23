@@ -82,6 +82,17 @@ class PhoneRemarkLog(
         rev++
     }
 
+    override fun supersede(olderId: String, newerId: String) {
+        if (olderId.isBlank() || newerId.isBlank() || olderId == newerId) return
+        val line = JsonObject(mapOf(
+            "op" to JsonPrimitive(OP_SUPERSEDE),
+            "id" to JsonPrimitive(olderId),
+            "by" to JsonPrimitive(newerId),
+        ))
+        platform.appendFile(fileName, "$line\n")
+        rev++
+    }
+
     /**
      * Restores missing lines from a database copy without overwriting or deleting existing lines.
      * Returns how many remarks were appended.
@@ -122,6 +133,8 @@ class PhoneRemarkLog(
                     val talk = obj.str("talk").orEmpty()
                     val forgotten = (remarks[id]?.forgotten == true) || (obj.bool("forgotten") ?: false)
                     val isChatter = obj.bool("chatter") ?: false
+                    val supersededBy = obj.str("supersededBy") ?: remarks[id]?.supersededBy
+                    val supersedes = obj.str("supersedes") ?: remarks[id]?.supersedes
                     remarks[id] = Remark(
                         id = id,
                         saidAtMs = at,
@@ -131,9 +144,16 @@ class PhoneRemarkLog(
                         sourceTalk = talk,
                         forgotten = forgotten,
                         isChatter = isChatter,
+                        supersededBy = supersededBy,
+                        supersedes = supersedes,
                     )
                 }
                 OP_FORGET -> remarks[id]?.let { remarks[id] = it.copy(forgotten = true) }
+                OP_SUPERSEDE -> {
+                    val newerId = obj.str("by")?.takeIf { it.isNotBlank() } ?: continue
+                    remarks[id]?.let { remarks[id] = it.copy(supersededBy = newerId) }
+                    remarks[newerId]?.let { remarks[newerId] = it.copy(supersedes = id) }
+                }
                 OP_ERASE -> {
                     erased += id
                     remarks.remove(id)
@@ -143,23 +163,26 @@ class PhoneRemarkLog(
         return remarks to erased
     }
 
-    private fun encodeAdd(r: Remark): String = JsonObject(mapOf(
-        "op" to JsonPrimitive(OP_ADD),
-        "id" to JsonPrimitive(r.id),
-        "at" to JsonPrimitive(r.saidAtMs),
-        "words" to JsonPrimitive(r.words),
-        "items" to JsonArray(r.itemsMentioned.map(::JsonPrimitive)),
-        "vis" to JsonPrimitive(r.visibility),
-        "talk" to JsonPrimitive(r.sourceTalk),
-        "forgotten" to JsonPrimitive(r.forgotten),
-        "chatter" to JsonPrimitive(r.isChatter),
-    )).toString()
+    private fun encodeAdd(r: Remark): String = JsonObject(buildMap {
+        put("op", JsonPrimitive(OP_ADD))
+        put("id", JsonPrimitive(r.id))
+        put("at", JsonPrimitive(r.saidAtMs))
+        put("words", JsonPrimitive(r.words))
+        put("items", JsonArray(r.itemsMentioned.map(::JsonPrimitive)))
+        put("vis", JsonPrimitive(r.visibility))
+        put("talk", JsonPrimitive(r.sourceTalk))
+        put("forgotten", JsonPrimitive(r.forgotten))
+        put("chatter", JsonPrimitive(r.isChatter))
+        r.supersededBy?.takeIf { it.isNotBlank() }?.let { put("supersededBy", JsonPrimitive(it)) }
+        r.supersedes?.takeIf { it.isNotBlank() }?.let { put("supersedes", JsonPrimitive(it)) }
+    }).toString()
 
     companion object {
         const val FILE = "remarks.jsonl"
         private const val OP_ADD = "add"
         private const val OP_FORGET = "forget"
         private const val OP_ERASE = "erase"
+        private const val OP_SUPERSEDE = "supersede"
 
         internal fun sanitize(r: Remark): Remark = r.copy(
             words = if (MemoryConvert.secretShaped(r.words)) MemoryConvert.REDACTED else r.words,
@@ -181,19 +204,26 @@ object RemarkDbCopy {
         "MERGE (r:Remark {id: \$id}) " +
             "ON CREATE SET r.said_at = datetime({epochMillis: \$at}), r.words = \$words, " +
             "r.items_mentioned = \$items, r.visibility = \$visibility, r.source_talk = \$sourceTalk, " +
-            "r.forgotten = \$forgotten, r.is_chatter = \$isChatter, r.by = 'phone' " +
-            "ON MATCH SET r.forgotten = CASE WHEN \$forgotten THEN true ELSE r.forgotten END " +
+            "r.forgotten = \$forgotten, r.is_chatter = \$isChatter, " +
+            "r.superseded_by = \$supersededBy, r.supersedes = \$supersedes, r.by = 'phone' " +
+            "ON MATCH SET r.forgotten = CASE WHEN \$forgotten THEN true ELSE r.forgotten END, " +
+            "r.superseded_by = coalesce(\$supersededBy, r.superseded_by), " +
+            "r.supersedes = coalesce(\$supersedes, r.supersedes) " +
             "RETURN r.id AS id"
 
     const val FORGET_STATEMENT =
         "MATCH (r:Remark {id: \$id}) SET r.forgotten = true RETURN r.id AS id"
+
+    const val SUPERSEDE_STATEMENT =
+        "MATCH (r:Remark {id: \$id}) SET r.superseded_by = \$by RETURN r.id AS id"
 
     const val READ_ALL_STATEMENT =
         "MATCH (r:Remark) " +
             "RETURN r.id AS id, r.said_at.epochMillis AS at, r.words AS words, " +
             "coalesce(r.items_mentioned, []) AS items, coalesce(r.visibility, 'private') AS visibility, " +
             "coalesce(r.source_talk, '') AS source_talk, coalesce(r.forgotten, false) AS forgotten, " +
-            "coalesce(r.is_chatter, false) AS is_chatter " +
+            "coalesce(r.is_chatter, false) AS is_chatter, " +
+            "r.superseded_by AS superseded_by, r.supersedes AS supersedes " +
             "ORDER BY r.said_at ASC"
 
     const val READ_IDS_STATEMENT =
@@ -265,6 +295,8 @@ object RemarkDbCopy {
                 "sourceTalk" to JsonPrimitive(clean.sourceTalk),
                 "forgotten" to JsonPrimitive(clean.forgotten),
                 "isChatter" to JsonPrimitive(clean.isChatter),
+                "supersededBy" to (clean.supersededBy?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull),
+                "supersedes" to (clean.supersedes?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull),
             )),
             at = clean.saidAtMs,
         )
@@ -275,6 +307,14 @@ object RemarkDbCopy {
         kind = KIND,
         statement = FORGET_STATEMENT,
         params = JsonObject(mapOf("id" to JsonPrimitive(id))),
+        at = 0L,
+    )
+
+    fun supersedeWrite(olderId: String, newerId: String): QueuedWrite = QueuedWrite(
+        id = "remark-supersede:$olderId:$newerId",
+        kind = KIND,
+        statement = SUPERSEDE_STATEMENT,
+        params = JsonObject(mapOf("id" to JsonPrimitive(olderId), "by" to JsonPrimitive(newerId))),
         at = 0L,
     )
 
@@ -300,6 +340,8 @@ object RemarkDbCopy {
         val iTalk = res.fields.indexOf("source_talk")
         val iForgotten = res.fields.indexOf("forgotten")
         val iChatter = res.fields.indexOf("is_chatter")
+        val iSupersededBy = res.fields.indexOf("superseded_by")
+        val iSupersedes = res.fields.indexOf("supersedes")
         return res.rows.mapNotNull { row ->
             val id = row.strAt(iId) ?: return@mapNotNull null
             val words = row.strAt(iWords) ?: return@mapNotNull null
@@ -316,6 +358,8 @@ object RemarkDbCopy {
                 sourceTalk = row.strAt(iTalk).orEmpty(),
                 forgotten = row.boolAt(iForgotten) ?: false,
                 isChatter = row.boolAt(iChatter) ?: false,
+                supersededBy = row.strAt(iSupersededBy)?.takeIf { it.isNotBlank() },
+                supersedes = row.strAt(iSupersedes)?.takeIf { it.isNotBlank() },
             )
         }
     }
@@ -333,6 +377,9 @@ class RemarkDbWriter(
     }
 
     suspend fun forget(id: String): CaptureWriter.Added = runOrQueue(RemarkDbCopy.forgetWrite(id))
+
+    suspend fun supersede(olderId: String, newerId: String): CaptureWriter.Added =
+        runOrQueue(RemarkDbCopy.supersedeWrite(olderId, newerId))
 
     suspend fun readIds(): Map<String, Boolean> = RemarkDbCopy.readIds(graph)
 

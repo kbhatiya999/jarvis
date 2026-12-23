@@ -15,6 +15,10 @@ data class Remark(
     val forgotten: Boolean = false,
     /** When unsure, a remark is treated as a fact (`false`), not chatter (T62). */
     val isChatter: Boolean = false,
+    /** T61: ID of the newer remark that replaced this statement, if superseded. */
+    val supersededBy: String? = null,
+    /** T61: ID of the older remark that this statement replaced, if any. */
+    val supersedes: String? = null,
 )
 
 /**
@@ -56,4 +60,7 @@ interface RemarkLog {
     fun forget(id: String)
 
     fun erase(id: String)
+
+    /** T61: marks [olderId] replaced by [newerId] so it stays marked and searchable but is never quoted as fact. */
+    fun supersede(olderId: String, newerId: String) {}
 }

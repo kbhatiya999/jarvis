@@ -2,6 +2,7 @@ package com.kbhatiya999.jarvis.core.memory.local
 
 import com.kbhatiya999.jarvis.core.Message
 import com.kbhatiya999.jarvis.domain.Remark
+import com.kbhatiya999.jarvis.domain.RemarkControl
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlin.math.exp
@@ -13,6 +14,10 @@ data class Doc(
     val who: String = "",
     /** T28: PARA ranking bucket (0 = Project, 1 = Area, 2 = Resource, 3 = other, 4 = Archive). */
     val rank: Int = LocalSearch.RANK_OTHER,
+    /** T61: true when a newer remark replaced this statement (marked and searchable, never quoted as fact). */
+    val superseded: Boolean = false,
+    /** T61: timestamp of the older remark replaced by this one, so recall names both dates. */
+    val previousTime: Long = 0L,
 )
 
 data class Hit(
@@ -154,6 +159,7 @@ object LocalSearch {
     const val RANK_REMARK_FACT = 3
     const val RANK_ARCHIVE = 4
     const val RANK_REMARK_CHATTER = 5
+    const val RANK_REMARK_SUPERSEDED = 6
     const val KIND_REMARK = "remark"
 
     private val QUESTION_START = Regex(
@@ -185,9 +191,9 @@ object LocalSearch {
         return null
     }
 
-    /** T58: picks the single best remark hit — facts strictly before chatter/questions, then matches, score, newest date. */
+    /** T58 & T61: picks the single best active remark hit — superseded remarks are never quoted as fact. */
     fun pickRemark(hits: List<Hit>): Hit? = hits
-        .filter { it.doc.kind == KIND_REMARK }
+        .filter { it.doc.kind == KIND_REMARK && !it.doc.superseded }
         .minWithOrNull(
             compareBy<Hit> { it.doc.rank }
                 .thenByDescending { it.matched }
@@ -195,11 +201,10 @@ object LocalSearch {
                 .thenByDescending { it.doc.time },
         )
 
-    /** T58: one plain answer with its date, or "Nothing found." */
+    /** T58 & T61: one plain answer with its date (and both dates when changed), or "Nothing found." */
     fun formatRemark(hit: Hit?, describe: (Long) -> String): String {
         if (hit == null) return "Nothing found."
-        val words = hit.doc.text.replace('\n', ' ').trim()
-        return if (hit.doc.time > 0L) "${describe(hit.doc.time)}: $words" else words
+        return RemarkControl.formatSupersedeRecall(hit.doc.text, hit.doc.time, hit.doc.previousTime, describe)
     }
 
     fun paraRank(entry: CatalogueEntry): Int = when {
@@ -236,11 +241,20 @@ object LocalSearch {
         messages.filter { it.role in CHAT_ROLES && it.text.isNotBlank() }.forEach { m ->
             add(Doc("chat", "", m.text, chatId(m), m.time, who = whoSaid(m))) // 22/4.5: the id names the thread (Chats.hitId)
         }
-        // T58: single remarks from the phone talk log; forgotten lines are never indexed, facts rank above chatter/questions.
+        // T58 & T61: single remarks from the phone talk log; forgotten lines are never indexed,
+        // superseded lines stay marked and searchable (ranked last) but are never quoted as fact.
+        val remarkById = remarks.associateBy { it.id }
         remarks.asSequence()
             .filter { !it.forgotten && it.words.isNotBlank() }
             .forEach { r ->
+                val isSuperseded = !r.supersededBy.isNullOrBlank()
+                val prevTime = r.supersedes?.let { remarkById[it]?.saidAtMs } ?: 0L
                 val isLow = r.isChatter || isQuestionRemark(r.words)
+                val rank = when {
+                    isSuperseded -> RANK_REMARK_SUPERSEDED
+                    isLow -> RANK_REMARK_CHATTER
+                    else -> RANK_REMARK_FACT
+                }
                 add(
                     Doc(
                         kind = KIND_REMARK,
@@ -250,7 +264,9 @@ object LocalSearch {
                         time = r.saidAtMs,
                         visibility = r.visibility,
                         who = "you",
-                        rank = if (isLow) RANK_REMARK_CHATTER else RANK_REMARK_FACT,
+                        rank = rank,
+                        superseded = isSuperseded,
+                        previousTime = prevTime,
                     ),
                 )
             }
@@ -283,7 +299,11 @@ object LocalSearch {
             "memory" -> "memory: \"$words\"" + (if (d.text.isNotBlank()) " [${d.text}]" else "") + id
             "chat" -> "chat, ${d.who}$time: \"$words\""
             "said" -> "said$time: \"$words\"$id"
-            KIND_REMARK -> "remark$time: \"$words\"$id"
+            KIND_REMARK -> when {
+                d.superseded -> "remark (superseded)$time: \"$words\"$id"
+                d.previousTime > 0L -> "remark$time (changed from ${describe(d.previousTime)}): \"$words\"$id"
+                else -> "remark$time: \"$words\"$id"
+            }
             "waiting" -> "said$time, not in memory yet (waiting to be sent): \"$words\"$id"
             "hurdle" -> "hurdle: \"$words\" ${d.text}"
             else -> "${d.kind}$time: \"$words\"$id"

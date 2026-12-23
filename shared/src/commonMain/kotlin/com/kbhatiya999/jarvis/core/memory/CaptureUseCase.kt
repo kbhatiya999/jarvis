@@ -82,6 +82,7 @@ internal class CaptureUseCase(
     private val readShoppingChecklist: suspend (String?) -> String = { "" },
     private val addWaitingFor: (String?, String?, String?, (String) -> Unit) -> Unit = { _, _, _, _ -> },
     private val pendingAnswer: (Boolean, Boolean) -> PendingFinder.FormattedAnswer = { _, _ -> PendingFinder.FormattedAnswer("", "", false) },
+    private val handleRemarkControl: (String) -> String? = { null },
 ) {
     fun input(source: Source, taskClass: TaskClass): RouteInput {
         val snapshot = routingSnapshot()
@@ -164,6 +165,16 @@ internal class CaptureUseCase(
                 chats.markSaidDigested(chats.runThread ?: chats.current(), text)
             }
             chats.note(Message.ROUTE, "persona · switched to ${matched.displayName} on-device (no capture queued)")
+            return Answer.Replied(reply, wrote = false)
+        }
+        // T61: On-device "don't keep this", "forget that", "that changed", and erase requests
+        // (English and Hinglish). Erase never runs without a tap.
+        handleRemarkControl(text)?.let { reply ->
+            if (source == Source.TEXT || source == Source.NOTIFICATION) {
+                chats.add(chats.current(), Message.JARVIS, reply)
+                chats.markSaidDigested(chats.runThread ?: chats.current(), text)
+            }
+            chats.note(Message.ROUTE, "t61 · handled on-device (no new model tool slot)")
             return Answer.Replied(reply, wrote = false)
         }
         // T55: On-device shopping checklist add/readback and family requests (kept as Waiting For, never sent).

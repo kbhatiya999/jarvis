@@ -143,6 +143,8 @@ object MemoryExport {
                         put("source_talk", r.sourceTalk)
                         put("forgotten", false)
                         put("is_chatter", r.isChatter)
+                        r.supersededBy?.takeIf { it.isNotBlank() }?.let { put("superseded_by", it) }
+                        r.supersedes?.takeIf { it.isNotBlank() }?.let { put("supersedes", it) }
                         put("by", "phone")
                     })
                 })

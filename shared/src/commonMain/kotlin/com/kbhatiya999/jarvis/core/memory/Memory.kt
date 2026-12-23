@@ -596,6 +596,127 @@ class Memory internal constructor(
     fun recallRemark(query: String, privateAllowed: Boolean = true, includeVault: Boolean = false): com.kbhatiya999.jarvis.core.memory.local.Hit? =
         localSearchUseCase.recallRemark(query, privateAllowed, includeVault)
 
+    /** T61: hides a remark at once in the phone talk log and queues the DB copy flag (never deletes). */
+    fun forgetRemark(id: String) {
+        val cleanId = id.trim()
+        if (cleanId.isEmpty()) return
+        remarkLog.forget(cleanId)
+        scope.launch {
+            try {
+                remarkDb.forget(cleanId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                JarvisLog.w("Memory", "could not queue remark forget for $cleanId: ${e.message}")
+            }
+        }
+    }
+
+    /**
+     * T61: permanently erases a remark ONLY after the person's explicit tap.
+     * The phone log appends an ID-only tombstone (words are never kept), and the DB copy is marked
+     * forgotten so it never reappears in search, exports, or restores.
+     */
+    fun eraseRemark(id: String) {
+        val cleanId = id.trim()
+        if (cleanId.isEmpty()) return
+        remarkLog.erase(cleanId)
+        scope.launch {
+            try {
+                remarkDb.forget(cleanId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                JarvisLog.w("Memory", "could not mark erased remark hidden in DB for $cleanId: ${e.message}")
+            }
+        }
+    }
+
+    /**
+     * T61: records [newerWords] as superseding [olderId], keeping the older remark marked and
+     * searchable but never quoted as fact. Returns the new remark on success.
+     */
+    fun supersedeRemark(olderId: String, newerWords: String, sourceTalk: String = ""): com.kbhatiya999.jarvis.domain.Remark? {
+        val cleanOld = olderId.trim()
+        val cleanNew = newerWords.trim()
+        if (cleanOld.isEmpty() || cleanNew.isEmpty()) return null
+        val at = now
+        val newId = "chg:$at:${cleanNew.hashCode().toUInt().toString(16)}"
+        val older = remarkLog.all().firstOrNull { it.id == cleanOld }
+        val newer = com.kbhatiya999.jarvis.domain.Remark(
+            id = newId,
+            saidAtMs = at,
+            words = cleanNew,
+            visibility = older?.visibility ?: com.kbhatiya999.jarvis.domain.HardRules.VISIBILITY_PRIVATE,
+            sourceTalk = sourceTalk,
+            isChatter = false,
+            supersedes = cleanOld,
+        )
+        remarkLog.append(newer)
+        remarkLog.supersede(cleanOld, newId)
+        scope.launch {
+            try {
+                remarkDb.add(newer)
+                remarkDb.supersede(cleanOld, newId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                JarvisLog.w("Memory", "could not queue remark supersede $cleanOld -> $newId: ${e.message}")
+            }
+        }
+        return newer
+    }
+
+    /**
+     * T61: handles English and Hinglish "don't keep this", "forget that", "that changed", and
+     * erase requests on-device (no new model tool slot). Never erases without the person's tap.
+     */
+    fun handleRemarkControl(text: String, talk: com.kbhatiya999.jarvis.core.Talk? = null): String? {
+        val intent = com.kbhatiya999.jarvis.domain.RemarkControl.detect(text) ?: return null
+        val activeRemarks = remarkLog.all().filter { !it.forgotten && it.supersededBy.isNullOrBlank() }
+        return when (intent) {
+            is com.kbhatiya999.jarvis.domain.RemarkControl.Intent.EraseRequest ->
+                com.kbhatiya999.jarvis.domain.RemarkControl.ERASE_NEEDS_TAP
+
+            is com.kbhatiya999.jarvis.domain.RemarkControl.Intent.DontKeep -> {
+                val target = intent.hint?.let { hint ->
+                    localSearchUseCase.recallRemark(hint, privateAllowed = true, includeVault = true)?.doc?.id
+                } ?: activeRemarks.lastOrNull()?.id
+                if (target != null) forgetRemark(target)
+                com.kbhatiya999.jarvis.domain.RemarkControl.DONT_KEEP_DONE
+            }
+
+            is com.kbhatiya999.jarvis.domain.RemarkControl.Intent.Forget -> {
+                val target = intent.target?.let { q ->
+                    localSearchUseCase.recallRemark(q, privateAllowed = true, includeVault = true)?.doc?.id
+                } ?: activeRemarks.lastOrNull()?.id
+                if (target != null) {
+                    forgetRemark(target)
+                    com.kbhatiya999.jarvis.domain.RemarkControl.FORGET_DONE
+                } else {
+                    com.kbhatiya999.jarvis.domain.RemarkControl.FORGET_NONE
+                }
+            }
+
+            is com.kbhatiya999.jarvis.domain.RemarkControl.Intent.Changed -> {
+                val payload = intent.newStatement?.takeIf { it.isNotBlank() }
+                    ?: return com.kbhatiya999.jarvis.domain.RemarkControl.CHANGED_NONE
+                val older = localSearchUseCase.recallRemark(payload, privateAllowed = true, includeVault = true)
+                    ?.doc?.id?.let { id -> activeRemarks.firstOrNull { it.id == id } }
+                    ?: activeRemarks.lastOrNull()
+                    ?: return com.kbhatiya999.jarvis.domain.RemarkControl.CHANGED_NONE
+                val newer = supersedeRemark(older.id, payload, sourceTalk = talk?.captureId ?: talk?.id.orEmpty())
+                    ?: return com.kbhatiya999.jarvis.domain.RemarkControl.CHANGED_NONE
+                com.kbhatiya999.jarvis.domain.RemarkControl.formatChangedConfirmation(
+                    newerWords = newer.words,
+                    newerTimeMs = newer.saidAtMs,
+                    olderTimeMs = older.saidAtMs,
+                    describe = jarvis.agent.clock::describe,
+                )
+            }
+        }
+    }
+
     /** Reads the working set when the copy is older than [maxAgeMs] (or missing). */
     suspend fun refreshIfStale(maxAgeMs: Long = 30 * 60_000L) = localSearchUseCase.refreshIfStale(maxAgeMs)
 
@@ -2991,6 +3112,7 @@ class Memory internal constructor(
             readShoppingChecklist = { hint -> livingWorldUseCase.readShoppingChecklist(hint) },
             addWaitingFor = { add, person, followUp, done -> nowActionUseCase.voiceWaitingFor(add, person, followUp, done) },
             pendingAnswer = { showRest, forSpeech -> pendingAnswer(showRest = showRest, forSpeech = forSpeech) },
+            handleRemarkControl = { text -> handleRemarkControl(text) },
         )
     }
 
@@ -3374,6 +3496,7 @@ class Memory internal constructor(
             headphones = { proactiveHost?.senses()?.headphones == true },
             recallRemark = { topic -> localSearchUseCase.recallRemark(topic, privateAllowed = true, includeVault = false) },
             pendingAnswer = { showRest, forSpeech -> pendingAnswer(showRest = showRest, forSpeech = forSpeech) },
+            handleRemarkControl = { text, talk -> handleRemarkControl(text, talk) },
             applyDirectKnobUpdate = { itemId, title, code, kind, pacerKey, spec, fromVoice, onVoiceReady ->
                 applyDirectKnobUpdate(itemId, title, code, kind, pacerKey, spec, fromVoice, onVoiceReady)
             },

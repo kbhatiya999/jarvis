@@ -240,6 +240,9 @@ data class ListRow(val id: String, val title: String, val detail: String? = null
     val actionable: Boolean = true, val body: String? = null, val matchedWords: kotlin.collections.List<String> = emptyList(),
     // 92/3.24 marks archived search hits so LivingSearchPane can badge them distinctly
     val archived: Boolean = false,
+    // T61: marks talk-log remark rows so ItemSheet offers Forget and tap-confirmed Erase
+    val isRemark: Boolean = false,
+    val superseded: Boolean = false,
 )
 data class ListSection(val title: String?, val rows: kotlin.collections.List<ListRow>)
 data class ListPage(val kind: ListKind, val sections: kotlin.collections.List<ListSection>, val empty: String)
@@ -352,6 +355,10 @@ interface LivingActions {
     fun setBillAmountForDay(id: String, dayIso: String, amount: Double?): Outcome = Outcome.APPLIED
     fun setBigBillThreshold(amount: Double): Outcome = Outcome.APPLIED
     fun cancelAppointment(id: String): Outcome
+    /** T61: hides a talk-log remark at once from search and exports. */
+    fun forgetRemark(id: String): Outcome = Outcome.NOT_SAVED
+    /** T61: permanently erases a talk-log remark (only called after the person's tap; keeps only the ID). */
+    fun eraseRemark(id: String): Outcome = Outcome.NOT_SAVED
 }
 
 /** The one place screens get data from. Lane 5A swaps the stand-in for the real phone copy. */

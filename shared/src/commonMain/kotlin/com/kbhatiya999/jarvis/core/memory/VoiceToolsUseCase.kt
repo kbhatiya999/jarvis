@@ -95,6 +95,7 @@ internal class VoiceToolsUseCase(
     private val headphones: () -> Boolean = { false },
     private val recallRemark: (String) -> Hit? = { null },
     private val pendingAnswer: (Boolean, Boolean) -> PendingFinder.FormattedAnswer = { _, _ -> PendingFinder.FormattedAnswer("", "", false) },
+    private val handleRemarkControl: (String, Talk?) -> String? = { _, _ -> null },
 ) {
     /** 16/4.3: one notes update at a time across talks. */
     private val mindLock = Mutex()
@@ -348,6 +349,11 @@ internal class VoiceToolsUseCase(
     suspend fun readFirstQuestionAnswer(about: String, talk: Talk?): Answer.Replied? {
         val started = now()
         val c = clock()
+        // T61: "don't keep this", "forget that", "that changed", and erase requests (English/Hinglish)
+        // handled immediately on-device without a new model tool slot.
+        handleRemarkControl(about, talk)?.let { reply ->
+            return Answer.Replied(reply, wrote = false)
+        }
         // T58: "what did I say about X?" answers directly from on-phone remarks (offline too),
         // returning the single best fact with its date or "Nothing found.", never sending private remarks to third parties.
         LocalSearch.recallQuery(about)?.let { topic ->

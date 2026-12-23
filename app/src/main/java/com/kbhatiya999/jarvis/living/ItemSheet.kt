@@ -31,12 +31,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.kbhatiya999.jarvis.domain.RemarkControl
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-private enum class ItemSheetMode { ACTIONS, SNOOZE, PICK_DATE, DROP }
+private enum class ItemSheetMode { ACTIONS, SNOOZE, PICK_DATE, DROP, ERASE_REMARK }
 
 private val MOVE_HORIZONS = listOf(
     "today" to "Today",
@@ -94,7 +95,46 @@ fun ItemSheet(
                 if (subtitle.isNotBlank()) Text(subtitle, style = LivingType.small, color = look.muted)
             }
 
-            if (!row.actionable) {
+            if (row.isRemark) {
+                row.body?.let { Text(it, style = LivingType.body, color = look.text) }
+                if (row.superseded) {
+                    Text(
+                        "Replaced by a newer statement. Kept marked and searchable, never quoted as fact.",
+                        style = LivingType.small,
+                        color = look.amber,
+                    )
+                }
+                if (mode == ItemSheetMode.ERASE_REMARK) {
+                    LivingCard {
+                        Text("Erase permanently?", style = LivingType.small, color = look.amber)
+                        Text(
+                            "Only its ID is kept so restored copies cannot bring it back. ${RemarkControl.LIMIT_NOTICE}",
+                            style = LivingType.small,
+                            color = look.muted,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                        LivingButtons {
+                            LivingButton("Confirm erase", primary = true) {
+                                host.note(host.actions.eraseRemark(row.id))
+                                onUpdated()
+                                onClose()
+                            }
+                            LivingButton("Cancel") { mode = ItemSheetMode.ACTIONS }
+                        }
+                    }
+                } else {
+                    Text(RemarkControl.LIMIT_NOTICE, style = LivingType.small, color = look.muted)
+                    LivingButtons {
+                        LivingButton("Forget") {
+                            host.note(host.actions.forgetRemark(row.id))
+                            onUpdated()
+                            onClose()
+                        }
+                        LivingButton("Erase…") { mode = ItemSheetMode.ERASE_REMARK }
+                        LivingButton("Close") { onClose() }
+                    }
+                }
+            } else if (!row.actionable) {
                 row.body?.let { Text(it, style = LivingType.body, color = look.text) }
                 LivingButtons { LivingButton("Close") { onClose() } }
             } else when (mode) {
@@ -146,6 +186,9 @@ fun ItemSheet(
                         LivingButton("Close") { onClose() }
                     }
                 }
+
+                // handled above: only remark rows reach the erase step
+                ItemSheetMode.ERASE_REMARK -> mode = ItemSheetMode.ACTIONS
 
                 ItemSheetMode.SNOOZE -> {
                     LivingCard {
