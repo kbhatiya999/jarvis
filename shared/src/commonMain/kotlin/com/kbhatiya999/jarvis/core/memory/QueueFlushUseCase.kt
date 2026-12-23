@@ -10,6 +10,7 @@ import com.kbhatiya999.jarvis.domain.WriteOutboxFlusherPort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 
 /**
  * 126/1.1 Outbox flushing, keep-awake heartbeat and network-recovery orchestration extracted from [Memory] (`QueueOps.kt`).
@@ -34,6 +35,7 @@ internal class QueueFlushUseCase(
     private val readUnreadTalks: (suspend () -> Unit)? = null,
     private val syncRemarks: (suspend () -> Unit)? = null,
 ) {
+    private val networkBackLock = Mutex()
     /** Sends the phone's queued writes when the memory is reachable and set up. Never throws. */
     suspend fun flushQueue(
         flusher: WriteOutboxFlusherPort = GraphWriteOutboxFlusher(queue, graph),
@@ -68,17 +70,20 @@ internal class QueueFlushUseCase(
         if (memoryWrites.sendHeartbeat()) setLastHeartbeatMs(now())
     }
 
-    /** The network came back: send what waited, then run what was deferred. */
+    /** The network came back: send what waited, run what was deferred, then read kept offline audio. */
     fun onNetworkBack() {
+        if (!networkBackLock.tryLock()) return
         scope().launch {
             try {
-                readUnreadTalks?.invoke()
                 flushQueue()
                 retryDeferred()
+                readUnreadTalks?.invoke()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 JarvisLog.w("Memory", "after the network came back", e)
+            } finally {
+                networkBackLock.unlock()
             }
         }
     }

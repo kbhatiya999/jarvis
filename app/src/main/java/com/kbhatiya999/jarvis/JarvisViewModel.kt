@@ -548,6 +548,8 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             writer?.closeTurn()
             val closedTalk = session?.talk
             val keptUnread = reason != null && closedTalk != null &&
+                !closedTalk.rantUsed && !closedTalk.rantActive &&
+                closedTalk.rantSegments.isEmpty() &&
                 closedTalk.turns.none { it.user.isNotBlank() } &&
                 closedTalk.heardSeconds >= com.kbhatiya999.jarvis.core.SpeechHold.HEARD_KEEP_SECONDS
             val shownReason = if (keptUnread) com.kbhatiya999.jarvis.core.memory.UnreadTalks.TRAY_LABEL else reason

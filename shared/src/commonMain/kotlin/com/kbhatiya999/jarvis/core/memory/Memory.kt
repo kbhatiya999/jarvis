@@ -2994,42 +2994,51 @@ class Memory internal constructor(
             ?: jarvis.platform.notifyPrivate(UnreadTalks.NOTICE_TITLE, UnreadTalks.NOTICE_TEXT)
     }
 
+    private var readingUnread = false
+
     /** T11: when the network returns, transcribes any kept unread audio files via Gemini and replaces their placeholder in In-Tray. */
     internal suspend fun readUnreadTalks() {
-        if (!enabled || settings.paymentMode) return
+        if (readingUnread || !enabled || settings.paymentMode) return
         val pending = settings.unreadTalks()
         if (pending.isEmpty()) return
         val apiKey = jarvis.apiKey.value?.takeIf { it.isNotBlank() }
         val store = jarvis.talkAudio
         val models = ModelPool.MIND.filter { it.provider == dev.freellm.Provider.GEMINI }.map { it.id }
             .ifEmpty { listOf("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite") }
-        var changed = false
-        for (u in pending) {
-            if (apiKey == null || store == null || u.audio == null) continue
-            val bytes = store.readBytes(u.audio) ?: continue
-            val text = UnreadTalks.transcribeWav(apiKey, bytes, models, jarvis.languages.codes.value) ?: continue
-            val talk = com.kbhatiya999.jarvis.core.Talk(u.atMs).apply {
-                where = u.where
-                captureId = "${u.id}-read"
-                audio = u.audio
-                audioSeconds = u.audioSeconds
-                endTurn(u.atMs, text, "")
+        readingUnread = true
+        try {
+            var changed = false
+            for (u in pending) {
+                if (apiKey == null || store == null || u.audio == null) continue
+                val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    store.readBytes(u.audio)
+                } ?: continue
+                val text = UnreadTalks.transcribeWav(apiKey, bytes, models, jarvis.languages.codes.value) ?: continue
+                val talk = com.kbhatiya999.jarvis.core.Talk(u.atMs).apply {
+                    where = u.where
+                    captureId = "${u.id}-read"
+                    audio = u.audio
+                    audioSeconds = u.audioSeconds
+                    endTurn(u.atMs, text, "")
+                }
+                val endedAt = now
+                val c = Inbox.of(talk, endedAt)
+                if (c != null) {
+                    recordRemarks(talk, endedAt, c.id)
+                    captures.add(c)
+                }
+                val oldTray = settings.waiting().filter { it.captured == u.id }
+                if (oldTray.isNotEmpty()) settings.removeWaiting(oldTray)
+                addToTray(text, Source.VOICE, "read later", listOf("transcribed from kept audio"), c?.id)
+                settings.removeUnreadTalk(u.id)
+                jarvis.chats.note(Message.ROUTE, "Read kept words: ${text.take(80)}")
+                changed = true
             }
-            val endedAt = now
-            val c = Inbox.of(talk, endedAt)
-            if (c != null) {
-                recordRemarks(talk, endedAt, c.id)
-                captures.add(c)
-            }
-            val oldTray = settings.waiting().filter { it.captured == u.id }
-            if (oldTray.isNotEmpty()) settings.removeWaiting(oldTray)
-            addToTray(text, Source.VOICE, "read later", listOf("transcribed from kept audio"), c?.id)
-            settings.removeUnreadTalk(u.id)
-            jarvis.chats.note(Message.ROUTE, "Read kept words: ${text.take(80)}")
-            changed = true
+            if (changed) recomputeView()
+            if (settings.unreadTalks().isNotEmpty()) notifyUnreadIfDue()
+        } finally {
+            readingUnread = false
         }
-        if (changed) recomputeView()
-        if (settings.unreadTalks().isNotEmpty()) notifyUnreadIfDue()
     }
 
     internal val graphSyncUseCase: GraphSyncUseCase by lazy {

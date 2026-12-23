@@ -53,7 +53,10 @@ class AndroidTalkAudio(context: Context) : TalkAudioStore {
     }
 
     override fun readBytes(name: String): ByteArray? =
-        try { File(dir, name).takeIf { it.isFile }?.readBytes() } catch (e: Exception) {
+        try {
+            // Run on the same single-thread executor so any queued write()/close() finishes before reading.
+            disk.submit<ByteArray?> { File(dir, name).takeIf { it.isFile }?.readBytes() }.get()
+        } catch (e: Exception) {
             JarvisLog.w(TAG, "could not read $name: ${e.message}")
             null
         }
