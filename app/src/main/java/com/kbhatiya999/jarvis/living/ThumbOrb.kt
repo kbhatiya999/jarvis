@@ -359,13 +359,18 @@ private const val ORBIT_HOLD_MS = 1000L
 private const val DOUBLE_TAP_MS = 260L
 internal val ORB = 58.dp
 private val CANCEL_R = 60.dp
-/** 92/3.32 The verbs stand on [VERB_R]; past [VERB_PICK] the thumb picks a verb, inside it picks one of that verb's places. */
-private val VERB_R = 252.dp
-private val VERB_PICK = 214.dp
+/**
+ * 92/3.32 The verbs stand on [VERB_R]; past [VERB_PICK] the thumb picks a verb, inside it picks one of that verb's places.
+ * 92/3.36 The thumb stops well short of the verb it picks, so the verb stays in view.
+ */
+private val VERB_R = 320.dp
+private val VERB_PICK = 236.dp
+/** 92/3.36 A place lights while the thumb is this far below it, so the finger never covers what it is choosing. */
+private val PLACE_LIFT = 64.dp
 /** 92/3.32 The places' grid: two columns, the lowest row clear of the cancel circle, its centre over the orb. */
 private val PLACE_W = 132.dp
 private val PLACE_H = 48.dp
-private val PLACE_LOW = 92.dp
+private val PLACE_LOW = 150.dp
 private val PLACE_LEFT = 0.dp
 private val PLACE_REACH = 58.dp
 private val STEP = 34.dp
@@ -488,7 +493,7 @@ fun ThumbOrbLayer(
     val capture by rememberUpdatedState(onCapture)
     val back by rememberUpdatedState(onBack)
 
-    val px = with(density) { object { val cancel = CANCEL_R.toPx(); val pick = VERB_PICK.toPx(); val reach = PLACE_REACH.toPx(); val step = STEP.toPx(); val down = 40.dp.toPx(); val lift1 = 70.dp.toPx(); val lift2 = 140.dp.toPx(); val scrubStep = SCRUB.toPx(); val leave = SCRUB_LEAVE.toPx() } }
+    val px = with(density) { object { val cancel = CANCEL_R.toPx(); val pick = VERB_PICK.toPx(); val reach = PLACE_REACH.toPx(); val lift = PLACE_LIFT.toPx(); val step = STEP.toPx(); val down = 40.dp.toPx(); val lift1 = 70.dp.toPx(); val lift2 = 140.dp.toPx(); val scrubStep = SCRUB.toPx(); val leave = SCRUB_LEAVE.toPx() } }
 
     // 92/3.12 the verbs' fan, fitted to where the orb is now
     fun verbsAt(n: Int) = with(density) {
@@ -509,15 +514,15 @@ fun ThumbOrbLayer(
             }
             scrub = -1
         }
-        // 92/3.32 the thumb, and the place it is nearest to among the open verb's
-        val at = orbCentre - layerOrigin + v
+        // 92/3.36 the point just above the thumb, and the place it is nearest to among the open verb's
+        val at = orbCentre - layerOrigin + v - Offset(0f, px.lift)
         val grid = places(s.getOrNull(hover1)?.items?.size ?: 0)
         val near = grid.indices.minByOrNull { (grid[it] - at).getDistance() } ?: -1
         val onPlace = near >= 0 && (grid[near] - at).getDistance() < px.reach
         val (h1, h2) = when {
             d < px.cancel -> -1 to -1
             // 92/3.32 a verb is picked only out at the verbs; coming back in keeps it and picks among its places
-            d >= px.pick && !onPlace -> nearest(thumbAngle(v), verbsAt(s.size)) to -1
+            d >= px.pick -> nearest(thumbAngle(v), verbsAt(s.size)) to -1
             else -> hover1 to (if (onPlace) near else -1)
         }
         if (h1 != hover1 || h2 != hover2) { hover1 = h1; hover2 = h2; tick() }

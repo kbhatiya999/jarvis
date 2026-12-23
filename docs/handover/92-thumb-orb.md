@@ -365,3 +365,10 @@ that row's choices on the left; a choice with its own list (`›`) replaces them
 going somewhere closes it, as do "Hide all", a tap outside and Back. Rows thin out on a short screen rather than scroll. The arc, both
 orbs and every settings screen are unchanged; nothing was removed. Code: `OrbPanel.kt`, `ThumbOrb.kt` (`onShowAll`), `LivingShell.kt`.
 Proposal: `docs/low-level/7-keep-simplify-remove.md`.
+
+## 92/3.36 The thumb never covers the choice
+
+Owner: go up more and down more, so the thumb does not hide what is being chosen. In `ThumbOrb.kt` the verbs stand farther out
+(`VERB_R` 320 dp, picked from `VERB_PICK` 236 dp, so the thumb stops below the chip), the places' lowest row is higher
+(`PLACE_LOW` 150 dp) and a place lights when the thumb is `PLACE_LIFT` (64 dp) under it. Past `VERB_PICK` the thumb always picks a
+verb. Not yet tried on the phone.
