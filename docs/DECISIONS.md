@@ -245,3 +245,16 @@ All reversible. Not covered: tests, installs, pushes, releases, deleting data, p
 
 T76a asked for a bottom strip; the owner had asked for the circle higher up, clear of the thumb. The owner said "human is my proxy"; the `human` agent chose: keep it high, and every screen leaves room so it never sits on text or a button, scrolled lists included. This replaces T76a's bottom strip. Covering words again counts as broken.
 
+## ADR-031 · Build the redrawing screen, decided by proxy (2026-12-24)
+
+One main screen that redraws itself (docs/design-v2/9-redraw.md, mockups 9-redraw-mockups.html, T101-T111). The `human` agent, as the owner's proxy, said build it. It replaces the card-stack first screen; ADR-029's second-circle and ADR-030's floating-circle placement give way to the bottom talk box and the "Listening" word at the top.
+
+Conditions:
+1. A question is answered right there, by saying or tapping; no unexplained "Take it back".
+2. "Update Gemini" says what it will ask of the person and how long, then "Done". No loop.
+3. "The rest can wait" never hides anything due or promised today.
+4. Hold-and-slide on the talk button stays as a hidden shortcut; it must not fire on a plain press and is never the only way to anything.
+5. Small grey text is checked on the phone.
+
+Reversible. Installing still needs the owner.
+
