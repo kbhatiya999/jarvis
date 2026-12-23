@@ -423,7 +423,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
                         w.dueDateIso,
                         CalendarSchedule.repeatLabel(w.repeat),
                     ).joinToString(" · ")
-                    LivingRow(title = w.title, subtitle = meta, dot = null) {}
+                    LivingRow(title = w.title, detail = meta)
                 }
             }
         }

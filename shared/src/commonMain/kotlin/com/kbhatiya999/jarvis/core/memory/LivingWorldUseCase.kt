@@ -410,6 +410,8 @@ internal class LivingWorldUseCase(
                 source = "calendar",
                 nowMs = t0,
                 sendNow = sendNow,
+                leadDays = cleanLead,
+                countFromDone = cleanCountFromDone,
             )
         }
         return true
@@ -448,8 +450,6 @@ internal class LivingWorldUseCase(
                 source = "calendar",
                 nowMs = t0,
                 sendNow = sendNow,
-                leadDays = cleanLead,
-                countFromDone = cleanCountFromDone,
             )
         }
         return true
