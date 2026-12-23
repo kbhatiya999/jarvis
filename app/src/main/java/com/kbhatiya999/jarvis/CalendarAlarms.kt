@@ -11,6 +11,7 @@ import com.kbhatiya999.jarvis.core.JarvisLog
 import com.kbhatiya999.jarvis.core.agent.Agent
 import com.kbhatiya999.jarvis.living.LivingPhoneData
 import com.kbhatiya999.jarvis.core.memory.RoutineSchedule
+import com.kbhatiya999.jarvis.domain.PrivacyPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,7 +43,7 @@ object CalendarAlarms {
     private val DATE_ONLY: LocalTime = LocalTime.of(23, 59)
     private val MORNING: LocalTime = LocalTime.of(9, 0)
 
-    private data class Alarm(val id: String, val atMs: Long, val title: String, val text: String)
+    private data class Alarm(val id: String, val atMs: Long, val title: String, val text: String, val isPrivate: Boolean)
 
     /** The application, known once the app or the background tick has refreshed. */
     private var app: Context? = null
@@ -95,12 +96,16 @@ object CalendarAlarms {
                 val lead = ((a.startMin - (a.leaveMin ?: a.startMin)).coerceAtLeast(0)) * 60_000L
                 val at = a.occurrenceStartMs - lead
                 val time = Instant.ofEpochMilli(a.occurrenceStartMs).atZone(zone).toLocalTime()
-                add(wanted, Alarm("$PREFIX${a.id}:$at", at, a.title, "Appointment at %02d:%02d".format(time.hour, time.minute)), now)
+                val text = "Appointment at %02d:%02d".format(time.hour, time.minute)
+                val sensitive = PrivacyPolicy.isSensitive(a.visibility, a.title, text)
+                add(wanted, Alarm("$PREFIX${a.id}:$at", at, a.title, text, sensitive), now)
             }
             for (d in day.hardDeadlines) {
                 val due = Instant.ofEpochMilli(d.occurrenceDueMs).atZone(zone)
                 val at = if (due.toLocalTime() >= DATE_ONLY) due.toLocalDate().atTime(MORNING).atZone(zone).toInstant().toEpochMilli() else d.occurrenceDueMs
-                add(wanted, Alarm("$PREFIX${d.id}:$at", at, d.title, "Hard deadline today"), now)
+                val text = "Hard deadline today"
+                val sensitive = PrivacyPolicy.isSensitive(d.visibility, d.title, text)
+                add(wanted, Alarm("$PREFIX${d.id}:$at", at, d.title, text, sensitive), now)
             }
         }
         reportMissed(context, Agent.LATE_GRACE_MS)
@@ -113,7 +118,8 @@ object CalendarAlarms {
         gone.forEach { edit.remove(it) }
         for (a in wanted.values) {
             scheduler.schedule(a.id, a.atMs, "")
-            edit.putString(a.id, "${a.atMs}\n${a.text}\n${a.title}")
+            val safeTitle = a.title.replace('\n', ' ')
+            edit.putString(a.id, "${a.atMs}\n${a.text}\n$safeTitle\n${if (a.isPrivate) "1" else "0"}")
         }
         edit.apply()
     }
@@ -126,20 +132,22 @@ object CalendarAlarms {
     fun fire(context: Context, id: String) {
         if (AndroidPlatform.denied(Capability.NOTIFY, context) != null) return // 115/1.1 blocked by active mode
         val saved = context.getSharedPreferences(STORE, Context.MODE_PRIVATE).getString(id, null) ?: return
-        val parts = saved.split('\n', limit = 3)
-        if (parts.size != 3) return
+        val parts = saved.split('\n', limit = 4)
+        if (parts.size < 3) return
+        val isPrivate = if (parts.size >= 4) parts[3] != "0" else true // private by default for older saved alarms
+        val sensitive = PrivacyPolicy.isSensitive(if (isPrivate) "private" else "normal", parts[2], parts[1])
         val nm = context.getSystemService(NotificationManager::class.java)
         atOf(saved)?.let { val late = System.currentTimeMillis() - it; if (late > 60_000) JarvisLog.w("CalendarAlarms", "$id fired ${late / 60_000} min late") }
         channel(nm)
         val open = PendingIntent.getActivity(context, 3, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val notification = NotificationCompat.Builder(context, CHANNEL)
+        val builder = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(parts[2])
             .setContentText(parts[1])
             .setContentIntent(open)
             .setAutoCancel(true)
-            .build()
-        nm.notify(id.hashCode(), notification)
+        LockScreenNotifications.apply(context, builder, CHANNEL, sensitive)
+        nm.notify(id.hashCode(), builder.build())
         ReminderCard.show(context, parts[2], parts[1]) // 112/1.1
         context.getSharedPreferences(STORE, Context.MODE_PRIVATE).edit().remove(id).apply() // 144/1.1 said: not missed
     }
@@ -161,8 +169,11 @@ object CalendarAlarms {
         for ((id, v) in store.all) {
             val at = atOf(v) ?: continue
             if (at > limit) continue
-            val parts = (v as String).split('\n', limit = 3)
-            if (trusted && parts.size == 3) MissedReminders.show(context, id, parts[2], at)
+            val parts = (v as String).split('\n', limit = 4)
+            if (trusted && parts.size >= 3) {
+                val isPrivate = if (parts.size >= 4) parts[3] != "0" else true
+                MissedReminders.show(context, id, parts[2], at, isPrivate = isPrivate)
+            }
             edit.remove(id)
         }
         edit.apply()

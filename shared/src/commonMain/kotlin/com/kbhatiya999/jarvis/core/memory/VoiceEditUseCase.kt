@@ -9,6 +9,7 @@ import com.kbhatiya999.jarvis.core.agent.AgentClock
 import com.kbhatiya999.jarvis.core.agent.Outcome
 import com.kbhatiya999.jarvis.core.memory.Memory.Companion.WAKE_SOURCE
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
+import com.kbhatiya999.jarvis.domain.PrivacyPolicy
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
 import com.kbhatiya999.jarvis.core.memory.local.str
 import com.kbhatiya999.jarvis.core.memory.neo4j.toDomainPatch
@@ -410,9 +411,10 @@ internal class VoiceEditUseCase(
             why = "attention: ${item.kind.name.lowercase()}",
             proactive = true,
             voiceOk = VoicePolicy.privateVoiceOk(
-                isPrivate = item.visibility != "normal",
+                isPrivate = PrivacyPolicy.isSensitive(item.visibility, item.title, item.openingLine),
                 privateAloud = privateAloud(),
                 headphones = headphones(),
+                text = item.openingLine,
             ),
             aboutId = item.itemId,
         )

@@ -34,6 +34,7 @@ import com.kbhatiya999.jarvis.core.memory.Memory
 import com.kbhatiya999.jarvis.core.memory.Presence
 import com.kbhatiya999.jarvis.core.memory.ProactiveHost
 import com.kbhatiya999.jarvis.core.memory.Senses
+import com.kbhatiya999.jarvis.domain.PrivacyPolicy
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -108,7 +109,8 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
         }
-        notify(NOTE_TALK, "Jarvis", shown, listOf(NotificationCompat.Action.Builder(0, "Talk", talk).build(), replyAction()), tap, allowFullScreenStage = true)
+        val sensitive = PrivacyPolicy.isSensitive(null, text, shown)
+        notify(NOTE_TALK, "Jarvis", shown, listOf(NotificationCompat.Action.Builder(0, "Talk", talk).build(), replyAction()), tap, allowFullScreenStage = true, sensitive = sensitive)
     }
 
     override fun offerHandOff(prompt: String) {
@@ -122,7 +124,7 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
             listOf(NotificationCompat.Action.Builder(0, "Open the Gemini tab", tab).build()), tab)
     }
 
-    override fun answer(text: String) = notify(NOTE_TALK, "Jarvis", text, listOf(replyAction()))
+    override fun answer(text: String) = notify(NOTE_TALK, "Jarvis", text, listOf(replyAction()), sensitive = PrivacyPolicy.isSensitive(null, text))
 
     private fun replyAction(): NotificationCompat.Action {
         val reply = PendingIntent.getBroadcast(
@@ -143,6 +145,7 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
         tap: PendingIntent? = null,
         allowFullScreenStage: Boolean = false,
         explicitPurpose: com.kbhatiya999.jarvis.core.persona.PersonaGifPurpose? = null,
+        sensitive: Boolean? = null,
     ) {
         if (AndroidPlatform.denied(Capability.NOTIFY, context) != null) return // 115/1.1 blocked by active mode
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -157,19 +160,24 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
         val purpose = explicitPurpose ?: inferStagePurpose(title, text)
         val shownTitle = if (plugin.id == com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID) title else "${plugin.badgeLabel ?: plugin.displayName} · $title"
         val shownText = text
+        val isSensitive = sensitive ?: PrivacyPolicy.isSensitive(null, title, text)
         val b = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(shownTitle)
             .setContentText(shownText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(shownText))
             .setContentIntent(open)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
+        LockScreenNotifications.apply(context, b, CHANNEL, isSensitive)
         if (allowFullScreenStage && plugin.id != com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID) {
+            val preview = PrivacyPolicy.lockScreenPreview(isSensitive)
+            val locked = context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+            val stageTitle = if (isSensitive && locked) preview.title else title
+            val stageText = if (isSensitive && locked) preview.text else text
             val stagePi = PendingIntent.getActivity(
                 context,
                 REQ_STAGE,
-                FullScreenPersonaAlertActivity.intent(context, purpose, title, text),
+                FullScreenPersonaAlertActivity.intent(context, purpose, stageTitle, stageText),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             b.setFullScreenIntent(stagePi, true)

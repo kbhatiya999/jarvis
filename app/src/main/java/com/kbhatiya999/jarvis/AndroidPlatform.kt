@@ -17,6 +17,7 @@ import com.kbhatiya999.jarvis.core.Jarvis
 import com.kbhatiya999.jarvis.core.KeyValueStore
 import com.kbhatiya999.jarvis.core.Mode
 import com.kbhatiya999.jarvis.core.Platform
+import com.kbhatiya999.jarvis.domain.PrivacyPolicy
 import java.io.File
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -118,15 +119,16 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Messages from other Jarvises", NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(context, 2, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val n = NotificationCompat.Builder(context, CHANNEL)
+        val sensitive = PrivacyPolicy.isSensitive(null, title, text)
+        val builder = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(open)
             .setAutoCancel(true)
-            .build()
-        nm.notify((System.currentTimeMillis() % 100_000).toInt() + 100, n)
+        LockScreenNotifications.apply(context, builder, CHANNEL, sensitive)
+        nm.notify((System.currentTimeMillis() % 100_000).toInt() + 100, builder.build())
     }
 
     override fun createAudio(speakOnly: Boolean): AudioIO = SpeakerAudio(AndroidAudio(context)) // active mode opens the mic itself

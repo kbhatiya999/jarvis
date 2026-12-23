@@ -1,5 +1,7 @@
 package com.kbhatiya999.jarvis.core
 
+import com.kbhatiya999.jarvis.domain.PrivacyPolicy
+
 /**
  * 116/1.1 One pure speaking policy in commonMain.
  *
@@ -36,6 +38,7 @@ data class VoiceRequest(
     val voiceOk: Boolean = true,
     val ignoreCooldown: Boolean = false,
     val needActive: Boolean = true,
+    val text: String = "",
 )
 
 /** Snapshot of the phone's signals and the person's speaking choices. */
@@ -77,13 +80,21 @@ sealed interface VoiceDecision {
 private typealias VoiceRule = (VoiceRequest, VoiceContext) -> VoiceDecision?
 
 object VoicePolicy {
-    /** Pure privacy check: "never" always blocks private items, even on headphones. */
-    fun privateVoiceOk(isPrivate: Boolean, privateAloud: String, headphones: Boolean): Boolean =
-        !isPrivate || when (privateAloud) {
+    /**
+     * Pure privacy check (T14):
+     * - Amounts and health topics are never repeated aloud (even on headphones).
+     * - Anything private, or about money, health, or family, is not said aloud without headphones.
+     * - "never" always blocks private items, even on headphones.
+     */
+    fun privateVoiceOk(isPrivate: Boolean, privateAloud: String, headphones: Boolean, text: String = ""): Boolean {
+        if (!PrivacyPolicy.canSpeakAloud(isPrivate, headphones, text)) return false
+        val sensitive = isPrivate || PrivacyPolicy.isSensitiveTopic(text)
+        return !sensitive || when (privateAloud) {
             ActiveMode.PRIVATE_NEVER -> false
             ActiveMode.PRIVATE_HEADPHONES -> headphones
-            else -> true
+            else -> headphones
         }
+    }
 
     /** True when the 86/2.1 "ask first" rule holds this request back to a notification. */
     fun isAskFirst(kind: VoiceKind): Boolean =
@@ -145,8 +156,8 @@ object VoicePolicy {
         if (isAskFirst(req.kind)) VoiceDecision.Notify("ask first: arrives as a notification") else null
 
     private fun rulePrivate(req: VoiceRequest, ctx: VoiceContext): VoiceDecision? {
-        if (req.kind != VoiceKind.PROACTIVE_TALK && req.kind != VoiceKind.AGENT_REPLY) return null
-        return if (!req.voiceOk || !privateVoiceOk(req.isPrivate, ctx.privateAloud, ctx.headphones)) {
+        if (req.kind != VoiceKind.PROACTIVE_TALK && req.kind != VoiceKind.AGENT_REPLY && req.kind != VoiceKind.TIMED_REMINDER) return null
+        return if (!req.voiceOk || !privateVoiceOk(req.isPrivate, ctx.privateAloud, ctx.headphones, req.text)) {
             VoiceDecision.Notify("private, with the person's rule for private things")
         } else {
             null

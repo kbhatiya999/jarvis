@@ -550,8 +550,9 @@ class ActiveModeService : Service() {
             o.proactive -> com.kbhatiya999.jarvis.core.VoiceKind.PROACTIVE_TALK
             else -> com.kbhatiya999.jarvis.core.VoiceKind.AGENT_REPLY
         }
+        val isPrivate = !o.voiceOk || LockScreenNotifications.isItemSensitive(this, o.aboutId, o.fallbackText)
         val d = com.kbhatiya999.jarvis.core.VoicePolicy.decide(
-            com.kbhatiya999.jarvis.core.VoiceRequest(kind, voiceOk = o.voiceOk),
+            com.kbhatiya999.jarvis.core.VoiceRequest(kind, isPrivate = isPrivate, voiceOk = o.voiceOk, text = o.fallbackText),
             VoiceSnapshot.of(this),
         )
         if (!d.allowed) {

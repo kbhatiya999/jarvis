@@ -267,6 +267,9 @@ It reacts to real moments; moving scenery alone is not enough.
   words beside it, or telling Jarvis; words are never applied until the owner sees the date.
 - Jarvis asks before speaking when **it** starts: vibration and on-screen text, **Yes / No**, no private words. No voice in sleep, quiet
   hours, Do Not Disturb, or during an appointment.
+- **Lock-screen and aloud privacy (T14, provisional):** for anything private, or about money, health or family, the lock screen shows only
+  **"Important reminder"** (with an **"Important"** subtext so it stands apart from an ordinary **"Reminder"** at a glance), and it is not
+  said aloud without headphones. Amounts and health details are never repeated aloud.
 - Groups sit in blocks. Short words. **No full-width action buttons**; buttons are sized to their text.
 - **Colour means purpose, in every persona:** green = go / start / do now; blue = move; red = drop; neutral = the rest. Amber and red are
   status. MJ gold is for light, frames and accents only.

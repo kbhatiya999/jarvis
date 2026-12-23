@@ -14,6 +14,7 @@ import com.kbhatiya999.jarvis.core.memory.Memory.VoiceAsk
 import com.kbhatiya999.jarvis.core.memory.local.Catalogue
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
+import com.kbhatiya999.jarvis.domain.PrivacyPolicy
 import dev.freellm.ChatClient
 import dev.freellm.ChatMessage
 import dev.freellm.Duty
@@ -345,7 +346,7 @@ internal class VoiceToolsUseCase(
             catalogue = cat,
             ws = curWs,
             describe = c::describe,
-            includePrivate = true,
+            includePrivate = false,
         )
         val neo4jFacts = if (settings.neo4jConfigured && settings.graphReady) {
             withTimeoutOrNull(2_000L) {
@@ -354,7 +355,7 @@ internal class VoiceToolsUseCase(
                     targetId = targetId,
                     queryText = about,
                     extraTitle = extraTitle,
-                    includePrivate = true,
+                    includePrivate = false,
                     describe = c::describe,
                 )
             }
@@ -364,8 +365,9 @@ internal class VoiceToolsUseCase(
             localFacts?.let { "Local index: $it" },
         ).joinToString(" | ").take(950)
         if (combined.isBlank()) return null
+        val spokenSafe = PrivacyPolicy.redactAmounts(combined)
         JarvisLog.i("Memory", "consult_mind read-first answered in ${(now() - started).coerceAtLeast(1L)} ms (neo4j=${neo4jFacts != null}, local=${localFacts != null})")
-        return Answer.Replied(combined, wrote = false)
+        return Answer.Replied(spokenSafe, wrote = false)
     }
 
     /**

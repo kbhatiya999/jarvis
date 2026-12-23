@@ -48,6 +48,7 @@ import com.kbhatiya999.jarvis.core.memory.local.SenseMark
 import com.kbhatiya999.jarvis.core.memory.local.SenseSnapshot
 import com.kbhatiya999.jarvis.core.memory.local.SenseWriter
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
+import com.kbhatiya999.jarvis.domain.PrivacyPolicy
 import com.kbhatiya999.jarvis.core.memory.local.WriteQueue
 import com.kbhatiya999.jarvis.domain.MemoryReadPort
 import com.kbhatiya999.jarvis.domain.MemoryWritePort
@@ -496,14 +497,20 @@ internal class WakeLifecycleUseCase(
             // 79/2.1 + 79/review: the marks stay with the talk until it is shown; a new talk that overtakes one still waiting (including an expired RETRY) gives the old marks back.
             if (replay == null && talkStillWaiting) releaseWaitingRaised()
             settings.waitingRaised = settings.waitingRaised.takeIf { plan.reason == WakeReason.RETRY }.orEmpty() + raisedNowIds
-            // A talk about a private thing may be kept off the speaker, and what a notification shows is then not the thing itself.
-            val isPrivate = if (replay != null) ws?.intentions?.firstOrNull { it.aboutId == about }?.let { it.visibility != "normal" } == true
-            else if (attentionPick != null) attentionPick.visibility != "normal"
-            else spokenEntries.any { it.visibility != "normal" }
+            // A talk about a private, money, health or family thing is kept off the speaker without headphones (amounts/health never aloud).
+            val isPrivate = if (replay != null) {
+                val match = ws?.intentions?.firstOrNull { it.aboutId == about }
+                PrivacyPolicy.isSensitive(match?.visibility, spoken, match?.about.orEmpty())
+            } else if (attentionPick != null) {
+                PrivacyPolicy.isSensitive(attentionPick.visibility, attentionPick.title, attentionPick.openingLine, spoken)
+            } else {
+                PrivacyPolicy.isSensitiveTopic(spoken) || spokenEntries.any { PrivacyPolicy.isSensitive(it.visibility, it.candidate.title) }
+            }
             val voiceOk = VoicePolicy.privateVoiceOk(
                 isPrivate = isPrivate,
                 privateAloud = privateAloud(),
                 headphones = senses?.headphones == true,
+                text = spoken,
             )
             val talkTag = when {
                 isMorning -> MORNING_TAG
@@ -540,7 +547,7 @@ internal class WakeLifecycleUseCase(
                 why = if (attentionPick != null) "attention: ${attentionPick.kind.name.lowercase()}" else "woke: ${plan.reason.name.lowercase()}",
                 proactive = true,
                 voiceOk = voiceOk,
-                notifyText = if (isPrivate && !voiceOk) "Something private for you. Tap Talk to hear it." else null,
+                notifyText = if (isPrivate && !voiceOk) PrivacyPolicy.PRIVATE_VOICE_NOTICE else null,
                 aboutId = about ?: talkTag,
                 tag = talkTag,
             )

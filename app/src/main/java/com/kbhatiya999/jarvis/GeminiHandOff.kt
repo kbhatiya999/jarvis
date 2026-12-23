@@ -276,17 +276,20 @@ class GeminiHandOff(
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(READY_CHANNEL, "Changes ready for Gemini", NotificationManager.IMPORTANCE_DEFAULT))
         val tap = PendingIntent.getActivity(context, 4, tabIntent(), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) // 36/3.1 the tap opens the Gemini tab
-        nm.notify(
-            READY_NOTIFICATION,
-            NotificationCompat.Builder(context, READY_CHANNEL)
-                .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(title)
-                .setContentText(text)
-                .setContentIntent(tap)
-                .addAction(0, "Open the Gemini tab", tap)
-                .setAutoCancel(true)
-                .build(),
+        val builder = NotificationCompat.Builder(context, READY_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setContentIntent(tap)
+            .addAction(0, "Open the Gemini tab", tap)
+            .setAutoCancel(true)
+        LockScreenNotifications.apply(
+            context,
+            builder,
+            READY_CHANNEL,
+            com.kbhatiya999.jarvis.domain.PrivacyPolicy.isSensitive(null, title, text),
         )
+        nm.notify(READY_NOTIFICATION, builder.build())
         return true
     }
 

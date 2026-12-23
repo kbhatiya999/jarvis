@@ -33,7 +33,10 @@ object AgentAndroid {
         agent.clock = PhoneClock
         agent.scheduler = AlarmScheduler(app)
         agent.output = Output { outcome -> ActiveModeService.speak(outcome) || (outcome.proactive && startTalkFromBackground(app, outcome)) }
-        agent.timedReminders.onMissed = { r -> MissedReminders.show(app, TimedReminders.timerId(r.id), r.text, r.at) } // 144/1.1, before rearm
+        agent.timedReminders.onMissed = { r ->
+            val sensitive = LockScreenNotifications.isItemSensitive(app, r.aboutId, r.text)
+            MissedReminders.show(app, TimedReminders.timerId(r.id), r.text, r.at, isPrivate = sensitive)
+        } // 144/1.1, before rearm
         if (!armed && !deferRearm) {
             armed = true
             agent.rearm()
@@ -79,8 +82,9 @@ private fun startTalkFromBackground(context: Context, o: com.kbhatiya999.jarvis.
         o.proactive -> com.kbhatiya999.jarvis.core.VoiceKind.PROACTIVE_TALK
         else -> com.kbhatiya999.jarvis.core.VoiceKind.AGENT_REPLY
     }
+    val isPrivate = !o.voiceOk || LockScreenNotifications.isItemSensitive(context, o.aboutId, o.fallbackText)
     val decision = com.kbhatiya999.jarvis.core.VoicePolicy.decide(
-        com.kbhatiya999.jarvis.core.VoiceRequest(kind, voiceOk = o.voiceOk),
+        com.kbhatiya999.jarvis.core.VoiceRequest(kind, isPrivate = isPrivate, voiceOk = o.voiceOk, text = o.fallbackText),
         ctx,
     )
     if (!decision.allowed) return false // 116/1.1 ask first, voiceOk, quiet, notifications only

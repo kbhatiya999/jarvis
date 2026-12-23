@@ -22,3 +22,9 @@ no phone step and remove nothing. Android and shared only. No tests, installs or
 [T31](../design-v2/todos.md#t31). a project with a waiting-for or an upcoming appointment is not stalled, decided in one place (StalledProjects).
 - **Not done:** the Gemini skill's own audit query and the Area screen are unchanged.
 - **Not compiled when committed, not tested.**
+
+### 145/5.1 Nothing private shows or speaks in front of family
+
+[T14](../design-v2/todos.md#t14). one rule (domain/PrivacyPolicy): the lock screen shows only 'Important reminder' or 'Reminder'; private, money, health and family words are not said without headphones; amounts and health are never said aloud, even when asked. PROVISIONAL choice for T3.7.
+- **Not done:** a talk you open yourself is not filtered (T60); spotting money, health or family without a visibility mark relies on English keywords; an existing VoicePolicy test may now fail.
+- **Not compiled when committed, not tested.**
