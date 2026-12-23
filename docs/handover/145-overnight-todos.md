@@ -366,3 +366,12 @@ words in the living screens. Not tested or tried.
 ### 145/40.11 Sorting asks one question (T89)
 
 `HorizonsPane.kt` replaces the Actionable switch; the guess is a few words matched on the phone. Skip lasts while the screen is open. Not tested or tried.
+
+### 145/40.12 Shared code compiles for iOS
+
+`Memory.kt` used the JVM-only `putIfAbsent` (from 145/22.1); replaced with a plain check. `tilt:ios-kmp` passes.
+
+### 145/40.13 Nothing under the circles (T76a, ADR-030)
+
+`orbRoom()` in `ModeOrb.kt` gives the height the circles take; `LivingShell.kt` ends its screens there and places Undo and the choice card above
+it; `CoachHomePane.kt` no longer adds its own gap; moving a circle updates it (`OrbSpot`). Not tested or tried.

@@ -321,6 +321,11 @@ names still work. Help and notifications say **Hand over**, never a tab.
 to read later, bring back on a date, maybe later, bin it (asks), **Skip**. One choice is marked "my guess"; nothing happens until a tap. Ends
 "All sorted". Stop at any time; the rest stays.
 
+### 9o. Nothing under the circles (`145/40.13`, T76a, ADR-030)
+
+The circles stay high. Every screen of the coach ends above them, so no text or button sits under one, scrolled lists included; the room follows a
+circle you moved (at most 45% of the screen). Undo and "which one?" sit above them too. With the keyboard up no room is kept.
+
 ### 10a. Full-screen persona media (owner, 2026-12-14; not built yet, the code must leave room for it)
 
 - **Every persona, Default Jarvis included, can fill the whole screen** behind the work with its own moving media: video, animated GIF

@@ -59,6 +59,14 @@ import kotlinx.coroutines.delay
 
 private val MODE_ORB = 48.dp
 
+/** T76a The height, above the navigation bar, that the two circles take where they are now. */
+internal fun orbRoom(context: android.content.Context): androidx.compose.ui.unit.Dp {
+    OrbSpot.changes.intValue // read again when a circle is moved
+    val main = ORB_LIFT + ORB - OrbSpot.read(context).y.dp
+    val mode = ORB_LIFT + 5.dp + MODE_ORB - OrbSpot.readMode(context).y.dp
+    return maxOf(main, mode, 0.dp) + 8.dp
+}
+
 /**
  * 92/3.34 The second orb, apart from the one you navigate with: quiet for an office or a public place, and how Jarvis listens. A tap
  * opens a small card; tapping outside it, Close, Back or the orb again leaves it as it was. Nothing is chosen by sliding, so nothing

@@ -345,7 +345,7 @@ object OrbSpot {
     private fun prefs(c: android.content.Context) = c.getSharedPreferences("orb", android.content.Context.MODE_PRIVATE)
     val changes = androidx.compose.runtime.mutableIntStateOf(0)
     fun read(c: android.content.Context) = prefs(c).let { Offset(it.getFloat("spot39_dx", 0f), it.getFloat("spot39_dy", 0f)) }
-    fun save(c: android.content.Context, dp: Offset) = prefs(c).edit().putFloat("spot39_dx", dp.x).putFloat("spot39_dy", dp.y).apply()
+    fun save(c: android.content.Context, dp: Offset) = prefs(c).edit().putFloat("spot39_dx", dp.x).putFloat("spot39_dy", dp.y).apply().also { changes.intValue++ }
     /** 92/3.11 The moved orbit: its centre in dp from the orb's centre and its radius in dp; null while never moved. */
     fun readOrbit(c: android.content.Context, density: Float): Orbit? = prefs(c).let {
         if (!it.contains("orbit39_rr")) null
@@ -355,7 +355,7 @@ object OrbSpot {
         prefs(c).edit().putFloat("orbit39_ox", o.c.x / density).putFloat("orbit39_oy", o.c.y / density).putFloat("orbit39_rr", o.r / density).putFloat("orbit39_tilt", o.tilt).apply()
     /** 92/3.34 The mode orb's offset from its default spot, in dp. */
     fun readMode(c: android.content.Context) = prefs(c).let { Offset(it.getFloat("mode39_dx", 0f), it.getFloat("mode39_dy", 0f)) }
-    fun saveMode(c: android.content.Context, dp: Offset) = prefs(c).edit().putFloat("mode39_dx", dp.x).putFloat("mode39_dy", dp.y).apply()
+    fun saveMode(c: android.content.Context, dp: Offset) = prefs(c).edit().putFloat("mode39_dx", dp.x).putFloat("mode39_dy", dp.y).apply().also { changes.intValue++ }
     fun reset(c: android.content.Context) { prefs(c).edit().remove("mode39_dx").remove("mode39_dy").remove("spot39_dx").remove("spot39_dy").remove("orbit39_ox").remove("orbit39_oy").remove("orbit39_rr").remove("orbit39_tilt").apply(); changes.intValue++ }
     fun moved(c: android.content.Context) = read(c) != Offset.Zero || readMode(c) != Offset.Zero || prefs(c).contains("orbit39_rr")
 }

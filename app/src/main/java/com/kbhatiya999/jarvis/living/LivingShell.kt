@@ -1,5 +1,7 @@
 package com.kbhatiya999.jarvis.living
 
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.draw.drawBehind
 import com.kbhatiya999.jarvis.observe
@@ -336,6 +338,10 @@ fun LivingShell(vm: JarvisViewModel) {
                     Text("Jarvis coach line, not a quote", style = LivingType.small, color = look.muted)
                 }
             }
+            // T76a, ADR-030: the circles stay high, so every screen ends above them and nothing scrolls under one. With the keyboard up
+            // they are behind it, so no room is kept then.
+            val typingUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+            val orbRoom = if (BARE && !peeking && !typingUp) orbRoom(context).coerceAtMost(maxHeight * 0.45f) else 12.dp
             // the work layer (117/1.1 keep the top mostly clear on Coach home so the persona reads large)
             val homeVeil = remember(look) {
                 Brush.verticalGradient(
@@ -360,7 +366,7 @@ fun LivingShell(vm: JarvisViewModel) {
                     }, // 92/3.25, 92/3.29, 117/1.1
             ) {
                 if (!peeking) 
-                Column(Modifier.fillMaxSize().safeDrawingPadding().padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 12.dp)) {
+                Column(Modifier.fillMaxSize().safeDrawingPadding().padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = orbRoom)) {
                     val barTitle = when {
                         route == LivingRoute.InTray -> "To sort"
                         route == LivingRoute.Review -> "Weekly look-back"
@@ -477,7 +483,7 @@ fun LivingShell(vm: JarvisViewModel) {
                 onDismiss = { paymentOpen = false },
             )
             if (sourcesOpen) SourcesPane(personaId) { sourcesOpen = false }
-            if (undoIds.isNotEmpty()) Box(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 190.dp)) {
+            if (undoIds.isNotEmpty()) Box(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = orbRoom)) {
                 // 144/3.1 the button says what it takes back
                 val one = changes.firstOrNull { it.id == undoIds.first() }
                 val what = if (undoIds.size > 1) "${undoIds.size} changes" else one?.let { com.kbhatiya999.jarvis.core.memory.local.PhoneChangeText.describe(it) { at -> com.kbhatiya999.jarvis.PhoneClock.describe(at) }.take(48) }.orEmpty()
@@ -503,7 +509,7 @@ fun LivingShell(vm: JarvisViewModel) {
                         if (OneJarvis.chat?.let { it.sendText(clean); true } != true && !ActiveModeService.say(clean)) vm.sendText(clean)
                     }
                 }
-                Box(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(start = 18.dp, end = 18.dp, bottom = 190.dp)) {
+                Box(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(start = 18.dp, end = 18.dp, bottom = orbRoom)) {
                     Column(Modifier.clip(RoundedCornerShape(24.dp)).background(look.sheet).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(c.question, style = LivingType.body, color = look.text)
                         if (c.why.isNotBlank()) Text(c.why, style = LivingType.small, color = look.muted)

@@ -821,7 +821,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t76a"></a>
 **T76a · The round buttons cover nothing** · M · F9, F16
-- Status: not built: a bottom strip conflicts with the owner's earlier request for high circles; needs the owner (145/40.6).
+- Status: built the ADR-030 way (circles stay high, screens end above them), compiled, not tried (145/40.13). The bottom strip below is replaced.
 - Human: yes
 - **You notice:** you can read and tap everything.
 - Do: give the two circles their own strip at the bottom that screens and sheets end above (`living/LivingShell.kt`, `ThumbOrb.kt`,

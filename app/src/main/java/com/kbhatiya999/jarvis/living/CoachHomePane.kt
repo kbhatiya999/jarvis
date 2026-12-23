@@ -307,7 +307,7 @@ fun CoachHomePane(
         }
 
         // Keep content clear of the floating orb at the bottom right.
-        Spacer(Modifier.height(ORB_LIFT + ORB + 12.dp))
+        Spacer(Modifier.height(4.dp)) // T76a the shell keeps the room for the circles
     }
     }
 }
