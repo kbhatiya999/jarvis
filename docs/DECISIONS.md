@@ -240,3 +240,8 @@ The owner said "human is my proxy" when asked to approve the redesign (T74-T100)
 7. Tag item, order projects, copy a project's layout and write a team guide leave the screens. If in doubt, hide rather than delete; no data is deleted.
 
 All reversible. Not covered: tests, installs, pushes, releases, deleting data, phone or account steps.
+
+## ADR-030 · The round button stays high, decided by proxy (2026-12-24)
+
+T76a asked for a bottom strip; the owner had asked for the circle higher up, clear of the thumb. The owner said "human is my proxy"; the `human` agent chose: keep it high, and every screen leaves room so it never sits on text or a button, scrolled lists included. This replaces T76a's bottom strip. Covering words again counts as broken.
+
