@@ -289,6 +289,13 @@ The circle's arc, Show all and the trail use: **Today** (Today, To do, Waiting f
 old) and **Jarvis** (Home, Talk, Ask, Settings, Payment mode, Sources). These replace the method names in §1a and §2 where they differ. Spoken old
 names still work. Help and notifications say **Hand over**, never a tab.
 
+### 9k. Daily paths (`145/40.8`, T80, T90, T95, T99)
+
+- Today shows up to three to-dos with no date under the timed things, with **See all**; "Nothing scheduled" only when there are none.
+- Checking a change is **Yes**, **Change**, **No** (with Undo).
+- A reminder's "not now" says when it comes back: in 15 minutes (shown as the time), this evening, tomorrow 9 am. Calm, not red.
+- To do has one-tap chips: Everything, Five minutes, At home, Out, and your own places. Something with no place or length still shows.
+
 ### 10a. Full-screen persona media (owner, 2026-12-14; not built yet, the code must leave room for it)
 
 - **Every persona, Default Jarvis included, can fill the whole screen** behind the work with its own moving media: video, animated GIF

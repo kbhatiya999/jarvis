@@ -132,16 +132,15 @@ class FullScreenPersonaAlertActivity : ComponentActivity() {
                                     )
                                     finish()
                                 }
-                                AppButton("Not now", ButtonKind.Danger) {
-                                    jarvis.agent.timedReminders.armForStep(
-                                        intent.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() } ?: headline,
-                                        System.currentTimeMillis() + 15 * 60_000L,
-                                        null,
-                                        "stage-snooze",
-                                    )
-                                    getSystemService(NotificationManager::class.java).cancel(AndroidProactive.NOTE_TALK)
-                                    Toast.makeText(this@FullScreenPersonaAlertActivity, "I will ask again in 15 minutes", Toast.LENGTH_SHORT).show()
-                                    finish()
+                                comeBack(System.currentTimeMillis()).forEach { (label, at) ->
+                                    AppButton(label, ButtonKind.Secondary) {
+                                        jarvis.agent.timedReminders.armForStep(
+                                            intent.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() } ?: headline, at, null, "stage-snooze",
+                                        )
+                                        getSystemService(NotificationManager::class.java).cancel(AndroidProactive.NOTE_TALK)
+                                        Toast.makeText(this@FullScreenPersonaAlertActivity, "Not now: $label", Toast.LENGTH_SHORT).show()
+                                        finish()
+                                    }
                                 }
                                 AppButton("Dismiss", ButtonKind.Text) {
                                     getSystemService(NotificationManager::class.java).cancel(AndroidProactive.NOTE_TALK)

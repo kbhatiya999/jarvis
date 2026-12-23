@@ -149,10 +149,18 @@ object ReminderCard {
                     later(MAX_SHOW_MS)
                 }
             }
-            button("Not now") {
-                AndroidPlatform.jarvis(context).agent.timedReminders.armForStep(title, System.currentTimeMillis() + 15 * 60_000L, null, "card-snooze")
-                dismiss()
+            // T95 not now says when it comes back, one tap each
+            val notNow = LinearLayout(context).apply { gravity = Gravity.END } // its own row: six buttons do not fit one
+            comeBack(System.currentTimeMillis()).forEach { (label, at) ->
+                notNow.addView(Button(context).apply {
+                    text = label
+                    setOnClickListener {
+                        AndroidPlatform.jarvis(context).agent.timedReminders.armForStep(title, at, null, "card-snooze")
+                        dismiss()
+                    }
+                })
             }
+            card.addView(notNow)
             button("Open") {
                 context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
                 dismiss()
@@ -238,4 +246,22 @@ object ReminderCard {
         if (speaking) Speaker.stop()
         speaking = false
     }
+}
+
+/** T95 When "not now" can bring a reminder back, each said as a time: in 15 minutes, this evening (before it has started), tomorrow morning. */
+internal fun comeBack(now: Long): List<Pair<String, Long>> {
+    fun at(daysOn: Int, hour: Int) = java.util.Calendar.getInstance().apply {
+        timeInMillis = now
+        add(java.util.Calendar.DAY_OF_MONTH, daysOn)
+        set(java.util.Calendar.HOUR_OF_DAY, hour)
+        set(java.util.Calendar.MINUTE, 0)
+        set(java.util.Calendar.SECOND, 0)
+    }.timeInMillis
+    val soon = now + 15 * 60_000L
+    val clock = java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
+    return listOfNotNull(
+        "Back at ${clock.format(java.util.Date(soon))}" to soon,
+        at(0, 18).takeIf { it > soon }?.let { "This evening" to it },
+        "Tomorrow 9 am" to at(1, 9),
+    )
 }

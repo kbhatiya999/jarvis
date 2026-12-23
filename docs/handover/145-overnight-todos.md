@@ -347,3 +347,8 @@ otherwise. Not tested or tried.
 
 Display names only, in `LivingShell.kt`, `Breadcrumb.kt`, `Pillar.plain`; page names used by code and voice are unchanged. "Gemini tab" texts say
 "Hand over". The words inside screens (T82b) are not done. Not tested or tried.
+
+### 145/40.8 Daily paths (T80, T90, T95, T99)
+
+`CalendarPane.kt` adds today's undated to-dos (the list's own order, not `NowPicker`); labels in `HandoverPane.kt` and `QueueSheet.kt`;
+`comeBack()` in `ReminderCard.kt` serves the card and the full screen; chips in `EngagePane.kt`. Not tested or tried.

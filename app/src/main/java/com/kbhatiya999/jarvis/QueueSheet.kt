@@ -114,20 +114,20 @@ fun QueueSheet(vm: JarvisViewModel, onClose: () -> Unit) {
                                 }
                                 if (r.id in held.ids) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text("Rejected", fontSize = 13.sp, color = look.red)
-                                    AppButton("Undo reject", ButtonKind.Text, compact = true) { held.ids = held.ids - r.id; queue.holdReviewReject(r.id, false) }
+                                    AppButton("Undo", ButtonKind.Text, compact = true) { held.ids = held.ids - r.id; queue.holdReviewReject(r.id, false) }
                                 } else if (r.id in goes) {
                                     Text("Goes with the rejected one", fontSize = 13.sp, color = look.red)
                                 } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    AppButton("Approve", ButtonKind.Done, compact = true) {
+                                    AppButton("Yes", ButtonKind.Done, compact = true) {
                                         scope.launch {
                                             reviewError = queue.approveReviewChange(r.id)
                                         }
                                     }
-                                    if (r.editText != null || r.editAtMs != null) AppButton("Edit", ButtonKind.Text, compact = true) {
+                                    if (r.editText != null || r.editAtMs != null) AppButton("Change", ButtonKind.Text, compact = true) {
                                         reviewError = null
                                         editing = r
                                     }
-                                    AppButton("Reject", ButtonKind.Danger, compact = true) {
+                                    AppButton("No", ButtonKind.Danger, compact = true) {
                                         reviewError = null
                                         held.ids = held.ids + r.id
                                         queue.holdReviewReject(r.id, true)

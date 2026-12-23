@@ -521,7 +521,20 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
             }
         }
 
-        val hasAny = snapshot.appointments.isNotEmpty() ||
+        // T80 today's undated to-dos, set apart from timed things: three is enough
+        val open = if (snapshot.isToday) remember(snapshot) { LivingV2.reads.engageRows().filter { it.dueMs == null } } else emptyList()
+        if (open.isNotEmpty()) Column {
+            Text("On your list, no set time", style = LivingType.small, color = look.accent)
+            open.take(3).forEach { r ->
+                Text(
+                    r.title, style = LivingType.body, color = look.text,
+                    modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { host.open(LivingRoute.Item(r.id)) }.padding(vertical = 8.dp),
+                )
+            }
+            LivingButtons { LivingButton(if (open.size > 3) "See all ${open.size}" else "See all") { host.open(LivingRoute.Engage) } }
+        }
+
+        val hasAny = open.isNotEmpty() || snapshot.appointments.isNotEmpty() ||
             snapshot.hardDeadlines.isNotEmpty() ||
             snapshot.dueTasks.isNotEmpty() ||
             snapshot.missedHardDeadlines.isNotEmpty()

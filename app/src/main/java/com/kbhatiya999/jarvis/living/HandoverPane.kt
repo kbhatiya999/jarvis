@@ -188,22 +188,22 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                                 }
                                 if (entry.id in held.ids) LivingButtons {
                                     Text("Rejected", style = LivingType.small, color = look.warn)
-                                    LivingButton("Undo reject") { held.ids = held.ids - entry.id; handover.holdReviewReject(entry.id, false) }
+                                    LivingButton("Undo") { held.ids = held.ids - entry.id; handover.holdReviewReject(entry.id, false) }
                                 } else if (entry.id in goes) {
                                     Text("Goes with the rejected one", style = LivingType.small, color = look.warn)
                                 } else LivingButtons {
-                                    LivingButton("Approve", primary = true, tone = LivingTone.GO) {
+                                    LivingButton("Yes", primary = true, tone = LivingTone.GO) {
                                         scope.launch {
                                             val err = handover.approveReviewChange(entry.id)
                                             reviewError = err
                                             if (err == null) host.note(Outcome.APPLIED)
                                         }
                                     }
-                                    if (entry.editText != null || entry.editAtMs != null) LivingButton("Edit") {
+                                    if (entry.editText != null || entry.editAtMs != null) LivingButton("Change") {
                                         reviewError = null
                                         editing = entry
                                     }
-                                    LivingButton("Reject", tone = LivingTone.DESTRUCTIVE) {
+                                    LivingButton("No", tone = LivingTone.DESTRUCTIVE) {
                                         reviewError = null
                                         held.ids = held.ids + entry.id
                                         handover.holdReviewReject(entry.id, true)

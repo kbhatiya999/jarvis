@@ -916,6 +916,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t80"></a>
 **T80 · Today never looks empty when you have things to do** · S · F3, F13
+- Status: built and compiled, not tested or tried (145/40.8).
 - Human: yes, with catch: "three is enough"
 - **You notice:** today shows your to-dos with no date, set apart from timed things.
 - Do: in `living/CalendarPane.kt` ~524, under the timed things on today only, show up to three `NowPicker` items and "See all"; say
@@ -1050,6 +1051,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t90"></a>
 **T90 · Checking a change is old, new, yes or no** · S · F4
+- Status: part built: the buttons say Yes, Change, No in the queue and Hand over; the edit dialog is unchanged (145/40.8).
 - Human: yes
 - **You notice:** what it was, what it will be, then Yes, Change, No.
 - Do: the review card in `HandoverPane.kt`, `QueueSheet.kt`, `ReviewEdit.kt`; No keeps its Undo.
@@ -1098,6 +1100,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t95"></a>
 **T95 · Reminders speak plainly** · S · F8, F15
+- Status: built on the card and full screen, compiled, not tried; the notification keeps its two buttons (145/40.8).
 - Human: yes, with catch: "let me pick when, in one tap"
 - Also: "Not now" offers a few times to come back, one tap each (in 15 minutes, this evening, tomorrow), on the card and full screen.
 - **You notice:** what it is, "Done", and "Not now, back at 3:45".
@@ -1134,6 +1137,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t99"></a>
 **T99 · "Where are you?" narrows the list** · S · F3
+- Status: built and compiled, not tested or tried (145/40.8).
 - Human: yes, with catch: "one tap, and I can ignore it"
 - Also: one tap, never asked as a question you must answer; ignoring it shows everything.
 - **You notice:** At home, Out, Five minutes, Everything.

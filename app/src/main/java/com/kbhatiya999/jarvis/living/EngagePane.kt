@@ -53,6 +53,7 @@ fun EngagePane(host: LivingHost, modifier: Modifier = Modifier) {
     val view = EngageView.entries[pages.currentPage.coerceIn(0, EngageView.entries.lastIndex)]
     val pointed = LocalPointed.current
     var context by rememberSaveable { mutableStateOf<String?>(null) }
+    var quick by rememberSaveable { mutableStateOf(false) }
     var filter by remember { mutableStateOf(EngageFilter()) }
     var filterOpen by remember { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
@@ -113,12 +114,19 @@ fun EngagePane(host: LivingHost, modifier: Modifier = Modifier) {
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        LivingFilterChip("All", selected = context == null) { context = null }
-                        contexts.forEach { c -> LivingFilterChip("@$c", selected = context == c) { context = c } }
+                        LivingFilterChip("Everything", selected = context == null && !quick) { context = null; quick = false }
+                        LivingFilterChip("Five minutes", selected = quick) { quick = !quick }
+                        contexts.filter { it != "anywhere" }.forEach { c ->
+                            LivingFilterChip(if (c == "home") "At home" else if (c == "errands") "Out" else "@$c", selected = context == c) { context = if (context == c) null else c }
+                        }
                     }
                     LivingCompactButton(if (filter.any) "≡ Filter ·" else "≡ Filter", highlighted = filter.any) { filterOpen = true }
                 }
-                val shown = rows.filter { (context == null || it.context == context) && filter.keeps(it) }
+                // T99 a chip narrows the list; something with no place or length still shows
+                val shown = rows.filter {
+                    (context == null || it.context == context || it.context == null || it.context == "anywhere") &&
+                        (!quick || (it.minutes ?: 0) <= 5) && filter.keeps(it)
+                }
                 if (shown.isEmpty()) LivingCard { Text(if (rows.isEmpty()) "No next actions. Clarify the In-Tray to make some." else "Nothing here for this context.", style = LivingType.body, color = look.muted) }
                 shown.forEach { r ->
                     Row(
