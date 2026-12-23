@@ -72,7 +72,34 @@ B passes if (proposed numbers): door right 95% or more; action right 92% (Hingli
 destructive action without confirm; no lost words; second choice 0.4 s typical and 1 s at worst in 20; reply within 3.5 s of you stopping,
 including the silence; a wrong door recovered 80% of the time.
 
+## Trial result, 2026-12-23
+
+Run with `mise run tilt:voice-trial` on `gemini-3.8-live` and `gemini-decision-2`; data in `tools/voice_trial/`. 150 typed sentences.
+
+| Setup | Right overall | Plain (80) | Hinglish (30) | Multi (20) | Destructive (20) | Typical time |
+|---|---|---|---|---|---|---|
+| A: today's 28 tools | 63% | 64% | 83% | 60% | 35% | 0.72 s |
+| B: doors, then Decision (as built) | 69% | 65% | 90% | 60% | 65% | 0.62 + 0.93 s |
+| C: doors with action lists, one call | **98%** | 98% | 100% | 95% | 100% | 0.66 s |
+| D: Decision alone on C's doors (147) | 91% | 91% | 96% | 79% | 95% | 0.66 + 0.93 s |
+
+- **B fails** its pass numbers. Its doors did not list their actions, so the door was wrong 17% of the time (C: 3%). That was unfair to B,
+  so D repeats the second choice on C's doors: still 7 points behind C, and about 0.9 s slower.
+- **C wins.** It is still eight doors, but the live model picks the action too, from lists of up to 38. The limit of 8 per choice did not
+  help here.
+- C chose no destructive action that was not asked for; B chose one.
+- The Decision model is useful as a check: when its confidence was 0.8 or more it was right 96% of the time.
+- A few calls (about 3%) got a passing 403 from Google and worked on retry. The app must retry.
+
+**Read with care:** typed, not spoken; one run; sentences and expected answers written by another AI that had read the action
+descriptions (this favours B and C over A) and not checked by a person; only the choice was scored, not the details filled in; A was
+scored by tool name, and 55 of its sentences had no direct tool.
+
 ## Still open
+
+- Whether to take C, which drops the limit of 8 per choice. The doors and their lists would still be generated from the domain's action
+  catalogue, and policy on the phone still decides confirm and review.
+- The 30 spoken sentences on the phone, now with C.
 
 - The 2-second silence makes the "low" class impossible by voice. Shorten it for short commands, or count from the end of the turn?
 - Which live model to design for.

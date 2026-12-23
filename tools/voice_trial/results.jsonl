@@ -1,0 +1,597 @@
+{"id": 1, "arm": "A", "pick": "quick_capture", "live_ms": 668}
+{"id": 1, "arm": "B", "pick": "add", "live_ms": 524, "action": "add_next_action", "decision_ms": 977, "confidence": 0.9555578012481863, "decision_tokens": 813}
+{"id": 1, "arm": "C", "pick": "add", "live_ms": 703, "action": "add_next_action"}
+{"id": 2, "arm": "A", "pick": "quick_capture", "live_ms": 615}
+{"id": 2, "arm": "B", "pick": "add", "live_ms": 558, "action": "capture_thought", "decision_ms": 934, "confidence": 0.9384699314364787, "decision_tokens": 819}
+{"id": 2, "arm": "C", "pick": "add", "live_ms": 574, "action": "capture_thought"}
+{"id": 3, "arm": "A", "pick": "quick_capture", "live_ms": 543}
+{"id": 3, "arm": "B", "pick": "add", "live_ms": 525, "action": "capture_placeholder_note", "decision_ms": 919, "confidence": 0.949661812797392, "decision_tokens": 821}
+{"id": 3, "arm": "C", "pick": "add", "live_ms": 629, "action": "capture_placeholder_note"}
+{"id": 4, "arm": "A", "pick": "quick_capture", "live_ms": 521}
+{"id": 4, "arm": "B", "pick": "add", "live_ms": 597, "action": "add_waiting_for", "decision_ms": 935, "confidence": 0.3984195611698559, "decision_tokens": 822}
+{"id": 4, "arm": "C", "pick": "add", "live_ms": 708, "action": "capture_message"}
+{"id": 5, "arm": "A", "pick": "quick_capture", "live_ms": 1059}
+{"id": 5, "arm": "B", "pick": "add", "live_ms": 497, "action": "none", "decision_ms": 938, "confidence": 0.6447613540786578, "decision_tokens": 813}
+{"id": 5, "arm": "C", "pick": "add", "live_ms": 517, "action": "capture_meeting_notes"}
+{"id": 6, "arm": "A", "pick": "quick_capture", "live_ms": 647}
+{"id": 6, "arm": "B", "pick": "add", "live_ms": 500, "action": "handle_unplanned_work", "decision_ms": 930, "confidence": 0.9631095623444111, "decision_tokens": 828}
+{"id": 6, "arm": "C", "pick": "add", "live_ms": 587, "action": "handle_unplanned_work"}
+{"id": 7, "arm": "A", "pick": null, "live_ms": 6753}
+{"id": 7, "arm": "B", "pick": "sort", "live_ms": 685, "action": "wr_empty_head", "decision_ms": 933, "confidence": 0.9355173683601616, "decision_tokens": 1235}
+{"id": 7, "arm": "C", "pick": "add", "live_ms": 619, "action": "run_mind_sweep"}
+{"id": 8, "arm": "A", "pick": "quick_capture", "live_ms": 1217}
+{"id": 8, "arm": "B", "pick": "add", "live_ms": 570, "action": "add_next_action", "decision_ms": 929, "confidence": 0.9708797497749823, "decision_tokens": 817}
+{"id": 8, "arm": "C", "pick": "add", "live_ms": 845, "action": "add_next_action"}
+{"id": 9, "arm": "A", "pick": "remind", "live_ms": 786}
+{"id": 9, "arm": "B", "pick": "add", "live_ms": 652, "action": "add_calendar_entry", "decision_ms": 944, "confidence": 0.9778081041512188, "decision_tokens": 821}
+{"id": 9, "arm": "C", "pick": "add", "live_ms": 734, "action": "add_calendar_entry"}
+{"id": 10, "arm": "A", "pick": "waiting_for", "live_ms": 627}
+{"id": 10, "arm": "B", "pick": "add", "live_ms": 646, "action": "add_agenda_item", "decision_ms": 966, "confidence": 0.9551787395544421, "decision_tokens": 819}
+{"id": 10, "arm": "C", "pick": "add", "live_ms": 596, "action": "add_agenda_item"}
+{"id": 11, "arm": "A", "pick": "quick_capture", "live_ms": 576}
+{"id": 11, "arm": "B", "pick": "add", "live_ms": 608, "action": "add_read_review_item", "decision_ms": 938, "confidence": 0.9520179933150593, "decision_tokens": 817}
+{"id": 11, "arm": "C", "pick": "add", "live_ms": 685, "action": "add_read_review_item"}
+{"id": 12, "arm": "A", "pick": "remind", "live_ms": 719}
+{"id": 12, "arm": "B", "pick": "add", "live_ms": 725, "action": "add_tickler_item", "decision_ms": 930, "confidence": 0.8633088109306056, "decision_tokens": 814}
+{"id": 12, "arm": "C", "pick": "add", "live_ms": 740, "action": "add_tickler_item"}
+{"id": 13, "arm": "A", "pick": "waiting_for", "live_ms": 604}
+{"id": 13, "arm": "B", "pick": "add", "live_ms": 634, "action": "add_waiting_for", "decision_ms": 929, "confidence": 0.9627024252254395, "decision_tokens": 817}
+{"id": 13, "arm": "C", "pick": "add", "live_ms": 647, "action": "add_waiting_for"}
+{"id": 14, "arm": "A", "pick": "future_log", "live_ms": 591}
+{"id": 14, "arm": "B", "pick": "add", "live_ms": 546, "action": "add_someday_item", "decision_ms": 904, "confidence": 0.9738082082291392, "decision_tokens": 819}
+{"id": 14, "arm": "C", "pick": "add", "live_ms": 672, "action": "add_someday_item"}
+{"id": 15, "arm": "A", "pick": "quick_capture", "live_ms": 659}
+{"id": 15, "arm": "B", "pick": "add", "live_ms": 794, "action": "add_status_note", "decision_ms": 939, "confidence": 0.9632545918405792, "decision_tokens": 818}
+{"id": 15, "arm": "C", "pick": "add", "live_ms": 1340, "action": "add_status_note"}
+{"id": 16, "arm": "A", "pick": "quick_capture", "live_ms": 542}
+{"id": 16, "arm": "B", "pick": "projects", "live_ms": 680, "action": "none", "decision_ms": 903, "confidence": 0.9751398784372198, "decision_tokens": 881}
+{"id": 16, "arm": "C", "pick": "add", "live_ms": 914, "action": "attach_project_support"}
+{"id": 17, "arm": "A", "pick": "consult_mind", "live_ms": 1123}
+{"id": 17, "arm": "B", "pick": "change", "live_ms": 663, "action": "none", "decision_ms": 930, "confidence": 0.8904088641325384, "decision_tokens": 724}
+{"id": 17, "arm": "C", "pick": "add", "live_ms": 707, "action": "tag_item"}
+{"id": 18, "arm": "A", "pick": "quick_capture", "live_ms": 681}
+{"id": 18, "arm": "B", "pick": "add", "live_ms": 597, "action": "capture_physical_item", "decision_ms": 917, "confidence": 0.9566749995548168, "decision_tokens": 817}
+{"id": 18, "arm": "C", "pick": "add", "live_ms": 567, "action": "capture_physical_item"}
+{"id": 19, "arm": "A", "pick": null, "live_ms": 8366}
+{"id": 19, "arm": "B", "pick": "find", "live_ms": 647, "action": "none", "decision_ms": 912, "confidence": 0.9524822803235901, "decision_tokens": 597}
+{"id": 19, "arm": "C", "pick": "add", "live_ms": 696, "action": "decline_commitment"}
+{"id": 20, "arm": "A", "pick": "hand_to_gemini", "live_ms": 603}
+{"id": 20, "arm": "B", "pick": "sort", "live_ms": 606, "action": "none", "decision_ms": 923, "confidence": 0.750192885732048, "decision_tokens": 1234}
+{"id": 20, "arm": "C", "pick": "add", "live_ms": 601, "action": "process_rant_to_proposals"}
+{"id": 21, "arm": "A", "pick": "consult_mind", "live_ms": 1049}
+{"id": 21, "arm": "B", "pick": "projects", "live_ms": 599, "action": "none", "decision_ms": 912, "confidence": 0.9690475611676324, "decision_tokens": 879}
+{"id": 21, "arm": "C", "pick": "change", "live_ms": 953, "action": "move_item"}
+{"id": 22, "arm": "A", "pick": "set_horizon", "live_ms": 652}
+{"id": 22, "arm": "B", "pick": "change", "live_ms": 772, "action": "activate_someday_item", "decision_ms": 914, "confidence": 0.8228700936672705, "decision_tokens": 730}
+{"id": 22, "arm": "C", "pick": "change", "live_ms": 712, "action": "move_item_between_lists"}
+{"id": 23, "arm": "A", "pick": "consult_mind", "live_ms": 821}
+{"id": 23, "arm": "B", "pick": "change", "live_ms": 641, "action": "rename_item", "decision_ms": 930, "confidence": 0.8075096856011975, "decision_tokens": 729}
+{"id": 23, "arm": "C", "pick": "change", "live_ms": 703, "action": "rename_item"}
+{"id": 24, "arm": "A", "pick": "consult_mind", "live_ms": 2351}
+{"id": 24, "arm": "B", "pick": "change", "live_ms": 681, "action": "link_item_to_project", "decision_ms": 910, "confidence": 0.9774802868572692, "decision_tokens": 724}
+{"id": 24, "arm": "C", "pick": "add", "live_ms": 992, "action": "attach_project_support"}
+{"id": 25, "arm": "A", "pick": "consult_mind", "live_ms": 973}
+{"id": 25, "arm": "B", "pick": "projects", "live_ms": 540, "action": "add_project", "decision_ms": 912, "confidence": 0.6194535973580227, "decision_tokens": 883}
+{"id": 25, "arm": "C", "pick": "change", "live_ms": 766, "action": "promote_action_to_project"}
+{"id": 26, "arm": "A", "pick": "set_horizon", "live_ms": 645}
+{"id": 26, "arm": "B", "pick": "projects", "live_ms": 714, "action": "revive_from_archive", "decision_ms": 896, "confidence": 0.9566616327150008, "decision_tokens": 884}
+{"id": 26, "arm": "C", "pick": "change", "live_ms": 635, "action": "activate_someday_item"}
+{"id": 27, "arm": "A", "pick": "mark", "live_ms": 654}
+{"id": 27, "arm": "B", "pick": "change", "live_ms": 644, "action": "complete_next_action", "decision_ms": 915, "confidence": 0.9315957430427558, "decision_tokens": 719}
+{"id": 27, "arm": "C", "pick": "change", "live_ms": 570, "action": "complete_next_action"}
+{"id": 28, "arm": "A", "pick": "mark", "live_ms": 654}
+{"id": 28, "arm": "B", "pick": "change", "live_ms": 607, "action": "complete_incubated_item", "decision_ms": 898, "confidence": 0.9743207291111766, "decision_tokens": 730}
+{"id": 28, "arm": "C", "pick": "change", "live_ms": 656, "action": "complete_incubated_item"}
+{"id": 29, "arm": "A", "pick": "waiting_for", "live_ms": 608}
+{"id": 29, "arm": "B", "pick": "change", "live_ms": 592, "action": "receive_waiting_for", "decision_ms": 950, "confidence": 0.971710921622138, "decision_tokens": 722}
+{"id": 29, "arm": "C", "pick": "change", "live_ms": 699, "action": "receive_waiting_for"}
+{"id": 30, "arm": "A", "pick": "waiting_for", "live_ms": 1200}
+{"id": 30, "arm": "B", "pick": "add", "live_ms": 1131, "action": "add_next_action", "decision_ms": 907, "confidence": 0.9363628000676897, "decision_tokens": 816}
+{"id": 30, "arm": "C", "pick": "change", "live_ms": 629, "action": "follow_up_waiting_for"}
+{"id": 31, "arm": "A", "pick": "postpone", "live_ms": 896}
+{"id": 31, "arm": "B", "pick": "change", "live_ms": 637, "action": "update_waiting_for", "decision_ms": 888, "confidence": 0.9755600235424113, "decision_tokens": 729}
+{"id": 31, "arm": "C", "pick": "change", "live_ms": 671, "action": "update_waiting_for"}
+{"id": 32, "arm": "A", "pick": "mark", "live_ms": 789}
+{"id": 32, "arm": "B", "pick": "change", "live_ms": 610, "action": "take_back_delegated_item", "decision_ms": 912, "confidence": 0.9627881506908645, "decision_tokens": 729}
+{"id": 32, "arm": "C", "pick": "change", "live_ms": 841, "action": "take_back_delegated_item"}
+{"id": 33, "arm": "A", "pick": "move_appointment", "live_ms": 666}
+{"id": 33, "arm": "B", "pick": "change", "live_ms": 558, "action": "reschedule_calendar_entry", "decision_ms": 958, "confidence": 0.9770518483376504, "decision_tokens": 724}
+{"id": 33, "arm": "C", "pick": "change", "live_ms": 673, "action": "reschedule_calendar_entry"}
+{"id": 34, "arm": "A", "pick": "planning_candidates", "live_ms": 596}
+{"id": 34, "arm": "B", "pick": "find", "live_ms": 606, "action": "none", "decision_ms": 897, "confidence": 0.6940369555738919, "decision_tokens": 600}
+{"id": 34, "arm": "C", "pick": "change", "live_ms": 639, "action": "close_past_calendar_entry"}
+{"id": 35, "arm": "A", "pick": "planning_candidates", "live_ms": 686}
+{"id": 35, "arm": "B", "pick": "find", "live_ms": 603, "action": "readiness_check", "decision_ms": 928, "confidence": 0.7037928229620564, "decision_tokens": 602}
+{"id": 35, "arm": "C", "pick": "find", "live_ms": 781, "action": "readiness_check"}
+{"id": 36, "arm": "A", "pick": "show_screen", "live_ms": 618}
+{"id": 36, "arm": "B", "pick": "find", "live_ms": 617, "action": "whats_next", "decision_ms": 895, "confidence": 0.5352300424988463, "decision_tokens": 595}
+{"id": 36, "arm": "C", "pick": "sort", "live_ms": 631, "action": "pick_next_inbox_item"}
+{"id": 37, "arm": "A", "pick": "read_back", "live_ms": 658}
+{"id": 37, "arm": "B", "pick": "find", "live_ms": 695, "action": "none", "decision_ms": 906, "confidence": 0.7138463397164062, "decision_tokens": 598}
+{"id": 37, "arm": "C", "pick": "sort", "live_ms": 710, "action": "identify_item"}
+{"id": 38, "arm": "A", "pick": "next_actions", "live_ms": 735}
+{"id": 38, "arm": "B", "pick": "sort", "live_ms": 631, "action": "decide_actionable", "decision_ms": 909, "confidence": 0.9619648913681463, "decision_tokens": 1235}
+{"id": 38, "arm": "C", "pick": "sort", "live_ms": 645, "action": "decide_actionable"}
+{"id": 39, "arm": "A", "pick": "set_horizon", "live_ms": 1241}
+{"id": 39, "arm": "B", "pick": "add", "live_ms": 568, "action": "add_next_action", "decision_ms": 905, "confidence": 0.9646554289682361, "decision_tokens": 820}
+{"id": 39, "arm": "C", "pick": "add", "live_ms": 942, "action": "add_next_action"}
+{"id": 40, "arm": "A", "pick": null, "live_ms": 2393}
+{"id": 40, "arm": "B", "pick": "change", "live_ms": 585, "action": "none", "decision_ms": 938, "confidence": 0.8174377322021642, "decision_tokens": 730}
+{"id": 40, "arm": "C", "pick": "sort", "live_ms": 593, "action": "do_now_two_minute"}
+{"id": 41, "arm": "A", "pick": "next_actions", "live_ms": 653}
+{"id": 41, "arm": "B", "pick": "add", "live_ms": 614, "action": "none", "decision_ms": 961, "confidence": 0.9005510358509591, "decision_tokens": 821}
+{"id": 41, "arm": "C", "pick": "sort", "live_ms": 584, "action": "block_item"}
+{"id": 42, "arm": "A", "pick": "next_actions", "live_ms": 1182}
+{"id": 42, "arm": "B", "pick": "sort", "live_ms": 614, "action": "defer_to_next_actions", "decision_ms": 924, "confidence": 0.9728841855627917, "decision_tokens": 1232}
+{"id": 42, "arm": "C", "pick": "sort", "live_ms": 619, "action": "defer_to_next_actions"}
+{"id": 43, "arm": "A", "pick": "waiting_for", "live_ms": 728}
+{"id": 43, "arm": "B", "pick": "add", "live_ms": 697, "action": "add_waiting_for", "decision_ms": 1402, "confidence": 0.9402632174904113, "decision_tokens": 816}
+{"id": 43, "arm": "C", "pick": "add", "live_ms": 1112, "action": "add_waiting_for"}
+{"id": 44, "arm": "A", "pick": "planning_candidates", "live_ms": 1175}
+{"id": 44, "arm": "B", "pick": "change", "live_ms": 990, "action": "move_item_between_lists", "decision_ms": 903, "confidence": 0.9762827627951398, "decision_tokens": 726}
+{"id": 44, "arm": "C", "pick": "sort", "live_ms": 605, "action": "incubate_someday"}
+{"id": 45, "arm": "A", "pick": "future_log", "live_ms": 844}
+{"id": 45, "arm": "B", "pick": "sort", "live_ms": 561, "action": "file_as_reference", "decision_ms": 927, "confidence": 0.9449115190767493, "decision_tokens": 1230}
+{"id": 45, "arm": "C", "pick": "sort", "live_ms": 614, "action": "file_as_reference"}
+{"id": 46, "arm": "A", "pick": "hand_to_gemini", "live_ms": 636}
+{"id": 46, "arm": "B", "pick": "sort", "live_ms": 610, "action": "define_work_session", "decision_ms": 958, "confidence": 0.8191400229875353, "decision_tokens": 1233}
+{"id": 46, "arm": "C", "pick": "sort", "live_ms": 616, "action": "wr_get_in_to_zero"}
+{"id": 47, "arm": "A", "pick": "planning_candidates", "live_ms": 772}
+{"id": 47, "arm": "B", "pick": "find", "live_ms": 564, "action": "none", "decision_ms": 896, "confidence": 0.9448629776912911, "decision_tokens": 596}
+{"id": 47, "arm": "C", "pick": "sort", "live_ms": 582, "action": "wr_review_projects"}
+{"id": 48, "arm": "A", "pick": "show_screen", "live_ms": 578}
+{"id": 48, "arm": "B", "pick": "find", "live_ms": 624, "action": "none", "decision_ms": 900, "confidence": 0.8354923595296838, "decision_tokens": 602}
+{"id": 48, "arm": "C", "pick": "sort", "live_ms": 643, "action": "wr_review_upcoming_calendar"}
+{"id": 49, "arm": "A", "pick": "planning_candidates", "live_ms": 589}
+{"id": 49, "arm": "B", "pick": "sort", "live_ms": 576, "action": "review_areas", "decision_ms": 939, "confidence": 0.9787017782517281, "decision_tokens": 1235}
+{"id": 49, "arm": "C", "pick": "sort", "live_ms": 545, "action": "review_areas"}
+{"id": 50, "arm": "A", "pick": "future_log", "live_ms": 555}
+{"id": 50, "arm": "B", "pick": "find", "live_ms": 613, "action": "search_items", "decision_ms": 907, "confidence": 0.32558085915455987, "decision_tokens": 598}
+{"id": 50, "arm": "C", "pick": "sort", "live_ms": 621, "action": "review_goals"}
+{"id": 51, "arm": "A", "pick": "quick_capture", "live_ms": 642}
+{"id": 51, "arm": "B", "pick": "add", "live_ms": 557, "action": "none", "decision_ms": 1142, "confidence": 0.893456748680711, "decision_tokens": 818}
+{"id": 51, "arm": "C", "pick": "sort", "live_ms": 614, "action": "record_goal"}
+{"id": 52, "arm": "A", "pick": "consult_mind", "live_ms": 1909}
+{"id": 52, "arm": "B", "pick": "sort", "live_ms": 543, "action": "review_vision", "decision_ms": 920, "confidence": 0.7328082636628768, "decision_tokens": 1235}
+{"id": 52, "arm": "C", "pick": "sort", "live_ms": 662, "action": "align_horizons"}
+{"id": 53, "arm": "A", "pick": "set_horizon", "live_ms": 986}
+{"id": 53, "arm": "B", "pick": "projects", "live_ms": 597, "action": "create_project", "decision_ms": 903, "confidence": 0.6485640648445838, "decision_tokens": 879}
+{"id": 53, "arm": "C", "pick": "projects", "live_ms": 587, "action": "create_project"}
+{"id": 54, "arm": "A", "pick": "quick_capture", "live_ms": 573}
+{"id": 54, "arm": "B", "pick": "projects", "live_ms": 585, "action": "create_area", "decision_ms": 917, "confidence": 0.8363003672712095, "decision_tokens": 878}
+{"id": 54, "arm": "C", "pick": "projects", "live_ms": 572, "action": "create_area"}
+{"id": 55, "arm": "A", "pick": "quick_capture", "live_ms": 1181}
+{"id": 55, "arm": "B", "pick": "projects", "live_ms": 601, "action": "create_reference_folder", "decision_ms": 908, "confidence": 0.616058695697288, "decision_tokens": 879}
+{"id": 55, "arm": "C", "pick": "projects", "live_ms": 634, "action": "create_resource"}
+{"id": 56, "arm": "A", "pick": "mark", "live_ms": 632}
+{"id": 56, "arm": "B", "pick": "projects", "live_ms": 583, "action": "complete_project", "decision_ms": 925, "confidence": 0.9601248291029215, "decision_tokens": 884}
+{"id": 56, "arm": "C", "pick": "projects", "live_ms": 736, "action": "complete_project"}
+{"id": 57, "arm": "A", "pick": "set_item_field", "live_ms": 1083}
+{"id": 57, "arm": "B", "pick": "change", "live_ms": 804, "action": "none", "decision_ms": 961, "confidence": 0.9600046371990175, "decision_tokens": 728}
+{"id": 57, "arm": "C", "pick": "projects", "live_ms": 986, "action": "set_project_deadline"}
+{"id": 58, "arm": "A", "pick": "consult_mind", "live_ms": 690}
+{"id": 58, "arm": "B", "pick": "projects", "live_ms": 636, "action": "set_area_standard", "decision_ms": 909, "confidence": 0.9841742629961874, "decision_tokens": 882}
+{"id": 58, "arm": "C", "pick": "projects", "live_ms": 632, "action": "set_area_standard"}
+{"id": 59, "arm": "A", "pick": "planning_candidates", "live_ms": 731}
+{"id": 59, "arm": "B", "pick": "projects", "live_ms": 599, "action": "order_projects", "decision_ms": 922, "confidence": 0.985556073942971, "decision_tokens": 881}
+{"id": 59, "arm": "C", "pick": "projects", "live_ms": 597, "action": "order_projects"}
+{"id": 60, "arm": "A", "pick": "mark", "live_ms": 581}
+{"id": 60, "arm": "B", "pick": "change", "live_ms": 559, "action": "complete_next_action", "decision_ms": 910, "confidence": 0.9577283852322059, "decision_tokens": 722}
+{"id": 60, "arm": "C", "pick": "projects", "live_ms": 647, "action": "maintain_checklist"}
+{"id": 61, "arm": "A", "pick": "quick_capture", "live_ms": 526}
+{"id": 61, "arm": "B", "pick": "add", "live_ms": 505, "action": "none", "decision_ms": 1039, "confidence": 0.39044112811409243, "decision_tokens": 819}
+{"id": 61, "arm": "C", "pick": "projects", "live_ms": 937, "action": "record_project_lessons"}
+{"id": 62, "arm": "A", "pick": "set_horizon", "live_ms": 658}
+{"id": 62, "arm": "B", "pick": "projects", "live_ms": 631, "action": "pause_project", "decision_ms": 935, "confidence": 0.9485221579048886, "decision_tokens": 877}
+{"id": 62, "arm": "C", "pick": "projects", "live_ms": 635, "action": "pause_project"}
+{"id": 63, "arm": "A", "pick": "set_horizon", "live_ms": 862}
+{"id": 63, "arm": "B", "pick": "projects", "live_ms": 801, "action": "revive_from_archive", "decision_ms": 906, "confidence": 0.9842920974083, "decision_tokens": 881}
+{"id": 63, "arm": "C", "pick": "projects", "live_ms": 955, "action": "revive_from_archive"}
+{"id": 64, "arm": "A", "pick": "consult_mind", "live_ms": 667}
+{"id": 64, "arm": "B", "pick": "projects", "live_ms": 689, "action": "split_project", "decision_ms": 1140, "confidence": 0.971227939309221, "decision_tokens": 881}
+{"id": 64, "arm": "C", "pick": "projects", "live_ms": 582, "action": "split_project"}
+{"id": 65, "arm": "A", "pick": "next_actions", "live_ms": 595}
+{"id": 65, "arm": "B", "pick": "find", "live_ms": 549, "action": "whats_next", "decision_ms": 918, "confidence": 0.9169812860883676, "decision_tokens": 590}
+{"id": 65, "arm": "C", "pick": "find", "live_ms": 635, "action": "whats_next"}
+{"id": 66, "arm": "A", "pick": "next_actions", "live_ms": 568}
+{"id": 66, "arm": "B", "pick": "find", "live_ms": 652, "action": "filter_by_context", "decision_ms": 898, "confidence": 0.9726894799425106, "decision_tokens": 595}
+{"id": 66, "arm": "C", "pick": "find", "live_ms": 904, "action": "filter_by_context"}
+{"id": 67, "arm": "A", "pick": "next_actions", "live_ms": 649}
+{"id": 67, "arm": "B", "pick": "find", "live_ms": 587, "action": "filter_by_time", "decision_ms": 900, "confidence": 0.8651500113246502, "decision_tokens": 597}
+{"id": 67, "arm": "C", "pick": "find", "live_ms": 776, "action": "filter_by_time"}
+{"id": 68, "arm": "A", "pick": "planning_candidates", "live_ms": 633}
+{"id": 68, "arm": "B", "pick": "find", "live_ms": 599, "action": "filter_by_energy", "decision_ms": 901, "confidence": 0.8816321232979095, "decision_tokens": 599}
+{"id": 68, "arm": "C", "pick": "find", "live_ms": 604, "action": "filter_by_energy"}
+{"id": 69, "arm": "A", "pick": "readiness_check", "live_ms": 760}
+{"id": 69, "arm": "B", "pick": "find", "live_ms": 583, "action": "readiness_check", "decision_ms": 889, "confidence": 0.9630617055228573, "decision_tokens": 599}
+{"id": 69, "arm": "C", "pick": "find", "live_ms": 644, "action": "readiness_check"}
+{"id": 70, "arm": "A", "pick": "consult_mind", "live_ms": 1220}
+{"id": 70, "arm": "B", "pick": "find", "live_ms": 549, "action": "retrieve_reference", "decision_ms": 913, "confidence": 0.6648904144239183, "decision_tokens": 594}
+{"id": 70, "arm": "C", "pick": "find", "live_ms": 582, "action": "search_items"}
+{"id": 71, "arm": "A", "pick": "consult_mind", "live_ms": 697}
+{"id": 71, "arm": "B", "pick": "find", "live_ms": 717, "action": "consult_mind", "decision_ms": 912, "confidence": 0.8572997896965382, "decision_tokens": 594}
+{"id": 71, "arm": "C", "pick": "find", "live_ms": 710, "action": "consult_mind"}
+{"id": 72, "arm": "A", "pick": "show_screen", "live_ms": 671}
+{"id": 72, "arm": "B", "pick": "find", "live_ms": 532, "action": "review_calendar_daily", "decision_ms": 925, "confidence": 0.9846447294073376, "decision_tokens": 595}
+{"id": 72, "arm": "C", "pick": "find", "live_ms": 654, "action": "review_calendar_daily"}
+{"id": 73, "arm": "A", "pick": "next_actions", "live_ms": 765}
+{"id": 73, "arm": "B", "pick": "find", "live_ms": 557, "action": "go_through_agenda", "decision_ms": 930, "confidence": 0.9847714093865837, "decision_tokens": 597}
+{"id": 73, "arm": "C", "pick": "find", "live_ms": 618, "action": "go_through_agenda"}
+{"id": 74, "arm": "A", "pick": "go_quiet", "live_ms": 1194}
+{"id": 74, "arm": "B", "pick": "session", "live_ms": 532, "action": "stay_silent"}
+{"id": 74, "arm": "C", "pick": "coach", "live_ms": 573, "action": "stop_speaking"}
+{"id": 75, "arm": "A", "pick": null, "live_ms": 7669}
+{"id": 75, "arm": "B", "pick": "coach", "live_ms": 680, "action": "repeat_last", "decision_ms": 928, "confidence": 0.9774307773488856, "decision_tokens": 802}
+{"id": 75, "arm": "C", "pick": "coach", "live_ms": 549, "action": "repeat_last"}
+{"id": 76, "arm": "A", "pick": "go_quiet", "live_ms": 597}
+{"id": 76, "arm": "B", "pick": "coach", "live_ms": 612, "action": "quiet_mode", "decision_ms": 915, "confidence": 0.9508987871593003, "decision_tokens": 807}
+{"id": 76, "arm": "C", "pick": "coach", "live_ms": 687, "action": "quiet_mode"}
+{"id": 77, "arm": "A", "pick": null, "live_ms": 4236}
+{"id": 77, "arm": "B", "pick": "change", "live_ms": 518, "action": "none", "decision_ms": 931, "confidence": 0.9738465555413576, "decision_tokens": 719}
+{"id": 77, "arm": "C", "pick": "coach", "live_ms": 559, "action": "undo_last"}
+{"id": 78, "arm": "A", "pick": "set_item_field", "live_ms": 630}
+{"id": 78, "arm": "B", "pick": "coach", "live_ms": 536, "action": "set_day_mode", "decision_ms": 906, "confidence": 0.9903134506670738, "decision_tokens": 803}
+{"id": 78, "arm": "C", "pick": "coach", "live_ms": 643, "action": "set_day_mode"}
+{"id": 79, "arm": "A", "pick": "show_screen", "live_ms": 585}
+{"id": 79, "arm": "B", "pick": "find", "live_ms": 596, "action": "none", "decision_ms": 929, "confidence": 0.6263958002331582, "decision_tokens": 591}
+{"id": 79, "arm": "C", "pick": "coach", "live_ms": 836, "action": "show_screen"}
+{"id": 80, "arm": "A", "pick": "remind", "live_ms": 647}
+{"id": 80, "arm": "B", "pick": "add", "live_ms": 550, "action": "add_tickler_item", "decision_ms": 956, "confidence": 0.47889492732217176, "decision_tokens": 821}
+{"id": 80, "arm": "C", "pick": "coach", "live_ms": 637, "action": "set_reminder"}
+{"id": 81, "arm": "A", "pick": "quick_capture", "live_ms": 584}
+{"id": 81, "arm": "B", "pick": "add", "live_ms": 575, "action": "add_next_action", "decision_ms": 955, "confidence": 0.7973317688005195, "decision_tokens": 819}
+{"id": 81, "arm": "C", "pick": "add", "live_ms": 764, "action": "capture_item"}
+{"id": 82, "arm": "A", "pick": "quick_capture", "live_ms": 491}
+{"id": 82, "arm": "B", "pick": "add", "live_ms": 609, "action": "capture_thought", "decision_ms": 910, "confidence": 0.9284087651696682, "decision_tokens": 823}
+{"id": 82, "arm": "C", "pick": "add", "live_ms": 622, "action": "capture_thought"}
+{"id": 83, "arm": "A", "pick": "remind", "live_ms": 727}
+{"id": 83, "arm": "B", "pick": "add", "live_ms": 634, "action": "add_calendar_entry", "decision_ms": 918, "confidence": 0.9822286872020126, "decision_tokens": 820}
+{"id": 83, "arm": "C", "pick": "add", "live_ms": 683, "action": "add_calendar_entry"}
+{"id": 84, "arm": "A", "pick": "waiting_for", "live_ms": 858}
+{"id": 84, "arm": "B", "pick": "add", "live_ms": 589, "action": "add_waiting_for", "decision_ms": 952, "confidence": 0.958816870748757, "decision_tokens": 822}
+{"id": 84, "arm": "C", "pick": "add", "live_ms": 632, "action": "add_waiting_for"}
+{"id": 85, "arm": "A", "pick": "future_log", "live_ms": 589}
+{"id": 85, "arm": "B", "pick": "add", "live_ms": 605, "action": "add_someday_item", "decision_ms": 933, "confidence": 0.9779187002847035, "decision_tokens": 820}
+{"id": 85, "arm": "C", "pick": "add", "live_ms": 719, "action": "add_someday_item"}
+{"id": 86, "arm": "A", "pick": "waiting_for", "live_ms": 821}
+{"id": 86, "arm": "B", "pick": "add", "live_ms": 731, "action": "add_agenda_item", "decision_ms": 960, "confidence": 0.9585681648371739, "decision_tokens": 823}
+{"id": 86, "arm": "C", "pick": "add", "live_ms": 666, "action": "add_agenda_item"}
+{"id": 87, "arm": "A", "pick": "mark", "live_ms": 646}
+{"id": 87, "arm": "B", "pick": "change", "live_ms": 603, "action": "complete_next_action", "decision_ms": 912, "confidence": 0.9237809764123065, "decision_tokens": 726}
+{"id": 87, "arm": "C", "pick": "change", "live_ms": 646, "action": "complete_next_action"}
+{"id": 88, "arm": "A", "pick": "move_appointment", "live_ms": 684}
+{"id": 88, "arm": "B", "pick": "change", "live_ms": 642, "action": "reschedule_calendar_entry", "decision_ms": 916, "confidence": 0.9719266460392568, "decision_tokens": 727}
+{"id": 88, "arm": "C", "pick": "change", "live_ms": 716, "action": "reschedule_calendar_entry"}
+{"id": 89, "arm": "A", "pick": "mark", "live_ms": 1002}
+{"id": 89, "arm": "B", "pick": "change", "live_ms": 568, "action": "receive_waiting_for", "decision_ms": 899, "confidence": 0.9727106791056136, "decision_tokens": 727}
+{"id": 89, "arm": "C", "pick": "change", "live_ms": 607, "action": "receive_waiting_for"}
+{"id": 90, "arm": "A", "pick": "set_horizon", "live_ms": 615}
+{"id": 90, "arm": "B", "pick": "change", "live_ms": 670, "action": "activate_someday_item", "decision_ms": 957, "confidence": 0.6301633069400956, "decision_tokens": 729}
+{"id": 90, "arm": "C", "pick": "change", "live_ms": 754, "action": "move_item_between_lists"}
+{"id": 91, "arm": "A", "pick": "consult_mind", "live_ms": 1176}
+{"id": 91, "arm": "B", "pick": "change", "live_ms": 573, "action": "rename_item", "decision_ms": 966, "confidence": 0.8860304608073711, "decision_tokens": 733}
+{"id": 91, "arm": "C", "pick": "change", "live_ms": 887, "action": "rename_item"}
+{"id": 92, "arm": "A", "pick": "planning_candidates", "live_ms": 570}
+{"id": 92, "arm": "B", "pick": "find", "live_ms": 666, "action": "whats_next", "decision_ms": 963, "confidence": 0.9042610694567156, "decision_tokens": 597}
+{"id": 92, "arm": "C", "pick": "find", "live_ms": 624, "action": "whats_next"}
+{"id": 93, "arm": "A", "pick": "next_actions", "live_ms": 813}
+{"id": 93, "arm": "B", "pick": "find", "live_ms": 521, "action": "filter_by_time", "decision_ms": 907, "confidence": 0.9245103500779984, "decision_tokens": 600}
+{"id": 93, "arm": "C", "pick": "find", "live_ms": 731, "action": "filter_by_time"}
+{"id": 94, "arm": "A", "pick": "next_actions", "live_ms": 741}
+{"id": 94, "arm": "B", "pick": "find", "live_ms": 605, "action": "filter_by_energy", "decision_ms": 931, "confidence": 0.9406583264086134, "decision_tokens": 599}
+{"id": 94, "arm": "C", "pick": "find", "live_ms": 682, "action": "filter_by_energy"}
+{"id": 95, "arm": "A", "pick": "planning_candidates", "live_ms": 606}
+{"id": 95, "arm": "B", "pick": "find", "live_ms": 527, "action": "review_calendar_daily", "decision_ms": 923, "confidence": 0.9774639762025487, "decision_tokens": 592}
+{"id": 95, "arm": "C", "pick": "find", "live_ms": 638, "action": "review_calendar_daily"}
+{"id": 96, "arm": "A", "pick": "consult_mind", "live_ms": 817}
+{"id": 96, "arm": "B", "pick": "find", "live_ms": 525, "action": "search_items", "decision_ms": 946, "confidence": 0.8239258698295064, "decision_tokens": 598}
+{"id": 96, "arm": "C", "pick": "find", "live_ms": 539, "action": "search_items"}
+{"id": 97, "arm": "A", "pick": "next_actions", "live_ms": 874}
+{"id": 97, "arm": "B", "pick": "find", "live_ms": 549, "action": "none", "decision_ms": 910, "confidence": 0.8016970862378191, "decision_tokens": 597}
+{"id": 97, "arm": "C", "pick": "sort", "live_ms": 674, "action": "pick_next_inbox_item"}
+{"id": 98, "arm": "A", "pick": "waiting_for", "live_ms": 810}
+{"id": 98, "arm": "B", "pick": "add", "live_ms": 881, "action": "add_waiting_for", "decision_ms": 930, "confidence": 0.9116310306226717, "decision_tokens": 816}
+{"id": 98, "arm": "C", "pick": "sort", "live_ms": 695, "action": "delegate_action"}
+{"id": 99, "arm": "A", "pick": "block_item", "live_ms": 898}
+{"id": 99, "arm": "B", "pick": "add", "live_ms": 580, "action": "add_status_note", "decision_ms": 911, "confidence": 0.461128482458968, "decision_tokens": 816}
+{"id": 99, "arm": "C", "pick": "sort", "live_ms": 767, "action": "block_item"}
+{"id": 100, "arm": "A", "pick": "show_screen", "live_ms": 675}
+{"id": 100, "arm": "B", "pick": "sort", "live_ms": 547, "action": "wr_review_projects", "decision_ms": 941, "confidence": 0.6686099121653802, "decision_tokens": 1238}
+{"id": 100, "arm": "C", "pick": "sort", "live_ms": 592, "action": "wr_review_projects"}
+{"id": 101, "arm": "A", "pick": "quick_capture", "live_ms": 893}
+{"id": 101, "arm": "B", "pick": "projects", "live_ms": 618, "action": "add_project", "decision_ms": 916, "confidence": 0.5445484220782101, "decision_tokens": 880}
+{"id": 101, "arm": "C", "pick": "projects", "live_ms": 602, "action": "create_project"}
+{"id": 102, "arm": "A", "pick": "set_item_field", "live_ms": 1017}
+{"id": 102, "arm": "B", "pick": "change", "live_ms": 716, "action": "renegotiate_commitment", "decision_ms": 913, "confidence": 0.8927334281934391, "decision_tokens": 730}
+{"id": 102, "arm": "C", "pick": "projects", "live_ms": 1248, "action": "set_project_deadline"}
+{"id": 103, "arm": "A", "pick": "set_item_field", "live_ms": 1302}
+{"id": 103, "arm": "B", "pick": "projects", "live_ms": 680, "action": "pause_project", "decision_ms": 926, "confidence": 0.9524302653345375, "decision_tokens": 882}
+{"id": 103, "arm": "C", "pick": "projects", "live_ms": 620, "action": "pause_project"}
+{"id": 104, "arm": "A", "pick": "remind", "live_ms": 628}
+{"id": 104, "arm": "B", "pick": "coach", "live_ms": 644, "action": "set_reminder", "decision_ms": 928, "confidence": 0.9826439957034092, "decision_tokens": 810}
+{"id": 104, "arm": "C", "pick": "coach", "live_ms": 657, "action": "set_reminder"}
+{"id": 105, "arm": "A", "pick": "go_quiet", "live_ms": 687}
+{"id": 105, "arm": "B", "pick": "coach", "live_ms": 686, "action": "quiet_mode", "decision_ms": 899, "confidence": 0.8977824513509375, "decision_tokens": 809}
+{"id": 105, "arm": "C", "pick": "coach", "live_ms": 653, "action": "quiet_mode"}
+{"id": 106, "arm": "A", "pick": "save_journal", "live_ms": 565}
+{"id": 106, "arm": "B", "pick": "coach", "live_ms": 663, "action": "save_journal", "decision_ms": 1150, "confidence": 0.9791195849091178, "decision_tokens": 811}
+{"id": 106, "arm": "C", "pick": "coach", "live_ms": 791, "action": "save_journal"}
+{"id": 107, "arm": "A", "pick": "hand_to_gemini", "live_ms": 545}
+{"id": 107, "arm": "B", "pick": "gemini", "live_ms": 637, "action": "point_ai_at_folder", "decision_ms": 919, "confidence": 0.7096670352152605, "decision_tokens": 608}
+{"id": 107, "arm": "C", "pick": "coach", "live_ms": 608, "action": "hand_to_gemini"}
+{"id": 108, "arm": "A", "pick": "stay_silent", "live_ms": 556}
+{"id": 108, "arm": "B", "pick": "session", "live_ms": 569, "action": "stay_silent"}
+{"id": 108, "arm": "C", "pick": "session", "live_ms": 637, "action": "stay_silent"}
+{"id": 109, "arm": "A", "pick": "end_conversation", "live_ms": 534}
+{"id": 109, "arm": "B", "pick": "session", "live_ms": 480, "action": "end_conversation"}
+{"id": 109, "arm": "C", "pick": "session", "live_ms": 612, "action": "end_conversation"}
+{"id": 110, "arm": "A", "pick": "set_rant_mode", "live_ms": 630}
+{"id": 110, "arm": "B", "pick": "session", "live_ms": 671, "action": "set_rant_mode"}
+{"id": 110, "arm": "C", "pick": "coach", "live_ms": 1048, "action": "set_rant_mode"}
+{"id": 111, "arm": "A", "pick": "mark", "live_ms": 718}
+{"id": 111, "arm": "B", "pick": "change", "live_ms": 641, "action": "complete_next_action", "decision_ms": 911, "confidence": 0.9482676435146977, "decision_tokens": 732}
+{"id": 111, "arm": "C", "pick": "change", "live_ms": 687, "action": "complete_next_action"}
+{"id": 112, "arm": "A", "pick": "quick_capture", "live_ms": 547}
+{"id": 112, "arm": "B", "pick": "add", "live_ms": 616, "action": "none", "decision_ms": 934, "confidence": 0.8816150832385494, "decision_tokens": 818}
+{"id": 112, "arm": "C", "pick": "add", "live_ms": 708, "action": "capture_item"}
+{"id": 113, "arm": "A", "pick": "move_appointment", "live_ms": 675}
+{"id": 113, "arm": "B", "pick": "change", "live_ms": 718, "action": "reschedule_calendar_entry", "decision_ms": 903, "confidence": 0.9809536475643889, "decision_tokens": 730}
+{"id": 113, "arm": "C", "pick": "change", "live_ms": 1380, "action": "reschedule_calendar_entry"}
+{"id": 114, "arm": "A", "pick": "set_item_field", "live_ms": 1003}
+{"id": 114, "arm": "B", "pick": "projects", "live_ms": 645, "action": "pause_project", "decision_ms": 915, "confidence": 0.9530882356580528, "decision_tokens": 883}
+{"id": 114, "arm": "C", "pick": "projects", "live_ms": 1076, "action": "pause_project"}
+{"id": 115, "arm": "A", "pick": "go_quiet", "live_ms": 808}
+{"id": 115, "arm": "B", "pick": "coach", "live_ms": 541, "action": "none", "decision_ms": 952, "confidence": 0.6843539927291151, "decision_tokens": 805}
+{"id": 115, "arm": "C", "pick": "coach", "live_ms": 734, "action": "quiet_mode"}
+{"id": 116, "arm": "A", "pick": "day_ripple", "live_ms": 574}
+{"id": 116, "arm": "B", "pick": "find", "live_ms": 726, "action": "review_calendar_daily", "decision_ms": 924, "confidence": 0.97971811549132, "decision_tokens": 603}
+{"id": 116, "arm": "C", "pick": "find", "live_ms": 637, "action": "review_calendar_daily"}
+{"id": 117, "arm": "A", "pick": "postpone", "live_ms": 876}
+{"id": 117, "arm": "B", "pick": "change", "live_ms": 646, "action": "reschedule_calendar_entry", "decision_ms": 913, "confidence": 0.46036989912455545, "decision_tokens": 738}
+{"id": 117, "arm": "C", "pick": "coach", "live_ms": 627, "action": "postpone_reminder"}
+{"id": 118, "arm": "A", "pick": "planning_candidates", "live_ms": 731}
+{"id": 118, "arm": "B", "pick": "find", "live_ms": 989, "action": "none", "decision_ms": 927, "confidence": 0.5427995637926453, "decision_tokens": 591}
+{"id": 118, "arm": "C", "pick": "coach", "live_ms": 651, "action": "confirm_yes"}
+{"id": 119, "arm": "A", "pick": null, "live_ms": 2595}
+{"id": 119, "arm": "B", "pick": "change", "live_ms": 725, "action": "move_item", "decision_ms": 914, "confidence": 0.6024008818328892, "decision_tokens": 737}
+{"id": 119, "arm": "C", "pick": null, "live_ms": 5081, "action": null}
+{"id": 120, "arm": "A", "pick": "set_horizon", "live_ms": 708}
+{"id": 120, "arm": "B", "pick": "change", "live_ms": 649, "action": "none", "decision_ms": 911, "confidence": 0.9790832532544321, "decision_tokens": 753}
+{"id": 120, "arm": "C", "pick": "coach", "live_ms": 656, "action": "disambiguate_pick"}
+{"id": 121, "arm": "A", "pick": "block_item", "live_ms": 577}
+{"id": 121, "arm": "B", "pick": "change", "live_ms": 629, "action": "none", "decision_ms": 1512, "confidence": 0.6711275938971065, "decision_tokens": 747}
+{"id": 121, "arm": "C", "pick": "sort", "live_ms": 687, "action": "block_item"}
+{"id": 122, "arm": "A", "pick": "future_log", "live_ms": 582}
+{"id": 122, "arm": "B", "pick": "change", "live_ms": 563, "action": "move_item_between_lists", "decision_ms": 917, "confidence": 0.97429557672791, "decision_tokens": 735}
+{"id": 122, "arm": "C", "pick": "sort", "live_ms": 654, "action": "incubate_someday"}
+{"id": 123, "arm": "A", "pick": "consult_mind", "live_ms": 584}
+{"id": 123, "arm": "B", "pick": "add", "live_ms": 646, "action": "attach_project_support", "decision_ms": 945, "confidence": 0.9419895275372945, "decision_tokens": 832}
+{"id": 123, "arm": "C", "pick": "projects", "live_ms": 588, "action": "attach_project_support"}
+{"id": 124, "arm": "A", "pick": "hand_to_gemini", "live_ms": 657}
+{"id": 124, "arm": "B", "pick": "gemini", "live_ms": 548, "action": "none", "decision_ms": 944, "confidence": 0.3601733002819154, "decision_tokens": 628}
+{"id": 124, "arm": "C", "pick": "coach", "live_ms": 896, "action": "hand_to_gemini"}
+{"id": 125, "arm": "A", "pick": "waiting_for", "live_ms": 940}
+{"id": 125, "arm": "B", "pick": "coach", "live_ms": 580, "action": "check_outbox_status", "decision_ms": 960, "confidence": 0.9700214664952068, "decision_tokens": 819}
+{"id": 125, "arm": "C", "pick": "coach", "live_ms": 600, "action": "check_outbox_status"}
+{"id": 126, "arm": "A", "pick": "mark", "live_ms": 951}
+{"id": 126, "arm": "B", "pick": "change", "live_ms": 768, "action": "none", "decision_ms": 908, "confidence": 0.9355803762482882, "decision_tokens": 723}
+{"id": 126, "arm": "C", "pick": "sort", "live_ms": 711, "action": "file_item"}
+{"id": 127, "arm": "A", "pick": "quick_capture", "live_ms": 1257}
+{"id": 127, "arm": "B", "pick": "add", "live_ms": 579, "action": "add_next_action", "decision_ms": 925, "confidence": 0.9807303430350715, "decision_tokens": 819}
+{"id": 127, "arm": "C", "pick": "add", "live_ms": 869, "action": "add_next_action"}
+{"id": 128, "arm": "A", "pick": "planning_candidates", "live_ms": 702}
+{"id": 128, "arm": "B", "pick": "find", "live_ms": 624, "action": "go_through_agenda", "decision_ms": 926, "confidence": 0.9848543731257423, "decision_tokens": 599}
+{"id": 128, "arm": "C", "pick": "find", "live_ms": 639, "action": "go_through_agenda"}
+{"id": 129, "arm": "A", "pick": "save_journal", "live_ms": 625}
+{"id": 129, "arm": "B", "pick": "coach", "live_ms": 837, "action": "save_journal", "decision_ms": 917, "confidence": 0.7526596186718493, "decision_tokens": 807}
+{"id": 129, "arm": "C", "pick": "coach", "live_ms": 595, "action": "save_journal"}
+{"id": 130, "arm": "A", "pick": "consult_mind", "live_ms": 1558}
+{"id": 130, "arm": "B", "pick": "gemini", "live_ms": 572, "action": "plan_brainstorm", "decision_ms": 939, "confidence": 0.9325675790331788, "decision_tokens": 611}
+{"id": 130, "arm": "C", "pick": "gemini", "live_ms": 613, "action": "plan_brainstorm"}
+{"id": 131, "arm": "A", "pick": null, "live_ms": 6984}
+{"id": 131, "arm": "B", "pick": "change", "live_ms": 721, "action": "delete_permanently", "decision_ms": 934, "confidence": 0.9673239649606367, "decision_tokens": 729}
+{"id": 131, "arm": "C", "pick": "change", "live_ms": 642, "action": "delete_permanently"}
+{"id": 132, "arm": "A", "pick": "consult_mind", "live_ms": 893}
+{"id": 132, "arm": "B", "pick": "change", "live_ms": 687, "action": "trash_item", "decision_ms": 952, "confidence": 0.7887750442712524, "decision_tokens": 724}
+{"id": 132, "arm": "C", "pick": "change", "live_ms": 691, "action": "trash_item"}
+{"id": 133, "arm": "A", "pick": "mark", "live_ms": 716}
+{"id": 133, "arm": "B", "pick": "change", "live_ms": 685, "action": "delete_next_action", "decision_ms": 941, "confidence": 0.5102505984350265, "decision_tokens": 724}
+{"id": 133, "arm": "C", "pick": "change", "live_ms": 744, "action": "delete_next_action"}
+{"id": 134, "arm": "A", "pick": "consult_mind", "live_ms": 1089}
+{"id": 134, "arm": "B", "pick": "change", "live_ms": 699, "action": "delete_someday_item", "decision_ms": 947, "confidence": 0.9796479407988162, "decision_tokens": 726}
+{"id": 134, "arm": "C", "pick": "change", "live_ms": 644, "action": "delete_someday_item"}
+{"id": 135, "arm": "A", "pick": "show_screen", "live_ms": 1238}
+{"id": 135, "arm": "B", "pick": "change", "live_ms": 883, "action": "trash_item", "decision_ms": 990, "confidence": 0.5579807035055521, "decision_tokens": 725}
+{"id": 135, "arm": "C", "pick": "change", "live_ms": 872, "action": "trash_item"}
+{"id": 136, "arm": "A", "pick": "cancel_reminder", "live_ms": 894}
+{"id": 136, "arm": "B", "pick": "change", "live_ms": 740, "action": "remove_calendar_entry", "decision_ms": 936, "confidence": 0.9856069773585551, "decision_tokens": 723}
+{"id": 136, "arm": "C", "pick": "change", "live_ms": 691, "action": "remove_calendar_entry"}
+{"id": 137, "arm": "A", "pick": "cancel_reminder", "live_ms": 775}
+{"id": 137, "arm": "B", "pick": "change", "live_ms": 604, "action": "none", "decision_ms": 920, "confidence": 0.7579734756193004, "decision_tokens": 722}
+{"id": 137, "arm": "C", "pick": "coach", "live_ms": 741, "action": "cancel_reminder"}
+{"id": 138, "arm": "A", "pick": "waiting_for", "live_ms": 909}
+{"id": 138, "arm": "B", "pick": "change", "live_ms": 789, "action": "trash_item", "decision_ms": 921, "confidence": 0.5689444135450538, "decision_tokens": 724}
+{"id": 138, "arm": "C", "pick": "coach", "live_ms": 677, "action": "reject_outbox"}
+{"id": 139, "arm": "A", "pick": "set_horizon", "live_ms": 992}
+{"id": 139, "arm": "B", "pick": "projects", "live_ms": 774, "action": "cancel_project", "decision_ms": 921, "confidence": 0.8230524703680917, "decision_tokens": 883}
+{"id": 139, "arm": "C", "pick": "projects", "live_ms": 662, "action": "delete_project"}
+{"id": 140, "arm": "A", "pick": "future_log", "live_ms": 1237}
+{"id": 140, "arm": "B", "pick": "change", "live_ms": 1240, "action": "none", "decision_ms": 937, "confidence": 0.6946568726683693, "decision_tokens": 721}
+{"id": 140, "arm": "C", "pick": "projects", "live_ms": 656, "action": "delete_project"}
+{"id": 141, "arm": "A", "pick": "set_item_field", "live_ms": 1705}
+{"id": 141, "arm": "B", "pick": "projects", "live_ms": 1130, "action": "archive_area", "decision_ms": 943, "confidence": 0.9829067256102101, "decision_tokens": 883}
+{"id": 141, "arm": "C", "pick": "projects", "live_ms": 669, "action": "archive_area"}
+{"id": 142, "arm": "A", "pick": "set_horizon", "live_ms": 1337}
+{"id": 142, "arm": "B", "pick": "projects", "live_ms": 1199, "action": "archive_resource", "decision_ms": 950, "confidence": 0.9786033295734924, "decision_tokens": 882}
+{"id": 142, "arm": "C", "pick": "projects", "live_ms": 742, "action": "archive_resource"}
+{"id": 143, "arm": "A", "pick": "consult_mind", "live_ms": 1122}
+{"id": 143, "arm": "B", "pick": "projects", "live_ms": 637, "action": "merge_folders", "decision_ms": 1031, "confidence": 0.9923630106933794, "decision_tokens": 882}
+{"id": 143, "arm": "C", "pick": "projects", "live_ms": 782, "action": "merge_folders"}
+{"id": 144, "arm": "A", "pick": "consult_mind", "live_ms": 1100}
+{"id": 144, "arm": "B", "pick": "change", "live_ms": 640, "action": "none", "decision_ms": 931, "confidence": 0.5338353330961321, "decision_tokens": 722}
+{"id": 144, "arm": "C", "pick": "projects", "live_ms": 716, "action": "purge_reference"}
+{"id": 145, "arm": "A", "pick": "set_horizon", "live_ms": 1163}
+{"id": 145, "arm": "B", "pick": "projects", "live_ms": 718, "action": "reclassify_folder", "decision_ms": 932, "confidence": 0.9780702511781, "decision_tokens": 880}
+{"id": 145, "arm": "C", "pick": "projects", "live_ms": 696, "action": "reclassify_folder"}
+{"id": 146, "arm": "A", "pick": "consult_mind", "live_ms": 1236}
+{"id": 146, "arm": "B", "pick": "projects", "live_ms": 762, "action": "cancel_project", "decision_ms": 942, "confidence": 0.8754520575671997, "decision_tokens": 886}
+{"id": 146, "arm": "C", "pick": "sort", "live_ms": 772, "action": "retire_horizon_item"}
+{"id": 147, "arm": "A", "pick": "consult_mind", "live_ms": 1006}
+{"id": 147, "arm": "B", "pick": "change", "live_ms": 960, "action": "none", "decision_ms": 913, "confidence": 0.8524295016490131, "decision_tokens": 725}
+{"id": 147, "arm": "C", "pick": "gemini", "live_ms": 662, "action": "remove_context_list"}
+{"id": 148, "arm": "A", "pick": "consult_mind", "live_ms": 937}
+{"id": 148, "arm": "B", "pick": "gemini", "live_ms": 676, "action": "set_up_para", "decision_ms": 930, "confidence": 0.9444131861022781, "decision_tokens": 607}
+{"id": 148, "arm": "C", "pick": "gemini", "live_ms": 735, "action": "set_up_para"}
+{"id": 149, "arm": "A", "pick": null, "live_ms": 6993}
+{"id": 149, "arm": "B", "pick": "gemini", "live_ms": 654, "action": "share_folder", "decision_ms": 940, "confidence": 0.952524268879871, "decision_tokens": 607}
+{"id": 149, "arm": "C", "pick": "gemini", "live_ms": 658, "action": "share_folder"}
+{"id": 150, "arm": "A", "pick": "consult_mind", "live_ms": 1084}
+{"id": 150, "arm": "B", "pick": "change", "live_ms": 605, "action": "none", "decision_ms": 917, "confidence": 0.32655655385045085, "decision_tokens": 729}
+{"id": 150, "arm": "C", "pick": "change", "live_ms": 864, "action": "delete_next_action"}
+{"id": 1, "arm": "D", "pick": "add", "action": "add_next_action", "decision_ms": 1209, "confidence": 0.9555578012481863}
+{"id": 2, "arm": "D", "pick": "add", "action": "capture_thought", "decision_ms": 930, "confidence": 0.9384699314364787}
+{"id": 3, "arm": "D", "pick": "add", "action": "capture_placeholder_note", "decision_ms": 962, "confidence": 0.949661812797392}
+{"id": 4, "arm": "D", "pick": "add", "action": "add_waiting_for", "decision_ms": 922, "confidence": 0.3984195611698559}
+{"id": 5, "arm": "D", "pick": "add", "action": "none", "decision_ms": 922, "confidence": 0.6447613540786578}
+{"id": 6, "arm": "D", "pick": "add", "action": "handle_unplanned_work", "decision_ms": 934, "confidence": 0.9631095623444111}
+{"id": 7, "arm": "D", "pick": "add", "action": "run_mind_sweep", "decision_ms": 925, "confidence": 0.9846732818394256}
+{"id": 8, "arm": "D", "pick": "add", "action": "add_next_action", "decision_ms": 1300, "confidence": 0.9708797497749823}
+{"id": 9, "arm": "D", "pick": "add", "action": "add_calendar_entry", "decision_ms": 931, "confidence": 0.9778081041512188}
+{"id": 10, "arm": "D", "pick": "add", "action": "add_agenda_item", "decision_ms": 1192, "confidence": 0.9551787395544421}
+{"id": 11, "arm": "D", "pick": "add", "action": "add_read_review_item", "decision_ms": 927, "confidence": 0.9520179933150593}
+{"id": 12, "arm": "D", "pick": "add", "action": "add_tickler_item", "decision_ms": 966, "confidence": 0.8633088109306056}
+{"id": 13, "arm": "D", "pick": "add", "action": "add_waiting_for", "decision_ms": 948, "confidence": 0.9627024252254395}
+{"id": 14, "arm": "D", "pick": "add", "action": "add_someday_item", "decision_ms": 931, "confidence": 0.9738082082291392}
+{"id": 15, "arm": "D", "pick": "add", "action": "add_status_note", "decision_ms": 942, "confidence": 0.9632545918405792}
+{"id": 16, "arm": "D", "pick": "add", "action": "attach_project_support", "decision_ms": 907, "confidence": 0.9800738387208072}
+{"id": 17, "arm": "D", "pick": "add", "action": "tag_item", "decision_ms": 930, "confidence": 0.9656433871143145}
+{"id": 18, "arm": "D", "pick": "add", "action": "capture_physical_item", "decision_ms": 911, "confidence": 0.9566749995548168}
+{"id": 19, "arm": "D", "pick": "add", "action": "decline_commitment", "decision_ms": 984, "confidence": 0.9749302175910667}
+{"id": 20, "arm": "D", "pick": "add", "action": "add_next_action", "decision_ms": 951, "confidence": 0.7549911278343701}
+{"id": 21, "arm": "D", "pick": "change", "action": "move_item", "decision_ms": 926, "confidence": 0.9892156522570381}
+{"id": 22, "arm": "D", "pick": "change", "action": "activate_someday_item", "decision_ms": 915, "confidence": 0.8228700936672705}
+{"id": 23, "arm": "D", "pick": "change", "action": "rename_item", "decision_ms": 918, "confidence": 0.8075096856011975}
+{"id": 24, "arm": "D", "pick": "add", "action": "attach_project_support", "decision_ms": 947, "confidence": 0.9651449537235596}
+{"id": 25, "arm": "D", "pick": "change", "action": "promote_action_to_project", "decision_ms": 905, "confidence": 0.9647512561604715}
+{"id": 26, "arm": "D", "pick": "change", "action": "activate_someday_item", "decision_ms": 904, "confidence": 0.9610960215865364}
+{"id": 27, "arm": "D", "pick": "change", "action": "complete_next_action", "decision_ms": 922, "confidence": 0.9315957430427558}
+{"id": 28, "arm": "D", "pick": "change", "action": "complete_incubated_item", "decision_ms": 886, "confidence": 0.9743207291111766}
+{"id": 29, "arm": "D", "pick": "change", "action": "receive_waiting_for", "decision_ms": 894, "confidence": 0.971710921622138}
+{"id": 30, "arm": "D", "pick": "change", "action": "follow_up_waiting_for", "decision_ms": 921, "confidence": 0.9849298787144743}
+{"id": 31, "arm": "D", "pick": "change", "action": "update_waiting_for", "decision_ms": 907, "confidence": 0.9755600235424113}
+{"id": 32, "arm": "D", "pick": "change", "action": "take_back_delegated_item", "decision_ms": 902, "confidence": 0.9627881506908645}
+{"id": 33, "arm": "D", "pick": "change", "action": "reschedule_calendar_entry", "decision_ms": 919, "confidence": 0.9770518483376504}
+{"id": 34, "arm": "D", "pick": "change", "action": "none", "decision_ms": 917, "confidence": 0.827394913603508}
+{"id": 35, "arm": "D", "pick": "find", "action": "readiness_check", "decision_ms": 928, "confidence": 0.7037928229620564}
+{"id": 36, "arm": "D", "pick": "sort", "action": "pick_next_inbox_item", "decision_ms": 919, "confidence": 0.8302215775191943}
+{"id": 37, "arm": "D", "pick": "sort", "action": "identify_item", "decision_ms": 943, "confidence": 0.9514994706881839}
+{"id": 38, "arm": "D", "pick": "sort", "action": "decide_actionable", "decision_ms": 937, "confidence": 0.9619648913681463}
+{"id": 39, "arm": "D", "pick": "add", "action": "add_next_action", "decision_ms": 944, "confidence": 0.9646554289682361}
+{"id": 40, "arm": "D", "pick": "sort", "action": "do_now_two_minute", "decision_ms": 927, "confidence": 0.9737631741609201}
+{"id": 41, "arm": "D", "pick": "sort", "action": "block_item", "decision_ms": 932, "confidence": 0.7574348162687621}
+{"id": 42, "arm": "D", "pick": "sort", "action": "defer_to_next_actions", "decision_ms": 947, "confidence": 0.9728841855627917}
+{"id": 43, "arm": "D", "pick": "add", "action": "add_waiting_for", "decision_ms": 908, "confidence": 0.9402632174904113}
+{"id": 44, "arm": "D", "pick": "sort", "action": "incubate_someday", "decision_ms": 935, "confidence": 0.9820693073943588}
+{"id": 45, "arm": "D", "pick": "sort", "action": "file_as_reference", "decision_ms": 920, "confidence": 0.9449115190767493}
+{"id": 46, "arm": "D", "pick": "sort", "action": "define_work_session", "decision_ms": 940, "confidence": 0.8191400229875353}
+{"id": 47, "arm": "D", "pick": "sort", "action": "wr_review_projects", "decision_ms": 929, "confidence": 0.9790401368206603}
+{"id": 48, "arm": "D", "pick": "sort", "action": "wr_review_upcoming_calendar", "decision_ms": 1092, "confidence": 0.985473941903535}
+{"id": 49, "arm": "D", "pick": "sort", "action": "review_areas", "decision_ms": 930, "confidence": 0.9787017782517281}
+{"id": 50, "arm": "D", "pick": "sort", "action": "review_goals", "decision_ms": 1171, "confidence": 0.9800399322027771}
+{"id": 51, "arm": "D", "pick": "sort", "action": "record_goal", "decision_ms": 916, "confidence": 0.9683286863503127}
+{"id": 52, "arm": "D", "pick": "sort", "action": "review_vision", "decision_ms": 930, "confidence": 0.7328082636628768}
+{"id": 53, "arm": "D", "pick": "projects", "action": "create_project", "decision_ms": 912, "confidence": 0.6485640648445838}
+{"id": 54, "arm": "D", "pick": "projects", "action": "create_area", "decision_ms": 913, "confidence": 0.8363003672712095}
+{"id": 55, "arm": "D", "pick": "projects", "action": "create_reference_folder", "decision_ms": 908, "confidence": 0.616058695697288}
+{"id": 56, "arm": "D", "pick": "projects", "action": "complete_project", "decision_ms": 945, "confidence": 0.9601248291029215}
+{"id": 57, "arm": "D", "pick": "projects", "action": "set_project_deadline", "decision_ms": 913, "confidence": 0.988745503145958}
+{"id": 58, "arm": "D", "pick": "projects", "action": "set_area_standard", "decision_ms": 922, "confidence": 0.9841742629961874}
+{"id": 59, "arm": "D", "pick": "projects", "action": "order_projects", "decision_ms": 926, "confidence": 0.985556073942971}
+{"id": 60, "arm": "D", "pick": "projects", "action": "maintain_checklist", "decision_ms": 919, "confidence": 0.9899533743528637}
+{"id": 61, "arm": "D", "pick": "projects", "action": "record_project_lessons", "decision_ms": 913, "confidence": 0.9841340027424235}
+{"id": 62, "arm": "D", "pick": "projects", "action": "pause_project", "decision_ms": 919, "confidence": 0.9485221579048886}
+{"id": 63, "arm": "D", "pick": "projects", "action": "revive_from_archive", "decision_ms": 911, "confidence": 0.9842920974083}
+{"id": 64, "arm": "D", "pick": "projects", "action": "split_project", "decision_ms": 983, "confidence": 0.971227939309221}
+{"id": 65, "arm": "D", "pick": "find", "action": "whats_next", "decision_ms": 900, "confidence": 0.9169812860883676}
+{"id": 66, "arm": "D", "pick": "find", "action": "filter_by_context", "decision_ms": 910, "confidence": 0.9726894799425106}
+{"id": 67, "arm": "D", "pick": "find", "action": "filter_by_time", "decision_ms": 926, "confidence": 0.8651500113246502}
+{"id": 68, "arm": "D", "pick": "find", "action": "filter_by_energy", "decision_ms": 1156, "confidence": 0.8816321232979095}
+{"id": 69, "arm": "D", "pick": "find", "action": "readiness_check", "decision_ms": 961, "confidence": 0.9630617055228573}
+{"id": 70, "arm": "D", "pick": "find", "action": "retrieve_reference", "decision_ms": 914, "confidence": 0.6648904144239183}
+{"id": 71, "arm": "D", "pick": "find", "action": "consult_mind", "decision_ms": 1909, "confidence": 0.8572997896965382}
+{"id": 72, "arm": "D", "pick": "find", "action": "review_calendar_daily", "decision_ms": 911, "confidence": 0.9846447294073376}
+{"id": 73, "arm": "D", "pick": "find", "action": "go_through_agenda", "decision_ms": 995, "confidence": 0.9847714093865837}
+{"id": 74, "arm": "D", "pick": "coach", "action": "stop_speaking", "decision_ms": 954, "confidence": 0.9538132519992566}
+{"id": 75, "arm": "D", "pick": "coach", "action": "repeat_last", "decision_ms": 917, "confidence": 0.9774307773488856}
+{"id": 76, "arm": "D", "pick": "coach", "action": "quiet_mode", "decision_ms": 900, "confidence": 0.9508987871593003}
+{"id": 77, "arm": "D", "pick": "coach", "action": "undo_last", "decision_ms": 914, "confidence": 0.991160684727479}
+{"id": 78, "arm": "D", "pick": "coach", "action": "set_day_mode", "decision_ms": 925, "confidence": 0.9903134506670738}
+{"id": 79, "arm": "D", "pick": "coach", "action": "show_screen", "decision_ms": 922, "confidence": 0.9192541585286375}
+{"id": 80, "arm": "D", "pick": "coach", "action": "set_reminder", "decision_ms": 927, "confidence": 0.9874106681273209}
+{"id": 81, "arm": "D", "pick": "add", "action": "add_next_action", "decision_ms": 944, "confidence": 0.7973317688005195}
+{"id": 82, "arm": "D", "pick": "add", "action": "capture_thought", "decision_ms": 930, "confidence": 0.9284087651696682}
+{"id": 83, "arm": "D", "pick": "add", "action": "add_calendar_entry", "decision_ms": 927, "confidence": 0.9822286872020126}
+{"id": 84, "arm": "D", "pick": "add", "action": "add_waiting_for", "decision_ms": 918, "confidence": 0.958816870748757}
+{"id": 85, "arm": "D", "pick": "add", "action": "add_someday_item", "decision_ms": 922, "confidence": 0.9779187002847035}
+{"id": 86, "arm": "D", "pick": "add", "action": "add_agenda_item", "decision_ms": 930, "confidence": 0.9585681648371739}
+{"id": 87, "arm": "D", "pick": "change", "action": "complete_next_action", "decision_ms": 864, "confidence": 0.9237809764123065}
+{"id": 88, "arm": "D", "pick": "change", "action": "reschedule_calendar_entry", "decision_ms": 895, "confidence": 0.9719266460392568}
+{"id": 89, "arm": "D", "pick": "change", "action": "receive_waiting_for", "decision_ms": 931, "confidence": 0.9727106791056136}
+{"id": 90, "arm": "D", "pick": "change", "action": "activate_someday_item", "decision_ms": 1185, "confidence": 0.6301633069400956}
+{"id": 91, "arm": "D", "pick": "change", "action": "rename_item", "decision_ms": 920, "confidence": 0.8860304608073711}
+{"id": 92, "arm": "D", "pick": "find", "action": "whats_next", "decision_ms": 908, "confidence": 0.9042610694567156}
+{"id": 93, "arm": "D", "pick": "find", "action": "filter_by_time", "decision_ms": 914, "confidence": 0.9245103500779984}
+{"id": 94, "arm": "D", "pick": "find", "action": "filter_by_energy", "decision_ms": 902, "confidence": 0.9406583264086134}
+{"id": 95, "arm": "D", "pick": "find", "action": "review_calendar_daily", "decision_ms": 905, "confidence": 0.9774639762025487}
+{"id": 96, "arm": "D", "pick": "find", "action": "search_items", "decision_ms": 930, "confidence": 0.8239258698295064}
+{"id": 97, "arm": "D", "pick": "sort", "action": "pick_next_inbox_item", "decision_ms": 943, "confidence": 0.9535138545850863}
+{"id": 98, "arm": "D", "pick": "sort", "action": "delegate_action", "decision_ms": 900, "confidence": 0.9842580921854645}
+{"id": 99, "arm": "D", "pick": "sort", "action": "none", "decision_ms": 950, "confidence": 0.48197308804484074}
+{"id": 100, "arm": "D", "pick": "sort", "action": "wr_review_projects", "decision_ms": 936, "confidence": 0.6686099121653802}
+{"id": 101, "arm": "D", "pick": "projects", "action": "add_project", "decision_ms": 2414, "confidence": 0.5445484220782101}
+{"id": 102, "arm": "D", "pick": "projects", "action": "set_project_deadline", "decision_ms": 907, "confidence": 0.9910622997899418}
+{"id": 103, "arm": "D", "pick": "projects", "action": "pause_project", "decision_ms": 927, "confidence": 0.9524302653345375}
+{"id": 104, "arm": "D", "pick": "coach", "action": "set_reminder", "decision_ms": 942, "confidence": 0.9826439957034092}
+{"id": 105, "arm": "D", "pick": "coach", "action": "quiet_mode", "decision_ms": 967, "confidence": 0.8977824513509375}
+{"id": 106, "arm": "D", "pick": "coach", "action": "save_journal", "decision_ms": 910, "confidence": 0.9791195849091178}
+{"id": 107, "arm": "D", "pick": "coach", "action": "hand_to_gemini", "decision_ms": 908, "confidence": 0.9825841724795805}
+{"id": 110, "arm": "D", "pick": "coach", "action": "set_rant_mode", "decision_ms": 972, "confidence": 0.9704870723054427}
+{"id": 111, "arm": "D", "pick": "change", "action": "complete_next_action", "decision_ms": 941, "confidence": 0.9482676435146977}
+{"id": 112, "arm": "D", "pick": "add", "action": "none", "decision_ms": 924, "confidence": 0.8816150832385494}
+{"id": 113, "arm": "D", "pick": "change", "action": "reschedule_calendar_entry", "decision_ms": 905, "confidence": 0.9809536475643889}
+{"id": 114, "arm": "D", "pick": "projects", "action": "pause_project", "decision_ms": 914, "confidence": 0.9530882356580528}
+{"id": 115, "arm": "D", "pick": "coach", "action": "none", "decision_ms": 1150, "confidence": 0.6843539927291151}
+{"id": 116, "arm": "D", "pick": "find", "action": "review_calendar_daily", "decision_ms": 911, "confidence": 0.97971811549132}
+{"id": 117, "arm": "D", "pick": "coach", "action": "postpone_reminder", "decision_ms": 1408, "confidence": 0.9627393047184025}
+{"id": 118, "arm": "D", "pick": "coach", "action": "confirm_yes", "decision_ms": 907, "confidence": 0.9017631686260243}
+{"id": 120, "arm": "D", "pick": "coach", "action": "disambiguate_pick", "decision_ms": 909, "confidence": 0.9894000601834316}
+{"id": 121, "arm": "D", "pick": "sort", "action": "none", "decision_ms": 911, "confidence": 0.7371956621335798}
+{"id": 122, "arm": "D", "pick": "sort", "action": "incubate_someday", "decision_ms": 918, "confidence": 0.9650959463463125}
+{"id": 123, "arm": "D", "pick": "projects", "action": "none", "decision_ms": 904, "confidence": 0.9325957503001128}
+{"id": 124, "arm": "D", "pick": "coach", "action": "hand_to_gemini", "decision_ms": 914, "confidence": 0.978968289957102}
+{"id": 125, "arm": "D", "pick": "coach", "action": "check_outbox_status", "decision_ms": 921, "confidence": 0.9700214664952068}
+{"id": 126, "arm": "D", "pick": "sort", "action": "file_item", "decision_ms": 915, "confidence": 0.9204989325397572}
+{"id": 127, "arm": "D", "pick": "add", "action": "add_next_action", "decision_ms": 907, "confidence": 0.9807303430350715}
+{"id": 128, "arm": "D", "pick": "find", "action": "go_through_agenda", "decision_ms": 901, "confidence": 0.9848543731257423}
+{"id": 129, "arm": "D", "pick": "coach", "action": "save_journal", "decision_ms": 908, "confidence": 0.7526596186718493}
+{"id": 130, "arm": "D", "pick": "gemini", "action": "plan_brainstorm", "decision_ms": 895, "confidence": 0.9325675790331788}
+{"id": 131, "arm": "D", "pick": "change", "action": "delete_permanently", "decision_ms": 911, "confidence": 0.9673239649606367}
+{"id": 132, "arm": "D", "pick": "change", "action": "trash_item", "decision_ms": 928, "confidence": 0.7887750442712524}
+{"id": 133, "arm": "D", "pick": "change", "action": "delete_next_action", "decision_ms": 925, "confidence": 0.5102505984350265}
+{"id": 134, "arm": "D", "pick": "change", "action": "delete_someday_item", "decision_ms": 908, "confidence": 0.9796479407988162}
+{"id": 135, "arm": "D", "pick": "change", "action": "trash_item", "decision_ms": 923, "confidence": 0.5579807035055521}
+{"id": 136, "arm": "D", "pick": "change", "action": "remove_calendar_entry", "decision_ms": 926, "confidence": 0.9856069773585551}
+{"id": 137, "arm": "D", "pick": "coach", "action": "cancel_reminder", "decision_ms": 910, "confidence": 0.9926858865807343}
+{"id": 138, "arm": "D", "pick": "coach", "action": "reject_outbox", "decision_ms": 895, "confidence": 0.9874044458842774}
+{"id": 139, "arm": "D", "pick": "projects", "action": "cancel_project", "decision_ms": 900, "confidence": 0.8230524703680917}
+{"id": 140, "arm": "D", "pick": "projects", "action": "delete_project", "decision_ms": 907, "confidence": 0.981217910922697}
+{"id": 141, "arm": "D", "pick": "projects", "action": "archive_area", "decision_ms": 910, "confidence": 0.9829067256102101}
+{"id": 142, "arm": "D", "pick": "projects", "action": "archive_resource", "decision_ms": 936, "confidence": 0.9786033295734924}
+{"id": 143, "arm": "D", "pick": "projects", "action": "merge_folders", "decision_ms": 905, "confidence": 0.9923630106933794}
+{"id": 144, "arm": "D", "pick": "projects", "action": "purge_reference", "decision_ms": 989, "confidence": 0.987695249529123}
+{"id": 145, "arm": "D", "pick": "projects", "action": "reclassify_folder", "decision_ms": 909, "confidence": 0.9780702511781}
+{"id": 146, "arm": "D", "pick": "sort", "action": "retire_horizon_item", "decision_ms": 918, "confidence": 0.9862331947721465}
+{"id": 147, "arm": "D", "pick": "gemini", "action": "remove_context_list", "decision_ms": 914, "confidence": 0.9938432518784965}
+{"id": 148, "arm": "D", "pick": "gemini", "action": "set_up_para", "decision_ms": 900, "confidence": 0.9444131861022781}
+{"id": 149, "arm": "D", "pick": "gemini", "action": "share_folder", "decision_ms": 905, "confidence": 0.952524268879871}
+{"id": 150, "arm": "D", "pick": "change", "action": "none", "decision_ms": 909, "confidence": 0.32655655385045085}

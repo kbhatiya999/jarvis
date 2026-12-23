@@ -208,7 +208,7 @@ run = 'scripts/tilt-input.sh eval-model "${usage_model:-}" && scripts/tilt-run.s
 
 [tasks."tilt:voice-trial"]
 description = "Typed trial of the family-doors design on real free-tier models: mise run tilt:voice-trial [probe|run|score]"
-usage = 'arg "[mode]" help="probe (default): check access; run: the trial; score: print results"'
+usage = 'arg "[mode]" help="probe (default): check access; run: the trial; fair: second pick alone; score: print results"'
 run = 'scripts/tilt-input.sh voice-trial-mode "${usage_mode:-}" && scripts/tilt-run.sh voice-trial'
 
 [tasks."tilt:env-check"]

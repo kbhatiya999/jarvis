@@ -1,7 +1,8 @@
 """Typed trial of the few-family-doors design (docs/design-v2/5-voice.md). Run: mise run tilt:voice-trial [probe|run].
 
 A: today's tools, picked by the live model. B: eight doors, then Gemini Decision picks the action.
-C: eight doors whose action list is in the tool, one call. Nothing in the app is touched; every tool call is only recorded.
+C: eight doors whose action list is in the tool, one call.
+D (mode "fair"): Decision alone on the doors C picked. Nothing in the app is touched; every tool call is only recorded.
 
 The key comes from JARVIS_EVAL_KEY (the project's fnox environment) and is never printed or written.
 """
@@ -197,6 +198,42 @@ async def run():
     score()
 
 
+async def fair():
+    """D: Decision alone, given the door the live model picked in C, so B's thinner door texts do not count against it."""
+    _, doors, cases = load()
+    rows = [json.loads(line) for line in RESULTS.read_text().splitlines()]
+    picked = {r["id"]: r["pick"] for r in rows if r["arm"] == "C" and "error" not in r}
+    done = {r["id"] for r in rows if r["arm"] == "D" and "error" not in r}
+    for case in cases:
+        door = next((d for d in doors if d["name"] == picked.get(case["id"])), None)
+        if case["id"] in done or not door or door["name"] == "session":
+            continue
+        d = None
+        for attempt in range(4):  # the API answers 403 now and then; a short wait clears it
+            try:
+                d = decide(door, case["text"], case.get("context", ""))
+                break
+            except Exception as e:
+                print(f"#{case['id']} try {attempt + 1}: {clean(e)[:80]}")
+                await asyncio.sleep(20 * (attempt + 1))
+        if d is None:
+            break
+        with RESULTS.open("a") as f:
+            f.write(json.dumps({"id": case["id"], "arm": "D", "pick": door["name"], "action": d["action"],
+                                "decision_ms": d["ms"], "confidence": d["confidence"]}) + "\n")
+        await asyncio.sleep(1)
+    by_id = {c["id"]: c for c in cases}
+    got = [r for r in map(json.loads, RESULTS.read_text().splitlines()) if r["arm"] == "D"]
+    for group in ("all", "plain", "hinglish", "multi", "destructive"):
+        part = [r for r in got if group == "all" or by_id[r["id"]]["group"] == group]
+        ok = sum(r["action"] in {by_id[r["id"]]["action"], *by_id[r["id"]].get("also_ok", [])} for r in part)
+        print(f"D {group:12} n={len(part):3}  right {ok / max(1, len(part)):.0%}")
+    print("D answered none:", sum(r["action"] == "none" for r in got))
+    sure = [r for r in got if (r["confidence"] or 0) >= 0.8]
+    ok = sum(r["action"] in {by_id[r["id"]]["action"], *by_id[r["id"]].get("also_ok", [])} for r in sure)
+    print(f"D when confidence >= 0.8: n={len(sure)}, right {ok / max(1, len(sure)):.0%}")
+
+
 def pct(values, p):
     return sorted(values)[min(len(values) - 1, int(p * len(values)))] if values else None
 
@@ -247,4 +284,4 @@ if __name__ == "__main__":
     elif not KEY or not os.environ.get("JARVIS_EVAL_MODEL", "").startswith("gemini:"):
         sys.exit("Needs JARVIS_EVAL_KEY and a gemini: JARVIS_EVAL_MODEL from the project's fnox environment.")
     else:
-        asyncio.run(probe() if mode == "probe" else run())
+        asyncio.run({"probe": probe, "fair": fair}.get(mode, run)())
