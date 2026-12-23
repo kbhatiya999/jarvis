@@ -508,7 +508,11 @@ internal class OutboxReviewUseCase(
     /** 144/3.1 A rejection held on screen must not ring meanwhile; Undo sets the reminder again. */
     fun holdReject(id: String, held: Boolean) {
         val c = changes.get(id)?.takeIf { it.status == ChangeStatus.PROPOSED } ?: return
+        // 144/3.2 it also leaves the view, so no re-plan raises it while the rejection waits
+        changes.held = if (held) changes.held + id else changes.held - id
         if (held) cancelProposalAlarm(c) else if (appliesBeforeApproval(c)) armProposal(c)
+        recomputeView()
+        planNextWake()
     }
 
     /**

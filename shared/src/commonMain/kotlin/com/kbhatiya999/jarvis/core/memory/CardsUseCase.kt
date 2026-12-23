@@ -185,7 +185,7 @@ internal class CardsUseCase(
     /** 47/3.2 Cached Catalogue with unsettled local [PhoneChange] mutations projected on top when [wall] is on. */
     fun projectedCatalogue(): List<CatalogueEntry> =
         if (!wall()) catalogueItems()
-        else Overlay.projectCatalogue(catalogueItems(), changes.all(), now())
+        else Overlay.projectCatalogue(catalogueItems(), changes.shown(), now())
 
     /** The minute of the local day, from the clock (the review's slot is a minute of Sunday). */
     private fun minuteOfDay(): Int {

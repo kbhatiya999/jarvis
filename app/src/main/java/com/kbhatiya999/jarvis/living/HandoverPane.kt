@@ -195,8 +195,6 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                                 LivingButton("Give to Gemini", tone = LivingTone.MOVE) {
                                     scope.launch {
                                         reviewError = null
-                                        talk.entries.forEach { if (it.id in held.ids) handover.holdReviewReject(it.id, false) }
-                                        held.ids = held.ids - talk.entries.map { it.id }.toSet()
                                         if (handover.giveReviewTalkToGemini(talk.captureId)) host.note(Outcome.APPLIED)
                                     }
                                 }

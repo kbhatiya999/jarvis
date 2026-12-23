@@ -192,6 +192,12 @@ class PhoneChangeLog(private val platform: Platform) {
 
     fun all(): List<PhoneChange> = entries.value
 
+    /** 144/3.2 Suggestions rejected on screen but not yet carried out. In memory only: after a restart they wait for review again. */
+    var held: Set<String> = emptySet()
+
+    /** What the view shows: everything but the held rejections. */
+    fun shown(): List<PhoneChange> = held.let { h -> if (h.isEmpty()) all() else all().filterNot { it.id in h } }
+
     /** Entries still in play: not settled as applied or rejected. */
     fun active(): List<PhoneChange> = entries.value.filterNot { it.settled }
 

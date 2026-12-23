@@ -113,7 +113,7 @@ internal class GraphSyncUseCase(
         val at = now()
         val allChanges = changes.all()
         val cat = catalogueItems()
-        val r = Overlay.apply(b, allChanges, at, cat, clock()::localDate)
+        val r = Overlay.apply(b, changes.shown(), at, cat, clock()::localDate)
         // 30/4.4 steps nobody raised in time lapse on the phone's copy and are shown nowhere; a hard deadline's step stays and goes to the climb (30/4.2)
         val (reducedView, reduced) = PlanReducer.apply(r.view, at)
         // 86/0.4 Build `talks` and `history` from the phone's own records (RAISED entries and ledger rows).

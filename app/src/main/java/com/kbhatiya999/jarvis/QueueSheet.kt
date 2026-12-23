@@ -140,8 +140,6 @@ fun QueueSheet(vm: JarvisViewModel, onClose: () -> Unit) {
                                 AppButton("Give to Gemini", ButtonKind.Open, compact = true) {
                                     scope.launch {
                                         reviewError = null
-                                        talk.entries.forEach { if (it.id in held.ids) queue.holdReviewReject(it.id, false) }
-                                        held.ids = held.ids - talk.entries.map { it.id }.toSet()
                                         queue.giveReviewTalkToGemini(talk.captureId)
                                     }
                                 }

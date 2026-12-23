@@ -79,6 +79,12 @@ To-do [T33](../design-v2/todos.md#t33).
 The run stays alive while they read (up to ten minutes). A sign-in counts only when the browser comes back with an answer
 (`SignInStatus.redirectAt`). **Not compiled, not tested.**
 
+### 144/3.2 A held rejection leaves the view
+
+[T22](../design-v2/todos.md#t22). A rejection waiting with Undo is hidden from the view (`PhoneChangeLog.held`), so no re-plan raises it, and
+**Give to Gemini** no longer sets its timer again first. **Not done:** after a restart the suggestion waits for review again, without its
+exact timer until Edit or Approve. **Not compiled, not tested.**
+
 ---
 
 ### Commits and to-dos
