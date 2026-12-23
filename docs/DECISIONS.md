@@ -264,3 +264,14 @@ Owner: "we can remove persona theme as well and use some other way to have perso
 
 The app's screens get one neutral look of their own: no persona picture behind text, no persona colours or styling. The persona is an optional extra that shows up in moments, not in the interface. Nothing the person needs depends on it, and turning it off loses no function. This replaces "coach pictures stay" as a condition on screens (ADR-028 (11), ADR-031 mockups). Where the persona appears instead is being designed; persona assets and code are not deleted meanwhile.
 
+## ADR-033 · Fan extras and the persona removals, decided by proxy (2026-12-24)
+
+For ADR-032 the `human` agent, as the owner's proxy, chose (T112-T117):
+
+1. The plain look in light, dark and follow-the-phone; the other colour themes and pasted themes go.
+2. One "Fan extras" switch, off at first: a small picture on a reminder (sound only on a tap), one silent line when something is done, and the Fan corner. Never cheer after something sad.
+3. The full-screen persona alert goes; a normal reminder card with "Done" beside "Open" takes its place. An urgent reminder still rings or buzzes enough not to be missed.
+4. One Fan corner replaces the persona stage screens. Persona assets, sources, pack store and import stay.
+
+Reversible from git. Installing still needs the owner.
+
