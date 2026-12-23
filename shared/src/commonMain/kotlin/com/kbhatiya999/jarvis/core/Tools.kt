@@ -166,7 +166,7 @@ class Tools internal constructor(private val jarvis: Jarvis) : VoiceTools {
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
                 else {
                     jarvis.memory.markAttentionAction()
-                    jarvis.memory.blockItem(args.str("item"), args.str("item"), args.str("blocker")) { reply(ok(it)) }
+                    jarvis.memory.voiceBlock(args.str("item"), args.str("blocker"), failed = { reply(error(it)) }) { reply(ok(it)) }
                 }
             NEXT_ACTIONS ->
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))

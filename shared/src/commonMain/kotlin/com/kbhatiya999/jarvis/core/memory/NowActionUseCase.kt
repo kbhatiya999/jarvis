@@ -131,6 +131,13 @@ internal class NowActionUseCase(
         }
     }
 
+    /** 144/2.1 A blocker said aloud: a name that matches nothing is a failure, not a block. */
+    fun voiceBlock(itemQuery: String, blocker: String, failed: (String) -> Unit, done: (String) -> Unit) {
+        val c = resolveVoiceCandidate(itemQuery)
+        if (c == null) return failed("I could not find “$itemQuery” in memory, so nothing was marked. Say the item's full title or capture it first.")
+        blockItem(c.id, c.title, blocker, done)
+    }
+
     /** <1s Rapid Capture directly into Capture / PhoneChange without waiting for consult_mind. */
     fun quickCaptureAsync(text: String, source: Source = Source.VOICE, failed: ((String) -> Unit)? = null, done: (String) -> Unit) {
         val clean = text.trim()

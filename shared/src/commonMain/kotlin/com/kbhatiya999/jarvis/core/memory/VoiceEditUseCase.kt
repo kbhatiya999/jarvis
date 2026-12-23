@@ -300,7 +300,7 @@ internal class VoiceEditUseCase(
                     chats.note(Message.ROUTE, "tier A queued offline · ${code ?: label} · ${spec.summary}")
                     val offlineMsg = "Saved locally and queued ${spec.summary} for direct Neo4j sync."
                     if (fromVoice) {
-                        onVoiceReady?.invoke("Updated ${spec.summary} locally and queued for direct sync (offline). Confirm briefly aloud.")
+                        onVoiceReady?.invoke("${spec.summary} is kept on the phone, not filed yet (offline). Say exactly that, briefly.")
                     }
                     return offlineMsg
                 }
@@ -326,7 +326,7 @@ internal class VoiceEditUseCase(
             )
             JarvisLog.i("TieredWall", "Tier A queued locally (Neo4j unready) for $itemId (${spec.summary})")
             val queuedLocalMsg = "Saved locally and queued ${spec.summary} for direct Neo4j sync."
-            if (fromVoice) onVoiceReady?.invoke("Updated ${spec.summary} locally for direct sync. Confirm briefly aloud.")
+            if (fromVoice) onVoiceReady?.invoke("${spec.summary} is kept on the phone, not filed yet. Say exactly that, briefly.")
             return queuedLocalMsg
         }
 

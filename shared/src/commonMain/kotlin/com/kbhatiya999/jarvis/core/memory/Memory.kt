@@ -2105,6 +2105,9 @@ class Memory internal constructor(
     /** Logs an Obstacle + BLOCKS edge for [id] and hides it on `Now` so the next unblocked action appears immediately. */
     fun blockItem(id: String, title: String, blocker: String, done: (String) -> Unit = {}): Unit = nowActionUseCase.blockItem(id, title, blocker, done)
 
+    /** 144/2.1 */
+    fun voiceBlock(itemQuery: String, blocker: String, failed: (String) -> Unit, done: (String) -> Unit): Unit = nowActionUseCase.voiceBlock(itemQuery, blocker, failed, done)
+
     /** <1s Rapid Capture directly into Capture / PhoneChange without waiting for consult_mind. */
     fun quickCaptureAsync(text: String, source: Source = Source.VOICE, failed: ((String) -> Unit)? = null, done: (String) -> Unit): Unit = nowActionUseCase.quickCaptureAsync(text, source, failed, done)
 
