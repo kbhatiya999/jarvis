@@ -304,3 +304,11 @@ Once per thread, and the message is still handled. Live speech relies on the voi
 No "Done" on a locked phone for a private item; "Not now" rings again in an hour.
 
 All five: not tested or tried.
+
+## Screens (T74 onwards, ADR-029)
+
+### 145/40.1 A warning carries its own fix (T74)
+
+`SkillFix.kt` picks the one next step for an out-of-date Gemini skill; Hand over and the Skill screen both use it, so neither sends you to
+the other. The separate "Verify recreated skill" card is folded into the warning. Its "asked" state is kept in the `screens` preferences.
+Not tested or tried.

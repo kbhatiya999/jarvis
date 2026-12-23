@@ -790,6 +790,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t74"></a>
 **T74 · Fixing the Gemini warning no longer goes in a circle** · S · F1
+- Status: built and compiled, not tested or tried (145/40.1).
 - Human: yes, with catch: "say Done, and don't ask me again"
 - Also: once Gemini confirms, show "Done" once and never ask again for the same version.
 - **You notice:** the warning has one button that does the fix, then says it has asked Gemini.

@@ -245,6 +245,12 @@ Current commitments only. **Someday never appears here.** Items put off (tickler
 - Swipe up or tap **Full talk** to open `CoachPane`. Unfolded: coach on the left, today's context (`CalendarPane`) on the right.
 - No model names, tool calls, or private items on a locked screen; nothing beyond the current payment chip in Payment mode.
 
+### 9e. A warning carries its own fix (`145/40.1`, T74)
+
+An out-of-date Gemini skill has one next step, on Hand over and on the Skill screen alike: **Update Gemini**, then **Check Gemini now**, with
+**Turn it on** first when accessibility is off. After the tap it says Gemini was asked and has not confirmed yet, with **Try again**. Once
+Gemini confirms it says **Done** once. No text says "open Sync", and no warning sends you to a screen that sends you back.
+
 ### 10a. Full-screen persona media (owner, 2026-12-14; not built yet, the code must leave room for it)
 
 - **Every persona, Default Jarvis included, can fill the whole screen** behind the work with its own moving media: video, animated GIF

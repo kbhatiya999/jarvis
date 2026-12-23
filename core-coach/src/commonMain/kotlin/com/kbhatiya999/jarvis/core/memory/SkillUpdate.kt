@@ -88,8 +88,8 @@ object SkillUpdate {
                 chipLabel = "To do",
                 warn = true,
                 needsPaste = true,
-                queueWarning = if (status == Status.UPDATE_WAITING && v != null) "Skill v$v in memory, app needs v$expected — update in Sync."
-                else "Gemini skill not set up yet — open Sync to add v$expected.",
+                queueWarning = if (status == Status.UPDATE_WAITING && v != null) "Skill v$v in memory, app needs v$expected."
+                else "Gemini skill v$expected is not set up yet.",
                 pillLabel = if (status == Status.UPDATE_WAITING && v != null) "Skill v$v→$expected" else "Add skill",
             )
             status == Status.UPDATE_WAITING && v != null -> Display(
@@ -99,7 +99,7 @@ object SkillUpdate {
                 chipLabel = "Older",
                 warn = true,
                 needsPaste = true,
-                queueWarning = "Gemini skill is v$v, app needs v$expected — open Sync to update.",
+                queueWarning = "Gemini skill is v$v, app needs v$expected.",
                 pillLabel = "Skill v$v→$expected",
             )
             status == Status.NOT_INSTALLED -> Display(
@@ -109,7 +109,7 @@ object SkillUpdate {
                 chipLabel = "Check",
                 warn = true,
                 needsPaste = true,
-                queueWarning = "Gemini skill v$expected not detected in memory — open Sync to paste or reconnect.",
+                queueWarning = "Gemini has not confirmed skill v$expected yet.",
                 pillLabel = "Skill v$expected",
             )
             status == Status.NEWER && v != null -> Display(

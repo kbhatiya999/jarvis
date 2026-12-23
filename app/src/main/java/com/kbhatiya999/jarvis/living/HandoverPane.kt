@@ -15,7 +15,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.kbhatiya999.jarvis.GeminiAccountWatcher
 import com.kbhatiya999.jarvis.GeminiLink
 import com.kbhatiya999.jarvis.core.memory.Basics
-import com.kbhatiya999.jarvis.core.memory.Contract
 import com.kbhatiya999.jarvis.GeminiPage
 import com.kbhatiya999.jarvis.ReviewEditDialog
 import com.kbhatiya999.jarvis.rememberHeldRejects
@@ -33,6 +32,7 @@ import com.kbhatiya999.jarvis.live
 import com.kbhatiya999.jarvis.observe
 import com.kbhatiya999.jarvis.openAccessibilitySettings
 import com.kbhatiya999.jarvis.skillDisplay
+import com.kbhatiya999.jarvis.rememberSkillFix
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
@@ -83,6 +83,8 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
             LivingButton("Back") { host.back() }
         }
 
+        val fix = rememberSkillFix(vm) { vm.open("gemini-skill", null) }
+        if (view.skillWarning == null && fix.line != null) LivingCard { Text(fix.line, style = LivingType.body, color = look.go) }
         if (view.authIssues.isNotEmpty() || view.skillWarning != null || view.splitNotice != null || view.failedWrites > 0) {
             LivingCard {
                 Text("Needs a look", style = LivingType.small, color = look.warn)
@@ -104,18 +106,11 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                     }
                 }
                 view.skillWarning?.let { warning ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            warning,
-                            style = LivingType.small,
-                            color = look.warn,
-                            modifier = Modifier.weight(1f),
-                        )
-                        LivingButton("Open Skill") { vm.open("gemini-skill", null) }
+                    Text(warning, style = LivingType.small, color = look.warn, modifier = Modifier.padding(top = 6.dp))
+                    fix.line?.let { Text(it, style = LivingType.small, color = look.text) }
+                    LivingButtons {
+                        fix.label?.let { label -> LivingButton(label, primary = true) { fix.run() } }
+                        if (fix.canRedo) LivingButton("Update Gemini again") { vm.open("gemini-skill", null) }
                     }
                 }
                 view.splitNotice?.let { notice ->
@@ -306,14 +301,6 @@ private fun SyncCards(vm: JarvisViewModel) {
         kicker("Memory connection")
         small(if (settings.memoryState == MemoryState.NO_LOGIN) "Not signed in to Neo4j Aura. Changes stay on this phone." else "The database is not set up yet.", true)
         LivingButtons { LivingButton(if (settings.memoryState == MemoryState.NO_LOGIN) "Sign in to memory" else "Check memory") { vm.open("memory", null) } }
-    }
-    if (settings.skillPendingVerify && (handshake?.skillVersion ?: 0) < Contract.EXPECTED_SKILL_VERSION) LivingCard {
-        kicker("Verify recreated skill")
-        small("Recreated in Chrome: verify in a fresh chat to sync Contract v${Contract.EXPECTED_SKILL_VERSION}.", true)
-        LivingButtons {
-            LivingButton("Verify in Gemini", primary = true) { note = handover.reconnectJarvisMemory() }
-            LivingButton("Dismiss") { settings.skillPendingVerify = false }
-        }
     }
     if (skill.needsPaste) LivingCard {
         kicker("Gemini skill")

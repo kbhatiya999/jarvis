@@ -79,12 +79,12 @@ fun GeminiSkillScreen(vm: JarvisViewModel) {
     fun recreateState(name: String): String = settings.skillRecreate(name).let { if ((it == "running" || it == "queued" || it == "deleting" || it == "deleted") && !GeminiAccountWatcher.skillRunActive()) "failed: interrupted" else it }
     val conv = convertNote(settings).trim()
     val pendingVerify = settings.skillPendingVerify && (ws?.handshake?.skillVersion ?: 0) < Contract.EXPECTED_SKILL_VERSION
+    val fix = rememberSkillFix(vm) {}
     Page("Skill", onBack = { vm.closeScreen() }) {
-        if (pendingVerify) {
+        if (pendingVerify || fix.line != null) {
             Block(tone = CardTone.Highlight) {
-                Text("Recreated in Chrome", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = look.amber)
-                Hint("Tap Verify in Gemini (in a fresh chat) to sync Contract v${Contract.EXPECTED_SKILL_VERSION}.")
-                AppButton("Open Sync to Verify", ButtonKind.Primary, compact = true) { vm.open("gemini", "gemini-skill") }
+                fix.line?.let { Text(it, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = look.amber) }
+                fix.label?.let { AppButton(it, ButtonKind.Primary, compact = true) { fix.run() } }
             }
         }
         Block("Gemini skills") {
