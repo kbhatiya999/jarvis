@@ -35,9 +35,10 @@ class Tools internal constructor(private val jarvis: Jarvis) : VoiceTools {
             "blocker" to "What is blocking it."),
         fn(NEXT_ACTIONS, "List top GTD Next Actions right now, optionally filtered by @context (desk, home, calls, errands, anywhere, or all).",
             "context" to "all, desk, home, calls, errands, or anywhere.", optional = setOf("context")),
-        fn(WAITING_FOR, "List GTD Waiting For items or add a new delegated/external waiting-for item.",
+        fn(WAITING_FOR, "List GTD Waiting For items or add a new waiting-for or owed item with an optional follow-up date.",
             "add" to "Optional item description to add; leave empty to list.",
-            "person" to "Optional person/party waited on.", optional = setOf("add", "person")),
+            "person" to "Optional person/party waited on.",
+            "follow_up" to "Optional follow-up date or time (e.g. Friday, tomorrow, in 3 days, 2026-12-28).", optional = setOf("add", "person", "follow_up")),
         fn(FUTURE_LOG, "List BuJo Future Log (Someday/Maybe) items or park a new item without a fake date.",
             "text" to "Optional item to park in Future log; leave empty to list.", optional = setOf("text")),
         fn(DAY_RIPPLE, "Answer a what-if timing question for today using fixed anchors (e.g. if dinner runs 20 minutes late or dishes start at 19:30).",
@@ -176,7 +177,7 @@ class Tools internal constructor(private val jarvis: Jarvis) : VoiceTools {
                 else {
                     val add = args.str("add").ifBlank { null }
                     if (add != null) jarvis.memory.markAttentionAction()
-                    jarvis.memory.voiceWaitingFor(add, args.str("person").ifBlank { null }) { reply(ok(it)) }
+                    jarvis.memory.voiceWaitingFor(add, args.str("person").ifBlank { null }, args.str("follow_up").ifBlank { null }) { reply(ok(it)) }
                 }
             FUTURE_LOG ->
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))

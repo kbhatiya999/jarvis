@@ -280,7 +280,7 @@ interface LivingActions {
     fun done(id: String): Outcome
     /** "today", "week", "month" or "future" (the phone's direct horizons). */
     fun move(id: String, horizon: String): Outcome
-    fun waiting(id: String): Outcome
+    fun waiting(id: String, waitingOn: String? = null, wakeMs: Long? = null): Outcome
     /** A local reminder only: the graph is not changed. */
     fun snooze(id: String, minutes: Int): Outcome
     fun pickDate(id: String, dayMs: Long): Outcome
@@ -409,7 +409,7 @@ object StandIn : LivingReads, LivingActions {
 
     override fun done(id: String) = Outcome.APPLIED
     override fun move(id: String, horizon: String) = Outcome.APPLIED
-    override fun waiting(id: String) = Outcome.APPLIED
+    override fun waiting(id: String, waitingOn: String?, wakeMs: Long?) = Outcome.APPLIED
     override fun snooze(id: String, minutes: Int) = Outcome.APPLIED
     override fun pickDate(id: String, dayMs: Long) = Outcome.APPLIED
     override fun drop(id: String) = Outcome.QUEUED_FOR_GEMINI

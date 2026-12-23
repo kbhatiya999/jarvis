@@ -90,6 +90,7 @@ internal class V2GtdUseCase(
         val tickler = if (how.route == "tickler") how.whenMs?.let { c.localDate(it) } else null
         val fit = how.context.orEmpty()
         val who = how.who.orEmpty()
+        val wakeMs = if (how.route == "waiting") how.whenMs ?: 0L else 0L
         val dueMs = if (how.route == "calendar") how.whenMs ?: 0L else 0L
         val file = how.file.orEmpty()
         val trash = how.route == "trash"
@@ -115,6 +116,7 @@ internal class V2GtdUseCase(
                     newId = newId,
                     nowMs = nowMs,
                     sendNow = sendNow,
+                    wakeMs = wakeMs,
                 )
             } else {
                 v2Commands.clarifyNode(
@@ -135,6 +137,7 @@ internal class V2GtdUseCase(
                     newId = newId,
                     nowMs = nowMs,
                     sendNow = sendNow,
+                    wakeMs = wakeMs,
                 )
             }
         }

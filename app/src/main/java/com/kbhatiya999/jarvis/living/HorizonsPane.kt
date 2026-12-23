@@ -286,10 +286,21 @@ fun InTrayPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
                 LivingButtons { LivingButton("Back") { step = TrayStep.NO } }
             }
             TrayStep.WAITING -> {
+                var followUpMs by remember(item.id) { mutableStateOf<Long?>(null) }
                 Text("Waiting for whom?", style = LivingType.title, color = look.text)
                 LivingField(a, { a = it }, "Name")
+                Text("Follow up on (optional)", style = LivingType.small, color = look.muted)
+                followUpMs?.let { ms ->
+                    val label = java.text.SimpleDateFormat("EEE d MMM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(ms))
+                    LivingButtons {
+                        Text("Follow up: $label", style = LivingType.small, color = look.text)
+                        LivingButton("Clear date") { followUpMs = null }
+                    }
+                } ?: DateWordsField(System.currentTimeMillis(), 9 * 60) { ms -> followUpMs = ms }
                 LivingButtons {
-                    LivingButton("Save", primary = true, tone = LivingTone.GO) { if (a.isNotBlank()) route(Clarified(ClarifyRoute.WAITING, who = a.trim())) }
+                    LivingButton("Save", primary = true, tone = LivingTone.GO) {
+                        if (a.isNotBlank()) route(Clarified(ClarifyRoute.WAITING, who = a.trim(), dateMs = followUpMs))
+                    }
                     LivingButton("Back") { step = TrayStep.YES }
                 }
             }

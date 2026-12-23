@@ -156,6 +156,7 @@ interface V2GtdCommandPort {
         newId: String,
         nowMs: Long,
         sendNow: Boolean = true,
+        wakeMs: Long = 0L,
     ): CommandResult
 
     suspend fun clarifySaid(
@@ -176,6 +177,7 @@ interface V2GtdCommandPort {
         newId: String,
         nowMs: Long,
         sendNow: Boolean = true,
+        wakeMs: Long = 0L,
     ): CommandResult
 
     suspend fun clarifyProject(

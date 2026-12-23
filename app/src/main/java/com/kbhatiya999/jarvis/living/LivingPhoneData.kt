@@ -951,26 +951,33 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         return if (canOnline) Outcome.APPLIED else Outcome.SAVED_WILL_SYNC
     }
 
-    override fun waiting(id: String): Outcome {
+    override fun waiting(id: String, waitingOn: String?, wakeMs: Long?): Outcome {
         val cleanId = id.trim()
         if (cleanId.isEmpty()) return Outcome.SAVED_WILL_SYNC
         clearSnooze(cleanId)
         val canOnline = memory.livingCanWriteDirect()
-        val existingWho = memory.livingCatalogue().firstOrNull { it.id == cleanId }?.waitingOn
-            ?.takeIf { it.isNotBlank() && it != "paused" }
+        val who = waitingOn?.trim()?.takeIf { it.isNotEmpty() }
+            ?: memory.livingCatalogue().firstOrNull { it.id == cleanId }?.waitingOn
+                ?.takeIf { it.isNotBlank() && it != "paused" }
         val spec = DirectKnob.Spec(
             status = "waiting",
-            waitingOn = existingWho,
+            waitingOn = who,
+            nextNudgeAtMs = wakeMs,
             clearWindowEnd = true,
-            summary = if (existingWho != null) "waiting on $existingWho" else "waiting",
+            summary = if (who != null) "waiting on $who" else "waiting",
         )
         val direct = memory.livingApplyDirect(
             id = cleanId,
             spec = spec,
             op = ReorgRequest.Op.WAIT_FOR,
-            opTo = existingWho.orEmpty(),
-            cancelTimer = true,
+            opTo = who.orEmpty(),
+            untilMs = wakeMs,
+            cancelTimer = wakeMs == null,
         )
+        if (!direct && who != null) {
+            memory.livingWaitingFallback(cleanId, who, wakeMs)
+            return Outcome.SAVED_WILL_SYNC
+        }
         return if (direct && canOnline) Outcome.APPLIED else Outcome.SAVED_WILL_SYNC
     }
 

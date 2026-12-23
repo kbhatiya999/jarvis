@@ -119,3 +119,9 @@ line ending in "?" counts as a question. The filing text says 20 talks a turn.
 [T16](../design-v2/todos.md#t16). dated, important, bill, medicine and parent items never back off after being ignored and are outside the daily nudge cap (the gap between talks and quiet hours still apply); notices are grouped; 'not now' and 'stop for today' reach the quiet tool.
 - **Not done:** a day's log not made; protected topics are spotted by English words; new-nudge-types-off is written but nothing uses it yet.
 - **Not compiled when committed, not tested.**
+
+### 145/13.1 'Waiting for' and 'I owe' come back
+
+[T24](../design-v2/todos.md#t24). both tap routes ask an optional follow-up date; by voice the item shows under Waiting For at once with its date.
+- **Not done:** no alarm rings on the follow-up date by itself; the spoken row is local until Gemini files it, so it can show twice for a day; not tried.
+- **Not compiled when committed, not tested.**

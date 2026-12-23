@@ -140,7 +140,7 @@ Current commitments only. **Someday never appears here.** Items put off (tickler
   priority (time: 5, 15, 30 min, 1 h+) and project. Filters only narrow what has the field set; an action with no value still shows. Each
   row carries a small project tag; tapping it filters to that project.
 - **Rows stay calm:** a tick to complete, a tap to open. **Not this** is only on the Jarvis strip, never on each row.
-- **Waiting:** who, since when, and **Follow up**.
+- **Waiting:** who, since when, and **Follow up**. Adding or moving an item to Waiting For (In-Tray clarify, Engage swipe/choice sheet, or voice) accepts who and an optional follow-up date (`wake_at`), and returns it on that date (T24).
 - **Checklists:** tick lines and **Reset** (uncheck all).
 
 ## 6. PARA (Information vault)

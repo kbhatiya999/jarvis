@@ -24,6 +24,7 @@ object V2Statements {
             "FOREACH (_ IN CASE WHEN \$task THEN [1] ELSE [] END | SET $TASK_FIELDS, " +
             "n.fit = CASE WHEN \$fit = '' THEN n.fit ELSE \$fit END, n.waiting_on = CASE WHEN \$who = '' THEN n.waiting_on ELSE \$who END, " +
             "n.waiting_since = CASE WHEN \$who = '' THEN n.waiting_since ELSE $NOW END, " +
+            "n.wake_at = CASE WHEN \$wake_ms > 0 THEN datetime({epochMillis: toInteger(\$wake_ms)}) ELSE n.wake_at END, " +
             "n.due_at = CASE WHEN \$due_ms > 0 THEN datetime({epochMillis: toInteger(\$due_ms)}) ELSE n.due_at END, " +
             "n.due_kind = CASE WHEN \$due_ms > 0 THEN 'soft' ELSE n.due_kind END) " +
             "FOREACH (_ IN CASE WHEN \$file <> '' THEN [1] ELSE [] END | SET n.file_to = \$file) " +
@@ -45,6 +46,7 @@ object V2Statements {
             "FOREACH (_ IN CASE WHEN \$task THEN [1] ELSE [] END | SET $TASK_FIELDS, " +
             "n.fit = CASE WHEN \$fit = '' THEN null ELSE \$fit END, n.waiting_on = CASE WHEN \$who = '' THEN null ELSE \$who END, " +
             "n.waiting_since = CASE WHEN \$who = '' THEN null ELSE $NOW END, " +
+            "n.wake_at = CASE WHEN \$wake_ms > 0 THEN datetime({epochMillis: toInteger(\$wake_ms)}) ELSE null END, " +
             "n.due_at = CASE WHEN \$due_ms > 0 THEN datetime({epochMillis: toInteger(\$due_ms)}) ELSE null END, " +
             "n.due_kind = CASE WHEN \$due_ms > 0 THEN 'soft' ELSE null END) " +
             "FOREACH (_ IN CASE WHEN \$file <> '' THEN [1] ELSE [] END | SET n.file_to = \$file)) " +

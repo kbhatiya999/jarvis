@@ -82,7 +82,9 @@ fun Modifier.thumbSwipe(onRight: () -> Unit, onLeft: () -> Unit): Modifier = com
 @Composable
 fun GtdChoicesSheet(id: String, title: String, host: LivingHost, onDone: () -> Unit) {
     val look = LocalLook.current
-    var picking by remember { mutableStateOf<String?>(null) } // "tickler" or "calendar"
+    var picking by remember { mutableStateOf<String?>(null) } // "tickler", "calendar", or "waiting"
+    var waitWho by remember { mutableStateOf("") }
+    var waitFollowUpMs by remember { mutableStateOf<Long?>(null) }
     ModalBottomSheet(onDismissRequest = onDone, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = look.sheet, contentColor = look.text) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, style = LivingType.title, color = look.text)
@@ -98,12 +100,31 @@ fun GtdChoicesSheet(id: String, title: String, host: LivingHost, onDone: () -> U
                     Text("It must happen on", style = LivingType.small, color = look.muted)
                     DateWordsField(System.currentTimeMillis(), 9 * 60) { ms -> host.note(host.actions.pickDate(id, ms)); onDone() }
                 }
+                "waiting" -> {
+                    Text("Waiting for whom?", style = LivingType.small, color = look.muted)
+                    LivingField(waitWho, { waitWho = it }, "Name (optional)")
+                    Text("Follow up on (optional)", style = LivingType.small, color = look.muted)
+                    waitFollowUpMs?.let { ms ->
+                        val label = java.text.SimpleDateFormat("EEE d MMM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(ms))
+                        LivingButtons {
+                            Text("Follow up: $label", style = LivingType.small, color = look.text)
+                            LivingButton("Clear date") { waitFollowUpMs = null }
+                        }
+                    } ?: DateWordsField(System.currentTimeMillis(), 9 * 60) { ms -> waitFollowUpMs = ms }
+                    LivingButtons {
+                        LivingButton("Save waiting", primary = true, tone = LivingTone.GO) {
+                            host.note(host.actions.waiting(id, waitWho.trim().ifBlank { null }, waitFollowUpMs))
+                            onDone()
+                        }
+                        LivingButton("Back") { picking = null }
+                    }
+                }
                 else -> {
                     Text("Not now? Give it a real place.", style = LivingType.small, color = look.muted)
                     LivingButtons {
                         LivingButton("Tickler (a date)") { picking = "tickler" }
                         LivingButton("Someday / Maybe") { host.note(host.actions.move(id, "future")); onDone() }
-                        LivingButton("Waiting for") { host.note(host.actions.waiting(id)); onDone() }
+                        LivingButton("Waiting for") { picking = "waiting" }
                         LivingButton("Calendar (a date)") { picking = "calendar" }
                     }
                     LivingButtons { LivingButton("Keep it on its list", onClick = onDone) }

@@ -39,6 +39,7 @@ class Neo4jV2GtdCommands(
         newId: String,
         nowMs: Long,
         sendNow: Boolean,
+        wakeMs: Long,
     ): CommandResult = execute(
         changeId = changeId,
         id = itemId,
@@ -51,6 +52,7 @@ class Neo4jV2GtdCommands(
             "horizon" to horizon,
             "fit" to fit,
             "who" to who,
+            "wake_ms" to wakeMs,
             "due_ms" to dueMs,
             "file" to file,
             "tickler" to tickler,
@@ -80,6 +82,7 @@ class Neo4jV2GtdCommands(
         newId: String,
         nowMs: Long,
         sendNow: Boolean,
+        wakeMs: Long,
     ): CommandResult = execute(
         changeId = changeId,
         id = eventId,
@@ -92,6 +95,7 @@ class Neo4jV2GtdCommands(
             "horizon" to horizon,
             "fit" to fit,
             "who" to who,
+            "wake_ms" to wakeMs,
             "due_ms" to dueMs,
             "file" to file,
             "tickler" to tickler,

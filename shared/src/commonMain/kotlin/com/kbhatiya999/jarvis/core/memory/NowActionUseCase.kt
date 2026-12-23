@@ -287,21 +287,64 @@ internal class NowActionUseCase(
         return header + " " + picks.joinToString("; ") { p -> p.title + (p.tip?.let { " ($it)" } ?: "") }
     }
 
-    /** Reads or queues a GTD Waiting For item by voice. */
-    fun voiceWaitingFor(addText: String?, person: String?, done: (String) -> Unit) {
+    /** Reads or records a GTD Waiting For / owed item by voice, reusing `WAIT_FOR` with optional `wake_at` follow-up. */
+    fun voiceWaitingFor(addText: String?, person: String?, followUp: String? = null, done: (String) -> Unit) {
         val text = addText?.trim().orEmpty()
+        val c = clock()
         if (text.isEmpty()) {
             val wf = currentWorkingSet()?.waitingFor.orEmpty()
-            return done(if (wf.isEmpty()) "Nothing is in Waiting For right now." else "Waiting for: " + wf.take(8).joinToString("; ") { w -> w.title + (w.person?.let { " (on $it)" } ?: "") })
+            return done(
+                if (wf.isEmpty()) "Nothing is in Waiting For right now."
+                else "Waiting for: " + wf.take(8).joinToString("; ") { w ->
+                    val on = w.person?.let { " (on $it)" } ?: w.waitingOn.takeIf { it.isNotBlank() }?.let { " (on $it)" }.orEmpty()
+                    val wake = w.wakeMs?.let { ", follow up ${c.describe(it)}" }.orEmpty()
+                    w.title + on + wake
+                },
+            )
         }
-        val who = person?.trim()?.takeIf { it.isNotEmpty() }?.let { " (waiting on $it)" }.orEmpty()
-        val msg = "Waiting for: $text$who"
+        val cleanPerson = person?.trim()?.takeIf { it.isNotEmpty() }
+        val waitingOn = cleanPerson ?: "someone"
+        val cleanFollowUp = followUp?.trim()?.takeIf { it.isNotEmpty() }
+        val t0 = now()
+        val wakeMs: Long? = cleanFollowUp?.let { raw ->
+            val today = RoutineSchedule.Day.parse(c.localDate(t0)) ?: return@let null
+            val said = DateWords.read(raw, today) ?: return@let null
+            val date = said.day?.toString() ?: c.localDate(t0)
+            val dayStart = c.parseLocal("${date}T00:00") ?: return@let null
+            val minute = said.minute ?: (9 * 60)
+            (dayStart + minute * 60_000L).takeIf { it > t0 }
+        }
+        val whoLabel = cleanPerson?.let { " (waiting on $it)" }.orEmpty()
+        val whenLabel = wakeMs?.let { " · follow up ${c.describe(it)}" }.orEmpty()
+        val msg = "Waiting for: $text$whoLabel$whenLabel"
         scope().launch {
-            val id = capture(msg, Source.VOICE, true)
-            changes.add(PhoneChange(SaidWords.newId(), now(), ChangeKind.NOTE, ChangeTarget(null, "waiting_for", text.take(120)), mapOf(PhoneChange.TEXT to msg), msg, "voice"))
-            addToTray(msg, Source.VOICE, "waiting for", listOf("queued for GTD waiting_for"), id)
+            val capId = capture(msg, Source.VOICE, true)
+            val targetId = "wait:${SaidWords.newId()}"
+            val values = buildMap {
+                put(PhoneChange.OP, ReorgRequest.Op.WAIT_FOR.wire)
+                put(PhoneChange.TO, waitingOn)
+                put(PhoneChange.TEXT, text.take(200))
+                wakeMs?.let { put(PhoneChange.UNTIL, it.toString()) }
+            }
+            changes.add(
+                PhoneChange(
+                    id = SaidWords.newId(),
+                    at = t0,
+                    kind = ChangeKind.REORG,
+                    target = ChangeTarget(targetId, "Task", text.take(120)),
+                    values = values,
+                    why = msg,
+                    source = "voice",
+                    capture = capId,
+                    // 145/13.1 a made-up id: Gemini files it from the tray, so this row stays on the phone
+                    transport = Transport.LOCAL,
+                ),
+            )
+            addToTray(msg, Source.VOICE, "waiting for", listOfNotNull("queued for GTD waiting_for", wakeMs?.let { "follow up ${c.describe(it)}" }), capId)
             recomputeView()
-            done("Kept on your phone for Waiting For, not filed yet: $text$who.")
+            planNextWake()
+            val wakeSpoken = wakeMs?.let { ", follow up ${c.describe(it)}" }.orEmpty()
+            done("Added to Waiting For: $text$whoLabel$wakeSpoken.")
         }
     }
 

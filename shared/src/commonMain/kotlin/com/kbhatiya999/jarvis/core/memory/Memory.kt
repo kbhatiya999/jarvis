@@ -2140,7 +2140,7 @@ class Memory internal constructor(
     fun nextActionsText(context: String?): String = nowActionUseCase.nextActionsText(context)
 
     /** Reads or queues a GTD Waiting For item by voice. */
-    fun voiceWaitingFor(addText: String?, person: String?, done: (String) -> Unit): Unit = nowActionUseCase.voiceWaitingFor(addText, person, done)
+    fun voiceWaitingFor(addText: String?, person: String?, followUp: String? = null, done: (String) -> Unit): Unit = nowActionUseCase.voiceWaitingFor(addText, person, followUp, done)
 
     /** Reads or queues a BuJo Future Log (Someday / Maybe) entry by voice. */
     fun voiceFutureLog(text: String?, done: (String) -> Unit): Unit = nowActionUseCase.voiceFutureLog(text, done)
@@ -2381,6 +2381,8 @@ class Memory internal constructor(
     fun livingDoneFallback(id: String): Unit = livingWorldUseCase.livingDoneFallback(id)
 
     fun livingMoveFallback(id: String, horizon: String) { jarvis.scope.launch { setHorizon(id, horizon) } }
+
+    fun livingWaitingFallback(id: String, waitingOn: String, wakeMs: Long?) { jarvis.scope.launch { waitForItem(id, waitingOn, wakeMs) } }
 
     fun livingDrop(id: String): Boolean = livingWorldUseCase.livingDrop(id)
 
