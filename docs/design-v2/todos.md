@@ -762,6 +762,140 @@ Design: [7-meaning.md](7-meaning.md). Judged by the `human` agent on 2026-12-24.
 
 ---
 
+## Screens: nobody should be lost
+
+From the trial in [8-screens.md](8-screens.md) (findings F1-F16). This is a redesign of the first screen and every path from it, to "The new
+shape" and its visual bar: one focal point per screen, nothing floating over content. The two broken-looking things come first, then the
+first screen, then the paths. Not judged yet by the `human` agent. Each screen change updates `docs/ui-design/requirements.md` in the same
+commit. Proofs that need a test run or an install wait for T3.8.
+
+**Build now:** T74, T75, T76, T79, T80, T82, T83. **Wait:** T77 after T76; T78 after T77; T81 after T74, T75 and T76; T84 after T82 and
+your yes; T85 after T82 and your yes. T74, T75 and T81 touch the same screen, as do T76, T77 and T78: build each set one at a time.
+
+<a id="t74"></a>
+**T74 · Fixing the Gemini warning no longer goes in a circle** · S · F1
+- **You notice:** the warning has one button that does the fix, then says it is waiting for Gemini.
+- Cause (checked in code): the warning (`SkillUpdate.kt` ~102, "open Sync to update") shows on Hand over, which is the old Sync. Its button
+  in `living/HandoverPane.kt` ~118 opens the Skill screen. After a recreate, `GeminiSetupScreens.kt` ~87 offers only "Open Sync to Verify",
+  which `LivingShell.kt` ~172 sends back to Hand over, with the same warning on top. The real "Verify in Gemini" card (`HandoverPane.kt`
+  ~310) sits below the review card and every waiting item. The warning clears only when Gemini writes the new version to memory and the
+  phone reads it (`GraphSyncUseCase.kt` ~135), so recreating alone never clears it.
+- Do: put the next step inside the warning itself: recreated and not confirmed gives "Check Gemini now" (`reconnectJarvisMemory`), otherwise
+  "Update Gemini". The Skill screen calls the same action directly. No text says "open Sync". After the tap, say "Waiting for Gemini" and,
+  if still old on return, "Gemini has not confirmed yet" with Try again. If accessibility is off, that one button comes first.
+  `ParaTreeTest.kt` ~348 reads the warning text.
+- Done when: "I tapped the one button, and I was never sent back to where I started."
+- Proof: from recreated-but-not-confirmed, follow only the offered buttons; no screen repeats; the warning goes after Gemini confirms.
+
+<a id="t75"></a>
+**T75 · "Answer" shows the question** · M · F2
+- **You notice:** you see the questions and can answer them.
+- Cause (checked): the count (`CardsUseCase.kt` ~498) adds phone changes, ready changes and talks that need an answer; "Answer"
+  (`CoachHomePane.kt` ~251) opens Hand over, which shows none of them as questions.
+- Do: list each at the top of that screen with its words and answer buttons. Where the phone does not hold the question's words, say
+  "Gemini has a question about ..." with "Answer in Gemini". Never count what cannot be shown.
+- Done when: "It said two questions and there were two questions."
+- Proof: one case from each of the three sources; count and list match.
+
+<a id="t76"></a>
+**T76 · The round buttons cover nothing** · M · F9, F16
+- **You notice:** you can read and tap everything; "Hyper" reads "Always listening".
+- Do: give the two circles their own strip at the bottom that screens and sheets end above (`living/LivingShell.kt`, `ThumbOrb.kt`,
+  `ModeOrb.kt`, `LivingKit.kt`); gestures, subtitles and Undo keep working. Rename Hyper on screens and tiles. A circle you moved elsewhere
+  keeps room around it or goes back to the strip. A plain "Put buttons back" in Settings. **Hiding or merging the second circle needs your
+  yes.**
+- Done when: "Nothing was hiding under a circle."
+- Proof: folded and unfolded, long lists scrolled to the end, large text: no text or button under a circle.
+
+<a id="t77"></a>
+**T77 · The first screen has one clear next step** · M · F3, F15, F16
+- **You notice:** one next thing, plainly the place to start, with its button.
+- Do: a `NextStep` rule in `domain/` that picks one, in this order: a fix without which your own things cannot work, a question for you, a
+  timed thing today, the `NowPicker` choice, else "Add something". `living/CoachHomePane.kt` shows it as the only bright card; other
+  "Needs you" rows fold into one quiet "1 more".
+- Done when: "I knew where to start without reading anything else."
+- Proof: rule tests for each case, a locked screen and Payment mode (both show nothing new); iOS compiles; the `human` agent is asked "what
+  would you do now?" and answers with the card. After: T76.
+
+<a id="t78"></a>
+**T78 · Opening the app says hello, shows today and gives one place to talk** · M · F12, F13, F14
+- **You notice:** a written hello, today in three lines, and one box to talk or type to your coach.
+- Do: same screen. The greeting already exists but is hidden on this screen (checked, `LivingShell.kt` ~329): show it, on screen only,
+  never spoken (ADR-028), labelled as a Jarvis line. Three lines: the next timed thing, how many things are on your list, what you are
+  waiting for; each opens its list. One box "Say or type here" with "Add" and the coach's last words above it; tapping them opens the whole
+  conversation, so the coach is in front of you. "What did I say?" opens search. The coach picture stays. **Dropping the "Full talk" and
+  "Calendar" buttons needs your yes.**
+- Done when: "It said hello, I saw my day, and I knew where to talk to it."
+- Proof: folded, morning and evening, empty day; nothing spoken on open; private words hidden when locked. After: T77.
+
+<a id="t79"></a>
+**T79 · Back returns where you came from** · M · F11, F1
+- **You notice:** Back goes one step, every time, and ends at the first screen.
+- Cause (checked): `MainActivity.kt` ~119 swaps the living screens and the settings forms with no saved state, so returning starts again at
+  the first screen; `LivingShell.kt` ~198 empties the Back list when a screen is asked for by name.
+- Do: one Back history for both kinds of screen, keeping place and scroll; sheets and panels close first; only the first screen leaves the
+  app. The trial's "left the app from settings" was not found by reading; reproduce it first.
+- Done when: "I pressed Back and I was where I had just been."
+- Proof: Hand over, Skill, Back; Settings two levels deep and back; Back from a notification's screen.
+
+<a id="t80"></a>
+**T80 · Today never looks empty when you have things to do** · S · F3, F13
+- **You notice:** with nothing timed, Today shows the next few things from your list.
+- Do: in `living/CalendarPane.kt` ~524, when no appointment or deadline exists, show up to three `NowPicker` items and "See all"; say
+  "Nothing scheduled" only when the list is empty too.
+- Done when: "My to-do list was right there."
+- Proof: empty day with and without next actions, today and another day.
+
+<a id="t81"></a>
+**T81 · Hand over fits one glance** · M · F4
+- **You notice:** what to check, one "Send to Gemini", and "More".
+- Do: `HandoverPane.kt`: order is problem with its fix, questions, things to check, waiting count (tap to open), "Send to Gemini" (today's
+  `handOffBacklog`). Under "More": the temporary chat, queue-a-request buttons, reconnect, accessibility, account, test, snapshot. One
+  bright button at a time. Moving is not removing; **removing any of these needs your yes**.
+- Done when: "I saw what was going and pressed send."
+- Proof: folded screen with 17 waiting items: the send button is visible or one short scroll away; every old control is still reachable.
+  After: T74, T75, T76.
+
+<a id="t82"></a>
+**T82 · Everyday words on every screen** · M · F6, F10
+- **You notice:** no word you have to look up.
+- Do: screen labels only, following ADR-028 (13). Proposed: Engage "To do", Clarify and In-Tray "To sort", Horizons "Goals", Drift "Off
+  track", Actionable "Something to do?". Drop "Contract v27", "Core Kernel" and character counts from what you read (kept in Diagnostics).
+  Replace every "Gemini tab" and "Sync tab" with the real screen's name (`HelpGuide.kt`, `GeminiHandOff.kt`, `AndroidProactive.kt`,
+  `GeminiSteps.kt`, `Whisper.kt`, `NavigationUseCase.kt`, `SkillUpdate.kt`). Spoken old names keep working.
+- Done when: "Every button said what it would do."
+- Proof: a word list checked on each screen; Help names only places that exist.
+
+<a id="t83"></a>
+**T83 · Nothing alarms or nags** · S · F7, F8, F15
+- **You notice:** old changes read "Waiting since Tuesday. Nothing is lost." in a calm colour; the weekly look-back is one question,
+  "Want to look at your week?", with "Start" and "Not now".
+- Do: `QueueView.kt` ~177 turns age over 12 hours or 10 items into urgent; keep red for a failed save or a deadline at risk, and give every
+  warning its fix button. Reword the look-back offer and first step (`living/ReviewStepper.kt`, `ReviewFlow.kt`, the Today banner), with no
+  counts. All steps stay; **dropping a step needs your yes**.
+- Done when: "I did not think I had lost anything, and nothing told me off."
+- Proof: table test on age, count, failed write and deadline; "Not now" hides the offer until next week; iOS compiles.
+
+<a id="t84"></a>
+**T84 · "Show all" is one short list** · M · owner: yes (changes what you asked for) · F5, F13
+- **You notice:** about six rows that look different, and "More".
+- Do: `living/OrbPanel.kt`: Add, Today, To do, Search, Quiet, Settings; Listening, Speak aloud, how much Jarvis starts, My day, Setup and
+  Stop everything under "More"; "Now" and "Calendar" become one "Today". The slide-up arc uses the same names. **Removing a row or bubble
+  needs your yes.**
+- Done when: "I found it without opening every row."
+- Proof: every place reachable today is still reachable; no two entries open the same screen. After: T82.
+
+<a id="t85"></a>
+**T85 · Settings shows five daily things** · M · owner: yes (which five; every removal) · F4, F6 · the screen half of T50
+- **You notice:** five choices, then "Setup and repair".
+- Do: ADR-028 (3) says five. Proposed: Quiet, Listening, Speak aloud, My day, Stop everything. Versions, skill, sync, queue, accessibility,
+  keys, models, diagnostics and database move under "Setup and repair", which shows a mark only when something needs you. Files:
+  `SettingsScreen.kt`, `SettingsHubs.kt`, `living/LivingSettingsSheet.kt`.
+- Done when: "I did not meet anything I was afraid to touch."
+- Proof: the first Settings screen has no word from the "never wants to see" list; every setting is still reachable. After: T82.
+
+---
+
 ## Parked
 
 <a id="t53"></a>
