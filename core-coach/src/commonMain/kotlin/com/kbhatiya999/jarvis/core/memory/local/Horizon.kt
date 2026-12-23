@@ -45,6 +45,9 @@ data class Horizon(
         val leadDays: Int? = null,
         val countFromDone: Boolean = false,
         val doneAtMs: Long? = null,
+        val isBill: Boolean = false,
+        val amount: Double? = null,
+        val amountOverrides: String? = null,
     )
 
     companion object {
@@ -70,7 +73,7 @@ CALL { MATCH (w:Want) WHERE ${Pause.active("w")} AND w.next_nudge_at IS :: ZONED
   RETURN collect({id: 'want:' + w.id, action: coalesce(w.nudge_action, 'remind'), about_id: w.id, about: w.title, due_ms: w.next_nudge_at.epochMillis, vis: coalesce(w.visibility, 'normal')})[..200] AS steps }
 CALL { MATCH (n:Appointment) WHERE ${Pause.active("n")} AND n.starts_at IS :: ZONED DATETIME AND ((n.starts_at >= datetime() AND n.starts_at <= datetime() + duration('P${APPOINTMENT_DAYS}D')) OR n.repeat IN ['daily', 'weekdays', 'weekly', 'monthly', 'yearly'] OR (n.repeat IS NOT NULL AND n.repeat STARTS WITH 'every:')) AND NOT (n)-[:IN]->(:Archive) AND coalesce(n.visibility, 'normal') <> 'vault'
   WITH n ORDER BY n.starts_at, n.id
-  RETURN collect({id: n.id, title: n.title, at_ms: n.starts_at.epochMillis, end_ms: CASE WHEN n.ends_at IS :: ZONED DATETIME THEN n.ends_at.epochMillis END, repeat: n.repeat, prep_lead_min: n.prep_lead_min, lead_days: n.lead_days, count_from_done: coalesce(n.count_from_done, false), done_ms: CASE WHEN n.done_at IS :: ZONED DATETIME THEN n.done_at.epochMillis END, vis: coalesce(n.visibility, 'normal')})[..120] AS appointments }
+  RETURN collect({id: n.id, title: n.title, at_ms: n.starts_at.epochMillis, end_ms: CASE WHEN n.ends_at IS :: ZONED DATETIME THEN n.ends_at.epochMillis END, repeat: n.repeat, prep_lead_min: n.prep_lead_min, lead_days: n.lead_days, count_from_done: coalesce(n.count_from_done, false), done_ms: CASE WHEN n.done_at IS :: ZONED DATETIME THEN n.done_at.epochMillis END, is_bill: coalesce(n.is_bill, false), amount: n.amount, amount_overrides: n.amount_overrides, vis: coalesce(n.visibility, 'normal')})[..120] AS appointments }
 RETURN routines, steps, appointments
 """.trim()
 
@@ -104,6 +107,9 @@ RETURN routines, steps, appointments
                     leadDays = o.long("lead_days")?.toInt(),
                     countFromDone = o.bool("count_from_done") == true,
                     doneAtMs = o.long("done_ms"),
+                    isBill = o.bool("is_bill") == true,
+                    amount = (o["amount"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull(),
+                    amountOverrides = o.str("amount_overrides"),
                 )
             }
             return Horizon(now, connection, routines, steps, appointments)
@@ -138,7 +144,7 @@ RETURN routines, steps, appointments
                 ))
             }),
             "steps" to JsonArray(h.steps.map { s -> JsonObject(mapOf("id" to p(s.id), "action" to p(s.action), "about_id" to p(s.aboutId), "about" to p(s.about), "due_ms" to p(s.dueMs), "vis" to p(s.visibility))) }),
-            "appointments" to JsonArray(h.appointments.map { a -> JsonObject(mapOf("id" to p(a.id), "title" to p(a.title), "at_ms" to p(a.atMs), "end_ms" to p(a.endMs), "repeat" to p(a.repeat), "prep_lead_min" to p(a.prepLeadMin), "lead_days" to p(a.leadDays), "count_from_done" to p(a.countFromDone), "done_ms" to p(a.doneAtMs), "vis" to p(a.visibility))) }),
+            "appointments" to JsonArray(h.appointments.map { a -> JsonObject(mapOf("id" to p(a.id), "title" to p(a.title), "at_ms" to p(a.atMs), "end_ms" to p(a.endMs), "repeat" to p(a.repeat), "prep_lead_min" to p(a.prepLeadMin), "lead_days" to p(a.leadDays), "count_from_done" to p(a.countFromDone), "done_ms" to p(a.doneAtMs), "is_bill" to p(a.isBill), "amount" to p(a.amount), "amount_overrides" to p(a.amountOverrides), "vis" to p(a.visibility))) }),
         )
     }
 }

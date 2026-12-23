@@ -96,6 +96,9 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                 leadDays = a.leadDays ?: cEntry?.leadDays,
                 countFromDone = a.countFromDone || cEntry?.countFromDone == true,
                 lastDoneDay = doneDay,
+                isBill = a.isBill || cEntry?.isBill == true,
+                amount = a.amount ?: cEntry?.amount,
+                amountOverrides = a.amountOverrides ?: cEntry?.amountOverrides,
             )
         }
         cat.forEach { e ->
@@ -115,6 +118,9 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                 leadDays = e.leadDays,
                 countFromDone = e.countFromDone,
                 lastDoneDay = doneDay,
+                isBill = e.isBill,
+                amount = e.amount,
+                amountOverrides = e.amountOverrides,
             )
         }
         memory.horizon.value.appointments.forEach { h ->
@@ -131,6 +137,9 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                 leadDays = h.leadDays,
                 countFromDone = h.countFromDone,
                 lastDoneDay = doneDay,
+                isBill = h.isBill,
+                amount = h.amount,
+                amountOverrides = h.amountOverrides,
             )
         }
 
@@ -184,6 +193,9 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                 leadDays = e.leadDays,
                 countFromDone = e.countFromDone,
                 lastDoneDay = doneDay,
+                isBill = e.isBill,
+                amount = e.amount,
+                amountOverrides = e.amountOverrides,
             )
         }
 
@@ -215,6 +227,23 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
             }
         } else null
 
+        val threshold = memory.settings.bigBillThreshold
+        val bigWeeks = CalendarSchedule.bigPaymentsWeekWarnings(
+            day = expanded.day,
+            appointments = sources.appointments,
+            localDate = clock::localDate,
+            threshold = threshold,
+        ).map { w ->
+            BigBillWeekBanner(
+                weekStartIso = w.weekStart.toString(),
+                weekEndIso = w.weekEnd.toString(),
+                count = w.count,
+                total = w.total,
+                threshold = w.threshold,
+                titles = w.items.map { it.title },
+            )
+        }
+
         return CalendarDaySnapshot(
             dateIso = expanded.day.toString(),
             isToday = expanded.day == todayDay,
@@ -233,6 +262,12 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                     seriesEndsMs = a.seriesEndsMs,
                     leadDays = a.leadDays,
                     countFromDone = a.countFromDone,
+                    isBill = a.isBill,
+                    amount = a.amount,
+                    defaultAmount = a.defaultAmount,
+                    hasAmountOverride = a.hasAmountOverride,
+                    amountOverrides = a.amountOverrides,
+                    occurrenceDay = a.occurrenceDay,
                 )
             },
             hardDeadlines = expanded.hardDeadlines.map { it.toRow() },
@@ -249,8 +284,12 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                     daysUntil = w.daysUntil,
                     repeat = w.repeat,
                     isAppointment = w.isAppointment,
+                    isBill = w.isBill,
+                    amount = w.amount,
                 )
             },
+            bigWeekWarnings = bigWeeks,
+            bigBillThreshold = threshold,
         )
     }
 
@@ -1185,9 +1224,12 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         prepLeadMin: Int?,
         leadDays: Int?,
         countFromDone: Boolean,
+        isBill: Boolean,
+        amount: Double?,
+        amountOverrides: String?,
     ): Outcome {
         val canOnline = memory.livingCanWriteDirect()
-        val id = memory.livingCreateAppointment(title, startsMs, endsMs, repeat, prepLeadMin, leadDays, countFromDone)
+        val id = memory.livingCreateAppointment(title, startsMs, endsMs, repeat, prepLeadMin, leadDays, countFromDone, isBill, amount, amountOverrides)
         if (id != null) com.kbhatiya999.jarvis.appointmentsChanged()
         return if (id != null && canOnline) Outcome.APPLIED else Outcome.SAVED_WILL_SYNC
     }
@@ -1200,11 +1242,26 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         prepLeadMin: Int?,
         leadDays: Int?,
         countFromDone: Boolean,
+        isBill: Boolean,
+        amount: Double?,
+        amountOverrides: String?,
     ): Outcome {
         val canOnline = memory.livingCanWriteDirect()
-        val ok = memory.livingMoveAppointment(id, startsMs, endsMs, repeat, prepLeadMin, leadDays, countFromDone)
+        val ok = memory.livingMoveAppointment(id, startsMs, endsMs, repeat, prepLeadMin, leadDays, countFromDone, isBill, amount, amountOverrides)
         if (ok) com.kbhatiya999.jarvis.appointmentsChanged()
         return if (ok && canOnline) Outcome.APPLIED else Outcome.SAVED_WILL_SYNC
+    }
+
+    override fun setBillAmountForDay(id: String, dayIso: String, amount: Double?): Outcome {
+        val canOnline = memory.livingCanWriteDirect()
+        val ok = memory.livingSetBillAmountForDay(id, dayIso, amount)
+        if (ok) com.kbhatiya999.jarvis.appointmentsChanged()
+        return if (ok && canOnline) Outcome.APPLIED else Outcome.SAVED_WILL_SYNC
+    }
+
+    override fun setBigBillThreshold(amount: Double): Outcome {
+        memory.settings.bigBillThreshold = amount
+        return Outcome.APPLIED
     }
 
     override fun cancelAppointment(id: String): Outcome {

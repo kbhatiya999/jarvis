@@ -1,5 +1,12 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
+import kotlin.math.abs
+import kotlin.math.roundToLong
+
 /**
  * 86/1.2 Pure KMP (`commonMain`) calendar schedule engine: expands `repeat`
  * (`daily`, `weekdays`, `weekly`, `monthly`, `yearly`, `every:<N>:<days|weeks|months>`)
@@ -23,6 +30,9 @@ object CalendarSchedule {
         val leadDays: Int? = null,
         val countFromDone: Boolean = false,
         val lastDoneDay: RoutineSchedule.Day? = null,
+        val isBill: Boolean = false,
+        val amount: Double? = null,
+        val amountOverrides: String? = null,
     )
 
     data class SourceDeadline(
@@ -39,6 +49,9 @@ object CalendarSchedule {
         val leadDays: Int? = null,
         val countFromDone: Boolean = false,
         val lastDoneDay: RoutineSchedule.Day? = null,
+        val isBill: Boolean = false,
+        val amount: Double? = null,
+        val amountOverrides: String? = null,
     )
 
     data class ScheduledAppointment(
@@ -57,6 +70,12 @@ object CalendarSchedule {
         val seriesEndsMs: Long?,
         val leadDays: Int? = null,
         val countFromDone: Boolean = false,
+        val isBill: Boolean = false,
+        val amount: Double? = null,
+        val amountOverrides: String? = null,
+        val defaultAmount: Double? = null,
+        val hasAmountOverride: Boolean = false,
+        val occurrenceDay: String? = null,
     ) {
         val isRepeating: Boolean get() = repeat != null
     }
@@ -88,7 +107,137 @@ object CalendarSchedule {
         val isAppointment: Boolean,
         val visibility: String,
         val code: String?,
+        val isBill: Boolean = false,
+        val amount: Double? = null,
     )
+
+    /** T26 One big bill occurrence contributing to a weekly early warning. */
+    data class BigBillHit(
+        val id: String,
+        val title: String,
+        val dueDay: RoutineSchedule.Day,
+        val amount: Double,
+        val visibility: String,
+    )
+
+    /** T26 Single early warning when several big payments fall in the same ISO week. */
+    data class BigWeekWarning(
+        val weekStart: RoutineSchedule.Day,
+        val weekEnd: RoutineSchedule.Day,
+        val items: List<BigBillHit>,
+        val total: Double,
+        val threshold: Double,
+    ) {
+        val count: Int get() = items.size
+    }
+
+    const val DEFAULT_BIG_BILL_THRESHOLD = 5000.0
+    const val BIG_WEEK_MIN_COUNT = 2
+
+    fun parseAmountOverrides(raw: String?): Map<String, Double> {
+        val text = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return emptyMap()
+        return try {
+            val obj = Json.parseToJsonElement(text) as? JsonObject ?: return emptyMap()
+            buildMap {
+                for ((k, v) in obj) {
+                    val d = (v as? JsonPrimitive)?.doubleOrNull
+                    if (d != null && d >= 0.0 && d.isFinite()) put(k, d)
+                }
+            }
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    fun encodeAmountOverrides(map: Map<String, Double>): String? {
+        if (map.isEmpty()) return null
+        val obj = JsonObject(map.entries.sortedBy { it.key }.associate { (k, v) -> k to JsonPrimitive(v) })
+        return obj.toString()
+    }
+
+    /** Returns the updated JSON overrides map with [day]'s amount set (or cleared when [amount] is null). */
+    fun withAmountOverride(raw: String?, day: RoutineSchedule.Day, amount: Double?): String? {
+        val next = parseAmountOverrides(raw).toMutableMap()
+        if (amount == null || !amount.isFinite() || amount < 0.0) {
+            next.remove(day.toString())
+        } else {
+            next[day.toString()] = amount
+        }
+        return encodeAmountOverrides(next)
+    }
+
+    /** Resolves the effective amount for a single occurrence on [day] (override wins over series default). */
+    fun effectiveAmount(defaultAmount: Double?, overridesRaw: String?, day: RoutineSchedule.Day): Double? {
+        val overrides = parseAmountOverrides(overridesRaw)
+        return overrides[day.toString()] ?: defaultAmount?.takeIf { it.isFinite() && it >= 0.0 }
+    }
+
+    /** Formats a bill amount for on-screen display (never for lock screen or spoken output). */
+    fun formatAmount(amount: Double?): String {
+        if (amount == null || !amount.isFinite() || amount < 0.0) return "Amount unknown"
+        val rounded = (amount * 100.0).roundToLong()
+        val whole = rounded / 100L
+        val frac = abs(rounded % 100L)
+        val wholeStr = formatWithCommas(whole)
+        return if (frac == 0L) "₹$wholeStr" else "₹$wholeStr.${frac.toString().padStart(2, '0')}"
+    }
+
+    private fun formatWithCommas(value: Long): String {
+        val s = value.toString()
+        if (s.length <= 3) return s
+        val last3 = s.takeLast(3)
+        val rest = s.dropLast(3)
+        val grouped = rest.reversed().chunked(2).joinToString(",").reversed()
+        return "$grouped,$last3"
+    }
+
+    /**
+     * T26: Scans the ISO week containing [day] and the following ISO week (early warning)
+     * for [minCount]+ big bill occurrences (amount >= [threshold]). Returns one warning per
+     * qualifying week, earliest first.
+     */
+    fun bigPaymentsWeekWarnings(
+        day: RoutineSchedule.Day,
+        appointments: List<SourceAppointment>,
+        localDate: (Long) -> String,
+        threshold: Double = DEFAULT_BIG_BILL_THRESHOLD,
+        minCount: Int = BIG_WEEK_MIN_COUNT,
+    ): List<BigWeekWarning> {
+        val cleanThreshold = threshold.takeIf { it.isFinite() && it > 0.0 } ?: DEFAULT_BIG_BILL_THRESHOLD
+        val bills = appointments.filter { it.isBill || it.amount != null || !it.amountOverrides.isNullOrBlank() }
+        if (bills.isEmpty()) return emptyList()
+        val thisWeekStart = RoutineSchedule.Day.ofEpochDay(day.epochDay - (day.isoDow - 1).toLong())
+        val out = mutableListOf<BigWeekWarning>()
+        for (weekIdx in 0..1) {
+            val weekStart = RoutineSchedule.Day.ofEpochDay(thisWeekStart.epochDay + weekIdx * 7L)
+            val weekEnd = RoutineSchedule.Day.ofEpochDay(weekStart.epochDay + 6L)
+            val hits = mutableListOf<BigBillHit>()
+            for (src in bills) {
+                val rawAnchorDay = RoutineSchedule.Day.parse(localDate(src.startsMs)) ?: continue
+                val rep = normalizeRepeat(src.repeat)
+                val anchorDay = effectiveAnchor(rawAnchorDay, rep, src.countFromDone, src.lastDoneDay)
+                for (dOffset in 0..6) {
+                    val target = RoutineSchedule.Day.ofEpochDay(weekStart.epochDay + dOffset)
+                    if (!occursOn(anchorDay, rep, target)) continue
+                    val amt = effectiveAmount(src.amount, src.amountOverrides, target) ?: continue
+                    if (amt >= cleanThreshold) {
+                        hits += BigBillHit(src.id, src.title, target, amt, src.visibility)
+                    }
+                }
+            }
+            if (hits.size >= minCount) {
+                val sorted = hits.sortedWith(compareBy({ it.dueDay.epochDay }, { it.title }))
+                out += BigWeekWarning(
+                    weekStart = weekStart,
+                    weekEnd = weekEnd,
+                    items = sorted,
+                    total = sorted.sumOf { it.amount },
+                    threshold = cleanThreshold,
+                )
+            }
+        }
+        return out
+    }
 
     data class FreeGap(
         val startMin: Int,
@@ -354,6 +503,8 @@ object CalendarSchedule {
                             isAppointment = true,
                             visibility = src.visibility,
                             code = src.code,
+                            isBill = src.isBill,
+                            amount = effectiveAmount(src.amount, src.amountOverrides, future),
                         )
                         break
                     }
@@ -367,6 +518,9 @@ object CalendarSchedule {
             val endMin = durMin?.let { startMin + it }
             val prep = src.prepLeadMin?.takeIf { it > 0 }
             val leaveMin = prep?.let { (startMin - it).coerceAtLeast(0) }
+            val overridesMap = parseAmountOverrides(src.amountOverrides)
+            val hasOverride = overridesMap.containsKey(day.toString())
+            val effAmount = overridesMap[day.toString()] ?: src.amount?.takeIf { it.isFinite() && it >= 0.0 }
             ScheduledAppointment(
                 id = src.id,
                 title = src.title,
@@ -383,6 +537,12 @@ object CalendarSchedule {
                 seriesEndsMs = src.endsMs,
                 leadDays = lead,
                 countFromDone = src.countFromDone,
+                isBill = src.isBill,
+                amount = effAmount,
+                amountOverrides = src.amountOverrides,
+                defaultAmount = src.amount,
+                hasAmountOverride = hasOverride,
+                occurrenceDay = day.toString(),
             )
         }.sortedWith(compareBy({ it.startMin }, { it.title }))
 

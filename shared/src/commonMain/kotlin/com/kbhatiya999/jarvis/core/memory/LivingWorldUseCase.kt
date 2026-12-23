@@ -302,6 +302,9 @@ internal class LivingWorldUseCase(
         prepLeadMin: Int?,
         leadDays: Int? = null,
         countFromDone: Boolean = false,
+        isBill: Boolean = false,
+        amount: Double? = null,
+        amountOverrides: String? = null,
     ): String? {
         val cleanTitle = title.trim().take(200)
         if (cleanTitle.isEmpty() || !enabled()) return null
@@ -312,8 +315,12 @@ internal class LivingWorldUseCase(
         val cleanPrep = prepLeadMin?.takeIf { it > 0 }
         val cleanLead = leadDays?.takeIf { it > 0 }
         val cleanCountFromDone = countFromDone && cleanRepeat != null
+        val cleanAmount = amount?.takeIf { it.isFinite() && it >= 0.0 }
+        val cleanOverrides = amountOverrides?.trim()?.takeIf { it.isNotEmpty() }?.take(4000)
+        val effectiveBill = isBill || cleanAmount != null || cleanOverrides != null
+        val vis = if (effectiveBill) "private" else "normal"
         val changeId = "tier-a:appt:create:$apptId:$t0"
-        val rowObj = appointmentJsonObj(apptId, cleanTitle, startsMs, cleanEnds, cleanPrep, cleanRepeat, "normal", null, cleanLead, cleanCountFromDone, null)
+        val rowObj = appointmentJsonObj(apptId, cleanTitle, startsMs, cleanEnds, cleanPrep, cleanRepeat, vis, null, cleanLead, cleanCountFromDone, null, effectiveBill, cleanAmount, cleanOverrides)
         patchWs { cur ->
             val existing = cur.list("appointments").filterNot { apptIdOf(it) == apptId }
             cur.copy(sections = JsonObject(cur.sections + ("appointments" to JsonArray(existing + rowObj))))
@@ -325,7 +332,7 @@ internal class LivingWorldUseCase(
                 title = cleanTitle,
                 home = null,
                 status = "active",
-                visibility = "normal",
+                visibility = vis,
                 updatedMs = t0,
                 createdMs = t0,
                 startsMs = startsMs,
@@ -334,6 +341,9 @@ internal class LivingWorldUseCase(
                 leadDays = cleanLead,
                 repeat = cleanRepeat,
                 countFromDone = cleanCountFromDone,
+                isBill = effectiveBill,
+                amount = cleanAmount,
+                amountOverrides = cleanOverrides,
             )
         }
         updateHorizonAppointment(
@@ -343,11 +353,14 @@ internal class LivingWorldUseCase(
                 title = cleanTitle,
                 atMs = startsMs,
                 endMs = cleanEnds,
-                visibility = "normal",
+                visibility = vis,
                 repeat = cleanRepeat,
                 prepLeadMin = cleanPrep,
                 leadDays = cleanLead,
                 countFromDone = cleanCountFromDone,
+                isBill = effectiveBill,
+                amount = cleanAmount,
+                amountOverrides = cleanOverrides,
             ),
         )
         recomputeView()
@@ -361,12 +374,15 @@ internal class LivingWorldUseCase(
                 endsMs = cleanEnds,
                 repeat = cleanRepeat,
                 prepLeadMin = cleanPrep,
-                visibility = "normal",
+                visibility = vis,
                 source = "calendar",
                 nowMs = t0,
                 sendNow = sendNow,
                 leadDays = cleanLead,
                 countFromDone = cleanCountFromDone,
+                isBill = effectiveBill,
+                amount = cleanAmount,
+                amountOverrides = cleanOverrides,
             )
         }
         return apptId
@@ -380,6 +396,9 @@ internal class LivingWorldUseCase(
         prepLeadMin: Int?,
         leadDays: Int? = null,
         countFromDone: Boolean = false,
+        isBill: Boolean = false,
+        amount: Double? = null,
+        amountOverrides: String? = null,
     ): Boolean {
         val cleanId = id.trim()
         if (cleanId.isEmpty() || !enabled()) return false
@@ -387,7 +406,11 @@ internal class LivingWorldUseCase(
         val wsAppt = currentWorkingSet()?.appointments.orEmpty().firstOrNull { it.id == cleanId }
         val hAppt = horizon.value.appointments.firstOrNull { it.id == cleanId }
         val title = cat?.title ?: wsAppt?.title ?: hAppt?.title ?: return false
-        val vis = cat?.visibility ?: wsAppt?.visibility ?: hAppt?.visibility ?: "normal"
+        val rawVis = cat?.visibility ?: wsAppt?.visibility ?: hAppt?.visibility ?: "normal"
+        val cleanAmount = amount?.takeIf { it.isFinite() && it >= 0.0 }
+        val cleanOverrides = amountOverrides?.trim()?.takeIf { it.isNotEmpty() }?.take(4000)
+        val effectiveBill = isBill || cleanAmount != null || cleanOverrides != null
+        val vis = if (effectiveBill && rawVis.trim().lowercase() == "normal") "private" else rawVis
         val t0 = platformNowMillis()
         val cleanEnds = endsMs?.takeIf { it > startsMs }
         val cleanRepeat = CalendarSchedule.normalizeRepeat(repeat)
@@ -396,7 +419,7 @@ internal class LivingWorldUseCase(
         val cleanCountFromDone = countFromDone && cleanRepeat != null
         val doneAtMs = wsAppt?.doneAtMs ?: cat?.doneAtMs ?: hAppt?.doneAtMs
         val changeId = "tier-a:appt:move:$cleanId:$t0"
-        val rowObj = appointmentJsonObj(cleanId, title, startsMs, cleanEnds, cleanPrep, cleanRepeat, vis, wsAppt?.code, cleanLead, cleanCountFromDone, doneAtMs)
+        val rowObj = appointmentJsonObj(cleanId, title, startsMs, cleanEnds, cleanPrep, cleanRepeat, vis, wsAppt?.code, cleanLead, cleanCountFromDone, doneAtMs, effectiveBill, cleanAmount, cleanOverrides)
         patchWs { cur ->
             val existing = cur.list("appointments").filterNot { apptIdOf(it) == cleanId }
             cur.copy(sections = JsonObject(cur.sections + ("appointments" to JsonArray(existing + rowObj))))
@@ -404,7 +427,7 @@ internal class LivingWorldUseCase(
         patchCatalogue { cur ->
             cur.map { e ->
                 if (e.id != cleanId) e
-                else e.copy(startsMs = startsMs, endsMs = cleanEnds, repeat = cleanRepeat, prepLeadMin = cleanPrep, leadDays = cleanLead, countFromDone = cleanCountFromDone, updatedMs = t0)
+                else e.copy(startsMs = startsMs, endsMs = cleanEnds, repeat = cleanRepeat, prepLeadMin = cleanPrep, leadDays = cleanLead, countFromDone = cleanCountFromDone, isBill = effectiveBill, amount = cleanAmount, amountOverrides = cleanOverrides, visibility = vis, updatedMs = t0)
             }
         }
         updateHorizonAppointment(
@@ -420,6 +443,9 @@ internal class LivingWorldUseCase(
                 leadDays = cleanLead,
                 countFromDone = cleanCountFromDone,
                 doneAtMs = doneAtMs,
+                isBill = effectiveBill,
+                amount = cleanAmount,
+                amountOverrides = cleanOverrides,
             ),
         )
         recomputeView()
@@ -439,9 +465,43 @@ internal class LivingWorldUseCase(
                 sendNow = sendNow,
                 leadDays = cleanLead,
                 countFromDone = cleanCountFromDone,
+                isBill = effectiveBill,
+                amount = cleanAmount,
+                amountOverrides = cleanOverrides,
             )
         }
         return true
+    }
+
+    /** T26 One-step change of a single occurrence's bill amount without altering the recurring default. */
+    fun livingSetBillAmountForDay(id: String, dayIso: String, amount: Double?): Boolean {
+        val cleanId = id.trim()
+        val day = RoutineSchedule.Day.parse(dayIso) ?: return false
+        if (cleanId.isEmpty() || !enabled()) return false
+        val wsAppt = currentWorkingSet()?.appointments.orEmpty().firstOrNull { it.id == cleanId }
+        val hAppt = horizon.value.appointments.firstOrNull { it.id == cleanId }
+        val cat = projectedCatalogue().firstOrNull { it.id == cleanId }
+        val startsMs = wsAppt?.atMs ?: hAppt?.atMs ?: cat?.startsMs ?: return false
+        val endsMs = wsAppt?.endMs ?: hAppt?.endMs ?: cat?.endsMs
+        val repeat = wsAppt?.repeat ?: hAppt?.repeat ?: cat?.repeat
+        val prepLeadMin = wsAppt?.prepLeadMin ?: hAppt?.prepLeadMin ?: cat?.prepLeadMin
+        val leadDays = wsAppt?.leadDays ?: hAppt?.leadDays ?: cat?.leadDays
+        val countFromDone = (wsAppt?.countFromDone ?: hAppt?.countFromDone ?: cat?.countFromDone) == true
+        val defaultAmount = wsAppt?.amount ?: hAppt?.amount ?: cat?.amount
+        val oldOverrides = wsAppt?.amountOverrides ?: hAppt?.amountOverrides ?: cat?.amountOverrides
+        val newOverrides = CalendarSchedule.withAmountOverride(oldOverrides, day, amount)
+        return livingMoveAppointment(
+            id = cleanId,
+            startsMs = startsMs,
+            endsMs = endsMs,
+            repeat = repeat,
+            prepLeadMin = prepLeadMin,
+            leadDays = leadDays,
+            countFromDone = countFromDone,
+            isBill = true,
+            amount = defaultAmount,
+            amountOverrides = newOverrides,
+        )
     }
 
     fun livingCancelAppointment(id: String): Boolean {
@@ -648,7 +708,10 @@ internal class LivingWorldUseCase(
         val prepLeadMin = oldWs?.prepLeadMin ?: oldH?.prepLeadMin ?: oldCat?.prepLeadMin
         val leadDays = oldWs?.leadDays ?: oldH?.leadDays ?: oldCat?.leadDays
         val countFromDone = (oldWs?.countFromDone ?: oldH?.countFromDone ?: oldCat?.countFromDone) == true
-        if (!livingMoveAppointment(one.first, starts, ends, repeat, prepLeadMin, leadDays, countFromDone)) return false to "It was not moved."
+        val isBill = (oldWs?.isBill ?: oldH?.isBill ?: oldCat?.isBill) == true
+        val amount = oldWs?.amount ?: oldH?.amount ?: oldCat?.amount
+        val amountOverrides = oldWs?.amountOverrides ?: oldH?.amountOverrides ?: oldCat?.amountOverrides
+        if (!livingMoveAppointment(one.first, starts, ends, repeat, prepLeadMin, leadDays, countFromDone, isBill, amount, amountOverrides)) return false to "It was not moved."
         onAppointmentsMoved()
         return true to "Moved ${one.second} to ${c.describe(starts)}."
     }
@@ -668,6 +731,9 @@ internal class LivingWorldUseCase(
         leadDays: Int? = null,
         countFromDone: Boolean = false,
         doneAtMs: Long? = null,
+        isBill: Boolean = false,
+        amount: Double? = null,
+        amountOverrides: String? = null,
     ): JsonObject = JsonObject(
         buildMap {
             put("id", JsonPrimitive(id))
@@ -679,6 +745,9 @@ internal class LivingWorldUseCase(
             put("repeat", repeat?.let(::JsonPrimitive) ?: JsonNull)
             put("count_from_done", JsonPrimitive(countFromDone))
             doneAtMs?.let { put("done_ms", JsonPrimitive(it)) }
+            put("is_bill", JsonPrimitive(isBill))
+            put("amount", amount?.let(::JsonPrimitive) ?: JsonNull)
+            put("amount_overrides", amountOverrides?.let(::JsonPrimitive) ?: JsonNull)
             put("vis", JsonPrimitive(vis))
             code?.let { put("code", JsonPrimitive(it)) }
         },

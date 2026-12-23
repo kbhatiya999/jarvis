@@ -257,6 +257,9 @@ data class WorkingSet(
         val leadDays: Int? = null,
         val countFromDone: Boolean = false,
         val doneAtMs: Long? = null,
+        val isBill: Boolean = false,
+        val amount: Double? = null,
+        val amountOverrides: String? = null,
     )
     val appointments: List<Appointment> get() = list("appointments").mapNotNull { o ->
         Appointment(
@@ -272,6 +275,9 @@ data class WorkingSet(
             o.long("lead_days")?.toInt(),
             o.bool("count_from_done") == true,
             o.long("done_ms"),
+            o.bool("is_bill") == true,
+            (o["amount"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull(),
+            o.str("amount_overrides"),
         )
     }
 }
@@ -356,7 +362,7 @@ CALL { MATCH (w:Want) WHERE ${Pause.active("w")} AND w.next_nudge_at >= datetime
 CALL { RETURN [] AS nudges }
 CALL { MATCH (n:Appointment) WHERE ${Pause.active("n")} AND ((n.starts_at >= datetime() - duration('PT12H') AND n.starts_at <= datetime() + duration('P90D')) OR n.repeat IN ['daily', 'weekdays', 'weekly', 'monthly', 'yearly'] OR (n.repeat IS NOT NULL AND n.repeat STARTS WITH 'every:')) AND NOT (n)-[:IN]->(:Archive) AND coalesce(n.visibility, 'normal') <> 'vault'
   WITH n ORDER BY n.starts_at, n.id
-  RETURN collect({id: n.id, code: n.code, alt_codes: coalesce(n.alt_codes, []), title: n.title, at_ms: ${ms("n.starts_at")}, end_ms: ${ms("n.ends_at")}, prep_lead_min: n.prep_lead_min, repeat: n.repeat, lead_days: n.lead_days, count_from_done: coalesce(n.count_from_done, false), done_ms: ${ms("n.done_at")}, vis: coalesce(n.visibility, 'normal')})[..100] AS appointments }
+  RETURN collect({id: n.id, code: n.code, alt_codes: coalesce(n.alt_codes, []), title: n.title, at_ms: ${ms("n.starts_at")}, end_ms: ${ms("n.ends_at")}, prep_lead_min: n.prep_lead_min, repeat: n.repeat, lead_days: n.lead_days, count_from_done: coalesce(n.count_from_done, false), done_ms: ${ms("n.done_at")}, is_bill: coalesce(n.is_bill, false), amount: n.amount, amount_overrides: n.amount_overrides, vis: coalesce(n.visibility, 'normal')})[..100] AS appointments }
 CALL { MATCH (n:Routine) WHERE ${Pause.active("n")} AND NOT (n)-[:IN]->(:Archive) AND coalesce(n.visibility, 'normal') <> 'vault' AND (date({timezone: ${'$'}tz}).dayOfWeek IN coalesce(n.days, []) OR date(n.next_due_at) = date({timezone: ${'$'}tz}) OR n.rrule IS NOT NULL OR n.target_per_period IS NOT NULL OR n.every_days IS NOT NULL)
   OPTIONAL MATCH (e:Event {key: n.id + '|' + toString(date({timezone: ${'$'}tz}))})
   WITH n, e, coalesce((date({timezone: ${'$'}tz}).dayOfWeek IN coalesce(n.days, []) OR date(n.next_due_at) = date({timezone: ${'$'}tz})) AND n.target_per_period IS NULL AND n.every_days IS NULL, false) AS today ORDER BY coalesce(n.essential, false) DESC, n.win_start, n.id

@@ -138,6 +138,15 @@ class MemorySettings(
         get() = store.get("schema_version")?.toIntOrNull() ?: 1
         set(v) { store.set("schema_version", v.toString()) }
 
+    /** T26: Amount at or above which a bill counts as "big" for the weekly early warning. */
+    var bigBillThreshold: Double
+        get() = store.get("big_bill_threshold")?.toDoubleOrNull()?.takeIf { it > 0.0 } ?: CalendarSchedule.DEFAULT_BIG_BILL_THRESHOLD
+        set(v) {
+            val clean = v.takeIf { it > 0.0 && it.isFinite() } ?: CalendarSchedule.DEFAULT_BIG_BILL_THRESHOLD
+            store.set("big_bill_threshold", clean.toString())
+            bump()
+        }
+
     private fun forgetGraphChecks() { store.set("graph_connected", null); store.set("graph_ready", null); store.set("graph_layout", null); store.set("schema_version", null) }
 
     // ---- the Gemini steps of setup

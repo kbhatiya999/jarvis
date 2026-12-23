@@ -110,6 +110,12 @@ data class CalendarAppointmentRow(
     val seriesEndsMs: Long?,
     val leadDays: Int? = null,
     val countFromDone: Boolean = false,
+    val isBill: Boolean = false,
+    val amount: Double? = null,
+    val defaultAmount: Double? = null,
+    val hasAmountOverride: Boolean = false,
+    val amountOverrides: String? = null,
+    val occurrenceDay: String? = null,
 ) {
     val isRepeating: Boolean get() = !repeat.isNullOrBlank()
 }
@@ -136,6 +142,18 @@ data class CalendarWarningRow(
     val daysUntil: Int,
     val repeat: String?,
     val isAppointment: Boolean,
+    val isBill: Boolean = false,
+    val amount: Double? = null,
+)
+
+/** T26 Single early warning when several big payments fall in the same ISO week. */
+data class BigBillWeekBanner(
+    val weekStartIso: String,
+    val weekEndIso: String,
+    val count: Int,
+    val total: Double,
+    val threshold: Double,
+    val titles: kotlin.collections.List<String>,
 )
 
 data class CalendarGapRow(
@@ -161,6 +179,8 @@ data class CalendarDaySnapshot(
     val reviewDue: ReviewDueBanner?,
     val status: SyncStatus,
     val warnings: kotlin.collections.List<CalendarWarningRow> = emptyList(),
+    val bigWeekWarnings: kotlin.collections.List<BigBillWeekBanner> = emptyList(),
+    val bigBillThreshold: Double = com.kbhatiya999.jarvis.core.memory.CalendarSchedule.DEFAULT_BIG_BILL_THRESHOLD,
 )
 
 data class AreaPlaceholderRow(
@@ -313,6 +333,9 @@ interface LivingActions {
         prepLeadMin: Int?,
         leadDays: Int? = null,
         countFromDone: Boolean = false,
+        isBill: Boolean = false,
+        amount: Double? = null,
+        amountOverrides: String? = null,
     ): Outcome
     fun moveAppointment(
         id: String,
@@ -322,7 +345,12 @@ interface LivingActions {
         prepLeadMin: Int?,
         leadDays: Int? = null,
         countFromDone: Boolean = false,
+        isBill: Boolean = false,
+        amount: Double? = null,
+        amountOverrides: String? = null,
     ): Outcome
+    fun setBillAmountForDay(id: String, dayIso: String, amount: Double?): Outcome = Outcome.APPLIED
+    fun setBigBillThreshold(amount: Double): Outcome = Outcome.APPLIED
     fun cancelAppointment(id: String): Outcome
 }
 
@@ -437,7 +465,31 @@ object StandIn : LivingReads, LivingActions {
     override fun block(id: String, title: String, reason: String) = Outcome.SAVED_WILL_SYNC
     override fun toggleChecklistLine(id: String, lineIndex: Int) = Outcome.APPLIED
     override fun uncheckAllChecklist(id: String) = Outcome.APPLIED
-    override fun createAppointment(title: String, startsMs: Long, endsMs: Long?, repeat: String?, prepLeadMin: Int?, leadDays: Int?, countFromDone: Boolean) = Outcome.APPLIED
-    override fun moveAppointment(id: String, startsMs: Long, endsMs: Long?, repeat: String?, prepLeadMin: Int?, leadDays: Int?, countFromDone: Boolean) = Outcome.APPLIED
+    override fun createAppointment(
+        title: String,
+        startsMs: Long,
+        endsMs: Long?,
+        repeat: String?,
+        prepLeadMin: Int?,
+        leadDays: Int?,
+        countFromDone: Boolean,
+        isBill: Boolean,
+        amount: Double?,
+        amountOverrides: String?,
+    ) = Outcome.APPLIED
+    override fun moveAppointment(
+        id: String,
+        startsMs: Long,
+        endsMs: Long?,
+        repeat: String?,
+        prepLeadMin: Int?,
+        leadDays: Int?,
+        countFromDone: Boolean,
+        isBill: Boolean,
+        amount: Double?,
+        amountOverrides: String?,
+    ) = Outcome.APPLIED
+    override fun setBillAmountForDay(id: String, dayIso: String, amount: Double?) = Outcome.APPLIED
+    override fun setBigBillThreshold(amount: Double) = Outcome.APPLIED
     override fun cancelAppointment(id: String) = Outcome.APPLIED
 }

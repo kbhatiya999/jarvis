@@ -193,3 +193,9 @@ A tapped waiting-for writes `wake_at`; a spoken one stays on the phone for two w
 
 Remarks flush behind the wall (in 145/22.1) and late-read talks enter the log; appends are locked and `forgotten` stays; unread audio is read off the main thread with a timeout and split when large; "which one?" looks at the whole catalogue and sends an id; done is recorded for count-from-done items; a moved appointment keeps its details; the orb word no longer clips.
 - **Not done:** no tests, not tried.
+
+### 145/26.1 Bills and payments
+
+[T26](../design-v2/todos.md#t26). bills on calendar entries with an amount (may be unknown), one-step change for this month, one warning for a week with big payments (default 5000); amounts private.
+- **Not done:** nothing is paid; not tried.
+- **Not compiled when committed, not tested.**

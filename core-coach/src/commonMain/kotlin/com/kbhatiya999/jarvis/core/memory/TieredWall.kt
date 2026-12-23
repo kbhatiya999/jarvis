@@ -125,6 +125,9 @@ object TieredWall {
             "n.prep_lead_min = CASE WHEN \$has_prep_lead THEN toInteger(\$prep_lead_min) ELSE null END, " +
             "n.lead_days = CASE WHEN \$has_lead_days THEN toInteger(\$lead_days) ELSE null END, " +
             "n.count_from_done = CASE WHEN \$count_from_done THEN true ELSE null END, " +
+            "n.is_bill = CASE WHEN \$is_bill THEN true ELSE null END, " +
+            "n.amount = CASE WHEN \$has_amount THEN toFloat(\$amount) ELSE null END, " +
+            "n.amount_overrides = CASE WHEN \$has_amount_overrides THEN left(\$amount_overrides, 4000) ELSE null END, " +
             "n.updated_at = datetime({epochMillis: toInteger(\$now_ms)}), " +
             "n.phone_applied_at = datetime({epochMillis: toInteger(\$now_ms)}), " +
             "n.by = 'phone' " +
@@ -153,6 +156,9 @@ object TieredWall {
             "n.prep_lead_min = CASE WHEN \$has_prep_lead THEN toInteger(\$prep_lead_min) ELSE null END, " +
             "n.lead_days = CASE WHEN \$has_lead_days THEN toInteger(\$lead_days) ELSE null END, " +
             "n.count_from_done = CASE WHEN \$count_from_done THEN true ELSE null END, " +
+            "n.is_bill = CASE WHEN \$is_bill THEN true ELSE null END, " +
+            "n.amount = CASE WHEN \$has_amount THEN toFloat(\$amount) ELSE null END, " +
+            "n.amount_overrides = CASE WHEN \$has_amount_overrides THEN left(\$amount_overrides, 4000) ELSE null END, " +
             "n.updated_at = datetime({epochMillis: toInteger(\$now_ms)}), " +
             "n.phone_applied_at = datetime({epochMillis: toInteger(\$now_ms)}), " +
             "n.by = 'phone' " +
@@ -380,10 +386,17 @@ object TieredWall {
         nowMs: Long,
         leadDays: Int? = null,
         countFromDone: Boolean = false,
+        isBill: Boolean = false,
+        amount: Double? = null,
+        amountOverrides: String? = null,
     ): QueuedWrite {
         val cleanRepeat = CalendarSchedule.normalizeRepeat(repeat)
         val cleanPrep = prepLeadMin?.takeIf { it > 0 }
         val cleanLead = leadDays?.takeIf { it > 0 }
+        val cleanAmount = amount?.takeIf { it.isFinite() && it >= 0.0 }
+        val cleanOverrides = amountOverrides?.trim()?.takeIf { it.isNotEmpty() }?.take(4000)
+        val effectiveBill = isBill || cleanAmount != null || cleanOverrides != null
+        val effectiveVisibility = if (effectiveBill && visibility.trim().lowercase() == "normal") "private" else visibility.ifBlank { "normal" }
         val valuesJson = buildJsonObject {
             put("op", "create_appointment")
             put("title", title.take(200))
@@ -393,6 +406,9 @@ object TieredWall {
             cleanPrep?.let { put("prep_lead_min", it) }
             cleanLead?.let { put("lead_days", it) }
             if (countFromDone && cleanRepeat != null) put("count_from_done", true)
+            if (effectiveBill) put("is_bill", true)
+            cleanAmount?.let { put("amount", it) }
+            cleanOverrides?.let { put("amount_overrides", it) }
         }.toString()
         val params = buildJsonObject {
             put("id", appointmentId)
@@ -407,7 +423,12 @@ object TieredWall {
             put("has_lead_days", cleanLead != null)
             put("lead_days", cleanLead ?: 0)
             put("count_from_done", countFromDone && cleanRepeat != null)
-            put("visibility", visibility.ifBlank { "normal" })
+            put("is_bill", effectiveBill)
+            put("has_amount", cleanAmount != null)
+            put("amount", cleanAmount ?: 0.0)
+            put("has_amount_overrides", cleanOverrides != null)
+            put("amount_overrides", cleanOverrides.orEmpty())
+            put("visibility", effectiveVisibility)
             put("now_ms", nowMs)
             put("change_id", changeId)
             put("change_values", valuesJson)
@@ -431,10 +452,17 @@ object TieredWall {
         nowMs: Long,
         leadDays: Int? = null,
         countFromDone: Boolean = false,
+        isBill: Boolean = false,
+        amount: Double? = null,
+        amountOverrides: String? = null,
     ): QueuedWrite {
         val cleanRepeat = CalendarSchedule.normalizeRepeat(repeat)
         val cleanPrep = prepLeadMin?.takeIf { it > 0 }
         val cleanLead = leadDays?.takeIf { it > 0 }
+        val cleanAmount = amount?.takeIf { it.isFinite() && it >= 0.0 }
+        val cleanOverrides = amountOverrides?.trim()?.takeIf { it.isNotEmpty() }?.take(4000)
+        val effectiveBill = isBill || cleanAmount != null || cleanOverrides != null
+        val effectiveVisibility = if (effectiveBill && visibility.trim().lowercase() == "normal") "private" else visibility.ifBlank { "normal" }
         val valuesJson = buildJsonObject {
             put("op", "move_appointment")
             put("starts_ms", startsMs)
@@ -443,6 +471,9 @@ object TieredWall {
             cleanPrep?.let { put("prep_lead_min", it) }
             cleanLead?.let { put("lead_days", it) }
             if (countFromDone && cleanRepeat != null) put("count_from_done", true)
+            if (effectiveBill) put("is_bill", true)
+            cleanAmount?.let { put("amount", it) }
+            cleanOverrides?.let { put("amount_overrides", it) }
         }.toString()
         val params = buildJsonObject {
             put("id", appointmentId)
@@ -456,13 +487,18 @@ object TieredWall {
             put("has_lead_days", cleanLead != null)
             put("lead_days", cleanLead ?: 0)
             put("count_from_done", countFromDone && cleanRepeat != null)
+            put("is_bill", effectiveBill)
+            put("has_amount", cleanAmount != null)
+            put("amount", cleanAmount ?: 0.0)
+            put("has_amount_overrides", cleanOverrides != null)
+            put("amount_overrides", cleanOverrides.orEmpty())
             put("now_ms", nowMs)
             put("change_id", changeId)
             put("target_title", title.take(200))
             put("change_values", valuesJson)
             put("change_why", "Moved appointment: ${title.take(120)}".take(300))
             put("change_source", source.ifBlank { "calendar" })
-            put("visibility", visibility.ifBlank { "normal" })
+            put("visibility", effectiveVisibility)
             put("change_note", "Tier A direct move :Appointment by phone".take(200))
         }
         return QueuedWrite(changeId, KIND, DIRECT_MOVE_APPOINTMENT_STATEMENT, params, nowMs)

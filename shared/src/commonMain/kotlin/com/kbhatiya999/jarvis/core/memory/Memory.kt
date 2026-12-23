@@ -2550,7 +2550,10 @@ class Memory internal constructor(
         prepLeadMin: Int? = null,
         leadDays: Int? = null,
         countFromDone: Boolean = false,
-    ): String? = livingWorldUseCase.livingCreateAppointment(title, startsMs, endsMs, repeat, prepLeadMin, leadDays, countFromDone)
+        isBill: Boolean = false,
+        amount: Double? = null,
+        amountOverrides: String? = null,
+    ): String? = livingWorldUseCase.livingCreateAppointment(title, startsMs, endsMs, repeat, prepLeadMin, leadDays, countFromDone, isBill, amount, amountOverrides)
 
     fun livingMoveAppointment(
         id: String,
@@ -2560,7 +2563,14 @@ class Memory internal constructor(
         prepLeadMin: Int? = null,
         leadDays: Int? = null,
         countFromDone: Boolean = false,
-    ): Boolean = livingWorldUseCase.livingMoveAppointment(id, startsMs, endsMs, repeat, prepLeadMin, leadDays, countFromDone)
+        isBill: Boolean = false,
+        amount: Double? = null,
+        amountOverrides: String? = null,
+    ): Boolean = livingWorldUseCase.livingMoveAppointment(id, startsMs, endsMs, repeat, prepLeadMin, leadDays, countFromDone, isBill, amount, amountOverrides)
+
+    /** T26 One-step change of a single occurrence's bill amount without altering the recurring default. */
+    fun livingSetBillAmountForDay(id: String, dayIso: String, amount: Double?): Boolean =
+        livingWorldUseCase.livingSetBillAmountForDay(id, dayIso, amount)
 
     /** 86/1.2 Set by the app: alarms are planned again after the voice moves an appointment. */
     var onAppointmentsMoved: (() -> Unit)? = null

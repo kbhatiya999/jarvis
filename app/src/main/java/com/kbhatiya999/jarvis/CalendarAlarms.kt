@@ -96,8 +96,8 @@ object CalendarAlarms {
                 val lead = ((a.startMin - (a.leaveMin ?: a.startMin)).coerceAtLeast(0)) * 60_000L
                 val at = a.occurrenceStartMs - lead
                 val time = Instant.ofEpochMilli(a.occurrenceStartMs).atZone(zone).toLocalTime()
-                val text = "Appointment at %02d:%02d".format(time.hour, time.minute)
-                val sensitive = PrivacyPolicy.isSensitive(a.visibility, a.title, text)
+                val text = if (a.isBill) "Bill due at %02d:%02d".format(time.hour, time.minute) else "Appointment at %02d:%02d".format(time.hour, time.minute)
+                val sensitive = a.isBill || PrivacyPolicy.isSensitive(a.visibility, a.title, text)
                 add(wanted, Alarm("$PREFIX${a.id}:$at", at, a.title, text, sensitive), now)
             }
             for (d in day.hardDeadlines) {

@@ -126,6 +126,7 @@ The one place Jarvis talks on screen. On every screen.
   - **Due this day:** day-specific actions and hard deadlines, with a tick, **without a clock time** unless the owner gave one.
 - **No time slots for flexible work.** An undated action never appears at a clock time; it lives in Engage.
 - **Appointments are not ticked off.** They are moved or cancelled. **Add, move, cancel** by hand or by voice.
+- **Bills on Calendar (T26):** An appointment can be marked as a **Bill** with an optional amount (blank = unknown), using the existing repeat and "warn N days before". Bill rows offer **This month's amount** to change a single occurrence's amount in one step without changing the recurring default. When several big payments fall in the same ISO week, Calendar shows one early warning banner for that week; tapping it (or editing the bill) lets the person set what counts as big (default `₹5,000`). Nothing is ever paid. Bills default to private: amounts are never spoken aloud where forbidden or shown on the lock screen (`PrivacyPolicy`).
 - **Overdue (in the Needs you spotlight):** action buttons (**Do now**, **Next action**, **New date**, **Drop**) on **one** item only. **Next action** takes the date off and
   moves it to Engage: most "overdue" items were never real deadlines; the rest are one row, "N more overdue".
 - **Do now** sets focus. It never changes the deadline.

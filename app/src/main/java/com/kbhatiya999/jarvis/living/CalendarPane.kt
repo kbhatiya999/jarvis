@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -124,6 +125,9 @@ private data class ApptFormState(
     val leadDaysText: String = "",
     val countFromDone: Boolean = false,
     val wasRepeating: Boolean = false,
+    val isBill: Boolean = false,
+    val amountText: String = "",
+    val amountOverrides: String? = null,
 ) {
     companion object {
         fun newForDay(day: RoutineSchedule.Day) = ApptFormState(
@@ -153,6 +157,9 @@ private data class ApptFormState(
                 leadDaysText = row.leadDays?.toString().orEmpty(),
                 countFromDone = row.countFromDone,
                 wasRepeating = row.repeat != null,
+                isBill = row.isBill,
+                amountText = row.defaultAmount?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }.orEmpty(),
+                amountOverrides = row.amountOverrides,
             )
         }
     }
@@ -179,6 +186,8 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
     var confirmCancelAppt by remember { mutableStateOf<CalendarAppointmentRow?>(null) }
     var confirmDropDeadline by remember { mutableStateOf<CalendarDeadlineRow?>(null) }
     var rescheduleDeadline by remember { mutableStateOf<CalendarDeadlineRow?>(null) }
+    var billMonthEdit by remember { mutableStateOf<CalendarAppointmentRow?>(null) }
+    var showBigThreshold by remember { mutableStateOf(false) }
 
     val selectedDay = remember(selectedIso, todayDay) {
         val parsed = RoutineSchedule.Day.parse(selectedIso)
@@ -412,6 +421,21 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
             }
         }
 
+        // T26 One early warning per week when several big payments fall in the same week
+        if (snapshot.bigWeekWarnings.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Big payments week", style = LivingType.small, color = look.warn)
+                snapshot.bigWeekWarnings.forEach { bw ->
+                    val detail = "${bw.weekStartIso} – ${bw.weekEndIso} · ${CalendarSchedule.formatAmount(bw.total)} (big ≥ ${CalendarSchedule.formatAmount(bw.threshold)})"
+                    LivingRow(
+                        title = "${bw.count} big payments this week",
+                        detail = detail,
+                        onClick = { showBigThreshold = true },
+                    )
+                }
+            }
+        }
+
         // T27 Early warnings for upcoming items within their lead_days window
         if (snapshot.warnings.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -422,6 +446,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
                         whenLabel,
                         w.dueDateIso,
                         CalendarSchedule.repeatLabel(w.repeat),
+                        if (w.isBill) CalendarSchedule.formatAmount(w.amount) else null,
                     ).joinToString(" · ")
                     LivingRow(title = w.title, detail = meta)
                 }
@@ -445,7 +470,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
                             AppointmentCard(
                                 onSaid = { startsMs ->
                                     val length = appt.occurrenceEndMs?.let { it - appt.occurrenceStartMs }
-                                    host.note(host.actions.moveAppointment(appt.id, startsMs, length?.let { startsMs + it }, appt.repeat, appt.prepLeadMin, appt.leadDays, appt.countFromDone))
+                                    host.note(host.actions.moveAppointment(appt.id, startsMs, length?.let { startsMs + it }, appt.repeat, appt.prepLeadMin, appt.leadDays, appt.countFromDone, appt.isBill, appt.defaultAmount, appt.amountOverrides))
                                     refreshTick++
                                 },
                                 onDone = if (appt.countFromDone) {
@@ -454,6 +479,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
                                         refreshTick++
                                     }
                                 } else null,
+                                onEditBillAmount = if (appt.isBill) ({ billMonthEdit = appt }) else null,
                                 appt = appt,
                                 onMove = { apptForm = ApptFormState.fromExisting(appt) },
                                 onCancel = { confirmCancelAppt = appt },
@@ -573,18 +599,84 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
         )
     }
 
+    billMonthEdit?.let { bill ->
+        val dayIso = bill.occurrenceDay ?: selectedDay.toString()
+        val initialText = bill.amount?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }.orEmpty()
+        var text by remember(bill.id, dayIso) { mutableStateOf(initialText) }
+        var err by remember(bill.id, dayIso) { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { billMonthEdit = null },
+            title = { Text("This month's amount", style = LivingType.title) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${bill.title} · $dayIso (blank = unknown)", style = LivingType.small, color = LocalLook.current.muted)
+                    LivingField(text, { text = it; err = null }, "Amount (₹)")
+                    err?.let { Text(it, style = LivingType.small, color = LocalLook.current.warn) }
+                }
+            },
+            confirmButton = {
+                LivingButton("Save", primary = true, tone = LivingTone.GO) {
+                    val parsed = if (text.isBlank()) null else text.trim().toDoubleOrNull()
+                    if (text.isNotBlank() && (parsed == null || parsed < 0.0)) {
+                        err = "Enter a number (or leave blank)"
+                        return@LivingButton
+                    }
+                    host.note(host.actions.setBillAmountForDay(bill.id, dayIso, parsed))
+                    billMonthEdit = null
+                    refreshTick++
+                }
+            },
+            dismissButton = { LivingButton("Cancel", onClick = { billMonthEdit = null }) },
+        )
+    }
+
+    if (showBigThreshold) {
+        val current = snapshot.bigBillThreshold
+        var text by remember(current) { mutableStateOf(if (current % 1.0 == 0.0) current.toLong().toString() else current.toString()) }
+        var err by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { showBigThreshold = false },
+            title = { Text("What counts as big", style = LivingType.title) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Bills at or above this amount count toward the weekly early warning.", style = LivingType.small, color = LocalLook.current.muted)
+                    LivingField(text, { text = it; err = null }, "Big bill amount (₹)")
+                    err?.let { Text(it, style = LivingType.small, color = LocalLook.current.warn) }
+                }
+            },
+            confirmButton = {
+                LivingButton("Save", primary = true, tone = LivingTone.GO) {
+                    val parsed = text.trim().toDoubleOrNull()
+                    if (parsed == null || parsed <= 0.0) {
+                        err = "Enter an amount above 0"
+                        return@LivingButton
+                    }
+                    host.note(host.actions.setBigBillThreshold(parsed))
+                    showBigThreshold = false
+                    refreshTick++
+                }
+            },
+            dismissButton = { LivingButton("Cancel", onClick = { showBigThreshold = false }) },
+        )
+    }
+
     apptForm?.let { initial ->
         AppointmentEditorSheet(
             initial = initial,
             todayDay = todayDay,
-            onSave = { title, startsMs, endsMs, repeat, prepLeadMin, leadDays, countFromDone ->
+            onSave = { title, startsMs, endsMs, repeat, prepLeadMin, leadDays, countFromDone, isBill, amount ->
                 val outcome = if (initial.editingId != null) {
-                    host.actions.moveAppointment(initial.editingId, startsMs, endsMs, repeat, prepLeadMin, leadDays, countFromDone)
+                    host.actions.moveAppointment(initial.editingId, startsMs, endsMs, repeat, prepLeadMin, leadDays, countFromDone, isBill, amount, initial.amountOverrides)
                 } else {
-                    host.actions.createAppointment(title, startsMs, endsMs, repeat, prepLeadMin, leadDays, countFromDone)
+                    host.actions.createAppointment(title, startsMs, endsMs, repeat, prepLeadMin, leadDays, countFromDone, isBill, amount, null)
                 }
                 host.note(outcome)
                 apptForm = null
+                refreshTick++
+            },
+            bigBillThreshold = snapshot.bigBillThreshold,
+            onSaveBigBillThreshold = { amount ->
+                host.actions.setBigBillThreshold(amount)
                 refreshTick++
             },
             onClose = { apptForm = null },
@@ -658,6 +750,7 @@ private fun AppointmentCard(
     onCancel: () -> Unit,
     onSaid: (Long) -> Unit,
     onDone: (() -> Unit)? = null,
+    onEditBillAmount: (() -> Unit)? = null,
 ) {
     val look = LocalLook.current
     val timeRange = buildString {
@@ -675,12 +768,18 @@ private fun AppointmentCard(
             append(" · warn ${it}d")
         }
     }
+    val billLine = if (appt.isBill) {
+        val base = "Bill · ${CalendarSchedule.formatAmount(appt.amount)}"
+        if (appt.hasAmountOverride) "$base (this month)" else base
+    } else null
     var open by remember(appt.id) { mutableStateOf(false) }
     PathStop(PathMark.APPOINTMENT, Modifier.pointed(appt.id).clickable(role = Role.Button, onClickLabel = "Move or cancel") { open = !open }) {
         val leave = if (appt.prepLeadMin != null && appt.leaveMin != null) " · leave at ${CalendarSchedule.formatHm(appt.leaveMin)}" else ""
         Text(timeRange + leave, style = LivingType.small, color = look.muted)
         Text(appt.title, style = LivingType.title, color = look.text)
+        billLine?.let { Text(it, style = LivingType.small, color = look.muted) }
         if (open) LivingButtons {
+            if (onEditBillAmount != null) LivingButton("This month's amount", tone = LivingTone.MOVE, onClick = { open = false; onEditBillAmount() })
             if (onDone != null) LivingButton("Done", tone = LivingTone.GO, onClick = { open = false; onDone() })
             LivingButton("Move", tone = LivingTone.MOVE, onClick = onMove)
             LivingButton("Cancel", tone = LivingTone.DESTRUCTIVE, onClick = onCancel)
@@ -981,7 +1080,9 @@ private fun ConfirmCancelAppointmentSheet(
 private fun AppointmentEditorSheet(
     initial: ApptFormState,
     todayDay: RoutineSchedule.Day,
-    onSave: (title: String, startsMs: Long, endsMs: Long?, repeat: String?, prepLeadMin: Int?, leadDays: Int?, countFromDone: Boolean) -> Unit,
+    onSave: (title: String, startsMs: Long, endsMs: Long?, repeat: String?, prepLeadMin: Int?, leadDays: Int?, countFromDone: Boolean, isBill: Boolean, amount: Double?) -> Unit,
+    bigBillThreshold: Double = CalendarSchedule.DEFAULT_BIG_BILL_THRESHOLD,
+    onSaveBigBillThreshold: (Double) -> Unit = {},
     onClose: () -> Unit,
 ) {
     val look = LocalLook.current
@@ -1001,6 +1102,11 @@ private fun AppointmentEditorSheet(
     var prepText by remember(initial) { mutableStateOf(initial.prepLeadMinText) }
     var leadDaysText by remember(initial) { mutableStateOf(initial.leadDaysText) }
     var countFromDone by remember(initial) { mutableStateOf(initial.countFromDone) }
+    var isBill by remember(initial) { mutableStateOf(initial.isBill) }
+    var amountText by remember(initial) { mutableStateOf(initial.amountText) }
+    var bigThresholdText by remember(bigBillThreshold) {
+        mutableStateOf(if (bigBillThreshold % 1.0 == 0.0) bigBillThreshold.toLong().toString() else bigBillThreshold.toString())
+    }
     var error by remember(initial) { mutableStateOf<String?>(null) }
 
     ModalBottomSheet(
@@ -1092,6 +1198,17 @@ private fun AppointmentEditorSheet(
             )
             LivingField(leadDaysText, { leadDaysText = it; error = null }, "Days before to warn (optional)")
 
+            Text("Bill / payment (never paid automatically)", style = LivingType.small, color = look.muted)
+            LivingChips(
+                options = listOf(false to "Not a bill", true to "Bill"),
+                selected = { it == isBill },
+                onPick = { isBill = it; error = null },
+            )
+            if (isBill) {
+                LivingField(amountText, { amountText = it; error = null }, "Amount ₹ (optional, blank = unknown)")
+                LivingField(bigThresholdText, { bigThresholdText = it; error = null }, "Counts as big ≥ ₹ (default 5000)")
+            }
+
             Text("Prep / leave time (optional)", style = LivingType.small, color = look.muted)
             LivingChips(
                 options = PREP_PRESETS,
@@ -1173,7 +1290,23 @@ private fun AppointmentEditorSheet(
                         }
                         d.takeIf { it > 0 }
                     }
-                    onSave(cleanTitle, startsMs, endsMs, resolvedRepeat, prepMin, leadDays, countFromDone && resolvedRepeat != null)
+                    val billAmount = if (!isBill || amountText.isBlank()) {
+                        null
+                    } else {
+                        val a = amountText.trim().toDoubleOrNull()
+                        if (a == null || a < 0.0) {
+                            error = "Amount must be a number (or leave blank)"
+                            return@LivingButton
+                        }
+                        a
+                    }
+                    if (isBill && bigThresholdText.isNotBlank()) {
+                        val t = bigThresholdText.trim().toDoubleOrNull()
+                        if (t != null && t > 0.0 && t != bigBillThreshold) {
+                            onSaveBigBillThreshold(t)
+                        }
+                    }
+                    onSave(cleanTitle, startsMs, endsMs, resolvedRepeat, prepMin, leadDays, countFromDone && resolvedRepeat != null, isBill, billAmount)
                 }
                 LivingButton("Close", onClick = onClose)
             }

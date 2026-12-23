@@ -100,6 +100,9 @@ interface TierACommandPort {
         sendNow: Boolean = true,
         leadDays: Int? = null,
         countFromDone: Boolean = false,
+        isBill: Boolean = false,
+        amount: Double? = null,
+        amountOverrides: String? = null,
     ): CommandResult
 
     suspend fun moveAppointment(
@@ -116,6 +119,9 @@ interface TierACommandPort {
         sendNow: Boolean = true,
         leadDays: Int? = null,
         countFromDone: Boolean = false,
+        isBill: Boolean = false,
+        amount: Double? = null,
+        amountOverrides: String? = null,
     ): CommandResult
 
     suspend fun cancelAppointment(
