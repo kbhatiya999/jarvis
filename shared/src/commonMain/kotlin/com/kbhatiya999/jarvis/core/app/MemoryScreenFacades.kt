@@ -301,6 +301,7 @@ internal class MemorySetupFacade(private val memory: Memory) : SetupFacade {
 
 internal class MemoryDiagnosticsFacade(private val memory: Memory) : DiagnosticsFacade {
     override val callLog: CallLog get() = memory.callLog
+    override val turnLog: com.kbhatiya999.jarvis.domain.TurnLog get() = memory.turnLog
     override fun loopHealth(): LoopHealth.Report = memory.loopHealth()
     override fun outboxShadowSummary(): OutboxShadow.Summary = memory.outboxShadow.summary()
 }

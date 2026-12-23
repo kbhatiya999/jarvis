@@ -276,6 +276,7 @@ interface SetupFacade {
 
 interface DiagnosticsFacade {
     val callLog: CallLog
+    val turnLog: com.kbhatiya999.jarvis.domain.TurnLog
     fun loopHealth(): LoopHealth.Report
     fun outboxShadowSummary(): OutboxShadow.Summary
 }

@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.launch
 import com.kbhatiya999.jarvis.core.memory.CallRecord
+import com.kbhatiya999.jarvis.core.memory.PhoneTurnLog
 import dev.freellm.PingKind
 import com.kbhatiya999.jarvis.core.memory.SliceGroup
 import com.kbhatiya999.jarvis.living.LocalLook
@@ -77,6 +78,26 @@ private fun CallList(vm: JarvisViewModel, calls: List<CallRecord>, open: (CallRe
             AppButton("Clear the list", ButtonKind.Secondary) {
                 scope.launch { vm.jarvis.app.diagnostics.callLog.clear() }
                 File(File(context.filesDir, "logs"), SHARE_FILE).delete()
+            }
+        }
+    }
+    val turnLog = vm.jarvis.app.diagnostics.turnLog
+    var turnCount by remember { mutableStateOf(turnLog.all().size) }
+    var replayStatus by remember { mutableStateOf<String?>(null) }
+    Group("Turn log") {
+        GroupNote("One line per turn ($turnCount kept on this phone): words, stage, choice, result, time, and any correction. Secret-shaped text is withheld. Never sent to any provider or the database.")
+        replayStatus?.let { GroupNote(it) }
+        GroupActions {
+            AppButton("Save replay set", ButtonKind.Secondary) {
+                val n = (turnLog as? PhoneTurnLog)?.writeReplaySet() ?: 0
+                replayStatus = if (n > 0) "Saved $n lines to ${PhoneTurnLog.REPLAY_FILE}." else "No non-redacted turns to export."
+            }
+            if (turnCount > 0) {
+                AppButton("Clear turn log", ButtonKind.Secondary) {
+                    turnLog.clear()
+                    turnCount = 0
+                    replayStatus = "Turn log cleared."
+                }
             }
         }
     }

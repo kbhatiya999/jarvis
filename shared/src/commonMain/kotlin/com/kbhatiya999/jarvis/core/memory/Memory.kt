@@ -210,6 +210,37 @@ class Memory internal constructor(
     val remarkLog: com.kbhatiya999.jarvis.domain.RemarkLog = PhoneRemarkLog(jarvis.platform)
     val remarkDb: RemarkDbWriter = RemarkDbWriter(graph, queue)
 
+    /** T4: phone-only, clearable one-line-per-turn log (never sent to any provider or the database). */
+    val turnLog: com.kbhatiya999.jarvis.domain.TurnLog = PhoneTurnLog(jarvis.platform)
+
+    /** T4: appends one turn line to [turnLog] and returns its id (for later correction linkage). */
+    internal fun logTurn(
+        words: String,
+        stage: String,
+        choice: String,
+        result: String,
+        startedAtMs: Long,
+        correction: String? = null,
+    ): String {
+        val log = turnLog
+        val finishedAtMs = now
+        val id = (log as? PhoneTurnLog)?.nextId(finishedAtMs) ?: "turn-$finishedAtMs"
+        val elapsed = (finishedAtMs - startedAtMs).takeIf { it >= 0L }
+        log.append(
+            com.kbhatiya999.jarvis.domain.TurnEntry(
+                id = id,
+                atMs = finishedAtMs,
+                words = words,
+                stage = stage,
+                choice = choice,
+                result = result,
+                correction = correction,
+                durationMs = elapsed,
+            ),
+        )
+        return id
+    }
+
     /** T62: restores missing lines into the phone file from the database `:Remark` copy (never deletes anything). */
     suspend fun restoreRemarksFromDb(): Int =
         (remarkLog as? PhoneRemarkLog)?.restoreFrom(remarkDb.readAll()) ?: 0
@@ -793,6 +824,8 @@ class Memory internal constructor(
      * request goes to the Gemini tray as before. No model usable, or every one failing, also counts as the deep side: offloading is the safe answer.
      */
     internal suspend fun editFirst(text: String, source: Source): Answer {
+        val turnStartedAt = now
+        val turnStage = if (source == Source.VOICE) "voice_edit" else "typed_edit"
         working.value = "Reading your request…"
         val baseOrder = RoutingPolicy.filterModels(fallbackOrder(TaskClass.LIGHT), routingSnapshot()).allowed
         // T60: third-party providers get no remarks or typed talk unless the person allowed private data for them.
@@ -819,18 +852,58 @@ class Memory internal constructor(
             val (model, plan, candidates) = planned.let { Triple(it.model, it.plan, it.candidates) }
             settings.setLastWorking(TaskClass.LIGHT, model)
             return when (plan) {
-                is EditPlan.Reply -> replied(plan.text, source, model, wrote = false)
-                is EditPlan.Offload -> offload(text, source, "deep: ${plan.reason}", captured = capture(text, source))
-                is EditPlan.Act -> act(plan.calls, candidates, text, source, model, ws)
+                is EditPlan.Reply -> {
+                    logTurn(text, turnStage, "reply", "ok", turnStartedAt)
+                    replied(plan.text, source, model, wrote = false)
+                }
+                is EditPlan.Offload -> {
+                    logTurn(text, turnStage, "offload", plan.reason, turnStartedAt)
+                    offload(text, source, "deep: ${plan.reason}", captured = capture(text, source))
+                }
+                is EditPlan.Act -> {
+                    val choice = plan.calls.joinToString(",") { it.name }.ifBlank { "act" }
+                    val answer = act(plan.calls, candidates, text, source, model, ws)
+                    val res = when (answer) {
+                        is Answer.Replied -> if (answer.wrote) "acted" else "replied"
+                        is Answer.HandedOff -> "handed_off"
+                        is Answer.HandOffCard -> "hand_off_card"
+                        is Answer.UseVoice -> "use_voice"
+                        is Answer.Deferred -> "deferred"
+                        is Answer.Failed -> "failed"
+                        is Answer.WithTalk -> "with_talk"
+                    }
+                    logTurn(text, turnStage, choice, res, turnStartedAt)
+                    answer
+                }
                 // 14/2.2 how things stand is read from the graph, never answered from the planned list; what is planned is listed by the phone itself.
-                is EditPlan.Brief -> { JarvisLog.i("Memory", "routed: brief ${plan.kind.id}" + if (plan.force) " (forced)" else ""); briefNow(plan.kind, source, plan.force, text) }
-                is EditPlan.Truth -> { JarvisLog.i("Memory", "routed: truth (read from the graph)"); askOnPhone(text, source) }
-                is EditPlan.Plan -> { JarvisLog.i("Memory", "routed: plan (the planned list)"); replied(PlanAnswer.render(ws, clock::describe), source, model, wrote = false) }
-                is EditPlan.Note -> note(text, source, model, plan.why)
+                is EditPlan.Brief -> {
+                    JarvisLog.i("Memory", "routed: brief ${plan.kind.id}" + if (plan.force) " (forced)" else "")
+                    logTurn(text, turnStage, "brief:${plan.kind.id}", "ok", turnStartedAt)
+                    briefNow(plan.kind, source, plan.force, text)
+                }
+                is EditPlan.Truth -> {
+                    JarvisLog.i("Memory", "routed: truth (read from the graph)")
+                    logTurn(text, turnStage, "truth", "ok", turnStartedAt)
+                    askOnPhone(text, source)
+                }
+                is EditPlan.Plan -> {
+                    JarvisLog.i("Memory", "routed: plan (the planned list)")
+                    logTurn(text, turnStage, "plan", "ok", turnStartedAt)
+                    replied(PlanAnswer.render(ws, clock::describe), source, model, wrote = false)
+                }
+                is EditPlan.Note -> {
+                    logTurn(text, turnStage, "note", plan.why, turnStartedAt)
+                    note(text, source, model, plan.why)
+                }
                 // 40/6.1 a what-if about today's timing is worked out by the phone itself (pure, read only, nothing is written and no date is chosen)
-                is EditPlan.Ripple -> { JarvisLog.i("Memory", "routed: day ripple (worked out on the phone)"); replied(dayRipple(plan.what, plan.lateBy, plan.to), source, model, wrote = false) }
+                is EditPlan.Ripple -> {
+                    JarvisLog.i("Memory", "routed: day ripple (worked out on the phone)")
+                    logTurn(text, turnStage, "ripple:${plan.what}", "ok", turnStartedAt)
+                    replied(dayRipple(plan.what, plan.lateBy, plan.to), source, model, wrote = false)
+                }
             }
         }
+        logTurn(text, turnStage, "offload", "no_model", turnStartedAt)
         return offload(text, source, "offloaded first: no model could read the request", captured = capture(text, source))
     }
 

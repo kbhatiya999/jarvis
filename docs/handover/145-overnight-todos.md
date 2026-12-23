@@ -164,3 +164,9 @@ line ending in "?" counts as a question. The filing text says 20 talks a turn.
 
 A tapped waiting-for writes `wake_at`; a spoken one stays on the phone for two weeks, is replaced by the filed row, and says when a date was not used; a failed tap write falls back with "someone"; a protected item keeps the fast lane; search puts more matched words before PARA order.
 - **Not done:** no tests, not tried.
+
+### 145/21.1 One log line per turn
+
+[T4](../design-v2/todos.md#t4). words, stage, choice, result and time on the phone only, secrets withheld; clear and save-replay buttons.
+- **Not done:** corrections are not linked to turns yet; not tried.
+- **Not compiled when committed, not tested.**

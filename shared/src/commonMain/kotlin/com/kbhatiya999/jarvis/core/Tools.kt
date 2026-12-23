@@ -113,7 +113,17 @@ class Tools internal constructor(private val jarvis: Jarvis) : VoiceTools {
     fun call(name: String, args: JsonObject, reply: (JsonObject) -> Unit) = call(name, args, null, reply)
 
     /** As above; [talk] is the session's talk, which `consult_mind` gives the mind for context (16/4.2). */
-    override fun call(name: String, args: JsonObject, talk: Talk?, reply: (JsonObject) -> Unit) = run(name, args, talk) { reply(current(name, it)) }
+    override fun call(name: String, args: JsonObject, talk: Talk?, reply: (JsonObject) -> Unit) {
+        val startedAtMs = jarvis.platform.nowMillis()
+        val words = talk?.turns?.lastOrNull { it.user.isNotBlank() }?.user
+            ?: args.str("text").ifBlank { args.str("about") }.ifBlank { args.str("item") }
+        run(name, args, talk) { out ->
+            val err = (out["error"] as? JsonPrimitive)?.content
+            val res = if (err != null) "error: $err" else "ok"
+            jarvis.memory.logTurn(words, "voice", name, res, startedAtMs)
+            reply(current(name, out))
+        }
+    }
 
     /**
      * 85/2.2 A result that changed something carries the new Now brief, so a long talk does not act on how things stood at its start.

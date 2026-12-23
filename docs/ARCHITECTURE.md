@@ -76,3 +76,7 @@ one conversation feed in `core-coach`; screens only observe it. App-wide modes (
 `DiagnosticsFacade`, `AppChoices`) implemented by thin adapters over `Memory` and `MemorySettings`, keeping `dev.freellm` out of `core.app`.
 Converted screen families receive those interfaces instead of `Memory` or `MemorySettings`; `dev.freellm`-coupled key/setup screens,
 `LivingPhoneData`, and Android background/service wiring remain on `Memory` pending a vendor-free keys/auth port.
+
+**Turn log port (`T4`).** `domain/TurnLog` (`PhoneTurnLog` adapter in `:core-coach`, exposed on `Memory.turnLog` and `DiagnosticsFacade.turnLog`)
+keeps one clearable NDJSON line per turn strictly on the phone (`turns.jsonl` + exported `turn_replay.jsonl`), with secret-shaped text withheld
+and zero provider or Neo4j writes.
