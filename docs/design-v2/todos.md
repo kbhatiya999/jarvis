@@ -766,20 +766,23 @@ Design: [7-meaning.md](7-meaning.md). Judged by the `human` agent on 2026-12-24.
 
 From the trial in [8-screens.md](8-screens.md) (findings F1-F16). This is a redesign of the first screen and every path from it, to "The new
 shape" and its visual bar: one focal point per screen, nothing floating over content. The two broken-looking things come first, then the
-first screen, then the paths. Not judged yet by the `human` agent. Each screen change updates `docs/ui-design/requirements.md` in the same
+first screen, then the paths. Judged by the `human` agent: none rejected; its conditions are on each to-do. Each screen change updates `docs/ui-design/requirements.md` in the same
 commit. Proofs that need a test run or an install wait for T3.8.
 
 **Build order.** Numbers are names, not the order. To-dos that share a file are built one at a time.
 
-1. Broken-looking: T74, T75.
-2. The look: T86, then T76a.
-3. The first screen: T77, T78a, T78b, T78c, T79a, T79b.
-4. One set of names: T82a, T82b, T82c.
-5. Daily paths: T80, T81, T90, T89, T92, T99, T91.
-6. Interruptions: T95, T96, T83.
-7. The rest of your life: T93, T98, T100, T94.
-8. Setup and settings: T87, T88, T85a, T85b, T97.
-9. Last: T84, T76b.
+The person wants the first three first, in this order.
+
+1. The one box: T78c, then T91.
+2. Today and the one next thing: T78b, T77.
+3. No going in circles, a clear hand over, "Answer" fixed: T74, T75, T81.
+4. The look and the rest of the first screen: T86, T76a, T78a, T79a, T79b.
+5. One set of names: T82a, T82b, T82c.
+6. Daily paths: T80, T90, T89, T92, T99.
+7. Interruptions: T95, T96, T83.
+8. The rest of your life: T93, T98, T100, T94.
+9. Setup and settings: T87, T88, T85a, T85b, T97.
+10. Last: T84, T76b.
 
 **Needs your yes:** T84, T85a, T87 (only for changing the gate), and any removal inside another to-do.
 
@@ -787,6 +790,8 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t74"></a>
 **T74 · Fixing the Gemini warning no longer goes in a circle** · S · F1
+- Human: yes, with catch: "say Done, and don't ask me again"
+- Also: once Gemini confirms, show "Done" once and never ask again for the same version.
 - **You notice:** the warning has one button that does the fix, then says it has asked Gemini.
 - Cause (checked in code): the warning (`SkillUpdate.kt` ~102, "open Sync to update") shows on Hand over, which is the old Sync. Its button
   in `living/HandoverPane.kt` ~118 opens the Skill screen. After a recreate, `GeminiSetupScreens.kt` ~87 offers only "Open Sync to Verify",
@@ -802,6 +807,8 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t75"></a>
 **T75 · "Answer" shows the question** · M · F2
+- Human: yes, with catch: "one at a time, I tap an answer, and I can say not sure"
+- Also: one question on screen, tap answers, and "Not sure", which changes nothing and keeps the question for later.
 - **You notice:** you see the questions and can answer them.
 - Cause (checked): the count (`CardsUseCase.kt` ~498) adds phone changes, ready changes and talks that need an answer; "Answer"
   (`CoachHomePane.kt` ~251) opens Hand over, which shows none of them as questions.
@@ -812,6 +819,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t76a"></a>
 **T76a · The round buttons cover nothing** · M · F9, F16
+- Human: yes
 - **You notice:** you can read and tap everything.
 - Do: give the two circles their own strip at the bottom that screens and sheets end above (`living/LivingShell.kt`, `ThumbOrb.kt`,
   `ModeOrb.kt`, `LivingKit.kt`). Move what is placed by fixed height with it: Undo and the "which one?" card (bottom 190 dp,
@@ -822,6 +830,8 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t76b"></a>
 **T76b · The listening names are plain** · S · F6, F9
+- Human: yes, with catch: "let me switch it off right there, and show me that it is off"
+- Also: where always-listening shows, one tap switches it off in place, and the screen then says it is off.
 - **You notice:** "Always listening" instead of "Hyper", and "Put buttons back" if you moved them.
 - Do: rename on screens and tiles (`SettingControls.kt`, `OrbPanel.kt`, `UiKit.kt`, `HyperModeTileService.kt`); a plain label beside each
   circle until first used. Hold, pinch and twist stay.
@@ -830,6 +840,10 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t77"></a>
 **T77 · The first screen has one clear next step** · M · F3, F15, F16
+- Human: yes, with catch: "tell me why this one, and let me say not this one"
+- Also: one short reason under the thing ("due today", "waiting longest") and "Not this one", which shows the next. "I'm swamped today"
+  moves the other undated and movable to-dos to a day it names, with Undo and no blame; appointments, bills and dated school things stay.
+  Build before T76a if need be; the card moves into the strip layout when that is built.
 - **You notice:** one next thing, plainly the place to start, with buttons that fit it.
 - Do: a `NextStep` rule in `domain/` that picks one, in this order: a fix without which your own things cannot work, a question for you, a
   timed thing today, the `NowPicker` choice, else "Add something". It replaces `NeedsYou.decide` (`domain/NeedsYou.kt`), whose order puts
@@ -838,10 +852,12 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
   Move and Cancel (asks first), never a tick.
 - Done when: "I knew where to start without reading anything else."
 - Proof: rule tests for each case and kind, a locked screen and Payment mode (both show nothing new); iOS compiles; the `human` agent is
-  asked "what would you do now?" and answers with the card. After: T76a.
+  asked "what would you do now?" and answers with the card. After: none.
 
 <a id="t78a"></a>
 **T78a · The app says hello** · S · F12
+- Human: yes, with catch: "one short line, not the same every day"
+- Also: one short line, on screen only, that varies by day.
 - **You notice:** a written hello when you open it.
 - Do: the greeting already exists but is hidden on the first screen (checked, `LivingShell.kt` ~329): show it, on screen only, never spoken
   (ADR-028), labelled as a Jarvis line. The coach picture stays on by default.
@@ -850,22 +866,29 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t78b"></a>
 **T78b · Today in three lines, and notes to sort** · M · F13
+- Human: yes, with catch: "what matters most first; a bill or a school date must still jump out"
+- Also: order the lines by what matters; the notes line stays small; a bill or dated school thing stands out; the waiting line also says
+  who owes you a reply and what hangs on someone else.
 - **You notice:** your next timed thing, how many to-dos, who you are waiting for, and "3 notes to sort".
 - Do: on `CoachHomePane.kt`, each line opens its place; the sort line shows only above zero. Unfolded, the right half already shows today
   (`LivingShell.kt` ~383), so the three lines are not repeated there.
 - Done when: "I saw my day at a glance, once."
-- Proof: empty day; folded and unfolded; private words hidden when locked. After: T78a.
+- Proof: empty day; folded and unfolded; private words hidden when locked. After: none.
 
 <a id="t78c"></a>
 **T78c · One place to talk to the coach** · M · F14
+- Human: yes, with catch: "one box for everything; tell me what you saved and where, and let me say I didn't mean that"
+- Also: this and T91 are **one box**, not two. Quick add by typing or voice from it. After each, one line says what was saved and where
+  ("Saved in To do: call the school"), with a visible "I didn't mean that" to fix or take back what was heard (uses T70).
 - **You notice:** one box to say or type, with the coach's last words above it.
 - Do: "Say or type here" with "Add"; tapping the last words opens the whole conversation; "What did I say?" opens Ask. **Dropping the "Full
   talk" and "Calendar" buttons needs your yes.**
 - Done when: "I knew where to talk to it."
-- Proof: typed and spoken; Payment mode and locked screen show nothing new. After: T78b.
+- Proof: typed and spoken add, fix and take back; Payment mode and locked screen show nothing new. After: none.
 
 <a id="t79a"></a>
 **T79a · Back keeps your place** · M · F11, F1
+- Human: yes
 - **You notice:** Back returns to the screen you came from, scrolled where you left it.
 - Cause (checked): `MainActivity.kt` ~119 swaps the living screens and the settings forms with no saved state, so returning starts again at
   the first screen; `LivingShell.kt` ~198 empties the Back list when a screen is asked for by name.
@@ -875,6 +898,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t79b"></a>
 **T79b · Every way of going back does the same** · S · F11
+- Human: yes
 - **You notice:** the round button's slide-down and the phone's Back agree.
 - Do: the circle has its own Back path (checked, `LivingShell.kt` ~446): make it use the same history; sheets and panels close first; only
   the first screen leaves the app. The trial's "left the app from settings" was not found by reading; reproduce it first.
@@ -883,6 +907,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t80"></a>
 **T80 · Today never looks empty when you have things to do** · S · F3, F13
+- Human: yes, with catch: "three is enough"
 - **You notice:** today shows your to-dos with no date, set apart from timed things.
 - Do: in `living/CalendarPane.kt` ~524, under the timed things on today only, show up to three `NowPicker` items and "See all"; say
   "Nothing scheduled" only when the list is empty too. No clock time on them. Update requirements §4.
@@ -891,16 +916,20 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t81"></a>
 **T81 · Hand over fits one glance** · M · F4
+- Human: yes, with catch: "send what, to whom, why? and don't make me check 17 things"
+- Also: one plain line says what is sent, to Gemini, and why (so it files them). Checking is offered, never required to send; unchecked
+  changes are not applied and wait.
 - **You notice:** what to check, one "Send to Gemini", and "More".
 - Do: `HandoverPane.kt`: order is problem with its fix, questions, things to check, "to send" count (tap to open), "Send to Gemini" (today's
   `handOffBacklog`). Under "More": the temporary chat, queue-a-request buttons, reconnect, accessibility, account, test, snapshot. One
   bright button at a time. Moving is not removing; **removing any of these needs your yes**.
 - Done when: "I saw what was going and pressed send."
 - Proof: folded screen with 17 items to send: the send button is visible or one short scroll away; every old control is still reachable.
-  After: T74, T75, T76a.
+  After: T74, T75.
 
 <a id="t82a"></a>
 **T82a · The ways in use one set of names** · M · F6, F13
+- Human: yes
 - **You notice:** the circle's arc, "Show all" and the trail at the top call each place the same thing.
 - Do: names from the places list in "The new shape": the arc (`LivingShell.kt` ~220, which "Show all" in `OrbPanel.kt` repeats),
   `Breadcrumb.kt`. Labels only; spoken old names keep working.
@@ -909,6 +938,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t82b"></a>
 **T82b · Everyday words inside the screens** · M · F6
+- Human: yes
 - **You notice:** no word you have to look up.
 - Do: `HorizonsPane.kt`, `QueueSheet.kt`, `EngagePane.kt`, `ParaPane.kt`, `ReviewFlow.kt`: the plain names in "The new shape", Drift "Off
   track", Actionable "Something to do?". Drop "Contract v27", "Core Kernel" and character counts from what you read (kept in Diagnostics).
@@ -918,6 +948,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t82c"></a>
 **T82c · Help and notifications name real places** · S · F10
+- Human: yes
 - **You notice:** nothing points to a place that does not exist.
 - Do: replace every "Gemini tab" and "Sync tab" with the real name (`HelpGuide.kt`, `GeminiHandOff.kt`, `AndroidProactive.kt`,
   `GeminiSteps.kt`, `Whisper.kt`, `NavigationUseCase.kt`, `SkillUpdate.kt`). iOS compiles.
@@ -926,6 +957,8 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t83"></a>
 **T83 · Nothing alarms or nags** · S · F7, F8, F15
+- Human: yes, with catch: "calm, but a bill or a school date must still stand out"
+- Also: a bill or dated school thing stays clearly marked; calm does not mean hidden.
 - **You notice:** old changes read "Not sent since Tuesday. Nothing is lost." in a calm colour; the weekly look-back is one question,
   "Want to look at your week?", with "Start" and "Not now" (which offers again tomorrow).
 - Do: `QueueView.kt` ~177 turns age over 12 hours or 10 items into urgent; keep red for a failed save or a deadline at risk, and give every
@@ -936,15 +969,18 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t84"></a>
 **T84 · "Show all" is one short list** · M · owner: yes (changes what you asked for) · F5, F13
-- **You notice:** the places, "Add", and "More".
-- Do: `living/OrbPanel.kt`: Add, then every place in the list (Today, To do, To sort, Things I'm working on, Parts of life, Kept, Ask,
-  Settings), each looking different; quiet, listening, speaking, how much Jarvis starts, My day, setup and Stop everything under "More";
+- Human: yes, with catch: "six rows I understand without opening them"
+- **You notice:** six rows you understand without opening them.
+- Do: `living/OrbPanel.kt`: Today, To do, To sort, Things I'm working on, Ask, More, each with a few plain words under it. "Add" is a
+  button. More holds Parts of life, Kept, Settings, quiet, listening, speaking, how much Jarvis starts, My day, setup and Stop everything;
   "Now" and "Calendar" are one "Today". **Removing a row or bubble needs your yes.**
 - Done when: "I found it without opening every row."
 - Proof: every place reachable today is still reachable; no two entries open the same screen. After: T82a.
 
 <a id="t85a"></a>
 **T85a · Settings shows five daily things** · M · owner: yes (which five; every removal) · F4, F6 · the screen half of T50
+- Human: yes, with catch: "stop listening has to be one of the five"
+- Also: the Listening row offers "Stop listening" in those words.
 - **You notice:** five choices, then "Setup and repair".
 - Do: ADR-028 (3) says five. Proposed: Quiet, Listening, Speak aloud, My day, Stop everything. Everything else moves under "Setup and
   repair". Files: `SettingsScreen.kt`, `SettingsHubs.kt`, `living/LivingSettingsSheet.kt`. Update requirements Settings.
@@ -953,6 +989,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t85b"></a>
 **T85b · No machinery on the Settings screen** · S · F6
+- Human: yes
 - **You notice:** no versions, models or database words until you go looking.
 - Do: row summaries and marks in the same files say only whether something needs you, in plain words.
 - Done when: "Nothing there needed explaining."
@@ -960,6 +997,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t86"></a>
 **T86 · One look for everything** · M · F16
+- Human: yes
 - **You notice:** screens look like one app, readable, with one obvious button.
 - Do: in `living/LivingKit.kt` and `UiKit.kt`: six type roles, nothing under 13 sp (12 and 11 sp exist today, checked), spacing
   4/8/12/16/24, two corner sizes, one button set, one filled button per screen, one empty state, motion only for real events. Red means drop
@@ -969,6 +1007,9 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t87"></a>
 **T87 · First run asks one thing at a time** · M · owner: yes to change the gate · F4
+- Human: yes, with catch: "Later must not mean again in an hour"
+- Also: "Later" does not come back within hours (next day at the soonest). One plain sentence says what Jarvis does with what it hears, the
+  same truth as T60, and it is shown by the box the first time too.
 - **You notice:** one step, why it is needed, and "Later".
 - Do: `SetupGateScreen.kt`, the key screen in `MainActivity.kt`, `SetupScreen.kt`. Today every missing item is listed at once, with "Skip
   for now" until the app is closed. **Changing what blocks you, or remembering "Later", needs your yes.**
@@ -977,6 +1018,8 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t88"></a>
 **T88 · Permissions and wake set-up go step by step** · M · F4, F6
+- Human: yes, with catch: "Later must not mean again in an hour"
+- Also: a step left for later is not raised again within hours.
 - **You notice:** one step, what to tap on the phone's page, then a tick.
 - Do: `PermissionsScreen.kt`, `RoutineScreen.kt`, `PreflightUi.kt`. Every existing step stays.
 - Done when: "I finished it without asking anyone."
@@ -984,6 +1027,8 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t89"></a>
 **T89 · Sorting asks one plain question** · M · F6
+- Human: yes, with catch: "guess for me, let me skip, let me stop"
+- Also: each note shows a marked guess (nothing applied until tapped), "Skip", and stop at any time with the rest kept.
 - **You notice:** "What is this?", "3 of 12", and at the end "All sorted".
 - Do: `living/HorizonsPane.kt` (To sort): plain choices: do it now (under two minutes), do it later, on a date, waiting on someone, a bigger
   thing, keep for later, maybe later, bin it (asks first). A second question only when the choice needs it. Update requirements §8.
@@ -992,6 +1037,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t90"></a>
 **T90 · Checking a change is old, new, yes or no** · S · F4
+- Human: yes
 - **You notice:** what it was, what it will be, then Yes, Change, No.
 - Do: the review card in `HandoverPane.kt`, `QueueSheet.kt`, `ReviewEdit.kt`; No keeps its Undo.
 - Done when: "I knew what I was agreeing to."
@@ -999,13 +1045,18 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t91"></a>
 **T91 · Ask and talk are one calm place** · M · F13, F14
+- Human: yes, with catch: "the same one box, and answer me in a sentence, not a list of things I said"
+- Also: it is the box of T78c, not a second one. "Where is the paper?", "what was the price?", "what did I promise?" are answered from the
+  talk log (T57, T58, T62) in one sentence with its date, never a list of raw remarks.
 - **You notice:** one "Ask": type or speak, find what you said or talk to the coach.
 - Do: `living/LivingSearchPane.kt`, `CoachPane.kt`; both stay, behind one name and entry.
 - Done when: "I did not have to choose between search and chat."
-- Proof: recall and talk from the same place, offline recall too. After: T78c, T82a.
+- Proof: recall and talk from the same place, offline recall too. After: T78c.
 
 <a id="t92"></a>
 **T92 · To do is easy to act on** · M · F3
+- Human: yes
+- Also: Waiting for shows what hangs on someone else and who owes you a reply.
 - **You notice:** tick, Not now, Undo; who you are waiting for and since when.
 - Do: `living/EngagePane.kt`, `ThumbPages.kt`: Done with Undo; Not now as in T77; Waiting for shows who, since when and "Nudge" (reminds you
   to ask; the app sends nothing to anyone); Lists keep Reset.
@@ -1014,6 +1065,8 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t93"></a>
 **T93 · What you work on and what you keep look alike** · M · F5, F13
+- Human: yes, with catch: "finished things must never vanish"
+- Also: finished things stay findable, in "Finished and old" and by asking.
 - **You notice:** one kind of list and page; "No next step" where there is none.
 - Do: `HorizonsPane.kt`, `ProjectPane.kt`, `AreaPane.kt`, `ParaPane.kt`: one row and page style for Things I'm working on, Parts of life and
   Kept, including Finished and old; Maybe later apart.
@@ -1022,6 +1075,8 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t94"></a>
 **T94 · Day plan, journal and look-back go step by step** · M · F7
+- Human: yes, with catch: "two minutes, and I can leave halfway"
+- Also: each takes about two minutes on the short path and can be left halfway and picked up.
 - **You notice:** one step at a time, ending "That's done".
 - Do: `living/DayPlanFlow.kt`, `JournalFlow.kt`, `ReviewStepper.kt`, `ReviewFlow.kt`. All steps stay; **dropping one needs your yes**.
 - Done when: "I knew how far I was and when I had finished."
@@ -1029,6 +1084,8 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t95"></a>
 **T95 · Reminders speak plainly** · S · F8, F15
+- Human: yes, with catch: "let me pick when, in one tap"
+- Also: "Not now" offers a few times to come back, one tap each (in 15 minutes, this evening, tomorrow), on the card and full screen.
 - **You notice:** what it is, "Done", and "Not now, back at 3:45".
 - Do: `FullScreenPersonaAlertActivity.kt` ~135 styles "Not now" red and silently waits 15 minutes; `ReminderCard.kt` ~152 does the same
   silently. Make it calm and say when (requirements §13). Notification actions (`ReminderActionReceiver.kt`) keep two buttons; lock screen
@@ -1038,6 +1095,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t96"></a>
 **T96 · Pop-ups match** · M · F16
+- Human: yes
 - **You notice:** every pop-up has one question, one bright button and a way out.
 - Do: `PaymentDialog.kt`, `CoachingWindows.kt`, `ItemSheet.kt`, `CaptureSheet.kt`, `ReviewEdit.kt`, `QueueSheet.kt` use T86's parts.
 - Done when: "They all worked the same way."
@@ -1045,6 +1103,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t97"></a>
 **T97 · Setup and repair is grouped by problem** · M · F4, F6
+- Human: yes
 - **You notice:** "It does not hear me", "Reminders do not come", "Gemini is not updating", "My data"; the fix is inside.
 - Do: the inside of T85a's page (`SettingsHubs.kt`); every old control stays under one heading or "Everything else".
 - Done when: "I looked for my problem, not for a part's name."
@@ -1052,6 +1111,8 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t98"></a>
 **T98 · Your life, part by part** · M · F13
+- Human: yes, with catch: "kids, parents, me, or whatever I call them"
+- Also: kids, parents, me or hobby, or your own names; suggested, never made without your tap.
 - **You notice:** home, health, money, work, family: what is next, waiting and kept in each.
 - Do: "Parts of life" from your existing areas (`AreaPane.kt`, `ParaPane.kt`); the app invents none and creates nothing without asking.
 - Done when: "I opened money and saw everything about money."
@@ -1059,6 +1120,8 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t99"></a>
 **T99 · "Where are you?" narrows the list** · S · F3
+- Human: yes, with catch: "one tap, and I can ignore it"
+- Also: one tap, never asked as a question you must answer; ignoring it shows everything.
 - **You notice:** At home, Out, Five minutes, Everything.
 - Do: plain chips on To do over the contexts and time filter that exist (`EngagePane.kt`, `LivingV2.kt`); your own contexts stay; something
   with no value still shows.
@@ -1067,6 +1130,8 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t100"></a>
 **T100 · Finishing something keeps what is useful** · S · F13
+- Human: yes, with catch: "finished things must never vanish"
+- Also: nothing is deleted on finishing; it can be found and brought back.
 - **You notice:** "Finished. Keep anything from it?", then it moves to Finished and old.
 - Do: the existing "Complete and extract" (`ParaPane.kt` ~167) in plain words, offered where you finish it; "Keep all" or pick.
 - Done when: "Nothing useful went missing."

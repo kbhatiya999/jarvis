@@ -141,3 +141,13 @@ when it blocks you, in plain words, with the button that fixes it.
 
 **Back** returns to the screen you came from, with your place kept. From the first screen it leaves the app, and only from there. Back closes
 a sheet or panel before it leaves the screen. A fix never sends you to a screen that sends you back.
+
+## The person's verdict on the to-dos
+
+None rejected. Wanted first: **the one box** (add, ask and talk, by typing or voice); **today and the one next thing**; **no going in
+circles, a clear hand over and "Answer" fixed**.
+
+- The box says what it saved and where, shows "I didn't mean that", and answers in a sentence.
+- The next thing says why, offers "Not this one", and "I'm swamped today" moves the rest without blame.
+- Also wanted: who owes a reply, where a paper, price or promise is, and one plain sentence on what happens to what it hears.
+- "Show all" is six rows understood without opening: Today, To do, To sort, Things I'm working on, Ask, More.
