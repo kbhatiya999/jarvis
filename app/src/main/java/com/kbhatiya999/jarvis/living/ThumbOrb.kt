@@ -72,7 +72,10 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -686,7 +689,33 @@ fun ThumbOrbLayer(
                 .clip(CircleShape)
                 .background(if (listening) look.go else look.accent.copy(alpha = if (active) 0.32f else 0.18f))
                 .livingOutline(if (listening) look.go else look.accent, CircleShape)
-                .semantics { contentDescription = "Jarvis orb: tap to talk, double-tap to search, hold to capture, slide up toward a verb and let go to list its places, down to go back, sideways to move along" },
+                .semantics {
+                    contentDescription = if (open >= 0 || mode == OrbMode.ARC) "Jarvis orb: close menu" else "Jarvis orb"
+                    onClick(label = if (open >= 0 || mode == OrbMode.ARC) "Close" else "Talk") {
+                        if (open >= 0 || mode == OrbMode.ARC) { open = -1; mode = OrbMode.IDLE; tick() } else talk()
+                        true
+                    }
+                    customActions = buildList {
+                        add(CustomAccessibilityAction("Talk") { talk(); true })
+                        add(CustomAccessibilityAction("Search") { tick(); search(); true })
+                        add(CustomAccessibilityAction("Capture") { capture(); true })
+                        add(CustomAccessibilityAction("Back") { tick(); if (open >= 0) open = -1 else back(); true })
+                        if (screen.along != null) {
+                            add(CustomAccessibilityAction("Previous") { screen.along?.invoke(-1, 0); tick(); true })
+                            add(CustomAccessibilityAction("Next") { screen.along?.invoke(1, 0); tick(); true })
+                        }
+                        sectors.forEachIndexed { i, sec ->
+                            if (sec.items.isNotEmpty()) {
+                                val title = if (sec.count > 0) "Open ${sec.label} (${sec.count})" else "Open ${sec.label}"
+                                add(CustomAccessibilityAction(title) { open = i; thud(); true })
+                            }
+                        }
+                        add(CustomAccessibilityAction("Show all") { onShowAll(); true })
+                        if (open >= 0 || mode == OrbMode.ARC) {
+                            add(CustomAccessibilityAction("Close") { open = -1; mode = OrbMode.IDLE; tick(); true })
+                        }
+                    }
+                },
             contentAlignment = Alignment.Center,
         ) {
             // 92/3.32 while the arc or the places are open the orb is the way out

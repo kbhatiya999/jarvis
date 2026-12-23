@@ -253,7 +253,7 @@ fun AppButton(text: String, kind: ButtonKind = ButtonKind.Primary, enabled: Bool
         val shape = RoundedCornerShape(8.dp)
         Box(
             modifier
-                .heightIn(min = if (compact) 32.dp else 38.dp)
+                .heightIn(min = 44.dp)
                 .clip(shape)
                 .let { if (enabled) it.clickable(role = Role.Button, onClickLabel = text, onClick = onClick) else it }
                 .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -272,7 +272,7 @@ fun AppButton(text: String, kind: ButtonKind = ButtonKind.Primary, enabled: Bool
         val shape = RoundedCornerShape(8.dp)
         Row(
             modifier
-                .heightIn(min = if (compact) 34.dp else 38.dp)
+                .heightIn(min = 44.dp)
                 .clip(shape)
                 .background(look.card)
                 .border(1.dp, look.line, shape)
@@ -381,12 +381,12 @@ fun CopyBlock(
     var copied by remember(label, value) { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { delay(60_000); copied = false } }
     Row(modifier.fillMaxWidth().well(8.dp).padding(start = 10.dp, top = 6.dp, bottom = 6.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (number != null) Box(Modifier.size(22.dp).background(look.go, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) { Text("$number", color = look.onGo, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+        if (number != null) Box(Modifier.size(24.dp).background(look.go, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { Text("$number", color = look.onGo, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
         Column(Modifier.weight(1f)) {
             Text(label + if (long && enabled) " · ${value.length} characters" else "", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = look.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 if (enabled) value.replace('\n', ' ') else "Not available yet",
-                fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = look.muted, maxLines = previewLines, overflow = TextOverflow.Ellipsis,
+                fontFamily = FontFamily.Monospace, fontSize = 13.sp, color = look.muted, maxLines = previewLines, overflow = TextOverflow.Ellipsis,
             )
         }
         if (copied) AppButton("Copied ✓", ButtonKind.Done, compact = true) { copyText(context, value, sensitive); onCopied() }
@@ -430,10 +430,10 @@ fun Playbook(
     AppCard(modifier) {
         if (title != null) BlockTitle(title) // 37/1.2 a playbook is a block: it can carry the short title of what it is for
         if (showProgress) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Step ${i + 1} of ${steps.size}", color = look.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text("Step ${i + 1} of ${steps.size}", color = look.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 steps.forEachIndexed { n, _ ->
-                    Box(Modifier.weight(1f).heightIn(min = 24.dp).clickable(enabled = n <= furthest && n != i, role = Role.Button) { index = n }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.weight(1f).heightIn(min = 44.dp).clickable(enabled = n <= furthest && n != i, role = Role.Button) { index = n }, contentAlignment = Alignment.Center) {
                         Box(Modifier.fillMaxWidth().heightIn(min = 5.dp, max = 5.dp).background(if (n == i) look.go else if (n < i || n < furthest) look.go.copy(alpha = 0.55f) else look.line, RoundedCornerShape(3.dp)))
                     }
                 }
@@ -540,7 +540,7 @@ fun PrefRow(title: String, subtitle: String? = null, onClick: (() -> Unit)? = nu
                 if (chipNote != null) Text(
                     chipNote,
                     color = look.muted,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     maxLines = if (noteExpanded) Int.MAX_VALUE else 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.clickable { noteExpanded = !noteExpanded }.padding(top = 2.dp),
@@ -599,7 +599,7 @@ fun <T> PrefChoice(
                 val on = value == selected
                 val shape = RoundedCornerShape(8.dp)
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 42.dp).clip(shape)
+                    Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(shape)
                         .background(if (on) look.go.copy(alpha = 0.16f) else Color.Transparent)
                         .border(1.dp, if (on) look.go.copy(alpha = 0.75f) else look.line, shape)
                         .clickable(role = Role.Tab, onClickLabel = label) { onSelect(value) }
@@ -646,7 +646,7 @@ fun ProviderTabs(
         tabs.forEach { p ->
             val on = p == selected
             Box(
-                Modifier.heightIn(min = 34.dp).clip(shape)
+                Modifier.heightIn(min = 44.dp).clip(shape)
                     .background(if (on) look.go.copy(alpha = 0.16f) else Color.Transparent)
                     .border(1.dp, if (on) look.go.copy(alpha = 0.75f) else look.line, shape)
                     .clickable(role = Role.Tab, onClickLabel = p?.label ?: "All") { onSelect(p) }
@@ -851,7 +851,7 @@ fun CodeDialog(title: String, message: String, wrong: Boolean, onDone: (String?)
                     colors = monolithFieldColors(),
                     shape = RoundedCornerShape(8.dp),
                 )
-                if (wrong) Text("That is not the code.", fontSize = 12.sp, color = look.red)
+                if (wrong) Text("That is not the code.", fontSize = 13.sp, color = look.red)
             }
         },
         confirmButton = { AppButton("Unlock", ButtonKind.Done, enabled = code.isNotEmpty()) { onDone(code) } },
@@ -919,7 +919,7 @@ fun IconAction(icon: ImageVector, label: String, tone: IconTone = IconTone.Plain
     val fill = when (tone) { IconTone.Plain -> Ui.Quiet; IconTone.Blue -> Ui.Highlight; IconTone.Amber -> Ui.WarnBg; IconTone.Green -> Ui.Ok; IconTone.Red -> Ui.Bad }
     val tint = when (tone) { IconTone.Plain -> Ui.OnQuiet; IconTone.Blue -> Ui.Accent; IconTone.Amber -> Ui.Warn; IconTone.Green, IconTone.Red -> Ui.Background }
     Box(
-        Modifier.size(40.dp).clip(CircleShape).background(fill, CircleShape).clickable(role = Role.Button, onClickLabel = label, onClick = onClick),
+        Modifier.size(44.dp).clip(CircleShape).background(fill, CircleShape).clickable(role = Role.Button, onClickLabel = label, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp)) }
 }
@@ -978,7 +978,7 @@ fun SkillWarnPill(label: String, onClick: () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     Box(
         Modifier
-            .heightIn(min = 32.dp)
+            .heightIn(min = 44.dp)
             .clip(shape)
             .background(look.amber.copy(alpha = 0.14f))
             .border(1.dp, look.amber.copy(alpha = 0.65f), shape)
@@ -989,7 +989,7 @@ fun SkillWarnPill(label: String, onClick: () -> Unit) {
         Text(
             label,
             color = look.amber,
-            fontSize = 11.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             softWrap = false,
@@ -1013,7 +1013,7 @@ private fun RailTab(id: String, label: String, icon: ImageVector, selected: Stri
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Icon(icon, contentDescription = null, tint = if (on) Ui.Accent else Ui.Muted)
-        Text(label, color = if (on) Ui.Accent else Ui.Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+        Text(label, color = if (on) Ui.Accent else Ui.Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
     }
 }
 
@@ -1025,7 +1025,7 @@ private fun RowScope.BarTab(id: String, label: String, icon: ImageVector, select
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Icon(icon, contentDescription = null, tint = if (on) Ui.Accent else Ui.Muted)
-        Text(label, color = if (on) Ui.Accent else Ui.Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+        Text(label, color = if (on) Ui.Accent else Ui.Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
     }
 }
 
@@ -1036,10 +1036,10 @@ private fun RowScope.WakeButton(awake: Boolean, onWake: () -> Unit) {
         Modifier.weight(1f).heightIn(min = 64.dp).clickable(onClickLabel = if (awake) "Put Jarvis to sleep" else "Wake Jarvis up", role = Role.Button, onClick = onWake).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Box(Modifier.size(42.dp).clip(CircleShape).background(if (awake) Ui.Accent else Ui.Quiet, CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(44.dp).clip(CircleShape).background(if (awake) Ui.Accent else Ui.Quiet, CircleShape), contentAlignment = Alignment.Center) {
             Icon(WakeIcon, contentDescription = null, tint = if (awake) Ui.OnAccent else Ui.OnQuiet, modifier = Modifier.size(24.dp))
         }
-        Text(if (awake) "Sleep" else "Wake", color = if (awake) Ui.Accent else Ui.Muted, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+        Text(if (awake) "Sleep" else "Wake", color = if (awake) Ui.Accent else Ui.Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -1078,7 +1078,7 @@ fun MessageBar(
                     Text(
                         "Rant Mode · ${rant.segments} seg · ${rant.chars} ch (silent)",
                         color = Ui.Accent,
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1092,13 +1092,13 @@ fun MessageBar(
                         if (granted || ActiveModeService.awake) vm.toggleRantMode() else rantPermission.launch(Manifest.permission.RECORD_AUDIO)
                     }
                     rant.statusNote?.let { msg ->
-                        Text(msg, color = Ui.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text(msg, color = Ui.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     }
                 }
             }
         } else {
             rant.statusNote?.let { msg ->
-                Text(msg, color = Ui.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 4.dp))
+                Text(msg, color = Ui.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 4.dp))
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

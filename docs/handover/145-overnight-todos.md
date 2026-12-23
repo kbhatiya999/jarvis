@@ -137,3 +137,9 @@ line ending in "?" counts as a question. The filing text says 20 talks a turn.
 [T27](../design-v2/todos.md#t27). yearly (29 February handled) and every N days, weeks or months; warn days before; count from when last done; shown on Calendar with a Coming up list.
 - **Not done:** Gemini's skill does not know the new repeat words yet, so it cannot write them; no alarm for the warn-days; not tried.
 - **Not compiled when committed, not tested.**
+
+### 145/16.1 Easy to see and tap
+
+[T38](../design-v2/todos.md#t38). shared buttons, chips and rows are at least 44 dp with 13 sp text; the orbs have screen-reader actions; positions and gestures unchanged.
+- **Not done:** small text inside individual settings and debug screens; no screen-reader pass on the phone.
+- **Not compiled when committed, not tested.**

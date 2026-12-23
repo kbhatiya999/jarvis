@@ -240,7 +240,7 @@ internal fun OrbPanelSwitch(label: String, modifier: Modifier = Modifier, tap: (
     val look = LocalLook.current
     val shape = RoundedCornerShape(99.dp)
     Box(
-        modifier.height(36.dp).widthIn(min = 92.dp).clip(shape).background(look.card).livingOutline(look.line, shape).clickable { tap() }
+        modifier.heightIn(min = 44.dp).widthIn(min = 92.dp).clip(shape).background(look.card).livingOutline(look.line, shape).clickable { tap() }
             .semantics { contentDescription = "$label: everything the orb can do, and its settings" }.padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) {

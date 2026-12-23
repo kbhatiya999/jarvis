@@ -147,7 +147,7 @@ private fun ExportSection(vm: JarvisViewModel, intro: String) {
 internal fun Title(text: String) = Text(text, color = LocalLook.current.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
 
 @Composable
-internal fun Note(text: String, color: Color = Color.Unspecified) = Text(text, color = if (color == Color.Unspecified) LocalLook.current.muted else color, fontSize = 12.sp)
+internal fun Note(text: String, color: Color = Color.Unspecified) = Text(text, color = if (color == Color.Unspecified) LocalLook.current.muted else color, fontSize = 13.sp)
 
 /** Neo4j Aura's console, opened only when a button is tapped. */
 internal const val AURA_CONSOLE_URL = "https://console.neo4j.io"

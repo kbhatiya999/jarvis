@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.compositionLocalOf
@@ -172,7 +173,7 @@ fun LivingButton(
     }
     val shape = RoundedCornerShape(8.dp)
     Row(
-        modifier.heightIn(min = 38.dp).clip(shape)
+        modifier.heightIn(min = 44.dp).clip(shape)
             .background(if (primary) colour else look.card)
             .border(1.dp, if (primary) colour else if (tone == LivingTone.NEUTRAL) look.line else colour.copy(alpha = 0.55f), shape)
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
@@ -198,7 +199,7 @@ fun LivingCompactButton(
     val look = LocalLook.current
     val shape = RoundedCornerShape(8.dp)
     Box(
-        modifier.heightIn(min = 30.dp).clip(shape)
+        modifier.heightIn(min = 44.dp).clip(shape)
             .background(if (highlighted) look.go.copy(alpha = 0.14f) else Color.Transparent)
             .border(1.dp, if (highlighted) look.go.copy(alpha = 0.7f) else look.line, shape)
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
@@ -221,7 +222,7 @@ fun LivingIconPill(
     val look = LocalLook.current
     val fg = if (highlighted) look.accent else look.text
     Box(
-        modifier.size(36.dp).clip(CircleShape)
+        modifier.size(44.dp).clip(CircleShape)
             .clickable(role = Role.Button, onClickLabel = onClickLabel, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -256,6 +257,8 @@ fun LivingDatePill(
     val subFg = if (selected) look.onGo.copy(alpha = 0.85f) else look.muted
     Column(
         Modifier
+            .widthIn(min = 44.dp)
+            .heightIn(min = 44.dp)
             .clip(shape)
             .background(bg)
             .border(if (selected || isToday) 1.dp else 0.5.dp, borderColor, shape)
@@ -267,7 +270,7 @@ fun LivingDatePill(
         Spacer(Modifier.height(2.dp))
         Text(dayNumber, style = LivingType.body.copy(fontWeight = FontWeight.Medium), color = dayFg)
         if (monthShort != null) {
-            Text(monthShort, style = LivingType.small.copy(fontSize = 10.sp), color = subFg)
+            Text(monthShort, style = LivingType.small, color = subFg)
         } else {
             Spacer(Modifier.height(4.dp))
             Box(
@@ -287,7 +290,7 @@ fun LivingTickCircle(
     val look = LocalLook.current
     Box(
         Modifier
-            .size(34.dp)
+            .size(44.dp)
             .clip(CircleShape)
             .clickable(role = Role.Button, onClickLabel = onClickLabel, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -333,7 +336,7 @@ fun LivingFilterChip(
     val look = LocalLook.current
     val shape = RoundedCornerShape(8.dp)
     Box(
-        modifier.heightIn(min = 32.dp).clip(shape)
+        modifier.heightIn(min = 44.dp).clip(shape)
             .background(if (selected) look.go.copy(alpha = 0.16f) else Color.Transparent)
             .border(1.dp, if (selected) look.go.copy(alpha = 0.75f) else look.line, shape)
             .clickable(role = Role.Tab, onClickLabel = label, onClick = onClick)
@@ -353,7 +356,7 @@ fun LivingSubTabs(names: kotlin.collections.List<String>, selected: Int, onPick:
         names.forEachIndexed { i, n ->
             val on = i == selected
             Box(
-                Modifier.weight(1f).clickable(role = Role.Tab, onClickLabel = n) { onPick(i) }
+                Modifier.weight(1f).heightIn(min = 44.dp).clickable(role = Role.Tab, onClickLabel = n) { onPick(i) }
                     .drawBehind { if (on) drawLine(look.go, Offset(size.width * 0.15f, size.height - 1.dp.toPx()), Offset(size.width * 0.85f, size.height - 1.dp.toPx()), 2.dp.toPx()) }
                     .padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center,
@@ -389,7 +392,7 @@ fun LivingCheckbox(
     val shape = RoundedCornerShape(7.dp)
     Box(
         Modifier
-            .size(30.dp)
+            .size(44.dp)
             .clip(shape)
             .clickable(role = Role.Checkbox, onClickLabel = onClickLabel, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -452,7 +455,7 @@ fun LivingPage(title: String, host: LivingHost, modifier: Modifier = Modifier, s
 fun LivingRow(title: String, detail: String? = null, trailing: String? = null, onClick: (() -> Unit)? = null) {
     val look = LocalLook.current
     Row(
-        Modifier.fillMaxWidth().let { if (onClick != null) it.clickable(role = Role.Button, onClick = onClick) else it }.padding(vertical = 11.dp),
+        Modifier.fillMaxWidth().let { if (onClick != null) it.heightIn(min = 44.dp).clickable(role = Role.Button, onClick = onClick) else it }.padding(vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {

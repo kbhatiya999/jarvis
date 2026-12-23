@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -574,12 +575,12 @@ private fun TopBar(
             }
             // 87/1.1 the In-Tray badge, gone at zero; the sync queue lives inside the In-Tray
             if (tray > 0 && route != LivingRoute.InTray) Row(
-                Modifier.clip(RoundedCornerShape(99.dp)).background(look.go.copy(alpha = 0.14f)).border(1.dp, look.go.copy(alpha = 0.6f), RoundedCornerShape(99.dp))
-                    .clickable(role = Role.Button, onClickLabel = "Open the In-Tray") { host.open(LivingRoute.InTray) }.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(99.dp)).background(look.go.copy(alpha = 0.14f)).border(1.dp, look.go.copy(alpha = 0.6f), RoundedCornerShape(99.dp))
+                    .clickable(role = Role.Button, onClickLabel = "Open the In-Tray") { host.open(LivingRoute.InTray) }.padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text("In-Tray", style = LivingType.small, color = look.go)
-                Box(Modifier.size(20.dp).clip(CircleShape).background(look.go), contentAlignment = Alignment.Center) { Text("$tray", fontSize = 11.sp, color = look.onGo, fontWeight = FontWeight.Medium) }
+                Box(Modifier.size(22.dp).clip(CircleShape).background(look.go), contentAlignment = Alignment.Center) { Text("$tray", fontSize = 13.sp, color = look.onGo, fontWeight = FontWeight.Medium) }
             }
             if (route.fullScreen) LivingCompactButton("Close") { host.back() }
             LivingIconPill(
@@ -649,13 +650,13 @@ private fun Dock(selected: Workspace, host: LivingHost) {
             val on = w == selected
             val fg = if (on) look.go else look.muted
             Column(
-                Modifier.weight(1f).clickable(role = Role.Tab, onClickLabel = w.label) { host.open(LivingRoute.of(w)) }
+                Modifier.weight(1f).heightIn(min = 44.dp).clickable(role = Role.Tab, onClickLabel = w.label) { host.open(LivingRoute.of(w)) }
                     .drawBehind { if (on) drawLine(look.go, Offset(size.width * 0.3f, 1.dp.toPx()), Offset(size.width * 0.7f, 1.dp.toPx()), 2.5.dp.toPx()) }
                     .padding(top = 9.dp, bottom = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Canvas(Modifier.size(22.dp)) { tabIcon(w, fg) }
-                Text(w.label, maxLines = 1, softWrap = false, fontSize = 12.sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal, color = fg, modifier = Modifier.padding(top = 3.dp))
+                Text(w.label, maxLines = 1, softWrap = false, fontSize = 13.sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal, color = fg, modifier = Modifier.padding(top = 3.dp))
             }
         }
     }

@@ -37,7 +37,7 @@ fun SuggestionItem(vm: JarvisViewModel, s: com.kbhatiya999.jarvis.core.memory.Su
 /** 40/2.2 A small chip with an item's PARA kind and its home ("Project · Work", "Task · No home yet"): a label, not a button. */
 @Composable
 internal fun ItemChip(text: String) {
-    Text(text, fontSize = 12.sp, color = Ui.Muted, modifier = Modifier.well(radius = 12.dp).padding(horizontal = 10.dp, vertical = 4.dp))
+    Text(text, fontSize = 13.sp, color = Ui.Muted, modifier = Modifier.well(radius = 12.dp).padding(horizontal = 10.dp, vertical = 4.dp))
 }
 
 /** 40/2.1 "You can say" and 2 to 3 sentences the person can speak to Jarvis or type in the chat, as quoted phrases (no button: the Gemini Jarvis skill decides). */

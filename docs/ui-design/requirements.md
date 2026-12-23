@@ -280,7 +280,7 @@ It reacts to real moments; moving scenery alone is not enough.
 - Groups sit in blocks. Short words. **No full-width action buttons**; buttons are sized to their text.
 - **Colour means purpose, in every persona:** green = go / start / do now; blue = move; red = drop; neutral = the rest. Amber and red are
   status. MJ gold is for light, frames and accents only.
-- Body and meta text **at least 13 sp**, on a dark scrim over any moving backdrop. Touch targets at least 44 dp.
+- Body and meta text **at least 13 sp**, on a dark scrim over any moving backdrop. Touch targets at least 44 dp. Shared components (`LivingKit`, `LivingShell`, `UiKit`, `Chips`, `OrbPanel`, `ModeOrb`) enforce these minimums, and both orbs expose screen-reader custom actions for their gestures without changing positions or touch gestures (T38).
 - States to design: empty day, empty In-Tray, offline, signed out, very many overdue.
 
 ## 14. The v2 decisions (owner, 2026-12-14)

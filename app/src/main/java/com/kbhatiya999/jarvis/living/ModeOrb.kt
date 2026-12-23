@@ -39,7 +39,10 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -173,10 +176,23 @@ internal fun ModeOrb(vm: JarvisViewModel, orbit: OrbitState, wide: Boolean, onPa
                 .clip(CircleShape)
                 .background(look.card)
                 .livingOutline(tint, CircleShape)
-                .semantics { contentDescription = "Quiet and listening: $label. Tap to change." },
+                .semantics {
+                    contentDescription = "Quiet and listening: $label"
+                    onClick(label = if (open) "Close quiet and listening" else "Open quiet and listening") { open = !open; true }
+                    customActions = buildList {
+                        if (quiet) add(CustomAccessibilityAction("Sound on") { shell.clearQuiet(); quietUntil = 0L; open = false; true })
+                        add(CustomAccessibilityAction("Quiet 1 hour") { hush(Memory.QuietFor.HOUR); true })
+                        add(CustomAccessibilityAction("Quiet till 6 pm") { hush(Memory.QuietFor.EVENING); true })
+                        add(CustomAccessibilityAction("Quiet till 7 am") { hush(Memory.QuietFor.TOMORROW); true })
+                        listOf(ListenMode.OFF to "Off", ListenMode.ACTIVE to "Active", ListenMode.HYPER to "Hyper").forEach { (m, l) ->
+                            add(CustomAccessibilityAction("Listening $l") { active.choose(m); open = false; true })
+                        }
+                        add(CustomAccessibilityAction("Payment mode") { open = false; onPayment(); true })
+                    }
+                },
             contentAlignment = Alignment.Center,
         ) {
-            Text(label, style = LivingType.small.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium), color = tint, maxLines = 1)
+            Text(label, style = LivingType.small.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium), color = tint, maxLines = 1)
         }
     }
 }
