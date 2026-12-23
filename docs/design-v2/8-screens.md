@@ -151,3 +151,14 @@ circles, a clear hand over and "Answer" fixed**.
 - The next thing says why, offers "Not this one", and "I'm swamped today" moves the rest without blame.
 - Also wanted: who owes a reply, where a paper, price or promise is, and one plain sentence on what happens to what it hears.
 - "Show all" is six rows understood without opening: Today, To do, To sort, Things I'm working on, Ask, More.
+
+## After trying the first build: not enough
+
+The `human` agent, on the new screens: still "boxes and buttons", a form to fill in; a to-do app with a talk button added, not an AI-first app. Not yet designed or decided.
+
+- Opens with a sentence that talks to you, one button, other choices as quiet text. Your day as a spacious list or timeline.
+- One place to say or type anything; the app files it. No sorting, hand over or sync for the person to do.
+- It shows what it did, with one-tap undo, and brings the list or date into the talk. Menus are the backup.
+- It gets quieter as it learns you: the few things that count, not 68.
+- A tick or small movement when something is done.
+- See two or three layouts before building.
