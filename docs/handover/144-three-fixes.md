@@ -96,6 +96,11 @@ draft back. **Not compiled, not tested.**
 "Not saved" and the words stay on screen. **Not done:** a star or field edit just before may make sync refuse the queued step.
 **Not compiled, not tested.**
 
+### 144/7.2 Paused and private items
+
+[T33](../design-v2/todos.md#t33). A paused project is no longer counted under Reflect → Projects; private reference notes do not show in
+folders. **Not compiled, not tested.**
+
 ---
 
 ### Commits and to-dos

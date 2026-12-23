@@ -146,7 +146,7 @@ class V2Phone(private val jarvis: Jarvis) : V2Reads, V2Actions {
     /** Support notes and links: plain notes plus typed reference notes (not checklists, day info, horizon or journal notes). */
     private val supportNoteKinds = setOf("Principle", "Protocol", "Lesson", "Dynamic", "Price")
     private fun isSupport(e: CatalogueEntry) =
-        (e.kinds.isEmpty() || e.kinds.all { it in supportNoteKinds }) &&
+        (e.kinds.isEmpty() || (e.visibility == "normal" && e.kinds.all { it in supportNoteKinds })) &&
             e.noteKind !in setOf("checklist", "day_info", "horizon", "journal")
     /** A project paused by the owner (`status = "paused"` or `waiting_on = "paused"` while not ended). */
     private fun isPausedProject(e: CatalogueEntry) =
@@ -226,7 +226,7 @@ class V2Phone(private val jarvis: Jarvis) : V2Reads, V2Actions {
         val supportHomes = all.filter { isSupport(it) }.mapNotNull { it.homeId }.toSet()
         val dated = all.filter { "Appointment" in it.kinds && (it.startsMs ?: 0) > now }.mapNotNull { it.homeId }.toSet()
         val stalledByArea = HashMap<String, Int>()
-        val rows = all.filter { "Project" in it.kinds && !it.archived && it.status in listOf(null, "active", "waiting") }.map { p ->
+        val rows = all.filter { "Project" in it.kinds && !it.archived && it.status in listOf(null, "active", "waiting") && !isPausedProject(it) }.map { p ->
             val areaId = p.servesId ?: p.homeId ?: p.home?.let(areaIdByTitle::get)
             val areaTitle = areaId?.let(areaTitleById::get) ?: p.home
             val stalled = (p.nextActions ?: p.openTasks ?: 0) == 0 && p.waitingOn == null && p.id !in dated
