@@ -119,6 +119,7 @@ money and health, at relatives' or dinners, a noisy kitchen. So everything must 
 - **You notice:** nothing; later "why did you do that?" has an answer.
 - Do: words, stage, choice, result, time, your correction; on the phone, clearable; a replayable sentence set.
 - Proof: a log after a day's use.
+- Status: built and compiled, not tested or tried (`4e6299c`); gaps in handover 145.
 
 <a id="t5"></a>
 **T5 · Battery check for each listening mode** · S · owner: phone
@@ -180,6 +181,7 @@ In order of harm. None waits for the redesign.
   process it later; keep it when recordings are off until it is read.
 - Proof: speak in airplane mode, reconnect, the words appear. Unread words never sit silently: the same day you get one notification
   "something you said is not read yet", it opens your words, and you can set a date by hand. Before T47 and T53.
+- Status: built and compiled, not tested or tried (`e14960a`, `720fcab`); gaps in handover 145.
 
 <a id="t12"></a>
 **T12 · A half-typed note survives** · S · W1
@@ -208,6 +210,7 @@ In order of harm. None waits for the redesign.
 - Also: coach nudges on the "speaking up" channel now stay in the shade during Payment mode (`144/1.2`).
 - Also: marking talk itself private and keeping it from third-party providers is T60, after this.
 - Proof: locked phone, no headphones, each path; an important one can be told apart from an ordinary one at a glance. After: T3.
+- Status: built and compiled, not tested or tried (`065a6f0`); gaps in handover 145.
 
 <a id="t15"></a>
 **T15 · No guilt** · S · owner: decide (T3.6) · W10
@@ -224,6 +227,7 @@ In order of harm. None waits for the redesign.
   types start off.
 - Proof: a day's log. A bill, a parent's medicine or anything with a date or marked important never backs off, however often it was
   ignored. After: T10.
+- Status: built and compiled, not tested or tried (`bcd4917`); gaps in handover 145.
 
 <a id="t17"></a>
 **T17 · Answer a reminder without opening the app** · M · owner: decide (T3.9) · W2
@@ -248,6 +252,7 @@ In order of harm. None waits for the redesign.
 - Do: future-dated items still show as next actions (checked, `LivingPhoneData.kt` ~1231); an item already sorted and given a new date does not
   return to the in-tray (checked, `WorkingSet.kt` ~347); put it in one clear place instead.
 - Proof: put off an insurance payment: not on to-do lists, listed under what is coming with its date, back on the day.
+- Status: built and compiled, not tested or tried (`51fb9c4`, `1904b99`); gaps in handover 145.
 
 <a id="t20"></a>
 **T20 · "Which one?" instead of a guess** · M · W1
@@ -256,6 +261,7 @@ In order of harm. None waits for the redesign.
 - Do: first match wins today and can fall back to the last thing mentioned (`NowActionUseCase.kt`, `VoiceEditUseCase.kt`,
   `LivingWorldUseCase.kt`, `Tools.kt` `block_item`); words are kept, the card expires.
 - Proof: two matching titles, none, and no answer.
+- Status: built and compiled, not tested or tried (`21ecb93`, `4f9832e`); gaps in handover 145.
 
 <a id="t21"></a>
 **T21 · Nothing ends or vanishes by accident** · S · owner: decide (T3.2)
@@ -281,6 +287,7 @@ In order of harm. None waits for the redesign.
 - Do: any change made directly during a talk means nothing from that talk is held (checked, `OutboxReview.planHold`). Whether appointment and
   date changes themselves wait is T45.
 - Proof: a talk with one direct change and two others.
+- Status: built and compiled, not tested or tried (`1923dd9`, `43d06f3`); gaps in handover 145.
 
 <a id="t24"></a>
 **T24 · "Waiting for" and "I owe" come back** · S · W3, W5
@@ -289,6 +296,7 @@ In order of harm. None waits for the redesign.
 - Do: by voice it becomes an unsorted note; by tap no follow-up date is asked or written (checked: `HorizonsPane.kt` ~275, `ThumbPages.kt`
   ~105, `V2Statements.kt`).
 - Proof: both routes, then the date arrives.
+- Status: built and compiled, not tested or tried (`0cfee09`, `ec083df`); gaps in handover 145.
 
 <a id="t25"></a>
 **T25 · "Someday" stays someday, and can be dropped** · S · W9
@@ -296,6 +304,7 @@ In order of harm. None waits for the redesign.
 - **You notice:** "someday learn guitar" is kept quietly, and you can throw it away.
 - Do: the voice add only keeps the words (`NowActionUseCase.kt`); add Drop on someday items (needs no removal yes: it moves to Archive).
 - Proof: add, find, drop.
+- Status: built and compiled, not tested or tried (`f63cd65`); gaps in handover 145.
 
 <a id="t26"></a>
 **T26 · Bills and payments** · M · W3, W6
@@ -305,6 +314,7 @@ In order of harm. None waits for the redesign.
 - Do: a date with amount, repeat and "warn N days before", on the existing calendar entries. Not in any current design.
 - Proof: a monthly bill over two dates with a different amount each time; an unknown amount is allowed; a week with three big ones warns
   once. You set what counts as big. After: T10, T14.
+- Status: built and compiled, not tested or tried (`b139e78`); gaps in handover 145.
 
 <a id="t27"></a>
 **T27 · Birthdays, fees and repeating chores come back** · M · W3, W5, W6
@@ -314,6 +324,7 @@ In order of harm. None waits for the redesign.
 - Do: repeats are daily, weekdays, weekly, monthly only (checked, `HardRules.kt` ~132); add yearly, "every N days, weeks or months" and
   "days before"; for chores, count from when you last did it.
 - Proof: rollover across a year, including 29 February; each of the four chores twice. After: T10.
+- Status: built and compiled, not tested or tried (`27ccea2`, `e7f3789`, `65afb2f`); gaps in handover 145.
 
 <a id="t28"></a>
 **T28 · Find a note or number at once** · M · W4, W8
@@ -323,6 +334,7 @@ In order of harm. None waits for the redesign.
   pushed last (checked)); spoken recall leaves Archive out (checked), include it; respect privacy.
 - Also: things you only mentioned are one more kind to find; that part is T58, built together.
 - Proof: five kinds of fact, spoken and typed, offline too. After: T14.
+- Status: built and compiled, not tested or tried (`0d18810`); gaps in handover 145.
 
 <a id="t29"></a>
 **T29 · "What's pending?" answered short** · M · W4, W7
@@ -331,6 +343,7 @@ In order of harm. None waits for the redesign.
   rest?"; plain words, no counts.
 - Do: one find action over `NowPicker`, in English and Hinglish, spoken and typed.
 - Proof: sentence set; with two work deadlines this week, both are named ahead of chores. After: T28, T31.
+- Status: built and compiled, not tested or tried (`092f940`); gaps in handover 145.
 
 <a id="t30"></a>
 **T30 · "What can I do now?" matches you** · S · W4
@@ -341,6 +354,7 @@ In order of harm. None waits for the redesign.
   have nothing to match (checked). Hiding a filter needs your yes if it counts as a removal.
 - Proof: each filter with real items. Showing the shop list by itself when you are out is **not planned**: it needs location, which the app
   does not ask for (checked: no location permission). Say or tap "I am at the shop" instead (T55).
+- Status: built and compiled, not tested or tried (`2accba1`); gaps in handover 145.
 
 <a id="t31"></a>
 **T31 · Jarvis stops calling something stuck when a date is coming** · M · W4, W7
@@ -350,6 +364,7 @@ In order of harm. None waits for the redesign.
 - Do: one domain rule (see "Settled"); today it ignores calendar entries (checked, `AreaHealth.kt` ~99 and ~183, `HardRules.kt` ~78) and
   copies differ. Area screens show a health dot and next actions against the screen rules (§6) (unchecked).
 - Proof: one function with tests; old copies gone.
+- Status: built and compiled, not tested or tried (`b0c24a9`, `488b9c6`); gaps in handover 145.
 
 <a id="t32"></a>
 **T32 · Finishing something never asks you to explain** · S · W7
@@ -358,7 +373,7 @@ In order of harm. None waits for the redesign.
   same job.
 - Do: "+ Next action" only drops unlinked words into the in-tray (checked, `ThumbPages.kt` ~185); attach them to the job; never require it.
 - Proof: done with no follow-up asked; an added line shows under that job. After: T31.
-- Status: built, not compiled (`b4aaa6a`); T31 not built.
+- Status: built, not compiled (`b4aaa6a`); T31 built since (145/4.1).
 
 <a id="t33"></a>
 **T33 · Just ask for anything, paused or saved** · S · W8
@@ -404,6 +419,7 @@ In order of harm. None waits for the redesign.
 - **You notice:** bigger buttons and text; it works with the phone's screen reader.
 - Do: 44dp targets, 13sp text, screen-reader actions for orb gestures.
 - Proof: screen-reader pass on the phone.
+- Status: built and compiled, not tested or tried (`fd99e32`, `8ff2dd7`); gaps in handover 145.
 
 <a id="t39"></a>
 **T39 · Shorter wait after you stop talking** · S · owner: decide, phone · W1
@@ -434,6 +450,7 @@ In order of harm. None waits for the redesign.
   flag (`sweepTalk`, `GeminiHandoverSession.kt`) (checked); flaky `InboxWallTest`; emulator task ends with the emulator; only the first
   quiet-hours range counts; second review of the `143` fixes.
 - Proof: tests pass repeatedly.
+- Status: built and compiled, not tested or tried (`2e74688`); gaps in handover 145.
 
 <a id="t54"></a>
 **T54 · Hinglish and Indian names understood the first time** · M · owner: voice · W1
@@ -450,6 +467,7 @@ In order of harm. None waits for the redesign.
 - Do: one spoken or typed sentence to several items on the existing checklist notes. Not shared with anyone: the app sends nothing, so your
   partner cannot add to it. A family member's request ("ask Didi", "partner wants the form") is kept as waiting or promised (T24).
 - Proof: add, read, tick, spoken and typed. After: T28.
+- Status: built and compiled, not tested or tried (`6dfe539`); gaps in handover 145.
 
 <a id="t56"></a>
 **T56 · A light hobby nudge, not buried for ever** · S · owner: decide · W9, W10
@@ -575,6 +593,7 @@ Order: T59, T60, T57, T62, T66, T58, T61, T64, T63, T65, T67. Nothing old is mig
 - Proof: 20 idle lines give 0 tasks and 0 questions; 20 casual lines ("gas is nearly out", "Ravi owes me 2000") are all in review, none
   lost; the urgent and dated ones ring without the list being opened. After: T10, T14.
 - Also: only urgent or dated lines that are not doubtful ring unreviewed (T69); the 20 casual lines still pass.
+- Status: built and compiled, not tested or tried (`3fb7ec8`); gaps in handover 145.
 
 <a id="t60"></a>
 **T60 · Talk is private and tagged** · M · W3, W5
@@ -586,6 +605,7 @@ Order: T59, T60, T57, T62, T66, T58, T61, T64, T63, T65, T67. Nothing old is mig
 - Also: other people's lines are private, deletable and not sent to Gemini filing; listening stops when your talk ends.
 - Proof: a vault entry stays vault; a request to a third-party provider holds no remark; the sentence you are shown matches what is sent.
   After: T14.
+- Status: built and compiled, not tested or tried (`3c16df3`); gaps in handover 145.
 
 <a id="t57"></a>
 **T57 · Every remark is kept and reachable** · M · owner: phone (paste skill) · W1, W8
@@ -596,6 +616,7 @@ Order: T59, T60, T57, T62, T66, T58, T61, T64, T63, T65, T67. Nothing old is mig
   first 1,200 characters (checked, `SkillParts.kt` ~564). Rank facts above chatter.
 - Also: a talk of only questions is found later (T68); status `kept`, not `filed`, when nothing entered PARA.
 - Proof: pure chatter is saved; a line past 1,200 characters is found; a fact outranks six grumbles on the same subject. After: T60.
+- Status: built and compiled, not tested or tried (`9002c19`, `00fa652`); gaps in handover 145.
 
 <a id="t62"></a>
 **T62 · The talk log lives on the phone** · M · owner: decided · W8
@@ -607,6 +628,7 @@ Order: T59, T60, T57, T62, T66, T58, T61, T64, T63, T65, T67. Nothing old is mig
 - Also: each line stores `meant` and taken-back marks; the log is raw capture, never folders; no older phone copy keeps a forgotten line.
 - Proof: new empty database, then recall; recall after the phone file is restored from the copy; a 31-day-old line is still there. After:
   T57.
+- Status: built and compiled, not tested or tried (`674bb64`, `b8fbd3f`); gaps in handover 145.
 
 <a id="t66"></a>
 **T66 · A copy of what you said is made without you** · M · owner: decided (database copy, plus export on demand) · W8
@@ -617,6 +639,7 @@ Order: T59, T60, T57, T62, T66, T58, T61, T64, T63, T65, T67. Nothing old is mig
 - Also: the copy and export leave out forgotten lines.
 - Proof: the database copy appears with no tap and holds phone log lines and unsent talks; a manual export does too. **Done before anything is removed
   or pruned.** After: T62.
+- Status: built and compiled, not tested or tried (`7a978ab`); gaps in handover 145.
 
 <a id="t58"></a>
 **T58 · "What did I say about X?" gives the one fact** · M · W4, W8 · part of T28
@@ -626,6 +649,7 @@ Order: T59, T60, T57, T62, T66, T58, T61, T64, T63, T65, T67. Nothing old is mig
   lookup stops at filed items (checked, `VoiceToolsUseCase.kt` ~316).
 - Also: facts first, questions and doubtful lines badged; a taken-back line is never quoted as true.
 - Proof: 10 remarks over 14 days with grumbles around them, English and Hinglish, offline too: the meant fact comes alone. After: T57, T62.
+- Status: built and compiled, not tested or tried (`bcdd4e7`); gaps in handover 145.
 
 <a id="t61"></a>
 **T61 · "Don't keep this", "forget that", "that changed"** · M · W1, W8
@@ -635,6 +659,7 @@ Order: T59, T60, T57, T62, T66, T58, T61, T64, T63, T65, T67. Nothing old is mig
 - Do: domain rules and `RemarkLog`; forget hides at once; erasing needs a tap and keeps only the IDs; recall says both dates on a change.
 - Also: superseded words stay marked and searchable, never quoted as fact; taking back a reminder is T70.
 - Proof: forget, then ask and export; contradict, then ask; the limit sentence names what and why. After: T58.
+- Status: built and compiled, not tested or tried (`8212e86`); gaps in handover 145.
 
 <a id="t64"></a>
 **T64 · Try noticing by hand before building it** · S · owner: decide (go or no-go) · W9
