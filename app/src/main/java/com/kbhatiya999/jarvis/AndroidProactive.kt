@@ -125,8 +125,8 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
             Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN, "gemini").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        notify(NOTE_TALK, "Jarvis: this needs a deeper look", "It is queued. Tap to open the Gemini tab and hand it over.",
-            listOf(NotificationCompat.Action.Builder(0, "Open the Gemini tab", tab).build()), tab)
+        notify(NOTE_TALK, "Jarvis: this needs a deeper look", "It is queued. Tap to open Hand over and hand it over.",
+            listOf(NotificationCompat.Action.Builder(0, "Open Hand over", tab).build()), tab)
     }
 
     override fun answer(text: String) = notify(NOTE_TALK, "Jarvis", text, listOf(replyAction()), sensitive = PrivacyPolicy.isSensitive(null, text))

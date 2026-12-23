@@ -213,7 +213,7 @@ fun LivingShell(vm: JarvisViewModel) {
     val crumbs = remember { Crumbs() }
     val orbSectors = remember(dataStamp, routeKey, payment) {
         val S = com.kbhatiya999.jarvis.core.Screens
-        fun page(screen: String, name: String, subs: kotlin.collections.List<ArcItem> = emptyList()) = ArcItem(name, subs) { vm.showPage(screen, name) }
+        fun page(screen: String, name: String, subs: kotlin.collections.List<ArcItem> = emptyList(), label: String = name) = ArcItem(label, subs) { vm.showPage(screen, name) }
         fun place(label: String, route: LivingRoute) = ArcItem(label) { host.open(route) }
         // 92/2.1 ring 3: contexts under Next, the five levels under Horizons, recently opened folders under each pillar
         val contexts = LivingV2.reads.contexts().map { c -> ArcItem("@$c") { vm.showPage(S.LISTS, "Next:$c") } }
@@ -222,14 +222,14 @@ fun LivingShell(vm: JarvisViewModel) {
         fun recentIn(p: Pillar) = LivingV2.reads.folders(p).filter { it.id in recent }.sortedBy { recent.indexOf(it.id) }.take(5)
             .map { f -> ArcItem(f.title.take(22)) { vm.showPage(S.AREAS, "Folder:${f.id}") } }
         listOf(
-            ArcSector("Engage", 0, listOf(place("Calendar", LivingRoute.Calendar), page(S.LISTS, "Next", contexts), page(S.LISTS, "Waiting"), page(S.LISTS, "Checklists"), page(S.CALENDAR, "Week"), page(S.CALENDAR, "Month"))),
-            ArcSector("Clarify", LivingData.reads.inboxCount(), listOf(place("In-Tray", LivingRoute.InTray), place("Gemini changes", LivingRoute.Handover), ArcItem("Sync queue") { host.openQueue() })),
-            ArcSector("Reflect", LivingV2.reads.projectIndex().count { it.stalled }, listOf(
-                place("Weekly review", LivingRoute.Review), place("Projects", LivingRoute.Projects), ArcItem("Horizons", levels) { host.open(LivingRoute.Horizons) },
-                place("Someday", LivingRoute.Someday), place("Day plan", LivingRoute.DayPlan), place("Journal", LivingRoute.Journal),
+            ArcSector("Today", 0, listOf(place("Today", LivingRoute.Calendar), page(S.LISTS, "Next", contexts, "To do"), page(S.LISTS, "Waiting", label = "Waiting for"), page(S.LISTS, "Checklists", label = "Lists"), page(S.CALENDAR, "Week"), page(S.CALENDAR, "Month"))),
+            ArcSector("To sort", LivingData.reads.inboxCount(), listOf(place("To sort", LivingRoute.InTray), place("Hand over", LivingRoute.Handover), ArcItem("To send") { host.openQueue() })),
+            ArcSector("Working on", LivingV2.reads.projectIndex().count { it.stalled }, listOf(
+                place("Weekly look-back", LivingRoute.Review), place("Working on", LivingRoute.Projects), ArcItem("Horizons", levels) { host.open(LivingRoute.Horizons) },
+                place("Maybe later", LivingRoute.Someday), place("Day plan", LivingRoute.DayPlan), place("Journal", LivingRoute.Journal),
             )),
-            ArcSector("Folders", 0, Pillar.entries.map { p -> page(S.AREAS, p.label, recentIn(p)) }),
-            ArcSector("Jarvis", 0, listOf(place("Home", LivingRoute.Home), place("Chat", LivingRoute.Coach), place("Search", LivingRoute.Search), ArcItem("Settings") { settingsOpen = true }, ArcItem(if (payment) "Payment: on" else "Payment mode") { paymentOpen = true }, ArcItem("Sources") { sourcesOpen = true })),
+            ArcSector("My things", 0, Pillar.entries.map { p -> page(S.AREAS, p.label, recentIn(p), p.plain) }),
+            ArcSector("Jarvis", 0, listOf(place("Home", LivingRoute.Home), place("Talk", LivingRoute.Coach), place("Ask", LivingRoute.Search), ArcItem("Settings") { settingsOpen = true }, ArcItem(if (payment) "Payment: on" else "Payment mode") { paymentOpen = true }, ArcItem("Sources") { sourcesOpen = true })),
         )
     }
     CoachingTriggers()
@@ -362,8 +362,8 @@ fun LivingShell(vm: JarvisViewModel) {
                 if (!peeking) 
                 Column(Modifier.fillMaxSize().safeDrawingPadding().padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 12.dp)) {
                     val barTitle = when {
-                        route == LivingRoute.InTray -> "Clarify"
-                        route == LivingRoute.Review -> "Weekly review"
+                        route == LivingRoute.InTray -> "To sort"
+                        route == LivingRoute.Review -> "Weekly look-back"
                         else -> route.workspace.label
                     }
                     if (!BARE) TopBar(
@@ -745,8 +745,8 @@ private fun subtitleOf(route: LivingRoute): String? = when (route) {
 
 private val Workspace.label get() = when (this) {
     Workspace.CALENDAR -> "Calendar"
-    Workspace.ENGAGE -> "Engage"
-    Workspace.PARA -> "Folders"
+    Workspace.ENGAGE -> "To do"
+    Workspace.PARA -> "My things"
     Workspace.HORIZONS -> "Horizons"
 }
 

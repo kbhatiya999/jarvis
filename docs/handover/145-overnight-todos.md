@@ -342,3 +342,8 @@ Not tested or tried.
 The hello is in `CoachHomePane.kt`. `LivingShell.kt` keeps one Back list; `MainActivity.kt` keeps the shell's state under the settings forms
 (`rememberSaveableStateHolder`). Sizes 9–12 sp became 13 sp. T76a is not built: the circles stay where the owner put them until they say
 otherwise. Not tested or tried.
+
+### 145/40.7 One set of names (T82a, T82c)
+
+Display names only, in `LivingShell.kt`, `Breadcrumb.kt`, `Pillar.plain`; page names used by code and voice are unchanged. "Gemini tab" texts say
+"Hand over". The words inside screens (T82b) are not done. Not tested or tried.

@@ -11,7 +11,10 @@ import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
  * [LivingV2.actions]; the phone copy is behind them, a stand-in before it is installed.
  */
 
-enum class Pillar(val label: String) { PROJECTS("Projects"), AREAS("Areas"), RESOURCES("Resources"), ARCHIVE("Archive") }
+/** [label] is the page's name in code and speech; [plain] is what is shown (T82a). */
+enum class Pillar(val label: String, val plain: String) {
+    PROJECTS("Projects", "Working on"), AREAS("Areas", "Parts of life"), RESOURCES("Resources", "Kept"), ARCHIVE("Archive", "Finished and old")
+}
 
 /** One next action as Engage shows it. [priority] is the graph's `criticality`. */
 data class EngageRow(

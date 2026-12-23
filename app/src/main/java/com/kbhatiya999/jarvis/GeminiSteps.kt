@@ -20,7 +20,7 @@ import com.kbhatiya999.jarvis.living.LocalLook
  * Nothing opens from here, and no link to gemini.google.com lives outside that tab.
  */
 @Composable
-internal fun ToGeminiTab(vm: JarvisViewModel) = AppButton("Open the Gemini tab", ButtonKind.Open, compact = true) { vm.open("gemini") }
+internal fun ToGeminiTab(vm: JarvisViewModel) = AppButton("Open Hand over", ButtonKind.Open, compact = true) { vm.open("gemini") }
 
 /** The connector part of the Gemini steps, as the conversion flow shows it (the wizard has its own, one screen per click). 35/2.2: a [Playbook] of four short steps. */
 @Composable

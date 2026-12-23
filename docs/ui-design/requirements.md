@@ -282,6 +282,13 @@ The notes "Settled", "Batch limit" and "What this does" moved with them.
   slide-down does the same. A sheet or panel closes first. Only the first screen leaves the app.
 - No screen text is smaller than 13 sp.
 
+### 9j. One set of names (`145/40.7`, T82a, T82c)
+
+The circle's arc, Show all and the trail use: **Today** (Today, To do, Waiting for, Lists, Week, Month), **To sort** (To sort, Hand over, To send),
+**Working on** (Weekly look-back, Working on, Horizons, Maybe later, Day plan, Journal), **My things** (Working on, Parts of life, Kept, Finished and
+old) and **Jarvis** (Home, Talk, Ask, Settings, Payment mode, Sources). These replace the method names in §1a and §2 where they differ. Spoken old
+names still work. Help and notifications say **Hand over**, never a tab.
+
 ### 10a. Full-screen persona media (owner, 2026-12-14; not built yet, the code must leave room for it)
 
 - **Every persona, Default Jarvis included, can fill the whole screen** behind the work with its own moving media: video, animated GIF

@@ -49,8 +49,8 @@ object Whisper {
         val unsaved = if (wall) " Nothing is saved during a talk; Gemini files it after the talk, so never say it is saved." else ""
         return when (answer) {
             is Answer.Replied -> result(answer.text + (if (answer.wrote) " (Saved to memory.)" else unsaved), w)
-            is Answer.HandedOff -> result("${answer.note} It is queued: a notification opens the Gemini tab, where they hand it over. It is not done until they do.", When.WHEN_IDLE)
-            is Answer.HandOffCard -> result("This needs Gemini. It is queued; the Gemini tab hands it over, and it is not done until they do that.", When.WHEN_IDLE)
+            is Answer.HandedOff -> result("${answer.note} It is queued: a notification opens Hand over, where they hand it over. It is not done until they do.", When.WHEN_IDLE)
+            is Answer.HandOffCard -> result("This needs Gemini. It is queued; Hand over hands it over, and it is not done until they do that.", When.WHEN_IDLE)
             is Answer.UseVoice -> error("Memory has nothing for this (${answer.reason}). Answer from what you know.$unsaved", w)
             is Answer.Deferred -> error("Memory can't be reached now (${answer.reason}). Carry on the talk: it is all kept in the talk's record.$unsaved", w)
             is Answer.WithTalk -> result("This needs Gemini (${answer.why}), so it is not answered now: when the talk ends, the whole talk, the mind's notes and this question go to Gemini, and a notification opens it. Say that briefly and ask whether to end now or carry on. Never answer it as if it had been checked.", When.WHEN_IDLE)

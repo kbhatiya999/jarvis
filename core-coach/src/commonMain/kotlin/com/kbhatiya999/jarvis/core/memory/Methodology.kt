@@ -184,7 +184,7 @@ object WeeklyReviewPack {
             "capture",
             "1. Capture",
             "${i.capturesWaiting} talks, ${i.unsortedRaw + i.unsortedInbox} unsorted",
-            "Check your inbox is empty before sorting. Hand over on the Gemini tab so every note and talk is filed.",
+            "Check your inbox is empty before sorting. Hand over on Hand over so every note and talk is filed.",
         ),
         Step(
             "clarify",

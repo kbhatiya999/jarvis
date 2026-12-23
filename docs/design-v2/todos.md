@@ -939,6 +939,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t82a"></a>
 **T82a · The ways in use one set of names** · M · F6, F13
+- Status: built and compiled, not tested or tried (145/40.7).
 - Human: yes
 - **You notice:** the circle's arc, "Show all" and the trail at the top call each place the same thing.
 - Do: names from the places list in "The new shape": the arc (`LivingShell.kt` ~220, which "Show all" in `OrbPanel.kt` repeats),
@@ -958,6 +959,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t82c"></a>
 **T82c · Help and notifications name real places** · S · F10
+- Status: built and compiled, not tested or tried (145/40.7).
 - Human: yes
 - **You notice:** nothing points to a place that does not exist.
 - Do: replace every "Gemini tab" and "Sync tab" with the real name (`HelpGuide.kt`, `GeminiHandOff.kt`, `AndroidProactive.kt`,

@@ -111,7 +111,7 @@ internal class NavigationUseCase(
             return "Nothing changed yet. Tap “Yes, end it” on the screen to end “${title.take(60)}”."
         }
         val said = askGeminiToReorganise(p)
-        return if ("queued" in said) "Queued for Gemini: ${op.title} ${title.take(60)}. It is applied when you hand over on the Gemini tab." else said
+        return if ("queued" in said) "Queued for Gemini: ${op.title} ${title.take(60)}. It is applied when you hand over on Hand over." else said
     }
 
     /** Why [op] does not fit an item of [kind] (and [entry] as the copy knows it), or null when it does. */

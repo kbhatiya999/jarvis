@@ -47,23 +47,23 @@ internal fun trailOf(route: LivingRoute, page: String?, detail: String?): List<S
     val tail = listOfNotNull(detail)
     return when (route) {
         LivingRoute.Home -> listOf("Jarvis")
-        LivingRoute.Calendar -> if (page == "Week" || page == "Month") listOf("Engage", page) else listOf("Today")
-        LivingRoute.Engage -> listOf("Engage", page ?: "Next")
-        LivingRoute.InTray -> listOf("Clarify", "In-Tray")
-        LivingRoute.Handover -> listOf("Clarify", "Gemini changes")
-        LivingRoute.Review -> listOf("Reflect", "Weekly review") + tail
-        LivingRoute.Projects -> listOf("Reflect", "Projects")
-        LivingRoute.Horizons -> listOf("Reflect", "Horizons")
-        LivingRoute.Someday -> listOf("Reflect", "Someday")
-        LivingRoute.DayPlan -> listOf("Reflect", "Day plan")
-        LivingRoute.Journal -> listOf("Reflect", "Journal")
-        LivingRoute.Para -> listOf("Folders") + listOfNotNull(page)
-        is LivingRoute.Area -> listOf("Folders", "Area")
-        is LivingRoute.Project -> listOf("Folders", "Project")
+        LivingRoute.Calendar -> if (page == "Week" || page == "Month") listOf("Today", page) else listOf("Today")
+        LivingRoute.Engage -> listOf("Today", when (page) { "Waiting" -> "Waiting for"; "Checklists" -> "Lists"; else -> "To do" })
+        LivingRoute.InTray -> listOf("To sort")
+        LivingRoute.Handover -> listOf("To sort", "Hand over")
+        LivingRoute.Review -> listOf("Working on", "Weekly look-back") + tail
+        LivingRoute.Projects -> listOf("Working on")
+        LivingRoute.Horizons -> listOf("Working on", "Horizons")
+        LivingRoute.Someday -> listOf("Working on", "Maybe later")
+        LivingRoute.DayPlan -> listOf("Working on", "Day plan")
+        LivingRoute.Journal -> listOf("Working on", "Journal")
+        LivingRoute.Para -> listOf("My things") + listOfNotNull(page?.let { p -> Pillar.entries.firstOrNull { it.label == p }?.plain ?: p })
+        is LivingRoute.Area -> listOf("My things", "Part of life")
+        is LivingRoute.Project -> listOf("My things", "Working on")
         is LivingRoute.Item -> listOf("Item")
         is LivingRoute.List -> listOf("List")
-        LivingRoute.Coach -> listOf("Jarvis", "Chat")
-        LivingRoute.Search -> listOf("Jarvis", "Search")
+        LivingRoute.Coach -> listOf("Jarvis", "Talk")
+        LivingRoute.Search -> listOf("Jarvis", "Ask")
     }
 }
 

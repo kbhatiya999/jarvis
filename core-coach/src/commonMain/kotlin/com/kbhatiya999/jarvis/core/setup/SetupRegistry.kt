@@ -133,7 +133,7 @@ object SetupRegistry {
             "TEST", "Send one message, check it arrived.",
             emptyList(),
             listOf(
-                SetupLine("test.send-the-test", "Send the test", "Send the test from the Gemini tab, then in a Task chat type @jar, pick jarvis, paste and send."),
+                SetupLine("test.send-the-test", "Send the test", "Send the test from Hand over, then in a Task chat type @jar, pick jarvis, paste and send."),
                 SetupLine("test.allow-then-check", "Allow, then check", "Choose Always allow when Gemini asks, then check.", "Without Always allow it stops and waits at every save."),
             ),
         ),

@@ -78,9 +78,9 @@ object HelpGuide {
             ),
         ),
         Scenario(
-            "evening-sort", "Evening: sorting with Gemini", "Once a day, the Gemini tab shows a dot",
+            "evening-sort", "Evening: sorting with Gemini", "Once a day, Hand over shows a dot",
             listOf(
-                Step("Open the Gemini tab", "The dot means something is waiting: your talks, the phone's changes, unsorted notes.", "Tap ? on that tab for what each button does."),
+                Step("Open Hand over", "The dot means something is waiting: your talks, the phone's changes, unsorted notes.", "Tap ? on that screen for what each button does."),
                 Step("Tap Hand over", "Jarvis sends everything waiting to Gemini in one go. You do not need to queue first.", "Gemini, with the Jarvis skill, files it into your memory."),
                 Step("Read what changed", "Gemini says what it filed. The phone reads the new memory back in a few minutes.", "Today and Structure then show the filed things."),
             ),
@@ -114,13 +114,13 @@ object HelpGuide {
             listOf(
                 Step("Look at Structure", "Open the Projects, Areas, Resources and Archive to see what lives where.", "Structure is a map to look at. Tap a heading to open or close it."),
                 Step("Tell Jarvis the change", "Say it: “move the wardrobe project to Home”, “retire my routines”, “pause NeetCode”.", "Nothing is ever deleted: a retired item goes to the Archive and can come back."),
-                Step("Hand over", "The change shows in the queue at the bottom until you tap Hand over on the Gemini tab.", "Gemini makes the change with the Jarvis skill and asks if anything is unclear."),
+                Step("Hand over", "The change shows in the queue at the bottom until you tap Hand over on Hand over.", "Gemini makes the change with the Jarvis skill and asks if anything is unclear."),
             ),
         ),
         Scenario(
-            "skill-update", "After an app update", "The Gemini tab says an update is waiting",
+            "skill-update", "After an app update", "Hand over says an update is waiting",
             listOf(
-                Step("Copy the new skill", "Gemini tab: follow the steps to copy the skill text from the app.", "The skill is made inside the app, so it always matches this version."),
+                Step("Copy the new skill", "Hand over: follow the steps to copy the skill text from the app.", "The skill is made inside the app, so it always matches this version."),
                 Step("Paste it in Gemini", "In Gemini, open the Jarvis skill, Edit manually, replace everything, Save.", "Your memories are not touched."),
                 Step("Reconnect", "In Gemini on the web, type “@jarvis brief” and send it.", "The skill writes its version to your memory, and the dot goes away."),
             ),
