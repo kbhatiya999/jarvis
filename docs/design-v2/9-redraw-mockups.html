@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Jarvis: one screen that redraws itself (round 1)</title>
+<title>Jarvis: one screen that redraws itself (round 2)</title>
 <style>
-:root{--ink:#f4efe6;--soft:#b9b2a7;--faint:#8d877e;--line:#ffffff17;--go:#7ee2a0;--care:#f2b35d;--bg:#0c0b0e}
+:root{--ink:#f4efe6;--soft:#ddd7cd;--faint:#bdb6ab;--line:#ffffff17;--go:#7ee2a0;--care:#f2b35d;--bg:#0c0b0e}
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:#1a191d;color:var(--ink);font:16px/1.45 system-ui,sans-serif;padding:32px 24px 64px}
 h1{font:400 34px/1.15 Georgia,serif}
@@ -20,7 +20,9 @@ figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spa
 .art:after{content:"";position:absolute;inset:0;background:linear-gradient(#0c0b0e00 20%,var(--bg) 96%)}
 .art.dim{opacity:.35}
 .page{position:relative;flex:1;padding:46px 28px 0;display:flex;flex-direction:column;min-height:0}
-.why{font-size:13px;color:var(--faint);display:flex;gap:8px;align-items:center}
+.why{font-size:14px;color:var(--faint);display:flex;gap:8px;align-items:center}
+.why .ear{margin-left:auto;border:1px solid #ffffff70;border-radius:99px;padding:5px 12px;color:var(--ink);white-space:nowrap}
+.why.bare:before{display:none}
 .why:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--soft)}
 .say{font:400 34px/1.18 Georgia,serif;letter-spacing:-.01em;margin-top:14px;text-wrap:balance}
 .say.big{font-size:36px;margin-top:64px}
@@ -31,45 +33,50 @@ figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spa
 .day{list-style:none;margin-top:26px}
 .day li{display:grid;grid-template-columns:58px 1fr;gap:10px;padding:9px 0;font-size:18px;line-height:1.3}
 .day time{color:var(--faint);font-size:14px;padding-top:3px;font-variant-numeric:tabular-nums}
-.day small{display:block;color:var(--faint);font-size:13px}
+.day small{display:block;color:var(--faint);font-size:14px}
 .day .care{color:var(--care)}
 .day .dim{color:var(--faint)}
 /* the one thing to do */
 .one{margin:0 0 16px}
 .one .what{font:400 25px/1.22 Georgia,serif;margin-bottom:12px}
-.one .what small{display:block;font:13px system-ui;color:var(--faint);margin-bottom:4px}
+.one .what small{display:block;font:14px system-ui;color:var(--faint);margin-bottom:4px}
 .acts{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
 .go{background:var(--go);color:#08210f;border-radius:99px;padding:12px 24px;font-weight:600;font-size:16px}
-.quiet{color:var(--soft);font-size:15px;padding:12px 0}
+.quiet{color:var(--ink);font-size:16px;padding:12px 0;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#ffffff66}
 /* ready replies: words, not buttons */
 .replies{list-style:none;border-top:1px solid var(--line);padding-top:6px;margin-bottom:8px}
 .replies li{min-height:44px;display:flex;align-items:center;justify-content:flex-end;text-align:right;font-size:16px;color:var(--ink)}
 .replies li:after{content:"↗";color:var(--faint);margin-left:10px}
 /* the bar never moves */
 .bar{position:relative;display:grid;grid-template-columns:auto 1fr 58px;gap:12px;align-items:center;padding:10px 18px 30px;background:var(--bg)}
-.home{font-size:13px;color:var(--soft);text-align:center;line-height:1.2;min-width:52px;min-height:44px;display:grid;place-content:center}
+.home{font-size:14px;color:var(--soft);text-align:center;line-height:1.2;min-width:52px;min-height:44px;display:grid;place-content:center}
 .home b{display:block;font:400 22px/1 Georgia,serif;color:var(--ink)}
-.home.here{color:var(--faint)}
+.home.here{color:var(--soft)}
 .box{height:52px;border-bottom:1px solid #ffffff40;display:flex;align-items:center;color:var(--faint);font-size:17px;overflow:hidden;white-space:nowrap}
 .box.typed{font-size:13.5px;color:var(--ink);border-color:var(--ink)}
 .box.typed:after{content:"";width:2px;height:22px;background:var(--ink);margin-left:2px;animation:blink 1s steps(2) infinite}
 .talk{width:58px;height:58px;border-radius:50%;border:1.5px solid #ffffffb0;display:grid;place-content:center}
 .talk i{display:block;width:12px;height:22px;border-radius:8px;background:var(--ink)}
-.all{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:13px;color:var(--faint)}
+.all{position:absolute;left:50%;transform:translateX(-50%);bottom:4px;padding:2px 24px;font-size:15px;color:var(--ink)}
 /* what I said */
 .said{list-style:none;margin-top:30px}
-.said li{padding:0 0 22px 18px;border-left:1px solid var(--line);position:relative}
+.said li{padding:0 26px 22px 18px;border-left:1px solid var(--line);position:relative}
 .said li:before{content:"";position:absolute;left:-4px;top:8px;width:7px;height:7px;border-radius:50%;background:var(--faint)}
 .said li:first-child:before{background:var(--ink)}
 .said q{display:block;font:400 21px/1.3 Georgia,serif}
 .said li+li q{font-size:17px;color:var(--soft)}
-.said span{font-size:13px;color:var(--faint)}
+.said li:after{content:"›";position:absolute;right:0;top:0;font-size:26px;color:var(--soft)}
+.said span{font-size:14px;color:var(--faint)}
 /* choice */
 .pick{list-style:none;margin-top:28px}
 .pick li{display:flex;justify-content:space-between;align-items:center;min-height:56px;border-bottom:1px solid var(--line);font-size:18px}
 .pick span{color:var(--faint);font-size:14px}
+.pick span.tap{color:var(--ink);border:1px solid #ffffff70;border-radius:99px;padding:8px 14px}
+.rows{list-style:none;margin-top:18px}
+.rows li{display:flex;justify-content:space-between;align-items:center;min-height:48px;border-top:1px solid var(--line);font-size:16px}
+.rows li:after{content:"›";font-size:22px;color:var(--soft)}
 .undo{display:flex;gap:26px;margin-top:14px;font-size:15px;color:var(--soft)}
-.undo u{text-underline-offset:4px;padding:10px 0}
+.undo u{color:var(--ink);font-size:16px;text-underline-offset:4px;padding:10px 0}
 .tick{width:64px;height:64px;margin-top:40px}
 .tick path{fill:none;stroke:var(--go);stroke-width:4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:80;animation:draw .7s .2s both ease-out}
 .tick+.say{margin-top:20px}
@@ -99,7 +106,7 @@ figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spa
 </svg>
 
 <h1>One screen that redraws itself</h1>
-<p class="note">Round 1. Everything here is invented. The same two things never move: <b>My day</b> (bottom left) and the <b>box with the talk circle</b>. The top is for reading, the bottom for your thumb. Green means “do this”, amber means “careful”. The figure stands in for your coach picture.</p>
+<p class="note">Round 2. Everything here is invented. The word <b>Listening</b> is always at the top; tap it to stop (it then says <b>Not listening</b>). The same two things never move: <b>My day</b> (bottom left) and the <b>box with the talk circle</b>. The top is for reading, the bottom for your thumb. Green means “do this”, amber means “careful”. The figure stands in for your coach picture.</p>
 
 <h2>1 · Opening it in the morning</h2>
 <p class="note">Last night you left it on your bills. In the morning it starts again with your day, written, not spoken.</p>
@@ -107,7 +114,7 @@ figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spa
 <figure><figcaption>Before · last night</figcaption>
 <div class="phone"><div class="art dim"><svg><use href="#coach"/></svg></div>
 <div class="page">
-  <div class="why">You asked about bills</div>
+  <div class="why">You asked about bills<span class="ear">● Listening</span></div>
   <p class="say">Two to pay this week.</p>
   <ul class="day">
     <li><time>Tue</time><div class="care">Electricity, 1,840<small>due Tuesday 12 January</small></div></li>
@@ -122,15 +129,14 @@ figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spa
 <figure><figcaption>After · opened next morning</figcaption>
 <div class="phone"><div class="art"><svg><use href="#coach"/></svg></div>
 <div class="page in">
-  <div class="why">A new day, so here is yours</div>
-  <p class="say big">Morning. One bill <em>due today</em>, then the dentist.</p>
+  <div class="why">A new day, so here is yours<span class="ear">● Listening</span></div>
+  <p class="say big">Morning. The dentist is at ten.</p>
   <ul class="day">
-    <li><time>today</time><div class="care">Electricity, 1,840</div></li>
     <li><time>10:00</time><div>Dentist<small>leave by 9:35</small></div></li>
     <li><time>later</time><div class="dim">3 small things, and Ravi owes you a reply</div></li>
   </ul>
   <div class="push"></div>
-  <div class="one"><p class="what"><small>Start here · due today</small>Pay the electricity bill</p>
+  <div class="one"><p class="what"><small>Start here · <em style="font-style:normal;color:var(--care)">due today</em></small>Pay the electricity bill, 1,840</p>
     <div class="acts"><span class="go">I paid it</span><span class="quiet">Not now</span></div></div>
   <ul class="replies"><li>Move the dentist</li><li>I’m swamped today</li></ul>
 </div>
@@ -144,13 +150,14 @@ figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spa
 <figure><figcaption>Before · blurting it out</figcaption>
 <div class="phone"><div class="art"><svg><use href="#coach"/></svg></div>
 <div class="page">
-  <div class="why">Your day</div>
-  <p class="say big">Morning. One bill <em>due today</em>, then the dentist.</p>
+  <div class="why">Your day<span class="ear">● Listening</span></div>
+  <p class="say big">Morning. The dentist is at ten.</p>
   <ul class="day">
-    <li><time>today</time><div class="care">Electricity, 1,840</div></li>
     <li><time>10:00</time><div>Dentist<small>leave by 9:35</small></div></li>
   </ul>
   <div class="push"></div>
+  <div class="one"><p class="what"><small>Start here · <em style="font-style:normal;color:var(--care)">due today</em></small>Pay the electricity bill, 1,840</p>
+    <div class="acts"><span class="go">I paid it</span><span class="quiet">Not now</span></div></div>
   <ul class="replies"><li>Move the dentist</li><li>I’m swamped today</li></ul>
 </div>
 <div class="bar"><div class="home here"><b>●</b>My day</div><div class="box typed">oh the car insurance runs out</div><div class="talk"><i></i></div><div class="all">Everything</div></div>
@@ -159,10 +166,10 @@ figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spa
 <figure><figcaption>After · kept</figcaption>
 <div class="phone"><div class="art dim"><svg><use href="#coach"/></svg></div>
 <div class="page in">
-  <div class="why">You told me something to remember</div>
+  <div class="why">You told me something to remember<span class="ear">● Listening</span></div>
   <p class="say">Got it: renew the car insurance.</p>
   <p class="sub">It is on your list. When should I bring it back?</p>
-  <div class="undo"><u>Undo</u><u>Not that</u></div>
+  <div class="undo"><u>Undo</u></div>
   <div class="push"></div>
   <ul class="pick">
     <li>Tonight <span>Tue 12, 7 pm</span></li>
@@ -181,9 +188,11 @@ figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spa
 <figure><figcaption>Before · asking</figcaption>
 <div class="phone"><div class="art"><svg><use href="#coach"/></svg></div>
 <div class="page">
-  <div class="why">Your day</div>
-  <p class="say big">Morning. One bill <em>due today</em>, then the dentist.</p>
+  <div class="why">Your day<span class="ear">● Listening</span></div>
+  <p class="say big">Morning. The dentist is at ten.</p>
   <div class="push"></div>
+  <div class="one"><p class="what"><small>Start here · <em style="font-style:normal;color:var(--care)">due today</em></small>Pay the electricity bill, 1,840</p>
+    <div class="acts"><span class="go">I paid it</span><span class="quiet">Not now</span></div></div>
   <ul class="replies"><li>Move the dentist</li><li>I’m swamped today</li></ul>
 </div>
 <div class="bar"><div class="home here"><b>●</b>My day</div><div class="box typed">what did I say about the roof?</div><div class="talk"><i></i></div><div class="all">Everything</div></div>
@@ -192,7 +201,7 @@ figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spa
 <figure><figcaption>After · your words</figcaption>
 <div class="phone">
 <div class="page in">
-  <div class="why">You asked about the roof</div>
+  <div class="why">You asked about the roof<span class="ear">● Listening</span></div>
   <p class="say">Last: get a second price first.</p>
   <ul class="said">
     <li><q>Don’t say yes to the roof man till we have a second price.</q><span>Saturday 9 January</span></li>
@@ -205,6 +214,29 @@ figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spa
 </div>
 <div class="bar"><div class="home"><b>‹</b>My day</div><div class="box">Ask more…</div><div class="talk"><i></i></div><div class="all">Everything</div></div>
 </div></figure>
+<figure><figcaption>Tap a line · it opens</figcaption>
+<div class="phone">
+<div class="page in">
+  <div class="why">You opened one thing you said<span class="ear">● Listening</span></div>
+  <p class="say">“He quoted forty-two thousand, includes paint.”</p>
+  <p class="sub">You said this on Monday 4 January.</p>
+  <p class="sub">Said just before:<br>“Roof man came at five.”</p>
+  <div class="push"></div>
+  <ul class="rows" style="margin-bottom:8px"><li>Add it to my list</li><li>Back to all three</li></ul>
+</div>
+<div class="bar"><div class="home"><b>‹</b>My day</div><div class="box">Say or type…</div><div class="talk"><i></i></div><div class="all">Everything</div></div>
+</div></figure>
+<figure><figcaption>Nothing found</figcaption>
+<div class="phone">
+<div class="page in">
+  <div class="why">You asked about the boiler<span class="ear">● Listening</span></div>
+  <p class="say">I found nothing you said about the boiler.</p>
+  <p class="sub">I looked through your notes, lists and past talk on this phone.</p>
+  <div class="push"></div>
+  <ul class="replies"><li>Try “geyser” instead</li><li>Keep a note about the boiler</li></ul>
+</div>
+<div class="bar"><div class="home"><b>‹</b>My day</div><div class="box">Ask another way…</div><div class="talk"><i></i></div><div class="all">Everything</div></div>
+</div></figure>
 </div>
 
 <h2>4 · “I’m swamped today”</h2>
@@ -213,8 +245,8 @@ figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spa
 <figure><figcaption>Before · saying so</figcaption>
 <div class="phone"><div class="art"><svg><use href="#coach"/></svg></div>
 <div class="page">
-  <div class="why">Your day</div>
-  <p class="say big">Morning. One bill <em>due today</em>, then the dentist.</p>
+  <div class="why">Your day<span class="ear">● Listening</span></div>
+  <p class="say big">Morning. Five things are on today.</p>
   <ul class="day">
     <li><time>today</time><div class="care">Electricity, 1,840</div></li>
     <li><time>10:00</time><div>Dentist</div></li>
@@ -231,7 +263,7 @@ figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spa
 <figure><figcaption>After · it proposes</figcaption>
 <div class="phone">
 <div class="page in">
-  <div class="why">You said you are swamped</div>
+  <div class="why">You said you are swamped<span class="ear">● Listening</span></div>
   <p class="say">Fair. Keep two, and let three wait.</p>
   <ul class="day">
     <li><time>today</time><div class="care">Electricity, 1,840<small>stays, it is due</small></div></li>
@@ -239,9 +271,9 @@ figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spa
   </ul>
   <p class="sub" style="margin-top:28px">To tomorrow, Wednesday 13:</p>
   <ul class="pick" style="margin-top:4px">
-    <li>Buy printer ink <span>keep today</span></li>
-    <li>Sort the photo box <span>keep today</span></li>
-    <li>Call the tailor <span>keep today</span></li>
+    <li>Buy printer ink <span class="tap">Keep today</span></li>
+    <li>Sort the photo box <span class="tap">Keep today</span></li>
+    <li>Call the tailor <span class="tap">Keep today</span></li>
   </ul>
   <div class="push"></div>
   <div class="one"><div class="acts" style="justify-content:flex-end"><span class="quiet">Leave it all</span><span class="go">Move these 3</span></div></div>
@@ -252,16 +284,61 @@ figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spa
 <figure><figcaption>Then · after your tap</figcaption>
 <div class="phone"><div class="art"><svg><use href="#coach"/></svg></div>
 <div class="page in">
-  <div class="why">Moved, as you asked</div>
+  <div class="why">Moved, as you asked<span class="ear">● Listening</span></div>
   <svg class="tick" viewBox="0 0 64 64" aria-label="done"><path d="M10 34l15 15 29-32"/></svg>
-  <p class="say">Just the bill and the dentist today.</p>
-  <p class="sub">The other three are on Wednesday.</p>
+  <p class="say">That is enough for today.</p>
+  <p class="sub">Dentist at 10:00. The other three are on Wednesday.</p>
   <div class="undo"><u>Undo</u></div>
   <div class="push"></div>
   <div class="one"><p class="what"><small>Start here · due today</small>Pay the electricity bill</p>
     <div class="acts"><span class="go">I paid it</span><span class="quiet">Not now</span></div></div>
 </div>
 <div class="bar"><div class="home here"><b>●</b>My day</div><div class="box">Say or type…</div><div class="talk"><i></i></div><div class="all">Everything</div></div>
+</div></figure>
+</div>
+
+<h2>5 · The morning, when there is a lot</h2>
+<p class="note">68 things open, 4 people to wait for, 2 questions, 17 things to hand over. You see one thing to do, two lines about today and two quiet doors. The number 68 is never shown.</p>
+<div class="row">
+<figure><figcaption>Morning · a very full life</figcaption>
+<div class="phone"><div class="art dim"><svg><use href="#coach"/></svg></div>
+<div class="page in">
+  <div class="why">A new day, so here is yours<span class="ear">● Listening</span></div>
+  <p class="say">Morning. Three things today. The rest can wait.</p>
+  <ul class="day">
+    <li><time>11:30</time><div>Parent meeting<small>leave by 11:00</small></div></li>
+    <li><time>late</time><div>Plumber<small>promised a time by yesterday</small></div></li>
+  </ul>
+  <ul class="rows"><li>2 questions for you</li><li>17 to hand over to Gemini</li></ul>
+  <div class="push"></div>
+  <div class="one"><p class="what"><small>Start here · <em style="font-style:normal;color:var(--care)">due today</em></small>Pay the school fees, 3,200</p>
+    <div class="acts"><span class="go">I paid it</span><span class="quiet">Not now</span></div></div>
+  <ul class="replies"><li>I’m swamped today</li></ul>
+</div>
+<div class="bar"><div class="home here"><b>●</b>My day</div><div class="box">Say or type…</div><div class="talk"><i></i></div><div class="all">Everything</div></div>
+</div></figure>
+<figure><figcaption>“17 to hand over” tapped</figcaption>
+<div class="phone">
+<div class="page in">
+  <div class="why">You opened hand over<span class="ear">● Listening</span></div>
+  <p class="say">Gemini needs an update first.</p>
+  <p class="sub">Until then your 17 things wait here. Nothing is lost.</p>
+  <ul class="rows"><li>Question 1 of 2: which Ravi?</li><li>3 changes to check</li><li>Show the 17 things</li><li>More</li></ul>
+  <div class="push"></div>
+  <div class="one"><div class="acts" style="justify-content:flex-end"><span class="go">Update Gemini</span></div></div>
+</div>
+<div class="bar"><div class="home"><b>‹</b>My day</div><div class="box">Say or type…</div><div class="talk"><i></i></div><div class="all">Everything</div></div>
+</div></figure>
+<figure><figcaption>A question tapped</figcaption>
+<div class="phone">
+<div class="page in">
+  <div class="why">Question 1 of 2<span class="ear">● Listening</span></div>
+  <p class="say">Which Ravi owes you a reply?</p>
+  <p class="sub">You said: “Ravi still hasn’t told me about Saturday.”</p>
+  <div class="push"></div>
+  <div class="acts" style="justify-content:flex-end;margin:10px 0 8px"><span class="quiet">Take it back</span><span class="quiet">Not sure</span><span class="go">Answer in Gemini</span></div>
+</div>
+<div class="bar"><div class="home"><b>‹</b>My day</div><div class="box">Say or type…</div><div class="talk"><i></i></div><div class="all">Everything</div></div>
 </div></figure>
 </div>
 
@@ -272,26 +349,26 @@ figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spa
   <div class="half">
     <div class="page in">
       <div class="why">A new day, so here is yours</div>
-      <p class="say big">Morning. One bill <em>due today</em>, then the dentist.</p>
+      <p class="say big">Morning. The dentist is at ten.</p>
       <ul class="day">
-        <li><time>today</time><div class="care">Electricity, 1,840</div></li>
         <li><time>10:00</time><div>Dentist<small>leave by 9:35</small></div></li>
         <li><time>later</time><div>Buy printer ink</div></li>
         <li><time></time><div>Sort the photo box</div></li>
         <li><time></time><div>Call the tailor</div></li>
-        <li><time>waiting</time><div class="dim">Ravi, about Saturday</div></li>
+        <li><time>waiting</time><div>Ravi, about Saturday</div></li>
       </ul>
     </div>
   </div>
   <div class="half">
     <div class="art"><svg><use href="#coach"/></svg></div>
     <div class="page">
+      <div class="why bare"><span class="ear">● Listening</span></div>
       <div class="push"></div>
-      <ul class="day" style="margin:0 0 20px">
-        <li><time>Wed 13</time><div class="dim">School fees</div></li>
-        <li><time>Fri 15</time><div class="dim">Water bill</div></li>
+      <ul class="day" style="margin:0 0 20px;background:#0c0b0ee6;border-radius:12px;padding:4px 10px">
+        <li><time>Wed 13</time><div>School fees</div></li>
+        <li><time>Fri 15</time><div>Car service</div></li>
       </ul>
-      <div class="one"><p class="what"><small>Start here · due today</small>Pay the electricity bill</p>
+      <div class="one"><p class="what"><small>Start here · <em style="font-style:normal;color:var(--care)">due today</em></small>Pay the electricity bill, 1,840</p>
         <div class="acts"><span class="go">I paid it</span><span class="quiet">Not now</span></div></div>
       <ul class="replies"><li>Move the dentist</li><li>I’m swamped today</li></ul>
     </div>

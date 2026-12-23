@@ -1173,6 +1173,118 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 ---
 
+<a id="redraw"></a>
+## One screen that redraws itself
+
+From [9-redraw.md](9-redraw.md) and its [pictures](9-redraw-mockups.html). It builds on T74–T100: same places, names and rules, one screen
+that changes shape. The `human` agent said "yes, have it built" (by proxy). Each screen change updates `docs/ui-design/requirements.md`
+in the same commit. Proofs that need a test run or an install wait for T3.8.
+
+**Build order:** T101, T102, T104, T103, T105, T107, T106, T108, T109, T110, T111. One at a time where they share a file.
+
+<a id="t101"></a>
+**T101 · One description of the screen, and one rule for what leads** · M · F12, F16
+- Status: not started.
+- Human: yes (design, round 1; the round 2 changes not yet judged)
+- **You notice:** nothing yet.
+- Do: in `domain`, a screen as shape, lines, actions and why, with no UI types; change `NextStep` to the order in 9-redraw.md (due today or late comes before questions and timed things); at most one card, three day lines, two doors.
+- Done when: "The same things always give the same screen."
+- Proof: unit cases for each moment, a very full day and an empty one. After: none.
+
+<a id="t102"></a>
+**T102 · The day shape, the bar that never moves, and "Listening"** · L · F9, F16
+- Status: not started.
+- Human: yes (design, round 1; the round 2 changes not yet judged)
+- Also: the coach picture stays; quiet-for-a-while and Payment mode must still be reachable; decide what the talk circle's hold and slide do before removing a circle.
+- **You notice:** a calm written day, the talk circle beside the box, the word Listening at the top, no floating circles.
+- Do: draw the day shape in Compose behind a switch; bar with My day, box, talk, Everything; Listening / Not listening at the top replaces the second circle (yes by proxy).
+- Done when: "I know where to tap, and I can stop it listening."
+- Proof: folded and unfolded against the pictures; large text; all text readable over the coach picture. After: T101.
+
+<a id="t104"></a>
+**T104 · It changes only when you act, and My day always brings you back** · S · F11
+- Status: not started.
+- Human: yes (design, round 1; the round 2 changes not yet judged)
+- **You notice:** nothing moves under your finger.
+- Do: redraw on opening or your own action; a late answer shows "Show" in the why line; My day returns from anywhere; Back restores the last view and typed words.
+- Done when: "It never jumped while I was tapping."
+- Proof: a late answer arriving while typing, scrolling and resting. After: T102.
+
+<a id="t103"></a>
+**T103 · The morning, however full your life is** · M · F3, F12, F15
+- Status: not started.
+- Human: yes (design, round 1; the round 2 changes not yet judged)
+- **You notice:** one sentence, one thing to start with, two lines about today, at most two quiet doors.
+- Do: a new day returns to My day; sentences from fixed templates, no model call; the card's thing is not repeated; unfolded shows today once; never show the open total.
+- Done when: "It did not scare me."
+- Proof: 68 open, 4 waiting, 2 questions, 17 to hand over; also nothing at all. After: T101, T102, T104.
+
+<a id="t105"></a>
+**T105 · Something suddenly remembered is kept, with a date only if you pick one** · M · W1
+- Status: not started.
+- Human: yes (design, round 1; the round 2 changes not yet judged)
+- **You notice:** "Got it", Undo, and choices that name the date.
+- Do: choice shape over the existing capture and date paths; only Undo, no "Not that".
+- Done when: "I said it and it was not lost."
+- Proof: offline too; undo; no date picked. After: T102.
+
+<a id="t107"></a>
+**T107 · "I'm swamped today" asks first** · S · W4
+- Status: not started.
+- Human: yes (design, round 1; the round 2 changes not yet judged)
+- **You notice:** what would move, "Keep today" on each, then a tick and Undo.
+- Do: show the proposal from `NextStep.swamped` before moving; dated and timed things stay.
+- Done when: "Nothing moved without me."
+- Proof: keep one, leave all, move, undo. After: T102.
+
+<a id="t106"></a>
+**T106 · "What did I say about…?" in your own words** · M · W8
+- Status: not started.
+- Human: yes (design, round 1; the round 2 changes not yet judged)
+- **You notice:** dated quotes; any line opens; "I found nothing" said plainly.
+- Do: list shape over the phone search; open a line with what was said around it; privacy and locked-screen rules kept.
+- Done when: "It gave me my own words back."
+- Proof: found, not found, private, offline. After: T102.
+
+<a id="t108"></a>
+**T108 · Hand over, questions and Gemini warnings on the same screen** · M · F1, F2, F4
+- Status: not started.
+- Human: yes (design, round 1; the round 2 changes not yet judged)
+- **You notice:** a quiet door to hand over; a question one at a time; a warning leads only when something of yours cannot work.
+- Do: draw T74, T75 and T81 with the list and choice shapes; nothing they can do is removed.
+- Done when: "I never went in circles."
+- Proof: out-of-date skill, two questions, 17 to send. After: T103.
+
+<a id="t109"></a>
+**T109 · Free words open the right shape** · M · F6
+- Status: not started.
+- Human: yes (design, round 1; the round 2 changes not yet judged)
+- **You notice:** ordinary sentences work; without the internet they are kept and it says so.
+- Do: rules first; else one small model call returning only intent and item ids; a spoken request uses the live talk's tool call; offline or out of quota keeps the words.
+- Done when: "It understood, or said it would later."
+- Proof: recorded phrases, offline, quota used up; count calls and tokens. After: T105, T107, T106.
+
+<a id="t110"></a>
+**T110 · A plan shown one step at a time** · M · W4
+- Status: not started.
+- Human: yes (design, round 1; the round 2 changes not yet judged)
+- Also: not yet drawn or judged.
+- **You notice:** one step, how many there are, and Next.
+- Do: the steps shape; draw it and have the `human` agent judge it before building.
+- Done when: "I could follow it."
+- Proof: stop halfway and come back. After: T109.
+
+<a id="t111"></a>
+**T111 · The shapes written down in A2UI form** · S · none
+- Status: not started.
+- Human: yes (design, round 1; the round 2 changes not yet judged)
+- **You notice:** nothing.
+- Do: a JSON form of the catalogue checked against A2UI 1.0; take a library only when its Compose renderer is stable.
+- Done when: "(behind the scenes)"
+- Proof: the app's screens round-trip through it. After: T108.
+
+---
+
 ## Parked
 
 <a id="t53"></a>
