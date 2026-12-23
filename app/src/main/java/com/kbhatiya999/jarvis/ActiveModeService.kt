@@ -701,6 +701,7 @@ class ActiveModeService : Service() {
         private val userTurnBuf = StringBuilder()
         override fun onUserText(delta: String) {
             if (!live()) return
+            SongPlaybackService.pause(this@ActiveModeService)
             userTurnBuf.append(delta)
             writer?.userDelta(delta)
             com.kbhatiya999.jarvis.core.ConversationFeed.delta(
@@ -725,6 +726,7 @@ class ActiveModeService : Service() {
 
         override fun onJarvisText(delta: String) {
             if (!live()) return
+            SongPlaybackService.pause(this@ActiveModeService)
             writer?.jarvisDelta(delta)
             com.kbhatiya999.jarvis.core.ConversationFeed.delta(
                 com.kbhatiya999.jarvis.core.SpeakerWho.JARVIS,

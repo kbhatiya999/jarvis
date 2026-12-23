@@ -161,11 +161,15 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
                     if (t.id in kept) Text("Stays today", style = LivingType.small, color = look.muted)
                     else LivingButtons { LivingButton("Keep today") { kept = kept + t.id } }
                 }
+                val context = androidx.compose.ui.platform.LocalContext.current
                 LivingButtons {
                     if (move.isNotEmpty()) LivingButton("Move these ${move.size}", primary = true) {
                         move.forEach { host.actions.swapForToday(it) }
                         moved = move
                         after("That is enough for today.")
+                    }
+                    LivingButton("Play something calm") {
+                        com.kbhatiya999.jarvis.SongPlaybackService.playMoodOrNotify(context, com.kbhatiya999.jarvis.SongLibrary.Mood.RELAX)
                     }
                     LivingButton("Leave it all") { choosing = null }
                 }

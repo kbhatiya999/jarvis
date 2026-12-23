@@ -497,6 +497,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
                 else -> "Online"
             }
             if (listening || session?.rantMode == true) {
+                SongPlaybackService.pause(getApplication())
                 com.kbhatiya999.jarvis.core.ConversationFeed.setState(com.kbhatiya999.jarvis.core.ConversationState.Listening)
             }
         }
@@ -513,6 +514,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         }
         override fun onJarvisText(delta: String) {
             if (!live()) return
+            SongPlaybackService.pause(getApplication())
             writer?.jarvisDelta(delta)
             com.kbhatiya999.jarvis.core.ConversationFeed.delta(
                 com.kbhatiya999.jarvis.core.SpeakerWho.JARVIS,

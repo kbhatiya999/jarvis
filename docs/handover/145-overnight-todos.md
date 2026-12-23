@@ -512,3 +512,7 @@ Added `FullScreenRule.isUrgent(...)` matching ADR-037 (3) (bills due today, medi
 ### 40.37 "Never over this app" and "Shall I keep these as steps?" (ADR-037)
 
 Added `FanExtras.neverOverApps` / `blockApp` (merged into `paymentApps` in `whyPlain`, with automatic `upi://pay` payment/banking blocking unchanged and no hand-ticked app list) and a **Never over this app** button on `ReminderCard` when shown over another app. Added `StepPlan.isHowDoI` and `StepPlan.fromAnswer` in `:domain`, and wired `TalkShape` in `RedrawDay.kt` to offer **Shall I keep these as steps?** after a "how do I" answer without creating or saving any list unasked. Not run or tried on a phone.
+
+### 40.38 Songs pause during voice, calm offer after swamped, voice/text controls (T125)
+
+Added `FreeWords.MusicAction` / `FreeWords.Want.Music` for play, pause, resume, next, stop, relax, and motivate phrases; wired into `VoiceQuickCommands.handle` (shared by `JarvisViewModel`, `ActiveModeService`, and `Redraw.told`). Added `SongPlaybackService.playMoodOrNotify` (shows a plain Toast when a folder is empty) and guarded `SongPlaybackService.pause` on `SongPlaybackState.isPlaying`. Paused songs when Jarvis starts listening or speaking in `JarvisViewModel.kt` and `ActiveModeService.kt`. Added **Play something calm** (never autoplayed) in the swamped card in `TodayNext.kt`. Not run or tried on a phone.
