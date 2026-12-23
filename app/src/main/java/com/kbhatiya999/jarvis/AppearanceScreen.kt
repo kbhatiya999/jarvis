@@ -22,84 +22,23 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kbhatiya999.jarvis.core.theme.ThemeResult
-import com.kbhatiya999.jarvis.core.theme.ThemeSpec
 import com.kbhatiya999.jarvis.core.theme.Themes
 import com.kbhatiya999.jarvis.living.LocalLook
 
-/** The row on Settings: the theme in use, in a few words. */
-internal fun themeSummary(): String = if (ThemeStore.selectedId == Themes.SYSTEM) "Matches the phone (${ThemeStore.current.name})" else ThemeStore.current.name
+/** The row on Settings: the look in use, in a few words. */
+internal fun themeSummary(): String = when (ThemeStore.selectedId) {
+    Themes.LIGHT.id -> "Light"
+    Themes.DARK.id -> "Dark"
+    else -> "Matches the phone"
+}
 
-/**
- * Appearance: the theme. White is the default. Each theme is a card with its colours; one tap uses it. "Match the phone" is light by day and dark at night. Below, a person makes their own: copy
- * the current theme as text, change the colours in any editor, paste it back. A fork or port can also ship themes in `assets/themes` (one `.json` file each); they are listed here too.
- */
+/** T117 Appearance has three choices: match the phone, light, dark. */
 @Composable
 fun AppearanceScreen(vm: JarvisViewModel) {
-    val look = LocalLook.current
-    val context = LocalContext.current
     val selected = ThemeStore.selectedId
-    val custom = ThemeStore.custom
-    var message by remember { mutableStateOf<String?>(null) }
-    var failed by remember { mutableStateOf(false) }
     Page("Appearance", onBack = { vm.closeScreen() }) {
-        // 76/6.3 and 6.5: how much the persona stage moves, and whether it may make sounds (both calm by default)
-        val stageSettings = vm.jarvis.app.choices.live()
-        Block("Stage") {
-            Text("Motion", color = look.text, fontWeight = FontWeight.Medium)
-            PrefChoice(listOf(com.kbhatiya999.jarvis.core.stage.MotionTier.FULL to "Full", com.kbhatiya999.jarvis.core.stage.MotionTier.REDUCED to "Reduced", com.kbhatiya999.jarvis.core.stage.MotionTier.STILL to "Still"), stageSettings.stageMotion) { stageSettings.stageMotion = it }
-            Hint("Reduced is one short pulse. The phone's Remove animations setting and Battery Saver always make it Still.")
-        }
-        Block("Theme") {
-            ThemeCard("Match the phone", "Light by day, dark at night", listOf(Themes.LIGHT, Themes.DARK), selected == Themes.SYSTEM, null) { ThemeStore.select(Themes.SYSTEM) }
-            ThemeStore.available.forEach { t ->
-                val own = custom.any { it.id == t.id }
-                val where = if (t in Themes.builtIn) "built in" else if (own) "yours" else "shipped with this app"
-                BlockDivider()
-                ThemeCard(t.name, (if (t.dark) "Dark" else "Light") + " · " + where, listOf(t), selected == t.id, if (own) ({ ThemeStore.removeCustom(t.id) }) else null) { ThemeStore.select(t.id) }
-            }
-        }
-
-        Block("Make your own") {
-            Hint("A theme is a little text: a name, a base (light or dark) and the colours you want to change, like #E4572E. Copy the current theme to see every colour you can set, change what you like in any editor, copy it, and paste it here.")
-            AppButton("Copy the current theme as text", ButtonKind.Secondary) {
-                copyText(context, ThemeStore.current.toJson(asTemplate = true))
-                failed = false
-                message = "Copied. Change the name and the colours, then paste it back here."
-            }
-            AppButton("Paste a theme from the clipboard", ButtonKind.Done) {
-                val text = context.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
-                when (val r = if (text.isEmpty()) ThemeResult.Failed("The clipboard is empty. Copy a theme first.") else ThemeStore.addCustom(text)) {
-                    is ThemeResult.Ok -> { failed = false; message = "“${r.theme.name}” is added and in use." }
-                    is ThemeResult.Failed -> { failed = true; message = r.message }
-                }
-            }
-            message?.let { Hint(it, if (failed) look.red else look.muted) }
+        Block("Look") {
+            PrefChoice(listOf(Themes.SYSTEM to "Match phone", Themes.LIGHT.id to "Light", Themes.DARK.id to "Dark"), selected) { ThemeStore.select(it) }
         }
     }
-}
-
-/** One theme: its name, what it is, a few of its colours, and (for one the person pasted in) a way to remove it. */
-@Composable
-private fun ThemeCard(title: String, note: String, themes: List<ThemeSpec>, on: Boolean, remove: (() -> Unit)?, onClick: () -> Unit) {
-    val look = LocalLook.current
-    Column(Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = look.text)
-                Text(note, color = look.muted, fontSize = 13.sp)
-            }
-            if (on) Chip("In use", ChipKind.Ok)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            themes.forEach { t -> listOf("background", "surface", "accent", "secondary", "text").forEach { token -> Swatch(Color(t.color(token))) } }
-        }
-        if (remove != null) AppButton("Remove", ButtonKind.Text) { remove() }
-    }
-}
-
-/** A round dot of a colour, set in a ring so a white or pale one still shows on a card. */
-@Composable
-private fun Swatch(color: Color) {
-    Box(Modifier.size(30.dp).background(LocalLook.current.line, CircleShape), contentAlignment = Alignment.Center) { Box(Modifier.size(26.dp).background(color, CircleShape)) }
 }

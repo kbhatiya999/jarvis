@@ -74,7 +74,7 @@ data class LivingLook(
 ) {
     /** The operational coach is always Jarvis; a persona is only the motivational picture and its moments. */
     val name: String get() = "Jarvis"
-    val onAccent: Color get() = Color(0xFF12100A)
+    val onAccent: Color get() = if (accent == Color(0xFF0B6E99)) Color.White else Color(0xFF12100A)
     /** 92/3.25 Reading veil: keeps the persona visible at the top, ~0.78 over the list area, and ~0.88 in the bright bottom third. */
     val workVeil: Brush
         get() = Brush.verticalGradient(
@@ -91,7 +91,15 @@ data class LivingLook(
     companion object {
         val Default = LivingLook(stage = false, accent = Color(0xFF5FD4FF), second = Color(0xFF7A5CFF), sky = Color(0xFF050D1C))
         val Stage = LivingLook(stage = true, accent = Color(0xFFF0C24B), second = Color(0xFFD0407F), sky = Color(0xFF0E0610))
-        fun of(personaId: String) = if (personaId == PersonaPluginRegistry.DEFAULT_ID) Default else Stage
+        /** T112 The one plain look, light: nothing behind the words. */
+        val Light = LivingLook(
+            stage = false, accent = Color(0xFF0B6E99), second = Color(0xFF5B3FD6), sky = Color(0xFFF4F4F6), work = Color(0xF2F4F4F6),
+            text = Color(0xFF17171A), muted = Color(0xFF55565E), card = Color(0xFFFFFFFF), line = Color(0x29000000), warn = Color(0xFFB3261E),
+            sheet = Color(0xFFFFFFFF), go = Color(0xFF147A43), move = Color(0xFF1F5FBF), onMove = Color(0xFFFFFFFF), onWarn = Color(0xFFFFFFFF),
+            amber = Color(0xFF8A5A00), red = Color(0xFFB3261E),
+        )
+        val Dark = LivingLook(stage = false, accent = Color(0xFF5FD4FF), second = Color(0xFF7A5CFF), sky = Color(0xFF0B0B0D))
+        fun plain(): LivingLook = if (com.kbhatiya999.jarvis.Ui.palette.dark) Dark else Light
     }
 }
 

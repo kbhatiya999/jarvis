@@ -121,7 +121,7 @@ fun PhonePrivacyScreen(vm: JarvisViewModel) {
 fun MoreSettingsScreen(vm: JarvisViewModel) {
     Page("More", onBack = { vm.closeScreen() }) {
         Group {
-            PrefRow("Look & persona", "Languages, appearance, persona plugins, and the stage", onClick = { vm.open("set-look", "set-more") })
+            PrefRow("Look", "Languages, appearance and fan extras", onClick = { vm.open("set-look", "set-more") })
             PrefRow("Models & keys", "API keys and which models Jarvis may use", onClick = { vm.open("set-models", "set-more") })
             PrefRow("Diagnostics", "Usage, logs, and the setup again", onClick = { vm.open("set-diag", "set-more") }, last = true)
         }
@@ -131,12 +131,15 @@ fun MoreSettingsScreen(vm: JarvisViewModel) {
 @Composable
 fun LookPersonaScreen(vm: JarvisViewModel) {
     vm.jarvis.app.choices.live()
-    Page("Look & persona", onBack = { vm.closeScreen() }) {
+    Page("Look", onBack = { vm.closeScreen() }) {
         Group {
             PrefRow("Languages", languageSummary(vm), onClick = { vm.open("languages", "set-look") })
             PrefRow("Appearance", themeSummary(), onClick = { vm.open("appearance", "set-look") })
-            PrefRow("Persona plugins", personaSummary(vm.jarvis.app.choices), onClick = { vm.open("persona-plugins", "set-look") })
-            PrefRow("Stage", "The full-screen persona: tap, long press, swipe up", onClick = { vm.open("stage", "set-look") }, last = true)
+            // T113 one switch for every persona moment, off until you turn it on
+            val context = androidx.compose.ui.platform.LocalContext.current
+            var fan by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(FanExtras.on(context)) }
+            PrefSwitch("Fan extras", if (fan) "A persona shows up in moments" else "Off", fan, last = !fan) { FanExtras.set(context, it); fan = it }
+            if (fan) PrefRow("Fan corner", "Pictures, clips, sounds and sources", onClick = { vm.open("fan", "set-look") }, last = true)
         }
     }
 }

@@ -96,7 +96,7 @@ fun LivingShell(vm: JarvisViewModel) {
     val personaId = settings.activePersonaPluginId
     val payment = settings.paymentMode // 107/1.1
     var paymentOpen by remember { mutableStateOf(false) }
-    val look = LivingLook.of(personaId)
+    val look = LivingLook.plain() // T112: no persona colours
     // 86/1.10 the background stays alive in Battery Saver too (drawn at a capped rate); "animations off" still freezes it
     val still = StageEnvironment.systemAnimationsOff(context)
     val reveal = rememberRevealState(if (still) RevealStyle.FADE else if (look.stage) RevealStyle.CURTAIN else RevealStyle.IRIS)
@@ -332,13 +332,13 @@ fun LivingShell(vm: JarvisViewModel) {
             }
             // 92/3.29 freeze the persona and world backdrop while reading Search results
             val backdropStill = still || route == LivingRoute.Search
-            LivingWorld(look, mood, burst, moving = !backdropStill, heat = heat)
-            PersonaLayer(
+            if (!REDRAW) LivingWorld(look, mood, burst, moving = !backdropStill, heat = heat)
+            if (!REDRAW) PersonaLayer(
                 personaId, look, reveal.cue, moving = !backdropStill, player = player,
                 // 87/4.1F room: the persona fills the whole screen behind the work
                 modifier = if (hingeTop != null) Modifier.height(hingeTop) else Modifier,
             )
-            if (route != LivingRoute.Home) reveal.line?.let { line ->
+            if (!REDRAW && route != LivingRoute.Home) reveal.line?.let { line ->
                 Column(Modifier.safeDrawingPadding().padding(horizontal = 24.dp, vertical = 36.dp)) {
                     Text(line, style = LivingType.greeting, color = look.text, modifier = Modifier.semantics { contentDescription = line })
                     // 84/10.1 the line stands over the persona's picture: say whose words it is
@@ -364,7 +364,7 @@ fun LivingShell(vm: JarvisViewModel) {
                     .revealMask(reveal.style) { reveal.progress.value }
                     .let {
                         if (peeking) it
-                        else it.background(
+                        else if (REDRAW) it.background(look.sky) else it.background(
                             when (route) {
                                 LivingRoute.Home -> homeVeil
                                 LivingRoute.Search -> look.searchVeil
@@ -558,7 +558,7 @@ fun LivingShell(vm: JarvisViewModel) {
                     }
                 }
             }
-            note?.let { Text(it, style = LivingType.small, color = look.text, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp).clip(RoundedCornerShape(99.dp)).background(Color(0xE0222634)).padding(horizontal = 14.dp, vertical = 8.dp)) }
+            note?.let { Text(it, style = LivingType.small, color = look.text, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp).clip(RoundedCornerShape(99.dp)).background(look.card).padding(horizontal = 14.dp, vertical = 8.dp)) }
             AnimatedVisibility(captureOpen, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
                 CaptureSheet(host, onClose = { captureOpen = false })
             }

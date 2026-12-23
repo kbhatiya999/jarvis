@@ -15,6 +15,9 @@ import android.view.inputmethod.InputMethodManager
 internal object AppWatcher {
     private const val UNLOCK_CHECK_INTERVAL_MS = 30_000L
     private var lastPackage: String? = null
+    /** T118: the app in front as last seen, null before anything was seen. */
+    @Volatile var front: String? = null
+        private set
     private var lastUnlockCheckAt = 0L
 
     fun onWindowStateChanged(context: Context, event: AccessibilityEvent) {
@@ -23,7 +26,9 @@ internal object AppWatcher {
         // 42/1.1 First morning interaction while unlocked triggers the morning check-in even in Notification mode or after a service kill.
         checkMorningUnlock(context)
         val pkg = event.packageName?.toString() ?: return
+        if (pkg == context.packageName) front = pkg
         if (pkg in overlays(context)) return // keyboard, status bar, Jarvis: not "opening an app"
+        front = pkg
         if (pkg == lastPackage) return
         lastPackage = pkg
         if (pkg == homePackage(context)) return // going home doesn't count, but reopening an app after it does

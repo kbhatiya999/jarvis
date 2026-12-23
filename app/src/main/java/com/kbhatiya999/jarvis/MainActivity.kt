@@ -108,7 +108,7 @@ class MainActivity : ComponentActivity() {
                     val gateMissing = setupGateMissing(this@MainActivity, keySettings.setupGate, keySettings.geminiHomeConfirmed, gateStatus)
                     val keyScreen = vm.jarvis.apiKey.observe().isNullOrBlank() || vm.editingKey || keySettings.missingKeys().isNotEmpty()
                     androidx.compose.runtime.CompositionLocalProvider(
-                        com.kbhatiya999.jarvis.living.LocalLook provides com.kbhatiya999.jarvis.living.LivingLook.of(keySettings.activePersonaPluginId),
+                        com.kbhatiya999.jarvis.living.LocalLook provides com.kbhatiya999.jarvis.living.LivingLook.plain(),
                         LocalManageAccounts provides (if (keyScreen) null else ({ vm.open("google-account", vm.screen) })),
                         LocalPageScrollKey provides vm.screen,
                         LocalPageScrollStore provides vm.pageScrollOffsets,
@@ -139,6 +139,7 @@ class MainActivity : ComponentActivity() {
                         vm.screen == "routine" -> RoutineScreen(vm)
                         vm.screen == "appearance" -> AppearanceScreen(vm)
                         vm.screen == "persona-plugins" -> PersonaPluginsScreen(vm)
+                        vm.screen == "fan" -> FanCornerScreen(vm)
                         vm.screen == "models" -> ModelsScreen(vm)
                         vm.screen == "accounts" -> AccountsScreen(vm)
                         vm.screen == "models-allowed" -> AllowedModelsScreen(vm)

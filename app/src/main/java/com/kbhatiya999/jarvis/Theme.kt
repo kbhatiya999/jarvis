@@ -104,28 +104,10 @@ object ThemeStore {
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs = p
         phoneIsDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        shipped = loadShipped(context)
-        custom = try {
-            val saved = org.json.JSONArray(p.getString(CUSTOM, "[]") ?: "[]")
-            (0 until saved.length()).mapNotNull { saved.optString(it).takeIf { t -> t.isNotBlank() } }
-                .mapNotNull { (ThemeParser.parse(it, Themes.RESERVED + shipped.map { s -> s.id }) as? ThemeResult.Ok)?.theme }
-        } catch (e: Exception) { emptyList() }
-        val wanted = p.getString(SELECTED, Themes.DEFAULT.id) ?: Themes.DEFAULT.id
-        selectedId = if (wanted == Themes.SYSTEM || available.any { it.id == wanted }) wanted else Themes.DEFAULT.id
+        val wanted = p.getString(SELECTED, Themes.SYSTEM) ?: Themes.SYSTEM
+        // T117 three choices: match the phone, light, dark; any older choice follows the phone
+        selectedId = if (wanted == Themes.SYSTEM || wanted == Themes.LIGHT.id || wanted == Themes.DARK.id) wanted else Themes.SYSTEM
         apply()
-    }
-
-    private fun loadShipped(context: Context): List<ThemeSpec> {
-        val files = try { context.assets.list("themes")?.filter { it.endsWith(".json") }?.sorted().orEmpty() } catch (e: Exception) { emptyList() }
-        val out = ArrayList<ThemeSpec>()
-        for (name in files) {
-            val text = try { context.assets.open("themes/$name").bufferedReader().use { it.readText() } } catch (e: Exception) { JarvisLog.w(TAG, "cannot read themes/$name", e); continue }
-            when (val r = ThemeParser.parse(text, Themes.RESERVED + out.map { it.id })) {
-                is ThemeResult.Ok -> out += r.theme
-                is ThemeResult.Failed -> JarvisLog.w(TAG, "themes/$name skipped: ${r.message}")
-            }
-        }
-        return out
     }
 
     private fun resolve(id: String): ThemeSpec = personaTheme ?: when (id) {
@@ -135,7 +117,7 @@ object ThemeStore {
 
     /** Plan 75 (#32): Applies or clears an active PersonaPlugin theme override without overwriting the user's base theme choice. */
     fun applyPersonaTheme(spec: ThemeSpec?) {
-        personaTheme = spec
+        personaTheme = null // T112 (ADR-032): a persona never restyles the app
         apply()
     }
 
@@ -147,27 +129,5 @@ object ThemeStore {
         selectedId = id
         prefs?.edit()?.putString(SELECTED, id)?.apply()
         apply()
-    }
-
-    /** Reads a theme from text, keeps it and uses it. A theme with the id of one already pasted in replaces it. */
-    fun addCustom(text: String): ThemeResult {
-        val result = ThemeParser.parse(text, Themes.RESERVED + shipped.map { it.id })
-        if (result is ThemeResult.Ok) {
-            custom = custom.filterNot { it.id == result.theme.id } + result.theme
-            saveCustom()
-            select(result.theme.id)
-        }
-        return result
-    }
-
-    /** Forgets a pasted-in theme; if it was in use, the default is. */
-    fun removeCustom(id: String) {
-        custom = custom.filterNot { it.id == id }
-        saveCustom()
-        if (selectedId == id) select(Themes.DEFAULT.id) else apply()
-    }
-
-    private fun saveCustom() {
-        prefs?.edit()?.putString(CUSTOM, org.json.JSONArray(custom.map { it.toJson() }).toString())?.apply()
     }
 }
