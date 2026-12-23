@@ -42,6 +42,34 @@ object StepPlan {
     fun stepLabel(plan: Plan): String =
         if (plan.steps.isEmpty()) "No steps" else "Step ${plan.safeIndex + 1} of ${plan.count}"
 
+    private val HOW_DO_I_RE = Regex("""\b(?:how do i|how can i|how to|kaise)\b""", RegexOption.IGNORE_CASE)
+    private val LIST_LINE_RE = Regex("""^\s*(?:\d+[.)]|[-*•])\s+(.+?)\s*$""")
+
+    /** ADR-037 (1): detect a "how do I" question so we can offer to keep its answer as steps (never unasked). */
+    fun isHowDoI(said: String): Boolean = HOW_DO_I_RE.containsMatchIn(said)
+
+    /** Parse steps from a brief answer when the person explicitly taps "Shall I keep these as steps?". */
+    fun fromAnswer(question: String, answer: String): Plan? {
+        val bulletSteps = answer.lines()
+            .mapNotNull { LIST_LINE_RE.find(it)?.groupValues?.get(1)?.trim() }
+            .filter { it.isNotBlank() }
+        val lines = if (bulletSteps.size >= 2) {
+            bulletSteps
+        } else {
+            answer.split(Regex("""(?<=[.!?])\s+|\n+"""))
+                .map { it.trim() }
+                .filter { it.length >= 6 }
+                .take(8)
+        }
+        if (lines.isEmpty()) return null
+        val title = question.trim().removeSuffix("?").ifBlank { "Plan" }.take(60)
+        return Plan(
+            id = title.lowercase().hashCode().toString(),
+            title = title,
+            steps = lines.map { Step(it) },
+        )
+    }
+
     /** Compact line-based encoding for local persistence without external JSON libraries. */
     fun encode(plan: Plan): String {
         fun esc(s: String): String = s.replace("\\", "\\\\").replace("\n", "\\n").replace("\t", "\\t")

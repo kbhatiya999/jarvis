@@ -237,13 +237,26 @@ private fun TalkShape(vm: JarvisViewModel, host: LivingHost) {
     val none = remember { Watchable<List<Message>>(emptyList()) }
     val messages = (thread?.let { chats.messagesOf(it) } ?: none).observe()
     val asked = messages.indexOfLast { it.role == Message.USER }
+    val userText = if (asked >= 0) messages[asked].text else ""
     val after = if (asked < 0) emptyList() else messages.drop(asked + 1)
     val reply = after.lastOrNull { it.role == Message.JARVIS }?.text
     val saved = after.lastOrNull { it.role == Message.DECISION && it.text.startsWith("Saved: ") }?.text
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val offerSteps = remember(userText, reply) { !reply.isNullOrBlank() && StepPlan.isHowDoI(userText) }
     LivingCard {
         saved?.let { Text(it, style = LivingType.small, color = look.muted) }
         Text(reply ?: if (vm.asking) "Thinking…" else "Kept what you said.", style = LivingType.body, color = look.text)
-        LivingButtons { LivingButton("Open the talk") { host.open(LivingRoute.Coach) } }
+        LivingButtons {
+            if (offerSteps) {
+                LivingButton("Shall I keep these as steps?") {
+                    StepPlan.fromAnswer(userText, reply!!)?.let { plan ->
+                        StepPlanStore.save(context, plan)
+                        Redraw.shape = Redraw.Shape.Plan(plan)
+                    }
+                }
+            }
+            LivingButton("Open the talk") { host.open(LivingRoute.Coach) }
+        }
     }
 }
 

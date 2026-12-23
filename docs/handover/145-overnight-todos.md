@@ -508,3 +508,7 @@ Added `EXTRA_FINISHED` / `FullScreenPersonaAlertActivity.finished(context, title
 ### 40.36 Urgent takeover rules: small card and buzz first, alarm when nearly up (T114)
 
 Added `FullScreenRule.isUrgent(...)` matching ADR-037 (3) (bills due today, medicine, picking up children, an appointment to leave for, or anything marked "don't let me miss this") and `afterFinished` on `FullScreenRule.whyPlain`. Added `FanExtras.busyForAlert` (call, car mode, Payment mode). In `CalendarAlarms.fire`, urgent alarms buzz (and ring like an alarm with `TYPE_ALARM` when within 5 min of due) unless busy; over another app `ReminderCard.show` displays the small card first with a short buzz and queues `pendingUrgent`, which `AppWatcher` promotes to full screen via `ReminderCard.onFrontAppChanged` once the person leaves the app they were using (up to 3 take-overs/day for urgent, 2 otherwise, asked-for excluded). Not run or tried on a phone.
+
+### 40.37 "Never over this app" and "Shall I keep these as steps?" (ADR-037)
+
+Added `FanExtras.neverOverApps` / `blockApp` (merged into `paymentApps` in `whyPlain`, with automatic `upi://pay` payment/banking blocking unchanged and no hand-ticked app list) and a **Never over this app** button on `ReminderCard` when shown over another app. Added `StepPlan.isHowDoI` and `StepPlan.fromAnswer` in `:domain`, and wired `TalkShape` in `RedrawDay.kt` to offer **Shall I keep these as steps?** after a "how do I" answer without creating or saving any list unasked. Not run or tried on a phone.

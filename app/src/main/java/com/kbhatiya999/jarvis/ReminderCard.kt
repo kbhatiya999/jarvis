@@ -189,6 +189,11 @@ object ReminderCard {
             fun LinearLayout.button(label: String, onClick: () -> Unit) = Button(context).apply { text = label; setOnClickListener { onClick() } }.also { addView(it); taps += it }
 
             val extra = row()
+            val frontPkg = AppWatcher.front?.takeIf { it.isNotBlank() && it != context.packageName }
+            if (frontPkg != null) extra.button("Never over this app") {
+                FanExtras.blockApp(context, frontPkg)
+                dismiss()
+            }
             if (combo is PersonaCombo.PictureAudio || combo is PersonaCombo.Video) extra.button("Play") {
                 if (com.kbhatiya999.jarvis.core.VoicePolicy.decide(
                         com.kbhatiya999.jarvis.core.VoiceRequest(com.kbhatiya999.jarvis.core.VoiceKind.TAPPED),

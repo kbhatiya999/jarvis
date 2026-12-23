@@ -172,6 +172,15 @@ object FanExtras {
         emptySet()
     }
 
+    /** ADR-037 (2): apps blocked via "Never over this app" on a picture screen (no hand-ticked list). */
+    fun neverOverApps(context: Context): Set<String> = prefs(context).getStringSet("never_over", emptySet()).orEmpty()
+
+    fun blockApp(context: Context, pkg: String?) {
+        if (pkg.isNullOrBlank() || pkg == context.packageName) return
+        val next = neverOverApps(context) + pkg
+        prefs(context).edit().putStringSet("never_over", next).apply()
+    }
+
     private fun day() = java.time.LocalDate.now().toString()
 
     /** Null when the full screen may appear now; otherwise why the plain card is used. */
@@ -192,7 +201,7 @@ object FanExtras {
                 privateItem = privateItem,
                 locked = locked(context),
                 frontApp = if (AppWatcher.isEnabled(context)) AppWatcher.front else null,
-                paymentApps = paymentApps(context) + context.packageName, // never over Jarvis itself (ADR-034)
+                paymentApps = paymentApps(context) + neverOverApps(context) + context.packageName, // never over Jarvis itself (ADR-034)
                 takenToday = if (p.getString("day", null) == today) p.getInt("count", 0) else 0,
                 finishedToday = p.getString("finished", null) == today,
                 minutesSinceLast = if (last == 0L) null else (System.currentTimeMillis() - last) / 60_000L,

@@ -392,6 +392,7 @@ Coach screens use two corner sizes, 12 and 20 dp (pills stay round), and gaps of
 - **Surprise clips (`145/40.34`, T123/T124):** with **Fan extras** on, a short skippable clip may appear by itself after finishing a project or on some mornings (never ahead of anything urgent or late, at most once a day, muted with captions unless allowed).
 - **Finished & asked-for full screen (`145/40.35`, T120):** finishing a project shows the finished full screen (leaves by itself after 4 s, unlocked only); ordinary ticks stay small. Saying or typing "fill the screen" opens the full-screen view until Close.
 - **Urgent takeover (`145/40.36`, T114, ADR-037):** urgent = real deadline or someone waiting (bills due today, medicine, picking up children, appointment to leave for, "don't let me miss this"). Small card at the top and a buzz first; full screen only after leaving the current app; rings like an alarm when time is nearly up; never over a call, driving or payment. At most 2 take-overs a day (3 at most for urgent), asked-for excluded.
+- **Never over this app & "how do I" steps (`145/40.37`, ADR-037):** picture screens over another app offer **Never over this app** (no hand-ticked app list; payment and banking stay automatic). A "how do I" answer offers **Shall I keep these as steps?** and makes no list unasked.
 
 ### 10a. Full-screen persona media (owner, 2026-12-14; not built yet, the code must leave room for it)
 
