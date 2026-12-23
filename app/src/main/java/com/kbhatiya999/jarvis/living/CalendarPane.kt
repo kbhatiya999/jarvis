@@ -72,6 +72,21 @@ private val REPEAT_OPTIONS: List<Pair<String?, String>> = listOf(
     "weekdays" to "Weekdays",
     "weekly" to "Weekly",
     "monthly" to "Monthly",
+    "yearly" to "Yearly",
+    "every" to "Every N…",
+)
+
+private val EVERY_UNIT_OPTIONS: List<Pair<String, String>> = listOf(
+    "days" to "Days",
+    "weeks" to "Weeks",
+    "months" to "Months",
+)
+
+private val LEAD_DAYS_PRESETS: List<Pair<Int?, String>> = listOf(
+    null to "None",
+    1 to "1d",
+    3 to "3d",
+    7 to "7d",
 )
 
 private val DURATION_PRESETS = listOf(30, 45, 60, 90, 120)
@@ -106,6 +121,8 @@ private data class ApptFormState(
     val endHm: String = "11:00",
     val repeat: String? = null,
     val prepLeadMinText: String = "",
+    val leadDaysText: String = "",
+    val countFromDone: Boolean = false,
     val wasRepeating: Boolean = false,
 ) {
     companion object {
@@ -133,6 +150,8 @@ private data class ApptFormState(
                 endHm = row.endMin?.let { CalendarSchedule.formatHm(it) } ?: CalendarSchedule.formatHm(row.startMin + durMin),
                 repeat = row.repeat,
                 prepLeadMinText = row.prepLeadMin?.toString().orEmpty(),
+                leadDaysText = row.leadDays?.toString().orEmpty(),
+                countFromDone = row.countFromDone,
                 wasRepeating = row.repeat != null,
             )
         }
@@ -393,6 +412,22 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
             }
         }
 
+        // T27 Early warnings for upcoming items within their lead_days window
+        if (snapshot.warnings.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Coming up", style = LivingType.small, color = look.muted)
+                snapshot.warnings.forEach { w ->
+                    val whenLabel = if (w.daysUntil == 1) "Tomorrow" else "In ${w.daysUntil} days"
+                    val meta = listOfNotNull(
+                        whenLabel,
+                        w.dueDateIso,
+                        CalendarSchedule.repeatLabel(w.repeat),
+                    ).joinToString(" · ")
+                    LivingRow(title = w.title, subtitle = meta, dot = null) {}
+                }
+            }
+        }
+
         // Fixed appointments interleaved with plain "free until HH:MM" / "free after HH:MM" gaps
         if (snapshot.appointments.isNotEmpty()) {
             val timeline = remember(snapshot.appointments, snapshot.gaps) {
@@ -410,7 +445,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
                             AppointmentCard(
                                 onSaid = { startsMs ->
                                     val length = appt.occurrenceEndMs?.let { it - appt.occurrenceStartMs }
-                                    host.note(host.actions.moveAppointment(appt.id, startsMs, length?.let { startsMs + it }, appt.repeat, appt.prepLeadMin))
+                                    host.note(host.actions.moveAppointment(appt.id, startsMs, length?.let { startsMs + it }, appt.repeat, appt.prepLeadMin, appt.leadDays, appt.countFromDone))
                                     refreshTick++
                                 },
                                 appt = appt,
@@ -536,11 +571,11 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
         AppointmentEditorSheet(
             initial = initial,
             todayDay = todayDay,
-            onSave = { title, startsMs, endsMs, repeat, prepLeadMin ->
+            onSave = { title, startsMs, endsMs, repeat, prepLeadMin, leadDays, countFromDone ->
                 val outcome = if (initial.editingId != null) {
-                    host.actions.moveAppointment(initial.editingId, startsMs, endsMs, repeat, prepLeadMin)
+                    host.actions.moveAppointment(initial.editingId, startsMs, endsMs, repeat, prepLeadMin, leadDays, countFromDone)
                 } else {
-                    host.actions.createAppointment(title, startsMs, endsMs, repeat, prepLeadMin)
+                    host.actions.createAppointment(title, startsMs, endsMs, repeat, prepLeadMin, leadDays, countFromDone)
                 }
                 host.note(outcome)
                 apptForm = null
@@ -627,6 +662,10 @@ private fun AppointmentCard(
         CalendarSchedule.repeatLabel(appt.repeat)?.let {
             append(" · ")
             append(it)
+            if (appt.countFromDone) append(" (from done)")
+        }
+        appt.leadDays?.takeIf { it > 0 }?.let {
+            append(" · warn ${it}d")
         }
     }
     var open by remember(appt.id) { mutableStateOf(false) }
@@ -934,7 +973,7 @@ private fun ConfirmCancelAppointmentSheet(
 private fun AppointmentEditorSheet(
     initial: ApptFormState,
     todayDay: RoutineSchedule.Day,
-    onSave: (title: String, startsMs: Long, endsMs: Long?, repeat: String?, prepLeadMin: Int?) -> Unit,
+    onSave: (title: String, startsMs: Long, endsMs: Long?, repeat: String?, prepLeadMin: Int?, leadDays: Int?, countFromDone: Boolean) -> Unit,
     onClose: () -> Unit,
 ) {
     val look = LocalLook.current
@@ -947,8 +986,13 @@ private fun AppointmentEditorSheet(
     var endMode by remember(initial) { mutableStateOf(initial.endMode) }
     var lengthMinText by remember(initial) { mutableStateOf(initial.lengthMinText) }
     var endHm by remember(initial) { mutableStateOf(initial.endHm) }
-    var repeat by remember(initial) { mutableStateOf(initial.repeat) }
+    val initialEvery = remember(initial) { CalendarSchedule.parseEveryRepeat(initial.repeat) }
+    var repeatChoice by remember(initial) { mutableStateOf(if (initialEvery != null) "every" else CalendarSchedule.normalizeRepeat(initial.repeat)) }
+    var everyCountText by remember(initial) { mutableStateOf(initialEvery?.first?.toString() ?: "10") }
+    var everyUnit by remember(initial) { mutableStateOf(initialEvery?.second ?: "days") }
     var prepText by remember(initial) { mutableStateOf(initial.prepLeadMinText) }
+    var leadDaysText by remember(initial) { mutableStateOf(initial.leadDaysText) }
+    var countFromDone by remember(initial) { mutableStateOf(initial.countFromDone) }
     var error by remember(initial) { mutableStateOf<String?>(null) }
 
     ModalBottomSheet(
@@ -1013,9 +1057,32 @@ private fun AppointmentEditorSheet(
             Text("Repeat", style = LivingType.small, color = look.muted)
             LivingChips(
                 options = REPEAT_OPTIONS,
-                selected = { it == repeat },
-                onPick = { repeat = it },
+                selected = { it == repeatChoice },
+                onPick = { repeatChoice = it; error = null },
             )
+            if (repeatChoice == "every") {
+                LivingField(everyCountText, { everyCountText = it; error = null }, "Every N (e.g. 10)")
+                LivingChips(
+                    options = EVERY_UNIT_OPTIONS,
+                    selected = { it == everyUnit },
+                    onPick = { everyUnit = it; error = null },
+                )
+            }
+            if (repeatChoice != null) {
+                LivingChips(
+                    options = listOf(false to "Fixed date", true to "Count from when last done"),
+                    selected = { it == countFromDone },
+                    onPick = { countFromDone = it },
+                )
+            }
+
+            Text("Warn days before (optional)", style = LivingType.small, color = look.muted)
+            LivingChips(
+                options = LEAD_DAYS_PRESETS,
+                selected = { (leadDaysText.trim().toIntOrNull()?.takeIf { n -> n > 0 }) == it },
+                onPick = { leadDaysText = it?.toString().orEmpty(); error = null },
+            )
+            LivingField(leadDaysText, { leadDaysText = it; error = null }, "Days before to warn (optional)")
 
             Text("Prep / leave time (optional)", style = LivingType.small, color = look.muted)
             LivingChips(
@@ -1077,7 +1144,28 @@ private fun AppointmentEditorSheet(
                         }
                         p.takeIf { it > 0 }
                     }
-                    onSave(cleanTitle, startsMs, endsMs, repeat, prepMin)
+                    val resolvedRepeat = if (repeatChoice == "every") {
+                        val n = everyCountText.trim().toIntOrNull()
+                        val fmt = if (n != null) CalendarSchedule.formatEveryRepeat(n, everyUnit) else null
+                        if (fmt == null) {
+                            error = "Enter a valid repeat interval (1–${CalendarSchedule.MAX_EVERY_INTERVAL})"
+                            return@LivingButton
+                        }
+                        fmt
+                    } else {
+                        repeatChoice
+                    }
+                    val leadDays = if (leadDaysText.isBlank()) {
+                        null
+                    } else {
+                        val d = leadDaysText.trim().toIntOrNull()
+                        if (d == null || d < 0) {
+                            error = "Warn days must be a number"
+                            return@LivingButton
+                        }
+                        d.takeIf { it > 0 }
+                    }
+                    onSave(cleanTitle, startsMs, endsMs, resolvedRepeat, prepMin, leadDays, countFromDone && resolvedRepeat != null)
                 }
                 LivingButton("Close", onClick = onClose)
             }

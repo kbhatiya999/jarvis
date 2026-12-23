@@ -273,6 +273,8 @@ internal class LivingWorldUseCase(
         endsMs: Long?,
         repeat: String?,
         prepLeadMin: Int?,
+        leadDays: Int? = null,
+        countFromDone: Boolean = false,
     ): String? {
         val cleanTitle = title.trim().take(200)
         if (cleanTitle.isEmpty() || !enabled()) return null
@@ -281,8 +283,10 @@ internal class LivingWorldUseCase(
         val cleanEnds = endsMs?.takeIf { it > startsMs }
         val cleanRepeat = CalendarSchedule.normalizeRepeat(repeat)
         val cleanPrep = prepLeadMin?.takeIf { it > 0 }
+        val cleanLead = leadDays?.takeIf { it > 0 }
+        val cleanCountFromDone = countFromDone && cleanRepeat != null
         val changeId = "tier-a:appt:create:$apptId:$t0"
-        val rowObj = appointmentJsonObj(apptId, cleanTitle, startsMs, cleanEnds, cleanPrep, cleanRepeat, "normal", null)
+        val rowObj = appointmentJsonObj(apptId, cleanTitle, startsMs, cleanEnds, cleanPrep, cleanRepeat, "normal", null, cleanLead, cleanCountFromDone, null)
         patchWs { cur ->
             val existing = cur.list("appointments").filterNot { apptIdOf(it) == apptId }
             cur.copy(sections = JsonObject(cur.sections + ("appointments" to JsonArray(existing + rowObj))))
@@ -300,7 +304,9 @@ internal class LivingWorldUseCase(
                 startsMs = startsMs,
                 endsMs = cleanEnds,
                 prepLeadMin = cleanPrep,
+                leadDays = cleanLead,
                 repeat = cleanRepeat,
+                countFromDone = cleanCountFromDone,
             )
         }
         updateHorizonAppointment(
@@ -313,6 +319,8 @@ internal class LivingWorldUseCase(
                 visibility = "normal",
                 repeat = cleanRepeat,
                 prepLeadMin = cleanPrep,
+                leadDays = cleanLead,
+                countFromDone = cleanCountFromDone,
             ),
         )
         recomputeView()
@@ -330,6 +338,8 @@ internal class LivingWorldUseCase(
                 source = "calendar",
                 nowMs = t0,
                 sendNow = sendNow,
+                leadDays = cleanLead,
+                countFromDone = cleanCountFromDone,
             )
         }
         return apptId
@@ -341,6 +351,8 @@ internal class LivingWorldUseCase(
         endsMs: Long?,
         repeat: String?,
         prepLeadMin: Int?,
+        leadDays: Int? = null,
+        countFromDone: Boolean = false,
     ): Boolean {
         val cleanId = id.trim()
         if (cleanId.isEmpty() || !enabled()) return false
@@ -353,8 +365,11 @@ internal class LivingWorldUseCase(
         val cleanEnds = endsMs?.takeIf { it > startsMs }
         val cleanRepeat = CalendarSchedule.normalizeRepeat(repeat)
         val cleanPrep = prepLeadMin?.takeIf { it > 0 }
+        val cleanLead = leadDays?.takeIf { it > 0 }
+        val cleanCountFromDone = countFromDone && cleanRepeat != null
+        val doneAtMs = wsAppt?.doneAtMs ?: cat?.doneAtMs ?: hAppt?.doneAtMs
         val changeId = "tier-a:appt:move:$cleanId:$t0"
-        val rowObj = appointmentJsonObj(cleanId, title, startsMs, cleanEnds, cleanPrep, cleanRepeat, vis, wsAppt?.code)
+        val rowObj = appointmentJsonObj(cleanId, title, startsMs, cleanEnds, cleanPrep, cleanRepeat, vis, wsAppt?.code, cleanLead, cleanCountFromDone, doneAtMs)
         patchWs { cur ->
             val existing = cur.list("appointments").filterNot { apptIdOf(it) == cleanId }
             cur.copy(sections = JsonObject(cur.sections + ("appointments" to JsonArray(existing + rowObj))))
@@ -362,7 +377,7 @@ internal class LivingWorldUseCase(
         patchCatalogue { cur ->
             cur.map { e ->
                 if (e.id != cleanId) e
-                else e.copy(startsMs = startsMs, endsMs = cleanEnds, repeat = cleanRepeat, prepLeadMin = cleanPrep, updatedMs = t0)
+                else e.copy(startsMs = startsMs, endsMs = cleanEnds, repeat = cleanRepeat, prepLeadMin = cleanPrep, leadDays = cleanLead, countFromDone = cleanCountFromDone, updatedMs = t0)
             }
         }
         updateHorizonAppointment(
@@ -375,6 +390,9 @@ internal class LivingWorldUseCase(
                 visibility = vis,
                 repeat = cleanRepeat,
                 prepLeadMin = cleanPrep,
+                leadDays = cleanLead,
+                countFromDone = cleanCountFromDone,
+                doneAtMs = doneAtMs,
             ),
         )
         recomputeView()
@@ -430,6 +448,8 @@ internal class LivingWorldUseCase(
                 source = "calendar",
                 nowMs = t0,
                 sendNow = sendNow,
+                leadDays = cleanLead,
+                countFromDone = cleanCountFromDone,
             )
         }
         return true
@@ -514,7 +534,7 @@ internal class LivingWorldUseCase(
         if (starts <= t) return false to "That time has passed."
         val old = currentWorkingSet()?.appointments.orEmpty().firstOrNull { it.id == one.first }
         val ends = old?.endMs?.let { end -> old.atMs?.let { starts + (end - it) } }
-        if (!livingMoveAppointment(one.first, starts, ends, old?.repeat, old?.prepLeadMin)) return false to "It was not moved."
+        if (!livingMoveAppointment(one.first, starts, ends, old?.repeat, old?.prepLeadMin, old?.leadDays, old?.countFromDone == true)) return false to "It was not moved."
         onAppointmentsMoved()
         return true to "Moved ${one.second} to ${c.describe(starts)}."
     }
@@ -531,6 +551,9 @@ internal class LivingWorldUseCase(
         repeat: String?,
         vis: String,
         code: String?,
+        leadDays: Int? = null,
+        countFromDone: Boolean = false,
+        doneAtMs: Long? = null,
     ): JsonObject = JsonObject(
         buildMap {
             put("id", JsonPrimitive(id))
@@ -538,7 +561,10 @@ internal class LivingWorldUseCase(
             put("at_ms", JsonPrimitive(startsMs))
             put("end_ms", endsMs?.let(::JsonPrimitive) ?: JsonNull)
             put("prep_lead_min", prepLeadMin?.let(::JsonPrimitive) ?: JsonNull)
+            put("lead_days", leadDays?.let(::JsonPrimitive) ?: JsonNull)
             put("repeat", repeat?.let(::JsonPrimitive) ?: JsonNull)
+            put("count_from_done", JsonPrimitive(countFromDone))
+            doneAtMs?.let { put("done_ms", JsonPrimitive(it)) }
             put("vis", JsonPrimitive(vis))
             code?.let { put("code", JsonPrimitive(it)) }
         },

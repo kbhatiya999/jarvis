@@ -108,6 +108,8 @@ data class CalendarAppointmentRow(
     val prepLeadMin: Int?,
     val seriesStartsMs: Long,
     val seriesEndsMs: Long?,
+    val leadDays: Int? = null,
+    val countFromDone: Boolean = false,
 ) {
     val isRepeating: Boolean get() = !repeat.isNullOrBlank()
 }
@@ -123,6 +125,17 @@ data class CalendarDeadlineRow(
     val homeTitle: String?,
     /** 86/1.9 The owner chose to work on it today; its deadline is untouched. */
     val inFocus: Boolean = false,
+    val leadDays: Int? = null,
+    val countFromDone: Boolean = false,
+)
+
+data class CalendarWarningRow(
+    val id: String,
+    val title: String,
+    val dueDateIso: String,
+    val daysUntil: Int,
+    val repeat: String?,
+    val isAppointment: Boolean,
 )
 
 data class CalendarGapRow(
@@ -147,6 +160,7 @@ data class CalendarDaySnapshot(
     val gaps: kotlin.collections.List<CalendarGapRow>,
     val reviewDue: ReviewDueBanner?,
     val status: SyncStatus,
+    val warnings: kotlin.collections.List<CalendarWarningRow> = emptyList(),
 )
 
 data class AreaPlaceholderRow(
@@ -297,6 +311,8 @@ interface LivingActions {
         endsMs: Long?,
         repeat: String?,
         prepLeadMin: Int?,
+        leadDays: Int? = null,
+        countFromDone: Boolean = false,
     ): Outcome
     fun moveAppointment(
         id: String,
@@ -304,6 +320,8 @@ interface LivingActions {
         endsMs: Long?,
         repeat: String?,
         prepLeadMin: Int?,
+        leadDays: Int? = null,
+        countFromDone: Boolean = false,
     ): Outcome
     fun cancelAppointment(id: String): Outcome
 }
@@ -419,7 +437,7 @@ object StandIn : LivingReads, LivingActions {
     override fun block(id: String, title: String, reason: String) = Outcome.SAVED_WILL_SYNC
     override fun toggleChecklistLine(id: String, lineIndex: Int) = Outcome.APPLIED
     override fun uncheckAllChecklist(id: String) = Outcome.APPLIED
-    override fun createAppointment(title: String, startsMs: Long, endsMs: Long?, repeat: String?, prepLeadMin: Int?) = Outcome.APPLIED
-    override fun moveAppointment(id: String, startsMs: Long, endsMs: Long?, repeat: String?, prepLeadMin: Int?) = Outcome.APPLIED
+    override fun createAppointment(title: String, startsMs: Long, endsMs: Long?, repeat: String?, prepLeadMin: Int?, leadDays: Int?, countFromDone: Boolean) = Outcome.APPLIED
+    override fun moveAppointment(id: String, startsMs: Long, endsMs: Long?, repeat: String?, prepLeadMin: Int?, leadDays: Int?, countFromDone: Boolean) = Outcome.APPLIED
     override fun cancelAppointment(id: String) = Outcome.APPLIED
 }

@@ -108,13 +108,15 @@ object RoutineSchedule {
     private val DOW = mapOf("MO" to 1, "TU" to 2, "WE" to 3, "TH" to 4, "FR" to 5, "SA" to 6, "SU" to 7)
 
     /**
-     * Whether [rrule] (the iCalendar text, `FREQ=WEEKLY;BYDAY=MO,WE`) falls on [day]. Supported: FREQ DAILY, WEEKLY (BYDAY) and MONTHLY (BYMONTHDAY), INTERVAL counted from [anchor] (the routine's
-     * `next_due_at` day; without one an interval above 1 is not applied). BYDAY with a number ("1MO"), YEARLY and anything else is not supported and gives false, never a guess.
+     * Whether [rrule] (the iCalendar text, `FREQ=WEEKLY;BYDAY=MO,WE`) falls on [day]. Supported: FREQ DAILY, WEEKLY (BYDAY), MONTHLY (BYMONTHDAY) and YEARLY (BYMONTH/BYMONTHDAY or [anchor] month/day,
+     * clamping Feb 29 to Feb 28 in non-leap years), INTERVAL counted from [anchor] (the routine's `next_due_at` day; without one an interval above 1 is not applied). BYDAY with a number ("1MO")
+     * and YEARLY with neither [anchor] nor BYMONTH/BYMONTHDAY give false, never a guess.
      */
     fun ruleMatches(rrule: String, day: Day, anchor: Day?): Boolean {
         val parts = rrule.removePrefix("RRULE:").split(';').mapNotNull { p -> p.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0].trim().uppercase() to it[1].trim().uppercase() } }.toMap()
         val interval = (parts["INTERVAL"]?.toIntOrNull() ?: 1).coerceAtLeast(1)
         val byDay = parts["BYDAY"]?.split(',')?.map { DOW[it.trim()] ?: return false }?.toSet()
+        val byMonth = parts["BYMONTH"]?.split(',')?.map { it.trim().toIntOrNull()?.takeIf { m -> m in 1..12 } ?: return false }?.toSet()
         val byMonthDay = parts["BYMONTHDAY"]?.split(',')?.map { it.trim().toIntOrNull() ?: return false }?.toSet()
         return when (parts["FREQ"]) {
             "DAILY" -> interval == 1 || anchor == null || (day.epochDay - anchor.epochDay).mod(interval.toLong()) == 0L
@@ -127,6 +129,13 @@ object RoutineSchedule {
                 val dates = byMonthDay ?: anchor?.let { setOf(it.day) } ?: return false
                 val monthOk = interval == 1 || anchor == null || ((day.year - anchor.year) * 12 + (day.month - anchor.month)).mod(interval) == 0
                 day.day in dates && monthOk
+            }
+            "YEARLY" -> {
+                val months = byMonth ?: anchor?.let { setOf(it.month) } ?: return false
+                val dates = byMonthDay ?: anchor?.let { setOf(it.day) } ?: return false
+                val yearOk = interval == 1 || anchor == null || (day.year - anchor.year).mod(interval) == 0
+                val maxDay = CalendarSchedule.daysInMonth(day.year, day.month)
+                day.month in months && dates.any { day.day == minOf(it, maxDay) } && yearOk
             }
             else -> false
         }

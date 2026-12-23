@@ -131,3 +131,9 @@ line ending in "?" counts as a question. The filing text says 20 talks a turn.
 [T28](../design-v2/todos.md#t28). search and read-ahead see unconfirmed changes; results ranked projects, areas, resources, archive; spoken recall includes Archive.
 - **Not done:** things only mentioned are T58; health and amounts are written in the chat, not said; not tried.
 - **Not compiled when committed, not tested.**
+
+### 145/15.1 Birthdays, fees and repeating chores come back
+
+[T27](../design-v2/todos.md#t27). yearly (29 February handled) and every N days, weeks or months; warn days before; count from when last done; shown on Calendar with a Coming up list.
+- **Not done:** Gemini's skill does not know the new repeat words yet, so it cannot write them; no alarm for the warn-days; not tried.
+- **Not compiled when committed, not tested.**

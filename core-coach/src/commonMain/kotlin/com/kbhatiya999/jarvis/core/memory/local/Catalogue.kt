@@ -63,8 +63,11 @@ data class CatalogueEntry(
     val waitingSinceMs: Long? = null,
     /** 84/7.1 Bounded `:Note` body snippet (up to 500 chars, normal visibility only: never private or vault) kept offline for note viewing & local search. */
     val body: String? = null,
-    /** 86/1.2 Repeat cadence (`daily`, `weekdays`, `weekly`, `monthly`) on `:Appointment` and must-confirm `:Task`. */
+    /** 86/1.2 Repeat cadence (`daily`, `weekdays`, `weekly`, `monthly`, `yearly`, `every:<N>:<days|weeks|months>`) on `:Appointment` and must-confirm `:Task`. */
     val repeat: String? = null,
+    /** T27 When true, a repeating chore counts forward from when it was last done (`done_at`). */
+    val countFromDone: Boolean = false,
+    val doneAtMs: Long? = null,
     /** 86/1.5 True when the owner marked this `:Area` as fine to stay quiet (`Area.quiet_ok`). */
     val quietOk: Boolean = false,
     /** 87/0.1 v2 fields, all optional: the note's kind (`day_info`, `horizon`, a link has [url]), its date or horizon level, a tickler date,
@@ -134,6 +137,8 @@ RETURN n.id AS id,
   CASE WHEN n.waiting_since IS :: ZONED DATETIME THEN n.waiting_since.epochMillis END AS waiting_since_ms,
   CASE WHEN n:Note AND NOT n:Want AND NOT n:Obstacle AND coalesce(n.visibility, 'normal') = 'normal' AND n.body IS NOT NULL THEN left(n.body, 500) END AS body,
   n.repeat AS repeat,
+  coalesce(n.count_from_done, false) AS count_from_done,
+  CASE WHEN n.done_at IS :: ZONED DATETIME THEN n.done_at.epochMillis END AS done_at_ms,
   coalesce(n.quiet_ok, false) AS quiet_ok,
   CASE WHEN n:Note THEN n.kind END AS note_kind, n.on_date AS on_date, n.level AS level, n.url AS url,
   n.tickler_date AS tickler_date, n.minutes AS minutes, n.energy AS energy, coalesce(n.focus, false) AS focus
@@ -181,6 +186,8 @@ LIMIT 5000
         waitingSinceMs = o.long("waiting_since_ms"),
         body = o.str("body"),
         repeat = o.str("repeat"),
+        countFromDone = o.bool("count_from_done") == true,
+        doneAtMs = o.long("done_at_ms"),
         quietOk = o.bool("quiet_ok") == true,
         noteKind = o.str("note_kind"), onDate = o.str("on_date"), level = o.long("level")?.toInt(), url = o.str("url"),
         ticklerDate = o.str("tickler_date"), minutes = o.long("minutes")?.toInt(), energy = o.str("energy"), focus = o.bool("focus") == true,
@@ -215,6 +222,8 @@ LIMIT 5000
                     "waiting_since_ms" to JsonPrimitive(e.waitingSinceMs),
                     "body" to JsonPrimitive(e.body),
                     "repeat" to JsonPrimitive(e.repeat),
+                    "count_from_done" to JsonPrimitive(e.countFromDone),
+                    "done_at_ms" to JsonPrimitive(e.doneAtMs),
                     "quiet_ok" to JsonPrimitive(e.quietOk),
                     "note_kind" to JsonPrimitive(e.noteKind), "on_date" to JsonPrimitive(e.onDate), "level" to JsonPrimitive(e.level), "url" to JsonPrimitive(e.url),
                     "tickler_date" to JsonPrimitive(e.ticklerDate), "minutes" to JsonPrimitive(e.minutes), "energy" to JsonPrimitive(e.energy), "focus" to JsonPrimitive(e.focus),

@@ -97,6 +97,8 @@ interface TierACommandPort {
         source: String,
         nowMs: Long,
         sendNow: Boolean = true,
+        leadDays: Int? = null,
+        countFromDone: Boolean = false,
     ): CommandResult
 
     suspend fun moveAppointment(
@@ -111,6 +113,8 @@ interface TierACommandPort {
         source: String,
         nowMs: Long,
         sendNow: Boolean = true,
+        leadDays: Int? = null,
+        countFromDone: Boolean = false,
     ): CommandResult
 
     suspend fun cancelAppointment(

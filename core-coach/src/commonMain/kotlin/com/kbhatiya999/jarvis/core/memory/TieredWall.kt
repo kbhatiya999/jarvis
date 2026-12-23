@@ -120,8 +120,10 @@ object TieredWall {
             "SET n.title = left(\$title, 200), " +
             "n.starts_at = datetime({epochMillis: toInteger(\$starts_ms)}), " +
             "n.ends_at = CASE WHEN \$has_end THEN datetime({epochMillis: toInteger(\$ends_ms)}) ELSE null END, " +
-            "n.repeat = CASE WHEN \$has_repeat AND \$repeat IN ['daily', 'weekdays', 'weekly', 'monthly'] THEN \$repeat ELSE null END, " +
+            "n.repeat = CASE WHEN \$has_repeat AND (\$repeat IN ['daily', 'weekdays', 'weekly', 'monthly', 'yearly'] OR \$repeat =~ '^every:[1-9][0-9]*:(days|weeks|months)$') THEN \$repeat ELSE null END, " +
             "n.prep_lead_min = CASE WHEN \$has_prep_lead THEN toInteger(\$prep_lead_min) ELSE null END, " +
+            "n.lead_days = CASE WHEN \$has_lead_days THEN toInteger(\$lead_days) ELSE null END, " +
+            "n.count_from_done = CASE WHEN \$count_from_done THEN true ELSE null END, " +
             "n.updated_at = datetime({epochMillis: toInteger(\$now_ms)}), " +
             "n.phone_applied_at = datetime({epochMillis: toInteger(\$now_ms)}), " +
             "n.by = 'phone' " +
@@ -146,8 +148,10 @@ object TieredWall {
             "WHERE NOT n:Legacy " +
             "SET n.starts_at = datetime({epochMillis: toInteger(\$starts_ms)}), " +
             "n.ends_at = CASE WHEN \$has_end THEN datetime({epochMillis: toInteger(\$ends_ms)}) ELSE null END, " +
-            "n.repeat = CASE WHEN \$has_repeat AND \$repeat IN ['daily', 'weekdays', 'weekly', 'monthly'] THEN \$repeat ELSE null END, " +
+            "n.repeat = CASE WHEN \$has_repeat AND (\$repeat IN ['daily', 'weekdays', 'weekly', 'monthly', 'yearly'] OR \$repeat =~ '^every:[1-9][0-9]*:(days|weeks|months)$') THEN \$repeat ELSE null END, " +
             "n.prep_lead_min = CASE WHEN \$has_prep_lead THEN toInteger(\$prep_lead_min) ELSE null END, " +
+            "n.lead_days = CASE WHEN \$has_lead_days THEN toInteger(\$lead_days) ELSE null END, " +
+            "n.count_from_done = CASE WHEN \$count_from_done THEN true ELSE null END, " +
             "n.updated_at = datetime({epochMillis: toInteger(\$now_ms)}), " +
             "n.phone_applied_at = datetime({epochMillis: toInteger(\$now_ms)}), " +
             "n.by = 'phone' " +
@@ -371,9 +375,12 @@ object TieredWall {
         visibility: String,
         source: String,
         nowMs: Long,
+        leadDays: Int? = null,
+        countFromDone: Boolean = false,
     ): QueuedWrite {
         val cleanRepeat = CalendarSchedule.normalizeRepeat(repeat)
         val cleanPrep = prepLeadMin?.takeIf { it > 0 }
+        val cleanLead = leadDays?.takeIf { it > 0 }
         val valuesJson = buildJsonObject {
             put("op", "create_appointment")
             put("title", title.take(200))
@@ -381,6 +388,8 @@ object TieredWall {
             endsMs?.let { put("ends_ms", it) }
             cleanRepeat?.let { put("repeat", it) }
             cleanPrep?.let { put("prep_lead_min", it) }
+            cleanLead?.let { put("lead_days", it) }
+            if (countFromDone && cleanRepeat != null) put("count_from_done", true)
         }.toString()
         val params = buildJsonObject {
             put("id", appointmentId)
@@ -392,6 +401,9 @@ object TieredWall {
             put("repeat", cleanRepeat.orEmpty())
             put("has_prep_lead", cleanPrep != null)
             put("prep_lead_min", cleanPrep ?: 0)
+            put("has_lead_days", cleanLead != null)
+            put("lead_days", cleanLead ?: 0)
+            put("count_from_done", countFromDone && cleanRepeat != null)
             put("visibility", visibility.ifBlank { "normal" })
             put("now_ms", nowMs)
             put("change_id", changeId)
@@ -414,15 +426,20 @@ object TieredWall {
         visibility: String,
         source: String,
         nowMs: Long,
+        leadDays: Int? = null,
+        countFromDone: Boolean = false,
     ): QueuedWrite {
         val cleanRepeat = CalendarSchedule.normalizeRepeat(repeat)
         val cleanPrep = prepLeadMin?.takeIf { it > 0 }
+        val cleanLead = leadDays?.takeIf { it > 0 }
         val valuesJson = buildJsonObject {
             put("op", "move_appointment")
             put("starts_ms", startsMs)
             endsMs?.let { put("ends_ms", it) }
             cleanRepeat?.let { put("repeat", it) }
             cleanPrep?.let { put("prep_lead_min", it) }
+            cleanLead?.let { put("lead_days", it) }
+            if (countFromDone && cleanRepeat != null) put("count_from_done", true)
         }.toString()
         val params = buildJsonObject {
             put("id", appointmentId)
@@ -433,6 +450,9 @@ object TieredWall {
             put("repeat", cleanRepeat.orEmpty())
             put("has_prep_lead", cleanPrep != null)
             put("prep_lead_min", cleanPrep ?: 0)
+            put("has_lead_days", cleanLead != null)
+            put("lead_days", cleanLead ?: 0)
+            put("count_from_done", countFromDone && cleanRepeat != null)
             put("now_ms", nowMs)
             put("change_id", changeId)
             put("target_title", title.take(200))

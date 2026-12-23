@@ -163,6 +163,8 @@ class Neo4jTierACommands(
         source: String,
         nowMs: Long,
         sendNow: Boolean,
+        leadDays: Int?,
+        countFromDone: Boolean,
     ): CommandResult = execute(
         w = TieredWall.buildCreateAppointmentWrite(
             changeId = changeId,
@@ -175,6 +177,8 @@ class Neo4jTierACommands(
             visibility = visibility,
             source = source,
             nowMs = nowMs,
+            leadDays = leadDays,
+            countFromDone = countFromDone,
         ),
         sendNow = sendNow,
         queueOnFailure = true,
@@ -192,6 +196,8 @@ class Neo4jTierACommands(
         source: String,
         nowMs: Long,
         sendNow: Boolean,
+        leadDays: Int?,
+        countFromDone: Boolean,
     ): CommandResult = execute(
         w = TieredWall.buildMoveAppointmentWrite(
             changeId = changeId,
@@ -204,6 +210,8 @@ class Neo4jTierACommands(
             visibility = visibility,
             source = source,
             nowMs = nowMs,
+            leadDays = leadDays,
+            countFromDone = countFromDone,
         ),
         sendNow = sendNow,
         queueOnFailure = true,

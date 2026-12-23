@@ -232,6 +232,8 @@ data class WorkingSet(
         val parkedUntilMs: Long? = null, val waitingOn: String? = null,
         val dueKind: String? = null,
         val repeat: String? = null,
+        val countFromDone: Boolean = false,
+        val doneAtMs: Long? = null,
     ) {
         val due: Urgency.Due get() = Urgency.Due(dueMs, hard, leadDays, criticality, essential)
         val plan: Slipping.Plan get() = Slipping.Plan(nextNudgeMs, steps)
@@ -241,9 +243,37 @@ data class WorkingSet(
     /** Deadlines in the order the read left them: most urgent first (30/2.1). */
     val deadlines: List<Deadline> get() = list("deadlines").mapNotNull(::deadlineOf)
 
-    /** A fixed block of time. 21/2.1 it has an id so the phone's copy can name it; 86/1.2 carries optional `repeat` (`daily`, `weekdays`, `weekly`, `monthly`). */
-    data class Appointment(val title: String, val atMs: Long?, val visibility: String, val id: String? = null, val endMs: Long? = null, val code: String? = null, val altCodes: List<String> = emptyList(), val prepLeadMin: Int? = null, val repeat: String? = null)
-    val appointments: List<Appointment> get() = list("appointments").mapNotNull { o -> Appointment(o.str("title") ?: return@mapNotNull null, o.long("at_ms"), o.str("vis") ?: "normal", o.str("id"), o.long("end_ms"), o.str("code"), o.strList("alt_codes"), o.long("prep_lead_min")?.toInt(), o.str("repeat")) }
+    /** A fixed block of time. 21/2.1 it has an id so the phone's copy can name it; 86/1.2 carries optional `repeat` (`daily`, `weekdays`, `weekly`, `monthly`, `yearly`, `every:<N>:<days|weeks|months>`); T27 adds `leadDays`, `countFromDone`, `doneAtMs`. */
+    data class Appointment(
+        val title: String,
+        val atMs: Long?,
+        val visibility: String,
+        val id: String? = null,
+        val endMs: Long? = null,
+        val code: String? = null,
+        val altCodes: List<String> = emptyList(),
+        val prepLeadMin: Int? = null,
+        val repeat: String? = null,
+        val leadDays: Int? = null,
+        val countFromDone: Boolean = false,
+        val doneAtMs: Long? = null,
+    )
+    val appointments: List<Appointment> get() = list("appointments").mapNotNull { o ->
+        Appointment(
+            o.str("title") ?: return@mapNotNull null,
+            o.long("at_ms"),
+            o.str("vis") ?: "normal",
+            o.str("id"),
+            o.long("end_ms"),
+            o.str("code"),
+            o.strList("alt_codes"),
+            o.long("prep_lead_min")?.toInt(),
+            o.str("repeat"),
+            o.long("lead_days")?.toInt(),
+            o.bool("count_from_done") == true,
+            o.long("done_ms"),
+        )
+    }
 }
 
 fun deadlineOf(o: JsonObject): WorkingSet.Deadline? = WorkingSet.Deadline(
@@ -256,6 +286,8 @@ fun deadlineOf(o: JsonObject): WorkingSet.Deadline? = WorkingSet.Deadline(
     parkedUntilMs = o.long("parked_until_ms"), waitingOn = o.str("waiting_on"),
     dueKind = o.str("due_kind"),
     repeat = o.str("repeat"),
+    countFromDone = o.bool("count_from_done") == true,
+    doneAtMs = o.long("done_ms"),
 )
 
 /**
@@ -322,9 +354,9 @@ CALL { MATCH (w:Want) WHERE ${Pause.active("w")} AND w.next_nudge_at >= datetime
   WITH w ORDER BY w.next_nudge_at, w.id
   RETURN collect({move: 'want:' + w.id, action: coalesce(w.nudge_action, 'remind'), reason: coalesce(w.nudge_reason, w.title), due_ms: ${ms("w.next_nudge_at")}, made_ms: ${ms("w.updated_at")}, window_ms: ${ms("w.window_end")}, fit: w.fit, about_id: w.id, about: w.title, code: w.code, alt_codes: coalesce(w.alt_codes, []), vis: coalesce(w.visibility, 'normal'), by: coalesce(w.by, 'phone')})[..30] AS moves }
 CALL { RETURN [] AS nudges }
-CALL { MATCH (n:Appointment) WHERE ${Pause.active("n")} AND ((n.starts_at >= datetime() - duration('PT12H') AND n.starts_at <= datetime() + duration('P90D')) OR n.repeat IN ['daily', 'weekdays', 'weekly', 'monthly']) AND NOT (n)-[:IN]->(:Archive) AND coalesce(n.visibility, 'normal') <> 'vault'
+CALL { MATCH (n:Appointment) WHERE ${Pause.active("n")} AND ((n.starts_at >= datetime() - duration('PT12H') AND n.starts_at <= datetime() + duration('P90D')) OR n.repeat IN ['daily', 'weekdays', 'weekly', 'monthly', 'yearly'] OR (n.repeat IS NOT NULL AND n.repeat STARTS WITH 'every:')) AND NOT (n)-[:IN]->(:Archive) AND coalesce(n.visibility, 'normal') <> 'vault'
   WITH n ORDER BY n.starts_at, n.id
-  RETURN collect({id: n.id, code: n.code, alt_codes: coalesce(n.alt_codes, []), title: n.title, at_ms: ${ms("n.starts_at")}, end_ms: ${ms("n.ends_at")}, prep_lead_min: n.prep_lead_min, repeat: n.repeat, vis: coalesce(n.visibility, 'normal')})[..100] AS appointments }
+  RETURN collect({id: n.id, code: n.code, alt_codes: coalesce(n.alt_codes, []), title: n.title, at_ms: ${ms("n.starts_at")}, end_ms: ${ms("n.ends_at")}, prep_lead_min: n.prep_lead_min, repeat: n.repeat, lead_days: n.lead_days, count_from_done: coalesce(n.count_from_done, false), done_ms: ${ms("n.done_at")}, vis: coalesce(n.visibility, 'normal')})[..100] AS appointments }
 CALL { MATCH (n:Routine) WHERE ${Pause.active("n")} AND NOT (n)-[:IN]->(:Archive) AND coalesce(n.visibility, 'normal') <> 'vault' AND (date({timezone: ${'$'}tz}).dayOfWeek IN coalesce(n.days, []) OR date(n.next_due_at) = date({timezone: ${'$'}tz}) OR n.rrule IS NOT NULL OR n.target_per_period IS NOT NULL OR n.every_days IS NOT NULL)
   OPTIONAL MATCH (e:Event {key: n.id + '|' + toString(date({timezone: ${'$'}tz}))})
   WITH n, e, coalesce((date({timezone: ${'$'}tz}).dayOfWeek IN coalesce(n.days, []) OR date(n.next_due_at) = date({timezone: ${'$'}tz})) AND n.target_per_period IS NULL AND n.every_days IS NULL, false) AS today ORDER BY coalesce(n.essential, false) DESC, n.win_start, n.id
@@ -336,7 +368,7 @@ CALL { MATCH (n:Routine) WHERE ${Pause.active("n")} AND NOT (n)-[:IN]->(:Archive
     vis: coalesce(n.visibility, 'normal')})[..30] AS routines }
 CALL { MATCH (n:Want) WHERE (n:Project OR n:Task) AND ${Pause.active("n")} AND ((n.due_at >= datetime() - duration({days: $DEADLINE_OVERDUE_DAYS}) AND n.due_at <= datetime() + duration({days: CASE WHEN coalesce(n.lead_days, $DEADLINE_DEFAULT_LEAD_DAYS) < 1 THEN 1 ELSE coalesce(n.lead_days, $DEADLINE_DEFAULT_LEAD_DAYS) END})) OR coalesce(n.horizon, '') = 'today') AND NOT (n)-[:IN]->(:Archive) AND coalesce(n.visibility, 'normal') <> 'vault'
   WITH n ORDER BY coalesce(n.horizon = 'today', false) DESC, coalesce(n.due_kind = 'hard', false) DESC, coalesce(n.criticality, 0) DESC, n.due_at IS NULL, n.due_at, n.id
-  RETURN collect({id: n.id, code: n.code, alt_codes: coalesce(n.alt_codes, []), title: n.title, due_ms: ${ms("n.due_at")}, hard: coalesce(n.due_kind = 'hard', false), due_kind: n.due_kind, repeat: n.repeat, crit: coalesce(n.criticality, 0), lead_days: n.lead_days, essential: coalesce(n.essential, false), nudge_ms: ${ms("n.next_nudge_at")}, win_ms: ${ms("n.window_end")}, fit: n.fit, horizon: n.horizon, time_anchor: n.time_anchor, nudge_action: n.nudge_action, nudge_reason: n.nudge_reason, parked_until_ms: ${ms("n.parked_until")}, waiting_on: n.waiting_on,
+  RETURN collect({id: n.id, code: n.code, alt_codes: coalesce(n.alt_codes, []), title: n.title, due_ms: ${ms("n.due_at")}, hard: coalesce(n.due_kind = 'hard', false), due_kind: n.due_kind, repeat: n.repeat, crit: coalesce(n.criticality, 0), lead_days: n.lead_days, count_from_done: coalesce(n.count_from_done, false), done_ms: ${ms("n.done_at")}, essential: coalesce(n.essential, false), nudge_ms: ${ms("n.next_nudge_at")}, win_ms: ${ms("n.window_end")}, fit: n.fit, horizon: n.horizon, time_anchor: n.time_anchor, nudge_action: n.nudge_action, nudge_reason: n.nudge_reason, parked_until_ms: ${ms("n.parked_until")}, waiting_on: n.waiting_on,
     steps: CASE WHEN n.next_nudge_at IS :: ZONED DATETIME THEN [{action: coalesce(n.nudge_action, 'remind'), due_ms: n.next_nudge_at.epochMillis, at_ms: ${ms("n.updated_at")}}] ELSE [] END, upd_ms: ${ms("n.updated_at")}, vis: coalesce(n.visibility, 'normal')})[..30] AS deadlines }
 CALL { MATCH (o:Obstacle)-[:BLOCKS]->(w:Want) WHERE ${Pause.active("w")} AND NOT (w)-[:IN]->(:Archive) AND NOT (o)-[:IN]->(:Archive) AND NOT coalesce(o.status, 'active') IN ['resolved', 'dropped', 'done'] AND coalesce(o.visibility, 'normal') <> 'vault'
   WITH o, w ORDER BY w.due_at IS NULL, w.due_at, coalesce(w.criticality, 0) DESC, o.id

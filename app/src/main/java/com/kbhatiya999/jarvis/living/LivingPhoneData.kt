@@ -83,6 +83,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
             val ms = a.atMs ?: return@forEach
             if (id in closedApptIds || a.visibility == "vault") return@forEach
             val cEntry = catById[id]
+            val doneDay = (a.doneAtMs ?: cEntry?.doneAtMs)?.let { RoutineSchedule.Day.parse(clock.localDate(it)) }
             apptsById[id] = CalendarSchedule.SourceAppointment(
                 id = id,
                 title = a.title,
@@ -92,12 +93,16 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                 prepLeadMin = a.prepLeadMin ?: cEntry?.prepLeadMin,
                 visibility = a.visibility,
                 code = a.code ?: cEntry?.code,
+                leadDays = a.leadDays ?: cEntry?.leadDays,
+                countFromDone = a.countFromDone || cEntry?.countFromDone == true,
+                lastDoneDay = doneDay,
             )
         }
         cat.forEach { e ->
             if ("Appointment" !in e.kinds || e.id in closedApptIds || e.id in apptsById) return@forEach
             if (e.visibility == "vault" || e.status !in listOf(null, "active", "waiting")) return@forEach
             val starts = e.startsMs ?: e.dueMs ?: return@forEach
+            val doneDay = e.doneAtMs?.let { RoutineSchedule.Day.parse(clock.localDate(it)) }
             apptsById[e.id] = CalendarSchedule.SourceAppointment(
                 id = e.id,
                 title = e.title,
@@ -107,10 +112,14 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                 prepLeadMin = e.prepLeadMin,
                 visibility = e.visibility,
                 code = e.code,
+                leadDays = e.leadDays,
+                countFromDone = e.countFromDone,
+                lastDoneDay = doneDay,
             )
         }
         memory.horizon.value.appointments.forEach { h ->
             if (h.id in closedApptIds || h.id in apptsById || h.visibility == "vault") return@forEach
+            val doneDay = h.doneAtMs?.let { RoutineSchedule.Day.parse(clock.localDate(it)) }
             apptsById[h.id] = CalendarSchedule.SourceAppointment(
                 id = h.id,
                 title = h.title,
@@ -119,6 +128,9 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                 repeat = h.repeat,
                 prepLeadMin = h.prepLeadMin,
                 visibility = h.visibility,
+                leadDays = h.leadDays,
+                countFromDone = h.countFromDone,
+                lastDoneDay = doneDay,
             )
         }
 
@@ -135,6 +147,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
             if (d.id in doneLocal || d.id in closedWantIds || d.waitingOn == "paused" || d.visibility == "vault") return@forEach
             val cEntry = catById[d.id]
             val isTask = cEntry?.let { "Project" !in it.kinds } ?: true
+            val doneDay = (d.doneAtMs ?: cEntry?.doneAtMs)?.let { RoutineSchedule.Day.parse(clock.localDate(it)) }
             deadlinesById[d.id] = CalendarSchedule.SourceDeadline(
                 id = d.id,
                 title = d.title,
@@ -146,6 +159,9 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                 code = d.code ?: cEntry?.code,
                 homeId = cEntry?.let(::projectIdFor),
                 homeTitle = cEntry?.home,
+                leadDays = d.leadDays ?: cEntry?.leadDays,
+                countFromDone = d.countFromDone || cEntry?.countFromDone == true,
+                lastDoneDay = doneDay,
             )
         }
         cat.forEach { e ->
@@ -153,6 +169,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
             if (("Task" !in e.kinds && "Project" !in e.kinds) || "Appointment" in e.kinds) return@forEach
             if (e.visibility == "vault" || e.status !in listOf(null, "active", "waiting")) return@forEach
             val due = e.dueMs ?: return@forEach
+            val doneDay = e.doneAtMs?.let { RoutineSchedule.Day.parse(clock.localDate(it)) }
             deadlinesById[e.id] = CalendarSchedule.SourceDeadline(
                 id = e.id,
                 title = e.title,
@@ -164,6 +181,9 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                 code = e.code,
                 homeId = projectIdFor(e),
                 homeTitle = e.home,
+                leadDays = e.leadDays,
+                countFromDone = e.countFromDone,
+                lastDoneDay = doneDay,
             )
         }
 
@@ -211,6 +231,8 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                     prepLeadMin = a.prepLeadMin,
                     seriesStartsMs = a.seriesStartsMs,
                     seriesEndsMs = a.seriesEndsMs,
+                    leadDays = a.leadDays,
+                    countFromDone = a.countFromDone,
                 )
             },
             hardDeadlines = expanded.hardDeadlines.map { it.toRow() },
@@ -219,6 +241,16 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
             gaps = expanded.gaps.map { CalendarGapRow(it.startMin, it.endMin, it.label) },
             reviewDue = reviewDue,
             status = currentSyncStatus(),
+            warnings = expanded.warnings.map { w ->
+                CalendarWarningRow(
+                    id = w.id,
+                    title = w.title,
+                    dueDateIso = w.dueDay.toString(),
+                    daysUntil = w.daysUntil,
+                    repeat = w.repeat,
+                    isAppointment = w.isAppointment,
+                )
+            },
         )
     }
 
@@ -1108,9 +1140,11 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         endsMs: Long?,
         repeat: String?,
         prepLeadMin: Int?,
+        leadDays: Int?,
+        countFromDone: Boolean,
     ): Outcome {
         val canOnline = memory.livingCanWriteDirect()
-        val id = memory.livingCreateAppointment(title, startsMs, endsMs, repeat, prepLeadMin)
+        val id = memory.livingCreateAppointment(title, startsMs, endsMs, repeat, prepLeadMin, leadDays, countFromDone)
         if (id != null) com.kbhatiya999.jarvis.appointmentsChanged()
         return if (id != null && canOnline) Outcome.APPLIED else Outcome.SAVED_WILL_SYNC
     }
@@ -1121,9 +1155,11 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         endsMs: Long?,
         repeat: String?,
         prepLeadMin: Int?,
+        leadDays: Int?,
+        countFromDone: Boolean,
     ): Outcome {
         val canOnline = memory.livingCanWriteDirect()
-        val ok = memory.livingMoveAppointment(id, startsMs, endsMs, repeat, prepLeadMin)
+        val ok = memory.livingMoveAppointment(id, startsMs, endsMs, repeat, prepLeadMin, leadDays, countFromDone)
         if (ok) com.kbhatiya999.jarvis.appointmentsChanged()
         return if (ok && canOnline) Outcome.APPLIED else Outcome.SAVED_WILL_SYNC
     }
@@ -1161,6 +1197,8 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         isTask = isTask,
         projectId = homeId,
         homeTitle = homeTitle,
+        leadDays = leadDays,
+        countFromDone = countFromDone,
     )
 
     private fun localMinuteOfDay(ms: Long): Int {

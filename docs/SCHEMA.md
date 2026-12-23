@@ -28,7 +28,7 @@
 
 ### Mixin Label `:Want`
 Carried by `Project`, `Task`, `Routine`, `Appointment`. Shared fields:
-`code` (`PROJECT-N` / `TASK-N` / `ROUTINE-N` / `APPOINTMENT-N`), `alt_codes` (prior codes preserved across conversions), `status`, `criticality` (`0..3`), `due_at`, `due_kind`, `lead_days`, `repeat` (`daily|weekdays|weekly|monthly`, only on `Appointment` and must-confirm day `Task`), `next_nudge_at`, `window_end`, `nudge_action`, `nudge_reason`, `waiting_on`, `waiting_since`, `wake_at`, `parked_until`, `fit` (`desk|home|calls|errands|anywhere`), `horizon` (`today|week|month|future`), `time_anchor` (`'morning' | 'afternoon' | 'evening' | 'night'`), `migration_count`, `last_migrated_at`, `repeat_every_min`, `repeat_left`, `heavy`, `declined_reason`, `declined_at`, `done_at`, `updated_at`, `audit_mark`, `audit_reason`, `audit_at`.
+`code` (`PROJECT-N` / `TASK-N` / `ROUTINE-N` / `APPOINTMENT-N`), `alt_codes` (prior codes preserved across conversions), `status`, `criticality` (`0..3`), `due_at`, `due_kind`, `lead_days`, `repeat` (`daily|weekdays|weekly|monthly` in `HardRules.REPEAT_VALUES` / skill text; T27 adds `yearly` and `every:<N>:<days|weeks|months>` in `CalendarSchedule` and `TieredWall`, only on `Appointment` and must-confirm day `Task`), `count_from_done` (optional boolean on `Appointment` / repeating `Task`, default `false`: counts the next occurrence forward from `done_at`), `next_nudge_at`, `window_end`, `nudge_action`, `nudge_reason`, `waiting_on`, `waiting_since`, `wake_at`, `parked_until`, `fit` (`desk|home|calls|errands|anywhere`), `horizon` (`today|week|month|future`), `time_anchor` (`'morning' | 'afternoon' | 'evening' | 'night'`), `migration_count`, `last_migrated_at`, `repeat_every_min`, `repeat_left`, `heavy`, `declined_reason`, `declined_at`, `done_at`, `updated_at`, `audit_mark`, `audit_reason`, `audit_at`.
 
 ### Runtime & Sync Bus Labels (`MemorySchema.upgrades`)
 - **`Basics`** `{id: 'basics', as_of, by, scope, payload, visibility}` — compacted JSON snapshot (`max 8000` chars).
@@ -56,7 +56,7 @@ Carried by `Project`, `Task`, `Routine`, `Appointment`. Shared fields:
 | `Want.due_kind` | `hard`, `soft`, `none` |
 | `Event.type` | `said`, `happened`, `transition`, `done`, `partial`, `missed`, `skipped`, `unsure`, `observation`, `decline`, `refiled`, `review` |
 | `Note.kind` | `note`, `principle`, `protocol`, `lesson`, `dynamic`, `price`, `checklist` |
-| `Want.repeat` | `daily`, `weekdays`, `weekly`, `monthly` (`Appointment` & must-confirm day `Task` only) |
+| `Want.repeat` | `daily`, `weekdays`, `weekly`, `monthly` (`HardRules.REPEAT_VALUES`); extended in `CalendarSchedule`/`TieredWall` (T27) with `yearly` and `every:<N>:<days|weeks|months>` (`Appointment` & must-confirm day `Task` only) |
 | `CLOSING_RESULTS` | `done`, `skipped`, `missed` (`partial`/`unsure` leave routine slots open) |
 | `MOVE_ACTIONS` | `remind`, `coach-toward`, `check-in`, `encourage`, `seek-context`, `rescue`, `connect-people`, `just-talk`, `hold` |
 | `MOVE_ORIGINS` | `prompted`, `noticed` |
@@ -103,10 +103,10 @@ Carried by `Project`, `Task`, `Routine`, `Appointment`. Shared fields:
 
 ## 6. Phone Read & Direct Write Contract (`86/1.2`, `86/1.4`, `86/1.5`)
 
-- **Reads:** `WorkingSetReader.QUERY` (`P90D` + active repeating appointments, cap `100`), `Horizon.QUERY` (`P120D` + active repeating appointments, cap `120`), and `Catalogue.QUERY` all fetch `repeat` (`daily`, `weekdays`, `weekly`, `monthly`) alongside `starts_at`, `ends_at`, `prep_lead_min`, and `due_at`; `Catalogue.QUERY` also fetches `quiet_ok` on `:Area`. Checklist `:Note {kind: 'checklist'}` bodies are fetched on demand via read-only `MemoryReader` (`livingFetchChecklistBodies`, excluding `vault` and archived notes) rather than stored in the phone copy.
+- **Reads:** `WorkingSetReader.QUERY` (`P90D` + active repeating appointments including `yearly` and `every:*`, cap `100`), `Horizon.QUERY` (`P120D` + active repeating appointments including `yearly` and `every:*`, cap `120`), and `Catalogue.QUERY` all fetch `repeat`, `lead_days`, `count_from_done`, and `done_at` alongside `starts_at`, `ends_at`, `prep_lead_min`, and `due_at`; `Catalogue.QUERY` also fetches `quiet_ok` on `:Area`. Checklist `:Note {kind: 'checklist'}` bodies are fetched on demand via read-only `MemoryReader` (`livingFetchChecklistBodies`, excluding `vault` and archived notes) rather than stored in the phone copy.
 - **Direct Appointment Writes (`TieredWall.kt`):**
-  - `DIRECT_CREATE_APPOINTMENT_STATEMENT`: allocates next `APPOINTMENT-N` code from `:Counter {id: 'codes'}`, creates `:Appointment:Want:Note` with `id`, `title`, `starts_at`, optional `ends_at`, `repeat`, `prep_lead_min`, `status: 'active'`, `visibility`, `created_at`, `updated_at`, `by: 'phone'`, logs `:PhoneChange {status: 'applied'}`, and bumps `PhoneSync.version`.
-  - `DIRECT_MOVE_APPOINTMENT_STATEMENT`: updates `starts_at`, `ends_at`, `repeat`, `prep_lead_min`, `updated_at`, `by: 'phone'` on `:Appointment:Want` (applying to the whole series when repeating), logs `:PhoneChange`, and bumps `PhoneSync.version`.
+  - `DIRECT_CREATE_APPOINTMENT_STATEMENT`: allocates next `APPOINTMENT-N` code from `:Counter {id: 'codes'}`, creates `:Appointment:Want:Note` with `id`, `title`, `starts_at`, optional `ends_at`, `repeat`, `prep_lead_min`, `lead_days`, `count_from_done`, `status: 'active'`, `visibility`, `created_at`, `updated_at`, `by: 'phone'`, logs `:PhoneChange {status: 'applied'}`, and bumps `PhoneSync.version`.
+  - `DIRECT_MOVE_APPOINTMENT_STATEMENT`: updates `starts_at`, `ends_at`, `repeat`, `prep_lead_min`, `lead_days`, `count_from_done`, `updated_at`, `by: 'phone'` on `:Appointment:Want` (applying to the whole series when repeating), logs `:PhoneChange`, and bumps `PhoneSync.version`.
   - `DIRECT_CANCEL_APPOINTMENT_STATEMENT`: sets `status = 'dropped'`, `updated_at`, `by: 'phone'` on `:Appointment:Want` (applying to the whole series when repeating), logs `:PhoneChange`, and bumps `PhoneSync.version`.
 - **Direct Checklist Write (`TieredWall.kt`):**
   - `DIRECT_CHECKLIST_BODY_STATEMENT`: updates `body`, `updated_at`, `phone_applied_at`, and `by: 'phone'` on `:Note {id, kind: 'checklist'}` (non-legacy, unarchived), logs `:PhoneChange {status: 'applied'}`, and bumps `PhoneSync.version`.

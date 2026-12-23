@@ -120,7 +120,9 @@ The one place Jarvis talks on screen. On every screen.
   - A thin strip of **day-specific information** (a flight code, a venue, a holiday) and **ticklers** arriving that day.
   - The next fixed thing, large, shrinking on scroll.
   - The path: appointments as diamonds at their time, with **Leave at** only when a lead time was set and a repeat label when they
-    repeat; plain "Free until / Free for" gaps between them.
+    repeat (daily, weekdays, weekly, monthly, yearly including 29 February -> 28 February in non-leap years, and every N days/weeks/months;
+    repeating chores can count from when last done, and items with warn days before appear in a quiet "Coming up" section); plain
+    "Free until / Free for" gaps between them.
   - **Due this day:** day-specific actions and hard deadlines, with a tick, **without a clock time** unless the owner gave one.
 - **No time slots for flexible work.** An undated action never appears at a clock time; it lives in Engage.
 - **Appointments are not ticked off.** They are moved or cancelled. **Add, move, cancel** by hand or by voice.

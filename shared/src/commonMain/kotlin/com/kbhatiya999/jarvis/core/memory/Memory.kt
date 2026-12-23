@@ -2394,7 +2394,9 @@ class Memory internal constructor(
         endsMs: Long? = null,
         repeat: String? = null,
         prepLeadMin: Int? = null,
-    ): String? = livingWorldUseCase.livingCreateAppointment(title, startsMs, endsMs, repeat, prepLeadMin)
+        leadDays: Int? = null,
+        countFromDone: Boolean = false,
+    ): String? = livingWorldUseCase.livingCreateAppointment(title, startsMs, endsMs, repeat, prepLeadMin, leadDays, countFromDone)
 
     fun livingMoveAppointment(
         id: String,
@@ -2402,7 +2404,9 @@ class Memory internal constructor(
         endsMs: Long? = null,
         repeat: String? = null,
         prepLeadMin: Int? = null,
-    ): Boolean = livingWorldUseCase.livingMoveAppointment(id, startsMs, endsMs, repeat, prepLeadMin)
+        leadDays: Int? = null,
+        countFromDone: Boolean = false,
+    ): Boolean = livingWorldUseCase.livingMoveAppointment(id, startsMs, endsMs, repeat, prepLeadMin, leadDays, countFromDone)
 
     /** 86/1.2 Set by the app: alarms are planned again after the voice moves an appointment. */
     var onAppointmentsMoved: (() -> Unit)? = null
