@@ -394,3 +394,8 @@ Not tested or tried.
 ### 145/40.17 Two corners, one gap scale (T86 part)
 
 Mechanical change to `RoundedCornerShape` and `spacedBy` in `living/` and `UiKit.kt`. Not tested or looked at.
+
+### 145/40.18 The first screen as seen on the phone (rows 76-79)
+
+`CoachHomePane.kt` pins `CoachBox` under the scrolling part and backs the words; `CoachBox.kt` `HEARING_TRUTH` once, also in `SettingsScreen.kt`;
+`ModeOrb.kt` circle 60 dp, two-line name. Compiled; not seen on the phone.

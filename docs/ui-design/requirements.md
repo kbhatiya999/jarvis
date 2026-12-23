@@ -348,6 +348,14 @@ circle you moved (at most 45% of the screen). Undo and "which one?" sit above th
 
 Coach screens use two corner sizes, 12 and 20 dp (pills stay round), and gaps of 4, 8, 12, 16 or 24 dp between items.
 
+### 9t. The first screen on a folded phone (`145/40.18`, review rows 76–79)
+
+- The one box is pinned at the bottom of the first screen, above the circles, and never scrolls away. No "Tap the orb to talk".
+- The hello and today's lines sit on a card; "N more" has its own backing. No plain text over the picture.
+- The sentence about what happens to what it hears shows once, on a card with **Got it**, and stays under Setup and repair. This replaces
+  "until the box is first used" in 9r.
+- The second circle is 60 dp and writes "Always listening" on two lines.
+
 ### 10a. Full-screen persona media (owner, 2026-12-14; not built yet, the code must leave room for it)
 
 - **Every persona, Default Jarvis included, can fill the whole screen** behind the work with its own moving media: video, animated GIF

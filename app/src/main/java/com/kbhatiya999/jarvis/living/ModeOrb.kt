@@ -57,7 +57,7 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
 
-private val MODE_ORB = 48.dp
+private val MODE_ORB = 60.dp
 
 /** T76a The height, above the navigation bar, that the two circles take where they are now. */
 internal fun orbRoom(context: android.content.Context): androidx.compose.ui.unit.Dp {
@@ -144,7 +144,7 @@ internal fun ModeOrb(vm: JarvisViewModel, orbit: OrbitState, wide: Boolean, onPa
         }
 
         val tint = if (quiet) look.amber else if (active.mode == ListenMode.OFF) look.muted else look.go
-        val label = if (quiet) "Quiet" else when (active.mode) { ListenMode.OFF -> "Off"; ListenMode.ACTIVE -> "Active"; ListenMode.HYPER -> "Always listening" }
+        val label = if (quiet) "Quiet" else when (active.mode) { ListenMode.OFF -> "Off"; ListenMode.ACTIVE -> "Active"; ListenMode.HYPER -> "Always\nlistening" }
         Box(
             Modifier.align(Alignment.BottomStart).padding(start = baseX - MODE_ORB / 2).navigationBarsPadding()
                 .padding(bottom = ORB_LIFT + 5.dp) // centred on the main orb's height
@@ -200,9 +200,10 @@ internal fun ModeOrb(vm: JarvisViewModel, orbit: OrbitState, wide: Boolean, onPa
                 },
             contentAlignment = Alignment.Center,
         ) {
-            // 145/25.1 font scaling is capped here so the word stays inside the 48 dp circle
+            // 145/25.1 font scaling is capped here so the words stay inside the circle; "Always listening" takes two lines
             val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-            Text(label, style = LivingType.small.copy(fontSize = (13f * minOf(scale, 1.1f) / scale).sp, fontWeight = FontWeight.Medium), color = tint, maxLines = 1)
+            Text(label, style = LivingType.small.copy(fontSize = (13f * minOf(scale, 1f) / scale).sp, lineHeight = (15f / scale).sp, fontWeight = FontWeight.Medium), color = tint, maxLines = 2,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
 }

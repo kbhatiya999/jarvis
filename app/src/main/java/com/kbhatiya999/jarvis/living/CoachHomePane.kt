@@ -1,5 +1,8 @@
 package com.kbhatiya999.jarvis.living
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.heightIn
@@ -173,7 +176,8 @@ fun CoachHomePane(
         }
     }
 
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    Column(modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
     val tall = maxHeight
     Column(
         modifier = Modifier
@@ -184,14 +188,17 @@ fun CoachHomePane(
         verticalArrangement = Arrangement.Bottom,
         horizontalAlignment = Alignment.Start,
     ) {
-        // Leave the upper portion open so the shared PersonaLayer reads large.
-        Spacer(Modifier.height(tall * 0.28f))
-
-        // T78a a short written hello, different by day; never spoken
-        Text(remember { hello() }, style = LivingType.title, color = look.text, modifier = Modifier.padding(bottom = 8.dp))
+        // 79: words over the picture always have a backing
+        LivingCard(modifier = Modifier.widthIn(max = 520.dp)) {
+            // T78a a short written hello, different by day; never spoken
+            Text(remember { hello() }, style = LivingType.title, color = look.text)
+            if (showToday) TodayLines(host, Modifier.padding(top = 4.dp))
+        }
 
         // Subtitles from ConversationFeed: last 3 lines, newest brightest.
         val recent = snapshot.lines.filter { it.text.isNotBlank() }.takeLast(3)
+        if (recent.isNotEmpty() || snapshot.state != ConversationState.Idle) {
+        Spacer(Modifier.height(8.dp))
         LivingCard(
             modifier = Modifier
                 .widthIn(max = 520.dp)
@@ -224,34 +231,29 @@ fun CoachHomePane(
                     ConversationState.Thinking -> "Thinking…"
                     ConversationState.Speaking -> "Speaking…"
                     is ConversationState.Cannot -> s.why.ifBlank { "Can't listen right now" }
-                    ConversationState.Idle -> "Tap the orb to talk"
+                    ConversationState.Idle -> ""
                 }
                 Text(
                     text = statusText,
                     style = LivingType.body,
-                    color = if (snapshot.state == ConversationState.Idle) look.muted else look.text,
+                    color = look.text,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-
-        if (showToday) {
-            Spacer(Modifier.height(10.dp))
-            TodayLines(host)
         }
+
         Spacer(Modifier.height(8.dp))
         NextStepCard(vm, host, fix = blocking?.let { b -> needsItems.firstOrNull { it.key == b.name }?.title }, onFix = { blocking?.let(::fixNeed) }, onLater = { later = true; asked.edit().putString("later_fix", today).apply() }, questions = queueView.needsAskingCount)
-
-        Spacer(Modifier.height(10.dp))
-        CoachBox(vm, host)
 
         // the other things that need you, folded into one quiet line
         if (rest.isNotEmpty()) Text(
             if (showRest) "Hide" else "${rest.size} more",
             style = LivingType.small,
-            color = look.muted,
-            modifier = Modifier.clickable(role = Role.Button) { showRest = !showRest }.padding(vertical = 8.dp),
+            color = look.text,
+            modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(look.card)
+                .clickable(role = Role.Button) { showRest = !showRest }.padding(horizontal = 12.dp, vertical = 8.dp),
         )
         if (rest.isNotEmpty() && showRest) {
             Spacer(Modifier.height(10.dp))
@@ -309,6 +311,9 @@ fun CoachHomePane(
         // Keep content clear of the floating orb at the bottom right.
         Spacer(Modifier.height(4.dp)) // T76a the shell keeps the room for the circles
     }
+    }
+    // the one box: never scrolls away
+    LivingCard(modifier = Modifier.widthIn(max = 520.dp).padding(top = 8.dp)) { CoachBox(vm, host) }
     }
 }
 

@@ -148,6 +148,7 @@ fun SetupRepairScreen(vm: JarvisViewModel) {
         Group("Gemini is not updating") {
             PrefRow("Gemini and accounts", geminiHubSummary(settings), onClick = { vm.open("set-gemini", "settings") }, last = true)
         }
+        Block { Text(com.kbhatiya999.jarvis.living.HEARING_TRUTH, fontSize = 14.sp, color = look.muted) }
         Group("My data") {
             PrefRow("Memory and data", memorySummary(settings), onClick = { vm.open("set-memory", "settings") }, last = true) { MemoryChip(settings) }
         }
