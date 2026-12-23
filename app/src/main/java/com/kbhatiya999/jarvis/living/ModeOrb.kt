@@ -192,7 +192,9 @@ internal fun ModeOrb(vm: JarvisViewModel, orbit: OrbitState, wide: Boolean, onPa
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Text(label, style = LivingType.small.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium), color = tint, maxLines = 1)
+            // 145/25.1 font scaling is capped here so the word stays inside the 48 dp circle
+            val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+            Text(label, style = LivingType.small.copy(fontSize = (13f * minOf(scale, 1.1f) / scale).sp, fontWeight = FontWeight.Medium), color = tint, maxLines = 1)
         }
     }
 }
