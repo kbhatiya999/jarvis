@@ -206,6 +206,14 @@ class Memory internal constructor(
     /** 16/3.4: the app's one write, a Capture into the inbox. */
     val captures: CaptureWriter = InboxWriter(graph, queue)
 
+    /** T62: append-only phone file of the person's own lines (outside 30-day chat pruning) and its replaceable DB copy. */
+    val remarkLog: com.kbhatiya999.jarvis.domain.RemarkLog = PhoneRemarkLog(jarvis.platform)
+    val remarkDb: RemarkDbWriter = RemarkDbWriter(graph, queue)
+
+    /** T62: restores missing lines into the phone file from the database `:Remark` copy (never deletes anything). */
+    suspend fun restoreRemarksFromDb(): Int =
+        (remarkLog as? PhoneRemarkLog)?.restoreFrom(remarkDb.readAll()) ?: 0
+
     /** 130/1.1 Write-command ports (D5 / A3), backed by the Neo4j adapters over the walled [graph] and [queue]. */
     internal val tierACommands: com.kbhatiya999.jarvis.domain.TierACommandPort =
         com.kbhatiya999.jarvis.core.memory.neo4j.Neo4jTierACommands(graph, queue)
@@ -2811,6 +2819,17 @@ class Memory internal constructor(
             planReviewHold = { captureId, talk, endedAt, isTypedThread -> outboxReviewUseCase.planHold(captureId, talk, endedAt, isTypedThread) },
             commitReviewHold = { entries -> outboxReviewUseCase.commitHeld(entries) },
             onUnreadTalk = { c, talk -> recordUnreadTalk(c, talk) },
+            recordRemarks = { talk, endedAt, captureId ->
+                val remarks = RemarkDbCopy.of(talk, endedAt, captureId)
+                if (remarks.isNotEmpty()) {
+                    remarkLog.appendAll(remarks)
+                    if (!settings.remarkNoticeShown) {
+                        settings.remarkNoticeShown = true
+                        jarvis.chats.note(Message.DECISION, com.kbhatiya999.jarvis.domain.RemarkLogPolicy.TWO_LINE_NOTICE)
+                    }
+                    remarkDb.addAll(remarks)
+                }
+            },
         )
     }
 

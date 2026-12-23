@@ -61,10 +61,12 @@ class WalledGraph(private val inner: GraphStore, private val wallUp: () -> Boole
     companion object {
         const val REFUSAL = "Refused by the inbox wall: only Gemini writes memory; this phone only adds Captures and its change log."
 
-        /** The writes the wall lets through: Capture, held-review Capture status transition, PhoneChange log, and allowlisted Tier A scalar updates ([TieredWall]). */
+        /** The writes the wall lets through: Capture, held-review Capture status transition, Remark log copy, PhoneChange log, and allowlisted Tier A scalar updates ([TieredWall]). */
         fun allowed(statement: String) =
             statement == Inbox.STATEMENT ||
                 statement == Inbox.SET_STATUS_STATEMENT ||
+                statement == RemarkDbCopy.STATEMENT ||
+                statement == RemarkDbCopy.FORGET_STATEMENT ||
                 statement == PhoneSync.STATEMENT ||
                 statement == PhoneSync.HEARTBEAT ||
                 TieredWall.allowed(statement)

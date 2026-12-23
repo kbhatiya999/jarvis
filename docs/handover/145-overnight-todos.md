@@ -154,3 +154,8 @@ line ending in "?" counts as a question. The filing text says 20 talks a turn.
 
 [T11](../design-v2/todos.md#t11). Speech heard without a transcript is kept and read when the network returns, with one private notice a day.
 - **Not done:** with recordings off there is no audio to read later (owner decision); not tried.
+
+### 145/19.1 The talk log lives on the phone
+
+[T62](../design-v2/todos.md#t62). Your own lines go to an append-only phone file behind a RemarkLog port with a copy in the database; two lines are shown once; nothing is pruned.
+- **Not done:** letting chatter go waits for T66; restore from the copy has no button; not tried.

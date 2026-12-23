@@ -76,6 +76,7 @@ internal class CaptureUseCase(
     private val planReviewHold: ((captureId: String, talk: Talk, endedAt: Long, isTypedThread: Boolean) -> List<com.kbhatiya999.jarvis.core.memory.local.PhoneChange>?)? = null,
     private val commitReviewHold: ((List<com.kbhatiya999.jarvis.core.memory.local.PhoneChange>) -> Unit)? = null,
     private val onUnreadTalk: ((Inbox.Capture, Talk) -> Unit)? = null,
+    private val recordRemarks: (suspend (talk: Talk, endedAt: Long, captureId: String) -> Unit)? = null,
 ) {
     fun input(source: Source, taskClass: TaskClass): RouteInput {
         val snapshot = routingSnapshot()
@@ -274,6 +275,8 @@ internal class CaptureUseCase(
             // 139/1.1: O2 shadow record — validate talk.proposals without applying anything or touching :Capture.
             shadowRecord?.invoke(talk, endedAt)
             val c = Inbox.of(talk, endedAt) ?: return@launch
+            // T62: keep the person's own lines in the append-only phone talk log and database copy (outside 30-day chat pruning).
+            recordRemarks?.invoke(talk, endedAt, c.id)
             if (!said) {
                 // T11: offline / untranscribed speech is captured into the inbox queue, recorded as unread, and surfaced in In-Tray.
                 val added = captures.add(c)

@@ -12,6 +12,12 @@ interface Platform {
 
     /** Replaces the file atomically. */
     fun writeFile(name: String, text: String)
+
+    /** Appends [text] to the file (creating it if missing). Default falls back to read+write so existing platforms keep compiling. */
+    fun appendFile(name: String, text: String) {
+        writeFile(name, readFile(name).orEmpty() + text)
+    }
+
     fun deleteFile(name: String)
 
     /** Shows a notification about an incoming message. */

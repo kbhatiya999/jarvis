@@ -1207,6 +1207,11 @@ class MemorySettings(
         get() = state.handOffStartedAt
         set(v) { state.handOffStartedAt = v }
 
+    /** T62: whether the two plain lines explaining what the talk log keeps and for how long have been shown once. */
+    var remarkNoticeShown: Boolean
+        get() = store.get("remark_notice_shown") == "1"
+        set(value) { store.set("remark_notice_shown", if (value) "1" else null) }
+
     /** 30/4.3 The helper's and the hand-off's notices that joined the Gemini card instead of being posted (newest last, at most 3). Cleared by the next hand-off. */
     fun geminiCardNotes(): List<String> = stringList(store.get("gemini_card_notes"))
     fun addGeminiCardNote(text: String) { store.set("gemini_card_notes", stringListJson((geminiCardNotes().filter { it != text } + text.take(200)).takeLast(3))); bump() }

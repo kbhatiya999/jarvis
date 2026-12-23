@@ -110,6 +110,10 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
         tmp.renameTo(File(context.filesDir, name))
     }
 
+    override fun appendFile(name: String, text: String) {
+        File(context.filesDir, name).appendText(text)
+    }
+
     override fun deleteFile(name: String) {
         File(context.filesDir, name).delete()
     }
