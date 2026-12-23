@@ -41,9 +41,9 @@ internal class PhoneEdits(
 
     override suspend fun apply(call: ToolCall, byId: Map<String, Candidate>, intentions: List<Intention>, capture: suspend () -> String?): EditWrites.Applied = try {
         when (call.name) {
-            EditTools.POSTPONE -> postpone(call, byId, intentions)
+            EditTools.POSTPONE -> postpone(call, byId, intentions, capture)
             EditTools.MARK -> mark(call, byId)
-            EditTools.REMIND -> remind(call, byId)
+            EditTools.REMIND -> remind(call, byId, capture)
             EditTools.WORKING -> workingOnIt(call, byId)
             EditTools.CANCEL_TALK -> cancel(call, byId)
             else -> EditWrites.Applied("I do not know how to ${call.name}.", ok = false)
@@ -61,7 +61,7 @@ internal class PhoneEdits(
         return at
     }
 
-    private fun postpone(call: ToolCall, byId: Map<String, Candidate>, intentions: List<Intention>): EditWrites.Applied {
+    private suspend fun postpone(call: ToolCall, byId: Map<String, Candidate>, intentions: List<Intention>, capture: suspend () -> String?): EditWrites.Applied {
         val c = candidate(call, byId) ?: return unknown()
         val given = (call.arguments["until_ms"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
         val at = if (given != null) given.also { require(it > now()) { "${clock.describe(it)} has already passed" } } else timeOf(PhoneTools.arg(call, "until"))
@@ -69,6 +69,7 @@ internal class PhoneEdits(
         val what = PhoneTools.arg(call, "reason").ifEmpty { "moved at your request" }
         // T69: a doubtful direct voice date move keeps the existing alarm until confirmed.
         if (com.kbhatiya999.jarvis.domain.RemarkPolicy.isDoubtful(what)) {
+            capture() // 145/39.3: the words are kept for review, not dropped
             return EditWrites.Applied("Did you mean to move ${title(c)}? I kept the existing reminder for now.", ok = false)
         }
         val e = record(ChangeKind.LATER, target(c), mapOf(PhoneChange.UNTIL to at.toString(), PhoneChange.ACTION to action), what)
@@ -102,12 +103,13 @@ internal class PhoneEdits(
         return EditWrites.Applied(waits("Cancelled the planned step for ${title(c)}."), ok = true, cancelled = c.id)
     }
 
-    private fun remind(call: ToolCall, byId: Map<String, Candidate>): EditWrites.Applied {
+    private suspend fun remind(call: ToolCall, byId: Map<String, Candidate>, capture: suspend () -> String?): EditWrites.Applied {
         val text = PhoneTools.arg(call, "text")
         require(text.isNotEmpty()) { "what should I remind you about" }
         if (ReminderFollowUp.subjectless(text)) return EditWrites.Applied("Remind you about what? Tell me what it is for and I will set it.", ok = false)
         // T69: a doubtful line (venting, joke, TV speech) never arms an alarm by itself; real bills still pass.
         if (com.kbhatiya999.jarvis.domain.RemarkPolicy.isDoubtful(text)) {
+            capture()
             return EditWrites.Applied("Did you mean to set a reminder for that? I did not arm an alarm yet.", ok = false)
         }
         val at = timeOf(PhoneTools.arg(call, "at"))

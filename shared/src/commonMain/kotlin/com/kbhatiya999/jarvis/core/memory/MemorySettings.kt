@@ -930,9 +930,9 @@ class MemorySettings(
         get() = store.get("journal_ask")?.takeIf { it.isNotEmpty() }
         set(v) { store.set("journal_ask", v ?: ""); bump() }
 
-    /** Jarvis wakes itself, thinks, and speaks up when something is worth raising. On by default: it is what Jarvis is for. */
+    /** Jarvis wakes itself, thinks, and speaks up when something is worth raising. 145/38.2 (ADR-028, 4): off on a new install; an existing one keeps what it had. */
     var proactive: Boolean
-        get() = store.get("proactive") != "false"
+        get() = store.get("proactive")?.let { it != "false" } ?: com.kbhatiya999.jarvis.core.MergedChoices.existingInstall(store)
         set(v) { store.set("proactive", v.toString()); bump() }
 
     /** At most this many talks Jarvis starts in a day. 0 = no limit, which is the default (12/2.1). */

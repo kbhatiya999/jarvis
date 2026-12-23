@@ -58,7 +58,7 @@ Action lists: [PARA](../para/actions.md) (36), [GTD](../gtd/actions.md) (110). S
 | set_project_outcome | Y | no | B | J: your words as said; G: you ask to sharpen | "The outcome is cabinets installed" | yes |
 | set_project_deadline | Y | yes `FIELD` due_at (not tried on a project) | J | | "Passport is due 15 February" | yes |
 | set_area_standard | Y | no | B | J: a decided line; G: drafting it | "For health: exercise three times a week" | yes |
-| order_projects | P | no (no order field) | B | J: swap two named; G: weigh the whole list | "Put passport above kitchen" | yes |
+| ~~order_projects~~ (dropped, decided by proxy, ADR-028) | P | no (no order field) | B | J: swap two named; G: weigh the whole list | "Put passport above kitchen" | yes |
 | split_area_into_projects | P | no | G | hand over at once | "Break Home into projects" | tap |
 | split_folder | P | no | G | hand over at once | "Split Work Notes in two" | tap |
 | merge_folders | P | part `RE`, Areas only | G | hand over; preview on screen | "Merge Cooking into Recipes" | tap |
@@ -73,13 +73,13 @@ Action lists: [PARA](../para/actions.md) (36), [GTD](../gtd/actions.md) (110). S
 | reclassify_folder | P | no for folders (`RE` converts Task, Routine, Project) | G | hand over | "Make Health Insurance a project" | tap |
 | search_items | Y | part `ASK`; misses unsent changes | B† | J: a lookup; G: reading across many notes | "Anything on the car deductible?" | – |
 | gather_project_material | P | no | G | hand over at once | "Pull my notes for the Japan trip" | – |
-| tag_item | Y | no (no tag write) | J | | "Tag that weekend" | – |
+| ~~tag_item~~ (dropped, decided by proxy, ADR-028) | Y | no (no tag write) | J | | "Tag that weekend" | – |
 | review_inbox | Y | part `SHOW`, `HAND` "process my queue" | B | J: one item at a time; G: unclear ones, batched | "Walk me through my inbox" | yes per change |
 | review_project_list | P | part `PLAN` stalled only | G | Jarvis reads the stalled ones, then hands over | "Monthly project review" | tap |
 | review_areas | Y | part `SHOW` | B | J: name each area, stamp, capture; G: judge standards | "Let's check my areas" | yes |
-| replicate_structure | N | no | G | outside apps | "Match my Drive folders" | tap |
+| ~~replicate_structure~~ (dropped, decided by proxy, ADR-028) | N | no | G | outside apps | "Match my Drive folders" | tap |
 | share_folder | N | no | G | privacy: screen only | "Share the event folder" | tap |
-| write_team_guide | N | no | G | long writing | "Draft a team PARA page" | – |
+| ~~write_team_guide~~ (dropped, decided by proxy, ADR-028) | N | no | G | long writing | "Draft a team PARA page" | – |
 | point_ai_at_folder | Y | no (session only searches all) | B | J: resolve the folder name; G: reads it | "Talk to Gemini about Kitchen only" | yes if private |
 
 ## GTD actions (110)

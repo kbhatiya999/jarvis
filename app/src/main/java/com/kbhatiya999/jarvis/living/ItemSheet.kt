@@ -157,7 +157,7 @@ fun ItemSheet(
                                 onUpdated()
                                 onClose()
                             }
-                            LivingButton("Snooze") { mode = ItemSheetMode.SNOOZE }
+                            LivingButton("Not now") { mode = ItemSheetMode.SNOOZE }
                             LivingButton("Pick date") {
                                 dateError = null
                                 mode = ItemSheetMode.PICK_DATE
@@ -192,7 +192,7 @@ fun ItemSheet(
 
                 ItemSheetMode.SNOOZE -> {
                     LivingCard {
-                        Text("Snooze reminder", style = LivingType.small, color = look.accent)
+                        Text("Ask again later", style = LivingType.small, color = look.accent)
                         Text(
                             "Sets a local reminder on this phone without changing your graph.",
                             style = LivingType.small,

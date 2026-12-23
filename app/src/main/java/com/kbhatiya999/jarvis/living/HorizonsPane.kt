@@ -247,12 +247,12 @@ fun InTrayPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
                     pair({ m -> opt("◷", "Tickler (Defer)", m) { step = TrayStep.TICKLER } },
                          { m -> opt("☾", "Someday/Maybe", m) { route(Clarified(ClarifyRoute.SOMEDAY)) } })
                     // 92/3.24 replaced "Reference" with "File to PARA"
-                    pair({ m -> opt("≣", "File to PARA", m) { step = TrayStep.REFERENCE } },
+                    pair({ m -> opt("≣", "File it away", m) { step = TrayStep.REFERENCE } },
                          { m -> opt("✕", "Trash", m) { step = TrayStep.TRASH } })
                 }
             }
             TrayStep.REFERENCE -> {
-                Text("File to PARA", style = LivingType.title, color = look.text)
+                Text("File it away", style = LivingType.title, color = look.text)
                 Text("Choose a pillar. Queues for Gemini at hand-over.", style = LivingType.small, color = look.muted)
                 // 92/3.24 + 92/3.31 compact pillar buttons; the write takes the pillar only (no folderId on V2Clarify), and the folder is chosen later with Move
                 LivingButtons {

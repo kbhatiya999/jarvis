@@ -18,6 +18,8 @@ object RemarkRetract {
     const val ACTION_UNDO_PREFIX = "t70:undo:"
     const val ACTION_DONE = "t70:done"
 
+    const val WINDOW_MS: Long = 10L * 60 * 1000
+
     const val NONE_FOUND: String = "I didn't find a recent reminder or draft to take back."
     const val WORDS_STAY_WHY: String =
         "Your words will stay in the log. If you don't answer, it stays silent in Review."
@@ -56,8 +58,8 @@ object RemarkRetract {
     )
 
     private val YES_PATTERNS = listOf(
-        Regex("""(?i)^(?:yes|yeah|yep|yup|sure|ok|okay|do\s+it|remove\s+it|yes,?\s+remove\s+it|send\s+to\s+review)$"""),
-        Regex("""(?i)^(?:haan+|ha+|theek\s+hai|thik\s+hai|hata\s+do|nikal\s+do|bhej\s+do)$"""),
+        Regex("""(?i)^(?:remove\s+it|yes,?\s+remove\s+it|send\s+to\s+review)$"""),
+        Regex("""(?i)^(?:haan\s+hata\s+do|hata\s+do|nikal\s+do|bhej\s+do)$"""),
     )
 
     private val NO_PATTERNS = listOf(

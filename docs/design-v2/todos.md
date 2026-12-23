@@ -505,6 +505,7 @@ In order of harm. None waits for the redesign.
 
 <a id="t45"></a>
 **T45 · Spoken date changes wait for you** · M · owner: decide (T3.1) · only if yes
+- Status: built and compiled for spoken reminder moves, not tested (decided by proxy, ADR-028); handover 145/38.1.
 - Human: yes, with catch
 - **You notice:** a misheard date shows as "not confirmed" instead of replacing the old one; the old reminder still rings.
 - Do: needs an ADR reversing ADR-020; until then direct writing stays.

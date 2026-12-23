@@ -72,7 +72,7 @@ fun ParaPane(host: LivingHost, modifier: Modifier = Modifier, openFolder: String
                     .clip(searchShape)
                     .background(look.card)
                     .livingOutline(look.line, searchShape)
-                    .clickable(role = Role.Button, onClickLabel = "Search PARA") { host.open(LivingRoute.Search) }
+                    .clickable(role = Role.Button, onClickLabel = "Search") { host.open(LivingRoute.Search) }
                     .heightIn(min = 48.dp)
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,

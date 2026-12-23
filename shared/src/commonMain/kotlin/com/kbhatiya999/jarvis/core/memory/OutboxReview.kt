@@ -517,7 +517,8 @@ internal class OutboxReviewUseCase(
         }
         val approved = c.copy(
             status = ChangeStatus.UNSENT,
-            values = c.values + (PhoneChange.APPROVED_AT to approvedAt.toString()),
+            // 145/39.3 (row 73): once approved, the old doubt no longer silences it
+            values = c.values - PhoneChange.UNSURE + (PhoneChange.APPROVED_AT to approvedAt.toString()),
         )
         changes.add(approved)
         armProposal(approved)

@@ -168,12 +168,10 @@ internal class CaptureUseCase(
             chats.note(Message.ROUTE, "persona · switched to ${matched.displayName} on-device (no capture queued)")
             return Answer.Replied(reply, wrote = false)
         }
-        // 145/32.1 (T73): a heavy line is checked first, once per talk thread; the words are still handled as usual below by voice
-        if ((source == Source.TEXT || source == Source.NOTIFICATION) && com.kbhatiya999.jarvis.domain.DistressCheck.isHeavy(text)) {
+        // 145/39.4 (T73, row 74): one calm check per thread; the message is still handled, so nothing in it is lost
+        if (com.kbhatiya999.jarvis.domain.DistressCheck.isHeavy(text) && checkedThreads.add((chats.runThread ?: chats.current()).toString())) {
             chats.add(chats.current(), Message.JARVIS, com.kbhatiya999.jarvis.domain.DistressCheck.CHECK)
-            chats.markSaidDigested(chats.runThread ?: chats.current(), text)
-            chats.note(Message.ROUTE, "t73 · calm check, nothing else done")
-            return Answer.Replied(com.kbhatiya999.jarvis.domain.DistressCheck.CHECK, wrote = false)
+            chats.note(Message.ROUTE, "t73 · calm check")
         }
         // T70: On-device "I was joking" / "mazak tha" retraction with exact name, choice card, and Undo.
         // Words stay in the log; already approved items go to Review instead of being deleted.
@@ -321,6 +319,8 @@ internal class CaptureUseCase(
      * 16/3.1: a talk ended: it goes into the inbox as one `:Capture` ([Inbox]), straight to the graph or into the queue when the graph cannot be
      * reached. A talk where the user said nothing is not captured. Not when the memory feature is off or the graph is not set up.
      */
+    private val checkedThreads = mutableSetOf<String>()
+
     fun captureTalk(talk: Talk, isTypedThread: Boolean = false): Boolean {
         if (!enabled() || !isGraphReady()) return false
         if (talk.rantDispatched) return true

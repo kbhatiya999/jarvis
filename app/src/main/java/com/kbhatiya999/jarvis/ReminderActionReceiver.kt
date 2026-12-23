@@ -74,7 +74,13 @@ class ReminderActionReceiver : BroadcastReceiver() {
                 val actions = LivingPhoneData(AndroidPlatform.jarvis(app))
                 when (action) {
                     ReminderActions.ACTION_DONE -> actions.done(itemId)
-                    ReminderActions.ACTION_NOT_NOW -> actions.snooze(itemId, ReminderActions.NOT_NOW_MINUTES)
+                    ReminderActions.ACTION_NOT_NOW -> {
+                        actions.snooze(itemId, ReminderActions.NOT_NOW_MINUTES)
+                        // 145/39.5 (row 75): ring again, the alarm that fired is gone
+                        val jarvis = AndroidPlatform.jarvis(app)
+                        val title = jarvis.memory.livingCatalogue().firstOrNull { it.id == itemId }?.title ?: "Your reminder"
+                        jarvis.agent.timedReminders.armForStep(title, System.currentTimeMillis() + ReminderActions.NOT_NOW_MINUTES * 60_000L, null, itemId)
+                    }
                 }
             } catch (e: Exception) {
                 JarvisLog.w("ReminderAction", "action $action failed for $itemId", e)

@@ -61,8 +61,10 @@ object RemarkPolicy {
         unsure: Boolean = false,
         unsureReason: String? = null,
     ): Boolean {
-        if (isNotOwnerSpeech(unsureReason) || NOT_OWNER_SPEECH_REGEX.containsMatchIn(text)) return true
-        if (isRealBill(text)) return false
+        if (isNotOwnerSpeech(unsureReason)) return true
+        // 145/39.1 (rows 69, 70): a bill or a health line rings even if it names a TV or a show, or says "what if".
+        if (isRealBill(text) || HEALTH_REGEX.containsMatchIn(text)) return false
+        if (NOT_OWNER_SPEECH_REGEX.containsMatchIn(text)) return true
         return unsure || !unsureReason.isNullOrBlank() || looksDoubtful(text)
     }
 
@@ -122,6 +124,10 @@ object RemarkPolicy {
 
     private val OWED_REGEX = Regex(
         """(?i)\b(?:owes?|owed|borrowed|lent|lend|udhar|udhaar|pay\s+back|paid\s+for|reimburse|refund|return\s+(?:the\s+)?money|return\s+₹?\d|give\s+back|pending\s+payment|baaki|baki)\b""",
+    )
+
+    private val HEALTH_REGEX = Regex(
+        """(?i)\b(?:medicines?|medication|meds|tablets?|pills?|insulin|dose|injection|doctor|dentist|hospital|clinic|check-?up|vaccine|dawai|dawa|goli)\b""",
     )
 
     private val REAL_BILL_REGEX = Regex(

@@ -61,7 +61,7 @@ Performer and status are Phase 2. "Voice sheet" = the voice tool `reorganise` (S
 | 11 | set_project_outcome | Write or change the outcome | project exists -> outcome stored | OFFICIAL [4] | BOTH: phone takes dictated words; Gemini sharpens vague ones | | PARTIAL: set only at creation (C/V2Statements.kt:56, C/SkillParts.kt:137); no edit of an existing project found |
 | 12 | set_project_deadline | Set or change date | project exists -> date stored | DERIVED [3] | JARVIS | one date | SUPPORTED: voice set_item_field due_at (S/core/Tools.kt:54-66); skill move-a-time C/SkillParts.kt:279. No editor on A/ProjectPane.kt. Not tried live on a project |
 | 13 | set_area_standard | Describe the standard | area exists -> standard stored | DERIVED (Forte leaves it unwritten [4]) | BOTH: Gemini drafts; phone saves a decided line | | SUPPORTED: Gemini only, C/SkillParts.kt:144 |
-| 14 | order_projects | Global priority order | several projects -> ordered list | OFFICIAL [4] | BOTH: Gemini weighs; phone reorders | | NOT YET: no order or rank field (grep); list sorted by title, A/LivingV2.kt:197 |
+| 14 | ~~order_projects~~ (dropped, decided by proxy, ADR-028) | Global priority order | several projects -> ordered list | OFFICIAL [4] | BOTH: Gemini weighs; phone reorders | | NOT YET: no order or rank field (grep); list sorted by title, A/LivingV2.kt:197 |
 | 15 | split_area_into_projects | Break a responsibility into projects | area hides work -> bounded projects | OFFICIAL [1] | GEMINI | planning | PARTIAL: only by hand, with create-project statements (C/SkillParts.kt:137); no flow |
 | 16 | split_folder | Divide a crowded folder | too crowded -> two folders | DERIVED | GEMINI | re-home every note | PARTIAL: only by hand, create plus moves (C/SkillParts.kt:140,177); no flow |
 | 17 | merge_folders | Combine two folders | overlap -> one | DERIVED | GEMINI | links and single home at risk | SUPPORTED: audit skill merge duplicates C/SkillParts.kt:266; area merge C/SkillParts.kt:360; voice sheet merge_area. No button |
@@ -76,13 +76,13 @@ Performer and status are Phase 2. "Voice sheet" = the voice tool `reorganise` (S
 | 26 | reclassify_folder | Project, Area or Resource swap | role changed -> new kind | DERIVED (book, unverified) | GEMINI | changes labels and links | PARTIAL: phone queues para_move, no script; convert covers Task/Routine/Project only (C/SkillParts.kt:270) |
 | 27 | search_items | Find anything, Archive included | a need -> hits | OFFICIAL [2] | JARVIS (Gemini also reads for deep recall) | must be instant | PARTIAL: phone search includes Archive and puts it last (A/LivingPhoneData.kt:883); it ignores unsent changes (S/core/memory/LocalSearchUseCase.kt:56); Gemini recall and same queries exclude Archive (C/SkillParts.kt:533,579) |
 | 28 | gather_project_material | Collect related notes at kickoff | new project -> relevant notes in its folder | book, unverified | GEMINI | broad search and judgement | NOT YET (grep: gather, kickoff) |
-| 29 | tag_item | Optional tag | note exists -> tagged | OFFICIAL [8] | JARVIS | trivial | NOT YET: no way to add a tag (grep) |
+| 29 | ~~tag_item~~ (dropped, decided by proxy, ADR-028) | Optional tag | note exists -> tagged | OFFICIAL [8] | JARVIS | trivial | NOT YET: no way to add a tag (grep) |
 | 30 | review_inbox | Batch process, about weekly | items waiting -> inbox empty | OFFICIAL [2] | BOTH: phone one by one; Gemini batches talk and unclear ones | | SUPPORTED: A/HorizonsPane.kt In-Tray; skill filing C/SkillParts.kt:108 |
 | 31 | review_project_list | Monthly check | month passed -> finished archived, outcomes and order current | OFFICIAL [4] | GEMINI | wide context | PARTIAL: audit C/SkillParts.kt:591; A/ReviewStepper.kt:99 (weekly). No ordering, no outcome edit |
 | 32 | review_areas | Monthly check of areas | -> new projects and tasks captured | OFFICIAL [4] | BOTH: phone shows and captures; Gemini facilitates | | PARTIAL: weekly stepper stamps reviewed (A/ReviewStepper.kt:229); no monthly rhythm, no capture from an area |
-| 33 | replicate_structure | Same names in every tool | list changed -> other tools match | OFFICIAL [4] | GEMINI | spans outside tools | NOT YET |
+| 33 | ~~replicate_structure~~ (dropped, decided by proxy, ADR-028) | Same names in every tool | list changed -> other tools match | OFFICIAL [4] | GEMINI | spans outside tools | NOT YET |
 | 34 | share_folder | Team sharing | work became shared -> moved to shared space | OFFICIAL [5] | GEMINI | privacy | NOT YET |
-| 35 | write_team_guide | Team agreement | team rollout -> one page | OFFICIAL [5] | GEMINI | long writing | NOT YET |
+| 35 | ~~write_team_guide~~ (dropped, decided by proxy, ADR-028) | Team agreement | team rollout -> one page | OFFICIAL [5] | GEMINI | long writing | NOT YET |
 | 36 | point_ai_at_folder | Give an AI one folder | folder exists -> AI has that context | OFFICIAL [7] | BOTH: phone picks the folder; Gemini reads it | | NOT YET: the in-app Gemini session only has general search (S/core/memory/GeminiHandoverSession.kt) |
 
 Totals. Performer: JARVIS 6, GEMINI 14, BOTH 16. Status: SUPPORTED 9, PARTIAL 20, NOT YET 7.

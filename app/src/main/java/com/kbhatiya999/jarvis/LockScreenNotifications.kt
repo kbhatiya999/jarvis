@@ -28,7 +28,8 @@ internal object LockScreenNotifications {
         actions.forEach { builder.addAction(it) }
         builder
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setPublicVersion(buildPublic(context, channelId, preview, actions))
+            // 145/39.5 (row 75): a locked phone cannot finish a private item
+            .setPublicVersion(buildPublic(context, channelId, preview, if (preview.sensitive) actions.filterNot { it.title == "Done" } else actions))
         if (preview.sensitive) {
             builder.setPriority(NotificationCompat.PRIORITY_HIGH)
         }

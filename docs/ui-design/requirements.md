@@ -357,3 +357,4 @@ capture, search and going anywhere.
 - Ending or retiring by voice shows a tap card (145/37.1).
 
 - The reminder card and full-screen alert say "Not now", not "Snooze 15m" (145/37.4).
+- Screen labels use plain words, not "PARA" or "GTD"; the item sheet says "Not now" (145/38.2, decided by proxy).

@@ -776,7 +776,9 @@ class Memory internal constructor(
     private fun latestRetractableChange(): PhoneChange? =
         changes.all()
             .filter { c ->
-                c.status != ChangeStatus.REJECTED &&
+                // 145/39.2 (row 71): only something made in the last ten minutes can be taken back as a joke
+                now - c.at <= com.kbhatiya999.jarvis.domain.RemarkRetract.WINDOW_MS &&
+                    c.status != ChangeStatus.REJECTED &&
                     !c.bookkeeping &&
                     c.kind != ChangeKind.WITHDRAW &&
                     c.kind != ChangeKind.RAISED &&
@@ -1666,6 +1668,24 @@ class Memory internal constructor(
                     setJournalAsk(JournalAsk(words, moodWords(PhoneTools.arg(call, "mood")), if (source == Source.VOICE) "voice" else "chat", now))
                     lines += if (source == Source.VOICE) "Should I keep that in your journal as private, or as normal? Or is it not a journal entry?"
                     else "Is that a journal entry? Choose below: Private, Normal, or Not a journal."
+                    continue
+                }
+            }
+            // 145/38.1 (T45, decided by proxy, ADR-028): a spoken move of a reminder that already has a time waits for a tap; the old one keeps ringing.
+            if (call.name == EditTools.POSTPONE && source == Source.VOICE) {
+                val item = byId[PhoneTools.arg(call, "id")]
+                if (item != null && currentWorkingSet()?.intentions.orEmpty().any { it.aboutId == item.id }) {
+                    val to = PhoneTools.arg(call, "until")
+                    choices.value = VoiceChoices(
+                        question = "Move “${item.title.take(60)}”" + (if (to.isBlank()) "?" else " to ${to.replace('T', ' ')}?"),
+                        options = listOf("Yes, move it"),
+                        recommended = -1,
+                        why = "The old reminder still rings until you tap.",
+                        allowNone = true,
+                        expiresAtMs = now + 120_000L,
+                        onPick = { scope.launch { applyCalls(listOf(call), candidates, "", Source.TEXT, ws) } },
+                    )
+                    lines += "Not moved yet. Tap “Yes, move it” on the screen; until then the old reminder stays."
                     continue
                 }
             }

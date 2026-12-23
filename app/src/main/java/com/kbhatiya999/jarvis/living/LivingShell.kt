@@ -223,7 +223,7 @@ fun LivingShell(vm: JarvisViewModel) {
                 place("Weekly review", LivingRoute.Review), place("Projects", LivingRoute.Projects), ArcItem("Horizons", levels) { host.open(LivingRoute.Horizons) },
                 place("Someday", LivingRoute.Someday), place("Day plan", LivingRoute.DayPlan), place("Journal", LivingRoute.Journal),
             )),
-            ArcSector("PARA", 0, Pillar.entries.map { p -> page(S.AREAS, p.label, recentIn(p)) }),
+            ArcSector("Folders", 0, Pillar.entries.map { p -> page(S.AREAS, p.label, recentIn(p)) }),
             ArcSector("Jarvis", 0, listOf(place("Home", LivingRoute.Home), place("Chat", LivingRoute.Coach), place("Search", LivingRoute.Search), ArcItem("Settings") { settingsOpen = true }, ArcItem(if (payment) "Payment: on" else "Payment mode") { paymentOpen = true }, ArcItem("Sources") { sourcesOpen = true })),
         )
     }
@@ -742,7 +742,7 @@ private fun subtitleOf(route: LivingRoute): String? = when (route) {
 private val Workspace.label get() = when (this) {
     Workspace.CALENDAR -> "Calendar"
     Workspace.ENGAGE -> "Engage"
-    Workspace.PARA -> "PARA"
+    Workspace.PARA -> "Folders"
     Workspace.HORIZONS -> "Horizons"
 }
 

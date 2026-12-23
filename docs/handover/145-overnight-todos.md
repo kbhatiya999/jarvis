@@ -272,3 +272,35 @@ The erase message and the confirm step say the record of the whole talk still ho
 
 The reminder card and the full-screen alert say "Not now" instead of "Snooze 15m"; it still waits 15 minutes (ADR-028, 8).
 - **Not done:** the item sheet keeps its Snooze choices; no removal; not tried.
+
+### 145/38.1 A spoken reminder move waits for a tap
+
+[T45](../design-v2/todos.md#t45), decided by proxy (ADR-028). A spoken move of a reminder that has a time shows "Yes, move it"; until tapped the old one rings.
+- **Not done:** the card goes after two minutes and the item is not listed as "not confirmed"; no "yes, I moved it" on the ringing reminder; not tried.
+
+### 145/38.2 Other answers in ADR-028
+
+Decided by proxy. New installs do not start talks by themselves (an existing install is unchanged). Screen labels drop "PARA" and "GTD". The item sheet says "Not now". Tag item, order projects, replicate structure and team guide are marked dropped (none was built).
+- **Not done:** five daily settings (which five is not recorded); voice and prompt wording still says PARA and GTD; not tried.
+
+### 145/39.1 Bills and health lines ring (rows 69, 70)
+
+A bill or a medicine or doctor line rings even if it names TV or says "what if". Speech the mind marks as not yours still does not.
+
+### 145/39.2 Taking a joke back is narrow (rows 71, 72)
+
+Only something from the last ten minutes; a bare "yes", "ok" or "haan" no longer removes it: tap, or say "remove it" or "hata do".
+
+### 145/39.3 Doubt ends at approval (row 73)
+
+An approved entry rings; a doubtful spoken command is kept as words for review.
+
+### 145/39.4 The calm check does not swallow the message (row 74)
+
+Once per thread, and the message is still handled. Live speech relies on the voice prompt.
+
+### 145/39.5 Notification buttons (row 75)
+
+No "Done" on a locked phone for a private item; "Not now" rings again in an hour.
+
+All five: not tested or tried.

@@ -256,3 +256,5 @@ settled `filed` with `forgotten`, stays searchable and ranks after other talks. 
 
 - **No guilt (145/37.1, T15):** late items read "Still open", never "overdue".
 - **Ending takes a tap (145/37.1, T21):** ending or retiring by voice shows "Yes, end it" and changes nothing until tapped.
+- **Spoken reminder moves (145/38.1, decided by proxy):** nothing moves until "Yes, move it" is tapped.
+- **Starting talks (145/38.2, decided by proxy):** off on a new install.
