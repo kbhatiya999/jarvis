@@ -27,6 +27,7 @@ import com.kbhatiya999.jarvis.core.memory.GeminiAccountCheck
 import com.kbhatiya999.jarvis.core.memory.GeminiDrive
 import com.kbhatiya999.jarvis.core.memory.GeminiDrive.Result
 import com.kbhatiya999.jarvis.core.memory.GeminiDrive.Step
+import com.kbhatiya999.jarvis.core.setup.RunPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -89,8 +90,11 @@ class GeminiAccountWatcher : AccessibilityService() {
         var auraNeoTappedAt = 0L
         var auraGoogleTappedAt = 0L
         var auraAccountTappedAt = 0L
-        var auraConsentTappedAt = 0L
         var auraSubmittedAt = 0L
+        /** T41: non-null while stopped at a consent screen waiting for the person to tap it. */
+        var auraWaitingConsent: String? = null
+        var auraConsentMessage: String? = null
+        var auraConsentSeen = false
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -171,7 +175,11 @@ class GeminiAccountWatcher : AccessibilityService() {
         if (now > r.until) { finish(r, timedOut = true); return }
         val root = rootInActiveWindow ?: return
         val pkg = root.packageName?.toString()
-        if (r.auraLogin && r.auraSubmittedAt != 0L && pkg == packageName && now - r.auraSubmittedAt >= 400L) {
+        val returnedFromAura = r.auraSubmittedAt != 0L || r.auraConsentSeen
+        val readingConsentPrompt = r.auraWaitingConsent != null && SignInStatus.message == r.auraConsentMessage
+        if (r.auraLogin && returnedFromAura && !readingConsentPrompt && pkg == packageName &&
+            (r.auraWaitingConsent != null || now - r.auraSubmittedAt >= 400L)
+        ) {
             r.results += Result(Step.AURA_SIGN_IN, true)
             finish(r, timedOut = false, silent = true)
             return
@@ -1132,40 +1140,87 @@ class GeminiAccountWatcher : AccessibilityService() {
         return null
     }
 
+    private fun findButtonByLabelIgnoreCase(root: AccessibilityNodeInfo, label: String): AccessibilityNodeInfo? {
+        fun walk(n: AccessibilityNodeInfo?, depth: Int): AccessibilityNodeInfo? {
+            if (n == null || depth > 60) return null
+            val cls = n.className?.toString().orEmpty()
+            if ((cls.endsWith("Button") || n.isClickable) && nodeText(n).equals(label, ignoreCase = true)) return n
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)?.let { return it }
+            return null
+        }
+        return walk(root, 0)
+    }
+
+    private fun findConsentActionButton(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        fun walk(n: AccessibilityNodeInfo?, depth: Int): AccessibilityNodeInfo? {
+            if (n == null || depth > 60) return null
+            if (n.className?.toString()?.endsWith("Button") == true) {
+                val t = nodeText(n)
+                if (t.isNotEmpty() && RunPolicy.isThirdPartyConsent(t)) return n
+            }
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)?.let { return it }
+            return null
+        }
+        return walk(root, 0)
+    }
+
+    private fun findGoogleConsentButton(root: AccessibilityNodeInfo): AccessibilityNodeInfo? =
+        findButtonByLabelIgnoreCase(root, "Continue")
+            ?: findButtonByLabelIgnoreCase(root, "Allow")
+            ?: findButtonByLabelIgnoreCase(root, "Accept")
+            ?: findConsentActionButton(root)
+
+    private fun pauseForConsent(r: Run, now: Long, kind: String, message: String) {
+        r.stepSince = now // T41: do not time out the step while waiting for the person to tap consent
+        r.auraConsentSeen = true
+        if (r.auraWaitingConsent == kind && SignInStatus.message == message) return
+        r.auraWaitingConsent = kind
+        r.auraConsentMessage = message
+        SignInStatus.message = message
+        JarvisLog.i("GeminiStep", "waiting for user to tap $kind consent")
+    }
+
+    private fun clearConsentWait(r: Run) {
+        val prev = r.auraConsentMessage ?: return
+        r.auraWaitingConsent = null
+        r.auraConsentMessage = null
+        if (SignInStatus.message == prev) SignInStatus.message = null
+    }
+
     private fun auraSignInStep(root: AccessibilityNodeInfo, r: Run, now: Long): Result? {
         val url = urlBar(root)?.lowercase()
         // Never attempt passwords, 2FA, or CAPTCHA: hand back cleanly to the user.
         if (byLabel(root) { "Enter your password" in it || "2-Step Verification" in it || "Verify it's you" in it || "Enter password" in it } != null) {
+            clearConsentWait(r)
             return Result(Step.AURA_SIGN_IN, false, "Google asked to verify your account; finish in Chrome")
         }
-        // 1) Auth0 Consent: Authorize App -> Accept
+        // 1) Auth0 Consent: stop and leave "Accept" to the person (T41).
         if (url?.contains("/consent") == true || byLabel(root) { it == "Authorize App" || it == "Decline" } != null) {
-            val accept = findButtonByLabel(root, "Accept") ?: return null
-            if (!isVisibleInWebView(root, accept)) return null
-            if (r.auraConsentTappedAt == 0L || now - r.auraConsentTappedAt > 4_000L) {
-                r.auraConsentTappedAt = now
-                r.auraSubmittedAt = now
-                JarvisLog.i("GeminiStep", "tapping Aura Accept consent")
-                press(accept)
-            }
+            pauseForConsent(
+                r, now,
+                kind = "auth0",
+                message = "Tap Accept in Chrome to allow Jarvis access to Aura. Set-up will carry on once the screen changes.",
+            )
             return null
         }
-        // 2) Google Sign-In account chooser / Continue
+        // 2) Google Sign-In consent (Continue / Allow / Accept / other consent button) and account chooser
         if (url?.contains("accounts.google.com") == true) {
+            val consentBtn = findGoogleConsentButton(root)
+            if (consentBtn != null) {
+                val raw = nodeText(consentBtn)
+                val label = if (raw.length in 1..30) "\"$raw\"" else "the consent button"
+                pauseForConsent(
+                    r, now,
+                    kind = "google",
+                    message = "Tap $label in Chrome to approve Google sign-in. Set-up will carry on once the screen changes.",
+                )
+                return null
+            }
             val want = r.expected?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
             if (want != null && byLabel(root) { want in it.lowercase() } != null) {
-                val cont = findButtonByLabel(root, "Continue") ?: findButtonByLabel(root, "Allow")
-                if (cont != null && isVisibleInWebView(root, cont)) {
-                    if (r.auraAccountTappedAt == 0L || now - r.auraAccountTappedAt > 4_000L) {
-                        r.auraAccountTappedAt = now
-                        r.auraSubmittedAt = now
-                        JarvisLog.i("GeminiStep", "tapping Google Continue for saved email")
-                        press(cont)
-                    }
-                    return null
-                }
                 val row = findClickableEmailNode(root, want)
                 if (row != null && isVisibleInWebView(root, row)) {
+                    clearConsentWait(r)
                     if (r.auraAccountTappedAt == 0L || now - r.auraAccountTappedAt > 3_500L) {
                         r.auraAccountTappedAt = now
                         r.auraSubmittedAt = now
@@ -1176,12 +1231,15 @@ class GeminiAccountWatcher : AccessibilityService() {
                 }
             }
             if (byLabel(root) { it == "Choose an account" } != null) {
+                clearConsentWait(r)
                 return Result(Step.AURA_SIGN_IN, false, "pick your Google account in Chrome")
             }
         }
-        // 3) Neo4j login: Continue with Google
+        // 3) Neo4j login: Continue with Google (identity-provider navigation, not consent)
         findButtonByLabel(root, "Continue with Google")?.let { googleBtn ->
+            if (RunPolicy.isThirdPartyConsent(nodeText(googleBtn))) return null
             if (!isVisibleInWebView(root, googleBtn)) return null
+            clearConsentWait(r)
             if (r.auraGoogleTappedAt == 0L || now - r.auraGoogleTappedAt > 3_500L) {
                 r.auraGoogleTappedAt = now
                 r.auraSubmittedAt = now
@@ -1190,9 +1248,11 @@ class GeminiAccountWatcher : AccessibilityService() {
             }
             return null
         }
-        // 4) Auth0 initial federation screen: Continue with Neo4j Aura
+        // 4) Auth0 initial federation screen: Continue with Neo4j Aura (identity-provider navigation, not consent)
         byLabel(root) { "Continue with Neo4j Aura" in it }?.let { neoBtn ->
+            if (RunPolicy.isThirdPartyConsent(nodeText(neoBtn))) return null
             if (!isVisibleInWebView(root, neoBtn)) return null
+            clearConsentWait(r)
             if (r.auraNeoTappedAt == 0L || now - r.auraNeoTappedAt > 3_500L) {
                 r.auraNeoTappedAt = now
                 JarvisLog.i("GeminiStep", "tapping Continue with Neo4j Aura")
@@ -1200,6 +1260,7 @@ class GeminiAccountWatcher : AccessibilityService() {
             }
             return null
         }
+        clearConsentWait(r)
         if (now - r.stepSince > 1_500L) nudgeTopWebView(root, r, now)
         return null
     }
@@ -1380,8 +1441,15 @@ class GeminiAccountWatcher : AccessibilityService() {
         val line = when {
             said.isNotBlank() && !timedOut -> said
             said.isNotBlank() -> "$said I stopped waiting for the rest."
-            timedOut -> if (r.auraLogin) "Could not reach Aura's sign-in screen in Chrome." else "I could not reach the Gemini screen, so I did nothing."
+            timedOut -> when {
+                r.auraLogin && r.auraWaitingConsent != null -> "Stopped waiting on the sign-in screen in Chrome. Finish there, or tap Sign in again."
+                r.auraLogin -> "Could not reach Aura's sign-in screen in Chrome."
+                else -> "I could not reach the Gemini screen, so I did nothing."
+            }
             else -> return
+        }
+        if (r.auraLogin && r.auraWaitingConsent != null) {
+            r.auraConsentMessage?.let { prev -> if (SignInStatus.message == prev) SignInStatus.message = line }
         }
         if (!r.auraLogin) memory.geminiHelperSaid(line)
         say(this, line)

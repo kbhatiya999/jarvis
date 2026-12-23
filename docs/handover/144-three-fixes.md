@@ -45,6 +45,13 @@ To-do [T22](../design-v2/todos.md#t22). Both review lists (the living world's Ha
 - The pop-up **Undo** names what it takes back and stays 20 seconds.
 - **Not tried on a phone.**
 
+### 144/4.1 Ask before pressing consent buttons
+
+To-do [T41](../design-v2/todos.md#t41).
+- `GeminiAccountWatcher.auraSignInStep` no longer presses Accept, Continue or Allow on a consent screen; it says what to tap and carries on when the screen changes. Picking the provider and the saved account is still automatic.
+- **Not done:** not tried on Chrome; if Chrome hides its address bar on Google's consent screen no prompt is shown (nothing is pressed).
+- **Not compiled, not tested.**
+
 ---
 
 ### Commits and to-dos
