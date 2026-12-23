@@ -20,7 +20,11 @@ deadlines already past were skipped; a fresh process in Payment mode fired due t
 
 ### 144/2.1 "Saved", "waiting" or "didn't catch that", truthfully
 
-> IN PROGRESS
+- Voice actions have a failure path (`failed`): "not found", an unreadable time, nothing changed or nothing heard reach the voice model
+  as an **error**, not as a success.
+- What only waits says so: quick capture, Waiting For, the Future log and a blocker are "kept on your phone", not "added".
+- The journal tool no longer offers a vault by voice (it was always refused).
+- **Not tried by voice or on a phone.**
 
 ### 144/3.1 Fix a wrong guess in a few seconds
 

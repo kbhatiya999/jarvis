@@ -169,6 +169,10 @@ These override anything above about unprompted talks.
 - In Payment mode a due item is held, not fired; when the mode ends it shows as missed. Alarms are still set in Payment mode, including after a restart, and the mode's own timer is set again too.
 - After a restart or an update: up to 15 minutes late still rings; older than that shows as missed. Alarms are set only after the first unlock.
 
+## What a voice action claims (`144/2.1`)
+
+- A change that did not happen is returned to the voice model as an error. Jarvis says "saved" only for something written; what only waits on the phone is called kept, not filed yet.
+
 ## Reminder card (`112/1.1`)
 
 A reminder notice also shows a card over the app in use, with one stored persona combo; combos take turns. No card in Payment mode, on a

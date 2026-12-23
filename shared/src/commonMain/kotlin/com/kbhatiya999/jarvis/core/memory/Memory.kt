@@ -1809,7 +1809,7 @@ class Memory internal constructor(
         dueAtStr: String,
         horizonStr: String = "",
         statusStr: String = "",
-        done: (String) -> Unit,) = voiceEditUseCase.voiceSetItemField(itemQuery, essentialStr, winStartStr, winEndStr, prepLeadStr, dueAtStr, horizonStr, statusStr, done)
+        failed: ((String) -> Unit)? = null, done: (String) -> Unit) = voiceEditUseCase.voiceSetItemField(itemQuery, essentialStr, winStartStr, winEndStr, prepLeadStr, dueAtStr, horizonStr, statusStr, failed, done)
 
     /**
      * Large Win #1 (Tiered inboxWall): Patches local phone caches immediately (`< 5 ms`), cancels stale alarms on deadline moves,
@@ -2103,23 +2103,23 @@ class Memory internal constructor(
     fun blockItem(id: String, title: String, blocker: String, done: (String) -> Unit = {}): Unit = nowActionUseCase.blockItem(id, title, blocker, done)
 
     /** <1s Rapid Capture directly into Capture / PhoneChange without waiting for consult_mind. */
-    fun quickCaptureAsync(text: String, source: Source = Source.VOICE, done: (String) -> Unit): Unit = nowActionUseCase.quickCaptureAsync(text, source, done)
+    fun quickCaptureAsync(text: String, source: Source = Source.VOICE, failed: ((String) -> Unit)? = null, done: (String) -> Unit): Unit = nowActionUseCase.quickCaptureAsync(text, source, failed, done)
 
     internal fun resolveVoiceCandidate(query: String): Candidate? = nowActionUseCase.resolveVoiceCandidate(query)
 
     internal fun resolvePlanningCandidate(query: String): Candidate? = nowActionUseCase.resolvePlanningCandidate(query)
 
     /** Unified voice execution of mark / working_on_it through the exact same EditWrites/PhoneEdits sink as text chat. */
-    fun voiceMark(itemQuery: String, outcome: String, what: String = "", done: (String) -> Unit): Unit = nowActionUseCase.voiceMark(itemQuery, outcome, what, done)
+    fun voiceMark(itemQuery: String, outcome: String, what: String = "", failed: ((String) -> Unit)? = null, done: (String) -> Unit): Unit = nowActionUseCase.voiceMark(itemQuery, outcome, what, failed, done)
 
     /** Unified voice reminder backed by :Want.next_nudge_at / PhoneChange + exact OS alarm delivery. */
-    fun voiceRemind(text: String, atLocal: String, aboutQuery: String? = null, dueKind: String? = null, done: (String) -> Unit): Unit = nowActionUseCase.voiceRemind(text, atLocal, aboutQuery, dueKind, done)
+    fun voiceRemind(text: String, atLocal: String, aboutQuery: String? = null, dueKind: String? = null, failed: ((String) -> Unit)? = null, done: (String) -> Unit): Unit = nowActionUseCase.voiceRemind(text, atLocal, aboutQuery, dueKind, failed, done)
 
     /** Unified voice deferral / postpone on :Want.next_nudge_at / PhoneChange. */
-    fun voicePostpone(itemQuery: String, untilLocal: String, reason: String? = null, done: (String) -> Unit): Unit = nowActionUseCase.voicePostpone(itemQuery, untilLocal, reason, done)
+    fun voicePostpone(itemQuery: String, untilLocal: String, reason: String? = null, failed: ((String) -> Unit)? = null, done: (String) -> Unit): Unit = nowActionUseCase.voicePostpone(itemQuery, untilLocal, reason, failed, done)
 
     /** Unified voice cancel reminder on :Want / PhoneChange. */
-    fun voiceCancelReminder(itemQuery: String, done: (String) -> Unit): Unit = nowActionUseCase.voiceCancelReminder(itemQuery, done)
+    fun voiceCancelReminder(itemQuery: String, failed: ((String) -> Unit)? = null, done: (String) -> Unit): Unit = nowActionUseCase.voiceCancelReminder(itemQuery, failed, done)
 
     /** Context-filtered GTD Next Actions text for Live Voice. */
     fun nextActionsText(context: String?): String = nowActionUseCase.nextActionsText(context)
@@ -2140,7 +2140,7 @@ class Memory internal constructor(
     suspend fun setHorizon(itemQueryOrId: String, horizon: String, band: String? = null, source: Source = Source.TEXT): EditNowResult = nowActionUseCase.setHorizon(itemQueryOrId, horizon, band, source)
 
     /** 42/2.3 Voice wrapper for [setHorizon] called by `Tools.SET_HORIZON`. */
-    fun voiceSetHorizon(itemQueryOrId: String, horizon: String, band: String? = null, done: (String) -> Unit): Unit = nowActionUseCase.voiceSetHorizon(itemQueryOrId, horizon, band, done)
+    fun voiceSetHorizon(itemQueryOrId: String, horizon: String, band: String? = null, failed: ((String) -> Unit)? = null, done: (String) -> Unit): Unit = nowActionUseCase.voiceSetHorizon(itemQueryOrId, horizon, band, failed, done)
 
     /** 47/2.1 Runs the idempotent `<KIND>-<num>` backfill across all existing `:Want` nodes when Neo4j is ready; returns total items newly assigned. */
     suspend fun backfillWantCodes(): Int = nowActionUseCase.backfillWantCodes()

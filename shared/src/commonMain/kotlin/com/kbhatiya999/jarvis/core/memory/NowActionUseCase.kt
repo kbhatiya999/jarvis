@@ -127,18 +127,18 @@ internal class NowActionUseCase(
             addToTray(msg, Source.TEXT, "blocker: $what", listOf("captured as Obstacle + BLOCKS for Gemini"), capId)
             recomputeView()
             schedulePhoneSend()
-            done("Blocked “$title” (“$what”).")
+            done("Marked “$title” as blocked (“$what”) on your phone, not filed yet.")
         }
     }
 
     /** <1s Rapid Capture directly into Capture / PhoneChange without waiting for consult_mind. */
-    fun quickCaptureAsync(text: String, source: Source = Source.VOICE, done: (String) -> Unit) {
+    fun quickCaptureAsync(text: String, source: Source = Source.VOICE, failed: ((String) -> Unit)? = null, done: (String) -> Unit) {
         val clean = text.trim()
-        if (clean.isEmpty()) return done("Nothing to capture.")
+        if (clean.isEmpty()) return (failed ?: done)("I didn’t catch that, so nothing was saved.")
         scope().launch {
             val id = capture(clean, source, true)
             addToTray(clean, source, "captured", listOf("quick capture"), id)
-            done("Captured: “${clean.take(80)}”.")
+            done("Kept on your phone, waiting to be filed: “${clean.take(80)}”.")
         }
     }
 
@@ -187,10 +187,11 @@ internal class NowActionUseCase(
     }
 
     /** Unified voice execution of mark / working_on_it through the exact same EditWrites/PhoneEdits sink as text chat. */
-    fun voiceMark(itemQuery: String, outcome: String, what: String = "", done: (String) -> Unit) {
+    fun voiceMark(itemQuery: String, outcome: String, what: String = "", failed: ((String) -> Unit)? = null, done: (String) -> Unit) {
+        val fail = failed ?: done
         val norm = outcome.trim().lowercase()
         val c = resolveVoiceCandidate(itemQuery)
-        if (c == null) return done("I could not find “$itemQuery” in memory. Say the item's full title or capture it first.")
+        if (c == null) return fail("I could not find “$itemQuery” in memory. Say the item's full title or capture it first.")
         scope().launch {
             val res = if (norm == "working" || norm == "working_on_it") {
                 val calls = listOf(toolCall(EditTools.WORKING, "id" to c.id, "note" to what.ifBlank { "working on it" }))
@@ -203,14 +204,15 @@ internal class NowActionUseCase(
                 EditNowResult(made.wrote, made.lines.joinToString(" "))
             }
             if (res.ok && norm == "done") recordActed(c.id, c.title)
-            done(res.text)
+            if (res.ok) done(res.text) else fail(res.text)
         }
     }
 
     /** Unified voice reminder backed by :Want.next_nudge_at / PhoneChange + exact OS alarm delivery. */
-    fun voiceRemind(text: String, atLocal: String, aboutQuery: String? = null, dueKind: String? = null, done: (String) -> Unit) {
+    fun voiceRemind(text: String, atLocal: String, aboutQuery: String? = null, dueKind: String? = null, failed: ((String) -> Unit)? = null, done: (String) -> Unit) {
+        val fail = failed ?: done
         val clean = text.trim()
-        if (clean.isEmpty()) return done("What should I remind you about?")
+        if (clean.isEmpty()) return fail("What should I remind you about?")
         val about = aboutQuery?.let(::resolveVoiceCandidate)
         val args = buildList {
             add("text" to clean)
@@ -223,14 +225,15 @@ internal class NowActionUseCase(
             val made = runLock.withLock {
                 applyCalls(listOf(toolCall(EditTools.REMIND, *args)), listOfNotNull(about), clean, Source.VOICE, currentWorkingSet())
             }
-            done(made.lines.joinToString(" "))
+            if (made.wrote) done(made.lines.joinToString(" ")) else fail(made.lines.joinToString(" "))
         }
     }
 
     /** Unified voice deferral / postpone on :Want.next_nudge_at / PhoneChange. */
-    fun voicePostpone(itemQuery: String, untilLocal: String, reason: String? = null, done: (String) -> Unit) {
+    fun voicePostpone(itemQuery: String, untilLocal: String, reason: String? = null, failed: ((String) -> Unit)? = null, done: (String) -> Unit) {
+        val fail = failed ?: done
         val c = resolveVoiceCandidate(itemQuery)
-            ?: return done("I could not find “$itemQuery” to move. Which item did you mean?")
+            ?: return fail("I could not find “$itemQuery” to move. Which item did you mean?")
         scope().launch {
             val made = runLock.withLock {
                 applyCalls(
@@ -241,19 +244,20 @@ internal class NowActionUseCase(
                     currentWorkingSet(),
                 )
             }
-            done(made.lines.joinToString(" "))
+            if (made.wrote) done(made.lines.joinToString(" ")) else fail(made.lines.joinToString(" "))
         }
     }
 
     /** Unified voice cancel reminder on :Want / PhoneChange. */
-    fun voiceCancelReminder(itemQuery: String, done: (String) -> Unit) {
+    fun voiceCancelReminder(itemQuery: String, failed: ((String) -> Unit)? = null, done: (String) -> Unit) {
+        val fail = failed ?: done
         val c = resolveVoiceCandidate(itemQuery)
-            ?: return done("I could not find “$itemQuery” to cancel its reminder.")
+            ?: return fail("I could not find “$itemQuery” to cancel its reminder.")
         scope().launch {
             val made = runLock.withLock {
                 applyCalls(listOf(toolCall(EditTools.CANCEL_TALK, "id" to c.id)), listOf(c), "", Source.VOICE, currentWorkingSet())
             }
-            done(made.lines.joinToString(" "))
+            if (made.wrote) done(made.lines.joinToString(" ")) else fail(made.lines.joinToString(" "))
         }
     }
 
@@ -287,7 +291,7 @@ internal class NowActionUseCase(
             changes.add(PhoneChange(SaidWords.newId(), now(), ChangeKind.NOTE, ChangeTarget(null, "waiting_for", text.take(120)), mapOf(PhoneChange.TEXT to msg), msg, "voice"))
             addToTray(msg, Source.VOICE, "waiting for", listOf("queued for GTD waiting_for"), id)
             recomputeView()
-            done("Added to Waiting For: $text$who.")
+            done("Kept on your phone for Waiting For, not filed yet: $text$who.")
         }
     }
 
@@ -302,7 +306,7 @@ internal class NowActionUseCase(
         scope().launch {
             val id = capture(msg, Source.VOICE, true)
             addToTray(msg, Source.VOICE, "future log", listOf("parked without fake dates"), id)
-            done("Parked in Future log: “${clean.take(80)}”.")
+            done("Kept on your phone for the Future log, not filed yet: “${clean.take(80)}”.")
         }
     }
 
@@ -525,10 +529,10 @@ internal class NowActionUseCase(
     }
 
     /** 42/2.3 Voice wrapper for [setHorizon] called by `Tools.SET_HORIZON`. */
-    fun voiceSetHorizon(itemQueryOrId: String, horizon: String, band: String? = null, done: (String) -> Unit) {
+    fun voiceSetHorizon(itemQueryOrId: String, horizon: String, band: String? = null, failed: ((String) -> Unit)? = null, done: (String) -> Unit) {
         scope().launch {
             val res = setHorizon(itemQueryOrId, horizon, band, Source.VOICE)
-            done(res.text)
+            if (res.ok) done(res.text) else (failed ?: done)(res.text)
         }
     }
 

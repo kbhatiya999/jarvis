@@ -69,8 +69,10 @@ internal class VoiceEditUseCase(
         dueAtStr: String,
         horizonStr: String = "",
         statusStr: String = "",
+        failed: ((String) -> Unit)? = null,
         done: (String) -> Unit,
     ) {
+        val fail = failed ?: done
         scope().launch {
             val active = resolveActiveAttention()
             val q = itemQuery.trim()
@@ -83,36 +85,36 @@ internal class VoiceEditUseCase(
             } else null
             val targetId = match?.id ?: active?.itemId
             if (targetId.isNullOrBlank()) {
-                done("Could not match item \"$itemQuery\"; ask which item they meant.")
+                fail("Could not match item \"$itemQuery\"; ask which item they meant.")
                 return@launch
             }
             val ess = when (essentialStr.trim().lowercase()) {
                 "true", "yes", "essential" -> true
                 "false", "no", "flexible" -> false
                 "" -> null
-                else -> { done("Invalid essential value \"$essentialStr\" (use true or false)."); return@launch }
+                else -> { fail("Invalid essential value \"$essentialStr\" (use true or false)."); return@launch }
             }
             val wsMin = if (winStartStr.isBlank()) null else DirectKnob.parseTimeMin(winStartStr) ?: run {
-                done("Could not parse win_start \"$winStartStr\" (use HH:MM)."); return@launch
+                fail("Could not parse win_start \"$winStartStr\" (use HH:MM)."); return@launch
             }
             val weMin = if (winEndStr.isBlank()) null else DirectKnob.parseTimeMin(winEndStr) ?: run {
-                done("Could not parse win_end \"$winEndStr\" (use HH:MM)."); return@launch
+                fail("Could not parse win_end \"$winEndStr\" (use HH:MM)."); return@launch
             }
             val prep = if (prepLeadStr.isBlank()) null else prepLeadStr.trim().toIntOrNull()?.coerceAtLeast(0) ?: run {
-                done("Invalid prep_lead_min \"$prepLeadStr\"."); return@launch
+                fail("Invalid prep_lead_min \"$prepLeadStr\"."); return@launch
             }
             val c = clock()
             val at = now()
             val dueMs = if (dueAtStr.isBlank()) null else DirectKnob.parseDueMs(dueAtStr, c, at) ?: run {
-                done("Could not parse due_at \"$dueAtStr\" (use YYYY-MM-DDTHH:MM)."); return@launch
+                fail("Could not parse due_at \"$dueAtStr\" (use YYYY-MM-DDTHH:MM)."); return@launch
             }
             val hzNorm = horizonStr.trim().lowercase()
             val horizonVal = if (hzNorm.isEmpty()) null else hzNorm.takeIf { it in TieredWall.ALLOWED_HORIZONS } ?: run {
-                done("Invalid horizon \"$horizonStr\" (use today, week, month, or future)."); return@launch
+                fail("Invalid horizon \"$horizonStr\" (use today, week, month, or future)."); return@launch
             }
             val stNorm = statusStr.trim().lowercase()
             val statusVal = if (stNorm.isEmpty()) null else stNorm.takeIf { it in TieredWall.ALLOWED_STATUSES } ?: run {
-                done("Invalid status \"$statusStr\" (use done, active, or waiting)."); return@launch
+                fail("Invalid status \"$statusStr\" (use done, active, or waiting)."); return@launch
             }
             val (autoNextNudge, clearWinEnd, autoHorizon) = if (dueMs != null) {
                 DirectKnob.dueMoveCleanup(dueMs, c, at)
@@ -133,7 +135,7 @@ internal class VoiceEditUseCase(
             ).joinToString(", ")
             val spec = DirectKnob.Spec(ess, wsMin, weMin, prep, dueMs, autoNextNudge, clearWinEnd, effectiveHorizon, statusVal, summary)
             if (!spec.hasAny) {
-                done("No field change supplied; ask for the exact value.")
+                fail("No field change supplied; ask for the exact value.")
                 return@launch
             }
             val pacerKey = if (active != null && active.itemId == targetId) active.key else null
