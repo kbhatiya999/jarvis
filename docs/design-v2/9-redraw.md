@@ -1,26 +1,26 @@
-# One screen that redraws itself (round 4, 2026-12-24)
+# One screen that redraws itself (round 5, 2026-12-24)
 
-[Pictures](9-redraw-mockups.html), invented data. The redrawing screen is accepted by proxy (ADR-031); the persona moments (ADR-032, ADR-034) are not yet judged. Nothing is built.
+[Pictures](9-redraw-mockups.html), invented data. Screen accepted by proxy (ADR-031); persona moments and the plan steps not yet judged. Build status is in the to-dos.
 
 ## The screen
 
 - **Top: reading.** One line saying why it changed, one sentence, then the content as type and space.
 - **Bottom: thumb.** At most one green action, two or three ready replies, then the bar.
 - **The bar never moves:** My day (always returns there), the box, the talk circle, and **Everything** (today's Show all).
-- **Listening** is a word at the top, always visible; a tap stops it, another starts it. It replaces the second circle. Quiet and Payment mode stay in Settings and Everything.
+- **Listening**, a word at the top: tap to stop or start. It replaces the second circle.
 
 | Shape | Used for |
 |---|---|
 | day | morning, after "swamped" |
 | list | what you said, bills, hand over |
 | choice | when to bring back, what to move, a question |
-| steps | a plan, one step at a time (not drawn yet) |
+| steps | a plan, one step at a time (part 9, not yet judged) |
 
 ## Catalogue (A2UI-shaped)
 
 [A2UI 1.0](https://a2ui.org/specification/v1.0-a2ui/) message names (`createSurface`, `updateComponents`, `updateDataModel`, `deleteSurface`, `action`), our own catalogue `jarvis/1`, our own Compose code, no library yet.
 
-Components: `Why`, `Say`, `DayLine`, `Quote`, `Choice`, `Step`, `Do` (at most one, green), `Quiet`, `Reply` (at most three), `Did` (with Undo).
+`Why`, `Say`, `DayLine`, `Quote`, `Choice`, `Step`, `Do` (at most one, green), `Quiet`, `Reply` (at most three), `Did` (with Undo).
 
 ## Rules or model
 
@@ -36,8 +36,6 @@ At most one card, three day lines and two quiet doors. The open total is never s
 2. **Day lines:** timed things today, then other things due or late, then people who are late answering. More than three: "and 4 more today".
 3. **Doors:** questions (if not the card), then things to hand over, when above zero.
 
-T101 changes `NextStep` to this order.
-
 ## Hand over, questions, Gemini warnings
 
 Hand over is a list on this screen; questions are a choice, one at a time (Answer in Gemini, Take it back, Not sure). A Gemini warning becomes the card only when something of yours cannot work.
@@ -52,24 +50,21 @@ With one switch, **Fan extras** (off at first), a persona appears in three place
 - something done: tick, picture, one stored line, silent;
 - **Fan corner**, opened from Everything: pictures, clips, sounds, sources.
 
-No model call. Not on a locked screen, in Payment mode, a call, Do Not Disturb or quiet time, nor for private items. Packs, import, Sources and the Persona Studio stay; a pack's colours go unused.
+No model call. Not on a locked screen, in Payment mode, a call, Do Not Disturb or quiet time, nor for private items. Packs, import, Sources and Persona Studio stay.
 
-## Full-screen views (ADR-034)
+## Full-screen views (ADR-034, ADR-035)
 
-| View | When | How often |
-|---|---|---|
-| Due reminder | its time comes | once each; 3 a day, 30 minutes apart |
-| Urgent | important, bill or medicine, due | once, again after 10 minutes; uncapped |
-| Finished | you finish a project or a full-screen reminder | once a day |
-| Asked for | voice or Fan corner | whenever you ask |
+Due reminder on a locked phone: full screen. Urgent while in use: small card and buzz, full screen after you finish, ringing if time is nearly up. Finished: full screen for big things only. At most two take-overs a day (three at the very most), not counting asked-for ones; then plain reminders. Never over a call, driving, paying, or an unknown front app.
 
-Over the cap or blocked: the plain card or notification.
+Locked uses a full-screen notification ([limits](https://source.android.com/docs/core/permissions/fsi-limits)); in use Android shows only a heads-up ([guide](https://developer.android.com/develop/ui/views/notifications/time-sensitive)), so we draw an overlay. Close and Back always leave.
 
-- **Locked:** a full-screen notification opens our own screen. It needs Android's permission, on by default since Android 14 outside Play's rules, and you can revoke it; then Android shows a heads-up ([limits](https://source.android.com/docs/core/permissions/fsi-limits)).
-- **In use:** Android shows only a heads-up for such a notice ([guide](https://developer.android.com/develop/ui/views/notifications/time-sensitive)), so we draw an overlay ("Show over other apps"). Apps can [hide overlays](https://developer.android.com/privacy-and-security/risks/tapjacking).
-- **Leaving:** Close, Back, or by itself after 20 seconds (60 locked). Nothing is completed by closing.
-- **Blocked:** Fan extras off, permission missing, Payment mode, call, Do Not Disturb, car mode, media playing, payment app in front, front app unknown, private item. Locked and private reads "Important reminder".
-- **Limits:** the front app is known only with accessibility on. Driving without car mode cannot be detected.
+## Clips and songs
+
+**Clips** surprise at a big finish (1 in 2) or the day's first open (1 in 4), once a day at most, inside the limit above; also when asked. Each plays once before any repeats. Never after bad news or anything you just said, when something is urgent, on a locked screen or over another app. **Not today** ends them for the day. Muted with captions until tapped, unless you allow sound.
+
+**Songs**: Relax and Motivate, from two folders you choose; offered when swamped; never start alone; play on with the screen off.
+
+**Today:** packs take `.mp4` clips (40 MB) and `.ogg` sound, with source and licence, no captions; folders also take mp3, m4a, wav; no background player. Your own media never goes into a release (T121).
 
 ## Cost and offline
 
@@ -82,4 +77,4 @@ Estimates: taps and search cost no call; typed free words one call (about 1,500 
 
 ## Build steps
 
-T101–T120, with their order, are in [todos.md](todos.md#redraw).
+T101–T126, with their order, are in [todos.md](todos.md#redraw).

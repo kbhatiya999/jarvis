@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Jarvis: one screen that redraws itself (round 4)</title>
+<title>Jarvis: one screen that redraws itself (round 5)</title>
 <style>
 .phone,.phone.light{--ink:#23211e;--soft:#48443e;--faint:#635e56;--line:#00000017;--edge:#00000070;--go:#1d6f45;--goink:#fff;--care:#8f5200;--bg:#faf7f2;--card:#ffffff}
 body:has(#dk:checked) .phone:not(.light),.phone.dark{--ink:#f1ede6;--soft:#d9d4cb;--faint:#b8b2a8;--line:#ffffff1c;--edge:#ffffff70;--go:#8fd6a8;--goink:#0a2214;--care:#eeb567;--bg:#171614;--card:#24221f}
@@ -104,6 +104,18 @@ figure figcaption{color:var(--psoft);font-size:13px;margin-bottom:8px;letter-spa
 .full .acts{justify-content:flex-end;gap:22px;margin-top:14px}
 .full .stage svg.tick{width:72px;height:72px;position:absolute;top:80px;left:28px;margin:0}
 .full .close{display:flex;justify-content:flex-end}
+/* clips and songs */
+.full .stage .cc{position:absolute;left:16px;right:16px;bottom:16px;background:var(--card);color:var(--ink);border-radius:12px;padding:10px 14px;font-size:17px;text-align:center}
+.full .stage .play{position:absolute;top:36px;right:20px;font-size:14px;color:var(--ink);border:1px solid var(--edge);border-radius:99px;padding:6px 12px;background:var(--card)}
+.tabs{display:flex;gap:24px;font-size:17px;margin-top:20px}
+.tabs b{border-bottom:3px solid var(--go);padding-bottom:6px}
+.tabs span{color:var(--faint)}
+.player{display:flex;justify-content:flex-end;align-items:center;gap:26px;padding:12px 0 6px}
+.player .go{width:76px;height:76px;padding:0;display:grid;place-content:center;font-size:17px}
+/* a plan, one step at a time */
+.dots{display:flex;gap:8px;margin-top:28px}
+.dots i{height:4px;flex:1;border-radius:2px;background:var(--line)}
+.dots i.was{background:var(--go)}.dots i.now{background:var(--ink)}
 /* another app, and the reminder card over it */
 .other{padding:36px 24px}
 .other i{display:block;height:12px;border-radius:6px;background:var(--line);margin:18px 0}
@@ -131,7 +143,7 @@ figure figcaption{color:var(--psoft);font-size:13px;margin-bottom:8px;letter-spa
 </svg>
 
 <h1>One screen that redraws itself</h1>
-<p class="note">Round 4. Everything here is invented. One plain look of the app’s own, in light and dark, with nothing behind the words. The word <b>Listening</b> is always at the top; tap it to stop. <b>My day</b> (bottom left) and the <b>box with the talk circle</b> never move. Green means “do this”, amber means “careful”. A persona, if you want one, shows up only in the moments in parts 6 and 7.</p>
+<p class="note">Round 5. Everything here is invented. One plain look of the app’s own, in light and dark, with nothing behind the words. The word <b>Listening</b> is always at the top; tap it to stop. <b>My day</b> (bottom left) and the <b>box with the talk circle</b> never move. Green means “do this”, amber means “careful”. A persona, if you want one, shows up only in the moments in parts 6 to 8.</p>
 <div class="toggle"><label><input type="radio" name="look" checked>Light</label><label><input type="radio" name="look" id="dk">Dark</label></div>
 
 
@@ -460,7 +472,7 @@ figure figcaption{color:var(--psoft);font-size:13px;margin-bottom:8px;letter-spa
 <div class="row">
 <figure><figcaption>A due reminder · locked phone</figcaption>
 <div class="phone full"><div class="stage"><span class="label">9:35</span><svg viewBox="0 0 64 64" aria-label="stand-in figure"><use href="#standin"/></svg></div><div class="panel"><span class="label">Reminder · now</span><p class="say">Leave for the dentist</p><p class="sub">He is expecting you at 10:00.</p><div class="acts"><span class="quiet">Close</span><span class="quiet">Not now</span><span class="go">Done</span></div></div></div></figure>
-<figure><figcaption>Urgent · over another app</figcaption>
+<figure><figcaption>Urgent · after the small card, or time nearly up</figcaption>
 <div class="phone full"><div class="stage"><span class="label">Over another app</span><svg viewBox="0 0 64 64" aria-label="stand-in figure"><use href="#standin"/></svg></div><div class="panel"><span class="care">Do not miss · due by 6 pm today</span><p class="say">Pay the electricity bill, 1,840</p><div class="acts"><span class="quiet">Play</span><span class="quiet">Close</span><span class="quiet">Not now</span><span class="go">I paid it</span></div></div></div></figure>
 <figure><figcaption>Something finished</figcaption>
 <div class="phone full"><div class="stage"><span class="label">You tapped Done</span><svg class="tick" viewBox="0 0 64 64" aria-label="done"><path d="M10 34l15 15 29-32"/></svg><svg viewBox="0 0 64 64" aria-label="stand-in figure"><use href="#standin"/></svg></div><div class="panel"><p class="say">The kitchen repair is finished.</p><p class="sub">“That one is behind you.”<br><span class="label">Jarvis coach line, not a quote</span></p><div class="acts"><span class="quiet">Undo</span><span class="go">Close</span></div></div></div></figure>
@@ -468,6 +480,57 @@ figure figcaption{color:var(--psoft);font-size:13px;margin-bottom:8px;letter-spa
 <div class="phone full"><div class="stage"><span class="label">“Fill the screen”</span><svg viewBox="0 0 64 64" aria-label="stand-in figure"><use href="#standin"/></svg></div><div class="panel"><p class="label">Picture · where it comes from ›</p><div class="acts"><span class="quiet">Play sound</span><span class="quiet">Next</span><span class="go">Close</span></div></div></div></figure>
 <figure><figcaption>Private and locked · always plain</figcaption>
 <div class="phone full"><div class="stage" style="background:none;justify-content:center"><p class="say" style="font-size:44px">9:35</p></div><div class="panel"><p class="say">Important reminder</p><p class="sub">Unlock to see it.</p><div class="acts"><span class="quiet">Close</span><span class="quiet">Not now</span><span class="go">Unlock</span></div></div></div></figure>
+</div>
+
+<h2>8 · Clips and songs</h2>
+<p class="note">With <b>Fan extras</b> on. A surprise clip comes at most once a day, never over another app or the locked screen, and never after bad news. It is silent with captions until you tap. Songs start only when you press play. Clips and songs are your own files.</p>
+<div class="row">
+<figure><figcaption>A big finish</figcaption>
+<div class="phone full"><div class="stage"><span class="label">You finished a project</span><span class="play">Muted · tap for sound</span><svg viewBox="0 0 64 64" aria-label="stand-in for a video clip"><use href="#standin"/></svg><p class="cc">(the clip’s own words, as captions)</p></div><div class="panel"><p class="say">The kitchen repair is done.</p><p class="label">Clip from your files · where it comes from ›</p><div class="acts"><span class="quiet">Not today</span><span class="quiet">Again</span><span class="go">Close</span></div></div></div></figure>
+<figure><figcaption>A morning, now and then</figcaption>
+<div class="phone full"><div class="stage"><span class="label">First open today</span><span class="play">Muted · tap for sound</span><svg viewBox="0 0 64 64" aria-label="stand-in for a video clip"><use href="#standin"/></svg><p class="cc">(the clip’s own words, as captions)</p></div><div class="panel"><p class="say">Good morning.</p><p class="label">Clip from your files · where it comes from ›</p><div class="acts"><span class="quiet">Not today</span><span class="quiet">Again</span><span class="go">Start my day</span></div></div></div></figure>
+<figure><figcaption>Swamped · music offered, not started</figcaption>
+<div class="phone">
+<div class="page"><div class="why">Moved, as you asked<span class="ear">● Listening</span></div>
+<svg class="tick" viewBox="0 0 64 64" aria-label="done"><path d="M10 34l15 15 29-32"/></svg>
+<p class="say">That is enough for today.</p><div class="undo"><u>Undo</u></div><div class="push"></div>
+<ul class="replies"><li>Play something calm</li></ul></div>
+<div class="bar"><div class="home here"><b>●</b>My day</div><div class="box">Say or type…</div><div class="talk"><i></i></div><div class="all">Everything</div></div></div></figure>
+<figure><figcaption>Songs · you pressed play</figcaption>
+<div class="phone">
+<div class="page"><div class="why">From your Relax folder<span class="ear">● Listening</span></div>
+<p class="say">Songs</p><div class="tabs"><b>Relax</b><span>Motivate</span></div>
+<ul class="rows"><li>Evening air</li><li>Slow river</li><li>Open window</li></ul><div class="push"></div>
+<p class="label" style="text-align:right">Evening air · stops after 30 minutes</p>
+<div class="player"><span class="quiet">Stop</span><span class="quiet">Next</span><span class="go">Pause</span></div></div>
+<div class="bar"><div class="home"><b>‹</b>My day</div><div class="box">Say or type…</div><div class="talk"><i></i></div><div class="all">Everything</div></div></div></figure>
+<figure><figcaption>Screen locked · still playing</figcaption>
+<div class="phone full"><div class="stage" style="background:none;justify-content:center"><p class="say" style="font-size:44px">21:10</p></div>
+<div class="panel" style="background:var(--card);margin:0 14px 60px;border-radius:20px"><span class="label">Jarvis · Relax</span><p class="say" style="font-size:24px">Evening air</p><div class="player"><span class="quiet">Stop</span><span class="quiet">Next</span><span class="go">Pause</span></div></div></div></figure>
+</div>
+
+<h2>9 · A plan, one step at a time</h2>
+<p class="note">You see one step and how many there are. Stop whenever you like; it keeps your place.</p>
+<div class="row">
+<figure><figcaption>A step</figcaption>
+<div class="phone">
+<div class="page"><div class="why">You asked for a plan<span class="ear">● Listening</span></div>
+<p class="sub" style="margin-top:36px">Renew the passport</p>
+<div class="dots" aria-label="step 2 of 4"><i class="was"></i><i class="now"></i><i class=""></i><i class=""></i></div><p class="label" style="margin-top:10px">Step 2 of 4</p>
+<p class="say">Get two photos taken.</p><p class="sub">The shop near the market does them in ten minutes.</p><div class="push"></div>
+<div class="one"><div class="acts" style="justify-content:flex-end"><span class="quiet">Back</span><span class="quiet">Not now</span><span class="go">Done, next</span></div></div>
+<ul class="replies"><li>Show all four steps</li></ul></div>
+<div class="bar"><div class="home"><b>‹</b>My day</div><div class="box">Say or type…</div><div class="talk"><i></i></div><div class="all">Everything</div></div></div></figure>
+
+<figure><figcaption>Back another day</figcaption>
+<div class="phone">
+<div class="page"><div class="why">You left this at step 3<span class="ear">● Listening</span></div>
+<p class="sub" style="margin-top:36px">Renew the passport</p>
+<div class="dots" aria-label="step 3 of 4"><i class="was"></i><i class="was"></i><i class="now"></i><i class=""></i></div><p class="label" style="margin-top:10px">Step 3 of 4</p>
+<p class="say">Fill in the form online.</p><p class="sub">Steps 1 and 2 are done. Keep the photos beside you.</p><div class="push"></div>
+<div class="one"><div class="acts" style="justify-content:flex-end"><span class="quiet">Back</span><span class="quiet">Stop this plan</span><span class="go">Done, next</span></div></div>
+<ul class="replies"><li>This is taking too long</li></ul></div>
+<div class="bar"><div class="home"><b>‹</b>My day</div><div class="box">Say or type…</div><div class="talk"><i></i></div><div class="all">Everything</div></div></div></figure>
 </div>
 
 <h2>Unfolded · the morning</h2>

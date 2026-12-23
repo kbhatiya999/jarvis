@@ -1180,7 +1180,7 @@ From [9-redraw.md](9-redraw.md) and its [pictures](9-redraw-mockups.html). It bu
 that changes shape. The `human` agent said "yes, have it built" (by proxy). Each screen change updates `docs/ui-design/requirements.md`
 in the same commit. Proofs that need a test run or an install wait for T3.8.
 
-**Build order:** T101, T112, T113, T102, T104, T103, T105, T107, T106, T108, T109, T110, T111, then T114, T116, T115, T117, T118, T119, T120. One at a time where they share a file.
+**Build order:** T121 before any release. Then T101, T112, T113, T102, T104, T103, T105, T107, T106, T108, T109, T110, T111, then T114, T116, T115, T117, T118, T119, T120, T122, T123, T124, T125, T126. One at a time where they share a file.
 
 <a id="t101"></a>
 **T101 · One description of the screen, and one rule for what leads** · M · F12, F16
@@ -1268,9 +1268,9 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 **T110 · A plan shown one step at a time** · M · W4
 - Status: not built: it has to be drawn and judged by the human agent first.
 - Human: yes (design, round 1; the round 2 changes not yet judged)
-- Also: not yet drawn or judged.
+- Also: drawn, not yet judged.
 - **You notice:** one step, how many there are, and Next.
-- Do: the steps shape; draw it and have the `human` agent judge it before building.
+- Do: the steps shape; drawn in part 9 of the mockups; have the `human` agent judge it before building.
 - Done when: "I could follow it."
 - Proof: stop halfway and come back. After: T109.
 
@@ -1343,7 +1343,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 - Human: not judged yet.
 - Also: the front app is known only through the accessibility service (`AppWatcher.kt`); driving without car mode or Do Not Disturb cannot be known.
 - **You notice:** nothing yet.
-- Do: one decision in `domain` with its reason, asked when the view is about to show: Fan extras on; not Payment mode, call, Do Not Disturb, car mode, media playing or a private item; over another app only when the app in front is known and is not a payment app (apps answering `upi://pay`, plus ones you pick); counts per day. Unknown means plain.
+- Do: one decision in `domain` with its reason, asked when the view is about to show: Fan extras on; not Payment mode, call, Do Not Disturb, car mode, media playing or a private item; over another app only when the app in front is known and is not a payment app (apps answering `upi://pay`, plus ones you pick); at most two take-overs a day (three at the very most), not counting ones you ask for (ADR-035). Unknown means plain.
 - Done when: "It never popped up where it should not."
 - Proof: a case for each reason, the caps, and "cannot tell". After: T113.
 
@@ -1353,7 +1353,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 - Human: not judged yet.
 - Also: Android shows only a heads-up notification for a full-screen notice while the phone is in use, hence the two ways; banking apps may hide overlays.
 - **You notice:** a large picture, the reminder, and Done, Not now, Close under your right thumb.
-- Do: locked or screen off: redesign `FullScreenPersonaAlertActivity` in the app's look, posted by `AndroidProactive.kt` only if `canUseFullScreenIntent()`; unlocked: a full-screen overlay window beside `ReminderCard.kt` (needs "Show over other apps"; a lock screen cannot be covered this way). Back and Close leave; it leaves by itself; taps are ignored for the first half second; closing completes nothing. Missing permission: plain card.
+- Do: locked or screen off: redesign `FullScreenPersonaAlertActivity` in the app's look, posted by `AndroidProactive.kt` only if `canUseFullScreenIntent()`; unlocked and urgent: a small card with a buzz first, full screen only after you finish, ringing if time is nearly up (ADR-035); it is a full-screen overlay window beside `ReminderCard.kt` (needs "Show over other apps"; a lock screen cannot be covered this way). Back and Close leave; it leaves by itself; taps are ignored for the first half second; closing completes nothing. Missing permission: plain card.
 - Done when: "I could always get out."
 - Proof: locked, unlocked, private, each permission off, Back, time-out, over a payment app. After: T114, T118.
 
@@ -1362,9 +1362,65 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 - Status: not started.
 - Human: not judged yet.
 - **You notice:** a full screen with a tick when something big is finished, and one you call up yourself.
-- Do: finished: after your own Done on a project or on a full-screen reminder; at most once a day; unlocked only. Asked: by voice or from the Fan corner; stays until Close.
+- Do: finished: big things only, after your own Done, leaving by itself; an ordinary tick stays small; unlocked only. Asked: by voice or from the Fan corner; stays until Close.
 - Done when: "It came when I wanted it."
 - Proof: asked twice; second finish the same day; extras off. After: T116, T119.
+
+<a id="t121"></a>
+**T121 · A public release never carries your own media** · S · owner: yes · public repo and releases
+- Status: not started.
+- Human: not judged yet.
+- Also: not checked: whether an already published release contains them.
+- **You notice:** nothing.
+- Do: release builds leave out `assets/personas/local/` (any build on a machine that has it packages it, though git ignores it); `scripts/release-check.sh` fails if a persona file other than the bundled pack is in the APK. Check the bundled `mj.zip` pictures and speech are really free to share, or replace them with original material.
+- Done when: "Nothing of mine is in the public download."
+- Proof: list the files inside a release APK. After: none.
+
+<a id="t122"></a>
+**T122 · Clips bring their captions** · M · ADR-032, ADR-034, ADR-035
+- Status: not started.
+- Human: not judged yet.
+- **You notice:** words under a silent clip.
+- Do: the pack format gets an optional captions file (`.vtt`) per clip and sound (`ManifestParser.kt`, `PackValidator.kt`, `SafPackInstaller.kt`, the Persona Studio export); pack import stays in the Fan corner. Captions are the clip's own words with its source; anything Jarvis adds is labelled "Jarvis coach line". No cloned voice, no lip-sync.
+- Done when: "I understood it without sound."
+- Proof: a pack with and without captions; old packs still install. After: T116.
+
+<a id="t123"></a>
+**T123 · When a clip may surprise you** · M · ADR-032, ADR-034, ADR-035
+- Status: not started.
+- Human: not judged yet.
+- **You notice:** now and then a clip you did not expect.
+- Do: in `domain`, on top of T118: moments are a big finish (1 time in 2), the first open of the day (1 in 4) and asking; at most one surprise a day, counted in the two take-overs; every clip once before any repeats; no surprise when something is late or urgent, within 10 minutes of a reminder, right after anything you said, or after **Not today**. Never on a locked screen or over another app. The phone cannot tell good news from bad, so only finishing and mornings can surprise.
+- Done when: "It surprised me and never at a bad moment."
+- Proof: a fixed random seed: caps, no repeats, each block. After: T118, T122.
+
+<a id="t124"></a>
+**T124 · The clip view** · M · ADR-032, ADR-034, ADR-035
+- Status: not started.
+- Human: not judged yet.
+- **You notice:** the clip full screen, silent with captions; tap for sound.
+- Do: ExoPlayer (already in the app), once through, **Close**, **Again**, **Not today**, source link; one setting "Clips with sound", off; even when on, silent if the ringer is silent or in quiet hours; audio focus.
+- Done when: "It never blurted out."
+- Proof: silent ringer, headphones, call arriving, missing file. After: T123.
+
+<a id="t125"></a>
+**T125 · Songs to relax or to get going** · L · owner: phone · ADR-032, ADR-034, ADR-035
+- Status: not started.
+- Human: not judged yet.
+- Also: check on the phone that a song does not wake the always-listening word.
+- **You notice:** two lists, play and pause under your thumb, still playing with the screen off.
+- Do: you pick a Relax folder and a Motivate folder (the folder picker `PersonaAudioVault` already uses; mp3, ogg, wav, m4a); Media3 `MediaSessionService` with a media-playback foreground service for notification, lock screen and headphone buttons; offered after "I'm swamped", from the Fan corner and by voice; never starts by itself; pauses for calls and while Jarvis talks or hears you, stops in Payment mode, when headphones are pulled out, and after 30 minutes.
+- Done when: "I pressed play and could stop it at once."
+- Proof: screen off, call, headphones out, Payment mode, empty folder. After: T116.
+
+<a id="t126"></a>
+**T126 · A little calm music that comes with the app** · S · owner: decide · ADR-032, ADR-034, ADR-035
+- Status: not started.
+- Human: not judged yet.
+- **You notice:** something plays even before you add your own.
+- Do: two or three original or openly licensed tracks (CC0 or CC BY), each with source and licence in Sources; nothing copyrighted.
+- Done when: "There was something to play on day one."
+- Proof: licence and source checked for each. After: T121, T125.
 
 ---
 
