@@ -130,7 +130,12 @@ fun LivingShell(vm: JarvisViewModel) {
             }
             override fun open(route: LivingRoute) {
                 val from = LivingRoute.of(routeKey)
-                backKeys = if (route.isPage) (backKeys.split('|').filter { it.isNotEmpty() } + from.key).takeLast(8).joinToString("|") else ""
+                // T79a one history for every screen, so Back returns to the one you came from
+                backKeys = when {
+                    route == LivingRoute.Home -> ""
+                    route.key == from.key -> backKeys
+                    else -> (backKeys.split('|').filter { it.isNotEmpty() } + from.key).takeLast(8).joinToString("|")
+                }
                 if (from.workspace == route.workspace) { routeKey = route.key; return }
                 scope.launch {
                     reveal.play(RevealKind.SWITCH, speed, LivingLines.switchTo(look, route.workspace), LivingLines.cueFor(route.workspace), still) { routeKey = route.key }
@@ -139,7 +144,7 @@ fun LivingShell(vm: JarvisViewModel) {
             override fun back() {
                 val stack = backKeys.split('|').filter { it.isNotEmpty() }
                 backKeys = stack.dropLast(1).joinToString("|")
-                routeKey = stack.lastOrNull() ?: LivingRoute.of(LivingRoute.of(routeKey).workspace).key
+                routeKey = stack.lastOrNull() ?: LivingRoute.Home.key
             }
             override fun done(row: TaskRow) {
                 val outcome = actions.done(row.id)
@@ -195,7 +200,7 @@ fun LivingShell(vm: JarvisViewModel) {
             else -> LivingRoute.Home
         }
         vm.paraFocus = null
-        backKeys = ""
+        backKeys = if (target == LivingRoute.Home) "" else if (target.key == routeKey) backKeys else (backKeys.split('|').filter { it.isNotEmpty() } + routeKey).takeLast(8).joinToString("|")
         routeKey = target.key
         vm.go(null)
     }
@@ -288,12 +293,10 @@ fun LivingShell(vm: JarvisViewModel) {
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         reveal.play(RevealKind.OPEN, speed, LivingLines.greeting(look, hour), Cue.GREETING, still)
     }
-    // 91/2.2 bare: with no tabs, Back from another screen comes home to the Coach home screen
-    val homeOnBack = BARE && !route.isPage && route != LivingRoute.Home
-    BackHandler(enabled = peeking || route.isPage || captureOpen || queueOpen || sourcesOpen || settingsOpen || homeOnBack) {
+    // T79b the phone's Back and the circle's do the same: a sheet or panel closes first, then the screen you came from; only the first screen leaves the app
+    BackHandler(enabled = peeking || captureOpen || queueOpen || sourcesOpen || settingsOpen || route != LivingRoute.Home) {
         when {
             peeking -> peeking = false; settingsOpen -> settingsOpen = false; sourcesOpen -> sourcesOpen = false; captureOpen -> captureOpen = false; queueOpen -> queueOpen = false
-            homeOnBack -> { backKeys = ""; routeKey = LivingRoute.Home.key }
             else -> host.back()
         }
     }
@@ -445,12 +448,13 @@ fun LivingShell(vm: JarvisViewModel) {
                         onShowAll = { panelOpen = true },
                         onBack = {
                             // 92/1.3 the screen steps back first (Week → Day, another day → today), then the shell: a page → its screen → Today
-                            if (orbScreen.back?.invoke() != true) {
-                                val now = LivingRoute.of(routeKey)
-                                when {
-                                    now.isPage -> host.back()
-                                    now != LivingRoute.Home -> { backKeys = ""; routeKey = LivingRoute.Home.key }
-                                }
+                            when {
+                                settingsOpen -> settingsOpen = false
+                                sourcesOpen -> sourcesOpen = false
+                                captureOpen -> captureOpen = false
+                                queueOpen -> queueOpen = false
+                                orbScreen.back?.invoke() == true -> {}
+                                LivingRoute.of(routeKey) != LivingRoute.Home -> host.back()
                             }
                         },
                     )

@@ -219,7 +219,7 @@ private fun stepsFor(vm: JarvisViewModel, id: SetupStepId): List<Step> {
                 fun use(v: String) { typed = v; settings.mcpUrl = v.trim(); if (v.isNotBlank()) settings.connectionMode = ConnectionMode.OAUTH }
                 val clip = remember { clipboardAddress(context) }
                 if (clip != null && typed != clip) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("In your clipboard: $clip", fontSize = 12.sp, color = look.muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text("In your clipboard: $clip", fontSize = 13.sp, color = look.muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     AppButton("Use it", ButtonKind.Done, compact = true) { use(clip) }
                 }
                 OutlinedTextField(typed, { use(it) }, label = { Text("MCP address") }, placeholder = { Text("https://xxxx.mcp-instances.neo4j.io") }, singleLine = true, colors = monolithFieldColors(), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth())

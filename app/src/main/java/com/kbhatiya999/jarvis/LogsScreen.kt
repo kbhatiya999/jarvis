@@ -70,7 +70,7 @@ fun LogsScreen(vm: JarvisViewModel) {
                     ChoiceChip(level.label(), setting == level.name.lowercase()) { setting = level.name.lowercase(); AppLog.setSetting(setting) }
                 }
             }
-            Text("Default follows what this version of Jarvis was built to log.", color = look.muted, fontSize = 12.sp)
+            Text("Default follows what this version of Jarvis was built to log.", color = look.muted, fontSize = 13.sp)
         }
     }
 }

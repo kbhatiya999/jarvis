@@ -275,6 +275,13 @@ memory") and one **Send to Gemini**, then **More**. **Show** opens the waiting i
 the temporary chat, queue-a-request buttons, the skill steps, snapshot, reconnect, accessibility and the connection test. Nothing was removed.
 The notes "Settled", "Batch limit" and "What this does" moved with them.
 
+### 9i. Hello, Back and text size (`145/40.6`, T78a, T79a, T79b, T86 in part)
+
+- A short written hello tops the first screen, by time of day and different each day. Never spoken.
+- One Back history for every screen: Back returns to the screen you came from, also from a settings or setup form. The round button's
+  slide-down does the same. A sheet or panel closes first. Only the first screen leaves the app.
+- No screen text is smaller than 13 sp.
+
 ### 10a. Full-screen persona media (owner, 2026-12-14; not built yet, the code must leave room for it)
 
 - **Every persona, Default Jarvis included, can fill the whole screen** behind the work with its own moving media: video, animated GIF

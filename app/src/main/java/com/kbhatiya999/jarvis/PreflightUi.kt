@@ -254,11 +254,11 @@ private fun PreflightDialog(
                 if (autoApply && !allHardOk) {
                     Text(
                         "Turns on automatically once all required items are ready.",
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         color = look.muted,
                     )
                 }
-                vm.wakeError?.let { Text(it, fontSize = 12.sp, color = look.red) }
+                vm.wakeError?.let { Text(it, fontSize = 13.sp, color = look.red) }
             }
         },
         confirmButton = {
@@ -285,7 +285,7 @@ private fun PreflightItemRow(
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(item.fix.label, fontWeight = FontWeight.Medium, fontSize = 14.sp, color = look.text)
-            Text(item.detail, fontSize = 12.sp, color = look.muted)
+            Text(item.detail, fontSize = 13.sp, color = look.muted)
         }
         when (item.fix) {
             Fix.MIC -> AppButton("Allow Mic", ButtonKind.Done, compact = true) { onRequestMic() }
@@ -332,7 +332,7 @@ internal fun PreflightInlineWarning(target: Target, gate: PreflightGate) {
         Text(
             prefix + shown.joinToString(", ") { it.fix.label },
             color = if (hard.isNotEmpty()) look.red else look.amber,
-            fontSize = 12.sp,
+            fontSize = 13.sp,
             modifier = Modifier.weight(1f),
         )
         AppButton("Fix", ButtonKind.Open, compact = true) { gate.inspect(target) }

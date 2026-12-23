@@ -821,6 +821,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t76a"></a>
 **T76a · The round buttons cover nothing** · M · F9, F16
+- Status: not built: a bottom strip conflicts with the owner's earlier request for high circles; needs the owner (145/40.6).
 - Human: yes
 - **You notice:** you can read and tap everything.
 - Do: give the two circles their own strip at the bottom that screens and sheets end above (`living/LivingShell.kt`, `ThumbOrb.kt`,
@@ -859,6 +860,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t78a"></a>
 **T78a · The app says hello** · S · F12
+- Status: built and compiled, not tested or tried (145/40.6).
 - Human: yes, with catch: "one short line, not the same every day"
 - Also: one short line, on screen only, that varies by day.
 - **You notice:** a written hello when you open it.
@@ -893,6 +895,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t79a"></a>
 **T79a · Back keeps your place** · M · F11, F1
+- Status: built and compiled, not tested or tried (145/40.6).
 - Human: yes
 - **You notice:** Back returns to the screen you came from, scrolled where you left it.
 - Cause (checked): `MainActivity.kt` ~119 swaps the living screens and the settings forms with no saved state, so returning starts again at
@@ -903,6 +906,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t79b"></a>
 **T79b · Every way of going back does the same** · S · F11
+- Status: built and compiled, not tested or tried; "left the app from settings" not reproduced (145/40.6).
 - Human: yes
 - **You notice:** the round button's slide-down and the phone's Back agree.
 - Do: the circle has its own Back path (checked, `LivingShell.kt` ~446): make it use the same history; sheets and panels close first; only
@@ -1003,6 +1007,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t86"></a>
 **T86 · One look for everything** · M · F16
+- Status: part built: no text under 13 sp. Type roles, spacing, corners, one button set and empty state not done (145/40.6).
 - Human: yes
 - **You notice:** screens look like one app, readable, with one obvious button.
 - Do: in `living/LivingKit.kt` and `UiKit.kt`: six type roles, nothing under 13 sp (12 and 11 sp exist today, checked), spacing

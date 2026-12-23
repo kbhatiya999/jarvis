@@ -213,7 +213,7 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
                             p.badgeLabel?.let { Chip(it, ChipKind.Warn) }
                             if (isCurrent) Chip("Active", ChipKind.Ok)
                         }
-                        Text(p.subtitle, fontSize = 12.sp, color = look.muted)
+                        Text(p.subtitle, fontSize = 13.sp, color = look.muted)
                     }
                     if (!isCurrent) {
                         AppButton("Use", ButtonKind.Done, compact = true) { activatePlugin(p) }
@@ -400,7 +400,7 @@ fun PersonaPluginsScreen(vm: JarvisViewModel) {
             Block("Cadence & Decision Lenses") {
                 Text(promptSpec.styleInstructions, fontSize = 13.sp, color = look.text)
                 promptSpec.decisionLenses.forEach { lens ->
-                    Text("• $lens", fontSize = 12.sp, color = look.muted)
+                    Text("• $lens", fontSize = 13.sp, color = look.muted)
                 }
             }
         }

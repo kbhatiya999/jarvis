@@ -29,7 +29,7 @@ fun YourDayBlock(vm: JarvisViewModel) {
         Text(
             LivingDay.NO_ANCHORS,
             color = Ui.Muted,
-            fontSize = 12.sp,
+            fontSize = 13.sp,
             maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )

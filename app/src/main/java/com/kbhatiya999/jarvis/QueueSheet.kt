@@ -64,18 +64,18 @@ fun QueueSheet(vm: JarvisViewModel, onClose: () -> Unit) {
         // 78/1.3 a step that was ready and needs doing again: one tap opens the screen that fixes it
         view.authIssues.forEach { issue ->
             Text(
-                issue.line, fontSize = 12.sp, color = look.red,
+                issue.line, fontSize = 13.sp, color = look.red,
                 modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Fix it") { issue.route?.let { onClose(); vm.open(it, vm.screen) } }.padding(horizontal = 16.dp, vertical = 6.dp),
             )
         }
         view.skillWarning?.let {
             Text(
-                it, fontSize = 12.sp, color = look.amber,
+                it, fontSize = 13.sp, color = look.amber,
                 modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open Skill setup") { onClose(); vm.open("gemini-skill", vm.screen) }.padding(horizontal = 16.dp, vertical = 6.dp),
             )
         }
-        view.splitNotice?.let { Text(it, fontSize = 12.sp, color = look.amber, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
-        if (view.failedWrites > 0) Text("${view.failedWrites} failed local write${if (view.failedWrites == 1) "" else "s"} — open Gemini and Memory to retry or dismiss", fontSize = 12.sp, color = look.amber, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        view.splitNotice?.let { Text(it, fontSize = 13.sp, color = look.amber, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
+        if (view.failedWrites > 0) Text("${view.failedWrites} failed local write${if (view.failedWrites == 1) "" else "s"} — open Gemini and Memory to retry or dismiss", fontSize = 13.sp, color = look.amber, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         // 144/3.1
         val held = rememberHeldRejects { queue.rejectReviewChange(it) }
         var editing by remember { mutableStateOf<QueueView.ReviewEntry?>(null) }
@@ -153,7 +153,7 @@ fun QueueSheet(vm: JarvisViewModel, onClose: () -> Unit) {
                 Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("${e.kind.label}: ${e.text}", fontSize = 13.sp, color = look.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
-                        if (e.age.isNotEmpty()) Text(e.age, fontSize = 12.sp, color = look.muted)
+                        if (e.age.isNotEmpty()) Text(e.age, fontSize = 13.sp, color = look.muted)
                         when (e.action) {
                             QueueView.Action.DROP -> AppButton("Drop", ButtonKind.Text, compact = true) { queue.dropWaiting(e.id) }
                             QueueView.Action.UNDO -> AppButton("Undo", ButtonKind.Text, compact = true) { queue.undoChange(e.id) }
@@ -162,7 +162,7 @@ fun QueueSheet(vm: JarvisViewModel, onClose: () -> Unit) {
                         }
                     }
                     if (e.dependentLabels.isNotEmpty()) {
-                        Text("Also removes: ${e.dependentLabels.joinToString("; ")}", fontSize = 12.sp, color = look.muted, modifier = Modifier.padding(bottom = 6.dp))
+                        Text("Also removes: ${e.dependentLabels.joinToString("; ")}", fontSize = 13.sp, color = look.muted, modifier = Modifier.padding(bottom = 6.dp))
                     }
                 }
             }

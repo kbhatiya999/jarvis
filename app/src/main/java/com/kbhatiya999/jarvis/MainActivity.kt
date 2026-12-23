@@ -115,11 +115,13 @@ class MainActivity : ComponentActivity() {
                         LocalPageScrollStore provides vm.pageScrollOffsets,
                     ) {
                     SelectionContainer {
+                    // T79a the shell keeps its place (screen, Back history, scroll) while a settings or setup form stands over it
+                    val kept = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                     // 84/9.1 one shell: the living UI, with the settings and setup forms over it
                     when {
                         keyScreen -> KeyScreen(vm)
                         gateMissing.isNotEmpty() -> SetupGateScreen(gateMissing, gateRefresh, openRoutine = { gateSkipped = true; vm.open("routine", "settings") }, confirmGeminiHome = { vm.jarvis.memory.settings.geminiHomeConfirmed = true }) { gateSkipped = true }
-                        vm.screen in com.kbhatiya999.jarvis.living.LIVING_SCREENS -> com.kbhatiya999.jarvis.living.LivingShell(vm)
+                        vm.screen in com.kbhatiya999.jarvis.living.LIVING_SCREENS -> kept.SaveableStateProvider("living") { com.kbhatiya999.jarvis.living.LivingShell(vm) }
                         vm.screen == "settings" -> SettingsScreen(vm)
                         vm.screen == "set-memory" -> MemoryDataScreen(vm)
                         vm.screen == "set-gemini" -> GeminiAccountsHubScreen(vm)
@@ -154,7 +156,7 @@ class MainActivity : ComponentActivity() {
                         vm.screen == "logs" -> LogsScreen(vm)
                         vm.screen == "calls" -> CallsScreen(vm)
                         vm.screen == "setup" -> SetupScreen(vm)
-                        else -> com.kbhatiya999.jarvis.living.LivingShell(vm)
+                        else -> kept.SaveableStateProvider("living") { com.kbhatiya999.jarvis.living.LivingShell(vm) }
                     }
                     }
                     }
@@ -339,9 +341,9 @@ private fun KeyScreen(vm: JarvisViewModel) {
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email), modifier = Modifier.fillMaxWidth(),
                 )
                 if (email.isNotBlank() && !emailValid) {
-                    Text("Enter a valid Google email so Gemini links open in the right account.", fontSize = 12.sp, color = look.red)
+                    Text("Enter a valid Google email so Gemini links open in the right account.", fontSize = 13.sp, color = look.red)
                 } else {
-                    Text("Required so AI Studio, Gemini Skills, and Connectors open in your Google account.", fontSize = 12.sp, color = look.muted)
+                    Text("Required so AI Studio, Gemini Skills, and Connectors open in your Google account.", fontSize = 13.sp, color = look.muted)
                 }
                 com.kbhatiya999.jarvis.core.memory.GeminiLinks.studioKeys(email.trim().takeIf { emailValid })
                     .let { WebButton(WebSite.AI_STUDIO, "Get free Gemini key", it) }
@@ -354,9 +356,9 @@ private fun KeyScreen(vm: JarvisViewModel) {
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (key.isNotBlank() && !com.kbhatiya999.jarvis.core.memory.ProviderLinks.looksRight(dev.freellm.Provider.GEMINI, key)) {
-                    Text("A Gemini key starts with ${com.kbhatiya999.jarvis.core.memory.ProviderLinks.keyStartHint(dev.freellm.Provider.GEMINI)} — check you copied the right one.", fontSize = 12.sp, color = look.amber)
+                    Text("A Gemini key starts with ${com.kbhatiya999.jarvis.core.memory.ProviderLinks.keyStartHint(dev.freellm.Provider.GEMINI)} — check you copied the right one.", fontSize = 13.sp, color = look.amber)
                 }
-                Text(if (current != null) "Current key ends in ...${current.takeLast(4)}. Stored only on this device, encrypted." else "Stored only on this device, encrypted.", fontSize = 12.sp, color = look.muted)
+                Text(if (current != null) "Current key ends in ...${current.takeLast(4)}. Stored only on this device, encrypted." else "Stored only on this device, encrypted.", fontSize = 13.sp, color = look.muted)
             },
         )
         } else if (nextOther != null) {
@@ -386,9 +388,9 @@ private fun OtherKeyBlock(vm: JarvisViewModel, p: dev.freellm.Provider) {
                 modifier = Modifier.fillMaxWidth(),
             )
             if (key.isNotBlank() && !com.kbhatiya999.jarvis.core.memory.ProviderLinks.looksRight(p, key)) {
-                Text("A ${p.label} key starts with ${com.kbhatiya999.jarvis.core.memory.ProviderLinks.keyStartHint(p)} — check you copied the right one.", fontSize = 12.sp, color = look.amber)
+                Text("A ${p.label} key starts with ${com.kbhatiya999.jarvis.core.memory.ProviderLinks.keyStartHint(p)} — check you copied the right one.", fontSize = 13.sp, color = look.amber)
             }
-            Text("Stored only on this device, encrypted.", fontSize = 12.sp, color = look.muted)
+            Text("Stored only on this device, encrypted.", fontSize = 13.sp, color = look.muted)
         },
     )
 }

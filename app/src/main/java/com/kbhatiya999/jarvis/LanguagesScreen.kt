@@ -61,7 +61,7 @@ fun LanguagesScreen(vm: JarvisViewModel) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(Languages.label(code), color = look.text)
-                        if (i == 0) Text("Jarvis speaks this by default", color = look.muted, fontSize = 12.sp)
+                        if (i == 0) Text("Jarvis speaks this by default", color = look.muted, fontSize = 13.sp)
                     }
                     if (i > 0) AppButton("Move up", ButtonKind.Text) { languages.moveUp(code) }
                     if (codes.size > 1) AppButton("Remove", ButtonKind.Text) { languages.remove(code) }
@@ -70,7 +70,7 @@ fun LanguagesScreen(vm: JarvisViewModel) {
             if (codes != Languages.DEFAULT) {
                 AppButton("Back to English (India) and Hindi", ButtonKind.Text) { languages.resetToDefaults() }
             }
-            Text("Changes apply from the next conversation.", color = look.muted, fontSize = 12.sp)
+            Text("Changes apply from the next conversation.", color = look.muted, fontSize = 13.sp)
         }
 
         Block("Add a language") {
@@ -80,7 +80,7 @@ fun LanguagesScreen(vm: JarvisViewModel) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     offer.forEach { code -> ChoiceChip(Languages.label(code)) { add(code) } }
                 }
-                Text("Not listed? Type its code, like or-IN or pa-IN:", color = look.muted, fontSize = 12.sp)
+                Text("Not listed? Type its code, like or-IN or pa-IN:", color = look.muted, fontSize = 13.sp)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = typed, onValueChange = { typed = it; error = null }, singleLine = true,

@@ -183,6 +183,9 @@ fun CoachHomePane(
         // Leave the upper portion open so the shared PersonaLayer reads large.
         Spacer(Modifier.height(tall * 0.28f))
 
+        // T78a a short written hello, different by day; never spoken
+        Text(remember { hello() }, style = LivingType.title, color = look.text, modifier = Modifier.padding(bottom = 8.dp))
+
         // Subtitles from ConversationFeed: last 3 lines, newest brightest.
         val recent = snapshot.lines.filter { it.text.isNotBlank() }.takeLast(3)
         LivingCard(
@@ -344,4 +347,17 @@ private fun openPlayStore(context: Context, pkg: String) {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
     }
+}
+
+/** T78a One short line by the time of day, a different one each day. */
+private fun hello(): String {
+    val c = java.util.Calendar.getInstance()
+    val part = when (c.get(java.util.Calendar.HOUR_OF_DAY)) {
+        in 5..11 -> "Good morning."
+        in 12..16 -> "Good afternoon."
+        in 17..21 -> "Good evening."
+        else -> "Still up?"
+    }
+    val more = listOf("", "Good to see you.", "One thing at a time.", "Here is your day.", "Take it easy.", "Let's keep it simple.", "Glad you're here.")
+    return "$part ${more[c.get(java.util.Calendar.DAY_OF_YEAR) % more.size]}".trim()
 }

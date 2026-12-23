@@ -144,7 +144,7 @@ private fun CallDetail(c: CallRecord) {
     }
 
     if (!c.ok && c.error != null) {
-        Block("What the provider said") { Text(c.error!!, fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = look.red) }
+        Block("What the provider said") { Text(c.error!!, fontFamily = FontFamily.Monospace, fontSize = 13.sp, color = look.red) }
     }
 
     val slices = c.slices()
@@ -161,7 +161,7 @@ private fun CallDetail(c: CallRecord) {
                 Box(Modifier.fillMaxWidth().height(6.dp).background(look.line, RoundedCornerShape(3.dp))) {
                     Box(Modifier.fillMaxWidth((s.chars.toFloat() / total).coerceIn(0.01f, 1f)).fillMaxHeight().background(groupColor(s.group), RoundedCornerShape(3.dp)))
                 }
-                Text(s.group.label + (c.tokensFor(s.chars)?.let { " · about ${num(it)} tokens" } ?: ""), fontSize = 12.sp, color = look.muted)
+                Text(s.group.label + (c.tokensFor(s.chars)?.let { " · about ${num(it)} tokens" } ?: ""), fontSize = 13.sp, color = look.muted)
             }
             if (i < shown.lastIndex || slices.size > shown.size) HorizontalDivider(color = look.line, thickness = 0.7.dp)
         }
@@ -199,7 +199,7 @@ private fun TextRow(title: String, sub: String, text: String, last: Boolean) {
         if (open) {
             SelectionContainer {
                 Text(
-                    text, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = look.text, lineHeight = 15.sp,
+                    text, fontFamily = FontFamily.Monospace, fontSize = 13.sp, color = look.text, lineHeight = 15.sp,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).well(8.dp).padding(10.dp),
                 )
             }

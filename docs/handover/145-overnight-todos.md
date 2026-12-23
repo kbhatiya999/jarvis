@@ -336,3 +336,9 @@ someone else" in the waiting line is only the person's name. No rule tests yet (
 `HandoverPane.kt`: items fold behind their count, one "Send to Gemini" (`handOffBacklog`), and `SyncCards(vm, more)` shows everything else
 only under More (a memory sign-in problem and failed writes always show). The backlog title and batch-limit line are gone; the count says it.
 Not tested or tried.
+
+### 145/40.6 Hello, one Back, small text (T78a, T79a, T79b, part of T86)
+
+The hello is in `CoachHomePane.kt`. `LivingShell.kt` keeps one Back list; `MainActivity.kt` keeps the shell's state under the settings forms
+(`rememberSaveableStateHolder`). Sizes 9–12 sp became 13 sp. T76a is not built: the circles stay where the owner put them until they say
+otherwise. Not tested or tried.

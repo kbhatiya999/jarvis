@@ -214,7 +214,7 @@ fun PersonaGifView(
             }
             else -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(plugin.badgeLabel ?: plugin.displayName, color = Ui.Accent, fontSize = 12.sp)
+                    Text(plugin.badgeLabel ?: plugin.displayName, color = Ui.Accent, fontSize = 13.sp)
                 }
             }
         }

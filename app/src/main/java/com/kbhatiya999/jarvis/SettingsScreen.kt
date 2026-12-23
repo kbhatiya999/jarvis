@@ -224,7 +224,7 @@ private fun VoiceRoutineTriggersCard(vm: JarvisViewModel, settings: AppChoices) 
         AppButton("Auto-Setup Google Home Wake (Accessibility)", ButtonKind.Primary, compact = true) {
             GoogleHomeRoutineSetupAutomator.start(context, routineStarter)
         }
-        Text("Tap to copy Gemini test phrases:", color = look.muted, fontSize = 12.sp)
+        Text("Tap to copy Gemini test phrases:", color = look.muted, fontSize = 13.sp)
         androidx.compose.foundation.layout.FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -244,7 +244,7 @@ private fun VoiceRoutineTriggersCard(vm: JarvisViewModel, settings: AppChoices) 
         Text(
             "Google Home Personal Routine: starter \"${com.kbhatiya999.jarvis.core.RoutineTrigger.STARTER}\" → action Notify \"${com.kbhatiya999.jarvis.core.RoutineTrigger.PHRASE}\".",
             color = look.muted,
-            fontSize = 12.sp,
+            fontSize = 13.sp,
         )
     }
 }

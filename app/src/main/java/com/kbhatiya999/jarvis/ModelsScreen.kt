@@ -454,8 +454,8 @@ fun AllowedModelsScreen(vm: JarvisViewModel) {
         if (options.isNotEmpty()) Group(p.label) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.weight(1f))
-                Text("Quick", fontSize = 12.sp, color = look.muted, modifier = Modifier.width(56.dp))
-                Text("Deep", fontSize = 12.sp, color = look.muted, modifier = Modifier.width(56.dp))
+                Text("Quick", fontSize = 13.sp, color = look.muted, modifier = Modifier.width(56.dp))
+                Text("Deep", fontSize = 13.sp, color = look.muted, modifier = Modifier.width(56.dp))
             }
             if (p == Provider.NVIDIA) GroupNote("NVIDIA's list is its public model list. Whether each model calls tools on NVIDIA's endpoint is not checked here: the key test says which of these work.", look.amber)
             if (p == Provider.GROQ) GroupNote("Groq's own pages could not be read when this list was made: it is from reports of its free plan. The key test says which of these your key can really use.", look.amber)
