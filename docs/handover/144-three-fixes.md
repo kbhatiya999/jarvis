@@ -17,6 +17,9 @@ deadlines already past were skipped; a fresh process in Payment mode fired due t
 - Permissions: **Start after restart** row for makers that block autostart.
 - **Not done:** alarms before the first unlock (needs reminder titles in less protected storage).
 - **Not tried on a phone:** overnight, doze, restart, swipe away, Payment mode, airplane mode.
+- **Owner question:** turning Payment mode on cancels unread reminder and "Missed" notices (`PaymentSwitch.enter`). Keep them, or clear as now?
+- **Known gap:** a "Missed" notice can show its text on a locked phone; covered by [T14](../design-v2/todos.md#t14).
+- **Known gap:** an item finished or deleted while the phone was off is still reported "Missed".
 
 ### 144/2.1 "Saved", "waiting" or "didn't catch that", truthfully
 
@@ -24,6 +27,8 @@ deadlines already past were skipped; a fresh process in Payment mode fired due t
   as an **error**, not as a success.
 - What only waits says so: quick capture, Waiting For, the Future log and a blocker are "kept on your phone", not "added".
 - The journal tool no longer offers a vault by voice (it was always refused).
+- **Blocker (`0552ee5`):** `Memory.voiceBlock` looks the item up; a name that matches nothing fails.
+- **Offline voice edit (`0552ee5`):** a change that is only on the phone is told as "kept on the phone, not filed yet", never "Updated".
 - **Not tried by voice or on a phone.**
 
 ### 144/3.1 Fix a wrong guess in a few seconds
@@ -34,5 +39,20 @@ To-do [T22](../design-v2/todos.md#t22). Both review lists (the living world's Ha
   sent by editing. Done and drop suggestions have nothing to edit.
 - **Reject** keeps the row with **Undo reject** until the list closes (`ReviewEdit.kt`, `HeldRejects`); it is carried out then. If the
   app dies first, the change is still waiting for review. Suggestions that depend on a rejected one show that they go with it.
+- **Alarms (`79eaae0`):** a suggested new reminder gets an exact phone timer, set again on Edit and Approve; a held rejection cancels it and
+  Undo sets it again. Editing or rejecting a suggested change to an existing item leaves that item's own reminder alone.
+- **Known gap:** a suggested hard deadline's appointment-channel alarm follows the view until the list closes.
 - The pop-up **Undo** names what it takes back and stays 20 seconds.
 - **Not tried on a phone.**
+
+---
+
+### Commits and to-dos
+
+| Commit | To-do | What | Checked |
+|---|---|---|---|
+| `6fb1a23` | [T10](../design-v2/todos.md#t10) | Reminders arrive or are said to be missed | `tilt:build` passed; not on a phone |
+| `7eb1638` | [T13](../design-v2/todos.md#t13) | Voice actions say saved, waiting or not done | `tilt:build` passed; not by voice |
+| `b437584` | [T22](../design-v2/todos.md#t22) | Edit and undo reject in review | `tilt:build` passed; not on a phone |
+| `0552ee5` | [T13](../design-v2/todos.md#t13) | Unknown blocker fails; offline wording | `tilt:build` passed; not by voice |
+| `79eaae0` | [T22](../design-v2/todos.md#t22) | Suggested reminders' alarms | `tilt:build` passed; not on a phone |
