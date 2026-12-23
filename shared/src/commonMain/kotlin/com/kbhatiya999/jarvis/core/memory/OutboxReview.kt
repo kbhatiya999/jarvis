@@ -497,6 +497,7 @@ internal class OutboxReviewUseCase(
         if (atMs != null && atMs <= now()) return "That time has already passed."
         val next = OutboxReview.edited(c, text, atMs) ?: return "There is nothing to edit here. Approve or reject it."
         if (next == c) return null
+        changes.held = changes.held - id // 144/3.3 edited from another list: no longer held
         cancelProposalAlarm(c)
         changes.add(next)
         if (appliesBeforeApproval(next)) armProposal(next)

@@ -196,7 +196,7 @@ class PhoneChangeLog(private val platform: Platform) {
     var held: Set<String> = emptySet()
 
     /** What the view shows: everything but the held rejections. */
-    fun shown(): List<PhoneChange> = held.let { h -> if (h.isEmpty()) all() else all().filterNot { it.id in h } }
+    fun shown(): List<PhoneChange> = held.let { h -> if (h.isEmpty()) all() else all().filterNot { it.id in h && it.status == ChangeStatus.PROPOSED } }
 
     /** Entries still in play: not settled as applied or rejected. */
     fun active(): List<PhoneChange> = entries.value.filterNot { it.settled }

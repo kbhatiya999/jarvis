@@ -101,6 +101,11 @@ draft back. **Not compiled, not tested.**
 [T33](../design-v2/todos.md#t33). A paused project is no longer counted under Reflect → Projects; private reference notes do not show in
 folders. **Not compiled, not tested.**
 
+### 144/3.3 A decided entry is never left hidden
+
+[T22](../design-v2/todos.md#t22). A held rejection hides an entry only while it still waits for review, so approving, removing or editing it
+from the other list shows it again. **Not compiled, not tested.**
+
 ---
 
 ### Commits and to-dos
