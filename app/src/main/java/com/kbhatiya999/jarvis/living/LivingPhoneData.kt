@@ -383,7 +383,10 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                     opensProject = false,
                 )
             }
-        return AreaDetail(area = area, projects = openProjects, nextActions = nextActions)
+        val waiting = cat
+            .filter { it.status == "waiting" && it.waitingOn != "paused" && (it.homeId == cleanId || it.homeId in projectIds) }
+            .map { e -> ListRow(id = e.id, title = e.title, detail = e.waitingOn?.takeIf { it.isNotBlank() }?.let { "Waiting on $it" }) }
+        return AreaDetail(area = area, projects = openProjects, nextActions = nextActions, waiting = waiting)
     }
 
     override fun resources(): List<ResourceRow> {

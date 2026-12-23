@@ -1091,6 +1091,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t93"></a>
 **T93 · What you work on and what you keep look alike** · M · F5, F13
+- Status: part built: the part-of-life page uses the plain names; list rows and project pages not yet one style (145/40.15).
 - Human: yes, with catch: "finished things must never vanish"
 - Also: finished things stay findable, in "Finished and old" and by asking.
 - **You notice:** one kind of list and page; "No next step" where there is none.
@@ -1101,6 +1102,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t94"></a>
 **T94 · Day plan, journal and look-back go step by step** · M · F7
+- Status: part built: the look-back already goes step by step and resumes; the journal keeps a half-written entry and ends "That's done"; the day plan is unchanged (145/40.15).
 - Human: yes, with catch: "two minutes, and I can leave halfway"
 - Also: each takes about two minutes on the short path and can be left halfway and picked up.
 - **You notice:** one step at a time, ending "That's done".
@@ -1140,6 +1142,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t98"></a>
 **T98 · Your life, part by part** · M · F13
+- Status: built, compiled, not tried: a part of life shows Working on, Next, Waiting for and Kept (145/40.15).
 - Human: yes, with catch: "kids, parents, me, or whatever I call them"
 - Also: kids, parents, me or hobby, or your own names; suggested, never made without your tap.
 - **You notice:** home, health, money, work, family: what is next, waiting and kept in each.

@@ -333,6 +333,11 @@ circle you moved (at most 45% of the screen). Undo and "which one?" sit above th
 - Permissions starts with one step: its name, what to tap on the phone's page, **Open** and **Later** (until tomorrow), "3 of 5 done", then a
   tick. The full list stays below.
 
+### 9q. A part of life, and the journal (`145/40.15`, T98, T93, T94)
+
+- A part of life shows **Working on**, **Next**, **Waiting for** and **Kept**, each with its own plain empty line. Nothing is created for you.
+- A half-written journal entry is kept until you save it; saving says "That's done".
+
 ### 10a. Full-screen persona media (owner, 2026-12-14; not built yet, the code must leave room for it)
 
 - **Every persona, Default Jarvis included, can fill the whole screen** behind the work with its own moving media: video, animated GIF

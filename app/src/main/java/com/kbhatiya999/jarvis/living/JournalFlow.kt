@@ -31,7 +31,9 @@ fun JournalPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
     val unsorted = journal.workingSet.observe()?.takeIf { journal.currentWorkingSet() != null }?.unsortedJournal ?: 0
     val clock = vm.jarvis.agent.clock
     val scope = rememberCoroutineScope()
-    var text by remember { mutableStateOf("") }
+    // T94 a half-written entry is kept when you leave, until it is saved
+    val draft = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("screens", android.content.Context.MODE_PRIVATE)
+    var text by remember { mutableStateOf(draft.getString("journal_draft", "").orEmpty()) }
     var moods by remember { mutableStateOf(setOf<String>()) }
     var visibility by remember { mutableStateOf("private") }
     var filter by remember { mutableStateOf("") }
@@ -42,7 +44,7 @@ fun JournalPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
 
     LivingPage("Journal", host, modifier) {
         LivingCard {
-            LivingField(text, { text = it }, "What is on your mind?", lines = 3)
+            LivingField(text, { text = it; draft.edit().putString("journal_draft", it).apply() }, "What is on your mind?", lines = 3)
             LivingChips(MOODS.map { it to it }, { it in moods }) { moods = if (it in moods) moods - it else moods + it }
             LivingChips(listOf("private" to "Private", "normal" to "Normal", "vault" to "Vault"), { it == visibility }) { visibility = it }
             Text(
@@ -60,8 +62,8 @@ fun JournalPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
                     val chosen = moods.toList()
                     scope.launch {
                         val r = journal.write(words, chosen, visibility, "app")
-                        note = r.text
-                        if (r.ok) { text = ""; moods = emptySet() }
+                        note = if (r.ok) "That's done. ${r.text}" else r.text
+                        if (r.ok) { text = ""; moods = emptySet(); draft.edit().remove("journal_draft").apply() }
                     }
                 }
                 LivingButton(if (vm.listening) "Stop" else "Talk") {

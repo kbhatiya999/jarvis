@@ -225,6 +225,8 @@ data class AreaDetail(
     val area: AreaRow,
     val projects: kotlin.collections.List<ListRow>,
     val nextActions: kotlin.collections.List<ListRow>,
+    /** T98: what this part of life is waiting on. */
+    val waiting: kotlin.collections.List<ListRow> = emptyList(),
 )
 
 data class ResourceRow(

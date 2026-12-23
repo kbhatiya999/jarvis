@@ -37,9 +37,9 @@ fun AreaPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
     val detail = remember(id, refreshTick, stamp) { host.reads.areaDetail(id) }
 
     if (detail == null) {
-        LivingPage("Area", host, modifier) {
+        LivingPage("Part of life", host, modifier) {
             LivingCard {
-                Text("This area isn't on this phone right now.", style = LivingType.body, color = look.muted)
+                Text("This part of your life is not on this phone right now.", style = LivingType.body, color = look.muted)
             }
         }
         return
@@ -80,10 +80,10 @@ fun AreaPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
         }
 
         LivingCard {
-            Text("Projects (${detail.projects.size})", style = LivingType.small, color = look.accent)
+            Text("Working on (${detail.projects.size})", style = LivingType.small, color = look.accent)
             if (detail.projects.isEmpty()) {
                 Spacer(Modifier.height(4.dp))
-                Text("No active projects in this area.", style = LivingType.body, color = look.muted)
+                Text("Nothing you are working on here.", style = LivingType.body, color = look.muted)
             } else {
                 detail.projects.forEach { proj ->
                     LivingRow(
@@ -97,10 +97,10 @@ fun AreaPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
         }
 
         LivingCard {
-            Text("Next actions (${detail.nextActions.size})", style = LivingType.small, color = look.accent)
+            Text("Next (${detail.nextActions.size})", style = LivingType.small, color = look.accent)
             if (detail.nextActions.isEmpty()) {
                 Spacer(Modifier.height(4.dp))
-                Text("No active next actions in this area.", style = LivingType.body, color = look.muted)
+                Text("Nothing to do here right now.", style = LivingType.body, color = look.muted)
             } else {
                 detail.nextActions.forEach { row ->
                     Row(
@@ -126,6 +126,23 @@ fun AreaPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
                     }
                 }
             }
+        }
+
+        LivingCard {
+            Text("Waiting for (${detail.waiting.size})", style = LivingType.small, color = look.accent)
+            if (detail.waiting.isEmpty()) Text("Waiting on nothing here.", style = LivingType.body, color = look.muted)
+            detail.waiting.forEach { w -> LivingRow(title = w.title, detail = w.detail, trailing = null, onClick = { host.open(LivingRoute.Item(w.id)) }) }
+        }
+
+        // T98 what is kept: the notes and links filed under this same part of life; nothing is created here
+        val kept = remember(id, stamp) {
+            LivingV2.reads.folders(Pillar.AREAS).firstOrNull { it.id == id || it.title.equals(area.title, ignoreCase = true) }
+                ?.let { LivingV2.reads.folderItems(it.id) }.orEmpty()
+        }
+        LivingCard {
+            Text("Kept (${kept.size})", style = LivingType.small, color = look.accent)
+            if (kept.isEmpty()) Text("Nothing kept here yet.", style = LivingType.body, color = look.muted)
+            kept.forEach { item -> Text(item.title, style = LivingType.body, color = look.text, modifier = Modifier.padding(vertical = 4.dp)) }
         }
 
         Spacer(Modifier.height(4.dp))

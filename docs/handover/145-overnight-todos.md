@@ -380,3 +380,8 @@ it; `CoachHomePane.kt` no longer adds its own gap; moving a circle updates it (`
 
 `CaptureSheet.kt`, `ItemSheet.kt`, `ReviewEdit.kt` wording and buttons; `PermissionsScreen.kt` step card ("Later" kept in `screens` prefs for the day).
 Not tested or tried.
+
+### 145/40.15 A part of life, and the journal (T98, T93 part, T94 part)
+
+`AreaPane.kt` adds Waiting for and Kept (`AreaDetail.waiting`, filled in `LivingPhoneData.kt`); `JournalFlow.kt` keeps the draft in `screens` prefs.
+Not tested or tried.
