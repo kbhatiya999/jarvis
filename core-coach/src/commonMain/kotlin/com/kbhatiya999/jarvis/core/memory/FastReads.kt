@@ -74,7 +74,7 @@ object FastReads {
             "RETURN 'kept words' AS source, e.type AS kind, left(e.title, 300) AS words, toString(e.at) AS at ORDER BY score DESC LIMIT 8 " +
             "UNION ALL CALL db.index.fulltext.queryNodes('talk_text', \$q) YIELD node AS t, score WHERE ${vis("t", privateAllowed, "private")} " +
             "RETURN 'talk' AS source, t.source AS kind, left(t.summary, 300) AS words, toString(t.ended_at) AS at ORDER BY score DESC LIMIT 5 " +
-            "UNION ALL CALL db.index.fulltext.queryNodes('capture_text', \$q) YIELD node AS c, score WHERE ${vis("c", privateAllowed)} " +
+            "UNION ALL CALL db.index.fulltext.queryNodes('capture_text', \$q) YIELD node AS c, score WHERE c.status <> 'discarded' AND ${vis("c", privateAllowed)} " +
             "WITH c, score, size(split(toLower(c.transcript), \$lower)[0]) AS pos WITH c, score, CASE WHEN pos > 100 AND pos < size(c.transcript) THEN pos - 100 ELSE 0 END AS i " +
             "RETURN 'inbox capture' AS source, c.status AS kind, substring(c.transcript, i, 300) AS words, toString(c.started_at) AS at ORDER BY coalesce(c.forgotten, c.status = 'discarded'), score DESC LIMIT 5",
         mapOf("q" to lucene(words), "lower" to words.trim().lowercase()),

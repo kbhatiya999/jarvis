@@ -108,3 +108,8 @@ A talk with a remark in it is captured (only questions and filler are skipped), 
 shapes and the review's reject turn `discarded` into `filed` + `forgotten`; search shows those too, last. Gemini reads 6,000 characters of each
 of the 20 next talks (was 1,200 of 50). Not done: talks longer than 6,000 characters are still cut for filing (search reads them whole);
 paste the skill again (owner). Not tried.
+
+## 145/11.2 Review rows 37 to 39
+
+A talk rejected in review is `discarded` again and stays hidden from search; only Gemini's nothing-to-file is `filed` + `forgotten`. Only a
+line ending in "?" counts as a question. The filing text says 20 talks a turn.

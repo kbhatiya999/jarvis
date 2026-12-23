@@ -51,8 +51,7 @@ object Inbox {
     const val SET_STATUS_STATEMENT =
         "MATCH (c:Capture {id: \$id}) WHERE \$status IN ['new', 'filed', 'discarded'] AND (c.status = 'review' OR c.status = \$status) " +
             "WITH c, c.status = 'review' AS wasReview " +
-            "SET c.status = CASE WHEN wasReview AND \$status = 'discarded' THEN 'filed' WHEN wasReview THEN \$status ELSE c.status END, " +
-            "c.forgotten = CASE WHEN wasReview AND \$status = 'discarded' THEN true ELSE c.forgotten END, " +
+            "SET c.status = CASE WHEN wasReview THEN \$status ELSE c.status END, " +
             "c.settled_at = CASE WHEN wasReview AND \$status = 'new' THEN null WHEN wasReview THEN datetime({epochMillis: \$at}) ELSE c.settled_at END " +
             "RETURN c.id AS id"
 

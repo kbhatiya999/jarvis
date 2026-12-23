@@ -210,13 +210,8 @@ object CaptureHygiene {
             talk.notes.isNullOrBlank() &&
             talk.turns.map { it.user.trim() }.filter { it.isNotEmpty() }.all(::isQuestion)
 
-    /** T57: only questions are general Q&A; anything else the owner said is a remark and is kept. */
-    private fun isQuestion(text: String): Boolean = text.endsWith("?") || QUESTION_START.containsMatchIn(text)
-
-    private val QUESTION_START = Regex(
-        """^(?:what|how|who|whom|why|when|where|which|is|are|am|can|could|does|do|did|will|would|should|tell me|explain|kya|kaise|kab|kahan|kaun|kyun|kyon)\b""",
-        RegexOption.IGNORE_CASE,
-    )
+    /** T57: only marked questions are general Q&A; when unsure it is a remark and is kept. */
+    private fun isQuestion(text: String): Boolean = text.endsWith("?")
 
     /** T57: a talk the mind drew nothing from: it is kept, but it is not work to report. */
     fun isChatter(talk: Talk): Boolean =

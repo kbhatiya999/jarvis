@@ -220,4 +220,4 @@ speak-up gate (call, Do Not Disturb, silent, "Notifications only", headphones ru
 ## Every remark is kept (T57)
 
 Only a talk made of questions, and filler, is not captured. Chatter is captured without an "N changes ready" notice. A capture with nothing to file is
-settled `filed` with `forgotten`, stays searchable and ranks after other talks.
+settled `filed` with `forgotten`, stays searchable and ranks after other talks. A talk you reject in review is `discarded` and stays hidden.
