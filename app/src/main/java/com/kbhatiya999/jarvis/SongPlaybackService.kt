@@ -178,7 +178,22 @@ class SongPlaybackService : MediaSessionService() {
         }
 
         fun pause(context: Context) {
+            if (!SongPlaybackState.isPlaying) return
             context.startService(Intent(context, SongPlaybackService::class.java).apply { action = ACTION_PAUSE })
+        }
+
+        fun playMoodOrNotify(context: Context, mood: SongLibrary.Mood) {
+            if (AndroidPlatform.paymentOn(context)) return
+            val tracks = SongLibrary.tracks(context, mood)
+            if (tracks.isEmpty()) {
+                android.widget.Toast.makeText(
+                    context,
+                    "No ${mood.label.lowercase()} songs yet. Pick a folder in Fan corner.",
+                    android.widget.Toast.LENGTH_LONG,
+                ).show()
+                return
+            }
+            play(context, mood, 0)
         }
 
         fun resume(context: Context) {

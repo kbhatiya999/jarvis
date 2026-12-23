@@ -497,11 +497,14 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
                 else -> "Online"
             }
             if (listening || session?.rantMode == true) {
+                SongPlaybackService.pause(getApplication())
                 com.kbhatiya999.jarvis.core.ConversationFeed.setState(com.kbhatiya999.jarvis.core.ConversationState.Listening)
             }
         }
+        private val userTurnBuf = StringBuilder()
         override fun onUserText(delta: String) {
             if (!live()) return
+            userTurnBuf.append(delta)
             writer?.userDelta(delta)
             com.kbhatiya999.jarvis.core.ConversationFeed.delta(
                 com.kbhatiya999.jarvis.core.SpeakerWho.YOU,
@@ -511,6 +514,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         }
         override fun onJarvisText(delta: String) {
             if (!live()) return
+            SongPlaybackService.pause(getApplication())
             writer?.jarvisDelta(delta)
             com.kbhatiya999.jarvis.core.ConversationFeed.delta(
                 com.kbhatiya999.jarvis.core.SpeakerWho.JARVIS,
@@ -520,6 +524,9 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         }
         override fun onTurnComplete() {
             if (!live()) return
+            val spoken = userTurnBuf.toString()
+            userTurnBuf.setLength(0)
+            if (spoken.isNotBlank()) VoiceQuickCommands.handle(getApplication(), spoken)
             writer?.closeTurn()
             com.kbhatiya999.jarvis.core.ConversationFeed.finishTurn(
                 cutOff = false,

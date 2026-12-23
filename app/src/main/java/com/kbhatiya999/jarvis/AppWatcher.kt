@@ -31,6 +31,7 @@ internal object AppWatcher {
         front = pkg
         if (pkg == lastPackage) return
         lastPackage = pkg
+        ReminderCard.onFrontAppChanged(context, pkg)
         if (pkg == homePackage(context)) return // going home doesn't count, but reopening an app after it does
         ActiveModeService.onAppOpened(pkg)
     }

@@ -50,10 +50,15 @@ class FullScreenPersonaAlertActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val due = intent.getBooleanExtra(EXTRA_DUE, false)
-        val kind = if (due) FullScreenRule.Kind.DUE else FullScreenRule.Kind.ASKED
+        val finishedMode = intent.getBooleanExtra(EXTRA_FINISHED, false)
+        val kind = when {
+            finishedMode -> FullScreenRule.Kind.FINISHED
+            due -> FullScreenRule.Kind.DUE
+            else -> FullScreenRule.Kind.ASKED
+        }
         val sensitive = intent.getBooleanExtra(EXTRA_SENSITIVE, false)
         FanExtras.whyPlain(this, kind, sensitive)?.let { why ->
-            if (!due) Toast.makeText(this, why, Toast.LENGTH_LONG).show()
+            if (!due && !finishedMode) Toast.makeText(this, why, Toast.LENGTH_LONG).show()
             finish()
             return
         }
@@ -72,7 +77,11 @@ class FullScreenPersonaAlertActivity : ComponentActivity() {
         // 145/5.2 asked when the screen is shown, not when the notice was posted
         val hidden = sensitive && getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
         val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
-        val headline = if (hidden) "Important reminder" else title
+        val headline = when {
+            hidden -> "Important reminder"
+            finishedMode -> "✓ Finished: $title"
+            else -> title
+        }
         val body = if (hidden) "" else intent.getStringExtra(EXTRA_BODY).orEmpty()
         val itemId = intent.getStringExtra(EXTRA_ITEM)
         val notificationId = intent.getIntExtra(EXTRA_NOTIFICATION, 0)
@@ -86,7 +95,8 @@ class FullScreenPersonaAlertActivity : ComponentActivity() {
                     LaunchedEffect(Unit) {
                         delay(500) // a tap already on its way does nothing
                         ready = true
-                        if (due) { delay(60_000); finish() }
+                        if (finishedMode) { delay(4_000); finish() }
+                        else if (due) { delay(60_000); finish() }
                     }
                     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -122,8 +132,18 @@ class FullScreenPersonaAlertActivity : ComponentActivity() {
         const val EXTRA_SENSITIVE = "sensitive"
         const val EXTRA_BODY = "body"
         const val EXTRA_DUE = "due"
+        const val EXTRA_FINISHED = "finished"
         const val EXTRA_ITEM = "item"
         const val EXTRA_NOTIFICATION = "notification"
+
+        /** T120 Finished full screen after completing a project; unlocked only, leaves by itself after 4 s. */
+        fun finished(context: Context, title: String): Intent =
+            Intent(context, FullScreenPersonaAlertActivity::class.java)
+                .putExtra(EXTRA_FINISHED, true)
+                .putExtra(EXTRA_PURPOSE, PersonaGifPurpose.CELEBRATION_DONE.key)
+                .putExtra(EXTRA_TITLE, title)
+                .putExtra(EXTRA_BODY, "")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
         /** One you ask for, or a preview. */
         fun intent(context: Context, purpose: PersonaGifPurpose, title: String, body: String): Intent =

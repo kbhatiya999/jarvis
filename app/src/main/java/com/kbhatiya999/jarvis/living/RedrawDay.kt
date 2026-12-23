@@ -61,6 +61,8 @@ internal object Redraw {
     fun told(vm: JarvisViewModel, host: LivingHost, words: String) {
         when (val want = FreeWords.of(words)) {
             FreeWords.Want.Swamped -> { shape = Shape.Day; swampAsked++ }
+            FreeWords.Want.FillScreen -> com.kbhatiya999.jarvis.FanExtras.openAskedFullScreen(vm.getApplication())
+            is FreeWords.Want.Music -> com.kbhatiya999.jarvis.VoiceQuickCommands.handle(vm.getApplication(), words)
             is FreeWords.Want.Recall -> shape = Shape.Found(want.topic)
             is FreeWords.Want.Keep -> {
                 val outcome = host.actions.capture(want.words)
@@ -108,6 +110,20 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
     var finished by remember { mutableStateOf<String?>(null) }
     var stoppedUndo by remember { mutableStateOf(false) }
     val savedPlan = remember(acted, Redraw.shape, stoppedUndo) { StepPlanStore.load(context) }
+    // T123/T124 (ADR-036): on some mornings (1 in 4, rolled once a day), offer a short skippable surprise clip if Fan extras are on and nothing urgent is waiting.
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (Redraw.shape == Redraw.Shape.Day && nowHour() in 6..11 && !com.kbhatiya999.jarvis.FanExtras.morningRolledToday(context)) {
+            val hasUrgent = shown.card.kind == NextStep.Kind.FIX || shown.lines.any { it.tone == MorningScreen.Tone.CARE }
+            if (!hasUrgent && com.kbhatiya999.jarvis.FanExtras.on(context)) {
+                com.kbhatiya999.jarvis.FanExtras.markMorningRolled(context)
+                com.kbhatiya999.jarvis.FanExtras.maybeLaunchSurpriseClip(
+                    context = context,
+                    moment = com.kbhatiya999.jarvis.domain.SurpriseClipRule.Moment.MORNING_OPEN,
+                    hasUrgentOrLate = false,
+                )
+            }
+        }
+    }
 
     Column(Modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         androidx.activity.compose.BackHandler(enabled = Redraw.shape != Redraw.Shape.Day) { Redraw.shape = Redraw.Shape.Day }
@@ -222,13 +238,26 @@ private fun TalkShape(vm: JarvisViewModel, host: LivingHost) {
     val none = remember { Watchable<List<Message>>(emptyList()) }
     val messages = (thread?.let { chats.messagesOf(it) } ?: none).observe()
     val asked = messages.indexOfLast { it.role == Message.USER }
+    val userText = if (asked >= 0) messages[asked].text else ""
     val after = if (asked < 0) emptyList() else messages.drop(asked + 1)
     val reply = after.lastOrNull { it.role == Message.JARVIS }?.text
     val saved = after.lastOrNull { it.role == Message.DECISION && it.text.startsWith("Saved: ") }?.text
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val offerSteps = remember(userText, reply) { !reply.isNullOrBlank() && StepPlan.isHowDoI(userText) }
     LivingCard {
         saved?.let { Text(it, style = LivingType.small, color = look.muted) }
         Text(reply ?: if (vm.asking) "Thinking…" else "Kept what you said.", style = LivingType.body, color = look.text)
-        LivingButtons { LivingButton("Open the talk") { host.open(LivingRoute.Coach) } }
+        LivingButtons {
+            if (offerSteps) {
+                LivingButton("Shall I keep these as steps?") {
+                    StepPlan.fromAnswer(userText, reply!!)?.let { plan ->
+                        StepPlanStore.save(context, plan)
+                        Redraw.shape = Redraw.Shape.Plan(plan)
+                    }
+                }
+            }
+            LivingButton("Open the talk") { host.open(LivingRoute.Coach) }
+        }
     }
 }
 

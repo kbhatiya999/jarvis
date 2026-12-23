@@ -496,3 +496,23 @@ pausing while Jarvis listens/speaks, "Play something calm" after "I'm swamped", 
 `BundledMusic` in `SongLibrary.kt` defines `Credit(title, assetPath, mood, author, license, sourceUrl)` and falls back to bundled
 `asset:///...` tracks when a mood folder is empty. `credits` is intentionally empty until the owner picks 2–3 original or openly
 licensed (CC0 / CC BY) tracks to commit with checked licences and sources. No copyrighted audio added.
+
+### 40.34 Surprise clips wired on morning open and project finish (T123, T124)
+
+Added `FanExtras.morningRolledToday` / `markMorningRolled` and `FanExtras.maybeLaunchSurpriseClip(...)` so surprise clips launch by themselves through `SurpriseClipRule` and `ClipViewActivity` (only when Fan extras are on, muted with captions unless sound is allowed, skippable, counted against the daily cap, never ahead of anything urgent or late). Called on morning open in `RedrawDay.kt` (hours `6..11`, rolled at most once a day, skipped when a fix card or `CARE` line is showing) and after `completeAndExtract` in `ParaPane.kt` (`BIG_FINISH`). Not run or tried on a phone.
+
+### 40.35 Finished full screen after a project and "fill the screen" by voice/typed words (T120)
+
+Added `EXTRA_FINISHED` / `FullScreenPersonaAlertActivity.finished(context, title)` (unlocked only, auto-closes after 4 s) and wired it after `completeAndExtract` in `ParaPane.kt` when no surprise clip launches; ordinary ticks remain small (`DoneMoment`). Added `FreeWords.Want.FillScreen`, `FanExtras.openAskedFullScreen(context)` (skips daily takeover caps), and `VoiceQuickCommands.handle(context, said)` called from `JarvisViewModel.kt` and `ActiveModeService.kt` on turn complete, plus `Redraw.told` in `RedrawDay.kt`. Not run or tried on a phone.
+
+### 40.36 Urgent takeover rules: small card and buzz first, alarm when nearly up (T114)
+
+Added `FullScreenRule.isUrgent(...)` matching ADR-037 (3) (bills due today, medicine, picking up children, an appointment to leave for, or anything marked "don't let me miss this") and `afterFinished` on `FullScreenRule.whyPlain`. Added `FanExtras.busyForAlert` (call, car mode, Payment mode). In `CalendarAlarms.fire`, urgent alarms buzz (and ring like an alarm with `TYPE_ALARM` when within 5 min of due) unless busy; over another app `ReminderCard.show` displays the small card first with a short buzz and queues `pendingUrgent`, which `AppWatcher` promotes to full screen via `ReminderCard.onFrontAppChanged` once the person leaves the app they were using (up to 3 take-overs/day for urgent, 2 otherwise, asked-for excluded). Not run or tried on a phone.
+
+### 40.37 "Never over this app" and "Shall I keep these as steps?" (ADR-037)
+
+Added `FanExtras.neverOverApps` / `blockApp` (merged into `paymentApps` in `whyPlain`, with automatic `upi://pay` payment/banking blocking unchanged and no hand-ticked app list) and a **Never over this app** button on `ReminderCard` when shown over another app. Added `StepPlan.isHowDoI` and `StepPlan.fromAnswer` in `:domain`, and wired `TalkShape` in `RedrawDay.kt` to offer **Shall I keep these as steps?** after a "how do I" answer without creating or saving any list unasked. Not run or tried on a phone.
+
+### 40.38 Songs pause during voice, calm offer after swamped, voice/text controls (T125)
+
+Added `FreeWords.MusicAction` / `FreeWords.Want.Music` for play, pause, resume, next, stop, relax, and motivate phrases; wired into `VoiceQuickCommands.handle` (shared by `JarvisViewModel`, `ActiveModeService`, and `Redraw.told`). Added `SongPlaybackService.playMoodOrNotify` (shows a plain Toast when a folder is empty) and guarded `SongPlaybackService.pause` on `SongPlaybackState.isPlaying`. Paused songs when Jarvis starts listening or speaking in `JarvisViewModel.kt` and `ActiveModeService.kt`. Added **Play something calm** (never autoplayed) in the swamped card in `TodayNext.kt`. Not run or tried on a phone.

@@ -37,6 +37,56 @@ object FanExtras {
         took(context, FullScreenRule.Kind.FINISHED)
     }
 
+    /** Morning open is rolled at most once per day so repeated opens do not bypass the 1-in-4 chance. */
+    fun morningRolledToday(context: Context): Boolean = prefs(context).getString("morning_roll_day", null) == day()
+
+    fun markMorningRolled(context: Context) {
+        prefs(context).edit().putString("morning_roll_day", day()).apply()
+    }
+
+    /**
+     * T124 (ADR-036) Launch a surprise clip for [moment] if Fan extras and [SurpriseClipRule] allow.
+     * Short, skippable, never ahead of anything urgent or late. Returns true if a clip was launched.
+     */
+    fun maybeLaunchSurpriseClip(
+        context: Context,
+        moment: SurpriseClipRule.Moment,
+        hasUrgentOrLate: Boolean = false,
+        justSpoke: Boolean = false,
+    ): Boolean {
+        if (!on(context)) return false
+        val plugin = AndroidPlatform.jarvis(context).memory.settings.activePersonaPlugin()
+        val store = com.kbhatiya999.jarvis.persona.PersonaPackStore(context)
+        val packDir = store.dir(plugin.id) ?: return false
+        val clips = store.manifest(plugin.id)?.clips.orEmpty()
+            .filter { it.file.endsWith(".mp4", ignoreCase = true) && java.io.File(packDir, it.file).isFile }
+        if (clips.isEmpty()) return false
+        val clipIds = clips.map { it.file }
+        val decision = maySurprise(context, moment, clipIds, hasUrgentOrLate = hasUrgentOrLate, justSpoke = justSpoke)
+        if (decision !is SurpriseClipRule.Decision.Show) return false
+        val clip = clips.firstOrNull { it.file == decision.clipId } ?: return false
+        val clipFile = java.io.File(packDir, clip.file)
+        val capFile = clip.captions?.let { java.io.File(packDir, it) }?.takeIf { it.isFile }
+        markClipPlayed(context, clipIds, clip.file)
+        if (decision.countsAsTakeover) markSurprised(context)
+        runCatching {
+            context.startActivity(
+                ClipViewActivity.intent(
+                    context = context,
+                    clipPath = clipFile.path,
+                    captionsPath = capFile?.path,
+                    title = plugin.displayName,
+                    credit = clip.credit,
+                    license = clip.license,
+                    sourceUrl = clip.sourceUrl,
+                    closeLabel = "Close",
+                    surprise = true,
+                ),
+            )
+        }.onFailure { return false }
+        return true
+    }
+
     fun playedClipIds(context: Context): Set<String> = prefs(context).getStringSet("played_clips", emptySet()).orEmpty()
 
     fun markClipPlayed(context: Context, allIds: List<String>, clipId: String) {
@@ -122,10 +172,19 @@ object FanExtras {
         emptySet()
     }
 
+    /** ADR-037 (2): apps blocked via "Never over this app" on a picture screen (no hand-ticked list). */
+    fun neverOverApps(context: Context): Set<String> = prefs(context).getStringSet("never_over", emptySet()).orEmpty()
+
+    fun blockApp(context: Context, pkg: String?) {
+        if (pkg.isNullOrBlank() || pkg == context.packageName) return
+        val next = neverOverApps(context) + pkg
+        prefs(context).edit().putStringSet("never_over", next).apply()
+    }
+
     private fun day() = java.time.LocalDate.now().toString()
 
     /** Null when the full screen may appear now; otherwise why the plain card is used. */
-    fun whyPlain(context: Context, kind: FullScreenRule.Kind, privateItem: Boolean): String? {
+    fun whyPlain(context: Context, kind: FullScreenRule.Kind, privateItem: Boolean, afterFinished: Boolean = false): String? {
         val p = prefs(context)
         val today = day()
         val last = p.getLong("last", 0L)
@@ -142,12 +201,38 @@ object FanExtras {
                 privateItem = privateItem,
                 locked = locked(context),
                 frontApp = if (AppWatcher.isEnabled(context)) AppWatcher.front else null,
-                paymentApps = paymentApps(context) + context.packageName, // never over Jarvis itself (ADR-034)
+                paymentApps = paymentApps(context) + neverOverApps(context) + context.packageName, // never over Jarvis itself (ADR-034)
                 takenToday = if (p.getString("day", null) == today) p.getInt("count", 0) else 0,
                 finishedToday = p.getString("finished", null) == today,
                 minutesSinceLast = if (last == 0L) null else (System.currentTimeMillis() - last) / 60_000L,
             ),
+            afterFinished = afterFinished,
         )
+    }
+
+    /** True when the phone is in a call, car mode (driving), or Payment mode (ADR-035). */
+    fun busyForAlert(context: Context): Boolean =
+        AndroidPlatform.paymentOn(context) ||
+            inCall(context) ||
+            context.getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_CAR
+
+    /** T120 Open the asked-for full-screen persona view (by voice, typed words or Fan corner); skips takeover caps. */
+    fun openAskedFullScreen(context: Context): Boolean {
+        val why = whyPlain(context, FullScreenRule.Kind.ASKED, privateItem = false)
+        if (why != null) {
+            android.widget.Toast.makeText(context, why, android.widget.Toast.LENGTH_LONG).show()
+            return false
+        }
+        val plugin = AndroidPlatform.jarvis(context).memory.settings.activePersonaPlugin()
+        context.startActivity(
+            FullScreenPersonaAlertActivity.intent(
+                context,
+                com.kbhatiya999.jarvis.core.persona.PersonaGifPurpose.RANDOM_STAGE,
+                plugin.displayName,
+                "",
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        return true
     }
 
     /** A take-over happened; asked-for ones are not counted. */
