@@ -1,0 +1,423 @@
+{
+  "doors": [
+    {
+      "name": "add",
+      "description": "Save something new: quick notes, thoughts, tasks, events, waiting items, someday items, or support notes.",
+      "slots": {
+        "when": "Optional date or time mentioned by the user.",
+        "who": "Optional person mentioned by the user."
+      },
+      "families": [
+        {
+          "id": "F05",
+          "description": "Raw capture into inbox without deciding its final home.",
+          "actions": {
+            "capture_item": "Save a raw item straight to the inbox.",
+            "capture_thought": "Save a fleeting thought or idea verbatim.",
+            "capture_placeholder_note": "Save a quick placeholder note to finish later.",
+            "capture_message": "Capture a dictated message with sender and body.",
+            "capture_meeting_notes": "Record or capture notes from a meeting.",
+            "handle_unplanned_work": "Log an interruption without losing current focus.",
+            "run_mind_sweep": "Walk through trigger prompts to empty your head.",
+            "date_capture_note": "Stamp the current date on a captured note."
+          }
+        },
+        {
+          "id": "F06",
+          "description": "Add structured next actions, calendar entries, agenda points, reading items, or ticklers.",
+          "actions": {
+            "add_next_action": "Add a concrete next action with optional context.",
+            "add_calendar_entry": "Schedule a dated event or appointment on the calendar.",
+            "add_agenda_item": "Add a talking point for a person or meeting.",
+            "add_read_review_item": "Save a link or article to Read/Review.",
+            "add_tickler_item": "Park an item to resurface on a future date.",
+            "resurface_tickler": "Bring due tickler items back into the inbox."
+          }
+        },
+        {
+          "id": "F07",
+          "description": "Add waiting-for items, someday items, status notes, support material, or tags.",
+          "actions": {
+            "add_waiting_for": "Log something you are waiting on from someone.",
+            "add_someday_item": "Park an idea on the Someday/Maybe list.",
+            "add_status_note": "Append a short status update to a folder.",
+            "attach_project_support": "Attach a note or link to a project.",
+            "add_action_support": "Attach a reference note to a specific action.",
+            "tag_item": "Add a label or tag to an item."
+          }
+        },
+        {
+          "id": "F08",
+          "description": "Async capture processing, physical capture acknowledgements, and declining commitments.",
+          "actions": {
+            "process_rant_to_proposals": "Turn a finished rant transcript into draft proposals.",
+            "capture_physical_item": "Acknowledge putting a physical item in your inbox.",
+            "sweep_physical_environment": "Start or acknowledge a physical clutter sweep.",
+            "decline_commitment": "Help decline or log saying no to a request."
+          }
+        }
+      ]
+    },
+    {
+      "name": "change",
+      "description": "Move, rename, link, promote, complete, drop, delete, or update existing items, waiting entries, or calendar events.",
+      "slots": {
+        "item": "Title, id, or phrase naming the target item.",
+        "when": "Optional new date or time."
+      },
+      "families": [
+        {
+          "id": "F11",
+          "description": "Move, rename, link, promote, or activate existing items.",
+          "actions": {
+            "move_item": "Move an item to another folder.",
+            "move_item_between_lists": "Shift an item between Next, Waiting, Calendar, or Someday.",
+            "rename_entry": "Change the title of a folder or entry.",
+            "rename_item": "Change the title of an existing item.",
+            "link_item_to_project": "Link an existing item to a project.",
+            "promote_action_to_project": "Turn a single action into a full project.",
+            "activate_someday_item": "Move a Someday item back to active work."
+          }
+        },
+        {
+          "id": "F12",
+          "description": "Complete, discard, soft-delete, or permanently erase items.",
+          "actions": {
+            "complete_next_action": "Mark a next action as done.",
+            "complete_incubated_item": "Mark a tickler or someday item as done.",
+            "discard_item": "Soft-remove an item by moving it to Archive.",
+            "trash_item": "Send an unwanted inbox or list item to trash.",
+            "delete_next_action": "Remove a stale next action after confirmation.",
+            "delete_someday_item": "Drop an item from the Someday/Maybe list.",
+            "delete_permanently": "Erase an item forever after screen-tap confirmation."
+          }
+        },
+        {
+          "id": "F13",
+          "description": "Update waiting-for items, reschedule or cancel calendar events, or renegotiate commitments.",
+          "actions": {
+            "receive_waiting_for": "Mark a waiting-for item as arrived or completed.",
+            "follow_up_waiting_for": "Check or nudge someone about a waiting item.",
+            "update_waiting_for": "Update notes or follow-up date on a waiting item.",
+            "take_back_delegated_item": "Move a delegated waiting item back to your list.",
+            "reschedule_calendar_entry": "Move a calendar event to another date or time.",
+            "remove_calendar_entry": "Cancel and remove a calendar event after confirmation.",
+            "close_past_calendar_entry": "Reconcile a past appointment and log follow-ups.",
+            "renegotiate_commitment": "Shift a promised deadline or adjust a commitment."
+          }
+        }
+      ]
+    },
+    {
+      "name": "sort",
+      "description": "Clarify inbox items, route them to lists, run weekly reviews, or review and edit horizons.",
+      "slots": {
+        "item": "Optional item being clarified, routed, or reviewed."
+      },
+      "families": [
+        {
+          "id": "F09",
+          "description": "Clarify gate: inspect the next inbox item and decide what it means.",
+          "actions": {
+            "pick_next_inbox_item": "Read the next unprocessed item in the inbox.",
+            "identify_item": "Repeat or clarify what an inbox item is about.",
+            "decide_actionable": "Decide whether an inbox item requires action.",
+            "define_next_action": "Write the very next physical step for an item.",
+            "do_now_two_minute": "Do a quick under-two-minute task right now.",
+            "define_work_session": "Open a focused session for clarifying the inbox.",
+            "block_item": "Record an obstacle currently blocking an item."
+          }
+        },
+        {
+          "id": "F10",
+          "description": "Route clarified items to Next Actions, Calendar, Waiting, Someday, Tickler, or Reference.",
+          "actions": {
+            "defer_to_next_actions": "Send an actionable item to Next Actions.",
+            "defer_to_calendar": "Schedule an item on a specific calendar date.",
+            "delegate_action": "Hand a task to someone else and track it.",
+            "incubate_someday": "Park a non-urgent idea in Someday/Maybe.",
+            "incubate_tickler": "Defer an item to reappear on a future date.",
+            "file_item": "File an item into a matching PARA folder.",
+            "file_as_reference": "Store non-actionable material as reference.",
+            "file_reference_item": "Move a reference note into its folder."
+          }
+        },
+        {
+          "id": "F21",
+          "description": "Weekly Review step 1 (Get Clear): collect papers, empty inbox, empty head, brainstorm.",
+          "actions": {
+            "wr_collect_loose_papers": "Acknowledge gathering loose physical papers and notes.",
+            "wr_get_in_to_zero": "Work through the inbox down to zero.",
+            "review_inbox": "Review and triage pending items in the inbox.",
+            "wr_empty_head": "Capture remaining loose thoughts into the inbox.",
+            "wr_be_creative": "Brainstorm bold or fresh ideas during review."
+          }
+        },
+        {
+          "id": "F22",
+          "description": "Weekly Review step 2 (Get Current): scan action lists, calendars, waiting, projects, checklists, someday.",
+          "actions": {
+            "wr_review_action_lists": "Scan active next-action lists for stale items.",
+            "wr_review_past_calendar": "Check past two weeks of calendar for follow-ups.",
+            "wr_review_upcoming_calendar": "Scan upcoming calendar to prep what is ahead.",
+            "wr_review_waiting_for": "Review all open waiting-for items.",
+            "wr_review_projects": "Check active projects for missing next actions.",
+            "wr_review_checklists": "Walk through recurring checklists for missed triggers.",
+            "wr_review_someday": "Scan Someday/Maybe list to activate or drop items.",
+            "review_project_list": "Audit the full project list for relevance."
+          }
+        },
+        {
+          "id": "F23",
+          "description": "Review higher horizons: areas, goals, vision, and purpose.",
+          "actions": {
+            "review_areas": "Check health and standards across your areas.",
+            "review_goals": "Reflect on your 1-2 year goals.",
+            "review_vision": "Reflect on your long-term vision.",
+            "review_purpose": "Reflect on core purpose and principles."
+          }
+        },
+        {
+          "id": "F24",
+          "description": "Define, record, align, or retire horizon items.",
+          "actions": {
+            "define_horizons": "Structure goals, vision, and purpose from your words.",
+            "align_horizons": "Check how projects align with higher horizons.",
+            "record_goal": "Save a stated 1-2 year goal.",
+            "record_vision": "Save a stated long-term vision.",
+            "record_purpose_principle": "Save a stated core purpose or principle.",
+            "retire_horizon_item": "Retire an area, goal, vision, or principle."
+          }
+        }
+      ]
+    },
+    {
+      "name": "projects",
+      "description": "Create, tune, finish, archive, revive, split, merge, or reorganize projects, areas, and folders.",
+      "slots": {
+        "item": "Name of the project, area, resource, or folder."
+      },
+      "families": [
+        {
+          "id": "F14",
+          "description": "Create projects, areas, or resource folders and define project outcomes.",
+          "actions": {
+            "create_project": "Create a new project container.",
+            "add_project": "Add a new project to the projects list.",
+            "create_area": "Create a new ongoing responsibility area.",
+            "record_area": "Save a newly defined area of responsibility.",
+            "create_resource": "Create a new topic resource folder.",
+            "create_reference_folder": "Create a new reference folder.",
+            "set_project_outcome": "Set the desired done outcome for a project.",
+            "define_desired_outcome": "Define what finished looks like for a project."
+          }
+        },
+        {
+          "id": "F15",
+          "description": "Adjust project deadlines, area standards, ordering, grouping, checklists, and lessons.",
+          "actions": {
+            "set_project_deadline": "Set or change a project's target deadline.",
+            "set_area_standard": "Save the quality standard for an area.",
+            "order_projects": "Reorder or prioritize projects on the list.",
+            "group_projects": "Group related projects into sub-lists.",
+            "define_following_action": "Record the next step after completing one.",
+            "maintain_checklist": "Tick, reset, or update items on a checklist.",
+            "record_project_lessons": "Save lessons learned from a project."
+          }
+        },
+        {
+          "id": "F16",
+          "description": "Complete, pause, cancel, delete, archive, or revive projects, areas, and resources.",
+          "actions": {
+            "complete_project": "Mark a project as finished and archive it.",
+            "pause_project": "Put an active project on hold.",
+            "deactivate_project": "Deactivate a project temporarily.",
+            "cancel_project": "Cancel and close an abandoned project.",
+            "delete_project": "Remove a project after confirmation.",
+            "archive_area": "Archive an area of responsibility after confirmation.",
+            "archive_resource": "Move an unused resource folder to Archive.",
+            "revive_from_archive": "Restore an archived item or folder to active."
+          }
+        },
+        {
+          "id": "F17",
+          "description": "Split, merge, extract, reclassify, gather, or purge folders and project material.",
+          "actions": {
+            "split_area_into_projects": "Break an area into concrete projects.",
+            "split_project": "Split a large project into smaller projects.",
+            "split_folder": "Split one folder into two separate folders.",
+            "merge_folders": "Combine two folders into one after confirmation.",
+            "extract_material": "Pull specific notes out into another folder.",
+            "reclassify_folder": "Change a folder between Project, Area, and Resource.",
+            "gather_project_material": "Collect related notes for a project kickoff.",
+            "purge_reference": "Permanently purge stale reference material."
+          }
+        }
+      ]
+    },
+    {
+      "name": "find",
+      "description": "Read lists, search memory, open agendas, filter next actions, or ask what to do next.",
+      "slots": {
+        "query": "Optional search terms, context, person, time, or energy filter."
+      },
+      "families": [
+        {
+          "id": "F18",
+          "description": "Engage: decide what to do next or filter actions by context, time, or energy.",
+          "actions": {
+            "whats_next": "Suggest the best task to do right now.",
+            "do_predefined_work": "Start working on a chosen task.",
+            "filter_by_context": "Show next actions for a specific context.",
+            "filter_by_time": "Show tasks that fit available minutes.",
+            "filter_by_energy": "Show tasks matching current energy level.",
+            "choose_by_priority": "Rank actions by priority or urgency.",
+            "readiness_check": "Check next anchor, free window, and blockers."
+          }
+        },
+        {
+          "id": "F19",
+          "description": "Search items, retrieve reference or project support, consult memory, or list planning candidates.",
+          "actions": {
+            "search_items": "Find notes, tasks, or items by keyword.",
+            "retrieve_reference": "Look up stored reference material.",
+            "retrieve_project_support": "Open support notes attached to a project.",
+            "consult_mind": "Ask deeper memory a question across notes.",
+            "planning_candidates": "List free slots, ready candidates, and stalled projects."
+          }
+        },
+        {
+          "id": "F20",
+          "description": "Daily calendar and action scans, person agendas, and processing read/review items.",
+          "actions": {
+            "review_calendar_daily": "Read today's calendar appointments and anchors.",
+            "review_next_actions_daily": "Read today's next actions list.",
+            "go_through_agenda": "Read agenda points for a person or meeting.",
+            "clear_agenda_item": "Check off a discussed agenda point.",
+            "process_read_review_item": "Finish reading an item and capture takeaways."
+          }
+        }
+      ]
+    },
+    {
+      "name": "coach",
+      "description": "Reminders, modes, screens, journal, nudges, confirmations, outbox checks, and voice playback controls.",
+      "slots": {
+        "when": "Optional date or time for reminders, quiet mode, or snooze."
+      },
+      "families": [
+        {
+          "id": "F01",
+          "description": "Floor, playback, silence, undo, and picking among choices.",
+          "actions": {
+            "stop_speaking": "Stop Jarvis talking immediately.",
+            "repeat_last": "Repeat the last thing Jarvis said.",
+            "quiet_mode": "Mute proactive nudges for a quiet window.",
+            "pause_listening": "Pause the microphone listening right now.",
+            "undo_last": "Undo the most recent action.",
+            "disambiguate_pick": "Choose option 1, 2, or 3 from choices."
+          }
+        },
+        {
+          "id": "F02",
+          "description": "Confirmations, outbox approval/rejection, outbox status, and privacy context checks.",
+          "actions": {
+            "confirm_yes": "Say yes to a pending confirmation question.",
+            "confirm_no": "Say no and cancel a pending prompt.",
+            "approve_outbox": "Approve held proposals in the outbox.",
+            "reject_outbox": "Discard held proposals in the outbox.",
+            "check_outbox_status": "Report pending, saved, or failed outbox items.",
+            "ask_context_check": "Check headphones or privacy before speaking details."
+          }
+        },
+        {
+          "id": "F03",
+          "description": "Day mode, rant mode, persona mode, opening screens, journal entries, and Gemini handover.",
+          "actions": {
+            "set_day_mode": "Switch day mode between office, WFH, or weekend.",
+            "set_rant_mode": "Enter or exit uninterrupted rant listening mode.",
+            "set_persona_mode": "Switch the active coach persona or tone.",
+            "show_screen": "Open a named screen or item in the app.",
+            "save_journal": "Save a verbatim journal reflection.",
+            "hand_to_gemini": "Hand a topic or queue over to Gemini."
+          }
+        },
+        {
+          "id": "F04",
+          "description": "Reminders and coaching nudges or check-ins.",
+          "actions": {
+            "set_reminder": "Set a reminder for a specific time.",
+            "postpone_reminder": "Move a reminder to a later time.",
+            "cancel_reminder": "Cancel a scheduled reminder.",
+            "deliver_coaching_nudge": "Speak a prepared coaching nudge.",
+            "dismiss_nudge": "Dismiss the active coaching nudge.",
+            "snooze_nudge": "Snooze the active coaching nudge for later.",
+            "coaching_check_in": "Start a brief mood and focus check-in.",
+            "prepare_coaching_nudge": "Generate a background coaching nudge."
+          }
+        }
+      ]
+    },
+    {
+      "name": "gemini",
+      "description": "Deep project planning, initial workspace or PARA setup, external sharing, or handing work to Gemini.",
+      "slots": {},
+      "families": [
+        {
+          "id": "F25",
+          "description": "Natural Planning Model steps and lightweight project planning.",
+          "actions": {
+            "plan_purpose_principles": "Define purpose and principles for a new project.",
+            "plan_outcome_vision": "Picture the ideal outcome of a project.",
+            "plan_brainstorm": "Brainstorm ideas freely for a project.",
+            "plan_organize": "Order ideas into steps and dependencies.",
+            "plan_next_actions": "Turn a project plan into concrete next actions.",
+            "plan_lightweight": "Sketch a quick outcome and first step."
+          }
+        },
+        {
+          "id": "F26",
+          "description": "Workspace setup, PARA setup, filing setup, and context list configuration.",
+          "actions": {
+            "set_up_para": "Initialize a fresh PARA folder structure.",
+            "set_up_workspace": "Run guided setup for the GTD workspace.",
+            "set_up_reference_files": "Design a layout for reference folders.",
+            "set_up_tickler_file": "Set up or check the tickler file.",
+            "choose_list_manager": "Get advice on picking a list manager.",
+            "consolidate_capture_tools": "Get advice on cutting down capture tools.",
+            "create_context_list": "Add a new custom @context list.",
+            "remove_context_list": "Remove or merge an existing @context list."
+          }
+        },
+        {
+          "id": "F27",
+          "description": "Mirroring folders, sharing folders, team guides, and pointing external AI at a folder.",
+          "actions": {
+            "replicate_structure": "Mirror folder structure across external tools.",
+            "share_folder": "Share a folder externally after tap confirmation.",
+            "write_team_guide": "Draft a short guide for teammates.",
+            "point_ai_at_folder": "Focus an AI session on a specific folder."
+          }
+        }
+      ]
+    },
+    {
+      "name": "session",
+      "description": "Live call session controls: stay silent, end the conversation, or toggle rant mode.",
+      "slots": {
+        "kind": "stay_silent, end_conversation, or set_rant_mode."
+      },
+      "families": [
+        {
+          "id": "SESSION",
+          "description": "Controls handled directly by the live voice session.",
+          "actions": {
+            "stay_silent": "Stay quiet when speech is not for Jarvis.",
+            "end_conversation": "End the current voice conversation.",
+            "set_rant_mode": "Enter or exit uninterrupted long-rant listening."
+          }
+        }
+      ]
+    }
+  ]
+}

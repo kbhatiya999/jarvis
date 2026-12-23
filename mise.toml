@@ -206,6 +206,11 @@ description = "Run the mind eval on a real model (keys from fnox): mise run tilt
 usage = 'arg "[model]" help="e.g. gemini:gemini-3.8-flash; defaults to JARVIS_EVAL_MODEL in fnox.toml"'
 run = 'scripts/tilt-input.sh eval-model "${usage_model:-}" && scripts/tilt-run.sh eval'
 
+[tasks."tilt:voice-trial"]
+description = "Typed trial of the family-doors design on real free-tier models: mise run tilt:voice-trial [probe|run|score]"
+usage = 'arg "[mode]" help="probe (default): check access; run: the trial; score: print results"'
+run = 'scripts/tilt-input.sh voice-trial-mode "${usage_mode:-}" && scripts/tilt-run.sh voice-trial'
+
 [tasks."tilt:env-check"]
 description = "Check the fnox environment"
 run = "scripts/tilt-run.sh env-check"
@@ -545,6 +550,14 @@ run = '''
 m="$(cat .tilt-inputs/eval-model 2>/dev/null || true)"
 if [ -n "$m" ]; then export JARVIS_EVAL_MODEL="$m"; fi
 scripts/run.sh ./gradlew --no-daemon :shared:cleanTestDebugUnitTest :shared:testDebugUnitTest --tests '*MindEvalLiveTest' -i
+'''
+
+[tasks.voice-trial]
+hide = true
+description = "Family-doors trial (docs/design-v2/5-voice.md); key from fnox"
+run = '''
+m="$(cat .tilt-inputs/voice-trial-mode 2>/dev/null || true)"
+scripts/run.sh uv run --with websockets python tools/voice_trial/run.py "${m:-probe}"
 '''
 
 [tasks.build]

@@ -117,6 +117,7 @@ task_step('keystore-gen', 'keystore:gen', ['setup'])
 task_step('secrets-push', 'secrets:push', ['setup'])
 
 task_step('eval', 'eval', ['verify'])  # live mind eval (standalone; excluded from 00-run-verify)
+task_step('voice-trial', 'voice-trial', ['verify'])  # design trial on free models (standalone)
 
 task_step('devices', 'devices', ['phone'])
 task_step('phone-pair', 'phone:pair', ['phone'])
