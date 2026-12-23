@@ -464,3 +464,11 @@ plans from free text. Uncompiled, not tested or tried.
 `clips` and `audio` entries (64 KiB cap, `.vtt` in allowed extensions, missing/oversized/bad-extension rejected; packs without captions
 stay valid). `core-persona/.../WebVtt.kt` parses WebVTT cues in `commonMain` for playback sync. Not updated: Persona Studio Python
 export. Uncompiled, not tested or tried.
+
+### 145/40.30 When a clip may surprise you (T123)
+
+`domain/SurpriseClipRule.kt` sits on top of `FullScreenRule.kt` (`commonMain`, pure KMP). Moments: `BIG_FINISH` (1 in 2), `MORNING_OPEN`
+(1 in 4), and `ASKED`. Surprises are blocked by Fan extras off, Not today, already surprised today, locked screen, another app in
+front, anything late/urgent, right after speech, within 10 minutes of a reminder, and every T118 block/cap. `pickNext` / `markPlayed`
+play every clip once before repeating. `shouldStartWithSound` enforces ADR-036 (off by default; silent on silent ringer, calls, DND,
+quiet/night). Uncompiled, no tests written.

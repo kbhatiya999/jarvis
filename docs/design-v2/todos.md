@@ -1387,7 +1387,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 
 <a id="t123"></a>
 **T123 · When a clip may surprise you** · M · ADR-032, ADR-034, ADR-035
-- Status: not started.
+- Status: built (uncompiled, not tried): `domain/SurpriseClipRule.kt` on top of `FullScreenRule.kt` (big finish 1 in 2, morning 1 in 4, asked always; 1/day cap inside T118's takeover cap; Not today, locked, other app, late/urgent, 10m after reminder, just spoke blocks; play-once-before-repeat; `shouldStartWithSound` helper). Not tested (145/40.30).
 - Human: not judged yet.
 - **You notice:** now and then a clip you did not expect.
 - Do: in `domain`, on top of T118: moments are a big finish (1 time in 2), the first open of the day (1 in 4) and asking; at most one surprise a day, counted in the two take-overs; every clip once before any repeats; no surprise when something is late or urgent, within 10 minutes of a reminder, right after anything you said, or after **Not today**. Never on a locked screen or over another app. The phone cannot tell good news from bad, so only finishing and mornings can surprise.
