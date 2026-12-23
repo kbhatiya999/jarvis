@@ -42,7 +42,9 @@ anything spoken unasked; reminders become notifications. **Show all / Everything
 
 **Working on (T130, ADR-038):** the first page of `ParaPane` leads with active projects and their next step (`no next step yet` highlighted in amber), followed by **Also** rows for **Parts of life**, **Maybe later**, **Kept and finished**, and **Goals and bigger picture** (Horizons). All four pillar tabs and folders stay intact.
 
-**Coming up (T128, ADR-038):** `CalendarPane`'s week view shows a plain summary line and days as stacked written lines (`Nothing set` when empty), keeping Month view, deadline warnings, big-payment notes, and all existing sheets intact. **The orbit (92/3.10, 3.11):** moving along (days, pages, contexts, review steps) is done by sliding the orb
+**Coming up (T128, ADR-038):** `CalendarPane`'s week view shows a plain summary line and days as stacked written lines (`Nothing set` when empty), keeping Month view, deadline warnings, big-payment notes, and all existing sheets intact.
+
+**Gemini (T134, ADR-038):** one **Gemini** page leads with **"Gemini is ready."** or the single next action (add Google account, connect Gemini, or update Gemini), keeps **Hand over** reachable, and groups experimental automation under **Advanced**. **The orbit (92/3.10, 3.11):** moving along (days, pages, contexts, review steps) is done by sliding the orb
 sideways (lift for weeks, then months) or along a thin arc (92/3.11), which travels with the orb even after you move it. By default it runs from edge to edge across the screen and passes just above the orb.
 One finger slides along it (clockwise forward, counter-clockwise back; pull out past the line for weeks, then months). Hold one finger
 on the line until it buzzes and drag to move it; two fingers on the line pinch to resize it and twist to rotate it. It stays where you

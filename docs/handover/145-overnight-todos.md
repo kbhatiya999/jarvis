@@ -540,3 +540,7 @@ Added the **Working on** overview on `ParaPane.kt`'s `Pillar.PROJECTS` page: act
 ### 40.44 Coming up week list in CalendarPane (T128, ADR-038)
 
 Restyled `CalendarRange` (`CalMode.WEEK`) in `CalendarPane.kt` as **Coming up**: a plain serif summary line (`A clear week.`, `A light week, apart from ...`, etc.) and each day as written stacked lines (`Nothing set` when empty) with hairline dividers. Updated the `LivingRoute.Calendar` breadcrumb subtitle in `LivingShell.kt` to **"Coming up"**. Month view, deadline warnings, big-payment notes, and all calendar sheets remain intact. Not compiled or tried on a phone.
+
+### 40.45 One Gemini status page (T134, ADR-038)
+
+Updated `GeminiAccountsHubScreen` in `SettingsHubs.kt` to **Gemini** with a single leading status card (**Gemini is ready.** or the one action needed: **Add a Google account.**, **Connect Gemini.**, or **Update Gemini.**), plus **Hand over** and **Gemini automation (experimental)** grouped under **Advanced**. All underlying screens remain intact (nothing deleted). Not compiled or tried on a phone.

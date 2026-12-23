@@ -93,7 +93,34 @@ fun GeminiAccountsHubScreen(vm: JarvisViewModel) {
     val settings = vm.jarvis.app.choices.live()
     val shell = vm.jarvis.app.shell
     val ws = shell.workingSet.observe()?.takeIf { shell.currentWorkingSet() != null }
-    Page("Gemini & accounts", onBack = { vm.closeScreen() }) {
+    val emails = settings.googleEmails()
+    val skillState = com.kbhatiya999.jarvis.core.memory.SkillUpdate.describe(
+        ws?.handshake, known = ws != null && ws.ready, skillAdded = settings.skillAdded, tested = settings.geminiTested,
+    )
+    val look = LocalLook.current
+    // T134: one plain status card ("Gemini is ready" or the single thing to do) before the detail rows.
+    Page("Gemini", onBack = { vm.closeScreen() }) {
+        when {
+            emails.isEmpty() -> Block(tone = CardTone.Highlight) {
+                Text("Add a Google account.", fontWeight = FontWeight.SemiBold, fontSize = 19.sp, color = look.text)
+                Text("Pick the Google account you use with Gemini.", color = look.muted, fontSize = 14.sp)
+                AppButton("Open", ButtonKind.Primary, compact = true) { vm.open("google-account", "set-gemini") }
+            }
+            !settings.connectorAdded -> Block(tone = CardTone.Highlight) {
+                Text("Connect Gemini.", fontWeight = FontWeight.SemiBold, fontSize = 19.sp, color = look.text)
+                Text("Add the ${com.kbhatiya999.jarvis.core.memory.GeminiSkill.CONNECTOR_NAME} connector so Gemini can read your notes.", color = look.muted, fontSize = 14.sp)
+                AppButton("Open", ButtonKind.Primary, compact = true) { vm.open("gemini-connector", "set-gemini") }
+            }
+            skillState.warn -> Block(tone = CardTone.Highlight) {
+                Text("Update Gemini.", fontWeight = FontWeight.SemiBold, fontSize = 19.sp, color = look.text)
+                Text(skillState.settingsSummary, color = look.muted, fontSize = 14.sp)
+                AppButton("Open", ButtonKind.Primary, compact = true) { vm.open("gemini-skill", "set-gemini") }
+            }
+            else -> Block(tone = CardTone.Highlight) {
+                Text("Gemini is ready.", fontWeight = FontWeight.SemiBold, fontSize = 19.sp, color = look.go)
+                Text("${emails.size} Google account${if (emails.size == 1) "" else "s"} connected.", color = look.muted, fontSize = 14.sp)
+            }
+        }
         Group {
             PrefRow("Google accounts", geminiHubSummary(settings), onClick = { vm.open("google-account", "set-gemini") })
             PrefRow(
@@ -101,7 +128,10 @@ fun GeminiAccountsHubScreen(vm: JarvisViewModel) {
                 onClick = { vm.open("gemini-connector", "set-gemini") },
             )
             PrefRow("Skill", skillSummary(settings, ws), onClick = { vm.open("gemini-skill", "set-gemini") }) { SkillChip(settings, ws) }
-            PrefRow("Automation", "Gemini helper, hand-off routing, and auto-fill", onClick = { vm.open("gemini-automation", "set-gemini") }, last = true)
+            PrefRow("Hand over", "Review and send waiting items to Gemini", onClick = { vm.open("gemini", "set-gemini") }, last = true)
+        }
+        Group("Advanced") {
+            PrefRow("Gemini automation (experimental)", "Helper, hand-off routing, and auto-fill", onClick = { vm.open("gemini-automation", "set-gemini") }, last = true)
         }
     }
 }
