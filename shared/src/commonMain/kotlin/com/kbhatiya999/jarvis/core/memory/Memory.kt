@@ -274,7 +274,7 @@ class Memory internal constructor(
         // Promote writes queued on a prior tick once they have left the outbox.
         remarkDbQueuedAdd.removeAll { id ->
             if ("remark:$id" !in queuedIds) {
-                known.putIfAbsent(id, false)
+                if (id !in known) known[id] = false
                 true
             } else false
         }
