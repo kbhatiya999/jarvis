@@ -1415,7 +1415,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 
 <a id="t126"></a>
 **T126 · A little calm music that comes with the app** · S · owner: decide · ADR-032, ADR-034, ADR-035
-- Status: not started.
+- Status: slot built (`BundledMusic` in `SongLibrary.kt`), waiting on the owner to pick 2–3 original or CC0/CC BY tracks with verified source and licence. No copyrighted media committed (145/40.33).
 - Human: not judged yet.
 - **You notice:** something plays even before you add your own.
 - Do: two or three original or openly licensed tracks (CC0 or CC BY), each with source and licence in Sources; nothing copyrighted.

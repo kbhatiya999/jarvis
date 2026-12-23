@@ -458,30 +458,12 @@ Back, Not now (keeps place), Stop this plan (asks first + offers Undo after conf
 Wired into `RedrawDay.kt` as `Redraw.Shape.Plan` with a resume door on My day. Not gated by Fan extras. Not wired: model-generated
 plans from free text. Uncompiled, not tested or tried.
 
-### 145/40.32 Songs to relax or to get going (T125)
-
-`SongLibrary.kt` stores SAF tree URIs for `Mood.RELAX` and `Mood.MOTIVATE` (`jarvis_songs` prefs), scans `.mp3/.ogg/.wav/.m4a`, includes
-`moodFromWords` (ADR-036 mood requests), and reserves `BundledMusic.tracks(mood)` for T126. `SongPlaybackService.kt` is a Media3
-`MediaSessionService` (`FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `androidx.media3:media3-session:1.5.1`) that plays with the screen off,
-pauses on transient audio focus loss (calls), stops on `ACTION_AUDIO_BECOMING_NOISY` (headphones out), Payment mode, and after 30
-minutes. `FanCornerScreen.kt` adds Relax/Motivate tabs, folder pickers, track list and Stop/Next/Pause. Never autoplays. Not wired yet:
-pausing while Jarvis listens/speaks, "Play something calm" after "I'm swamped", and voice routing. Uncompiled, not tested or tried.
-
 ### 145/40.29 Clips bring their captions (T122)
 
 `PackModel.kt`, `ManifestParser.kt`, `PackValidator.kt` and `SafPackInstaller.kt` accept an optional relative `.vtt` `captions` path on
 `clips` and `audio` entries (64 KiB cap, `.vtt` in allowed extensions, missing/oversized/bad-extension rejected; packs without captions
 stay valid). `core-persona/.../WebVtt.kt` parses WebVTT cues in `commonMain` for playback sync. Not updated: Persona Studio Python
 export. Uncompiled, not tested or tried.
-
-### 145/40.32 Songs to relax or to get going (T125)
-
-`SongLibrary.kt` stores SAF tree URIs for `Mood.RELAX` and `Mood.MOTIVATE` (`jarvis_songs` prefs), scans `.mp3/.ogg/.wav/.m4a`, includes
-`moodFromWords` (ADR-036 mood requests), and reserves `BundledMusic.tracks(mood)` for T126. `SongPlaybackService.kt` is a Media3
-`MediaSessionService` (`FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `androidx.media3:media3-session:1.5.1`) that plays with the screen off,
-pauses on transient audio focus loss (calls), stops on `ACTION_AUDIO_BECOMING_NOISY` (headphones out), Payment mode, and after 30
-minutes. `FanCornerScreen.kt` adds Relax/Motivate tabs, folder pickers, track list and Stop/Next/Pause. Never autoplays. Not wired yet:
-pausing while Jarvis listens/speaks, "Play something calm" after "I'm swamped", and voice routing. Uncompiled, not tested or tried.
 
 ### 145/40.30 When a clip may surprise you (T123)
 
@@ -508,3 +490,9 @@ Uncompiled, not tested or tried.
 pauses on transient audio focus loss (calls), stops on `ACTION_AUDIO_BECOMING_NOISY` (headphones out), Payment mode, and after 30
 minutes. `FanCornerScreen.kt` adds Relax/Motivate tabs, folder pickers, track list and Stop/Next/Pause. Never autoplays. Not wired yet:
 pausing while Jarvis listens/speaks, "Play something calm" after "I'm swamped", and voice routing. Uncompiled, not tested or tried.
+
+### 145/40.33 Bundled calm music slot (T126)
+
+`BundledMusic` in `SongLibrary.kt` defines `Credit(title, assetPath, mood, author, license, sourceUrl)` and falls back to bundled
+`asset:///...` tracks when a mood folder is empty. `credits` is intentionally empty until the owner picks 2–3 original or openly
+licensed (CC0 / CC BY) tracks to commit with checked licences and sources. No copyrighted audio added.
