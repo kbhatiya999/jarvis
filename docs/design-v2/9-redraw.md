@@ -1,6 +1,6 @@
-# One screen that redraws itself (round 3, 2026-12-24)
+# One screen that redraws itself (round 4, 2026-12-24)
 
-Pictures: [9-redraw-mockups.html](9-redraw-mockups.html), invented data. The redrawing screen is accepted by proxy (ADR-031); the persona moments (ADR-032) are not yet judged. Nothing is built. Follows [8-screens.md](8-screens.md).
+[Pictures](9-redraw-mockups.html), invented data. The redrawing screen is accepted by proxy (ADR-031); the persona moments (ADR-032, ADR-034) are not yet judged. Nothing is built.
 
 ## The screen
 
@@ -20,29 +20,11 @@ Pictures: [9-redraw-mockups.html](9-redraw-mockups.html), invented data. The red
 
 [A2UI 1.0](https://a2ui.org/specification/v1.0-a2ui/) message names (`createSurface`, `updateComponents`, `updateDataModel`, `deleteSurface`, `action`), our own catalogue `jarvis/1`, our own Compose code, no library yet.
 
-| Component | Fields |
-|---|---|
-| `Why` | text |
-| `Say` | text, carePart |
-| `DayLine` | when, title, note, tone (plain, care, faint) |
-| `Quote` | words, saidOn |
-| `Choice` | label, detail, action |
-| `Step` | number, of, title, state |
-| `Do` | label, action (at most one; green) |
-| `Quiet` | label, action |
-| `Reply` | words, action (at most three) |
-| `Did` | text, undoAction |
+Components: `Why`, `Say`, `DayLine`, `Quote`, `Choice`, `Step`, `Do` (at most one, green), `Quiet`, `Reply` (at most three), `Did` (with Undo).
 
 ## Rules or model
 
-**The model picks, the phone draws.** A model returns at most an intent and item ids. The phone fills the shape from its own data, so a bad answer cannot invent a button.
-
-| By rule, no model | By model |
-|---|---|
-| Morning screen and its sentence (`NextStep`, templates) | Understanding free words that no rule matches |
-| "I'm swamped today" (`NextStep.swamped`) | Picking which topic "that thing" means |
-| "What did I say about X": phone search, exact words | A plan's steps |
-| Ready replies, Undo, dates, why line | |
+**The model picks, the phone draws:** at most an intent and item ids, so it cannot invent a button. Rules draw the morning, "swamped", "what did I say" (phone search), replies, Undo and dates; a model only reads unmatched free words, topics and plans.
 
 **When it redraws:** only on opening or after your own action, never under a finger about to tap. A late answer adds "Show" to the why line and waits. Anything big or outward is shown first.
 
@@ -54,13 +36,11 @@ At most one card, three day lines and two quiet doors. The open total is never s
 2. **Day lines:** timed things today, then other things due or late, then people who are late answering. More than three: "and 4 more today".
 3. **Doors:** questions (if not the card), then things to hand over, when above zero.
 
-Today's `NextStep` puts questions and timed things ahead of due to-dos; T101 changes that.
+T101 changes `NextStep` to this order.
 
 ## Hand over, questions, Gemini warnings
 
-- **Hand over** is a list on this screen, from its door or Everything: the fix, questions, changes to check, the count, Send to Gemini, More.
-- **Questions** are a choice, one at a time: Answer in Gemini, Take it back where possible, Not sure.
-- **Gemini warnings** become the card only when something of yours cannot work (**Update Gemini**, then **Check Gemini now**). Otherwise they sit at the top of Hand over.
+Hand over is a list on this screen; questions are a choice, one at a time (Answer in Gemini, Take it back, Not sure). A Gemini warning becomes the card only when something of yours cannot work.
 
 ## Look and persona
 
@@ -68,35 +48,38 @@ One neutral look, light and dark, following the phone. Nothing behind text, no p
 
 With one switch, **Fan extras** (off at first), a persona appears in three places:
 
-- the reminder card: a small picture, sound only on Play;
+- the reminder card (Done beside Open): a small picture, sound only on Play;
 - something done: tick, picture, one stored line, silent;
 - **Fan corner**, opened from Everything: pictures, clips, sounds, sources.
 
-Never needed, never over a button, no model call. Not on a locked screen, in Payment mode, a call, Do Not Disturb or quiet time, nor for private items. Packs, import, Sources and the Persona Studio stay; a pack's colours go unused.
+No model call. Not on a locked screen, in Payment mode, a call, Do Not Disturb or quiet time, nor for private items. Packs, import, Sources and the Persona Studio stay; a pack's colours go unused.
 
-## Cost, per redraw
+## Full-screen views (ADR-034)
 
-Estimates.
-
-| Case | Calls | Tokens |
+| View | When | How often |
 |---|---|---|
-| Open, tap, reply, swamped, search | 0 | 0 |
-| Typed free words | 1 small call | about 1,500 in, 100 out |
-| Spoken | 0 extra: the live talk's tool call names the shape | as today, plus about 200 |
-| Plan as steps | 1 | about 2,000 in, 500 out |
+| Due reminder | its time comes | once each; 3 a day, 30 minutes apart |
+| Urgent | important, bill or medicine, due | once, again after 10 minutes; uncapped |
+| Finished | you finish a project or a full-screen reminder | once a day |
+| Asked for | voice or Fan corner | whenever you ask |
 
-One Groq model allows 8,000 tokens a minute and 200,000 a day ([limits seen 2026-12-01](../archive/2026-12-05/handover/20-free-tier-framework.md)): about 4 typed redraws a minute, about 120 a day. Gemini Flash (20 requests a day) is not used for redraws.
+Over the cap or blocked: the plain card or notification.
 
-## Offline or out of quota
+- **Locked:** a full-screen notification opens our own screen. It needs Android's permission, on by default since Android 14 outside Play's rules, and you can revoke it; then Android shows a heads-up ([limits](https://source.android.com/docs/core/permissions/fsi-limits)).
+- **In use:** Android shows only a heads-up for such a notice ([guide](https://developer.android.com/develop/ui/views/notifications/time-sensitive)), so we draw an overlay ("Show over other apps"). Apps can [hide overlays](https://developer.android.com/privacy-and-security/risks/tapjacking).
+- **Leaving:** Close, Back, or by itself after 20 seconds (60 locked). Nothing is completed by closing.
+- **Blocked:** Fan extras off, permission missing, Payment mode, call, Do Not Disturb, car mode, media playing, payment app in front, front app unknown, private item. Locked and private reads "Important reminder".
+- **Limits:** the front app is known only with accessibility on. Driving without car mode cannot be detected.
 
-The zero-call row works. Free words are kept as said, with Undo: "Kept. I'll sort it when I'm back online."
+## Cost and offline
+
+Estimates: taps and search cost no call; typed free words one call (about 1,500 tokens in, 100 out); speech no extra call; a plan one (2,000 in, 500 out). One Groq model's [limits seen 2026-12-01](../archive/2026-12-05/handover/20-free-tier-framework.md) allow about 120 typed redraws a day. Offline or out of quota, words are kept, with Undo.
 
 ## Open
 
 - The talk circle's hold and slide gestures: keep?
-- The Gemini persona skill changes how Gemini talks, not the app's look. Leave it?
-- Other colour themes: retire (T117)?
+- The Gemini persona skill changes how Gemini talks. Leave it?
 
 ## Build steps
 
-T101–T117, with their order, are in [todos.md](todos.md#redraw).
+T101–T120, with their order, are in [todos.md](todos.md#redraw).

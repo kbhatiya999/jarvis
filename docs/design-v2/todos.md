@@ -1180,7 +1180,7 @@ From [9-redraw.md](9-redraw.md) and its [pictures](9-redraw-mockups.html). It bu
 that changes shape. The `human` agent said "yes, have it built" (by proxy). Each screen change updates `docs/ui-design/requirements.md`
 in the same commit. Proofs that need a test run or an install wait for T3.8.
 
-**Build order:** T101, T112, T113, T102, T104, T103, T105, T107, T106, T108, T109, T110, T111, then T114, T116, T115, T117. One at a time where they share a file.
+**Build order:** T101, T112, T113, T102, T104, T103, T105, T107, T106, T108, T109, T110, T111, then T114, T116, T115, T117, T118, T119, T120. One at a time where they share a file.
 
 <a id="t101"></a>
 **T101 · One description of the screen, and one rule for what leads** · M · F12, F16
@@ -1302,13 +1302,13 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 - Proof: off: every function still works and no persona shows. After: T112.
 
 <a id="t114"></a>
-**T114 · A reminder stays a reminder** · M · owner: yes (a removal) · ADR-032
+**T114 · A reminder stays a reminder** · M · ADR-032, ADR-033 (3) as changed by ADR-034
 - Status: not started.
 - Human: not judged yet.
-- **You notice:** the same card and buttons, with a small picture only when extras are on; nothing takes over the locked screen.
-- Do: `ReminderCard.kt`: show the card without pack media too (today it gives up), small picture, sound only on **Play**; remove the full-screen persona alert (`FullScreenPersonaAlertActivity`, its intent in `AndroidProactive.kt`). The notification stays.
+- **You notice:** the same card with Done beside Open, with a small picture only when extras are on.
+- Do: `ReminderCard.kt`: show the card without pack media too (today it gives up), add Done, small picture, sound only on **Play**. It is what you get whenever a full-screen view may not appear. An urgent reminder still rings or buzzes through its notification.
 - Done when: "It reminded me and did not shout."
-- Proof: off, on, private, locked, Payment mode, no pack. After: T113.
+- Proof: off, on, private, locked, Payment mode, no pack, no overlay permission. After: T113.
 
 <a id="t115"></a>
 **T115 · A small moment when something is done** · S · ADR-032
@@ -1336,6 +1336,35 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 - Do: retire the other built-in themes, `assets/themes/` and pasted themes (`AppearanceScreen.kt`, `Theme.kt`). If you want to keep them, skip this one.
 - Done when: "I did not have to pick anything."
 - Proof: an old saved theme falls back to Match phone. After: T112.
+
+<a id="t118"></a>
+**T118 · One rule for when a full-screen view may appear** · M · ADR-034
+- Status: not started.
+- Human: not judged yet.
+- Also: the front app is known only through the accessibility service (`AppWatcher.kt`); driving without car mode or Do Not Disturb cannot be known.
+- **You notice:** nothing yet.
+- Do: one decision in `domain` with its reason, asked when the view is about to show: Fan extras on; not Payment mode, call, Do Not Disturb, car mode, media playing or a private item; over another app only when the app in front is known and is not a payment app (apps answering `upi://pay`, plus ones you pick); counts per day. Unknown means plain.
+- Done when: "It never popped up where it should not."
+- Proof: a case for each reason, the caps, and "cannot tell". After: T113.
+
+<a id="t119"></a>
+**T119 · The full-screen reminder, locked and over other apps** · L · owner: phone · ADR-034
+- Status: not started.
+- Human: not judged yet.
+- Also: Android shows only a heads-up notification for a full-screen notice while the phone is in use, hence the two ways; banking apps may hide overlays.
+- **You notice:** a large picture, the reminder, and Done, Not now, Close under your right thumb.
+- Do: locked or screen off: redesign `FullScreenPersonaAlertActivity` in the app's look, posted by `AndroidProactive.kt` only if `canUseFullScreenIntent()`; unlocked: a full-screen overlay window beside `ReminderCard.kt` (needs "Show over other apps"; a lock screen cannot be covered this way). Back and Close leave; it leaves by itself; taps are ignored for the first half second; closing completes nothing. Missing permission: plain card.
+- Done when: "I could always get out."
+- Proof: locked, unlocked, private, each permission off, Back, time-out, over a payment app. After: T114, T118.
+
+<a id="t120"></a>
+**T120 · A finished moment, and "fill the screen" when you ask** · S · ADR-034
+- Status: not started.
+- Human: not judged yet.
+- **You notice:** a full screen with a tick when something big is finished, and one you call up yourself.
+- Do: finished: after your own Done on a project or on a full-screen reminder; at most once a day; unlocked only. Asked: by voice or from the Fan corner; stays until Close.
+- Done when: "It came when I wanted it."
+- Proof: asked twice; second finish the same day; extras off. After: T116, T119.
 
 ---
 

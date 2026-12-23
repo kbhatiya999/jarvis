@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Jarvis: one screen that redraws itself (round 3)</title>
+<title>Jarvis: one screen that redraws itself (round 4)</title>
 <style>
 .phone,.phone.light{--ink:#23211e;--soft:#48443e;--faint:#635e56;--line:#00000017;--edge:#00000070;--go:#1d6f45;--goink:#fff;--care:#8f5200;--bg:#faf7f2;--card:#ffffff}
 body:has(#dk:checked) .phone:not(.light),.phone.dark{--ink:#f1ede6;--soft:#d9d4cb;--faint:#b8b2a8;--line:#ffffff1c;--edge:#ffffff70;--go:#8fd6a8;--goink:#0a2214;--care:#eeb567;--bg:#171614;--card:#24221f}
@@ -94,6 +94,16 @@ figure figcaption{color:var(--psoft);font-size:13px;margin-bottom:8px;letter-spa
 .label{font-size:14px;color:var(--faint)}
 .toggle{display:inline-flex;gap:20px;margin:0 0 8px;font-size:16px}
 .toggle input{margin-right:6px}
+/* full-screen views: the only place a persona is large */
+.full .stage{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;background:var(--line);color:var(--faint);position:relative}
+.full .stage svg{width:280px;height:340px}
+.full .stage .label{position:absolute;top:40px;left:28px}
+.full .panel{padding:22px 24px 30px}
+.full .say{margin:4px 0 6px;font-size:30px}
+.full .care{color:var(--care);font-size:15px;font-weight:600}
+.full .acts{justify-content:flex-end;gap:22px;margin-top:14px}
+.full .stage svg.tick{width:72px;height:72px;position:absolute;top:80px;left:28px;margin:0}
+.full .close{display:flex;justify-content:flex-end}
 /* another app, and the reminder card over it */
 .other{padding:36px 24px}
 .other i{display:block;height:12px;border-radius:6px;background:var(--line);margin:18px 0}
@@ -121,7 +131,7 @@ figure figcaption{color:var(--psoft);font-size:13px;margin-bottom:8px;letter-spa
 </svg>
 
 <h1>One screen that redraws itself</h1>
-<p class="note">Round 3. Everything here is invented. One plain look of the app’s own, in light and dark, with nothing behind the words. The word <b>Listening</b> is always at the top; tap it to stop. <b>My day</b> (bottom left) and the <b>box with the talk circle</b> never move. Green means “do this”, amber means “careful”. A persona, if you want one, shows up only in the moments in part 6.</p>
+<p class="note">Round 4. Everything here is invented. One plain look of the app’s own, in light and dark, with nothing behind the words. The word <b>Listening</b> is always at the top; tap it to stop. <b>My day</b> (bottom left) and the <b>box with the talk circle</b> never move. Green means “do this”, amber means “careful”. A persona, if you want one, shows up only in the moments in parts 6 and 7.</p>
 <div class="toggle"><label><input type="radio" name="look" checked>Light</label><label><input type="radio" name="look" id="dk">Dark</label></div>
 
 
@@ -398,16 +408,16 @@ figure figcaption{color:var(--psoft);font-size:13px;margin-bottom:8px;letter-spa
 </div>
 
 <h2>6 · Where the persona lives now</h2>
-<p class="note">Only with <b>Fan extras</b> on. Never on the locked screen or in Payment mode, never for a private reminder, no sound unless you tap, never over a button. The figure is a plain stand-in.</p>
+<p class="note">Only with <b>Fan extras</b> on. Never on the locked screen or in Payment mode, never for a private reminder, no sound unless you tap, never over the app’s own buttons. The figure is a plain stand-in.</p>
 <div class="row">
 <figure><figcaption>Reminder · extras off</figcaption>
 <div class="phone"><div class="other"><i></i><i style="width:70%"></i><i></i><i style="width:80%"></i><i></i><i style="width:55%"></i></div>
 <div class="card"><div class="top"><div><span class="label">Reminder · 4:00 pm</span><b>Call the dentist</b></div></div>
-<div class="acts"><span class="quiet">Close</span><span class="quiet">Snooze 15 min</span><span class="go">Open</span></div></div></div></figure>
+<div class="acts"><span class="quiet">Close</span><span class="quiet">Snooze 15 min</span><span class="quiet">Open</span><span class="go">Done</span></div></div></div></figure>
 <figure><figcaption>Reminder · extras on</figcaption>
 <div class="phone"><div class="other"><i></i><i style="width:70%"></i><i></i><i style="width:80%"></i><i></i><i style="width:55%"></i></div>
 <div class="card"><div class="top"><span class="pic" aria-label="stand-in picture"><svg><use href="#standin"/></svg></span><div><span class="label">Reminder · 4:00 pm</span><b>Call the dentist</b></div></div>
-<div class="acts"><span class="quiet">Play</span><span class="quiet">Close</span><span class="quiet">Snooze 15 min</span><span class="go">Open</span></div></div></div></figure>
+<div class="acts"><span class="quiet">Play</span><span class="quiet">Close</span><span class="quiet">Snooze 15 min</span><span class="quiet">Open</span><span class="go">Done</span></div></div></div></figure>
 <figure><figcaption>Something done</figcaption>
 <div class="phone">
 <div class="page">
@@ -443,6 +453,21 @@ figure figcaption{color:var(--psoft);font-size:13px;margin-bottom:8px;letter-spa
 </div>
 <div class="bar"><div class="home"><b>‹</b>My day</div><div class="box">Say or type…</div><div class="talk"><i></i></div><div class="all">Everything</div></div>
 </div></figure>
+</div>
+
+<h2>7 · Full-screen views</h2>
+<p class="note">With <b>Fan extras</b> on, drawn over other apps or the locked screen. The buttons are bottom right. <b>Close</b> or Back leaves at once; it also leaves by itself, and the reminder stays in your notifications. No sound unless you tap Play. Not shown in Payment mode, a call, Do Not Disturb, car mode, over video, or over a payment app: you get the plain reminder.</p>
+<div class="row">
+<figure><figcaption>A due reminder · locked phone</figcaption>
+<div class="phone full"><div class="stage"><span class="label">9:35</span><svg viewBox="0 0 64 64" aria-label="stand-in figure"><use href="#standin"/></svg></div><div class="panel"><span class="label">Reminder · now</span><p class="say">Leave for the dentist</p><p class="sub">He is expecting you at 10:00.</p><div class="acts"><span class="quiet">Close</span><span class="quiet">Not now</span><span class="go">Done</span></div></div></div></figure>
+<figure><figcaption>Urgent · over another app</figcaption>
+<div class="phone full"><div class="stage"><span class="label">Over another app</span><svg viewBox="0 0 64 64" aria-label="stand-in figure"><use href="#standin"/></svg></div><div class="panel"><span class="care">Do not miss · due by 6 pm today</span><p class="say">Pay the electricity bill, 1,840</p><div class="acts"><span class="quiet">Play</span><span class="quiet">Close</span><span class="quiet">Not now</span><span class="go">I paid it</span></div></div></div></figure>
+<figure><figcaption>Something finished</figcaption>
+<div class="phone full"><div class="stage"><span class="label">You tapped Done</span><svg class="tick" viewBox="0 0 64 64" aria-label="done"><path d="M10 34l15 15 29-32"/></svg><svg viewBox="0 0 64 64" aria-label="stand-in figure"><use href="#standin"/></svg></div><div class="panel"><p class="say">The kitchen repair is finished.</p><p class="sub">“That one is behind you.”<br><span class="label">Jarvis coach line, not a quote</span></p><div class="acts"><span class="quiet">Undo</span><span class="go">Close</span></div></div></div></figure>
+<figure><figcaption>You asked for it</figcaption>
+<div class="phone full"><div class="stage"><span class="label">“Fill the screen”</span><svg viewBox="0 0 64 64" aria-label="stand-in figure"><use href="#standin"/></svg></div><div class="panel"><p class="label">Picture · where it comes from ›</p><div class="acts"><span class="quiet">Play sound</span><span class="quiet">Next</span><span class="go">Close</span></div></div></div></figure>
+<figure><figcaption>Private and locked · always plain</figcaption>
+<div class="phone full"><div class="stage" style="background:none;justify-content:center"><p class="say" style="font-size:44px">9:35</p></div><div class="panel"><p class="say">Important reminder</p><p class="sub">Unlock to see it.</p><div class="acts"><span class="quiet">Close</span><span class="quiet">Not now</span><span class="go">Unlock</span></div></div></div></figure>
 </div>
 
 <h2>Unfolded · the morning</h2>
