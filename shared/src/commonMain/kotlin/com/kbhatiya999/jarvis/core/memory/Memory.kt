@@ -534,6 +534,7 @@ class Memory internal constructor(
             markQueuedSent = { markQueuedSent() },
             onGraphUnreachable = { graphDownAt = it },
             retryDeferred = { retryDeferred() },
+            readUnreadTalks = { readUnreadTalks() },
         )
     }
 
@@ -2809,7 +2810,70 @@ class Memory internal constructor(
             shadowRecord = { talk, endedAt -> recordOutboxShadow(talk, endedAt) },
             planReviewHold = { captureId, talk, endedAt, isTypedThread -> outboxReviewUseCase.planHold(captureId, talk, endedAt, isTypedThread) },
             commitReviewHold = { entries -> outboxReviewUseCase.commitHeld(entries) },
+            onUnreadTalk = { c, talk -> recordUnreadTalk(c, talk) },
         )
+    }
+
+    /** T11: records an untranscribed (offline) talk locally, shows it in In-Tray, and posts at most one private notification today. */
+    private fun recordUnreadTalk(c: Inbox.Capture, talk: com.kbhatiya999.jarvis.core.Talk) {
+        val u = UnreadTalk(
+            id = c.id,
+            atMs = talk.startedAt,
+            audio = c.audio,
+            audioSeconds = c.audioSeconds,
+            heardSeconds = talk.heardSeconds,
+            where = talk.where,
+        )
+        settings.addUnreadTalk(u)
+        val detail = c.audio?.let { "audio kept (${c.audioSeconds} s)" } ?: "no audio kept"
+        addToTray("${UnreadTalks.TRAY_LABEL} (${talk.heardSeconds} s)", Source.VOICE, "unread speech", listOf(detail), c.id)
+        jarvis.chats.note(Message.ROUTE, "${UnreadTalks.TRAY_LABEL} · will read when online")
+        recomputeView()
+        notifyUnreadIfDue()
+    }
+
+    /** T11: posts at most one lock-screen-private notification per day while unread words wait; tapping opens In-Tray. */
+    fun notifyUnreadIfDue() {
+        if (settings.unreadTalks().isEmpty() || settings.paymentMode) return
+        val today = jarvis.agent.clock.localDate(now)
+        if (settings.unreadNotifiedDay == today) return
+        settings.unreadNotifiedDay = today
+        proactiveHost?.offerPrivateTalk(UnreadTalks.NOTICE_TEXT, UnreadTalks.NOTICE_TEXT, "intray")
+            ?: jarvis.platform.notifyPrivate(UnreadTalks.NOTICE_TITLE, UnreadTalks.NOTICE_TEXT)
+    }
+
+    /** T11: when the network returns, transcribes any kept unread audio files via Gemini and replaces their placeholder in In-Tray. */
+    internal suspend fun readUnreadTalks() {
+        if (!enabled || settings.paymentMode) return
+        val pending = settings.unreadTalks()
+        if (pending.isEmpty()) return
+        val apiKey = jarvis.apiKey.value?.takeIf { it.isNotBlank() }
+        val store = jarvis.talkAudio
+        val models = ModelPool.MIND.filter { it.provider == dev.freellm.Provider.GEMINI }.map { it.id }
+            .ifEmpty { listOf("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite") }
+        var changed = false
+        for (u in pending) {
+            if (apiKey == null || store == null || u.audio == null) continue
+            val bytes = store.readBytes(u.audio) ?: continue
+            val text = UnreadTalks.transcribeWav(apiKey, bytes, models, jarvis.languages.codes.value) ?: continue
+            val talk = com.kbhatiya999.jarvis.core.Talk(u.atMs).apply {
+                where = u.where
+                captureId = "${u.id}-read"
+                audio = u.audio
+                audioSeconds = u.audioSeconds
+                endTurn(u.atMs, text, "")
+            }
+            val c = Inbox.of(talk, now)
+            if (c != null) captures.add(c)
+            val oldTray = settings.waiting().filter { it.captured == u.id }
+            if (oldTray.isNotEmpty()) settings.removeWaiting(oldTray)
+            addToTray(text, Source.VOICE, "read later", listOf("transcribed from kept audio"), c?.id)
+            settings.removeUnreadTalk(u.id)
+            jarvis.chats.note(Message.ROUTE, "Read kept words: ${text.take(80)}")
+            changed = true
+        }
+        if (changed) recomputeView()
+        if (settings.unreadTalks().isNotEmpty()) notifyUnreadIfDue()
     }
 
     internal val graphSyncUseCase: GraphSyncUseCase by lazy {

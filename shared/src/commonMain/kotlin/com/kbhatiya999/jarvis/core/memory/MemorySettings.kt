@@ -1300,6 +1300,26 @@ class MemorySettings(
 
     init { com.kbhatiya999.jarvis.core.TalkAudio.keepRecordings = keepTalkRecordings }
 
+    /** T11: talks whose speech was heard on the phone (e.g. offline) before Gemini transcribed it. */
+    fun unreadTalks(): List<UnreadTalk> = UnreadTalks.decode(store.get("unread_talks"))
+
+    fun addUnreadTalk(u: UnreadTalk) {
+        val next = (unreadTalks().filterNot { it.id == u.id } + u).takeLast(50)
+        store.set("unread_talks", UnreadTalks.encode(next))
+        bump()
+    }
+
+    fun removeUnreadTalk(id: String) {
+        val next = unreadTalks().filterNot { it.id == id }
+        store.set("unread_talks", UnreadTalks.encode(next))
+        bump()
+    }
+
+    /** T11: local day (YYYY-MM-DD) when the single unread-words notification was last posted. */
+    var unreadNotifiedDay: String
+        get() = store.get("unread_talks_notified_day").orEmpty()
+        set(v) { store.set("unread_talks_notified_day", v) }
+
     /** 16/5.1: give the voice the names from memory to listen for (`customVocabulary`). Fixed on. */
     /** 110/1.1 Fixed: never stored and not offered in Settings; a plain field only so a test can assign it. */
     var voiceVocabulary: Boolean = SettingsDefaults.VOICE_VOCABULARY

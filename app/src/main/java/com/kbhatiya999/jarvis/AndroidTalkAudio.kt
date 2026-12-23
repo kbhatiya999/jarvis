@@ -52,6 +52,12 @@ class AndroidTalkAudio(context: Context) : TalkAudioStore {
         disk.execute { File(dir, name).delete() }
     }
 
+    override fun readBytes(name: String): ByteArray? =
+        try { File(dir, name).takeIf { it.isFile }?.readBytes() } catch (e: Exception) {
+            JarvisLog.w(TAG, "could not read $name: ${e.message}")
+            null
+        }
+
     private companion object {
         const val TAG = "TalkAudio"
         const val RATE = 16_000

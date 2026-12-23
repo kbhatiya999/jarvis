@@ -149,3 +149,8 @@ line ending in "?" counts as a question. The filing text says 20 talks a turn.
 [T20](../design-v2/todos.md#t20). similar items ask with at most three choices, None or Type it; no answer changes nothing and the card expires.
 - **Not done:** not tried.
 - **Not compiled when committed, not tested.**
+
+### 145/18.1 Nothing you say is lost offline
+
+[T11](../design-v2/todos.md#t11). Speech heard without a transcript is kept and read when the network returns, with one private notice a day.
+- **Not done:** with recordings off there is no audio to read later (owner decision); not tried.

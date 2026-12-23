@@ -31,6 +31,7 @@ internal class QueueFlushUseCase(
     private val markQueuedSent: () -> Unit,
     private val onGraphUnreachable: (atMs: Long) -> Unit,
     private val retryDeferred: suspend () -> Unit,
+    private val readUnreadTalks: (suspend () -> Unit)? = null,
 ) {
     /** Sends the phone's queued writes when the memory is reachable and set up. Never throws. */
     suspend fun flushQueue(
@@ -62,6 +63,7 @@ internal class QueueFlushUseCase(
     fun onNetworkBack() {
         scope().launch {
             try {
+                readUnreadTalks?.invoke()
                 flushQueue()
                 retryDeferred()
             } catch (e: CancellationException) {

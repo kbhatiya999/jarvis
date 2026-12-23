@@ -40,7 +40,7 @@ object MemoryExport {
 
     private fun visible(v: String, includePrivate: Boolean, includeSystem: Boolean) = buildString {
         append(if (includeSystem) "true" else "NOT $v:JarvisConfig AND NOT $v:Migration")
-        if (!includePrivate) append(" AND coalesce($v.private, false) = false AND (coalesce($v.visibility, 'normal') = 'normal' OR ($v:Capture AND $v.visibility = 'private'))")
+        if (!includePrivate) append(" AND coalesce($v.private, false) = false AND (coalesce($v.visibility, 'normal') = 'normal' OR (($v:Capture OR $v:Remark) AND $v.visibility = 'private'))")
     }
 
     /** Cypher that turns a property value into something JSON can carry: temporal values become text. */

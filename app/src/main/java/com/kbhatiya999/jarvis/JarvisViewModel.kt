@@ -546,8 +546,13 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         override fun onClosed(reason: String?) {
             if (!live()) return
             writer?.closeTurn()
-            if (reason != null) {
-                com.kbhatiya999.jarvis.core.ConversationFeed.cannot(reason)
+            val closedTalk = session?.talk
+            val keptUnread = reason != null && closedTalk != null &&
+                closedTalk.turns.none { it.user.isNotBlank() } &&
+                closedTalk.heardSeconds >= com.kbhatiya999.jarvis.core.SpeechHold.HEARD_KEEP_SECONDS
+            val shownReason = if (keptUnread) com.kbhatiya999.jarvis.core.memory.UnreadTalks.TRAY_LABEL else reason
+            if (shownReason != null) {
+                com.kbhatiya999.jarvis.core.ConversationFeed.cannot(shownReason)
             } else {
                 com.kbhatiya999.jarvis.core.ConversationFeed.endTalk()
             }
@@ -557,7 +562,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             if (listening) keepAlive(false)
             listening = false
             jarvis.memory.updateRantUi(false)
-            status = reason ?: ""
+            status = shownReason ?: ""
         }
     }
 

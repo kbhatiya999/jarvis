@@ -75,6 +75,7 @@ internal class CaptureUseCase(
     private val shadowRecord: ((Talk, Long) -> Unit)? = null,
     private val planReviewHold: ((captureId: String, talk: Talk, endedAt: Long, isTypedThread: Boolean) -> List<com.kbhatiya999.jarvis.core.memory.local.PhoneChange>?)? = null,
     private val commitReviewHold: ((List<com.kbhatiya999.jarvis.core.memory.local.PhoneChange>) -> Unit)? = null,
+    private val onUnreadTalk: ((Inbox.Capture, Talk) -> Unit)? = null,
 ) {
     fun input(source: Source, taskClass: TaskClass): RouteInput {
         val snapshot = routingSnapshot()
@@ -265,8 +266,7 @@ internal class CaptureUseCase(
             return false
         }
         val said = talk.turns.any { it.user.isNotBlank() } || talk.rantSegments.isNotEmpty()
-        if (!said && !talk.rantUsed && !talk.rantActive) return false
-        if (!said && talk.heardSeconds < SpeechHold.HEARD_KEEP_SECONDS) return false // 16/2.5: heard speech with no transcript is still captured
+        if (!said && !talk.rantUsed && !talk.rantActive && talk.heardSeconds < SpeechHold.HEARD_KEEP_SECONDS) return false // 16/2.5 + T11: heard speech with no transcript is still captured
         val endedAt = now()
         scope().launch {
             // 16/4.3: behind the wall the mind's notes and list catch up with the end of the talk first, so the Capture has them.
@@ -274,6 +274,13 @@ internal class CaptureUseCase(
             // 139/1.1: O2 shadow record — validate talk.proposals without applying anything or touching :Capture.
             shadowRecord?.invoke(talk, endedAt)
             val c = Inbox.of(talk, endedAt) ?: return@launch
+            if (!said) {
+                // T11: offline / untranscribed speech is captured into the inbox queue, recorded as unread, and surfaced in In-Tray.
+                val added = captures.add(c)
+                JarvisLog.i("Memory", "unread talk kept (${talk.heardSeconds} s heard, audio=${c.audio != null}): ${added.name.lowercase()}")
+                onUnreadTalk?.invoke(c, talk)
+                return@launch
+            }
             // 140/1.1 + 143/1.1: O3 outbox review — commit PROPOSED entries before writing Capture as 'review' so a killed process cannot lose the talk.
             val heldEntries = if (wall()) planReviewHold?.invoke(c.id, talk, endedAt, isTypedThread) else null
             if (!heldEntries.isNullOrEmpty()) {

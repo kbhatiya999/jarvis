@@ -13,6 +13,9 @@ interface TalkAudioStore {
     fun list(): List<KeptAudio>
 
     fun delete(name: String)
+
+    /** T11: reads the kept audio file bytes for later transcription; null when unavailable. */
+    fun readBytes(name: String): ByteArray? = null
 }
 
 /** One talk's audio being written. [write] may be called on the microphone's thread and must not block it. */
