@@ -1413,10 +1413,45 @@ private fun CalendarRange(mode: CalMode, today: RoutineSchedule.Day, host: Livin
             Text(if (mode == CalMode.WEEK) "From ${WEEKDAY_SHORT[days.first().isoDow - 1]} ${days.first().day} ${MONTH_SHORT[days.first().month - 1]}" else "${MONTH_FULL[start.month - 1]} ${start.year}", style = LivingType.body, color = look.text, modifier = Modifier.weight(1f))
             LivingCompactButton("›") { start = if (mode == CalMode.WEEK) RoutineSchedule.Day.ofEpochDay(start.epochDay + 7) else RoutineSchedule.Day.ofEpochDay(days.last().epochDay + 1) }
         }
-        if (mode == CalMode.WEEK) days.forEach { d ->
-            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onPick(d) }.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("${WEEKDAY_SHORT[d.isoDow - 1]} ${d.day}", style = LivingType.small, color = if (d == today) look.accent else look.muted, modifier = Modifier.width(56.dp))
-                Text(lines[d].orEmpty().joinToString(" · ").ifEmpty { "Free" }, style = LivingType.body, color = look.text, modifier = Modifier.weight(1f))
+        if (mode == CalMode.WEEK) {
+            // T128 Coming up: plain summary line + days as written lines, keeping free days quiet ("Nothing set").
+            val busy = days.filter { lines[it].orEmpty().isNotEmpty() }
+            val heaviest = busy.maxByOrNull { lines[it].orEmpty().size }
+            val summary = when {
+                busy.isEmpty() -> "A clear week."
+                busy.size == 1 && heaviest != null -> "A light week, apart from ${WEEKDAY_SHORT[heaviest.isoDow - 1]}."
+                heaviest != null && lines[heaviest].orEmpty().size >= 2 -> "A few things set; ${WEEKDAY_SHORT[heaviest.isoDow - 1]} is busiest."
+                else -> "A light week ahead."
+            }
+            Text(
+                summary,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                fontSize = androidx.compose.ui.unit.TextUnit(28f, androidx.compose.ui.unit.TextUnitType.Sp),
+                color = look.text,
+                modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
+            )
+            days.forEach { d ->
+                val dayLines = lines[d].orEmpty()
+                Row(
+                    Modifier.fillMaxWidth().clickable(role = Role.Button) { onPick(d) }.hairline(look.line).padding(vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        "${WEEKDAY_SHORT[d.isoDow - 1]} ${d.day}",
+                        style = LivingType.small,
+                        color = if (d == today) look.accent else look.muted,
+                        modifier = Modifier.width(58.dp).padding(top = 2.dp),
+                    )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (dayLines.isEmpty()) {
+                            Text("Nothing set", style = LivingType.body, color = look.muted)
+                        } else {
+                            dayLines.forEach { line ->
+                                Text(line, style = LivingType.body, color = look.text)
+                            }
+                        }
+                    }
+                }
             }
         } else {
             Row { WEEKDAY_SHORT.forEach { Text(it.take(1), style = LivingType.small, color = look.muted, textAlign = TextAlign.Center, modifier = Modifier.weight(1f)) } }

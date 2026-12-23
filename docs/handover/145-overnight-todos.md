@@ -536,3 +536,7 @@ Restyled `EngagePane.kt` (`EngageView.NEXT`) with the **"What fits right now?"**
 ### 40.43 Working on overview on the first PARA page (T130, ADR-038)
 
 Added the **Working on** overview on `ParaPane.kt`'s `Pillar.PROJECTS` page: active projects with their next-step hint (`no next step yet` in amber when blank), capped at 8 with **All projects (N)**, plus an **Also** section jumping to **Parts of life** (Areas), **Maybe later** (`LivingRoute.Someday`), **Kept and finished** (Archive), and **Goals and bigger picture** (`LivingRoute.Horizons`). All four pillar tabs, folders, Move, and Extract stay intact with no data moved or deleted. Not compiled or tried on a phone.
+
+### 40.44 Coming up week list in CalendarPane (T128, ADR-038)
+
+Restyled `CalendarRange` (`CalMode.WEEK`) in `CalendarPane.kt` as **Coming up**: a plain serif summary line (`A clear week.`, `A light week, apart from ...`, etc.) and each day as written stacked lines (`Nothing set` when empty) with hairline dividers. Updated the `LivingRoute.Calendar` breadcrumb subtitle in `LivingShell.kt` to **"Coming up"**. Month view, deadline warnings, big-payment notes, and all calendar sheets remain intact. Not compiled or tried on a phone.

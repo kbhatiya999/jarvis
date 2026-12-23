@@ -759,7 +759,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.tabIcon(w: Workspac
 }
 
 private fun subtitleOf(route: LivingRoute): String? = when (route) {
-    LivingRoute.Calendar -> "Hard landscape"
+    LivingRoute.Calendar -> "Coming up"
     LivingRoute.Engage -> "Next actions"
     LivingRoute.Para -> "Projects, areas, resources"
     LivingRoute.Horizons -> "Altitude & review"
