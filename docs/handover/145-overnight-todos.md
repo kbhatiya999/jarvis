@@ -159,3 +159,8 @@ line ending in "?" counts as a question. The filing text says 20 talks a turn.
 
 [T62](../design-v2/todos.md#t62). Your own lines go to an append-only phone file behind a RemarkLog port with a copy in the database; two lines are shown once; nothing is pruned.
 - **Not done:** letting chatter go waits for T66; restore from the copy has no button; not tried.
+
+### 145/20.1 Review rows 40 to 45
+
+A tapped waiting-for writes `wake_at`; a spoken one stays on the phone for two weeks, is replaced by the filed row, and says when a date was not used; a failed tap write falls back with "someone"; a protected item keeps the fast lane; search puts more matched words before PARA order.
+- **Not done:** no tests, not tried.

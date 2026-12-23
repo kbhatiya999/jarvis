@@ -1008,8 +1008,8 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
             untilMs = wakeMs,
             cancelTimer = wakeMs == null,
         )
-        if (!direct && who != null) {
-            memory.livingWaitingFallback(cleanId, who, wakeMs)
+        if (!direct) {
+            memory.livingWaitingFallback(cleanId, who ?: "someone", wakeMs)
             return Outcome.SAVED_WILL_SYNC
         }
         return if (direct && canOnline) Outcome.APPLIED else Outcome.SAVED_WILL_SYNC

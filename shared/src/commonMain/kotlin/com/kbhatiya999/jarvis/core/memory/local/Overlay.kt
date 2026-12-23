@@ -613,6 +613,8 @@ object Overlay {
                 if (currentCat != null && currentCat.status != null && currentCat.status !in ACTIVE_WAITING_FORMING) {
                     return ReorgDecision.Conflict
                 }
+                // 145/20.1 once Gemini has filed a spoken waiting-for, the real row replaces the phone's stand-in
+                if (targetId.startsWith("wait:") && base?.list("waiting_for").orEmpty().any { it.str("title").equals(c.target.title, ignoreCase = true) }) return ReorgDecision.NoOp
                 val existingWait = base?.list("waiting_for")?.firstOrNull { it.str("id") == targetId }
                 val waitRow = JsonObject(
                     buildMap {

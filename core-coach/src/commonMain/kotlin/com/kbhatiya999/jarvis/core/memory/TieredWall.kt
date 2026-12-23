@@ -37,6 +37,7 @@ object TieredWall {
             "n.prep_lead_min = CASE WHEN \$set_prep_lead THEN toInteger(\$prep_lead_min) ELSE n.prep_lead_min END, " +
             "n.due_at = CASE WHEN \$set_due THEN datetime({epochMillis: toInteger(\$due_ms)}) ELSE n.due_at END, " +
             "n.next_nudge_at = CASE WHEN \$clear_nudge THEN null WHEN \$set_nudge THEN datetime({epochMillis: toInteger(\$nudge_ms)}) ELSE n.next_nudge_at END, " +
+            "n.wake_at = CASE WHEN \$set_status AND \$status = 'waiting' THEN CASE WHEN \$set_nudge THEN datetime({epochMillis: toInteger(\$nudge_ms)}) ELSE null END ELSE n.wake_at END, " +
             "n.horizon = CASE WHEN \$set_horizon AND \$horizon IN ['today', 'week', 'month', 'future'] THEN \$horizon ELSE n.horizon END, " +
             "n.fit = CASE WHEN \$set_fit AND \$fit IN ['desk', 'home', 'calls', 'errands', 'anywhere'] THEN \$fit ELSE n.fit END, " +
             "n.status = CASE WHEN \$set_status AND \$status IN ['done', 'active', 'waiting'] THEN \$status ELSE n.status END, " +

@@ -263,7 +263,9 @@ class PhoneChangeLog(private val platform: Platform) {
             // 86/0.4 RAISED stays on the phone for 14 days whatever its status, then rolls off.
             else if (it.kind == ChangeKind.RAISED) now - it.ageAt > RAISED_MAX_AGE_MS
             else (it.settled && it.id !in keep) ||
-                (it.transport == Transport.LOCAL && now - it.ageAt > LOCAL_MAX_AGE_MS) ||
+                // 145/20.1 a spoken waiting-for has no database row yet: keep it two weeks, and past its follow-up day
+                (it.transport == Transport.LOCAL && now - it.ageAt > LOCAL_MAX_AGE_MS && !(it.target.id?.startsWith("wait:") == true &&
+                    (now - it.ageAt <= RAISED_MAX_AGE_MS || (it.untilMs ?: 0L) + LOCAL_MAX_AGE_MS > now))) ||
                 (it.bookkeeping && now - it.ageAt > BOOKKEEPING_MAX_AGE_MS) ||
                 (it.bookkeeping && it.status == ChangeStatus.UNSENT && now - it.ageAt > BOOKKEEPING_UNSENT_MAX_AGE_MS)
         }

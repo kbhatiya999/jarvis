@@ -261,11 +261,8 @@ object SpeakPolicy {
         if (kind == Kind.SUGGESTION) return Decision.Digest("a suggestion: a card on Today and a line of the digest, never an interruption")
         if (kind == Kind.PERSON || kind == Kind.REPLY) return on(ladder(c, state, budget).first(), if (kind == Kind.PERSON) "the person set it" else "an answer to the person")
         // 2. the holds (T16: quiet hours and quiet-until still wait; dailyCap and gapMs are for nudges only, not protected items)
-        val effectiveLimits = when {
-            protectedItem -> state.limits.copy(dailyCap = 0)
-            c.fastLane -> state.limits.copy(lastSpokeAt = 0L)
-            else -> state.limits
-        }
+        val gapLimits = if (c.fastLane) state.limits.copy(lastSpokeAt = 0L) else state.limits
+        val effectiveLimits = if (protectedItem) gapLimits.copy(dailyCap = 0) else gapLimits
         hold(effectiveLimits, now, kind, describe)?.let { why ->
             // a notice does not come back by itself: it waits in the digest. A talk stays where it is and the planner brings it back when the hold ends.
             return if (kind == Kind.NOTICE) Decision.Digest(why) else Decision.Drop(why)

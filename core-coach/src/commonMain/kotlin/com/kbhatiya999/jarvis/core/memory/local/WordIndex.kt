@@ -129,7 +129,7 @@ class WordIndex(private val docs: List<Doc>) {
             if (!allow(d)) return@mapNotNull null
             val fresh = if (now > 0 && d.time > 0) 0.1 * exp(-(now - d.time).coerceAtLeast(0) / (14 * 86_400_000.0)) else 0.0
             Hit(d, found.score * (1 + fresh), found.matched, engine.matchedWords(i, found.terms))
-        }.sortedWith(compareBy<Hit> { it.doc.rank }.thenByDescending { it.matched }.thenByDescending { it.score }).take(limit)
+        }.sortedWith(compareByDescending<Hit> { it.matched }.thenBy { it.doc.rank }.thenByDescending { it.score }).take(limit)
         if (mode == "hybrid") return run(true)
         val fast = run(false)
         return if (mode == "auto" && fast.size < minOf(FEW, limit)) run(true) else fast

@@ -387,7 +387,8 @@ internal class NowActionUseCase(
             recomputeView()
             planNextWake()
             val wakeSpoken = wakeMs?.let { ", follow up ${c.describe(it)}" }.orEmpty()
-            done("Added to Waiting For: $text$whoLabel$wakeSpoken.")
+            val dropped = if (cleanFollowUp != null && wakeMs == null) " I could not use '$cleanFollowUp' as a follow-up date, so it has none." else ""
+            done("Added to Waiting For: $text$whoLabel$wakeSpoken.$dropped")
         }
     }
 
