@@ -281,3 +281,15 @@ Owner: "persona could be used in full screen draw over screen/apps views that we
 
 The persona stays out of the app's own screens (ADR-032) and gets full-screen views of its own that appear over other apps and screens, designed by us. This overrides ADR-033 (3): the full-screen persona alert is not removed; it is redesigned. Fan extras being off still leaves reminders working in plain form.
 
+## ADR-035 · How the full-screen persona views behave, decided by proxy (2026-12-24)
+
+For ADR-034 (T114, T118-T120) the `human` agent, as the owner's proxy, chose:
+
+1. Due reminder on the locked phone: full screen; "Not now" says when it returns.
+2. Urgent over another app: a small card at the top first, with a buzz; full screen only after the person finishes. If time is nearly up it rings like an alarm. Never over a call, driving or paying.
+3. Finished: full screen only for big things, small for an ordinary tick; it leaves by itself.
+4. Asked for, and private while locked: as drawn.
+5. At most two take-overs a day (three at the very most), not counting ones asked for; after that, plain reminders.
+
+Reversible. These override the drawings where they differ.
+
