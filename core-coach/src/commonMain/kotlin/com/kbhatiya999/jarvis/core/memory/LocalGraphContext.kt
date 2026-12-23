@@ -1,6 +1,7 @@
 package com.kbhatiya999.jarvis.core.memory
 
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
+import com.kbhatiya999.jarvis.core.memory.local.LocalSearch
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -158,19 +159,20 @@ object LocalGraphContext {
         targetId?.let { id -> catalogue.firstOrNull { it.id == id } }?.let { matched += it }
         if (codes.isNotEmpty()) {
             catalogue.filter { c ->
-                !c.archived && c.visibility != "vault" && (includePrivate || c.visibility == "normal") &&
+                c.visibility != "vault" && (includePrivate || c.visibility == "normal") &&
                     (c.code?.uppercase() in codes || c.altCodes.any { it.uppercase() in codes } || codes.any { code -> code in c.title.uppercase() })
-            }.forEach { if (it !in matched) matched += it }
+            }.sortedBy { LocalSearch.paraRank(it) }
+                .forEach { if (it !in matched) matched += it }
         }
         if (kws.isNotEmpty()) {
             catalogue
-                .filter { c -> !c.archived && c.visibility != "vault" && (includePrivate || c.visibility == "normal") }
+                .filter { c -> c.visibility != "vault" && (includePrivate || c.visibility == "normal") }
                 .map { c ->
                     val hay = "${c.title} ${c.code.orEmpty()} ${c.home.orEmpty()}".lowercase()
                     kws.count { it in hay } to c
                 }
                 .filter { it.first > 0 }
-                .sortedByDescending { it.first }
+                .sortedWith(compareBy<Pair<Int, CatalogueEntry>> { LocalSearch.paraRank(it.second) }.thenByDescending { it.first })
                 .take(4)
                 .forEach { if (it.second !in matched) matched += it.second }
         }
@@ -179,6 +181,7 @@ object LocalGraphContext {
             val base = listOfNotNull(
                 c.code,
                 "\"${c.title}\"",
+                if (c.archived) "archived" else null,
                 c.status?.let { "status=$it" },
                 c.createdMs?.let { "created=${describe(it)}" },
                 c.dueMs?.let { "due=${describe(it)}" },
@@ -205,7 +208,6 @@ object LocalGraphContext {
             MATCH (n)
             WHERE (n:Want OR n:Note OR n:Project OR n:Routine OR n:Task)
               AND NOT n:Legacy
-              AND NOT (n)-[:IN]->(:Archive)
               AND coalesce(n.visibility, 'normal') <> 'vault'
               AND (${'$'}priv = true OR coalesce(n.visibility, 'normal') = 'normal')
               AND (
@@ -215,15 +217,23 @@ object LocalGraphContext {
               )
             OPTIONAL MATCH (n)-[:IN]->(h) WHERE NOT h:Archive
             OPTIONAL MATCH (n)-[:SERVES]->(a:Area)
-            WITH n, head(collect(h)) AS h, head(collect(a)) AS a
-            WITH n, h, a,
-              CASE WHEN ${'$'}targetId <> '' AND n.id = ${'$'}targetId THEN 1 ELSE 0 END AS is_target
-            ORDER BY is_target DESC, n.updated_at DESC
+            WITH n, head(collect(h)) AS h, head(collect(a)) AS a, EXISTS { (n)-[:IN]->(:Archive) } AS is_archived
+            WITH n, h, a, is_archived,
+              CASE WHEN ${'$'}targetId <> '' AND n.id = ${'$'}targetId THEN 1 ELSE 0 END AS is_target,
+              CASE
+                WHEN is_archived THEN 4
+                WHEN n:Project THEN 0
+                WHEN n:Area THEN 1
+                WHEN n:Resource THEN 2
+                ELSE 3
+              END AS para_rank
+            ORDER BY is_target DESC, para_rank ASC, n.updated_at DESC
             LIMIT 6
             RETURN n.id AS id,
               n.code AS code,
               n.title AS title,
               n.status AS status,
+              is_archived AS archived,
               CASE WHEN n.created_at IS :: ZONED DATETIME THEN n.created_at.epochMillis END AS created_ms,
               CASE WHEN n.updated_at IS :: ZONED DATETIME THEN n.updated_at.epochMillis END AS updated_ms,
               CASE WHEN n.due_at IS :: ZONED DATETIME THEN n.due_at.epochMillis END AS due_ms,
@@ -253,6 +263,8 @@ object LocalGraphContext {
                 (row.getOrNull(idx[col] ?: -1) as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
             fun rowLong(row: List<kotlinx.serialization.json.JsonElement>, col: String): Long? =
                 (row.getOrNull(idx[col] ?: -1) as? JsonPrimitive)?.takeIf { it !is JsonNull }?.longOrNull
+            fun rowBool(row: List<kotlinx.serialization.json.JsonElement>, col: String): Boolean =
+                (row.getOrNull(idx[col] ?: -1) as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull?.equals("true", ignoreCase = true) == true
             fun rowList(row: List<kotlinx.serialization.json.JsonElement>, col: String): List<String> =
                 (row.getOrNull(idx[col] ?: -1) as? JsonArray).orEmpty()
                     .mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf { s -> s.isNotBlank() } }
@@ -261,6 +273,7 @@ object LocalGraphContext {
                 val title = rowStr(row, "title").orEmpty()
                 val code = rowStr(row, "code")
                 val status = rowStr(row, "status")
+                val archived = if (rowBool(row, "archived")) "archived" else null
                 val created = rowLong(row, "created_ms")?.let { "created=${describe(it)}" }
                 val due = rowLong(row, "due_ms")?.let { "due=${describe(it)}" }
                 val nudge = rowLong(row, "nudge_ms")?.let { "next_nudge=${describe(it)}" }
@@ -273,7 +286,7 @@ object LocalGraphContext {
                     "audit=\"$mk${r.take(160)}\""
                 }
                 val body = rowStr(row, "body")?.trim()?.takeIf { it.isNotEmpty() }?.let { "notes=\"${it.take(180)}\"" }
-                listOfNotNull(code, "\"$title\"", status?.let { "status=$it" }, created, due, nudge, home, from, audit, blocks, deps, body)
+                listOfNotNull(code, "\"$title\"", archived, status?.let { "status=$it" }, created, due, nudge, home, from, audit, blocks, deps, body)
                     .joinToString(", ")
             }
         } catch (_: Exception) {

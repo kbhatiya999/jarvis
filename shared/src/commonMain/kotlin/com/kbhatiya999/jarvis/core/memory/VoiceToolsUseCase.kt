@@ -142,7 +142,8 @@ internal class VoiceToolsUseCase(
         val said = talk.turns.lastOrNull()?.user?.takeIf { it.isNotBlank() } ?: return emptyList()
         val room = FastReads.AHEAD_PER_TALK - talk.readAhead.size
         if (room <= 0) return emptyList()
-        val cat = catalogue.value.takeIf { it.connection == connectionKey() }?.items ?: return emptyList()
+        val cat = projectedCatalogue()
+        if (cat.isEmpty()) return emptyList()
         val named = FastReads.named(said, cat, talk.readAhead.keys, minOf(FastReads.AHEAD_PER_TURN, room))
         for (e in named) {
             talk.readAhead[e.id] = FastReads.Ahead(e.id, e.title, listOf(e.title + " (reading…)"), e.visibility != "normal")
@@ -372,9 +373,10 @@ internal class VoiceToolsUseCase(
             localFacts?.let { "Local index: $it" },
         ).joinToString(" | ").take(950)
         if (combined.isBlank()) return null
-        val spokenSafe = PrivacyPolicy.redactAmounts(combined)
+        // T28: do not pre-redact amounts here; consultFromVoice checks PrivacyPolicy.neverSpeakAloud
+        // so health and money answers go to the chat intact and are never spoken aloud.
         JarvisLog.i("Memory", "consult_mind read-first answered in ${(now() - started).coerceAtLeast(1L)} ms (neo4j=${neo4jFacts != null}, local=${localFacts != null})")
-        return Answer.Replied(spokenSafe, wrote = false)
+        return Answer.Replied(combined, wrote = false)
     }
 
     /**

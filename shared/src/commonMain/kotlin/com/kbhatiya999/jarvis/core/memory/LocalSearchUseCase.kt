@@ -6,6 +6,7 @@ import com.kbhatiya999.jarvis.core.Watchable
 import com.kbhatiya999.jarvis.core.agent.AgentClock
 import com.kbhatiya999.jarvis.core.memory.Memory.Companion.VOICE_CONTEXT_MAX
 import com.kbhatiya999.jarvis.core.memory.local.Catalogue
+import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
 import com.kbhatiya999.jarvis.core.memory.local.Doc
 import com.kbhatiya999.jarvis.core.memory.local.Hit
 import com.kbhatiya999.jarvis.core.memory.local.LocalSearch
@@ -32,6 +33,7 @@ internal class LocalSearchUseCase(
     private val queue: WriteQueue,
     private val changes: PhoneChangeLog,
     private val connectionKey: () -> String,
+    private val projectedCatalogue: () -> List<CatalogueEntry>,
     private val currentWorkingSet: () -> WorkingSet?,
     private val refreshWorkingSet: suspend () -> WorkingSet?,
     private val nowBrief: (privateAllowed: Boolean) -> String?,
@@ -56,9 +58,11 @@ internal class LocalSearchUseCase(
     private fun searchSource(): SearchSource {
         val cat = catalogue.value.takeIf { it.connection == connectionKey() }
         val ws = currentWorkingSet()
-        val key = listOf(cat?.readAt, ws?.readAt, chats.revision, queue.pending.value)
+        // T28: include unsettled phone changes in both the cache key and the indexed catalogue.
+        val shownChanges = changes.shown()
+        val key = listOf(cat?.readAt, ws?.readAt, chats.revision, queue.pending.value, shownChanges)
         index?.takeIf { key == indexKey }?.let { return SearchSource(key, it, emptyList()) }
-        return SearchSource(key, null, LocalSearch.docs(cat?.items.orEmpty(), ws, chats.allLines(), queue.items()) { chats.hitId(it) })
+        return SearchSource(key, null, LocalSearch.docs(projectedCatalogue(), ws, chats.allLines(), queue.items()) { chats.hitId(it) })
     }
 
     /**

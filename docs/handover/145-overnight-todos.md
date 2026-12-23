@@ -125,3 +125,9 @@ line ending in "?" counts as a question. The filing text says 20 talks a turn.
 [T24](../design-v2/todos.md#t24). both tap routes ask an optional follow-up date; by voice the item shows under Waiting For at once with its date.
 - **Not done:** no alarm rings on the follow-up date by itself; the spoken row is local until Gemini files it, so it can show twice for a day; not tried.
 - **Not compiled when committed, not tested.**
+
+### 145/14.1 Find a note or number at once
+
+[T28](../design-v2/todos.md#t28). search and read-ahead see unconfirmed changes; results ranked projects, areas, resources, archive; spoken recall includes Archive.
+- **Not done:** things only mentioned are T58; health and amounts are written in the chat, not said; not tried.
+- **Not compiled when committed, not tested.**

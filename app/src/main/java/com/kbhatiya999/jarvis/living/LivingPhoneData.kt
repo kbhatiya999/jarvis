@@ -886,7 +886,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                 listOfNotNull(it.home, it.dueMs?.let { ms -> shortWhen(ms, nowMs) }).joinToString(" · ").ifBlank { null }
             } ?: doc.text.takeIf { it.isNotBlank() && it != doc.title }?.take(80)
             val isArchived = entry?.archived == true
-            ListRow(
+            val row = ListRow(
                 id = id,
                 title = doc.title,
                 detail = detail,
@@ -897,7 +897,9 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                 matchedWords = hit.matchedWords,
                 archived = isArchived,
             )
-        }.sortedBy { it.archived }.take(25)
+            val rank = entry?.let { com.kbhatiya999.jarvis.core.memory.local.LocalSearch.paraRank(it) } ?: doc.rank
+            rank to row
+        }.sortedBy { it.first }.map { it.second }.take(25)
     }
 
     // ---- LivingActions ----

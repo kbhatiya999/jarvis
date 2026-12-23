@@ -240,6 +240,7 @@ LIMIT 5000
                 e.kinds.joinToString(" ").ifBlank { null }, e.home?.let { "in $it" }, e.status?.takeIf { it != "active" }, if (e.archived) "archived" else null,
                 e.body?.takeIf { it.isNotBlank() },
             ).joinToString(", "),
+            rank = LocalSearch.paraRank(e),
         )
     }
 }

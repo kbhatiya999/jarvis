@@ -2606,6 +2606,7 @@ class Memory internal constructor(
             queue = queue,
             changes = changes,
             connectionKey = { connectionKey() },
+            projectedCatalogue = { projectedCatalogue() },
             currentWorkingSet = { currentWorkingSet() },
             refreshWorkingSet = { refreshWorkingSet() },
             nowBrief = { nowBrief(it) },

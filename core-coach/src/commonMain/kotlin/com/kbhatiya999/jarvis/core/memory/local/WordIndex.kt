@@ -10,6 +10,8 @@ data class Doc(
     val kind: String, val title: String, val text: String = "", val id: String? = null, val time: Long = 0, val visibility: String = "normal",
     /** For a chat line: who said it ("you", "Jarvis", a friend). */
     val who: String = "",
+    /** T28: PARA ranking bucket (0 = Project, 1 = Area, 2 = Resource, 3 = other, 4 = Archive). */
+    val rank: Int = LocalSearch.RANK_OTHER,
 )
 
 data class Hit(
@@ -127,7 +129,7 @@ class WordIndex(private val docs: List<Doc>) {
             if (!allow(d)) return@mapNotNull null
             val fresh = if (now > 0 && d.time > 0) 0.1 * exp(-(now - d.time).coerceAtLeast(0) / (14 * 86_400_000.0)) else 0.0
             Hit(d, found.score * (1 + fresh), found.matched, engine.matchedWords(i, found.terms))
-        }.sortedWith(compareByDescending<Hit> { it.matched }.thenByDescending { it.score }).take(limit)
+        }.sortedWith(compareBy<Hit> { it.doc.rank }.thenByDescending { it.matched }.thenByDescending { it.score }).take(limit)
         if (mode == "hybrid") return run(true)
         val fast = run(false)
         return if (mode == "auto" && fast.size < minOf(FEW, limit)) run(true) else fast
@@ -143,6 +145,21 @@ class WordIndex(private val docs: List<Doc>) {
  * lately), the chats, and raw words still waiting in the outbox. Pure, so tests feed it directly.
  */
 object LocalSearch {
+    /** T28: search result ranking order: Projects, Areas, Resources, other active items, Archive. */
+    const val RANK_PROJECT = 0
+    const val RANK_AREA = 1
+    const val RANK_RESOURCE = 2
+    const val RANK_OTHER = 3
+    const val RANK_ARCHIVE = 4
+
+    fun paraRank(entry: CatalogueEntry): Int = when {
+        entry.archived -> RANK_ARCHIVE
+        "Project" in entry.kinds -> RANK_PROJECT
+        "Area" in entry.kinds -> RANK_AREA
+        "Resource" in entry.kinds -> RANK_RESOURCE
+        else -> RANK_OTHER
+    }
+
     fun docs(catalogue: List<CatalogueEntry>, ws: WorkingSet?, messages: List<Message>, queued: List<QueuedWrite>, chatId: (Message) -> String? = { null }): List<Doc> = buildList {
         addAll(Catalogue.asDocs(catalogue))
         if (ws != null) {
