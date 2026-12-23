@@ -304,3 +304,9 @@ The owner asked for persona video clips that pleasantly surprise, motivate or sa
 
 Media that is not original or openly licensed stays on the person's phone and is never committed or shipped.
 
+## ADR-037 · Step plans, apps to stay off, and what is urgent, decided by proxy (2026-12-24)
+
+1. A "how do I" question is answered briefly, then offered: "Shall I keep these as steps?" No list is made unasked.
+2. No hand-ticked app list. Payment and banking apps are avoided automatically; a picture screen over an app offers "Never over this app".
+3. Urgent means a real deadline or someone waiting: bills due today, medicine, picking up children, an appointment to leave for, and anything marked "don't let me miss this".
+
