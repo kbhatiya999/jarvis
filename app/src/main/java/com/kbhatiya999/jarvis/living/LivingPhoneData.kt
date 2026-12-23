@@ -1231,6 +1231,11 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         return Outcome.APPLIED
     }
 
+    override fun bringBack(id: String): Outcome {
+        setSnoozedUntil(id.trim(), 0L)
+        return Outcome.APPLIED
+    }
+
     override fun block(id: String, title: String, reason: String): Outcome {
         val cleanId = id.trim()
         if (cleanId.isEmpty()) return Outcome.SAVED_WILL_SYNC

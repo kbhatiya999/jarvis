@@ -1,0 +1,163 @@
+package com.kbhatiya999.jarvis.living
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.kbhatiya999.jarvis.JarvisViewModel
+import com.kbhatiya999.jarvis.domain.NextStep
+import java.util.Calendar
+
+private fun todayIso(): String = Calendar.getInstance().let { "%04d-%02d-%02d".format(it.get(Calendar.YEAR), it.get(Calendar.MONTH) + 1, it.get(Calendar.DAY_OF_MONTH)) }
+
+private fun nowMinute(): Int = Calendar.getInstance().let { it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE) }
+
+private fun hhmm(min: Int) = "%02d:%02d".format(min / 60, min % 60)
+
+/** T78b Today in a few lines, what matters first; each line opens its list. */
+@Composable
+internal fun TodayLines(host: LivingHost, modifier: Modifier = Modifier) {
+    val look = LocalLook.current
+    val stamp = LocalDataStamp.current
+    val day = remember(stamp) { host.reads.calendarDay(todayIso()) }
+    val todos = remember(stamp) { LivingV2.reads.engageRows().size }
+    val waiting = remember(stamp) { LivingV2.reads.waitingItems() }
+    val notes = remember(stamp) { host.reads.inboxCount() }
+    val now = nowMinute()
+    val next = day.appointments.filter { it.startMin >= now }.minByOrNull { it.startMin }
+
+    @Composable
+    fun line(text: String, to: LivingRoute, strong: Boolean = false, small: Boolean = false) = Text(
+        text,
+        style = if (small) LivingType.small else if (strong) LivingType.body.copy(fontWeight = FontWeight.SemiBold) else LivingType.body,
+        color = if (strong) look.amber else if (small) look.muted else look.text,
+        modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { host.open(to) }.padding(vertical = 4.dp),
+    )
+
+    Column(modifier.widthIn(max = 520.dp).fillMaxWidth()) {
+        // a bill or a dated thing due today (or missed) stands out, above everything else
+        (day.missedHardDeadlines + day.hardDeadlines).take(2).forEach { line("${it.title} · ${if (it in day.missedHardDeadlines) "overdue" else "today"}", LivingRoute.Calendar, strong = true) }
+        if (next != null) line("${hhmm(next.startMin)}  ${next.title}", LivingRoute.Calendar, strong = next.isBill)
+        else line("Nothing at a set time", LivingRoute.Calendar)
+        line(if (todos == 1) "1 thing on your list" else "$todos things on your list", LivingRoute.Engage)
+        if (waiting.isNotEmpty()) {
+            val who = waiting.firstNotNullOfOrNull { it.who?.takeIf(String::isNotBlank) }
+            line(
+                if (who == null) "Waiting on ${waiting.size} thing${if (waiting.size == 1) "" else "s"}"
+                else "Waiting for $who" + if (waiting.size > 1) " and ${waiting.size - 1} more" else "",
+                LivingRoute.Engage,
+            )
+        }
+        if (notes > 0) line("$notes note${if (notes == 1) "" else "s"} to sort", LivingRoute.InTray, small = true)
+    }
+}
+
+/** T77 The only bright card: one next thing, why, and buttons that fit what it is. */
+@Composable
+internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, onFix: () -> Unit, questions: Int, modifier: Modifier = Modifier) {
+    val look = LocalLook.current
+    val stamp = LocalDataStamp.current
+    val clock = vm.jarvis.agent.clock
+    var tick by remember { mutableIntStateOf(0) }
+    var skipped by rememberSaveable { mutableStateOf("") }
+    var choosing by remember { mutableStateOf<String?>(null) } // "later", "drop" or "cancel"
+    var moved by remember { mutableStateOf<List<String>>(emptyList()) }
+    var told by remember { mutableStateOf<String?>(null) }
+
+    val day = remember(stamp, tick) { host.reads.calendarDay(todayIso()) }
+    val rows = remember(stamp, tick) { LivingV2.reads.engageRows() }
+    val best = remember(stamp, tick) { vm.jarvis.app.today.nowState().let { listOfNotNull(it.primary) + it.alternates } }
+    val today = todayIso()
+    val now = System.currentTimeMillis()
+    // the app's own best picks first, then the rest of the list in its order
+    val order = best.map { it.id }
+    val todos = rows.sortedBy { order.indexOf(it.id).let { i -> if (i < 0) order.size else i } }.map {
+        val due = it.dueMs
+        NextStep.Todo(it.id, it.title, overdue = due != null && due < now && clock.localDate(due) != today, dueToday = due != null && clock.localDate(due) == today, movable = due == null)
+    }
+    val minute = nowMinute()
+    val timed = day.appointments.filter { it.startMin >= minute }.sortedBy { it.startMin }.map { NextStep.Timed(it.id, it.title, hhmm(it.startMin)) }
+    val pick = NextStep.pick(fix, questions, timed, todos, skipped.split('|').toSet())
+
+    fun after(line: String?) {
+        told = line
+        choosing = null
+        tick++
+    }
+
+    Column(modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        LivingCard(highlight = true) {
+            Text("Next", style = LivingType.small, color = look.accent)
+            Text(pick.title, style = LivingType.body.copy(fontWeight = FontWeight.SemiBold), color = look.text)
+            Text(pick.why, style = LivingType.small, color = look.muted)
+            val id = pick.id
+            when {
+                choosing == "later" && id != null -> LivingButtons {
+                    LivingButton("Tomorrow") { host.actions.swapForToday(id); after("It comes back tomorrow.") }
+                    LivingButton("Waiting on someone") { host.note(host.actions.waiting(id)); after("Moved to Waiting for.") }
+                    LivingButton("Maybe later") { host.note(host.actions.move(id, "future")); after("Kept under Maybe later.") }
+                    LivingButton("Drop", tone = LivingTone.DESTRUCTIVE) { choosing = "drop" }
+                    LivingButton("Keep it") { choosing = null }
+                }
+                (choosing == "drop" || choosing == "cancel") && id != null -> {
+                    Text(if (choosing == "drop") "Drop this for good?" else "Cancel this appointment?", style = LivingType.small, color = look.warn)
+                    LivingButtons {
+                        LivingButton(if (choosing == "drop") "Yes, drop it" else "Yes, cancel it", tone = LivingTone.DESTRUCTIVE) {
+                            host.note(if (choosing == "drop") host.actions.drop(id) else host.actions.cancelAppointment(id))
+                            after(null)
+                        }
+                        LivingButton("Keep it") { choosing = null }
+                    }
+                }
+                else -> LivingButtons {
+                    when (pick.kind) {
+                        NextStep.Kind.FIX -> LivingButton("Fix it", primary = true) { onFix() }
+                        NextStep.Kind.QUESTION -> LivingButton("Answer", primary = true) { host.open(LivingRoute.Handover) }
+                        NextStep.Kind.ADD -> LivingButton("Add", primary = true) { host.capture() }
+                        NextStep.Kind.TODO -> {
+                            LivingButton("Done", primary = true) { id?.let { host.done(TaskRow(it, pick.title)) }; after(null) }
+                            LivingButton("Not now") { choosing = "later" }
+                        }
+                        NextStep.Kind.APPOINTMENT -> {
+                            LivingButton("Move", primary = true) { id?.let { host.open(LivingRoute.Item(it)) } }
+                            LivingButton("Cancel") { choosing = "cancel" }
+                        }
+                    }
+                }
+            }
+            if (choosing == null && id != null) LivingButtons {
+                LivingButton("Not this one") { skipped = "$skipped|$id"; told = null }
+                if (NextStep.swamped(todos, id).isNotEmpty()) LivingButton("I'm swamped today") {
+                    val ids = NextStep.swamped(todos, id)
+                    ids.forEach { host.actions.swapForToday(it) }
+                    moved = ids
+                    after("Moved ${ids.size} to tomorrow. That is fine.")
+                }
+            }
+        }
+        told?.let { line ->
+            Text(line, style = LivingType.small, color = look.text)
+            if (moved.isNotEmpty()) LivingButtons {
+                LivingButton("Undo") {
+                    moved.forEach { host.actions.bringBack(it) }
+                    moved = emptyList()
+                    after(null)
+                }
+            }
+        }
+    }
+}

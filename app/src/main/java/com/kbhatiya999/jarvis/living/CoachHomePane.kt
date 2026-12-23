@@ -1,5 +1,16 @@
 package com.kbhatiya999.jarvis.living
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.Role
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -24,7 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,6 +79,8 @@ fun CoachHomePane(
     host: LivingHost,
     payment: Boolean,
     modifier: Modifier = Modifier,
+    /** False when today's page already stands beside this one (unfolded), so it is not said twice. */
+    showToday: Boolean = true,
 ) {
     if (payment) {
         Box(modifier.fillMaxSize())
@@ -134,36 +147,48 @@ fun CoachHomePane(
         }
     }
 
-    val swipeThresholdPx = with(LocalDensity.current) { 64.dp.toPx() }
-    var dragTotal by remember { mutableFloatStateOf(0f) }
+    // T77 only a missing notification permission stops your own things from reaching you; the rest waits under "more"
+    val blocking = permissionNeeds.firstOrNull { it == SetupGate.Need.NOTIFICATIONS }
+    val rest = needsItems.filter { it.kind != NeedsYou.Kind.QUESTION_WAITING && it.key != blocking?.name }
+    var showRest by rememberSaveable { mutableStateOf(false) }
 
+    // an upward drag that the page has no room to scroll opens the whole talk
+    val swipeThresholdPx = with(LocalDensity.current) { 64.dp.toPx() }
+    val openTalk = remember(host) {
+        object : NestedScrollConnection {
+            var total = 0f
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
+                total = if (available.y < 0f) total + available.y else 0f
+                if (total <= -swipeThresholdPx) {
+                    total = 0f
+                    host.open(LivingRoute.Coach)
+                }
+                return Offset.Zero
+            }
+        }
+    }
+
+    BoxWithConstraints(modifier.fillMaxSize()) {
+    val tall = maxHeight
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .pointerInput(host) {
-                detectVerticalDragGestures(
-                    onDragStart = { dragTotal = 0f },
-                    onDragCancel = { dragTotal = 0f },
-                    onVerticalDrag = { _, dragAmount ->
-                        dragTotal += dragAmount
-                        if (dragTotal <= -swipeThresholdPx) {
-                            dragTotal = 0f
-                            host.open(LivingRoute.Coach)
-                        }
-                    },
-                )
-            },
+        modifier = Modifier
+            .fillMaxWidth()
+            .nestedScroll(openTalk)
+            .verticalScroll(rememberScrollState())
+            .heightIn(min = tall),
         verticalArrangement = Arrangement.Bottom,
         horizontalAlignment = Alignment.Start,
     ) {
         // Leave the upper portion open so the shared PersonaLayer reads large.
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(tall * 0.28f))
 
         // Subtitles from ConversationFeed: last 3 lines, newest brightest.
         val recent = snapshot.lines.filter { it.text.isNotBlank() }.takeLast(3)
         LivingCard(
             modifier = Modifier
                 .widthIn(max = 520.dp)
+                .clickable(role = Role.Button, onClickLabel = "Open the conversation") { host.open(LivingRoute.Coach) }
                 .semantics { contentDescription = "Conversation subtitles" },
         ) {
             if (recent.isNotEmpty()) {
@@ -204,21 +229,37 @@ fun CoachHomePane(
             }
         }
 
-        // 129/1.1 One compact "Needs you" list by the orb from existing signals, one step at a time.
-        if (needsItems.isNotEmpty()) {
+        if (showToday) {
+            Spacer(Modifier.height(10.dp))
+            TodayLines(host)
+        }
+        Spacer(Modifier.height(8.dp))
+        NextStepCard(vm, host, fix = blocking?.let { b -> needsItems.firstOrNull { it.key == b.name }?.title }, onFix = { blocking?.let(::fixNeed) }, questions = queueView.needsAskingCount)
+
+        Spacer(Modifier.height(10.dp))
+        CoachBox(vm, host)
+
+        // the other things that need you, folded into one quiet line
+        if (rest.isNotEmpty()) Text(
+            if (showRest) "Hide" else "${rest.size} more",
+            style = LivingType.small,
+            color = look.muted,
+            modifier = Modifier.clickable(role = Role.Button) { showRest = !showRest }.padding(vertical = 8.dp),
+        )
+        if (rest.isNotEmpty() && showRest) {
             Spacer(Modifier.height(10.dp))
             LivingCard(
                 modifier = Modifier.widthIn(max = 520.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = if (needsItems.size == 1) "Needs you" else "Needs you · ${needsItems.size}",
+                        text = if (rest.size == 1) "Needs you" else "Needs you · ${rest.size}",
                         style = LivingType.small.copy(fontWeight = FontWeight.Medium),
                         color = look.amber,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    needsItems.forEachIndexed { index, item ->
+                    rest.forEach { item ->
                         Row(
                             Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -240,7 +281,7 @@ fun CoachHomePane(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            LivingButton(item.actionLabel, primary = index == 0) {
+                            LivingButton(item.actionLabel) {
                                 when (item.kind) {
                                     NeedsYou.Kind.PERMISSION_OFF, NeedsYou.Kind.SETUP_UNFINISHED -> {
                                         val need = SetupGate.Need.entries.firstOrNull { it.name == item.key }
@@ -258,19 +299,9 @@ fun CoachHomePane(
             }
         }
 
-        Spacer(Modifier.height(10.dp))
-        CoachBox(vm, host)
-        Spacer(Modifier.height(10.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            LivingButton("Full talk") { host.open(LivingRoute.Coach) }
-            LivingButton("Calendar") { host.open(LivingRoute.Calendar) }
-        }
-
         // Keep content clear of the floating orb at the bottom right.
         Spacer(Modifier.height(ORB_LIFT + ORB + 12.dp))
+    }
     }
 }
 

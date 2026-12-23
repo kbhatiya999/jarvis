@@ -235,14 +235,18 @@ Current commitments only. **Someday never appears here.** Items put off (tickler
 - While a talk is on or a line is spoken, one or two lines of what is heard and said sit above the orb on every screen. Never in Payment
   mode or on a locked screen, and never taking the orb's touches.
 
-### 9d. Coach home screen (owner, 2026-12-22; `117/1.1`, `129/1.1`)
+### 9d. Coach home screen (owner, 2026-12-22; `117/1.1`, `129/1.1`; redesigned `145/40.4`, ADR-029)
 
-- Opens first as the start route; Calendar stays one tap away (`Calendar` button and the arc).
-- Shows the persona large (reusing `PersonaLayer` and stored assets), up to three lines of subtitles from `ConversationFeed` (yours and
-  Jarvis's, newest brightest; the small subtitle pill is hidden here so subtitles never show twice), one compact **"Needs you"** list by
-  the orb from existing signals (permission off, model limit reached, question waiting, text waiting to hand over, setup not finished — one
-  permission and one setup step at a time, compact rows, buttons sized to content), and the orb.
-- Swipe up or tap **Full talk** to open `CoachPane`. Unfolded: coach on the left, today's context (`CalendarPane`) on the right.
+- Opens first as the start route. The persona stays large behind; the page scrolls when it is taller than the screen.
+- Up to three lines of subtitles (tap to open the whole talk; an upward drag past the end also opens it).
+- **Today in lines:** bills and dated things due today or missed (amber, first), the next timed thing, "N things on your list", who you are
+  waiting for, "N notes to sort" only above zero. Each line opens its page. Not repeated when today's page stands beside it (unfolded).
+- **One bright card, "Next":** the thing, one short reason, and buttons by kind. A to-do: **Done**, **Not now** (Tomorrow, Waiting on someone,
+  Maybe later, Drop, which asks). An appointment: **Move**, **Cancel** (asks). **Not this one** shows the next; **I'm swamped today** moves the
+  other to-dos with no date to tomorrow, with Undo. Order: missing notification permission, a question for you, a timed thing today, the best
+  to-do, else "Add something" (`domain/NextStep.kt`).
+- Then the one box (9g), and a quiet "N more" that opens the other things that need you.
+- The "Full talk" and "Calendar" buttons are gone (ADR-029 (2)).
 - No model names, tool calls, or private items on a locked screen; nothing beyond the current payment chip in Payment mode.
 
 ### 9e. A warning carries its own fix (`145/40.1`, T74)

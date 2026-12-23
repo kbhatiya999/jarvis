@@ -324,3 +324,9 @@ request on Gemini web. Not tested or tried.
 `living/CoachBox.kt` on the first screen sends through `JarvisViewModel.sendText`. `CaptureUseCase` adds the "Saved: …" line and answers typed
 recall (`recallLine`, wired in `Memory`). Search is titled "Ask". "I didn't mean that" sends "I was joking" (T70), which covers what T70 can
 take back: recent reminders and drafts. The "Full talk" and "Calendar" buttons go with T78b. Not tested or tried.
+
+### 145/40.4 Today and one next thing (T78b, T77)
+
+`domain/NextStep.kt` picks the one thing; `living/TodayNext.kt` draws today's lines and the card; `CoachHomePane.kt` scrolls. "Not now" →
+Tomorrow is the phone's own snooze (`bringBack` undoes it). Only a missing notification permission counts as a blocking fix. "What hangs on
+someone else" in the waiting line is only the person's name. No rule tests yet (tests are done later). Not tested or tried.

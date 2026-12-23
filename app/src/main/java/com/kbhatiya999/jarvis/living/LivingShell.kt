@@ -384,7 +384,7 @@ fun LivingShell(vm: JarvisViewModel) {
                                 val locked = rememberIsScreenLocked()
                                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                                     // 117/1.1 unfolded Coach home: coach left, today's context right (hidden in Payment mode and on a locked screen).
-                                    CoachHomePane(vm, host, payment = payment, modifier = Modifier.weight(1f))
+                                    CoachHomePane(vm, host, payment = payment, modifier = Modifier.weight(1f), showToday = false)
                                     if (!payment && !locked) Box(
                                         Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(look.workVeil).padding(12.dp),
                                     ) {

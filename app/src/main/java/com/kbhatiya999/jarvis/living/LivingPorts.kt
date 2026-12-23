@@ -325,6 +325,8 @@ interface LivingActions {
     fun capture(text: String): Outcome
     fun makeSmaller(id: String, title: String): Outcome
     fun swapForToday(id: String): Outcome
+    /** T77: undoes [swapForToday]. */
+    fun bringBack(id: String): Outcome = Outcome.APPLIED
     fun block(id: String, title: String, reason: String): Outcome
     fun toggleChecklistLine(id: String, lineIndex: Int): Outcome
     fun uncheckAllChecklist(id: String): Outcome

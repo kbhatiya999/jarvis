@@ -842,6 +842,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t77"></a>
 **T77 · The first screen has one clear next step** · M · F3, F15, F16
+- Status: built and compiled, not tested or tried (145/40.4).
 - Human: yes, with catch: "tell me why this one, and let me say not this one"
 - Also: one short reason under the thing ("due today", "waiting longest") and "Not this one", which shows the next. "I'm swamped today"
   moves the other undated and movable to-dos to a day it names, with Undo and no blame; appointments, bills and dated school things stay.
@@ -868,6 +869,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t78b"></a>
 **T78b · Today in three lines, and notes to sort** · M · F13
+- Status: built and compiled, not tested or tried (145/40.4).
 - Human: yes, with catch: "what matters most first; a bill or a school date must still jump out"
 - Also: order the lines by what matters; the notes line stays small; a bill or dated school thing stands out; the waiting line also says
   who owes you a reply and what hangs on someone else.
