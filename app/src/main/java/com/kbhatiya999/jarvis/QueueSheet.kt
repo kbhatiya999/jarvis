@@ -114,7 +114,7 @@ fun QueueSheet(vm: JarvisViewModel, onClose: () -> Unit) {
                                 }
                                 if (r.id in held.ids) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text("Rejected", fontSize = 13.sp, color = look.red)
-                                    AppButton("Undo reject", ButtonKind.Text, compact = true) { held.ids = held.ids - r.id }
+                                    AppButton("Undo reject", ButtonKind.Text, compact = true) { held.ids = held.ids - r.id; queue.holdReviewReject(r.id, false) }
                                 } else if (r.id in goes) {
                                     Text("Goes with the rejected one", fontSize = 13.sp, color = look.red)
                                 } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -130,6 +130,7 @@ fun QueueSheet(vm: JarvisViewModel, onClose: () -> Unit) {
                                     AppButton("Reject", ButtonKind.Danger, compact = true) {
                                         reviewError = null
                                         held.ids = held.ids + r.id
+                                        queue.holdReviewReject(r.id, true)
                                     }
                                 }
                             }
@@ -139,6 +140,7 @@ fun QueueSheet(vm: JarvisViewModel, onClose: () -> Unit) {
                                 AppButton("Give to Gemini", ButtonKind.Open, compact = true) {
                                     scope.launch {
                                         reviewError = null
+                                        talk.entries.forEach { if (it.id in held.ids) queue.holdReviewReject(it.id, false) }
                                         held.ids = held.ids - talk.entries.map { it.id }.toSet()
                                         queue.giveReviewTalkToGemini(talk.captureId)
                                     }

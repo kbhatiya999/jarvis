@@ -458,6 +458,9 @@ class Memory internal constructor(
     /** 140/1.1 Approves one proposed change from on-phone review; returns null on success/already-decided or an error line. */
     suspend fun approveReviewChange(id: String): String? = outboxReviewUseCase.approve(id)
 
+    /** 144/3.1 */
+    fun holdReviewReject(id: String, held: Boolean): Unit = outboxReviewUseCase.holdReject(id, held)
+
     /** 144/3.1 Edits one proposed change before it is approved. */
     fun editReviewChange(id: String, text: String?, atMs: Long?): String? = outboxReviewUseCase.edit(id, text, atMs)
 
@@ -2723,6 +2726,7 @@ class Memory internal constructor(
             clock = { jarvis.agent.clock },
             now = { now },
             cancelForAbout = { jarvis.agent.timedReminders.cancelForAbout(it) },
+            armReminder = { text, atMs, moveId, aboutId -> jarvis.agent.timedReminders.armForStep(text, atMs, moveId, aboutId) },
             recomputeView = { recomputeView() },
             schedulePhoneSend = { schedulePhoneSend() },
             planNextWake = { planNextWake() },

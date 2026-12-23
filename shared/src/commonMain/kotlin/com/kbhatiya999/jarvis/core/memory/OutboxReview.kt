@@ -429,6 +429,7 @@ internal class OutboxReviewUseCase(
     private val clock: () -> AgentClock,
     private val now: () -> Long,
     private val cancelForAbout: (String) -> Unit,
+    private val armReminder: (text: String, atMs: Long, moveId: String, aboutId: String) -> Unit,
     private val recomputeView: () -> Unit,
     private val schedulePhoneSend: () -> Unit,
     private val planNextWake: () -> Unit,
@@ -453,6 +454,7 @@ internal class OutboxReviewUseCase(
     /** Stores held [entries] before the `'review'` Capture is written or queued, then refreshes view and wake alarms. */
     fun commitHeld(entries: List<PhoneChange>) {
         for (entry in entries) changes.add(entry)
+        for (entry in entries) if (appliesBeforeApproval(entry)) armProposal(entry)
         recomputeView()
         planNextWake()
     }
@@ -480,6 +482,7 @@ internal class OutboxReviewUseCase(
             values = c.values + (PhoneChange.APPROVED_AT to approvedAt.toString()),
         )
         changes.add(approved)
+        armProposal(approved)
         // 143/1.1 Move the Capture out of 'review' to 'filed' immediately on the first approval so recovery, reinstall, or clean copy can never re-release it to Gemini.
         if (capId != null && !alreadyApproved) writeCaptureStatus(capId, Inbox.FILED, approvedAt)
         recomputeView()
@@ -496,9 +499,16 @@ internal class OutboxReviewUseCase(
         if (next == c) return null
         cancelProposalAlarm(c)
         changes.add(next)
+        if (appliesBeforeApproval(next)) armProposal(next)
         recomputeView()
         planNextWake()
         return null
+    }
+
+    /** 144/3.1 A rejection held on screen must not ring meanwhile; Undo sets the reminder again. */
+    fun holdReject(id: String, held: Boolean) {
+        val c = changes.get(id)?.takeIf { it.status == ChangeStatus.PROPOSED } ?: return
+        if (held) cancelProposalAlarm(c) else if (appliesBeforeApproval(c)) armProposal(c)
     }
 
     /**
@@ -647,7 +657,20 @@ internal class OutboxReviewUseCase(
         }
     }
 
+    /** A new reminder with no target already counts while it waits for review (`Overlay.isAdditiveProposal`). */
+    private fun appliesBeforeApproval(c: PhoneChange) = c.kind == ChangeKind.REMIND && c.target.id == null
+
+    /** 144/3.1 The exact phone timer of a suggested reminder or a moved one; arming again replaces the earlier time. */
+    private fun armProposal(c: PhoneChange) {
+        if (c.kind != ChangeKind.REMIND && c.kind != ChangeKind.LATER) return
+        val atMs = c.long(PhoneChange.AT) ?: c.untilMs ?: return
+        val about = c.target.id ?: if (c.kind == ChangeKind.REMIND) ChangeTarget.phoneIdFor(c.id) else return
+        armReminder(c.values[PhoneChange.TEXT] ?: c.target.title, atMs, "phone:${c.id}", about)
+    }
+
     private fun cancelProposalAlarm(c: PhoneChange) {
+        // an unapproved change to an existing item armed nothing, so the item's own reminder stays
+        if (c.status == ChangeStatus.PROPOSED && c.target.id != null) return
         if (c.kind == ChangeKind.REMIND && c.target.id == null) {
             cancelForAbout(ChangeTarget.phoneIdFor(c.id))
         } else if (c.kind in setOf(ChangeKind.REMIND, ChangeKind.FOLLOW_UP, ChangeKind.LATER, ChangeKind.WORKING_ON_IT)) {

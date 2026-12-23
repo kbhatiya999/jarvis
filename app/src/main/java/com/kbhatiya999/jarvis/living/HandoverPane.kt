@@ -167,7 +167,7 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                                 }
                                 if (entry.id in held.ids) LivingButtons {
                                     Text("Rejected", style = LivingType.small, color = look.warn)
-                                    LivingButton("Undo reject") { held.ids = held.ids - entry.id }
+                                    LivingButton("Undo reject") { held.ids = held.ids - entry.id; handover.holdReviewReject(entry.id, false) }
                                 } else if (entry.id in goes) {
                                     Text("Goes with the rejected one", style = LivingType.small, color = look.warn)
                                 } else LivingButtons {
@@ -185,6 +185,7 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                                     LivingButton("Reject", tone = LivingTone.DESTRUCTIVE) {
                                         reviewError = null
                                         held.ids = held.ids + entry.id
+                                        handover.holdReviewReject(entry.id, true)
                                     }
                                 }
                             }
@@ -194,6 +195,7 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                                 LivingButton("Give to Gemini", tone = LivingTone.MOVE) {
                                     scope.launch {
                                         reviewError = null
+                                        talk.entries.forEach { if (it.id in held.ids) handover.holdReviewReject(it.id, false) }
                                         held.ids = held.ids - talk.entries.map { it.id }.toSet()
                                         if (handover.giveReviewTalkToGemini(talk.captureId)) host.note(Outcome.APPLIED)
                                     }
