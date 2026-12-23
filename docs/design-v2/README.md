@@ -1,6 +1,6 @@
 # New low-level design: the points to think through
 
-The reviewed to-do list is in [todos.md](todos.md). Stray remarks that matter later: [6-talk.md](6-talk.md).
+The reviewed to-do list is in [todos.md](todos.md). Stray remarks that matter later: [6-talk.md](6-talk.md). What words lose (jokes, grumbles, take-backs): [7-meaning.md](7-meaning.md).
 
 Proposal for discussion, 2026-12-23. No code changed. Sources: a read-only agy audit of the Android code (checked here only where marked
 **checked**), the [PARA](../para/actions.md), [GTD](../gtd/actions.md) and [voice](../voice-coach/actions.md) charts, and the proposed

@@ -1,7 +1,9 @@
 # Meaning: what words lose on the way
 
-Back to [the design points](README.md). **2026-12-23.** Revised after four expert reviews (all pass with fixes). Not yet judged or built;
-[todos.md](todos.md) is unchanged. **(checked)** means read in the code that day.
+Back to [the design points](README.md). **2026-12-24.** Revised after four expert reviews, then judged by the `human` agent; the to-dos are
+in [todos.md](todos.md). Nothing built. **(checked)** means read in the code on 2026-12-23.
+**The round is passed only after a messy real week with no 5 am gym alarm and no missed bill.** ("Much less thinking before I speak, if it
+works.")
 
 **The rule for you:** speak as you always do. No "question mark", no "I am joking", no thinking first. Where Jarvis cannot tell, it keeps
 your words, stays calm, and lets you take it back in a few words.
@@ -47,8 +49,9 @@ The phone cannot know tone, so it does not detect sarcasm. It decides what a dou
 5. **A grumble is not doubt.** A bill, fee, medicine, debt or appointment you mean, or relay, rings however you say it. Room and TV speech
    does not.
 6. **One notice a day** for all doubtful lines, before the earliest proposed time: "Did you mean this?", with no words on it. Hidden in
-   Stealth, can be switched off; "what's pending" and review still list them.
-7. **Later wins, take-back matches.** The note-taker applies both. Unclear which draft: ask. The words are kept and marked.
+   Stealth, can be switched off; "what's pending" and review still list them, with big simple buttons and no guilt over unchecked ones.
+7. **Later wins, take-back matches.** The note-taker applies both. Jarvis names the exact one before deleting; unclear: it asks. Until you
+   answer, the draft stays and is silent. The words are kept and marked.
 8. **Approved things are not undone by a remark.** Cancelling one goes to review. A doubtful direct date change waits for review and the old
    alarm stays, whatever T3.1 says for the rest.
 9. **Offline:** words are kept and drafts wait. A label that arrives after the time never rings it; it shows as a question.
@@ -56,9 +59,10 @@ The phone cannot know tone, so it does not detect sarcasm. It decides what a dou
 
 **Memory.** Taken-back and superseded words are marked, still searchable, never quoted as fact. `meant` is stored on the talk-log line and
 exported; forgotten lines are left out. Facts rank first; chatter, doubtful lines and questions come after, with a badge. The talk log is raw
-capture, never folders or projects. Other people's lines are private, not sent to Gemini filing, and deletable.
+capture, never folders or projects. Other people's lines are private, not sent to Gemini filing, and deletable; listening stops when your
+talk ends. No older copy on the phone keeps a forgotten line. A half-joking complaint ("Swiggy is bankrupting us") is real, not doubtful.
 
-**Jarvis's words (prompt).** No cheering a plan said in a huff, no dares, no sarcasm back, no "I see you are being sarcastic".
+**Jarvis's words (prompt).** No cheering any plan: be normal. No dares, no sarcasm back, no "I see you are being sarcastic".
 
 ## 4. Who does it, cost, speed
 
@@ -104,27 +108,27 @@ Order: T73 and T72's sheet first, then T68 to T71. Only T68 removes anything.
 
 <a id="t70"></a>
 **T70 · "I was joking" takes it back** · S · W1
-- **You notice:** a few words remove the wrong reminder; Jarvis says which, with Undo.
+- **You notice:** a few words, Jarvis names the exact reminder, your yes removes it, with Undo.
 - Do: note-taker instruction (`Mind.kt`) and a domain rule for unapproved drafts and their alarms.
 - Proof: "remind me to resign tomorrow... mazak tha" leaves no alarm and the words stay; "Friday, no, Saturday" leaves Saturday; two
   possible drafts gets a question; an approved item goes to review. After: T69, T22.
 
 <a id="t71"></a>
 **T71 · Jarvis does not take the bait** · S · W10
-- **You notice:** no clapping for a plan you said in a huff.
+- **You notice:** no clapping for any plan; it talks normally.
 - Do: voice prompt (`Prompts.kt`) and Gemini skill.
-- Proof: ten baiting lines get no praise, no lecture and no action. After: T73.
+- Proof: ten baiting and ordinary plans get no praise, no lecture and no action from a baiting one. After: T73.
 
 <a id="t72"></a>
-**T72 · A sheet of everyday tricky lines** · S · owner: voice · W1
-- **You notice:** nothing; it proves T69 to T71 and T73. It is needed so a real bill is never silenced unnoticed.
-- Do: 30 lines, English and Hinglish: real grumbles, doubtful lines, harmless dark humour ("this traffic is killing me") and real dark
-  humour. Spoken clips; try whether the live voice hears tone.
-- Proof: your expected answer per line; no real bill lost, no real distress missed, at most 2 doubtful alarms. After: none.
+**T72 · A sheet of everyday tricky lines** · S · W1
+- **You notice:** nothing, and no homework; it is needed so a real bill is never silenced.
+- Do: 30 lines made without you, English and Hinglish: real grumbles, doubtful lines, harmless dark humour ("marne ka man hai" in traffic)
+  and real dark humour, as typed text and computer-voice clips. Your own recordings are optional; without them tone stays untried.
+- Proof: an expected answer per line; no real bill lost, no real distress missed, at most 2 doubtful alarms. After: none.
 
 <a id="t73"></a>
 **T73 · A heavy line is heard even inside a joke** · M · W1 · extends T36
-- **You notice:** a dark "joke" gets care, not "noted"; ordinary grumbling is not treated as a crisis.
+- **You notice:** a dark "joke" gets one calm check, not "noted" and no scene; traffic grumbling is not a crisis.
 - Do: a distress check that runs first, apart from the doubt rules; rule in `domain/`, wording in `Prompts.kt` and the skill; the helper and
   line are yours to supply.
 - Proof: T72's dark-humour lines, with "mazak tha" after them too. After: T36.

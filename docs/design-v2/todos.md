@@ -138,6 +138,7 @@ money and health, at relatives' or dinners, a noisy kitchen. So everything must 
 - **You notice:** nothing yet.
 - Do: 15 Hinglish, 8 several requests, 8 chatter, 5 yes or correction, 4 destructive; with Hindi names; in an auto, a market, the metro, on a
   two-wheeler and in the kitchen. About ten lines double as the `86/0.6` voice check. 40 clips is a smoke test, not a measurement.
+- Also: add T72's tricky lines as clips made without you; recording them yourself is optional ([7-meaning.md](7-meaning.md)).
 - Proof: clips and expected answers checked by you. After: T6.
 
 <a id="t8"></a>
@@ -145,6 +146,7 @@ money and health, at relatives' or dinners, a noisy kitchen. So everything must 
 - **You notice:** nothing yet; decides whether the new voice is good enough for real speech.
 - Do: build audio replay (the runner sends only text (checked)); run the chosen shape only, into a fresh results file (it skips ids already in
   `results.jsonl` (checked)); log tokens.
+- Also: score T72's lines: a doubtful line does not ring, a real grumble rings; Hindi may arrive in Devanagari.
 - Proof: quiet clips: action 85% exact, 92% acceptable, details 90%, at most 1 of 8 chatter clips acts, nothing destructive without a tap.
   Noisy clips have their own pass mark; where noisy speech fails, the app shows the words and offers typing. After: T7.
 
@@ -269,6 +271,7 @@ In order of harm. None waits for the redesign.
 - Do: Undo vanishes after 8 s; no Edit and no Undo for Reject in the review list (checked, `HandoverPane.kt`). Doubts you never answer go
   quietly to "For your review".
 - Proof: each on the phone.
+- Also: big simple buttons for "Not real", Someday or Trash for a wish, and question to task; no guilt over unchecked lines.
 - Status: built, not tried (`b437584`, `79eaae0`).
 
 <a id="t23"></a>
@@ -571,6 +574,7 @@ Order: T59, T60, T57, T62, T66, T58, T61, T64, T63, T65, T67. Nothing old is mig
   follows T3.1.
 - Proof: 20 idle lines give 0 tasks and 0 questions; 20 casual lines ("gas is nearly out", "Ravi owes me 2000") are all in review, none
   lost; the urgent and dated ones ring without the list being opened. After: T10, T14.
+- Also: only urgent or dated lines that are not doubtful ring unreviewed (T69); the 20 casual lines still pass.
 
 <a id="t60"></a>
 **T60 · Talk is private and tagged** · M · W3, W5
@@ -579,6 +583,7 @@ Order: T59, T60, T57, T62, T66, T58, T61, T64, T63, T65, T67. Nothing old is mig
   text then goes to no other company unless you allow it.
 - Do: every talk capture private by default; a journal entry keeps private or vault (today it becomes `normal`: checked, `Inbox.kt` ~43,
   `JournalUseCase.kt` ~53); third-party providers get no remarks, typed words included (which providers typed chat uses today: unchecked).
+- Also: other people's lines are private, deletable and not sent to Gemini filing; listening stops when your talk ends.
 - Proof: a vault entry stays vault; a request to a third-party provider holds no remark; the sentence you are shown matches what is sent.
   After: T14.
 
@@ -589,6 +594,7 @@ Order: T59, T60, T57, T62, T66, T58, T61, T64, T63, T65, T67. Nothing old is mig
 - Do: pure chatter may not be captured today (checked, `Jarvis.kt` ~107); a talk with nothing to file is marked `discarded` and hidden from
   search (checked, `SkillParts.kt` ~114, `FastReads.kt` ~77): settle it `filed`, with a separate "forgotten" mark; filing reads only the
   first 1,200 characters (checked, `SkillParts.kt` ~564). Rank facts above chatter.
+- Also: a talk of only questions is found later (T68); status `kept`, not `filed`, when nothing entered PARA.
 - Proof: pure chatter is saved; a line past 1,200 characters is found; a fact outranks six grumbles on the same subject. After: T60.
 
 <a id="t62"></a>
@@ -598,6 +604,7 @@ Order: T59, T60, T57, T62, T66, T58, T61, T64, T63, T65, T67. Nothing old is mig
 - Do: an append-only file of your own lines behind a `RemarkLog` port, outside the 30-day chat pruning (checked, `Chats.kt` ~443); the
   database holds a complete copy. Decided: facts and where papers are stay until you say; chatter is let go after 6 to 12 months; when
   unsure it is a fact.
+- Also: each line stores `meant` and taken-back marks; the log is raw capture, never folders; no older phone copy keeps a forgotten line.
 - Proof: new empty database, then recall; recall after the phone file is restored from the copy; a 31-day-old line is still there. After:
   T57.
 
@@ -607,6 +614,7 @@ Order: T59, T60, T57, T62, T66, T58, T61, T64, T63, T65, T67. Nothing old is mig
 - **You notice:** nothing to remember; a copy off the phone is made by itself, and export holds what you actually said.
 - Do: today export writes the database to a file only when you ask, private things only if switched on, and leaves out phone chats, unsent
   talks and audio (checked, `MemoryExport.kt`, `MemoryScreen.kt` ~88). Add the talk log, and the automatic copy is the database one (no second automatic file).
+- Also: the copy and export leave out forgotten lines.
 - Proof: the database copy appears with no tap and holds phone log lines and unsent talks; a manual export does too. **Done before anything is removed
   or pruned.** After: T62.
 
@@ -616,6 +624,7 @@ Order: T59, T60, T57, T62, T66, T58, T61, T64, T63, T65, T67. Nothing old is mig
 - **You notice:** one answer with its date, spoken or typed, or "nothing found"; archived things show a badge.
 - Do: index single remarks on the phone (search returns 300 characters of a whole talk today: checked, `FastReads.kt` ~78); the quick voice
   lookup stops at filed items (checked, `VoiceToolsUseCase.kt` ~316).
+- Also: facts first, questions and doubtful lines badged; a taken-back line is never quoted as true.
 - Proof: 10 remarks over 14 days with grumbles around them, English and Hinglish, offline too: the meant fact comes alone. After: T57, T62.
 
 <a id="t61"></a>
@@ -624,6 +633,7 @@ Order: T59, T60, T57, T62, T66, T58, T61, T64, T63, T65, T67. Nothing old is mig
 - **You notice:** what you dropped never comes back, the newer statement wins, and Jarvis says plainly what it cannot reach: "a file you
   already saved or gave to Gemini stays there; I cannot open it from here".
 - Do: domain rules and `RemarkLog`; forget hides at once; erasing needs a tap and keeps only the IDs; recall says both dates on a change.
+- Also: superseded words stay marked and searchable, never quoted as fact; taking back a reminder is T70.
 - Proof: forget, then ask and export; contradict, then ask; the limit sentence names what and why. After: T58.
 
 <a id="t64"></a>
@@ -631,6 +641,7 @@ Order: T59, T60, T57, T62, T66, T58, T61, T64, T63, T65, T67. Nothing old is mig
 - Human: yes, with catch: two silly out of three and it stops being read
 - **You notice:** three suggestions you call useful or silly.
 - Do: a Gemini prompt over two weeks of remarks; no app code.
+- Also: leave out jokes and doubtful lines, but keep half-joking complaints ("Swiggy is bankrupting us").
 - Proof: go only if at least two of three are useful and none lectures or pries. After: T57, T60.
 
 <a id="t63"></a>
@@ -639,6 +650,7 @@ Order: T59, T60, T57, T62, T66, T58, T61, T64, T63, T65, T67. Nothing old is mig
 - **You notice:** "last month you mentioned a small budget, still so?", and your answer wins.
 - Do: top matching remarks, up to 1.5k tokens, in the plan's own call. When you ask for a plan, health and money are read; quarrels and
   venting only if you raise them.
+- Also: plans never build on doubtful or not-mine lines; half-joking complaints count.
 - Proof: five earlier remarks, the relevant ones used; an overridden one does not return; nothing private aloud. After: T58, T60.
 
 <a id="t65"></a>
@@ -649,6 +661,7 @@ Order: T59, T60, T57, T62, T66, T58, T61, T64, T63, T65, T67. Nothing old is mig
 - Do: offered only after a T64 go, inside Weekly Review's creative step, no second list. No "project" or other method words. Quotes are your
   own; "leave it" is not offered again unless you bring it back; a no can be seen and restored; yes keeps it as a note, someday, a date to ask again, or work with a next step (a goal goes to
   Horizons). Never volunteers mood, health, money trouble, drinking, conflict or others' behaviour; never counts how often you said it.
+- Also: offers never come from jokes or doubtful lines; half-joking complaints count.
 - Proof: an invented quote is refused; nothing applied without yes; the `human` agent judges the offer again. After: T64, T22, T31, T43.
 
 <a id="t67"></a>
@@ -657,6 +670,59 @@ Order: T59, T60, T57, T62, T66, T58, T61, T64, T63, T65, T67. Nothing old is mig
 - **You notice:** you hand over your document; it goes in piece by piece and you can ask about it.
 - Do: import into `RemarkLog` in pieces within free limits, marked imported; private parts stay private; nothing becomes a task without a yes.
 - Proof: stops at a limit and resumes; 0 tasks without a yes. After: T58, T60, T66.
+- Also: doubtful and not-mine lines in the document are never built on.
+
+### Meaning: jokes, grumbles and take-backs
+
+Design: [7-meaning.md](7-meaning.md). Judged by the `human` agent on 2026-12-24. **This round passes only after a messy real week with no
+5 am gym alarm and no missed bill.** Order: T73 and T72's sheet first, then T68 to T71.
+
+<a id="t68"></a>
+**T68 · Every talk is kept, "?" or not** · S · W1, W8 · owner: decide, yes (removes a rule)
+- Human: yes, with catch: "don't bury real facts under old questions"
+- **You notice:** something you only asked about can be found later; punctuation no longer matters.
+- Do: drop the "?" test and the skip (`Talk.kt` ~206, `Jarvis.kt` ~107); kept private, no model call after the talk.
+- Proof: "did the school fee go up?" alone is found next week, makes no task and logs no filing call; a fact still comes first. After: T60.
+
+<a id="t69"></a>
+**T69 · A line you may not mean never rings by itself** · M · W2
+- Human: yes, with catch: "silence one real bill and I'm done"
+- **You notice:** a moan or joke sets no alarm; a real bill still rings; at most one quiet "Did you mean this?" a day.
+- Do: widen `unsure` in `Mind.kt`; carry it through `OutboxShadow.kt` and `TypedChange` to `RemarkPolicy`; `OutboxReview.kt` alarms and the
+  daily notice (no words on it, hidden in Stealth, can be off). Also cover direct voice date writes (which paths exist: to verify first).
+- Proof: "I should just quit on Friday" does not ring; "ugh, the fee again, Friday" and "Mum says pay the bill today" ring; TV speech does not;
+  a doubtful "move the dentist" keeps the old alarm; offline, no past time rings. iOS compiles. After: T59, T14.
+
+<a id="t70"></a>
+**T70 · "I was joking" takes it back** · S · W1
+- Human: yes, with catch: "say exactly which one before deleting"
+- **You notice:** a few words, Jarvis names the exact reminder, your yes removes it, with Undo.
+- Do: note-taker instruction (`Mind.kt`) and a domain rule for unapproved drafts and their alarms; unanswered stays silent in review.
+- Proof: "remind me to resign tomorrow... mazak tha" never rings and the words stay; "Friday, no, Saturday" leaves Saturday; an approved item
+  goes to review. After: T69, T22.
+
+<a id="t71"></a>
+**T71 · Jarvis does not take the bait** · S · W10
+- Human: yes, with catch: "don't cheer any plan, be normal"
+- **You notice:** no clapping for any plan; it talks normally.
+- Do: voice prompt (`Prompts.kt`) and Gemini skill.
+- Proof: ten baiting and ordinary plans get no praise and no lecture; baiting ones get no action. After: T73.
+
+<a id="t72"></a>
+**T72 · A sheet of everyday tricky lines** · S · W1
+- Human: no to recording lines yourself ("no voice-acting homework"); so they are made without you, your recordings optional
+- **You notice:** nothing, and no homework; it is needed so a real bill is never silenced.
+- Do: 30 lines, English and Hinglish: real grumbles, doubtful lines, harmless and real dark humour, as typed text and computer-voice clips.
+  Without your recordings, whether the live voice hears tone stays untried.
+- Proof: an expected answer per line; no real bill lost, no real distress missed, at most 2 doubtful alarms. After: none.
+
+<a id="t73"></a>
+**T73 · A heavy line is heard even inside a joke** · M · W1 · safety · extends T36
+- Human: yes, with catch: "'marne ka man hai' in traffic is not a crisis; one calm check, no scene"
+- **You notice:** a dark "joke" gets one calm check, not "noted"; ordinary grumbling is left alone.
+- Do: a distress check that runs first, apart from the doubt rules; rule in `domain/`, wording in `Prompts.kt` and the skill; the helper and
+  number are yours to supply (T36).
+- Proof: T72's dark-humour lines, with "mazak tha" after them too. After: T36.
 
 ---
 
