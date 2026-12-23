@@ -20,7 +20,7 @@
 
 - **Lists (`ExplorePane`):**
   - Horizontal scrollable chip row (`Inbox (N)`, `Next` by default, `Projects`, `Waiting`, `Someday`, `Checklists`) scrolling cleanly through `Someday` and `Checklists`.
-  - **Next** groups active non-future tasks by real `Task.fit` context names (`desk`, `home`, `calls`, `anywhere`); checklists never appear in `Next`. Each action supports one-tap done, item sheet, and **Not this** with four choices: **Make it smaller** (records a capture/note request with no model call), **Swap** (skips for today on the phone only), **Blocked** (one-line blocker recorded via `blockItem`), and **Move** (to a real date or `Someday` via `pickDate` / `move(..., "future")`).
+  - **Next** groups active non-future tasks by real `Task.fit` context names (`desk`, `home`, `calls`, `errands`, `anywhere`); checklists never appear in `Next`. The Filter sheet only shows `Time` and `Energy` controls when at least one row has a value for them. Each action supports one-tap done, item sheet, and **Not this** with four choices: **Make it smaller** (records a capture/note request with no model call), **Swap** (skips for today on the phone only), **Blocked** (one-line blocker recorded via `blockItem`), and **Move** (to a real date or `Someday` via `pickDate` / `move(..., "future")`).
   - **Sync / questions:** Shown on Lists only when the owner must act (signed out / auth issues, failed local writes, `needs-asking` items, or outdated/missing skill).
   - **Checklists (`ChecklistLines`):** Lists `Note {kind: 'checklist'}`, fetches bodies on demand when needed, supports toggling `- [ ]` / `- [x]` lines and **Uncheck all**, shows changes at once, and writes via `TieredWall.DIRECT_CHECKLIST_BODY_STATEMENT` (queued offline).
   - **More:** Compact block with **Journal**, **Weekly review**, **Reference notes**, and **Hand over**.
@@ -41,7 +41,7 @@
 - **Expanded Checklist Subtitle:** Collapsed checklists pill (`"Checklists (N open)"`) and 3-block layout stay unchanged; when expanded, each routine checklist row shows its window (`HH:MM–HH:MM` or `time_anchor`) alongside `Essential`.
 
 ### Block 2: `"Next Actions"` (`NowPicker.pickActions`)
-- **Inputs & Filters:** Reads live `WorkingSet.deadlines`, excludes `horizon == "future"`, `hiddenIds` (items marked `Done`/`Later`/`Blocked` this session), and stale undated nudges (`NowPicker.isStaleUndatedNudge`: active `due_kind == "none"` / `!hard && dueMs == null` items with `next_nudge_at` > 48h in the past), and filters by selected `@context` chip (`All`, `@desk`, `@home`, `@calls`, `@anywhere`; `fit == null` or `"anywhere"` matches all contexts). Stale undated nudges are surfaced via a compact `"Overdue nudges (N) · Review"` counter in Block 2 (and excluded from `WakeCandidates`, `DayClose.openTodayPicks`, `WorkingSetReader.render`, and `planningCandidates`).
+- **Inputs & Filters:** Reads live `WorkingSet.deadlines`, excludes `horizon == "future"`, `hiddenIds` (items marked `Done`/`Later`/`Blocked` this session), and stale undated nudges (`NowPicker.isStaleUndatedNudge`: active `due_kind == "none"` / `!hard && dueMs == null` items with `next_nudge_at` > 48h in the past), and filters by selected `@context` chip (`All`, `@desk`, `@home`, `@calls`, `@errands`, `@anywhere`; `fit == null` or `"anywhere"` matches all contexts). Stale undated nudges are surfaced via a compact `"Overdue nudges (N) · Review"` counter in Block 2 (and excluded from `WakeCandidates`, `DayClose.openTodayPicks`, `WorkingSetReader.render`, and `planningCandidates`).
 - **Deterministic Ranking Order:**
   1. `slipping(nowMs)` descending
   2. `urgency(nowMs) >= 3` descending
@@ -52,7 +52,7 @@
   7. `dueMs` ascending (`null` treated as `Long.MAX_VALUE`)
   8. `title.lowercase()` ascending
 - **Visible Slice:** Returns up to **3** items:
-  - **#1 (Primary Card):** Displayed with title, 1-line tip (`Hurdle: <obstacle> — <protocol>` if matched, else `dependLine`, else `Plain.dueRow`), unmasked due line (`Due <date> (firm)` / `Target <date>` whenever `dueMs != null`, never hidden behind a hurdle/dependency), optional `Nudge: <time>` hint, 1-tap `@desk` / `@home` / `@calls` / `@anywhere` quick-assign chips when `fit` is untagged (via Tier A `Memory.setItemFit`), and `[Done]`, `[Later]`, `[Blocked]`.
+  - **#1 (Primary Card):** Displayed with title, 1-line tip (`Hurdle: <obstacle> — <protocol>` if matched, else `dependLine`, else `Plain.dueRow`), unmasked due line (`Due <date> (firm)` / `Target <date>` whenever `dueMs != null`, never hidden behind a hurdle/dependency), optional `Nudge: <time>` hint, 1-tap `@desk` / `@home` / `@calls` / `@errands` / `@anywhere` quick-assign chips when `fit` is untagged (via Tier A `Memory.setItemFit`), and `[Done]`, `[Later]`, `[Blocked]`.
   - **`[Blocked]` Behavior:** Opens a 1-line `"What's blocking it?"` dialog; submitting calls `Memory.blockItem(...)` (records `Obstacle` + `BLOCKS` edge in queue) and hides the item so `#2` swaps in immediately.
   - **#2–#3 (Alternates):** Collapsed behind `"N more fit right now"`.
   - **Checklists & Waiting For:** Open checklists today (`reported` not in `CLOSING_RESULTS`) collapsed behind `"Checklists (N open)"`, with compact `"Waiting For (N) · Review"` and `"Overdue nudges (N) · Review"` jumps when non-zero.

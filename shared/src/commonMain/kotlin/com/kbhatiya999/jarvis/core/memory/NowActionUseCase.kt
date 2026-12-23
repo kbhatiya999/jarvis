@@ -274,6 +274,7 @@ internal class NowActionUseCase(
             "desk" -> GtdContext.DESK
             "home" -> GtdContext.HOME
             "calls", "call" -> GtdContext.CALLS
+            "errands", "errand" -> GtdContext.ERRANDS
             "anywhere" -> GtdContext.ANYWHERE
             else -> GtdContext.ALL
         }

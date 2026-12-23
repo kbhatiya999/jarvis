@@ -38,7 +38,7 @@ object TieredWall {
             "n.due_at = CASE WHEN \$set_due THEN datetime({epochMillis: toInteger(\$due_ms)}) ELSE n.due_at END, " +
             "n.next_nudge_at = CASE WHEN \$clear_nudge THEN null WHEN \$set_nudge THEN datetime({epochMillis: toInteger(\$nudge_ms)}) ELSE n.next_nudge_at END, " +
             "n.horizon = CASE WHEN \$set_horizon AND \$horizon IN ['today', 'week', 'month', 'future'] THEN \$horizon ELSE n.horizon END, " +
-            "n.fit = CASE WHEN \$set_fit AND \$fit IN ['desk', 'home', 'calls', 'anywhere'] THEN \$fit ELSE n.fit END, " +
+            "n.fit = CASE WHEN \$set_fit AND \$fit IN ['desk', 'home', 'calls', 'errands', 'anywhere'] THEN \$fit ELSE n.fit END, " +
             "n.status = CASE WHEN \$set_status AND \$status IN ['done', 'active', 'waiting'] THEN \$status ELSE n.status END, " +
             "n.done_at = CASE WHEN \$set_status AND \$status = 'done' THEN datetime({epochMillis: toInteger(\$now_ms)}) ELSE n.done_at END, " +
             "n.waiting_since = CASE WHEN \$set_status AND \$status = 'waiting' THEN coalesce(n.waiting_since, datetime({epochMillis: toInteger(\$now_ms)})) WHEN \$set_status AND \$status IN ['active', 'done'] THEN null ELSE n.waiting_since END, " +

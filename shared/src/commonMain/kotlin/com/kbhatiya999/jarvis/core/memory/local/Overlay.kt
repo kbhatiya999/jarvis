@@ -81,7 +81,7 @@ object Overlay {
     private val HOME_KINDS = setOf("Area", "Project", "Resource")
     private val WANT_KINDS = setOf("Task", "Project", "Routine", "Appointment")
     private val VALID_HORIZONS = setOf("today", "week", "month", "future")
-    private val VALID_FITS = setOf("desk", "home", "calls", "anywhere")
+    private val VALID_FITS = setOf("desk", "home", "calls", "errands", "anywhere")
 
     private fun isWant(e: CatalogueEntry): Boolean = e.kinds.any { it in WANT_KINDS }
 

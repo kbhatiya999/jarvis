@@ -38,6 +38,7 @@ enum class GtdContext(val wire: String?, val label: String) {
     DESK("desk", "@desk"),
     HOME("home", "@home"),
     CALLS("calls", "@calls"),
+    ERRANDS("errands", "@errands"),
     ANYWHERE("anywhere", "@anywhere");
 
     fun matches(fit: String?): Boolean = wire == null || fit.isNullOrBlank() || fit.equals(wire, ignoreCase = true) || fit.equals("anywhere", ignoreCase = true)

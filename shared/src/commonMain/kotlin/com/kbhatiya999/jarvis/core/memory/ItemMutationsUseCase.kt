@@ -257,11 +257,11 @@ internal class ItemMutationsUseCase(
         }
     }
 
-    /** 47/3.2 + 67/1.2 Sets GTD context (`desk | home | calls | anywhere`) on item [id], using Tier A direct Cypher when eligible behind `inboxWall`. */
+    /** 47/3.2 + 67/1.2 Sets GTD context (`desk | home | calls | errands | anywhere`) on item [id], using Tier A direct Cypher when eligible behind `inboxWall`. */
     suspend fun setItemFit(id: String, fit: String): EditNowResult {
         val cleanFit = fit.trim().lowercase()
         if (cleanFit !in TieredWall.ALLOWED_FITS) {
-            return EditNowResult(false, "Context must be desk, home, calls, or anywhere.")
+            return EditNowResult(false, "Context must be desk, home, calls, errands, or anywhere.")
         }
         val entry = projectedCatalogue().firstOrNull { it.id == id }
         val spec = DirectKnob.Spec(summary = "context @$cleanFit", fit = cleanFit)
@@ -584,7 +584,7 @@ internal class ItemMutationsUseCase(
         val cleanTitle = title.trim()
         if (cleanTitle.isEmpty()) return EditNowResult(false, "Enter a next action title.")
         val cleanBand = band?.trim()?.lowercase()?.takeIf { LivingDay.TimeBand.parse(it) != null }
-        val cleanFit = fit?.trim()?.lowercase()?.takeIf { it in setOf("desk", "home", "calls", "anywhere") } ?: "anywhere"
+        val cleanFit = fit?.trim()?.lowercase()?.takeIf { it in TieredWall.ALLOWED_FITS } ?: "anywhere"
         val taskId = SaidWords.newId()
         val why = "added next action: $cleanTitle"
         return runItemMutation(

@@ -28,7 +28,7 @@
 
 ### Mixin Label `:Want`
 Carried by `Project`, `Task`, `Routine`, `Appointment`. Shared fields:
-`code` (`PROJECT-N` / `TASK-N` / `ROUTINE-N` / `APPOINTMENT-N`), `alt_codes` (prior codes preserved across conversions), `status`, `criticality` (`0..3`), `due_at`, `due_kind`, `lead_days`, `repeat` (`daily|weekdays|weekly|monthly`, only on `Appointment` and must-confirm day `Task`), `next_nudge_at`, `window_end`, `nudge_action`, `nudge_reason`, `waiting_on`, `waiting_since`, `wake_at`, `parked_until`, `fit` (`desk|home|calls|anywhere`), `horizon` (`today|week|month|future`), `time_anchor` (`'morning' | 'afternoon' | 'evening' | 'night'`), `migration_count`, `last_migrated_at`, `repeat_every_min`, `repeat_left`, `heavy`, `declined_reason`, `declined_at`, `done_at`, `updated_at`, `audit_mark`, `audit_reason`, `audit_at`.
+`code` (`PROJECT-N` / `TASK-N` / `ROUTINE-N` / `APPOINTMENT-N`), `alt_codes` (prior codes preserved across conversions), `status`, `criticality` (`0..3`), `due_at`, `due_kind`, `lead_days`, `repeat` (`daily|weekdays|weekly|monthly`, only on `Appointment` and must-confirm day `Task`), `next_nudge_at`, `window_end`, `nudge_action`, `nudge_reason`, `waiting_on`, `waiting_since`, `wake_at`, `parked_until`, `fit` (`desk|home|calls|errands|anywhere`), `horizon` (`today|week|month|future`), `time_anchor` (`'morning' | 'afternoon' | 'evening' | 'night'`), `migration_count`, `last_migrated_at`, `repeat_every_min`, `repeat_left`, `heavy`, `declined_reason`, `declined_at`, `done_at`, `updated_at`, `audit_mark`, `audit_reason`, `audit_at`.
 
 ### Runtime & Sync Bus Labels (`MemorySchema.upgrades`)
 - **`Basics`** `{id: 'basics', as_of, by, scope, payload, visibility}` — compacted JSON snapshot (`max 8000` chars).

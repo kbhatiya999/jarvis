@@ -84,7 +84,7 @@ object HardRules {
     val HORIZONS = listOf("today", "week", "month", "future")
 
     /** GTD contexts (`Want.fit`). */
-    val GTD_CONTEXTS = listOf("desk", "home", "calls", "anywhere")
+    val GTD_CONTEXTS = listOf("desk", "home", "calls", "errands", "anywhere")
 
     /** Approximate day bands (`Want.time_anchor`). */
     val TIME_ANCHORS = listOf("morning", "afternoon", "evening", "night")

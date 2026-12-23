@@ -180,10 +180,16 @@ private fun FilterSheet(filter: EngageFilter, rows: List<EngageRow>, onChange: (
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             LayerTag(Layer.NEXT_ACTIONS)
             Text("Filter", style = LivingType.title, color = look.text)
-            Text("Time", style = LivingType.small, color = look.muted)
-            LivingChips(listOf<Pair<Int?, String>>(null to "Any", 5 to "5 min", 15 to "15 min", 30 to "30 min", 60 to "1 h+"), { it == filter.maxMinutes }) { onChange(filter.copy(maxMinutes = it)) }
-            Text("Energy", style = LivingType.small, color = look.muted)
-            LivingChips(listOf<Pair<String?, String>>(null to "Any", "low" to "Low", "high" to "High"), { it == filter.energy }) { onChange(filter.copy(energy = it)) }
+            val hasTime = rows.any { it.minutes != null }
+            val hasEnergy = rows.any { it.energy != null }
+            if (hasTime) {
+                Text("Time", style = LivingType.small, color = look.muted)
+                LivingChips(listOf<Pair<Int?, String>>(null to "Any", 5 to "5 min", 15 to "15 min", 30 to "30 min", 60 to "1 h+"), { it == filter.maxMinutes }) { onChange(filter.copy(maxMinutes = it)) }
+            }
+            if (hasEnergy) {
+                Text("Energy", style = LivingType.small, color = look.muted)
+                LivingChips(listOf<Pair<String?, String>>(null to "Any", "low" to "Low", "high" to "High"), { it == filter.energy }) { onChange(filter.copy(energy = it)) }
+            }
             Text("Priority", style = LivingType.small, color = look.muted)
             LivingChips(listOf(false to "Any", true to "High"), { it == filter.highOnly }) { onChange(filter.copy(highOnly = it)) }
             val projects = rows.mapNotNull { r -> r.projectId?.let { it to (r.project ?: it) } }.distinct()
