@@ -275,3 +275,9 @@ For ADR-032 the `human` agent, as the owner's proxy, chose (T112-T117):
 
 Reversible from git. Installing still needs the owner.
 
+## ADR-034 · The persona keeps full-screen views over other apps (2026-12-24)
+
+Owner: "persona could be used in full screen draw over screen/apps views that we design."
+
+The persona stays out of the app's own screens (ADR-032) and gets full-screen views of its own that appear over other apps and screens, designed by us. This overrides ADR-033 (3): the full-screen persona alert is not removed; it is redesigned. Fan extras being off still leaves reminders working in plain form.
+
