@@ -592,22 +592,22 @@ Order: T59, T60, T57, T62, T66, T58, T61, T64, T63, T65, T67. Nothing old is mig
 - Proof: pure chatter is saved; a line past 1,200 characters is found; a fact outranks six grumbles on the same subject. After: T60.
 
 <a id="t62"></a>
-**T62 · The talk log lives on the phone** · M · owner: decide, yes (letting old chatter go is a removal) · W8
+**T62 · The talk log lives on the phone** · M · owner: decided · W8
 - Human: yes, with catch: two plain lines, not a legal screen; a lost phone must not lose years
 - **You notice:** two lines once, saying what is kept and for how long. A new database or a new phone does not lose it.
 - Do: an append-only file of your own lines behind a `RemarkLog` port, outside the 30-day chat pruning (checked, `Chats.kt` ~443); the
-  database holds a complete copy. Recommended, your decision: facts and where papers are stay until you say; chatter 6 to 12 months; when
+  database holds a complete copy. Decided: facts and where papers are stay until you say; chatter is let go after 6 to 12 months; when
   unsure it is a fact.
 - Proof: new empty database, then recall; recall after the phone file is restored from the copy; a 31-day-old line is still there. After:
   T57.
 
 <a id="t66"></a>
-**T66 · A copy of what you said is made without you** · M · owner: decide (where the copy goes) · W8
+**T66 · A copy of what you said is made without you** · M · owner: decided (database copy, plus export on demand) · W8
 - Human: yes, with catch: "I will forget to export until the phone dies"
 - **You notice:** nothing to remember; a copy off the phone is made by itself, and export holds what you actually said.
 - Do: today export writes the database to a file only when you ask, private things only if switched on, and leaves out phone chats, unsent
-  talks and audio (checked, `MemoryExport.kt`, `MemoryScreen.kt` ~88). Add the talk log, and an automatic copy off the phone.
-- Proof: a copy appears with no tap and holds phone log lines and unsent talks; a manual export does too. **Done before anything is removed
+  talks and audio (checked, `MemoryExport.kt`, `MemoryScreen.kt` ~88). Add the talk log, and the automatic copy is the database one (no second automatic file).
+- Proof: the database copy appears with no tap and holds phone log lines and unsent talks; a manual export does too. **Done before anything is removed
   or pruned.** After: T62.
 
 <a id="t58"></a>

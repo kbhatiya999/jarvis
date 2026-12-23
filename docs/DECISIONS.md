@@ -212,3 +212,9 @@ remains: some payment apps object to the permission being granted at all, and it
 - **Decision:** Introduce `Capture.status = 'review'` with a single walled, queueable transition (`WHERE c.status = 'review' SET c.status = $status` for `new|filed|discarded`) and `ChangeStatus.PROPOSED` entries (`talk:<captureId>:<n>`). Hold a talk for the person only when all proposals validate, map by target type to supported changes with handshake support, no `forGemini` questions exist, it is not a typed thread, and no `PhoneChange` was created during the talk. Keep non-additive proposals strictly non-destructive in `Overlay` so alarms and deadlines remain live until approved.
 - **Why:** Prevents double-application between the phone and Gemini without changing Gemini's skill queries (Gemini reads only `new|needs-asking`), and protects reminders/deadlines from unreviewed model guesses while keeping additive new reminders and tasks immediately visible.
 - **Tradeoff:** Mixed talks containing even one unmappable or uncertain proposal fall back whole to Gemini unchanged until O4 expands the operation set.
+
+### ADR-027 · The talk log: what is kept, read, suggested and copied (design only, T57-T67)
+- **Date:** 2026-12-23 (owner)
+- **Decision:** Facts and where papers are stay until the owner says; chatter is let go after 6 to 12 months. Gemini reads health and money when asked for a plan, and quarrels or venting only if the owner raises them. Suggestions from talk stay off until a hand trial shows they are useful. A full copy is kept in the database without asking, with export on demand.
+- **Why:** Recall weeks later is the point, but old chatter should not bury facts, and private talk is read only when it serves the request.
+- **Tradeoff:** Expired chatter cannot be recalled. Nothing is built yet.

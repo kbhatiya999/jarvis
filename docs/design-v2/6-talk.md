@@ -124,10 +124,10 @@ T57 to T67 are in [todos.md](todos.md), with the judge's answers and the changes
 
 After a month: "maybe, closer to yes"; deleted after one dropped bill or one creepy lecture.
 
-## 6. Questions for you (recommended answer first; still your decision)
+## 6. Decided by the owner (2026-12-23)
 
-1. **How long is it kept?** Facts and where papers are until you say, chatter 6 to 12 months; or everything until you say. Letting chatter go
-   is a removal and needs your yes.
-2. **What private things may Gemini read?** Health and money when you ask for a plan, quarrels and venting only if you raise them; or never.
-3. **Suggestions?** Offered once in the weekly look-back after T64 works; or never.
-4. **Where does the automatic copy go?** A complete database copy plus a file in a place off the phone that you pick; or the database only.
+1. **How long is it kept?** Facts and where papers are: until you say. Chatter: let go after 6 to 12 months (exact length picked when T62
+   is built).
+2. **What private things may Gemini read?** Health and money when you ask for a plan; quarrels and venting only if you raise them.
+3. **Suggestions?** Off until the hand trial (T64) shows they are useful.
+4. **Backups?** A full copy in the database, made without you, plus export when you want it.
