@@ -17,9 +17,15 @@ deadlines already past were skipped; a fresh process in Payment mode fired due t
 - Permissions: **Start after restart** row for makers that block autostart.
 - **Not done:** alarms before the first unlock (needs reminder titles in less protected storage).
 - **Not tried on a phone:** overnight, doze, restart, swipe away, Payment mode, airplane mode.
-- **Owner question:** turning Payment mode on cancels unread reminder and "Missed" notices (`PaymentSwitch.enter`). Keep them, or clear as now?
+- Unread reminder and "Missed" notices now stay when Payment mode starts (`144/1.2`).
 - **Known gap:** a "Missed" notice can show its text on a locked phone; covered by [T14](../design-v2/todos.md#t14).
 - **Known gap:** an item finished or deleted while the phone was off is still reported "Missed".
+
+### 144/1.2 Payment mode keeps unread reminders
+
+[T10](../design-v2/todos.md#t10). Turning Payment mode on no longer clears notices on the appointments and "speaking up" channels; other
+notices are cleared as before. The owner asked for the human agent's view, which was to keep them, quietly. **Not done:** several reminders
+that came due during Payment mode still arrive one by one when it ends. **Not compiled, not tested.**
 
 ### 144/2.1 "Saved", "waiting" or "didn't catch that", truthfully
 

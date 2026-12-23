@@ -45,7 +45,9 @@ internal object PaymentSwitch {
         PersonaAudioVault.stopPlayback()
         val nm = app.getSystemService(NotificationManager::class.java)
         val keep = android.app.Notification.FLAG_ONGOING_EVENT or android.app.Notification.FLAG_FOREGROUND_SERVICE
-        nm.activeNotifications.filter { n -> n.notification.flags and keep == 0 }.forEach { n -> nm.cancel(n.tag, n.id) }
+        // 144/1.2 unread reminders stay in the shade: switching Payment mode on is not having dealt with them
+        val reminders = setOf(CalendarAlarms.CHANNEL, AndroidProactive.CHANNEL)
+        nm.activeNotifications.filter { n -> n.notification.flags and keep == 0 && n.notification.channelId !in reminders }.forEach { n -> nm.cancel(n.tag, n.id) }
         nm.cancel(OVER_ID)
         schedule(app, s.paymentUntilMs)
         showNotice(app, s.paymentUntilMs)

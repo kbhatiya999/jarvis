@@ -166,7 +166,7 @@ These override anything above about unprompted talks.
 ## Missed reminders (`144/1.1`)
 
 - A reminder, appointment or hard deadline that could not ring is shown as **Missed**, with when it was due. It is never spoken late and never dropped in silence.
-- In Payment mode a due item is held, not fired; when the mode ends it shows as missed. Alarms are still set in Payment mode, including after a restart, and the mode's own timer is set again too.
+- In Payment mode a due item is held, not fired; when the mode ends it shows as missed. Alarms are still set in Payment mode, including after a restart, and the mode's own timer is set again too. Unread reminder notices already in the shade stay there when Payment mode starts (`144/1.2`).
 - After a restart or an update: up to 15 minutes late still rings; older than that shows as missed. Alarms are set only after the first unlock.
 
 ## What a voice action claims (`144/2.1`)
