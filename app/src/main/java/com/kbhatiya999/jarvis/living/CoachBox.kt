@@ -1,10 +1,6 @@
 package com.kbhatiya999.jarvis.living
 
 import androidx.compose.runtime.LaunchedEffect
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,7 +23,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import com.kbhatiya999.jarvis.JarvisViewModel
 import com.kbhatiya999.jarvis.core.Watchable
 import com.kbhatiya999.jarvis.core.Message
@@ -54,7 +49,6 @@ internal fun CoachBox(vm: JarvisViewModel, host: LivingHost, modifier: Modifier 
     val reply = since.lastOrNull { it.role == Message.JARVIS }?.text
     val saved = since.lastOrNull { it.role == Message.DECISION && it.text.startsWith("Saved: ") }?.text
     var input by rememberSaveable { mutableStateOf("") }
-    val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) vm.talkNow() }
     fun send(text: String) {
         sentAfter = messages.size
         vm.sendText(text)
@@ -85,7 +79,7 @@ internal fun CoachBox(vm: JarvisViewModel, host: LivingHost, modifier: Modifier 
             onValueChange = { input = it },
             modifier = Modifier.fillMaxWidth(),
             textStyle = LivingType.body,
-            placeholder = { Text("Say or type here", style = LivingType.body, color = look.muted) },
+            placeholder = { Text("Type here", style = LivingType.body, color = look.muted) },
             maxLines = 4,
             shape = RoundedCornerShape(20.dp),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -107,11 +101,6 @@ internal fun CoachBox(vm: JarvisViewModel, host: LivingHost, modifier: Modifier 
                 }
             }
             LivingButton("What did I say?") { input = "What did I say about " }
-            LivingButton(if (vm.listening) "Stop" else "Talk") {
-                if (vm.listening) vm.toggleVoice()
-                else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.talkNow()
-                else mic.launch(Manifest.permission.RECORD_AUDIO)
-            }
         }
     }
 }

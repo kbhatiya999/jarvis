@@ -296,7 +296,9 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
     else Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     LayerTag(Layer.HARD_LANDSCAPE)
-    if (snapshot.isToday) Box(Modifier.alpha(dim)) { DayHero(snapshot, compact) }
+    // row 82: with nothing at a set time the day starts with your own things, not with "Nothing fixed"
+    val somethingSet = snapshot.missedHardDeadlines.isNotEmpty() || snapshot.appointments.any { it.startMin >= java.util.Calendar.getInstance().let { c -> c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE) } }
+    if (snapshot.isToday && somethingSet) Box(Modifier.alpha(dim)) { DayHero(snapshot, compact) }
     // 92/2.6 from 18:00 on Today: an offer to look at tomorrow's hard landscape (appointments and day-specific actions only, no to-do list)
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { context.getSharedPreferences("orb", android.content.Context.MODE_PRIVATE) }
@@ -363,12 +365,6 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
         said?.let { Text(it, style = LivingType.small, color = look.muted) }
         }
         Column(Modifier.alpha(dim), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        // 92/3.29 surface any real sync blocker (signed out, auth issue, skill mismatch, failed writes) via syncBlocked
-        val blocked = remember(refreshTick, stamp, snapshot.status) { syncBlocked(host.reads, snapshot.status) }
-        if (blocked != null || snapshot.status.offline) { // a queue alone is the top bar's pill
-            SyncBannerCard(snapshot.status, blocked) { host.openQueue() }
-        }
-
         // 87/2.1 day-specific information and ticklers arriving: no tick, never overdue
         val info = remember(selectedDay, stamp) { LivingV2.reads.dayInfo(selectedDay.toString()) }
         val back = remember(selectedDay, stamp) { LivingV2.reads.ticklers(selectedDay.toString()) }
@@ -563,6 +559,12 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
         }
 
         Spacer(Modifier.height(PILL_ROOM))
+        // 92/3.29 surface any real sync blocker (signed out, auth issue, skill mismatch, failed writes) via syncBlocked
+        val blocked = remember(refreshTick, stamp, snapshot.status) { syncBlocked(host.reads, snapshot.status) }
+        if (blocked != null || snapshot.status.offline) { // a queue alone is the top bar's pill
+            SyncBannerCard(snapshot.status, blocked) { host.openQueue() }
+        }
+
         }
     }
     }
@@ -749,17 +751,17 @@ private fun MissedRow(
 private fun SyncBannerCard(status: SyncStatus, blocked: String?, onOpenQueue: () -> Unit) {
     val look = LocalLook.current
     val msg = when {
-        blocked != null -> "Sync paused · $blocked"
-        status.offline && status.queued > 0 -> "Offline · ${status.queued} waiting to sync"
+        blocked != null -> "Some things are not saved to Gemini yet." // row 82: no version numbers here
+        status.offline && status.queued > 0 -> "Offline. ${status.queued} to send later."
         status.offline -> "Offline · changes stay on this phone"
-        status.queued > 0 -> "${status.queued} waiting to sync"
+        status.queued > 0 -> "${status.queued} to send"
         else -> return
     }
     LivingCard {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(msg, style = LivingType.small, color = look.muted, modifier = Modifier.weight(1f))
-            if (status.queued > 0) {
-                LivingCompactButton("Queue") { onOpenQueue() }
+            if (status.queued > 0 || blocked != null) {
+                LivingCompactButton("See") { onOpenQueue() }
             }
         }
     }

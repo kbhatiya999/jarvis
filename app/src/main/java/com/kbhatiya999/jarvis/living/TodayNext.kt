@@ -34,7 +34,6 @@ internal fun TodayLines(host: LivingHost, modifier: Modifier = Modifier) {
     val look = LocalLook.current
     val stamp = LocalDataStamp.current
     val day = remember(stamp) { host.reads.calendarDay(todayIso()) }
-    val todos = remember(stamp) { LivingV2.reads.engageRows().size }
     val waiting = remember(stamp) { LivingV2.reads.waitingItems() }
     val notes = remember(stamp) { host.reads.inboxCount() }
     val now = nowMinute()
@@ -53,13 +52,12 @@ internal fun TodayLines(host: LivingHost, modifier: Modifier = Modifier) {
         (day.missedHardDeadlines + day.hardDeadlines).take(2).forEach { line("${it.title} · ${if (it in day.missedHardDeadlines) "overdue" else "today"}", LivingRoute.Calendar, strong = true) }
         if (next != null) line("${hhmm(next.startMin)}  ${next.title}", LivingRoute.Calendar, strong = next.isBill)
         else line("Nothing at a set time", LivingRoute.Calendar)
-        line(if (todos == 1) "1 thing on your list" else "$todos things on your list", LivingRoute.Engage)
         if (waiting.isNotEmpty()) {
             val who = waiting.firstNotNullOfOrNull { it.who?.takeIf(String::isNotBlank) }
             line(
                 if (who == null) "Waiting on ${waiting.size} thing${if (waiting.size == 1) "" else "s"}"
                 else "Waiting for $who" + if (waiting.size > 1) " and ${waiting.size - 1} more" else "",
-                LivingRoute.Engage,
+                LivingRoute.List(ListKind.WAITING), // row 80: only what is waited for
             )
         }
         if (notes > 0) line("$notes note${if (notes == 1) "" else "s"} to sort", LivingRoute.InTray, small = true)

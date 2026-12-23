@@ -356,6 +356,14 @@ Coach screens use two corner sizes, 12 and 20 dp (pills stay round), and gaps of
   "until the box is first used" in 9r.
 - The second circle is 60 dp and writes "Always listening" on two lines.
 
+### 9u. After the proxy tried it (`145/40.19`, rows 80–84; choices by the `human` proxy)
+
+- One way to talk: the round button. The box says "Type here" and has Add and "What did I say?"; no Talk button.
+- "Waiting for …" opens only what is waited for.
+- The first screen has no count of things on your list; the hidden card is named by what it is.
+- Show all's **More** holds only places to go; what is in Settings is only in Settings.
+- Today starts with your own things when nothing is at a set time; the not-saved line has no version numbers and sits under them.
+
 ### 10a. Full-screen persona media (owner, 2026-12-14; not built yet, the code must leave room for it)
 
 - **Every persona, Default Jarvis included, can fill the whole screen** behind the work with its own moving media: video, animated GIF

@@ -249,7 +249,7 @@ fun CoachHomePane(
 
         // the other things that need you, folded into one quiet line
         if (rest.isNotEmpty()) Text(
-            if (showRest) "Hide" else "${rest.size} more",
+            if (showRest) "Hide" else rest.first().title + if (rest.size > 1) " and ${rest.size - 1} more" else "",
             style = LivingType.small,
             color = look.text,
             modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(look.card)

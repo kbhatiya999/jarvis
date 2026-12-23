@@ -114,12 +114,6 @@ internal fun OrbPanel(
     // T84 six rows understood without opening them; everything else sits under More, nothing removed
     val rows = buildList {
         val folded = mutableListOf<PanelChoice>()
-        fun more(row: PanelRow) {
-            folded += PanelChoice(
-                if (row.value.isEmpty()) row.label else "${row.label}: ${row.value}",
-                subs = row.choices,
-            ) { row.go?.invoke() }
-        }
         add(PanelRow("Add") { leave { host.capture() } })
         add(PanelRow("Today") { leave { host.open(LivingRoute.Calendar) } })
         add(PanelRow("To do") { leave { host.open(LivingRoute.Engage) } })
@@ -134,31 +128,11 @@ internal fun OrbPanel(
             ),
         ))
         add(PanelRow("Settings") { leave { vm.open("settings", null) } })
-        sectors.forEach { s -> more(PanelRow(s.label, if (s.count > 0) "${s.count}" else "", warn = s.count > 0, choices = s.items.map(::arc))) }
-        val modes = listOf(ListenMode.OFF to "Off", ListenMode.ACTIVE to "Active", ListenMode.HYPER to "Always listening")
-        more(PanelRow("Listening", modes.first { it.first == listening.mode }.second,
-            choices = modes.map { (m, l) -> PanelChoice(l, on = listening.mode == m) { set { listening.choose(m) } } }))
-        more(PanelRow("Speak aloud", active.speakAloud.label.removeSuffix(" only"),
-            choices = SettingsMerged.SpeakAloud.entries.map { s -> PanelChoice(s.label, on = active.speakAloud == s) { set { active.speakAloud = s } } }))
-        more(PanelRow("Jarvis starts", active.pace.label,
-            choices = SettingsMerged.Pace.entries.map { p -> PanelChoice(p.label, on = active.pace == p) { set { active.pace = p; shell.planNextWake() } } }))
-        more(PanelRow(
-            "My day", if (active.quietHours) HourRange.describe(ranges).removePrefix("quiet ") else "Any hour",
-            choices = listOf(
-                PanelChoice("Quiet from", subs = listOf(21, 22, 23, 0).map { h -> PanelChoice(hour(h), on = active.quietHours && range.from == h) { quietRange(HourRange(h, range.to)) } }),
-                PanelChoice("Quiet until", subs = listOf(5, 6, 7, 8, 9).map { h -> PanelChoice(hour(h), on = active.quietHours && range.to == h) { quietRange(HourRange(range.from, h)) } }),
-                PanelChoice("Free from", subs = listOf(0, 17, 18, 19, 20).map { h -> PanelChoice(if (h == 0) "Not set" else hour(h), on = free == h) { set { choices.freeFromHour = h } } }),
-                PanelChoice("No quiet hours", on = !active.quietHours) { set { active.quietHours = false; shell.planNextWake() } },
-            ),
-        ))
-        more(PanelRow("Stop everything") { leave(onPayment) })
-        more(PanelRow(
-            "Setup", if (permissions.missingCount > 0) "${permissions.missingCount} off" else "", warn = permissions.missingCount > 0,
-            choices = listOfNotNull(
-                PanelChoice("Permissions") { leave { vm.open("permissions", "settings") } },
-                PanelChoice("All settings") { leave { vm.open("settings", null) } },
-            ),
-        ))
+        // row 83: More is only places to go; anything in Settings is only in Settings
+        sectors.forEach { s ->
+            val places = s.items.filter { it.label != "Settings" && it.label != "Payment" }
+            if (places.isNotEmpty()) folded += PanelChoice(if (s.count > 0) "${s.label}: ${s.count}" else s.label, subs = places.map(::arc))
+        }
         add(PanelRow("More", choices = folded))
     }
 

@@ -399,3 +399,7 @@ Mechanical change to `RoundedCornerShape` and `spacedBy` in `living/` and `UiKit
 
 `CoachHomePane.kt` pins `CoachBox` under the scrolling part and backs the words; `CoachBox.kt` `HEARING_TRUTH` once, also in `SettingsScreen.kt`;
 `ModeOrb.kt` circle 60 dp, two-line name. Compiled; not seen on the phone.
+
+### 145/40.19 After the proxy tried it (rows 80-84)
+
+`TodayNext.kt`, `CoachBox.kt`, `CoachHomePane.kt`, `OrbPanel.kt`, `CalendarPane.kt`. Compiled; not seen on the phone.
