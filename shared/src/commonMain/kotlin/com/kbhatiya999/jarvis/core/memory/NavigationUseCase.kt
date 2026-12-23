@@ -12,6 +12,7 @@ import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
  * Extracted from `JournalOps.kt` with explicit dependencies (no reference to [Memory]).
  */
 internal class NavigationUseCase(
+    private val showChoices: (VoiceChoices) -> Unit = {},
     private val catalogue: Watchable<Catalogue.Saved>,
     private val connectionKey: () -> String,
     private val screenRequest: Watchable<ScreenRequest?>,
@@ -94,6 +95,21 @@ internal class NavigationUseCase(
                 ReorgRequest.Op.CONVERT -> "What should “${title.take(60)}” become: a task, a routine or a project?"
                 else -> "I could not queue that: tell me which item and what to do."
             }
+        // 145/37.1 ending takes a tap: a misheard "finish it" changes nothing
+        if (op == ReorgRequest.Op.TERMINATE || op == ReorgRequest.Op.RETIRE) {
+            showChoices(
+                VoiceChoices(
+                    question = "End “${title.take(60)}”?",
+                    options = listOf("Yes, end it"),
+                    recommended = -1,
+                    why = "Nothing changes until you tap.",
+                    allowNone = true,
+                    expiresAtMs = now() + 120_000L,
+                    onPick = { askGeminiToReorganise(p) },
+                ),
+            )
+            return "Nothing changed yet. Tap “Yes, end it” on the screen to end “${title.take(60)}”."
+        }
         val said = askGeminiToReorganise(p)
         return if ("queued" in said) "Queued for Gemini: ${op.title} ${title.take(60)}. It is applied when you hand over on the Gemini tab." else said
     }

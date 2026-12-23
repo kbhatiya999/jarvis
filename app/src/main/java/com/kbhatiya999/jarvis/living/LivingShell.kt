@@ -519,7 +519,8 @@ fun LivingShell(vm: JarvisViewModel) {
                             LivingButtons {
                                 c.options.take(com.kbhatiya999.jarvis.domain.ItemMatch.MAX_CHOICES).forEachIndexed { i, option ->
                                     LivingButton(option, primary = i == c.recommended, tone = if (i == c.recommended) LivingTone.GO else LivingTone.NEUTRAL) {
-                                        sendAnswer(c.optionValues.getOrNull(i) ?: option)
+                                        val pick = c.onPick
+                                        if (pick != null) { shell.choices.value = null; pick() } else sendAnswer(c.optionValues.getOrNull(i) ?: option)
                                     }
                                 }
                                 if (c.allowNone) LivingButton("None") { shell.choices.value = null }

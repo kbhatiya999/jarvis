@@ -86,6 +86,8 @@ data class VoiceChoices(
     val expiresAtMs: Long? = null,
     val keptWords: String? = null,
     val optionValues: List<String> = options,
+    /** 145/37.1 When set, a tap runs this instead of sending the words to a model. */
+    val onPick: (() -> Unit)? = null,
 )
 
 /**
@@ -2955,6 +2957,7 @@ class Memory internal constructor(
 
     internal val navigationUseCase: NavigationUseCase by lazy {
         NavigationUseCase(
+            showChoices = { choices.value = it },
             catalogue = catalogue,
             connectionKey = { connectionKey() },
             screenRequest = screenRequest,

@@ -132,7 +132,7 @@ fun ReviewPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
                     if (gaps.size > 8) LivingButtons { LivingButton(if (showAll) "Show fewer" else "Show all ${gaps.size}") { showAll = !showAll } }
                 }
                 if (overdue.isNotEmpty()) LivingCard {
-                    kicker("Overdue nudges (${overdue.size})")
+                    kicker("Still open. Today, later, or drop?")
                     overdue.forEach { e ->
                         item(e.id, e.title, listOfNotNull(codeTag(e.code, e.id), e.nudgeMs?.let { "Nudge: ${clock.describe(it)}" }, e.home).joinToString(" · "), e.visibility == "normal")
                         LivingButtons {
@@ -198,7 +198,7 @@ fun ReviewPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
                             "${a.activeProjects} projects · ${a.activeChecklists} checklists · ${a.activeNextActions} next actions",
                             "${a.stalledProjects} stalled".takeIf { a.stalledProjects > 0 },
                             "${a.checklistMisses14d} checklist misses".takeIf { a.checklistMisses14d > 0 },
-                            "${a.overdueHardDeadlines} overdue".takeIf { a.overdueHardDeadlines > 0 },
+                            "some still open".takeIf { a.overdueHardDeadlines > 0 },
                             a.reviewedMs?.let { "reviewed ${clock.describe(it)}" } ?: "never reviewed",
                         ).joinToString(" · ")
                         item(a.id, a.title, detail, a.visibility == "normal")

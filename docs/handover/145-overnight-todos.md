@@ -251,3 +251,13 @@ A cut-off checklist is never saved over; "forget X" with no match says so; a bar
 
 The erase message and the confirm step say the record of the whole talk still holds the words.
 - **Not done:** the capture itself is not rewritten.
+
+### 145/37.1 No guilt
+
+[T15](../design-v2/todos.md#t15). Screen words say "Still open"; ADR-028 (6).
+- **Not done:** not checked on screen with late items; spoken wording and voice prompt unchanged.
+
+### 145/37.2 Nothing ends by accident
+
+[T21](../design-v2/todos.md#t21). A voice end or retire waits for a tap; ADR-028 (2).
+- **Not done:** ending a project does not yet offer to keep its notes; Gemini's own changes unchanged; no tests.

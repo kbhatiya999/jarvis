@@ -253,3 +253,6 @@ settled `filed` with `forgotten`, stays searchable and ranks after other talks. 
 - **Every talk is kept, questions too (145/30.1, T68):** nothing is skipped for ending in "?"; a talk that only asked gets no model call after it.
 - **Heavy lines (145/32.1, T73, provisional):** `DistressCheck` answers a typed heavy line with one calm check and does nothing else; the voice prompt says the same. No helper or number yet (T36).
 - **Plans (145/33.1, T71):** the voice prompt says no cheering of plans and nothing done on bait.
+
+- **No guilt (145/37.1, T15):** late items read "Still open", never "overdue".
+- **Ending takes a tap (145/37.1, T21):** ending or retiring by voice shows "Yes, end it" and changes nothing until tapped.

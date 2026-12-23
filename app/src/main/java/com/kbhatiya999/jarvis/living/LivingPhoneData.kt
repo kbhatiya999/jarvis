@@ -455,7 +455,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         } else {
             listOfNotNull(
                 "$trayCount in In-Tray",
-                "$overdueCount overdue".takeIf { overdueCount > 0 },
+                "some still open".takeIf { overdueCount > 0 },
                 "$staleCount stale".takeIf { staleCount > 0 },
             ).joinToString(" · ")
         }

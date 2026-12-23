@@ -351,3 +351,6 @@ capture, search and going anywhere.
 - **Small voice:** one sticky bar pinned to the top of the viewport holding the summary, **Refresh**, **Line to hear**, and one primary **Play the small voice** button, with the result box and players directly underneath so audio appears right after pressing Play.
 - **Rounds (`111/1.40`, `111/1.43`):** sticky top bar with **Line to hear**, Short/Medium/Long quick picks, and **Play this round**. Below: a rounds table with green/red tolerance cells against the measured reference (pitch ±1 st, rate ±10%, pause share ±3 pts, pitch range ±2 st), a selected-round block with **Run this round**, **Stop**, and **Measure** on the heading row, a **Compare A and B** block with **Play A, then B** on the heading row and side-by-side **Reference**, **Round A**, and **Round B** players, and a **New round** editor that copies the selected round and saves only on button. Under **New round**, a collapsed **Advanced (clarity)** accordion holds optional clip-conversion levers (`protect`, `treble_db`, `tail_s`, `fade_ms`) with defaults matching earlier rounds; Audition's 13-input API stays unchanged.
 
+
+- Late items are worded "Still open. Today, later, or drop?"; no "overdue" counts (145/37.1).
+- Ending or retiring by voice shows a tap card (145/37.1).

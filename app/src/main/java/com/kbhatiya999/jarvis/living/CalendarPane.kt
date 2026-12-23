@@ -322,7 +322,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
         // Missed hard deadlines: actions on one item, the rest behind "N more"
         if (missed.isNotEmpty()) {
             PathStop(PathMark.MISSED) {
-                Text("Missed deadlines (${missed.size})", style = LivingType.small, color = look.warn)
+                Text("Still open. Today, later, or drop?", style = LivingType.small, color = look.muted)
                 Spacer(Modifier.height(6.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     (if (allMissed) missed else missed.take(1)).forEach { row ->
@@ -339,7 +339,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
                 }
                 if (!allMissed && missed.size > 1) {
                     Spacer(Modifier.height(8.dp))
-                    LivingCompactButton("${missed.size - 1} more overdue") { allMissed = true }
+                    LivingCompactButton("Show the rest") { allMissed = true }
                 }
             }
         }
@@ -824,7 +824,7 @@ private fun DayHero(snapshot: CalendarDaySnapshot, compact: Boolean) {
     val over = snapshot.missedHardDeadlines.size
     val title = when {
         next != null -> next.title
-        over > 0 -> "$over overdue"
+        over > 0 -> "Still open: ${snapshot.missedHardDeadlines.first().title}"
         else -> "Nothing fixed"
     }
     val above = if (next != null) "Next, ${CalendarSchedule.formatHm(next.startMin)}" else "Today"

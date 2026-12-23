@@ -95,7 +95,7 @@ fun JarvisStrip(vm: JarvisViewModel, host: LivingHost, captureOnly: Boolean = fa
             val second = when {
                 wake.awake || captureOnly -> null
                 clash != null -> clash
-                morning -> "Today: ${day.appointments.size} fixed, ${day.dueTasks.size + day.hardDeadlines.size} due, ${day.missedHardDeadlines.size} overdue."
+                morning -> "Today: ${day.appointments.size} fixed, ${day.dueTasks.size + day.hardDeadlines.size} due.${day.missedHardDeadlines.firstOrNull()?.let { " Still open: ${it.title}." }.orEmpty()}"
                 else -> next?.detail?.takeIf { it.isNotBlank() }
             }
             second?.let { Text(it, style = LivingType.small, color = look.muted, maxLines = if (clash != null) 2 else 1, overflow = TextOverflow.Ellipsis) }
