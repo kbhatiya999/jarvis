@@ -146,14 +146,19 @@ object CalendarAlarms {
             .setContentText(parts[1])
             .setContentIntent(open)
             .setAutoCancel(true)
-        LockScreenNotifications.apply(context, builder, CHANNEL, sensitive)
-        nm.notify(id.hashCode(), builder.build())
+        val notifId = id.hashCode()
+        val actions = ReminderActions.build(context, itemIdOf(id), notifId)
+        LockScreenNotifications.apply(context, builder, CHANNEL, sensitive, actions = actions)
+        nm.notify(notifId, builder.build())
         ReminderCard.show(context, parts[2], parts[1]) // 112/1.1
         context.getSharedPreferences(STORE, Context.MODE_PRIVATE).edit().remove(id).apply() // 144/1.1 said: not missed
     }
 
     fun channel(nm: NotificationManager) =
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Appointments and deadlines", NotificationManager.IMPORTANCE_HIGH))
+
+    internal fun itemIdOf(alarmId: String): String? =
+        if (alarmId.startsWith(PREFIX)) alarmId.removePrefix(PREFIX).substringBeforeLast(':').takeIf { it.isNotBlank() } else null
 
     private fun atOf(saved: Any?): Long? = (saved as? String)?.substringBefore('\n')?.toLongOrNull()
 
@@ -172,7 +177,7 @@ object CalendarAlarms {
             val parts = (v as String).split('\n', limit = 4)
             if (trusted && parts.size >= 3) {
                 val isPrivate = if (parts.size >= 4) parts[3] != "0" else true
-                MissedReminders.show(context, id, parts[2], at, isPrivate = isPrivate)
+                MissedReminders.show(context, id, parts[2], at, isPrivate = isPrivate, itemId = itemIdOf(id))
             }
             edit.remove(id)
         }

@@ -36,6 +36,8 @@
         <receiver android:name=".AgentAlarmReceiver" android:exported="false" />
         <!-- A reply typed into a "Jarvis" notification (Jarvis spoke up but could not talk aloud). -->
         <receiver android:name=".WakeReplyReceiver" android:exported="false" />
+        <!-- T17: Silent "Done" and "Not now" buttons on single-item reminder notifications (including lock screen). -->
+        <receiver android:name=".ReminderActionReceiver" android:exported="false" />
         <receiver android:name=".AgentRearmReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

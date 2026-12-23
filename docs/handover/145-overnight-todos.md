@@ -261,3 +261,9 @@ The erase message and the confirm step say the record of the whole talk still ho
 
 [T21](../design-v2/todos.md#t21). A voice end or retire waits for a tap; ADR-028 (2).
 - **Not done:** ending a project does not yet offer to keep its notes; Gemini's own changes unchanged; no tests.
+
+### 145/37.3 Answer a reminder from the notification
+
+[T17](../design-v2/todos.md#t17). single-item reminders get silent Done and Not now buttons.
+- **Not done:** not tried from a locked phone; no tests.
+- **Not compiled when committed, not tested.**

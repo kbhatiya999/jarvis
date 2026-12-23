@@ -18,15 +18,17 @@ internal object LockScreenNotifications {
         sensitive: Boolean,
         ordinaryTitle: String = PrivacyPolicy.LOCK_ORDINARY_TITLE,
         ordinaryText: String = PrivacyPolicy.LOCK_ORDINARY_TEXT,
+        actions: List<NotificationCompat.Action> = emptyList(),
     ): NotificationCompat.Builder {
         val preview = PrivacyPolicy.lockScreenPreview(
             sensitive = sensitive,
             ordinaryTitle = ordinaryTitle,
             ordinaryText = ordinaryText,
         )
+        actions.forEach { builder.addAction(it) }
         builder
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setPublicVersion(buildPublic(context, channelId, preview))
+            .setPublicVersion(buildPublic(context, channelId, preview, actions))
         if (preview.sensitive) {
             builder.setPriority(NotificationCompat.PRIORITY_HIGH)
         }
@@ -55,6 +57,7 @@ internal object LockScreenNotifications {
         context: Context,
         channelId: String,
         preview: PrivacyPolicy.LockScreenPreview,
+        actions: List<NotificationCompat.Action> = emptyList(),
     ): Notification = NotificationCompat.Builder(context, channelId)
         .setSmallIcon(R.drawable.ic_notification)
         .setContentTitle(preview.title)
@@ -63,5 +66,6 @@ internal object LockScreenNotifications {
         .setPriority(if (preview.sensitive) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
         .setCategory(if (preview.sensitive) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER)
         .setAutoCancel(true)
+        .apply { actions.forEach { addAction(it) } }
         .build()
 }

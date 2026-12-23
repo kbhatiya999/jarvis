@@ -35,7 +35,7 @@ object AgentAndroid {
         agent.output = Output { outcome -> ActiveModeService.speak(outcome) || (outcome.proactive && startTalkFromBackground(app, outcome)) }
         agent.timedReminders.onMissed = { r ->
             val sensitive = LockScreenNotifications.isItemSensitive(app, r.aboutId, r.text)
-            MissedReminders.show(app, TimedReminders.timerId(r.id), r.text, r.at, isPrivate = sensitive)
+            MissedReminders.show(app, TimedReminders.timerId(r.id), r.text, r.at, isPrivate = sensitive, itemId = r.aboutId)
         } // 144/1.1, before rearm
         if (!armed && !deferRearm) {
             armed = true

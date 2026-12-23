@@ -1,0 +1,86 @@
+package com.kbhatiya999.jarvis
+
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import androidx.core.app.NotificationCompat
+import com.kbhatiya999.jarvis.core.JarvisLog
+import com.kbhatiya999.jarvis.living.LivingPhoneData
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+/**
+ * T17: Silent "Done" and "Not now" notification actions for single-item reminders and nudges.
+ * Safe to attach to lock-screen public versions because the labels carry no private item words.
+ */
+internal object ReminderActions {
+    const val ACTION_DONE = "com.kbhatiya999.jarvis.action.REMINDER_DONE"
+    const val ACTION_NOT_NOW = "com.kbhatiya999.jarvis.action.REMINDER_NOT_NOW"
+    const val EXTRA_ITEM_ID = "item_id"
+    const val EXTRA_NOTIFICATION_ID = "notification_id"
+    const val NOT_NOW_MINUTES = 60
+
+    fun build(context: Context, itemId: String?, notificationId: Int): List<NotificationCompat.Action> {
+        val cleanId = itemId?.trim().orEmpty()
+        if (cleanId.isEmpty()) return emptyList()
+        return listOf(
+            action(context, cleanId, notificationId, ACTION_DONE, "Done", requestOffset = 1),
+            action(context, cleanId, notificationId, ACTION_NOT_NOW, "Not now", requestOffset = 2),
+        )
+    }
+
+    private fun action(
+        context: Context,
+        itemId: String,
+        notificationId: Int,
+        action: String,
+        label: String,
+        requestOffset: Int,
+    ): NotificationCompat.Action {
+        val intent = Intent(context, ReminderActionReceiver::class.java)
+            .setAction(action)
+            .putExtra(EXTRA_ITEM_ID, itemId)
+            .putExtra(EXTRA_NOTIFICATION_ID, notificationId)
+        val reqCode = notificationId * 4 + requestOffset
+        val pi = PendingIntent.getBroadcast(
+            context,
+            reqCode,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return NotificationCompat.Action.Builder(0, label, pi)
+            .setShowsUserInterface(false)
+            .build()
+    }
+}
+
+/** Handles silent "Done" and "Not now" taps from reminder notifications (including on the lock screen). */
+class ReminderActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val itemId = intent.getStringExtra(ReminderActions.EXTRA_ITEM_ID)?.trim().orEmpty()
+        if (itemId.isEmpty()) return
+        val notificationId = intent.getIntExtra(ReminderActions.EXTRA_NOTIFICATION_ID, 0)
+        if (notificationId != 0) {
+            context.getSystemService(NotificationManager::class.java)?.cancel(notificationId)
+        }
+        val action = intent.action ?: return
+        val app = context.applicationContext
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.Main).launch {
+            try {
+                val actions = LivingPhoneData(AndroidPlatform.jarvis(app))
+                when (action) {
+                    ReminderActions.ACTION_DONE -> actions.done(itemId)
+                    ReminderActions.ACTION_NOT_NOW -> actions.snooze(itemId, ReminderActions.NOT_NOW_MINUTES)
+                }
+            } catch (e: Exception) {
+                JarvisLog.w("ReminderAction", "action $action failed for $itemId", e)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}
