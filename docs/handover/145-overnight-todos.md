@@ -205,3 +205,8 @@ Remarks flush behind the wall (in 145/22.1) and late-read talks enter the log; a
 [T29](../design-v2/todos.md#t29). three things that would hurt if missed, then 'want the rest?'; no office work on weekend evenings.
 - **Not done:** not tried.
 - **Not compiled when committed, not tested.**
+
+### 145/28.1 Do not keep this, forget that, that changed
+
+[T61](../design-v2/todos.md#t61). Forget hides at once, erasing needs a tap, a newer statement wins and recall says both dates.
+- **Not done:** a file already saved or given to Gemini cannot be reached; no tests, not tried.
