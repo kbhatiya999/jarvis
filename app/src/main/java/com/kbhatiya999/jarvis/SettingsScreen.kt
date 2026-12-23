@@ -135,13 +135,24 @@ fun SetupRepairScreen(vm: JarvisViewModel) {
     val shell = vm.jarvis.app.shell
     val models = vm.jarvis.app.models.live()
     val setup = vm.jarvis.app.setup
+    val context = LocalContext.current
     val ws = shell.workingSet.observe()?.takeIf { shell.currentWorkingSet() != null }
     val steps = rememberSetupSteps(vm)
     val (done, total) = SetupGuide.progress(steps)
-    val look = LocalLook.current
+    val (permStatus, refreshPerms) = rememberPermissionStatus()
+    var fixOpened by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     val q = query.trim()
-    Page("Setup and repair", onBack = { vm.closeScreen() }) {
+    val look = LocalLook.current
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) refreshPerms()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    Page("Something is not working", onBack = { vm.closeScreen() }) {
         androidx.compose.material3.OutlinedTextField(
             value = query,
             onValueChange = { query = it },
@@ -155,6 +166,48 @@ fun SetupRepairScreen(vm: JarvisViewModel) {
             SettingsSearchResults(vm, q, settings, models, skillSummary(settings, ws))
             return@Page
         }
+        // T132 + ADR-038: show the one real blocker first, and say "Done" when the person returns fixed.
+        val fixedNotifs = fixOpened == "notifications" && permStatus.notifications
+        val fixedMic = fixOpened == "mic" && permStatus.mic
+        val fixedBattery = fixOpened == "battery" && permStatus.battery
+        when {
+            fixedNotifs -> Block(tone = CardTone.Highlight) {
+                Text("Done.", fontWeight = FontWeight.SemiBold, fontSize = 20.sp, color = look.go)
+                Text("Notifications are on now, so reminders can reach you.", color = look.muted, fontSize = 14.sp)
+            }
+            fixedMic -> Block(tone = CardTone.Highlight) {
+                Text("Done.", fontWeight = FontWeight.SemiBold, fontSize = 20.sp, color = look.go)
+                Text("Microphone is allowed now.", color = look.muted, fontSize = 14.sp)
+            }
+            fixedBattery -> Block(tone = CardTone.Highlight) {
+                Text("Done.", fontWeight = FontWeight.SemiBold, fontSize = 20.sp, color = look.go)
+                Text("Battery is unrestricted now.", color = look.muted, fontSize = 14.sp)
+            }
+            !permStatus.notifications -> Block(tone = CardTone.Highlight) {
+                Text("Notifications are off.", fontWeight = FontWeight.SemiBold, fontSize = 20.sp, color = look.text)
+                Text("So nothing can reach you when the app is closed. Tap Open, switch on \"Allow notifications\", then come back.", color = look.muted, fontSize = 14.sp)
+                androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, androidx.compose.ui.Alignment.End)) {
+                    AppButton("Later", ButtonKind.Text, compact = true) { vm.closeScreen() }
+                    AppButton("Open", ButtonKind.Primary, compact = true) { fixOpened = "notifications"; openNotificationSettings(context) }
+                }
+            }
+            !permStatus.mic -> Block(tone = CardTone.Highlight) {
+                Text("Microphone is off.", fontWeight = FontWeight.SemiBold, fontSize = 20.sp, color = look.text)
+                Text("So Jarvis cannot hear you. Tap Open, allow Microphone, then come back.", color = look.muted, fontSize = 14.sp)
+                androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, androidx.compose.ui.Alignment.End)) {
+                    AppButton("Later", ButtonKind.Text, compact = true) { vm.closeScreen() }
+                    AppButton("Open", ButtonKind.Primary, compact = true) { fixOpened = "mic"; openAppDetails(context) }
+                }
+            }
+            !permStatus.battery -> Block(tone = CardTone.Highlight) {
+                Text("Battery saving may stop reminders.", fontWeight = FontWeight.SemiBold, fontSize = 20.sp, color = look.text)
+                Text("Tap Open, choose Unrestricted, then come back.", color = look.muted, fontSize = 14.sp)
+                androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, androidx.compose.ui.Alignment.End)) {
+                    AppButton("Later", ButtonKind.Text, compact = true) { vm.closeScreen() }
+                    AppButton("Open", ButtonKind.Primary, compact = true) { fixOpened = "battery"; openBatterySettings(context) }
+                }
+            }
+        }
         if (!SetupGuide.complete(steps)) {
             Block(tone = CardTone.Highlight) {
                 Text("Finish setting up", fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = look.text)
@@ -164,26 +217,18 @@ fun SetupRepairScreen(vm: JarvisViewModel) {
             }
         }
 
-        // T97 grouped by what is wrong; every old entry is still here
-        Group("It does not hear me") {
-            PrefRow("Phone permissions", permissionsSummary(), onClick = { vm.open("set-phone", "settings") }) { PermissionsChip() }
-            PrefRow("Set up step by step", "Microphone, notifications and the rest, one list", onClick = { vm.open("set-gate", "settings") })
-            PrefRow("Voice", talkingSummary(vm), onClick = { vm.open("talking", "settings") }, last = true)
-        }
-        Group("Reminders do not come") {
-            PrefRow("My day and quiet", quietSummary(vm), onClick = { vm.open("jarvis", "settings") })
-            PrefRow("Permissions", permissionsSummary(), onClick = { vm.open("permissions", "settings") }, last = true)
-        }
-        Group("Gemini is not updating") {
-            PrefRow("Gemini and accounts", geminiHubSummary(settings), onClick = { vm.open("set-gemini", "settings") }, last = true)
+        // T132 four plain choices to existing checks; full lists stay in Advanced.
+        Group("What is wrong?") {
+            PrefRow("Reminders are not coming", quietSummary(vm), onClick = { vm.open("permissions", "settings") })
+            PrefRow("It does not hear me", talkingSummary(vm), onClick = { vm.open("talking", "settings") })
+            PrefRow("Gemini is not updating", geminiHubSummary(settings), onClick = { vm.open("set-gemini", "settings") })
+            PrefRow("Something else", "Runs a check", onClick = { vm.open("check", "settings") }, last = true)
         }
         Block { Text(com.kbhatiya999.jarvis.living.HEARING_TRUTH, fontSize = 14.sp, color = look.muted) }
-        Group("My data") {
-            PrefRow("Memory and data", memorySummary(settings), onClick = { vm.open("set-memory", "settings") }, last = true) { MemoryChip(settings) }
-        }
         Group("Everything else") {
-            PrefRow("Help", "How Jarvis works in everyday moments", onClick = { vm.open("help", "settings") })
-            PrefRow("More", "Look and persona, models and keys, diagnostics", onClick = { vm.open("set-more", "settings") }, last = true)
+            PrefRow("Your data", "Export, recordings, chats, memory", onClick = { vm.open("privacy", "settings") }) { MemoryChip(settings) }
+            PrefRow("Advanced", "Permissions, keys, models, logs", onClick = { vm.open("set-more", "settings") })
+            PrefRow("Help", "How Jarvis works in everyday moments", onClick = { vm.open("help", "settings") }, last = true)
         }
     }
 }
