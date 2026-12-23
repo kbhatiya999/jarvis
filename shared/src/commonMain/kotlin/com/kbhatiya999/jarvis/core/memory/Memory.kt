@@ -623,7 +623,7 @@ class Memory internal constructor(
         remarkLog.erase(cleanId)
         scope.launch {
             try {
-                remarkDb.forget(cleanId)
+                remarkDb.erase(cleanId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -679,17 +679,24 @@ class Memory internal constructor(
                 com.kbhatiya999.jarvis.domain.RemarkControl.ERASE_NEEDS_TAP
 
             is com.kbhatiya999.jarvis.domain.RemarkControl.Intent.DontKeep -> {
-                val target = intent.hint?.let { hint ->
+                val hint = intent.hint
+                val target = if (hint != null) {
                     localSearchUseCase.recallRemark(hint, privateAllowed = true, includeVault = true)?.doc?.id
-                } ?: activeRemarks.lastOrNull()?.id
+                } else {
+                    activeRemarks.lastOrNull()?.id
+                }
                 if (target != null) forgetRemark(target)
-                com.kbhatiya999.jarvis.domain.RemarkControl.DONT_KEEP_DONE
+                if (hint != null && target == null) com.kbhatiya999.jarvis.domain.RemarkControl.FORGET_NONE
+                else com.kbhatiya999.jarvis.domain.RemarkControl.DONT_KEEP_DONE
             }
 
             is com.kbhatiya999.jarvis.domain.RemarkControl.Intent.Forget -> {
-                val target = intent.target?.let { q ->
+                val q = intent.target
+                val target = if (q != null) {
                     localSearchUseCase.recallRemark(q, privateAllowed = true, includeVault = true)?.doc?.id
-                } ?: activeRemarks.lastOrNull()?.id
+                } else {
+                    activeRemarks.lastOrNull()?.id
+                }
                 if (target != null) {
                     forgetRemark(target)
                     com.kbhatiya999.jarvis.domain.RemarkControl.FORGET_DONE
@@ -703,7 +710,6 @@ class Memory internal constructor(
                     ?: return com.kbhatiya999.jarvis.domain.RemarkControl.CHANGED_NONE
                 val older = localSearchUseCase.recallRemark(payload, privateAllowed = true, includeVault = true)
                     ?.doc?.id?.let { id -> activeRemarks.firstOrNull { it.id == id } }
-                    ?: activeRemarks.lastOrNull()
                     ?: return com.kbhatiya999.jarvis.domain.RemarkControl.CHANGED_NONE
                 val newer = supersedeRemark(older.id, payload, sourceTalk = talk?.captureId ?: talk?.id.orEmpty())
                     ?: return com.kbhatiya999.jarvis.domain.RemarkControl.CHANGED_NONE

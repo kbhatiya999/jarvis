@@ -666,7 +666,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
             todayDay = todayDay,
             onSave = { title, startsMs, endsMs, repeat, prepLeadMin, leadDays, countFromDone, isBill, amount ->
                 val outcome = if (initial.editingId != null) {
-                    host.actions.moveAppointment(initial.editingId, startsMs, endsMs, repeat, prepLeadMin, leadDays, countFromDone, isBill, amount, initial.amountOverrides)
+                    host.actions.moveAppointment(initial.editingId, startsMs, endsMs, repeat, prepLeadMin, leadDays, countFromDone, isBill, amount, initial.amountOverrides.takeIf { isBill })
                 } else {
                     host.actions.createAppointment(title, startsMs, endsMs, repeat, prepLeadMin, leadDays, countFromDone, isBill, amount, null)
                 }

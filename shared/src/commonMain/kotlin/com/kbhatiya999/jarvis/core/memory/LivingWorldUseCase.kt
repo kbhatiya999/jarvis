@@ -581,7 +581,7 @@ internal class LivingWorldUseCase(
         if (!TieredWall.canApplyDirectChecklist(cleanId, entry)) return false
         val t0 = platformNowMillis()
         patchCatalogue { cur ->
-            cur.map { c -> if (c.id == cleanId) c.copy(body = body.take(500), updatedMs = t0) else c }
+            cur.map { c -> if (c.id == cleanId) c.copy(body = body, updatedMs = t0) else c }
         }
         recomputeView()
         launchDirectTierACommand(t0) { sendNow ->
@@ -605,14 +605,15 @@ internal class LivingWorldUseCase(
         val cleanId = id.trim()
         if (cleanId.isEmpty()) return null
         val cached = projectedCatalogue().firstOrNull { it.id == cleanId }?.body
-        if (!cached.isNullOrBlank()) return cached
+        // 145/29.1 the catalogue reads only the first 500 characters: exactly that long means cut off
+        if (!cached.isNullOrBlank() && cached.length != 500) return cached
         val fetched = livingFetchChecklistBodies(listOf(cleanId))[cleanId]
         if (fetched != null) {
             patchCatalogue { cur ->
-                cur.map { c -> if (c.id == cleanId) c.copy(body = fetched.take(500)) else c }
+                cur.map { c -> if (c.id == cleanId) c.copy(body = fetched) else c }
             }
         }
-        return fetched ?: cached
+        return fetched ?: cached?.takeIf { it.length != 500 }
     }
 
     /**
@@ -632,6 +633,13 @@ internal class LivingWorldUseCase(
             return "Kept on your phone to be filed as a checklist (no shopping checklist found yet): ${cleanItems.joinToString(", ")}."
         }
         val curBody = resolveChecklistBody(entry.id)
+        // never save over a list that could not be read in full
+        if (curBody == null) {
+            val note = "Shopping checklist (${entry.title}):\n" + cleanItems.joinToString("\n") { "- [ ] $it" }
+            val id = capture(note, source, true)
+            addToTray(note, source, "shopping list fallback", listOf("kept as note"), id)
+            return "I couldn't read all of ${entry.title}, so I kept these as a note: ${cleanItems.joinToString(", ")}."
+        }
         val (nextBody, added) = ChecklistLines.addItems(curBody, cleanItems)
         if (added.isEmpty()) {
             return "Already on ${entry.title}: ${cleanItems.joinToString(", ")}."
@@ -653,6 +661,7 @@ internal class LivingWorldUseCase(
         val entry = ShoppingList.findChecklist(projectedCatalogue(), listHint)
             ?: return "No shopping checklist yet. Say or type something like \"milk, bread, glue\" to start one."
         val body = resolveChecklistBody(entry.id)
+        if (body == null) return "I can't read ${entry.title} right now."
         return ChecklistLines.formatOpen(entry.title, body)
     }
 

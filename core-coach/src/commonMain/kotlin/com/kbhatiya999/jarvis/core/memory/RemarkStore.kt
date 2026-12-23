@@ -78,6 +78,15 @@ class PhoneRemarkLog(
             "op" to JsonPrimitive(OP_ERASE),
             "id" to JsonPrimitive(id),
         ))
+        // 145/29.1 the person tapped Erase: take the words out of the file; only the tombstone keeps the id
+        platform.readFile(fileName)?.let { raw ->
+            val kept = raw.lineSequence().filter { l ->
+                if (l.isBlank()) return@filter false
+                val o = runCatching { json.parseToJsonElement(l) as? JsonObject }.getOrNull() ?: return@filter true
+                !(o.str("op") == OP_ADD && o.str("id") == id)
+            }.joinToString("") { "$it\n" }
+            platform.writeFile(fileName, kept)
+        }
         platform.appendFile(fileName, "$line\n")
         rev++
     }
@@ -214,6 +223,9 @@ object RemarkDbCopy {
     const val FORGET_STATEMENT =
         "MATCH (r:Remark {id: \$id}) SET r.forgotten = true RETURN r.id AS id"
 
+    const val ERASE_STATEMENT =
+        "MATCH (r:Remark {id: \$id}) SET r.forgotten = true, r.words = '', r.items_mentioned = [] RETURN r.id AS id"
+
     const val SUPERSEDE_STATEMENT =
         "MATCH (r:Remark {id: \$id}) SET r.superseded_by = \$by RETURN r.id AS id"
 
@@ -310,6 +322,14 @@ object RemarkDbCopy {
         at = 0L,
     )
 
+    fun eraseWrite(id: String): QueuedWrite = QueuedWrite(
+        id = "remark-erase:$id",
+        kind = KIND,
+        statement = ERASE_STATEMENT,
+        params = JsonObject(mapOf("id" to JsonPrimitive(id))),
+        at = 0L,
+    )
+
     fun supersedeWrite(olderId: String, newerId: String): QueuedWrite = QueuedWrite(
         id = "remark-supersede:$olderId:$newerId",
         kind = KIND,
@@ -377,6 +397,8 @@ class RemarkDbWriter(
     }
 
     suspend fun forget(id: String): CaptureWriter.Added = runOrQueue(RemarkDbCopy.forgetWrite(id))
+
+    suspend fun erase(id: String): CaptureWriter.Added = runOrQueue(RemarkDbCopy.eraseWrite(id))
 
     suspend fun supersede(olderId: String, newerId: String): CaptureWriter.Added =
         runOrQueue(RemarkDbCopy.supersedeWrite(olderId, newerId))

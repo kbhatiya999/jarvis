@@ -120,6 +120,11 @@ object MemoryExport {
         }
 
         val dbNodeCount = refs.size
+        // 145/29.1 forgotten on the phone but not yet synced: still leave it out
+        val forgottenIds = localRemarks.filter { it.forgotten }.mapTo(HashSet()) { it.id }
+        if (forgottenIds.isNotEmpty()) {
+            byLabel["Remark"]?.removeAll { row -> ((row["props"] as? JsonObject)?.get("id") as? JsonPrimitive)?.contentOrNull in forgottenIds }
+        }
         // T66: fold in phone-only talk-log lines and unsent queued Captures not yet in the database.
         if (localRemarks.isNotEmpty()) {
             val existingRemarkIds = byLabel["Remark"].orEmpty()

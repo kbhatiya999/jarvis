@@ -43,8 +43,35 @@ object PendingQuery {
                     home = homeById[d.id],
                 )
             }
+        // 145/29.1 bills live on appointments: the next one within a week counts as money due
+        val today = RoutineSchedule.Day.parse(clock.localDate(nowMs))
+        val bills = if (today == null) emptyList() else ws.appointments.mapNotNull { a ->
+            val id = a.id ?: return@mapNotNull null
+            val at = a.atMs ?: return@mapNotNull null
+            if (!a.isBill || (a.repeat == null && a.doneAtMs != null)) return@mapNotNull null
+            var day = RoutineSchedule.Day.parse(clock.localDate(at)) ?: return@mapNotNull null
+            day = CalendarSchedule.effectiveAnchor(day, a.repeat, a.countFromDone, a.doneAtMs?.let { RoutineSchedule.Day.parse(clock.localDate(it)) })
+            var steps = 0
+            while (a.repeat != null && day.epochDay < today.epochDay && steps++ < 4000) {
+                day = CalendarSchedule.nextOccurrenceAfter(day, a.repeat) ?: break
+            }
+            if (day.epochDay - today.epochDay !in -7L..7L) return@mapNotNull null
+            PendingFinder.Candidate(
+                deadline = DomainNowPicker.DeadlineInput(
+                    id = id,
+                    title = a.title,
+                    dueMs = clock.parseLocal("${day}T09:00") ?: at,
+                    hard = true,
+                    visibility = a.visibility,
+                    urgency = 2,
+                    slipping = false,
+                ),
+                home = homeById[id],
+                isBill = true,
+            )
+        }
         return PendingFinder.select(
-            candidates = candidates,
+            candidates = candidates + bills.filter { b -> candidates.none { it.deadline.id == b.deadline.id } },
             hiddenIds = hiddenIds,
             nowMs = nowMs,
             nowLocal = localDayTime(clock, nowMs),

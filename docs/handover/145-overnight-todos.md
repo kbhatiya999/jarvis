@@ -210,3 +210,8 @@ Remarks flush behind the wall (in 145/22.1) and late-read talks enter the log; a
 
 [T61](../design-v2/todos.md#t61). Forget hides at once, erasing needs a tap, a newer statement wins and recall says both dates.
 - **Not done:** a file already saved or given to Gemini cannot be reached; no tests, not tried.
+
+### 145/29.1 Review rows 57 to 67
+
+A cut-off checklist is never saved over; "forget X" with no match says so; a bare list needs three short things; Erase removes the words from the talk-log file and the database remark; unsynced forgotten lines stay out of export and search; the replay set leaves out private topics; a bill turns private in the database; a blank month amount means unknown; work money and promises rest on weekend evenings; bills on the calendar show in "What's pending?".
+- **Not done:** no tests, not tried. The turn log itself still keeps the words on the phone; the capture of a talk still holds erased words.

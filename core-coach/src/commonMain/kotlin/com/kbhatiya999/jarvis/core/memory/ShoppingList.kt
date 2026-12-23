@@ -33,6 +33,11 @@ object ShoppingList {
         "mama", "mami", "nani", "nana", "dadi", "dada", "beta", "beti", "kids", "family",
     )
 
+    private val NOT_ITEMS = setOf(
+        "yes", "no", "ok", "okay", "sure", "thanks", "thank", "sorry", "hi", "hey", "hello", "haan", "nahi", "i", "we", "you", "he", "she", "they", "it",
+        "call", "send", "pay", "book", "meet", "tell", "ask", "remind", "check", "go", "do", "make", "please", "then", "also", "but", "today", "tomorrow",
+    )
+
     private val ASK_PATTERN = Regex(
         """^(?:ask|tell|check\s+with|remind\s+me\s+to\s+ask)\s+([A-Za-z][A-Za-z0-9'-]*)(?:\s+(?:about|for|to|that|if|whether))?\s+(.+)$""",
         RegexOption.IGNORE_CASE,
@@ -107,9 +112,10 @@ object ShoppingList {
         // 5. Bare comma/semicolon/newline list of 2+ short items (e.g. "milk, bread, glue")
         if ((',' in text || ';' in text || '\n' in text) && !text.endsWith('?')) {
             val items = splitItems(text)
-            val looksLikeList = items.size >= 2 && items.all { item ->
+            // 145/29.1 without "buy" or "list" only three or more short things that are not talk count
+            val looksLikeList = items.size >= 3 && items.all { item ->
                 val words = item.split(Regex("""\s+""")).filter { it.isNotEmpty() }
-                words.size in 1..4 && !item.contains("http://") && !item.contains("https://")
+                words.size in 1..3 && words.first().lowercase() !in NOT_ITEMS && !item.contains("http://") && !item.contains("https://")
             }
             if (looksLikeList) {
                 return Intent.AddItems(listHint = "shopping", items = items)

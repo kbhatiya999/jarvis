@@ -223,6 +223,12 @@ object LocalSearch {
         chatId: (Message) -> String? = { null },
         remarks: List<Remark> = emptyList(),
     ): List<Doc> = buildList {
+        // 145/29.1 words the person asked to forget do not come back through the chat, said or waiting copies
+        val forgottenWords = remarks.filter { it.forgotten && it.words.isNotBlank() }.map { it.words.trim().lowercase() }
+        fun forgotten(text: String): Boolean {
+            val t = text.trim().lowercase()
+            return forgottenWords.any { t == it || (it.length >= 12 && it in t) }
+        }
         addAll(Catalogue.asDocs(catalogue))
         if (ws != null) {
             ws.intentions.forEach { add(Doc("planned", it.about, "${it.action} ${it.reason}", it.aboutId, it.dueMs, it.visibility)) }
@@ -230,15 +236,15 @@ object LocalSearch {
             ws.list("appointments").forEach { o -> o.str("title")?.let { add(Doc("appointment", it, "", null, o.long("at_ms") ?: 0, o.str("vis") ?: "normal")) } }
             ws.list("routines").forEach { o -> o.str("title")?.let { add(Doc("routine", it, "", o.str("id"), 0, o.str("vis") ?: "normal")) } }
             ws.list("hurdles").forEach { o -> o.str("hurdle")?.let { add(Doc("hurdle", it, "blocks " + o.str("want").orEmpty(), null, 0, o.str("vis") ?: "normal")) } }
-            ws.list("fresh").forEach { o -> o.str("words")?.let { add(Doc("said", "", it, o.str("id"), o.long("at_ms") ?: 0, o.str("vis") ?: "normal")) } }
+            ws.list("fresh").forEach { o -> o.str("words")?.takeUnless(::forgotten)?.let { add(Doc("said", "", it, o.str("id"), o.long("at_ms") ?: 0, o.str("vis") ?: "normal")) } }
         }
         val known = ws?.list("fresh")?.mapNotNull { it.str("id") }?.toSet().orEmpty()
         queued.filter { it.kind == "words" }.forEach { w ->
             val id = (w.params["id"] as? JsonPrimitive)?.contentOrNull
             val text = (w.params["text"] as? JsonPrimitive)?.contentOrNull ?: return@forEach
-            if (id !in known) add(Doc("waiting", "", text, id, w.at))
+            if (id !in known && !forgotten(text)) add(Doc("waiting", "", text, id, w.at))
         }
-        messages.filter { it.role in CHAT_ROLES && it.text.isNotBlank() }.forEach { m ->
+        messages.filter { it.role in CHAT_ROLES && it.text.isNotBlank() && !forgotten(it.text) }.forEach { m ->
             add(Doc("chat", "", m.text, chatId(m), m.time, who = whoSaid(m))) // 22/4.5: the id names the thread (Chats.hitId)
         }
         // T58 & T61: single remarks from the phone talk log; forgotten lines are never indexed,

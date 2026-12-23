@@ -31,6 +31,7 @@ object PendingFinder {
     data class Candidate(
         val deadline: NowPicker.DeadlineInput,
         val home: String? = null,
+        val isBill: Boolean = false,
     )
 
     data class Item(
@@ -90,10 +91,10 @@ object PendingFinder {
         val home = candidate.home.orEmpty().trim()
         val dueWithinWeek = d.dueMs != null && d.dueMs <= nowMs + WEEK_MS
 
-        if (isMoney(title)) return Category.MONEY to false
-        if (isPromise(title)) return Category.PROMISE to false
-
         val officeCue = isOfficeText(title) || isOfficeHome(home)
+        // 145/29.1 work money and work promises are office items too, so weekend evenings leave them out
+        if (candidate.isBill || isMoney(title)) return Category.MONEY to officeCue
+        if (isPromise(title)) return Category.PROMISE to officeCue
         if (officeCue) return Category.WORK_DEADLINE to true
 
         if (isChore(title) && !d.hard) return Category.CHORE to false

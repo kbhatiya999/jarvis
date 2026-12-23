@@ -144,6 +144,8 @@ class PhoneTurnLog(
          */
         fun replayLines(entries: List<TurnEntry>): List<String> = entries
             .filter { it.words.isNotBlank() && it.words != MemoryConvert.REDACTED }
+            // 145/29.1 health, money and private topics stay in the phone log and out of the replay set
+            .filterNot { com.kbhatiya999.jarvis.domain.PrivacyPolicy.neverSpeakAloud(it.words) || com.kbhatiya999.jarvis.domain.PrivacyPolicy.isSensitiveTopic(it.words) }
             .map { e ->
                 val fields = LinkedHashMap<String, JsonPrimitive>()
                 fields["id"] = JsonPrimitive(e.id)

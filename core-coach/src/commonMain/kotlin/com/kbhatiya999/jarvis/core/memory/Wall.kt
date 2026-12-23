@@ -67,6 +67,7 @@ class WalledGraph(private val inner: GraphStore, private val wallUp: () -> Boole
                 statement == Inbox.SET_STATUS_STATEMENT ||
                 statement == RemarkDbCopy.STATEMENT ||
                 statement == RemarkDbCopy.FORGET_STATEMENT ||
+                statement == RemarkDbCopy.ERASE_STATEMENT ||
                 statement == RemarkDbCopy.SUPERSEDE_STATEMENT ||
                 statement == PhoneSync.STATEMENT ||
                 statement == PhoneSync.HEARTBEAT ||

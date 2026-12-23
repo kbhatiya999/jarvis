@@ -159,6 +159,7 @@ object TieredWall {
             "n.is_bill = CASE WHEN \$is_bill THEN true ELSE null END, " +
             "n.amount = CASE WHEN \$has_amount THEN toFloat(\$amount) ELSE null END, " +
             "n.amount_overrides = CASE WHEN \$has_amount_overrides THEN left(\$amount_overrides, 4000) ELSE null END, " +
+            "n.visibility = CASE WHEN \$is_bill AND coalesce(n.visibility, 'normal') = 'normal' THEN 'private' ELSE n.visibility END, " +
             "n.updated_at = datetime({epochMillis: toInteger(\$now_ms)}), " +
             "n.phone_applied_at = datetime({epochMillis: toInteger(\$now_ms)}), " +
             "n.by = 'phone' " +

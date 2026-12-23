@@ -133,6 +133,8 @@ object CalendarSchedule {
 
     const val DEFAULT_BIG_BILL_THRESHOLD = 5000.0
     const val BIG_WEEK_MIN_COUNT = 2
+    /** Stored for one occurrence whose amount the person left blank. */
+    const val UNKNOWN_AMOUNT = -1.0
 
     fun parseAmountOverrides(raw: String?): Map<String, Double> {
         val text = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return emptyMap()
@@ -141,7 +143,7 @@ object CalendarSchedule {
             buildMap {
                 for ((k, v) in obj) {
                     val d = (v as? JsonPrimitive)?.doubleOrNull
-                    if (d != null && d >= 0.0 && d.isFinite()) put(k, d)
+                    if (d != null && (d >= 0.0 || d == UNKNOWN_AMOUNT) && d.isFinite()) put(k, d)
                 }
             }
         } catch (_: Exception) {
@@ -159,7 +161,7 @@ object CalendarSchedule {
     fun withAmountOverride(raw: String?, day: RoutineSchedule.Day, amount: Double?): String? {
         val next = parseAmountOverrides(raw).toMutableMap()
         if (amount == null || !amount.isFinite() || amount < 0.0) {
-            next.remove(day.toString())
+            next[day.toString()] = UNKNOWN_AMOUNT
         } else {
             next[day.toString()] = amount
         }
@@ -169,7 +171,9 @@ object CalendarSchedule {
     /** Resolves the effective amount for a single occurrence on [day] (override wins over series default). */
     fun effectiveAmount(defaultAmount: Double?, overridesRaw: String?, day: RoutineSchedule.Day): Double? {
         val overrides = parseAmountOverrides(overridesRaw)
-        return overrides[day.toString()] ?: defaultAmount?.takeIf { it.isFinite() && it >= 0.0 }
+        val own = overrides[day.toString()]
+        if (own != null) return own.takeIf { it >= 0.0 }
+        return defaultAmount?.takeIf { it.isFinite() && it >= 0.0 }
     }
 
     /** Formats a bill amount for on-screen display (never for lock screen or spoken output). */
