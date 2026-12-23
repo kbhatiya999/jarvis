@@ -194,6 +194,7 @@ Current commitments only. **Someday never appears here.** Items put off to a fut
 
 - **Fixing a guess (`144/3.1`):** each suggestion under For your review has **Approve**, **Edit** (only when it has words or a date) and **Reject**. A rejected row stays with **Undo reject** until the list closes. The pop-up Undo names what it undoes and stays 20 seconds.
 - **Chatter and urgent remarks (T59):** rambling produces no tasks and no questions. A clear thing to do, owed, or a date change mentioned in passing waits under For your review after the talk. Urgent or dated ones also come back as an ordinary private reminder even if For your review is never opened; an existing reminder keeps ringing until a new date is approved.
+- **Talk privacy & voice notice (T60):** every talk capture is saved as `private` by default, and a journal entry keeps `private` or `vault`. Third-party (non-Google) providers get no remarks or typed talk unless the person allows it for that provider (off by default). The Privacy screen states plainly in one place that voice goes to Google to become text, and the text then goes to no other company unless allowed.
 
 - **Paused projects and reference notes (T33):** a paused project shows under Archive labelled paused, not under Projects folders. Price, lesson, principle, protocol and dynamic notes show in folders unless private; checklists stay under Engage. A paused project is not counted under Reflect → Projects.
 

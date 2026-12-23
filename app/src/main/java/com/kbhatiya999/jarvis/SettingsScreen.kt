@@ -374,6 +374,9 @@ fun PrivacyScreen(vm: JarvisViewModel) {
     val look = LocalLook.current
     var confirmForget by remember { mutableStateOf(false) }
     Page("Privacy", onBack = { vm.closeScreen() }) {
+        Group("Voice & text") {
+            GroupNote(com.kbhatiya999.jarvis.domain.PrivacyPolicy.VOICE_TO_TEXT_NOTICE)
+        }
         Group("Talk recordings") {
             GroupNote("What this phone keeps, and how to delete it. Recordings and chats never go into your Neo4j memory or a backup.")
             SettingRow("keep-recordings", vm)

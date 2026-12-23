@@ -4,6 +4,8 @@ import com.kbhatiya999.jarvis.core.SpeechHold
 import com.kbhatiya999.jarvis.core.Talk
 import com.kbhatiya999.jarvis.core.memory.local.QueuedWrite
 import com.kbhatiya999.jarvis.core.memory.local.SaidWords
+import com.kbhatiya999.jarvis.domain.HardRules
+import com.kbhatiya999.jarvis.domain.PrivacyPolicy
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -21,6 +23,8 @@ object Inbox {
     const val DISCARDED = "discarded"
     const val NEEDS_ASKING = "needs-asking"
     const val REVIEW = "review"
+    /** T60: every talk capture is private by default. */
+    const val DEFAULT_VISIBILITY = HardRules.VISIBILITY_PRIVATE
 
     /** One talk as the inbox keeps it. [proposals] is the mind's list as JSON text (16/4.3, `Proposals.toJson`, secret-looking text withheld), `[]` when it wrote none. */
     data class Capture(
@@ -35,12 +39,13 @@ object Inbox {
         val resumes: Int,
         val cutIns: Int,
         val audioSeconds: Int = 0,
+        val visibility: String = DEFAULT_VISIBILITY,
     )
 
     const val STATEMENT = "MERGE (c:Capture {id: \$id}) ON CREATE SET c.status = \$status, c.by = 'phone', " +
         "c.started_at = datetime({epochMillis: \$started}), c.ended_at = datetime({epochMillis: \$ended}), " +
         "c.transcript = \$transcript, c.where = \$where, c.notes = \$notes, c.proposals = \$proposals, c.audio = \$audio, c.audio_seconds = \$audioSeconds, " +
-        "c.resumes = \$resumes, c.cut_ins = \$cutIns, c.visibility = 'normal' RETURN c.id AS id"
+        "c.resumes = \$resumes, c.cut_ins = \$cutIns, c.visibility = \$visibility RETURN c.id AS id"
 
     /** 140/1.1 + 143/1.1 The one status update the phone may make: moving a held `'review'` Capture to `'new'` (give to Gemini), `'filed'` or `'discarded'`. Idempotent when `c.status` already equals `$status`; never reopens or downgrades a decided Capture. */
     const val SET_STATUS_STATEMENT =
@@ -88,6 +93,7 @@ object Inbox {
             notes = notes,
             proposals = Proposals.toJson(Questions.mark(talk.proposals)) { if (MemoryConvert.secretShaped(it)) MemoryConvert.REDACTED else it }, audio = audio,
             resumes = talk.resumes, cutIns = talk.cutIns.size, audioSeconds = if (audio != null) talk.audioSeconds else 0,
+            visibility = PrivacyPolicy.captureVisibility(talk.visibility),
         )
     }
 
@@ -99,6 +105,7 @@ object Inbox {
         return Capture(
             id = id, startedAt = talk.startedAt, endedAt = endedAt, transcript = "", where = talk.where, notes = notes,
             proposals = "[]", audio = audio, resumes = talk.resumes, cutIns = talk.cutIns.size, audioSeconds = if (audio != null) talk.audioSeconds else 0,
+            visibility = PrivacyPolicy.captureVisibility(talk.visibility),
         )
     }
 
@@ -120,6 +127,7 @@ object Inbox {
                 "resumes" to JsonPrimitive(c.resumes),
                 "cutIns" to JsonPrimitive(c.cutIns),
                 "audioSeconds" to JsonPrimitive(c.audioSeconds),
+                "visibility" to JsonPrimitive(PrivacyPolicy.captureVisibility(c.visibility)),
             )),
             c.endedAt,
         )

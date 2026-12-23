@@ -776,7 +776,13 @@ class Memory internal constructor(
      */
     internal suspend fun editFirst(text: String, source: Source): Answer {
         working.value = "Reading your request…"
-        val order = RoutingPolicy.filterModels(fallbackOrder(TaskClass.LIGHT), routingSnapshot()).allowed
+        val baseOrder = RoutingPolicy.filterModels(fallbackOrder(TaskClass.LIGHT), routingSnapshot()).allowed
+        // T60: third-party providers get no remarks or typed talk unless the person allowed private data for them.
+        val order = if (source == Source.TEXT || source == Source.VOICE) {
+            RoutingPolicy.filterForTalk(baseOrder, settings::allowPrivate).allowed
+        } else {
+            baseOrder
+        }
         val ws = currentWorkingSet()
         val clock = jarvis.agent.clock
         class Planned(val model: ModelRef, val plan: EditPlan, val candidates: List<Candidate>)
@@ -2481,6 +2487,7 @@ class Memory internal constructor(
             localDateNow = { jarvis.agent.clock.localDate(now) },
             llm = { freeTiers.llm },
             usableProviders = { usableProviders() },
+            allowPrivate = { settings.allowPrivate(it) },
         )
     }
 

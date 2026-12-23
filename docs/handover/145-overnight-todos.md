@@ -72,3 +72,9 @@ the projected catalogue. Not done: callers that filter status or private childre
 
 Review rows 22 to 25: private notices are marked through `notifyPrivate` and `offerPrivateTalk`; a spoken answer with health or amounts goes to
 the chat; the full-screen alert checks the lock when shown; "Dr." is matched. Timed reminders carry no privacy mark and are still word-matched.
+
+### 145/10.1 Talk is private and tagged
+
+[T60](../design-v2/todos.md#t60). talk captures are private by default, journal entries stay private or vault, other companies' models get no typed or spoken words (also not notes, sweep or tray summary) unless allowed per provider, and the privacy screen says so. With the default off, typed requests that only a non-Google model could run are handed to Gemini.
+- **Not done:** background check-ins (wake) may still send other providers a short summary, which the sentence says; not tried.
+- **Not compiled when committed, not tested.**

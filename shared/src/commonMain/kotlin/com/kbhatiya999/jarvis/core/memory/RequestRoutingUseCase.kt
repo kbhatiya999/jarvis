@@ -81,8 +81,19 @@ internal class RequestRoutingUseCase(
                 Route.HandOff -> return Attempt.Done(handOff(text, source, why ?: if (taskClass == TaskClass.LIGHT) "no model is usable on this phone" else "needs the deep side", saved, eventId))
                 is Route.Local -> try {
                     var used = r.model
+                    // T60: third-party providers get no remarks or typed talk unless the person allowed private data for them.
+                    val talkRequest = source == Source.TEXT || source == Source.VOICE
+                    val allowedProviders = if (talkRequest) {
+                        RoutingPolicy.providersForTalk(usableProviders(), settings::allowPrivate)
+                    } else {
+                        usableProviders()
+                    }
+                    if (allowedProviders.isEmpty()) {
+                        return Attempt.Done(handOff(text, source, why ?: "no allowed provider for private talk", saved, eventId))
+                    }
+                    val startModel = r.model.takeIf { it.provider in allowedProviders }
                     // 25/6.2 + 119/1.1: behind the fixed inbox wall the library ranks (a quick side for background looks, the mind otherwise).
-                    val request = LlmRequest(duty = if (quiet) Duty.LIGHT else Duty.HEAVY, needsTools = true, background = quiet, providers = usableProviders(), start = r.model)
+                    val request = LlmRequest(duty = if (quiet) Duty.LIGHT else Duty.HEAVY, needsTools = true, background = quiet, providers = allowedProviders, start = startModel)
                     val result = llm().run(request, state, RunPolicy(reroute = true), { runEvent(it, quiet) }) { c ->
                         used = c.model
                         runLocal(text, source, taskClass, c.model, kind, saved, eventId)

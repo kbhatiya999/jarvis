@@ -207,7 +207,7 @@ internal class VoiceToolsUseCase(
         if (!Mind.due(talk, t, force)) return@withLock false
         val covered = Mind.ownerChars(talk)
         class Noted(val model: ModelRef, val draft: Proposals.Draft, val privateAllowed: Boolean)
-        val noted = tryEach(LlmRequest(duty = Duty.HEAVY, needsTools = false), noteWorked = false, onFailed = { JarvisLog.w("Memory", "mind notes: ${it.model.id} failed (${it.error.brief}); trying the next") }) { model ->
+        val noted = tryEach(LlmRequest(duty = Duty.HEAVY, needsTools = false, providers = RoutingPolicy.providersForTalk(dev.freellm.Provider.entries.toSet(), settings::allowPrivate)), noteWorked = false, onFailed = { JarvisLog.w("Memory", "mind notes: ${it.model.id} failed (${it.error.brief}); trying the next") }) { model ->
             val privateAllowed = !model.provider.thirdParty || settings.allowPrivate(model.provider)
             val messages = listOf(
                 ChatMessage.System(Mind.SYSTEM),
@@ -289,7 +289,7 @@ internal class VoiceToolsUseCase(
         talk.sweepParts = parts.size
         parts.forEachIndexed { i, part ->
             val request = Mind.sweepRequest(talk.proposals, part, i, parts.size)
-            val merged = tryEach(LlmRequest(duty = Duty.HEAVY, needsTools = false), noteWorked = false, onFailed = { JarvisLog.w("Memory", "sweep part ${i + 1}: ${it.model.id} failed (${it.error.brief}); trying the next") }) { model ->
+            val merged = tryEach(LlmRequest(duty = Duty.HEAVY, needsTools = false, providers = RoutingPolicy.providersForTalk(dev.freellm.Provider.entries.toSet(), settings::allowPrivate)), noteWorked = false, onFailed = { JarvisLog.w("Memory", "sweep part ${i + 1}: ${it.model.id} failed (${it.error.brief}); trying the next") }) { model ->
                 asRefusal {
                     val reply = chat().chat(model, listOf(ChatMessage.System(Mind.SWEEP_SYSTEM), ChatMessage.User(request)), emptyList(), Mind.TIMEOUT_MS).text.orEmpty()
                     Proposals.mergeSweep(talk.proposals, reply, talk) ?: throw LlmException("gave nothing usable", unavailable = true, brief = "gave nothing usable")

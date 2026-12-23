@@ -70,6 +70,29 @@ object RoutingPolicy {
         return ModelDecision(allowed, removed)
     }
 
+    /**
+     * T60: third-party (non-Google) providers get no remarks or typed talk unless the person
+     * explicitly allowed private data for that provider.
+     */
+    fun providersForTalk(
+        providers: Set<Provider>,
+        allowPrivate: (Provider) -> Boolean,
+    ): Set<Provider> = providers.filterTo(LinkedHashSet()) { !it.thirdParty || allowPrivate(it) }
+
+    /** T60: filters [models] so third-party providers receive no remarks or typed talk unless allowed. */
+    fun filterForTalk(
+        models: List<ModelRef>,
+        allowPrivate: (Provider) -> Boolean,
+    ): ModelDecision {
+        val allowed = ArrayList<ModelRef>(models.size)
+        val removed = ArrayList<RemovedModel>()
+        for (m in models) {
+            if (!m.provider.thirdParty || allowPrivate(m.provider)) allowed += m
+            else removed += RemovedModel(m, "third-party provider is not allowed to receive talk or remarks")
+        }
+        return ModelDecision(allowed, removed)
+    }
+
     /** Whether [Router] treats a request as staying on this phone instead of handing off when a Groq key is present or "Run everything on this phone" is on. */
     fun runOnPhone(snapshot: RoutingSnapshot): Boolean =
         snapshot.powerful || Provider.GROQ in snapshot.keys

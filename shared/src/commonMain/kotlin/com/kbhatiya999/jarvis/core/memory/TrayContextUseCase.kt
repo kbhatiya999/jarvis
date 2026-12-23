@@ -18,6 +18,7 @@ internal class TrayContextUseCase(
     private val localDateNow: () -> String,
     private val llm: () -> FreeLlm,
     private val usableProviders: () -> Set<Provider>,
+    private val allowPrivate: (Provider) -> Boolean,
 ) {
     /** 87/6.1 What an In-Tray capture is attached to, from the phone copy (offline). */
     fun trayContext(text: String): TrayContext.Result =
@@ -45,7 +46,7 @@ internal class TrayContextUseCase(
             val answer = llm().chat(
                 LlmRequest(
                     messages = listOf(ChatMessage.System("You summarise one item of a personal task system. Plain words, no markdown."), ChatMessage.User(ask)),
-                    duty = Duty.LIGHT, needsTools = false, background = false, providers = usableProviders(),
+                    duty = Duty.LIGHT, needsTools = false, background = false, providers = RoutingPolicy.providersForTalk(usableProviders(), allowPrivate),
                 ),
             )
             answer.text?.trim()?.takeIf { it.isNotEmpty() }?.let { Result.success(it) } ?: Result.failure(IllegalStateException("The model sent nothing back."))

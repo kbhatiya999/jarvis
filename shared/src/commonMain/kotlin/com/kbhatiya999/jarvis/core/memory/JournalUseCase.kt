@@ -17,6 +17,7 @@ import com.kbhatiya999.jarvis.core.memory.local.JournalStore
 import com.kbhatiya999.jarvis.core.memory.local.WriteQueue
 import com.kbhatiya999.jarvis.core.memory.local.toJournalEntry
 import com.kbhatiya999.jarvis.domain.JournalRepositoryPort
+import com.kbhatiya999.jarvis.domain.PrivacyPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -52,12 +53,14 @@ internal class JournalUseCase(
     /** 16/3.3: a journal entry behind the wall: one Capture whose transcript is the entry (with its mood and visibility), for Gemini to file. */
     fun toInbox(words: String, mood: List<String>, visibility: String, source: String): JournalResult {
         val at = now()
+        val vis = PrivacyPolicy.captureVisibility(visibility)
         val talk = Talk(at).apply {
             where = "journal ($source)"
+            this.visibility = vis
             val moods = mood.map { it.trim().lowercase() }.filter { it.isNotEmpty() }
-            endTurn(at, "Journal entry" + (if (moods.isEmpty()) "" else " (mood: ${moods.joinToString(", ")})") + " [$visibility]: " + words.trim(), "")
+            endTurn(at, "Journal entry" + (if (moods.isEmpty()) "" else " (mood: ${moods.joinToString(", ")})") + " [$vis]: " + words.trim(), "")
         }
-        recordCapture(talk, ChangeKind.JOURNAL, "journal", ChangeTarget(null, "journal", words.trim().take(60), visibility), words.trim())
+        recordCapture(talk, ChangeKind.JOURNAL, "journal", ChangeTarget(null, "journal", words.trim().take(60), vis), words.trim())
         journalEntries.value = pendingJournalFromLog() + journalEntries.value.filterNot { e -> e.pending && e.id.startsWith("capture:") }
         captureTalk(talk)
         setLastJournal(Triple(words.trim().lowercase(), at, "capture:${talk.captureId}"))

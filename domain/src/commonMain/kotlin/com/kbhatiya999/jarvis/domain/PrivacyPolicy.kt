@@ -10,6 +10,15 @@ object PrivacyPolicy {
     const val LOCK_ORDINARY_TITLE = "Reminder"
     const val LOCK_ORDINARY_TEXT = "Unlock to see details"
     const val PRIVATE_VOICE_NOTICE = "Something private for you. Tap Talk to hear it."
+    const val VOICE_TO_TEXT_NOTICE =
+        "Your voice goes to Google to become text. What you say or type is not given to another company's model unless you allow it. " +
+            "Background check-ins may still send it a short summary of your day."
+
+    /** T60: every talk capture is private by default; a journal entry keeps private or vault. */
+    fun captureVisibility(requested: String?): String = when (requested?.trim()?.lowercase()) {
+        HardRules.VISIBILITY_VAULT -> HardRules.VISIBILITY_VAULT
+        else -> HardRules.VISIBILITY_PRIVATE
+    }
 
     /** True when [visibility] is set and is anything other than [HardRules.VISIBILITY_NORMAL]. */
     fun isPrivateVisibility(visibility: String?): Boolean =

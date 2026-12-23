@@ -68,6 +68,8 @@ class Talk constructor(val startedAt: Long) {
     /** 21/3.6 The id its Capture will have, when the phone already named it (a change-log entry points at it); null otherwise. */
     var captureId: String? = null
     var where: String = "phone"
+    /** T60: every talk capture is private by default; a journal entry may set `vault` (from the Journal screen only). */
+    var visibility: String = com.kbhatiya999.jarvis.domain.HardRules.VISIBILITY_PRIVATE
 
     /** 16/3.2: the name of the file the talk's microphone audio was kept in on the phone ([TalkAudioStore]), and its length; null when none was kept. */
     var audio: String? = null
