@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.living
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,23 +22,35 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+
+private const val DRAFT_PREFS = "capture"
+private const val DRAFT_KEY = "draft"
 
 /** 84/2.1 (lane 1) Quick capture straight to the inbox, separate from Coach. */
 @Composable
 fun CaptureSheet(host: LivingHost, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val look = LocalLook.current
-    var text by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences(DRAFT_PREFS, Context.MODE_PRIVATE) }
+    val initial = remember(prefs) { prefs.getString(DRAFT_KEY, "").orEmpty() }
+    // Keep the cursor at the end when restoring a saved draft so typing picks up where it stopped.
+    var field by remember { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
 
     fun submit() {
-        val trimmed = text.trim()
+        val trimmed = field.text.trim()
         if (trimmed.isNotEmpty()) {
             host.note(host.actions.capture(trimmed))
+            prefs.edit().remove(DRAFT_KEY).apply()
+            field = TextFieldValue("")
             onClose()
         }
     }
@@ -57,8 +70,15 @@ fun CaptureSheet(host: LivingHost, onClose: () -> Unit, modifier: Modifier = Mod
         LayerTag(Layer.IN_TRAY)
         Text("Capture to inbox", style = LivingType.small, color = look.accent)
         OutlinedTextField(
-            value = text,
-            onValueChange = { text = it },
+            value = field,
+            onValueChange = {
+                val changed = it.text != field.text
+                field = it
+                if (changed) {
+                    if (it.text.isEmpty()) prefs.edit().remove(DRAFT_KEY).apply()
+                    else prefs.edit().putString(DRAFT_KEY, it.text).apply()
+                }
+            },
             modifier = Modifier.fillMaxWidth()
                 .padding(vertical = 12.dp)
                 .focusRequester(focusRequester),

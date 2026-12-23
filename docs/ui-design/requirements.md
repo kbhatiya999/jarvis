@@ -190,6 +190,7 @@ Current commitments only. **Someday never appears here.**
   limit; **Back** and a breadcrumb climb out. The AI button summarises whatever is open. Later, similar items found by embeddings join
   the same lists marked "looks similar".
 - Reaching zero is a finishing moment (section 11).
+- **Quick capture draft (T12):** half-typed text in the capture sheet is kept on the phone across calls, app switches, screen lock, Back, Cancel and process death until it is saved or cleared by the person; Cancel closes the sheet without discarding the draft.
 
 - **Fixing a guess (`144/3.1`):** each suggestion under For your review has **Approve**, **Edit** (only when it has words or a date) and **Reject**. A rejected row stays with **Undo reject** until the list closes. The pop-up Undo names what it undoes and stays 20 seconds.
 

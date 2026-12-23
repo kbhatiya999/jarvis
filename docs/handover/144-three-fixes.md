@@ -52,6 +52,13 @@ To-do [T41](../design-v2/todos.md#t41).
 - **Not done:** not tried on Chrome; if Chrome hides its address bar on Google's consent screen no prompt is shown (nothing is pressed).
 - **Not compiled, not tested.**
 
+### 144/5.1 A half-typed note survives
+
+To-do [T12](../design-v2/todos.md#t12).
+- The capture sheet's text is kept on the phone (`CaptureSheet.kt`, prefs `capture`) and the sheet stays open across activity recreation.
+- **Not done:** not tried on a phone.
+- **Not compiled, not tested.**
+
 ---
 
 ### Commits and to-dos

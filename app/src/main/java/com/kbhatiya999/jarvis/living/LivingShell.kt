@@ -102,7 +102,7 @@ fun LivingShell(vm: JarvisViewModel) {
     var backKeys by rememberSaveable { mutableStateOf("") }
     var burst by remember { mutableIntStateOf(0) }
     var react by remember { mutableStateOf(Cue.IDLE) }
-    var captureOpen by remember { mutableStateOf(false) }
+    var captureOpen by rememberSaveable { mutableStateOf(false) }
     var queueOpen by remember { mutableStateOf(false) }
     var sourcesOpen by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
