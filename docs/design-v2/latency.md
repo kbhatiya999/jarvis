@@ -1,5 +1,6 @@
 > **Proposal, 2026-12-23.** Drafted by agy from the three action charts; not reviewed line by line and not agreed.
-> Read [the design points](README.md) first: they disagree with the three-call routing in section 5.
+> Read [the design points](README.md) first: section 5 (staged routing) is replaced by
+> [the one-call doors](5-voice.md). The ratings and families still stand.
 
 # Action Latency Ratings, Decision Families & Staged Routing
 

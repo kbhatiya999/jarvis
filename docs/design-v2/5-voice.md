@@ -1,76 +1,70 @@
-# Voice: a few family doors
+# Voice: eight doors, one call
 
-Back to [the design points](README.md). 2026-12-23. **Direction chosen by the owner:** a few family doors, "if implemented correctly". Nothing
-is built. Reviewed by a free-tier expert subagent; limits marked **checked** were read on Google's pages that day and may change.
+Back to [the design points](README.md). **Decided by the owner, 2026-12-23: C.** The live voice model picks the door and the action in one
+call. Nothing is built. Limits marked **checked** were read on Google's pages that day and may change.
+
+This replaces the earlier two-step shape (door first, then a second choice among at most 8). The [trial](#trial-result-2026-12-23) is why.
 
 ## The shape
 
-The live voice model picks one door. The phone runs its rules, then one small choice picks the action among at most 8, then policy
-(confirm, review, private) decides, then it runs.
+```text
+you speak → live model calls ONE door(words, action, details)
+          → phone: is the action known? rules → policy (missing detail, confirm, review, private)
+          → run, ask one question, or queue for Gemini
+          → result back to the live model, which words it
+```
+
+The model understands; the phone decides what is allowed and does it.
 
 ## The doors
 
-Every door takes your words, plus details the live model fills in. Family codes are from [the ratings](latency.md), section 4.
+Each door takes your words, an `action` from its list, and details. Family codes are from [the ratings](latency.md), section 4.
 
-| Door | For | Details | Families (rows) | Second model call |
+| Door | For | Details | Families | Actions |
 |---|---|---|---|---|
-| `add` | save something new | when, who | F05–F08 (24) | not for plain capture |
-| `change` | move, finish, drop, update | item, when | F11–F13 (22) | yes |
-| `sort` | in-tray, reviews, horizons | item | F09, F10, F21–F24 (38) | yes; "next", "done" are rules |
-| `projects` | projects, areas, folders | item | F14–F17 (31) | yes |
-| `find` | read, search, what's next | query | F18–F20 (17) | not for what's next, day view |
-| `coach` | reminders, modes, journal, controls | when | F01–F04 (26) | not for stop, yes, no, undo |
-| `gemini` | deep planning, set-up, hand-over | none | F25–F27 (18) | no: queue after a spoken yes |
-| `session` | stay silent, end, rant | kind | session controls | no |
+| `add` | save something new | when, who | F05–F08 | 24 |
+| `change` | move, finish, drop, update | item, when | F11–F13 | 22 |
+| `sort` | in-tray, reviews, horizons | item | F09, F10, F21–F24 | 38 |
+| `projects` | projects, areas, folders | item | F14–F17 | 31 |
+| `find` | read, search, what's next | query | F18–F20 | 17 |
+| `coach` | reminders, modes, journal, controls | when | F01–F04 | 26 |
+| `gemini` | deep planning, set-up, hand-over | none | F25–F27 | 18 |
+| `session` | stay silent, end, rant | kind | session controls | 3 |
 
-## The second choice
+- The doors and their lists are **generated from the domain's action catalogue** by the voice adapter. Nobody writes them by hand.
+- **The limit of 8 per choice is dropped** for the voice call. In the trial, lists of up to 38 did not hurt.
+- The draft list is in `tools/voice_trial/doors.json`. It still holds actions the app does not support yet; the catalogue must say which
+  are offered.
 
-Proposed: Google's **Decision** model instead of a text model (**checked**: it exists, returns a choice with a confidence, writes no text,
-and the free tier allows 200 a minute and 10,000 a day).
+## Rules for building it
 
-- When a door holds more than 8 actions, one request asks "which family?" and one "which action?" per family, each with at most 8 options
-  including "none". No extra round trip.
-- **To accept or reject:** that is several small questions in one request. The limit of 8 then applies per question, not per request.
-- It extracts no text, so the live model must fill the details.
-- Needs a new client; `freellm` speaks only chat completions. Hindi and Hinglish support is not documented.
+1. Keep your words on the phone before acting.
+2. An action that is not in the door's list, or not supported: say so and capture the words. Never guess a neighbour.
+3. The model gives no confidence, so the phone finds doubt itself: two matching items, a missing detail, or a risky action means one short
+   question with at most three choices.
+4. Policy, not the model, decides confirm and review. Destructive needs a tap.
+5. A correction ("no, I meant …") undoes and redoes, and is logged.
+6. Several requests: one door call each, run in order, each result reported.
+7. Follow-ups: the phone keeps the last item, action and pending question.
+8. Doors that save are declared waiting (`BLOCKING`), so Jarvis does not answer before the save ends.
+9. A refused or failed call is retried; if it still fails, the words are captured. In the trial about 3% of calls got a passing 403.
+10. Offline or out of quota: phone rules and capture only; say "queued", not "saved".
+11. Log words, door, action, result, time and your correction.
+12. Replay the test sentences on every change to the catalogue, a prompt or a model.
 
-## Implemented correctly means
+## The Decision model: not in the normal path
 
-1. Your words are stored on the phone before any model call.
-2. Wrong door: "none" leads to one family pick across all, then one question, then capture. No loops.
-3. Several requests: one door call each, run in order, each result reported.
-4. Follow-ups: the phone keeps the last item, door and pending question.
-5. Low confidence or two matching items: ask, at most three choices.
-6. Policy, not the model, decides confirm. Destructive needs a tap.
-7. Quota out: Decision, then another provider with a forced tool call, then capture.
-8. Offline: rules and capture only; say "queued", not "saved".
-9. Log words, door, options, pick, confidence, time and your correction.
-10. Replay the test sentences on every change to a prompt or model.
+In the trial it was 7 points behind the live model on the same doors, and about 0.9 s slower. It was right 96% of the time when its
+confidence was 0.8 or more. A possible later use is a second opinion before a destructive action. Not decided, not needed to start.
 
 ## Live model facts
 
-- **Checked:** the app's model, Gemini 3.8 Live, runs tool calls without waiting by default. The code marks only two tools that way, so it
-  seems to assume the others wait. Doors that save must be declared waiting, or Jarvis may answer before the save finishes.
+- **Checked:** the app's model, Gemini 3.8 Live, runs tool calls without waiting by default.
 - **Checked:** Gemini 4 Live and Live 1 can swap tools during a session; 3.8 Live is not listed. Google says 4 Live replaces 3.8 Live and
   now recommends Live 1.
-- **Checked:** free limits are 20 requests a day for Live 1; 4 Live's are "Not set"; 3.8 Live is not listed. Look at your AI Studio page.
+- **Checked:** free limits are 20 requests a day for Live 1; 4 Live's are "Not set"; 3.8 Live is not listed. The trial made about 450 short
+  3.8 Live sessions in under an hour without a rate-limit refusal.
 - The app starts compressing a talk at about 105k tokens, above the 65k a minute these models list. Effect not tested.
-
-## Budget for a heavy day (assumptions, not measured)
-
-200 spoken turns, about 130 second choices and typed requests. Decision fits easily. Groq would reach its per-minute and daily token limits
-(its figures are unverified). OpenRouter's 50 a day runs out first. The live model's daily limit may be the first real wall.
-
-## The trial before building
-
-150 typed sentences (30 Hinglish, 20 with several requests or follow-ups, 20 destructive), with no change to the app:
-
-- **A:** today's 28 tools. **B:** doors and Decision. **C:** doors whose action list is in the tool itself, one call.
-- Then 30 spoken sentences with B on the phone.
-
-B passes if (proposed numbers): door right 95% or more; action right 92% (Hinglish 88%) and no more than 2 points behind A or C; no
-destructive action without confirm; no lost words; second choice 0.4 s typical and 1 s at worst in 20; reply within 3.5 s of you stopping,
-including the silence; a wrong door recovered 80% of the time.
 
 ## Trial result, 2026-12-23
 
@@ -80,16 +74,11 @@ Run with `mise run tilt:voice-trial` on `gemini-3.8-live` and `gemini-decision-2
 |---|---|---|---|---|---|---|
 | A: today's 28 tools | 63% | 64% | 83% | 60% | 35% | 0.72 s |
 | B: doors, then Decision (as built) | 69% | 65% | 90% | 60% | 65% | 0.62 + 0.93 s |
-| C: doors with action lists, one call | **98%** | 98% | 100% | 95% | 100% | 0.66 s |
+| **C: doors with action lists, one call** | **98%** | 98% | 100% | 95% | 100% | 0.66 s |
 | D: Decision alone on C's doors (147) | 91% | 91% | 96% | 79% | 95% | 0.66 + 0.93 s |
 
-- **B fails** its pass numbers. Its doors did not list their actions, so the door was wrong 17% of the time (C: 3%). That was unfair to B,
-  so D repeats the second choice on C's doors: still 7 points behind C, and about 0.9 s slower.
-- **C wins.** It is still eight doors, but the live model picks the action too, from lists of up to 38. The limit of 8 per choice did not
-  help here.
+- B's doors did not list their actions, so the door was wrong 17% of the time (C: 3%). D removes that handicap and is still behind.
 - C chose no destructive action that was not asked for; B chose one.
-- The Decision model is useful as a check: when its confidence was 0.8 or more it was right 96% of the time.
-- A few calls (about 3%) got a passing 403 from Google and worked on retry. The app must retry.
 
 **Read with care:** typed, not spoken; one run; sentences and expected answers written by another AI that had read the action
 descriptions (this favours B and C over A) and not checked by a person; only the choice was scored, not the details filled in; A was
@@ -97,9 +86,8 @@ scored by tool name, and 55 of its sentences had no direct tool.
 
 ## Still open
 
-- Whether to take C, which drops the limit of 8 per choice. The doors and their lists would still be generated from the domain's action
-  catalogue, and policy on the phone still decides confirm and review.
-- The 30 spoken sentences on the phone, now with C.
-
+- 30 spoken sentences on the phone with C.
+- Whether the details (names, dates) come out right. Not scored yet.
 - The 2-second silence makes the "low" class impossible by voice. Shorten it for short commands, or count from the end of the turn?
 - Which live model to design for.
+- Which model the typed path uses with the same catalogue. Not tested.

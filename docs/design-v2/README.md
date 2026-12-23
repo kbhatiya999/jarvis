@@ -72,38 +72,26 @@ Proposed split of 176 actions (144 chart names and 32 assistant controls): zero 
 
 ```text
 words / tap / timer / notification
- → Stage 0  rules on the phone          stop, quiet, yes/no, undo, taps, "note: …", what's next
- → Stage 1  pick ONE family (at most 8 offered)
- → Stage 2  pick the action and details (at most 8 offered)
- → policy   missing detail? confirm? review? private?
- → run now, or Stage 3: queue for Gemini
+ → Stage 0  rules on the phone          stop, quiet, yes/no, undo, taps, "note: …"
+ → Stage 1  one call: door + action + details   (8 doors, each lists its actions)
+ → policy   known action? missing detail? confirm? review? private?
+ → run now, or queue for Gemini
 ```
 
-- **At most 8 choices in any call.** The limit is enforced by a test, not by care.
-- **Shortlist by context first.** There are 27 families. The screen, review step, mode and focused item choose which 8 are offered, so most
-  turns need two calls. The drafted ratings use three (group, family, action), which is too slow for the low class.
-- **A way out of the shortlist:** "none of these" opens the full group list. It costs one call only when the guess was wrong.
-- **Each stage gets only its own context.** Stage 1: words, screen, mode, last family. Stage 2: that family's actions and matching titles.
-- **Several requests in one sentence** ("that's done, remind me Friday"): Stage 1 returns a list, run in order.
-- **Follow-ups and corrections** ("and Monday too", "no, the other one") are read against conversation state before any model.
+- **One call, not two (owner, 2026-12-23).** The earlier "at most 8 choices per call" and "family first" points are dropped: in the trial one
+  call with lists of up to 38 did better. See [5-voice.md](5-voice.md).
+- **Each call gets only the context it needs:** words, screen, mode, last item and pending question.
+- **Several requests in one sentence** ("that's done, remind me Friday"): one call each, run in order.
+- **Follow-ups and corrections** ("and Monday too", "no, the other one") are read against conversation state.
 - **Not sure:** ask one short question with at most three choices. Never act on the first match.
 - **Capture is the safe default** when nothing fits.
 - **No model, no quota, offline:** Stage 0 and capture still work.
-- **Cost:** two calls a turn on free tiers. Decide which provider takes routing, and what happens at its limit.
 
-## 5. The live voice model (the hardest choice)
+## 5. The live voice model
 
-Tools are set when the live session opens. Whether they can change during a session is **not verified**. Three shapes:
-
-| Shape | How | Good | Bad |
-|---|---|---|---|
-| A. One door | Live hears and speaks; its only job tool is `act(your words)`; the phone's stages decide | full control, testable, under 8 | extra delay and calls; the live model's understanding is used less |
-| B. Few doors | Live has up to 8 family tools; one more call picks the action | one call saved | families are fixed for the session; rules split between prompt and code |
-| C. Own ears | speech to text on the phone, own routing, Live only for long talk | can be fastest, works partly offline | recognition quality, two voice paths to keep |
-
-- **Chosen direction (owner, 2026-12-23): B, a few family doors**, "if implemented correctly". Details and the trial that could
-  overturn it: [5-voice.md](5-voice.md).
-- Also to decide: the 2-second silence (shorter cuts you off while thinking), talking over Jarvis, what is said while waiting.
+**Decided (owner, 2026-12-23): eight doors, and the live model picks the action too (C).** Design, rules, facts and the trial:
+[5-voice.md](5-voice.md). Still to decide: the 2-second silence (shorter cuts you off while thinking), talking over Jarvis, what is said
+while waiting.
 
 ## 6. The parts that decide: what each must become
 
@@ -114,7 +102,7 @@ For every part, record: what it decides, inputs, output, rule or model, latency,
 | Wake word, wake routine | app services | adapter; "should I wake" is policy | payment mode, locked phone, double wake |
 | End of turn, addressed to me | live model and phone checks | adapter plus conversation state | 2-second wait, silence, rant |
 | Phrase matchers (rant, queue, end) | keyword checks in voice code | Stage 0 | one list, tested with real sentences |
-| Intent and tool choice | live model, typed lane, skill prompts | Stages 1 and 2 | one router for voice and text |
+| Intent and tool choice | live model, typed lane, skill prompts | Stage 1 | one catalogue for voice and text |
 | Item matching by name | two matchers; first title hit | domain | ask when unclear; never silently use the current item |
 | Model and provider choice | router, fallback order, ledger | model adapter | one list; quota; failure must not lose words |
 | Now ranking | domain, plus re-sorting outside it | domain only | one order everywhere |
@@ -160,10 +148,10 @@ For every part, record: what it decides, inputs, output, rule or model, latency,
 
 ## 10. Order of work (nothing starts without your yes)
 
-1. Agree the classes and the stage shape, then run the voice trial ([5-voice.md](5-voice.md)).
+1. Agree the classes; try 30 spoken sentences on the phone ([5-voice.md](5-voice.md)).
 2. Action catalogue and policies in the domain. No behaviour change.
 3. `ActionRunner` and the outbox rule; move writes onto it, one family at a time.
-4. Router stages, tried beside today's behaviour and compared in the decision log.
+4. The eight doors, tried beside today's behaviour and compared in the decision log.
 5. Coach decisions.
 6. Remove what is replaced. Removals need your permission.
 
