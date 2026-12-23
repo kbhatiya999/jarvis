@@ -99,7 +99,7 @@ object FractalAlignment {
             val lastMs = maxOf(g.updatedMs, g.stepMs ?: 0L, g.createdMs ?: 0L)
             val staleWindow = if (g.horizon == "week") WEEK_STALE_MS else LONG_STALE_MS
             val isWeekly = g.horizon == "week"
-            val noNextAction = "Project" in g.kinds && (g.nextActions ?: g.openTasks ?: 0) == 0 && (g.nextTask == null)
+            val noNextAction = "Project" in g.kinds && StalledProjects.isStalled(g, catalogue, now) && (g.nextTask == null)
             val isStale = lastMs > 0L && now - lastMs > staleWindow
             if (!noNextAction && !isStale) return@forEach
             val weight = if (isWeekly) 65 else 50

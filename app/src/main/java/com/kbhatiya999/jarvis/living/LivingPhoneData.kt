@@ -554,12 +554,14 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                     "desk" -> "desk"
                     "home" -> "home"
                     "calls" -> "calls"
+                    "errands" -> "errands"
                     else -> "anywhere"
                 }
                 val groups = listOf(
                     "desk" to tasks.filter { fitOf(it) == "desk" },
                     "home" to tasks.filter { fitOf(it) == "home" },
                     "calls" to tasks.filter { fitOf(it) == "calls" },
+                    "errands" to tasks.filter { fitOf(it) == "errands" },
                     "anywhere" to tasks.filter { fitOf(it) == "anywhere" },
                 ).mapNotNull { (title, entries) ->
                     if (entries.isEmpty()) null

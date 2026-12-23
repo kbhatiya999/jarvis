@@ -17,6 +17,9 @@ interface Platform {
     /** Shows a notification about an incoming message. */
     fun notify(title: String, text: String)
 
+    /** 145/5.2 [notify] for something private: nothing of it shows on a locked phone. */
+    fun notifyPrivate(title: String, text: String) = notify(title, text)
+
     /** A fresh audio device for one voice session. */
     /** Audio for one session. [speakOnly]: no mic, and mix with (duck) other audio, e.g. an iPhone check-in from the background. */
     fun createAudio(speakOnly: Boolean): AudioIO

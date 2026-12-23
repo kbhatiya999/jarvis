@@ -122,7 +122,7 @@ object Suggest {
 
         // S5 a project with nothing to do next
         val stepped = i.horizon.steps.map { it.aboutId }.toSet()
-        cat.filter { !it.archived && "Project" in it.kinds && it.status == "active" && it.openTasks == 0 && it.stepMs == null && it.id !in stepped }.forEach { e ->
+        cat.filter { !it.archived && "Project" in it.kinds && it.status == "active" && StalledProjects.isStalled(it, i.catalogue, i.now) && it.stepMs == null && it.id !in stepped }.forEach { e ->
             add(Suggestion(Rule.NO_STEP, e.id, "“${e.title}” has no step", Plain.noStepProject(e.dueMs, i.describe), say(e.title).let { t ->
                 listOf("Break $t into steps", "Schedule $t for next month", "Drop $t")
             }))

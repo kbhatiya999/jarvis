@@ -21,7 +21,7 @@ import com.kbhatiya999.jarvis.observe
 import kotlinx.coroutines.launch
 
 private val HORIZONS = listOf("today" to "Today", "week" to "Week", "month" to "Month", "future" to "Someday")
-private val FITS = listOf("desk" to "@desk", "home" to "@home", "calls" to "@calls", "anywhere" to "@anywhere")
+private val FITS = listOf("desk" to "@desk", "home" to "@home", "calls" to "@calls", "errands" to "@errands", "anywhere" to "@anywhere")
 
 /** 84/9.5 One item: what it is, its dates, waiting and pause, what blocks it, its next actions and its history. */
 @Composable
@@ -205,9 +205,10 @@ fun ItemPane(id: String, vm: JarvisViewModel, host: LivingHost, modifier: Modifi
 
         if (detail.kind == "Project" && !detail.archived) LivingCard {
             kicker("Next actions")
-            val projectEntry = catalogue.items.firstOrNull { it.id == detail.id }
+            val projected = remember(catalogue, changes) { vm.jarvis.memory.livingCatalogue() }
+            val projectEntry = projected.firstOrNull { it.id == detail.id }
             val stalled = if (projectEntry != null) {
-                StalledProjects.isStalled(projectEntry, catalogue.items, platform.nowMillis())
+                StalledProjects.isStalled(projectEntry, projected, platform.nowMillis())
             } else {
                 detail.childTasks.isEmpty()
             }

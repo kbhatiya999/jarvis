@@ -159,7 +159,8 @@ class Agent constructor(private val platform: Platform, val scope: CoroutineScop
                     journal("${trigger.key}: couldn't speak, offered as a notification (${outcome.why})")
                 } else {
                     // Active mode off, a call, Do Not Disturb...: the reminder still reaches the user.
-                    platform.notify(outcome.fallbackTitle, outcome.fallbackText)
+                    if (outcome.sensitive) platform.notifyPrivate(outcome.fallbackTitle, outcome.fallbackText)
+                    else platform.notify(outcome.fallbackTitle, outcome.fallbackText)
                     journal("${trigger.key}: couldn't speak, notified instead (${outcome.why})")
                     onDecision?.invoke("Couldn't speak (call, Do Not Disturb or active mode off), so sent a notification: ${outcome.fallbackText}")
                     if (outcome.proactive) onProactiveDelivered?.invoke(outcome)
@@ -242,6 +243,8 @@ sealed interface Outcome {
         /** 42/1.2 Optional item id and tag (e.g. `"morning"`) so delivery callbacks and notification taps know what the talk is about. */
         val aboutId: String? = null,
         val tag: String? = null,
+        /** 145/5.2 The item is private or about money, health or family: the lock screen must not show it. */
+        val sensitive: Boolean = false,
     ) : Outcome
 }
 

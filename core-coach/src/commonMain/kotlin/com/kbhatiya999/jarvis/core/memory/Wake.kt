@@ -275,6 +275,9 @@ interface ProactiveHost {
     /** 42/3.1 Same as [offerTalk], optionally deep-linking notification tap to [openScreen] (e.g. [com.kbhatiya999.jarvis.core.Screens.DAY_PLAN]). */
     fun offerTalk(text: String, shown: String = text, openScreen: String?) { offerTalk(text, shown) }
 
+    /** 145/5.2 [offerTalk] for something private: nothing of it shows on a locked phone. */
+    fun offerPrivateTalk(text: String, shown: String, openScreen: String?) { offerTalk(text, shown, openScreen) }
+
     /** A reply from a notification needs the Gemini app: a notification that copies [prompt] for it. */
     fun offerHandOff(prompt: String)
 

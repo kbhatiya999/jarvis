@@ -96,7 +96,12 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
         hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY),
     )
 
-    override fun offerTalk(text: String, shown: String, openScreen: String?) {
+    override fun offerTalk(text: String, shown: String, openScreen: String?) =
+        talkNotice(text, shown, openScreen, PrivacyPolicy.isSensitive(null, text, shown))
+
+    override fun offerPrivateTalk(text: String, shown: String, openScreen: String?) = talkNotice(text, shown, openScreen, true)
+
+    private fun talkNotice(text: String, shown: String, openScreen: String?, sensitive: Boolean) {
         val talk = PendingIntent.getActivity(
             context, REQ_TALK,
             Intent(context, TalkActivity::class.java).putExtra(TalkActivity.EXTRA_CONTEXT, text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -109,7 +114,6 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
         }
-        val sensitive = PrivacyPolicy.isSensitive(null, text, shown)
         notify(NOTE_TALK, "Jarvis", shown, listOf(NotificationCompat.Action.Builder(0, "Talk", talk).build(), replyAction()), tap, allowFullScreenStage = true, sensitive = sensitive)
     }
 
@@ -170,14 +174,10 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
             .setAutoCancel(true)
         LockScreenNotifications.apply(context, b, CHANNEL, isSensitive)
         if (allowFullScreenStage && plugin.id != com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID) {
-            val preview = PrivacyPolicy.lockScreenPreview(isSensitive)
-            val locked = context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
-            val stageTitle = if (isSensitive && locked) preview.title else title
-            val stageText = if (isSensitive && locked) preview.text else text
             val stagePi = PendingIntent.getActivity(
                 context,
                 REQ_STAGE,
-                FullScreenPersonaAlertActivity.intent(context, purpose, stageTitle, stageText),
+                FullScreenPersonaAlertActivity.intent(context, purpose, title, text).putExtra(FullScreenPersonaAlertActivity.EXTRA_SENSITIVE, isSensitive),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             b.setFullScreenIntent(stagePi, true)

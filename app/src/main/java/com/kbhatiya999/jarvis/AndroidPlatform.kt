@@ -114,12 +114,15 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
         File(context.filesDir, name).delete()
     }
 
-    override fun notify(title: String, text: String) {
+    override fun notify(title: String, text: String) = post(title, text, PrivacyPolicy.isSensitive(null, title, text))
+
+    override fun notifyPrivate(title: String, text: String) = post(title, text, true)
+
+    private fun post(title: String, text: String, sensitive: Boolean) {
         if (denied(Capability.NOTIFY, context) != null) return // 115/1.1 blocked by active mode
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Messages from other Jarvises", NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(context, 2, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val sensitive = PrivacyPolicy.isSensitive(null, title, text)
         val builder = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)

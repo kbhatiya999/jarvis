@@ -326,7 +326,14 @@ internal class VoiceToolsUseCase(
             }
             if (Whisper.schedulingFor(kind) == Whisper.When.SILENT && talk != null) followTalk(talk, force = true) // 16/4.3: a note is news for the list
             JarvisLog.i("Memory", "whisper (${Whisper.schedulingFor(kind)}): ${answer::class.simpleName}")
-            reply(Whisper.of(answer, kind, w))
+            // 145/5.2 health and amounts are never said aloud: the answer goes to the chat instead
+            val sayable = if (answer is Answer.Replied && PrivacyPolicy.neverSpeakAloud(answer.text)) {
+                chats.note(Message.JARVIS, answer.text)
+                Answer.Replied("That has health or money details, so I will not say it aloud. It is written in the chat.", wrote = answer.wrote)
+            } else {
+                answer
+            }
+            reply(Whisper.of(sayable, kind, w))
         }
     }
 

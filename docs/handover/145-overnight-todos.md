@@ -52,3 +52,23 @@ no phone step and remove nothing. Android and shared only. No tests, installs or
 [T59](../design-v2/todos.md#t59). a domain rule (RemarkPolicy): undated suggestions wait in review only; urgent or dated ones also get a private reminder before review; an urgent one with no time rings after two hours.
 - **Not done:** it depends on the voice model raising a suggestion at all (keeping every remark is T57); urgency is spotted by English and Hinglish cue words; date changes are still written directly until T3.1.
 - **Not compiled when committed, not tested.**
+
+## 145/2.2 A change already made is not proposed again
+
+Review row 18. `OutboxReview.planHold` drops only the proposals the talk already carried out (same kind and item; a new reminder by words and
+time within five minutes). The others wait for review.
+
+## 145/3.2 errands everywhere
+
+Review row 19: the skill's apply and plan shapes, the voice tool, the item chips and the Next list know `errands`. Skill version 27: paste it
+into Gemini again.
+
+## 145/4.2 One stalled rule on every screen
+
+Review rows 20 and 21: `StalledProjects` moved to `core-coach`; the tree badge, suggestions and alignment use it, and the project screen reads
+the projected catalogue. Not done: callers that filter status or private children before the rule.
+
+## 145/5.2 Private words: the gaps the review found
+
+Review rows 22 to 25: private notices are marked through `notifyPrivate` and `offerPrivateTalk`; a spoken answer with health or amounts goes to
+the chat; the full-screen alert checks the lock when shown; "Dr." is matched. Timed reminders carry no privacy mark and are still word-matched.

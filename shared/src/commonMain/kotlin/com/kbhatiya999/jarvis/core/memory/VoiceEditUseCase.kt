@@ -414,8 +414,9 @@ internal class VoiceEditUseCase(
                 isPrivate = PrivacyPolicy.isSensitive(item.visibility, item.title, item.openingLine),
                 privateAloud = privateAloud(),
                 headphones = headphones(),
-                text = item.openingLine,
+                text = "${item.title}. ${item.openingLine}",
             ),
+            sensitive = PrivacyPolicy.isSensitive(item.visibility, item.title, item.openingLine),
             aboutId = item.itemId,
         )
         return if (output(talk)) {

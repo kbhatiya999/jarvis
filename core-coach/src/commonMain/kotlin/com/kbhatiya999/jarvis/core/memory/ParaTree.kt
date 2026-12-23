@@ -135,6 +135,8 @@ object ParaTree {
     ): Tree {
         val all = catalogue.filter { privateAllowed || it.visibility == "normal" }
         val byId = all.associateBy { it.id }
+        val openChildren = StalledProjects.openChildProjectIds(catalogue, now)
+        val dated = StalledProjects.upcomingAppointmentProjectIds(catalogue, now)
         val pending = waitingOps(log)
         val steps = ws?.intentions.orEmpty()
         val tasksOf = all.filter { "Task" in it.kinds && it.homeKind == "Project" && isLive(it) }.groupBy { it.homeId }
@@ -145,7 +147,7 @@ object ParaTree {
             if (kind == "Routine" && e.status == "forming" && e.hasSchedule == false) add(Badge.FORMING_NO_SCHEDULE)
             if ((kind == "Task" || kind == "Protocol") && !e.archived && (e.homeKind == "Task" || e.homeId == null)) add(Badge.KIND_HOME_WRONG)
             if (kind == "Project" && e.status == "active" && !e.archived) {
-                if ((e.nextActions ?: e.openTasks) == 0) add(Badge.PROJECT_NO_TASK)
+                if (StalledProjects.isStalled(e, openChildren, dated)) add(Badge.PROJECT_NO_TASK)
                 if (e.dueMs == null && !e.openEnded) add(Badge.PROJECT_NO_DATE)
             }
             if (e.id in stuck) add(Badge.STUCK_HARD)

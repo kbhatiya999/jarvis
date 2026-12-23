@@ -53,16 +53,13 @@ object OutboxReview {
         if (talk.forGemini.isNotEmpty()) return null
         if (isTypedThread || talk.where == TYPED_WHERE) return null
 
-        val directTargetsDuringTalk = existingChanges.asSequence()
-            .filter {
-                it.at in talk.startedAt..endedAt &&
-                    it.transport == Transport.PHONE_CHANGE &&
-                    !it.bookkeeping &&
-                    it.kind != ChangeKind.RAISED &&
-                    it.status != ChangeStatus.PROPOSED
-            }
-            .mapNotNull { it.target.id }
-            .toSet()
+        val directDuringTalk = existingChanges.filter {
+            it.at in talk.startedAt..endedAt &&
+                it.transport == Transport.PHONE_CHANGE &&
+                !it.bookkeeping &&
+                it.kind != ChangeKind.RAISED &&
+                it.status != ChangeStatus.PROPOSED
+        }
 
         // 143/1.1 Journal entries and shared text (Transport.CAPTURE) must never be held for on-phone review.
         val hasCaptureChange = existingChanges.any {
@@ -80,8 +77,6 @@ object OutboxReview {
         val today = RoutineSchedule.Day.parse(clock.localDate(endedAt)) ?: return null
 
         val mapped = ArrayList<PhoneChange>(talk.proposals.size)
-        // 145/2.1 nothing is held only when every suggestion is about an item the talk already changed directly
-        var allAlreadyChanged = true
         for ((index, proposal) in talk.proposals.withIndex()) {
             val outcome = TypedChangeValidator.validate(
                 OutboxShadow.candidateOf(proposal, today),
@@ -89,7 +84,6 @@ object OutboxReview {
                 saidText = saidText,
             )
             if (outcome !is TypedChangeOutcome.Accepted) return null
-            if (outcome.change.targetId?.let { it !in directTargetsDuringTalk } != false) allAlreadyChanged = false
             val entry = mapChange(
                 id = changeId(captureId, index),
                 captureId = captureId,
@@ -102,9 +96,21 @@ object OutboxReview {
                 handshake = handshake,
                 clock = clock,
             ) ?: return null
-            mapped += entry
+            // 145/2.2 what the talk already did directly is not proposed again; the rest still waits for review
+            if (directDuringTalk.none { alreadyDone(it, entry) }) mapped += entry
         }
-        return mapped.takeUnless { allAlreadyChanged }
+        return mapped.takeUnless { it.isEmpty() }
+    }
+
+    /** The same kind of change to the same item, or (a new reminder has no item) the same words at about the same time. */
+    private fun alreadyDone(direct: PhoneChange, proposed: PhoneChange): Boolean {
+        if (direct.kind != proposed.kind) return false
+        direct.target.id?.let { return it == proposed.target.id }
+        if (proposed.target.id != null) return false
+        fun words(c: PhoneChange) = (c.values[PhoneChange.TEXT] ?: c.target.title).trim().lowercase()
+        val a = direct.long(PhoneChange.AT)
+        val b = proposed.long(PhoneChange.AT)
+        return words(direct) == words(proposed) && (a == b || (a != null && b != null && kotlin.math.abs(a - b) <= 5 * 60_000L))
     }
 
     /**

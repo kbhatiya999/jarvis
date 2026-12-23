@@ -65,14 +65,18 @@ class FullScreenPersonaAlertActivity : ComponentActivity() {
         val settings = jarvis.memory.settings
         val plugin = settings.activePersonaPlugin()
         val purpose = PersonaGifPurpose.fromKey(intent.getStringExtra(EXTRA_PURPOSE))
-        val headline = intent.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() }
+        // 145/5.2 asked when the screen is shown, not when the notice was posted
+        val hidden = intent.getBooleanExtra(EXTRA_SENSITIVE, false) &&
+            getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
+        val preview = com.kbhatiya999.jarvis.domain.PrivacyPolicy.lockScreenPreview(true)
+        val headline = if (hidden) preview.title else intent.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() }
             ?: when (purpose) {
                 PersonaGifPurpose.URGENCY_NUDGE -> "Showtime Countdown"
                 PersonaGifPurpose.WAKE_GREETING -> "${plugin.displayName} Stage Wake"
                 PersonaGifPurpose.CELEBRATION_DONE -> "Standing Ovation!"
                 else -> "${plugin.displayName} Stage Check-In"
             }
-        val body = intent.getStringExtra(EXTRA_BODY)?.takeIf { it.isNotBlank() }
+        val body = if (hidden) preview.text else intent.getStringExtra(EXTRA_BODY)?.takeIf { it.isNotBlank() }
             ?: plugin.audio?.sampleCatchphrases?.firstOrNull()
             ?: plugin.uiCopy?.motto?.takeIf { it.isNotBlank() }
             ?: "Step into the spotlight and lock in your next move."
@@ -155,6 +159,7 @@ class FullScreenPersonaAlertActivity : ComponentActivity() {
     companion object {
         const val EXTRA_PURPOSE = "purpose"
         const val EXTRA_TITLE = "title"
+        const val EXTRA_SENSITIVE = "sensitive"
         const val EXTRA_BODY = "body"
 
         fun intent(context: Context, purpose: PersonaGifPurpose, title: String, body: String): Intent =

@@ -90,7 +90,7 @@ object PrivacyPolicy {
     )
 
     private val HEALTH_WORDS = Regex(
-        """(?i)\b(?:doctor|dentist|clinic|hospital|medicine|medication|meds|pill|pills|tablet|tablets|dose|dosage|prescription|rx|blood\s*test|lab\s*result|mri|x-?ray|scan|biopsy|surgery|therapy|therapist|psychiatrist|psychologist|counseling|counselling|symptom|symptoms|fever|pain|infection|bp|blood\s*pressure|diabetes|insulin|cholesterol|thyroid|asthma|allergy|period|pregnant|pregnancy|vaccine|check-?up|dr\.)\b""",
+        """(?i)\b(?:doctor|dentist|clinic|hospital|medicine|medication|meds|pill|pills|tablet|tablets|dose|dosage|prescription|rx|blood\s*test|lab\s*result|mri|x-?ray|scan|biopsy|surgery|therapy|therapist|psychiatrist|psychologist|counseling|counselling|symptom|symptoms|fever|pain|infection|bp|blood\s*pressure|diabetes|insulin|cholesterol|thyroid|asthma|allergy|period|pregnant|pregnancy|vaccine|check-?up)\b|\bdr\.""",
     )
 
     private val FAMILY_WORDS = Regex(

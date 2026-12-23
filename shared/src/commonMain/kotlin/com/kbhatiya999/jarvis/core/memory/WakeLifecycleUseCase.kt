@@ -548,6 +548,7 @@ internal class WakeLifecycleUseCase(
                 proactive = true,
                 voiceOk = voiceOk,
                 notifyText = if (isPrivate && !voiceOk) PrivacyPolicy.PRIVATE_VOICE_NOTICE else null,
+                sensitive = isPrivate,
                 aboutId = about ?: talkTag,
                 tag = talkTag,
             )
@@ -800,8 +801,10 @@ internal class WakeLifecycleUseCase(
                 ActiveMode.CANNOT_DROP -> {}
                 else -> {
                     chats.note(Message.JARVIS, o.fallbackText)
-                    proactiveHost()?.offerTalk(o.fallbackText, o.notifyText ?: o.fallbackText)
-                        ?: notify(o.fallbackTitle, o.notifyText ?: o.fallbackText)
+                    proactiveHost()?.let { host ->
+                        val shown = o.notifyText ?: o.fallbackText
+                        if (o.sensitive) host.offerPrivateTalk(o.fallbackText, shown, null) else host.offerTalk(o.fallbackText, shown)
+                    } ?: notify(o.fallbackTitle, o.notifyText ?: o.fallbackText)
                 }
             }
             JarvisLog.i("Wake", "timed reminder interrupted by audio focus: reverted SAID and fell back (${ifCannotSpeak()})")
@@ -877,8 +880,10 @@ internal class WakeLifecycleUseCase(
                 settings.waitingRaised = emptySet() // shown as a notification: the mark stays
                 chats.note(Message.JARVIS, o.fallbackText)
                 val openScreen = if (isMorningTalk(o)) Screens.DAY_PLAN else null
-                proactiveHost()?.offerTalk(o.fallbackText, o.notifyText ?: o.fallbackText, openScreen)
-                    ?: notify(o.fallbackTitle, o.notifyText ?: o.fallbackText)
+                proactiveHost()?.let { host ->
+                    val shown = o.notifyText ?: o.fallbackText
+                    if (o.sensitive) host.offerPrivateTalk(o.fallbackText, shown, openScreen) else host.offerTalk(o.fallbackText, shown, openScreen)
+                } ?: notify(o.fallbackTitle, o.notifyText ?: o.fallbackText)
                 if (isMorningTalk(o)) {
                     settings.morningDay = c.localDate(t)
                     settings.morningPendingUntil = 0L
