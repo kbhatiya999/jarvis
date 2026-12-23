@@ -119,3 +119,8 @@ States: **open**, **fixed** (give the commit), **recorded** (noted as not done, 
 | 77 | [T87](todos.md#t87), seen on the phone, build `59ffc67.dirty` | The sentence about what happens to what it hears stays on the first screen as a grey paragraph over the picture. Show it once at first run, or under Setup. | fixed (145/40.18, the commit carrying this line; compiled, not seen on the phone) |
 | 78 | [T76b](todos.md#t76b), seen on the phone, build `59ffc67.dirty` | The second circle reads "Always", cut off from "Always listening". | fixed (145/40.18, the commit carrying this line; compiled, not seen on the phone) |
 | 79 | [T86](todos.md#t86), seen on the phone, build `59ffc67.dirty` | Plain text lines over the coach picture are hard to read, above all "1 note to sort". Give them a backing. | fixed (145/40.18, the commit carrying this line; compiled, not seen on the phone) |
+| 80 | [T78b](todos.md#t78b), `human` on the phone | "Waiting for … and 3 more" opens the whole to-do list. It should open only what is waited for. | open |
+| 81 | [T78c](todos.md#t78c), `human` on the phone | Too many ways to talk on one screen: "Tap the orb", "Say or type here", "Talk" and the round buttons. One. | open |
+| 82 | [T80](todos.md#t80), `human` on the phone | The Today screen still leads with "Nothing fixed", a sync-paused line with version numbers and "Queue". Lead with the person's things; no versions. | open |
+| 83 | [T84](todos.md#t84), `human` on the phone | "More" opens about twelve bubbles beside the menu and repeats settings. | open |
+| 84 | [T77](todos.md#t77), `human` on the phone | "1 more" hides the hand-over card under an unclear name, and the bare count of things on the list tires the person. | open |
