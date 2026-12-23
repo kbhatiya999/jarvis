@@ -1,6 +1,7 @@
 package com.kbhatiya999.jarvis.living
 
 import com.kbhatiya999.jarvis.core.Jarvis
+import com.kbhatiya999.jarvis.core.memory.Contract
 import com.kbhatiya999.jarvis.core.memory.TrayContext
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
 
@@ -76,6 +77,7 @@ interface V2Actions {
     fun clarify(itemId: String, title: String, how: Clarified): Outcome
     fun setTickler(id: String, dateIso: String?): Outcome
     fun setFocus(projectId: String, on: Boolean): Outcome
+    suspend fun addProjectNextAction(projectId: String, projectTitle: String, title: String): Outcome
     /** The date comes off and the item becomes a next action in Engage. */
     fun unschedule(id: String): Outcome
     /** Queued for Gemini; Archive for a project goes through [completeAndExtract]. */
@@ -126,6 +128,7 @@ object V2StandIn : V2Reads, V2Actions {
     override fun clarify(itemId: String, title: String, how: Clarified) = Outcome.SAVED_WILL_SYNC
     override fun setTickler(id: String, dateIso: String?) = Outcome.SAVED_WILL_SYNC
     override fun setFocus(projectId: String, on: Boolean) = Outcome.SAVED_WILL_SYNC
+    override suspend fun addProjectNextAction(projectId: String, projectTitle: String, title: String) = Outcome.SAVED_WILL_SYNC
     override fun unschedule(id: String) = Outcome.SAVED_WILL_SYNC
     override fun moveTo(id: String, to: Pillar) = Outcome.QUEUED_FOR_GEMINI
     override fun completeAndExtract(projectId: String, keep: Map<String, String>) = Outcome.QUEUED_FOR_GEMINI
@@ -264,6 +267,25 @@ class V2Phone(private val jarvis: Jarvis) : V2Reads, V2Actions {
     }
     override fun setTickler(id: String, dateIso: String?) = result(true).also { tray.setTickler(id, titleOf(id), dateIso) }
     override fun setFocus(projectId: String, on: Boolean) = result(true).also { tray.setFocus(projectId, titleOf(projectId), on) }
+    override suspend fun addProjectNextAction(projectId: String, projectTitle: String, title: String): Outcome {
+        val clean = title.trim()
+        if (clean.isEmpty()) return Outcome.APPLIED
+        val wall = jarvis.memory.wall
+        val supportsAddTask = Contract.supports(tray.currentWorkingSet()?.handshake, Contract.F_ITEM_CODES)
+        val hasItem = jarvis.app.items.itemDetail(projectId) != null
+        val canDirect = tray.livingCanWriteDirect()
+        val canUseAddTask = hasItem && (if (wall) supportsAddTask else canDirect)
+        if (!canUseAddTask) {
+            jarvis.memory.livingCapture("$projectTitle: next action: $clean")
+            return Outcome.KEPT_NOT_ADDED
+        }
+        val res = jarvis.app.items.addProjectNextAction(projectId, clean)
+        if (!res.ok) {
+            jarvis.memory.livingCapture("$projectTitle: next action: $clean")
+            return Outcome.KEPT_NOT_ADDED
+        }
+        return if (!wall && canDirect) Outcome.APPLIED else Outcome.SAVED_WILL_SYNC
+    }
     override fun unschedule(id: String) = result(true).also { tray.unschedule(id, titleOf(id)) }
     override fun moveTo(id: String, to: Pillar): Outcome {
         val e = cat().firstOrNull { it.id == id }

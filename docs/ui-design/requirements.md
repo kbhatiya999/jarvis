@@ -41,7 +41,7 @@ on the line until it buzzes and drag to move it; two fingers on the line pinch t
 leave it, and Settings can put it back. Taps and drags across the line still reach the screen. Every step ticks. Down is always back, never "up a level"; altitude links (Project →
 Area → Goal) are taps on the item. **Lists (92/2.1):** rest on a place with a list (`›`) and the list takes over above the orb; up
 scrubs it: contexts under Engage › Next, H5–H1 under Reflect › Horizons, recently opened folders under each PARA pillar.
-**Reflect** holds Weekly review, Projects (every active project flat: ★ focus, Stalled with "+ Next action", Add note makes the PARA
+**Reflect** holds Weekly review, Projects (every active project flat: ★ focus, Stalled with optional "+ Next action" — attaches to the project, or keeps the words with its name and says not yet added if the skill cannot attach it — Add note makes the PARA
 folder, filters at the bottom), Horizons, Someday, Day plan (anchors, free windows and fixed appointments; overlap warnings collapse to one tappable summary line, internal ids stay hidden, and routines have no Done buttons — those live in Engage › Checklists; 92/3.25) and Journal (92/2.3). **In-Tray** is forward only and "Do it now · under 2 min"
 comes first (92/2.2). **PARA** has one compact "Search all four, Archive included" row above the four-pillar pager (not floating beside the orb; 92/3.27). **Engage:** sideways walks the contexts; a row slid right is
 done, slid left gets a real place (Tickler, Someday, Waiting, Calendar), never a snooze (92/2.5). **Today** from 18:00 offers "Plan

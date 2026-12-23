@@ -59,6 +59,13 @@ To-do [T12](../design-v2/todos.md#t12).
 - **Not done:** not tried on a phone.
 - **Not compiled, not tested.**
 
+### 144/6.1 A next action stays with its project
+
+To-do [T32](../design-v2/todos.md#t32).
+- `V2Actions.addProjectNextAction` uses the existing add-task path; when that is not available the words are kept in the in-tray with the project's name and the screen says so.
+- **Not done:** T31, which this to-do follows, is not built; the voice side of 'done with no follow-up' was not checked; not tried.
+- **Not compiled, not tested.**
+
 ---
 
 ### Commits and to-dos

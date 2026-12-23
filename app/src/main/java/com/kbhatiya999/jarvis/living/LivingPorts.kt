@@ -218,8 +218,13 @@ data class ProjectDetail(
     val steps: kotlin.collections.List<StepRow>, val hurdles: kotlin.collections.List<HurdleRow>, val waiting: kotlin.collections.List<WaitingRow>,
 )
 
-/** What a write did, so no button pretends: done now, saved on the phone and syncing later, or sent to Gemini. */
-enum class Outcome(val words: String) { APPLIED("Done"), SAVED_WILL_SYNC("Saved, will sync"), QUEUED_FOR_GEMINI("Sent to Gemini") }
+/** What a write did, so no button pretends: done now, saved on the phone and syncing later, sent to Gemini, or kept unattached. */
+enum class Outcome(val words: String) {
+    APPLIED("Done"),
+    SAVED_WILL_SYNC("Saved, will sync"),
+    QUEUED_FOR_GEMINI("Sent to Gemini"),
+    KEPT_NOT_ADDED("Kept with the project's name, not yet added"),
+}
 
 interface LivingReads {
     fun calendarDay(dateIso: String): CalendarDaySnapshot

@@ -122,6 +122,7 @@ fun GtdChoicesSheet(id: String, title: String, host: LivingHost, onDone: () -> U
 fun ProjectsPane(host: LivingHost, modifier: Modifier = Modifier, embedded: Boolean = false) {
     val look = LocalLook.current
     val stamp = LocalDataStamp.current
+    val scope = rememberCoroutineScope()
     var tick by remember { mutableIntStateOf(0) }
     val all = remember(stamp, tick) { LivingV2.reads.projectIndex() }
     var show by remember { mutableStateOf("all") }
@@ -182,10 +183,14 @@ fun ProjectsPane(host: LivingHost, modifier: Modifier = Modifier, embedded: Bool
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { addAction = null },
             title = { Text(p.title) },
-            text = { Column { Text("The very next physical step. It goes to the In-Tray with the project's name, to file under it when you clarify."); LivingField(draft, { draft = it }, "Call the insurer for a quote") } },
+            text = { Column { Text("The very next physical step for this project."); LivingField(draft, { draft = it }, "Call the insurer for a quote") } },
             confirmButton = { LivingButton("Add", primary = true, tone = LivingTone.GO) {
-                if (draft.isNotBlank()) host.note(host.actions.capture("${p.title}: next action: ${draft.trim()}"))
-                addAction = null; tick++
+                val text = draft.trim()
+                addAction = null
+                if (text.isNotEmpty()) scope.launch {
+                    host.note(LivingV2.actions.addProjectNextAction(p.id, p.title, text))
+                    tick++
+                }
             } },
             dismissButton = { LivingButton("Cancel") { addAction = null } },
         )
