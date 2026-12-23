@@ -203,6 +203,7 @@ In order of harm. None waits for the redesign.
 - Do: notifications post full text, visible on the lock screen (checked, `AndroidProactive.kt` ~160); the spoken question path includes private
   items (`VoiceToolsUseCase.kt` `includePrivate = true`); cover nudges, reminders, briefs; private by default; amounts and health never repeated aloud.
 - Also: the "Missed: was due" notice (`MissedReminders.kt`) shows the item's text on a locked phone.
+- Also: coach nudges on the "speaking up" channel now stay in the shade during Payment mode (`144/1.2`).
 - Proof: locked phone, no headphones, each path; an important one can be told apart from an ordinary one at a glance. After: T3.
 
 <a id="t15"></a>
