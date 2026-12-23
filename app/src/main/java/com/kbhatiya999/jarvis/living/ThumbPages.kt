@@ -205,15 +205,26 @@ fun ProjectsPane(host: LivingHost, modifier: Modifier = Modifier, embedded: Bool
 fun SomedayPane(host: LivingHost, modifier: Modifier = Modifier, embedded: Boolean = false) {
     val look = LocalLook.current
     val stamp = LocalDataStamp.current
-    val items = remember(stamp) { host.reads.somedayItems() }
+    var tick by remember { mutableIntStateOf(0) }
+    val items = remember(stamp, tick) { host.reads.somedayItems() }
     Column(modifier.verticalScroll(rememberScrollState())) {
         if (!embedded) Text("Someday / Maybe", style = LivingType.title, color = look.text)
         Text("${items.size} incubating", style = LivingType.small, color = look.muted, modifier = Modifier.padding(bottom = 6.dp))
         if (items.isEmpty()) Text("Nothing incubating.", style = LivingType.body, color = look.muted)
         items.forEach { s ->
-            Column(Modifier.fillMaxWidth().hairline(look.line).clickable(role = Role.Button) { host.open(LivingRoute.Item(s.id)) }.padding(vertical = 10.dp)) {
-                Text(s.title, style = LivingType.body, color = look.text)
-                s.detail?.let { Text(it, style = LivingType.small, color = look.muted) }
+            Row(
+                Modifier.fillMaxWidth().hairline(look.line).padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(Modifier.weight(1f).clickable(role = Role.Button) { host.open(LivingRoute.Item(s.id)) }) {
+                    Text(s.title, style = LivingType.body, color = look.text)
+                    s.detail?.let { Text(it, style = LivingType.small, color = look.muted) }
+                }
+                LivingCompactButton("Drop") {
+                    host.note(host.actions.drop(s.id))
+                    tick++
+                }
             }
         }
         if (!embedded) Spacer(Modifier.height(PILL_ROOM))

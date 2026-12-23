@@ -391,7 +391,7 @@ internal class CardsUseCase(
     }
 
     /** 41/6.2 Non-dated active/waiting wants parked in BuJo Future Log / Someday-Maybe horizons (`future` or `month`). */
-    fun futureLog(): List<CatalogueEntry> = catalogueItems()
+    fun futureLog(): List<CatalogueEntry> = projectedCatalogue()
         .filter { !it.archived && it.status in listOf("active", "waiting") && "Goal" !in it.kinds && it.horizon in listOf("future", "month") && it.dueMs == null }
         .sortedBy { it.title.lowercase() }
 

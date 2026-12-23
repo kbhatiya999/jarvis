@@ -50,7 +50,7 @@ fun HorizonsPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
     val notes = remember(stamp, tick) { LivingV2.reads.horizonNotes() }
     val areas = remember(stamp, tick) { LivingV2.reads.areaReviews() }
     val projects = remember(stamp, tick) { LivingV2.reads.projectIndex() }
-    val someday = remember(stamp) { host.reads.somedayItems() }
+    val someday = remember(stamp, tick) { host.reads.somedayItems() }
     var open by remember { mutableStateOf(setOf<Int>()) }
     var editing by remember { mutableStateOf<Int?>(null) }
     var draft by remember { mutableStateOf("") }
@@ -129,7 +129,19 @@ fun HorizonsPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
         }
         section("Someday / Maybe", openSomeday, { openSomeday = !openSomeday }) {
             if (someday.isEmpty()) Text("Nothing incubating.", style = LivingType.small, color = look.muted)
-            someday.forEach { s -> Text(s.title, style = LivingType.body, color = look.text, modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { host.open(LivingRoute.Item(s.id)) }) }
+            someday.forEach { s ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(s.title, style = LivingType.body, color = look.text, modifier = Modifier.weight(1f).clickable(role = Role.Button) { host.open(LivingRoute.Item(s.id)) })
+                    LivingCompactButton("Drop") {
+                        host.note(host.actions.drop(s.id))
+                        tick++
+                    }
+                }
+            }
             LivingCompactButton("Journal") { host.open(LivingRoute.Journal) }
         }
     }

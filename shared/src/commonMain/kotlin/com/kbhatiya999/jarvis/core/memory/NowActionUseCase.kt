@@ -314,8 +314,20 @@ internal class NowActionUseCase(
         val msg = "Put in Future log (horizon 'future', no date): $clean"
         scope().launch {
             val id = capture(msg, Source.VOICE, true)
+            changes.add(
+                PhoneChange(
+                    SaidWords.newId(),
+                    now(),
+                    ChangeKind.NOTE,
+                    ChangeTarget(null, "future_log", clean.take(120)),
+                    mapOf(PhoneChange.TEXT to msg),
+                    msg,
+                    "voice",
+                ),
+            )
             addToTray(msg, Source.VOICE, "future log", listOf("parked without fake dates"), id)
-            done("Kept on your phone for the Future log, not filed yet: “${clean.take(80)}”.")
+            recomputeView()
+            done("Kept in Someday / Maybe on your phone: “${clean.take(80)}”.")
         }
     }
 

@@ -183,6 +183,10 @@ fun ReviewPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
                         LivingButtons {
                             LivingButton("+ Active") { run { review.setHorizon(e.id, "today").text } }
                             LivingButton("→ Week") { run { review.setHorizon(e.id, "week").text } }
+                            LivingButton("Drop") {
+                                host.note(host.actions.drop(e.id))
+                                tick++
+                            }
                         }
                     }
                 }

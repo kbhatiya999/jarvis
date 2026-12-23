@@ -34,3 +34,9 @@ no phone step and remove nothing. Android and shared only. No tests, installs or
 [T19](../design-v2/todos.md#t19). items deferred to a later day leave Next until then and stay on Calendar; a due tickler returns to the in-tray even if already filed.
 - **Not done:** the reminder card's Snooze is untouched (T3.9); not tried.
 - **Not compiled when committed, not tested.**
+
+### 145/7.1 'Someday' stays someday, and can be dropped
+
+[T25](../design-v2/todos.md#t25). a spoken someday item goes to the Someday list, not the in-tray, and each someday row has Drop.
+- **Not done:** not tried.
+- **Not compiled when committed, not tested.**

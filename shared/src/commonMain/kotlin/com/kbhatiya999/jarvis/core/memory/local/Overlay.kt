@@ -1108,21 +1108,23 @@ object Overlay {
                     ChangeKind.RAISED -> id?.let { without(it, c.at + RAISED_GRACE_MS) }
                     ChangeKind.JOURNAL -> if (c.target.visibility != "vault") { unsortedJournal++; lastJournal = maxOf(lastJournal ?: 0L, c.at) }
                     ChangeKind.NOTE -> {
-                        unsortedInbox++
-                        val noteTitle = c.values[PhoneChange.TEXT]?.trim()?.takeIf { it.isNotEmpty() }
-                        if (PhoneChange.OP !in c.values && c.target.id == null && noteTitle != null) {
-                            val entryId = ChangeTarget.phoneIdFor(c.id)
-                            if (inbox.none { it.str("id") == entryId }) {
-                                inbox = listOf(
-                                    JsonObject(
-                                        mapOf(
-                                            "id" to JsonPrimitive(entryId),
-                                            "title" to JsonPrimitive(noteTitle),
-                                            "vis" to JsonPrimitive(c.target.visibility),
-                                            "created_ms" to JsonPrimitive(c.at),
+                        if (c.target.kind != "future_log") {
+                            unsortedInbox++
+                            val noteTitle = c.values[PhoneChange.TEXT]?.trim()?.takeIf { it.isNotEmpty() }
+                            if (PhoneChange.OP !in c.values && c.target.id == null && noteTitle != null) {
+                                val entryId = ChangeTarget.phoneIdFor(c.id)
+                                if (inbox.none { it.str("id") == entryId }) {
+                                    inbox = listOf(
+                                        JsonObject(
+                                            mapOf(
+                                                "id" to JsonPrimitive(entryId),
+                                                "title" to JsonPrimitive(noteTitle),
+                                                "vis" to JsonPrimitive(c.target.visibility),
+                                                "created_ms" to JsonPrimitive(c.at),
+                                            ),
                                         ),
-                                    ),
-                                ) + inbox
+                                    ) + inbox
+                                }
                             }
                         }
                     }
@@ -1365,6 +1367,25 @@ object Overlay {
                                 fit = "anywhere",
                             )
                         }
+                    }
+                }
+                ChangeKind.NOTE -> if (c.target.id == null && c.target.kind == "future_log") {
+                    val synthId = ChangeTarget.phoneIdFor(c.id)
+                    val title = c.target.title.trim().takeIf { it.isNotEmpty() }
+                        ?: c.values[PhoneChange.TEXT]?.trim()?.takeIf { it.isNotEmpty() }
+                    if (title != null && synthId !in catState) {
+                        catState[synthId] = CatalogueEntry(
+                            id = synthId,
+                            kinds = listOf("Task"),
+                            title = title,
+                            home = null,
+                            status = "active",
+                            visibility = c.target.visibility,
+                            createdMs = c.at,
+                            dueKind = "none",
+                            horizon = "future",
+                            fit = "anywhere",
+                        )
                     }
                 }
                 else -> {}

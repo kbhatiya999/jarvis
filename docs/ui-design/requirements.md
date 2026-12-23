@@ -170,7 +170,7 @@ Current commitments only. **Someday never appears here.** Items put off to a fut
   no folder offers **Add note** / **Add link**, which creates it. **Stalled** = no next action, no waiting-for and no coming calendar entry, worked out live from those lists; its reason
   reads "No next action, waiting, or date". An
   optional **Focus** star; Jarvis coaches toward at most 8 focused projects, nothing blocks a ninth.
-- **Someday:** uncommitted ideas, title and thought only. A paused project with material goes to PARA Archive instead (it may be linked
+- **Someday:** uncommitted ideas, title and thought only, kept quietly out of the inbox. Each item offers a one-tap **Drop** (no removal yes: it moves to Archive). A paused project with material goes to PARA Archive instead (it may be linked
   here for the review).
 
 ## 8. In-Tray (GTD · Capture and clarify), full screen
