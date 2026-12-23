@@ -13,6 +13,7 @@ import com.kbhatiya999.jarvis.core.agent.Agent
 import com.kbhatiya999.jarvis.core.agent.AgentClock
 import com.kbhatiya999.jarvis.core.agent.Output
 import com.kbhatiya999.jarvis.core.agent.Scheduler
+import com.kbhatiya999.jarvis.core.agent.TimedReminders
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -32,6 +33,7 @@ object AgentAndroid {
         agent.clock = PhoneClock
         agent.scheduler = AlarmScheduler(app)
         agent.output = Output { outcome -> ActiveModeService.speak(outcome) || (outcome.proactive && startTalkFromBackground(app, outcome)) }
+        agent.timedReminders.onMissed = { r -> MissedReminders.show(app, TimedReminders.timerId(r.id), r.text, r.at) } // 144/1.1, before rearm
         if (!armed && !deferRearm) {
             armed = true
             agent.rearm()
@@ -171,9 +173,10 @@ class AgentAlarmReceiver : BroadcastReceiver() {
 /** Reboot, app update, clock or time-zone change: Android dropped or shifted our alarms, so set them again. */
 class AgentRearmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (AndroidPlatform.denied(Capability.NOTIFY, context) != null) return // 115/1.1 blocked by active mode
+        // 144/1.1 setting alarms posts nothing, so it happens in Payment mode too: what comes due there is held, not lost
         JarvisLog.i("Agent", "re-arming after ${intent.action?.substringAfterLast('.')}")
         CalendarAlarms.rearm(context)
+        PaymentSwitch.rearmTimer(context)
         val wasArmed = AgentAndroid.isArmed
         val agent = AndroidPlatform.jarvis(context).agent
         if (wasArmed) agent.rearm()

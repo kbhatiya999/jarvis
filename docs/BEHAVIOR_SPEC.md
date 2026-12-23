@@ -163,6 +163,12 @@ These override anything above about unprompted talks.
   none in quiet hours, none for the person's own edits.
 - The strip offers the first next action not passed over. **Start** puts it in today's focus. The third **Not this** asks smaller, blocked or drop.
 
+## Missed reminders (`144/1.1`)
+
+- A reminder, appointment or hard deadline that could not ring is shown as **Missed**, with when it was due. It is never spoken late and never dropped in silence.
+- In Payment mode a due item is held, not fired; when the mode ends it shows as missed. Alarms are still set in Payment mode, including after a restart, and the mode's own timer is set again too.
+- After a restart or an update: up to 15 minutes late still rings; older than that shows as missed. Alarms are set only after the first unlock.
+
 ## Reminder card (`112/1.1`)
 
 A reminder notice also shows a card over the app in use, with one stored persona combo; combos take turns. No card in Payment mode, on a

@@ -171,6 +171,9 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
             AppLog.init(context)
             return Jarvis.setUp(AndroidPlatform(context.applicationContext)).also {
                 it.languageCode = AppLog.languageCode()
+                // 144/1.1 read the setting itself: watchPayment below has not run yet when attach re-arms
+                val settings = it.memory.settings
+                it.agent.held = { settings.paymentMode }
                 AgentAndroid.attach(context, it.agent)
                 if (it.memory.handOffHost == null) it.memory.handOffHost = GeminiHandOff(context.applicationContext, { it.memory.settings.webEmail() }, { true }, { origin, id -> it.memory.admit(origin, id).interrupts })
                 if (it.memory.proactiveHost == null) it.memory.proactiveHost = AndroidProactive(context.applicationContext)

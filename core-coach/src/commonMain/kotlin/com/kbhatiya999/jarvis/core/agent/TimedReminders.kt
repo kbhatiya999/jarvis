@@ -28,6 +28,9 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
     /** 30/3.2 Called when a timer is about to say its reminder: the memory records it in its ledger of what was raised (the timer is the person's own and is never refused). */
     var onSaid: ((Reminder) -> Unit)? = null
 
+    /** 144/1.1 A reminder came due while the phone was off or held: the platform says so. */
+    var onMissed: ((Reminder) -> Unit)? = null
+
     override val name = "timed reminders"
 
     /** Sets a reminder for [whenLocal] ("2026-11-18T18:00", the user's time). Returns it, or an error message. */
@@ -149,7 +152,9 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
 
     override fun missed(id: String, at: Long): Boolean {
         val rid = id.removePrefix(PREFIX)
+        val gone = items.value.firstOrNull { it.id == rid && it.status == Status.PENDING }
         save(items.value.map { if (it.id == rid && it.status == Status.PENDING) it.copy(status = Status.MISSED) else it })
+        gone?.let { onMissed?.invoke(it) }
         return false // the user set it: they should hear it was missed
     }
 

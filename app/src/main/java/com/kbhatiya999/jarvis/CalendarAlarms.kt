@@ -8,6 +8,7 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import com.kbhatiya999.jarvis.core.Capability
 import com.kbhatiya999.jarvis.core.JarvisLog
+import com.kbhatiya999.jarvis.core.agent.Agent
 import com.kbhatiya999.jarvis.living.LivingPhoneData
 import com.kbhatiya999.jarvis.core.memory.RoutineSchedule
 import kotlinx.coroutines.CancellationException
@@ -34,7 +35,9 @@ object CalendarAlarms {
     const val PREFIX = "cal:"
     private const val DAYS = 14
     private const val STORE = "calendar_alarms"
-    private const val CHANNEL = "jarvis_calendar"
+    private const val META = "calendar_alarms_meta"
+    private const val TRACKS_FIRED = "tracks_fired"
+    const val CHANNEL = "jarvis_calendar"
     /** A deadline with only a date is kept as the last minute of that day: it is said in the morning instead. */
     private val DATE_ONLY: LocalTime = LocalTime.of(23, 59)
     private val MORNING: LocalTime = LocalTime.of(9, 0)
@@ -100,10 +103,14 @@ object CalendarAlarms {
                 add(wanted, Alarm("$PREFIX${d.id}:$at", at, d.title, "Hard deadline today"), now)
             }
         }
+        reportMissed(context, Agent.LATE_GRACE_MS)
         val store = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
         val scheduler = AlarmScheduler(context)
-        (store.all.keys - wanted.keys).forEach(scheduler::cancel)
-        val edit = store.edit().clear()
+        // 144/1.1 an entry whose time just passed may still be on its way: it stays until it fires or counts as missed
+        val gone = store.all.filter { (id, v) -> id !in wanted && (atOf(v) ?: 0L) > System.currentTimeMillis() }.keys
+        gone.forEach(scheduler::cancel)
+        val edit = store.edit()
+        gone.forEach { edit.remove(it) }
         for (a in wanted.values) {
             scheduler.schedule(a.id, a.atMs, "")
             edit.putString(a.id, "${a.atMs}\n${a.text}\n${a.title}")
@@ -122,7 +129,8 @@ object CalendarAlarms {
         val parts = saved.split('\n', limit = 3)
         if (parts.size != 3) return
         val nm = context.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Appointments and deadlines", NotificationManager.IMPORTANCE_HIGH))
+        atOf(saved)?.let { val late = System.currentTimeMillis() - it; if (late > 60_000) JarvisLog.w("CalendarAlarms", "$id fired ${late / 60_000} min late") }
+        channel(nm)
         val open = PendingIntent.getActivity(context, 3, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
@@ -133,16 +141,42 @@ object CalendarAlarms {
             .build()
         nm.notify(id.hashCode(), notification)
         ReminderCard.show(context, parts[2], parts[1]) // 112/1.1
+        context.getSharedPreferences(STORE, Context.MODE_PRIVATE).edit().remove(id).apply() // 144/1.1 said: not missed
+    }
+
+    fun channel(nm: NotificationManager) =
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Appointments and deadlines", NotificationManager.IMPORTANCE_HIGH))
+
+    private fun atOf(saved: Any?): Long? = (saved as? String)?.substringBefore('\n')?.toLongOrNull()
+
+    /** 144/1.1 Saved alarms more than [graceMs] past that never fired (phone off, Payment mode): say so once. */
+    fun reportMissed(context: Context, graceMs: Long) {
+        if (AndroidPlatform.denied(Capability.NOTIFY, context) != null) return // held: reported when the mode ends
+        val store = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+        val meta = context.getSharedPreferences(META, Context.MODE_PRIVATE)
+        // Before this version a fired alarm stayed saved, so the first pass drops the past ones without a word.
+        val trusted = meta.getBoolean(TRACKS_FIRED, false)
+        val limit = System.currentTimeMillis() - graceMs
+        val edit = store.edit()
+        for ((id, v) in store.all) {
+            val at = atOf(v) ?: continue
+            if (at > limit) continue
+            val parts = (v as String).split('\n', limit = 3)
+            if (trusted && parts.size == 3) MissedReminders.show(context, id, parts[2], at)
+            edit.remove(id)
+        }
+        edit.apply()
+        if (!trusted) meta.edit().putBoolean(TRACKS_FIRED, true).apply()
     }
 
     /** After a restart or a clock change Android has dropped the alarms: set the saved ones again. */
     fun rearm(context: Context) {
-        if (AndroidPlatform.denied(Capability.NOTIFY, context) != null) return // 115/1.1 blocked by active mode
-        val now = System.currentTimeMillis()
+        reportMissed(context, Agent.LATE_GRACE_MS) // 144/1.1
         val scheduler = AlarmScheduler(context)
+        // one that is only a little late is set too, and so fires at once; in Payment mode [fire] leaves it saved
         context.getSharedPreferences(STORE, Context.MODE_PRIVATE).all.forEach { (id, v) ->
-            val at = (v as? String)?.substringBefore('\n')?.toLongOrNull() ?: return@forEach
-            if (at > now) scheduler.schedule(id, at, "")
+            val at = atOf(v) ?: return@forEach
+            if (at > System.currentTimeMillis() - Agent.LATE_GRACE_MS) scheduler.schedule(id, at, "")
         }
     }
 }

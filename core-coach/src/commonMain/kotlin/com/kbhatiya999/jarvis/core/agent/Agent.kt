@@ -46,6 +46,9 @@ class Agent constructor(private val platform: Platform, val scope: CoroutineScop
         onDecision?.invoke(text)
     }
 
+    /** 144/1.1 True while nothing may be posted (Payment mode): a timer that comes due is kept, not fired into a blocked notification. */
+    var held: () -> Boolean = { false }
+
     private val store = platform.store("agent")
     private val features = mutableListOf<Feature>()
 
@@ -79,6 +82,7 @@ class Agent constructor(private val platform: Platform, val scope: CoroutineScop
 
     /** The platform's alarm for [id] went off. Returns the work it started (the platform may wait for it), or null. */
     fun onAlarm(id: String): Job? {
+        if (held()) return null // 144/1.1
         val p = pending().firstOrNull { it.id == id } ?: run { journal("alarm $id: not pending (cancelled or done)"); return null }
         savePending(pending().filterNot { it.id == id })
         return fire(Trigger.Timer(key = "${p.id}@${p.at}", id = p.id, payload = p.payload, scheduledAt = p.at))
@@ -92,17 +96,22 @@ class Agent constructor(private val platform: Platform, val scope: CoroutineScop
         val t = now
         val all = pending()
         all.filter { it.at > t }.forEach { scheduler?.schedule(it.id, it.at, it.payload) }
-        val due = all.filter { it.at <= t }
-        due.forEach { p ->
-            if (t - p.at <= LATE_GRACE_MS) onAlarm(p.id)
-            else {
-                savePending(pending().filterNot { it.id == p.id })
-                // A feature that re-plans by itself (the memory's wake-ups) handles it quietly; anything else is reported.
-                val quiet = features.firstOrNull { it.owns(p.id) }?.missed(p.id, p.at) ?: false
-                if (!quiet) decision("Missed something due ${clock.describe(p.at)}: the phone was off")
-            }
-        }
+        val due = if (held()) emptyList() else all.filter { it.at <= t }
+        due.forEach { p -> if (t - p.at <= LATE_GRACE_MS) onAlarm(p.id) else miss(p) }
         journal("rearmed ${all.size - due.size} timer(s)")
+    }
+
+    /** 144/1.1 After a hold ends: what came due meanwhile is reported as missed, never spoken late. */
+    fun dropDueAsMissed() {
+        val t = now
+        pending().filter { it.at <= t }.forEach(::miss)
+    }
+
+    private fun miss(p: Pending) {
+        savePending(pending().filterNot { it.id == p.id })
+        // A feature that re-plans by itself (the memory's wake-ups) handles it quietly; anything else is reported.
+        val quiet = features.firstOrNull { it.owns(p.id) }?.missed(p.id, p.at) ?: false
+        if (!quiet) decision("Missed something due ${clock.describe(p.at)}")
     }
 
     /** Timers waiting to fire, soonest first. */

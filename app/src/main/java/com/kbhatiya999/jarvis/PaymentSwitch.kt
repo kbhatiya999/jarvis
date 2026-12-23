@@ -63,6 +63,7 @@ internal object PaymentSwitch {
         schedule(app, 0L)
         val nm = app.getSystemService(NotificationManager::class.java)
         nm.cancel(NOTICE_ID); nm.cancel(OVER_ID)
+        MissedReminders.afterPayment(app) // 144/1.1
         return if (restore) restoreListening(app) else PaymentMode.Restore(ListenMode.OFF, emptyList())
     }
 
@@ -90,6 +91,15 @@ internal object PaymentSwitch {
         val b = base(app, "Payment mode is over").setContentText(if (saved == ListenMode.OFF) "Jarvis is back." else "Want me back?").setAutoCancel(true)
         if (saved != ListenMode.OFF) b.addAction(0, "Turn back on", action(app, ACTION_BACK_ON))
         app.getSystemService(NotificationManager::class.java).notify(OVER_ID, b.build())
+        MissedReminders.afterPayment(app) // 144/1.1
+    }
+
+    /** 144/1.1 A restart drops the Payment mode timer too: set it again, or end the mode if it ran out meanwhile. */
+    fun rearmTimer(context: Context) {
+        val app = context.applicationContext
+        val s = AndroidPlatform.jarvis(app).memory.settings
+        if (!s.paymentMode || s.paymentUntilMs <= 0) return
+        if (PaymentMode.expired(s.paymentMode, s.paymentUntilMs, System.currentTimeMillis())) timerEnded(app) else schedule(app, s.paymentUntilMs)
     }
 
     /** "Yes" to "Want me back?". */

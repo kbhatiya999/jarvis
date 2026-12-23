@@ -182,6 +182,14 @@ fun PermissionsScreen(vm: JarvisViewModel) {
                 on = status.batteryUnrestricted,
                 onClick = { openBatterySettings(context) },
             )
+            if (needsAutostart) {
+                PermissionRow(
+                    title = "Start after restart",
+                    detail = "This phone's maker can stop apps after a restart. Allow autostart for Jarvis, or reminders may not ring",
+                    on = false,
+                    onClick = { openAppDetails(context) },
+                )
+            }
             PermissionRow(
                 title = "Notification access",
                 detail = "Lets the Hey Google routine notification wake Jarvis",
@@ -229,3 +237,6 @@ private fun PermissionRow(title: String, detail: String, on: Boolean, last: Bool
         Chip(if (on) "On" else "Off", if (on) ChipKind.Ok else ChipKind.Warn)
     }
 }
+
+/** 144/1.1 Makers known to block apps from starting after a restart. There is no API to read the switch, so the row never shows as on. */
+private val needsAutostart = Build.MANUFACTURER.lowercase() in setOf("xiaomi", "redmi", "poco", "oppo", "vivo", "realme", "oneplus", "huawei", "honor")
