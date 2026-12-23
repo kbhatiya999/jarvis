@@ -214,6 +214,7 @@ interface HandoverFacade {
     suspend fun handOffBacklog(target: GeminiTarget = GeminiTarget.DEFAULT, interactive: Boolean = true, copyOnly: Boolean = false, autoReturn: Boolean = false): String
     fun isQueued(text: String): Boolean
     fun reconnectJarvisMemory(): String
+    fun answerInGemini(): String
     fun refreshBasicsFromGemini(target: GeminiTarget = GeminiTarget.DEFAULT, open: Boolean = true): String
     suspend fun refreshWorkingSet(): WorkingSet?
     fun sortInGemini(open: Boolean = true): String

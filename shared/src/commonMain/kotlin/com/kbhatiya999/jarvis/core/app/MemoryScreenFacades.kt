@@ -235,6 +235,7 @@ internal class MemoryHandoverFacade(private val memory: Memory) : HandoverFacade
         memory.handOffBacklog(target, interactive, copyOnly, autoReturn)
     override fun isQueued(text: String): Boolean = memory.isQueued(text)
     override fun reconnectJarvisMemory(): String = memory.reconnectJarvisMemory()
+    override fun answerInGemini(): String = memory.answerInGemini()
     override fun refreshBasicsFromGemini(target: GeminiTarget, open: Boolean): String = memory.refreshBasicsFromGemini(target, open)
     override suspend fun refreshWorkingSet(): WorkingSet? = memory.refreshWorkingSet()
     override fun sortInGemini(open: Boolean): String = memory.sortInGemini(open)

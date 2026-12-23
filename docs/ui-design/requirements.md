@@ -251,6 +251,12 @@ An out-of-date Gemini skill has one next step, on Hand over and on the Skill scr
 **Turn it on** first when accessibility is off. After the tap it says Gemini was asked and has not confirmed yet, with **Try again**. Once
 Gemini confirms it says **Done** once. No text says "open Sync", and no warning sends you to a screen that sends you back.
 
+### 9f. "Answer" shows the questions (`145/40.2`, T75)
+
+Hand over lists what waits for an answer at the top, one at a time ("Question 1 of 2"): **Answer in Gemini**, **Take it back** where the
+change can be withdrawn, and **Not sure**, which changes nothing and shows the next. The count on the first screen is the length of this list.
+The phone does not hold Gemini's question for a talk, so that one says what you had said. A private item is not named.
+
 ### 10a. Full-screen persona media (owner, 2026-12-14; not built yet, the code must leave room for it)
 
 - **Every persona, Default Jarvis included, can fill the whole screen** behind the work with its own moving media: video, animated GIF

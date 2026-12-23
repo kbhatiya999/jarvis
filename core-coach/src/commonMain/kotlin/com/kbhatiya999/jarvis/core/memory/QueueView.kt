@@ -67,6 +67,9 @@ object QueueView {
         val age: String = "",
     )
 
+    /** T75 One thing that waits for the person's answer. [takeBackId] is the change that can be withdrawn instead, when there is one. */
+    data class Question(val id: String, val title: String, val detail: String? = null, val takeBackId: String? = null)
+
     data class View(
         val entries: List<Entry>,
         val splitNotice: String? = null,
@@ -82,6 +85,8 @@ object QueueView {
         val authIssues: List<AuthIssue> = emptyList(),
         /** 140/1.1 Held talks with `PROPOSED` changes waiting for on-phone review. */
         val reviewTalks: List<ReviewTalk> = emptyList(),
+        /** T75 What is waiting for an answer; [needsAskingCount] is its size. */
+        val questions: List<Question> = emptyList(),
     ) {
         /** The number queued for Gemini: the card's talks + the phone's changes + requests. */
         val count: Int get() = entries.sumOf { it.n }

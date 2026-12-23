@@ -808,6 +808,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t75"></a>
 **T75 · "Answer" shows the question** · M · F2
+- Status: built and compiled, not tested or tried (145/40.2).
 - Human: yes, with catch: "one at a time, I tap an answer, and I can say not sure"
 - Also: one question on screen, tap answers, and "Not sure", which changes nothing and keeps the question for later.
 - **You notice:** you see the questions and can answer them.

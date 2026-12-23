@@ -127,6 +127,32 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
             }
         }
 
+        // T75 one question at a time; "Not sure" changes nothing and moves it to the back
+        var skipped by remember { mutableStateOf(0) }
+        var asked by remember { mutableStateOf<String?>(null) }
+        if (view.questions.isNotEmpty()) {
+            val at = skipped % view.questions.size
+            val q = view.questions[at]
+            LivingCard {
+                Text("Question ${at + 1} of ${view.questions.size}", style = LivingType.small, color = look.accent)
+                Text(q.title, style = LivingType.body, color = look.text, modifier = Modifier.padding(top = 6.dp))
+                q.detail?.let { Text(it, style = LivingType.small, color = look.muted) }
+                asked?.let { Text(it, style = LivingType.small, color = look.muted) }
+                LivingButtons {
+                    LivingButton("Answer in Gemini", primary = true) { asked = handover.answerInGemini() }
+                    q.takeBackId?.let { id ->
+                        LivingButton("Take it back") {
+                            scope.launch {
+                                handover.withdrawChange(id)
+                                host.note(Outcome.APPLIED)
+                            }
+                        }
+                    }
+                    LivingButton("Not sure") { skipped++; asked = null }
+                }
+            }
+        }
+
         if (view.reviewTalks.isNotEmpty()) {
             LivingCard {
                 Text(

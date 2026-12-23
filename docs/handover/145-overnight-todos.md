@@ -312,3 +312,9 @@ All five: not tested or tried.
 `SkillFix.kt` picks the one next step for an out-of-date Gemini skill; Hand over and the Skill screen both use it, so neither sends you to
 the other. The separate "Verify recreated skill" card is folded into the warning. Its "asked" state is kept in the `screens` preferences.
 Not tested or tried.
+
+### 145/40.2 "Answer" shows the questions (T75)
+
+`QueueView.View.questions` is built in `CardsUseCase` from needs-asking phone changes, ready talks that need a yes and talks the graph marks
+needs-asking, one per talk; `needsAskingCount` is its size. Hand over shows one at a time. "Answer in Gemini" (`Memory.answerInGemini`) types a
+request on Gemini web. Not tested or tried.

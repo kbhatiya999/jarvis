@@ -488,6 +488,31 @@ internal class CardsUseCase(
         return (fromChats + fromEntries).toMap().filterKeys { it !in hidden }
     }
 
+    /**
+     * T75 Every waiting question, one line each: changes Gemini (or a take-back) marked as needing an answer, then talks with a question. The phone holds a talk's first words but not Gemini's
+     * question, so those say what it is about. A private item is not named.
+     */
+    private fun questions(captures: Map<String, String>, words: Map<String, String>): List<QueueView.Question> {
+        val asking = changes.all().filter { it.status == ChangeStatus.NEEDS_ASKING }
+        val aboutItems = asking.filter { it.transport != Transport.CAPTURE }.map { c ->
+            val hidden = c.target.visibility != "normal"
+            val name = if (hidden) "a private item" else "“${c.target.title}”"
+            val note = c.note?.takeUnless { hidden || it.isBlank() }
+            QueueView.Question(
+                c.id, "Gemini has a question about $name",
+                if (note?.startsWith("User retracted") == true) "You asked to take this back." else note,
+                c.id.takeIf { QueueView.withdrawable(c) },
+            )
+        }
+        val talks = LinkedHashSet<String>()
+        asking.filter { it.transport == Transport.CAPTURE }.forEach { c -> c.capture?.let(talks::add) }
+        settings.changesReady().filter { it.needYes > 0 }.forEach { talks.add(it.capture) }
+        captures.filterValues { it == "needs-asking" }.keys.forEach { talks.add(it) }
+        return aboutItems + talks.map { id ->
+            QueueView.Question(id, words[id]?.let { "Gemini has a question about what you said: “${it.take(80)}”" } ?: "Gemini has a question about one of your talks")
+        }
+    }
+
     /** 40/3.1 What waits for Gemini, line by line: the same sources as [backlog] (so its count matches the card and what Hand over sends). The queue strip draws it. */
     fun queueView(): QueueView.View {
         val ws = currentWorkingSet()
@@ -495,9 +520,8 @@ internal class CardsUseCase(
         val skillDisplay = SkillUpdate.describe(ws?.handshake, known = ws != null && ws.ready, skillAdded = settings.skillAdded, tested = settings.geminiTested)
         val canClearSynced = (sync?.capturesWaiting ?: 0) == 0 && (sync?.unsettledChanges ?: 0) == 0 && ws?.ready == true &&
             (settings.changesReady().isNotEmpty() || settings.waiting().isNotEmpty() || changes.all().any { it.forGemini })
-        val needsAskingCount = changes.all().count { it.status == ChangeStatus.NEEDS_ASKING } +
-            settings.changesReady().count { it.needYes > 0 } +
-            (sync?.captures?.values?.count { it == "needs-asking" } ?: 0)
+        val words = queueWords()
+        val questions = questions(sync?.captures.orEmpty(), words)
         val hardIds = ws?.deadlines.orEmpty().filter { it.hard }.mapTo(HashSet()) { it.id }
         val hasHardDeadline = hardIds.isNotEmpty() && changes.all().any { (it.forGemini || it.transport == Transport.CAPTURE) && it.waiting && it.target.id in hardIds }
         val view = QueueView.of(
@@ -514,10 +538,10 @@ internal class CardsUseCase(
             memoryWarning = null,
             canClearSynced = canClearSynced,
             nowMs = now(),
-            needsAskingCount = needsAskingCount,
+            needsAskingCount = questions.size,
             hasHardDeadline = hasHardDeadline,
-            words = queueWords(),
-        )
+            words = words,
+        ).copy(questions = questions)
         val issues = setupExpired().map { QueueView.AuthIssue(it.step.id, it.cause, it.route) }
         return if (issues.isEmpty()) view else view.copy(authIssues = issues, attentionLevel = QueueView.AttentionLevel.URGENT)
     }

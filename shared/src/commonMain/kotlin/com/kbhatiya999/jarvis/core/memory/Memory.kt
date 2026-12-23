@@ -1128,12 +1128,17 @@ class Memory internal constructor(
      * hand-off, so when the person is back the phone reads memory at once ([onAppOpened]) and looks for what Gemini wrote ([checkHandOffs]); a follow-up wake is planned like any hand-off. Nothing is written to
      * the graph from here. Returns one line to tell the person.
      */
-    fun reconnectJarvisMemory(): String {
+    fun reconnectJarvisMemory(): String = askOnWeb(SkillUpdate.RECONNECT_REQUEST, "reconnect")
+
+    /** T75 Gemini is asked to put its waiting questions, so they can be answered there. */
+    fun answerInGemini(): String = askOnWeb("Jarvis, ask me the questions you have waiting, one at a time.", "questions")
+
+    private fun askOnWeb(request: String, why: String): String {
         val host = handOffHost ?: return "This device cannot open Gemini."
         handOffStarted()
-        val note = host.sendOnWeb(SkillUpdate.RECONNECT_REQUEST)
-        settings.addPendingHandOff(PendingHandOff(HandOff.requestOf(SkillUpdate.RECONNECT_REQUEST), now))
-        jarvis.chats.note(Message.ROUTE, "reconnect · asked Gemini on the web: ${SkillUpdate.RECONNECT_REQUEST} · I will read memory again when you are back")
+        val note = host.sendOnWeb(request)
+        settings.addPendingHandOff(PendingHandOff(HandOff.requestOf(request), now))
+        jarvis.chats.note(Message.ROUTE, "$why · asked Gemini on the web: $request · I will read memory again when you are back")
         scheduleFollowUp()
         return note
     }
