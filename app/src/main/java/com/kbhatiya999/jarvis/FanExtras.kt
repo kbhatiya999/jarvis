@@ -200,6 +200,25 @@ object FanExtras {
         )
     }
 
+    /** T120 Open the asked-for full-screen persona view (by voice, typed words or Fan corner); skips takeover caps. */
+    fun openAskedFullScreen(context: Context): Boolean {
+        val why = whyPlain(context, FullScreenRule.Kind.ASKED, privateItem = false)
+        if (why != null) {
+            android.widget.Toast.makeText(context, why, android.widget.Toast.LENGTH_LONG).show()
+            return false
+        }
+        val plugin = AndroidPlatform.jarvis(context).memory.settings.activePersonaPlugin()
+        context.startActivity(
+            FullScreenPersonaAlertActivity.intent(
+                context,
+                com.kbhatiya999.jarvis.core.persona.PersonaGifPurpose.RANDOM_STAGE,
+                plugin.displayName,
+                "",
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        return true
+    }
+
     /** A take-over happened; asked-for ones are not counted. */
     fun took(context: Context, kind: FullScreenRule.Kind) {
         if (kind == FullScreenRule.Kind.ASKED) return

@@ -500,3 +500,7 @@ licensed (CC0 / CC BY) tracks to commit with checked licences and sources. No co
 ### 40.34 Surprise clips wired on morning open and project finish (T123, T124)
 
 Added `FanExtras.morningRolledToday` / `markMorningRolled` and `FanExtras.maybeLaunchSurpriseClip(...)` so surprise clips launch by themselves through `SurpriseClipRule` and `ClipViewActivity` (only when Fan extras are on, muted with captions unless sound is allowed, skippable, counted against the daily cap, never ahead of anything urgent or late). Called on morning open in `RedrawDay.kt` (hours `6..11`, rolled at most once a day, skipped when a fix card or `CARE` line is showing) and after `completeAndExtract` in `ParaPane.kt` (`BIG_FINISH`). Not run or tried on a phone.
+
+### 40.35 Finished full screen after a project and "fill the screen" by voice/typed words (T120)
+
+Added `EXTRA_FINISHED` / `FullScreenPersonaAlertActivity.finished(context, title)` (unlocked only, auto-closes after 4 s) and wired it after `completeAndExtract` in `ParaPane.kt` when no surprise clip launches; ordinary ticks remain small (`DoneMoment`). Added `FreeWords.Want.FillScreen`, `FanExtras.openAskedFullScreen(context)` (skips daily takeover caps), and `VoiceQuickCommands.handle(context, said)` called from `JarvisViewModel.kt` and `ActiveModeService.kt` on turn complete, plus `Redraw.told` in `RedrawDay.kt`. Not run or tried on a phone.

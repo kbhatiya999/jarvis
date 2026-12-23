@@ -698,8 +698,10 @@ class ActiveModeService : Service() {
         private fun live() = t === token
         override fun onReady() {}
 
+        private val userTurnBuf = StringBuilder()
         override fun onUserText(delta: String) {
             if (!live()) return
+            userTurnBuf.append(delta)
             writer?.userDelta(delta)
             com.kbhatiya999.jarvis.core.ConversationFeed.delta(
                 com.kbhatiya999.jarvis.core.SpeakerWho.YOU,
@@ -736,6 +738,9 @@ class ActiveModeService : Service() {
 
         override fun onTurnComplete() {
             if (!live()) return
+            val spoken = userTurnBuf.toString()
+            userTurnBuf.setLength(0)
+            if (spoken.isNotBlank()) VoiceQuickCommands.handle(this@ActiveModeService, spoken)
             writer?.closeTurn()
             com.kbhatiya999.jarvis.core.ConversationFeed.finishTurn(
                 cutOff = false,

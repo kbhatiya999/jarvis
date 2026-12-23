@@ -209,11 +209,14 @@ private fun ExtractSheet(f: FolderRow, host: LivingHost, onClose: () -> Unit) {
                 val out = LivingV2.actions.completeAndExtract(f.id, keep)
                 host.note(out)
                 if (out != Outcome.NOT_SAVED) {
-                    com.kbhatiya999.jarvis.FanExtras.maybeLaunchSurpriseClip(
+                    val clipped = com.kbhatiya999.jarvis.FanExtras.maybeLaunchSurpriseClip(
                         context = context,
                         moment = com.kbhatiya999.jarvis.domain.SurpriseClipRule.Moment.BIG_FINISH,
                         hasUrgentOrLate = false,
                     )
+                    if (!clipped && com.kbhatiya999.jarvis.FanExtras.whyPlain(context, com.kbhatiya999.jarvis.domain.FullScreenRule.Kind.FINISHED, false) == null) {
+                        context.startActivity(com.kbhatiya999.jarvis.FullScreenPersonaAlertActivity.finished(context, f.title))
+                    }
                 }
                 onClose()
             }

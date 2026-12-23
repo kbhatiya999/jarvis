@@ -61,6 +61,7 @@ internal object Redraw {
     fun told(vm: JarvisViewModel, host: LivingHost, words: String) {
         when (val want = FreeWords.of(words)) {
             FreeWords.Want.Swamped -> { shape = Shape.Day; swampAsked++ }
+            FreeWords.Want.FillScreen -> com.kbhatiya999.jarvis.FanExtras.openAskedFullScreen(vm.getApplication())
             is FreeWords.Want.Recall -> shape = Shape.Found(want.topic)
             is FreeWords.Want.Keep -> {
                 val outcome = host.actions.capture(want.words)

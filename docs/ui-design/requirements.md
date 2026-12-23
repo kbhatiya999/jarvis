@@ -390,6 +390,7 @@ Coach screens use two corner sizes, 12 and 20 dp (pills stay round), and gaps of
 - **Full screen:** a due reminder when locked, or over another app when the app in front is known and is not a payment app or Jarvis. At most two a
   day, 30 minutes apart. Close and Back leave; it leaves by itself; taps are ignored for half a second; closing completes nothing.
 - **Surprise clips (`145/40.34`, T123/T124):** with **Fan extras** on, a short skippable clip may appear by itself after finishing a project or on some mornings (never ahead of anything urgent or late, at most once a day, muted with captions unless allowed).
+- **Finished & asked-for full screen (`145/40.35`, T120):** finishing a project shows the finished full screen (leaves by itself after 4 s, unlocked only); ordinary ticks stay small. Saying or typing "fill the screen" opens the full-screen view until Close.
 
 ### 10a. Full-screen persona media (owner, 2026-12-14; not built yet, the code must leave room for it)
 

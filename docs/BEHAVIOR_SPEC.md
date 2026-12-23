@@ -268,3 +268,5 @@ mode, call, car mode, Do Not Disturb, media playing, a private item while unlock
 take-overs today (urgent: three), a due one under 30 minutes after the last, or finished already shown today. Asked-for views skip the caps.
 
 **Surprise clips (`145/40.34`, T123/T124, ADR-036).** `FanExtras.maybeLaunchSurpriseClip` checks `SurpriseClipRule` and opens `ClipViewActivity` only when Fan extras are on: after finishing a project (`BIG_FINISH`, 1 in 2) and on some mornings (`MORNING_OPEN`, hours `6..11`, 1 in 4, rolled once a day when nothing urgent or late is showing). Short, skippable, muted with captions unless sound is allowed, counted against the daily takeover cap.
+
+**Finished screen and "fill the screen" (`145/40.35`, T120, ADR-034/ADR-035).** Finishing a project opens `FullScreenPersonaAlertActivity.finished` (if no surprise clip ran and `FullScreenRule.Kind.FINISHED` allows it), unlocked only, leaving by itself after 4 s; ordinary ticks stay small (`DoneMoment`). Saying or typing "fill the screen" matches `FreeWords.Want.FillScreen` and opens the asked-for full-screen view via `FanExtras.openAskedFullScreen`, skipping takeover caps.
