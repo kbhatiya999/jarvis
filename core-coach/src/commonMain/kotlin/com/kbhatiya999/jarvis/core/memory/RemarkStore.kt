@@ -189,6 +189,9 @@ object RemarkDbCopy {
             "coalesce(r.is_chatter, false) AS is_chatter " +
             "ORDER BY r.said_at ASC"
 
+    const val READ_IDS_STATEMENT =
+        "MATCH (r:Remark) RETURN r.id AS id, coalesce(r.forgotten, false) AS forgotten"
+
     /** Extracts the person's own lines from [talk] with secrets withheld and private-by-default visibility. */
     fun of(talk: Talk, endedAt: Long, sourceId: String = talk.captureId ?: talk.id): List<Remark> {
         val vis = PrivacyPolicy.captureVisibility(talk.visibility)
@@ -268,6 +271,18 @@ object RemarkDbCopy {
         at = 0L,
     )
 
+    suspend fun readIds(graph: GraphStore): Map<String, Boolean> {
+        val res = graph.run(READ_IDS_STATEMENT, JsonObject(emptyMap()), write = false)
+        val iId = res.fields.indexOf("id")
+        val iForgotten = res.fields.indexOf("forgotten")
+        val out = LinkedHashMap<String, Boolean>()
+        for (row in res.rows) {
+            val id = row.strAt(iId) ?: continue
+            out[id] = row.boolAt(iForgotten) ?: false
+        }
+        return out
+    }
+
     suspend fun readAll(graph: GraphStore): List<Remark> {
         val res = graph.run(READ_ALL_STATEMENT, JsonObject(emptyMap()), write = false)
         val iId = res.fields.indexOf("id")
@@ -307,10 +322,12 @@ class RemarkDbWriter(
     suspend fun add(r: Remark): CaptureWriter.Added = runOrQueue(RemarkDbCopy.write(r))
 
     suspend fun addAll(remarks: List<Remark>) {
-        for (r in remarks) add(r)
+        for (r in remarks) if (!r.forgotten) add(r)
     }
 
     suspend fun forget(id: String): CaptureWriter.Added = runOrQueue(RemarkDbCopy.forgetWrite(id))
+
+    suspend fun readIds(): Map<String, Boolean> = RemarkDbCopy.readIds(graph)
 
     suspend fun readAll(): List<Remark> = RemarkDbCopy.readAll(graph)
 

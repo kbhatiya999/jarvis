@@ -1,10 +1,14 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.domain.HardRules
+import com.kbhatiya999.jarvis.domain.PrivacyPolicy
+import com.kbhatiya999.jarvis.domain.Remark
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
@@ -33,13 +37,14 @@ data class ExportResult(
  * Datetimes are written as text: Aura's MCP cannot return them as values. The skill's own text (`JarvisConfig`) and its migrations
  * (`Migration`) are not memory and are left out. Items marked private (`private: true`, or `visibility` other than `normal`) are left
  * out unless the caller asks for them, as the 2026-11-26 dump did. 145/10.2: your own talk (`Capture`, private since T60) is always included.
+ * T66: non-system exports also leave out forgotten `Remark` lines and may include unsent local `Remark` and `Capture` entries.
  */
 object MemoryExport {
     private const val NODE_PAGE = 100
     private const val REL_PAGE = 400
 
     private fun visible(v: String, includePrivate: Boolean, includeSystem: Boolean) = buildString {
-        append(if (includeSystem) "true" else "NOT $v:JarvisConfig AND NOT $v:Migration")
+        append(if (includeSystem) "true" else "NOT $v:JarvisConfig AND NOT $v:Migration AND NOT ($v:Remark AND coalesce($v.forgotten, false) = true)")
         if (!includePrivate) append(" AND coalesce($v.private, false) = false AND (coalesce($v.visibility, 'normal') = 'normal' OR (($v:Capture OR $v:Remark) AND $v.visibility = 'private'))")
     }
 
@@ -66,6 +71,8 @@ object MemoryExport {
         exportedAt: String,
         includeSystem: Boolean = false,
         progress: (String) -> Unit = {},
+        localRemarks: List<Remark> = emptyList(),
+        unsentCaptures: List<JsonObject> = emptyList(),
     ): ExportResult {
         val total = (graph.run(TOTAL_QUERY).first("c") as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
 
@@ -112,9 +119,59 @@ object MemoryExport {
             if (page.rows.size < REL_PAGE) break
         }
 
-        val nodeCount = refs.size
-        val leftOut = (total - nodeCount).coerceAtLeast(0)
+        val dbNodeCount = refs.size
+        // T66: fold in phone-only talk-log lines and unsent queued Captures not yet in the database.
+        if (localRemarks.isNotEmpty()) {
+            val existingRemarkIds = byLabel["Remark"].orEmpty()
+                .mapNotNullTo(HashSet()) { (it["props"] as? JsonObject)?.get("id")?.let { el -> (el as? JsonPrimitive)?.contentOrNull } }
+            for (raw in localRemarks) {
+                if (raw.forgotten || raw.id.isBlank() || raw.id in existingRemarkIds) continue
+                val r = PhoneRemarkLog.sanitize(raw)
+                val vis = PrivacyPolicy.captureVisibility(r.visibility)
+                if (!includePrivate && vis != HardRules.VISIBILITY_NORMAL && vis != HardRules.VISIBILITY_PRIVATE) continue
+                existingRemarkIds += r.id
+                val n = (counters["Remark"] ?: 0) + 1
+                counters["Remark"] = n
+                byLabel.getOrPut("Remark") { ArrayList() }.add(buildJsonObject {
+                    put("ref", "Remark:$n")
+                    put("props", buildJsonObject {
+                        put("id", r.id)
+                        put("said_at", r.saidAtMs.toString())
+                        put("words", r.words)
+                        put("items_mentioned", JsonArray(r.itemsMentioned.map(::JsonPrimitive)))
+                        put("visibility", vis)
+                        put("source_talk", r.sourceTalk)
+                        put("forgotten", false)
+                        put("is_chatter", r.isChatter)
+                        put("by", "phone")
+                    })
+                })
+            }
+        }
+        if (unsentCaptures.isNotEmpty()) {
+            val existingCaptureIds = byLabel["Capture"].orEmpty()
+                .mapNotNullTo(HashSet()) { (it["props"] as? JsonObject)?.get("id")?.let { el -> (el as? JsonPrimitive)?.contentOrNull } }
+            for (props in unsentCaptures) {
+                val id = (props["id"] as? JsonPrimitive)?.contentOrNull ?: continue
+                if (id.isBlank() || id in existingCaptureIds) continue
+                val isPrivateFlag = (props["private"] as? JsonPrimitive)?.booleanOrNull ?: false
+                val vis = (props["visibility"] as? JsonPrimitive)?.contentOrNull?.trim()?.lowercase() ?: HardRules.VISIBILITY_PRIVATE
+                if (!includePrivate && (isPrivateFlag || (vis != HardRules.VISIBILITY_NORMAL && vis != HardRules.VISIBILITY_PRIVATE))) continue
+                existingCaptureIds += id
+                val n = (counters["Capture"] ?: 0) + 1
+                counters["Capture"] = n
+                val merged = LinkedHashMap<String, JsonElement>(props)
+                merged["unsent"] = JsonPrimitive(true)
+                byLabel.getOrPut("Capture") { ArrayList() }.add(buildJsonObject {
+                    put("ref", "Capture:$n")
+                    put("props", JsonObject(merged))
+                })
+            }
+        }
+
         val counts = byLabel.mapValues { it.value.size }
+        val nodeCount = counts.values.sum()
+        val leftOut = (total - dbNodeCount).coerceAtLeast(0)
         return ExportResult(write(exportedAt, includePrivate, includeSystem, nodeCount, rels.size, counts, typeCounts, leftOut, byLabel, rels), nodeCount, rels.size, counts, leftOut, includePrivate, includeSystem)
     }
 

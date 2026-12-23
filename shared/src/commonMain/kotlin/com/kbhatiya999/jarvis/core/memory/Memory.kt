@@ -245,6 +245,55 @@ class Memory internal constructor(
     suspend fun restoreRemarksFromDb(): Int =
         (remarkLog as? PhoneRemarkLog)?.restoreFrom(remarkDb.readAll()) ?: 0
 
+    // T66: in-memory map of `:Remark` IDs known to be in the DB (`id -> forgotten`), so no second file is created.
+    private var remarkDbKnown: MutableMap<String, Boolean>? = null
+    private val remarkDbQueuedAdd = HashSet<String>()
+    private val remarkDbQueuedForget = HashSet<String>()
+
+    /**
+     * T66: ensures every non-forgotten line in [remarkLog] is queued for the database `:Remark` copy,
+     * and any line later forgotten on the phone is marked forgotten in the DB copy (never deleted).
+     * Forgotten lines that were never copied are left out of the DB copy entirely.
+     */
+    suspend fun syncRemarksToDb() {
+        if (!settings.neo4jConfigured || !settings.graphReady) return
+        val local = remarkLog.all()
+        val queuedIds = queue.items().mapTo(HashSet()) { it.id }
+        val known = remarkDbKnown ?: try {
+            remarkDb.readIds().toMutableMap().also { remarkDbKnown = it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            JarvisLog.w("Memory", "could not read existing remark ids for sync", e)
+            return
+        }
+        // Promote writes queued on a prior tick once they have left the outbox.
+        remarkDbQueuedAdd.removeAll { id ->
+            if ("remark:$id" !in queuedIds) {
+                known.putIfAbsent(id, false)
+                true
+            } else false
+        }
+        remarkDbQueuedForget.removeAll { id ->
+            if ("remark-forget:$id" !in queuedIds) {
+                if (id in known) known[id] = true
+                true
+            } else false
+        }
+        for (r in local) {
+            if (r.id.isBlank()) continue
+            if (r.forgotten) {
+                if (known[r.id] == false) {
+                    if ("remark-forget:${r.id}" !in queuedIds) queue.add(RemarkDbCopy.forgetWrite(r.id))
+                    remarkDbQueuedForget += r.id
+                }
+            } else if (r.id !in known) {
+                if ("remark:${r.id}" !in queuedIds) queue.add(RemarkDbCopy.write(r))
+                remarkDbQueuedAdd += r.id
+            }
+        }
+    }
+
     /** 130/1.1 Write-command ports (D5 / A3), backed by the Neo4j adapters over the walled [graph] and [queue]. */
     internal val tierACommands: com.kbhatiya999.jarvis.domain.TierACommandPort =
         com.kbhatiya999.jarvis.core.memory.neo4j.Neo4jTierACommands(graph, queue)
@@ -574,6 +623,7 @@ class Memory internal constructor(
             onGraphUnreachable = { graphDownAt = it },
             retryDeferred = { retryDeferred() },
             readUnreadTalks = { readUnreadTalks() },
+            syncRemarks = { syncRemarksToDb() },
         )
     }
 
@@ -2900,7 +2950,7 @@ class Memory internal constructor(
                         settings.remarkNoticeShown = true
                         jarvis.chats.note(Message.DECISION, com.kbhatiya999.jarvis.domain.RemarkLogPolicy.TWO_LINE_NOTICE)
                     }
-                    remarkDb.addAll(remarks)
+                    remarkDb.addAll(remarks.filterNot { it.forgotten })
                 }
             },
         )
@@ -3093,6 +3143,8 @@ class Memory internal constructor(
             noteKeyAuth = { p, id, refused -> noteKeyAuth(p, id, refused) },
             refreshWorkingSet = { refreshWorkingSet() },
             refreshCatalogueIfStale = { refreshCatalogueIfStale() },
+            localRemarks = { remarkLog.all() },
+            unsentCaptures = { queue.items().filter { it.kind == Inbox.KIND }.map { it.params } },
         )
     }
 

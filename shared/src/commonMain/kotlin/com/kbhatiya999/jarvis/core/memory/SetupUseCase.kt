@@ -49,6 +49,8 @@ internal class SetupUseCase(
     private val noteKeyAuth: (Provider, String, Boolean) -> Unit,
     private val refreshWorkingSet: suspend () -> com.kbhatiya999.jarvis.core.memory.local.WorkingSet?,
     private val refreshCatalogueIfStale: suspend () -> Unit,
+    private val localRemarks: () -> List<com.kbhatiya999.jarvis.domain.Remark> = { emptyList() },
+    private val unsentCaptures: () -> List<kotlinx.serialization.json.JsonObject> = { emptyList() },
 ) {
     // ---- signing in to Aura (the screen opens the browser; the redirect comes back through finishSignIn)
 
@@ -208,7 +210,17 @@ internal class SetupUseCase(
     fun exportAsync(includePrivate: Boolean, progress: (String) -> Unit, done: (ExportResult?, String?) -> Unit) {
         launchScope().launch {
             try {
-                done(MemoryExport.run(settingsActionGraph(), includePrivate, clock().nowForPrompt(), progress = progress), null)
+                done(
+                    MemoryExport.run(
+                        graph = settingsActionGraph(),
+                        includePrivate = includePrivate,
+                        exportedAt = clock().nowForPrompt(),
+                        progress = progress,
+                        localRemarks = localRemarks(),
+                        unsentCaptures = unsentCaptures(),
+                    ),
+                    null,
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

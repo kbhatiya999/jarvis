@@ -32,17 +32,26 @@ internal class QueueFlushUseCase(
     private val onGraphUnreachable: (atMs: Long) -> Unit,
     private val retryDeferred: suspend () -> Unit,
     private val readUnreadTalks: (suspend () -> Unit)? = null,
+    private val syncRemarks: (suspend () -> Unit)? = null,
 ) {
     /** Sends the phone's queued writes when the memory is reachable and set up. Never throws. */
     suspend fun flushQueue(
         flusher: WriteOutboxFlusherPort = GraphWriteOutboxFlusher(queue, graph),
     ) {
         if (!isGraphReady()) return
+        // T66: ensure phone talk-log lines (non-forgotten) and forget markers are queued before flushing.
+        try {
+            syncRemarks?.invoke()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            JarvisLog.w("Memory", "remark copy sync failed", e)
+        }
         // 21/4.1: behind the wall the phone's change log goes out first (as one write), then what waited in the queue.
         if (isWall()) sendPhoneChanges()
         if (queue.pending.value == 0) return
-        // 16/3.3: behind the wall only Captures, review status updates (140/1.1), and (21/4.2) the phone's changes leave the queue; older writes wait (not lost) in case the wall is switched off.
-        val r = flusher.flushPending(only = if (isWall()) setOf(Inbox.KIND, Inbox.STATUS_KIND, PhoneSync.KIND, TieredWall.KIND) else null)
+        // 16/3.3: behind the wall only Captures, review status updates (140/1.1), phone changes (21/4.2), Tier A scalar updates, and Remark copies (T66) leave the queue; older writes wait (not lost).
+        val r = flusher.flushPending(only = if (isWall()) setOf(Inbox.KIND, Inbox.STATUS_KIND, PhoneSync.KIND, TieredWall.KIND, RemarkDbCopy.KIND) else null)
         if (isWall()) markQueuedSent()
         if (r.stoppedBecause != null) onGraphUnreachable(now())
         // Journal entries that waited for the graph have now been sent: the Journal screen stops saying "waiting".

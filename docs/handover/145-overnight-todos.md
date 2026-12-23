@@ -170,3 +170,9 @@ A tapped waiting-for writes `wake_at`; a spoken one stays on the phone for two w
 [T4](../design-v2/todos.md#t4). words, stage, choice, result and time on the phone only, secrets withheld; clear and save-replay buttons.
 - **Not done:** corrections are not linked to turns yet; not tried.
 - **Not compiled when committed, not tested.**
+
+### 145/22.1 A copy of what you said is made without you
+
+[T66](../design-v2/todos.md#t66). talk-log lines reach the database by themselves and are in the export with unsent talks; forgotten lines left out.
+- **Not done:** offline audio not yet read is not in the copy; not tried.
+- **Not compiled when committed, not tested.**
