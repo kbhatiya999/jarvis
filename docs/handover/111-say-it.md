@@ -466,3 +466,19 @@ Success test for each round: pitch within 1 st, range within 2 st, pause share w
   - `tools/persona_studio/features/audio/rounds_handlers.py` and `tools/persona_studio/features/audio/rounds_ui.py`: **New round** adds a collapsed **Advanced (clarity)** accordion of four number inputs (`Protect (0-0.5)`, `Treble boost (dB)`, `Tail decay (s)`, `Fade (ms)`). Explicit values in the chosen recipe override round values; defaults apply otherwise. Values are saved into `convert.json`, `clip_spec.json`, and `recipe.json`, and non-default values appear in the selected-round summary and table row hover note.
 - **Helper note:** a tuned3 recipe file is not created here; to try Round 3, save a new recipe JSON (or set values in the Rounds **Advanced (clarity)** accordion) with e.g. `protect` 0.25, `treble_db` 4.0, `tail_s` 0.15, and `fade_ms` 15.
 - **Verification:** syntax-checked only (`python3 -m py_compile`). Nothing was run against audio, training, or `fast_rvc` on device/Mac; whether `fast_rvc`'s `RVCInference.infer` accepts the `protect` keyword argument is not verified here because `tools/persona_studio/work/` is not inspected.
+
+## 1.44 Round 3 result against the de-reverbed reference, cited as 111/1.44
+
+- **Run:** `round-3` (recipe `tuned3`, 131 lines, 100 epochs) trained to the end. The trainer process did not exit after "train ok" (a leftover helper kept the round waiting 15 hours), so it was stopped by hand. The round then exported the newest checkpoint, and the best checkpoint (epoch 90, val_mel 0.3636, round 2's best was 0.3563) was re-exported over it through the Distill export call.
+- **Fair comparison:** all three voices said the full reference text (780 characters, about 44 s), measured by the same script.
+
+| | Reference | Round 1 | Round 2 | Round 3 |
+|---|---|---|---|---|
+| Median pitch | 182 Hz | 218 Hz | 182 Hz | 152 Hz |
+| Pitch range | 8.4 st | 13.0 st | 12.5 st | 13.5 st |
+| Pause share | 17.5% | 16.6% | 17.0% | 18.9% |
+| Energy 3 to 6 kHz | 1.90% | 0.63% | 0.64% | 1.51% |
+| Energy below 300 Hz | 27.0% | 19.8% | 17.7% | 19.8% |
+
+- **Reading:** consonant energy more than doubled (the clarity lever worked). Pitch overshot downward by 3 st: the calm input style lowered the voice, so `tuned3` pitch +3 should be about +6. Pitch range is unchanged and too wide in every round, so it comes from the input style, not the converter. Measured only, not heard.
+- **Earlier numbers:** 1.41 and 1.42 measured the first 44 words only; this table uses the whole text, so the absolute values differ.
