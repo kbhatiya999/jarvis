@@ -215,6 +215,7 @@ In order of harm. None waits for the redesign.
 
 <a id="t15"></a>
 **T15 · No guilt** · S · owner: decide (T3.6) · W10
+- Status: built and compiled, not tested (not checked on screen); handover 145/37.1.
 - Human: yes
 - **You notice:** no red counts or "overdue"; instead "Still open: the gas bill. Today, later, or drop?" A miss is silent.
 - Do: `CalendarPane.kt` ~297 and ~314, `LivingStrip.kt` ~98, `LivingPhoneData.kt` ~378; no streaks, no badge that grows, no praise speeches.
@@ -232,6 +233,7 @@ In order of harm. None waits for the redesign.
 
 <a id="t17"></a>
 **T17 · Answer a reminder without opening the app** · M · owner: decide (T3.9) · W2
+- Status: built and compiled, not tested (not tried from a locked phone); handover 145/37.3, 37.4.
 - Human: yes
 - **You notice:** tap "Done" or "Not now" on the notification itself, silently.
 - Do: notifications offer Talk and Reply only today (checked); the reminder card has Snooze 15m (checked) and stays until you rule.
@@ -266,6 +268,7 @@ In order of harm. None waits for the redesign.
 
 <a id="t21"></a>
 **T21 · Nothing ends or vanishes by accident** · S · owner: decide (T3.2)
+- Status: built and compiled, not tested (no offer to keep a project's notes yet); handover 145/37.2.
 - Human: yes
 - **You notice:** one tap or "yes" before something is ended; ending a project offers to keep its notes.
 - Do: `NavigationUseCase.kt` queues an end at once; confirm by tap; a talk or hand-over that was interrupted never counts as a yes.
@@ -705,6 +708,7 @@ Design: [7-meaning.md](7-meaning.md). Judged by the `human` agent on 2026-12-24.
 
 <a id="t68"></a>
 **T68 · Every talk is kept, "?" or not** · S · W1, W8 · owner: decide, yes (removes a rule)
+- Status: built and compiled, not tested (not tried); handover 145/30.1.
 - Human: yes, with catch: "don't bury real facts under old questions"
 - **You notice:** something you only asked about can be found later; punctuation no longer matters.
 - Do: drop the "?" test and the skip (`Talk.kt` ~206, `Jarvis.kt` ~107); kept private, no model call after the talk.
@@ -712,6 +716,7 @@ Design: [7-meaning.md](7-meaning.md). Judged by the `human` agent on 2026-12-24.
 
 <a id="t69"></a>
 **T69 · A line you may not mean never rings by itself** · M · W2
+- Status: built and compiled, not tested (not tried); handover 145/34.1.
 - Human: yes, with catch: "silence one real bill and I'm done"
 - **You notice:** a moan or joke sets no alarm; a real bill still rings; at most one quiet "Did you mean this?" a day.
 - Do: widen `unsure` in `Mind.kt`; carry it through `OutboxShadow.kt` and `TypedChange` to `RemarkPolicy`; `OutboxReview.kt` alarms and the
@@ -721,6 +726,7 @@ Design: [7-meaning.md](7-meaning.md). Judged by the `human` agent on 2026-12-24.
 
 <a id="t70"></a>
 **T70 · "I was joking" takes it back** · S · W1
+- Status: built and compiled, not tested (not tried); handover 145/35.1.
 - Human: yes, with catch: "say exactly which one before deleting"
 - **You notice:** a few words, Jarvis names the exact reminder, your yes removes it, with Undo.
 - Do: note-taker instruction (`Mind.kt`) and a domain rule for unapproved drafts and their alarms; unanswered stays silent in review.
@@ -729,6 +735,7 @@ Design: [7-meaning.md](7-meaning.md). Judged by the `human` agent on 2026-12-24.
 
 <a id="t71"></a>
 **T71 · Jarvis does not take the bait** · S · W10
+- Status: built and compiled, not tested (Gemini skill unchanged); handover 145/33.1.
 - Human: yes, with catch: "don't cheer any plan, be normal"
 - **You notice:** no clapping for any plan; it talks normally.
 - Do: voice prompt (`Prompts.kt`) and Gemini skill.
@@ -736,6 +743,7 @@ Design: [7-meaning.md](7-meaning.md). Judged by the `human` agent on 2026-12-24.
 
 <a id="t72"></a>
 **T72 · A sheet of everyday tricky lines** · S · W1
+- Status: built and compiled, not tested (no voice clips); handover 145/31.1.
 - Human: no to recording lines yourself ("no voice-acting homework"); so they are made without you, your recordings optional
 - **You notice:** nothing, and no homework; it is needed so a real bill is never silenced.
 - Do: 30 lines, English and Hinglish: real grumbles, doubtful lines, harmless and real dark humour, as typed text and computer-voice clips.
@@ -744,6 +752,7 @@ Design: [7-meaning.md](7-meaning.md). Judged by the `human` agent on 2026-12-24.
 
 <a id="t73"></a>
 **T73 · A heavy line is heard even inside a joke** · M · W1 · safety · extends T36
+- Status: built and compiled, not tested (no helper or number yet); handover 145/32.1.
 - Human: yes, with catch: "'marne ka man hai' in traffic is not a crisis; one calm check, no scene"
 - **You notice:** a dark "joke" gets one calm check, not "noted"; ordinary grumbling is left alone.
 - Do: a distress check that runs first, apart from the doubt rules; rule in `domain/`, wording in `Prompts.kt` and the skill; the helper and
