@@ -120,7 +120,7 @@ class PhoneRemarkLog(
                         ?: emptyList()
                     val vis = PrivacyPolicy.captureVisibility(obj.str("vis"))
                     val talk = obj.str("talk").orEmpty()
-                    val forgotten = obj.bool("forgotten") ?: false
+                    val forgotten = (remarks[id]?.forgotten == true) || (obj.bool("forgotten") ?: false)
                     val isChatter = obj.bool("chatter") ?: false
                     remarks[id] = Remark(
                         id = id,

@@ -2904,6 +2904,18 @@ class Memory internal constructor(
         }
     }
 
+    private suspend fun recordRemarks(talk: com.kbhatiya999.jarvis.core.Talk, endedAt: Long, captureId: String) {
+        val remarks = RemarkDbCopy.of(talk, endedAt, captureId)
+        if (remarks.isNotEmpty()) {
+            remarkLog.appendAll(remarks)
+            if (!settings.remarkNoticeShown) {
+                settings.remarkNoticeShown = true
+                jarvis.chats.note(Message.DECISION, com.kbhatiya999.jarvis.domain.RemarkLogPolicy.TWO_LINE_NOTICE)
+            }
+            remarkDb.addAll(remarks.filterNot { it.forgotten })
+        }
+    }
+
     internal val captureUseCase: CaptureUseCase by lazy {
         CaptureUseCase(
             settings = settings,
@@ -2947,17 +2959,7 @@ class Memory internal constructor(
             planReviewHold = { captureId, talk, endedAt, isTypedThread -> outboxReviewUseCase.planHold(captureId, talk, endedAt, isTypedThread) },
             commitReviewHold = { entries -> outboxReviewUseCase.commitHeld(entries) },
             onUnreadTalk = { c, talk -> recordUnreadTalk(c, talk) },
-            recordRemarks = { talk, endedAt, captureId ->
-                val remarks = RemarkDbCopy.of(talk, endedAt, captureId)
-                if (remarks.isNotEmpty()) {
-                    remarkLog.appendAll(remarks)
-                    if (!settings.remarkNoticeShown) {
-                        settings.remarkNoticeShown = true
-                        jarvis.chats.note(Message.DECISION, com.kbhatiya999.jarvis.domain.RemarkLogPolicy.TWO_LINE_NOTICE)
-                    }
-                    remarkDb.addAll(remarks.filterNot { it.forgotten })
-                }
-            },
+            recordRemarks = { talk, endedAt, captureId -> recordRemarks(talk, endedAt, captureId) },
             addToShoppingChecklist = { hint, items, source -> livingWorldUseCase.addToShoppingChecklist(hint, items, source) },
             readShoppingChecklist = { hint -> livingWorldUseCase.readShoppingChecklist(hint) },
             addWaitingFor = { add, person, followUp, done -> nowActionUseCase.voiceWaitingFor(add, person, followUp, done) },
@@ -3013,8 +3015,12 @@ class Memory internal constructor(
                 audioSeconds = u.audioSeconds
                 endTurn(u.atMs, text, "")
             }
-            val c = Inbox.of(talk, now)
-            if (c != null) captures.add(c)
+            val endedAt = now
+            val c = Inbox.of(talk, endedAt)
+            if (c != null) {
+                recordRemarks(talk, endedAt, c.id)
+                captures.add(c)
+            }
             val oldTray = settings.waiting().filter { it.captured == u.id }
             if (oldTray.isNotEmpty()) settings.removeWaiting(oldTray)
             addToTray(text, Source.VOICE, "read later", listOf("transcribed from kept audio"), c?.id)

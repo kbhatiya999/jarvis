@@ -102,20 +102,30 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
         }
     }
 
-    override fun readFile(name: String): String? = File(context.filesDir, name).takeIf { it.exists() }?.readText()
+    private val fileLock = Any()
+
+    override fun readFile(name: String): String? = synchronized(fileLock) {
+        File(context.filesDir, name).takeIf { it.exists() }?.readText()
+    }
 
     override fun writeFile(name: String, text: String) {
-        val tmp = File(context.filesDir, "$name.tmp")
-        tmp.writeText(text)
-        tmp.renameTo(File(context.filesDir, name))
+        synchronized(fileLock) {
+            val tmp = File(context.filesDir, "$name.tmp")
+            tmp.writeText(text)
+            tmp.renameTo(File(context.filesDir, name))
+        }
     }
 
     override fun appendFile(name: String, text: String) {
-        File(context.filesDir, name).appendText(text)
+        synchronized(fileLock) {
+            File(context.filesDir, name).appendText(text)
+        }
     }
 
     override fun deleteFile(name: String) {
-        File(context.filesDir, name).delete()
+        synchronized(fileLock) {
+            File(context.filesDir, name).delete()
+        }
     }
 
     override fun notify(title: String, text: String) = post(title, text, PrivacyPolicy.isSensitive(null, title, text))
