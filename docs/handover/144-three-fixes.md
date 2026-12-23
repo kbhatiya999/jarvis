@@ -73,6 +73,12 @@ To-do [T33](../design-v2/todos.md#t33).
 - **Not done:** finding them by an everyday question (after T28); checklists stay under Engage.
 - **Not compiled, not tested.**
 
+### 144/4.2 Consent stays with the person
+
+[T41](../design-v2/todos.md#t41). On accounts.google.com only the account chooser is touched; any other screen there is left to the person.
+The run stays alive while they read (up to ten minutes). A sign-in counts only when the browser comes back with an answer
+(`SignInStatus.redirectAt`). **Not compiled, not tested.**
+
 ---
 
 ### Commits and to-dos

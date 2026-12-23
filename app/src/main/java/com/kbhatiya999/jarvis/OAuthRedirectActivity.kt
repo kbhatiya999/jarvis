@@ -11,6 +11,11 @@ import androidx.compose.runtime.setValue
 internal object SignInStatus {
     var message by mutableStateOf<String?>(null)
 
+    const val FINISHING = "Finishing the sign-in…"
+
+    /** 144/4.2 When the browser last came back with a sign-in answer. */
+    var redirectAt = 0L
+
     /** 11/4.2: the screen the sign-in started from ("setup" or "memory-login"): the browser returns the person there. */
     var origin: String = "memory-login"
 }
@@ -25,7 +30,8 @@ class OAuthRedirectActivity : Activity() {
         super.onCreate(savedInstanceState)
         val uri = intent?.data
         if (uri != null) {
-            SignInStatus.message = "Finishing the sign-in…"
+            SignInStatus.message = SignInStatus.FINISHING
+            SignInStatus.redirectAt = System.currentTimeMillis()
             AndroidPlatform.jarvis(this).memory.finishSignIn(uri.toString()) { error ->
                 SignInStatus.message = error?.let { if (it.startsWith("Signed in")) it else "Sign-in failed: $it" } ?: "Signed in to Aura, and the database answered."
             }
